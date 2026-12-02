@@ -377,7 +377,13 @@ export function recordWriteRun(deps: AuditDeps, run: WriteRun, now: Date = new D
     // decision of the guard's, and is recorded all the same.
     const decisionsKept =
       deps.services?.getSandforgeSetting?.<boolean>('safety.auditLogging', true) !== false;
-    if (!decisionsKept && run.outcome === 'stopped' && run.code === undefined) return;
+    // Its end is noted all the same: what its gate noted as it let it
+    // through is closed, recorded or not. Returned before it, a run the
+    // guard stopped stayed "still writing" to the gates of its org.
+    if (!decisionsKept && run.outcome === 'stopped' && run.code === undefined) {
+      noteRunWritten(run, now);
+      return;
+    }
 
     const timestamp = now.toISOString();
     const target = deps.orgManager.getOrg(run.orgId);

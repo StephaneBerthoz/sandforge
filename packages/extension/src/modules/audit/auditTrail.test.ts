@@ -381,6 +381,22 @@ describe('recordWriteRun', () => {
       ]);
     });
 
+    it('ends what a run the guard stopped had noted as begun, though nothing of it is recorded', () => {
+      // Its entry was its end: returned before it, the run stayed "still
+      // writing" to the storage gates of its org for as long as its process ran.
+      const org = '00D000000000006AAA';
+      const deps = { ...makeDeps(), services: settings(false) };
+      noteRunBegun({ action: 'frozen_load', orgId: org, operationId: 'op-stopped' }, 4);
+
+      recordWriteRun(
+        deps,
+        run({ orgId: org, operationId: 'op-stopped', outcome: 'stopped', objects: [] }),
+      );
+
+      expect(new AuditTrailStore(deps.configStore).list().total).toBe(0);
+      expect(uncountedWritesOf(org, 50, (_object, rows) => rows * 1024 * 1024)).toBeUndefined();
+    });
+
     it('keeps both when the switch is on, as it is by default', () => {
       const deps = { ...makeDeps(), services: settings(true) };
 
