@@ -367,6 +367,8 @@ describe('FrozenDatasetLoader — fresh load', () => {
     // Named by cause, which the panel's copy for the target's admin reads: a
     // deploy, or Read and Create, where the reason is the extension's English.
     expect(report.alignment.excludedObjects[0].cause).toBe('notInTarget');
+    // And the org's own words apart, which the panel quotes in its language's sentence.
+    expect(report.alignment.excludedObjects[0].detail).toBe('sObject Contact not found');
     expect(calls.map((c) => c.objectApiName)).toEqual(['Account']);
     expect(report.status).toBe('completed-with-errors');
     expect(progress).toContainEqual(
@@ -433,6 +435,8 @@ describe('FrozenDatasetLoader — fresh load', () => {
           'user Create on it in a permission set, where the platform lets a user create it; ' +
           'otherwise leave it out of the configuration (excludedObjects) and extract again',
         cause: 'notCreateable',
+        // How many records it leaves, which the panel counts in its language.
+        records: 1,
       },
     ]);
     expect(report.status).toBe('completed-with-errors');
@@ -500,6 +504,7 @@ describe('FrozenDatasetLoader — fresh load', () => {
           'user Create on it in a permission set, where the platform lets a user create it; ' +
           'otherwise leave it out of the configuration (excludedObjects) and extract again',
         cause: 'notCreateable',
+        records: 1,
       },
     ]);
     expect(report.perObject).toEqual([

@@ -519,6 +519,18 @@ export function loadRecordsRefusal(
 }
 
 /**
+ * What a load wrote before a cancel or a failure stopped it, which its error
+ * carries, no report following it: per object what it inserted, the
+ * placeholders it created, what a reload's purge took, and what its writer
+ * sent again for a lock past its inserts — those of the inserts are on each
+ * object's result.
+ */
+export type LoadWritten = Pick<
+  FrozenLoadReport,
+  'perObject' | 'placeholders' | 'purge' | 'sentAgainForALock'
+>;
+
+/**
  * Raised when the load's cancel stops it between two writes. The mapping is
  * kept by then, so a removal takes back what the load created and a reload
  * finds it — unless it created or purged nothing, and the mapping is left as
@@ -531,7 +543,7 @@ export function loadRecordsRefusal(
  */
 export class FrozenLoadCancelledError extends Error {
   constructor(
-    readonly written: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>,
+    readonly written: LoadWritten,
     /** Whether the load kept a mapping of its own: false when it created or purged nothing. */
     mappingKept = true,
   ) {
@@ -559,7 +571,7 @@ export class FrozenLoadFailedError extends Error {
 
   constructor(
     cause: unknown,
-    readonly written: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>,
+    readonly written: LoadWritten,
     /** Why the mapping could not be kept, when it could not. */
     notKept?: string,
   ) {
@@ -576,7 +588,7 @@ export class FrozenLoadFailedError extends Error {
  */
 function failedLoadMessage(
   cause: unknown,
-  written: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>,
+  written: LoadWritten,
   notKept: string | undefined,
 ): string {
   return `${extractErrorMessage(cause)}\nThe load failed ${whatTheLoadLeft(written, notKept)}`;
@@ -589,10 +601,7 @@ function failedLoadMessage(
  * and a reload, which the panel and the command line both offer. Follows
  * `The load failed ` or `The load was cancelled `.
  */
-function whatTheLoadLeft(
-  written: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>,
-  notKept: string | undefined,
-): string {
+function whatTheLoadLeft(written: LoadWritten, notKept: string | undefined): string {
   const createdPerObject = new Map<string, number>();
   const count = (objectApiName: string, records: number): void => {
     if (records === 0) return;
@@ -829,7 +838,20 @@ interface LoadInProgress {
   /** Whether it created a record, or purged one an earlier load created. */
   wroteSome(): boolean;
   /** What it wrote so far, for the audit trail. */
-  written: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>;
+  written: LoadWritten;
+}
+
+/**
+ * Whether a reload's purge counts a record of an object purged: one still
+ * among its failures was not; any other it sent was, deleted, found gone, or
+ * taken along.
+ */
+function purgeCounts(purge: PurgeReport): (objectApiName: string, id: string) => boolean {
+  return (objectApiName, id) =>
+    !purge.failures.some(
+      (failure) =>
+        failure.objectApiName === objectApiName && recordKey(failure.recordId) === recordKey(id),
+    );
 }
 
 /**
@@ -2017,9 +2039,12 @@ export class FrozenDatasetLoader {
       const leaveOut = (
         reason: string,
         error: string,
-        cause: 'notInTarget' | 'notCreateable',
+        why: { cause: 'notInTarget'; detail: string } | { cause: 'notCreateable'; records: number },
       ): void => {
-        alignment.excludedObjects.push({ objectApiName, reason, cause });
+        // With what the reason says that changes from one load to the next —
+        // the target's words, how many records — apart: the panel writes the
+        // reason in its language from them, where it showed the English.
+        alignment.excludedObjects.push({ objectApiName, reason, ...why });
         lostObjects.set(objectApiName, {
           objectApiName,
           fromFiles:
@@ -2049,11 +2074,12 @@ export class FrozenDatasetLoader {
       } catch (err) {
         // Said with the way on: the object deployed, or seen by the user
         // the load writes as. The org's words alone named none.
+        const detail = err instanceof Error ? err.message : String(err);
         const reason =
-          `Not present in target org: ${err instanceof Error ? err.message : String(err)}. ` +
+          `Not present in target org: ${detail}. ` +
           'Deploy it to the target, or give the loading user Read on it, then load again; or ' +
           'leave it out of the configuration (excludedObjects) and extract again';
-        leaveOut(reason, reason, 'notInTarget');
+        leaveOut(reason, reason, { cause: 'notInTarget', detail });
         continue;
       }
       if (objectApiName === ACCOUNT) {
@@ -2070,7 +2096,7 @@ export class FrozenDatasetLoader {
             'where the platform lets a user create it; otherwise leave it out of the ' +
             'configuration (excludedObjects) and extract again',
           'Not createable in target org: the running user may not insert it',
-          'notCreateable',
+          { cause: 'notCreateable', records: toWrite.length },
         );
         continue;
       }
@@ -2400,7 +2426,24 @@ export class FrozenDatasetLoader {
       if (!options.signal?.aborted) return;
       const wrote = wroteSome();
       if (wrote) await persistMapping();
-      throw new FrozenLoadCancelledError({ perObject, placeholders, purge }, wrote);
+      throw new FrozenLoadCancelledError(writtenSoFar(), wrote);
+    };
+
+    /*
+     * What the load wrote so far, as a cancel or a failure says it: with what
+     * its writer sent again for a lock past its inserts, judged by what the
+     * purge counts so far. Its error carried its inserts, placeholders and
+     * purge alone, and what met the lock before it stopped was in the
+     * writer's log alone: a load stopped part way has no report.
+     */
+    const writtenSoFar = (): LoadWritten => {
+      const sentAgainForALock = lockResent.list(purgeCounts(purge));
+      return {
+        perObject,
+        placeholders,
+        purge,
+        ...(sentAgainForALock.length > 0 ? { sentAgainForALock } : {}),
+      };
     };
 
     // What a failure keeps from here on, as the cancel does.
@@ -2408,7 +2451,9 @@ export class FrozenDatasetLoader {
       keepMapping: persistMapping,
       mappingKept: () => mappingKept,
       wroteSome,
-      written: { perObject, placeholders, purge },
+      get written() {
+        return writtenSoFar();
+      },
     };
 
     const requiredDefaults: FrozenLoadReport['requiredDefaults'] = [];
@@ -3477,16 +3522,7 @@ export class FrozenDatasetLoader {
       mapping,
     );
 
-    // A record of the purge still among its failures was not purged; any
-    // other it sent was, deleted, found gone, or taken along.
-    const sentAgainForALock = lockResent.list(
-      (objectApiName, id) =>
-        !purge.failures.some(
-          (failure) =>
-            failure.objectApiName === objectApiName &&
-            recordKey(failure.recordId) === recordKey(id),
-        ),
-    );
+    const sentAgainForALock = lockResent.list(purgeCounts(purge));
 
     const report: FrozenLoadReport = {
       status: hasErrors ? 'completed-with-errors' : 'completed',
@@ -5052,10 +5088,19 @@ export class FrozenDatasetLoader {
     // anything is pointed at a placeholder that is not there. Read as a
     // refusal, it would end the load as a failure over a record never sent.
     if (outcome === undefined && options.signal?.aborted) return;
+    // Sent again for a lock, it has no object's result to be said on: said
+    // with the load's other writes past its inserts, or it was counted nowhere.
+    if (outcome !== undefined) this.lockResent?.placeholderInserted(targetObject, outcome);
     if (!outcome?.success || !outcome.id) {
+      // Still held by a lock after its last send, nothing in the target's
+      // configuration is wrong: another transaction held the record a while.
+      const way =
+        outcome !== undefined && refusedForALock(outcome.errors, outcome.errorDetails)
+          ? 'Load again once what holds the record lets go of it.'
+          : 'Fix the target org configuration and retry.';
       throw new LoadConfigError(
         `Placeholder insert failed for required lookup ${key} on ${targetObject}: ` +
-          `${outcome?.errors.join('; ') || 'no id returned'}. Fix the target org configuration and retry.`,
+          `${outcome?.errors.join('; ') || 'no id returned'}. ${way}`,
       );
     }
     const placeholderKey = `${PLACEHOLDER_KEY_PREFIX}${targetObject}:${key}`;

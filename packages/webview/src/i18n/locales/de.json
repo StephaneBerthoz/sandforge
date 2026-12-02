@@ -6391,6 +6391,7 @@
       "cancelRefused": "Der Ladevorgang konnte nicht abgebrochen werden",
       "cancelRefusedDetail": "Der Ladevorgang läuft nicht mehr, oder er wurde nicht aus diesem Fenster gestartet.",
       "sweptBeforeEnd": "Bevor der Ladevorgang endete, hatte sein Aufräumen bereits Folgendes getan:",
+      "sentAgainBeforeEnd": "Bevor der Ladevorgang endete, hatte er Folgendes wegen einer Datensatzsperre erneut gesendet:",
       "pilotHint": "Lädt einen Stammdatensatz und was darunter hängt, um das Laden vor dem ganzen Dataset zu erproben.",
       "reloadHint": "Löscht aus dem Ziel, was frühere Ladevorgänge dieses Datasets erstellt haben und dieser nicht wiederfindet, und lädt dann.",
       "runReload": "Neu laden",
@@ -6514,6 +6515,12 @@
       "statuses": "Nach dem Einfügen gesetzte Status: {{restored}} — abgelehnt: {{refused}}",
       "leftToThePlatform": "Beim Laden ausgelassen — diese Datensätze oder das, wovon sie abhängen, schreibt die Plattform selbst: {{objects}}",
       "excludedObjects": "Nicht geladene Objekte",
+      "excludedWhy": {
+        "notInTarget": "{{object}}: nicht in der Ziel-Org vorhanden oder für den ladenden Benutzer nicht sichtbar. Stellen Sie es im Ziel bereit oder geben Sie diesem Benutzer Lesezugriff darauf und laden Sie dann erneut; oder lassen Sie es in der Konfiguration weg (excludedObjects) und extrahieren Sie erneut.",
+        "orgSaid": "Die Ziel-Org antwortete: {{detail}}",
+        "notCreateable_one": "{{object}}: in der Ziel-Org nicht erstellbar, {{count}} Datensatz des Datasets nicht geladen. Geben Sie dem ladenden Benutzer in einem Berechtigungssatz das Recht zum Erstellen, wo die Plattform einem Benutzer das Erstellen erlaubt; andernfalls lassen Sie es in der Konfiguration weg (excludedObjects) und extrahieren Sie erneut.",
+        "notCreateable_other": "{{object}}: in der Ziel-Org nicht erstellbar, {{count}} Datensätze des Datasets nicht geladen. Geben Sie dem ladenden Benutzer in einem Berechtigungssatz das Recht zum Erstellen, wo die Plattform einem Benutzer das Erstellen erlaubt; andernfalls lassen Sie es in der Konfiguration weg (excludedObjects) und extrahieren Sie erneut."
+      },
       "heldForExcludedParents": "Beim Laden ausgelassen — ein Lookup, ohne den diese Datensätze nicht geladen werden können, verweist auf ein Objekt, das excludedObjects auslässt, oder sie hängen von solchen Datensätzen ab; deklarieren Sie einen Platzhalter in requiredLookupPlaceholders, um sie zu laden: {{objects}}",
       "quotesLeftUnsynced": "Ohne synchronisiertes Angebot belassen, ihre Produkte behalten — das Laden hat weniger Angebotspositionen als Produkte der Opportunity geschrieben, und das Synchronisieren eines Angebots ersetzt die Produkte einer Opportunity durch seine Positionen: {{objects}}",
       "keysLeftEmpty": "Zum Einfügen gesendet, ohne im Ziel über ihre Identitätsschlüssel gesucht zu werden — ein Schlüsselfeld blieb in dem, was das Laden geschrieben hat, leer, da das Dataset keinen Wert enthält und kein deklarierter Standardwert es füllt; behalten Sie das Feld in den Regeln, oder geben Sie dem Objekt einen Schlüssel auf einem Feld, das das Dataset enthält: {{objects}}",
@@ -6522,6 +6529,8 @@
       "statusCode": "Statuscode",
       "sentAgainForALock": "Wegen einer Datensatzsperre erneut gesendet",
       "sentAgainForALockOf": {
+        "placeholder_one": "{{count}} technischer Platzhalter, den die Ziel-Org abgelehnt hat, weil sie einen für sein Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} erstellt.",
+        "placeholder_other": "{{count}} technische Platzhalter, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} erstellt.",
         "update_one": "{{count}} Aktualisierung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
         "update_other": "{{count}} Aktualisierungen, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
         "delete_one": "{{count}} Löschung der Bereinigung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} gelöscht.",
@@ -6601,7 +6610,7 @@
       "filesLeftOut": "Ausgelassen — ihre Dateien lassen sich ohne genehmigte keep-Regel nicht pseudonymisieren: {{objects}}",
       "leftToThePlatform": "Ausgelassen — diese Datensätze oder das, wovon sie abhängen, schreibt die Plattform selbst: {{objects}}",
       "exclusionCosts": "Lassen sich nicht unverändert laden — sie brauchen ein Objekt, das excludedObjects auslässt: {{objects}}",
-      "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen — ein Ladevorgang verlangt für jedes einen Wert: {{fields}}"
+      "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen — ein Ladevorgang verlangt für jedes einen Wert: {{fields}}. Geben Sie jedem eine Regel, die es pseudonymisiert statt es zu leeren, und extrahieren Sie erneut, oder deklarieren Sie seinen Wert in requiredFieldDefaults der Konfiguration."
     },
     "keptWithoutARule": {
       "note": "Ohne Regel im Klartext behalten, als Werte des Schemas statt Worte einer Person: {{fields}}. Prüfen Sie sie: Ein Feld, das etwas über eine Person aussagt, wird besser geleert.",

@@ -25,6 +25,7 @@ import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 
 vi.mock('../../logger.js', () => ({
@@ -647,6 +648,42 @@ describe('frozen:load, the daily API requests its target has left', () => {
 
     expect(posted('frozen:load:error')).toEqual([]);
     expect(loaderLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it('notes, before its first write, what its gate let it write, for a gate of the same target until its entry ends it', async () => {
+    // A load noted nothing until it ended: a seed, a sync or a clone into
+    // the same org meanwhile read room the load was about to take.
+    const orgId = '00D000000000009AAA';
+    targetWithStorage(5);
+    const sized = (_object: string, rows: number): number => rows * 2048;
+    let whileWriting: ReturnType<typeof uncountedWritesOf>;
+    loaderLoad.mockImplementation(async () => {
+      whileWriting = uncountedWritesOf(orgId, 5, sized);
+      return report();
+    });
+
+    await load({ targetOrgId: orgId });
+
+    expect(posted('frozen:load:error')).toEqual([]);
+    expect(whileWriting).toMatchObject({ runs: 1, writing: 1 });
+    // Its three records and the task the contact flow opens, as its gate counts them.
+    expect(whileWriting?.mb).toBeCloseTo((4 * 2048) / (1024 * 1024), 6);
+    // Ended, it is the two accounts it wrote, no longer one still writing.
+    expect(uncountedWritesOf(orgId, 5, sized)).toEqual({
+      mb: (2 * 2048) / (1024 * 1024),
+      runs: 1,
+      minutes: 1,
+    });
+  });
+
+  it('notes nothing begun of a load its gate refused', async () => {
+    const orgId = '00D000000000008AAA';
+    targetWithStorage(0);
+
+    await load({ targetOrgId: orgId });
+
+    expect(posted('frozen:load:error')[0]?.payload.code).toBe('FROZEN_STORAGE_EXCEEDED');
+    expect(uncountedWritesOf(orgId, 0, () => 2048)).toBeUndefined();
   });
 
   it('counts the lease of its mute: a load that fits without it is refused with it', async () => {

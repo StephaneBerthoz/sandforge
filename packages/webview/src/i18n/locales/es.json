@@ -6391,6 +6391,7 @@
       "cancelRefused": "No se pudo cancelar la carga",
       "cancelRefusedDetail": "La carga ya no está en curso, o no se inició desde esta ventana.",
       "sweptBeforeEnd": "Antes de que terminara la carga, su barrido ya había hecho esto:",
+      "sentAgainBeforeEnd": "Antes de que terminara la carga, había enviado de nuevo esto por un bloqueo de registro:",
       "pilotHint": "Carga un registro raíz y lo que cuelga de él, para probar la carga antes de todo el dataset.",
       "reloadHint": "Borra del destino lo que las cargas anteriores de este dataset crearon y esta no vuelve a encontrar, y luego carga.",
       "runReload": "Recargar",
@@ -6514,6 +6515,12 @@
       "statuses": "Estados aplicados tras la inserción: {{restored}} — rechazados: {{refused}}",
       "leftToThePlatform": "Excluidos en la carga — la plataforma escribe ella misma estos registros, o aquello de lo que dependen: {{objects}}",
       "excludedObjects": "Objetos no cargados",
+      "excludedWhy": {
+        "notInTarget": "{{object}}: no está en la org de destino, o no es visible para el usuario que carga. Despliéguelo en el destino, o dé a ese usuario acceso de lectura al objeto, y cargue de nuevo; o déjelo fuera en la configuración (excludedObjects) y extraiga de nuevo.",
+        "orgSaid": "La org de destino respondió: {{detail}}",
+        "notCreateable_one": "{{object}}: no se puede crear en la org de destino, {{count}} registro del dataset no cargado. Dé al usuario que carga el permiso de creación en un conjunto de permisos, donde la plataforma permite a un usuario crearlo; si no, déjelo fuera en la configuración (excludedObjects) y extraiga de nuevo.",
+        "notCreateable_other": "{{object}}: no se puede crear en la org de destino, {{count}} registros del dataset no cargados. Dé al usuario que carga el permiso de creación en un conjunto de permisos, donde la plataforma permite a un usuario crearlo; si no, déjelo fuera en la configuración (excludedObjects) y extraiga de nuevo."
+      },
       "heldForExcludedParents": "Excluidos en la carga — un lookup sin el cual estos registros no pueden entrar apunta a un objeto que excludedObjects deja fuera, o dependen de tales registros; declare un marcador en requiredLookupPlaceholders para cargarlos: {{objects}}",
       "quotesLeftUnsynced": "Sin presupuesto sincronizado, conservando sus productos — la carga escribió menos líneas del presupuesto que productos de la oportunidad, y sincronizar un presupuesto reemplaza los productos de una oportunidad por sus líneas: {{objects}}",
       "keysLeftEmpty": "Enviados a insertar sin buscarse en el destino por sus claves de identidad — un campo de la clave quedó vacío en lo que escribió la carga, sin valor en el dataset y sin valor predeterminado declarado que lo llene; conserve el campo en las reglas, o dé al objeto una clave sobre un campo que el dataset incluya: {{objects}}",
@@ -6522,6 +6529,8 @@
       "statusCode": "Código de estado",
       "sentAgainForALock": "Enviados de nuevo por un bloqueo de registro",
       "sentAgainForALockOf": {
+        "placeholder_one": "{{count}} placeholder técnico que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se envió de nuevo por sí solo, hasta 3 veces, con una espera más larga cada vez. Creados: {{written}}.",
+        "placeholder_other": "{{count}} placeholders técnicos que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se enviaron de nuevo por sí solos, hasta 3 veces, con una espera más larga cada vez. Creados: {{written}}.",
         "update_one": "{{count}} actualización que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se envió de nuevo por sí sola, hasta 3 veces, con una espera más larga cada vez. Escritas: {{written}}.",
         "update_other": "{{count}} actualizaciones que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se enviaron de nuevo por sí solas, hasta 3 veces, con una espera más larga cada vez. Escritas: {{written}}.",
         "delete_one": "{{count}} eliminación de la purga que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se envió de nuevo por sí sola, hasta 3 veces, con una espera más larga cada vez. Eliminados: {{written}}.",
@@ -6601,7 +6610,7 @@
       "filesLeftOut": "Excluidos — sus archivos no se pueden seudonimizar sin una regla keep aprobada: {{objects}}",
       "leftToThePlatform": "Excluidos — la plataforma escribe ella misma estos registros, o aquello de lo que dependen: {{objects}}",
       "exclusionCosts": "No se pueden cargar tal cual — necesitan un objeto que excludedObjects deja fuera: {{objects}}",
-      "requiredLeftEmpty": "Obligatorios en el origen y dejados vacíos por las reglas — una carga pedirá un valor para cada uno: {{fields}}"
+      "requiredLeftEmpty": "Obligatorios en el origen y dejados vacíos por las reglas — una carga pedirá un valor para cada uno: {{fields}}. Dé a cada uno una regla que lo seudonimice en lugar de vaciarlo y extraiga de nuevo, o declare su valor en requiredFieldDefaults de la configuración."
     },
     "keptWithoutARule": {
       "note": "Conservados en claro sin regla, como valores del esquema y no palabras de alguien: {{fields}}. Revíselos: uno que dice algo de una persona conviene borrarlo.",

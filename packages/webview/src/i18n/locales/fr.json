@@ -6391,6 +6391,7 @@
       "cancelRefused": "Impossible d'annuler le chargement",
       "cancelRefusedDetail": "Le chargement n'est plus en cours, ou il n'a pas été lancé depuis cette fenêtre.",
       "sweptBeforeEnd": "Avant la fin du chargement, son balayage avait déjà fait ceci :",
+      "sentAgainBeforeEnd": "Avant la fin du chargement, il avait renvoyé ceci pour un verrou d'enregistrement :",
       "pilotHint": "Charge un enregistrement racine et ce qui en dépend, pour essayer le chargement avant tout le jeu de données.",
       "reloadHint": "Supprime de la cible ce que les chargements antérieurs de ce jeu de données ont créé et que celui-ci ne retrouve pas, puis charge.",
       "runReload": "Recharger",
@@ -6514,6 +6515,12 @@
       "statuses": "Statuts appliqués après l'insertion : {{restored}} — refusés : {{refused}}",
       "leftToThePlatform": "Laissés de côté au chargement — la plateforme écrit elle-même ces enregistrements, ou ce dont ils dépendent : {{objects}}",
       "excludedObjects": "Objets non chargés",
+      "excludedWhy": {
+        "notInTarget": "{{object}} : absent de l'org cible, ou invisible pour l'utilisateur qui charge. Déployez-le dans la cible, ou donnez à cet utilisateur la lecture sur l'objet, puis chargez à nouveau ; ou laissez-le de côté dans la configuration (excludedObjects) et extrayez à nouveau.",
+        "orgSaid": "L'org cible a répondu : {{detail}}",
+        "notCreateable_one": "{{object}} : non créable dans l'org cible, {{count}} enregistrement du jeu de données non chargé. Donnez à l'utilisateur qui charge la création sur l'objet dans un ensemble d'autorisations, là où la plateforme laisse un utilisateur le créer ; sinon laissez-le de côté dans la configuration (excludedObjects) et extrayez à nouveau.",
+        "notCreateable_other": "{{object}} : non créable dans l'org cible, {{count}} enregistrements du jeu de données non chargés. Donnez à l'utilisateur qui charge la création sur l'objet dans un ensemble d'autorisations, là où la plateforme laisse un utilisateur le créer ; sinon laissez-le de côté dans la configuration (excludedObjects) et extrayez à nouveau."
+      },
       "heldForExcludedParents": "Laissés de côté au chargement — un lookup sans lequel ces enregistrements ne peuvent pas entrer désigne un objet que excludedObjects laisse de côté, ou ils dépendent de tels enregistrements ; déclarez un enregistrement technique dans requiredLookupPlaceholders pour les charger : {{objects}}",
       "quotesLeftUnsynced": "Laissées sans devis synchronisé, leurs produits gardés — le chargement a écrit moins de lignes du devis que de produits de l'opportunité, et synchroniser un devis remplace les produits d'une opportunité par ses lignes : {{objects}}",
       "keysLeftEmpty": "Envoyés à l'insertion sans être cherchés dans la cible par leurs clés d'identité — un champ de la clé est resté vide dans ce que le chargement a écrit, le jeu de données n'en portant aucune valeur et aucune valeur par défaut déclarée ne le remplissant ; gardez le champ dans les règles, ou donnez à l'objet une clé sur un champ que le jeu de données porte : {{objects}}",
@@ -6522,6 +6529,8 @@
       "statusCode": "Code de statut",
       "sentAgainForALock": "Renvoyés pour un verrou d'enregistrement",
       "sentAgainForALockOf": {
+        "placeholder_one": "{{count}} placeholder technique que l'org cible a refusé, faute de pouvoir verrouiller un enregistrement dont son écriture avait besoin (UNABLE_TO_LOCK_ROW), est reparti seul, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Créés : {{written}}.",
+        "placeholder_other": "{{count}} placeholders techniques que l'org cible a refusés, faute de pouvoir verrouiller un enregistrement dont leur écriture avait besoin (UNABLE_TO_LOCK_ROW), sont repartis seuls, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Créés : {{written}}.",
         "update_one": "{{count}} mise à jour que l'org cible a refusée, faute de pouvoir verrouiller un enregistrement dont son écriture avait besoin (UNABLE_TO_LOCK_ROW), est repartie seule, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrites : {{written}}.",
         "update_other": "{{count}} mises à jour que l'org cible a refusées, faute de pouvoir verrouiller un enregistrement dont leur écriture avait besoin (UNABLE_TO_LOCK_ROW), sont reparties seules, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrites : {{written}}.",
         "delete_one": "{{count}} suppression de la purge que l'org cible a refusée, faute de pouvoir verrouiller un enregistrement dont son écriture avait besoin (UNABLE_TO_LOCK_ROW), est repartie seule, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Supprimés : {{written}}.",
@@ -6601,7 +6610,7 @@
       "filesLeftOut": "Laissés de côté — leurs fichiers ne peuvent pas être pseudonymisés sans règle keep approuvée : {{objects}}",
       "leftToThePlatform": "Laissés de côté — la plateforme écrit elle-même ces enregistrements, ou ce dont ils dépendent : {{objects}}",
       "exclusionCosts": "Ne peuvent pas être chargés tels quels — il leur faut un objet qu'excludedObjects laisse de côté : {{objects}}",
-      "requiredLeftEmpty": "Obligatoires dans la source et laissés vides par les règles — un chargement demandera une valeur pour chacun : {{fields}}"
+      "requiredLeftEmpty": "Obligatoires dans la source et laissés vides par les règles — un chargement demandera une valeur pour chacun : {{fields}}. Donnez à chacun une règle qui le pseudonymise au lieu de le vider, puis extrayez à nouveau, ou déclarez sa valeur dans requiredFieldDefaults de la configuration."
     },
     "keptWithoutARule": {
       "note": "Gardés en clair sans règle, comme valeurs du schéma plutôt que mots de quelqu'un : {{fields}}. Passez-les en revue : celui qui dit quelque chose d'une personne gagne à être effacé.",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OperationOutcome } from '../sync/DataSync.js';
-import { LockResentWrites } from './lockResentWrites.js';
+import { LockResentWrites, lockResentOfAStoppedLoad } from './lockResentWrites.js';
 
 const LOCKED: OperationOutcome = {
   success: false,
@@ -85,5 +85,42 @@ describe('LockResentWrites', () => {
     expect(
       met.list(() => true).map(({ objectApiName, write }) => `${write} ${objectApiName}`),
     ).toEqual(['delete Contact', 'update Order', 'update Contact', 'delete Account']);
+  });
+
+  it('counts each placeholder sent again on its own, apart from the updates of its object', () => {
+    const met = new LockResentWrites();
+    met.placeholderInserted('Account', sentAgain(WRITTEN));
+    met.placeholderInserted('Account', WRITTEN);
+    met.updated('Account', [sentAgain(WRITTEN)]);
+    met.placeholderInserted('Account', sentAgain(LOCKED, 3));
+
+    expect(met.list(nothingPurged)).toEqual([
+      { objectApiName: 'Account', write: 'placeholder', rows: 2, written: 1, stillLocked: 1 },
+      { objectApiName: 'Account', write: 'update', rows: 1, written: 1, stillLocked: 0 },
+    ]);
+  });
+});
+
+describe('lockResentOfAStoppedLoad', () => {
+  it("says the inserts' per object, then what the load sent again past them", () => {
+    expect(
+      lockResentOfAStoppedLoad({
+        perObject: [
+          { objectApiName: 'Account' },
+          { objectApiName: 'Contact', sentAgainForALock: { rows: 3, written: 2, stillLocked: 1 } },
+          { objectApiName: 'Case', sentAgainForALock: { rows: 0, written: 0, stillLocked: 0 } },
+        ],
+        sentAgainForALock: [
+          { objectApiName: 'Account', write: 'delete', rows: 1, written: 1, stillLocked: 0 },
+        ],
+      }),
+    ).toEqual([
+      { objectApiName: 'Contact', write: 'insert', rows: 3, written: 2, stillLocked: 1 },
+      { objectApiName: 'Account', write: 'delete', rows: 1, written: 1, stillLocked: 0 },
+    ]);
+  });
+
+  it('is empty when nothing met the lock', () => {
+    expect(lockResentOfAStoppedLoad({ perObject: [{ objectApiName: 'Account' }] })).toEqual([]);
   });
 });

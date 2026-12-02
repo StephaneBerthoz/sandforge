@@ -38,6 +38,7 @@ import type {
   FrozenRulesFileInfo,
   FrozenSelectProgress,
   FrozenSelectionSummary,
+  FrozenSentAgainForALock,
   FrozenStatusInfo,
   ForgeRunObjectRecords,
   ForgeTargetAutomation,
@@ -65,7 +66,12 @@ import {
   consultProductionGuard,
   strongerDecision,
 } from '../../core/precheck/consultProductionGuard.js';
-import { AuditTrailStore, emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import {
+  AuditTrailStore,
+  emptyCounts,
+  noteRunBegun,
+  recordWriteRun,
+} from '../../modules/audit/auditTrail.js';
 import {
   NOTHING_REMOVED,
   objectsRemovedOf,
@@ -271,6 +277,7 @@ import {
   type FrozenManifest,
   type FrozenObjectData,
   type FrozenRecordTypeRef,
+  type LoadWritten,
   type NonReidentificationReport,
   type PostLoadVerdict,
   type PersonContactLink,
@@ -296,6 +303,7 @@ import {
   type LoadRequestsInput,
 } from '../../modules/frozendataset/loadRequests.js';
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
+import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import {
   CheckpointStoreError,
   defaultCheckpointStoreRoot,
@@ -1445,6 +1453,19 @@ class CheckpointFirstStop extends Error {
  * Of the records inserted, those the org took only once written again without
  * the fields it refused them on, which lack a value the dataset holds.
  */
+/**
+ * What a load a cancel or a failure stopped sent again for a lock, for its
+ * error's payload (`sentAgainForALock`): nothing when none met the lock. No
+ * report follows such a load, and its sends again were in the writer's log
+ * alone.
+ */
+function lockResentPart(
+  written: LoadWritten,
+): { sentAgainForALock: FrozenSentAgainForALock[] } | Record<string, never> {
+  const sentAgainForALock = lockResentOfAStoppedLoad(written);
+  return sentAgainForALock.length > 0 ? { sentAgainForALock } : {};
+}
+
 function frozenAuditObjects(
   report: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>,
 ): AuditObjectCounts[] {
@@ -3493,10 +3514,16 @@ export class FrozenDatasetHandler implements DomainHandler {
       const tokens = await this.loadTokens(sasDir, guard);
       const rulesPath = this.resolveRulesPath(config);
       if (!(await pathExists(rulesPath))) {
+        // The smallest file there is, and what it does, as the panel's Create
+        // rules file writes it: from the command line, the refusal named no
+        // form of it, and what to write was found by trial.
         throw new RulesFileMissingError(
           rulesPath,
           `Pseudonymization rules file not found at ${rulesPath} — it is the source of truth ` +
-            '(object.field → generator). Create it, or set rulesFilePath in the configuration.',
+            '(object.field → generator). Create it, or set rulesFilePath in the configuration. ' +
+            `The smallest is ${JSON.stringify(EMPTY_RULES_FILE)}: with no rule, the extraction ` +
+            "clears every field, the platform's own words aside, then lists what it kept without " +
+            'a rule and the required fields it left empty, which a load asks a value for.',
         );
       }
       const rules = parsePseudonymRules(JSON.parse(await fs.readFile(rulesPath, 'utf8')));
@@ -4258,12 +4285,13 @@ export class FrozenDatasetHandler implements DomainHandler {
       // it: let through, a folder larger than what is left would go on until
       // the target refused it.
       const sent = await this.loadSentOf(conn, pilotWritten);
+      const automationBytes = loadAutomationBytes(read, mute?.plan, pilotWritten, loadWrites);
       const overStorage = loadStorageRefusal({
         dataset: pilotWritten,
         storage: limits,
         ...(sent ? { sent } : {}),
         ...(purged ? { purged } : {}),
-        automationBytes: loadAutomationBytes(read, mute?.plan, pilotWritten, loadWrites),
+        automationBytes,
         target: this.orgNameOf(parsed.targetOrgId),
         ...(replay ? { replay: true } : {}),
         ...(parsed.pilot === true ? { pilot: true } : {}),
@@ -4313,6 +4341,15 @@ export class FrozenDatasetHandler implements DomainHandler {
         mutedAutomation = await held.release();
         throw new LoadEmailsStop(relit.code, relit.message, emails.info, parsed.targetOrgId);
       }
+      // What its gate let it write, noted before its first write: until its
+      // entry ends it, the storage gates of the same org — a seed's, a
+      // clone's, an Autopilot run's — take it off what `/limits` says. Noted
+      // only as it ended, a load read as room a run into the same org could
+      // take while it wrote.
+      noteRunBegun(
+        { action: audited.action, orgId: parsed.targetOrgId, operationId },
+        (loadRecordsBytes(pilotWritten, sent) + Math.max(0, automationBytes)) / (1024 * 1024),
+      );
       loadStarted = true;
       const load = (): Promise<FrozenLoadReport> =>
         loader.load({
@@ -4550,6 +4587,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             ...withCheckpoint,
             ...withSweeps,
             ...withMute,
+            ...lockResentPart(err.written),
           },
         });
         settle();
@@ -4605,6 +4643,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...withSweeps,
         ...withMute,
         ...(wroteNothing ? { written: 0 } : {}),
+        ...(failed ? lockResentPart(failed.written) : {}),
       };
       sendHandlerError(this.deps, 'frozen:load', 'frozen:load:error', msg, err, {
         code,

@@ -1475,6 +1475,40 @@ export function notSweptLines(
   ];
 }
 
+/** What the lines of the records sent again for a lock call them, and what those the target took became, by write. */
+const LOCK_RESENT_WORDS: Record<
+  FrozenSentAgainForALock['write'],
+  { what: string; done: string; of: string }
+> = {
+  insert: { what: 'record(s)', done: 'written', of: 'the inserts' },
+  placeholder: { what: 'placeholder(s)', done: 'created', of: 'the placeholders' },
+  update: { what: 'update(s)', done: 'written', of: 'the updates' },
+  delete: { what: 'purge delete(s)', done: 'deleted', of: "the purge's deletes" },
+};
+
+/**
+ * A load's records its writer sent again for a lock, per object and write,
+ * under a line naming the writes they are: nothing when none met the lock.
+ */
+function lockResentLines(entries: readonly FrozenSentAgainForALock[]): string[] {
+  const lines = entries.flatMap(({ objectApiName, write, rows, written, stillLocked }) => {
+    const words = LOCK_RESENT_WORDS[write];
+    const line = lockedRowsLine(
+      words.what,
+      { refused: rows, sentAgain: rows, written, stillLocked, notSentAgain: 0 },
+      words.done,
+    );
+    return line ? [`  ${objectApiName}: ${line}`] : [];
+  });
+  if (lines.length === 0) return [];
+  const kinds = (Object.keys(LOCK_RESENT_WORDS) as Array<FrozenSentAgainForALock['write']>)
+    .filter((write) => entries.some((entry) => entry.write === write && entry.rows > 0))
+    .map((write) => `of ${LOCK_RESENT_WORDS[write].of}`);
+  const named =
+    kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}` : kinds[0];
+  return [`sent again for a record lock, ${named}:`, ...lines];
+}
+
 /**
  * One line per thing the panel would have shown, for a person reading along.
  * Exported so it can be tested.
@@ -1535,6 +1569,12 @@ export function messageLines(
         `sweep of the ${words.run} of ${loadedAt}:`,
         ...sweepLines(result),
       ]),
+      // What a load a cancel or a failure stopped sent again for a lock
+      // before it, its inserts' among them: no report follows it, and they
+      // were in the writer's log alone.
+      ...(type === 'frozen:load:error'
+        ? lockResentLines((p.sentAgainForALock as FrozenSentAgainForALock[] | undefined) ?? [])
+        : []),
       ...(refused ? [refusedLine(refused)] : []),
     ];
   }
@@ -1616,10 +1656,15 @@ export function messageLines(
         // out what they need.
         ...(m.coverage?.exclusionCosts ?? []).map((cost) => `${cost.objectApiName}: ${cost.note}`),
         // Said now, not at the load that would ask a value for each.
+        // And how to give each one: run for real, a dry run of the load after
+        // it was the first to name requiredFieldDefaults.
         ...((m.coverage?.requiredLeftEmpty ?? []).length > 0
           ? [
               `required in the source and left empty by the rules — a load will ask a value ` +
-                `for each: ${(m.coverage?.requiredLeftEmpty ?? []).join(', ')}`,
+                `for each: ${(m.coverage?.requiredLeftEmpty ?? []).join(', ')}. Give each a rule ` +
+                'that pseudonymizes it rather than clearing it and extract again, or declare its ' +
+                'value in requiredFieldDefaults of the configuration, as "requiredFieldDefaults": ' +
+                `{${JSON.stringify((m.coverage?.requiredLeftEmpty ?? [])[0])}: "…"}`,
             ]
           : []),
         ...((m.coverage?.keptWithoutARule ?? []).length > 0
@@ -1859,25 +1904,13 @@ export function messageLines(
         lines.push('kept by the purge, the platform does not delete them:');
         for (const [objectApiName, count] of kept) lines.push(`  ${objectApiName}: ${count}`);
       }
-      // The updates — pass 2, the statuses, the purge's — and the purge's
-      // deletes the writer sent again for a lock, per object, as those of
-      // the inserts are said under their object's line: in the writer's log
-      // alone, a load whose updates or purge met the lock read as one that
-      // never met it. Those still refused are among their step's refusals.
-      const lockResent = (r.sentAgainForALock ?? []).flatMap(
-        ({ objectApiName, write, rows, written, stillLocked }) => {
-          const line = lockedRowsLine(
-            write === 'delete' ? 'purge delete(s)' : 'update(s)',
-            { refused: rows, sentAgain: rows, written, stillLocked, notSentAgain: 0 },
-            write === 'delete' ? 'deleted' : 'written',
-          );
-          return line ? [`  ${objectApiName}: ${line}`] : [];
-        },
-      );
-      if (lockResent.length > 0) {
-        lines.push("sent again for a record lock, of the updates and of the purge's deletes:");
-        lines.push(...lockResent);
-      }
+      // The updates — pass 2, the statuses, the purge's — the purge's
+      // deletes and the placeholders the writer sent again for a lock, per
+      // object, as those of the inserts are said under their object's line:
+      // in the writer's log alone, a load whose updates, purge or
+      // placeholders met the lock read as one that never met it. Those still
+      // refused are among their step's refusals.
+      lines.push(...lockResentLines(r.sentAgainForALock ?? []));
       // What the target's automation made for each load replaced, swept
       // around the purge as a removal of that load sweeps it.
       for (const swept of (p.report as { sweeps?: FrozenReloadSweep[] }).sweeps ?? []) {

@@ -1630,6 +1630,30 @@ describe("a Sync run's write of rows the target refused for a record it could no
     expect(later.rest.map((call) => call.rows.length)).toEqual([1, 1]);
   });
 
+  it('logs the rows of a delete it sent again for the lock as deleted, not as written', async () => {
+    const org = lockedParentOrg({ parent: HUB, heldFor: 1 });
+    const { writer, logged } = runWriter(org);
+
+    await writer.delete('Account', [HUB], 200);
+
+    const line = logged.find((entry) => entry.startsWith('[INFO] delete Account:'));
+    expect(line).toBeDefined();
+    expect(line).toContain('1 row(s) refused because the target could not lock a record');
+    expect(line).toMatch(/: 1 deleted$/);
+    expect(line).not.toContain('written');
+  });
+
+  it('logs the rows of an update it sent again for the lock as written', async () => {
+    const org = lockedParentOrg({ parent: HUB, heldFor: 1 });
+    const { writer, logged } = runWriter(org);
+
+    await writer.update('Account', [{ Id: HUB, Name: 'Hub' }], 200);
+
+    expect(logged.find((entry) => entry.startsWith('[INFO] update Account:'))).toMatch(
+      /: 1 written$/,
+    );
+  });
+
   it('sends nothing again once the run is cancelled, and says so', async () => {
     const org = lockedParentOrg({ parent: HUB, heldFor: Infinity });
     const abort = new AbortController();

@@ -1743,6 +1743,40 @@ describe('messageLines', () => {
     expect(lines.join('\n')).toContain('Task: 200 deleted of 230');
   });
 
+  it('says beside the error of a load a cancel or a failure stopped what it sent again for a record lock before it', () => {
+    // No report follows such a load: what met the lock before it stopped
+    // was in the writer's log alone.
+    const lines = messageLines({
+      type: 'frozen:load:error',
+      payload: {
+        message:
+          'The load was cancelled after it had created 5 record(s) (Account: 1, Contact: 4). ' +
+          'What it created is kept in the mapping: a removal takes it back, and a reload purges ' +
+          'it or finds it again.',
+        code: 'LOAD_CANCELLED',
+        written: 5,
+        sentAgainForALock: [
+          { objectApiName: 'Contact', write: 'insert', rows: 2, written: 2, stillLocked: 0 },
+          { objectApiName: 'Account', write: 'placeholder', rows: 1, written: 1, stillLocked: 0 },
+          { objectApiName: 'Order', write: 'update', rows: 1, written: 0, stillLocked: 1 },
+        ],
+      },
+    });
+
+    expect(lines.slice(1)).toEqual([
+      'sent again for a record lock, of the inserts, of the placeholders and of the updates:',
+      '  Contact: 2 record(s) refused because the target could not lock a record their write ' +
+        'needed (UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: ' +
+        '2 written',
+      '  Account: 1 placeholder(s) refused because the target could not lock a record their ' +
+        'write needed (UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: ' +
+        '1 created',
+      '  Order: 1 update(s) refused because the target could not lock a record their write ' +
+        'needed (UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: ' +
+        '0 written, 1 still refused for the lock',
+    ]);
+  });
+
   it('ends a load refused for its emails on the line a refused run ends on, not on its error', () => {
     const message =
       "The target's automation would make TGT send about 108 single emails, 15 of 15 left today. Nothing was written.";
@@ -1979,6 +2013,33 @@ describe('messageLines', () => {
       '  Order: 2 update(s) refused because the target could not lock a record their write ' +
         'needed (UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: ' +
         '2 written',
+    ]);
+  });
+
+  it('says the placeholders sent again for a record lock beside the updates, in the words of a placeholder', () => {
+    const lines = messageLines({
+      type: 'frozen:load:response',
+      payload: {
+        report: {
+          status: 'completed',
+          durationMs: 5,
+          alignment: { excludedObjects: [], removals: [], recordTypeIssues: [] },
+          placeholders: [{}],
+          perObject: [],
+          pass2: { resolved: 0, unresolved: [] },
+          purge: { deleted: {}, failures: [] },
+          sentAgainForALock: [
+            { objectApiName: 'Account', write: 'placeholder', rows: 1, written: 1, stillLocked: 0 },
+          ],
+        },
+      },
+    });
+
+    expect(lines.slice(-2)).toEqual([
+      'sent again for a record lock, of the placeholders:',
+      '  Account: 1 placeholder(s) refused because the target could not lock a record their ' +
+        'write needed (UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: ' +
+        '1 created',
     ]);
   });
 
@@ -2464,9 +2525,13 @@ describe('messageLines', () => {
       },
     });
 
+    // And how to give it one: run for real, a dry run of the load after it
+    // was the first to name requiredFieldDefaults.
     expect(lines).toContain(
       'required in the source and left empty by the rules — a load will ask a value for each: ' +
-        'BusinessHours.Name, OperatingHours.Name',
+        'BusinessHours.Name, OperatingHours.Name. Give each a rule that pseudonymizes it rather ' +
+        'than clearing it and extract again, or declare its value in requiredFieldDefaults of ' +
+        'the configuration, as "requiredFieldDefaults": {"BusinessHours.Name": "…"}',
     );
     expect(lines).toContain(
       "kept without a rule, the platform's own words: BusinessHours.TimeZoneSidKey, " +

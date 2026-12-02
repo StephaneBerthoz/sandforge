@@ -339,6 +339,60 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
       expect(within(swept).getAllByTestId('forge-sweep-result')).toHaveLength(1);
     });
 
+    it('says what a load it stopped sent again for a record lock before it, beside its error', () => {
+      // No report follows such a load: what met the lock before it stopped
+      // was in the writer's log alone.
+      render(<FrozenLoadTab onRefetchStatus={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('frozen-load-run'));
+      const load = lastSent('frozen:load');
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'err-5',
+              type: 'frozen:load:error',
+              timestamp: Date.now(),
+              correlationId: load?.id,
+              payload: {
+                message:
+                  'The load was cancelled after it had created 4 record(s) (Contact: 4). What it ' +
+                  'created is kept in the mapping: a removal takes it back, and a reload purges ' +
+                  'it or finds it again.',
+                code: 'LOAD_CANCELLED',
+                written: 4,
+                sentAgainForALock: [
+                  {
+                    objectApiName: 'Contact',
+                    write: 'insert',
+                    rows: 2,
+                    written: 2,
+                    stillLocked: 0,
+                  },
+                  { objectApiName: 'Order', write: 'update', rows: 1, written: 0, stillLocked: 1 },
+                  { objectApiName: 'Case', write: 'nothing it knows', rows: 1 },
+                ],
+              },
+            },
+          }),
+        );
+      });
+      const sent = screen.getByTestId('frozen-load-error-sent-again-for-a-lock');
+      expect(sent).toHaveTextContent(
+        'Before the load ended, it had sent these again for a record lock:',
+      );
+      expect(
+        within(sent).getByTestId('frozen-load-error-sentAgainForALock-insert-Contact'),
+      ).toHaveTextContent(
+        '2 records the target org refused because it could not lock a record their write ' +
+          'needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer ' +
+          'each time: 2 written.',
+      );
+      expect(
+        within(sent).getByTestId('frozen-load-error-sentAgainForALock-update-Order'),
+      ).toHaveTextContent('1 still refused for the lock, among the refusals.');
+      expect(within(sent).queryByText('Case')).toBeNull();
+    });
+
     it('says what the mute of a load it stopped assigned and took back, beside its error', () => {
       // Run on the trap org, a reload stopped in its sweep said nothing of
       // the bypass set the org had assigned, then taken back.

@@ -1018,8 +1018,10 @@ const FROZEN_LOAD_REPORT_WITH_LEFT_OUT = {
       ],
     },
   ],
-  // An update of pass 2 the lock held to its last send, beside the insert's.
+  // An update of pass 2 the lock held to its last send, beside the insert's,
+  // and a placeholder it held once.
   sentAgainForALock: [
+    { objectApiName: 'Account', write: 'placeholder', rows: 1, written: 1, stillLocked: 0 },
     { objectApiName: 'Opportunity', write: 'update', rows: 1, written: 0, stillLocked: 1 },
   ],
   pass2: {
@@ -14522,6 +14524,9 @@ for (const theme of STATE_THEMES) {
       await expect(
         page.getByTestId('frozen-report-sentAgainForALock-update-Opportunity'),
       ).toBeVisible({ timeout: 10_000 });
+      await expect(
+        page.getByTestId('frozen-report-sentAgainForALock-placeholder-Account'),
+      ).toBeVisible({ timeout: 10_000 });
       // The report closes on a checkpoint of the org the load filled.
       await expect(page.getByTestId('frozen-report-checkpoint-now')).toContainText(
         `keep ${QA_SANDBOX.alias} as it is now`,
@@ -14654,6 +14659,11 @@ for (const theme of STATE_THEMES) {
             },
           },
         ],
+        // And what it sent again for a record lock before it, said beside it too.
+        sentAgainForALock: [
+          { objectApiName: 'Contact', write: 'insert', rows: 12, written: 12, stillLocked: 0 },
+          { objectApiName: 'Account', write: 'delete', rows: 2, written: 1, stillLocked: 1 },
+        ],
       });
       const lines = page.getByTestId('frozen-load-progress').locator('li');
       await expect(lines).toHaveCount(4, { timeout: 10_000 });
@@ -14661,6 +14671,9 @@ for (const theme of STATE_THEMES) {
       await page.getByTestId('frozen-error').waitFor({ state: 'visible', timeout: 10_000 });
       await page
         .getByTestId('frozen-load-error-sweeps')
+        .waitFor({ state: 'visible', timeout: 10_000 });
+      await page
+        .getByTestId('frozen-load-error-sent-again-for-a-lock')
         .waitFor({ state: 'visible', timeout: 10_000 });
 
       await expectReadable(page, theme);

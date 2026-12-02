@@ -6391,6 +6391,7 @@
       "cancelRefused": "Could not cancel the load",
       "cancelRefusedDetail": "The load is no longer in progress, or it was not started from this window.",
       "sweptBeforeEnd": "Before the load ended, its sweep had already done this:",
+      "sentAgainBeforeEnd": "Before the load ended, it had sent these again for a record lock:",
       "pilotHint": "Loads one root record and what hangs under it, to try the load before the whole dataset.",
       "reloadHint": "Deletes from the target what earlier loads of this dataset created and this one does not find again, then loads.",
       "runReload": "Reload",
@@ -6514,6 +6515,12 @@
       "statuses": "Statuses applied after insert: {{restored}} — refused: {{refused}}",
       "leftToThePlatform": "Left out at load — the platform writes these records, or what they depend on, itself: {{objects}}",
       "excludedObjects": "Objects not loaded",
+      "excludedWhy": {
+        "notInTarget": "{{object}}: not in the target org, or not visible to the user who loads. Deploy it to the target, or give that user Read on it, then load again; or leave it out of the configuration (excludedObjects) and extract again.",
+        "orgSaid": "The target org answered: {{detail}}",
+        "notCreateable_one": "{{object}}: not createable in the target org, {{count}} record of the dataset not loaded. Give the user who loads Create on it in a permission set, where the platform lets a user create it; otherwise leave it out of the configuration (excludedObjects) and extract again.",
+        "notCreateable_other": "{{object}}: not createable in the target org, {{count}} records of the dataset not loaded. Give the user who loads Create on it in a permission set, where the platform lets a user create it; otherwise leave it out of the configuration (excludedObjects) and extract again."
+      },
       "heldForExcludedParents": "Left out at load — a lookup these records cannot go in without names an object excludedObjects leaves out, or they depend on such records; declare a placeholder in requiredLookupPlaceholders to load them: {{objects}}",
       "quotesLeftUnsynced": "Left unsynced with their quote, their products kept — the load wrote fewer of the quote's lines than of the opportunity's products, and syncing a quote replaces an opportunity's products with its lines: {{objects}}",
       "keysLeftEmpty": "Sent to be inserted without being looked up in the target by their identity keys — a key field stayed empty in what the load wrote, the dataset holding no value and no declared default filling it; keep the field in the rules, or key the object on a field the dataset holds: {{objects}}",
@@ -6522,6 +6529,8 @@
       "statusCode": "Status code",
       "sentAgainForALock": "Sent again for a record lock",
       "sentAgainForALockOf": {
+        "placeholder_one": "{{count}} technical placeholder the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} created.",
+        "placeholder_other": "{{count}} technical placeholders the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} created.",
         "update_one": "{{count}} update the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} written.",
         "update_other": "{{count}} updates the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} written.",
         "delete_one": "{{count}} delete of the purge the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} deleted.",
@@ -6601,7 +6610,7 @@
       "filesLeftOut": "Left out — their files cannot be pseudonymized without an approved keep rule: {{objects}}",
       "leftToThePlatform": "Left out — the platform writes these records, or what they depend on, itself: {{objects}}",
       "exclusionCosts": "Cannot be loaded as they are — they need an object excludedObjects leaves out: {{objects}}",
-      "requiredLeftEmpty": "Required by the source and left empty by the rules — a load will ask a value for each: {{fields}}"
+      "requiredLeftEmpty": "Required by the source and left empty by the rules — a load will ask a value for each: {{fields}}. Give each a rule that pseudonymizes it rather than clearing it and extract again, or declare its value in requiredFieldDefaults of the configuration."
     },
     "keptWithoutARule": {
       "note": "Kept unmasked, with no rule, as values of the schema rather than anyone's words: {{fields}}. Review them: one that says something about a person is better cleared.",
