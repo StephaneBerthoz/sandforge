@@ -94,19 +94,30 @@ describe('compare:execute content', () => {
     handler = new CompareHandler(deps);
   });
 
-  async function compare(types: string[]): Promise<CompareResult> {
+  /** What the handler posted first in answer to a comparison of `types`. */
+  async function answerTo(
+    types: string[],
+    extra: Record<string, unknown> = {},
+  ): Promise<BaseMessage & { payload: Record<string, unknown> }> {
     await handler.handle(
       inboundRequest({
         id: 'req-cmp-content',
         type: 'compare:execute',
         timestamp: Date.now(),
-        payload: { sourceOrgId: 'src', targetOrgId: 'tgt', types },
+        payload: { sourceOrgId: 'src', targetOrgId: 'tgt', types, ...extra },
       }),
     );
     const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
-    const response = postToWebview.mock.calls[0][0] as BaseMessage & { payload: CompareResult };
+    return postToWebview.mock.calls[0][0] as BaseMessage & { payload: Record<string, unknown> };
+  }
+
+  async function compare(
+    types: string[],
+    extra: Record<string, unknown> = {},
+  ): Promise<CompareResult> {
+    const response = await answerTo(types, extra);
     expect(response.type).toBe('compare:execute:response');
-    return response.payload;
+    return response.payload as unknown as CompareResult;
   }
 
   const byName = (diffs: CompareItem[]) => new Map(diffs.map((d) => [d.fullName, d]));
@@ -179,5 +190,39 @@ describe('compare:execute content', () => {
       }),
     ]);
     expect(result.summary.modified).toBe(0);
+  });
+
+  it('reads as many components from each org as the request asks for, and says that bound in the result', async () => {
+    // A fixed bound of 500 left 12,925 of 13,425 components both orgs held
+    // not compared, with no way to read more.
+    const classes = ['Billing', 'Invoicing', 'Tax'].map((fullName) => ({ fullName, body: 'a' }));
+    const source = orgWith('S', classes);
+    const target = orgWith('T', classes);
+    mockGetConn.mockImplementation((orgId: string) =>
+      Promise.resolve((orgId === 'src' ? source : target) as never),
+    );
+
+    const narrow = await compare(['ApexClass'], { readBudget: 1 });
+    expect(narrow.content).toMatchObject({
+      compared: 1,
+      notCompared: { over_budget: 2 },
+      budget: { components: 1, seconds: 90 },
+    });
+
+    vi.mocked(deps.broker.postToWebview).mockClear();
+    const wide = await compare(['ApexClass'], { readBudget: 2000 });
+    expect(wide.content).toMatchObject({
+      compared: 3,
+      notCompared: { over_budget: 0 },
+      budget: { components: 2000, seconds: 360 },
+    });
+  });
+
+  it('refuses a bound past the most one run reads, before it reads either org', async () => {
+    const response = await answerTo(['ApexClass'], { readBudget: 30_001 });
+
+    expect(response.type).toBe('compare:error');
+    expect(response.payload.code).toBe('INVALID_PAYLOAD');
+    expect(mockGetConn).not.toHaveBeenCalled();
   });
 });

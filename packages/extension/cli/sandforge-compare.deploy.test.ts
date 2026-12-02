@@ -749,6 +749,29 @@ describe('sandforge compare, a diff', () => {
     );
   });
 
+  it('reads by content as many components as --read-budget asks for, says what that costs, and waits for it', async () => {
+    const h = harness({ fields });
+    const { code, stdout } = await h.run(
+      noTerminal(),
+      '--op',
+      'execute',
+      '--type',
+      'CustomField',
+      '--read-budget',
+      '2000',
+    );
+
+    expect(code).toBe(0);
+    expect(h.sent[0]?.payload).toMatchObject({ types: ['CustomField'], readBudget: 2000 });
+    // The page's five minutes, and the 270 s the larger bound reads for beyond its 90.
+    expect(h.sent[0]?.timeoutMs).toBe(5 * 60_000 + 270_000);
+    expect(stdout).toContain(
+      'the diff reads by content up to 2000 components from each org: up to 200 readMetadata ' +
+        'calls in each org, and no read started after 360 s',
+    );
+    expect(stdout).toContain('(2000 per org, 360 s)');
+  });
+
   it('names the changes in --json beside the page’s answer, which keeps its published words', async () => {
     const h = harness({ fields });
     const { stdout } = await h.run(
@@ -869,6 +892,7 @@ describe('parseArgs, deploying', () => {
     ['--validate beside it, since it validates first', ['--validate', 'ApexClass:A']],
     ['--op beside it', ['--op', 'drift']],
     ['a comparison flag beside it', ['--type', 'ApexClass']],
+    ['--read-budget beside it', ['--read-budget', '2000']],
     ['--dry-run and --yes together', ['--dry-run', '--yes']],
     ['a type a deployment does not carry', ['--deploy', 'Profile:Admin']],
   ])('refuses --deploy with %s', (_what, extra) => {

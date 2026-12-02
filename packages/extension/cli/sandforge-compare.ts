@@ -67,6 +67,12 @@ import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { productionTargetRefusal } from './targetKind.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import type { InfraServices } from '../src/bridge/handlers/HandlerTypes.js';
+import {
+  DEFAULT_READ_BUDGET,
+  MAX_READ_COMPONENTS,
+  readBudgetOf,
+  readCallsOf,
+} from '../src/modules/compare/readBudget.js';
 
 const HELP = `sandforge compare — compare two orgs the way the Compare page does, without the editor, and deploy what differs as its Deploy tab does.
 
@@ -89,6 +95,11 @@ Options:
   --all-types            every category the page offers, as "Select all" does
   --exclude-managed      leave out what a managed package installed (execute),
                          as the page does with its box unticked
+  --read-budget <n>      the components a diff (execute) reads by content from
+                         each org: default 500, at most 30000. Each 10 more is
+                         a readMetadata call more in each org (Apex, a query
+                         per 50), and the time it reads for grows with it, 90 s
+                         per 500; the run waits for it
   --validate <Type:Name> a component to validate a deployment of, from the
                          source to the target; repeat for more
   --deploy <Type:Name>   a component to deploy from the source to the target,
@@ -188,6 +199,15 @@ export const PAGE_COMPONENT_TYPES: readonly MetadataComponentType[] = [
 /** How long the page waits for a diff (`COMPARE_TIMEOUT_MS` in ComparePage). */
 const PAGE_EXECUTE_TIMEOUT_MS = 5 * 60_000;
 
+/**
+ * How long a diff is waited for: the page's time, and what a larger
+ * `--read-budget` reads for beyond the default's. The page never reads more.
+ */
+function executeTimeoutMs(readBudget: number | undefined): number {
+  const extra = readBudgetOf(readBudget).seconds - DEFAULT_READ_BUDGET.seconds;
+  return PAGE_EXECUTE_TIMEOUT_MS + extra * 1000;
+}
+
 /** How long the page waits for a validation (`VALIDATE_TIMEOUT_MS` in DeployPanel). */
 const PAGE_VALIDATE_TIMEOUT_MS =
   (2 * DEPLOY_WAIT_MINUTES.retrieve + DEPLOY_WAIT_MINUTES.deploy + 1) * 60_000;
@@ -230,6 +250,8 @@ interface CliArgs {
   types: MetadataComponentType[];
   /** Whether the diff compares what a managed package installed; the page's box. */
   includeManaged: boolean;
+  /** The components the diff reads by content from each org; the default bound when absent. */
+  readBudget?: number;
   validation: ValidationArgs;
   /** What --deploy asks for; undefined without it. */
   deploy?: DeployArgs;
@@ -254,6 +276,7 @@ const FLAGS: CommandFlags = {
     '--run-test',
     '--store',
     '--wait',
+    '--read-budget',
   ],
 };
 
@@ -362,11 +385,15 @@ export function parseArgs(argv: string[]): CliArgs {
   if (diffLeftOut) {
     // Read by nothing once the diff is left out: a pipeline's gate on drift
     // would have passed whatever the orgs hold.
-    for (const flag of ['--fail-on-drift', '--exclude-managed']) {
+    for (const flag of ['--fail-on-drift', '--exclude-managed', '--read-budget']) {
       if (args.includes(flag)) {
         refuse(`${flag} goes with a diff, which needs a category: give --type or --all-types.`);
       }
     }
+  }
+  const readBudget = parseReadBudget(get, refuse);
+  if (readBudget !== undefined && !operations.includes('execute')) {
+    refuse('--read-budget goes with a diff (execute), which this run does not send.');
   }
 
   return {
@@ -376,6 +403,7 @@ export function parseArgs(argv: string[]): CliArgs {
     diffLeftOut,
     types,
     includeManaged: !args.includes('--exclude-managed'),
+    ...(readBudget !== undefined ? { readBudget } : {}),
     validation,
     storeDir: get('--store') ?? toolStoreOf('compare'),
     waitMs: parseWait(get, refuse),
@@ -396,6 +424,23 @@ function parseWait(
   return waitSeconds * 1000;
 }
 
+/**
+ * The components a diff reads by content from each org, or undefined for the
+ * default bound.
+ */
+function parseReadBudget(
+  get: (flag: string, fallback?: string) => string | undefined,
+  refuse: (line: string) => never,
+): number | undefined {
+  const given = get('--read-budget');
+  if (given === undefined) return undefined;
+  const components = Number(given);
+  if (!Number.isInteger(components) || components < 1 || components > MAX_READ_COMPONENTS) {
+    refuse(`--read-budget takes a whole number of components, 1 to ${MAX_READ_COMPONENTS}.`);
+  }
+  return components;
+}
+
 /** The flags of a comparison, which a run that deploys does not make. */
 const COMPARISON_FLAGS = [
   '--op',
@@ -404,6 +449,7 @@ const COMPARISON_FLAGS = [
   '--all-types',
   '--exclude-managed',
   '--fail-on-drift',
+  '--read-budget',
 ] as const;
 
 /**
@@ -595,10 +641,18 @@ export function describeCoverage(result: Pick<CompareResult, 'summary' | 'conten
   const leftOut = content.managedLeftOut
     ? `; left out, as asked: ${content.managedLeftOut} installed by a managed package`
     : '';
+  // What it left over the budget is the one reason a run can do something
+  // about: 12,925 components both orgs held were left so, and the line named
+  // no way to read them.
+  const more =
+    overBudget > 0 && content.budget.components < MAX_READ_COMPONENTS
+      ? `; --read-budget raises it, up to ${MAX_READ_COMPONENTS}, a readMetadata call per ` +
+        '10 more in each org'
+      : '';
   return (
     `  content compared for ${content.compared} of ${inBoth} in both orgs; not compared: ` +
-    `${overBudget} over the budget (${content.budget.components} per org, ${content.budget.seconds} s), ` +
-    `${unreadable} unreadable, ${readFailed} read failed${leftOut}`
+    `${overBudget} over the budget (${content.budget.components} per org, ` +
+    `${content.budget.seconds} s${more}), ${unreadable} unreadable, ${readFailed} read failed${leftOut}`
   );
 }
 
@@ -952,6 +1006,15 @@ export async function main(
     if (op === 'execute') {
       payload.types = args.types;
       payload.includeManaged = args.includeManaged;
+      if (args.readBudget !== undefined) {
+        payload.readBudget = args.readBudget;
+        const budget = readBudgetOf(args.readBudget);
+        log(
+          `the diff reads by content up to ${budget.components} components from each org: up ` +
+            `to ${readCallsOf(budget.components)} readMetadata calls in each org, and no read ` +
+            `started after ${budget.seconds} s`,
+        );
+      }
     }
     if (op === 'validate-deployment') {
       // What DeployPanel sends: the components, the level, and the names
@@ -965,7 +1028,7 @@ export async function main(
     const answer = await host.request({
       type: `compare:${op}`,
       payload,
-      ...(op === 'execute' ? { timeoutMs: PAGE_EXECUTE_TIMEOUT_MS } : {}),
+      ...(op === 'execute' ? { timeoutMs: executeTimeoutMs(args.readBudget) } : {}),
       ...(op === 'validate-deployment' ? { timeoutMs: PAGE_VALIDATE_TIMEOUT_MS } : {}),
     });
     const diff =

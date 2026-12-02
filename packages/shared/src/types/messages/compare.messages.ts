@@ -16,6 +16,12 @@ export interface CompareExecuteRequest extends BaseMessage {
     types: MetadataComponentType[];
     /** Leave the components a managed package installed out when false; compared when absent. */
     includeManaged?: boolean;
+    /**
+     * The components read by content from each org, the time bound growing
+     * with it; the default bound when absent. The command line's
+     * `--read-budget`: the page sends none.
+     */
+    readBudget?: number;
   };
 }
 

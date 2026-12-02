@@ -24,6 +24,7 @@ import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import type { DeployProgress, Waiting } from '../../modules/compare/MetadataDeployer.js';
+import { readBudgetOf } from '../../modules/compare/readBudget.js';
 
 /**
  * The types listMetadata answers only folder by folder, each with the type
@@ -511,7 +512,9 @@ export class CompareHandler implements DomainHandler {
    * the same listing, the same content read, the same bound. Both orgs are
    * only read.
    *
-   * @param payload - The two orgs and the component types to compare.
+   * @param payload - The two orgs, the component types to compare, and how
+   *   many components to read by content from each org (`readBudget`; the
+   *   default bound when absent).
    * @param signal - Stops the comparison: once it is aborted no request goes
    *   to either org, and the comparison settles at once with its reason, not
    *   with a result. A pipeline's Compare step passes its own.
@@ -524,6 +527,7 @@ export class CompareHandler implements DomainHandler {
       targetOrgId: string;
       types: string[];
       includeManaged?: boolean;
+      readBudget?: number;
     },
     signal?: AbortSignal,
   ): Promise<CompareResult> {
@@ -579,7 +583,9 @@ export class CompareHandler implements DomainHandler {
       (orgId) => (orgId === payload.sourceOrgId ? sourceConn : targetConn),
       signal,
     );
-    const metadataCompare = new MetadataCompare(fetchMetadata, diffEngine, contentReader);
+    const metadataCompare = new MetadataCompare(fetchMetadata, diffEngine, contentReader, {
+      budget: readBudgetOf(payload.readBudget),
+    });
 
     if (!this.deps.services) {
       throw new Error(

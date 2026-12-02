@@ -49,7 +49,9 @@ seconds, those whose listings differ first, shared evenly across the chosen
 types. A component both orgs hold that was not read is **not compared** (?),
 with the reason: beyond what one run reads, content that cannot be read (the
 Apex of a managed package is hidden), or a read that failed. It is neither a
-change nor a match.
+change nor a match. The page keeps that bound, since it waits five minutes for
+a whole comparison; from the command line, `--read-budget` reads more (see
+[Command line](#command-line)).
 
 What a managed package installed -- a component an org lists under the
 package's namespace prefix, as installed -- is compared with the rest while
@@ -176,6 +178,14 @@ type. With `--json`, the page's own message keeps its words, `removed` for
 what only the source holds and `added` for what only the target holds; beside
 it, `changes` lists them as `onlyInSource`, `onlyInTarget` and `modified`,
 each as `Type:Name`, the form `--deploy` takes.
+
+`--read-budget <components>` reads more of what both orgs hold by content than
+the page's 500 from each org, up to 30,000. Each ten more is one more
+readMetadata call in each org -- Apex is read by query, fifty a query -- and
+the time the reads may start in grows with it, ninety seconds per five
+hundred; the run says both before the diff, and waits for it. Its line of what
+was not compared names the flag while some components were left over the
+budget.
 
 `--deploy <Type:Name>`, given once per component, deploys as **Deploy from
 Diff** does, through the same two requests: the components are validated in
