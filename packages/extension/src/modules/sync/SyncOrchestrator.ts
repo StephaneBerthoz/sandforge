@@ -1721,25 +1721,11 @@ export class SyncOrchestrator {
       );
     };
 
+    // Each object is a partition of the Grappe view, told as it is through:
+    // done whole, as the view counts a partition, at 100%. Reported with the
+    // run's share so far, only the last object got there, and the view ended
+    // on "Partitions 1/N"; an object left out was not reported at all.
     let partitionIndex = 0;
-    /**
-     * Tell the Grappe view an object is through, done whole as the view
-     * counts a partition: at 100%. Reported with the run's share so far,
-     * only the last object got there, and the view ended on
-     * "Partitions 1/N"; an object left out was not reported at all.
-     */
-    const partitionDone = (processedRecords: number): void => {
-      if (!grappeActive) return;
-      partitionIndex++;
-      this.deps.onGrappeEvent?.({
-        type: 'grappe:partitionProgress',
-        payload: {
-          grappeId: `sync-partition-${partitionIndex}`,
-          percentage: 100,
-          processedRecords,
-        },
-      });
-    };
     for (const [index, objectConfig] of sortedObjects.entries()) {
       // A pause holds the run here, between two objects; a cancel ends it.
       await this.deps.pauseGate?.whilePaused(this.deps.signal);
@@ -1784,7 +1770,17 @@ export class SyncOrchestrator {
           );
         }
         await push(left);
-        partitionDone(left.processed);
+        if (grappeActive) {
+          partitionIndex++;
+          this.deps.onGrappeEvent?.({
+            type: 'grappe:partitionProgress',
+            payload: {
+              grappeId: `sync-partition-${partitionIndex}`,
+              percentage: 100,
+              processedRecords: left.processed,
+            },
+          });
+        }
         continue;
       }
       // The rows the object's read leaves to the platform, kept out here: its
@@ -2029,7 +2025,17 @@ export class SyncOrchestrator {
       // left out at its records, and theirs, are set.
       if (lastInCycle.has(objectConfig.objectApiName)) await settleCycle();
 
-      partitionDone(result.processed);
+      if (grappeActive) {
+        partitionIndex++;
+        this.deps.onGrappeEvent?.({
+          type: 'grappe:partitionProgress',
+          payload: {
+            grappeId: `sync-partition-${partitionIndex}`,
+            percentage: 100,
+            processedRecords: result.processed,
+          },
+        });
+      }
     }
 
     // The last write is through: the bypass the gate's lease holds is held no
