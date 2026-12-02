@@ -2738,6 +2738,40 @@ describe('files', () => {
     expect(lines.filter((line) => line.includes('DuplicateRecordSet created under'))).toEqual([]);
   });
 
+  it('says the records outside a rewind keeps, without --accept-outside, kept with what they hang from, its duplicate record set among them, never as deleted with them', () => {
+    const diff = diffOf([
+      object({
+        objectApiName: 'Contact',
+        toDelete: { createdSince: 0, broughtBackSince: 0, comesBackWithParent: 0 },
+        outside: [
+          { objectApiName: 'DuplicateRecordItem', count: 2, parents: 2 },
+          { objectApiName: 'DuplicateRecordSet', count: 1, parents: 2 },
+        ],
+      }),
+    ]);
+    const lines = previewLines('DEV-SB', checkpoint, { diff, estimate }, undefined, false, {
+      records: 3,
+      withFlag: 2_019 + 2,
+      limited: false,
+    });
+
+    expect(lines[2]).toBe(
+      '  3 kept of what it would delete: records made since outside the checkpoint hang from ' +
+        'them, or from what they hold, which their deletion would take along — with ' +
+        '--accept-outside, 2,021 to delete, those records with them',
+    );
+    expect(lines).toContain(
+      '  kept with what they hang from, outside the checkpoint: 2 DuplicateRecordItem created ' +
+        'under 2 Contact — --accept-outside deletes them with what they hang from',
+    );
+    expect(lines).toContain(
+      "  kept with them, outside the checkpoint: 1 DuplicateRecordSet in which DEV-SB's " +
+        'duplicate rules reported 2 Contact since the checkpoint — --accept-outside deletes it ' +
+        'with them',
+    );
+    expect(lines.join('\n')).not.toContain('also deleted with them');
+  });
+
   it('says nothing of files for a checkpoint taken before they were held', () => {
     const lines = previewLines('DEV-SB', checkpoint, {
       diff: diffOf([object({ toGiveBack: { records: 1, fields: 1, clearedLookups: 0 } })]),
@@ -3255,6 +3289,34 @@ describe('selectionLines and keptLines', () => {
 
     expect(lines.find((line) => line.startsWith('  also deletes again'))).toContain('Case 2');
     expect(lines.find((line) => line.startsWith('  also deleted with them'))).toContain('Case 3');
+  });
+
+  it('says apart what it deletes on its own of an object not named, which Undo couldn’t bring back, never as deleted again', () => {
+    const lines = selectionLines({
+      ...planOf([
+        {
+          objectApiName: 'Opportunity',
+          picked: false,
+          toDelete: 3,
+          withParent: 2,
+          toGiveBack: 0,
+          toBringBack: 0,
+          toRecreate: 0,
+        },
+        contacts,
+      ]),
+      undoCannot: [{ objectApiName: 'Opportunity', count: 1, reason: 'deletedBeforeParent' }],
+    });
+
+    expect(lines.join('\n')).not.toContain('also deletes again');
+    expect(lines).toContain(
+      '  also deleted on their own, outside the objects named: Opportunity 1 — made since under ' +
+        'the records it deletes, they point at a record it deletes after them, and Salesforce ' +
+        "keeps them in the recycle bin for good once it goes: Undo couldn't bring them back",
+    );
+    expect(lines.find((line) => line.startsWith('  also deleted with them'))).toContain(
+      'Opportunity 2',
+    );
   });
 
   it('leaves the other objects as they are, said so plainly, when it deletes nothing of them', () => {

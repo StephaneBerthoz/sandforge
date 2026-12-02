@@ -68,6 +68,7 @@ import {
 } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -1301,6 +1302,45 @@ describe('CheckpointHandler — the preview', () => {
     expect(said('wv-undo-2')).not.toContain('--accept-emails');
     // The words change, not the stop: both are refused under the emails' code.
     expect(answerOf(h, 'wv-undo-2').payload).toMatchObject({ code: 'EMAILS_DELIVERED' });
+  });
+
+  it('notes, before the first write of a rewind and of its undo, what each brings back, for a storage gate of the same org until it ends', async () => {
+    // Two runs into one org at once did not see each other: the second's
+    // gate read room the first was about to take.
+    const registeredAs = '00D000000000077AAA';
+    const h = harness({ registered: registered({ id: registeredAs as UUID }) });
+    noAutomation(h);
+    await h.send('wv-take-1', 'checkpoint:take', { ...TAKE, orgId: registeredAs });
+    const take = answerOf(h, 'wv-take-1');
+    expect(take.type).toBe('checkpoint:take:response');
+    const { checkpointId } = take.payload.checkpoint as { checkpointId: string };
+    changedSince(h);
+    const previewId = await previewed(h, checkpointId, 'wv-preview-1');
+    const sized = (_objectApiName: string, rows: number): number => rows * 2 * 1024;
+    const undelete = h.org.undelete.bind(h.org);
+    const seen: Array<ReturnType<typeof uncountedWritesOf>> = [];
+    h.org.undelete = (ids: string[]) => {
+      seen.push(uncountedWritesOf(registeredAs, 100, sized));
+      return undelete(ids);
+    };
+
+    h.org.ticking = true;
+    await h.send('wv-rewind-1', 'checkpoint:rewind', rewindOf(checkpointId, previewId));
+    const { rewindId } = resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response');
+    expect(seen).toEqual([expect.objectContaining({ runs: 1, writing: 1 })]);
+    // Ended: no longer taken off as still writing.
+    expect(uncountedWritesOf(registeredAs, 100, sized)?.writing).toBeUndefined();
+
+    await h.send('wv-undo-1', 'checkpoint:undo', {
+      checkpointId,
+      rewindId,
+      acceptAutomation: false,
+    });
+    expect(answerOf(h, 'wv-undo-1').type).toBe('checkpoint:undo:response');
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toMatchObject({ writing: 1 });
+    // Ended: no longer taken off as still writing.
+    expect(uncountedWritesOf(registeredAs, 100, sized)?.writing).toBeUndefined();
   });
 
   it('says nothing was confirmed of the emails an org withholds, whatever the request accepts', async () => {

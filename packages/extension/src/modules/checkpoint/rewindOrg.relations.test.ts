@@ -13,6 +13,7 @@ import {
   STAMP_FIELDS,
   T0,
   account,
+  automationOf,
   clock,
   contact,
   id,
@@ -27,6 +28,7 @@ import {
   type Taken,
 } from '../../test/rewindTestOrg.js';
 import { previewDirOf, rewindDirOf } from './OrgCheckpointStore.js';
+import { rewindStepsOf, selectionDiff } from './rewindBounds.js';
 import { planSelection, snapshotRowsOf } from './rewindPlan.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -359,6 +361,68 @@ describe('the relation of a contact to its account, its contact kept', () => {
     );
   });
 
+  /**
+   * A colleague changes the roles of the first contact's relation as the
+   * rewind begins to read the org: dated after Tr, it no longer goes with
+   * its contact by the dates the removal reads, and Salesforce deletes a
+   * contact's relation to its own account only with the contact.
+   */
+  const rolesChangedAsItReads = (t: Taken): void => {
+    t.org.refuse.set(
+      relation(4),
+      'To remove a direct relationship between a contact and an account, change the ' +
+        "contact's primary account or delete the contact.",
+    );
+    const read = t.org.serverTime.bind(t.org);
+    let changed = false;
+    t.org.serverTime = async () => {
+      const at = await read();
+      if (!changed) {
+        changed = true;
+        t.org.edit(RELATION, relation(4), { Roles: 'Decision Maker' }, COLLEAGUE);
+      }
+      return at;
+    };
+  };
+
+  it('is never sent on its own when changed as the rewind reads: kept, with its contact, and the rewind not refused for what Undo couldn’t bring back', async () => {
+    const t = await afterTheRun();
+    const diff = await previewed(t);
+    rolesChangedAsItReads(t);
+
+    const outcome = await rewound(t, diff.previewId);
+    const result = resultOf(outcome);
+
+    expect(t.org.deletes.flatMap(({ ids }) => ids)).not.toContain(relation(4));
+    expect(liveIdsOf(t, RELATION)).toEqual([relation(1), relation(4)]);
+    expect(liveIdsOf(t, 'Contact')).toEqual([contact(1), contact(4)]);
+    // The other contact goes, and its relation with it.
+    expect(binIdsOf(t, 'Contact')).toEqual([contact(5)]);
+    expect(result.residual).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          objectApiName: RELATION,
+          reason: 'changedDuringRewind',
+          count: 1,
+        }),
+        expect.objectContaining({ objectApiName: 'Contact', reason: 'kept', count: 1 }),
+      ]),
+    );
+  });
+
+  it('is never sent on its own when changed as the rewind reads, Undo’s limits accepted: Salesforce would refuse it', async () => {
+    const t = await afterTheRun();
+    const diff = await previewed(t);
+    rolesChangedAsItReads(t);
+
+    const result = resultOf(await rewound(t, diff.previewId, { request: { acceptNoUndo: true } }));
+
+    expect(t.org.deletes.flatMap(({ ids }) => ids)).not.toContain(relation(4));
+    expect(result.deleted.flatMap(({ refused }) => refused)).toEqual(result.deleted.map(() => 0));
+    expect(liveIdsOf(t, RELATION)).toEqual([relation(1), relation(4)]);
+    expect(result.undo?.cannot ?? []).toEqual([]);
+  });
+
   it('is kept, its contact not picked, in a rewind limited to the relations, naming Contact to add', async () => {
     const t = await afterTheRun();
     const diff = await previewed(t);
@@ -372,5 +436,58 @@ describe('the relation of a contact to its account, its contact kept', () => {
     expect(t.org.deletes).toEqual([]);
     expect(liveIdsOf(t, RELATION)).toEqual([relation(1), relation(4), relation(5)]);
     expect(result.residual[0]?.message).toContain('Rewind Contact with it');
+  });
+});
+
+describe('what runs as the relations go with their contacts', () => {
+  /**
+   * Triggers on a relation's and a contact's delete. Salesforce runs neither
+   * for a record its parent's delete takes along: a task deleted with its
+   * contact, a contact with its account, live (GC3, GC4), each refused when
+   * deleted on its own.
+   */
+  const relationGuard = {
+    objectApiName: RELATION,
+    flows: [],
+    triggers: [
+      { name: 'RelationGuard', events: ['beforeDelete' as const, 'afterDelete' as const] },
+    ],
+  };
+  const contactGuard = {
+    objectApiName: 'Contact',
+    flows: [],
+    triggers: [{ name: 'ContactGuard', events: ['beforeDelete' as const] }],
+  };
+
+  it('asks nothing of a rewind of contacts alone for the relations deleted with them', async () => {
+    const t = await afterTheRun();
+    const diff = await previewed(t);
+    const plan = await planOf(t, diff.previewId, diff.readAt, ['Contact'], true);
+
+    expect(rewindStepsOf(selectionDiff(diff, plan)).delete).toEqual(['Contact']);
+
+    // The contacts are sent on their own, their account left: their trigger runs.
+    const outcome = await rewound(t, diff.previewId, {
+      deps: { readAutomation: automationOf({ objects: [relationGuard] }) },
+      request: { objects: ['Contact'], acceptOutside: true },
+    });
+    expect(outcome.rewound).toBe(true);
+    if (!outcome.rewound) return;
+    expect(outcome.result.status).toBe('success');
+  });
+
+  it('asks nothing of a rewind of every object for the contacts and relations deleted with their account', async () => {
+    const t = await afterTheRun();
+    const diff = await previewed(t);
+
+    expect(rewindStepsOf(diff).delete).toEqual(['Account']);
+
+    const outcome = await rewound(t, diff.previewId, {
+      deps: { readAutomation: automationOf({ objects: [relationGuard, contactGuard] }) },
+    });
+    expect(outcome.rewound).toBe(true);
+    if (!outcome.rewound) return;
+    expect(outcome.result.status).toBe('success');
+    expect(t.org.deletes.flatMap(({ ids }) => ids)).toEqual([account(4)]);
   });
 });

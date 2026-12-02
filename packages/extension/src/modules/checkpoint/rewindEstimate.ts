@@ -1348,6 +1348,7 @@ function readAfterPass(
   held: EstimatedObject,
   relationships: ReadonlyMap<string, ObjectRelationships> | undefined,
   secondPassThrough: boolean,
+  kept = 0,
 ): ObjectRead {
   const first = readOf(object, held, relationships);
   const back = object.toBringBack;
@@ -1360,8 +1361,12 @@ function readAfterPass(
       object.unexplained +
       broughtBack(object) +
       toRecreate(object) +
-      waiting,
-    deleted: deletedFirst(object) + deletedNext(object) - waiting + stranded(object),
+      waiting +
+      kept,
+    deleted: Math.max(
+      0,
+      deletedFirst(object) + deletedNext(object) - waiting - kept + stranded(object),
+    ),
     valued:
       object.toGiveBack.records +
       object.touched +
@@ -1370,7 +1375,7 @@ function readAfterPass(
       toRecreate(object),
     backTo: stranded(object) > 0 || (held.undeletable === false && goneForGood(object) > 0),
     scans: goneForGood(object) > 0 && held.undeletable !== false,
-    deletes: waiting,
+    deletes: waiting + kept,
   };
 }
 
@@ -1525,15 +1530,20 @@ export function diffEstimate(input: DiffEstimateInput): Cost {
  * are to delete, and the users who last changed them named.
  */
 function readAfterPassCost(
-  input: DiffEstimateInput & Pick<RewindEstimateInput, 'readDiff'>,
+  input: DiffEstimateInput & Pick<RewindEstimateInput, 'readDiff' | 'kept'>,
   secondPassThrough: boolean,
   stampedAnew = false,
 ): Cost {
+  const kept = new Map(
+    (input.kept ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
+  );
   // Before the second, what it finds to give back — the activation the org
-  // stamped anew on what the first made again — names who last changed it.
+  // stamped anew on what the first made again — names who last changed it;
+  // so does what it finds still to delete, which it kept.
   const names =
-    !secondPassThrough &&
-    (stampedAnew || input.diff.objects.some((object) => deletedNext(object) > 0));
+    (!secondPassThrough &&
+      (stampedAnew || input.diff.objects.some((object) => deletedNext(object) > 0))) ||
+    kept.size > 0;
   // What a pass made again in an object nothing moved in moved it: its
   // describe goes with the others', before the change reads.
   const described = input.diff.described;
@@ -1544,7 +1554,13 @@ function readAfterPassCost(
     input.objects,
     readsOf({ ...input, diff: input.readDiff ?? input.diff }, (object, held) =>
       acted.has(object.objectApiName)
-        ? readAfterPass(object, held, input.relationships, secondPassThrough)
+        ? readAfterPass(
+            object,
+            held,
+            input.relationships,
+            secondPassThrough,
+            kept.get(object.objectApiName),
+          )
         : readOf(object, held, input.relationships),
     ),
     new Set(input.diff.unread.map((object) => object.objectApiName)),
@@ -1601,6 +1617,17 @@ export interface RewindEstimateInput extends DiffEstimateInput {
    * to are then described as it brings them back.
    */
   reusesPreview?: boolean;
+  /**
+   * Per object, the records to delete its plan keeps, for what hangs from
+   * them that it leaves — what outside the checkpoint was made since under
+   * them, without `acceptOutside` —, and those they hang from: the read after
+   * each pass finds them still to delete, reads what lies outside under them
+   * again, and names who changed them. Priced as gone, the rewind of every
+   * object of a run that kept two contacts for their duplicate rule's items,
+   * and the account they hang from, sent 90 requests for 81 estimated, live.
+   * Absent, none.
+   */
+  kept?: ReadonlyArray<{ objectApiName: string; count: number }>;
 }
 
 /**

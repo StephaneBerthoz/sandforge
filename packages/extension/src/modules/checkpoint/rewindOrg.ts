@@ -192,6 +192,7 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import * as z from 'zod';
 import {
+  BYTES_PER_MB,
   blindedBy,
   firedOnRemovalStepsOf,
   removalStepsWrites,
@@ -240,6 +241,7 @@ import {
   type HeldMute,
   type RunMute,
 } from '../forge/AutomationMuteLease.js';
+import { countedStorageBytes } from '../forge/ForgeRunGate.js';
 import { deliverabilityPartOf, type DeliverabilityGate } from '../forge/ForgeRunGate.js';
 import { readEmailDeliverability } from '../forge/targetDeliverability.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
@@ -755,6 +757,13 @@ export interface RewindDeps {
   runWriting?: (organizationId: string) => Promise<string | undefined> | string | undefined;
   /** Asked before a pass's first delete when the user may not delete some objects' records. */
   onUndeletable?: RunRemovalOptions['onUndeletable'];
+  /**
+   * Told, once its gate let it through and before its first write, the
+   * records it is about to add to the org per object — what it brings back
+   * from the recycle bin, with its first pass, and makes again —: what the
+   * storage gates of other runs into the org take off until it ends.
+   */
+  onWriting?: (adds: ReadonlyArray<{ objectApiName: string; records: number }>) => void;
   onProgress?: (progress: RewindProgress) => void;
   /** Stops the rewind before its next call to the org. */
   signal?: AbortSignal;
@@ -1704,8 +1713,11 @@ function keepingDescribes(reader: CompositeReader): {
 /** The objects whose records each step of a plan writes, and what a removal sets back to Draft. */
 function stepsOf(plan: RewindPlan): ForgeRemovalSteps {
   const objects = plan.objects;
+  // What goes with a parent it deletes runs nothing of its own: Salesforce
+  // ran neither the trigger nor the flow of a task deleted with its contact,
+  // nor of a contact deleted with its account (GC3, GC4).
   const deleted = objects
-    .filter((object) => object.deleted + object.withParentDeleted + object.nextPassDeleted > 0)
+    .filter((object) => object.deleted + object.nextPassDeleted > 0)
     .map((object) => object.objectApiName);
   return {
     bringBack: objects
@@ -1757,6 +1769,43 @@ function stepsWithLinks(plan: RewindPlan): ForgeRemovalSteps {
 function linkWrites(plan: RewindPlan): number {
   const { unlink, relink, share, unlinkFrom } = plan.links;
   return unlink.count + relink.count + share.count + unlinkFrom.count;
+}
+
+/**
+ * What `adds` take of the org's data storage, in MB, by the documented sizes
+ * (`countedStorageBytes`): what a rewind or an undo about to write tells the
+ * storage gates of other runs into the org (`RewindDeps.onWriting`).
+ */
+export function addedStorageMB(
+  adds: ReadonlyArray<{ objectApiName: string; records: number }>,
+): number {
+  return (
+    adds.reduce(
+      (bytes, { objectApiName, records }) =>
+        bytes + countedStorageBytes(objectApiName, { rows: records }),
+      0,
+    ) / BYTES_PER_MB
+  );
+}
+
+/** The reasons a plan keeps a record it would delete, for what hangs from it. */
+const KEPT_TO_DELETE: ReadonlySet<RewindPlanLeftReason> = new Set([
+  'outsideNotAccepted',
+  'holdsLeft',
+  'contactKept',
+]);
+
+/**
+ * Per object, the records to delete a plan keeps for what hangs from them,
+ * and those they hang from: the read after its pass finds them still to
+ * delete (`RewindEstimateInput.kept`).
+ */
+function keptOfPlan(plan: RewindPlan): Array<{ objectApiName: string; count: number }> {
+  const kept = new Map<string, number>();
+  for (const { objectApiName, reason, count } of plan.left) {
+    if (KEPT_TO_DELETE.has(reason)) kept.set(objectApiName, (kept.get(objectApiName) ?? 0) + count);
+  }
+  return [...kept].map(([objectApiName, count]) => ({ objectApiName, count }));
 }
 
 /** Whether a plan writes anything to the org. */
@@ -2133,9 +2182,14 @@ class Rewind {
         ? { diff: reused, dir: previewDirOf(folder, this.request.previewId) }
         : await this.diff(tr);
       first = await this.plan(1, previewDirOf(folder, this.request.previewId), fresh, tr);
-      this.confirmedSets = await confirmedDuplicateSets(
-        previewDirOf(folder, this.request.previewId),
-      );
+      // A set's items hang from the records it reports, outside every
+      // checkpoint: without --accept-outside, those records stay, and so does
+      // the set. Taken for planned, a set its preview named was counted among
+      // what the rewind set out to delete, and said left, live.
+      this.confirmedSets =
+        checkpoint.scope.mode === 'picked' && !this.request.acceptOutside
+          ? new Set()
+          : await confirmedDuplicateSets(previewDirOf(folder, this.request.previewId));
     } catch (err: unknown) {
       if (err instanceof OrgReadStopped || this.stopped()) throw new RewindStopped();
       throw err;
@@ -2252,6 +2306,7 @@ class Rewind {
       relationships: await this.relationships(),
       ...(this.confirmedSets.size > 0 ? { duplicateSets: this.confirmedSets.size } : {}),
       ...(reused ? { reusesPreview: true } : {}),
+      kept: keptOfPlan(first.plan),
     });
     const deliverability = deliverabilityPartOf(emails?.ofRun);
     const overBudget = budgetRefusal(
@@ -2307,6 +2362,17 @@ class Rewind {
     this.owners = new Set(rewindWriters(checkpoint.takenBy, this.userId).map(keyOf));
 
     // ─── The journal, then the passes ───
+    // What it brings back takes data storage again, which another run's
+    // storage gate into the org would read as room left until the org counts
+    // it: told before the first write, as those runs tell theirs.
+    this.deps.onWriting?.(
+      first.plan.objects.flatMap(
+        ({ objectApiName, broughtBack, backWithParent, carriers, recreated }) => {
+          const records = broughtBack + backWithParent + (carriers ?? 0) + recreated;
+          return records > 0 ? [{ objectApiName, records }] : [];
+        },
+      ),
+    );
     const journal = await openRewindJournal({
       folder,
       lock: this.lock,

@@ -2696,6 +2696,74 @@ describe('sandforge-checkpoint, a rewind of some objects', () => {
       result: { cameBackAlong: [{ objectApiName: 'AccountContactRelation', count: 2 }] },
     });
   });
+
+  it('says under its numbers what a rewind of contacts alone keeps for the relations made since under them, why, and what --accept-outside deletes', async () => {
+    // Run for real on a run's own objects, the rewind led with "0 to delete"
+    // while a feed item the org's automation made held the contact, and that
+    // the contact the account: the flag that deletes them came further down.
+    const quiet: ForgeTargetAutomation = {
+      objectsRead: ['Account', 'Contact', 'AccountContactRelation'],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 0,
+      requests: 0,
+    };
+    const org = new RelationsOrg();
+    org.comesBackOnlyWithParent.add('AccountContactRelation');
+    const h = harness({ org, automation: quiet });
+    await taken(h, '--name', 'Before the run', '--object', 'Account', '--object', 'Contact');
+    clock = T0 + 60_000;
+    h.org.add('Account', {
+      Id: id('001', 3),
+      Name: 'Made by the run',
+      LastModifiedById: COLLEAGUE,
+    });
+    for (const n of [1, 2]) {
+      h.org.add('Contact', {
+        Id: id('003', n),
+        LastName: 'Made by the run',
+        AccountId: id('001', 3),
+        LastModifiedById: COLLEAGUE,
+      });
+      h.org.add('AccountContactRelation', {
+        Id: id('07k', n),
+        AccountId: id('001', 3),
+        ContactId: id('003', n),
+        LastModifiedById: COLLEAGUE,
+      });
+    }
+    clock = T0 + 120_000;
+    const kept =
+      '  2 kept of what it would delete: records made since outside the objects named hang ' +
+      'from them, or from what they hold, which their deletion would take along — with ' +
+      '--accept-outside, 4 to delete, those records with them';
+
+    for (const command of [
+      ['rewind', '--org', 'DEV-SB', '--object', 'Contact', '--dry-run'],
+      ['preview', '--org', 'DEV-SB', '--object', 'Contact'],
+    ]) {
+      const { code, stdout, stderr } = await h.run(...command);
+      expect(code, stderr).toBe(0);
+      const lines = stdout.split('\n');
+      const counts = lines.indexOf('  0 to delete · 0 to give back · 0 to bring back');
+      expect(counts, stdout).toBeGreaterThan(0);
+      expect(lines[counts + 1]).toBe(kept);
+      expect(stdout).not.toContain('nothing to rewind');
+    }
+
+    const accepted = await h.run(
+      'rewind',
+      '--org',
+      'DEV-SB',
+      '--object',
+      'Contact',
+      '--accept-outside',
+      '--dry-run',
+    );
+    expect(accepted.stdout).toContain('  4 to delete · 0 to give back · 0 to bring back');
+    expect(accepted.stdout).not.toContain('kept of what it would delete');
+  });
 });
 
 describe('sandforge-checkpoint undo', () => {

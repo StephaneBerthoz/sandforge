@@ -532,12 +532,17 @@ export async function previewCheckpoint(
     automationRequests: automation?.requests ?? 0,
     ...(deliverabilityRequests > 0 ? { deliverabilityRequests } : {}),
     ...(muteRequests > 0 ? { muteRequests } : {}),
-    ...(setsNamed(selected) > 0 ? { duplicateSets: setsNamed(selected) } : {}),
+    // Kept with the records they report, without --accept-outside: never read again.
+    ...(setsNamed(selected) > 0 &&
+    !(checkpoint.scope.mode === 'picked' && request.acceptOutside === false)
+      ? { duplicateSets: setsNamed(selected) }
+      : {}),
     relationships,
     ...(request.reusesPreview === true ? { reusesPreview: true } : {}),
+    ...(plan !== undefined ? { kept: keptOfSelection(plan) } : {}),
   });
   const estimate: CheckpointEstimate = { ...cost, apiRequestsLeft: budget.remaining };
-  const records = writtenByDiff(acted.objects);
+  const records = writtenByDiff(acted.objects, acted.withParentDeleted);
   // What still runs: a rewind that mutes sends nothing of what its bypasses
   // keep quiet, which neither counts against the day's emails nor refuses it.
   const running = muted?.automation ?? automation;
@@ -548,22 +553,24 @@ export async function previewCheckpoint(
   // one that keeps it does not write, planned on this machine from the reads
   // made, the org not read again. Counted for the rewind that deletes it
   // alone, the page said the emails of an account its rewind kept.
-  const emailsKeepingOutside =
+  const keepingOutside =
     outsideHangs && request.acceptOutside === undefined && running
+      ? selectionDiff(
+          diff,
+          await planSelection({
+            checkpoint,
+            previewDir: previewDirOf(request.folder, previewId),
+            readAt,
+            acceptOutside: false,
+            heldRows: snapshotRowsOf(checkpoint, request.folder),
+            ...(signal ? { signal } : {}),
+          }),
+        )
+      : undefined;
+  const emailsKeepingOutside =
+    keepingOutside && running
       ? checkpointEmails(
-          writtenByDiff(
-            selectionDiff(
-              diff,
-              await planSelection({
-                checkpoint,
-                previewDir: previewDirOf(request.folder, previewId),
-                readAt,
-                acceptOutside: false,
-                heldRows: snapshotRowsOf(checkpoint, request.folder),
-                ...(signal ? { signal } : {}),
-              }),
-            ).objects,
-          ),
+          writtenByDiff(keepingOutside.objects, keepingOutside.withParentDeleted),
           running,
           budget.emails,
         )
@@ -607,4 +614,26 @@ export async function previewCheckpoint(
     estimate,
     ...(refusal ? { refusal } : {}),
   };
+}
+
+/** The reasons a plan keeps a record it would delete, for what hangs from it. */
+const KEPT_TO_DELETE: ReadonlySet<string> = new Set([
+  'outsideNotAccepted',
+  'holdsLeft',
+  'contactKept',
+]);
+
+/**
+ * Per object, the records to delete the plan of a selection keeps for what
+ * hangs from them, and those they hang from: the read after its pass finds
+ * them still to delete (`RewindEstimateInput.kept`).
+ */
+function keptOfSelection(
+  plan: Pick<RewindSelectionPlan, 'left'>,
+): Array<{ objectApiName: string; count: number }> {
+  const kept = new Map<string, number>();
+  for (const { objectApiName, reason, count } of plan.left) {
+    if (KEPT_TO_DELETE.has(reason)) kept.set(objectApiName, (kept.get(objectApiName) ?? 0) + count);
+  }
+  return [...kept].map(([objectApiName, count]) => ({ objectApiName, count }));
 }

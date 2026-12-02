@@ -320,6 +320,25 @@ describe('rewindPreviewFacts', () => {
     ).toBeUndefined();
   });
 
+  it('lists no delete of what goes with a parent the rewind deletes, Salesforce running nothing of its own for it, an order among it set back to Draft all the same', () => {
+    const deleting = (objectApiName: string, records: number) =>
+      diffObject(objectApiName, {
+        toDelete: { createdSince: records, broughtBackSince: 0, comesBackWithParent: 0 },
+      });
+    const steps = rewindSteps(
+      previewDiff({
+        objects: [deleting('Account', 2), deleting('Contact', 3), deleting('Order', 1)],
+        withParentDeleted: [
+          { objectApiName: 'Contact', count: 3 },
+          { objectApiName: 'Order', count: 1 },
+        ],
+      }),
+    );
+
+    expect(steps.delete).toEqual(['Account']);
+    expect(steps.setToDraft).toEqual(['Order']);
+  });
+
   it('lists an order or a contract the rewind makes again as given back too, as the rewind lists it: made a draft, it is given its status back', () => {
     const remaking = (objectApiName: string) => diffObject(objectApiName, { toRecreate: 1 });
     const steps = rewindSteps(
@@ -587,6 +606,25 @@ describe('a rewind of some objects', () => {
       { objectApiName: 'AccountContactRelation', records: 1_000 },
       { objectApiName: 'Case', records: 3 },
     ]);
+  });
+
+  it('never says deleted again, of an object not picked, what a rewind deletes on its own before a record it points at', () => {
+    const deals = {
+      objectApiName: 'Opportunity',
+      picked: false,
+      toDelete: 3,
+      withParent: 2,
+      toGiveBack: 0,
+      toBringBack: 0,
+      toRecreate: 0,
+    };
+
+    expect(
+      deletedAgain({
+        acts: [deals],
+        undoCannot: [{ objectApiName: 'Opportunity', count: 1, reason: 'deletedBeforeParent' }],
+      }),
+    ).toEqual([]);
   });
 
   it('says a rewind deletes records of the objects picked, whose lookups from the others Salesforce empties', () => {

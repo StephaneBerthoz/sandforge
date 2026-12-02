@@ -2175,6 +2175,7 @@ export function previewLines(
   answer: PreviewAnswer,
   user = 'the user SandForge connects as',
   acceptAutomation = false,
+  keptOutside?: KeptForOutside,
 ): string[] {
   const { diff } = answer;
   const totals = previewTotals(diff);
@@ -2183,10 +2184,16 @@ export function previewLines(
     `  ${count(totals.toDelete)} to delete · ${count(totals.toGiveBack)} to give back · ` +
       `${count(totals.toBringBack)} to bring back` +
       (totals.toRecreate > 0 ? ` · ${count(totals.toRecreate)} to make again` : ''),
+    ...(keptOutside ? [keptForOutsideLine(keptOutside)] : []),
   ];
   // What records outside the checkpoint hang from differs, though a rewind
-  // that keeps it writes nothing there.
-  if (!orgDiffers(diff) && !diff.objects.some((object) => object.outside.length > 0)) {
+  // that keeps it writes nothing there; so does what records outside the
+  // objects named hang from.
+  if (
+    !orgDiffers(diff) &&
+    !diff.objects.some((object) => object.outside.length > 0) &&
+    keptOutside === undefined
+  ) {
     lines.push(
       `  ${orgName} is as it was at '${checkpoint.name}' among the objects and fields it holds: ` +
         'nothing to rewind.',
@@ -2322,20 +2329,33 @@ export function previewLines(
     for (const outside of object.outside) {
       // A file to delete attached outside the checkpoint too leaves it as
       // well: said as files, not as records created under them. Nor is a
-      // duplicate record set created under the records it reports.
+      // duplicate record set created under the records it reports. Kept with
+      // what they hang from, without --accept-outside, they stay: said gone,
+      // a set the rewind then left was counted among what it set out to
+      // delete, live.
+      const kept = keptOutside !== undefined;
       lines.push(
         object.objectApiName === FILE_OBJECT && outside.objectApiName === FILE_LINK_OBJECT
           ? `  also attached outside the checkpoint: ${count(outside.parents)} file(s) it deletes, ` +
               `by ${count(outside.count)} link(s) to a library, a group or a record of another ` +
               'object — deleting them removes them from there as well'
           : outside.objectApiName === DUPLICATE_SET_OBJECT
-            ? `  also deleted with them, outside the checkpoint: ${count(outside.count)} ` +
-              `${DUPLICATE_SET_OBJECT} in which ${orgName}'s duplicate rules reported ` +
-              `${count(outside.parents)} ${object.objectApiName} since the checkpoint — an ` +
-              `undo brings ${outside.count === 1 ? 'it back without its' : 'them back without their'} ` +
-              'items, which Salesforce does not return'
-            : `  also deleted with them, outside the checkpoint: ${count(outside.count)} ` +
-              `${outside.objectApiName} created under ${count(outside.parents)} ${object.objectApiName}`,
+            ? kept
+              ? `  kept with them, outside the checkpoint: ${count(outside.count)} ` +
+                `${DUPLICATE_SET_OBJECT} in which ${orgName}'s duplicate rules reported ` +
+                `${count(outside.parents)} ${object.objectApiName} since the checkpoint — ` +
+                `--accept-outside deletes ${outside.count === 1 ? 'it' : 'them'} with them`
+              : `  also deleted with them, outside the checkpoint: ${count(outside.count)} ` +
+                `${DUPLICATE_SET_OBJECT} in which ${orgName}'s duplicate rules reported ` +
+                `${count(outside.parents)} ${object.objectApiName} since the checkpoint — an ` +
+                `undo brings ${outside.count === 1 ? 'it back without its' : 'them back without their'} ` +
+                'items, which Salesforce does not return'
+            : kept
+              ? `  kept with what they hang from, outside the checkpoint: ${count(outside.count)} ` +
+                `${outside.objectApiName} created under ${count(outside.parents)} ` +
+                `${object.objectApiName} — --accept-outside deletes them with what they hang from`
+              : `  also deleted with them, outside the checkpoint: ${count(outside.count)} ` +
+                `${outside.objectApiName} created under ${count(outside.parents)} ${object.objectApiName}`,
       );
     }
   }
@@ -2582,18 +2602,95 @@ const SELECTION_LEFT_WORDS: Readonly<Record<RewindSelectionLeftReason, string>> 
  * and what goes with a record it deletes —, what it leaves of them and why,
  * and the objects to add.
  */
+/**
+ * What a rewind without `--accept-outside` keeps of what it would delete, for
+ * records made since outside what it rewinds that hang from them, and what it
+ * deletes once the flag is given.
+ */
+export interface KeptForOutside {
+  /** The records it keeps for them, and those they hang from as far up as they go. */
+  records: number;
+  /** What it deletes with `--accept-outside`. */
+  withFlag: number;
+  /** Whether it is limited to some objects: what hangs from them is outside the objects named. */
+  limited: boolean;
+}
+
+/** The reasons a rewind keeps a record it would delete for what hangs from it. */
+const KEPT_FOR_OUTSIDE: ReadonlySet<RewindSelectionLeftReason> = new Set([
+  'outsideNotAccepted',
+  'holdsLeft',
+  'contactKept',
+]);
+
+/**
+ * The line under the three numbers of a rewind that keeps records for what
+ * outside it hangs from them: how many, why, and the flag that deletes them.
+ * Said only further down, the preview of a rewind of a run's own objects led
+ * with "0 to delete" while a feed item its automation made held the contact,
+ * and that the contact the account, live.
+ */
+export function keptForOutsideLine(kept: KeptForOutside): string {
+  return (
+    `  ${count(kept.records)} kept of what it would delete: records made since outside ` +
+    `${kept.limited ? 'the objects named' : 'the checkpoint'} hang from them, or from what they ` +
+    'hold, which their deletion would take along — with --accept-outside, ' +
+    `${count(kept.withFlag)} to delete, those records with them`
+  );
+}
+
+/**
+ * What a rewind of `objects` — every object, none named — keeps for what
+ * outside it hangs from its records, as `counted`, its plan without
+ * `--accept-outside`, says, and what it deletes with the flag, as its plan
+ * with it says: asked of the host, read from the preview's folder on this
+ * machine, the org not read. Nothing when the flag is given, or when nothing
+ * is kept for that.
+ */
+async function keptForOutsideOf(
+  host: PanelHost,
+  checkpoint: OrgCheckpoint,
+  diff: RewindDiff,
+  counted: Selection | undefined,
+  objects: readonly string[] | undefined,
+  acceptOutside: boolean,
+): Promise<KeptForOutside | undefined> {
+  if (acceptOutside || counted === undefined) return undefined;
+  const left = counted.plan.left;
+  if (!left.some((entry) => entry.reason === 'outsideNotAccepted')) return undefined;
+  const records = left
+    .filter((entry) => KEPT_FOR_OUTSIDE.has(entry.reason))
+    .reduce((sum, entry) => sum + entry.count, 0);
+  const every = checkpoint.objects.map(({ objectApiName }) => objectApiName);
+  const accepted = await selectionOf(host, diff, objects ?? every, true);
+  return {
+    records,
+    withFlag: previewTotals(accepted.diff).toDelete,
+    limited: objects !== undefined,
+  };
+}
+
 export function selectionLines(plan: RewindSelectionPlan): string[] {
   const others = plan.acts.filter((act) => !act.picked);
+  /** Of an object not picked, the records it deletes on their own, which Undo couldn't bring back. */
+  const aloneOf = (objectApiName: string): number =>
+    plan.undoCannot
+      .filter((cannot) => cannot.objectApiName === objectApiName)
+      .reduce((sum, cannot) => sum + cannot.count, 0);
   const again = others.flatMap((act) => {
-    const records = act.toDelete - (act.withParent ?? 0);
+    const records = act.toDelete - (act.withParent ?? 0) - aloneOf(act.objectApiName);
     return records > 0 ? [`${act.objectApiName} ${count(records)}`] : [];
   });
   const along = others.flatMap((act) =>
     (act.withParent ?? 0) > 0 ? [`${act.objectApiName} ${count(act.withParent ?? 0)}`] : [],
   );
+  const alone = others.flatMap((act) => {
+    const records = aloneOf(act.objectApiName);
+    return records > 0 ? [`${act.objectApiName} ${count(records)}`] : [];
+  });
   const lines = [
     `  limited to ${plan.objects.join(', ')}: the other objects are left as they are` +
-      (again.length + along.length > 0 ? ', but for the records said below' : '') +
+      (again.length + along.length + alone.length > 0 ? ', but for the records said below' : '') +
       ', and what still differs in them is counted apart',
   ];
   if (again.length > 0) {
@@ -2610,6 +2707,16 @@ export function selectionLines(plan: RewindSelectionPlan): string[] {
       `  also deleted with them, outside the objects named: ${someOf(along)} — made since ` +
         'under the records it deletes, they go to the recycle bin with them, and an undo ' +
         'brings them back with them',
+    );
+  }
+  // Gone with them, they would stay in the bin for good all the same: sent
+  // first, they are said, and Undo says it as it tries them.
+  if (alone.length > 0) {
+    lines.push(
+      `  also deleted on their own, outside the objects named: ${someOf(alone)} — made since ` +
+        'under the records it deletes, they point at a record it deletes after them, and ' +
+        "Salesforce keeps them in the recycle bin for good once it goes: Undo couldn't bring " +
+        'them back',
     );
   }
   for (const left of plan.left) {
@@ -3701,6 +3808,14 @@ export async function main(
         const kept = objects ? undefined : await keptOf(host, checkpoint, preview.diff, false);
         const counted = selection ?? kept;
         const shown = counted ? { ...preview, diff: counted.diff } : preview;
+        const keptOutside = await keptForOutsideOf(
+          host,
+          checkpoint,
+          preview.diff,
+          counted,
+          objects,
+          false,
+        );
         // What a rewind given no flag meets, as rewind --dry-run says it: the
         // preview's own refusal, then each acceptance it needs. A preview of a
         // contact the recycle bin no longer gave back said "1 to make again"
@@ -3718,7 +3833,16 @@ export async function main(
           }),
         );
         const [first] = refused;
-        for (const line of previewLines(args.org, checkpoint, shown, org.username)) say(line);
+        for (const line of previewLines(
+          args.org,
+          checkpoint,
+          shown,
+          org.username,
+          false,
+          keptOutside,
+        )) {
+          say(line);
+        }
         for (const line of selection ? selectionLines(selection.plan) : []) say(line);
         for (const line of kept ? keptLines(kept.plan) : []) say(line);
         for (const each of refused.slice(preview.refusal ? 1 : 0)) {
@@ -4371,6 +4495,14 @@ async function rewind(
   const kept = objects ? undefined : await keptOf(host, checkpoint, whole.diff, args.acceptOutside);
   const counted = selection ?? kept;
   const shown = counted ? { ...whole, diff: counted.diff } : whole;
+  const keptOutside = await keptForOutsideOf(
+    host,
+    checkpoint,
+    whole.diff,
+    counted,
+    objects,
+    args.acceptOutside,
+  );
   // Asked to mute, what it would assign and what still runs is said before
   // the question, and the lines and the gate read what still runs: a preview
   // that named the flows and emails its mute keeps quiet contradicted the
@@ -4387,6 +4519,7 @@ async function rewind(
     preview,
     org.username,
     args.acceptAutomation,
+    keptOutside,
   )) {
     say(line);
   }
