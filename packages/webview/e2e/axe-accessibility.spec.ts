@@ -7633,12 +7633,34 @@ for (const theme of SCANNED_THEMES) {
       await pickAutopilotObjectsAndScan(bridge, page);
 
       // Step 3: Review — the plan's numbers, the neutralization of emails and
-      // phone numbers, and the framework behind its disclosure, opened.
+      // phone numbers, the target's validation rules, one its user cannot
+      // lift said in the warning colour, and the framework behind its
+      // disclosure, opened.
       await bridge.respondToNext('autopilot:generate-plan', 'autopilot:plan-ready', {
         plan: MOCK_PLAN,
         graph: MOCK_GRAPH,
+        validationRules: {
+          rules: [
+            {
+              objectApiName: 'Account',
+              name: 'Provider_Only',
+              message: 'Only providers may be edited.',
+              liftedBy: ['Account_Bypass'],
+            },
+            {
+              objectApiName: 'Account',
+              name: 'Phone_Required',
+              message: 'A phone is required.',
+              field: 'Phone',
+              liftedBy: ['Edit_Providers'],
+              held: ['Edit_Providers'],
+            },
+          ],
+          onChangeOnly: [{ objectApiName: 'Contact', names: ['Locked_Once_Sent'] }],
+        },
       });
       await page.getByTestId('step4-review').waitFor({ state: 'visible', timeout: 5000 });
+      await page.getByTestId('step4-validation-rules').waitFor({ state: 'visible' });
       const review = await checkAccessibility(page);
       expectNoViolations(review);
       await page.getByTestId('step4-compliance-advanced').locator('summary').click();
