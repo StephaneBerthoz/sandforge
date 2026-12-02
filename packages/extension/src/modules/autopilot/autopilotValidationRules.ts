@@ -26,6 +26,7 @@ import type {
   AutopilotPlanValidationRules,
   AutopilotRefusal,
   AutopilotValidationRule,
+  ForgeContactPointKind,
   MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
 import { VALIDATION_REFUSAL, ruleOfRefusal } from '@sandforge/shared';
@@ -40,6 +41,8 @@ import {
   toolingRetrievesOver,
 } from '../forge/TargetAutomationReader.js';
 import { queryAllPages } from '../forge/queryAllPages.js';
+import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
+import { contactPointRuleWords, contactPointsReadBy } from '../forge/stages/contactPointForms.js';
 
 /** What a plan's rules are read through: the target's metadata, and what its user holds. */
 export interface PlanRulesReads {
@@ -54,6 +57,14 @@ export interface PlanRulesReads {
    * name, in lower case.
    */
   held: () => Promise<ReadonlySet<string>>;
+  /**
+   * The email and phone fields of an object a run writes unreachable, by the
+   * target's names (`contactPointFieldsOf` over its describe): what a rule
+   * whose formula reads one is named beside. Absent, none is.
+   */
+  unreachable?: (
+    objectApiName: string,
+  ) => Promise<ReadonlyArray<{ name: string; kind: ForgeContactPointKind }>>;
 }
 
 /** A value of a row as text, or nothing. */
@@ -66,7 +77,7 @@ const textOf = (value: unknown): string => (typeof value === 'string' ? value : 
  * its user holds over its data API.
  */
 export function planRulesReadsOver(
-  conn: Pick<Connection, 'query' | 'queryMore' | 'tooling' | 'version' | 'request'>,
+  conn: Pick<Connection, 'query' | 'queryMore' | 'tooling' | 'version' | 'request' | 'sobject'>,
 ): PlanRulesReads {
   const { tooling } = conn;
   return {
@@ -99,6 +110,17 @@ export function planRulesReadsOver(
           permissionKey(textOf(row.NamespacePrefix), textOf(row.DeveloperName)),
         ),
       ),
+    unreachable: async (objectApiName) =>
+      contactPointFieldsOf(
+        (await conn.sobject(objectApiName).describe()).fields.map((field) => ({
+          name: field.name,
+          type: field.type,
+          ...(typeof field.length === 'number' ? { length: field.length } : {}),
+          queryable: true,
+          createable: field.createable === true,
+          isReference: field.type === 'reference',
+        })),
+      ).map(({ name, kind }) => ({ name, kind })),
   };
 }
 
@@ -138,7 +160,25 @@ export async function readPlanValidationRules(
       held = { unread: reasonOf(err) };
     }
   }
-  return planValidationRulesOf(read, held, lifted);
+  // The email and phone fields of each object a rule's formula reads, which a
+  // run writes unreachable: described only for an object such a rule is on.
+  // Run into a client sandbox, a rule of `\.[A-Z]{2,4}$` refused `.invalid`.
+  const unreachable = new Map<
+    string,
+    ReadonlyArray<{ name: string; kind: ForgeContactPointKind }>
+  >();
+  const reading = reads.unreachable;
+  if (reading) {
+    const objects = new Set(
+      read
+        .filter((rule) => !rule.onChangeOnly && (rule.reads ?? []).length > 0)
+        .map((r) => r.objectApiName),
+    );
+    for (const objectApiName of objects) {
+      unreachable.set(objectApiName, await reading(objectApiName).catch(() => []));
+    }
+  }
+  return planValidationRulesOf(read, held, lifted, unreachable);
 }
 
 /**
@@ -151,11 +191,14 @@ export async function readPlanValidationRules(
  * @param held - The keys of the custom permissions the user the run writes as
  *   holds; why they could not be read; or absent, not read for no rule names one.
  * @param lifted - What the run's mute lifts beside what it silences.
+ * @param unreachable - Per object, the email and phone fields a run writes
+ *   unreachable: a rule whose formula reads one names it (`readsUnreachable`).
  */
 export function planValidationRulesOf(
   read: readonly ActiveValidationRule[],
   held?: ReadonlySet<string> | { unread: string },
   lifted?: readonly MutedAutomationAlsoLifted[],
+  unreachable?: ReadonlyMap<string, ReadonlyArray<{ name: string; kind: ForgeContactPointKind }>>,
 ): AutopilotPlanValidationRules {
   const holds = held !== undefined && !('unread' in held) ? held : undefined;
   const rules: AutopilotValidationRule[] = [];
@@ -176,10 +219,15 @@ export function planValidationRulesOf(
               entry.objectApiName.toLowerCase() === rule.objectApiName.toLowerCase(),
           )
         : undefined;
+    const readsUnreachable = contactPointsReadBy(
+      rule.reads,
+      unreachable?.get(rule.objectApiName) ?? [],
+    ).map(({ field }) => field);
     rules.push({
       objectApiName: rule.objectApiName,
       name: rule.name,
       message: rule.message,
+      ...(readsUnreachable.length > 0 ? { readsUnreachable } : {}),
       ...(rule.field !== undefined ? { field: rule.field } : {}),
       ...(liftedBy !== undefined ? { liftedBy: [...liftedBy] } : {}),
       ...(heldOf.length > 0 ? { held: heldOf } : {}),
@@ -256,6 +304,7 @@ export function liftWords(rule: AutopilotValidationRule, heldUnread = false): st
 export function planValidationRuleLines(
   list: AutopilotPlanValidationRules,
   target: string,
+  keepContactPoints = false,
 ): string[] {
   if (list.unread !== undefined) {
     return [
@@ -278,6 +327,13 @@ export function planValidationRuleLines(
       const on = rule.field !== undefined ? ` on ${rule.field}` : '';
       lines.push(`    ${rule.name}${on}: ${rule.message ? `"${rule.message}"` : '(no message)'}`);
       lines.push(`      ${liftWords(rule, list.heldUnread !== undefined)}`);
+      // A rule that may refuse the form the run writes an email or a phone
+      // in, and what the run does then; nothing for a run that keeps them.
+      if (!keepContactPoints && (rule.readsUnreachable ?? []).length > 0) {
+        lines.push(
+          `      ${contactPointRuleWords((rule.readsUnreachable ?? []).map((field) => ({ field })))}`,
+        );
+      }
     }
   }
   if (list.rules.length === 0) lines.push('  none may refuse an insert');

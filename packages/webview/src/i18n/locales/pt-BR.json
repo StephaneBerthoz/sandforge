@@ -6038,6 +6038,7 @@
       "onChangeOnly": "Deixadas de fora, pois sua fórmula só vale na alteração de um registro, o que uma inserção nunca é; a segunda passada, que preenche as pesquisas e devolve os status, pode encontrá-las: {{rules}}.",
       "heldUnread": "As permissões personalizadas do usuário com que o SandForge grava não puderam ser lidas ({{reason}}).",
       "refusedBy": "Recusado por {{rule}}, que o plano listou.",
+      "readsUnreachable": "Lê {{fields}}, que a execução grava inalcançável a menos que Neutralizar e-mails e números de telefone esteja desmarcado: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo.",
       "refusedByARule": "Recusado por uma regra de validação do destino: o plano listou as que podem recusar estas inserções.",
       "refusedUnlisted": "Recusado por uma regra de validação do destino, que o plano não pôde listar."
     },

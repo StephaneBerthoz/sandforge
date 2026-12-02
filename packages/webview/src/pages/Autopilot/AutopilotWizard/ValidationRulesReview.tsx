@@ -109,6 +109,18 @@ export const ValidationRulesReview: React.FC<{
                       >
                         {ruleLiftText(t, rule, heldUnread)}
                       </span>
+                      {/* A rule that may refuse the form the run writes an
+                          email or a phone in, and what the run does then. */}
+                      {(rule.readsUnreachable ?? []).length > 0 && (
+                        <span
+                          className="text-text-secondary"
+                          data-testid="step4-validation-rule-unreachable"
+                        >
+                          {t('autopilot.rules.readsUnreachable', {
+                            fields: (rule.readsUnreachable ?? []).join(', '),
+                          })}
+                        </span>
+                      )}
                     </li>
                   ))}
               </ul>

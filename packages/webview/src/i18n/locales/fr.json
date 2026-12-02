@@ -6038,6 +6038,7 @@
       "onChangeOnly": "Écartées, leur formule ne valant qu’au changement d’un enregistrement, ce qu’une insertion n’est jamais ; la seconde passe, qui remplit les recherches et rend les statuts, peut les rencontrer : {{rules}}.",
       "heldUnread": "Les autorisations personnalisées de l’utilisateur sous lequel SandForge écrit n’ont pas pu être lues ({{reason}}).",
       "refusedBy": "Refusé par {{rule}}, que le plan a listée.",
+      "readsUnreachable": "Lit {{fields}}, que le run écrit injoignable sauf si Neutraliser les e-mails et les numéros de téléphone est décoché : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ.",
       "refusedByARule": "Refusé par une règle de validation de la cible : le plan a listé celles qui peuvent refuser ces insertions.",
       "refusedUnlisted": "Refusé par une règle de validation de la cible, que le plan n’a pas pu lister."
     },

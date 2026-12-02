@@ -6038,6 +6038,7 @@
       "onChangeOnly": "Ausgelassen, da ihre Formel nur bei einer Änderung eines Datensatzes greift, was ein Einfügen nie ist; der zweite Durchgang, der Nachschlagefelder füllt und Status zurückgibt, kann auf sie treffen: {{rules}}.",
       "heldUnread": "Die benutzerdefinierten Berechtigungen des Benutzers, als der SandForge schreibt, konnten nicht gelesen werden ({{reason}}).",
       "refusedBy": "Abgelehnt von {{rule}}, die der Plan aufgelistet hat.",
+      "readsUnreachable": "Liest {{fields}}, was der Lauf unerreichbar schreibt, es sei denn, „E-Mail-Adressen und Telefonnummern neutralisieren“ ist deaktiviert: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld.",
       "refusedByARule": "Abgelehnt von einer Validierungsregel des Ziels: Der Plan hat die aufgelistet, die diese Einfügungen ablehnen können.",
       "refusedUnlisted": "Abgelehnt von einer Validierungsregel des Ziels, die der Plan nicht auflisten konnte."
     },

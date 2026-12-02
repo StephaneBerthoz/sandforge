@@ -184,6 +184,42 @@ describe('readPlanValidationRules', () => {
     );
     expect(list.heldUnread).toBe('INSUFFICIENT_ACCESS');
   });
+
+  it('names beside a rule the email and phone fields its formula reads, which the run writes unreachable, and says what the run does if it refuses them', async () => {
+    // Run into a client sandbox, a rule of `\.[A-Z]{2,4}$` refused the
+    // address under .invalid, and nothing had said it before the write.
+    const unreachable = vi.fn(async () => [
+      { name: 'Email', kind: 'email' as const },
+      { name: 'Phone', kind: 'phone' as const },
+    ]);
+    const list = await readPlanValidationRules(
+      {
+        rules: async () => [
+          read('Contact', 'Email_Format', { liftedBy: [], reads: ['Email'] }),
+          read('Contact', 'Name_Set', { liftedBy: [], reads: ['LastName'] }),
+          read('Account', 'Unread_Formula'),
+        ],
+        held: async () => new Set(),
+        unreachable,
+      },
+      ['Account', 'Contact'],
+    );
+
+    expect(list.rules.map((rule) => [rule.name, rule.readsUnreachable])).toEqual([
+      ['Email_Format', ['Email']],
+      ['Name_Set', undefined],
+      ['Unread_Formula', undefined],
+    ]);
+    // Described only for an object a read formula is on.
+    expect(unreachable.mock.calls).toEqual([['Contact']]);
+    const lines = planValidationRuleLines(list, 'TGT');
+    expect(lines).toContain(
+      '      reads Email, which the run writes unreachable: refused, a row goes again with ' +
+        'another unreachable form — an address once under .test, a phone number in up to 3 ' +
+        'other layouts of the same fictional number — then without the field',
+    );
+    expect(planValidationRuleLines(list, 'TGT', true).join('\n')).not.toContain('unreachable');
+  });
 });
 
 describe('the words of the plan', () => {

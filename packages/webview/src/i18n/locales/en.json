@@ -6038,6 +6038,7 @@
       "onChangeOnly": "Left out, their formula holding only on a change of a record, which an insert never is; the second pass, which fills lookups and gives statuses back, may meet them: {{rules}}.",
       "heldUnread": "The custom permissions of the user SandForge writes as could not be read ({{reason}}).",
       "refusedBy": "Refused by {{rule}}, which the plan listed.",
+      "readsUnreachable": "Reads {{fields}}, which the run writes unreachable unless Neutralize emails and phone numbers is unticked: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field.",
       "refusedByARule": "Refused by a validation rule of the target: the plan listed those that may refuse these inserts.",
       "refusedUnlisted": "Refused by a validation rule of the target, which the plan could not list."
     },

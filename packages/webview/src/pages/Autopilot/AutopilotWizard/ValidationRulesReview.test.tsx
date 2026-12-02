@@ -77,6 +77,32 @@ describe('ValidationRulesReview', () => {
     );
   });
 
+  it('says under a rule that reads an email or a phone the run writes unreachable what the run does if it refuses it', () => {
+    render(
+      <ValidationRulesReview
+        rules={{
+          rules: [
+            {
+              objectApiName: 'Contact',
+              name: 'Email_Format',
+              message: 'Bad address.',
+              field: 'Email',
+              liftedBy: [],
+              readsUnreachable: ['Email'],
+            },
+          ],
+        }}
+        target="QA"
+      />,
+    );
+
+    expect(screen.getByTestId('step4-validation-rule-unreachable').textContent).toBe(
+      'Reads Email, which the run writes unreachable unless Neutralize emails and phone numbers ' +
+        'is unticked: refused, a record goes again with an address under .test or the phone ' +
+        'number in another layout of the same fictional number, then without the field.',
+    );
+  });
+
   it('says it in French too', async () => {
     await act(async () => {
       i18n.addResourceBundle('fr', 'translation', fr, true, true);

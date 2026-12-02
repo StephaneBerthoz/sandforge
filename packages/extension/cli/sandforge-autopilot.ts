@@ -1032,7 +1032,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         )
       : undefined;
   if (validationRules) {
-    for (const line of planValidationRuleLines(validationRules, args.target)) log(line);
+    for (const line of planValidationRuleLines(
+      validationRules,
+      args.target,
+      args.keepContactPoints,
+    )) {
+      log(line);
+    }
   }
   /** Each reason a real run is refused for, under its code, in the order the lines say them. */
   const coded = (code: string, message: string | undefined): RunRefusal | undefined =>
