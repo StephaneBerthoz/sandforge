@@ -107,7 +107,7 @@ export const Dialog: React.FC<DialogProps> = ({
           {title}
         </h2>
         {description && (
-          <p id={descId} className="text-xs text-(--vscode-descriptionForeground,#868686) mb-3">
+          <p id={descId} className="text-xs text-text-secondary mb-3">
             {description}
           </p>
         )}

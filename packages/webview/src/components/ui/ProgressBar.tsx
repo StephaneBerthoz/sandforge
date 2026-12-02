@@ -75,9 +75,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
             </span>
           )}
           {showPercent && !indeterminate && (
-            <span className="text-xs text-(--vscode-descriptionForeground,#868686)">
-              {Math.round(percent)}%
-            </span>
+            <span className="text-xs text-text-secondary">{Math.round(percent)}%</span>
           )}
         </div>
       )}

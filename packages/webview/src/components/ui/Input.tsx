@@ -66,10 +66,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           </span>
         )}
         {!error && hint && (
-          <span
-            id={`${inputId}-hint`}
-            className="text-xs text-(--vscode-descriptionForeground,#868686)"
-          >
+          <span id={`${inputId}-hint`} className="text-xs text-text-secondary">
             {hint}
           </span>
         )}

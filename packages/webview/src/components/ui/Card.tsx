@@ -89,9 +89,7 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
         >
           {title}
         </h3>
-        {subtitle && (
-          <p className="text-xs text-(--vscode-descriptionForeground,#868686) mt-0.5">{subtitle}</p>
-        )}
+        {subtitle && <p className="text-xs text-text-secondary mt-0.5">{subtitle}</p>}
       </div>
       {action && <div>{action}</div>}
     </div>

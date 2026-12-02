@@ -22,7 +22,7 @@ export const vsCodeTokens = {
 
   // Foregrounds
   fgPrimary: 'var(--vscode-editor-foreground, #d4d4d4)',
-  fgSecondary: 'var(--vscode-descriptionForeground, #868686)',
+  fgSecondary: 'var(--vscode-descriptionForeground, #9d9d9d)',
   fgMuted: 'var(--vscode-disabledForeground, #6b6b6b)',
   fgLink: 'var(--vscode-textLink-foreground, #3794ff)',
   fgBadge: 'var(--vscode-badge-foreground, #ffffff)',

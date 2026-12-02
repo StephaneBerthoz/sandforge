@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cn, vsCodeTokens } from './index';
 
 describe('cn', () => {
@@ -48,6 +50,16 @@ describe('vsCodeTokens', () => {
     expect(vsCodeTokens.error).toContain('--vscode-errorForeground');
     expect(vsCodeTokens.warning).toContain('--vscode-editorWarning-foreground');
     expect(vsCodeTokens.success).toContain('--vscode-testing-iconPassed');
+  });
+
+  it('falls back for the description colour on the fallback of the panel token', () => {
+    // #868686 read 4.21:1 on the panel's #252526 where no host sends the
+    // colour; design-system.css gives --sf-text-secondary one that reads there.
+    const css = readFileSync(resolve(__dirname, '../styles/design-system.css'), 'utf8');
+    const token =
+      /--sf-text-secondary:\s*(var\(--vscode-descriptionForeground, #[0-9a-fA-F]+\));/.exec(css);
+    expect(token?.[1]).toBeDefined();
+    expect(vsCodeTokens.fgSecondary).toBe(token?.[1]);
   });
 
   it('resolves every colour through a VS Code variable, a hex only as its fallback', () => {

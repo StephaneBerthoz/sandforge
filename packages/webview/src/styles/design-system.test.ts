@@ -520,6 +520,28 @@ describe('fixed colour gate', () => {
     expect(Object.keys(HEX_ALLOWLIST).filter((file) => !writing.has(file))).toEqual([]);
   });
 
+  it('writes the description colour through --sf-text-secondary, never with a fallback of its own', () => {
+    // The shared components wrote `--vscode-descriptionForeground` with a
+    // fallback of their own, #868686: 4.21:1 on the #252526 of a header where
+    // no host sends the colour, under the 4.5:1 a small text needs. The token
+    // was raised to a fallback that reads there; twenty sites kept theirs.
+    // theme/index.ts names the VS Code variables themselves, with the token's
+    // fallback (theme/index.test.ts).
+    const ownFallback: string[] = [];
+    for (const file of productionSources()) {
+      const relative = path.relative(SRC_ROOT, file).split(path.sep).join('/');
+      if (relative === 'theme/index.ts') continue;
+      fs.readFileSync(file, 'utf8')
+        .split('\n')
+        .forEach((line, at) => {
+          if (/--vscode-descriptionForeground\s*,/.test(line)) {
+            ownFallback.push(`${relative}:${at + 1}`);
+          }
+        });
+    }
+    expect(ownFallback).toEqual([]);
+  });
+
   it('is rejected by the lint rule in pages and in design-system primitives alike, at every shade', async () => {
     const { ESLint } = await import('eslint');
     const repoRoot = path.resolve(SRC_ROOT, '..', '..', '..');

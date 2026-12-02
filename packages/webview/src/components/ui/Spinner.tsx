@@ -28,15 +28,13 @@ export const Spinner: React.FC<SpinnerProps> = ({ size = 'md', label, className 
     >
       <div
         className={cn(
-          'rounded-full border-(--vscode-descriptionForeground,#868686) border-t-(--vscode-textLink-foreground,#3794ff) animate-spin',
+          'rounded-full border-(--sf-text-secondary) border-t-(--vscode-textLink-foreground,#3794ff) animate-spin',
           sizeClasses[size],
         )}
         role="status"
         aria-label={label ?? t('common.loading', 'Loading...')}
       />
-      {label && (
-        <span className="text-xs text-(--vscode-descriptionForeground,#868686)">{label}</span>
-      )}
+      {label && <span className="text-xs text-text-secondary">{label}</span>}
     </div>
   );
 };
