@@ -61,6 +61,7 @@ import { SyncExecutionLogger } from '../modules/sync/SyncExecutionLogger.js';
 import { CompareHandler } from './handlers/CompareHandler.js';
 import { DataOpsHandler } from './handlers/DataOpsHandler.js';
 import { DataOpsComplianceHandler } from './handlers/DataOpsComplianceHandler.js';
+import { DataOpsTemplateHandler } from './handlers/DataOpsTemplateHandler.js';
 import { DataOpsCleanupHandler } from './handlers/DataOpsCleanupHandler.js';
 import { DataOpsEmptyHandler, type EmptyStores } from './handlers/DataOpsEmptyHandler.js';
 import { DataOpsVerifyHandler } from './handlers/DataOpsVerifyHandler.js';
@@ -205,6 +206,8 @@ export class ExtensionHandlers {
   private readonly compareHandler: CompareHandler;
   private readonly dataOpsHandler: DataOpsHandler;
   private readonly complianceHandler: DataOpsComplianceHandler;
+  /** What a masking template leaves in an org, and a template file imported. */
+  private readonly templateHandler: DataOpsTemplateHandler;
   private readonly cleanupHandler: DataOpsCleanupHandler;
   /** Emptying objects, or the whole org, from DataOps Cleanup. */
   private readonly emptyHandler: DataOpsEmptyHandler;
@@ -323,6 +326,7 @@ export class ExtensionHandlers {
     this.compareHandler = new CompareHandler(this.handlerDeps);
     this.dataOpsHandler = new DataOpsHandler(this.handlerDeps);
     this.complianceHandler = new DataOpsComplianceHandler(this.handlerDeps);
+    this.templateHandler = new DataOpsTemplateHandler(this.handlerDeps);
     this.cleanupHandler = new DataOpsCleanupHandler(this.handlerDeps);
     this.emptyHandler = new DataOpsEmptyHandler(this.handlerDeps);
     this.verifyHandler = new DataOpsVerifyHandler(this.handlerDeps);
@@ -1234,6 +1238,12 @@ export class ExtensionHandlers {
         'precheck:pii-scan',
       ],
       this.dataOpsHandler,
+    );
+
+    // DataOps — masking templates: what one leaves, and a file imported
+    route(
+      ['dataops:anonymize:gaps', 'dataops:anonymization-template:import'],
+      this.templateHandler,
     );
 
     // DataOps — Compliance

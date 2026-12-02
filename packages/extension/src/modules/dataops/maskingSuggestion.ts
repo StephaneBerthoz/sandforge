@@ -1,0 +1,187 @@
+/**
+ * The DataOps rule a personal field would be masked by: what a template drawn
+ * from an inventory gives each field it found, and what a copy of a template
+ * adds for the fields it leaves.
+ *
+ * Pure: it reads the field as the describe and the detector gave it, and
+ * neither the org nor the page. A field a run cannot write gets nothing, as
+ * does a field the org requires a value in that no method writes one of its
+ * type for: a rule on either would be refused by the run, or by the org on
+ * every record it holds.
+ *
+ * Each method is one the engine already writes (`AnonymizationEngine`):
+ * - a name, an email, an address: Fake, the persona of the record where the
+ *   engine has one for the field, an opaque token elsewhere and an address at
+ *   `example.invalid` for a value that is one;
+ * - a phone: Fake where the persona has a number for the field, which is in
+ *   an area code no one is given (`+1-555-…`); elsewhere Fake writes a token,
+ *   which a validation rule on the format refuses, so Preserve Format: the
+ *   shape kept, every digit a zero;
+ * - a postal code: Truncate, its first {@link POSTAL_CODE_KEPT} characters
+ *   kept — the region, nothing finer;
+ * - a state or a country: Nullify, as an org with state and country picklists
+ *   refuses a made-up one;
+ * - an identifier (a social security, passport or national number, a card, an
+ *   IBAN, a bank account): Hash, keyed with the run's key, or Mask, every
+ *   character, where the digest does not fit the field;
+ * - a date, a picked value, a number, a special category (a gender, a
+ *   religion…), health data, a long text: Nullify. A long text holds what no
+ *   rule names, and emptying it is the only method that leaves none of it.
+ */
+
+import type { SuggestedMaskingRule } from '@sandforge/shared';
+
+import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
+import type { PersonalDataField } from './personalDataFields.js';
+
+/** Characters of a postal code a rule keeps: a French département, the region of a US ZIP code. */
+export const POSTAL_CODE_KEPT = 2;
+
+/** Characters a hashed value is written in: `sha256:` and 32 hex digits. */
+export const HASH_LENGTH = 39;
+
+/** Characters of the token Fake writes where the persona has no value: `fake_` and 8 hex digits. */
+export const FAKE_TOKEN_LENGTH = 13;
+
+/** Types whose value is text: what Fake, Hash, Mask and Preserve Format write. */
+const TEXT_TYPES = new Set(['string', 'textarea', 'email', 'phone', 'url', 'encryptedstring']);
+
+/** Types holding a date or a time, which only an empty value replaces. */
+const DATE_TYPES = new Set(['date', 'datetime', 'time']);
+
+/** Types holding a value picked from a list: a made-up one is not on it. */
+const PICKED_TYPES = new Set(['picklist', 'multipicklist', 'combobox']);
+
+/** Types holding a number, in which no method writes another. */
+const NUMBER_TYPES = new Set(['int', 'long', 'double', 'currency', 'percent']);
+
+/** The detector's patterns for a number that identifies a person or an account. */
+const IDENTIFIER =
+  /^(?:ssn|social_security|national_id|passport|driver_license|credit_card|iban|bank_account)/;
+
+/** The detector's patterns for what a field says a person is (GDPR article 9, and the like). */
+const ATTRIBUTES = new Set([
+  'gender',
+  'salutation',
+  'marital_status',
+  'nationality',
+  'ethnic_origin',
+  'religion',
+  'political_opinion',
+  'union_membership',
+  'sexual_orientation',
+  'disability',
+]);
+
+/** The detector's patterns for health data. */
+const HEALTH = new Set(['medical', 'diagnosis', 'health', 'patient']);
+
+/** The detector's patterns for a street or an address. */
+const ADDRESS = new Set(['address', 'mailing_street', 'billing_street']);
+
+/** Words of an API name that give a field to email addresses. */
+const EMAIL_WORDS = new Set(['email', 'emails', 'mail', 'courriel']);
+
+/** Words of an API name that give a field to phone numbers. */
+const PHONE_WORDS = new Set(['phone', 'telephone', 'mobile', 'fax', 'sms', 'whatsapp', 'portable']);
+
+/**
+ * The words of an API name, lowercased: split at underscores and where a
+ * small letter meets a capital, its suffix and namespace left out.
+ * `MailingPostalCode` reads "mailing postal code", `Zip_Code__c` "zip code".
+ */
+function wordsOf(apiName: string): string[] {
+  return apiName
+    .replace(/__[a-z]+$/i, '')
+    .replace(/^[a-z0-9]+__/i, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter((word) => word !== '')
+    .map((word) => word.toLowerCase());
+}
+
+/** Whether a field's name says it holds a postal code. */
+function isPostalCode(words: readonly string[]): boolean {
+  const joined = words.join(' ');
+  return /\b(?:postal ?code|post ?code|zip|code postal)\b/.test(joined);
+}
+
+/** Whether a field's name says it holds a state, a province or a country. */
+function isStateOrCountry(words: readonly string[]): boolean {
+  const last = words.at(-1);
+  const named = last === 'code' ? words.at(-2) : last;
+  return named === 'state' || named === 'province' || named === 'country';
+}
+
+/** The length the describe gives a text field, when it gives one. */
+function lengthOf(field: PersonalDataField['field']): number | undefined {
+  const length: unknown = field.length;
+  return typeof length === 'number' && length > 0 ? length : undefined;
+}
+
+/** Fake, or Mask where the token Fake writes does not fit the field. */
+function fakeOrMask(length: number | undefined): SuggestedMaskingRule {
+  return length !== undefined && length < FAKE_TOKEN_LENGTH
+    ? { ruleType: 'mask' }
+    : { ruleType: 'fake' };
+}
+
+/**
+ * The rule a DataOps masking would give a personal field, or `undefined` when
+ * no method a run writes fits it.
+ *
+ * @param found - A field the detector (or the org's classification) names,
+ *   with its describe.
+ */
+export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRule | undefined {
+  const { field, pattern } = found;
+  if (field.updateable !== true || field.calculated === true || field.autoNumber === true) {
+    return undefined;
+  }
+  const type = field.type.toLowerCase();
+  const nillable = field.nillable === true;
+  const emptied: SuggestedMaskingRule | undefined = nillable ? { ruleType: 'nullify' } : undefined;
+  const words = wordsOf(field.name);
+
+  if (DATE_TYPES.has(type) || PICKED_TYPES.has(type) || NUMBER_TYPES.has(type)) return emptied;
+  if (!TEXT_TYPES.has(type)) return undefined;
+
+  const length = lengthOf(field);
+  if (isPostalCode(words)) {
+    return {
+      ruleType: 'truncate',
+      config: { truncateLength: POSTAL_CODE_KEPT, truncateKeep: 'first' },
+    };
+  }
+  if (isStateOrCountry(words)) return emptied ?? fakeOrMask(length);
+
+  const persona = PERSONA_FIELD_MAP[field.name];
+  if (persona !== undefined) return { ruleType: 'fake' };
+  if (ADDRESS.has(pattern)) return fakeOrMask(length);
+  if (type === 'textarea') return emptied ?? fakeOrMask(length);
+
+  if (
+    type === 'email' ||
+    /^(?:email|person_email)/.test(pattern) ||
+    words.some((w) => EMAIL_WORDS.has(w))
+  ) {
+    return { ruleType: 'fake' };
+  }
+  if (
+    type === 'phone' ||
+    /^(?:phone|mobile_phone)/.test(pattern) ||
+    words.some((w) => PHONE_WORDS.has(w))
+  ) {
+    return { ruleType: 'preserve_format' };
+  }
+  if (pattern === 'person_name' || isPersonNameField(field.name)) return fakeOrMask(length);
+  if (IDENTIFIER.test(pattern)) {
+    return length !== undefined && length < HASH_LENGTH
+      ? { ruleType: 'mask' }
+      : { ruleType: 'hash' };
+  }
+  if (ATTRIBUTES.has(pattern) || HEALTH.has(pattern)) return emptied ?? fakeOrMask(length);
+  return fakeOrMask(length);
+}

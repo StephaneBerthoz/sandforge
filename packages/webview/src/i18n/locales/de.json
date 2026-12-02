@@ -2244,6 +2244,43 @@
       "truncateKeepFirst": "dem Anfang",
       "redactHint": "Ersetzt im Text die gefundenen E-Mail-Adressen, Telefonnummern, IBANs, Karten-, Sozialversicherungs- und Kontonummern sowie die Namen, E-Mail-Adressen, Telefonnummern und Anschriften, die dieser Lauf in den anderen Feldern des Datensatzes maskiert; der übrige Text bleibt erhalten. Für ein Feld, das als Ganzes personenbezogen ist, wählen Sie eine andere Methode."
     },
+    "templateLibrary": {
+      "file": {
+        "import": "Importieren…",
+        "export": "Exportieren…",
+        "tooLarge": "{{name}} ist größer als eine Vorlagendatei: höchstens {{max}} Zeichen.",
+        "unreadable": "{{name}} konnte nicht gelesen werden.",
+        "imported": "„{{name}}“ importiert.",
+        "importedRenamed": "Als „{{name}}“ importiert: Eine andere Vorlage heißt bereits „{{from}}“."
+      },
+      "fromOrg": {
+        "open": "Aus dieser Org…",
+        "title": "Eine Vorlage aus dieser Org",
+        "intro": "Wählen Sie Objekte: Das Inventar personenbezogener Daten liest ihre Felder und ihre letzten Datensätze, dann öffnet sich der Editor mit einer Regel für jedes gefundene personenbezogene Feld. Nichts wird in die Org geschrieben, und nichts wird gespeichert, bevor Sie speichern.",
+        "legend": "Zu lesende Objekte (bis zu {{max}})",
+        "run": "Lesen und Editor öffnen",
+        "nothingFound": "Das Inventar hat in {{objects}} kein personenbezogenes Feld gefunden, das ein Lauf schreiben kann: Es gibt keine Regel vorzuschlagen."
+      },
+      "gaps": {
+        "title": "Was sie in dieser Org übrig lässt",
+        "read": "Übrig gelassene Felder suchen",
+        "method": "Gelesen aus den letzten {{sample}} Datensätzen jedes Objekts, das sie maskiert, in {{requests}} Anfragen; nichts wird geschrieben. Anwenden maskiert nur, was ihre Regeln nennen.",
+        "none": "Jedes in {{objects}} gefundene personenbezogene Feld hat eine Regel.",
+        "objectCovered": "{{object}}: Jedes gefundene personenbezogene Feld hat eine Regel.",
+        "objectLeaves": "{{object}}: keine Regel für {{fields}}.",
+        "noRule": "keine Regel vorgeschlagen: Ein Lauf kann es nicht schreiben",
+        "failed": "{{object}} wurde nicht gelesen: {{message}}",
+        "notRead": "Nicht gelesen, über die {{max}} Objekte eines Lesevorgangs hinaus: {{objects}}.",
+        "copy": "Zu einer Kopie dieser Vorlage hinzufügen"
+      },
+      "draft": {
+        "inventoryIntro": "Eine Regel je personenbezogenem Feld, das das Inventar in {{objects}} gefunden hat, jede mit der für ihre Art vorgeschlagenen Methode: Prüfen Sie sie, benennen Sie die Vorlage und speichern Sie sie.",
+        "copyIntro": "Eine Kopie von {{name}}, {{rules}} Regeln: ihre eigenen und eine für jedes personenbezogene Feld, das sie in dieser Org übrig lässt, mit der für seine Art vorgeschlagenen Methode. Prüfen Sie sie, benennen Sie die Kopie und speichern Sie sie.",
+        "unruled": "Keine Regel für {{fields}}: Ein Lauf kann sie nicht schreiben.",
+        "unread": "Nicht gelesen: {{objects}}."
+      },
+      "buildFromInventory": "Aus diesen Feldern eine Maskierungsvorlage erstellen"
+    },
     "objectPicker": {
       "loading": "Objekte der Org werden geladen…",
       "filter": "Objekte filtern",

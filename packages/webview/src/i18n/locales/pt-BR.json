@@ -2244,6 +2244,43 @@
       "truncateKeepFirst": "o início",
       "redactHint": "Substitui, dentro do texto, os endereços de e-mail, números de telefone, IBANs e números de cartão, de seguridade social e de conta que encontra, além dos nomes, e-mails, telefones e endereços que esta execução mascara nos outros campos do registro; o resto do texto permanece. Para um campo pessoal por inteiro, escolha outro método."
     },
+    "templateLibrary": {
+      "file": {
+        "import": "Importar…",
+        "export": "Exportar…",
+        "tooLarge": "{{name}} é maior que um arquivo de modelo: {{max}} caracteres no máximo.",
+        "unreadable": "Não foi possível ler {{name}}.",
+        "imported": "“{{name}}” importado.",
+        "importedRenamed": "Importado como “{{name}}”: outro modelo já se chama “{{from}}”."
+      },
+      "fromOrg": {
+        "open": "Desta org…",
+        "title": "Um modelo a partir desta org",
+        "intro": "Escolha objetos: o inventário de dados pessoais lê seus campos e seus últimos registros, e então o editor abre com uma regra para cada campo pessoal que encontrar. Nada é gravado na org, e nada é salvo até você salvar.",
+        "legend": "Objetos a ler (até {{max}})",
+        "run": "Ler e abrir o editor",
+        "nothingFound": "O inventário não encontrou em {{objects}} nenhum campo pessoal que uma execução possa gravar: não há regra a propor."
+      },
+      "gaps": {
+        "title": "O que ele deixa nesta org",
+        "read": "Procurar os campos que ele deixa",
+        "method": "Lido dos últimos {{sample}} registros de cada objeto que ele mascara, em {{requests}} solicitações; nada é gravado. Aplicar só mascara o que suas regras nomeiam.",
+        "none": "Todo campo pessoal encontrado em {{objects}} tem uma regra.",
+        "objectCovered": "{{object}}: todo campo pessoal encontrado tem uma regra.",
+        "objectLeaves": "{{object}}: nenhuma regra para {{fields}}.",
+        "noRule": "nenhuma regra proposta: uma execução não pode gravá-lo",
+        "failed": "{{object}} não foi lido: {{message}}",
+        "notRead": "Não lidos, além dos {{max}} objetos de uma leitura: {{objects}}.",
+        "copy": "Adicioná-los a uma cópia deste modelo"
+      },
+      "draft": {
+        "inventoryIntro": "Uma regra por campo pessoal que o inventário encontrou em {{objects}}, cada uma com o método proposto para o seu tipo: revise-as, dê um nome ao modelo e salve-o.",
+        "copyIntro": "Uma cópia de {{name}}, {{rules}} regras: as dele e uma para cada campo pessoal que ele deixa nesta org, com o método proposto para o seu tipo. Revise-as, dê um nome à cópia e salve-a.",
+        "unruled": "Nenhuma regra para {{fields}}: uma execução não pode gravá-los.",
+        "unread": "Não lidos: {{objects}}."
+      },
+      "buildFromInventory": "Criar um modelo de mascaramento a partir destes campos"
+    },
     "objectPicker": {
       "loading": "Carregando os objetos da org…",
       "filter": "Filtrar objetos",

@@ -10,6 +10,7 @@ export * from './types/monitor.types.js';
 export * from './types/governance.types.js';
 export * from './types/compare.types.js';
 export * from './types/dataops.types.js';
+export * from './types/maskingTemplates.types.js';
 export * from './types/dataOpsEmpty.types.js';
 export * from './types/maskingHistory.types.js';
 export * from './types/maskingVerification.types.js';
@@ -207,6 +208,7 @@ export * from './utils/format-utils.js';
 export * from './utils/persona-field-rules.js';
 export * from './utils/seed-relations.js';
 export * from './utils/account-kinds.js';
+export * from './utils/masking-template-file.js';
 export {
   TRANSFORM_RULE_BAD_PATTERN,
   TRANSFORM_RULE_NO_FIELD,

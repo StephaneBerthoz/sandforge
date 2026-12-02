@@ -8225,16 +8225,7 @@ export class DataOpsHandler implements DomainHandler {
         );
         return;
       }
-      const template = {
-        id: `tpl-saved-${crypto.randomUUID()}`,
-        name,
-        description: '',
-        complianceFramework: 'custom' as const,
-        rules: parsed.rules.map((rule) => ({ ...rule, description: '' })),
-        saved: true as const,
-        createdAt: new Date().toISOString(),
-      };
-      this.savedTemplates.save(template);
+      const template = this.savedTemplates.create(name, parsed.rules);
       const response = buildResponse(
         this.deps,
         msg,

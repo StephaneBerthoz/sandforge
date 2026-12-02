@@ -111,6 +111,36 @@ describe('AnonymizationTemplateStore', () => {
     ]);
   });
 
+  it("creates a template of the user's from a name and its rules, listed as one it saved", () => {
+    const created = templates.create(
+      '  Contacts, hashed ',
+      [
+        { fieldPattern: 'Contact.Email', ruleType: 'hash' },
+        { fieldPattern: 'Contact.Phone', ruleType: 'mask', config: { maskKeepLast: 4 } },
+      ],
+      () => new Date('2026-12-02T10:00:00.000Z'),
+    );
+
+    expect(created).toMatchObject({
+      name: 'Contacts, hashed',
+      description: '',
+      complianceFramework: 'custom',
+      saved: true,
+      createdAt: '2026-12-02T10:00:00.000Z',
+      rules: [
+        { fieldPattern: 'Contact.Email', ruleType: 'hash', description: '' },
+        {
+          fieldPattern: 'Contact.Phone',
+          ruleType: 'mask',
+          description: '',
+          config: { maskKeepLast: 4 },
+        },
+      ],
+    });
+    expect(created.id).toMatch(/^tpl-saved-[0-9a-f-]{36}$/);
+    expect(templates.list()).toEqual([created]);
+  });
+
   it('reads nothing of the other categories', () => {
     configStore.set('sync:config:cfg-1', { id: 'cfg-1' }, 'syncConfigs');
 

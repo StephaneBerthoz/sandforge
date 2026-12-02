@@ -136,6 +136,11 @@ export interface AnonymizationTemplateEditorProps {
   initialRules: readonly AnonymizationTemplateRule[];
   /** The template those rules come from, named in the introduction. */
   startsFrom?: string;
+  /**
+   * What the introduction says instead, for rules drawn from the org: where
+   * they come from, and the fields given none.
+   */
+  notes?: React.ReactNode;
   /** Names templates already go by, which the host refuses for a new one. */
   takenNames: readonly string[];
   /** Whether the save is on its way to the host. */
@@ -158,6 +163,7 @@ export interface AnonymizationTemplateEditorProps {
 export const AnonymizationTemplateEditor: React.FC<AnonymizationTemplateEditorProps> = ({
   initialRules,
   startsFrom,
+  notes,
   takenNames,
   saving = false,
   onSave,
@@ -230,9 +236,10 @@ export const AnonymizationTemplateEditor: React.FC<AnonymizationTemplateEditorPr
           {t('dataops.templateEditor.title')}
         </h3>
         <p className="text-xs text-text-secondary">
-          {startsFrom
-            ? t('dataops.templateEditor.startsFrom', { name: startsFrom })
-            : t('dataops.templateEditor.intro')}
+          {notes ??
+            (startsFrom
+              ? t('dataops.templateEditor.startsFrom', { name: startsFrom })
+              : t('dataops.templateEditor.intro'))}
         </p>
       </div>
 

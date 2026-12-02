@@ -625,6 +625,56 @@ describe('sandforge-dataops', () => {
       expect(stdout).not.toContain('person1@example.com');
     });
 
+    it('names in a dry run the personal fields its rules leave, with the rule a copy would add, and no value', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(30, 20);
+      const before = rows.map((r) => ({ ...r }));
+      const { update } = orgOf(rows);
+      const file = join(store, 'emails.json');
+      writeFileSync(
+        file,
+        JSON.stringify({
+          name: 'emails-only',
+          rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+        }),
+      );
+
+      await run('anonymize', '--org', 'ORG', '--object', 'Contact', '--rules', file, '--dry-run');
+
+      expect(update).not.toHaveBeenCalled();
+      expect(rows).toEqual(before);
+      expect(stdout).toContain(
+        '  personal fields no rule of the template masks (the inventory read the last 200 ' +
+          'records of each object,',
+      );
+      expect(stdout).toContain(
+        '    Contact.FirstName: fake (30 of 30 records sampled hold a value)',
+      );
+      expect(stdout).toContain('    Contact.Phone: fake (30 of 30 records sampled hold a value)');
+      expect(stdout).not.toContain('Contact.Email:');
+      expect(stdout).toContain('templates --export ');
+      // Names and counts: the sample's values stay off the terminal.
+      expect(stdout).not.toContain('person1@example.com');
+      expect(stdout).not.toContain('rue Example');
+    });
+
+    it('writes a template to a file with templates --export, reaching no org, and --rules takes the file as it is', async () => {
+      const file = join(store, 'gdpr.json');
+
+      expect(await run('templates', '--export', 'tpl-gdpr-standard', '--out', file)).toBe(0);
+
+      expect(loadOrg).not.toHaveBeenCalled();
+      expect(stdout).toContain('exported "GDPR Standard"');
+      const read = parseArgs(argv('anonymize', '--org', 'ORG', '--rules', file, '--dry-run'));
+      expect(read.rules?.name).toBe('GDPR Standard');
+      expect(read.rules?.rules).toHaveLength(14);
+      expect(read.rules?.rules).toContainEqual({
+        fieldPattern: 'Contact.Phone',
+        ruleType: 'mask',
+        config: { maskKeepLast: 4 },
+      });
+    });
+
     it('answers a dry run with --json alone on stdout: the records it would mask, the fields, the new values only, nothing written', async () => {
       // What an environment's plan reads of a mask resource: the counts, and
       // the fields the org lacks, which it refuses the resource for.

@@ -1,0 +1,255 @@
+import { describe, expect, it } from 'vitest';
+import { savedTemplateRuleSchema } from '@sandforge/shared';
+
+import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
+import { AnonymizationEngine } from './AnonymizationEngine.js';
+import type { DescribedField } from './DataQualityScanner.js';
+import {
+  FAKE_TOKEN_LENGTH,
+  HASH_LENGTH,
+  POSTAL_CODE_KEPT,
+  suggestMaskingRule,
+} from './maskingSuggestion.js';
+import { detectPersonalData, type PersonalDataField } from './personalDataFields.js';
+
+/** A described field, writable and nillable unless told otherwise. */
+function field(name: string, type: string, extra: Partial<DescribedField> = {}): DescribedField {
+  return {
+    name,
+    label: name,
+    type,
+    createable: true,
+    updateable: true,
+    nillable: true,
+    ...extra,
+  };
+}
+
+/** A field as the detector names it: by name unless told otherwise. */
+function found(
+  described: DescribedField,
+  pattern: string,
+  extra: Partial<Omit<PersonalDataField, 'field'>> = {},
+): PersonalDataField {
+  return { field: described, classification: 'PII', detectedBy: 'name', pattern, ...extra };
+}
+
+describe('suggestMaskingRule', () => {
+  it('makes up a name, an email and an address, as the persona of the record holds them', () => {
+    expect(suggestMaskingRule(found(field('FirstName', 'string'), 'person_name'))).toEqual({
+      ruleType: 'fake',
+    });
+    expect(suggestMaskingRule(found(field('Email', 'email'), 'email_type'))).toEqual({
+      ruleType: 'fake',
+    });
+    expect(suggestMaskingRule(found(field('MailingStreet', 'textarea'), 'mailing_street'))).toEqual(
+      { ruleType: 'fake' },
+    );
+    expect(suggestMaskingRule(found(field('Maiden_Name__c', 'string'), 'person_name'))).toEqual({
+      ruleType: 'fake',
+    });
+    expect(suggestMaskingRule(found(field('Home_Address__c', 'textarea'), 'address'))).toEqual({
+      ruleType: 'fake',
+    });
+  });
+
+  it('makes up a phone where the engine writes a number no one answers, and zeroes the digits elsewhere', () => {
+    // The persona's number, +1-555-…: an area code no one is given.
+    expect(suggestMaskingRule(found(field('MobilePhone', 'phone'), 'phone_type'))).toEqual({
+      ruleType: 'fake',
+    });
+    expect(suggestMaskingRule(found(field('PersonMobilePhone', 'phone'), 'phone_type'))).toEqual({
+      ruleType: 'fake',
+    });
+    // Any other phone field: Fake writes `fake_…`, which a validation rule on
+    // the format refuses; Preserve Format keeps the shape, every digit a zero.
+    expect(suggestMaskingRule(found(field('AssistantPhone', 'phone'), 'phone_type'))).toEqual({
+      ruleType: 'preserve_format',
+    });
+    expect(
+      suggestMaskingRule(
+        found(field('Whatsapp__c', 'string'), 'phone_content', { detectedBy: 'content' }),
+      ),
+    ).toEqual({ ruleType: 'preserve_format' });
+  });
+
+  it('keeps the first characters of a postal code, the region alone', () => {
+    const kept = { truncateLength: POSTAL_CODE_KEPT, truncateKeep: 'first' };
+    expect(POSTAL_CODE_KEPT).toBe(2);
+    expect(suggestMaskingRule(found(field('MailingPostalCode', 'string'), 'address'))).toEqual({
+      ruleType: 'truncate',
+      config: kept,
+    });
+    expect(suggestMaskingRule(found(field('Zip_Code__c', 'string'), 'address'))).toEqual({
+      ruleType: 'truncate',
+      config: kept,
+    });
+    expect(suggestMaskingRule(found(field('Code_Postal__c', 'string'), 'classification'))).toEqual({
+      ruleType: 'truncate',
+      config: kept,
+    });
+  });
+
+  it('empties a state or a country, which a picklist of states refuses made up', () => {
+    expect(suggestMaskingRule(found(field('MailingState', 'string'), 'address'))).toEqual({
+      ruleType: 'nullify',
+    });
+    expect(suggestMaskingRule(found(field('OtherCountryCode', 'picklist'), 'address'))).toEqual({
+      ruleType: 'nullify',
+    });
+  });
+
+  it('hashes an identifier, and masks it whole where the digest would not fit', () => {
+    expect(
+      suggestMaskingRule(
+        found(field('IBAN__c', 'string', { length: 64 }), 'iban', { classification: 'PCI' }),
+      ),
+    ).toEqual({ ruleType: 'hash' });
+    expect(suggestMaskingRule(found(field('SSN__c', 'string', { length: 11 }), 'ssn'))).toEqual({
+      ruleType: 'mask',
+    });
+    expect(
+      suggestMaskingRule(
+        found(field('Card__c', 'encryptedstring', { length: 175 }), 'credit_card'),
+      ),
+    ).toEqual({ ruleType: 'hash' });
+    expect(
+      suggestMaskingRule(
+        found(field('Notes__c', 'string', { length: 255 }), 'ssn_content', {
+          detectedBy: 'content',
+        }),
+      ),
+    ).toEqual({ ruleType: 'hash' });
+    // A number field holds no digest.
+    expect(suggestMaskingRule(found(field('Account_Number__c', 'double'), 'bank_account'))).toEqual(
+      { ruleType: 'nullify' },
+    );
+  });
+
+  it('empties a birthdate and any other date about a person', () => {
+    expect(suggestMaskingRule(found(field('Birthdate', 'date'), 'birthdate'))).toEqual({
+      ruleType: 'nullify',
+    });
+    expect(suggestMaskingRule(found(field('Hired_On__c', 'datetime'), 'classification'))).toEqual({
+      ruleType: 'nullify',
+    });
+  });
+
+  it('empties a special category and any picked value', () => {
+    expect(
+      suggestMaskingRule(
+        found(field('Religion__c', 'picklist'), 'religion', { classification: 'Confidential' }),
+      ),
+    ).toEqual({ ruleType: 'nullify' });
+    expect(suggestMaskingRule(found(field('Gender__c', 'string'), 'gender'))).toEqual({
+      ruleType: 'nullify',
+    });
+    expect(suggestMaskingRule(found(field('Salutation', 'picklist'), 'salutation'))).toEqual({
+      ruleType: 'nullify',
+    });
+  });
+
+  it('empties a long text until a method writes over what it holds and keeps the rest', () => {
+    expect(
+      suggestMaskingRule(
+        found(field('Description', 'textarea'), 'email_content', { detectedBy: 'content' }),
+      ),
+    ).toEqual({ ruleType: 'nullify' });
+    expect(
+      suggestMaskingRule(
+        found(field('Diagnosis__c', 'textarea'), 'diagnosis', { classification: 'PHI' }),
+      ),
+    ).toEqual({ ruleType: 'nullify' });
+  });
+
+  it('writes a made-up token over any other text, or masks it where the token would not fit', () => {
+    expect(
+      suggestMaskingRule(found(field('Reference__c', 'string', { length: 40 }), 'classification')),
+    ).toEqual({ ruleType: 'fake' });
+    expect(
+      suggestMaskingRule(found(field('Badge__c', 'string', { length: 8 }), 'classification')),
+    ).toEqual({ ruleType: 'mask' });
+  });
+
+  it('proposes nothing for a field a run cannot write', () => {
+    expect(
+      suggestMaskingRule(found(field('Email_Summary__c', 'string', { calculated: true }), 'email')),
+    ).toBeUndefined();
+    expect(
+      suggestMaskingRule(found(field('Email', 'email', { updateable: false }), 'email_type')),
+    ).toBeUndefined();
+    expect(
+      suggestMaskingRule(found(field('Badge_Number__c', 'string', { autoNumber: true }), 'ssn')),
+    ).toBeUndefined();
+  });
+
+  it('proposes no emptying of a field the org requires, and a token over its text', () => {
+    expect(
+      suggestMaskingRule(found(field('Birthdate__c', 'date', { nillable: false }), 'birthdate')),
+    ).toBeUndefined();
+    expect(
+      suggestMaskingRule(found(field('Gender__c', 'picklist', { nillable: false }), 'gender')),
+    ).toBeUndefined();
+    expect(
+      suggestMaskingRule(found(field('Notes__c', 'textarea', { nillable: false }), 'medical')),
+    ).toEqual({ ruleType: 'fake' });
+  });
+
+  it('gives every rule it proposes in the shape a saved template takes', () => {
+    const fields = [
+      field('FirstName', 'string'),
+      field('Email', 'email'),
+      field('Phone', 'phone'),
+      field('AssistantPhone', 'phone'),
+      field('MailingPostalCode', 'string'),
+      field('Birthdate', 'date'),
+      field('Description', 'textarea'),
+      field('Passport_Number__c', 'string', { length: 20 }),
+      field('Medical_Notes__c', 'textarea'),
+    ];
+    const detected = detectPersonalData(new PIIDetector(), 'Contact', fields);
+    expect(detected.length).toBeGreaterThan(4);
+    for (const d of detected) {
+      const rule = suggestMaskingRule(d);
+      if (rule === undefined) continue;
+      expect(
+        savedTemplateRuleSchema.safeParse({ fieldPattern: `Contact.${d.field.name}`, ...rule })
+          .success,
+      ).toBe(true);
+    }
+  });
+
+  it('holds its lengths to what the engine writes', () => {
+    const engine = new AnonymizationEngine(undefined, 'a-key-for-the-test');
+    const rule = (method: 'hash' | 'fake', fieldApiName: string) => ({
+      objectApiName: 'Contact',
+      fieldApiName,
+      method,
+      config: method === 'hash' ? { hashSalt: 'k' } : {},
+    });
+    expect(engine.applyRule('A12345678', rule('hash', 'Ref__c'))).toHaveLength(HASH_LENGTH);
+    expect(engine.applyRule('A12345678', rule('fake', 'Ref__c'))).toHaveLength(FAKE_TOKEN_LENGTH);
+  });
+
+  it('makes a phone up exactly where the persona of the record has one, and zeroes the digits elsewhere', () => {
+    const personaPhones = Object.entries(PERSONA_FIELD_MAP)
+      .filter(([, kind]) => kind === 'phone')
+      .map(([name]) => name);
+    expect(personaPhones).toContain('Phone');
+    for (const name of personaPhones) {
+      expect(suggestMaskingRule(found(field(name, 'phone'), 'phone_type'))?.ruleType).toBe('fake');
+    }
+    for (const name of [
+      'AssistantPhone',
+      'OtherPhone',
+      'Fax',
+      'Phone__c',
+      'PersonAssistantPhone',
+    ]) {
+      expect(suggestMaskingRule(found(field(name, 'phone'), 'phone_type'))?.ruleType).toBe(
+        'preserve_format',
+      );
+    }
+  });
+});

@@ -259,4 +259,32 @@ describe('CompliancePanel', () => {
   it('searches only objects with something to search in', () => {
     expect(searchableObjects([contact, product])).toEqual(['Contact']);
   });
+
+  it('builds a masking template from the fields found, a rule for each the extension proposed one for', () => {
+    const onBuildTemplate = vi.fn();
+    const proposed: PiiInventoryObjectResult = {
+      ...contact,
+      fields: contact.fields.map((field) =>
+        field.fieldApiName === 'Email' ? { ...field, suggestedRule: { ruleType: 'fake' } } : field,
+      ),
+    };
+    inventory.data = answer([proposed, product]);
+    render(<CompliancePanel orgId="org-1" orgName="dev1" onBuildTemplate={onBuildTemplate} />);
+
+    fireEvent.click(screen.getByTestId('inventory-build-template'));
+
+    expect(onBuildTemplate).toHaveBeenCalledWith({
+      from: 'inventory',
+      rules: [{ fieldPattern: 'Contact.Email', ruleType: 'fake' }],
+      objects: ['Contact', 'Product2'],
+      unruled: ['Contact.Notes__c', 'Contact.Fax'],
+      unread: [],
+    });
+  });
+
+  it('offers no template where no field found takes a rule', () => {
+    inventory.data = answer([contact, product]);
+    render(<CompliancePanel orgId="org-1" orgName="dev1" onBuildTemplate={vi.fn()} />);
+    expect(screen.queryByTestId('inventory-build-template')).toBeNull();
+  });
 });

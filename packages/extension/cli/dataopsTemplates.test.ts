@@ -1,0 +1,280 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { MaskingTemplateGaps } from '@sandforge/shared';
+
+import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
+import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
+import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
+import { readTemplateFile } from '../src/modules/dataops/maskingTemplateImport.js';
+import { fileConfigStore } from './fileConfigStore.js';
+import {
+  gapLines,
+  parseTemplatesArgs,
+  runTemplates,
+  type TemplatesIo,
+} from './dataopsTemplates.js';
+
+/** What a command wrote, and where. */
+function capture(): TemplatesIo & { out: string[]; err: string[] } {
+  const out: string[] = [];
+  const err: string[] = [];
+  return {
+    out,
+    err,
+    stdout: (text) => out.push(text),
+    stderr: (text) => err.push(text),
+  };
+}
+
+/** Thrown in place of `process.exit` by the line's refusals. */
+function refuse(message: string): never {
+  throw new Error(message);
+}
+
+describe('parseTemplatesArgs', () => {
+  it('reads the store, the template to export, the file and --json', () => {
+    expect(
+      parseTemplatesArgs(
+        [
+          'templates',
+          '--store',
+          '/s',
+          '--export',
+          'tpl-gdpr-standard',
+          '--out',
+          'g.json',
+          '--json',
+        ],
+        refuse,
+      ),
+    ).toEqual({ storeDir: '/s', exportId: 'tpl-gdpr-standard', out: 'g.json', json: true });
+  });
+
+  it('refuses --out without --export, and a word it does not read', () => {
+    expect(() => parseTemplatesArgs(['templates', '--out', 'g.json'], refuse)).toThrow(
+      /--out goes with --export/,
+    );
+    expect(() => parseTemplatesArgs(['templates', '--org', 'DEV'], refuse)).toThrow(
+      /not a flag this command reads/,
+    );
+  });
+});
+
+describe('runTemplates', () => {
+  let store: string;
+
+  beforeEach(() => {
+    store = mkdtempSync(join(tmpdir(), 'sf-templates-'));
+  });
+
+  afterEach(() => {
+    rmSync(store, { recursive: true, force: true });
+  });
+
+  /** A template saved in the store, as a run of --rules saves one. */
+  function saveOne(): string {
+    return new AnonymizationTemplateStore(fileConfigStore(join(store, 'snapshots.json'))).create(
+      'Contacts, hashed',
+      [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+    ).id;
+  }
+
+  it('lists the templates that ship, then those saved in the store', () => {
+    const saved = saveOne();
+    const io = capture();
+
+    expect(runTemplates({ storeDir: store, json: false }, io)).toBe(0);
+
+    const text = io.out.join('');
+    const ids = [...ANONYMIZATION_TEMPLATES.map((t) => t.id), saved];
+    const at = ids.map((id) => text.indexOf(id));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(text).toContain('GDPR Standard');
+    expect(text).toMatch(/Contacts, hashed .*1 rule on Contact.*saved/);
+  });
+
+  it('lists them as JSON, each with its rules as a file holds them', () => {
+    saveOne();
+    const io = capture();
+
+    runTemplates({ storeDir: store, json: true }, io);
+
+    const listed = JSON.parse(io.out.join('')) as {
+      tool: string;
+      command: string;
+      templates: Array<{ id: string; saved: boolean; rules: unknown[] }>;
+    };
+    expect(listed).toMatchObject({ tool: 'sandforge-dataops', command: 'templates' });
+    expect(listed.templates.map((t) => t.saved)).toEqual([false, false, false, false, true]);
+    expect(listed.templates[0]?.rules).toHaveLength(ANONYMIZATION_TEMPLATES[0].rules.length);
+  });
+
+  it('lists the templates that ship from a store that does not exist yet, and creates nothing', () => {
+    const io = capture();
+    const missing = join(store, 'not-yet');
+
+    expect(runTemplates({ storeDir: missing, json: false }, io)).toBe(0);
+    expect(io.out.join('')).toContain('tpl-gdpr-standard');
+    expect(() => readFileSync(join(missing, 'snapshots.json'))).toThrow();
+  });
+
+  it('exports a template to a file --rules reads as it is, the rules the same and no salt', () => {
+    const file = join(store, 'ccpa.json');
+    const io = capture();
+
+    expect(
+      runTemplates(
+        { storeDir: store, exportId: 'tpl-ccpa-california', out: file, json: false },
+        io,
+      ),
+    ).toBe(0);
+
+    const text = readFileSync(file, 'utf8');
+    expect(text).not.toMatch(/salt/i);
+    const parsed = anonymizationTemplateSavePayloadSchema.safeParse(JSON.parse(text));
+    expect(parsed.success).toBe(true);
+    const ccpa = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-ccpa-california')!;
+    expect(parsed.data?.rules).toEqual(
+      ccpa.rules.map((rule) => ({ fieldPattern: rule.fieldPattern, ruleType: rule.ruleType })),
+    );
+    // And the panel's import reads it back to the same rules.
+    const read = readTemplateFile(text, 'ccpa.json');
+    expect(read.ok && read.template.rules).toEqual(parsed.data?.rules);
+    expect(io.out.join('')).toContain(`--rules ${file}`);
+  });
+
+  it('writes the file on stdout without --out', () => {
+    const io = capture();
+
+    runTemplates({ storeDir: store, exportId: 'tpl-sandbox-scrub', json: false }, io);
+
+    const file = JSON.parse(io.out.join('')) as { name: string; rules: unknown[] };
+    expect(file.name).toBe('Sandbox Data Scrub');
+    expect(file.rules).toContainEqual({
+      fieldPattern: 'Account.Website',
+      ruleType: 'constant',
+      config: { constantValue: 'https://example.com' },
+    });
+  });
+
+  it('says what it exported as JSON with --json and --out', () => {
+    const file = join(store, 'mine.json');
+    const saved = saveOne();
+    const io = capture();
+
+    runTemplates({ storeDir: store, exportId: saved, out: file, json: true }, io);
+
+    expect(JSON.parse(io.out.join(''))).toEqual({
+      tool: 'sandforge-dataops',
+      command: 'templates',
+      exported: { id: saved, name: 'Contacts, hashed', rules: 1, file },
+    });
+  });
+
+  it('refuses a template it does not hold, naming those it does, exit 1', () => {
+    const io = capture();
+
+    expect(runTemplates({ storeDir: store, exportId: 'tpl-gone', json: false }, io)).toBe(1);
+    expect(io.err.join('')).toMatch(/No template "tpl-gone".*tpl-gdpr-standard/);
+  });
+
+  it('says a file it cannot write, exit 1', () => {
+    const io = capture();
+    writeFileSync(join(store, 'a-file'), '');
+
+    expect(
+      runTemplates(
+        {
+          storeDir: store,
+          exportId: 'tpl-gdpr-standard',
+          out: join(store, 'a-file', 'x.json'),
+          json: false,
+        },
+        io,
+      ),
+    ).toBe(1);
+    expect(io.err.join('')).toMatch(/could not be written/);
+  });
+});
+
+describe('gapLines', () => {
+  const gaps: MaskingTemplateGaps = {
+    orgId: 'DEV',
+    templateId: 'tpl-gdpr-standard',
+    scannedAt: '2026-12-02T10:00:00.000Z',
+    sampleSize: 200,
+    requests: 7,
+    notRead: ['Object10__c'],
+    proposed: [{ fieldPattern: 'Contact.MobilePhone', ruleType: 'fake' }],
+    objects: [
+      {
+        status: 'scanned',
+        objectApiName: 'Contact',
+        label: 'Contact',
+        sampled: 12,
+        personal: 9,
+        uncovered: [
+          {
+            fieldApiName: 'MobilePhone',
+            label: 'Mobile',
+            classification: 'PII',
+            detectedBy: 'type',
+            pattern: 'phone_type',
+            filled: 4,
+            suggestedRule: { ruleType: 'fake' },
+          },
+          {
+            fieldApiName: 'Email_Copy__c',
+            label: 'Email copy',
+            classification: 'PII',
+            detectedBy: 'type',
+            pattern: 'email_type',
+            filled: 0,
+          },
+        ],
+      },
+      {
+        status: 'scanned',
+        objectApiName: 'Lead',
+        label: 'Lead',
+        sampled: 3,
+        personal: 5,
+        uncovered: [],
+      },
+      { status: 'failed', objectApiName: 'Account', message: 'The org refused the describe.' },
+    ],
+  };
+
+  it('names each field the template leaves, with the rule a copy gives it or why none', () => {
+    const lines = gapLines(gaps, 'tpl-gdpr-standard');
+
+    expect(lines[0]).toBe(
+      '  personal fields no rule of the template masks (the inventory read the last 200 records ' +
+        'of each object, 7 requests):',
+    );
+    expect(lines).toContain('    Contact.MobilePhone: fake (4 of 12 records sampled hold a value)');
+    expect(lines).toContain(
+      '    Contact.Email_Copy__c: no rule, a run cannot write it (0 of 12 records sampled hold a value)',
+    );
+    expect(lines).toContain('    Lead: none of its 5 personal fields');
+    expect(lines).toContain('    Account: not read: The org refused the describe.');
+    expect(lines).toContain('    Object10__c: not read, past the 10 objects one read takes');
+    expect(lines.at(-1)).toContain('templates --export tpl-gdpr-standard --out <file>');
+    expect(lines.at(-1)).toContain('--rules <file>');
+  });
+
+  it('says in one line a template that leaves nothing', () => {
+    const lead = gaps.objects[1];
+    expect(lead).toBeDefined();
+    expect(
+      gapLines({ ...gaps, notRead: [], proposed: [], objects: lead ? [lead] : [] }, 'x'),
+    ).toEqual([
+      '  personal fields no rule of the template masks (the inventory read the last 200 records ' +
+        'of each object, 7 requests): none',
+    ]);
+  });
+});

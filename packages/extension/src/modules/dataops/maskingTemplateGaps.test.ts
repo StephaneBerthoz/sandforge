@@ -1,0 +1,215 @@
+import { describe, expect, it, vi } from 'vitest';
+import { COMPLIANCE_MAX_OBJECTS } from '@sandforge/shared';
+import type { MaskingTemplateGapScan } from '@sandforge/shared';
+
+import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import { ANONYMIZATION_TEMPLATES } from '../../bridge/templates/anonymizationTemplates.js';
+import { readTemplateGaps } from './maskingTemplateGaps.js';
+
+/** A writable, nillable field of a describe. */
+function field(name: string, type: string, extra: Record<string, unknown> = {}) {
+  return { name, label: name, type, updateable: true, createable: true, nillable: true, ...extra };
+}
+
+/** What an org of contacts, leads and accounts describes; `persons` adds person accounts. */
+function describes(persons = false): Record<string, unknown> {
+  return {
+    Contact: {
+      name: 'Contact',
+      label: 'Contact',
+      queryable: true,
+      fields: [
+        field('Id', 'id', { updateable: false }),
+        field('FirstName', 'string'),
+        field('LastName', 'string', { nillable: false }),
+        field('Email', 'email'),
+        field('Phone', 'phone'),
+        field('MobilePhone', 'phone'),
+        field('Birthdate', 'date'),
+        field('MailingStreet', 'textarea'),
+        field('MailingCity', 'string'),
+        field('MailingPostalCode', 'string'),
+        field('Email_Copy__c', 'email', { calculated: true, updateable: false }),
+      ],
+    },
+    Lead: {
+      name: 'Lead',
+      label: 'Lead',
+      queryable: true,
+      fields: [
+        field('Id', 'id', { updateable: false }),
+        field('FirstName', 'string'),
+        field('LastName', 'string', { nillable: false }),
+        field('Email', 'email'),
+        field('Phone', 'phone'),
+        field('MobilePhone', 'phone'),
+        field('Street', 'textarea'),
+      ],
+    },
+    Account: {
+      name: 'Account',
+      label: 'Account',
+      queryable: true,
+      fields: [
+        field('Id', 'id', { updateable: false }),
+        field('Name', 'string', { nameField: true }),
+        field('Phone', 'phone'),
+        field('BillingStreet', 'textarea'),
+        ...(persons
+          ? [
+              field('IsPersonAccount', 'boolean', { updateable: false }),
+              field('PersonEmail', 'email'),
+              field('PersonMobilePhone', 'phone'),
+              field('PersonBirthdate', 'date'),
+            ]
+          : []),
+      ],
+    },
+  };
+}
+
+/** An org answering those describes, and a sample with nothing in it. */
+function org(persons = false) {
+  const known = describes(persons);
+  return {
+    describe: vi.fn(async (name: string) => {
+      const described = known[name];
+      if (!described) throw new Error(`The requested resource does not exist: ${name}`);
+      return described;
+    }),
+    query: vi.fn(async () => ({ totalSize: 0, records: [] })),
+  };
+}
+
+const GDPR = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-gdpr-standard')!;
+const CCPA = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-ccpa-california')!;
+
+/** The uncovered fields of each object read, by name. */
+function uncoveredOf(gaps: Awaited<ReturnType<typeof readTemplateGaps>>): Record<string, string[]> {
+  return Object.fromEntries(
+    gaps.objects
+      .filter((o): o is MaskingTemplateGapScan => o.status === 'scanned')
+      .map((o) => [o.objectApiName, o.uncovered.map((f) => f.fieldApiName)]),
+  );
+}
+
+describe('readTemplateGaps', () => {
+  it('names the personal fields of each object the template masks that no rule of it masks', async () => {
+    const gaps = await readTemplateGaps(org(), new PIIDetector(), {
+      orgId: 'org-1',
+      template: GDPR,
+    });
+
+    const uncovered = uncoveredOf(gaps);
+    expect(uncovered.Contact).toEqual(
+      expect.arrayContaining(['MobilePhone', 'Birthdate', 'Email_Copy__c']),
+    );
+    expect(uncovered.Contact).not.toContain('Email');
+    expect(uncovered.Contact).not.toContain('FirstName');
+    expect(uncovered.Lead).toEqual(['MobilePhone']);
+    expect(gaps.notRead).toEqual([]);
+    // The objects in the order the template's rules first name them.
+    expect(gaps.objects.map((o) => o.objectApiName)).toEqual(['Contact', 'Lead', 'Account']);
+  });
+
+  it('proposes a rule for each field it leaves that a run can write, and none for the others', async () => {
+    const gaps = await readTemplateGaps(org(), new PIIDetector(), {
+      orgId: 'org-1',
+      template: GDPR,
+    });
+
+    expect(gaps.proposed).toEqual(
+      expect.arrayContaining([
+        { fieldPattern: 'Contact.MobilePhone', ruleType: 'fake' },
+        { fieldPattern: 'Contact.Birthdate', ruleType: 'nullify' },
+        { fieldPattern: 'Lead.MobilePhone', ruleType: 'fake' },
+      ]),
+    );
+    // Computed by the org: named, and given no rule a run would be refused for.
+    expect(gaps.proposed.map((rule) => rule.fieldPattern)).not.toContain('Contact.Email_Copy__c');
+    expect(gaps.templateId).toBe('tpl-gdpr-standard');
+  });
+
+  it('reads the person accounts a template of contacts masks, and counts what its run covers there', async () => {
+    const gaps = await readTemplateGaps(org(true), new PIIDetector(), {
+      orgId: 'org-1',
+      template: CCPA,
+    });
+
+    expect(gaps.objects.map((o) => o.objectApiName)).toEqual(['Contact', 'Lead', 'Account']);
+    const account = uncoveredOf(gaps).Account;
+    // Masked on a person account by the CCPA rules of Contact, or by the run's own detection.
+    expect(account).not.toContain('PersonEmail');
+    expect(account).not.toContain('PersonMobilePhone');
+    expect(account).not.toContain('PersonBirthdate');
+    // Held by a person account too, and masked by no rule.
+    expect(account).toContain('BillingStreet');
+  });
+
+  it('leaves Account out of a template of contacts in an org without person accounts', async () => {
+    const gaps = await readTemplateGaps(org(false), new PIIDetector(), {
+      orgId: 'org-1',
+      template: CCPA,
+    });
+
+    expect(gaps.objects.map((o) => o.objectApiName)).toEqual(['Contact', 'Lead']);
+  });
+
+  it('reads only the object asked for, as a run of one object masks it', async () => {
+    const conn = org();
+    const gaps = await readTemplateGaps(conn, new PIIDetector(), {
+      orgId: 'org-1',
+      template: GDPR,
+      objects: ['lead'],
+    });
+
+    expect(gaps.objects.map((o) => o.objectApiName)).toEqual(['Lead']);
+    expect(conn.describe.mock.calls.map(([name]) => name)).toEqual(['Lead']);
+  });
+
+  it('counts every request it sends to the org', async () => {
+    const conn = org();
+    const gaps = await readTemplateGaps(conn, new PIIDetector(), {
+      orgId: 'org-1',
+      template: GDPR,
+    });
+
+    expect(gaps.requests).toBe(conn.describe.mock.calls.length + conn.query.mock.calls.length);
+    expect(gaps.requests).toBeGreaterThan(0);
+  });
+
+  it('says an object the org will not describe, and reads the others', async () => {
+    const gaps = await readTemplateGaps(org(), new PIIDetector(), {
+      orgId: 'org-1',
+      template: {
+        id: 'tpl-saved-1',
+        rules: [
+          { fieldPattern: 'Contact.Email', ruleType: 'fake', description: '' },
+          { fieldPattern: 'Patient__c.Name', ruleType: 'fake', description: '' },
+        ],
+      },
+    });
+
+    expect(gaps.objects[1]).toMatchObject({ status: 'failed', objectApiName: 'Patient__c' });
+    expect(gaps.objects[0]).toMatchObject({ status: 'scanned', objectApiName: 'Contact' });
+  });
+
+  it('reads as many objects as an inventory does, and names the others unread', async () => {
+    const many = Array.from({ length: COMPLIANCE_MAX_OBJECTS + 2 }, (_, i) => ({
+      fieldPattern: `Object${i}__c.Name`,
+      ruleType: 'fake',
+      description: '',
+    }));
+    const conn = org();
+    const gaps = await readTemplateGaps(conn, new PIIDetector(), {
+      orgId: 'org-1',
+      template: { id: 'tpl-saved-2', rules: many },
+    });
+
+    expect(gaps.objects).toHaveLength(COMPLIANCE_MAX_OBJECTS);
+    expect(gaps.notRead).toEqual([
+      `Object${COMPLIANCE_MAX_OBJECTS}__c`,
+      `Object${COMPLIANCE_MAX_OBJECTS + 1}__c`,
+    ]);
+  });
+});

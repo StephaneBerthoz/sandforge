@@ -30,6 +30,7 @@ import {
   SUBJECT_SEARCH_LIMIT,
   TEMPLATE_MAX_RULES,
   TEMPLATE_NAME_MAX_LENGTH,
+  MASKING_TEMPLATE_FILE_MAX_CHARS,
   savedTemplateRuleSchema,
   isPipelineStepType,
   isRetiredPipelineStepType,
@@ -1068,6 +1069,25 @@ export const anonymizationTemplateSavePayloadSchema = z.object({
     ),
 });
 export const anonymizationTemplateDeletePayloadSchema = z.object({ templateId: opaqueIdSchema });
+/**
+ * A masking template file the page read from disk: its name, which names a
+ * file of rules alone, and its text, held to what a template file holds. The
+ * text is read as a template afterwards (`readTemplateFile`), each rule it
+ * holds wrong named.
+ */
+export const anonymizationTemplateImportPayloadSchema = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  content: z.string().max(MASKING_TEMPLATE_FILE_MAX_CHARS),
+});
+/**
+ * `dataops:anonymize:gaps`: a template, and the objects of a run of one
+ * object when the read is held to them, each named once.
+ */
+export const dataOpsAnonymizeGapsPayloadSchema = z.object({
+  orgId: orgIdSchema,
+  templateId: opaqueIdSchema,
+  objects: z.array(sfApiNameSchema).min(1).max(COMPLIANCE_MAX_OBJECTS).optional(),
+});
 export const piiScanPayloadSchema = z.object({
   orgId: orgIdSchema,
   objectNames: z.array(sfApiNameSchema).min(1).max(MAX_OBJECTS_PER_REQUEST),

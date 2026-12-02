@@ -2244,6 +2244,43 @@
       "truncateKeepFirst": "the start",
       "redactHint": "Replaces, inside the text, the email addresses, phone numbers, IBANs, card, social security and account numbers it finds, and the names, emails, phones and addresses this run masks in the record's other fields; the rest of the text stays. For a field that is personal as a whole, pick another method."
     },
+    "templateLibrary": {
+      "file": {
+        "import": "Import…",
+        "export": "Export…",
+        "tooLarge": "{{name}} is larger than a template file: {{max}} characters at most.",
+        "unreadable": "{{name}} could not be read.",
+        "imported": "Imported “{{name}}”.",
+        "importedRenamed": "Imported as “{{name}}”: another template goes by “{{from}}”."
+      },
+      "fromOrg": {
+        "open": "From this org…",
+        "title": "A template from this org",
+        "intro": "Pick objects: the personal data inventory reads their fields and their last records, then the editor opens with a rule for each personal field it finds. Nothing is written to the org, and nothing is saved until you save it.",
+        "legend": "Objects to read (up to {{max}})",
+        "run": "Read and open the editor",
+        "nothingFound": "The inventory found no personal field a run can write on {{objects}}: there is no rule to propose."
+      },
+      "gaps": {
+        "title": "What it leaves in this org",
+        "read": "Find the fields it leaves",
+        "method": "Read from the last {{sample}} records of each object it masks, in {{requests}} requests; nothing is written. Apply masks only what its rules name.",
+        "none": "Every personal field the inventory found on {{objects}} has a rule.",
+        "objectCovered": "{{object}}: every personal field found has a rule.",
+        "objectLeaves": "{{object}}: no rule for {{fields}}.",
+        "noRule": "no rule proposed: a run cannot write it",
+        "failed": "{{object}} was not read: {{message}}",
+        "notRead": "Not read, past the {{max}} objects one read takes: {{objects}}.",
+        "copy": "Add them to a copy of this template"
+      },
+      "draft": {
+        "inventoryIntro": "One rule per personal field the inventory found on {{objects}}, each with the method proposed for its kind: read them, name the template and save it.",
+        "copyIntro": "A copy of {{name}}, {{rules}} rules: its own, and one for each personal field it leaves in this org, with the method proposed for its kind. Read them, name the copy and save it.",
+        "unruled": "No rule for {{fields}}: a run cannot write them.",
+        "unread": "Not read: {{objects}}."
+      },
+      "buildFromInventory": "Build a masking template from these fields"
+    },
     "objectPicker": {
       "loading": "Loading the org's objects…",
       "filter": "Filter objects",

@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MASKING_TEMPLATE_FILE_MAX_CHARS,
+  TEMPLATE_NAME_MAX_LENGTH,
+  maskingTemplateFileText,
+} from '@sandforge/shared';
+
+import { ANONYMIZATION_TEMPLATES } from '../../bridge/templates/anonymizationTemplates.js';
+import { freeTemplateName, problemsText, readTemplateFile } from './maskingTemplateImport.js';
+
+describe('readTemplateFile', () => {
+  it('reads back every template that ships, as its export wrote it, with the same rules', () => {
+    for (const template of ANONYMIZATION_TEMPLATES) {
+      const read = readTemplateFile(maskingTemplateFileText(template), 'export.json');
+      expect(read).toEqual({
+        ok: true,
+        template: {
+          name: template.name,
+          rules: template.rules.map((rule) => ({
+            fieldPattern: rule.fieldPattern,
+            ruleType: rule.ruleType,
+            ...('config' in rule ? { config: rule.config } : {}),
+          })),
+        },
+      });
+    }
+  });
+
+  it('names a file of rules alone after the file, as --rules does', () => {
+    const read = readTemplateFile(
+      JSON.stringify([{ fieldPattern: 'Contact.Email', ruleType: 'hash' }]),
+      'contacts.json',
+    );
+    expect(read).toEqual({
+      ok: true,
+      template: {
+        name: 'Rules from contacts.json',
+        rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+      },
+    });
+  });
+
+  it('says what is wrong with each rule, by its number and its field', () => {
+    const read = readTemplateFile(
+      JSON.stringify({
+        name: 'Broken',
+        rules: [
+          { fieldPattern: 'Contact.Email', ruleType: 'hash' },
+          { fieldPattern: 'Contact.Phone', ruleType: 'truncate' },
+          { fieldPattern: 'Email', ruleType: 'fake' },
+          { fieldPattern: 'Contact.Title', ruleType: 'encrypt' },
+        ],
+      }),
+      'broken.json',
+    );
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.problems).toEqual([
+      {
+        rule: 2,
+        field: 'Contact.Phone',
+        message: 'A Truncate rule needs how many characters it keeps, 1 to 255',
+      },
+      { rule: 3, field: 'Email', message: 'Expected Object.Field' },
+      expect.objectContaining({ rule: 4, field: 'Contact.Title' }),
+    ]);
+  });
+
+  it('names the rule that gives a field a second rule, and the first one', () => {
+    const read = readTemplateFile(
+      JSON.stringify({
+        name: 'Twice',
+        rules: [
+          { fieldPattern: 'Contact.Email', ruleType: 'hash' },
+          { fieldPattern: 'Contact.Phone', ruleType: 'nullify' },
+          { fieldPattern: 'contact.email', ruleType: 'fake' },
+        ],
+      }),
+      'twice.json',
+    );
+    expect(read).toEqual({
+      ok: false,
+      problems: [
+        {
+          rule: 3,
+          field: 'contact.email',
+          message: 'Rule 1 masks this field already: a field takes one rule',
+        },
+      ],
+    });
+  });
+
+  it('refuses a salt, which no template carries', () => {
+    const read = readTemplateFile(
+      JSON.stringify({
+        name: 'Salted',
+        rules: [
+          { fieldPattern: 'Contact.Email', ruleType: 'hash', config: { hashSalt: 'a-secret' } },
+        ],
+      }),
+      'salted.json',
+    );
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.problems).toEqual([
+      {
+        rule: 1,
+        field: 'Contact.Email',
+        message:
+          'A template carries no salt: the run draws its key as it starts. Take hashSalt out of the file',
+      },
+    ]);
+  });
+
+  it('says a file that is not JSON, or holds no rule, is not a template', () => {
+    const notJson = readTemplateFile('{ name: ', 'bad.json');
+    expect(notJson.ok).toBe(false);
+    if (!notJson.ok) expect(notJson.problems[0]?.message).toMatch(/^Not JSON: /);
+
+    const empty = readTemplateFile(JSON.stringify({ name: 'Empty', rules: [] }), 'empty.json');
+    expect(empty.ok).toBe(false);
+    if (!empty.ok)
+      expect(empty.problems[0]).toMatchObject({ message: expect.stringMatching(/rule/i) });
+    if (!empty.ok) expect(empty.problems[0]?.rule).toBeUndefined();
+  });
+
+  it('refuses a file longer than any template', () => {
+    const read = readTemplateFile(' '.repeat(MASKING_TEMPLATE_FILE_MAX_CHARS + 1), 'huge.json');
+    expect(read.ok).toBe(false);
+  });
+});
+
+describe('problemsText', () => {
+  it('puts the file and every problem in one message, each rule by its number and field', () => {
+    expect(
+      problemsText('broken.json', [
+        {
+          rule: 2,
+          field: 'Contact.Phone',
+          message: 'A Truncate rule needs how many characters it keeps, 1 to 255',
+        },
+        { message: 'name: Too long' },
+      ]),
+    ).toBe(
+      'broken.json is not a masking template SandForge can import. ' +
+        'Rule 2 (Contact.Phone): A Truncate rule needs how many characters it keeps, 1 to 255. ' +
+        'name: Too long.',
+    );
+  });
+});
+
+describe('freeTemplateName', () => {
+  it('keeps a name no template goes by', () => {
+    expect(freeTemplateName('Contacts', ['GDPR Standard'])).toBe('Contacts');
+  });
+
+  it('numbers a name another template goes by, whatever its case, with the first number free', () => {
+    expect(freeTemplateName('GDPR Standard', ['gdpr standard', 'GDPR Standard (2)'])).toBe(
+      'GDPR Standard (3)',
+    );
+  });
+
+  it('shortens a long name so the number fits', () => {
+    const long = 'x'.repeat(TEMPLATE_NAME_MAX_LENGTH);
+    const free = freeTemplateName(long, [long]);
+    expect(free).toHaveLength(TEMPLATE_NAME_MAX_LENGTH);
+    expect(free.endsWith(' (2)')).toBe(true);
+  });
+});

@@ -446,7 +446,56 @@ mask:
   name another template already goes by is refused.
 - A saved template is kept in extension storage on this machine, listed after
   the ones that ship, marked as saved, and applied like them. It can be deleted;
-  a template that ships cannot. There is no import or export.
+  a template that ships cannot.
+- **What a template leaves.** Beside the template on screen, **Find the fields
+  it leaves** runs the personal data inventory (see
+  [Personal data](#personal-data-gdprccpa)) over the objects the template
+  masks -- Account too, in an org with person accounts, when its Contact rules
+  mask a person account's fields, as a run plans it -- and names, object by
+  object, the personal fields no rule of it masks. A field a person account
+  holds that its Contact rules mask there, or that the run's own detection
+  overwrites, is not named. It is a read: a describe and the last 200 records
+  of each object, at most 10 objects, the requests counted; Preview runs it
+  too, and Apply never does: Apply masks what the rules name. **Add them to a
+  copy of this template** opens the editor on the template's rules and one
+  more for each field it leaves, the method proposed for its kind (below); a
+  field a run cannot write -- a formula, a field the connected user may not
+  edit, or one the org requires a value in that no method writes -- gets no
+  rule, and the editor names it. `sandforge dataops anonymize --dry-run` says
+  the same fields, each with the rule a copy would add.
+- **A template drawn from the org.** **From this org…** asks for up to 10
+  objects, runs the inventory over them, and opens the editor with a rule for
+  each personal field it found; Personal data's **Build a masking template
+  from these fields** opens it on the inventory just read. The method
+  proposed for each field is one the run already writes: Fake for a name, an
+  email and an address; for a phone, Fake where the made-up person has a
+  number for the field (`Phone`, `MobilePhone`, `HomePhone`, and a person
+  account's), in an area code no one is given, and Preserve Format elsewhere,
+  every digit a zero, the shape a validation rule reads kept; Truncate keeping
+  the first 2 characters of a postal code, the region alone; Hash for an
+  identifier (a social security, passport or national number, a card, an
+  IBAN, a bank account), or Mask, every character, in a field shorter than the
+  39 characters a digest takes; Nullify for a state or a country, a date, a
+  number, a picked value, a special category (a gender, a religion…), health
+  data and a long text. Nothing is saved before the editor's Save: read each
+  method, name the template and save it.
+- **Export and import.** **Export…**, on any template, a shipped one too,
+  writes it to a JSON file through the Save dialog: `{ "name": …, "rules":
+[ … ] }`, each rule its `fieldPattern`, its `ruleType` and, for a Constant, a
+  Mask or a Truncate, its `config`. No description, and never a salt. The
+  file is what `sandforge dataops anonymize --rules <file>` reads as it is,
+  and its rules go under a `masking:` set of `sandforge.yaml` as they are.
+  **Import…** reads such a file -- or a file of rules alone, named after the
+  file, as `--rules` names it -- and saves it as a template of yours, held to
+  what the editor saves: a file holding a rule wrong is refused,
+  `TEMPLATE_FILE_INVALID`, each such rule named by its number and its field,
+  and nothing is saved. A name another template already goes by is not
+  refused: the template is saved as `GDPR Standard (2)`, the first number
+  free, and the page says the name the file gave, so the export of a
+  template that ships imports back. `sandforge dataops templates` lists the
+  templates `--template` names, those that ship and then those of the store,
+  and `templates --export <id> --out <file>` writes one, on stdout without
+  `--out`; `--json` on both. It reads no org.
 - **Reproducibility.** No template carries a salt, neither those that ship
   nor those you save: a salt written into a template is readable by anyone
   who has the template. Every rule, a hash included, draws from a key the
@@ -884,6 +933,10 @@ one person's records, export them, and erase them.
   View Setup and Configuration, for instance) is said in one line, naming the
   objects, and the inventory goes on with the detector alone
 - Only counts come back to the page: no value read leaves the extension
+- **Build a masking template from these fields** opens the Masking tab's
+  editor with a rule for each field found, the method proposed for its kind
+  (see [Masking](#masking), _A template drawn from the org_); nothing is
+  saved before its Save
 
 **Data subject request.** Type the person's email address, name, phone
 number, or several, and **Search**. It looks in the objects the inventory read:

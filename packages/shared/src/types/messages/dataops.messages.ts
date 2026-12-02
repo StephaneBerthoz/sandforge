@@ -23,6 +23,7 @@ import type {
   SavedTemplateRuleConfig,
 } from '../../constants/saved-anonymization-templates.js';
 import type { GovernancePolicySummary } from '../governance.types.js';
+import type { MaskingTemplateGaps } from '../maskingTemplates.types.js';
 import type { CheckpointEmails } from '../checkpoint.types.js';
 import type {
   DataOpsEmptyDeleteMode,
@@ -271,6 +272,43 @@ export interface AnonymizationTemplateDeleteRequest extends BaseMessage {
 export interface AnonymizationTemplateDeleteResponse extends BaseMessage {
   type: 'dataops:anonymization-template:delete:response';
   payload: { templateId: string; deleted: boolean };
+}
+
+/**
+ * Import a masking template file the page read from disk, saved as a
+ * template of the user's (validated by
+ * anonymizationTemplateImportPayloadSchema, then the file by the save's own
+ * schema). A refusal names each rule the file holds wrong, on `dataops:error`,
+ * code `TEMPLATE_FILE_INVALID`.
+ */
+export interface AnonymizationTemplateImportRequest extends BaseMessage {
+  type: 'dataops:anonymization-template:import';
+  payload: { fileName: string; content: string };
+}
+
+/**
+ * The template imported, as the host will list it; `renamedFrom`, the name
+ * the file gave it when another template already goes by that name.
+ */
+export interface AnonymizationTemplateImportResponse extends BaseMessage {
+  type: 'dataops:anonymization-template:import:response';
+  payload: { template: ListedAnonymizationTemplate; renamedFrom?: string };
+}
+
+/**
+ * Of the objects a template masks in an org, the personal fields it leaves
+ * (validated by dataOpsAnonymizeGapsPayloadSchema). Reads only: the personal
+ * data inventory over those objects.
+ */
+export interface DataOpsAnonymizeGapsRequest extends BaseMessage {
+  type: 'dataops:anonymize:gaps';
+  payload: { orgId: string; templateId: string; objects?: string[] };
+}
+
+/** Result of `dataops:anonymize:gaps`: field names and counts, never a value. */
+export interface DataOpsAnonymizeGapsResponse extends BaseMessage {
+  type: 'dataops:anonymize:gaps:response';
+  payload: MaskingTemplateGaps;
 }
 
 /**

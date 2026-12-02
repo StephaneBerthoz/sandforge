@@ -5,6 +5,7 @@ import type {
   ComplianceFrameworkType,
   BaseAnonymizationRule,
 } from './common.types.js';
+import type { SuggestedMaskingRule } from './maskingTemplates.types.js';
 
 /** Backup status */
 export type BackupStatus = 'pending' | 'running' | 'completed' | 'failed' | 'expired';
@@ -237,6 +238,12 @@ export interface PiiInventoryField {
   searchedFor?: Exclude<SubjectIdentifierKind, 'name'>;
   /** How the org classifies the field in Setup, when it does. */
   orgClassification?: OrgFieldClassification;
+  /**
+   * The rule a masking template would mask the field by; absent where no
+   * method a run writes fits it: the org computes it, the connected user may
+   * not edit it, or it takes no empty value and no method writes one of its type.
+   */
+  suggestedRule?: SuggestedMaskingRule;
 }
 
 /** One object an inventory read. */

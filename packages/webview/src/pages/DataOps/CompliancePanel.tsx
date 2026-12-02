@@ -15,6 +15,7 @@ import { formatNumber } from '../../utils/formatters';
 import { ObjectPicker } from './ObjectPicker';
 import { SubjectRequestLog } from './SubjectRequestLog';
 import { SubjectRequestSection } from './SubjectRequestSection';
+import { draftFromInventory, type TemplateDraft } from './TemplateFromOrg';
 
 /** Props for {@link CompliancePanel}. */
 export interface CompliancePanelProps {
@@ -22,7 +23,35 @@ export interface CompliancePanelProps {
   orgId: string;
   /** Its name as the page shows it, typed to confirm an erasure. */
   orgName: string;
+  /** Opens the masking template editor on a rule for each field the inventory found. */
+  onBuildTemplate?: (draft: TemplateDraft) => void;
 }
+
+/**
+ * Build a masking template from these fields: the editor of the Masking tab
+ * opens with a rule for each field found, the method proposed for its kind.
+ * Offered when the inventory found a field a run can write.
+ */
+const BuildTemplate: React.FC<{
+  result: PiiInventoryResult;
+  onBuild: (draft: TemplateDraft) => void;
+}> = ({ result, onBuild }) => {
+  const { t } = useTranslation();
+  const draft = draftFromInventory(result);
+  if (draft.rules.length === 0) return null;
+  return (
+    <div>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => onBuild(draft)}
+        data-testid="inventory-build-template"
+      >
+        {t('dataops.templateLibrary.buildFromInventory')}
+      </Button>
+    </div>
+  );
+};
 
 /** What the detector's patterns name, in a reader's words: the key of each. */
 const HOLDS: Array<[RegExp, string]> = [
@@ -80,7 +109,11 @@ export function classificationRefusals(
  * and the data subject requests handled on the org — found, exported, erased —
  * with the local log of each.
  */
-export const CompliancePanel: React.FC<CompliancePanelProps> = ({ orgId, orgName }) => {
+export const CompliancePanel: React.FC<CompliancePanelProps> = ({
+  orgId,
+  orgName,
+  onBuildTemplate,
+}) => {
   const { t } = useTranslation();
   const headingId = useId();
   const [selected, setSelected] = useState<string[]>([]);
@@ -160,6 +193,7 @@ export const CompliancePanel: React.FC<CompliancePanelProps> = ({ orgId, orgName
             {result.objects.map((object) => (
               <InventoryObject key={object.objectApiName} object={object} />
             ))}
+            {onBuildTemplate && <BuildTemplate result={result} onBuild={onBuildTemplate} />}
           </div>
         )}
       </section>

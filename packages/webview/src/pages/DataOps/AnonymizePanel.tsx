@@ -1,7 +1,9 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BACKUP_MAX_RECORDS_PER_OBJECT, historyHoldsValues } from '@sandforge/shared';
 import type {
+  AnonymizationTemplateImportResponse,
+  AnonymizationTemplateRule,
   AnonymizePreviewValue,
   DataOpsAnonymizeCoverageResponse,
   DataOpsAnonymizePreviewResponse,
@@ -30,6 +32,9 @@ import { DeleteQuestion } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
+import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
+import { TemplateGaps } from './TemplateGaps';
+import { TemplateExportButton, TemplateImportButton } from './TemplateFileButtons';
 
 /** AnonymizePanel component props. */
 export interface AnonymizePanelProps {
@@ -57,6 +62,15 @@ export interface AnonymizePanelProps {
   saveTemplateError?: string | null;
   /** Deletes a template the user saved; one that ships offers no delete. */
   onDeleteTemplate?: (templateId: string) => void;
+  /**
+   * Rules drawn from the org elsewhere — Personal data's Build a masking
+   * template from these fields —, which the editor opens on as they come.
+   */
+  draft?: TemplateDraft | null;
+  /** The editor opened on the draft: the page lets it go. */
+  onDraftTaken?: () => void;
+  /** A template file imported as a template of the user's: the page lists it and picks it. */
+  onTemplateImported?: (imported: AnonymizationTemplateImportResponse['payload']) => void;
   /**
    * Masks every row of the template's objects; `snapshot` takes, before the
    * first write, a backup of the fields it masks, which Restore puts back;
@@ -144,6 +158,14 @@ export interface AnonymizePanelProps {
    * or below the list while none is picked.
    */
   backup?: React.ReactNode;
+}
+
+/** What the template editor opens on: its rules, and what its introduction says of them. */
+interface EditorStart {
+  key: number;
+  rules: readonly AnonymizationTemplateRule[];
+  startsFrom?: string;
+  notes?: React.ReactNode;
 }
 
 /** What the host answers `dataops:anonymize:coverage` with. */
@@ -577,6 +599,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   savingTemplate = false,
   saveTemplateError = null,
   onDeleteTemplate,
+  draft = null,
+  onDraftTaken,
+  onTemplateImported,
   onApply,
   onResume,
   onAbandon,
@@ -630,7 +655,31 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const [accord, setAccord] = useState<DataOpsAutomationAccord>(NO_ACCORD);
   /** Why the confirmation waits on that read, if it does. */
   const [automationHeld, setAutomationHeld] = useState<string | undefined>(undefined);
-  const [editing, setEditing] = useState(false);
+  /**
+   * What the editor opened on, or null while it is closed: the rules on
+   * screen, or rules drawn from the org, with what its introduction says of
+   * them. Keyed, so each opening starts from its own rules.
+   */
+  const [editor, setEditor] = useState<EditorStart | null>(null);
+  const editing = editor !== null;
+  /** Whether From this org… asks for the objects to draw a template from. */
+  const [fromOrg, setFromOrg] = useState(false);
+  /** Raised by Preview, which reads what the template leaves too. */
+  const [gapsAsked, setGapsAsked] = useState(0);
+  const openDraft = useCallback((given: TemplateDraft): void => {
+    setFromOrg(false);
+    setEditor({
+      key: Date.now(),
+      rules: given.rules.map((rule) => ({ ...rule, description: '' })),
+      notes: <DraftNotes draft={given} />,
+    });
+  }, []);
+  // Rules drawn from the org on another tab open the editor as they come.
+  useEffect(() => {
+    if (!draft) return;
+    openDraft(draft);
+    onDraftTaken?.();
+  }, [draft, openDraft, onDraftTaken]);
   // Held by id: a delete asked about one template is not a delete of the next one picked.
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const deleteQuestionId = useId();
@@ -675,36 +724,62 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   // typed, when the host refuses it.
   const wasSaving = useRef(savingTemplate);
   useEffect(() => {
-    if (wasSaving.current && !savingTemplate && !saveTemplateError) setEditing(false);
+    if (wasSaving.current && !savingTemplate && !saveTemplateError) setEditor(null);
     wasSaving.current = savingTemplate;
   }, [savingTemplate, saveTemplateError]);
 
   return (
     <div className="flex flex-col gap-3" data-testid="anonymize-panel">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-text-primary">{t('dataops.anonymize')}</h2>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => setEditing(true)}
-          disabled={!onSaveTemplate || editing}
-          data-testid="create-template-btn"
-        >
-          {t('dataops.createTemplate')}
-        </Button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {onTemplateImported && <TemplateImportButton onImported={onTemplateImported} />}
+          {orgId && onSaveTemplate && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setFromOrg(true)}
+              disabled={editing || fromOrg}
+              data-testid="template-from-org-btn"
+            >
+              {t('dataops.templateLibrary.fromOrg.open')}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              setEditor({
+                key: Date.now(),
+                // Starts from the rules on screen: the selected template's.
+                rules: selectedTemplate?.rules ?? [],
+                ...(selectedTemplate ? { startsFrom: selectedTemplate.name } : {}),
+              })
+            }
+            disabled={!onSaveTemplate || editing}
+            data-testid="create-template-btn"
+          >
+            {t('dataops.createTemplate')}
+          </Button>
+        </div>
       </div>
 
       {asked}
 
-      {editing && onSaveTemplate && (
+      {fromOrg && !editing && orgId && (
+        <TemplateFromOrg orgId={orgId} onDraft={openDraft} onCancel={() => setFromOrg(false)} />
+      )}
+
+      {editor && onSaveTemplate && (
         <AnonymizationTemplateEditor
-          // Starts from the rules on screen: the selected template's.
-          initialRules={selectedTemplate?.rules ?? []}
-          startsFrom={selectedTemplate?.name}
+          key={editor.key}
+          initialRules={editor.rules}
+          {...(editor.startsFrom ? { startsFrom: editor.startsFrom } : {})}
+          {...(editor.notes ? { notes: editor.notes } : {})}
           takenNames={templates.map((tpl) => tpl.name)}
           saving={savingTemplate}
           onSave={onSaveTemplate}
-          onCancel={() => setEditing(false)}
+          onCancel={() => setEditor(null)}
         />
       )}
 
@@ -767,6 +842,15 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     </Badge>
                   ))}
                 </div>
+                {/* What its rules leave in this org: read here or with Preview. */}
+                {orgId && onSaveTemplate && (
+                  <TemplateGaps
+                    orgId={orgId}
+                    template={selectedTemplate}
+                    readWith={gapsAsked}
+                    onCopy={openDraft}
+                  />
+                )}
                 {/* Before Apply, which masks every row for good. */}
                 {selectedCoverage && <RestoreCoverage coverage={selectedCoverage} />}
                 {/* What field history keeps of the fields it masks: written
@@ -815,7 +899,10 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => onPreview(selectedTemplate.id)}
+                        onClick={() => {
+                          onPreview(selectedTemplate.id);
+                          setGapsAsked((n) => n + 1);
+                        }}
                         loading={isPreviewing}
                         disabled={isApplying}
                         data-testid="preview-btn"
@@ -882,6 +969,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                         {t('dataops.deleteTemplate')}
                       </Button>
                     )}
+                    <TemplateExportButton template={selectedTemplate} />
                   </div>
                   {/* A question of its own, on a line below Apply: a bare
                       red Confirm took the Delete's place on the row of

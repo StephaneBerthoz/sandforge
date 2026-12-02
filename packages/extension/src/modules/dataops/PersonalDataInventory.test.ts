@@ -64,6 +64,39 @@ describe('inventoryPersonalData', () => {
     expect(contact.nameField).toEqual({ fieldApiName: 'Name', label: 'Full Name' });
   });
 
+  it('says the rule a masking template would give each field it lists, and none where a run cannot write it', async () => {
+    const result = await inventoryPersonalData(
+      {
+        describe: vi.fn(async () => ({
+          ...contactDescribe,
+          fields: [
+            ...contactDescribe.fields,
+            {
+              name: 'Birthdate',
+              label: 'Birthdate',
+              type: 'date',
+              updateable: true,
+              nillable: true,
+            },
+            { name: 'Email_Copy__c', label: 'Email copy', type: 'email', calculated: true },
+          ],
+        })),
+        query: org().query,
+      },
+      new PIIDetector(),
+      { orgId: 'org-1', objects: ['Contact'] },
+    );
+
+    const byName = Object.fromEntries(
+      (result.objects[0] as PiiInventoryObjectScan).fields.map((f) => [f.fieldApiName, f]),
+    );
+    expect(byName.Email?.suggestedRule).toEqual({ ruleType: 'fake' });
+    expect(byName.Birthdate?.suggestedRule).toEqual({ ruleType: 'nullify' });
+    // Computed by the org: listed, and given no rule a run would be refused for.
+    expect(byName.Email_Copy__c).toBeDefined();
+    expect(byName.Email_Copy__c?.suggestedRule).toBeUndefined();
+  });
+
   it('puts the fields the sample confirms before those it leaves empty', async () => {
     const result = await inventoryPersonalData(org(), new PIIDetector(), {
       orgId: 'org-1',

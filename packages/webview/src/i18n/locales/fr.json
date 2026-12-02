@@ -2244,6 +2244,43 @@
       "truncateKeepFirst": "le début",
       "redactHint": "Remplace, dans le texte, les adresses e-mail, les numéros de téléphone, les IBAN, les numéros de carte, de sécurité sociale et de compte qu'il trouve, ainsi que les noms, e-mails, téléphones et adresses que ce run masque dans les autres champs de l'enregistrement ; le reste du texte demeure. Pour un champ personnel dans son entier, choisissez une autre méthode."
     },
+    "templateLibrary": {
+      "file": {
+        "import": "Importer…",
+        "export": "Exporter…",
+        "tooLarge": "{{name}} dépasse la taille d’un fichier de modèle : {{max}} caractères au plus.",
+        "unreadable": "{{name}} n’a pas pu être lu.",
+        "imported": "« {{name}} » importé.",
+        "importedRenamed": "Importé sous le nom « {{name}} » : un autre modèle s’appelle déjà « {{from}} »."
+      },
+      "fromOrg": {
+        "open": "Depuis cette org…",
+        "title": "Un modèle tiré de cette org",
+        "intro": "Choisissez des objets : l’inventaire des données personnelles lit leurs champs et leurs derniers enregistrements, puis l’éditeur s’ouvre avec une règle pour chaque champ personnel trouvé. Rien n’est écrit dans l’org, et rien n’est enregistré avant que vous l’enregistriez.",
+        "legend": "Objets à lire (jusqu’à {{max}})",
+        "run": "Lire et ouvrir l’éditeur",
+        "nothingFound": "L’inventaire n’a trouvé sur {{objects}} aucun champ personnel qu’une exécution peut écrire : aucune règle à proposer."
+      },
+      "gaps": {
+        "title": "Ce qu’il laisse dans cette org",
+        "read": "Chercher les champs laissés",
+        "method": "Lu sur les {{sample}} derniers enregistrements de chaque objet qu’il masque, en {{requests}} requêtes ; rien n’est écrit. Appliquer ne masque que ce que ses règles nomment.",
+        "none": "Chaque champ personnel trouvé sur {{objects}} a une règle.",
+        "objectCovered": "{{object}} : chaque champ personnel trouvé a une règle.",
+        "objectLeaves": "{{object}} : aucune règle pour {{fields}}.",
+        "noRule": "aucune règle proposée : une exécution ne peut pas l’écrire",
+        "failed": "{{object}} n’a pas été lu : {{message}}",
+        "notRead": "Non lus, au-delà des {{max}} objets d’une lecture : {{objects}}.",
+        "copy": "Les ajouter à une copie de ce modèle"
+      },
+      "draft": {
+        "inventoryIntro": "Une règle par champ personnel que l’inventaire a trouvé sur {{objects}}, chacune avec la méthode proposée pour sa sorte : relisez-les, nommez le modèle et enregistrez-le.",
+        "copyIntro": "Une copie de {{name}}, {{rules}} règles : les siennes, et une pour chaque champ personnel qu’il laisse dans cette org, avec la méthode proposée pour sa sorte. Relisez-les, nommez la copie et enregistrez-la.",
+        "unruled": "Aucune règle pour {{fields}} : une exécution ne peut pas les écrire.",
+        "unread": "Non lus : {{objects}}."
+      },
+      "buildFromInventory": "Construire un modèle de masquage à partir de ces champs"
+    },
     "objectPicker": {
       "loading": "Chargement des objets de l'org…",
       "filter": "Filtrer les objets",

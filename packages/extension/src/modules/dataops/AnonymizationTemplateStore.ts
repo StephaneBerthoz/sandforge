@@ -57,6 +57,35 @@ export class AnonymizationTemplateStore {
   }
 
   /**
+   * Save rules as a new template of the user's: its own id, no description,
+   * dated now. The panel's save and its import both create one here, so the
+   * two cannot keep a template differently. The name is taken as given,
+   * trimmed: whether another template goes by it is the caller's to settle.
+   *
+   * @param name - The template's name.
+   * @param rules - Each rule's field, method and setting, as the save request holds them.
+   * @param now - When it was saved (injected by tests).
+   * @returns The template as it is stored and listed.
+   */
+  create(
+    name: string,
+    rules: ReadonlyArray<z.infer<typeof savedTemplateRuleSchema>>,
+    now: () => Date = () => new Date(),
+  ): SavedAnonymizationTemplate {
+    const template: SavedAnonymizationTemplate = {
+      id: `tpl-saved-${crypto.randomUUID()}`,
+      name: name.trim(),
+      description: '',
+      complianceFramework: 'custom',
+      rules: rules.map((rule) => ({ ...rule, description: '' })),
+      saved: true,
+      createdAt: now().toISOString(),
+    };
+    this.save(template);
+    return template;
+  }
+
+  /**
    * Load a saved template by ID.
    *
    * @param id - The template ID.

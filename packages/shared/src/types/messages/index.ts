@@ -259,6 +259,10 @@ import type {
   AnonymizationTemplateSaveResponse,
   AnonymizationTemplateDeleteRequest,
   AnonymizationTemplateDeleteResponse,
+  AnonymizationTemplateImportRequest,
+  AnonymizationTemplateImportResponse,
+  DataOpsAnonymizeGapsRequest,
+  DataOpsAnonymizeGapsResponse,
   DataOpsAnonymizeCoverageRequest,
   DataOpsAnonymizeCoverageResponse,
   DataOpsAnonymizePreviewRequest,
@@ -774,6 +778,8 @@ export type WebViewToExtensionMessage =
   | AnonymizationTemplatesRequest
   | AnonymizationTemplateSaveRequest
   | AnonymizationTemplateDeleteRequest
+  | AnonymizationTemplateImportRequest
+  | DataOpsAnonymizeGapsRequest
   | DataOpsAnonymizeCoverageRequest
   | DataOpsAnonymizePreviewRequest
   | PIIScanRequest
@@ -1074,6 +1080,8 @@ export type ExtensionToWebViewMessage =
   | AnonymizationTemplatesResponse
   | AnonymizationTemplateSaveResponse
   | AnonymizationTemplateDeleteResponse
+  | AnonymizationTemplateImportResponse
+  | DataOpsAnonymizeGapsResponse
   | DataOpsAnonymizeCoverageResponse
   | DataOpsAnonymizePreviewResponse
   | PIIScanResponse

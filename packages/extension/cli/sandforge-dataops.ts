@@ -52,6 +52,7 @@ import {
   BACKUP_CAP_MIN,
   DataOpsHandler,
 } from '../src/bridge/handlers/DataOpsHandler.js';
+import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
@@ -74,6 +75,7 @@ import type {
   DataOpsWriteAccord,
   MaskingHistoryObject,
   MaskingHistoryRun,
+  MaskingTemplateGaps,
   SlicePlan,
   SlicePlanObject,
   SliceSetOpen,
@@ -102,6 +104,7 @@ import {
 } from '../src/modules/dataops/maskingHistory.js';
 import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
 import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
+import { gapLines, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
 
 const HELP = `sandforge dataops — mask an org's records, and put them back, without the editor.
 
@@ -117,6 +120,8 @@ Usage:
     --org <alias> --backup <snapshot or set> [--out <file.md|file.json>]
     [--max-requests <n>] [--store <dir>] [--json]
   A run and a restore take [--accept-automation] [--accept-emails] [--mute-automation].
+  pnpm exec tsx packages/extension/cli/sandforge-dataops.ts templates \\
+    [--export <id> [--out <file>]] [--store <dir>] [--json]
 
 Required:
   anonymize              the command; or verify, which reads a masking again (below)
@@ -140,8 +145,10 @@ Options:
                          selects, written without WHERE
   --dry-run              say what a run would mask — the fields, the records, the
                          first records masked as a run masks them — and write
-                         nothing
-  --slices               mask in slices of --max-records records each, consecutive
+                         nothing; and the personal fields of those objects no
+                         rule masks, from an inventory of their last records,
+                         each with the rule a copy of the template would add
+  --slices              mask in slices of --max-records records each, consecutive
                          by Id, each backed up just before it is masked and masked
                          from that backup: an object past what one snapshot holds
                          is masked with a way back. With --dry-run, their plan: the
@@ -278,6 +285,14 @@ slice masked —, or the restore left values as they are (rows the org refused, 
 snapshot that holds part of the records, or records of a Sync run's snapshot
 changed since the run, held back without --include-changed); 130 Ctrl-C
 stopped the run, 143 a SIGTERM, 129 a SIGHUP.
+
+templates lists what --template names: the templates that ship, then those
+saved in the store, with their rules and objects. --export <id> writes one to
+--out <file>, or on stdout without it: {"name": "...", "rules": [...]}, each
+rule its field, its method and that method's setting, and no salt. --rules
+takes the file as it is, its rules go under a masking: set of sandforge.yaml as
+they are, and the panel's Import reads it. It reads no org. Exit codes: 0; 1 a
+template the store does not hold, or a file it could not write; 2 a bad line.
 `;
 
 /** What the run does. */
@@ -407,8 +422,8 @@ export function parseArgs(argv: string[]): CliArgs {
   }
   if (args[0] !== 'anonymize') {
     refuseLine(
-      `The commands are anonymize and verify: ${commandOf('dataops')} anonymize --org … ` +
-        'Run with --help.',
+      `The commands are anonymize, verify and templates: ${commandOf('dataops')} anonymize ` +
+        '--org … Run with --help.',
     );
   }
   // `--dry-run=true` or `--dryrun` dropped without a word masked for real.
@@ -1134,6 +1149,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     await verifyMain(argv);
     return;
   }
+  // The templates a run names, and one written to a file: no org, no store made.
+  const words = argv.slice(2);
+  if (words[0] === 'templates' && !words.includes('--help') && !words.includes('-h')) {
+    process.exitCode = runTemplates(parseTemplatesArgs(words, refuseLine), {
+      stdout: (text) => process.stdout.write(text),
+      stderr: (text) => process.stderr.write(text),
+    });
+    return;
+  }
   const args = parseArgs(argv);
   // On stderr with --json, where stdout carries the JSON alone: dropped there,
   // the guard's refusal said nothing at all.
@@ -1237,6 +1261,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     nextId: () => `cli-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   } as never;
   const handler = new DataOpsHandler(handlerDeps);
+  // What the template leaves, read by a dry run: the panel's own handler of it.
+  const templateHandler = new DataOpsTemplateHandler(handlerDeps);
   // Every snapshot the retention removes is said on stderr, the one a Sync
   // run kept named, and the retention runs to its end before anything else.
   handler.setExpiryListener((expired) => process.stderr.write(`${expiredLine(expired)}\n`));
@@ -1266,7 +1292,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // store reads `backup:<id>:<object>` as an object's records — with one,
     // the snapshot was never listed, nor removed by the retention.
     const id = `cli-${type.replaceAll(':', '-')}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    await handler.handle({ id, type, timestamp: Date.now(), payload } as never);
+    const request = { id, type, timestamp: Date.now(), payload } as never;
+    if (!(await templateHandler.handle(request))) await handler.handle(request);
     const answer = posted.find(
       (m) =>
         m.correlationId === id && (m.type === `${type}:response` || m.type === 'dataops:error'),
@@ -1558,6 +1585,19 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       log(line);
     }
     for (const line of historyLines(history, args.purgeHistory)) log(line);
+    // The personal fields of those objects no rule masks, read as the
+    // panel's Masking reads them: an inventory of their last records.
+    const gaps = await send('dataops:anonymize:gaps', {
+      orgId: args.org,
+      templateId: template.id,
+      ...(object !== undefined ? { objects: [object] } : {}),
+    });
+    if (failed(gaps)) log(`  the personal fields no rule masks were not read: ${reason(gaps)}`);
+    else {
+      for (const line of gapLines(gaps.payload as unknown as MaskingTemplateGaps, template.id)) {
+        log(line);
+      }
+    }
     // What the org runs as a run would update them, its emails and the mute
     // asked for, and what a real run would be refused for: a dry run said
     // nothing of it, and the run then fired the org's update flows unasked.

@@ -2244,6 +2244,43 @@
       "truncateKeepFirst": "el principio",
       "redactHint": "Sustituye, dentro del texto, las direcciones de correo, los números de teléfono, los IBAN y los números de tarjeta, de seguridad social y de cuenta que encuentra, así como los nombres, correos, teléfonos y direcciones que esta ejecución enmascara en los demás campos del registro; el resto del texto se conserva. Para un campo personal en su totalidad, elija otro método."
     },
+    "templateLibrary": {
+      "file": {
+        "import": "Importar…",
+        "export": "Exportar…",
+        "tooLarge": "{{name}} supera el tamaño de un archivo de plantilla: {{max}} caracteres como máximo.",
+        "unreadable": "No se pudo leer {{name}}.",
+        "imported": "«{{name}}» importada.",
+        "importedRenamed": "Importada como «{{name}}»: otra plantilla ya se llama «{{from}}»."
+      },
+      "fromOrg": {
+        "open": "Desde esta org…",
+        "title": "Una plantilla a partir de esta org",
+        "intro": "Elija objetos: el inventario de datos personales lee sus campos y sus últimos registros, y luego el editor se abre con una regla para cada campo personal que encuentra. No se escribe nada en la org, y nada se guarda hasta que usted lo guarde.",
+        "legend": "Objetos que leer (hasta {{max}})",
+        "run": "Leer y abrir el editor",
+        "nothingFound": "El inventario no encontró en {{objects}} ningún campo personal que una ejecución pueda escribir: no hay ninguna regla que proponer."
+      },
+      "gaps": {
+        "title": "Lo que deja en esta org",
+        "read": "Buscar los campos que deja",
+        "method": "Leído de los últimos {{sample}} registros de cada objeto que enmascara, en {{requests}} solicitudes; no se escribe nada. Aplicar solo enmascara lo que nombran sus reglas.",
+        "none": "Cada campo personal encontrado en {{objects}} tiene una regla.",
+        "objectCovered": "{{object}}: cada campo personal encontrado tiene una regla.",
+        "objectLeaves": "{{object}}: ninguna regla para {{fields}}.",
+        "noRule": "ninguna regla propuesta: una ejecución no puede escribirlo",
+        "failed": "No se leyó {{object}}: {{message}}",
+        "notRead": "No leídos, más allá de los {{max}} objetos de una lectura: {{objects}}.",
+        "copy": "Añadirlos a una copia de esta plantilla"
+      },
+      "draft": {
+        "inventoryIntro": "Una regla por cada campo personal que el inventario encontró en {{objects}}, cada una con el método propuesto para su tipo: revíselas, ponga nombre a la plantilla y guárdela.",
+        "copyIntro": "Una copia de {{name}}, {{rules}} reglas: las suyas y una por cada campo personal que deja en esta org, con el método propuesto para su tipo. Revíselas, ponga nombre a la copia y guárdela.",
+        "unruled": "Ninguna regla para {{fields}}: una ejecución no puede escribirlos.",
+        "unread": "No leídos: {{objects}}."
+      },
+      "buildFromInventory": "Crear una plantilla de enmascaramiento con estos campos"
+    },
     "objectPicker": {
       "loading": "Cargando los objetos de la org…",
       "filter": "Filtrar objetos",

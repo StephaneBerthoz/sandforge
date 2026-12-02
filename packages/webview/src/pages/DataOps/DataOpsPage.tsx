@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { m } from 'framer-motion';
 import { isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
 import type {
+  AnonymizationTemplateImportResponse,
   BackupDeleteResult,
   BackupExportResult,
   BackupObjectsResponse,
@@ -45,6 +46,7 @@ import {
   type DataOpsTab,
 } from './dataOpsLanding';
 import type { AnonymizationTemplateDraft } from './AnonymizationTemplateEditor';
+import type { TemplateDraft } from './TemplateFromOrg';
 import {
   accordPayloadOf,
   ASKED_FROM_PAGE,
@@ -615,6 +617,39 @@ export const DataOpsPage: React.FC = () => {
     if (saved) adoptSavedTemplate.current(saved.template);
   }, [saved, adoptSavedTemplate]);
 
+  /**
+   * Rules drawn from the org on Personal data, which the Masking tab's editor
+   * opens on; let go once it has.
+   */
+  const [templateDraft, setTemplateDraft] = useState<TemplateDraft | null>(null);
+  const buildTemplate = (draft: TemplateDraft): void => {
+    setTemplateDraft(draft);
+    changeTab('anonymize');
+  };
+  const draftTaken = useCallback(() => setTemplateDraft(null), []);
+  // An imported template is listed and picked, as a saved one is, and the
+  // page says the name it goes by when the file's was taken.
+  const refetchTemplates = useLatestRef(() => templatesQuery.refetch());
+  const adoptImportedTemplate = useCallback(
+    (imported: AnonymizationTemplateImportResponse['payload']) => {
+      refetchTemplates.current();
+      setSelectedTemplateId(imported.template.id);
+      addNotification({
+        level: 'success',
+        title: t('dataops.title'),
+        message:
+          imported.renamedFrom !== undefined
+            ? t('dataops.templateLibrary.file.importedRenamed', {
+                name: imported.template.name,
+                from: imported.renamedFrom,
+              })
+            : t('dataops.templateLibrary.file.imported', { name: imported.template.name }),
+        autoDismissMs: 5000,
+      });
+    },
+    [refetchTemplates, addNotification, t],
+  );
+
   const forgetDeletedTemplate = useLatestRef((templateId: string) => {
     templatesQuery.refetch();
     // With none picked, Create backup reads what every template listed masks.
@@ -980,6 +1015,9 @@ export const DataOpsPage: React.FC = () => {
               savingTemplate={saveTemplateMutation.loading}
               saveTemplateError={saveTemplateMutation.error}
               onDeleteTemplate={handleDeleteTemplate}
+              draft={templateDraft}
+              onDraftTaken={draftTaken}
+              onTemplateImported={adoptImportedTemplate}
               // A request of its own, read-only: onPreview used to be Apply's
               // handler, and clicking "Preview" masked the org's data for real.
               onPreview={handlePreviewAnonymize}
@@ -1065,7 +1103,12 @@ export const DataOpsPage: React.FC = () => {
               a person's records above all — must not stay on screen under the
               name of the next. */}
           {activeTab === 'gdpr' && currentOrg && orgName && (
-            <CompliancePanel key={currentOrg.id} orgId={currentOrg.id} orgName={orgName} />
+            <CompliancePanel
+              key={currentOrg.id}
+              orgId={currentOrg.id}
+              orgName={orgName}
+              onBuildTemplate={buildTemplate}
+            />
           )}
 
           {/* The scan counts what Quality counted beside what can be deleted:

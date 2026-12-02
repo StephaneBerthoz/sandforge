@@ -13,6 +13,7 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedField } from './DataQualityScanner.js';
+import { suggestMaskingRule } from './maskingSuggestion.js';
 import type { OrgSession } from './RecordRemoval.js';
 import {
   detectPersonalData,
@@ -135,6 +136,7 @@ async function inventoryObject(
       const kind = searchKindOf(d.field);
       const values = sample.map((record) => record[d.field.name]);
       const regex = d.detectedBy === 'content' ? patterns[d.pattern] : undefined;
+      const suggestedRule = suggestMaskingRule(d);
       return {
         fieldApiName: d.field.name,
         label: d.field.label,
@@ -147,6 +149,7 @@ async function inventoryObject(
           : {}),
         ...(kind ? { searchedFor: kind } : {}),
         ...(d.orgClassification ? { orgClassification: d.orgClassification } : {}),
+        ...(suggestedRule ? { suggestedRule } : {}),
       };
     })
     // The fields the sample confirms first, the most filled first.
