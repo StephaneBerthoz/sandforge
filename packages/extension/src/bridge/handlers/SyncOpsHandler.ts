@@ -1679,6 +1679,9 @@ export class SyncOpsHandler implements DomainHandler {
             ).records,
           toolingQueriesOver(readers.targetConn),
           toolingRetrievesOver(readers.targetConn),
+          // And the fields each formula reads: a rule that reads an email or
+          // a phone the run writes unreachable is named so.
+          { reads: true },
         ),
         onSimulationProgress: (done, total, objectApiName) => {
           const pct = Math.round((done / total) * 100);

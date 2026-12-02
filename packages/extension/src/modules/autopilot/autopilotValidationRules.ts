@@ -94,7 +94,7 @@ export function planRulesReadsOver(
         ).records,
       toolingQueriesOver(conn),
       toolingRetrievesOver(conn),
-      { liftedBy: true },
+      { liftedBy: true, reads: true },
     ),
     held: async () =>
       new Set(

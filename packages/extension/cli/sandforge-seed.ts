@@ -2633,6 +2633,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         async (soql) => [...(await toolingQueryAll(toolingOf(conn))(soql))],
         toolingQueriesOver(conn),
         toolingRetrievesOver(conn),
+        { reads: true },
       )
     : undefined;
   const rulesNamed = new Set<string>();

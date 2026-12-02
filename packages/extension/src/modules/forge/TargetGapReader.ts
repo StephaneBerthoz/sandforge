@@ -511,6 +511,13 @@ export interface ActiveRulesOptions {
    * each rule, whether the user the run writes as holds one.
    */
   liftedBy?: boolean;
+  /**
+   * Keep, of each rule whose formula is read, the fields of the record it
+   * reads (`ActiveValidationRule.reads`): Sync's simulation, a seed's dry run
+   * and an Autopilot plan name a rule that reads an email or a phone the run
+   * writes unreachable.
+   */
+  reads?: boolean;
 }
 
 /**
@@ -588,7 +595,7 @@ async function markChangeOnlyRules(
             if (typeof formula !== 'string') return;
             if (holdsOnlyOnChange(formula)) rule.onChangeOnly = true;
             if (options.liftedBy) rule.liftedBy = bypassesOf(formula).permissions;
-            const reads = fieldsReadBy(formula);
+            const reads = options.reads ? fieldsReadBy(formula) : undefined;
             if (reads && reads.length > 0) rule.reads = reads;
           },
           // Unread, the rule stays one that may refuse an insert.

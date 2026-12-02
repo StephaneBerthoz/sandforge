@@ -2785,6 +2785,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         ).records,
       toolingQueriesOver(targetConn),
       toolingRetrievesOver(targetConn),
+      // And the fields each formula reads: a rule that reads an email or a
+      // phone the run writes unreachable is named so.
+      { reads: true },
     ),
     // Both orgs' currencies, as the panel reads them: a row in one the target
     // does not hold active goes in its corporate currency, its amounts

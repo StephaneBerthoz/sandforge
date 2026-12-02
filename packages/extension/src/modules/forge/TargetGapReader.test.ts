@@ -659,12 +659,14 @@ describe('readActiveValidationRules', () => {
       async (soql) =>
         soql.includes('FROM FieldDefinition') ? [] : [rule(ruleId(1), 'Locked', 'Invoice__c')],
       queries,
+      undefined,
+      { reads: true },
     );
 
     const rules = await read(['Invoice__c']);
 
-    // With the fields its formula reads, which tell a rule that reads an
-    // email or a phone a run writes unreachable.
+    // With the fields its formula reads, asked for: what tells a rule that
+    // reads an email or a phone a run writes unreachable.
     expect(rules).toEqual([
       {
         objectApiName: 'Invoice__c',
