@@ -105,6 +105,17 @@ describe('maskingTemplateFileName', () => {
     expect(maskingTemplateFileName('Contacts — été 2026!')).toBe('contacts-ete-2026.masking.json');
   });
 
+  it('names a file in linear time whatever runs of dashes the name holds', () => {
+    const started = performance.now();
+    expect(maskingTemplateFileName(`${'-'.repeat(100_000)}x`)).toBe('x.masking.json');
+    expect(maskingTemplateFileName(`x${'-'.repeat(100_000)}`)).toBe('x.masking.json');
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it('trims the dash a cut at 60 characters leaves at the end', () => {
+    expect(maskingTemplateFileName(`${'a'.repeat(59)} b`)).toBe(`${'a'.repeat(59)}.masking.json`);
+  });
+
   it('falls back on a plain name when nothing of the name is left', () => {
     expect(maskingTemplateFileName('***')).toBe('template.masking.json');
   });

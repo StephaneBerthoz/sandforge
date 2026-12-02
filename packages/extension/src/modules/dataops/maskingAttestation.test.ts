@@ -7,6 +7,7 @@ import {
   attestationJson,
   attestationMarkdown,
   attestationOf,
+  markdownCell,
 } from './maskingAttestation.js';
 import { verifyMasking, type MaskingToVerify, type VerifyReads } from './maskingVerification.js';
 
@@ -178,6 +179,14 @@ describe('the attestation of a masking', () => {
     const markdown = attestationMarkdown(verification);
     expect(markdown).toContain('| Contact | ContactHistory | 2 |');
     expect(markdown).toContain('| Lead | not tracked | 0 |');
+  });
+
+  it('escapes in a Markdown cell the backslash before the pipe, so no text can close the cell it sits in', () => {
+    expect(markdownCell('a|b')).toBe('a\\|b');
+    // A text ending in a backslash, then a pipe: the backslash escaped first,
+    // the pipe after it stays escaped and the cell holds.
+    expect(markdownCell('path\\|x')).toBe('path\\\\\\|x');
+    expect(markdownCell('two\nlines')).toBe('two lines');
   });
 
   it('says in Markdown the verdict, the counts by field and the history not read', async () => {

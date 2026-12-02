@@ -149,9 +149,13 @@ const FOUND_AS_WORDS: Readonly<Record<MaskingFoundAs, string>> = {
   name: 'full name',
 };
 
-/** A cell of a Markdown table: its pipes escaped, on one line. */
-function cell(text: string | number): string {
-  return String(text).replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+/**
+ * A cell of a Markdown table: its backslashes, then its pipes escaped, on one
+ * line. A backslash left as it is would escape the pipe escaped after it, and
+ * a text ending in one would close the cell it sits in.
+ */
+export function markdownCell(text: string | number): string {
+  return String(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
 }
 
 /** A Markdown table. */
@@ -160,9 +164,9 @@ function table(
   rows: ReadonlyArray<ReadonlyArray<string | number>>,
 ): string[] {
   return [
-    `| ${head.map(cell).join(' | ')} |`,
+    `| ${head.map(markdownCell).join(' | ')} |`,
     `| ${head.map(() => '---').join(' | ')} |`,
-    ...rows.map((row) => `| ${row.map(cell).join(' | ')} |`),
+    ...rows.map((row) => `| ${row.map(markdownCell).join(' | ')} |`),
   ];
 }
 

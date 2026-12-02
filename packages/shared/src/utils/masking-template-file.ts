@@ -96,9 +96,11 @@ export function maskingTemplateFileName(name: string): string {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    // Every run is one dash by now: a dash at either end is a single one.
+    .replace(/^-/, '')
+    .replace(/-$/, '')
     .slice(0, 60)
-    .replace(/-+$/, '');
+    .replace(/-$/, '');
   return `${words || 'template'}.masking.json`;
 }
 
