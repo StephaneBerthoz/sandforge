@@ -192,6 +192,15 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   {t('sync.writeCheck.apiRequests.lockResends')}
                 </p>
               )}
+              {/* Nor the whole read of the target, sent again past a passing
+                  failure, as the run's retry sends it. */}
+              {check.apiRequests?.readsAgain !== undefined && (
+                <p className="text-text-secondary" data-testid="sync-write-check-api-reads-again">
+                  {t('sync.writeCheck.apiRequests.readsAgain', {
+                    count: check.apiRequests.readsAgain,
+                  })}
+                </p>
+              )}
               {check.emails.map((email) => (
                 <p
                   key={email.limit}

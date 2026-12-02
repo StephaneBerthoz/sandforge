@@ -1040,6 +1040,13 @@ export interface SyncWriteCheck {
     max?: number;
     /** Why the target did not say what it has left. */
     unread?: string;
+    /**
+     * Of a run both ways read from the panel, how many more times at most a
+     * whole read of the target that fails for a passing reason is sent again,
+     * its describe and its pages: not counted in `estimate`, as no failure
+     * is known before the run. Absent where the read is sent once.
+     */
+    readsAgain?: number;
   };
   /**
    * What the run comes to before it writes, asked from the page: it writes,

@@ -1737,6 +1737,8 @@
         "near": "API-Anfragen: etwa {{estimate}}, womit der Ziel-Org weniger als ein Zehntel ihrer {{max}} pro Tag bliebe ({{remaining}} übrig).",
         "exceeds": "API-Anfragen: etwa {{estimate}}, mehr als die {{remaining}}, die der Ziel-Org von ihren {{max}} pro Tag bleiben.",
         "unread": "API-Anfragen: etwa {{estimate}}. Was der Ziel-Org heute bleibt, konnte nicht gelesen werden ({{reason}}).",
+        "readsAgain_one": "Ein Lesen der Ziel-Org, das aus einem vorübergehenden Grund fehlschlägt, wird ganz erneut gesendet, bis zu {{count}}-mal mehr: seine Anfragen kommen zu dieser Schätzung hinzu.",
+        "readsAgain_other": "Ein Lesen der Ziel-Org, das aus einem vorübergehenden Grund fehlschlägt, wird ganz erneut gesendet, bis zu {{count}}-mal mehr: seine Anfragen kommen zu dieser Schätzung hinzu.",
         "lockResends": "Zeilen, die die Ziel-Org wegen einer Datensatzsperre ablehnt, gehen allein erneut, jede bis zu 3-mal: bis zu 3 Anfragen mehr je 200 davon, die diese Schätzung vor dem Schreiben nicht zählen kann."
       }
     },

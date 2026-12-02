@@ -375,6 +375,32 @@ describe('SyncWriteCheckCard', () => {
         'each: up to 3 more requests for every 200 of them, which this estimate cannot count ' +
         'before the write.',
     );
+    // A run one way reads nothing of the target whole: nothing said of it.
+    expect(screen.queryByTestId('sync-write-check-api-reads-again')).toBeNull();
+  });
+
+  it('says that a run both ways sends its whole read of the target again past a passing failure, on top of the estimate', () => {
+    // The panel's read of the target goes through its retry, describe and
+    // pages sent again whole, and the estimate priced it once without a word.
+    render(
+      <SyncWriteCheckCard
+        check={{
+          ...PAST_EMAILS,
+          apiRequests: {
+            verdict: 'fits',
+            estimate: 15,
+            remaining: 14_000,
+            max: 15_000,
+            readsAgain: 3,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-write-check-api-reads-again').textContent).toBe(
+      'A read of the target org that fails for a passing reason is sent again whole, up to 3 ' +
+        'more times: its requests come on top of this estimate.',
+    );
   });
 
   it('says what the gate took off what the target says it has left before it judged the records', () => {

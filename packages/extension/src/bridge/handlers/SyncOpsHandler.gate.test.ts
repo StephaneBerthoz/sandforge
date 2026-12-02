@@ -14,6 +14,7 @@ import type {
   SyncObjectConfig,
   SyncWriteOrder,
 } from '@sandforge/shared';
+import { DEFAULT_RETRY_CONFIG } from '@sandforge/shared';
 import { SyncOpsHandler } from './SyncOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -414,6 +415,23 @@ describe('a Sync run held to what the target has left, before its first write', 
       // The count, then the read the run compares with: its describe and a page.
       expect(oneWay).toEqual(expect.any(Number));
       expect(bothWays).toBe((oneWay ?? 0) + 1 + 1 + 1);
+    });
+
+    it('says its whole read of the target is sent again past a passing failure, as many times as its retry, beside its requests', async () => {
+      // The read goes through the panel's retry, describe and pages sent
+      // again whole, and the estimate priced it once without a word.
+      mockOrgs(30);
+      const checkOf = async (direction: SyncConfig['direction'], id: string) => {
+        await send(handler, 'sync:simulate', id, { config: updated(direction) });
+        const answer = posted(deps, 'sync:simulate:response').find((m) => m.correlationId === id);
+        return (answer?.payload.writeCheck as { apiRequests?: { readsAgain?: number } } | undefined)
+          ?.apiRequests;
+      };
+
+      expect((await checkOf('bidirectional', 'sim-again'))?.readsAgain).toBe(
+        DEFAULT_RETRY_CONFIG.maxRetries,
+      );
+      expect((await checkOf('source_to_target', 'sim-once'))?.readsAgain).toBeUndefined();
     });
 
     it('prices the whole read of an object too wide for one statement in its column groups, from the describe the run holds', async () => {

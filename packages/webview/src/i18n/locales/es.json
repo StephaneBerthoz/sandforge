@@ -1737,6 +1737,8 @@
         "near": "Solicitudes de API: unas {{estimate}}, que dejarían a la org de destino con menos de una décima parte de sus {{max}} diarias ({{remaining}} restantes).",
         "exceeds": "Solicitudes de API: unas {{estimate}}, más que las {{remaining}} que le quedan a la org de destino de sus {{max}} diarias.",
         "unread": "Solicitudes de API: unas {{estimate}}. Lo que le queda hoy a la org de destino no se pudo leer ({{reason}}).",
+        "readsAgain_one": "Una lectura de la org de destino que falla por un motivo pasajero se envía de nuevo entera, hasta {{count}} vez más: sus solicitudes se suman a esta estimación.",
+        "readsAgain_other": "Una lectura de la org de destino que falla por un motivo pasajero se envía de nuevo entera, hasta {{count}} veces más: sus solicitudes se suman a esta estimación.",
         "lockResends": "Las filas que la org de destino rechaza por un bloqueo de registro se envían de nuevo por sí solas, hasta 3 veces cada una: hasta 3 solicitudes más por cada 200 de ellas, que esta estimación no puede contar antes de la escritura."
       }
     },

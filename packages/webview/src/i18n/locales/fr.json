@@ -1737,6 +1737,8 @@
         "near": "Requêtes d'API : environ {{estimate}}, ce qui laisserait à l'org cible moins d'un dixième de ses {{max}} par jour ({{remaining}} restantes).",
         "exceeds": "Requêtes d'API : environ {{estimate}}, plus que les {{remaining}} qu'il reste à l'org cible de ses {{max}} par jour.",
         "unread": "Requêtes d'API : environ {{estimate}}. Ce qu'il reste aujourd'hui à l'org cible n'a pas pu être lu ({{reason}}).",
+        "readsAgain_one": "Une lecture de l'org cible qui échoue pour une raison passagère est renvoyée en entier, jusqu'à {{count}} fois de plus : ses requêtes s'ajoutent à cette estimation.",
+        "readsAgain_other": "Une lecture de l'org cible qui échoue pour une raison passagère est renvoyée en entier, jusqu'à {{count}} fois de plus : ses requêtes s'ajoutent à cette estimation.",
         "lockResends": "Les lignes que l'org cible refuse pour un verrou d'enregistrement repartent seules, jusqu'à 3 fois chacune : jusqu'à 3 requêtes de plus pour 200 d'entre elles, que cette estimation ne peut compter avant l'écriture."
       }
     },

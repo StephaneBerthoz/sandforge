@@ -16427,13 +16427,26 @@ for (const theme of SCANNED_THEMES) {
       page,
     }) => {
       await openModule(bridge, page, 'sync', { state: { syncDraft: SYNC_READY_DRAFT } });
-      await simulateSyncDraft(bridge, page, simulationCutAtReadCap(10_000));
+      // A run both ways: its whole read of the target sent again past a passing failure.
+      const cut = simulationCutAtReadCap(10_000);
+      const writeCheck = cut.writeCheck as Record<string, unknown>;
+      await simulateSyncDraft(bridge, page, {
+        ...cut,
+        writeCheck: {
+          ...writeCheck,
+          apiRequests: {
+            ...(writeCheck.apiRequests as Record<string, unknown>),
+            readsAgain: 3,
+          },
+        },
+      });
       await toMiddle(page, 'sync-write-check-api-lock-resends');
       await expectMeasuredReadable(
         page,
         theme,
         byTestId('sync-simulation-read-cap'),
         byTestId('sync-write-check-api-lock-resends'),
+        byTestId('sync-write-check-api-reads-again'),
       );
 
       await toMiddle(page, 'sync-simulation-read-cut-Invoice__c');

@@ -641,7 +641,11 @@ export class SyncOpsHandler implements DomainHandler {
         bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
         ...(checkpointFirst ? { checkpointFirst } : {}),
         ...(mutePlan ? { mutePlan } : {}),
-        ...(countTarget ? { countTarget } : {}),
+        // The whole read of the target goes through the read's retry
+        // (`readersFor`): sent again past a passing failure, said, not counted.
+        ...(countTarget
+          ? { countTarget, readRetries: robustnessConfigOf(this.deps).retry.maxRetries }
+          : {}),
         // The fields that read names, every one the describe the run holds
         // lists, as the read names them: an object too wide for one
         // statement is read in column groups.
