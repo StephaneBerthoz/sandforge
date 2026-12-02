@@ -503,6 +503,8 @@ describe('sandforge-frozen load --checkpoint-first', () => {
 
     expect(events).toEqual([]);
     expect(errored.join('')).toContain(frozenInterruptedLine('load', false));
+    // The handler's answer that it stopped is the stop's to say, not an error.
+    expect(printed.join('')).not.toContain('! frozen:load:error');
     expect(process.exitCode).toBe(130);
   });
 

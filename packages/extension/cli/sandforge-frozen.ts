@@ -2772,7 +2772,17 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         }
         if (quiet) return;
         const lines = refused ? [refusedLine(refused)] : messageLines(message, args, words);
-        for (const line of replay ? replay.lines(message, lines) : lines) log(line);
+        // Once a stop came, the load's answer that it stopped is the stop's
+        // own lines to say: run for real, a Ctrl-C just after "loading
+        // into…" read three times, once as "! frozen:load:error: The load
+        // was cancelled… [LOAD_CANCELLED]". What it wrote before it stopped
+        // is still said; an error of another code is no echo of the stop,
+        // and still reads as one.
+        const said =
+          interrupted !== undefined && stoppedAnswer(message)
+            ? lines.filter((line) => !line.startsWith('! '))
+            : lines;
+        for (const line of replay ? replay.lines(message, said) : said) log(line);
       },
     },
     orgManager: { getOrg: (id: string) => orgs.get(id)?.org },
@@ -3967,6 +3977,15 @@ async function scopeCheckpoint(
   } catch (err: unknown) {
     return { refused: beforeRunFailedWords(err).replace(/ Nothing was written\.$/, '') };
   }
+}
+
+/**
+ * Whether a message is the handler's answer to a stop: a load that ended
+ * cancelled, before its first write or part way (`LOAD_CANCELLED`). Said
+ * once the stop came, it is no error of the run.
+ */
+function stoppedAnswer(message: Posted): boolean {
+  return message.type === 'frozen:load:error' && message.payload?.code === 'LOAD_CANCELLED';
 }
 
 /**

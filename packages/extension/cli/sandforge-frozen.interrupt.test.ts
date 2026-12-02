@@ -40,6 +40,8 @@ const seen = vi.hoisted(() => ({
   readStoppedAt: undefined as string | undefined,
   /** Whether the load was sent. */
   loadSent: false,
+  /** The code the stopped load ends on: a cancel's, unless a case says another. */
+  code: 'LOAD_CANCELLED',
   /** The load into the target the status names, which a removal takes back. */
   loadRecords: undefined as Array<Record<string, unknown>> | undefined,
 }));
@@ -88,7 +90,10 @@ vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
       this.deps.broker.postToWebview({
         type: 'frozen:load:error',
         correlationId: msg.id,
-        payload: { message: 'Operation cancelled', code: 'LOAD_CANCELLED' },
+        payload: {
+          message: seen.code === 'LOAD_CANCELLED' ? 'Operation cancelled' : 'The target went away',
+          code: seen.code,
+        },
       });
       return true;
     }
@@ -127,6 +132,7 @@ beforeEach(() => {
   seen.readStoppedAt = undefined;
   seen.loadSent = false;
   seen.loadRecords = undefined;
+  seen.code = 'LOAD_CANCELLED';
   asked.signal = undefined;
   process.exitCode = undefined;
 });
@@ -267,6 +273,40 @@ describe('sandforge-frozen at Ctrl-C', () => {
     expect(frozenInterruptedLine('load')).toContain('`remove` takes it back');
     expect(process.exitCode).toBe(130);
     expect(process.listenerCount('SIGINT')).toBe(0);
+  });
+
+  it('says the stop once and its end once, never the load it stopped as an error', async () => {
+    // Run for real, a Ctrl-C just after "loading into…" read three times,
+    // once as an error: "! frozen:load:error: The load was cancelled before
+    // it created or purged a record… [LOAD_CANCELLED]", between the line
+    // of the stop and the line it ends on.
+    const printed: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+      printed.push(String(chunk));
+      return true;
+    }) as never);
+
+    await main(argv('load', '--config', configPath, '--target', 'TGT', '--yes'));
+
+    const said = printed.join('') + errors.join('');
+    expect(said).not.toContain('frozen:load:error');
+    expect(said).not.toMatch(/^! /m);
+    expect(said.match(/^interrupted/gm)).toHaveLength(2);
+    expect(said).toContain(frozenInterruptedLine('load'));
+    expect(process.exitCode).toBe(130);
+  });
+
+  it('still says as an error a failure that ends the load once stopped: it is no echo of the stop', async () => {
+    seen.code = 'LOAD_ERROR';
+    const printed: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+      printed.push(String(chunk));
+      return true;
+    }) as never);
+
+    await main(argv('load', '--config', configPath, '--target', 'TGT', '--yes'));
+
+    expect(printed.join('')).toContain('! frozen:load:error: The target went away [LOAD_ERROR]');
   });
 
   it('stops the load the same way at a SIGTERM, as Jenkins sends on abort or timeout, and exits 143', async () => {
