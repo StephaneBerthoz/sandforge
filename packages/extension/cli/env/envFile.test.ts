@@ -992,7 +992,7 @@ describe('a mask resource in the file', () => {
       expect.arrayContaining([{ fieldPattern: 'Contact.Email', ruleType: 'fake' }]),
     );
     expect(refusedWith(withMask({ rules: { template: 'tpl-gdpr-plus' } }))).toEqual([
-      'resources.customers.rules.template: there is no DataOps template "tpl-gdpr-plus" that ships: there is tpl-gdpr-standard, tpl-ccpa-california, tpl-hipaa-health, tpl-sandbox-scrub',
+      'resources.customers.rules.template: there is no DataOps template "tpl-gdpr-plus" that ships: there is tpl-gdpr-standard, tpl-ccpa-california, tpl-hipaa-health, tpl-sandbox-scrub, tpl-gdpr-complete',
     ]);
   });
 

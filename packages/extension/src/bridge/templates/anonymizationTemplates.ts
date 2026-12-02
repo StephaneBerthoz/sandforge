@@ -12,7 +12,11 @@ import type { ListedAnonymizationTemplate } from '@sandforge/shared';
  * GDPR Complete masks what GDPR Standard masks, the same way, and every other
  * standard field that holds a contact's, a lead's or a case's personal data:
  * their other phones, birthdate, other address and assistant, the requester
- * a web form gave a case, and their descriptions, redacted in the text. It is
+ * a web form gave a case, and their descriptions, redacted in the text — an
+ * account's too: a person account's description is the account's own, no
+ * Contact rule reaches it, and a verification found the person's email and
+ * name left in it. On a business account, redact replaces only the personal
+ * data the text holds. It is
  * a template of its own rather than more rules in GDPR Standard and CCPA
  * California: a run masks every field its template names or nothing, a
  * describe lists only what the connected user may read, and a field more in
@@ -364,6 +368,12 @@ export const ANONYMIZATION_TEMPLATES = [
         description: 'Replace with fake address.',
       },
       { fieldPattern: 'Account.Phone', ruleType: 'mask', description: 'Mask phone number.' },
+      {
+        fieldPattern: 'Account.Description',
+        ruleType: 'redact',
+        description:
+          'Redact the personal data in the description, a person account’s above all, keep the rest.',
+      },
       {
         fieldPattern: 'Case.SuppliedName',
         ruleType: 'nullify',

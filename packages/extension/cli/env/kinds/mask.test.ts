@@ -143,10 +143,11 @@ describe('a masking set that redacts', () => {
     expect(converted.run.rules.rules).toEqual(
       expect.arrayContaining([
         { fieldPattern: 'Contact.Description', ruleType: 'redact' },
+        { fieldPattern: 'Account.Description', ruleType: 'redact' },
         { fieldPattern: 'Case.Description', ruleType: 'redact' },
       ]),
     );
-    expect(converted.run.rules.rules).toHaveLength(32);
+    expect(converted.run.rules.rules).toHaveLength(33);
   });
 });
 

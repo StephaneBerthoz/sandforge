@@ -121,6 +121,7 @@ const DESCRIBED: Record<string, FakeField[]> = {
     { name: 'Website', type: 'url', length: 255, updateable: true, nillable: true },
     { name: 'BillingStreet', type: 'textarea', length: 255, updateable: true, nillable: true },
     { name: 'BillingAddress', type: 'address', updateable: false, nillable: true },
+    { name: 'Description', type: 'textarea', length: 32000, updateable: true, nillable: true },
   ],
   Case: [
     ...SYSTEM_FIELDS,
@@ -237,6 +238,7 @@ function seedRecords(): Record<string, Array<Record<string, unknown>>> {
         Website: 'https://birchwood-dental.test',
         BillingStreet: '1 Birch Lane',
         BillingAddress: { street: '1 Birch Lane' },
+        Description: 'Dental group; front desk on (555) 010-9000, invoices to 1 Birch Lane.',
       },
       {
         ...system('Account', '001000000000002AAA'),
@@ -245,6 +247,7 @@ function seedRecords(): Record<string, Array<Record<string, unknown>>> {
         Website: null,
         BillingStreet: null,
         BillingAddress: null,
+        Description: null,
       },
     ],
     Case: [
@@ -603,6 +606,17 @@ describe('DataOps masking with the templates that ship', () => {
     expect(row?.after.Description).toBe(contact.Description);
     const [lead] = org.records.Lead;
     expect(lead.Description).toBe(`Asked for a demo; reach her at ${String(lead.Email)}.`);
+  });
+
+  it('redacts in a business account’s description the phone and the street the run masks on it, and keeps the rest', async () => {
+    await apply('tpl-gdpr-complete');
+
+    const [account] = org.records.Account;
+    expect(account.Description).toBe(
+      `Dental group; front desk on ${String(account.Phone)}, invoices to ` +
+        `${String(account.BillingStreet)}.`,
+    );
+    expect(account.Description).not.toMatch(/010-9000|Birch Lane/);
   });
 
   it('writes no description that holds nothing to redact', async () => {

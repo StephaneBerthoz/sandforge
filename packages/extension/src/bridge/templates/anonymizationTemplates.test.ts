@@ -104,7 +104,12 @@ describe('what the templates that ship cover', () => {
     expect(fieldsOf('tpl-gdpr-complete')).toEqual(
       expect.arrayContaining(PERSONAL_FIELDS_GDPR_STANDARD_LEAVES),
     );
-    for (const field of ['Contact.Description', 'Lead.Description', 'Case.Description']) {
+    for (const field of [
+      'Contact.Description',
+      'Lead.Description',
+      'Account.Description',
+      'Case.Description',
+    ]) {
       expect(rules.find((r) => r.fieldPattern === field)?.ruleType, field).toBe('redact');
     }
   });

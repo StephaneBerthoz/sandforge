@@ -131,6 +131,7 @@ function accounts(): Array<Record<string, unknown>> {
       Phone: '(555) 010-9000',
       Website: 'https://birchwood-dental.test',
       BillingStreet: '1 Birch Lane',
+      Description: 'Key account since 2019; renewal reviewed every spring.',
       ...Object.fromEntries(PERSON_FIELDS.map((f) => [f, null])),
     },
     {
@@ -140,6 +141,7 @@ function accounts(): Array<Record<string, unknown>> {
       Phone: '(555) 010-4477',
       Website: null,
       BillingStreet: null,
+      Description: 'Ottoline Quenneville: write to ottoline.q@mail.test or call (555) 010-4477.',
       FirstName: 'Ottoline',
       LastName: 'Quenneville',
       Salutation: 'Ms.',
@@ -387,10 +389,49 @@ describe('DataOps masking of the accounts of an org with person accounts', () =>
       expect(person[field], field).not.toEqual(before[1][field]);
     }
     expect(person.PersonAssistantName).toBeNull();
-    // A contact's description has no field on a person account: nothing is
-    // written into the account's own.
+    // A contact's description has no field on a person account: no
+    // PersonDescription is written.
     const sent = update.mock.calls.flatMap(([batch]) => batch);
-    expect(sent.some((s) => 'Description' in s || 'PersonDescription' in s)).toBe(false);
+    expect(sent.some((s) => 'PersonDescription' in s)).toBe(false);
+  });
+
+  it("redacts with GDPR Complete what a person account's description says of the person, and leaves a business account's that says nothing of one", async () => {
+    // Read on a scratch org: the verification found a person account's email
+    // and name in Account.Description, which no rule of GDPR Complete named.
+    const rows = accounts();
+    const { update } = orgOf(rows);
+
+    await send('dataops:anonymize', {
+      orgId: 'org-1',
+      templateId: 'tpl-gdpr-complete',
+      objects: ['Account'],
+    });
+
+    const [business, person] = rows;
+    expect(person.Description).toBe(
+      `${String(person.FirstName)} ${String(person.LastName)}: write to ` +
+        `${String(person.PersonEmail)} or call ${String(person.Phone)}.`,
+    );
+    expect(business.Description).toBe('Key account since 2019; renewal reviewed every spring.');
+    const sent = update.mock.calls.flatMap(([batch]) => batch);
+    expect(sent.find((s) => s.Id === business.Id)).not.toHaveProperty('Description');
+  });
+
+  it('leaves every account’s description to GDPR Standard, which names no rule on it', async () => {
+    const rows = accounts();
+    const before = accounts();
+    const { update } = orgOf(rows);
+
+    await send('dataops:anonymize', {
+      orgId: 'org-1',
+      templateId: 'tpl-gdpr-standard',
+      objects: ['Account'],
+    });
+
+    expect(rows.map((r) => r.Description)).toEqual(before.map((r) => r.Description));
+    const sent = update.mock.calls.flatMap(([batch]) => batch);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.some((s) => 'Description' in s)).toBe(false);
   });
 
   it('masks an object asked for in another case than the template names it by the rules of its own too', async () => {

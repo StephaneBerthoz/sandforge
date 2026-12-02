@@ -359,10 +359,16 @@ mask:
   and assistant's name (emptied), other address; a lead's mobile phone, city
   and postal code; the name, email and phone a web form or an email gave a
   case (`SuppliedName` emptied, `SuppliedEmail` made up, `SuppliedPhone`
-  masked); and the descriptions of contacts, leads and cases, redacted (see
-  below). On a person account, its Contact rules mask the person's own
-  `PersonMobilePhone`, `PersonBirthdate`, `PersonOtherStreet`,
-  `PersonAssistantName` and the others. It is a template of its own rather
+  masked); and the descriptions of contacts, leads, accounts and cases,
+  redacted (see below). On a person account, its Contact rules mask the
+  person's own `PersonMobilePhone`, `PersonBirthdate`, `PersonOtherStreet`,
+  `PersonAssistantName` and the others, and its notes are the account's own
+  `Description`, which no Contact rule reaches: redacted, the person's name,
+  email and phones in it become those the run writes. On a business account,
+  redact replaces only what it finds -- the phone and the billing street the
+  run masks, an address, a number -- and a description that holds none of it
+  is not written. GDPR Standard names no description, and masks the accounts
+  as before. It is a template of its own rather
   than more rules in GDPR Standard and CCPA California: a run masks every
   field its template names or nothing, and a field more in a template that
   ships would refuse, `MASKING_FIELDS_UNSEEN`, every run of it that passed for
@@ -379,7 +385,12 @@ mask:
   `+33 6 39 98 XX XX`, the range the rest of SandForge writes; an IBAN, a card
   number, a social security number (the French NIR as well as the US one) and
   a number written after "account", "acct", "compte" or "RIB" become
-  `[IBAN]`, `[CARD NUMBER]`, `[SSN]` and `[ACCOUNT NUMBER]`. It replaces too
+  `[IBAN]`, `[CARD NUMBER]`, `[SSN]` and `[ACCOUNT NUMBER]`. An IBAN is one
+  whose country gives IBANs, as long as that country writes them, whose check
+  digits hold (mod 97), and a card number one that passes the Luhn check: a
+  product's code of the same shape, as a sample case's subject holds, stays,
+  and so does a word written after an IBAN. The personal data inventory reads
+  them so too. It replaces too
   the values the same run masks in the record's other fields that name the
   person -- the names, emails, phones and addresses -- with what the run
   writes there, so that "Call Jean at jean@example.org" names the record's
@@ -408,7 +419,8 @@ mask:
   security on a contact's field hides the person account's too, and such a
   field refuses the run as a field the template names does,
   `MASKING_FIELDS_UNSEEN`, `--object Account` included; a contact's field that
-  no person account holds, such as `Description`, masks nothing there. Those
+  no person account holds, such as `Description`, masks nothing there -- GDPR
+  Complete redacts the account's own `Description` instead (see above). Those
   rules mask person accounts only; a business account keeps its rules, a
   person account goes without a rule on `Name`, which the platform computes
   from its first and last names, and an org without person accounts is
@@ -928,7 +940,10 @@ one person's records, export them, and erase them.
   fields whose values look like an email address, a phone number, a card or
   an account number, whatever they are called. That is a pattern match: a
   company registration number reads as a phone number to it, and the
-  inventory says how many of the sampled values matched
+  inventory says how many of the sampled values matched. An IBAN counts only
+  when its country, its length and its check digits hold, a card number only
+  when it passes the Luhn check: a product code or an id of the same shape in
+  a case's subject is neither
 - Checkboxes and lookups are left out (they hold a flag or a pointer, not a
   value), and so are the values the org writes itself, such as a photo URL
 - **The org's own classification** is read too: how an admin classified each
