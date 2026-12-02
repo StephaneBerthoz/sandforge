@@ -605,6 +605,7 @@
         "tests": "Executando os testes Apex: {{done}} de {{total}}"
       },
       "stale": "A seleção ou os testes mudaram desde esta validação: valide novamente para implantar.",
+      "leftRunning": "{{target}} continua a implantação, que o SandForge deixou de aguardar: mantém o que implanta, a menos que ela falhe e seja revertida por inteiro. Configuração › Status da implantação diz como terminou; Relatórios a registra como deixada em andamento.",
       "confirmTitle": "Implantar em {{target}}",
       "confirmDescription_one": "O componente validado como {{id}} será implantado em {{target}}, com os mesmos testes, e {{target}} o manterá.",
       "confirmDescription_other": "Os {{count}} componentes validados como {{id}} serão implantados em {{target}}, com os mesmos testes, e {{target}} os manterá.",

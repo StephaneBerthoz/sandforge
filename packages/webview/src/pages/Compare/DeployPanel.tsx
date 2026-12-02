@@ -42,6 +42,12 @@ const VALIDATE_TIMEOUT_MS =
 /** How long the page waits for a deployment, on the same terms. */
 const DEPLOY_TIMEOUT_MS = (DEPLOY_WAIT_MINUTES.deploy + 1) * 60_000;
 
+/**
+ * The code the extension answers a deployment with once it stops following
+ * it, the target going on with it: no failure.
+ */
+const STILL_RUNNING = 'STILL_RUNNING';
+
 /** The names listed under each reason before the rest are counted. */
 const NAMES_SHOWN = 20;
 
@@ -427,7 +433,22 @@ export const DeployPanel: React.FC<DeployPanelProps> = ({ result, report, orgs }
         />
       )}
 
-      {deployment.error && (
+      {/* Past the wait the extension follows it, the target goes on with the
+          deployment and may well deploy it: shown as a failure, it read as
+          one, while the audit trail records it left running. */}
+      {deployment.error && deployment.errorCode === STILL_RUNNING && (
+        <div
+          role="status"
+          className="flex flex-col gap-(--sf-space-1) text-xs"
+          data-testid="deploy-deployment-left-running"
+        >
+          <p className="m-0 text-status-warning">
+            {t('compare.deployment.leftRunning', { target: targetLabel })}
+          </p>
+          <p className="m-0 text-text-secondary">{deployment.error}</p>
+        </div>
+      )}
+      {deployment.error && deployment.errorCode !== STILL_RUNNING && (
         <ErrorBanner
           message={deployment.error}
           code={deployment.errorCode}

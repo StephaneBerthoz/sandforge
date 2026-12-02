@@ -648,6 +648,23 @@ describe('sandforge compare --deploy, stopped', () => {
     ]);
   });
 
+  it.each([['deployment' as const], ['sending' as const]])(
+    'says once, and as no error, the deployment a stop let go of (%s)',
+    async (during) => {
+      // A real run printed it three times before its own line, twice as an
+      // error: "[ERR] compare:deploy: Deployment … goes on in the target
+      // org…", then "! compare:error: Deployment … goes on…".
+      const h = harness({ stop: { signal: 'SIGINT', during } });
+      const { stdout, stderr } = await h.run(noTerminal(), ...COMPONENTS, '--yes');
+
+      const said = stdout + stderr;
+      expect(said).not.toContain('[ERR]');
+      expect(said).not.toContain('compare:error');
+      expect(said.match(/goes on (in|there)/g)).toHaveLength(1);
+      expect(stdout).toContain('The audit trail of the store records it as left running.');
+    },
+  );
+
   it('records a deployment a stop let go of on its way, its id not yet back, as left running', async () => {
     const h = harness({ stop: { signal: 'SIGTERM', during: 'sending' } });
     await h.run(noTerminal(), ...COMPONENTS, '--yes');

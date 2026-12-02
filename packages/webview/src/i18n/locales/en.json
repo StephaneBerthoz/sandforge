@@ -605,6 +605,7 @@
         "tests": "Running the Apex tests: {{done}} of {{total}}"
       },
       "stale": "What is picked, or the tests, changed since this validation: validate again to deploy.",
+      "leftRunning": "{{target}} goes on with the deployment, which SandForge stopped waiting on: it keeps what it deploys unless it fails and is rolled back whole. Setup › Deployment Status says how it ended; Reports records it as left running.",
       "confirmTitle": "Deploy to {{target}}",
       "confirmDescription_one": "The component validated as {{id}} will be deployed to {{target}}, with the same tests, and {{target}} keeps it.",
       "confirmDescription_other": "The {{count}} components validated as {{id}} will be deployed to {{target}}, with the same tests, and {{target}} keeps them.",

@@ -21,6 +21,7 @@ interface MutationState {
   data: { report: DeploymentReport } | null;
   loading: boolean;
   error: string | null;
+  errorCode?: string | null;
   reset: ReturnType<typeof vi.fn>;
   requestId: string | null;
 }
@@ -384,6 +385,23 @@ describe('DeployPanel', () => {
     expect(screen.getByTestId('deploy-deployment-report-verdict').textContent).toBe(
       'Deployed to Dev.',
     );
+  });
+
+  it('says a deployment SandForge stopped waiting on goes on in the target, as no error', () => {
+    // Past the wait, the org goes on with it and may well deploy it: the tab
+    // showed it as a failure.
+    deployment.error =
+      'Deployment 0Af000000000002 was still InProgress after 30 min; it goes on in the target ' +
+      'org, and Setup › Deployment Status follows it.';
+    deployment.errorCode = 'STILL_RUNNING';
+    renderPanel();
+
+    expect(screen.queryByTestId('deploy-deployment-error')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const note = screen.getByTestId('deploy-deployment-left-running');
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.textContent).toContain('Dev goes on with the deployment');
+    expect(note.textContent).toContain('0Af000000000002');
   });
 
   it('says so when nothing the comparison found can be deployed', () => {

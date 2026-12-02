@@ -605,6 +605,7 @@
         "tests": "Ejecutando las pruebas Apex: {{done}} de {{total}}"
       },
       "stale": "La selección o las pruebas cambiaron desde esta validación: vuelva a validar para desplegar.",
+      "leftRunning": "{{target}} continúa con la implementación, que SandForge dejó de esperar: conserva lo que implementa, salvo que falle y se revierta entera. Configuración › Estado de la implementación dice cómo terminó; Informes la registra como dejada en curso.",
       "confirmTitle": "Desplegar en {{target}}",
       "confirmDescription_one": "El componente validado como {{id}} se desplegará en {{target}}, con las mismas pruebas, y {{target}} lo conservará.",
       "confirmDescription_other": "Los {{count}} componentes validados como {{id}} se desplegarán en {{target}}, con las mismas pruebas, y {{target}} los conservará.",

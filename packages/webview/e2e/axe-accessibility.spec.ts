@@ -8320,6 +8320,35 @@ for (const theme of SCANNED_THEMES) {
       expectNoViolations(results);
     });
 
+    test('Compare deployment the target goes on with past the wait, said as no failure', async ({
+      page,
+    }) => {
+      await openDeployTab(bridge, page, theme);
+      await validateInvoicing(page);
+      await bridge.waitForMessage('compare:validate-deployment', { timeout: 10_000 });
+      await answerAll(page, 'compare:validate-deployment', 'compare:validate-deployment:response', {
+        report: validationReport(),
+      });
+      await page.getByTestId('deploy-deploy-btn').click();
+      await page.getByTestId('danger-input').fill('QASandbox');
+      await page.getByTestId('danger-confirm-btn').click();
+      await bridge.waitForMessage('compare:deploy', { timeout: 10_000 });
+      await answerAll(page, 'compare:deploy', 'compare:error', {
+        message:
+          'Deployment 0Af000000000002 was still InProgress after 30 min; it goes on in the ' +
+          'target org, and Setup › Deployment Status follows it.',
+        code: 'STILL_RUNNING',
+        retryable: false,
+        leftRunning: true,
+        deployId: '0Af000000000002',
+      });
+      await page
+        .getByTestId('deploy-deployment-left-running')
+        .waitFor({ state: 'visible', timeout: 5000 });
+
+      expectNoViolations(await checkAccessibility(page));
+    });
+
     test('Forge History offering to take a stopped run up where it stopped', async ({ page }) => {
       const stopped = {
         ...FORGE_REMOVABLE_RUN,

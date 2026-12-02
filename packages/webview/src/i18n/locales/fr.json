@@ -605,6 +605,7 @@
         "tests": "Exécution des tests Apex : {{done}} sur {{total}}"
       },
       "stale": "La sélection ou les tests ont changé depuis cette validation : validez à nouveau pour déployer.",
+      "leftRunning": "{{target}} poursuit le déploiement, que SandForge a cessé d’attendre : il garde ce qu’il déploie, sauf si le déploiement échoue et est annulé en entier. Configuration › Statut du déploiement dit comment il s’est terminé ; Rapports l’inscrit comme laissé en cours.",
       "confirmTitle": "Déployer vers {{target}}",
       "confirmDescription_one": "Le composant validé sous {{id}} sera déployé vers {{target}}, avec les mêmes tests, et {{target}} le gardera.",
       "confirmDescription_other": "Les {{count}} composants validés sous {{id}} seront déployés vers {{target}}, avec les mêmes tests, et {{target}} les gardera.",

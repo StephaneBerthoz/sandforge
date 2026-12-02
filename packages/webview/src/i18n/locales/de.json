@@ -605,6 +605,7 @@
         "tests": "Ausführung der Apex-Tests: {{done}} von {{total}}"
       },
       "stale": "Die Auswahl oder die Tests haben sich seit dieser Validierung geändert: Validieren Sie erneut, um bereitzustellen.",
+      "leftRunning": "{{target}} führt die Bereitstellung weiter, auf die SandForge nicht mehr wartet: Es behält, was bereitgestellt wird, außer sie schlägt fehl und wird vollständig zurückgesetzt. Setup › Bereitstellungsstatus zeigt, wie sie endete; Berichte führt sie als weiterlaufen gelassen.",
       "confirmTitle": "In {{target}} bereitstellen",
       "confirmDescription_one": "Die als {{id}} validierte Komponente wird mit denselben Tests in {{target}} bereitgestellt, und {{target}} behält sie.",
       "confirmDescription_other": "Die {{count}} als {{id}} validierten Komponenten werden mit denselben Tests in {{target}} bereitgestellt, und {{target}} behält sie.",

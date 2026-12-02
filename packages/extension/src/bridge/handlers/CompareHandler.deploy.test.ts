@@ -573,6 +573,31 @@ describe('CompareHandler deployments', () => {
         ]);
       });
 
+      it('answers a deployment it leaves running as left running, its id beside the code, and logs it as no error', async () => {
+        // Logged "[ERR] compare:deploy: …", the deployment the org went on
+        // with read as a failure on the command line that stopped waiting.
+        trail();
+        let clock = 0;
+        handler = new CompareHandler(deps, {
+          waiting: { ...instant, deployTimeoutMs: 120_000, now: () => (clock += 60_000) },
+        });
+        const validationId = await validated();
+        stillRunning();
+
+        await handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+
+        expect(error()?.payload).toMatchObject({
+          code: 'STILL_RUNNING',
+          leftRunning: true,
+          deployId: '0Af000000000002',
+        });
+        const logged = (deps.log as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+        expect(logged.filter((line) => line.includes('[ERR]'))).toEqual([]);
+        expect(logged).toContainEqual(
+          expect.stringContaining('[INFO] compare:deploy: left running'),
+        );
+      });
+
       it('stops following a deployment once whoever waits on it lets it go, records it as left running, and answers', async () => {
         // A command line stopped in the middle of a deployment ended with no
         // entry: the handler records one only once the deployment ends.

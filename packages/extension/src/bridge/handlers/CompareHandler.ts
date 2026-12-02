@@ -1,5 +1,6 @@
 import type {
   AuditObjectCounts,
+  BaseMessage,
   CompareConfig,
   CompareResult,
   GuardDecision,
@@ -360,6 +361,7 @@ export class CompareHandler implements DomainHandler {
       });
       this.post(buildResponse(this.deps, msg, 'compare:deploy:response', { report }), report);
     } catch (err: unknown) {
+      const ended = await this.endOfFollowing(err);
       if (decision) {
         recordWriteRun(this.deps, {
           action: 'metadata_deploy',
@@ -367,14 +369,50 @@ export class CompareHandler implements DomainHandler {
           operationId: msg.id,
           orgId: validation.targetOrgId,
           guard: decision,
-          ...(await this.endOfFollowing(err)),
+          ...ended,
           source: { origin: 'org', orgId: validation.sourceOrgId },
         });
+      }
+      if (ended.outcome === 'unsettled') {
+        this.answerLeftRunning(msg, err, ended.details?.deployId);
+        return;
       }
       sendHandlerError(this.deps, 'compare:deploy', 'compare:error', msg, err, {
         code: await this.deployErrorCode(err),
       });
     }
+  }
+
+  /**
+   * Answer a deployment left running in the org as such: on the error
+   * channel, as a request that did not end, under `STILL_RUNNING`, with
+   * `leftRunning` and its id once the org gave one. Logged as information:
+   * logged as an error, a deployment the org went on with read as a failure,
+   * twice over, on the command line that had stopped waiting on it, and the
+   * Deploy tab showed it in an error banner.
+   */
+  private answerLeftRunning(
+    msg: InboundRequest,
+    err: unknown,
+    deployId: string | number | boolean | undefined,
+  ): void {
+    const message = err instanceof Error ? err.message : String(err);
+    this.deps.log(`[INFO] compare:deploy: left running — ${message}`);
+    const answer: BaseMessage & { payload: Record<string, unknown> } = {
+      id: this.deps.nextId(),
+      type: 'compare:error',
+      timestamp: Date.now(),
+      correlationId: msg.id,
+      payload: {
+        message,
+        code: 'STILL_RUNNING',
+        retryable: false,
+        leftRunning: true,
+        ...(typeof deployId === 'string' ? { deployId } : {}),
+      },
+    };
+    this.deps.broker.postToWebview(answer);
+    this.deps.log(`[TX] compare:error id=${msg.id} left running`);
   }
 
   /**

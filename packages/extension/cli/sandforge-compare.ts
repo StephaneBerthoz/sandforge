@@ -991,7 +991,11 @@ async function runFromLine(
   const host = (deps.createHost ?? createPanelHost)({
     storeDir: args.storeDir,
     // The extension's own warnings and failures, not its routine traffic.
+    // Once a stop came, what answers the request it let go of is the stop's
+    // own line to say: a deployment let go of read three times, twice as an
+    // error. A warning still goes through: the audit entry not written.
     log: (line) => {
+      if (halt.signal.aborted && /^\s*!|\[ERR\]/.test(line)) return;
       if (/^\s*!|\[(ERR|WARN)\]/.test(line)) log(line);
     },
     waitMs: args.waitMs,

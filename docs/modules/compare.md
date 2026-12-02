@@ -108,9 +108,9 @@ Each report gives the deployment's id, under which the target lists it in
 Setup › Deployment Status, validations included.
 
 Reports → Audit trail records each deployment as it ends. One still running
-after the 30 minutes SandForge follows it goes on in the target: it is
-recorded as **Left running**, with that id, and Setup › Deployment Status says
-how it ended.
+after the 30 minutes SandForge follows it goes on in the target: the tab says
+so, as no failure, it is recorded as **Left running**, with that id, and
+Setup › Deployment Status says how it ended.
 
 A production target is refused, validation included, and so is an org whose
 type SandForge cannot tell: SandForge deploys metadata to a sandbox, a scratch
