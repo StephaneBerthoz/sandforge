@@ -552,7 +552,38 @@ describe('SeedOrchestrator — a parent that wrote nothing', () => {
     const started = events.find((e) => e.type === 'grappe:started');
     const progress = events.filter((e) => e.type === 'grappe:partitionProgress');
     expect(progress).toHaveLength(Number(started?.payload.totalPartitions));
-    expect(progress.map((e) => e.payload.percentage)).toEqual([50, 100]);
+    expect(progress.map((e) => e.payload.percentage)).toEqual([100, 100]);
+  });
+
+  it('reports each partition it writes done whole, so the Grappe view ends on every partition', async () => {
+    // The percentage each partition was reported with was the run's so far:
+    // the view counts a partition done at 100%, and only the last one got
+    // there. A seed of four partitions ended on "Partitions 1/4".
+    let partition = 0;
+    const insert = vi.fn<InsertFn>(async (_org, _object, records) => ({
+      successIds: records.map((_, i) => `001${i}`),
+      errors: [],
+    }));
+    const events: Array<{ type: string; payload: Record<string, unknown> }> = [];
+    const orchestrator = new SeedOrchestrator({
+      ...createMockDeps(),
+      insert,
+      onGrappeEvent: (event) => events.push(event),
+      grappeAdapter: new SeedGrappeAdapter(() => `partition-${++partition}`, 1),
+      grappeConfig: {
+        enabled: true,
+        autoActivateThreshold: 1,
+        grappeSize: 1,
+      } as SeedOrchestratorDependencies['grappeConfig'],
+    });
+
+    await orchestrator.execute(accountThenContact() as never, 'org');
+
+    const started = events.find((e) => e.type === 'grappe:started');
+    const progress = events.filter((e) => e.type === 'grappe:partitionProgress');
+    expect(started?.payload.totalPartitions).toBe(4);
+    expect(progress.map((e) => e.payload.percentage)).toEqual([100, 100, 100, 100]);
+    expect(new Set(progress.map((e) => e.payload.grappeId)).size).toBe(4);
   });
 
   it('writes the children when the parent wrote something on the partitioned path', async () => {

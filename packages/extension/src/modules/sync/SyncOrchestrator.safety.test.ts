@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SyncConfig, SyncObjectConfig, SyncWriteCheck } from '@sandforge/shared';
+import { DEFAULT_GRAPPE_CONFIG } from '@sandforge/shared';
 import { SYNC_EARLIER_UNREAD, SyncOrchestrator } from './SyncOrchestrator.js';
 import { SyncRunRefused } from './SyncRunFailure.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
@@ -570,6 +571,28 @@ describe('SyncOrchestrator — before the first write', () => {
       expect(contacts?.errors.join(' ')).toContain('PARENT_REFUSED');
     },
   );
+
+  it('reports an object it leaves out as a partition of its Grappe view, so the view ends on every partition', async () => {
+    // Its rows noted refused, the object left out went on to the next one
+    // without a word to the view: a run of two objects, one left out, ended
+    // on "Partitions 1/2".
+    const events: Array<{ type: string; payload: Record<string, unknown> }> = [];
+    const { writeGate } = gate({ go: true, asked: true });
+
+    await orchestrator(targetOrg(), sourceOrg(), {
+      writeGate,
+      describeTargetFields: accountsClosed,
+      grappeConfig: { ...DEFAULT_GRAPPE_CONFIG, enabled: true, autoActivateThreshold: 1 },
+      onGrappeEvent: (event) => events.push(event),
+    }).execute(config({ objects: [insertOf('Contact', 0), insertOf('Account', 1)] }));
+
+    expect(events.find((e) => e.type === 'grappe:started')?.payload).toMatchObject({
+      totalPartitions: 2,
+    });
+    const progress = events.filter((e) => e.type === 'grappe:partitionProgress');
+    expect(progress.map((e) => e.payload.percentage)).toEqual([100, 100]);
+    expect(new Set(progress.map((e) => e.payload.grappeId)).size).toBe(2);
+  });
 
   it('counts at its gate the contacts an account left out holds back apart, not to write, as its simulation counts them', async () => {
     // Run against a real target, a run whose account upsert matched on Name

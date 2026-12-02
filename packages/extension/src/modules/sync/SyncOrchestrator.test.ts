@@ -353,6 +353,21 @@ describe('SyncOrchestrator', () => {
       expect(events[3].payload).toMatchObject({ operationId: result.operationId });
     });
 
+    it('reports each object done whole as its write ends, so the Grappe view ends on every partition', async () => {
+      // Each object was reported with the run's share so far: the view
+      // counts a partition done at 100%, and a run of two objects ended on
+      // "Partitions 1/2", its first object at 50%.
+      const events = withGrappe(async () => 5_000);
+
+      await orchestrator.execute(twoObjects());
+
+      const progress = events.filter((event) => event.type === 'grappe:partitionProgress');
+      expect(progress.map((event) => event.payload)).toEqual([
+        { grappeId: 'sync-partition-1', percentage: 100, processedRecords: 1 },
+        { grappeId: 'sync-partition-2', percentage: 100, processedRecords: 1 },
+      ]);
+    });
+
     it('stays silent when the source counts cannot be read, and still writes', async () => {
       const events = withGrappe(async () => {
         throw new Error('INVALID_TYPE');

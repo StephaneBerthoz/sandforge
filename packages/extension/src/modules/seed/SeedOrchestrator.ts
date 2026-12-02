@@ -1091,16 +1091,22 @@ export class SeedOrchestrator {
         });
 
         processedPartitions++;
-        const percentage = Math.round((processedPartitions / Math.max(partitions.length, 1)) * 100);
-
-        this.deps.onGrappeEvent?.({
-          type: 'grappe:partitionProgress',
-          payload: { grappeId: partitionId, percentage, processedRecords: objSuccess + objFailed },
-        });
         if (insertResult.stopped) {
+          // Cut short by the stop: not said done.
           stoppedAfter = chunkIndex + 1;
           break;
         }
+        // Done whole, as the view counts a partition: at 100%. Reported with
+        // the run's share so far, only its last partition got there, and the
+        // view ended on "Partitions 1/N".
+        this.deps.onGrappeEvent?.({
+          type: 'grappe:partitionProgress',
+          payload: {
+            grappeId: partitionId,
+            percentage: 100,
+            processedRecords: objSuccess + objFailed,
+          },
+        });
       }
       if (stoppedAfter !== undefined) {
         // What its partitions wrote before the cancel is kept, for the objects
@@ -1168,8 +1174,8 @@ export class SeedOrchestrator {
    * Report the partitions planned for an object that its run did not use —
    * all of them for an object skipped, the ones past its records for a
    * relation that placed fewer children than planned — so the partitions
-   * reported reach the ones announced. Left unused, a skipped object held the
-   * run's progress short of 100% for good.
+   * reported reach the ones announced, each done. Left unused, a skipped
+   * object held the run's progress short of 100% for good.
    *
    * @param partitions - The partitions announced for the run.
    * @param processed - The partitions reported so far.
@@ -1189,11 +1195,7 @@ export class SeedOrchestrator {
       reported++;
       this.deps.onGrappeEvent?.({
         type: 'grappe:partitionProgress',
-        payload: {
-          grappeId,
-          percentage: Math.round((reported / Math.max(partitions.length, 1)) * 100),
-          processedRecords,
-        },
+        payload: { grappeId, percentage: 100, processedRecords },
       });
     }
     return reported;
