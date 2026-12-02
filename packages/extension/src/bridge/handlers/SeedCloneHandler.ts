@@ -701,16 +701,29 @@ export class SeedCloneHandler implements DomainHandler {
       /** Each object counted and sampled; its dependencies come with the order, below. */
       const counted: Array<Omit<ClonePreviewResult['objects'][number], 'relationships'>> = [];
 
+      // Every object described in both orgs before any is counted, and those
+      // the target does not show named together: stopped at the first, the
+      // preview was refused again for the next once that one was unticked or
+      // deployed, and the target's admin was handed them one by one.
+      const notInTarget: ObjectNotInTargetError[] = [];
       for (const objectConfig of parsed.objects) {
         // The run stops on either failing too, before writing anything.
-        const [describe, sourceDescribe] = await Promise.all([
-          describedIn('target', objectConfig.objectApiName, () =>
-            targetConn.describe(objectConfig.objectApiName),
-          ),
-          describedIn('source', objectConfig.objectApiName, () =>
-            fetcher.describe(conn, objectConfig.objectApiName),
-          ),
-        ]);
+        let described: [unknown, unknown];
+        try {
+          described = await Promise.all([
+            describedIn('target', objectConfig.objectApiName, () =>
+              targetConn.describe(objectConfig.objectApiName),
+            ),
+            describedIn('source', objectConfig.objectApiName, () =>
+              fetcher.describe(conn, objectConfig.objectApiName),
+            ),
+          ]);
+        } catch (err: unknown) {
+          if (!(err instanceof ObjectNotInTargetError)) throw err;
+          notInTarget.push(err);
+          continue;
+        }
+        const [describe, sourceDescribe] = described;
         checkApiLimits(
           targetConn.limitInfo,
           `seed:clone:preview describe ${objectConfig.objectApiName} in the target`,
@@ -721,7 +734,15 @@ export class SeedCloneHandler implements DomainHandler {
           objectConfig.objectApiName,
           sourceDescribe as DescribeSObjectResultLike,
         );
+      }
+      if (notInTarget.length > 0) {
+        throw new ObjectNotInTargetError(
+          notInTarget.flatMap((absent) => absent.objectApiNames),
+          notInTarget[0].why,
+        );
+      }
 
+      for (const objectConfig of parsed.objects) {
         // What the clone will send: it leaves to the platform the rows the
         // platform writes itself and what cannot go in without one of them
         // (see the execute below). Counted and sampled with the rest, the
@@ -826,6 +847,7 @@ export class SeedCloneHandler implements DomainHandler {
               retryable: false,
               extraPayload: {
                 objectApiName: absent.objectApiName,
+                objectApiNames: absent.objectApiNames,
                 org: orgDisplayName(
                   this.deps.orgManager.getOrg(parsed.targetOrgId),
                   parsed.targetOrgId,
@@ -2500,18 +2522,34 @@ async function describedIn<T>(
  */
 const OBJECT_NOT_IN_TARGET = 'OBJECT_NOT_IN_TARGET';
 
-/** A preview's object the target's describe answered NOT_FOUND for. */
+/** A preview's objects the target's describe answered NOT_FOUND for, the first's answer as `why`. */
 class ObjectNotInTargetError extends Error {
+  /** Every object it names, in the order the preview was asked them. */
+  readonly objectApiNames: readonly string[];
+
   constructor(
-    readonly objectApiName: string,
-    why: string,
+    objectApiNames: string | readonly string[],
+    readonly why: string,
   ) {
+    const names = typeof objectApiNames === 'string' ? [objectApiNames] : objectApiNames;
+    const one = names.length === 1;
+    const named = one
+      ? names[0]
+      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const them = one ? 'it' : 'them';
     super(
-      `${objectApiName} is not in the target org, or the user SandForge connects as there may ` +
-        `not see it (${why}): untick it to clone the others, or deploy it to the target first ` +
-        '(Compare, Deploy from Diff) and give that user access to it.',
+      `${named} ${one ? 'is' : 'are'} not in the target org, or the user SandForge connects as ` +
+        `there may not see ${them} (${why}): untick ${them} to clone the others, or deploy ` +
+        `${them} to the target first (Compare, Deploy from Diff) and give that user access to ` +
+        `${them}.`,
     );
+    this.objectApiNames = names;
     this.name = 'ObjectNotInTargetError';
+  }
+
+  /** The first object it names: what a refusal named before it named them all. */
+  get objectApiName(): string {
+    return this.objectApiNames[0] ?? '';
   }
 }
 

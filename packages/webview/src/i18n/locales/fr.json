@@ -1087,6 +1087,7 @@
         "NOT_PREVIEWED": "SandForge a refusé cette exécution avant de lire l'une ou l'autre org : elle ne désignait aucun aperçu, et un clonage ne part que de l'aperçu pour lequel il a été fait. Refaites l'aperçu, puis lancez le clonage.",
         "PREVIEW_NOT_HELD": "SandForge a refusé cette exécution avant de lire l'une ou l'autre org : l'aperçu qu'elle désignait n'est plus conservé — SandForge garde les 50 derniers aperçus et les oublie au redémarrage de l'extension. Refaites l'aperçu, puis lancez le clonage.",
         "OBJECT_NOT_IN_TARGET": "{{object}} n'existe pas dans {{org}}, ou l'utilisateur avec lequel SandForge s'y connecte ne le voit pas, et rien n'a été écrit : décochez-le pour cloner les autres, ou déployez-le d'abord dans {{org}} avec Comparaison (Déployer depuis le diff) et donnez-y accès à cet utilisateur.",
+        "OBJECTS_NOT_IN_TARGET": "{{objects}} n'existent pas dans {{org}}, ou l'utilisateur avec lequel SandForge s'y connecte ne les voit pas, et rien n'a été écrit : décochez-les pour cloner les autres, ou déployez-les d'abord dans {{org}} avec Comparaison (Déployer depuis le diff) et donnez-y accès à cet utilisateur.",
         "generic": "Le clonage n'a pas pu être mené à son terme.",
         "detail": "Détail : {{detail}}",
         "SEED_WRITE_DECLINED": "Vous avez annulé le clonage avant qu'il n'écrive quoi que ce soit. Rien n'a été écrit dans l'org cible."

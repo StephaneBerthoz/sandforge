@@ -1087,6 +1087,7 @@
         "NOT_PREVIEWED": "SandForge rechazó esta ejecución antes de leer ninguna de las dos orgs: no indicaba ninguna vista previa, y una clonación solo se ejecuta a partir de la vista previa para la que se hizo. Vuelva a generar la vista previa y luego ejecute la clonación.",
         "PREVIEW_NOT_HELD": "SandForge rechazó esta ejecución antes de leer ninguna de las dos orgs: la vista previa que indicaba ya no se conserva — SandForge guarda las 50 últimas vistas previas y las olvida al reiniciar la extensión. Vuelva a generar la vista previa y luego ejecute la clonación.",
         "OBJECT_NOT_IN_TARGET": "{{object}} no existe en {{org}}, o el usuario con el que SandForge se conecta allí no puede verlo, y no se escribió nada: desmárquelo para clonar los demás, o despliéguelo primero en {{org}} con Comparación (Desplegar desde diff) y dé acceso a ese usuario.",
+        "OBJECTS_NOT_IN_TARGET": "{{objects}} no existen en {{org}}, o el usuario con el que SandForge se conecta allí no puede verlos, y no se escribió nada: desmárquelos para clonar los demás, o despliéguelos primero en {{org}} con Comparación (Desplegar desde diff) y dé acceso a ese usuario.",
         "generic": "No se pudo completar la clonación.",
         "detail": "Detalles: {{detail}}",
         "SEED_WRITE_DECLINED": "Canceló la clonación antes de que escribiera nada. No se escribió nada en la org de destino."

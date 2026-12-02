@@ -1087,6 +1087,7 @@
         "NOT_PREVIEWED": "SandForge refused this run before reading either org: it named no preview, and a clone runs only from the preview it was made from. Preview again, then run the clone.",
         "PREVIEW_NOT_HELD": "SandForge refused this run before reading either org: the preview it named is no longer held — SandForge keeps the last 50 previews and forgets them when the extension restarts. Preview again, then run the clone.",
         "OBJECT_NOT_IN_TARGET": "{{object}} is not in {{org}}, or the user SandForge connects as there may not see it, and nothing was written: untick it to clone the others, or deploy it to {{org}} first with Compare (Deploy from Diff) and give that user access to it.",
+        "OBJECTS_NOT_IN_TARGET": "{{objects}} are not in {{org}}, or the user SandForge connects as there may not see them, and nothing was written: untick them to clone the others, or deploy them to {{org}} first with Compare (Deploy from Diff) and give that user access to them.",
         "generic": "The clone could not be completed.",
         "detail": "Details: {{detail}}",
         "SEED_WRITE_DECLINED": "You cancelled the clone before it wrote anything. Nothing was written to the target org."

@@ -1087,6 +1087,7 @@
         "NOT_PREVIEWED": "O SandForge recusou esta execução antes de ler qualquer uma das orgs: ela não indicava nenhuma pré-visualização, e uma clonagem só é executada a partir da pré-visualização para a qual foi feita. Refaça a pré-visualização e depois execute a clonagem.",
         "PREVIEW_NOT_HELD": "O SandForge recusou esta execução antes de ler qualquer uma das orgs: a pré-visualização indicada não é mais mantida — o SandForge guarda as 50 últimas pré-visualizações e as esquece quando a extensão reinicia. Refaça a pré-visualização e depois execute a clonagem.",
         "OBJECT_NOT_IN_TARGET": "{{object}} não existe em {{org}}, ou o usuário com que o SandForge se conecta lá não o vê, e nada foi gravado: desmarque-o para clonar os outros, ou implante-o primeiro em {{org}} com o Comparação (Implantar a partir do diff) e dê acesso a esse usuário.",
+        "OBJECTS_NOT_IN_TARGET": "{{objects}} não existem em {{org}}, ou o usuário com que o SandForge se conecta lá não os vê, e nada foi gravado: desmarque-os para clonar os outros, ou implante-os primeiro em {{org}} com o Comparação (Implantar a partir do diff) e dê acesso a esse usuário.",
         "generic": "Não foi possível concluir a clonagem.",
         "detail": "Detalhes: {{detail}}",
         "SEED_WRITE_DECLINED": "Você cancelou a clonagem antes que ela gravasse qualquer coisa. Nada foi gravado na org de destino."

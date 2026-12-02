@@ -711,6 +711,40 @@ describe('SeedCloneHandler — the second pass', () => {
       });
     });
 
+    it('names every object the target cannot describe in one refusal, not the first alone', async () => {
+      // The preview stopped at the first: unticked or deployed, the next one
+      // was refused the same way, one preview at a time, and its admin was
+      // handed the objects one by one.
+      const NOT_FOUND = new Error('NOT_FOUND: The requested resource does not exist');
+      twoOrgs(
+        { Invoice__c: [NAME], Account: [NAME], Receipt__c: [NAME] },
+        { Invoice__c: NOT_FOUND, Account: [NAME], Receipt__c: NOT_FOUND },
+      );
+
+      await handler.handle(
+        buildMsg('seed:clone:preview', {
+          ...ACCOUNTS_AND_CONTACTS,
+          objects: [
+            { objectApiName: 'Invoice__c' },
+            { objectApiName: 'Account' },
+            { objectApiName: 'Receipt__c' },
+          ],
+        }),
+      );
+
+      expect(posted(deps, 'seed:clone:preview:response')).toEqual([]);
+      expect(posted(deps, 'seed:clone:error')[0].payload as unknown).toMatchObject({
+        code: 'OBJECT_NOT_IN_TARGET',
+        objectApiName: 'Invoice__c',
+        objectApiNames: ['Invoice__c', 'Receipt__c'],
+        message:
+          'Invoice__c and Receipt__c are not in the target org, or the user SandForge connects ' +
+          'as there may not see them (NOT_FOUND: The requested resource does not exist): untick ' +
+          'them to clone the others, or deploy them to the target first (Compare, Deploy from ' +
+          'Diff) and give that user access to them.',
+      });
+    });
+
     it('orders the preview and the run by the lookups both orgs have: one only the target has orders nothing', async () => {
       // An invoice's account and the invoice it follows, deployed to the
       // target alone: the source has no value for either, and the target's
