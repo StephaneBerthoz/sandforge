@@ -2159,7 +2159,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           advance,
           next,
           last,
-        } = await this.readPage(objectApiName, offset, after);
+        } = await this.readPage(objectApiName, offset, after, totalRecords - offset);
         state.apiCallsUsed++;
         if (advance === 0) break;
         offset += advance;
@@ -2224,7 +2224,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       }
 
       // 1. Query from source: a page of the table, or the next ids of a parent
-      const { rows: read, advance, next, last } = await this.readPage(objectApiName, offset, after);
+      const {
+        rows: read,
+        advance,
+        next,
+        last,
+      } = await this.readPage(objectApiName, offset, after, totalRecords - offset);
       state.apiCallsUsed++;
 
       if (advance === 0) {
@@ -2286,11 +2291,19 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * ids from `offset`, with how far that moves the read and the id the next
    * page of the table starts after. An id whose record is gone moves it all
    * the same.
+   *
+   * No more than `left` records: what the object is held to, less what the
+   * run already read. A page was the batch size whatever was left, and the
+   * run wrote all of it: held to one lead, a run wrote 200, past what its
+   * gate had counted. A row the source sends past it is not taken.
+   *
+   * @param left - The records of the object the run has still to read.
    */
   private async readPage(
     objectApiName: ApiName,
     offset: number,
     after: string | undefined,
+    left: number,
   ): Promise<{
     rows: Record<string, unknown>[];
     advance: number;
@@ -2298,9 +2311,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     /** No page can follow this one. */
     last: boolean;
   }> {
+    const size = Math.max(0, Math.min(this.batchSize, left));
+    if (size === 0) return { rows: [], advance: 0, next: after, last: true };
     const ids = this.parentIds.get(objectApiName);
     if (ids && this.deps.queryByIds) {
-      const chunk = ids.slice(offset, offset + Math.min(this.batchSize, IDS_PER_READ));
+      const chunk = ids.slice(offset, offset + Math.min(size, IDS_PER_READ));
       if (chunk.length === 0) return { rows: [], advance: 0, next: after, last: true };
       return {
         rows: await this.deps.queryByIds(objectApiName, chunk),
@@ -2309,7 +2324,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         last: false,
       };
     }
-    const rows = await this.deps.query(objectApiName, after, this.batchSize);
+    const rows = (await this.deps.query(objectApiName, after, size)).slice(0, size);
     const lastId = rows.at(-1)?.['Id'];
     // A page whose last row carries no id gives the next nowhere to start:
     // read again from the first, it would write the same rows twice.

@@ -1906,8 +1906,9 @@ describe('AutopilotExecutor — an object past the 2 000 rows an OFFSET reaches'
     expect(statements).toHaveLength(13);
     expect(statements.some((soql) => /OFFSET/i.test(soql))).toBe(false);
     expect(statements[0]).toBe('SELECT FIELDS(ALL) FROM Contact ORDER BY Id LIMIT 200');
+    // The last page asks for the 100 left, not a page's worth.
     expect(statements[12]).toBe(
-      `SELECT FIELDS(ALL) FROM Contact WHERE Id > '${table[2_399].Id}' ORDER BY Id LIMIT 200`,
+      `SELECT FIELDS(ALL) FROM Contact WHERE Id > '${table[2_399].Id}' ORDER BY Id LIMIT 100`,
     );
   });
 
@@ -1927,6 +1928,74 @@ describe('AutopilotExecutor — an object past the 2 000 rows an OFFSET reaches'
 
     expect(query).toHaveBeenCalledTimes(1);
     expect(insert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AutopilotExecutor — the records an object is held to', () => {
+  /** 1 000 leads, their ids in the order the org sorts them. */
+  const LEADS = Array.from({ length: 1_000 }, (_, i) => ({
+    Id: `00QA${String(i).padStart(11, '0')}`,
+    LastName: `Lead ${i}`,
+  }));
+
+  /** Run a copy of Lead held to `cap` records, as the scan counts a capped object. */
+  async function copyHeldTo(cap: number) {
+    const object = 'Lead';
+    const query = sourceOf({ [object]: LEADS });
+    let n = 0;
+    const insert = vi.fn(async (_object: string, records: Record<string, unknown>[]) =>
+      written(...records.map(() => `00QT${String(n++).padStart(11, '0')}`)),
+    );
+    const result = await new AutopilotExecutor(makeDeps({ query, insert, batchSize: 200 })).execute(
+      makePlan([{ order: 0, objects: [object], dependsOn: [] }], cap),
+      [],
+      [],
+      new Map([[object, cap]]),
+    );
+    const sent = insert.mock.calls.flatMap(([, records]) => records);
+    return { result, sent, query };
+  }
+
+  it.each([1, 201, 450])(
+    'writes no more than the %i records the gate counted, the first by Id, of 1 000 in the source',
+    async (cap) => {
+      const { result, sent, query } = await copyHeldTo(cap);
+
+      // A cap that is no multiple of the page wrote the whole last page: 200
+      // leads went to the target for a run held to 1.
+      expect(sent).toHaveLength(cap);
+      expect(result.totalSuccess).toBe(cap);
+      expect(result.objectOutcomes?.['Lead']).toMatchObject({ written: cap });
+      expect(sent.map((row) => row['LastName'])).toEqual(
+        LEADS.slice(0, cap).map((row) => row.LastName),
+      );
+      // Each page asks for no more than what is left to write.
+      const limits = vi.mocked(query).mock.calls.map(([, , limit]) => limit);
+      expect(limits.reduce((sum, limit) => sum + limit, 0)).toBe(cap);
+    },
+  );
+
+  it('reads by id no more parents than the run is held to', async () => {
+    const queryByIds = vi.fn(async (_objectApiName: string, ids: readonly string[]) =>
+      ids.map((Id) => ({ Id, Name: Id })),
+    );
+    const insert = vi.fn<InsertFn>(async (_name, records) =>
+      written(...records.map((_, i) => `new-${i}`)),
+    );
+    const ids = Array.from({ length: 10 }, (_, i) => `pc${i}`);
+    const result = await new AutopilotExecutor(
+      makeDeps({ query: vi.fn<QueryFn>().mockResolvedValue([]), queryByIds, insert, batchSize: 4 }),
+    ).execute(
+      makePlan([{ order: 0, objects: ['PostalCode__c'], dependsOn: [] }]),
+      [],
+      [],
+      new Map([['PostalCode__c', 3]]),
+      undefined,
+      new Map([['PostalCode__c', ids]]),
+    );
+
+    expect(queryByIds.mock.calls.map(([, asked]) => asked)).toEqual([['pc0', 'pc1', 'pc2']]);
+    expect(result.objectOutcomes?.['PostalCode__c']).toMatchObject({ written: 3 });
   });
 });
 
@@ -2099,7 +2168,8 @@ describe('AutopilotExecutor — objects of one wave that point at each other', (
       countsOf(rows),
     );
 
-    await vi.waitFor(() => expect(query).toHaveBeenCalledWith('Lead', undefined, 2));
+    // One lead to copy: one asked for.
+    await vi.waitFor(() => expect(query).toHaveBeenCalledWith('Lead', undefined, 1));
     release();
     expect((await run).completedObjects.sort()).toEqual(['Account', 'Lead']);
   });
