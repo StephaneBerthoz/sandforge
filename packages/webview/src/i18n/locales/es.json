@@ -9850,8 +9850,8 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "Anonimizar todo está activado, y Sync no anonimiza: copia los datos personales tal como los tiene el origen. Un clon de Forge anonimiza; o enmascare el destino después en DataOps con Cada campo personal.",
-      "seedClone": "Anonimizar todo está activado, y un clon desde una org no anonimiza: copia los datos personales tal como los tiene el origen. Un clon de Forge anonimiza; o enmascare el destino después en DataOps con Cada campo personal."
+      "sync": "Anonimizar todo está activado, y Sync no anonimiza: copia los datos personales tal como los tiene el origen. Un clon de Forge anonimiza; o enmascare el destino después en DataOps con Every personal field (automatic).",
+      "seedClone": "Anonimizar todo está activado, y un clon desde una org no anonimiza: copia los datos personales tal como los tiene el origen. Un clon de Forge anonimiza; o enmascare el destino después en DataOps con Every personal field (automatic)."
     }
   }
 }

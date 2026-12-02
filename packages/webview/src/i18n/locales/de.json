@@ -9850,8 +9850,8 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "„Alles anonymisieren“ ist eingestellt, und Sync anonymisiert nicht: Es kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Jedes personenbezogene Feld“.",
-      "seedClone": "„Alles anonymisieren“ ist eingestellt, und ein Klon aus einer Org anonymisiert nicht: Er kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Jedes personenbezogene Feld“."
+      "sync": "„Alles anonymisieren“ ist eingestellt, und Sync anonymisiert nicht: Es kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
+      "seedClone": "„Alles anonymisieren“ ist eingestellt, und ein Klon aus einer Org anonymisiert nicht: Er kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“."
     }
   }
 }

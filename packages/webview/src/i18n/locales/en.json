@@ -9850,8 +9850,8 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "Anonymize everything is set, and Sync does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field.",
-      "seedClone": "Anonymize everything is set, and a clone from an org does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field."
+      "sync": "Anonymize everything is set, and Sync does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field (automatic).",
+      "seedClone": "Anonymize everything is set, and a clone from an org does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field (automatic)."
     }
   }
 }
