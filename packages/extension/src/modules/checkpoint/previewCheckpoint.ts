@@ -92,7 +92,7 @@ import {
   type OrgLockHolder,
 } from './OrgCheckpointStore.js';
 import { actAccessOf } from './rewindAccess.js';
-import { objectsWrittenBy, rewindStepsOf, selectionDiff } from './rewindBounds.js';
+import { objectsWrittenBy, rewindStepsOf, selectionDiff, unpickedActsOf } from './rewindBounds.js';
 import { rewindDiff } from './rewindDiff.js';
 import { nameDuplicateSets, setsNamed } from './rewindDuplicateSets.js';
 import { diffOfPicked, planSelection, snapshotRowsOf } from './rewindPlan.js';
@@ -492,10 +492,17 @@ export async function previewCheckpoint(
   // records outside hang from: the contacts of an account it kept no longer
   // went with it, each deleted on its own and read for what hangs from it,
   // and a rewind estimated 91 requests sent 113, live.
+  // What it writes to the objects not picked is its plan's too: what goes
+  // with a record it deletes, an order among it set back to Draft first; what
+  // it sends on its own, which Undo couldn't bring back; what comes back with
+  // a parent it brings back, deleted again. Left out, a rewind of an account
+  // and a price book that sent their opportunity on its own was estimated 86
+  // requests and sent 101, live.
   const priced =
     plan !== undefined
       ? {
           ...selected,
+          objects: [...selected.objects, ...unpickedActsOf(diff, plan)],
           withParentDeleted: plan.acts.flatMap(({ objectApiName, withParent }) =>
             (withParent ?? 0) > 0 ? [{ objectApiName, count: withParent ?? 0 }] : [],
           ),
@@ -508,12 +515,20 @@ export async function previewCheckpoint(
   const along = new Map(
     (priced.withParentDeleted ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
   );
+  // What its plan keeps is not sent either.
+  const keptBack = new Map(
+    (plan !== undefined ? keptOfSelection(plan) : []).map(({ objectApiName, count }) => [
+      objectApiName,
+      count,
+    ]),
+  );
   const pointing = new Map<string, number>();
   for (const object of priced.objects) {
     const alone =
       object.toDelete.createdSince +
       object.toDelete.broughtBackSince -
-      (along.get(object.objectApiName) ?? 0);
+      (along.get(object.objectApiName) ?? 0) -
+      (keptBack.get(object.objectApiName) ?? 0);
     const body = kept.bodies.get(object.objectApiName);
     const held = relationships.get(object.objectApiName);
     if (alone <= ASKED_FIRST_PAST || body === undefined || held === undefined) continue;

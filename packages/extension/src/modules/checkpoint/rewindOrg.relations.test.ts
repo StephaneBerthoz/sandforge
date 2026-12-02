@@ -63,10 +63,18 @@ const relation = (n: number): string => id('07k', n);
 const survey = (n: number): string => id('a0S', n);
 
 /** An org whose contacts hold a relation to their account, and surveys the checkpoint does not hold. */
-function relationsOrg(): RewindTestOrg {
+function relationsOrg(notes = 0): RewindTestOrg {
+  /** Objects people work in whose records hang from a contact, `notes` of them. */
+  const noted = Array.from({ length: notes }, (_, n) => `ContactNote${n}__c`);
   const org = new RewindTestOrg({
     fields: {
       ...FIELDS,
+      ...Object.fromEntries(
+        noted.map((name) => [
+          name,
+          [...STAMP_FIELDS, writable('Contact__c', 'reference', { referenceTo: ['Contact'] })],
+        ]),
+      ),
       [RELATION]: [
         ...STAMP_FIELDS,
         writable('AccountId', 'reference', { referenceTo: ['Account'], updateable: false }),
@@ -88,6 +96,7 @@ function relationsOrg(): RewindTestOrg {
       Contact: [
         { childSObject: RELATION, field: 'ContactId', cascadeDelete: true },
         { childSObject: SURVEY, field: 'Contact__c', cascadeDelete: true },
+        ...noted.map((name) => ({ childSObject: name, field: 'Contact__c', cascadeDelete: true })),
       ],
     },
   });
@@ -670,5 +679,76 @@ describe('the estimate of a rewind that keeps an account for what hangs from one
     expect(kept.sent).toBeGreaterThan(along.sent);
     // The contacts deleted one by one cost what going with the account did not.
     expect(kept.estimated, JSON.stringify({ kept, along })).toBeGreaterThanOrEqual(kept.sent);
+  });
+
+  it('refuses before its first write, as its own gate counts those contacts, a rewind past what the org has left today', async () => {
+    const { sent } = await sentAndEstimated(false);
+    const t = await afterTheRun(run);
+    clock.now = PREVIEWED;
+    const preview = await previewCheckpoint({ org: t.org, store: t.store }, request(t));
+    if (!preview.previewed) throw new Error(preview.refusal.message);
+    t.org.limits = { Max: 15_000, Remaining: sent - 1 };
+
+    const outcome = await rewound(t, preview.diff.previewId, {
+      request: { reusesPreview: preview.diff },
+    });
+
+    expect(outcome.rewound).toBe(false);
+    if (outcome.rewound) return;
+    expect(outcome.refusal.code).toBe('API_BUDGET');
+    expect(t.org.deletes).toEqual([]);
+  });
+});
+
+describe('the estimate of a rewind that keeps a contact made since under an account of its own', () => {
+  /**
+   * The run made two accounts: one with two contacts, the other with one,
+   * who answered a survey outside the checkpoint. Without --accept-outside
+   * that contact stays, its relation with it, and its account; nothing of
+   * Contact or of their relations is sent on its own, the other contacts
+   * going with their account.
+   */
+  async function sentAndEstimated(
+    acceptOutside: boolean,
+  ): Promise<{ sent: number; estimated: number }> {
+    const t = await taken(atCheckpoint, relationsOrg(20), ['Account', 'Contact', RELATION]);
+    clock.now = SINCE;
+    t.org.add('Account', { Id: account(4), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    contactMade(t.org, 4, account(4));
+    contactMade(t.org, 5, account(4));
+    t.org.add('Account', { Id: account(6), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    contactMade(t.org, 6, account(6));
+    t.org.add(SURVEY, {
+      Id: survey(1),
+      Score__c: 9,
+      Contact__c: contact(6),
+      LastModifiedById: COLLEAGUE,
+    });
+    clock.now = PREVIEWED;
+    const preview = await previewCheckpoint(
+      { org: t.org, store: t.store },
+      { ...request(t), acceptOutside },
+    );
+    if (!preview.previewed) throw new Error(preview.refusal.message);
+    const result = resultOf(
+      await rewound(t, preview.diff.previewId, {
+        request: { acceptOutside, reusesPreview: preview.diff },
+      }),
+    );
+    removeTaken();
+    return { sent: result.apiRequests.used, estimated: preview.estimate.apiRequests };
+  }
+
+  it('never prices what it keeps as sent: it estimates no more past what it sends than the rewind that keeps nothing', async () => {
+    // Priced as sent, the contacts and relations a rewind kept for a
+    // duplicate rule's items made it estimate 118 requests where it sent 86,
+    // live: 88 before.
+    const kept = await sentAndEstimated(false);
+    const along = await sentAndEstimated(true);
+
+    expect(kept.estimated - kept.sent, JSON.stringify({ kept, along })).toBeLessThanOrEqual(
+      along.estimated - along.sent + 3,
+    );
+    expect(kept.estimated).toBeGreaterThanOrEqual(kept.sent);
   });
 });

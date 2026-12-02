@@ -1825,7 +1825,18 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
    * its parent, the records deleted on their own, but those that come back
    * with a parent, which the second pass deletes.
    */
-  const sentFirst = (object: RewindDiffObject): number => {
+  const kept = new Map(
+    (input.kept ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
+  );
+  /**
+   * Of {@link deletedFirst}, what its plan keeps for what hangs from it is
+   * neither sent nor gone with a parent: priced as sent, the contacts and
+   * relations a rewind kept for a duplicate rule's items made every rewind
+   * that keeps something estimate 118 requests where it sent 86, live.
+   */
+  const sentFirst = (object: RewindDiffObject): number =>
+    Math.max(0, sentOrAlong(object) - (kept.get(object.objectApiName) ?? 0));
+  const sentOrAlong = (object: RewindDiffObject): number => {
     if (along !== undefined) {
       return Math.max(0, deletedFirst(object) - (along.get(object.objectApiName) ?? 0));
     }
@@ -1874,7 +1885,24 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
   const backWithChildren = objects.some(
     (object) => sentBack(object) > 0 && relationships(object.objectApiName).cascades > 0,
   );
+  // What goes with a parent and is set back to Draft first — an order past
+  // Draft would keep it —, as the removal sets it back: its statuses, then a
+  // batch's own status and what holds them read, and an update. Priced as
+  // nothing, a rewind of accounts whose order went with one sent 88 requests
+  // for 75 estimated, live.
+  const draftedAlong = objects.map((object) => {
+    const records = along?.get(object.objectApiName) ?? 0;
+    if (records === 0) return NOTHING;
+    const { dependents, pointing } = relationships(object.objectApiName);
+    const page = batches(records);
+    return toDraftCost(
+      object.objectApiName,
+      page,
+      page > 1 ? dependents + Math.min(pointing ?? dependents, dependents) * page : dependents,
+    );
+  });
   const passOne = sum(
+    ...draftedAlong,
     calls(backWithChildren && !describedBefore ? 1 : 0, SECONDS_PER_DESCRIBE_CALL),
     bringBackCost(
       objects.map((object) => ({

@@ -2318,19 +2318,22 @@ class Rewind {
     // writes, and a lease another run left was taken back past it too.
     // Limited to some objects, what goes with a parent is what goes with one
     // it deletes, as its plan says, not as the diff of every object says.
+    // What goes with a parent is what goes with one it deletes, as its plan
+    // says, not as the diff of every object says: limited to some objects,
+    // or keeping records for what hangs from them, the plan sends on their
+    // own records the diff counts gone with their parent. What it writes to
+    // the objects not picked is its plan's too, as its preview prices it
+    // (`unpickedActsOf`).
     const pickedDiff = diffOfPicked(fresh.diff, this.picked);
     const rest = rewindWritesCost({
       objects: checkpoint.objects,
-      diff:
-        this.picked !== undefined
-          ? {
-              ...pickedDiff,
-              withParentDeleted: first.plan.objects.flatMap(
-                ({ objectApiName, withParentDeleted }) =>
-                  withParentDeleted > 0 ? [{ objectApiName, count: withParentDeleted }] : [],
-              ),
-            }
-          : pickedDiff,
+      diff: {
+        ...pickedDiff,
+        objects: [...pickedDiff.objects, ...this.unpickedWrites(fresh.diff, first.plan)],
+        withParentDeleted: first.plan.objects.flatMap(({ objectApiName, withParentDeleted }) =>
+          withParentDeleted > 0 ? [{ objectApiName, count: withParentDeleted }] : [],
+        ),
+      },
       ...(this.picked !== undefined ? { readDiff: fresh.diff } : {}),
       automationRequests: 0,
       relationships: await this.relationships(),
@@ -4814,6 +4817,38 @@ class Rewind {
       }
     }
     return rows;
+  }
+
+  /**
+   * Of a rewind limited to some objects, the objects not picked its first
+   * pass deletes records of, as an estimate prices them: what it sends on its
+   * own and what goes with a record it deletes, created since; what comes
+   * back with a parent, deleted again by the second pass.
+   */
+  private unpickedWrites(diff: RewindDiff, plan: RewindPlan): RewindDiff['objects'] {
+    const read = new Map(diff.objects.map((object) => [object.objectApiName, object]));
+    return plan.objects.flatMap((counts) => {
+      const object = read.get(counts.objectApiName);
+      if (object === undefined || this.picked?.has(counts.objectApiName) !== false) return [];
+      const deleting = counts.deleted + counts.withParentDeleted + counts.nextPassDeleted;
+      if (deleting === 0) return [];
+      return [
+        {
+          ...object,
+          toDelete: {
+            createdSince: counts.deleted + counts.withParentDeleted,
+            broughtBackSince: 0,
+            comesBackWithParent: counts.nextPassDeleted,
+          },
+          toGiveBack: { records: 0, fields: 0, clearedLookups: 0 },
+          toBringBack: { inBin: 0, withParent: 0, deletedWhileTaken: 0 },
+          toRecreate: 0,
+          cannotUndo: [],
+          touched: 0,
+          unexplained: 0,
+        },
+      ];
+    });
   }
 
   /** Whether the record's last change after Tr is the rewind's own: by its users, or no later than a date it left. */

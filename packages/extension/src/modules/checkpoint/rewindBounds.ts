@@ -190,6 +190,42 @@ export function selectionDiff(diff: RewindDiff, plan: RewindSelectionPlan): Rewi
 }
 
 /**
+ * Of a rewind limited to some objects, the objects not picked its plan
+ * deletes records of, as an estimate prices them: the records sent on their
+ * own — those Undo couldn't bring back — and those that go with a record it
+ * deletes, created since; those that come back with a parent it brings back,
+ * to be deleted again by the second pass. Nothing else of them is written.
+ */
+export function unpickedActsOf(diff: RewindDiff, plan: RewindSelectionPlan): RewindDiffObject[] {
+  const picked = new Set(plan.objects);
+  const read = new Map(diff.objects.map((object) => [object.objectApiName, object]));
+  return plan.acts.flatMap((act) => {
+    const object = read.get(act.objectApiName);
+    if (picked.has(act.objectApiName) || object === undefined || act.toDelete === 0) return [];
+    const alone = plan.undoCannot
+      .filter((cannot) => cannot.objectApiName === act.objectApiName)
+      .reduce((total, cannot) => total + cannot.count, 0);
+    const along = act.withParent ?? 0;
+    return [
+      {
+        ...object,
+        toDelete: {
+          createdSince: alone + along,
+          broughtBackSince: 0,
+          comesBackWithParent: Math.max(0, act.toDelete - along - alone),
+        },
+        toGiveBack: { records: 0, fields: 0, clearedLookups: 0 },
+        toBringBack: { inBin: 0, withParent: 0, deletedWhileTaken: 0 },
+        toRecreate: 0,
+        cannotUndo: [],
+        touched: 0,
+        unexplained: 0,
+      },
+    ];
+  });
+}
+
+/**
  * The objects whose records each step of a rewind writes, as its preview
  * counts them: brought back, given back — what comes back from the bin among
  * it, as the rewind's plan lists it, and the status of what it makes again as
