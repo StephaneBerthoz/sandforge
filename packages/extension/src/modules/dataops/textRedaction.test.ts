@@ -91,6 +91,18 @@ describe('redactText', () => {
     );
   });
 
+  it('leaves a part number shaped like an IBAN whose check fails, as a sample case’s subject holds one', () => {
+    const text = 'Generator GC5060KW2B77810X4 overheating, see GC5060 manual.';
+
+    expect(redactText(text, { digest })).toBe(text);
+  });
+
+  it('takes out an IBAN where its country says it ends, and leaves the word written after it', () => {
+    expect(redactText('Pay BE68 5390 0754 7034 THEN call back.', { digest })).toBe(
+      `Pay ${REDACTION_TOKENS.iban} THEN call back.`,
+    );
+  });
+
   it('leaves dates, years, amounts, short numbers and record ids as they are', () => {
     const text =
       'Renewed on 2024-01-15 (15.01.2024) for 2023-2024: 3 seats, order 4521, ' +

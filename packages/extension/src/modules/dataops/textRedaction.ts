@@ -13,7 +13,8 @@
  *   the range the rest of the product writes;
  * - an IBAN, a card number, a social security number (the French NIR as well
  *   as the US one) and an account number become a fixed token that says what
- *   stood there;
+ *   stood there; an IBAN whose check digits hold and a card number that
+ *   passes Luhn, as the detector takes them (`paymentIdentifiers`);
  * - a value the same run masks in another field of the record — a name, an
  *   email, a phone, an address — becomes what the run writes there, so that
  *   the text still speaks of the record's made-up person.
@@ -31,6 +32,12 @@
  * hold, a street written in the text. A field that is personal as a whole is
  * masked by another method.
  */
+
+import {
+  IBAN_PATTERN_SOURCE,
+  ibanLengthAt,
+  passesLuhn,
+} from '../../core/precheck/paymentIdentifiers.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
 const UNDELIVERABLE_DOMAIN = 'example.invalid';
@@ -91,17 +98,27 @@ const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\
 const EMAIL_VALUE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * An IBAN: a country, two check digits, then up to thirty letters and digits,
- * run together or in groups of four. How long it is is checked apart
- * ({@link isIbanLength}); its check digits are not, so a mistyped one is
- * still taken out.
+ * Where an IBAN may stand: a country that gives IBANs, two check digits, then
+ * letters and digits run together or in groups of four. Which one is an IBAN,
+ * and how far it runs, its country's length and its check digits say
+ * (`ibanLengthAt`): a product's code of the same shape, as the subject of a
+ * scratch org's sample case holds, stays, and a word written after an IBAN
+ * is not taken with it.
  */
-const IBAN_IN_TEXT = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g;
+const IBAN_IN_TEXT = new RegExp(`\\b${IBAN_PATTERN_SOURCE}\\b`, 'g');
 
-/** The shortest IBAN, Norway's, and the longest any country gives. */
-function isIbanLength(found: string): boolean {
-  const length = found.replace(/ /g, '').length;
-  return length >= 15 && length <= 34;
+/** The IBANs of a text, each where it starts and as long as its country writes it. */
+function* ibansOf(text: string): Generator<{ index: number; length: number }> {
+  const search = new RegExp(IBAN_IN_TEXT.source, 'g');
+  for (let found = search.exec(text); found !== null; found = search.exec(text)) {
+    const length = ibanLengthAt(found[0]);
+    if (length === undefined) {
+      search.lastIndex = found.index + 1;
+      continue;
+    }
+    yield { index: found.index, length };
+    search.lastIndex = found.index + length;
+  }
 }
 
 /**
@@ -148,20 +165,6 @@ const MARKUP = /<!--[\s\S]*?-->|<\/?[A-Za-z][^<>]*>/g;
 
 /** An attribute's quoted value within a tag. */
 const ATTRIBUTE_VALUE = /(=\s*)(?:"([^"]*)"|'([^']*)')/g;
-
-/** A digit string passes the Luhn check card numbers carry. */
-function passesLuhn(digits: string): boolean {
-  let sum = 0;
-  for (let i = 0; i < digits.length; i++) {
-    let digit = Number(digits[digits.length - 1 - i]);
-    if (i % 2 === 1) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
-  }
-  return sum % 10 === 0;
-}
 
 /** One thing found in a text: where it stands, and what replaces it. */
 interface Found {
@@ -308,8 +311,8 @@ function redactPlain(text: string, known: Known, digest: (input: string) => stri
       add(index, value.length, 1, replacement);
     }
   }
-  for (const { index, found: iban } of matchesOf(IBAN_IN_TEXT, text)) {
-    if (!inLink(index) && isIbanLength(iban)) add(index, iban.length, 2, REDACTION_TOKENS.iban);
+  for (const { index, length } of ibansOf(text)) {
+    if (!inLink(index)) add(index, length, 2, REDACTION_TOKENS.iban);
   }
   for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
     if (!inLink(index)) add(index, nir.length, 3, REDACTION_TOKENS.ssn);

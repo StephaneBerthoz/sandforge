@@ -26,8 +26,8 @@ import {
   withOrgClassification,
 } from './personalDataFields.js';
 
-/** What an inventory needs of the detector: its verdict, and the patterns it reads values with. */
-export type InventoryDetector = Pick<PIIDetector, 'detectPII' | 'getPatterns'>;
+/** What an inventory needs of the detector: its verdict, and the patterns it reads values with, their checks included. */
+export type InventoryDetector = Pick<PIIDetector, 'detectPII' | 'contentMatches'>;
 
 /** What an inventory is asked to read. */
 export interface InventoryRequest {
@@ -131,12 +131,11 @@ async function inventoryObject(
     described.fields,
     classified,
   );
-  const patterns = detector.getPatterns();
   const fields: PiiInventoryField[] = detected
     .map((d) => {
       const kind = searchKindOf(d.field);
       const values = sample.map((record) => record[d.field.name]);
-      const regex = d.detectedBy === 'content' ? patterns[d.pattern] : undefined;
+      const pattern = d.detectedBy === 'content' ? d.pattern : undefined;
       const suggestedRule = suggestMaskingRule(d);
       return {
         fieldApiName: d.field.name,
@@ -145,8 +144,13 @@ async function inventoryObject(
         detectedBy: d.detectedBy,
         pattern: d.pattern,
         filled: values.filter(isFilledValue).length,
-        ...(regex
-          ? { matched: values.filter((v) => typeof v === 'string' && regex.test(v)).length }
+        // A match whose check fails is no match: a part number is no IBAN.
+        ...(pattern !== undefined
+          ? {
+              matched: values.filter(
+                (v) => typeof v === 'string' && detector.contentMatches(pattern, v),
+              ).length,
+            }
           : {}),
         ...(kind ? { searchedFor: kind } : {}),
         ...(d.orgClassification ? { orgClassification: d.orgClassification } : {}),

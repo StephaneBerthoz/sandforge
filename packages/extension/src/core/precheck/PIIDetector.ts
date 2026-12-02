@@ -1,3 +1,5 @@
+import { IBAN_PATTERN_SOURCE, ibanLengthAt, passesLuhn } from './paymentIdentifiers.js';
+
 /** Describes a Salesforce field from the describe API */
 export interface FieldDescribe {
   apiName: string;
@@ -314,6 +316,24 @@ interface ContentPattern {
   classification: PIIField['classification'];
   confidence: number;
   label: string;
+  /** The check a match must pass besides its shape: an IBAN's mod 97, a card's Luhn. */
+  holds?: (found: string) => boolean;
+}
+
+/**
+ * Whether a value holds a match of `pattern` that passes its check: every
+ * place it matches is tried, so a code of the right shape before an IBAN
+ * does not hide it.
+ */
+function holdsMatch(pattern: ContentPattern, value: string): boolean {
+  const { holds } = pattern;
+  if (!holds) return pattern.regex.test(value);
+  const search = new RegExp(pattern.regex.source, `${pattern.regex.flags.replace('g', '')}g`);
+  for (let found = search.exec(value); found !== null; found = search.exec(value)) {
+    if (holds(found[0])) return true;
+    search.lastIndex = found.index + 1;
+  }
+  return false;
 }
 
 /**
@@ -368,6 +388,17 @@ export class PIIDetector {
       result[pattern.label] = pattern.regex;
     }
     return result;
+  }
+
+  /**
+   * Whether a value holds what the content pattern `label` names, its check
+   * included: an IBAN whose check digits hold, a card number that passes Luhn.
+   * The shape alone, which {@link getPatterns} gives, takes a part number for
+   * an IBAN.
+   */
+  contentMatches(label: string, value: string): boolean {
+    const pattern = this.contentPatterns.find((p) => p.label === label);
+    return pattern !== undefined && holdsMatch(pattern, value);
   }
 
   /** Check a field's API name and label against known PII name patterns */
@@ -428,7 +459,7 @@ export class PIIDetector {
     }
 
     for (const pattern of this.contentPatterns) {
-      const matchCount = countContentMatches(field.apiName, sampleData, pattern.regex);
+      const matchCount = countContentMatches(field.apiName, sampleData, pattern);
 
       if (matchCount > 0) {
         const matchRatio = matchCount / sampleData.length;
@@ -573,31 +604,38 @@ function buildContentPatterns(): ContentPattern[] {
     },
     { regex: /\d{3}-\d{2}-\d{4}/, classification: 'PII', confidence: 0.95, label: 'ssn_content' },
     {
-      regex: /\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}/,
+      // Not glued to a letter or a digit: sixteen digits inside an IBAN pass
+      // the Luhn check one time in ten, and are the IBAN's.
+      regex: /(?<![A-Za-z0-9])\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/,
       classification: 'PCI',
       confidence: 0.95,
       label: 'credit_card_content',
+      holds: (found) => passesLuhn(found.replace(/\D/g, '')),
     },
     {
-      regex: /[A-Z]{2}\d{2}[A-Z0-9]{4,}/,
+      // A country that gives IBANs, and the check digits: two capitals, two
+      // digits and a run took the subjects of a scratch org's sample cases,
+      // a product's code and an id, for bank details.
+      regex: new RegExp(IBAN_PATTERN_SOURCE),
       classification: 'PCI',
       confidence: 0.85,
       label: 'iban_content',
+      holds: (found) => ibanLengthAt(found) !== undefined,
     },
     { regex: /\+?\d[\d\s-]{7,}/, classification: 'PII', confidence: 0.7, label: 'phone_content' },
   ];
 }
 
-/** Count how many sample data records have a field value matching the given regex */
+/** Count how many sample data records have a field value holding a match of the pattern, its check passed */
 function countContentMatches(
   fieldApiName: string,
   sampleData: Array<Record<string, unknown>>,
-  regex: RegExp,
+  pattern: ContentPattern,
 ): number {
   let count = 0;
   for (const record of sampleData) {
     const value = record[fieldApiName];
-    if (typeof value === 'string' && regex.test(value)) {
+    if (typeof value === 'string' && holdsMatch(pattern, value)) {
       count++;
     }
   }

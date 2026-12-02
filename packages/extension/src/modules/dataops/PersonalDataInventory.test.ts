@@ -64,6 +64,23 @@ describe('inventoryPersonalData', () => {
     expect(contact.nameField).toEqual({ fieldApiName: 'Name', label: 'Full Name' });
   });
 
+  it('counts the records whose IBAN holds its check, never a code of its shape', async () => {
+    const conn = org([
+      { Id: '003000000000001AAA', Description: 'Refund to DE89370400440532013000' },
+      { Id: '003000000000002AAA', Description: 'Mistyped DE89370400440532013001' },
+      { Id: '003000000000003AAA', Description: 'Part GB29NWBK60161331926818X' },
+    ]);
+
+    const result = await inventoryPersonalData(conn, new PIIDetector(), {
+      orgId: 'org-1',
+      objects: ['Contact'],
+    });
+
+    const contact = result.objects[0] as PiiInventoryObjectScan;
+    const description = contact.fields.find((f) => f.fieldApiName === 'Description');
+    expect(description).toMatchObject({ pattern: 'iban_content', filled: 3, matched: 1 });
+  });
+
   it('says the rule a masking template would give each field it lists, and none where a run cannot write it', async () => {
     const result = await inventoryPersonalData(
       {

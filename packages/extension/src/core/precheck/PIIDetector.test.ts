@@ -476,6 +476,50 @@ describe('PIIDetector', () => {
       expect(result.piiFields[0].classification).toBe('PCI');
     });
 
+    it('takes no case subject for an IBAN, a part number or an id in it whatever its capitals and digits', () => {
+      // Read on a scratch org: the subjects of its sample cases came out PCI,
+      // and the masking proposed to hash them.
+      const detector = new PIIDetector();
+      const sampleData = [
+        { Subject: 'Seeking guidance on electrical wiring installation for GC5060' },
+        { Subject: 'Generator GC5060KW2B77810X4 overheating' },
+        { Subject: 'Aemail00DB0000000KlV9Aemail' },
+      ];
+
+      const result = detector.detectPII('Case', [field('Subject', 'Subject')], sampleData);
+
+      expect(result.piiFields).toEqual([]);
+    });
+
+    it('takes an IBAN written in groups of four, its check digits right', () => {
+      const detector = new PIIDetector();
+      const sampleData = [{ Notes__c: 'Refund to GB29 NWBK 6016 1331 9268 19 please' }];
+
+      const result = detector.detectPII('Case', [field('Notes__c', 'Notes')], sampleData);
+
+      expect(result.piiFields[0]).toMatchObject({ pattern: 'iban_content', classification: 'PCI' });
+    });
+
+    it('takes no sixteen digits that fail the check every card number carries for a card', () => {
+      const detector = new PIIDetector();
+      const sampleData = [{ Ref__c: '1234-5678-9012-3456' }];
+
+      const result = detector.detectPII('Order', [field('Ref__c', 'Ref')], sampleData);
+
+      expect(result.piiFields.map((f) => f.pattern)).not.toContain('credit_card_content');
+    });
+
+    it('says a value holds what a content pattern names only when its check holds', () => {
+      const detector = new PIIDetector();
+
+      expect(detector.contentMatches('iban_content', 'Pay to DE89370400440532013000')).toBe(true);
+      expect(detector.contentMatches('iban_content', 'Generator GC5060KW2B77810X4')).toBe(false);
+      expect(detector.contentMatches('iban_content', 'Pay to DE89370400440532013001')).toBe(false);
+      expect(detector.contentMatches('credit_card_content', '4111 1111 1111 1111')).toBe(true);
+      expect(detector.contentMatches('credit_card_content', '4111 1111 1111 1112')).toBe(false);
+      expect(detector.contentMatches('email_content', 'a.b@mail.test')).toBe(true);
+    });
+
     it('should skip content detection for already detected fields', () => {
       const detector = new PIIDetector();
       const fields = [field('Email', 'Email Address')];
