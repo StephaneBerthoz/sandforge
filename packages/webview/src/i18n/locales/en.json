@@ -2510,6 +2510,8 @@
       "title": "Field history",
       "tracked": "{{object}}: its field history ({{history}}) keeps {{fields}}. Each record masked adds a line per field it changes, the original value with it.",
       "trackingUnknown": "{{object}}: which fields its history ({{history}}) keeps was not read.",
+      "withoutValueOnly": "{{object}}: its field history ({{history}}) has {{fields}} tracked without its value: each record written adds a line per field it changes, with no value in it.",
+      "withoutValue": "{{fields}}: tracked without its value. Those lines hold none, and are neither counted nor deleted.",
       "rows_one": "{{formatted}} line already holds their values for these records.",
       "rows_other": "{{formatted}} lines already hold their values for these records.",
       "rowsAtLeast_one": "At least {{formatted}} line already holds their values for these records.",

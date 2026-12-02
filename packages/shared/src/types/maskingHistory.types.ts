@@ -18,8 +18,16 @@ export interface MaskingHistoryObject {
   objectApiName: string;
   /** Its history object, as its describe names it: `ContactHistory`, `X__History`. */
   historyObject: string;
-  /** The fields the run writes whose changes the history keeps now, by API name. */
+  /** The fields the run writes whose changes the history keeps now, values with them, by API name. */
   trackedFields: string[];
+  /**
+   * The fields the run writes whose changes the history tracks without their
+   * value — a long text, a rich text: the org writes their line with no old
+   * value nor new (`StringPlusClob`, `HtmlStringPlusClob`). Their lines hold
+   * nothing to mask, are not counted in `rows`, and are not deleted. Absent
+   * when there are none.
+   */
+  withoutValue?: string[];
   /**
    * Lines of history that already hold a value of a field the run writes,
    * for the records it is for; absent when they were not counted.

@@ -711,6 +711,17 @@ history production had, those values among it, before any masking.
   past them. A read the org refuses -- `FieldDefinition` without View Setup --
   is said in one line, and stops nothing. `anonymize --dry-run`, the line
   before the command line's question and an environment's plan say it too
+- **A long text tracked without its value.** The org tracks a long text area
+  (a text area of more than 255 characters) and a rich text area without
+  their value: on a scratch org whose cases track Description, a masking of
+  it wrote a line with `DataType` `StringPlusClob` and no old value nor new,
+  a rich text `HtmlStringPlusClob` the same. Such a field, read as such from
+  the object's describe, is said **tracked without its value**: its lines are
+  not counted among those that hold one, are not deleted -- they hold nothing
+  to mask, and the delete would only take away that a change was made --, and
+  ask for no permission: an object whose only tracked fields are such fields
+  offers no box and refuses no `--purge-history`. A verification of a masking
+  counts none of them among what the history still holds
 - **Deleted, when asked.** Where the user may delete those lines, the
   confirmation offers **Then delete the field history of what this run masks
   (cannot be undone)**, unticked; the command line takes `--purge-history`,

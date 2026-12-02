@@ -443,6 +443,7 @@ const coverageSchema = z.object({
           objectApiName: z.string().min(1),
           historyObject: z.string(),
           trackedFields: z.array(z.string()),
+          withoutValue: z.array(z.string()).optional(),
           rows: countSchema.optional(),
           atLeast: z.literal(true).optional(),
           deletable: z.boolean(),

@@ -2338,6 +2338,8 @@
       "title": "項目履歴",
       "tracked": "{{object}}: 項目履歴 ({{history}}) は {{fields}} を保持します。マスキングされたレコードごとに、変更された項目 1 つにつき 1 行が元の値とともに追加されます。",
       "trackingUnknown": "{{object}}: 履歴 ({{history}}) が保持する項目は読み取れませんでした。",
+      "withoutValueOnly": "{{object}}: 項目履歴 ({{history}}) は {{fields}} を値なしで追跡します。書き込まれたレコードごとに、変更された項目 1 つにつき値のない行が 1 行追加されます。",
+      "withoutValue": "{{fields}}: 値なしで追跡されます。これらの行は値を保持せず、数えられることも削除されることもありません。",
       "rows_other": "これらのレコードについて、すでに {{formatted}} 行がその値を保持しています。",
       "rowsAtLeast_other": "これらのレコードについて、すでに少なくとも {{formatted}} 行がその値を保持しています。",
       "unread": "組織の応答: {{reason}}",

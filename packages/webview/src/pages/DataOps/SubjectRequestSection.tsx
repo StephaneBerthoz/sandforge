@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  historyHoldsValues,
   isSubjectEmail,
   isSubjectName,
   isSubjectPhone,
@@ -317,7 +318,9 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     setAccord(NO_ACCORD);
     // Only where every line it would leave can be deleted: the box is offered then.
     const purge =
-      purgeHistory && mode === 'anonymize' && (plannedHistory ?? []).every((o) => o.deletable);
+      purgeHistory &&
+      mode === 'anonymize' &&
+      (plannedHistory ?? []).every((o) => !historyHoldsValues(o) || o.deletable);
     setPurgeHistory(false);
     if (!result || targets.length === 0) return;
     // Confirmed once what the org runs as the records are written was

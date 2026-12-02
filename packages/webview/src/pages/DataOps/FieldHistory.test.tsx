@@ -63,6 +63,45 @@ describe('FieldHistoryNotice', () => {
     expect(gestures).toContain('Delete From Field History');
   });
 
+  it('says a long text tracked without its value, and asks no delete nor gesture for it', () => {
+    // As Case tracks Description: the org writes its line with no old value nor new.
+    render(
+      <FieldHistoryNotice
+        history={[
+          {
+            objectApiName: 'Case',
+            historyObject: 'CaseHistory',
+            trackedFields: [],
+            withoutValue: ['Description'],
+            rows: 0,
+            deletable: false,
+          },
+        ]}
+        onPurgeChange={vi.fn()}
+        testId="h"
+      />,
+    );
+    expect(screen.getByTestId('h-Case').textContent).toContain(
+      'Case: its field history (CaseHistory) has Description tracked without its value',
+    );
+    expect(screen.queryByTestId('h-purge')).toBeNull();
+    expect(screen.queryByTestId('h-not-deletable')).toBeNull();
+  });
+
+  it('says it beside the fields tracked with their value, whose delete the box still offers', () => {
+    render(
+      <FieldHistoryNotice
+        history={[{ ...contact, withoutValue: ['Description'] }]}
+        onPurgeChange={vi.fn()}
+        testId="h"
+      />,
+    );
+    expect(screen.getByTestId('h-Contact').textContent).toContain(
+      'Description: tracked without its value. Those lines hold none',
+    );
+    expect(screen.getByTestId('h-purge')).toBeDefined();
+  });
+
   it('names the erasure in its box', () => {
     render(
       <FieldHistoryNotice history={[contact]} onPurgeChange={vi.fn()} act="erasure" testId="h" />,

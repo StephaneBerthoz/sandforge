@@ -2510,6 +2510,8 @@
       "title": "Historique des champs",
       "tracked": "{{object}} : son historique des champs ({{history}}) garde {{fields}}. Chaque enregistrement masqué y ajoute une ligne par champ changé, avec la valeur d’origine.",
       "trackingUnknown": "{{object}} : les champs que garde son historique ({{history}}) n’ont pas été lus.",
+      "withoutValueOnly": "{{object}} : son historique des champs ({{history}}) suit {{fields}} sans sa valeur : chaque enregistrement écrit y ajoute une ligne par champ changé, sans aucune valeur.",
+      "withoutValue": "{{fields}} : suivi sans sa valeur. Ces lignes n’en gardent aucune, et ne sont ni comptées ni supprimées.",
       "rows_one": "{{formatted}} ligne garde déjà leurs valeurs pour ces enregistrements.",
       "rows_other": "{{formatted}} lignes gardent déjà leurs valeurs pour ces enregistrements.",
       "rowsAtLeast_one": "Au moins {{formatted}} ligne garde déjà leurs valeurs pour ces enregistrements.",

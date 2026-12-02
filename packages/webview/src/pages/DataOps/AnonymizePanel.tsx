@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BACKUP_MAX_RECORDS_PER_OBJECT } from '@sandforge/shared';
+import { BACKUP_MAX_RECORDS_PER_OBJECT, historyHoldsValues } from '@sandforge/shared';
 import type {
   AnonymizePreviewValue,
   DataOpsAnonymizeCoverageResponse,
@@ -667,7 +667,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
     preview && selectedTemplate && preview.templateId === selectedTemplate.id ? preview : null;
   const refusal = selectedPreview ? refusedFor(selectedPreview) : undefined;
   /** Whether every line of field history the run would add to can be deleted: the box is offered then. */
-  const historyDeletable = (selectedCoverage?.history ?? []).every((o) => o.deletable);
+  const historyDeletable = (selectedCoverage?.history ?? []).every(
+    (o) => !historyHoldsValues(o) || o.deletable,
+  );
 
   // The editor closes when a save it sent lands, and stays open, with what was
   // typed, when the host refuses it.

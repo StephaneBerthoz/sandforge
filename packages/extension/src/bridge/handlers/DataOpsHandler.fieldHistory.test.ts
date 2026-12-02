@@ -50,6 +50,7 @@ const CONTACT_FIELDS = [
   'MailingCity',
   'MailingPostalCode',
   'Department',
+  'Description',
 ];
 
 const contactDescribe = {
@@ -62,7 +63,10 @@ const contactDescribe = {
   fields: CONTACT_FIELDS.map((name) => ({
     name,
     label: name,
-    type: name === 'Id' ? 'id' : 'string',
+    // A long text area, whose changes the org tracks without their value.
+    ...(name === 'Description'
+      ? { type: 'textarea', length: 32000, extraTypeInfo: 'plaintextarea' }
+      : { type: name === 'Id' ? 'id' : 'string' }),
     createable: name !== 'Id',
     updateable: name !== 'Id',
     permissionable: name !== 'Id',
@@ -90,6 +94,7 @@ function contactsOf(count: number, scoped: number): Array<Record<string, unknown
     MailingCity: 'Example City',
     MailingPostalCode: '75000',
     Department: 'Unmasked',
+    Description: `Met person ${i + 1} at the fair.`,
   }));
 }
 
@@ -350,6 +355,43 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     expect(vi.mocked(deps.log).mock.calls.map(([line]) => line)).toContainEqual(
       expect.stringContaining('Field history: 9 line(s) deleted'),
     );
+  });
+
+  it('says a long text tracked without its value, counts none of its lines, and refuses no run for it', async () => {
+    // As Case tracks Description: the org writes its line with no old value nor new.
+    const { update, lines } = orgOf(contactsOf(5, 3), {
+      deletable: false,
+      tracked: ['Description'],
+    });
+    await send('dataops:anonymization-template:save', {
+      name: 'Notes',
+      rules: [
+        { fieldPattern: 'Contact.Phone', ruleType: 'mask' },
+        { fieldPattern: 'Contact.Description', ruleType: 'nullify' },
+      ],
+    });
+    const templateId = String(
+      (last('dataops:anonymization-template:save:response')?.payload.template as { id: string }).id,
+    );
+
+    await send('dataops:anonymize:coverage', { ...scope, templateId });
+    expect(last('dataops:anonymize:coverage:response')?.payload.history).toEqual([
+      {
+        objectApiName: 'Contact',
+        historyObject: 'ContactHistory',
+        trackedFields: [],
+        withoutValue: ['Description'],
+        // The Email lines of the fixture are of a field this template does not write.
+        rows: 0,
+        deletable: false,
+      },
+    ]);
+
+    // Nothing the user may not delete holds a value: the run is not refused.
+    await send('dataops:anonymize', { ...scope, templateId, purgeHistory: true }, 'run-long');
+    expect(last('dataops:error')).toBeUndefined();
+    expect(update).toHaveBeenCalled();
+    expect(lines.filter((l) => l.Field === 'Description')).toHaveLength(3);
   });
 
   it('reads no history and deletes nothing for a run not asked to', async () => {

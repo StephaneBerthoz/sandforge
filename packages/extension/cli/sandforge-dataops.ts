@@ -79,7 +79,12 @@ import type {
   SliceSetOpen,
   SliceSetResult,
 } from '@sandforge/shared';
-import { formatDurationSec, MAX_SLICES_PER_SET, orgTypeOf } from '@sandforge/shared';
+import {
+  formatDurationSec,
+  historyHoldsValues,
+  MAX_SLICES_PER_SET,
+  orgTypeOf,
+} from '@sandforge/shared';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
   accordOf,
@@ -697,14 +702,30 @@ export function historyLines(
         ? ''
         : `; ${o.atLeast ? 'at least ' : ''}${o.rows} line(s) already hold their values for ` +
           'these records';
-    lines.push(
-      o.trackedFields.length > 0
-        ? `  ${o.objectApiName}: its field history (${o.historyObject}) keeps ` +
-            `${o.trackedFields.join(', ')}${rows}; a run adds a line per record and field it ` +
-            'changes, the original value with it'
-        : `  ${o.objectApiName}: its field history (${o.historyObject})${rows}`,
-    );
+    const head = `  ${o.objectApiName}: its field history (${o.historyObject})`;
+    const valueless = o.withoutValue ?? [];
+    const tracedBare =
+      `${valueless.join(', ')} ${valueless.length > 1 ? 'are' : 'is'} tracked without ` +
+      `${valueless.length > 1 ? 'their' : 'its'} value`;
+    if (o.trackedFields.length > 0) {
+      lines.push(
+        `${head} keeps ${o.trackedFields.join(', ')}${rows}; a run adds a line per record and ` +
+          'field it changes, the original value with it',
+      );
+      if (valueless.length > 0) {
+        lines.push(`    ${tracedBare}: its lines hold none, and are neither counted nor deleted`);
+      }
+    } else if (valueless.length > 0) {
+      lines.push(
+        `${head}: ${tracedBare}${rows}; a run adds a line per record and field it changes, ` +
+          'with no value in it',
+      );
+    } else {
+      lines.push(`${head}${rows}`);
+    }
     if (o.unread !== undefined) lines.push(`    not read: ${o.unread}`);
+    // A history that keeps no value of what the run writes has nothing to delete.
+    if (!historyHoldsValues(o)) continue;
     lines.push(
       o.deletable
         ? purge
@@ -725,7 +746,7 @@ export function historyRefusedLine(
   history: readonly MaskingHistoryObject[] | undefined,
   purge: boolean,
 ): string | undefined {
-  const blocked = (history ?? []).filter((o) => !o.deletable);
+  const blocked = (history ?? []).filter((o) => historyHoldsValues(o) && !o.deletable);
   return purge && blocked.length > 0
     ? `${historyNotDeletableMessage(blocked)} (${HISTORY_NOT_DELETABLE})`
     : undefined;

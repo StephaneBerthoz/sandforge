@@ -2510,6 +2510,8 @@
       "title": "Historial de campos",
       "tracked": "{{object}}: su historial de campos ({{history}}) guarda {{fields}}. Cada registro enmascarado añade una línea por campo cambiado, con el valor original.",
       "trackingUnknown": "{{object}}: no se leyó qué campos guarda su historial ({{history}}).",
+      "withoutValueOnly": "{{object}}: su historial de campos ({{history}}) sigue {{fields}} sin su valor: cada registro escrito añade una línea por campo cambiado, sin ningún valor.",
+      "withoutValue": "{{fields}}: se sigue sin su valor. Esas líneas no guardan ninguno, y no se cuentan ni se eliminan.",
       "rows_one": "{{formatted}} línea ya guarda sus valores para estos registros.",
       "rows_other": "{{formatted}} líneas ya guardan sus valores para estos registros.",
       "rowsAtLeast_one": "Al menos {{formatted}} línea ya guarda sus valores para estos registros.",

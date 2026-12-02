@@ -9,10 +9,12 @@ import {
   historyNotDeletableMessage,
   historyOf,
   historyRunSentence,
+  notDeletable,
   purgeHistoryLines,
   readMaskingHistory,
   type HistoryOrg,
 } from './maskingHistory.js';
+import { historyHoldsValues } from '@sandforge/shared';
 
 /** A record id of the org, fake but shaped like one: `003` and a number. */
 function idOf(prefix: string, n: number): string {
@@ -80,6 +82,15 @@ function fakeOrg(options: FakeOrgOptions = {}): HistoryOrg & {
             { name: 'Phone' },
             { name: 'FirstName', compoundFieldName: 'Name' },
             { name: 'MailingStreet', compoundFieldName: 'MailingAddress' },
+            // A long text and a rich text, whose changes the org tracks without their value.
+            {
+              name: 'Description',
+              type: 'textarea',
+              length: 32000,
+              extraTypeInfo: 'plaintextarea',
+            },
+            { name: 'Notes__c', type: 'textarea', length: 32768, extraTypeInfo: 'richtextarea' },
+            { name: 'Short__c', type: 'textarea', length: 255, extraTypeInfo: 'plaintextarea' },
           ],
           childRelationships: options.noHistory
             ? []
@@ -130,7 +141,16 @@ function fakeOrg(options: FakeOrgOptions = {}): HistoryOrg & {
         if (!soql.includes("'Contact'")) return { done: true, records: [] };
         return {
           done: true,
-          records: ['Email', 'Phone', 'Name', 'MailingAddress', 'Department'].map((field) => ({
+          records: [
+            'Email',
+            'Phone',
+            'Name',
+            'MailingAddress',
+            'Department',
+            'Description',
+            'Notes__c',
+            'Short__c',
+          ].map((field) => ({
             QualifiedApiName: field,
             IsFieldHistoryTracked: options.tracked?.includes(field) === true,
           })),
@@ -330,6 +350,78 @@ describe('readMaskingHistory', () => {
     );
     expect(read?.rows).toBeUndefined();
     expect(org.statements.some((s) => s.includes('COUNT()'))).toBe(false);
+  });
+});
+
+describe('a field tracked without its value', () => {
+  // On a scratch org whose cases track Description, a change of it wrote
+  // {"Field":"Description","DataType":"StringPlusClob","OldValue":null,"NewValue":null};
+  // a rich text, HtmlStringPlusClob, the same. Such a line holds nothing to mask.
+  const longLines: Line[] = [
+    ...LINES,
+    { Id: idOf('017', 20), parent: C1, Field: 'Description' },
+    { Id: idOf('017', 21), parent: C2, Field: 'Notes__c' },
+    { Id: idOf('017', 22), parent: C2, Field: 'Short__c' },
+  ];
+
+  it('is said tracked without its value, and its lines are not counted among those that hold one', async () => {
+    const org = fakeOrg({
+      tracked: ['Email', 'Description', 'Notes__c', 'Short__c'],
+      lines: longLines,
+    });
+    const [read] = await readMaskingHistory(
+      org,
+      [
+        {
+          objectApiName: 'Contact',
+          fields: ['Email', 'Description', 'Notes__c', 'Short__c'],
+          records: { all: true },
+        },
+      ],
+      { count: true },
+    );
+    expect(read).toMatchObject({
+      trackedFields: ['Email', 'Short__c'],
+      withoutValue: ['Description', 'Notes__c'],
+      // Three Email lines and the 255-character text area's; not the long text's nor the rich text's.
+      rows: 4,
+    });
+    expect(org.statements.at(-1)).toBe(
+      "SELECT COUNT() FROM ContactHistory WHERE Field IN ('Email', 'Short__c')",
+    );
+  });
+
+  it('keeps an object whose only tracked field is one, needing no delete, and refuses no run for it', async () => {
+    const org = fakeOrg({ tracked: ['Description'], lines: longLines, deletable: false });
+    const read = await readMaskingHistory(
+      org,
+      [{ objectApiName: 'Contact', fields: ['Description', 'Phone'], records: { all: true } }],
+      { count: true },
+    );
+    expect(read).toEqual([
+      expect.objectContaining({ trackedFields: [], withoutValue: ['Description'], rows: 1 }),
+    ]);
+    expect(notDeletable(read)).toEqual([]);
+    expect(historyHoldsValues(read[0]!)).toBe(false);
+  });
+
+  it('is left by the purge and by the count of what is left', async () => {
+    const org = fakeOrg({ lines: longLines });
+    const described = await org.describe('Contact');
+    const names = historyFieldNames('Contact', ['Email', 'Description', 'Notes__c'], described);
+    expect(names).toEqual(['Email']);
+    await purgeHistoryLines(
+      org,
+      { historyObject: 'ContactHistory', parentField: 'ContactId', names },
+      [C1, C2],
+    );
+    expect(
+      org.lines.filter((l) => l.Field === 'Description' || l.Field === 'Notes__c'),
+    ).toHaveLength(2);
+    expect(await countHistoryLeft(org, 'Contact', ['Description', 'Notes__c'], [C1, C2])).toEqual({
+      historyObject: 'ContactHistory',
+      left: 0,
+    });
   });
 });
 

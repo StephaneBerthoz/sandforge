@@ -201,6 +201,7 @@ export {
 export * from './utils/sf-utils.js';
 export * from './utils/org-kind.js';
 export * from './utils/org-name.js';
+export * from './utils/masking-history.js';
 export * from './utils/rewind-result.js';
 export * from './utils/format-utils.js';
 export * from './utils/persona-field-rules.js';

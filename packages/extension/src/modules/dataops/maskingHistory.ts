@@ -34,6 +34,7 @@
 import type { Connection } from 'jsforce';
 import * as z from 'zod';
 import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
+import { historyHoldsValues } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
@@ -128,7 +129,17 @@ const describedSchema = z
   .object({
     deletable: z.boolean().optional(),
     fields: z
-      .array(z.object({ name: z.string(), compoundFieldName: z.string().nullish() }).loose())
+      .array(
+        z
+          .object({
+            name: z.string(),
+            compoundFieldName: z.string().nullish(),
+            type: z.string().nullish(),
+            length: z.number().nullish(),
+            extraTypeInfo: z.string().nullish(),
+          })
+          .loose(),
+      )
       .optional(),
     childRelationships: z
       .array(
@@ -164,12 +175,39 @@ export function historyOf(described: unknown): HistoryOfRecords | undefined {
   return { historyObject: found.childSObject, parentField: found.field };
 }
 
+/** The text areas past 255 characters a history tracks without their value. */
+const SHORT_TEXT_AREA = 255;
+
+/**
+ * The fields of `fields` whose changes the history tracks without their
+ * value, by the object's describe: a long text area — a text area of more
+ * than 255 characters — and a rich text area. On a scratch org whose cases
+ * track Description (32,000 characters), a change of it wrote
+ * `{"Field":"Description","DataType":"StringPlusClob","OldValue":null,
+ * "NewValue":null}`, and a solution's rich text SolutionNote the same with
+ * `HtmlStringPlusClob`: a masking leaves nothing of them there. The describe
+ * says it before any line exists, and the run has read it already; the
+ * DataType of the lines says it only of a field changed before.
+ */
+export function fieldsTrackedWithoutValue(fields: readonly string[], described: unknown): string[] {
+  const parsed = describedSchema.safeParse(described);
+  const describedFields = parsed.success ? (parsed.data.fields ?? []) : [];
+  return fields.filter((field) => {
+    const found = describedFields.find((f) => f.name.toLowerCase() === field.toLowerCase());
+    return (
+      found?.type === 'textarea' &&
+      ((found.length ?? 0) > SHORT_TEXT_AREA || found.extraTypeInfo === 'richtextarea')
+    );
+  });
+}
+
 /**
  * The names a history writes the changes of `fields` under, its `Field`
  * column: each field, the compound field it is part of (`MailingAddress` for
  * `MailingStreet`, `Name` for `FirstName`), and Account's name as `TextName`
  * besides `Name`. A name too many selects no line; one too few leaves the
- * lines under it.
+ * lines under it. A field tracked without its value is left out: its lines
+ * hold none, and are neither counted nor deleted.
  */
 export function historyFieldNames(
   objectApiName: string,
@@ -178,12 +216,16 @@ export function historyFieldNames(
 ): string[] {
   const parsed = describedSchema.safeParse(described);
   const describedFields = parsed.success ? (parsed.data.fields ?? []) : [];
+  const valueless = new Set(
+    fieldsTrackedWithoutValue(fields, described).map((f) => f.toLowerCase()),
+  );
   const names: string[] = [];
   const add = (name: string | null | undefined): void => {
     if (!name || !API_NAME.test(name)) return;
     if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name);
   };
   for (const field of fields) {
+    if (valueless.has(field.toLowerCase())) continue;
     add(field);
     add(
       describedFields.find((f) => f.name.toLowerCase() === field.toLowerCase())?.compoundFieldName,
@@ -313,14 +355,18 @@ export async function readMaskingHistory(
       )?.compoundFieldName ?? undefined;
     const tracked = (name: string | undefined): boolean =>
       name !== undefined && defs?.fields.get(name.toLowerCase())?.historyTracked === true;
-    const trackedFields = target.fields.filter((f) => tracked(f) || tracked(compoundOf(f)));
-    if (defs?.refused === undefined && trackedFields.length === 0) continue;
+    const valueless = fieldsTrackedWithoutValue(target.fields, described);
+    const allTracked = target.fields.filter((f) => tracked(f) || tracked(compoundOf(f)));
+    const trackedFields = allTracked.filter((f) => !valueless.includes(f));
+    const withoutValue = allTracked.filter((f) => valueless.includes(f));
+    if (defs?.refused === undefined && allTracked.length === 0) continue;
     const entry: HistoryOfObject = {
       objectApiName: target.objectApiName,
       historyObject: history.historyObject,
       parentField: history.parentField,
       names: historyFieldNames(target.objectApiName, target.fields, described),
       trackedFields,
+      ...(withoutValue.length > 0 ? { withoutValue } : {}),
       deletable: false,
       ...(defs?.refused !== undefined
         ? { unread: `which fields its history tracks was not read: ${defs.refused}` }
@@ -553,7 +599,8 @@ export class HistoryPurge {
 
 /** The objects whose history a run may not delete, among those it keeps lines on. */
 export function notDeletable(objects: readonly MaskingHistoryObject[]): MaskingHistoryObject[] {
-  return objects.filter((o) => !o.deletable);
+  // A history that keeps no value of what the run writes has nothing to delete.
+  return objects.filter((o) => historyHoldsValues(o) && !o.deletable);
 }
 
 /**

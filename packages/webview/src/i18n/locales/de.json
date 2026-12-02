@@ -2510,6 +2510,8 @@
       "title": "Feldverlauf",
       "tracked": "{{object}}: Sein Feldverlauf ({{history}}) speichert {{fields}}. Jeder maskierte Datensatz fügt pro geändertem Feld eine Zeile hinzu, mit dem ursprünglichen Wert.",
       "trackingUnknown": "{{object}}: Welche Felder sein Verlauf ({{history}}) speichert, wurde nicht gelesen.",
+      "withoutValueOnly": "{{object}}: Sein Feldverlauf ({{history}}) verfolgt {{fields}} ohne den Wert: Jeder geschriebene Datensatz fügt pro geändertem Feld eine Zeile hinzu, ohne Wert.",
+      "withoutValue": "{{fields}}: ohne den Wert verfolgt. Diese Zeilen enthalten keinen, und werden weder gezählt noch gelöscht.",
       "rows_one": "{{formatted}} Zeile enthält bereits ihre Werte für diese Datensätze.",
       "rows_other": "{{formatted}} Zeilen enthalten bereits ihre Werte für diese Datensätze.",
       "rowsAtLeast_one": "Mindestens {{formatted}} Zeile enthält bereits ihre Werte für diese Datensätze.",

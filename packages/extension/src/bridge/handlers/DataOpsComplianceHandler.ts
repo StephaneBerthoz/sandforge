@@ -7,7 +7,12 @@ import type {
   SubjectIdentifiers,
   SubjectSearchResult,
 } from '@sandforge/shared';
-import { guardTierOf, SUBJECT_SEARCH_LIMIT, orgDisplayName } from '@sandforge/shared';
+import {
+  guardTierOf,
+  historyHoldsValues,
+  SUBJECT_SEARCH_LIMIT,
+  orgDisplayName,
+} from '@sandforge/shared';
 
 import type { DomainHandler, HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError, sendNotification } from './HandlerTypes.js';
@@ -718,7 +723,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
       // The field history of what it overwrites, deleted once it has written.
       const purge =
         parsed.purgeHistory === true && mode === 'anonymize' && history.length > 0
-          ? new HistoryPurge(historyOrgOf(conn), history)
+          ? new HistoryPurge(historyOrgOf(conn), history.filter(historyHoldsValues))
           : undefined;
       const writing = watch ? watchedSession(session, watch) : session;
       const result = await runGuardedRemoval(

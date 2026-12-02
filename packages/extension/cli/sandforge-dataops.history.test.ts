@@ -320,6 +320,39 @@ describe('historyLines and historyRefusedLine', () => {
   });
 });
 
+describe('a field tracked without its value', () => {
+  // A long text or a rich text: the org writes its line with no old value nor new.
+  const caseHistory = {
+    objectApiName: 'Case',
+    historyObject: 'CaseHistory',
+    trackedFields: [],
+    withoutValue: ['Description'],
+    rows: 0,
+    deletable: false,
+  };
+
+  it('says it tracked without its value, and neither a delete nor the two gestures', () => {
+    expect(historyLines([caseHistory], true)).toEqual([
+      '  Case: its field history (CaseHistory): Description is tracked without its value; 0 ' +
+        'line(s) already hold their values for these records; a run adds a line per record and ' +
+        'field it changes, with no value in it',
+    ]);
+    expect(historyRefusedLine([caseHistory], true)).toBeUndefined();
+  });
+
+  it('says it beside the fields tracked with their value', () => {
+    const lines = historyLines(
+      [{ ...caseHistory, trackedFields: ['SuppliedEmail'], deletable: true }],
+      false,
+    );
+    expect(lines[0]).toContain('keeps SuppliedEmail');
+    expect(lines[1]).toBe(
+      '    Description is tracked without its value: its lines hold none, and are neither counted ' +
+        'nor deleted',
+    );
+  });
+});
+
 describe('resultLines', () => {
   it('says the lines of field history a run deleted, refused, left and did not reach', () => {
     const lines = resultLines(

@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MaskingHistoryObject, MaskingHistoryRun } from '@sandforge/shared';
+import { historyHoldsValues } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link FieldHistoryNotice}. */
@@ -38,7 +39,10 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
   const { t } = useTranslation();
   const hintId = useId();
   if (!history || history.length === 0) return null;
-  const deletable = history.every((o) => o.deletable);
+  // A field tracked without its value — a long text, a rich text — leaves no
+  // line to delete: only the objects whose history holds values ask for it.
+  const holding = history.filter(historyHoldsValues);
+  const deletable = holding.every((o) => o.deletable);
   return (
     <div className="flex flex-col gap-1 text-xs text-text-primary" data-testid={testId}>
       <span className="font-medium">{t('dataops.history.title')}</span>
@@ -51,15 +55,26 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
                   history: o.historyObject,
                   fields: o.trackedFields.join(', '),
                 })
-              : t('dataops.history.trackingUnknown', {
-                  object: o.objectApiName,
-                  history: o.historyObject,
-                })}{' '}
+              : o.withoutValue && o.withoutValue.length > 0
+                ? t('dataops.history.withoutValueOnly', {
+                    object: o.objectApiName,
+                    history: o.historyObject,
+                    fields: o.withoutValue.join(', '),
+                  })
+                : t('dataops.history.trackingUnknown', {
+                    object: o.objectApiName,
+                    history: o.historyObject,
+                  })}{' '}
             {o.rows !== undefined &&
               t(o.atLeast ? 'dataops.history.rowsAtLeast' : 'dataops.history.rows', {
                 count: o.rows,
                 formatted: formatNumber(o.rows),
               })}
+            {o.trackedFields.length > 0 && o.withoutValue && o.withoutValue.length > 0 && (
+              <span className="block">
+                {t('dataops.history.withoutValue', { fields: o.withoutValue.join(', ') })}
+              </span>
+            )}
             {o.unread !== undefined && (
               <span className="block">{t('dataops.history.unread', { reason: o.unread })}</span>
             )}
@@ -71,7 +86,7 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
           {t('dataops.history.notDeletable')}
         </p>
       )}
-      {deletable && onPurgeChange && (
+      {deletable && holding.length > 0 && onPurgeChange && (
         <div className="flex flex-col gap-1">
           <label className="flex items-start gap-2 text-text-primary">
             <input

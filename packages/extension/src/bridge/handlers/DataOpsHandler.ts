@@ -32,6 +32,7 @@ import {
   MAX_SLICES_PER_SET,
   SLICE_REFUSAL,
   orgDisplayName,
+  historyHoldsValues,
 } from '@sandforge/shared';
 import type {
   HandlerDeps,
@@ -704,6 +705,7 @@ function saidOfHistory(of: HistoryOfObject): MaskingHistoryObject {
     objectApiName: of.objectApiName,
     historyObject: of.historyObject,
     trackedFields: [...of.trackedFields],
+    ...(of.withoutValue ? { withoutValue: [...of.withoutValue] } : {}),
     ...(of.rows !== undefined ? { rows: of.rows } : {}),
     ...(of.atLeast ? { atLeast: true as const } : {}),
     deletable: of.deletable,
@@ -6466,7 +6468,8 @@ export class DataOpsHandler implements DomainHandler {
             (what) => noteApiUsage(`dataops:anonymize ${what}`),
             (name) => described.describe(name),
           ),
-          read,
+          // A field tracked without its value leaves no line to delete.
+          read.filter(historyHoldsValues),
         );
         for (const left of resumed?.history?.pending ?? []) purge.add(left.objectApiName, left.ids);
       }
