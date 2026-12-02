@@ -57,7 +57,7 @@ export interface PipelineSeedRequest {
 export interface PipelineSeedOutcome {
   /** The id its operation went under, in Live Operations and in the audit trail. */
   operationId: string;
-  /** The id its creations are kept under: what its removal from Seed's Recent runs names. */
+  /** The id its creations are kept under: what its removal from Seed's History names. */
   runId: string;
   /**
    * Its result, whole. A run a cancel stopped says `cancelled`, with what it

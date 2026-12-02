@@ -292,6 +292,67 @@ describe('a language names one thing with one word', () => {
     expect(formerTitle.test('Seed earlier seeds, one another window is writing')).toBe(true);
   });
 
+  /* What's New for 1.62.0 and 1.63.0 named Seed's copy of real records
+     "Clone from Org", a card the Seed page has not shown since it was renamed
+     Copy records from another org. */
+  it("names Seed's copy of records from another org by the words of its card, on every surface", () => {
+    const naming = [
+      'onboarding.whatsNew.saferCopies1620Desc',
+      'onboarding.whatsNew.takeBack1630Desc',
+    ];
+    const formerNames: Record<string, string[]> = {
+      en: ['Clone from Org'],
+      fr: ['Clone from Org', 'Cloner depuis une org'],
+      de: ['Von Org klonen', 'Klonen aus einer Org'],
+      es: ['Clonar desde Org', 'clonación desde otra org'],
+      'pt-BR': ['Clonar de Org', 'clonagem de outra org'],
+      ja: ['組織からのクローン', 'アップロードと組織からクローン'],
+    };
+    for (const locale of ['en', ...NON_EN]) {
+      const catalogue = load(locale);
+      const card = lookup(catalogue, 'seed.modeSelect.clone') as string;
+      for (const key of naming) {
+        expect(lookup(catalogue, key), `${locale} ${key}`).toContain(card);
+      }
+      const stale = [...everySurface(locale)]
+        .filter(([, value]) => formerNames[locale].some((name) => value.includes(name)))
+        .map(([key]) => key);
+      expect(stale, locale).toEqual([]);
+    }
+  });
+
+  /* Live Operations, DataOps, Seed, Checkpoint and Frozen's load stop a run
+     with Stop the run; a stop the extension could not make answered "Could
+     not cancel the operation", a word no button on the page carried. */
+  it('says a run could not be stopped with the word of the button that stops it', () => {
+    const refusals = [
+      'monitor.liveOps.cancelRefused',
+      'common.runCancelRefused',
+      'frozen.load.cancelRefused',
+      // Already said so: the removals stopped with Stop the removal.
+      'frozen.removal.cancelRefused',
+      'runRemoval.sync.cancelRefused',
+    ];
+    const words: Record<string, { stop: RegExp; cancel: RegExp }> = {
+      en: { stop: /\bstop\b/i, cancel: /\bcancel/i },
+      fr: { stop: /arrêter/i, cancel: /annuler/i },
+      de: { stop: /stopp|angehalten/i, cancel: /abgebrochen/i },
+      es: { stop: /detener/i, cancel: /cancelar/i },
+      'pt-BR': { stop: /parar/i, cancel: /cancelar/i },
+      ja: { stop: /停止/, cancel: /キャンセル/ },
+    };
+    for (const locale of ['en', ...NON_EN]) {
+      const catalogue = load(locale);
+      const { stop, cancel } = words[locale];
+      expect(lookup(catalogue, 'common.stopRun'), locale).toMatch(stop);
+      for (const key of refusals) {
+        const value = lookup(catalogue, key) as string;
+        expect(value, `${locale} ${key}`).toMatch(stop);
+        expect(value, `${locale} ${key}`).not.toMatch(cancel);
+      }
+    }
+  });
+
   /* The panels were masculine, and the Marketplace listing and the walkthrough
      a newcomer reads first said "una sandbox", "tu primera sandbox", "Las
      sandboxes". */

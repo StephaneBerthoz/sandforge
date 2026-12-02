@@ -306,7 +306,7 @@ describe('FrozenLoadTab', () => {
       rerender(tab());
 
       expect(useNotificationStore.getState().notifications).toEqual([
-        expect.objectContaining({ level: 'warning', title: 'Could not cancel the load' }),
+        expect.objectContaining({ level: 'warning', title: 'Could not stop the load' }),
       ]);
       expect(screen.getByTestId('frozen-load-cancel').getAttribute('aria-disabled')).toBeNull();
     });

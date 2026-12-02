@@ -350,7 +350,7 @@ interface HeldPreview extends PreviewedOrgs {
  * What a clone creates in the target is kept as a seed's is
  * (`SeedRunCreations`), as each call goes and answers, under the request's id:
  * the result names it (`CloneExecutionResult.runId`), and the clone is taken
- * back from its results or from Earlier seeds by the removal a seed takes
+ * back from its results or from Seed's History by the removal a seed takes
  * (`seed:remove`). A record it linked to was the target's, and is not kept.
  */
 export class SeedCloneHandler implements DomainHandler {
@@ -476,7 +476,7 @@ export class SeedCloneHandler implements DomainHandler {
 
   /**
    * Where each clone keeps what it creates in the target, as it writes it,
-   * for its removal from the results or Earlier seeds: what a clone wrote
+   * for its removal from the results or Seed's History: what a clone wrote
    * could not be taken back from SandForge.
    */
   setRunCreations(store: SeedRunCreations): void {
@@ -1415,7 +1415,7 @@ export class SeedCloneHandler implements DomainHandler {
       const written = { objects: 0, records: 0, of: 1 };
       // What the clone creates in the target, kept as each call goes and
       // answers, under the request's id, as a seed's is: it is listed in
-      // Earlier seeds and taken back from there or from its results, also
+      // Seed's History and taken back from there or from its results, also
       // after a reload or a window closed under it. The clone said, before it
       // wrote, that what it wrote could not be removed.
       kept = this.runCreations?.recorder({
@@ -2280,7 +2280,7 @@ export class SeedCloneHandler implements DomainHandler {
       // A clone the cancel stopped did not write every object it was for.
       const status = (cancelled || lookupsLeftEmpty) && reached === 'success' ? 'partial' : reached;
       // Kept whole before the page is answered, a stopped clone's too: what
-      // it wrote can be taken back from its results, or from Earlier seeds.
+      // it wrote can be taken back from its results, or from Seed's History.
       const keptAll = await this.endKept(kept, operationId, { status, cancelled });
       kept = undefined;
       // The checkpoint taken first, kept once a record went, deleted when none did.

@@ -263,7 +263,7 @@ export interface PipelineStepRunners {
   listSeedTemplates?: () => unknown[];
   /**
    * Seed's own run of a template for a pipeline (`SeedOpsHandler.seedForPipeline`):
-   * its gates, its Recent runs entry, Live Operations and the audit trail.
+   * its gates, its History entry, Live Operations and the audit trail.
    * Rejects with a `code` when it is refused before it writes.
    */
   seed?: (request: PipelineSeedRequest, signal?: AbortSignal) => Promise<PipelineSeedOutcome>;

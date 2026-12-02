@@ -311,7 +311,7 @@ describe('MonitorPage live-operation controls', () => {
 
     const [notification] = useNotificationStore.getState().notifications;
     expect(notification?.level).toBe('warning');
-    expect(notification?.title).toBe('Could not cancel the operation');
+    expect(notification?.title).toBe('Could not stop the run');
     expect(mockLiveOpsRefetch).toHaveBeenCalledTimes(1);
   });
 

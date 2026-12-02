@@ -15,7 +15,7 @@
  *
  * A run printed with `--json` and saved to a file can be taken back: `--remove`
  * deletes from the target the records that run created, with the removal the
- * wizard runs from Recent runs.
+ * wizard runs from its History.
  *
  * Runs from a checkout of the repository, at its root, after `pnpm install`
  * and `pnpm build:shared`.
@@ -9781,7 +9781,7 @@ export function writeWhole(path: string, value: unknown): string | undefined {
 
 /**
  * Remove from its target the records a run created, from the summary the run
- * printed with `--json`: the removal the wizard runs on a run of Recent runs
+ * printed with `--json`: the removal the wizard runs on a run of its History
  * (`removeRunRecords`), on the plan it reads from a history entry, dated by
  * the target's own dates of the run's writes. Exported so it can be tested.
  *
