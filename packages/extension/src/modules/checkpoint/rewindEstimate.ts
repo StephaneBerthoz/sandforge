@@ -243,6 +243,20 @@ const REWIND_UNDELETE_STAMPS_PER_BATCH = 1;
 const REWIND_USER_REQUESTS = 1;
 
 /**
+ * Requests, per object not picked that a rewind of some objects sends records
+ * of on their own or sets back to Draft, that the parts of its estimate do
+ * not name. Run for real three times each, a
+ * rewind of an account whose order went with it, the order set back to
+ * Draft, and one of an account and a price book that sent their deal on its
+ * own, each sent 3 requests more than every part counted once the describe
+ * and the status read back of the order were (gate A3), whatever their
+ * records: kept as a margin, so its estimate never says less than it sends
+ * there. A rewind of every object writes to no such object, and pays none;
+ * nor does one whose records of the others only go with what it deletes.
+ */
+const UNPICKED_WRITE_MARGIN = 3;
+
+/**
  * SOAP calls one call of `restoreOverwrites` sends for one object, whatever
  * it gives back: the org's clock as its writes begin, and the user it writes
  * as, read once for the stamps it says back.
@@ -1117,8 +1131,10 @@ export function readBelowCost(
  * before it deletes them, the one way the platform deletes an order
  * (`backToDraft`): the org's statuses read once, which tell the Draft one;
  * per batch, the records' own status read by id and what holds them read as
- * their delete reads it; and an update of 200 a call, every record counted
- * as past Draft, which only those are. Nothing for an object with no status
+ * their delete reads it; an update of 200 a call, every record counted as
+ * past Draft, which only those are; and, as it ends, their status read again
+ * by id, to give it back to those the delete left (`putBackStatuses`), which
+ * it reads whatever the delete did. Nothing for an object with no status
  * lifecycle, nor for a contract, deleted as it stands.
  */
 function toDraftCost(
@@ -1138,6 +1154,7 @@ function toDraftCost(
     calls(batchCount, SECONDS_PER_READ),
     calls(dependentsReads, SECONDS_PER_DEPENDENTS_READ),
     calls(batchCount, SECONDS_PER_WRITE),
+    calls(batchCount, SECONDS_PER_READ),
   );
 }
 
@@ -1628,6 +1645,13 @@ export interface RewindEstimateInput extends DiffEstimateInput {
    * Absent, none.
    */
   kept?: ReadonlyArray<{ objectApiName: string; count: number }>;
+  /**
+   * Of a rewind limited to some objects, the objects not picked it writes
+   * to, among {@link diff}'s objects: those it sends records of on their own,
+   * or sets back to Draft, are priced with a margin
+   * (`UNPICKED_WRITE_MARGIN`). Absent, none.
+   */
+  unpicked?: readonly string[];
 }
 
 /**
@@ -1890,18 +1914,40 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
   // batch's own status and what holds them read, and an update. Priced as
   // nothing, a rewind of accounts whose order went with one sent 88 requests
   // for 75 estimated, live.
+  // Its object is described to read what holds them, which the removal
+  // describes for its own objects alone: one none of whose records it sends
+  // is described for it (`DependentsCheck.heldAmong`), live.
   const draftedAlong = objects.map((object) => {
     const records = along?.get(object.objectApiName) ?? 0;
     if (records === 0) return NOTHING;
     const { dependents, pointing } = relationships(object.objectApiName);
     const page = batches(records);
-    return toDraftCost(
+    const drafted = toDraftCost(
       object.objectApiName,
       page,
       page > 1 ? dependents + Math.min(pointing ?? dependents, dependents) * page : dependents,
     );
+    return drafted.apiRequests > 0 && sentFirst(object) === 0
+      ? sum(drafted, calls(1, SECONDS_PER_DESCRIBE_CALL))
+      : drafted;
   });
+  // What the parts above do not name of what a rewind of some objects sends
+  // to the others on their own, or sets back to Draft, counted per such
+  // object (`UNPICKED_WRITE_MARGIN`). What only goes with a parent it deletes
+  // is counted whole: a rewind of contacts alone, their relations going with
+  // them, sent 91 requests for 91 estimated, live.
+  const unpickedNames = new Set(input.unpicked ?? []);
+  const unpickedMargin = calls(
+    UNPICKED_WRITE_MARGIN *
+      objects.filter(
+        (object, at) =>
+          unpickedNames.has(object.objectApiName) &&
+          (sentFirst(object) > 0 || draftedAlong[at].apiRequests > 0),
+      ).length,
+    SECONDS_PER_SMALL_CALL,
+  );
   const passOne = sum(
+    unpickedMargin,
     ...draftedAlong,
     calls(backWithChildren && !describedBefore ? 1 : 0, SECONDS_PER_DESCRIBE_CALL),
     bringBackCost(

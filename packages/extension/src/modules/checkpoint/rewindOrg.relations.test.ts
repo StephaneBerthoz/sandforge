@@ -660,7 +660,7 @@ describe('the estimate of a rewind that keeps an account for what hangs from one
     clock.now = PREVIEWED;
     const preview = await previewCheckpoint(
       { org: t.org, store: t.store },
-      { ...request(t), acceptOutside },
+      { ...request(t), acceptOutside, reusesPreview: true },
     );
     if (!preview.previewed) throw new Error(preview.refusal.message);
     const result = resultOf(
@@ -727,7 +727,7 @@ describe('the estimate of a rewind that keeps a contact made since under an acco
     clock.now = PREVIEWED;
     const preview = await previewCheckpoint(
       { org: t.org, store: t.store },
-      { ...request(t), acceptOutside },
+      { ...request(t), acceptOutside, reusesPreview: true },
     );
     if (!preview.previewed) throw new Error(preview.refusal.message);
     const result = resultOf(

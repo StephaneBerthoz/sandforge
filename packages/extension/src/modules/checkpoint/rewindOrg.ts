@@ -2325,11 +2325,15 @@ class Rewind {
     // the objects not picked is its plan's too, as its preview prices it
     // (`unpickedActsOf`).
     const pickedDiff = diffOfPicked(fresh.diff, this.picked);
+    const unpicked = this.unpickedWrites(fresh.diff, first.plan);
     const rest = rewindWritesCost({
       objects: checkpoint.objects,
+      ...(unpicked.length > 0
+        ? { unpicked: unpicked.map(({ objectApiName }) => objectApiName) }
+        : {}),
       diff: {
         ...pickedDiff,
-        objects: [...pickedDiff.objects, ...this.unpickedWrites(fresh.diff, first.plan)],
+        objects: [...pickedDiff.objects, ...unpicked],
         withParentDeleted: first.plan.objects.flatMap(({ objectApiName, withParentDeleted }) =>
           withParentDeleted > 0 ? [{ objectApiName, count: withParentDeleted }] : [],
         ),

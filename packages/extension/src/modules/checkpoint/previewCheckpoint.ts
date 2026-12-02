@@ -498,11 +498,12 @@ export async function previewCheckpoint(
   // a parent it brings back, deleted again. Left out, a rewind of an account
   // and a price book that sent their opportunity on its own was estimated 86
   // requests and sent 101, live.
+  const unpicked = plan !== undefined ? unpickedActsOf(diff, plan) : [];
   const priced =
     plan !== undefined
       ? {
           ...selected,
-          objects: [...selected.objects, ...unpickedActsOf(diff, plan)],
+          objects: [...selected.objects, ...unpicked],
           withParentDeleted: plan.acts.flatMap(({ objectApiName, withParent }) =>
             (withParent ?? 0) > 0 ? [{ objectApiName, count: withParent ?? 0 }] : [],
           ),
@@ -558,6 +559,9 @@ export async function previewCheckpoint(
     relationships,
     ...(request.reusesPreview === true ? { reusesPreview: true } : {}),
     ...(plan !== undefined ? { kept: keptOfSelection(plan) } : {}),
+    ...(unpicked.length > 0
+      ? { unpicked: unpicked.map(({ objectApiName }) => objectApiName) }
+      : {}),
   });
   const estimate: CheckpointEstimate = { ...cost, apiRequestsLeft: budget.remaining };
   const records = writtenByDiff(acted.objects, acted.withParentDeleted);

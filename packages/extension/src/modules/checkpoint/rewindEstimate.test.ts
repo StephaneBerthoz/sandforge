@@ -981,8 +981,9 @@ describe('rewindEstimate', () => {
 
     // OrderStatus once; per batch of 200 its statuses read by id and what
     // holds them read as the delete reads it (each relationship asked once
-    // past 200); then two updates.
-    expect(deleting('Order') - deleting('Account')).toBe(1 + 2 + (2 + 2 * 2) + 2);
+    // past 200); then two updates; and its statuses read again by id, to give
+    // back those the delete left.
+    expect(deleting('Order') - deleting('Account')).toBe(1 + 2 + (2 + 2 * 2) + 2 + 2);
     expect(deleting('Contract')).toBe(deleting('Account'));
   });
 
