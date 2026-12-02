@@ -1,4 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,6 +16,7 @@ import { rootsSha256 } from '../stages/QueryRoots.js';
 import {
   ROOT_PLAN_MAX_AGE_MS,
   RootPlanError,
+  RootPlanSweepError,
   dryRunRootPlanPathOf,
   keepRootPlan,
   lastDryRunRootPlan,
@@ -110,4 +121,67 @@ describe('the roots a dry run keeps', () => {
     });
     expect(await sweepRootPlans(storage(), NOW)).toBe(0);
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'are swept past an entry the sweep cannot date, which it names once the others are gone',
+    async () => {
+      const root = storage();
+      const dayAgo = new Date(NOW.getTime() - ROOT_PLAN_MAX_AGE_MS).toISOString();
+      for (const fingerprint of ['e'.repeat(64), 'f'.repeat(64)]) {
+        await keepRootPlan(
+          dryRunRootPlanPathOf(root, fingerprint),
+          toKeep({ fingerprint, readAt: dayAgo }),
+        );
+      }
+      // A link to itself: neither read nor dated.
+      symlinkSync('loop.json', join(rootsDirOf(root), 'loop.json'));
+
+      const failed = await sweepRootPlans(root, NOW).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
+      expect(failed).toBeInstanceOf(RootPlanSweepError);
+      const sweep = failed as RootPlanSweepError;
+      expect(sweep.removed).toBe(2);
+      expect(sweep.left).toEqual(['loop.json']);
+      expect(sweep.message).toMatch(/^loop\.json: ELOOP/);
+      expect(readdirSync(rootsDirOf(root))).toEqual(['loop.json']);
+    },
+  );
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'are each tried when they cannot be removed, the sweep then naming those it left and why',
+    async () => {
+      const root = storage();
+      const dayAgo = new Date(NOW.getTime() - ROOT_PLAN_MAX_AGE_MS).toISOString();
+      for (const fingerprint of ['e'.repeat(64), 'f'.repeat(64)]) {
+        await keepRootPlan(
+          dryRunRootPlanPathOf(root, fingerprint),
+          toKeep({ fingerprint, readAt: dayAgo }),
+        );
+      }
+      await keepRootPlan(dryRunRootPlanPathOf(root, 'g'.repeat(64)), toKeep());
+      // Its files cannot be unlinked: as a folder another user's run made.
+      chmodSync(rootsDirOf(root), 0o500);
+      try {
+        const failed = await sweepRootPlans(root, NOW).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+
+        expect(failed).toBeInstanceOf(RootPlanSweepError);
+        const sweep = failed as RootPlanSweepError;
+        expect(sweep.removed).toBe(0);
+        expect([...sweep.left].sort()).toEqual([
+          `${'e'.repeat(64)}.json`,
+          `${'f'.repeat(64)}.json`,
+        ]);
+        expect(sweep.message).toMatch(/EACCES/);
+      } finally {
+        chmodSync(rootsDirOf(root), 0o700);
+      }
+      expect(readdirSync(rootsDirOf(root))).toHaveLength(3);
+    },
+  );
 });

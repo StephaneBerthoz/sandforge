@@ -80,6 +80,29 @@ export class RootPlanError extends Error {
   }
 }
 
+/**
+ * A sweep that could not remove every plan past its day (`sweepRootPlans`):
+ * it went on past those it could not date or remove, and says which, with
+ * how many it did remove. Its message names the first few it left and why
+ * the first was left.
+ */
+export class RootPlanSweepError extends Error {
+  constructor(
+    /** How many files were removed, as `sweepRootPlans` returns it. */
+    readonly removed: number,
+    /** The files it could not date or remove. */
+    readonly left: readonly string[],
+    cause: unknown,
+  ) {
+    const named =
+      left.length > 3
+        ? `${left.slice(0, 3).join(', ')} and ${left.length - 3} more`
+        : left.join(', ');
+    super(`${named}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = 'RootPlanSweepError';
+  }
+}
+
 const querySchema = z.strictObject({
   where: z.string().min(1).max(512).optional(),
   orderBy: z.string().min(1).max(200).optional(),
@@ -222,6 +245,11 @@ export async function lastDryRunRootPlan(
  * keep left half written as long ago: their ids are a production's, kept no
  * longer than a run may take them up.
  *
+ * A file it cannot date or remove does not keep it from the others: one
+ * that is gone as it is read — another window's sweep took it, or a link
+ * leads nowhere — is passed over; one it could not date or remove is said
+ * once the others are swept ({@link RootPlanSweepError}).
+ *
  * @returns How many files were removed.
  */
 export async function sweepRootPlans(storagePath: string, now: Date): Promise<number> {
@@ -234,23 +262,27 @@ export async function sweepRootPlans(storagePath: string, now: Date): Promise<nu
     throw error;
   }
   let removed = 0;
+  const left: string[] = [];
+  let firstCause: unknown;
   for (const name of names) {
     const file = join(root, name);
-    let readAt: number;
     try {
-      readAt = Date.parse((await openRootPlan(file)).readAt);
-    } catch {
-      // Half written, or no longer read as a plan: by when it was last written.
+      let readAt: number;
       try {
+        readAt = Date.parse((await openRootPlan(file)).readAt);
+      } catch {
+        // Half written, or no longer read as a plan: by when it was last written.
         readAt = (await stat(file)).mtimeMs;
-      } catch (error: unknown) {
-        if (isMissing(error)) continue;
-        throw error;
       }
+      if (now.getTime() - readAt < ROOT_PLAN_MAX_AGE_MS) continue;
+      await rm(file, { force: true });
+      removed++;
+    } catch (error: unknown) {
+      if (isMissing(error)) continue;
+      left.push(name);
+      firstCause ??= error;
     }
-    if (now.getTime() - readAt < ROOT_PLAN_MAX_AGE_MS) continue;
-    await rm(file, { force: true });
-    removed++;
   }
+  if (left.length > 0) throw new RootPlanSweepError(removed, left, firstCause);
   return removed;
 }
