@@ -5506,17 +5506,30 @@ function namedSome(names: readonly string[]): string {
  * for real, the line said one job of 2 522 records and named no object; the
  * job carried 2 520 cases, and two went by REST.
  *
+ * The records it sends by REST are those its question counts beside its jobs,
+ * or, when it sends no job and its question counts none, those its writes say
+ * go by REST: a sample of 5 139 records over 183 objects, none big enough for
+ * a job, said "0 record(s) by REST" of every record it sent so.
+ *
  * @param leftOut - How many objects of the source it leaves out for each reason.
- * @param writes - Per object it writes, the jobs and the records they carry
- *   (`WholeOrgBoundary.writes`); absent, the jobs are said in all.
+ * @param writes - Per object it writes, the jobs, the records they carry and
+ *   those that go by REST (`WholeOrgBoundary.writes`); absent, the jobs are
+ *   said in all.
  */
 export function wholeOrgGateLines(
   question: WholeOrgConfirmation,
   leftOut: ReadonlyArray<{ reason: ForgeLeftOutReason; count: number }>,
   target: string,
-  writes: ReadonlyArray<{ objectApiName: string; jobs: number; jobRows: number }> = [],
+  writes: ReadonlyArray<{
+    objectApiName: string;
+    jobs: number;
+    jobRows: number;
+    restRows?: number;
+  }> = [],
 ): string[] {
   const { source, bulk } = question;
+  const restRows =
+    bulk?.restRows ?? writes.reduce((sum, write) => sum + Math.max(0, write.restRows ?? 0), 0);
   const byJob = writes.filter(({ jobs }) => jobs > 0);
   const jobsOf =
     byJob.length > 0
@@ -5525,7 +5538,7 @@ export function wholeOrgGateLines(
       : '';
   const lines = [
     `  writes: ${bulk?.jobs ?? 0} Bulk API job(s) of ${bulk?.jobRows ?? 0} record(s) at most` +
-      `${jobsOf}, ${bulk?.restRows ?? 0} record(s) by REST, ${question.restObjects.length} ` +
+      `${jobsOf}, ${restRows} record(s) by REST, ${question.restObjects.length} ` +
       `object(s) by REST alone; about ` +
       `${Math.max(1, Math.round(question.durationSeconds / 60))} minute(s) one after another`,
     allowanceLine('API requests', question.targetApi, target),

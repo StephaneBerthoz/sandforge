@@ -1474,6 +1474,34 @@ describe('what the gate of a clone of the whole org says of its writes', () => {
     );
   });
 
+  it('counts the records that go by REST when the run sends no Bulk API job at all', () => {
+    // Run for real, a sample of 5 139 records over 183 objects, none big
+    // enough for a job, said "0 record(s) by REST" of the records it was
+    // about to send by REST.
+    const [writes] = wholeOrgGateLines(
+      {
+        source: 'SRC',
+        leftOut: 0,
+        targetApi: { estimate: 120 },
+        sourceApi: { estimate: 240 },
+        durationSeconds: 90,
+        restObjects: ['Account', 'Contact', 'Case'],
+      },
+      [],
+      'TGT',
+      [
+        { objectApiName: 'Account', jobs: 0, jobRows: 0, restRows: 40 },
+        { objectApiName: 'Contact', jobs: 0, jobRows: 0, restRows: 95 },
+        { objectApiName: 'Case', jobs: 0, jobRows: 0, restRows: 12 },
+      ],
+    );
+
+    expect(writes).toBe(
+      '  writes: 0 Bulk API job(s) of 0 record(s) at most, 147 record(s) by REST, 3 object(s) ' +
+        'by REST alone; about 2 minute(s) one after another',
+    );
+  });
+
   it('says the person accounts a target without any takes as business accounts, as the run says their contacts', () => {
     // Run for real, ten went in so: the run said their contacts went on
     // their own, its dry run nothing.
