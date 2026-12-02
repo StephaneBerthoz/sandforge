@@ -2,6 +2,7 @@ import type {
   CheckpointInvalidReason,
   CompareResult,
   GuardTier,
+  MaskingVerification,
   MutedAutomation,
   PipelineApprovalRecord,
   PipelineMaskingTemplateInfo,
@@ -52,7 +53,9 @@ import {
 } from '../../modules/automation/StepExecutor.js';
 import type { HealthSignal } from '../../modules/monitor/HealthCheck.js';
 import type { HealthSignalName } from '../../modules/monitor/MonitorOpsFactory.js';
-import { pipelineMaskingAsked } from './anonymizePipeline.js';
+import { historyRunSentence } from '../../modules/dataops/maskingHistory.js';
+import { attestationOf } from '../../modules/dataops/maskingAttestation.js';
+import { historyStillHeld, pipelineMaskingAsked, verificationWords } from './anonymizePipeline.js';
 import type {
   MaskingResult,
   PipelineMaskingOutcome,
@@ -278,6 +281,15 @@ export interface PipelineStepRunners {
     request: PipelineMaskingRequest,
     signal?: AbortSignal,
   ) => Promise<PipelineMaskingOutcome>;
+  /**
+   * DataOps's own verification of a masking (`DataOpsVerifyHandler.verify`):
+   * the records it masked read again by Id against the snapshot it took, in
+   * the audit trail as the page's. Rejects with a `code` when it is refused.
+   */
+  verifyMasking?: (
+    request: { orgId: string; backupId: string },
+    signal?: AbortSignal,
+  ) => Promise<MaskingVerification>;
   /**
    * The take of a checkpoint for a pipeline (`CheckpointHandler.takeForPipeline`).
    * Rejects with a {@link CheckpointStepRefused} when the take is refused.
@@ -1381,24 +1393,34 @@ function checkAnonymize(runners: PipelineStepRunners): StepCheck {
       (id) => templates.some((template) => template.id === id),
     );
     if ('refusal' in chosen) return `${who}: ${chosen.refusal.message}`;
-    // Its acceptances, read as the run reads them: one that is no yes or no
-    // would fail the step once the pipeline had started.
+    // Its acceptances and settings, read as the run reads them: one that is
+    // no yes or no would fail the step once the pipeline had started.
     const parsed = pipelineAnonymizeStepConfigSchema.safeParse({
       orgId,
       templateId,
       ...acceptancesOf(config),
     });
     if (!parsed.success) return `${who} does not read (${firstIssue(parsed.error)}).`;
+    if (parsed.data.verify && !runners.verifyMasking) {
+      return (
+        `${who} cannot verify the masking here: DataOps's verification is not available in ` +
+        'this window. Turn off its verification, or run the pipeline where it is.'
+      );
+    }
     return writeVerdictProblem(runners, who, orgId, 'masks', context);
   };
 }
 
-/** What an Anonymize step's configuration says of each acceptance, those it does not name left out. */
+/**
+ * What an Anonymize step's configuration says of each acceptance, and of
+ * deleting the field history and verifying the masking, those it does not
+ * name left out.
+ */
 export function acceptancesOf(config: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return Object.fromEntries(
-    (['acceptAutomation', 'acceptEmails', 'muteAutomation'] as const).flatMap((key) =>
-      config[key] === undefined ? [] : [[key, config[key]]],
-    ),
+    (
+      ['acceptAutomation', 'acceptEmails', 'muteAutomation', 'purgeHistory', 'verify'] as const
+    ).flatMap((key) => (config[key] === undefined ? [] : [[key, config[key]]])),
   );
 }
 
@@ -1434,14 +1456,21 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
     }
     const object = text(step.config['object']);
     const where = text(step.config['where']);
-    const { orgId, templateId, acceptAutomation, acceptEmails, muteAutomation } =
-      pipelineAnonymizeStepConfigSchema.parse({
-        orgId: step.config['orgId'],
-        templateId: text(step.config['templateId']),
-        ...(object !== undefined ? { object } : {}),
-        ...(where !== undefined ? { where } : {}),
-        ...acceptancesOf(step.config),
-      });
+    const {
+      orgId,
+      templateId,
+      acceptAutomation,
+      acceptEmails,
+      muteAutomation,
+      purgeHistory,
+      verify,
+    } = pipelineAnonymizeStepConfigSchema.parse({
+      orgId: step.config['orgId'],
+      templateId: text(step.config['templateId']),
+      ...(object !== undefined ? { object } : {}),
+      ...(where !== undefined ? { where } : {}),
+      ...acceptancesOf(step.config),
+    });
     const org = runners.orgName(orgId) ?? orgId;
     // What its mute assigned, silenced and left running, and whether it was taken back.
     const mutedWords = (muted: MutedAutomation | undefined): string =>
@@ -1459,6 +1488,8 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
           ...(object !== undefined ? { object } : {}),
           ...(where !== undefined ? { where } : {}),
           ...(step.retries !== undefined ? { retries: step.retries } : {}),
+          // Refused before it writes where the history cannot be deleted.
+          ...(purgeHistory ? { purgeHistory: true } : {}),
           // Each off unless the step says yes: the masking is refused, nothing
           // written, on what fires that they do not accept.
           accord: { acceptAutomation, acceptEmails, muteAutomation },
@@ -1510,15 +1541,36 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       errors: result.errors,
       ...(result.snapshot ? { snapshot: result.snapshot } : {}),
       ...(result.mutedAutomation ? { mutedAutomation: result.mutedAutomation } : {}),
+      ...(purgeHistory ? { purgeHistory: true } : {}),
+      ...(verify ? { verify: true } : {}),
+      ...(result.history ? { history: result.history } : {}),
     };
     const mutedSaid = mutedWords(result.mutedAutomation);
+    // What it did with the field history of what it masked, said before the verdict.
+    const historySaid = result.history ? historyRunSentence(result.history.objects) : '';
+    const historyWords = historySaid ? ` ${historySaid}` : '';
     if (result.cancelled) {
       throw new StepCancelledError(
         `${who} was cancelled: it masked ${counted(result.recordsProcessed, 'record')} in ${org} ` +
           `before the stop, and ${result.recordsNotMasked} still hold their values; ${kept}.` +
+          historyWords +
           mutedSaid,
       );
     }
+    // Asked for, the masking is read again once it ended, whatever it left:
+    // what it left is said with the rest.
+    const verified = verify
+      ? await verifyStepMasking(runners, orgId, result, context.signal)
+      : undefined;
+    Object.assign(output, verified?.output ?? {});
+    if (context.signal?.aborted) {
+      throw new StepCancelledError(
+        `${who} was cancelled as it verified the masking: it masked ` +
+          `${counted(result.recordsProcessed, 'record')} in ${org}; ${kept}.${historyWords}` +
+          mutedSaid,
+      );
+    }
+    const verifiedWords = verified ? ` ${verified.words}` : '';
     // Rows the org refused, or left unreached, still hold what the template
     // masks: the steps after it would go on as if the org were masked.
     const left = result.objects.filter((entry) => entry.notMasked > 0);
@@ -1530,7 +1582,8 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
         step,
         startTime,
         output,
-        `${who} masked ${org} and did not complete: ${unmasked}; ${kept}.${mutedSaid}`,
+        `${who} masked ${org} and did not complete: ${unmasked}; ${kept}.` +
+          `${historyWords}${verifiedWords}${mutedSaid}`,
       );
     }
     const scope =
@@ -1539,13 +1592,78 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
           ? `the ${object} rows where ${where}`
           : `every ${object} row`
         : `every row of ${result.objects.map((entry) => entry.objectApiName).join(', ')}`;
+    const masked = `Masked ${counted(result.recordsProcessed, 'record')} in ${org}, ${scope}; ${kept}.`;
+    // A value its history still holds, or one the verification found, is
+    // personal data the steps after it would take for masked.
+    const stillHeld = historyStillHeld(result.history);
+    if (stillHeld !== undefined || verified?.fails === true) {
+      return failed(
+        step,
+        startTime,
+        output,
+        `${who}: ${masked}${historyWords}` +
+          (stillHeld !== undefined ? ` Yet ${stillHeld}.` : '') +
+          `${verifiedWords}${mutedSaid}`,
+      );
+    }
     return completed(
       step,
       startTime,
       output,
-      `Masked ${counted(result.recordsProcessed, 'record')} in ${org}, ${scope}; ${kept}.${mutedSaid}`,
+      `${masked}${historyWords}${verifiedWords}${mutedSaid}`,
     );
   };
+}
+
+/**
+ * The verification of an Anonymize step's masking, once its run ended: the
+ * records it masked read again against the snapshot it took, as Verify the
+ * masking reads them. Its words, whether it fails the step — a value left, a
+ * record not read, a refusal —, and what goes into the step's output: the
+ * attestation of it, counts and names, never a record Id, or the refusal.
+ */
+async function verifyStepMasking(
+  runners: PipelineStepRunners,
+  orgId: string,
+  result: MaskingResult,
+  signal: AbortSignal | undefined,
+): Promise<{ words: string; fails: boolean; output: Record<string, unknown> }> {
+  if (!result.snapshot) {
+    return result.recordsProcessed === 0
+      ? { words: 'Nothing to verify: the run masked no record.', fails: false, output: {} }
+      : {
+          words:
+            'Yet its verification has nothing to read the records against: the run kept no snapshot.',
+          fails: true,
+          output: {},
+        };
+  }
+  if (!runners.verifyMasking) {
+    return {
+      words: "Yet its masking was not verified: DataOps's verification is not available here.",
+      fails: true,
+      output: {},
+    };
+  }
+  try {
+    const verification = await runners.verifyMasking(
+      { orgId, backupId: result.snapshot.operationId },
+      signal,
+    );
+    return {
+      words: verificationWords(verification),
+      fails: verification.verdict !== 'clean',
+      output: { verification: attestationOf(verification) },
+    };
+  } catch (err: unknown) {
+    const code = refusalCode(err);
+    const message = extractErrorMessage(err);
+    return {
+      words: `Yet its verification was refused${code !== undefined ? ` (${code})` : ''}: ${message}`,
+      fails: true,
+      output: { verifyRefused: { ...(code !== undefined ? { code } : {}), message } },
+    };
+  }
 }
 
 function checkCheckpoint(runners: PipelineStepRunners): StepCheck {

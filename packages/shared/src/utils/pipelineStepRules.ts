@@ -301,7 +301,14 @@ const ANONYMIZE_STEP_MAX_WHERE_LENGTH = 2000;
  *   accepted (`acceptAutomation`), or where the org delivers the emails it
  *   sends (`acceptEmails`, which the automation's never stands for);
  *   `muteAutomation` mutes what the org's own bypass keeps quiet, for the
- *   masking alone.
+ *   masking alone;
+ * - `purgeHistory` deletes, for good, the lines of field history of the
+ *   fields it masks, for the records it masks, as the DataOps page's box
+ *   does: where the org or the user does not allow it, the masking is
+ *   refused before it writes (`HISTORY_NOT_DELETABLE`);
+ * - `verify` reads the masked records again once the masking ended, against
+ *   the snapshot it took, as Verify the masking does: a value left fails the
+ *   step.
  */
 export const pipelineAnonymizeStepConfigSchema = z
   .object({
@@ -312,6 +319,8 @@ export const pipelineAnonymizeStepConfigSchema = z
     acceptAutomation: z.boolean().default(false),
     acceptEmails: z.boolean().default(false),
     muteAutomation: z.boolean().default(false),
+    purgeHistory: z.boolean().default(false),
+    verify: z.boolean().default(false),
   })
   .refine(
     (config) =>

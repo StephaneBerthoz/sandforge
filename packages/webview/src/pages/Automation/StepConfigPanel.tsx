@@ -569,7 +569,10 @@ interface AnonymizeFieldsProps {
  * An Anonymize step's fields: the masking template, then one of the objects
  * its rules name — every one of them when none is chosen — and, with an
  * object, a SOQL condition its rows are held to, as on the DataOps page; then
- * what it accepts of what the org runs as it masks, each off by default.
+ * what it does after the masking — delete the field history of what it
+ * masked, verify the masking —, then what it accepts of what the org runs as
+ * it masks, each off by default. The two after the masking stand apart from
+ * the acceptances: they widen nothing the org runs.
  */
 const AnonymizeFields: React.FC<AnonymizeFieldsProps> = ({
   stepId,
@@ -627,6 +630,18 @@ const AnonymizeFields: React.FC<AnonymizeFieldsProps> = ({
         </label>
       )}
       <Note testId="config-masking-note">{t('automation.maskingStepNote')}</Note>
+      <CheckField
+        label={t('automation.maskingPurgeHistory')}
+        testId="config-purgeHistory"
+        checked={config['purgeHistory'] === true}
+        onChange={(checked) => onConfig('purgeHistory', checked)}
+      />
+      <CheckField
+        label={t('automation.maskingVerify')}
+        testId="config-verify"
+        checked={config['verify'] === true}
+        onChange={(checked) => onConfig('verify', checked)}
+      />
       <RewindAcceptances
         key={stepId}
         config={config}

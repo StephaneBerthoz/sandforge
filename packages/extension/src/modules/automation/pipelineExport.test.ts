@@ -176,6 +176,23 @@ describe('a pipeline exported as a file', () => {
     expect(out.text).not.toContain('hunter2-secret-value');
   });
 
+  it("keeps an Anonymize step's purge of the field history and its verification, as the step runs them", () => {
+    const pipeline = nightly();
+    pipeline.steps = pipeline.steps.map((s) =>
+      s.id === 's-mask' ? { ...s, config: { ...s.config, purgeHistory: true, verify: true } } : s,
+    );
+
+    const read = readPipelineFile(exported(buildPipelineExport(input({ pipeline }))).text);
+    if (!read.ok) throw new Error(read.refusal.message);
+
+    expect(read.file.pipeline.steps.find((s) => s.id === 's-mask')?.config).toEqual({
+      orgId: 'org-uat',
+      templateId: 'mask-people',
+      purgeHistory: true,
+      verify: true,
+    });
+  });
+
   it('never holds a username: an org known by its username alone goes without an alias, and a note says how to run it', () => {
     const out = exported(buildPipelineExport(input()));
 

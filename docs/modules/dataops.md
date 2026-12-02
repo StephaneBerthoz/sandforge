@@ -788,7 +788,8 @@ history production had, those values among it, before any masking.
   records it masked, two hundred records at a time, and deletes them two
   hundred a call. The lines that only say a record was created hold no value
   and stay. Deleted lines do not go to the recycle bin: nothing brings them
-  back
+  back. A pipeline's Anonymize step set to `purgeHistory` deletes them the same
+  way, and is refused, nothing masked, where the user may not
 - **Two gestures in Setup.** Deleting a line of field history takes the org's
   preference **Enable Delete from Field History** (Setup, User Interface) and
   the permission **Delete From Field History** in a permission set the user
@@ -900,6 +901,11 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
 - **Exit codes**: `0` no value left and every record read; `1` values left,
   records not read or not kept, or the verification refused. With
   `anonymize --verify`, the run's own code stands when it is not `0`
+- **In a pipeline**, an Anonymize step set to `verify` verifies its masking
+  once it ended, against the snapshot it took, and fails on a value left, a
+  record not read or a refusal, its verdict in its result, by object and
+  field in counts, without a record Id (see
+  [Automation](automation.md#step-types))
 
 ### Personal data (GDPR/CCPA)
 

@@ -1,7 +1,14 @@
 import type { z } from 'zod';
 
-import type { DataOpsAnonymizeResponse, DataOpsWriteAccord, GuardTier } from '@sandforge/shared';
-import { pipelineWriteVerdict } from '@sandforge/shared';
+import type {
+  DataOpsAnonymizeResponse,
+  DataOpsWriteAccord,
+  GuardTier,
+  MaskingHistoryObject,
+  MaskingHistoryRun,
+  MaskingVerification,
+} from '@sandforge/shared';
+import { historyHoldsValues, pipelineWriteVerdict } from '@sandforge/shared';
 
 import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import { dataOpsAnonymizePayloadSchema } from '../validatePayload.js';
@@ -28,7 +35,16 @@ import { dataOpsAnonymizePayloadSchema } from '../validatePayload.js';
  * - what the org runs as the run writes over the records is read, as for the
  *   page's run, and the run is refused for what fires, the emails the org
  *   delivers or a mute that cannot be, unless the step's own settings accept
- *   it (`acceptAutomation`, `acceptEmails`, `muteAutomation`).
+ *   it (`acceptAutomation`, `acceptEmails`, `muteAutomation`);
+ * - asked to delete the field history of what it masks (`purgeHistory`), the
+ *   run is refused before it writes where the org or the user does not allow
+ *   it, as the page's run is, and a line it leaves holding a value fails the
+ *   step;
+ * - asked to verify the masking (`verify`), the step reads the masked records
+ *   again against its snapshot once the run ended, as Verify the masking
+ *   does, and fails on a value left or a record not read: a masking after a
+ *   refresh that left a value in a field, in a Description or in the field
+ *   history went on as done.
  */
 
 /** A masking run as it is asked for, before anything is read of its org: what a run of the page is read as. */
@@ -46,6 +62,12 @@ export interface PipelineMaskingRequest {
   where?: string;
   /** The retries the step is given: none, or the step is refused. */
   retries?: number;
+  /**
+   * Delete, for good, the lines of field history of the fields it masks, for
+   * the records it masks, as the page's box does: refused before it writes
+   * where the user may not (`HISTORY_NOT_DELETABLE`).
+   */
+  purgeHistory?: boolean;
   /**
    * What the step's settings accept of what the org runs as it masks, as a
    * Rewind step's do: each absent is no. An Approval stands for none of it.
@@ -74,6 +96,12 @@ export interface PipelineMaskingPreview {
   objects: Array<{ objectApiName: string; records: number; fields: string[] }>;
   /** The rows of every object together: what the run's snapshot would hold before its first write. */
   records: number;
+  /**
+   * What field history keeps of the fields the run would write, per object
+   * whose history tracks one, as the page and `anonymize --dry-run` say it;
+   * absent when none does or it was not read.
+   */
+  history?: MaskingHistoryObject[];
 }
 
 /** How a pipeline's masking ended, once it ran. */
@@ -159,7 +187,10 @@ export function pipelineMaskingTierRefusal(
  * @param exists - Whether a template is shipped or saved under an id
  */
 export function pipelineMaskingAsked(
-  request: Pick<PipelineMaskingRequest, 'orgId' | 'templateId' | 'object' | 'where' | 'retries'>,
+  request: Pick<
+    PipelineMaskingRequest,
+    'orgId' | 'templateId' | 'object' | 'where' | 'retries' | 'purgeHistory'
+  >,
   exists: (templateId: string) => boolean,
 ): { asked: MaskingAsked } | { refusal: Error & { code: string } } {
   if (request.retries !== undefined && request.retries > 0) {
@@ -190,6 +221,7 @@ export function pipelineMaskingAsked(
     // What the run writes over is kept before its first write, whole, or
     // nothing is masked: a pipeline's run is undone by nothing else.
     snapshot: true,
+    ...(request.purgeHistory === true ? { purgeHistory: true } : {}),
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -211,4 +243,156 @@ export function pipelineMaskingAsked(
     };
   }
   return { asked: parsed.data };
+}
+
+/** `count` and `noun`, the noun in the plural unless the count is one. */
+function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+/**
+ * What a step's dry run says of field history, as `anonymize --dry-run` says
+ * it: of each object whose history tracks a field the masking would write,
+ * those fields, the lines that already hold their values for its records, and
+ * what the masking adds; then whether the step deletes them, or the two
+ * gestures in Setup that let it. Nothing when no history tracks what it writes.
+ *
+ * @param purge - Whether the step deletes the history (`purgeHistory`).
+ * @param setupWay - The two gestures in Setup, in the words the run refuses with.
+ */
+export function historyPlanWords(
+  history: readonly MaskingHistoryObject[] | undefined,
+  purge: boolean,
+  setupWay: string,
+): string {
+  return (history ?? [])
+    .map((o) => {
+      const head = `${o.objectApiName}'s field history (${o.historyObject})`;
+      const rows =
+        o.rows === undefined
+          ? ''
+          : `, ${o.atLeast ? 'at least ' : ''}${o.rows} line(s) already holding their values ` +
+            'for these records';
+      const valueless = o.withoutValue ?? [];
+      const bare =
+        valueless.length > 0
+          ? ` ${valueless.join(', ')} ${valueless.length > 1 ? 'are' : 'is'} tracked without ` +
+            `${valueless.length > 1 ? 'their' : 'its'} value: those lines hold none.`
+          : '';
+      const said =
+        o.trackedFields.length > 0
+          ? `${head} keeps ${o.trackedFields.join(', ')}${rows}: the masking adds a line per ` +
+            `record and field it changes, the original value with it.${bare}`
+          : `${head}${rows}.${bare}`;
+      const unread = o.unread !== undefined ? ` Not read: ${o.unread}` : '';
+      // A history that keeps no value of what the run writes has nothing to delete.
+      if (!historyHoldsValues(o)) return `${said}${unread}`;
+      const purgeWords = o.deletable
+        ? purge
+          ? ' The step deletes those lines of the records it masks, for good, as it goes.'
+          : ' purgeHistory would delete those lines of the records it masks, for good.'
+        : ` They cannot be deleted by this user: ${setupWay}`;
+      return `${said}${unread}${purgeWords}`;
+    })
+    .join(' ');
+}
+
+/**
+ * Why a step asked to delete field history fails all the same, or undefined:
+ * lines of the fields it masked that still hold a value — refused by the org,
+ * counted after, or of masked records a stop came before —, or a history the
+ * org would not say.
+ */
+export function historyStillHeld(history: MaskingHistoryRun | undefined): string | undefined {
+  if (history?.purge !== true) return undefined;
+  const sum = (key: 'refused' | 'left' | 'notReached'): number =>
+    history.objects.reduce((total, o) => total + (o[key] ?? 0), 0);
+  const refused = sum('refused');
+  const left = sum('left');
+  const notReached = sum('notReached');
+  const unread = history.objects.find((o) => o.unread !== undefined)?.unread;
+  if (refused + left + notReached === 0 && unread === undefined) return undefined;
+  return (
+    `its field history still holds values it masked: ${refused} refused by the org, ${left} left` +
+    (notReached > 0 ? `, the history of ${notReached} masked record(s) not reached` : '') +
+    (unread !== undefined ? `; the org said: ${unread}` : '')
+  );
+}
+
+/** What a value found elsewhere was found as, in a step's words. */
+const FOUND_AS: Readonly<Record<string, string>> = {
+  email: 'an email address',
+  phone: 'a phone number',
+  name: 'a full name',
+};
+
+/**
+ * What a step says of the verification of its masking: its verdict, then,
+ * of a value left, each masked field still holding one and each text field
+ * holding one kept from a masked field, by object and in counts, and the
+ * lines of field history still holding one; of records not read, how many
+ * and why. Counts and names alone: the records' Ids are the DataOps page's,
+ * whose Backups tab verifies the same snapshot and opens them.
+ */
+export function verificationWords(verification: MaskingVerification): string {
+  const { totals } = verification;
+  const against =
+    `Verified against the ${verification.from === 'slices' ? 'set of slices' : 'snapshot'} ` +
+    verification.backupId;
+  const readAgain = `${totals.verified} of ${counted(totals.kept, 'record')}`;
+  const historyRead = (verification.history ?? []).filter(
+    (h) => h.notTracked !== true && h.unread === undefined,
+  );
+  if (verification.verdict === 'clean') {
+    return (
+      `${against}: no value left, ${readAgain} read again` +
+      (historyRead.length > 0 ? ', and no line of field history holds one.' : '.')
+    );
+  }
+  if (verification.verdict === 'left') {
+    const found = [
+      ...verification.objects.flatMap((o) =>
+        o.fields
+          .filter((f) => f.left > 0)
+          .map((f) => `${o.objectApiName}.${f.fieldApiName} on ${counted(f.left, 'record')}`),
+      ),
+      ...verification.objects.flatMap((o) =>
+        o.elsewhere.map(
+          (e) =>
+            `${FOUND_AS[e.as] ?? e.as} kept from a masked field in ${o.objectApiName}.` +
+            `${e.fieldApiName} on ${counted(e.records, 'record')}`,
+        ),
+      ),
+      ...historyRead
+        .filter((h) => (h.left ?? 0) > 0)
+        .map(
+          (h) =>
+            `${counted(h.left ?? 0, 'line')} of ${h.historyObject ?? `${h.objectApiName}'s history`} ` +
+            'still hold a value of a masked field',
+        ),
+    ];
+    return (
+      `${against}: values left — ${found.join('; ')}. The DataOps page's Backups tab verifies ` +
+      `${verification.backupId} again and opens those records.`
+    );
+  }
+  const missed = [
+    ...(totals.gone > 0 ? [`${totals.gone} gone since`] : []),
+    ...(totals.notRead > 0
+      ? [
+          `${totals.notRead} not read` +
+            (verification.reads.stoppedAtBound
+              ? ` (the bound of ${verification.reads.maxRequests} requests came first)`
+              : ''),
+        ]
+      : []),
+    ...(totals.notKept > 0 ? [`${totals.notKept} no slice kept`] : []),
+    ...(verification.history ?? [])
+      .filter((h) => h.unread !== undefined)
+      .map((h) => `the field history of ${h.objectApiName} not read (${h.unread})`),
+  ];
+  return (
+    `${against}: no value found left, but ${readAgain} were read again` +
+    (missed.length > 0 ? ` — ${missed.join(', ')}.` : '.')
+  );
 }

@@ -98,7 +98,7 @@ describe('StepLibrary', () => {
       ).toBe(true);
     });
 
-    it('gives an Anonymize step every acceptance off, as its schema reads one it does not name', () => {
+    it('gives an Anonymize step every acceptance off, no purge and no verification, as its schema reads one it does not name', () => {
       const config = library.getDefaultConfig('anonymize');
       expect(config).toEqual({
         orgId: '',
@@ -106,6 +106,8 @@ describe('StepLibrary', () => {
         acceptAutomation: false,
         acceptEmails: false,
         muteAutomation: false,
+        purgeHistory: false,
+        verify: false,
       });
       expect(
         pipelineAnonymizeStepConfigSchema.parse({
@@ -113,7 +115,13 @@ describe('StepLibrary', () => {
           orgId: 'org-1',
           templateId: 'tpl-gdpr-standard',
         }),
-      ).toMatchObject({ acceptAutomation: false, acceptEmails: false, muteAutomation: false });
+      ).toMatchObject({
+        acceptAutomation: false,
+        acceptEmails: false,
+        muteAutomation: false,
+        purgeHistory: false,
+        verify: false,
+      });
     });
 
     it('says none of the steps that run in a pipeline is not runnable there', () => {

@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import type { BaseMessage } from '@sandforge/shared';
+import type { BaseMessage, PipelineStep } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
+import { DataOpsVerifyHandler } from './DataOpsVerifyHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
+import { registerPipelineSteps } from './pipelineSteps.js';
+import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
+import { StepExecutor } from '../../modules/automation/StepExecutor.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { SafetyTier } from '../../core/precheck/ProductionGuard.js';
@@ -448,5 +452,112 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     });
     // Nothing is left for another resume.
     expect(store.get('anonymization:checkpoint:org-1:tpl-gdpr-standard')).toBeUndefined();
+  });
+
+  describe("a pipeline's Anonymize step", () => {
+    const request = {
+      orgId: 'org-1',
+      templateId: 'tpl-gdpr-standard',
+      object: 'Contact',
+      where: WHERE,
+      pipeline: { name: 'Nightly refresh' },
+      answer: { approved: false },
+    };
+
+    it("says in its dry run what field history keeps of what it would write, as the page's coverage says it", async () => {
+      const { update } = orgOf(contactsOf(5, 3), { deletable: true });
+
+      const preview = await handler.previewMaskingForPipeline(request);
+
+      expect(preview.history).toEqual([
+        {
+          objectApiName: 'Contact',
+          historyObject: 'ContactHistory',
+          trackedFields: ['Email', 'Phone'],
+          rows: 3,
+          deletable: true,
+        },
+      ]);
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('is refused in its dry run and in its run, nothing written, when the history it would delete cannot be', async () => {
+      const { update } = orgOf(contactsOf(5, 3), { deletable: false });
+
+      await expect(
+        handler.previewMaskingForPipeline({ ...request, purgeHistory: true }),
+      ).rejects.toMatchObject({ code: 'HISTORY_NOT_DELETABLE' });
+      await expect(
+        handler.anonymizeForPipeline({ ...request, purgeHistory: true }),
+      ).rejects.toMatchObject({ code: 'HISTORY_NOT_DELETABLE' });
+      expect(update).not.toHaveBeenCalled();
+      // Without the purge, its dry run is not refused for it, and says it.
+      await expect(handler.previewMaskingForPipeline(request)).resolves.toMatchObject({
+        history: [expect.objectContaining({ deletable: false })],
+      });
+    });
+
+    it('masks, deletes the history of what it masked, and verifies it clean, the verdict in its result', async () => {
+      const rows = contactsOf(5, 3);
+      const { lines } = orgOf(rows, { deletable: true });
+      const verifier = new DataOpsVerifyHandler(deps);
+      const executor = new StepExecutor();
+      registerPipelineSteps(executor, {
+        orgName: () => 'ORG',
+        newId: () => 'id-1',
+        backup: vi.fn(),
+        compare: vi.fn(),
+        readOrgHealth: vi.fn(),
+        orgTier: () => 'development',
+        maskingTemplates: () =>
+          ANONYMIZATION_TEMPLATES.map((template) => ({ ...template, builtIn: true })),
+        anonymize: (asked, signal) => handler.anonymizeForPipeline(asked, signal),
+        verifyMasking: (asked, signal) => verifier.verify(asked, signal),
+      });
+      const step: PipelineStep = {
+        id: 's-mask',
+        name: 'Mask',
+        type: 'anonymize',
+        config: {
+          orgId: 'org-1',
+          templateId: 'tpl-gdpr-standard',
+          object: 'Contact',
+          where: WHERE,
+          purgeHistory: true,
+          verify: true,
+        },
+        continueOnError: false,
+      };
+      const context = {
+        variables: {},
+        previousResults: [],
+        pipelineId: 'p-1',
+        pipelineName: 'Nightly refresh',
+        runId: 'run-1',
+      };
+
+      expect(executor.check(step, { steps: [step], index: 0, declared: new Set() })).toBe(
+        undefined,
+      );
+      const result = await executor.execute(step, context);
+
+      expect(result.status).toBe('completed');
+      expect(result.summary).toContain('Field history: 9 line(s) deleted for good');
+      expect(result.summary).toMatch(
+        /Verified against the snapshot \S+: no value left, 3 of 3 records read again, and no line of field history holds one\.$/,
+      );
+      expect(result.output).toMatchObject({
+        history: { purge: true, objects: [expect.objectContaining({ deleted: 9, left: 0 })] },
+        verification: { verdict: 'clean', totals: { verified: 3, historyLeft: 0 } },
+      });
+      const masked = new Set(rows.slice(0, 3).map((r) => String(r.Id)));
+      expect(lines.filter((l) => masked.has(l.ContactId) && l.Field !== 'created')).toEqual([]);
+      // No value read from the org, and no record Id, in what the run keeps of the step.
+      const kept = JSON.stringify(result);
+      for (const row of rows.slice(0, 3)) {
+        expect(kept).not.toContain(String(row.Email));
+        expect(kept).not.toContain(String(row.Id));
+      }
+    });
   });
 });

@@ -315,6 +315,21 @@ describe('pipelineAnonymizeStepConfigSchema', () => {
       );
     }
   });
+
+  it('deletes no field history and verifies nothing unless the step says so, and reads each as a yes or a no', () => {
+    expect(pipelineAnonymizeStepConfigSchema.parse(masking)).toMatchObject({
+      purgeHistory: false,
+      verify: false,
+    });
+    expect(
+      pipelineAnonymizeStepConfigSchema.parse({ ...masking, purgeHistory: true, verify: true }),
+    ).toMatchObject({ purgeHistory: true, verify: true });
+    for (const said of ['purgeHistory', 'verify']) {
+      expect(refusalOf(pipelineAnonymizeStepConfigSchema, { ...masking, [said]: 'yes' })).toMatch(
+        new RegExp(`^${said}`),
+      );
+    }
+  });
 });
 
 describe('rewindGrantDigest', () => {

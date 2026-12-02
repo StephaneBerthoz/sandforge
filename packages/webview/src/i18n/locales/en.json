@@ -3061,6 +3061,8 @@
     "stepConfigMaskingWhere": "Condition (SOQL, without WHERE)",
     "maskingWherePlaceholder": "Title = 'QA'",
     "maskingStepNote": "It masks every row of the objects it reads, unless a condition holds them. Each run keeps a snapshot of the values it writes over, in clear, on this machine, until it is deleted on the DataOps page.",
+    "maskingPurgeHistory": "Then delete, for good, the field history of what it masks (cannot be undone): refused before it writes where the org or the user does not allow it",
+    "maskingVerify": "Then verify the masking against its snapshot: the masked records are read again, and a value left fails the step",
     "stepConfigCheckpointMode": "What it takes",
     "checkpointModeEverything": "Everything people work in",
     "checkpointModePicked": "Only the objects listed",

@@ -18,9 +18,11 @@ import {
   readSavedSync,
   type PipelineStepRunners,
 } from '../../bridge/handlers/pipelineSteps.js';
+import { historyPlanWords } from '../../bridge/handlers/anonymizePipeline.js';
 import { pipelineSeedAsked } from '../../bridge/handlers/seedPipeline.js';
 import type { PipelineSeedPreview } from '../../bridge/handlers/seedPipeline.js';
 import { dataOpsBackupPayloadSchema } from '../../bridge/validatePayload.js';
+import { HISTORY_SETUP_WAY } from '../dataops/maskingHistory.js';
 import type { ApiBudgetCheck } from '../forge/ForgeRunGate.js';
 import { seedStorageWords, type SeedStorageCheck } from '../seed/seedStorage.js';
 import { grantRefusalWords } from './RewindGrants.js';
@@ -424,14 +426,21 @@ function dryAnonymize(runners: PipelineStepRunners) {
     if (!runners.previewMasking) throw cannotPreview(who);
     const object = text(step.config['object']);
     const where = text(step.config['where']);
-    const { orgId, templateId, acceptAutomation, acceptEmails, muteAutomation } =
-      pipelineAnonymizeStepConfigSchema.parse({
-        orgId: step.config['orgId'],
-        templateId: text(step.config['templateId']),
-        ...(object !== undefined ? { object } : {}),
-        ...(where !== undefined ? { where } : {}),
-        ...acceptancesOf(step.config),
-      });
+    const {
+      orgId,
+      templateId,
+      acceptAutomation,
+      acceptEmails,
+      muteAutomation,
+      purgeHistory,
+      verify,
+    } = pipelineAnonymizeStepConfigSchema.parse({
+      orgId: step.config['orgId'],
+      templateId: text(step.config['templateId']),
+      ...(object !== undefined ? { object } : {}),
+      ...(where !== undefined ? { where } : {}),
+      ...acceptancesOf(step.config),
+    });
     const org = runners.orgName(orgId) ?? orgId;
     try {
       const preview = await runners.previewMasking(
@@ -441,6 +450,8 @@ function dryAnonymize(runners: PipelineStepRunners) {
           ...(object !== undefined ? { object } : {}),
           ...(where !== undefined ? { where } : {}),
           ...(step.retries !== undefined ? { retries: step.retries } : {}),
+          // Refused as its run is where the history cannot be deleted.
+          ...(purgeHistory ? { purgeHistory: true } : {}),
           accord: { acceptAutomation, acceptEmails, muteAutomation },
           pipeline: { name: pipelineNameOf(context) },
           // The route a dry run follows is the approved one; the guard is
@@ -452,14 +463,30 @@ function dryAnonymize(runners: PipelineStepRunners) {
       const masked = preview.objects
         .filter((o) => o.records > 0)
         .map((o) => `${o.records} of ${o.objectApiName} (${o.fields.join(', ')})`);
+      // What field history keeps of what it writes, as `anonymize --dry-run` says it.
+      const history = historyPlanWords(preview.history, purgeHistory, HISTORY_SETUP_WAY);
+      const after =
+        (history ? ` ${history}` : '') +
+        (verify
+          ? ' Once it ended, the step would verify the masking against that snapshot: a value ' +
+            'left fails it.'
+          : '');
       return wouldDo(
         step,
         startTime,
-        { orgId, templateId, records: preview.records, objects: preview.objects },
+        {
+          orgId,
+          templateId,
+          records: preview.records,
+          objects: preview.objects,
+          ...(preview.history ? { history: preview.history } : {}),
+          ...(purgeHistory ? { purgeHistory: true } : {}),
+          ...(verify ? { verify: true } : {}),
+        },
         preview.records === 0
           ? `Would mask nothing in ${org}: no row of ${preview.objects.map((o) => o.objectApiName).join(', ')} holds anything to mask. Nothing was written.`
           : `Would mask ${counted(preview.records, 'record')} in ${org}: ${masked.join('; ')}, ` +
-              'after a snapshot of them. Nothing was written.',
+              `after a snapshot of them.${after} Nothing was written.`,
       );
     } catch (err: unknown) {
       const code = refusalCode(err);

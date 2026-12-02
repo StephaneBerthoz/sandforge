@@ -1208,7 +1208,8 @@ export class AutomationHandler implements DomainHandler {
      */
     let registered: PipelineStepRunners | undefined;
     if (this.stepRunners) {
-      const { runSync, seed, anonymize, takeCheckpoint, rewind, backup } = this.stepRunners;
+      const { runSync, seed, anonymize, verifyMasking, takeCheckpoint, rewind, backup } =
+        this.stepRunners;
       const { simulateSync, previewSeed, previewMasking, estimateTake, previewRewind } =
         this.stepRunners;
       const checkpoints = await this.checkpointsOf(pipeline);
@@ -1238,6 +1239,14 @@ export class AutomationHandler implements DomainHandler {
           ? {
               anonymize: (request, signal) =>
                 this.untimed(() => anonymize(request, signal), wiring),
+            }
+          : {}),
+        // A verification reads every record a masking wrote, up to a thousand
+        // requests: a step that verifies is held as its masking is.
+        ...(verifyMasking
+          ? {
+              verifyMasking: (request, signal) =>
+                this.untimed(() => verifyMasking(request, signal), wiring),
             }
           : {}),
         ...(takeCheckpoint

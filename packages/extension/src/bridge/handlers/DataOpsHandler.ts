@@ -5211,6 +5211,13 @@ export class DataOpsHandler implements DomainHandler {
       })),
     );
     if (denials.length > 0) throw refused(CRUD_FLS_DENIED, crudFlsDenials(denials));
+    // What field history keeps of what it would write, counted as the page's
+    // coverage counts it; asked to delete it, refused where the run would be.
+    const history = await this.maskingHistoryOf(conn, described, work, { count: true });
+    const blocked = payload.purgeHistory === true ? notDeletable(history) : [];
+    if (blocked.length > 0) {
+      throw refused(HISTORY_NOT_DELETABLE, historyNotDeletableMessage(blocked));
+    }
     const cap = this.backupCap();
     if (work.some((w) => w.tally.total > cap)) {
       throw refused(
@@ -5247,7 +5254,11 @@ export class DataOpsHandler implements DomainHandler {
         fields: [...new Set(rules.map((rule) => rule.fieldApiName))].filter((f) => f !== 'Id'),
       });
     }
-    return { objects, records: objects.reduce((sum, object) => sum + object.records, 0) };
+    return {
+      objects,
+      records: objects.reduce((sum, object) => sum + object.records, 0),
+      ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
+    };
   }
 
   private async handleAnonymize(msg: InboundRequest): Promise<void> {

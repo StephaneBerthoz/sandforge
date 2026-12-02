@@ -466,6 +466,7 @@ export class ExtensionHandlers {
           .map((template) => ({ ...template, builtIn: false })),
       ],
       anonymize: (request, signal) => this.dataOpsHandler.anonymizeForPipeline(request, signal),
+      verifyMasking: (request, signal) => this.verifyHandler.verify(request, signal),
       takeCheckpoint: (request, signal) => this.checkpointHandler.takeForPipeline(request, signal),
       rewind: (request, signal) => this.checkpointHandler.rewindForPipeline(request, signal),
       readCheckpoint: (checkpointId) => this.readCheckpointForRewind(checkpointId),

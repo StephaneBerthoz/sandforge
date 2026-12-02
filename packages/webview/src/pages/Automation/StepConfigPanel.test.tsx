@@ -234,6 +234,46 @@ describe('StepConfigPanel', () => {
     expect(screen.getByTestId('masking-acceptances-count').textContent).toBe('1 ticked');
   });
 
+  it('offers an Anonymize step to delete the field history of what it masks and to verify the masking, each off until ticked', () => {
+    const onUpdate = vi.fn();
+    const anonymize: PipelineStep = {
+      id: 'step-m',
+      name: 'Mask',
+      type: 'anonymize',
+      config: { orgId: 'org-1', templateId: 'tpl-gdpr-standard' },
+      continueOnError: false,
+    };
+    const { rerender } = render(<StepConfigPanel step={anonymize} onUpdate={onUpdate} />);
+    const purge = screen.getByTestId('config-purgeHistory') as HTMLInputElement;
+    const verify = screen.getByTestId('config-verify') as HTMLInputElement;
+    expect(purge.checked).toBe(false);
+    expect(verify.checked).toBe(false);
+    expect(purge.closest('label')?.textContent).toContain('cannot be undone');
+    expect(verify.closest('label')?.textContent).toContain('a value left fails the step');
+    // Neither widens what the org runs: they are not folded among the acceptances.
+    expect(screen.getByTestId('masking-acceptances').contains(purge)).toBe(false);
+
+    fireEvent.click(purge);
+    expect(onUpdate).toHaveBeenLastCalledWith('step-m', {
+      config: { orgId: 'org-1', templateId: 'tpl-gdpr-standard', purgeHistory: true },
+    });
+    rerender(
+      <StepConfigPanel
+        step={{ ...anonymize, config: { ...anonymize.config, purgeHistory: true } }}
+        onUpdate={onUpdate}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('config-verify'));
+    expect(onUpdate).toHaveBeenLastCalledWith('step-m', {
+      config: {
+        orgId: 'org-1',
+        templateId: 'tpl-gdpr-standard',
+        purgeHistory: true,
+        verify: true,
+      },
+    });
+  });
+
   it('asks a Checkpoint step what it takes, and the objects only for a take of picked objects', () => {
     const onUpdate = vi.fn();
     const checkpoint: PipelineStep = {

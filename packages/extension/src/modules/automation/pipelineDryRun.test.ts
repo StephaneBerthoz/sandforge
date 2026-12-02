@@ -626,6 +626,77 @@ describe('applyDryRun', () => {
     });
   });
 
+  it('says what field history keeps of what a masking would write, that the step deletes it, and that it would verify, verifying nothing', async () => {
+    const verifyMasking = vi.fn();
+    const flows = runners({
+      verifyMasking,
+      previewMasking: vi.fn(async () => ({
+        objects: [{ objectApiName: 'Contact', records: 6, fields: ['Email', 'Description'] }],
+        records: 6,
+        history: [
+          {
+            objectApiName: 'Contact',
+            historyObject: 'ContactHistory',
+            trackedFields: ['Email'],
+            withoutValue: ['Description'],
+            rows: 3,
+            deletable: true,
+          },
+        ],
+      })),
+    });
+    const pipeline = nightly();
+    pipeline.steps = pipeline.steps.map((s) =>
+      s.name === 'Mask' ? { ...s, config: { ...s.config, purgeHistory: true, verify: true } } : s,
+    );
+
+    const run = await orchestratorOf(flows, true).execute(pipeline, {}, 'manual');
+
+    expect(said(run)['Mask']).toEqual({
+      status: 'completed',
+      text:
+        'Would mask 6 records in dev: 6 of Contact (Email, Description), after a snapshot of ' +
+        "them. Contact's field history (ContactHistory) keeps Email, 3 line(s) already holding " +
+        'their values for these records: the masking adds a line per record and field it ' +
+        'changes, the original value with it. Description is tracked without its value: those ' +
+        'lines hold none. The step deletes those lines of the records it masks, for good, as it ' +
+        'goes. Once it ended, the step would verify the masking against that snapshot: a value ' +
+        'left fails it. Nothing was written.',
+    });
+    expect(flows.previewMasking).toHaveBeenCalledWith(
+      expect.objectContaining({ purgeHistory: true }),
+      expect.any(AbortSignal),
+    );
+    expect(verifyMasking).not.toHaveBeenCalled();
+  });
+
+  it('fails a masking whose field history the step would delete and the user may not, with its code', async () => {
+    const flows = runners({
+      previewMasking: vi.fn(async () =>
+        Promise.reject(
+          Object.assign(
+            new Error(
+              'Nothing was written: the field history of what the run writes cannot be deleted ' +
+                'by this user (ContactHistory).',
+            ),
+            { code: 'HISTORY_NOT_DELETABLE' },
+          ),
+        ),
+      ),
+    });
+    const pipeline = nightly();
+    pipeline.steps = pipeline.steps.map((s) =>
+      s.name === 'Mask' ? { ...s, config: { ...s.config, purgeHistory: true } } : s,
+    );
+
+    const run = await orchestratorOf(flows, true).execute(pipeline, {}, 'manual');
+
+    expect(run.stepResults.find((r) => r.stepName === 'Mask')).toMatchObject({
+      status: 'failed',
+      output: { code: 'HISTORY_NOT_DELETABLE', dryRun: true },
+    });
+  });
+
   it('fails a Rewind step no one confirmed, as the run does, without reading the org', async () => {
     const flows = runners({ rewindGrant: vi.fn(() => ({ refusal: 'never' as const })) });
     const executor = new StepExecutor();

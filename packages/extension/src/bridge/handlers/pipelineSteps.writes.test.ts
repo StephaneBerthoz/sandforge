@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
   GuardTier,
+  MaskingVerification,
   PipelineStep,
   PipelineStepResult,
   PipelineStepType,
@@ -563,6 +564,326 @@ describe('the Anonymize step', () => {
         'silenced: Contact: flow "Notify" (bypass Skip_Contact); taken back: Skip_Contact_Set, ' +
         'as the run ended.',
     );
+  });
+});
+
+/** A record Id of the fixture, fake but shaped like one: never to leave the page. */
+const LEFT_ID = '003000000000000AAA';
+
+/** A verification of the step's snapshot, clean unless `overrides` say otherwise. */
+function verification(overrides: Partial<MaskingVerification> = {}): MaskingVerification {
+  return {
+    verificationId: 'v-1',
+    backupId: 'snap-1',
+    from: 'snapshot',
+    org: { name: 'dev', type: 'Developer Edition' },
+    template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+    rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake' }],
+    runId: 'op-mask',
+    objects: [
+      {
+        objectApiName: 'Contact',
+        kept: 6,
+        verified: 6,
+        gone: 0,
+        notRead: 0,
+        fields: [{ fieldApiName: 'Email', compared: 6, left: 0, asItsRuleWrites: 0 }],
+        elsewhere: [],
+        textFields: 4,
+      },
+    ],
+    totals: {
+      kept: 6,
+      verified: 6,
+      valuesLeft: 0,
+      foundElsewhere: 0,
+      gone: 0,
+      notRead: 0,
+      notKept: 0,
+      historyLeft: 0,
+    },
+    reads: { requests: 3, maxRequests: 1000, stoppedAtBound: false, durationMs: 400 },
+    verdict: 'clean',
+    verifiedAt: '2026-12-02T02:01:00.000Z',
+    history: [{ objectApiName: 'Contact', historyObject: 'ContactHistory', left: 0 }],
+    ...overrides,
+  };
+}
+
+/** What the run said of the field history it deleted. */
+const PURGED = {
+  purge: true,
+  objects: [
+    {
+      objectApiName: 'Contact',
+      historyObject: 'ContactHistory',
+      trackedFields: ['Email', 'Phone'],
+      deleted: 12,
+      refused: 0,
+      left: 0,
+    },
+  ],
+};
+
+describe("the Anonymize step's field history and verification", () => {
+  it('is refused before the run when it verifies where no verification runs', () => {
+    const target = step('anonymize', { ...MASK, verify: true });
+    expect(executorWith(runners()).check(target, placed(target))).toContain(
+      'cannot verify the masking here',
+    );
+    expect(
+      executorWith(runners({ verifyMasking: vi.fn() })).check(target, placed(target)),
+    ).toBeUndefined();
+  });
+
+  it('is refused before the run for a purge or a verification that is not a yes or a no', () => {
+    for (const said of ['purgeHistory', 'verify']) {
+      const target = step('anonymize', { ...MASK, [said]: 'yes' });
+      expect(
+        executorWith(runners({ verifyMasking: vi.fn() })).check(target, placed(target)),
+      ).toContain(`${said}: Invalid input`);
+    }
+  });
+
+  it('asks the masking to delete the field history only when its configuration says so', async () => {
+    const flows = runners();
+    const executor = executorWith(flows);
+
+    await executor.execute(step('anonymize', MASK), context());
+    await executor.execute(step('anonymize', { ...MASK, purgeHistory: true }), context());
+
+    const asked = vi.mocked(flows.anonymize!).mock.calls.map(([request]) => request.purgeHistory);
+    expect(asked).toEqual([undefined, true]);
+  });
+
+  it('says the lines of field history it deleted, and keeps them in its output', async () => {
+    const anonymize = vi.fn(async () => ({
+      operationId: 'op-mask',
+      result: maskingResult({ history: PURGED }),
+    }));
+
+    const result = await executorWith(runners({ anonymize })).execute(
+      step('anonymize', { ...MASK, purgeHistory: true }),
+      context(),
+    );
+
+    expect(result.status).toBe('completed');
+    expect(result.summary).toContain(
+      'Field history: 12 line(s) deleted for good (ContactHistory 12), 0 refused by the org, 0 ' +
+        'left holding a value of a masked field.',
+    );
+    expect(result.output).toMatchObject({ purgeHistory: true, history: PURGED });
+  });
+
+  it('fails when lines of field history it was asked to delete still hold a value', async () => {
+    const anonymize = vi.fn(async () => ({
+      operationId: 'op-mask',
+      result: maskingResult({
+        history: {
+          purge: true,
+          objects: [{ ...PURGED.objects[0], deleted: 10, refused: 2, left: 2 }],
+        },
+      }),
+    }));
+
+    const result = await executorWith(runners({ anonymize })).execute(
+      step('anonymize', { ...MASK, purgeHistory: true }),
+      context(),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      'its field history still holds values it masked: 2 refused by the org, 2 left',
+    );
+  });
+
+  it('fails, nothing masked, when the field history it would delete cannot be, with the code and the two gestures', async () => {
+    const anonymize = vi.fn(async () => {
+      throw Object.assign(
+        new Error(
+          'Nothing was written: the field history of what the run writes cannot be deleted by ' +
+            'this user (ContactHistory). In Setup, turn on "Enable Delete from Field History" ' +
+            '(User Interface), then give the user the "Delete From Field History" permission in a ' +
+            'permission set. Or run it without deleting the history.',
+        ),
+        { code: 'HISTORY_NOT_DELETABLE' },
+      );
+    });
+    const verifyMasking = vi.fn();
+
+    const result = await executorWith(runners({ anonymize, verifyMasking })).execute(
+      step('anonymize', { ...MASK, purgeHistory: true, verify: true }),
+      context(),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.output).toMatchObject({ code: 'HISTORY_NOT_DELETABLE' });
+    expect(result.error).toContain('Enable Delete from Field History');
+    expect(verifyMasking).not.toHaveBeenCalled();
+  });
+
+  it('verifies the masking against the snapshot it took, and says the verdict after the history', async () => {
+    const anonymize = vi.fn(async () => ({
+      operationId: 'op-mask',
+      result: maskingResult({ history: PURGED }),
+    }));
+    const verifyMasking = vi.fn(async () => verification());
+
+    const result = await executorWith(runners({ anonymize, verifyMasking })).execute(
+      step('anonymize', { ...MASK, purgeHistory: true, verify: true }),
+      context(),
+    );
+
+    // On the step's signal: a Stop of the run stops the reads too.
+    expect(verifyMasking).toHaveBeenCalledWith(
+      { orgId: 'org-dev', backupId: 'snap-1' },
+      expect.any(AbortSignal),
+    );
+    expect(result.status).toBe('completed');
+    const summary = result.summary ?? '';
+    expect(summary).toContain(
+      'Verified against the snapshot snap-1: no value left, 6 of 6 records read again, and no ' +
+        'line of field history holds one.',
+    );
+    expect(summary.indexOf('Field history:')).toBeLessThan(summary.indexOf('Verified against'));
+    expect(result.output).toMatchObject({
+      verify: true,
+      verification: { verdict: 'clean', backup: { id: 'snap-1' }, totals: { verified: 6 } },
+    });
+  });
+
+  it('fails on a value left, naming each by object and field in counts, and keeps no record Id in its output', async () => {
+    const verifyMasking = vi.fn(async () =>
+      verification({
+        verdict: 'left',
+        objects: [
+          {
+            ...verification().objects[0],
+            fields: [
+              {
+                fieldApiName: 'Email',
+                compared: 6,
+                left: 1,
+                asItsRuleWrites: 0,
+                leftIds: [LEFT_ID],
+              },
+            ],
+            elsewhere: [{ fieldApiName: 'Description', as: 'email', records: 3, ids: [LEFT_ID] }],
+          },
+        ],
+        totals: { ...verification().totals, valuesLeft: 1, foundElsewhere: 3, historyLeft: 4 },
+        history: [{ objectApiName: 'Contact', historyObject: 'ContactHistory', left: 4 }],
+      }),
+    );
+
+    const result = await executorWith(runners({ verifyMasking })).execute(
+      step('anonymize', { ...MASK, verify: true }),
+      context(),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      'Verified against the snapshot snap-1: values left — Contact.Email on 1 record; an email ' +
+        'address kept from a masked field in Contact.Description on 3 records; 4 lines of ' +
+        'ContactHistory still hold a value of a masked field.',
+    );
+    expect(result.error).toContain('Backups tab');
+    expect(JSON.stringify(result)).not.toContain(LEFT_ID);
+  });
+
+  it('fails on a verification that could not read every record, saying how many', async () => {
+    const verifyMasking = vi.fn(async () =>
+      verification({
+        verdict: 'incomplete',
+        totals: { ...verification().totals, verified: 4, gone: 1, notRead: 1 },
+      }),
+    );
+
+    const result = await executorWith(runners({ verifyMasking })).execute(
+      step('anonymize', { ...MASK, verify: true }),
+      context(),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      'Verified against the snapshot snap-1: no value found left, but 4 of 6 records were read ' +
+        'again — 1 gone since, 1 not read.',
+    );
+  });
+
+  it('fails with the code of a verification refused, the masking done and its snapshot named', async () => {
+    const verifyMasking = vi.fn(async () => {
+      throw Object.assign(new Error('The masking run of backup snap-1 is still under way.'), {
+        code: 'MASKING_STILL_RUNNING',
+      });
+    });
+
+    const result = await executorWith(runners({ verifyMasking })).execute(
+      step('anonymize', { ...MASK, verify: true }),
+      context(),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.output).toMatchObject({ verifyRefused: { code: 'MASKING_STILL_RUNNING' } });
+    expect(result.error).toContain('Masked 6 records in dev');
+    expect(result.error).toContain(
+      'its verification was refused (MASKING_STILL_RUNNING): The masking run of backup snap-1',
+    );
+  });
+
+  it('has nothing to verify when it masked nothing, and says so', async () => {
+    const anonymize = vi.fn(async () => ({
+      operationId: 'op-mask',
+      result: maskingResult({
+        recordsProcessed: 0,
+        objects: [{ objectApiName: 'Contact', total: 0, processed: 0, failed: 0, notMasked: 0 }],
+        snapshot: undefined,
+      }),
+    }));
+    const verifyMasking = vi.fn();
+
+    const result = await executorWith(runners({ anonymize, verifyMasking })).execute(
+      step('anonymize', { ...MASK, verify: true }),
+      context(),
+    );
+
+    expect(result.status).toBe('completed');
+    expect(result.summary).toContain('Nothing to verify: the run masked no record.');
+    expect(verifyMasking).not.toHaveBeenCalled();
+  });
+
+  it('verifies a run that left rows too, and fails with both', async () => {
+    const anonymize = vi.fn(async () => ({
+      operationId: 'op',
+      result: maskingResult({
+        status: 'partial',
+        recordsProcessed: 4,
+        recordsFailed: 2,
+        recordsNotMasked: 2,
+        objects: [{ objectApiName: 'Contact', total: 6, processed: 4, failed: 2, notMasked: 2 }],
+      }),
+    }));
+    const verifyMasking = vi.fn(async () =>
+      verification({
+        verdict: 'left',
+        objects: [
+          {
+            ...verification().objects[0],
+            fields: [{ fieldApiName: 'Email', compared: 6, left: 2, asItsRuleWrites: 0 }],
+          },
+        ],
+        totals: { ...verification().totals, valuesLeft: 2 },
+      }),
+    );
+
+    const result = await executorWith(runners({ anonymize, verifyMasking })).execute(
+      step('anonymize', { ...MASK, verify: true }),
+      context(),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('2 of Contact still hold their values');
+    expect(result.error).toContain('values left — Contact.Email on 2 records');
   });
 });
 

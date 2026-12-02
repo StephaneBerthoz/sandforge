@@ -226,6 +226,33 @@ describe('writePipelineFile and readPipelineFile', () => {
     expect(read?.ok && read.file.pipeline.steps[0]['canvas']).toEqual({ x: 120, y: 40 });
   });
 
+  it("keeps an Anonymize step's purge of the field history and its verification, which change its digest", () => {
+    const d = draft();
+    d.pipeline.steps.push({
+      id: 's6',
+      name: 'Mask',
+      type: 'anonymize',
+      config: { orgId: 'reg-target', templateId: 'tpl-gdpr-standard' },
+      continueOnError: false,
+    });
+    const plain = writePipelineFile(d);
+    d.pipeline.steps[5].config = {
+      ...d.pipeline.steps[5].config,
+      purgeHistory: true,
+      verify: true,
+    };
+    const result = writePipelineFile(d);
+    expect(result.ok).toBe(true);
+    const read = result.ok ? readPipelineFile(result.text) : undefined;
+    expect(read?.ok && read.file.pipeline.steps[5].config).toEqual({
+      orgId: 'reg-target',
+      templateId: 'tpl-gdpr-standard',
+      purgeHistory: true,
+      verify: true,
+    });
+    expect(plain.ok && result.ok && plain.file.digest).not.toBe(result.ok && result.file.digest);
+  });
+
   it('refuses to write a draft a reader would refuse, with every issue', () => {
     const d = draft();
     d.orgs['reg-source'].alias = 'admin@example.com';

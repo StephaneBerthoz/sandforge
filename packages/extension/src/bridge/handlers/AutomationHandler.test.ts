@@ -1284,6 +1284,63 @@ describe('AutomationHandler', () => {
       expect(runResponse(deps).status).toBe('completed');
     });
 
+    it("does not count an Anonymize step's verification against the pipeline timeout", async () => {
+      // A verification reads every record the masking wrote, a thousand
+      // requests at most: held as the masking is, by its own Stop.
+      deps.services = realServices(30).services;
+      const verifyMasking = vi.fn(
+        async (request: { backupId: string }, signal?: AbortSignal): Promise<never> => {
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          throw Object.assign(
+            new Error(`${request.backupId} ${signal?.aborted ? 'stopped' : 'read'}`),
+            { code: 'TEST_ONLY' },
+          );
+        },
+      );
+      handler.setStepRunners(
+        fakeRunners({
+          orgTier: () => 'development',
+          maskingTemplates: () => [
+            {
+              id: 'tpl-gdpr-standard',
+              name: 'GDPR Standard',
+              builtIn: true,
+              rules: [{ fieldPattern: 'Contact.Email' }],
+            },
+          ],
+          anonymize: vi.fn(async () => ({
+            operationId: 'op-mask',
+            result: {
+              templateId: 'tpl-gdpr-standard',
+              status: 'success' as const,
+              recordsProcessed: 2,
+              recordsFailed: 0,
+              recordsNotMasked: 0,
+              objects: [
+                { objectApiName: 'Contact', total: 2, processed: 2, failed: 0, notMasked: 0 },
+              ],
+              message: 'Masked',
+              errors: [],
+              snapshot: { operationId: 'snap-1', totalRecords: 2 },
+            },
+          })),
+          verifyMasking,
+        }),
+      );
+
+      await run([
+        {
+          type: 'anonymize',
+          config: { orgId: 'org-b', templateId: 'tpl-gdpr-standard', verify: true },
+        },
+      ]);
+
+      expect(verifyMasking.mock.calls[0][1]?.aborted).toBe(false);
+      expect(runResponse(deps).stepResults[0]).toMatchObject({
+        error: expect.stringContaining('(TEST_ONLY): snap-1 read'),
+      });
+    });
+
     it('does not send a run the pipeline timeout stopped to the model: SandForge wrote the reason', async () => {
       const provider = vi.fn<AIProvider>(() =>
         Promise.resolve(JSON.stringify({ explanation: 'why', suggestions: [], confidence: 0.4 })),

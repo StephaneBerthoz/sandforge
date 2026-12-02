@@ -70,6 +70,10 @@ const STEP_REGISTRY: StepTypeInfo[] = [
       acceptAutomation: { type: 'boolean', default: false },
       acceptEmails: { type: 'boolean', default: false },
       muteAutomation: { type: 'boolean', default: false },
+      // The field history of what it masks deleted after, and the masking
+      // verified against its snapshot once it ended: each off unless said.
+      purgeHistory: { type: 'boolean', default: false },
+      verify: { type: 'boolean', default: false },
     },
   },
   {

@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import type { MaskingVerification } from '@sandforge/shared';
+
 import {
   PIPELINE_MASKING_REFUSAL,
+  historyPlanWords,
+  historyStillHeld,
   pipelineMaskingAsked,
   pipelineMaskingTierRefusal,
+  verificationWords,
 } from './anonymizePipeline.js';
 import { PIPELINE_SEED_REFUSAL } from './seedPipeline.js';
 
@@ -57,6 +62,20 @@ describe('pipelineMaskingAsked', () => {
     });
   });
 
+  it('asks the run to delete the field history only when the step does', () => {
+    expect(asked({ purgeHistory: true })).toEqual({
+      asked: {
+        orgId: 'org-1',
+        templateId: 'tpl-gdpr-standard',
+        snapshot: true,
+        purgeHistory: true,
+      },
+    });
+    expect(asked({ purgeHistory: false })).toEqual({
+      asked: { orgId: 'org-1', templateId: 'tpl-gdpr-standard', snapshot: true },
+    });
+  });
+
   it('refuses a step given retries, and takes the same step given none', () => {
     const refused = asked({ retries: 1 });
     expect('refusal' in refused && refused.refusal.code).toBe(PIPELINE_MASKING_REFUSAL.retries);
@@ -85,5 +104,123 @@ describe('pipelineMaskingAsked', () => {
       PIPELINE_MASKING_REFUSAL.templateMissing,
     );
     expect('refusal' in refused && refused.refusal.message).toContain('tpl-deleted');
+  });
+});
+
+describe('historyPlanWords', () => {
+  const SETUP = 'In Setup, do the two gestures.';
+  const contact = {
+    objectApiName: 'Contact',
+    historyObject: 'ContactHistory',
+    trackedFields: ['Email', 'Phone'],
+    rows: 2_000,
+    atLeast: true as const,
+    deletable: true,
+  };
+
+  it('says the fields kept, the lines already holding their values, and what the step does with them', () => {
+    expect(historyPlanWords([contact], false, SETUP)).toBe(
+      "Contact's field history (ContactHistory) keeps Email, Phone, at least 2000 line(s) " +
+        'already holding their values for these records: the masking adds a line per record and ' +
+        'field it changes, the original value with it. purgeHistory would delete those lines of ' +
+        'the records it masks, for good.',
+    );
+    expect(historyPlanWords([contact], true, SETUP)).toContain(
+      'The step deletes those lines of the records it masks, for good, as it goes.',
+    );
+  });
+
+  it('gives the two gestures where the user may not delete, and nothing to delete for a field tracked without its value', () => {
+    expect(historyPlanWords([{ ...contact, deletable: false }], false, SETUP)).toContain(
+      'They cannot be deleted by this user: In Setup, do the two gestures.',
+    );
+    const bare = historyPlanWords(
+      [{ ...contact, trackedFields: [], withoutValue: ['Description'], deletable: false }],
+      false,
+      SETUP,
+    );
+    expect(bare).toContain('Description is tracked without its value: those lines hold none.');
+    expect(bare).not.toContain('cannot be deleted');
+    expect(historyPlanWords(undefined, true, SETUP)).toBe('');
+  });
+});
+
+describe('historyStillHeld', () => {
+  const run = (patch: Record<string, unknown>) => ({
+    purge: true,
+    objects: [
+      {
+        objectApiName: 'Contact',
+        historyObject: 'ContactHistory',
+        trackedFields: ['Email'],
+        deleted: 4,
+        refused: 0,
+        left: 0,
+        ...patch,
+      },
+    ],
+  });
+
+  it('says nothing of a purge that left no value, nor of a run not asked to purge', () => {
+    expect(historyStillHeld(run({}))).toBeUndefined();
+    expect(historyStillHeld(undefined)).toBeUndefined();
+    expect(historyStillHeld({ ...run({ left: 3 }), purge: false })).toBeUndefined();
+  });
+
+  it('says what a purge left: refused, counted after, not reached, or not said by the org', () => {
+    expect(historyStillHeld(run({ refused: 1, left: 1, notReached: 2 }))).toBe(
+      'its field history still holds values it masked: 1 refused by the org, 1 left, the ' +
+        'history of 2 masked record(s) not reached',
+    );
+    expect(historyStillHeld(run({ unread: 'INSUFFICIENT_ACCESS' }))).toContain(
+      'the org said: INSUFFICIENT_ACCESS',
+    );
+  });
+});
+
+describe('verificationWords', () => {
+  const clean: MaskingVerification = {
+    verificationId: 'v-1',
+    backupId: 'set-1',
+    from: 'slices',
+    org: { name: 'dev' },
+    rules: [],
+    objects: [],
+    totals: {
+      kept: 1,
+      verified: 1,
+      valuesLeft: 0,
+      foundElsewhere: 0,
+      gone: 0,
+      notRead: 0,
+      notKept: 0,
+      historyLeft: 0,
+    },
+    reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 10 },
+    verdict: 'clean',
+    verifiedAt: '2026-12-02T00:00:00.000Z',
+    history: [{ objectApiName: 'Contact', notTracked: true }],
+  };
+
+  it('says a clean verification of a set of slices, and no history line when no object keeps one', () => {
+    expect(verificationWords(clean)).toBe(
+      'Verified against the set of slices set-1: no value left, 1 of 1 record read again.',
+    );
+  });
+
+  it('says why a verification is incomplete: the bound reached, the history not read', () => {
+    expect(
+      verificationWords({
+        ...clean,
+        verdict: 'incomplete',
+        totals: { ...clean.totals, verified: 0, notRead: 1 },
+        reads: { ...clean.reads, stoppedAtBound: true },
+        history: [{ objectApiName: 'Contact', unread: 'BOUND' }],
+      }),
+    ).toBe(
+      'Verified against the set of slices set-1: no value found left, but 0 of 1 record were ' +
+        'read again — 1 not read (the bound of 1000 requests came first), the field history of ' +
+        'Contact not read (BOUND).',
+    );
   });
 });

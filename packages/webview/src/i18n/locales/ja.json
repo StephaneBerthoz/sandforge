@@ -2865,6 +2865,8 @@
     "stepConfigMaskingWhere": "条件（SOQL、WHERE なし）",
     "maskingWherePlaceholder": "Title = 'QA'",
     "maskingStepNote": "条件で絞り込まない限り、読み取るオブジェクトのすべての行をマスクします。実行のたびに、上書きする値のスナップショットが平文でこのマシンに保持され、DataOps ページで削除されるまで残ります。",
+    "maskingPurgeHistory": "続けて、マスキングするものの項目履歴を完全に削除する (元に戻せません)。組織またはユーザーが許可しない場合は、書き込む前に拒否されます",
+    "maskingVerify": "続けて、スナップショットに照らしてマスキングを検証する。マスキングしたレコードを読み直し、値が残っていればステップは失敗します",
     "stepConfigCheckpointMode": "保存する対象",
     "checkpointModeEverything": "ユーザーが作業するすべてのオブジェクト",
     "checkpointModePicked": "指定したオブジェクトのみ",

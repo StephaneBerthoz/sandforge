@@ -3061,6 +3061,8 @@
     "stepConfigMaskingWhere": "Condição (SOQL, sem WHERE)",
     "maskingWherePlaceholder": "Title = 'QA'",
     "maskingStepNote": "Ela mascara todas as linhas dos objetos que lê, a menos que uma condição as restrinja. Cada execução guarda um instantâneo dos valores que sobrescreve, em texto claro, nesta máquina, até ser excluído na página DataOps.",
+    "maskingPurgeHistory": "Depois, excluir de vez o histórico de campos do que ela mascara (não pode ser desfeito): recusado antes de gravar se a org ou o usuário não permitir",
+    "maskingVerify": "Depois, verificar o mascaramento com o seu instantâneo: os registros mascarados são lidos de novo, e um valor restante faz a etapa falhar",
     "stepConfigCheckpointMode": "O que ela guarda",
     "checkpointModeEverything": "Tudo aquilo em que as pessoas trabalham",
     "checkpointModePicked": "Só os objetos indicados",
