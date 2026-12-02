@@ -188,6 +188,19 @@ describe('a removal asked for a preview alone', () => {
       changedBy: { [COLLEAGUE]: 1 },
     });
     expect(org.deletes).toEqual([]);
+    expect(outcome.previewKept).toBeUndefined();
+  });
+
+  it('names the records it keeps one by one, as changed since, beside the counts of their object', async () => {
+    // What a duplicate record set names is judged by them: by its object, the
+    // set of a contact the removal sends was one it "may" take.
+    const outcome = await removeRunRecords(target(), PLAN, {
+      ...SPAN,
+      includeChanged: false,
+      previewOnly: true,
+    });
+
+    expect([...(outcome.previewKept ?? [])]).toEqual([CONTACTS[0].slice(0, 15)]);
   });
 
   it('names the objects the user may not delete without asking, and leaves their records', async () => {

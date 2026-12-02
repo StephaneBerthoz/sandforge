@@ -200,6 +200,61 @@ describe('setsTakenAfterPreviewed', () => {
     );
   });
 
+  it('judges each record a set names as the preview sends or keeps it, when told the records it keeps', async () => {
+    // Judged by object, the set of the contact it sends was one it "may"
+    // take, beside the contact it keeps, changed since the run.
+    const sets = await setsHolding([
+      { DuplicateRecordSetId: fakeId('0GK', 1), RecordId: C1 },
+      { DuplicateRecordSetId: fakeId('0GK', 2), RecordId: C2 },
+    ]);
+
+    const { object } = await setsTakenAfterPreviewed(
+      sets,
+      created,
+      [line('Contact', 2, 1), line('Account', 1, 1)],
+      { kept: new Set([C2.slice(0, 15)]) },
+    );
+
+    expect(object).toMatchObject({ planned: 1, toDelete: 1, reasons: [SETS_TAKEN_AFTER] });
+  });
+
+  it('leaves out the sets the removal takes itself, by either length of their ids, and reads nothing of them', async () => {
+    // Of a run that kept its user, the removal takes its own sets with its
+    // records; the pass after its deletes takes the rest once empty.
+    const items = [
+      { DuplicateRecordSetId: fakeId('0GK', 1), RecordId: C1 },
+      { DuplicateRecordSetId: fakeId('0GK', 2), RecordId: A1 },
+    ];
+    const asked: string[] = [];
+    const sets = await duplicateSetsOfRemoval(
+      {
+        query: vi.fn(async (soql: string) => {
+          asked.push(soql);
+          return {
+            records: soql.includes('WHERE RecordId IN')
+              ? items.map(({ DuplicateRecordSetId }) => ({ DuplicateRecordSetId }))
+              : items.filter((item) => soql.includes(item.DuplicateRecordSetId)),
+          };
+        }),
+      } as unknown as RemovalOrg,
+      created,
+    );
+    const lines = [line('Contact', 2, 2), line('Account', 1, 1)];
+
+    const some = await setsTakenAfterPreviewed(sets, created, lines, {
+      kept: new Set(),
+      taken: [fakeId('0GK', 1).slice(0, 15)],
+    });
+    const none = await setsTakenAfterPreviewed(sets, created, lines, {
+      kept: new Set(),
+      taken: [fakeId('0GK', 1), fakeId('0GK', 2)],
+    });
+
+    expect(some.object).toMatchObject({ planned: 1, toDelete: 1 });
+    expect(none).toEqual({});
+    expect(asked.filter((soql) => soql.includes(fakeId('0GK', 1)))).toEqual([]);
+  });
+
   it('counts nothing when no set would go, and says why when their items could not be read', async () => {
     const none = await setsTakenAfterPreviewed(
       await setsHolding([{ DuplicateRecordSetId: fakeId('0GK', 1), RecordId: C1 }]),

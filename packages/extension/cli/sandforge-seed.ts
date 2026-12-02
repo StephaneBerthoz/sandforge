@@ -4296,15 +4296,17 @@ async function previewRemoval(
         '--leave-undeletable, which removes the rest and leaves those.',
     });
   }
-  // Of a run that kept no user, the sets the pass after its deletes takes,
-  // on a line of their own, last, as the removal's result counts them: the
-  // preview counted the run's records alone, and the removal that followed
-  // deleted the sets too. A run that kept its user has its removal take its
-  // sets itself, counted among its copies above.
-  const takenAfter =
-    subject.runUserId === undefined
-      ? await setsTakenAfterPreviewed(sets, run.created, preview.objects)
-      : {};
+  // The sets the pass after its deletes takes, on a line of their own, last,
+  // as the removal's result counts them: the preview counted the run's
+  // records alone, and the removal that followed deleted the sets too. A run
+  // that kept its user has its removal take its own sets itself, counted
+  // among its copies above, and the pass the others its deletes leave empty.
+  // Each set is judged by the records it names, as the preview sends or
+  // keeps each.
+  const takenAfter = await setsTakenAfterPreviewed(sets, run.created, preview.objects, {
+    kept: read.outcome.previewKept ?? new Set<string>(),
+    ...(read.outcome.duplicateSets ? { taken: read.outcome.duplicateSets } : {}),
+  });
   if (takenAfter.note) notes.push(takenAfter.note);
   const objects = takenAfter.object ? [...preview.objects, takenAfter.object] : preview.objects;
   answer(

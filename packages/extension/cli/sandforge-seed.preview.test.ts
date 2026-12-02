@@ -40,6 +40,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 import { makeConn } from './sfSession.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { listSweep } from '../src/modules/forge/ForgeRunSweep.js';
+import { SETS_TAKEN_AFTER } from '../src/modules/seed/seedRunSweep.js';
 import {
   PREVIEW_UNREAD,
   main,
@@ -396,8 +397,11 @@ describe('sandforge-seed --remove --preview', () => {
       expect(answer.preview.planned).toBe(5);
     });
 
-    it('counts as one it may take a set that names a record of the run the removal may keep, and none that names a record of no run', async () => {
+    it('counts a set by each record it names, as the preview sends or keeps it, and none that names a record of no run', async () => {
+      // Judged by object, the set of the contact the removal sends was one it
+      // "may" take, as it keeps the other contact, changed since the run.
       const OTHER_SET = fakeId('0GK', 2);
+      const THIRD_SET = fakeId('0GK', 3);
       const at = new Date(Date.now() - 10 * 60_000).toISOString();
       // C2 changed since the run: kept, unless included; its set stays then.
       org.add('DuplicateRecordSet', { Id: OTHER_SET, LastModifiedById: MEMORY_ORG_USER }, at);
@@ -407,19 +411,59 @@ describe('sandforge-seed --remove --preview', () => {
         at,
       );
       org.edit('Contact', C2, { Title: 'Changed since' }, COLLEAGUE);
-      // The first set also names a contact the run did not write: it stays.
+      // This one also names a contact the run did not write: it stays.
+      org.add('DuplicateRecordSet', { Id: THIRD_SET, LastModifiedById: MEMORY_ORG_USER }, at);
       org.add('Contact', { Id: fakeId('003', 9) }, at);
-      org.add(
-        'DuplicateRecordItem',
-        { Id: fakeId('0GL', 3), RecordId: fakeId('003', 9), DuplicateRecordSetId: SET },
-        at,
-      );
+      for (const [n, record] of [
+        [3, C1],
+        [4, fakeId('003', 9)],
+      ] as const) {
+        org.add(
+          'DuplicateRecordItem',
+          { Id: fakeId('0GL', n), RecordId: record, DuplicateRecordSetId: THIRD_SET },
+          at,
+        );
+      }
 
       await main(argv('--remove', file, '--target', 'TGT', '--preview', '--json'));
 
       const set = setOf(JSON.parse(stdout) as { preview: SeedRemovalPreview });
-      expect(set).toMatchObject({ planned: 1, toDelete: 0 });
-      expect(set?.reasons.join(' ')).toContain('1 of them');
+      expect(set).toMatchObject({ planned: 1, toDelete: 1 });
+      expect(set?.reasons).toEqual([SETS_TAKEN_AFTER]);
+    });
+
+    it('counts, of a run whose summary keeps its user, the sets the pass after its deletes takes beyond those the removal takes itself, on a last line', async () => {
+      // A set the target's rules made once the run was over, outside its
+      // window: the removal takes it not, and the pass after its deletes
+      // took it once they left it empty, which the preview never counted.
+      const kept = summary();
+      writeFileSync(
+        file,
+        JSON.stringify({
+          ...kept,
+          result: { ...(kept.result as Record<string, unknown>), runUserId: MEMORY_ORG_USER },
+        }),
+      );
+      const LATER_SET = fakeId('0GK', 4);
+      const now = new Date().toISOString();
+      org.add('DuplicateRecordSet', { Id: LATER_SET, LastModifiedById: MEMORY_ORG_USER }, now);
+      org.add(
+        'DuplicateRecordItem',
+        { Id: fakeId('0GL', 5), RecordId: C2, DuplicateRecordSetId: LATER_SET },
+        now,
+      );
+
+      await main(argv('--remove', file, '--target', 'TGT', '--preview', '--json'));
+
+      const answer = JSON.parse(stdout) as { preview: SeedRemovalPreview };
+      const sets = answer.preview.objects.filter((o) => o.objectApiName === 'DuplicateRecordSet');
+      // The removal's own, as a copy of the run's records, then the pass's.
+      expect(sets).toEqual([
+        expect.objectContaining({ planned: 1, toDelete: 1, platformCopies: 1 }),
+        expect.objectContaining({ planned: 1, toDelete: 1, reasons: [SETS_TAKEN_AFTER] }),
+      ]);
+      expect(answer.preview.objects.at(-1)).toBe(sets[1]);
+      expect(answer.preview.planned).toBe(6);
     });
 
     it('reads what fires on the set the removal’s pass takes once its deletes leave it empty, of a run whose summary names no user', async () => {
