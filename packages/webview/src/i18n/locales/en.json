@@ -6017,6 +6017,24 @@
       "copyInto": "Copy into {{target}}",
       "checkpointRecommended": "An Autopilot run cannot be removed afterwards: tick Checkpoint first to be able to rewind it."
     },
+    "rules": {
+      "title": "Validation rules of {{target}}",
+      "intro": "Those that may refuse the records this run inserts. SandForge does not evaluate them: {{target}} does, as each record goes in, and a record one of them refuses is not written.",
+      "none": "{{target}} has no active validation rule on the objects this run writes.",
+      "noneOnInsert": "None of them may refuse an insert.",
+      "unread": "The validation rules of {{target}} could not be listed ({{reason}}): any of them may refuse a record.",
+      "held": "Kept quiet for this run: the user SandForge writes as holds {{permissions}}.",
+      "mute": "Lifted for the run: the mute assigns {{permissionSet}}, which holds {{permissions}}.",
+      "notHeld": "Lifted for a user who holds {{permissions}}, which the user SandForge writes as does not.",
+      "heldUnknown": "Lifted for a user who holds {{permissions}}; whether the user SandForge writes as does could not be read.",
+      "noBypass": "No custom permission lifts it.",
+      "formulaNotRead": "Its formula was not read: what lifts it is not known.",
+      "onChangeOnly": "Left out, their formula holding only on a change of a record, which an insert never is; the second pass, which fills lookups and gives statuses back, may meet them: {{rules}}.",
+      "heldUnread": "The custom permissions of the user SandForge writes as could not be read ({{reason}}).",
+      "refusedBy": "Refused by {{rule}}, which the plan listed.",
+      "refusedByARule": "Refused by a validation rule of the target: the plan listed those that may refuse these inserts.",
+      "refusedUnlisted": "Refused by a validation rule of the target, which the plan could not list."
+    },
     "graph": {
       "title": "Dependency Graph",
       "legend": {

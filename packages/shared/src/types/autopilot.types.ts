@@ -452,6 +452,63 @@ export interface AutopilotPlanWriteGate {
   };
 }
 
+/**
+ * An active validation rule of the target on an object a plan writes, as the
+ * plan names it beside what it counts: read from the target's metadata and
+ * never evaluated. The org judges each record as it goes in.
+ */
+export interface AutopilotValidationRule {
+  readonly objectApiName: ApiName;
+  /** Its name, after its package's namespace for a packaged one. */
+  readonly name: string;
+  /** What it says when it refuses a record, in the language of the target's user. */
+  readonly message: string;
+  /** The field it shows its error on; absent for the top of the page. */
+  readonly field?: string;
+  /**
+   * The custom permissions whose holder its formula keeps out of it
+   * (`NOT($Permission.X)`): empty when it names none; absent when its formula
+   * was not read, so what lifts it is not known.
+   */
+  readonly liftedBy?: readonly string[];
+  /**
+   * Of `liftedBy`, those the user the run writes as holds: the rule refuses
+   * none of the run's records. Absent when the user holds none of them, or
+   * what they hold could not be read (`AutopilotPlanValidationRules.heldUnread`).
+   */
+  readonly held?: readonly string[];
+  /**
+   * The permission of `liftedBy` the run's mute gives the user for the run
+   * alone, and the permission set it assigns that holds it. Absent when the
+   * mute lifts nothing of it, or the run does not mute.
+   */
+  readonly liftedByMute?: { readonly permission: string; readonly permissionSet: string };
+}
+
+/**
+ * What a plan says of the target's active validation rules on the objects it
+ * writes: those that may refuse its inserts, each with whether the user the
+ * run writes as holds what lifts it, and those left out of them.
+ */
+export interface AutopilotPlanValidationRules {
+  /** The rules that may refuse its inserts, in the order of the plan's objects, then by name. */
+  readonly rules: readonly AutopilotValidationRule[];
+  /**
+   * Per object, the rules whose formula holds only on a change of a record,
+   * which an insert never is: left out of `rules`. The second pass updates
+   * records it inserted, to fill lookups and give statuses back, and they may
+   * refuse it. Absent when there are none.
+   */
+  readonly onChangeOnly?: ReadonlyArray<{
+    readonly objectApiName: ApiName;
+    readonly names: readonly string[];
+  }>;
+  /** Why the target would not list them: any rule it holds may refuse a record. */
+  readonly unread?: string;
+  /** Why what the user the run writes as holds could not be read: whether a rule is lifted for them is not known. */
+  readonly heldUnread?: string;
+}
+
 /** What a plan says of the currencies the target does not hold active. */
 export interface AutopilotCurrencyPlan {
   /** The currencies, sorted. */

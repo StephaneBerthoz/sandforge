@@ -35,6 +35,8 @@ export {
   type AutopilotCannotFit,
   type AutopilotFitReport,
   type AutopilotPlanWriteGate,
+  type AutopilotValidationRule,
+  type AutopilotPlanValidationRules,
   type AutopilotCurrencyPlan,
   type ExpectedPersonalData,
   type AnonymizationSummary,
@@ -204,6 +206,7 @@ export * from './utils/format-utils.js';
 export * from './utils/persona-field-rules.js';
 export * from './utils/seed-relations.js';
 export * from './utils/account-kinds.js';
+export { VALIDATION_REFUSAL, ruleOfRefusal } from './utils/autopilot-validation-rules.js';
 export {
   TRANSFORM_RULE_BAD_PATTERN,
   TRANSFORM_RULE_NO_FIELD,

@@ -6017,6 +6017,24 @@
       "copyInto": "Copiar para {{target}}",
       "checkpointRecommended": "Uma execução do Autopilot não pode ser removida depois: marque Primeiro um ponto de verificação para poder retrocedê-la."
     },
+    "rules": {
+      "title": "Regras de validação de {{target}}",
+      "intro": "As que podem recusar os registros que esta execução insere. O SandForge não as avalia: {{target}} o faz, à entrada de cada registro, e um registro que uma delas recusa não é gravado.",
+      "none": "{{target}} não tem nenhuma regra de validação ativa nos objetos que esta execução grava.",
+      "noneOnInsert": "Nenhuma delas pode recusar uma inserção.",
+      "unread": "As regras de validação de {{target}} não puderam ser listadas ({{reason}}): qualquer uma delas pode recusar um registro.",
+      "held": "Sem efeito nesta execução: o usuário com que o SandForge grava tem {{permissions}}.",
+      "mute": "Suspensa para a execução: o silenciamento atribui {{permissionSet}}, que contém {{permissions}}.",
+      "notHeld": "Suspensa para um usuário que tem {{permissions}}, que o usuário com que o SandForge grava não tem.",
+      "heldUnknown": "Suspensa para um usuário que tem {{permissions}}; não foi possível ler se o usuário com que o SandForge grava o tem.",
+      "noBypass": "Nenhuma permissão personalizada a suspende.",
+      "formulaNotRead": "Sua fórmula não foi lida: não se sabe o que a suspende.",
+      "onChangeOnly": "Deixadas de fora, pois sua fórmula só vale na alteração de um registro, o que uma inserção nunca é; a segunda passada, que preenche as pesquisas e devolve os status, pode encontrá-las: {{rules}}.",
+      "heldUnread": "As permissões personalizadas do usuário com que o SandForge grava não puderam ser lidas ({{reason}}).",
+      "refusedBy": "Recusado por {{rule}}, que o plano listou.",
+      "refusedByARule": "Recusado por uma regra de validação do destino: o plano listou as que podem recusar estas inserções.",
+      "refusedUnlisted": "Recusado por uma regra de validação do destino, que o plano não pôde listar."
+    },
     "graph": {
       "title": "Grafo de dependências",
       "legend": {

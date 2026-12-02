@@ -6017,6 +6017,24 @@
       "copyInto": "Copier dans {{target}}",
       "checkpointRecommended": "Une exécution Autopilot ne se supprime pas ensuite : cochez Point de contrôle d'abord pour pouvoir revenir en arrière."
     },
+    "rules": {
+      "title": "Règles de validation de {{target}}",
+      "intro": "Celles qui peuvent refuser les enregistrements que ce run insère. SandForge ne les évalue pas : {{target}} le fait, à l’entrée de chaque enregistrement, et un enregistrement que l’une d’elles refuse n’est pas écrit.",
+      "none": "{{target}} n’a aucune règle de validation active sur les objets que ce run écrit.",
+      "noneOnInsert": "Aucune ne peut refuser une insertion.",
+      "unread": "Les règles de validation de {{target}} n’ont pas pu être listées ({{reason}}) : n’importe laquelle peut refuser un enregistrement.",
+      "held": "Sans effet pour ce run : l’utilisateur sous lequel SandForge écrit détient {{permissions}}.",
+      "mute": "Levée pour le run : la mise en sourdine attribue {{permissionSet}}, qui contient {{permissions}}.",
+      "notHeld": "Levée pour un utilisateur qui détient {{permissions}}, ce que l’utilisateur sous lequel SandForge écrit ne détient pas.",
+      "heldUnknown": "Levée pour un utilisateur qui détient {{permissions}} ; on n’a pas pu lire si l’utilisateur sous lequel SandForge écrit le détient.",
+      "noBypass": "Aucune autorisation personnalisée ne la lève.",
+      "formulaNotRead": "Sa formule n’a pas été lue : ce qui la lève n’est pas connu.",
+      "onChangeOnly": "Écartées, leur formule ne valant qu’au changement d’un enregistrement, ce qu’une insertion n’est jamais ; la seconde passe, qui remplit les recherches et rend les statuts, peut les rencontrer : {{rules}}.",
+      "heldUnread": "Les autorisations personnalisées de l’utilisateur sous lequel SandForge écrit n’ont pas pu être lues ({{reason}}).",
+      "refusedBy": "Refusé par {{rule}}, que le plan a listée.",
+      "refusedByARule": "Refusé par une règle de validation de la cible : le plan a listé celles qui peuvent refuser ces insertions.",
+      "refusedUnlisted": "Refusé par une règle de validation de la cible, que le plan n’a pas pu lister."
+    },
     "graph": {
       "title": "Graphe de dépendances",
       "legend": {

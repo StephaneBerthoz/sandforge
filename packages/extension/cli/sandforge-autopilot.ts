@@ -163,6 +163,13 @@ import {
   runEmailsOf,
   type RunEmailsInput,
 } from '../src/modules/forge/targetDeliverability.js';
+import {
+  planRulesReadsOver,
+  planValidationRuleLines,
+  readPlanValidationRules,
+  refusedByRuleLine,
+} from '../src/modules/autopilot/autopilotValidationRules.js';
+import type { AutopilotPlanValidationRules } from '@sandforge/shared';
 
 const HELP = `sandforge autopilot — run an Autopilot copy between two orgs, without the editor.
 
@@ -1003,6 +1010,25 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       ? await autopilotSourceApiCheck(writePlan, () => readApiBudget(sourceConn))
       : undefined;
   if (sourceApi) log(sourceReadsLine(sourceApi, args.source));
+  // The target's validation rules on the objects the plan writes records of,
+  // read as Sync's simulation reads them and never evaluated: each that may
+  // refuse an insert, and whether the user the run writes as holds what lifts
+  // it, or the mute assigns it. A plan of six records said nothing of them,
+  // and its run wrote none.
+  const validationRules =
+    writePlan.totalRows > 0
+      ? await readPlanValidationRules(
+          planRulesReadsOver(targetConn),
+          // In the order its waves write them: the plan's lines name them so.
+          objectsThePlanWrites(plan).filter((name) =>
+            writePlan.objects.some(({ objectApiName, rows }) => objectApiName === name && rows > 0),
+          ),
+          mute?.plan?.alsoLifts,
+        )
+      : undefined;
+  if (validationRules) {
+    for (const line of planValidationRuleLines(validationRules, args.target)) log(line);
+  }
   /** Each reason a real run is refused for, under its code, in the order the lines say them. */
   const coded = (code: string, message: string | undefined): RunRefusal | undefined =>
     message === undefined ? undefined : { code, message };
@@ -1101,6 +1127,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
               // the words alone, a pipeline could not tell them apart.
               refusalCodes: refusedFor.map(({ code }) => code),
             },
+            // The target's rules that may refuse its inserts, and what lifts each.
+            ...(validationRules ? { validationRules } : {}),
             // What a real run's mute would assign, silence, leave running
             // and lift beside, as the lines say it.
             ...dryRunMuteOf(mute),
@@ -1290,7 +1318,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // status: the summary said `stopped` alone, a word neither used.
     const ended = { status, ...result, ...(result.stopped === true ? { cancelled: true } : {}) };
     process.stdout.write(
-      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
     if (interrupted) process.stderr.write(`${autopilotInterruptedLine(result)}\n`);
     return;
@@ -1307,7 +1335,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
   if (result.fatalError) log(`  the run died with: ${result.fatalError}`);
   for (const line of contactPointLines(result)) log(line);
-  for (const line of outcomeLines(result)) log(line);
+  for (const line of outcomeLines(result, validationRules)) log(line);
   if (interrupted) {
     process.stderr.write(`${autopilotInterruptedLine(result)}\n`);
     return;
@@ -1602,14 +1630,24 @@ export function sourceReadsLine(api: ApiBudgetCheck, source: string): string {
  * default, and one per kind of record left to the platform; then the lookups
  * the second pass filled and the statuses applied once the children were in.
  * The code is printed rather than read from the message: the message is in
- * the language of the target's running user.
+ * the language of the target's running user. Under a refusal by a validation
+ * rule, the rule of the plan's list that says its words, and what lifts it.
+ *
+ * @param rules - The plan's list of the target's validation rules; absent
+ *   when they were not read.
  */
-export function outcomeLines(result: ExecutionResult): string[] {
+export function outcomeLines(
+  result: ExecutionResult,
+  rules?: AutopilotPlanValidationRules,
+): string[] {
   const lines: string[] = [];
-  const reasons = (refusals: readonly AutopilotRefusal[]): void => {
+  const reasons = (refusals: readonly AutopilotRefusal[], objectApiName?: string): void => {
     for (const refusal of refusals) {
       const fields = refusal.fields.length > 0 ? ` [${refusal.fields.join(', ')}]` : '';
       lines.push(`      ${refusal.statusCode}${fields} x${refusal.count}: ${refusal.message}`);
+      const byRule =
+        objectApiName !== undefined ? refusedByRuleLine(rules, objectApiName, refusal) : undefined;
+      if (byRule) lines.push(`        ${byRule}`);
     }
   };
   for (const [name, outcome] of Object.entries(result.objectOutcomes ?? {})) {
@@ -1621,7 +1659,7 @@ export function outcomeLines(result: ExecutionResult): string[] {
       `  ${name.padEnd(28)} written ${outcome.written}  linked ${outcome.linked}  ` +
         `refused ${outcome.failed}${notSent > 0 ? `  not sent ${notSent}` : ''}`,
     );
-    reasons(outcome.refusals);
+    reasons(outcome.refusals, name);
     // Sent again after the target could not lock a record: those it still
     // refused are among the reasons above, which say how many times they went.
     const again = outcome.sentAgainForALock;

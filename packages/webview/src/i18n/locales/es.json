@@ -6017,6 +6017,24 @@
       "copyInto": "Copiar en {{target}}",
       "checkpointRecommended": "Una ejecución de Autopilot no se puede eliminar después: marque Primero un punto de control para poder retrocederla."
     },
+    "rules": {
+      "title": "Reglas de validación de {{target}}",
+      "intro": "Las que pueden rechazar los registros que inserta esta ejecución. SandForge no las evalúa: lo hace {{target}}, al entrar cada registro, y un registro que una de ellas rechaza no se escribe.",
+      "none": "{{target}} no tiene ninguna regla de validación activa en los objetos que escribe esta ejecución.",
+      "noneOnInsert": "Ninguna puede rechazar una inserción.",
+      "unread": "No se pudieron listar las reglas de validación de {{target}} ({{reason}}): cualquiera de ellas puede rechazar un registro.",
+      "held": "Sin efecto en esta ejecución: el usuario con el que escribe SandForge tiene {{permissions}}.",
+      "mute": "Levantada para la ejecución: el silenciamiento asigna {{permissionSet}}, que contiene {{permissions}}.",
+      "notHeld": "Levantada para un usuario que tiene {{permissions}}, que el usuario con el que escribe SandForge no tiene.",
+      "heldUnknown": "Levantada para un usuario que tiene {{permissions}}; no se pudo leer si el usuario con el que escribe SandForge lo tiene.",
+      "noBypass": "Ningún permiso personalizado la levanta.",
+      "formulaNotRead": "Su fórmula no se leyó: no se sabe qué la levanta.",
+      "onChangeOnly": "Excluidas, pues su fórmula solo se cumple al cambiar un registro, lo que una inserción nunca es; la segunda pasada, que rellena las búsquedas y devuelve los estados, puede encontrarlas: {{rules}}.",
+      "heldUnread": "No se pudieron leer los permisos personalizados del usuario con el que escribe SandForge ({{reason}}).",
+      "refusedBy": "Rechazado por {{rule}}, que el plan listó.",
+      "refusedByARule": "Rechazado por una regla de validación del destino: el plan listó las que pueden rechazar estas inserciones.",
+      "refusedUnlisted": "Rechazado por una regla de validación del destino, que el plan no pudo listar."
+    },
     "graph": {
       "title": "Grafo de dependencias",
       "legend": {

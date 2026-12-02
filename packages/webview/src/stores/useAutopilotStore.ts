@@ -3,6 +3,7 @@ import type {
   AutopilotGraph,
   AutopilotNode,
   AutopilotObjectListing,
+  AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
   ComplianceFrameworkType,
@@ -118,6 +119,7 @@ const INITIAL_STATE = {
   graph: null as AutopilotGraph | null,
   plan: null as ExecutionPlan | null,
   writeGate: null as AutopilotPlanWriteGate | null,
+  validationRules: null as AutopilotPlanValidationRules | null,
   rules: [] as AutopilotAnonymizationRule[],
   executionStatus: 'idle' as ExecutionStatus,
   selectedNodeName: null as string | null,
@@ -174,6 +176,13 @@ export interface AutopilotState {
    * run's refusal; null before.
    */
   writeGate: AutopilotPlanWriteGate | null;
+  /**
+   * The target's validation rules on the objects the plan under review
+   * writes, as its plan said them: those that may refuse its inserts, and
+   * whether the user the run writes as holds what lifts each; null before,
+   * or when they were not read.
+   */
+  validationRules: AutopilotPlanValidationRules | null;
   /** Anonymization rules to apply */
   rules: AutopilotAnonymizationRule[];
   /** Current execution status */
@@ -217,6 +226,8 @@ export interface AutopilotState {
   setPlan: (plan: ExecutionPlan | null) => void;
   /** Keep what the plan comes to against the target, as last said. */
   setWriteGate: (writeGate: AutopilotPlanWriteGate | null) => void;
+  /** Keep the target's validation rules the plan under review named. */
+  setValidationRules: (validationRules: AutopilotPlanValidationRules | null) => void;
   /** Set anonymization rules */
   setRules: (rules: AutopilotAnonymizationRule[]) => void;
   /** Set the execution status */
@@ -323,6 +334,10 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
 
   setWriteGate(writeGate: AutopilotPlanWriteGate | null): void {
     set({ writeGate });
+  },
+
+  setValidationRules(validationRules: AutopilotPlanValidationRules | null): void {
+    set({ validationRules });
   },
 
   setRules(rules: AutopilotAnonymizationRule[]): void {

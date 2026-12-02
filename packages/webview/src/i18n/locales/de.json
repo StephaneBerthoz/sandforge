@@ -6017,6 +6017,24 @@
       "copyInto": "In {{target}} kopieren",
       "checkpointRecommended": "Ein Autopilot-Lauf lässt sich danach nicht entfernen: Aktivieren Sie „Zuerst ein Prüfpunkt“, um ihn zurücksetzen zu können."
     },
+    "rules": {
+      "title": "Validierungsregeln von {{target}}",
+      "intro": "Die Regeln, die die Datensätze ablehnen können, die dieser Lauf einfügt. SandForge wertet sie nicht aus: {{target}} tut es, sobald jeder Datensatz eingeht, und ein Datensatz, den eine von ihnen ablehnt, wird nicht geschrieben.",
+      "none": "{{target}} hat keine aktive Validierungsregel auf den Objekten, die dieser Lauf schreibt.",
+      "noneOnInsert": "Keine von ihnen kann ein Einfügen ablehnen.",
+      "unread": "Die Validierungsregeln von {{target}} konnten nicht aufgelistet werden ({{reason}}): jede von ihnen kann einen Datensatz ablehnen.",
+      "held": "Für diesen Lauf still: Der Benutzer, als der SandForge schreibt, hat {{permissions}}.",
+      "mute": "Für den Lauf aufgehoben: Die Stummschaltung weist {{permissionSet}} zu, das {{permissions}} enthält.",
+      "notHeld": "Aufgehoben für einen Benutzer mit {{permissions}}, das der Benutzer, als der SandForge schreibt, nicht hat.",
+      "heldUnknown": "Aufgehoben für einen Benutzer mit {{permissions}}; ob der Benutzer, als der SandForge schreibt, es hat, konnte nicht gelesen werden.",
+      "noBypass": "Keine benutzerdefinierte Berechtigung hebt sie auf.",
+      "formulaNotRead": "Ihre Formel wurde nicht gelesen: Was sie aufhebt, ist nicht bekannt.",
+      "onChangeOnly": "Ausgelassen, da ihre Formel nur bei einer Änderung eines Datensatzes greift, was ein Einfügen nie ist; der zweite Durchgang, der Nachschlagefelder füllt und Status zurückgibt, kann auf sie treffen: {{rules}}.",
+      "heldUnread": "Die benutzerdefinierten Berechtigungen des Benutzers, als der SandForge schreibt, konnten nicht gelesen werden ({{reason}}).",
+      "refusedBy": "Abgelehnt von {{rule}}, die der Plan aufgelistet hat.",
+      "refusedByARule": "Abgelehnt von einer Validierungsregel des Ziels: Der Plan hat die aufgelistet, die diese Einfügungen ablehnen können.",
+      "refusedUnlisted": "Abgelehnt von einer Validierungsregel des Ziels, die der Plan nicht auflisten konnte."
+    },
     "graph": {
       "title": "Abhängigkeitsgraph",
       "legend": {

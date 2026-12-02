@@ -6,6 +6,7 @@ import type {
   AutopilotStatusesNotApplied,
   AutopilotNodeProgress,
   AutopilotNodeRunStatus,
+  AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
   ComplianceProfile,
@@ -222,6 +223,12 @@ interface AutopilotOperation {
    * every fit starts from them, and Undo goes back to them.
    */
   fit?: OperationFit;
+  /**
+   * The target's validation rules on the objects of the plan fits start
+   * from, read once as its first plan was made: a plan of another framework,
+   * or fitted, writes the same objects or some of them.
+   */
+  validationRules?: Promise<AutopilotPlanValidationRules>;
 }
 
 /** A plan fitted to the target's storage, what it runs with and what its fit came to. */
@@ -666,29 +673,96 @@ export class AutopilotHandler implements DomainHandler {
     if (!plan || !graph) return;
     // What the plan comes to is said beside it, never in its place: a plan
     // whose figures could not be told is shown without them.
-    let writeGate: AutopilotPlanWriteGate | undefined;
-    try {
-      writeGate = scanResult
-        ? await this.planWriteGate(
-            operation.targetOrgId,
-            autopilotWritePlan(plan, scanResult.recordCounts, scanResult.personAccounts),
-            storage ?? (await this.readTargetDataStorage(operation.targetOrgId)),
-          )
-        : undefined;
-    } catch (err: unknown) {
-      this.deps.log(
-        `[WARN] ${msg.type}: what the plan comes to against the target could not be told ` +
-          `(${extractErrorMessage(err)})`,
-      );
-    }
+    const gateOf = async (): Promise<AutopilotPlanWriteGate | undefined> => {
+      try {
+        return scanResult
+          ? await this.planWriteGate(
+              operation.targetOrgId,
+              autopilotWritePlan(plan, scanResult.recordCounts, scanResult.personAccounts),
+              storage ?? (await this.readTargetDataStorage(operation.targetOrgId)),
+            )
+          : undefined;
+      } catch (err: unknown) {
+        this.deps.log(
+          `[WARN] ${msg.type}: what the plan comes to against the target could not be told ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      }
+    };
+    // And the target's rules that may refuse its inserts, read beside it, and
+    // never in its place either.
+    const [writeGate, validationRules] = await Promise.all([
+      gateOf(),
+      this.planValidationRules(operation, plan, scanResult).catch((err: unknown) => {
+        this.deps.log(
+          `[WARN] ${msg.type}: the target's validation rules could not be listed ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      }),
+    ]);
     if ((operation.fit ?? operation).plan !== plan) return;
     const response = buildResponse(this.deps, msg, 'autopilot:plan-ready', {
       plan,
       graph,
       ...(writeGate ? { writeGate } : {}),
+      ...(validationRules ? { validationRules } : {}),
       ...(fitNotApplied ? { fitNotApplied } : {}),
     });
     this.deps.broker.postToWebview(response);
+  }
+
+  /**
+   * The target's active validation rules on the objects of `plan` that hold
+   * records, as its Review lists them: those that may refuse its inserts, and
+   * whether the user the run writes as holds what lifts each. Read once for
+   * the objects of the plan fits start from, and narrowed to `plan`'s. Never
+   * evaluated, and never refuses a plan: what the target would not say is
+   * said. A plan of six records said nothing of a rule, and its run wrote none.
+   */
+  private async planValidationRules(
+    operation: AutopilotOperation,
+    plan: ExecutionPlan,
+    scanResult: SchemaScanResult | undefined,
+  ): Promise<AutopilotPlanValidationRules | undefined> {
+    const from = operation.scanResult;
+    if (!operation.plan || !from || !scanResult) return undefined;
+    const holding = (of: Pick<ExecutionPlan, 'waves'>, counts: ReadonlyMap<string, number>) =>
+      objectsThePlanWrites(of).filter((name) => (counts.get(name) ?? 0) > 0);
+    const rules = await import('../../modules/autopilot/autopilotValidationRules.js');
+    const reading = (operation.validationRules ??= this.readPlanRules(
+      operation.targetOrgId,
+      holding(operation.plan, from.recordCounts),
+    ));
+    const list = await reading;
+    // A list the target would not give is asked again with the next plan.
+    if (list.unread !== undefined && operation.validationRules === reading) {
+      operation.validationRules = undefined;
+    }
+    return rules.planValidationRulesFor(list, holding(plan, scanResult.recordCounts));
+  }
+
+  /** The rules of `objects` read over the target, or why they could not be. */
+  private async readPlanRules(
+    targetOrgId: string,
+    objects: readonly string[],
+  ): Promise<AutopilotPlanValidationRules> {
+    try {
+      const { planRulesReadsOver, readPlanValidationRules } =
+        await import('../../modules/autopilot/autopilotValidationRules.js');
+      const conn = await getJsforceConnection(
+        targetOrgId,
+        this.deps.orgRegistry,
+        this.deps.orgManager,
+      );
+      return await new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout(
+        'autopilot:validation-rules',
+        () => readPlanValidationRules(planRulesReadsOver(conn), objects),
+      );
+    } catch (err: unknown) {
+      return { rules: [], unread: extractErrorMessage(err) };
+    }
   }
 
   /**

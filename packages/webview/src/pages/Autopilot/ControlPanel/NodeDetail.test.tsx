@@ -98,4 +98,42 @@ describe('NodeDetail', () => {
     expect(hint.textContent).toContain(en.errors.parentRefused.keptEmpty.explanation);
     expect(hint.textContent).not.toContain(en.errors.parentRefused.explanation);
   });
+
+  it('names under the records a validation rule refused the rule the plan listed, and what lifts it', () => {
+    // Run for real, three accounts were refused by a rule no plan had named.
+    const store = useAutopilotStore.getState();
+    store.setGraph(graphOf());
+    store.selectNode('Opportunity');
+    store.setValidationRules({
+      rules: [
+        {
+          objectApiName: 'Opportunity',
+          name: 'Stage_Locked',
+          message: 'The stage cannot be set here.',
+          liftedBy: ['Opportunity_Bypass'],
+        },
+      ],
+    });
+    render(<NodeDetail />);
+
+    act(() =>
+      store.updateNodeOutcome('Opportunity', {
+        failureCount: 3,
+        refusals: [
+          {
+            statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+            fields: [],
+            count: 3,
+            message: 'The stage cannot be set here.',
+          },
+        ],
+      }),
+    );
+
+    const line = within(screen.getByTestId('node-refusals')).getByRole('listitem');
+    expect(within(line).getByTestId('node-refused-by-rule').textContent).toBe(
+      'Refused by Stage_Locked, which the plan listed. Lifted for a user who holds ' +
+        '$Permission.Opportunity_Bypass, which the user SandForge writes as does not.',
+    );
+  });
 });

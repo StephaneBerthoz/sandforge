@@ -175,6 +175,32 @@ describe('Step4_Review', () => {
     expect(screen.getByTestId('execute-button').getAttribute('aria-describedby')).toBe(note.id);
   });
 
+  it("names before Run the target's validation rules the plan said, under the target's name", () => {
+    // Run for real, a plan of six records said nothing of the rule that
+    // refused its three accounts, and its run wrote none.
+    const { rerender } = render(<Step4Review {...defaultProps} />);
+    expect(screen.queryByTestId('step4-validation-rules')).toBeNull();
+
+    act(() =>
+      useAutopilotStore.getState().setValidationRules({
+        rules: [
+          {
+            objectApiName: 'Account',
+            name: 'Provider_Only',
+            message: 'Only providers may be edited.',
+            liftedBy: ['Account_Bypass'],
+          },
+        ],
+      }),
+    );
+    rerender(<Step4Review {...defaultProps} />);
+
+    const section = screen.getByTestId('step4-validation-rules');
+    expect(section.textContent).toContain('Validation rules of QASandbox');
+    expect(section.textContent).toContain('Provider_Only');
+    act(() => useAutopilotStore.getState().setValidationRules(null));
+  });
+
   it('holds Execute while the plan is built again', () => {
     render(<Step4Review {...defaultProps} planning />);
     expect(screen.getByTestId('step4-planning')).toBeDefined();

@@ -9,6 +9,7 @@ import { uiLocale } from '../../../utils/formatters';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { AutopilotNodeFit } from '../AutopilotWizard/AutopilotFitPanel';
+import { RefusedByRule } from '../AutopilotWizard/ValidationRulesReview';
 import { RecordTypeGivenLine } from '../../shared/RecordTypeGivenLine';
 import { SentAgainForALockLine } from '../../shared/SentAgainForALockLine';
 
@@ -33,12 +34,15 @@ const RefusalHint: React.FC<{ refusal: AutopilotRefusal }> = ({ refusal }) => {
  * record type the running user cannot use take a line per record type, each
  * under the same code and field: the message tells them apart.
  */
-const RefusalList: React.FC<{ title: string; refusals: AutopilotRefusal[]; testId: string }> = ({
-  title,
-  refusals,
-  testId,
-}) => {
+const RefusalList: React.FC<{
+  title: string;
+  refusals: AutopilotRefusal[];
+  testId: string;
+  /** The object whose inserts were refused: under a validation rule's refusal, the rule Review listed. */
+  objectApiName?: string;
+}> = ({ title, refusals, testId, objectApiName }) => {
   const { t } = useTranslation();
+  const validationRules = useAutopilotStore((s) => s.validationRules);
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
       <h5 className="text-xs text-text-secondary">{title}</h5>
@@ -60,6 +64,13 @@ const RefusalList: React.FC<{ title: string; refusals: AutopilotRefusal[]; testI
               </span>
             </span>
             <span className="wrap-break-word text-text-secondary">{refusal.message}</span>
+            {objectApiName !== undefined && (
+              <RefusedByRule
+                rules={validationRules}
+                objectApiName={objectApiName}
+                refusal={refusal}
+              />
+            )}
             <RefusalHint refusal={refusal} />
           </li>
         ))}
@@ -173,6 +184,7 @@ export const NodeDetail: React.FC = () => {
           title={t('autopilot.control.refusals')}
           refusals={selectedNode.refusals}
           testId="node-refusals"
+          objectApiName={selectedNode.objectApiName}
         />
       )}
 

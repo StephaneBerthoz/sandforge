@@ -482,6 +482,23 @@ export interface ActiveValidationRule {
    * Absent for a rule whose formula may hold on an insert, or was not read.
    */
   onChangeOnly?: true;
+  /**
+   * The custom permissions whose holder the rule's formula keeps out of it
+   * (`NOT($Permission.X)`), as {@link bypassesOf} names them: empty when it
+   * names none. Set only for a reader that asks for them
+   * ({@link ActiveRulesOptions}), and a rule whose formula was read.
+   */
+  liftedBy?: string[];
+}
+
+/** What a read of the active validation rules keeps beside them. */
+export interface ActiveRulesOptions {
+  /**
+   * Keep, of each rule whose formula is read, the custom permissions that
+   * lift it (`ActiveValidationRule.liftedBy`): an Autopilot plan says, of
+   * each rule, whether the user the run writes as holds one.
+   */
+  liftedBy?: boolean;
 }
 
 /**
@@ -532,12 +549,14 @@ export type ToolingRetrieves = (reads: readonly ToolingRetrieve[]) => Promise<To
  * retrieve, {@link FORMULA_REQUESTS_BOUND} requests at most, a query the org
  * halts sent again among them. A rule whose formula is not read — past the
  * bound, refused, or with no id a query can hold — is left as it is: one that
- * may refuse an insert.
+ * may refuse an insert. Asked to, it keeps what lifts each rule read
+ * (`liftedBy`).
  */
 async function markChangeOnlyRules(
   rules: ReadonlyArray<{ id: string; rule: ActiveValidationRule }>,
   toolingQueries: ToolingQueries,
   toolingRetrieves?: ToolingRetrieves,
+  options: ActiveRulesOptions = {},
 ): Promise<void> {
   const readable = rules.filter(({ id }) => SF_ID_RE.test(id));
   if (readable.length === 0) return;
@@ -554,9 +573,9 @@ async function markChangeOnlyRules(
               typeof metadata === 'object' && metadata !== null
                 ? (metadata as { errorConditionFormula?: unknown }).errorConditionFormula
                 : undefined;
-            if (typeof formula === 'string' && holdsOnlyOnChange(formula)) {
-              rule.onChangeOnly = true;
-            }
+            if (typeof formula !== 'string') return;
+            if (holdsOnlyOnChange(formula)) rule.onChangeOnly = true;
+            if (options.liftedBy) rule.liftedBy = bypassesOf(formula).permissions;
           },
           // Unread, the rule stays one that may refuse an insert.
           refused: () => undefined,
@@ -601,6 +620,7 @@ async function markChangeOnlyRules(
  *   marked.
  * @param toolingRetrieves - Rules retrieved by id on the same org, 25 a
  *   composite; without it, the formulas are read by query, five a composite.
+ * @param options - What to keep beside the rules: see {@link ActiveRulesOptions}.
  */
 export async function readActiveValidationRules(
   toolingQuery: (soql: string) => Promise<Row[]>,
@@ -608,6 +628,7 @@ export async function readActiveValidationRules(
   fieldsOf?: (objectApiName: string) => Promise<ReadonlyArray<{ name: string; label?: string }>>,
   toolingQueries?: ToolingQueries,
   toolingRetrieves?: ToolingRetrieves,
+  options: ActiveRulesOptions = {},
 ): Promise<ActiveValidationRule[]> {
   const queryable = [...new Set(objectApiNames)].filter((name) => API_NAME_RE.test(name));
   if (queryable.length === 0) return [];
@@ -659,7 +680,9 @@ export async function readActiveValidationRules(
         (order.get(a.rule.objectApiName) ?? 0) - (order.get(b.rule.objectApiName) ?? 0) ||
         a.rule.name.localeCompare(b.rule.name),
     );
-  if (toolingQueries) await markChangeOnlyRules(sorted, toolingQueries, toolingRetrieves);
+  if (toolingQueries) {
+    await markChangeOnlyRules(sorted, toolingQueries, toolingRetrieves, options);
+  }
   return sorted.map(({ rule }) => rule);
 }
 
@@ -769,21 +792,23 @@ export async function readValidationRuleBypasses(
 /**
  * {@link readActiveValidationRules} over one Tooling API, with the fields of
  * each object read there too (`fieldLabelsSoql`): the reader Sync's
- * simulation, its command line and Frozen's load preview list the target's
- * rules with. Wired in one of them alone, a French target's rules reached the
- * others with their field missing — the label the org answers names no API
- * name — while the load preview named it.
+ * simulation, its command line, Frozen's load preview and an Autopilot plan
+ * list the target's rules with. Wired in one of them alone, a French target's
+ * rules reached the others with their field missing — the label the org
+ * answers names no API name — while the load preview named it.
  *
  * @param toolingQuery - A SOQL query on the target's Tooling API, every page of it.
  * @param toolingQueries - Tooling composites on the target, which each rule's
  *   formula is read through, to mark the rules that refuse an update only.
  * @param toolingRetrieves - Rules retrieved by id on the target, 25 a
  *   composite, beside those queries.
+ * @param options - What to keep beside the rules: see {@link ActiveRulesOptions}.
  */
 export function toolingValidationRules(
   toolingQuery: (soql: string) => Promise<Row[]>,
   toolingQueries?: ToolingQueries,
   toolingRetrieves?: ToolingRetrieves,
+  options: ActiveRulesOptions = {},
 ): (objectApiNames: readonly string[]) => Promise<ActiveValidationRule[]> {
   // The field a rule shows its error on comes back as its label in the org's
   // language, read back to its API name by the labels the org's field
@@ -809,6 +834,7 @@ export function toolingValidationRules(
       fieldsOf,
       toolingQueries,
       toolingRetrieves,
+      options,
     );
 }
 

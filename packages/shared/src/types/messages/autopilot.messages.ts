@@ -7,6 +7,7 @@ import type {
   AnonymizationOverride,
   AutopilotFitMode,
   AutopilotFitReport,
+  AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   AutopilotRefusal,
   AutopilotRunStatus,
@@ -107,6 +108,13 @@ export interface AutopilotPlanReady extends BaseMessage {
      * would take. Absent when it was not read.
      */
     writeGate?: AutopilotPlanWriteGate;
+    /**
+     * The target's active validation rules on the objects the plan writes,
+     * read from its metadata as the plan is made: those that may refuse its
+     * inserts, each with whether the user the run writes as holds what lifts
+     * it. Never evaluated. Absent when they were not read.
+     */
+    validationRules?: AutopilotPlanValidationRules;
     /**
      * What an `autopilot:fit-plan` came to when it fitted nothing: the plan
      * fits as it stands (`heldBy: 'whole'`), or `cannotFit` says why nothing

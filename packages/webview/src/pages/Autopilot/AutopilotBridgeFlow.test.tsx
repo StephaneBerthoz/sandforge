@@ -579,6 +579,68 @@ describe('Autopilot bridge flow', () => {
     expect(refusals.textContent).toContain('80 records');
   });
 
+  it("names on Review the target's rules the plan-ready carries, and on the node the one that refused its records", () => {
+    // Run for real, a plan of six records said nothing of the rule that
+    // refused its three accounts, and its run wrote none.
+    render(<AutopilotPage />);
+    fireEvent.click(screen.getByTestId('source-org-org-1'));
+    fireEvent.click(screen.getByTestId('target-org-org-2'));
+    fireEvent.click(screen.getByTestId('seed-wizard-next'));
+    respondTo('autopilot:list-objects', 'autopilot:objects-listed', { objects: LISTING });
+    fireEvent.click(screen.getByTestId('object-Account'));
+    fireEvent.click(screen.getByTestId('object-Contact'));
+    fireEvent.click(screen.getByTestId('seed-wizard-next'));
+    respondTo('autopilot:scan-schema', 'autopilot:schema-result', { graph: GRAPH });
+    respondTo('autopilot:generate-plan', 'autopilot:plan-ready', {
+      plan: PLAN,
+      graph: GRAPH,
+      validationRules: {
+        rules: [
+          {
+            objectApiName: 'Account',
+            name: 'Provider_Only',
+            message: 'Only providers may be edited.',
+            liftedBy: ['Account_Bypass'],
+          },
+        ],
+      },
+    });
+
+    expect(screen.getByTestId('step4-validation-rules').textContent).toContain('Provider_Only');
+
+    fireEvent.click(screen.getByTestId('execute-button'));
+    dispatchBridgeMessage(
+      'autopilot:node-progress',
+      {
+        nodeId: 'Account',
+        objectName: 'Account',
+        status: 'failed',
+        wave: 0,
+        recordCount: 0,
+        failureCount: 3,
+        linkedCount: 0,
+        refusals: [
+          {
+            statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+            fields: [],
+            count: 3,
+            message: 'Only providers may be edited.',
+          },
+        ],
+        error: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Only providers may be edited.',
+      },
+      lastRequestOfType('autopilot:execute').id,
+    );
+    act(() => {
+      useAutopilotStore.getState().selectNode('Account');
+    });
+    fireEvent.click(screen.getByTestId('control-tab-node'));
+
+    expect(screen.getByTestId('node-refused-by-rule').textContent).toContain(
+      'Refused by Provider_Only, which the plan listed.',
+    );
+  });
+
   it('says a run left partial by its second pass, on the result and on the node, as the host sends it', () => {
     render(<AutopilotPage />);
     driveToReview();

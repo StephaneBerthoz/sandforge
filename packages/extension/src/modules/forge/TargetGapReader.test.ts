@@ -573,6 +573,57 @@ describe('readActiveValidationRules', () => {
     expect(rules.every((r) => r.onChangeOnly)).toBe(true);
   });
 
+  it('keeps, asked for them, the custom permissions whose holder a formula keeps out of the rule', async () => {
+    // Run for real, an Autopilot plan said six records without a word of the
+    // rule that refused its three accounts: it named a record type, a
+    // permission the user held, and the bypass the user did not.
+    const rows = [
+      rule(ruleId(1), 'Provider_Only', 'Account'),
+      rule(ruleId(2), 'Name_Required', 'Account'),
+      rule(ruleId(3), 'Locked_Once_Sent', 'Account'),
+      rule(ruleId(4), 'Not_Read', 'Account'),
+    ];
+    const { toolingQueries } = compositesOver(
+      {
+        [ruleId(1)]:
+          "AND(RecordType.DeveloperName = 'Provider', $Permission.Edit_Providers_Only, " +
+          'NOT($Permission.Account_Bypass_Rules))',
+        [ruleId(2)]: 'ISBLANK(Name)',
+        [ruleId(3)]: 'AND(ISCHANGED(Status__c), NOT($Permission.Account_Bypass_Rules))',
+      },
+      [ruleId(4)],
+    );
+
+    const asked = await readActiveValidationRules(
+      async () => rows,
+      ['Account'],
+      undefined,
+      toolingQueries,
+      undefined,
+      { liftedBy: true },
+    );
+    const unasked = await readActiveValidationRules(
+      async () => rows,
+      ['Account'],
+      undefined,
+      toolingQueries,
+    );
+
+    expect(Object.fromEntries(asked.map((r) => [r.name, r.liftedBy]))).toEqual({
+      Locked_Once_Sent: ['Account_Bypass_Rules'],
+      Name_Required: [],
+      // The permission the rule requires held keeps nothing quiet: only the
+      // one it requires not held does.
+      Provider_Only: ['Account_Bypass_Rules'],
+      // Its formula unread, what lifts it is not known: no key at all.
+      Not_Read: undefined,
+    });
+    expect(asked.find((r) => r.name === 'Not_Read')).not.toHaveProperty('liftedBy');
+    expect(asked.find((r) => r.name === 'Locked_Once_Sent')?.onChangeOnly).toBe(true);
+    // Sync's simulation and Frozen's preview, which do not ask, list what they listed.
+    expect(unasked.some((r) => 'liftedBy' in r)).toBe(false);
+  });
+
   it('reads no formula without a way to send composites, and marks no rule', async () => {
     const asked: string[] = [];
     const rules = await readActiveValidationRules(
