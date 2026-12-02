@@ -208,9 +208,10 @@ describe('autopilotComposition', () => {
     expect(result.totalSuccess).toBe(1);
     expect(result.completedObjects).toContain('Account');
     // The executor reads the source a page at a time in id order: an OFFSET
-    // past 2 000 is refused.
+    // past 2 000 is refused. A page asks no more than what is left of the
+    // object, the one record its count gave: a page of 200 wrote the whole of it.
     expect(source.query).toHaveBeenCalledWith(
-      'SELECT FIELDS(ALL) FROM Account ORDER BY Id LIMIT 200',
+      'SELECT FIELDS(ALL) FROM Account ORDER BY Id LIMIT 1',
     );
     // The insert path strips the source Id and jsforce attributes before create.
     expect(target.create).toHaveBeenCalledTimes(1);
