@@ -2530,8 +2530,9 @@
         "phone": "a phone number (its last 8 digits)",
         "name": "a full name"
       },
-      "ids": "Records: {{ids}}",
-      "idsFirst": "First records: {{ids}}",
+      "ids": "Records:",
+      "idsFirst": "First records:",
+      "openRecord": "Open {{object}} {{id}} in {{org}}",
       "unseen": "{{object}}: not compared, the org no longer shows {{fields}} to the user SandForge connects as.",
       "notRead": "{{object}}: records not read, the org refused the read ({{code}}).",
       "slices": "Slices: {{read}} read, {{restored}} restored since, {{notTaken}} never backed up. Records no slice kept: {{notKept}}.",

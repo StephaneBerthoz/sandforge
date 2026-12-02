@@ -2357,8 +2357,9 @@
         "phone": "電話番号 (末尾 8 桁)",
         "name": "氏名"
       },
-      "ids": "レコード: {{ids}}",
-      "idsFirst": "最初のレコード: {{ids}}",
+      "ids": "レコード:",
+      "idsFirst": "最初のレコード:",
+      "openRecord": "{{org}} で {{object}} {{id}} を開く",
       "unseen": "{{object}}: 比較していません。SandForge が接続するユーザーに組織が {{fields}} を表示しなくなりました。",
       "notRead": "{{object}}: 読み直せなかったレコードがあります。組織が読み取りを拒否しました ({{code}})。",
       "slices": "分割: {{read}} 件読み直し、{{restored}} 件はその後リストア、{{notTaken}} 件はバックアップされていません。どの分割にも保持されなかったレコード: {{notKept}}。",

@@ -1,7 +1,9 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ExternalLink } from 'lucide-react';
 import type {
   DataOpsAnonymizeVerifyExportResponse,
+  DataOpsAnonymizeVerifyOpenResponse,
   MaskingAttestationFormat,
   MaskingVerification,
   MaskingVerdict,
@@ -19,6 +21,9 @@ const VERIFY_TIMEOUT_MS = 30 * 60_000;
 /** What the host answers an attestation's export with. */
 type ExportAnswer = DataOpsAnonymizeVerifyExportResponse['payload'];
 
+/** What the host answers the opening of a record with: what the browser did. */
+type OpenAnswer = DataOpsAnonymizeVerifyOpenResponse['payload'];
+
 /** The color each verdict is said in. */
 const VERDICT_CLASS: Record<MaskingVerdict, string> = {
   clean: 'text-text-primary',
@@ -26,18 +31,42 @@ const VERDICT_CLASS: Record<MaskingVerdict, string> = {
   incomplete: 'text-status-warning',
 };
 
-/** Record Ids, the first ones when the host gave fewer than the records it counted. */
-const RecordIds: React.FC<{ ids: readonly string[] | undefined; count: number }> = ({
-  ids,
-  count,
-}) => {
+/** Props of {@link RecordIds}. */
+interface RecordIdsProps {
+  ids: readonly string[] | undefined;
+  count: number;
+  /** The object of the records, and the org they are in, which each button names. */
+  object: string;
+  org: string;
+  onOpen: (recordId: string) => void;
+}
+
+/**
+ * Record Ids, the first ones when the host gave fewer than the records it
+ * counted: each a button that has the host open the record in the org, named
+ * for what it opens, as Forge's Id map opens the records a run created.
+ */
+const RecordIds: React.FC<RecordIdsProps> = ({ ids, count, object, org, onOpen }) => {
   const { t } = useTranslation();
   if (!ids || ids.length === 0) return null;
   return (
     <p className="pl-4 font-mono text-[11px] text-text-secondary break-all select-text">
-      {t(ids.length < count ? 'dataops.verify.idsFirst' : 'dataops.verify.ids', {
-        ids: ids.join(', '),
-      })}
+      {t(ids.length < count ? 'dataops.verify.idsFirst' : 'dataops.verify.ids')}{' '}
+      {ids.map((id, at) => (
+        <React.Fragment key={id}>
+          {at > 0 && ', '}
+          <button
+            type="button"
+            onClick={() => onOpen(id)}
+            aria-label={t('dataops.verify.openRecord', { object, id, org })}
+            data-testid="masking-verify-open"
+            className="inline-flex items-center gap-1 font-mono text-text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid"
+          >
+            {id}
+            <ExternalLink size={10} aria-hidden="true" className="shrink-0" />
+          </button>
+        </React.Fragment>
+      ))}
     </p>
   );
 };
@@ -48,13 +77,18 @@ const RecordIds: React.FC<{ ids: readonly string[] | undefined; count: number }>
  * elsewhere, with the Ids of their records to open or mask again. Never a
  * value: the host gives none.
  */
-const VerificationResult: React.FC<{ found: MaskingVerification }> = ({ found }) => {
+const VerificationResult: React.FC<{
+  found: MaskingVerification;
+  onOpen: (recordId: string) => void;
+}> = ({ found, onOpen }) => {
   const { t } = useTranslation();
   const compared = found.objects.reduce(
     (sum, o) => sum + o.fields.reduce((n, f) => n + f.compared, 0),
     0,
   );
   const { totals, reads } = found;
+  /** The org the records open in, as the page names it. */
+  const orgName = found.org.name;
   return (
     <div
       className="flex flex-col gap-1 text-xs text-text-primary"
@@ -140,7 +174,13 @@ const VerificationResult: React.FC<{ found: MaskingVerification }> = ({ found })
                     compared: formatNumber(field.compared),
                   })}
                 </p>
-                <RecordIds ids={field.leftIds} count={field.left} />
+                <RecordIds
+                  ids={field.leftIds}
+                  count={field.left}
+                  object={object.objectApiName}
+                  org={orgName}
+                  onOpen={onOpen}
+                />
               </div>
             ))}
           {object.elsewhere.map((found) => (
@@ -157,7 +197,13 @@ const VerificationResult: React.FC<{ found: MaskingVerification }> = ({ found })
                   as: t(`dataops.verify.as.${found.as}`),
                 })}
               </p>
-              <RecordIds ids={found.ids} count={found.records} />
+              <RecordIds
+                ids={found.ids}
+                count={found.records}
+                object={object.objectApiName}
+                org={orgName}
+                onOpen={onOpen}
+              />
             </div>
           ))}
           {object.fieldsUnseen && object.fieldsUnseen.length > 0 && (
@@ -211,6 +257,10 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
     // The dialog waits on the person choosing where the file goes.
     timeoutMs: 10 * 60_000,
   });
+  const opener = useBridgeMutation<OpenAnswer>('dataops:anonymize:verify:open', {
+    responseType: 'dataops:anonymize:verify:open:response',
+    errorType: 'dataops:error',
+  });
   // An answer of another backup is not this one's.
   const found = verify.data && verify.data.backupId === backupId ? verify.data : null;
   const saved =
@@ -220,6 +270,16 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
   const exportAs = (format: MaskingAttestationFormat): void => {
     if (found) exported.mutate({ verificationId: found.verificationId, format });
   };
+  /*
+   * The page names the verification and the record; the host finds the org
+   * and the object in the verification it holds, and builds the address.
+   */
+  const openRecord = (recordId: string): void => {
+    if (found) opener.mutate({ verificationId: found.verificationId, recordId });
+  };
+  /** Why the last record asked for did not open, or null. */
+  const openFailure =
+    opener.error ?? (opener.data?.status === 'error' ? opener.data.message : null);
 
   return (
     <div className="flex flex-col gap-2" data-testid={`masking-verify-${backupId}`}>
@@ -249,7 +309,16 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
       )}
       {found && !verify.loading && (
         <>
-          <VerificationResult found={found} />
+          <VerificationResult found={found} onOpen={openRecord} />
+          {openFailure && !opener.loading && (
+            <p
+              role="alert"
+              className="text-xs text-status-error"
+              data-testid="masking-verify-open-error"
+            >
+              {openFailure}
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"

@@ -2530,8 +2530,9 @@
         "phone": "un numéro de téléphone (ses 8 derniers chiffres)",
         "name": "un nom complet"
       },
-      "ids": "Enregistrements : {{ids}}",
-      "idsFirst": "Premiers enregistrements : {{ids}}",
+      "ids": "Enregistrements :",
+      "idsFirst": "Premiers enregistrements :",
+      "openRecord": "Ouvrir {{object}} {{id}} dans {{org}}",
       "unseen": "{{object}} : non comparés, l'org ne montre plus {{fields}} à l'utilisateur avec lequel SandForge se connecte.",
       "notRead": "{{object}} : enregistrements non relus, l'org a refusé la lecture ({{code}}).",
       "slices": "Tranches : {{read}} relues, {{restored}} restaurées depuis, {{notTaken}} jamais sauvegardées. Enregistrements qu'aucune tranche n'a conservés : {{notKept}}.",

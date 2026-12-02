@@ -1277,8 +1277,15 @@ export class ExtensionHandlers {
       this.emptyHandler,
     );
 
-    // DataOps — verifying a masking, and its attestation
-    route(['dataops:anonymize:verify', 'dataops:anonymize:verify:export'], this.verifyHandler);
+    // DataOps — verifying a masking, its attestation, and opening the records it found
+    route(
+      [
+        'dataops:anonymize:verify',
+        'dataops:anonymize:verify:export',
+        'dataops:anonymize:verify:open',
+      ],
+      this.verifyHandler,
+    );
 
     // Automation
     route(

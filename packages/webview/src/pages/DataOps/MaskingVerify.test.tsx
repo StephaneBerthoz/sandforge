@@ -24,6 +24,7 @@ const idle = (): MutationState => ({
 
 let verify: MutationState;
 let exported: MutationState;
+let opener: MutationState;
 
 vi.mock('../../hooks/useBridgeMutation', () => ({
   useBridgeMutation: (type: string) =>
@@ -31,7 +32,9 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
       ? verify
       : type === 'dataops:anonymize:verify:export'
         ? exported
-        : idle(),
+        : type === 'dataops:anonymize:verify:open'
+          ? opener
+          : idle(),
 }));
 
 /** A verification that found an address left in Email and one copied into Description. */
@@ -89,6 +92,7 @@ describe('MaskingVerify', () => {
   beforeEach(() => {
     verify = idle();
     exported = idle();
+    opener = idle();
   });
 
   it('asks the host to verify the backup of the org, and nothing before the click', () => {
@@ -115,6 +119,30 @@ describe('MaskingVerify', () => {
     ).toBe(
       'Contact.Description holds an email address on 2 records' +
         'First records: 003000000000002AAA',
+    );
+  });
+
+  it('opens each record listed in the org, through the host, by the verification and its Id', () => {
+    verify.data = found();
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Contact 003000000000002AAA in UAT' }));
+
+    expect(opener.mutate).toHaveBeenCalledWith({
+      verificationId: 'v-1',
+      recordId: '003000000000002AAA',
+    });
+    expect(screen.getAllByTestId('masking-verify-open')).toHaveLength(2);
+  });
+
+  it('says why a record did not open', () => {
+    verify.data = found();
+    opener.data = { status: 'error', message: 'VS Code did not open the page.' };
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-open-error').textContent).toBe(
+      'VS Code did not open the page.',
     );
   });
 

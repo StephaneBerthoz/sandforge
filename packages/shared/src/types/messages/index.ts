@@ -320,6 +320,8 @@ import type {
   DataOpsAnonymizeVerifyResponse,
   DataOpsAnonymizeVerifyExportRequest,
   DataOpsAnonymizeVerifyExportResponse,
+  DataOpsAnonymizeVerifyOpenRequest,
+  DataOpsAnonymizeVerifyOpenResponse,
 } from './maskingVerify.messages.js';
 import type {
   PipelineRunResponse,
@@ -801,6 +803,7 @@ export type WebViewToExtensionMessage =
   | DataOpsEmptyUndoRequest
   | DataOpsAnonymizeVerifyRequest
   | DataOpsAnonymizeVerifyExportRequest
+  | DataOpsAnonymizeVerifyOpenRequest
   // Governance
   | GovernancePoliciesListRequest
   | GovernancePolicySaveRequest
@@ -1107,6 +1110,7 @@ export type ExtensionToWebViewMessage =
   | DataOpsEmptyUndoResponse
   | DataOpsAnonymizeVerifyResponse
   | DataOpsAnonymizeVerifyExportResponse
+  | DataOpsAnonymizeVerifyOpenResponse
   | DataOpsAutomationResponse
   | DataOpsErrorResponse
   // Governance

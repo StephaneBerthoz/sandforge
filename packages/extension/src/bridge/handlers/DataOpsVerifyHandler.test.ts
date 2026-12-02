@@ -8,6 +8,7 @@ import type { AuditLogEntry, BaseMessage, MaskingVerification } from '@sandforge
 import {
   DataOpsVerifyHandler,
   MASKING_STILL_RUNNING,
+  RECORD_NOT_LISTED,
   VERIFICATION_NOT_FOUND,
 } from './DataOpsVerifyHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
@@ -15,6 +16,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import type { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
@@ -277,6 +279,90 @@ describe('DataOpsVerifyHandler', () => {
       code: VERIFICATION_NOT_FOUND,
     });
     expect(save).not.toHaveBeenCalled();
+  });
+
+  describe('opening a record it listed', () => {
+    let open: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      open = vi.fn(async () => ({ status: 'opened' }));
+      handler = new DataOpsVerifyHandler(
+        deps,
+        { save } as unknown as SaveDialogAdapter,
+        { open } as unknown as ExternalBrowserAdapter,
+      );
+      handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(dir)));
+      vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+        orgType: 'Sandbox',
+        alias: 'UAT',
+        instanceUrl: 'https://example.my.salesforce.com',
+      } as never);
+    });
+
+    /** Verify the masking, and the id of the verification the page holds. */
+    async function verified(): Promise<string> {
+      await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
+      return answer<MaskingVerification>('dataops:anonymize:verify:response').verificationId;
+    }
+
+    it('opens the page of a record it found a value on, in the org it read, by the Id written either way', async () => {
+      const verificationId = await verified();
+
+      await send('dataops:anonymize:verify:open', { verificationId, recordId: ID_1 });
+      await send('dataops:anonymize:verify:open', {
+        verificationId,
+        recordId: ID_1.slice(0, 15),
+      });
+
+      expect(open.mock.calls.map(([url]) => url)).toEqual([
+        `https://example.my.salesforce.com/lightning/r/Contact/${ID_1}/view`,
+        `https://example.my.salesforce.com/lightning/r/Contact/${ID_1}/view`,
+      ]);
+      expect(answer('dataops:anonymize:verify:open:response')).toEqual({ status: 'opened' });
+    });
+
+    it('refuses a record the verification did not list, opening nothing', async () => {
+      const verificationId = await verified();
+
+      await send('dataops:anonymize:verify:open', { verificationId, recordId: ID_2 });
+
+      expect(answer<{ code: string }>('dataops:error')).toMatchObject({
+        code: RECORD_NOT_LISTED,
+      });
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('refuses a verification it does not hold, and an org with no address over HTTPS', async () => {
+      await send('dataops:anonymize:verify:open', { verificationId: 'unknown', recordId: ID_1 });
+      expect(answer<{ code: string }>('dataops:error')).toMatchObject({
+        code: VERIFICATION_NOT_FOUND,
+      });
+
+      const verificationId = await verified();
+      vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+        orgType: 'Sandbox',
+        alias: 'UAT',
+        instanceUrl: 'http://example.my.salesforce.com',
+      } as never);
+      await send('dataops:anonymize:verify:open', { verificationId, recordId: ID_1 });
+      expect(answer<{ code: string }>('dataops:error')).toMatchObject({
+        code: 'INVALID_INSTANCE_URL',
+      });
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('takes no address from the page', async () => {
+      const verificationId = await verified();
+
+      await send('dataops:anonymize:verify:open', {
+        verificationId,
+        recordId: ID_1,
+        url: 'https://elsewhere.test/',
+      });
+
+      expect(answer<{ code: string }>('dataops:error')).toMatchObject({ code: 'INVALID_PAYLOAD' });
+      expect(open).not.toHaveBeenCalled();
+    });
   });
 
   it('leaves other messages to other handlers', async () => {

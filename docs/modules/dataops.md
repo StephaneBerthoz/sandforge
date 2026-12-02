@@ -871,8 +871,11 @@ those values. It writes nothing.
   and how long it took; past the bound, the records left are counted not read,
   and `sandforge dataops verify --max-requests` reads further
 - **What the page shows.** The counts, and for each value left or found
-  elsewhere the Ids of its first 50 records, to open or mask again. No value
-  read from the org is shown, kept or logged. A verification goes in the audit
+  elsewhere the Ids of its first 50 records, to mask again. Each Id opens its
+  record in the org the verification read, in the browser: the page names the
+  verification and the record, and the extension opens only a record that
+  verification listed, from the org's own address over HTTPS. No value read
+  from the org is shown, kept or logged. A verification goes in the audit
   trail (Reports), as a masking verification, with its counts and names
 - **The attestation.** **Export attestation** saves it in Markdown or JSON:
   the org by its name and type, the template and each field with its method,

@@ -337,6 +337,8 @@ const DataOpsMessages = [
   msg('dataops:anonymize:verify:response'),
   msg('dataops:anonymize:verify:export'),
   msg('dataops:anonymize:verify:export:response'),
+  msg('dataops:anonymize:verify:open'),
+  msg('dataops:anonymize:verify:open:response'),
   msg('dataops:automation'),
   msg('dataops:automation:response'),
   msg('precheck:pii-scan'),

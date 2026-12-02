@@ -2530,8 +2530,9 @@
         "phone": "um número de telefone (seus 8 últimos dígitos)",
         "name": "um nome completo"
       },
-      "ids": "Registros: {{ids}}",
-      "idsFirst": "Primeiros registros: {{ids}}",
+      "ids": "Registros:",
+      "idsFirst": "Primeiros registros:",
+      "openRecord": "Abrir {{object}} {{id}} em {{org}}",
       "unseen": "{{object}}: não comparados, a org não mostra mais {{fields}} ao usuário com que o SandForge se conecta.",
       "notRead": "{{object}}: registros não lidos, a org recusou a leitura ({{code}}).",
       "slices": "Partes: {{read}} lidas, {{restored}} restauradas desde então, {{notTaken}} nunca copiadas. Registros que nenhuma parte guardou: {{notKept}}.",

@@ -9,6 +9,7 @@ import { buildResponse, sendHandlerError } from './HandlerTypes.js';
 import { orgIdSchema, validatePayload } from '../validatePayload.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
@@ -24,9 +25,14 @@ import {
   type KeptStores,
 } from '../../modules/dataops/maskingVerification.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
+import { recordPageUrl } from '../../modules/forge/recordPageUrl.js';
 
 /** Message types handled by DataOpsVerifyHandler. */
-const VERIFY_TYPES = new Set(['dataops:anonymize:verify', 'dataops:anonymize:verify:export']);
+const VERIFY_TYPES = new Set([
+  'dataops:anonymize:verify',
+  'dataops:anonymize:verify:export',
+  'dataops:anonymize:verify:open',
+]);
 
 /** The most requests a verification may be asked to send. */
 const MAX_REQUESTS_ASKED = 1_000_000;
@@ -43,6 +49,20 @@ export const dataOpsAnonymizeVerifyExportPayloadSchema = z.object({
   verificationId: z.string().min(1).max(200),
   format: z.enum(['markdown', 'json']),
 });
+
+/**
+ * `dataops:anonymize:verify:open`: a verification of this window, and a
+ * record it listed. Nothing else: no address comes from the page.
+ */
+export const dataOpsAnonymizeVerifyOpenPayloadSchema = z
+  .object({
+    verificationId: z.string().min(1).max(200),
+    recordId: z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/, 'Not a record Id'),
+  })
+  .strict();
+
+/** The code of a record a verification did not list, asked to be opened. */
+export const RECORD_NOT_LISTED = 'RECORD_NOT_LISTED';
 
 /** The code of a verification of a masking run still under way. */
 export const MASKING_STILL_RUNNING = 'MASKING_STILL_RUNNING';
@@ -80,17 +100,23 @@ export class DataOpsVerifyHandler implements DomainHandler {
   private backupRecords?: BackupRecordStore;
   /** The verifications this window made, newest last, by id. */
   private readonly held = new Map<string, MaskingVerification>();
+  /** The org each verification held read, by its id in the registry: where its records open. */
+  private readonly orgOf = new Map<string, string>();
   private readonly saveDialog: SaveDialogAdapter;
+  private readonly externalBrowser: ExternalBrowserAdapter;
 
   /**
    * @param deps - Injected handler dependencies.
    * @param saveDialog - Injected for tests; defaults to the real VS Code dialog.
+   * @param externalBrowser - Injected for tests; defaults to VS Code's `openExternal`.
    */
   constructor(
     private readonly deps: HandlerDeps,
     saveDialog?: SaveDialogAdapter,
+    externalBrowser?: ExternalBrowserAdapter,
   ) {
     this.saveDialog = saveDialog ?? new SaveDialogAdapter();
+    this.externalBrowser = externalBrowser ?? new ExternalBrowserAdapter();
   }
 
   /** Where the backups' records are kept: the kept values a verification compares. */
@@ -101,6 +127,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
   async handle(msg: InboundRequest): Promise<boolean> {
     if (!VERIFY_TYPES.has(msg.type)) return false;
     if (msg.type === 'dataops:anonymize:verify') await this.handleVerify(msg);
+    else if (msg.type === 'dataops:anonymize:verify:open') await this.handleOpen(msg);
     else await this.handleExport(msg);
     return true;
   }
@@ -186,6 +213,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
       },
     );
     this.hold(verification);
+    this.orgOf.set(verificationId, request.orgId);
     const { totals } = verification;
     // Reads only, named and counted: no value and no record Id goes in.
     recordWriteRun(this.deps, {
@@ -273,7 +301,79 @@ export class DataOpsVerifyHandler implements DomainHandler {
       const oldest = this.held.keys().next().value;
       if (oldest === undefined) break;
       this.held.delete(oldest);
+      this.orgOf.delete(oldest);
     }
+  }
+
+  /**
+   * Open in the browser the page of a record a verification listed — a value
+   * left in a masked field, or one found in another text field —, in the org
+   * it read: the panel showed their Ids with no way to them but a search of
+   * the org by hand.
+   *
+   * The page names the verification and the record, and nothing else: the
+   * schema refuses any other key, so no address comes from the page. The
+   * verification this window holds says which records it listed, of which
+   * object; a record it did not list is refused, and the address is built
+   * from the org's stored instance URL behind the HTTPS gate, as Seed's and
+   * Forge's results open theirs. Refusals leave on `dataops:error`; the
+   * response carries what the browser did.
+   */
+  private async handleOpen(msg: InboundRequest): Promise<void> {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const parsed = validatePayload(
+      dataOpsAnonymizeVerifyOpenPayloadSchema,
+      msg,
+      'dataops:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    const refuse = (message: string, code: string): void => {
+      sendHandlerError(this.deps, msg.type, 'dataops:error', msg, new Error(message), { code });
+    };
+    const verification = this.held.get(parsed.verificationId);
+    const orgId = this.orgOf.get(parsed.verificationId);
+    if (!verification || orgId === undefined) {
+      refuse(
+        'This verification is no longer held by this window: verify the masking again, then ' +
+          'open its records.',
+        VERIFICATION_NOT_FOUND,
+      );
+      return;
+    }
+    const listed = listedRecord(verification, parsed.recordId);
+    if (!listed) {
+      refuse('This record is not one the verification found a value on.', RECORD_NOT_LISTED);
+      return;
+    }
+    const org = this.deps.orgManager.getOrg(orgId);
+    if (!org) {
+      refuse('The org this verification read is no longer connected.', 'ORG_NOT_FOUND');
+      return;
+    }
+    const target = recordPageUrl(org.instanceUrl, listed.objectApiName, listed.id);
+    if (!target.ok) {
+      const why =
+        target.reason === 'not-https'
+          ? `its instance URL must use HTTPS, got "${target.protocol}"`
+          : target.reason === 'invalid'
+            ? 'its instance URL is not a valid URL'
+            : 'the record is not one an address can be built for';
+      refuse(
+        `Cannot open the record in "${orgDisplayName(org, orgId)}": ${why}.`,
+        target.reason === 'not-a-record' ? RECORD_NOT_LISTED : 'INVALID_INSTANCE_URL',
+      );
+      return;
+    }
+    const outcome = await this.externalBrowser.open(target.url);
+    const response = buildResponse(
+      this.deps,
+      msg,
+      'dataops:anonymize:verify:open:response',
+      outcome,
+    );
+    this.deps.broker.postToWebview(response);
+    this.deps.log(`[TX] ${response.type} id=${response.id} status=${outcome.status}`);
   }
 
   /** Where the kept values are read from: the config store, and the templates for a set's methods. */
@@ -309,4 +409,25 @@ export class DataOpsVerifyHandler implements DomainHandler {
       },
     };
   }
+}
+
+/**
+ * A record a verification listed, with its object: among the Ids of the
+ * values left in a masked field and those of the values found elsewhere,
+ * whichever length its Id is written in.
+ */
+function listedRecord(
+  verification: MaskingVerification,
+  recordId: string,
+): { objectApiName: string; id: string } | undefined {
+  const wanted = recordId.slice(0, 15);
+  for (const object of verification.objects) {
+    const ids = [
+      ...object.fields.flatMap((field) => field.leftIds ?? []),
+      ...object.elsewhere.flatMap((found) => found.ids ?? []),
+    ];
+    const id = ids.find((candidate) => candidate.slice(0, 15) === wanted);
+    if (id) return { objectApiName: object.objectApiName, id };
+  }
+  return undefined;
 }

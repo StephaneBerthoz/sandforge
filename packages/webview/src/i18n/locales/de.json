@@ -2530,8 +2530,9 @@
         "phone": "eine Telefonnummer (ihre letzten 8 Ziffern)",
         "name": "einen vollständigen Namen"
       },
-      "ids": "Datensätze: {{ids}}",
-      "idsFirst": "Erste Datensätze: {{ids}}",
+      "ids": "Datensätze:",
+      "idsFirst": "Erste Datensätze:",
+      "openRecord": "{{object}} {{id}} in {{org}} öffnen",
       "unseen": "{{object}}: nicht verglichen, die Org zeigt {{fields}} dem Benutzer, mit dem sich SandForge verbindet, nicht mehr.",
       "notRead": "{{object}}: Datensätze nicht gelesen, die Org hat das Lesen verweigert ({{code}}).",
       "slices": "Abschnitte: {{read}} gelesen, {{restored}} seitdem wiederhergestellt, {{notTaken}} nie gesichert. Datensätze, die kein Abschnitt aufbewahrt hat: {{notKept}}.",

@@ -48,3 +48,24 @@ export interface DataOpsAnonymizeVerifyExportResponse extends BaseMessage {
     saved: { status: 'saved'; path: string } | { status: 'cancelled' };
   };
 }
+
+/**
+ * Open in the browser the page of a record a verification of this window
+ * listed with a value left, or holding one elsewhere, in the org it read.
+ * The request names the verification and the record, never an address: the
+ * extension takes the object and the org from the verification it holds,
+ * and opens only a record it listed. Refused on `dataops:error`: a
+ * verification no longer held (`VERIFICATION_NOT_FOUND`), a record it did
+ * not list (`RECORD_NOT_LISTED`), an org gone or with no address a page can
+ * be built from (`ORG_NOT_FOUND`, `INVALID_INSTANCE_URL`).
+ */
+export interface DataOpsAnonymizeVerifyOpenRequest extends BaseMessage {
+  type: 'dataops:anonymize:verify:open';
+  payload: { verificationId: string; recordId: string };
+}
+
+/** What the browser did: VS Code may decline to open the page. */
+export interface DataOpsAnonymizeVerifyOpenResponse extends BaseMessage {
+  type: 'dataops:anonymize:verify:open:response';
+  payload: { status: 'opened' } | { status: 'error'; message: string };
+}
