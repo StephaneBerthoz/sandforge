@@ -450,6 +450,30 @@ export interface AutopilotPlanWriteGate {
     readonly max: number;
     readonly verdict: 'fits' | 'near' | 'exceeds';
   };
+  /**
+   * The plan's reads of its source, a request for every 200 records it
+   * writes, against what the source has left of the day's API requests, read
+   * as the plan is made: refused past them, asked about near them, not
+   * weighed when the source did not say (`unread`). And beside them, what
+   * the scan and the fit read of the source to make the plan, spent before
+   * any gate (`readBefore`). Absent when the plan writes no record.
+   */
+  readonly source?: AutopilotPlanSourceRequests;
+}
+
+/** See {@link AutopilotPlanWriteGate.source}. */
+export interface AutopilotPlanSourceRequests {
+  /** The source, as the run's question names it. */
+  readonly org: string;
+  readonly estimate: number;
+  readonly verdict: 'fits' | 'near' | 'exceeds' | 'unread';
+  /** What it has left of the day's requests, and their most; absent when it did not say. */
+  readonly remaining?: number;
+  readonly max?: number;
+  /** Why it did not say; absent when it did. */
+  readonly unread?: string;
+  /** The requests the scan and the fit of the plan read of it; absent when none was counted. */
+  readonly readBefore?: { readonly scan?: number; readonly fit?: number };
 }
 
 /**

@@ -813,6 +813,30 @@ function limitsLines(question: WriteConfirmation): string[] {
         source.max,
       ),
     );
+    // And what the scan and the fit read of it to make the plan, spent
+    // before any gate: the question said the run's reads alone.
+    const { scan = 0, fit = 0 } = source.readBefore ?? {};
+    if (scan + fit > 0) {
+      lines.push(
+        scan > 0 && fit > 0
+          ? vscode.l10n.t(
+              'Beside them, the scan and the fit read {0} requests of {1} to make the plan.',
+              scan + fit,
+              source.org,
+            )
+          : scan > 0
+            ? vscode.l10n.t(
+                'Beside them, the scan read {0} requests of {1} to make the plan.',
+                scan,
+                source.org,
+              )
+            : vscode.l10n.t(
+                'Beside them, the fit read {0} requests of {1} to make the plan.',
+                fit,
+                source.org,
+              ),
+      );
+    }
   }
   return lines;
 }

@@ -35,6 +35,7 @@ export {
   type AutopilotCannotFit,
   type AutopilotFitReport,
   type AutopilotPlanWriteGate,
+  type AutopilotPlanSourceRequests,
   type AutopilotValidationRule,
   type AutopilotPlanValidationRules,
   type AutopilotCurrencyPlan,

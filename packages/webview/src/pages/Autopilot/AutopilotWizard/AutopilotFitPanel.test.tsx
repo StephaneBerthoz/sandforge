@@ -106,6 +106,40 @@ describe('isAutopilotPlanWriteGate', () => {
     expect(
       isAutopilotPlanWriteGate({ ...REFUSED, apiRequests: { estimate: 1, verdict: 'fits' } }),
     ).toBe(false);
+    expect(
+      isAutopilotPlanWriteGate({
+        ...REFUSED,
+        source: { org: 'PROD', estimate: 1, verdict: 'fits' },
+      }),
+    ).toBe(false);
+    expect(
+      isAutopilotPlanWriteGate({
+        ...REFUSED,
+        source: { org: 'PROD', estimate: 1, verdict: 'unread', readBefore: { scan: '13' } },
+      }),
+    ).toBe(false);
+  });
+
+  it('takes the reads of the source the extension says beside them', () => {
+    expect(
+      isAutopilotPlanWriteGate({
+        ...REFUSED,
+        source: {
+          org: 'PROD',
+          estimate: 7,
+          verdict: 'near',
+          remaining: 1_000,
+          max: 15_000,
+          readBefore: { scan: 13, fit: 19 },
+        },
+      }),
+    ).toBe(true);
+    expect(
+      isAutopilotPlanWriteGate({
+        ...REFUSED,
+        source: { org: 'PROD', estimate: 7, verdict: 'unread', unread: 'INSUFFICIENT_ACCESS' },
+      }),
+    ).toBe(true);
   });
 });
 
@@ -150,6 +184,122 @@ describe('AutopilotPlanStorage', () => {
     );
     expect(screen.getByTestId('s-storage').textContent).toContain(
       'QASandbox did not say what data storage it has left (INVALID_SESSION_ID)',
+    );
+  });
+
+  // Review said nothing of the source, which the run reads every record of
+  // and is often a production org: the command line's --plan-only said its
+  // figures, and what the scan had read of it before any gate.
+  it('says the reads of the source against what it has left, whatever they come to, and what the scan and the fit read of it', () => {
+    const source = {
+      org: 'PROD',
+      estimate: 166,
+      remaining: 1_000,
+      max: 15_000,
+      readBefore: { scan: 13, fit: 19 },
+    };
+    const { rerender } = render(
+      <AutopilotPlanStorage
+        writeGate={{ ...REFUSED, source: { ...source, verdict: 'near' } }}
+        org="QASandbox"
+        testId="s"
+      />,
+    );
+    expect(screen.getByTestId('s-source').textContent).toBe(
+      'The run reads about 166 API requests of PROD, its source, which has 1,000 of its 15,000 daily requests left: a run asks before it writes, as it would leave less than a tenth of them.',
+    );
+    expect(screen.getByTestId('s-source-read').textContent).toBe(
+      'To make this plan, the scan and the fit read 32 API requests of PROD.',
+    );
+
+    rerender(
+      <AutopilotPlanStorage
+        writeGate={{
+          ...REFUSED,
+          source: { ...source, verdict: 'fits', remaining: 14_000, readBefore: { scan: 1 } },
+        }}
+        org="QASandbox"
+        testId="s"
+      />,
+    );
+    expect(screen.getByTestId('s-source').textContent).toBe(
+      'The run reads about 166 API requests of PROD, its source, which has 14,000 of its 15,000 daily requests left.',
+    );
+    expect(screen.getByTestId('s-source-read').textContent).toBe(
+      'To make this plan, the scan read 1 API request of PROD.',
+    );
+
+    rerender(
+      <AutopilotPlanStorage
+        writeGate={{
+          ...REFUSED,
+          source: { ...source, verdict: 'exceeds', remaining: 100, readBefore: { fit: 19 } },
+        }}
+        org="QASandbox"
+        testId="s"
+      />,
+    );
+    expect(screen.getByTestId('s-source').className).toContain('text-status-error');
+    expect(screen.getByTestId('s-source').textContent).toBe(
+      'The run reads about 166 API requests of PROD, its source, which has 100 of its 15,000 daily requests left: a run would be refused.',
+    );
+    expect(screen.getByTestId('s-source-read').textContent).toBe(
+      'To make this plan, the fit read 19 API requests of PROD.',
+    );
+  });
+
+  it('says why the source did not say what it has left, a run not weighing its reads, and no reads none counted', () => {
+    render(
+      <AutopilotPlanStorage
+        writeGate={{
+          ...REFUSED,
+          source: { org: 'PROD', estimate: 2, verdict: 'unread', unread: 'INSUFFICIENT_ACCESS' },
+        }}
+        org="QASandbox"
+        testId="s"
+      />,
+    );
+    expect(screen.getByTestId('s-source').textContent).toBe(
+      'The run reads about 2 API requests of PROD, its source, which did not say what it has left of its daily requests (INSUFFICIENT_ACCESS): a run does not weigh them.',
+    );
+    expect(screen.queryByTestId('s-source-read')).toBeNull();
+  });
+
+  it('says nothing of a source the extension said nothing of', () => {
+    render(<AutopilotPlanStorage writeGate={REFUSED} org="QASandbox" testId="s" />);
+    expect(screen.queryByTestId('s-source')).toBeNull();
+    expect(screen.queryByTestId('s-source-read')).toBeNull();
+  });
+
+  it('says the source in the interface language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    render(
+      <AutopilotPlanStorage
+        writeGate={{
+          ...REFUSED,
+          source: {
+            org: 'PROD',
+            estimate: 2,
+            verdict: 'fits',
+            remaining: 14_000,
+            max: 15_000,
+            readBefore: { scan: 13 },
+          },
+        }}
+        org="QASandbox"
+        testId="s"
+      />,
+    );
+    const said = (id: string) =>
+      (screen.getByTestId(id).textContent ?? '').replace(/[\u202f\u00a0]/g, ' ');
+    expect(said('s-source')).toContain('PROD');
+    expect(said('s-source')).toContain('14 000');
+    expect(said('s-source')).not.toBe(
+      'The run reads about 2 API requests of PROD, its source, which has 14,000 of its 15,000 daily requests left.',
+    );
+    expect(said('s-source-read')).toBe(
+      fr.autopilot.fit.sourceReadByScan_other.replace('{{count}}', '13').replace('{{org}}', 'PROD'),
     );
   });
 });

@@ -1683,6 +1683,33 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     );
   });
 
+  it('says, beside the reads of the source, what the scan and the fit read of it to make the plan', () => {
+    // The command line said it; the question said the run's reads alone.
+    const said = (readBefore: { scan?: number; fit?: number }) =>
+      runQuestionDetail({
+        ...write,
+        module: 'autopilot',
+        aboveRecords: undefined,
+        counted: true,
+        sourceApiRequests: { org: 'PROD', estimate: 13, remaining: 20, max: 15_000, readBefore },
+      }).split('\n');
+    const sourceLine =
+      'The run reads the source records in about 13 API requests, and PROD has 20 of its 15000 daily requests left: it would leave that org with less than a tenth of them.';
+
+    for (const [readBefore, line] of [
+      [{ scan: 13 }, 'Beside them, the scan read 13 requests of PROD to make the plan.'],
+      [
+        { scan: 13, fit: 19 },
+        'Beside them, the scan and the fit read 32 requests of PROD to make the plan.',
+      ],
+      [{ fit: 19 }, 'Beside them, the fit read 19 requests of PROD to make the plan.'],
+    ] as const) {
+      const lines = said(readBefore);
+      expect(lines[lines.indexOf(sourceLine) + 1]).toBe(line);
+    }
+    expect(said({}).join('\n')).not.toContain('Beside them');
+  });
+
   describe('the checkpoint the run takes first', () => {
     /** What the checkpoint of a clone of contacts would hold and cost. */
     const checkpoint: NonNullable<WriteConfirmation['checkpoint']> = {

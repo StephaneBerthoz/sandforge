@@ -434,6 +434,11 @@ export interface WriteConfirmation {
     estimate: number;
     remaining: number;
     max: number;
+    /**
+     * What the scan and the fit read of the source to make the plan, before
+     * any gate: said beside the run's reads. Absent when none was counted.
+     */
+    readBefore?: { scan?: number; fit?: number };
   };
   /**
    * The checkpoint the run takes of what it writes before its first write,

@@ -154,6 +154,16 @@ const REFUSED = {
   maxMB: 200,
   verdict: 'exceeds',
   apiRequests: { estimate: 166, remaining: 14_000, max: 15_000, verdict: 'fits' },
+  // What its reads take of the source, which it reads every record of, and
+  // what the scan read of it to make the plan.
+  source: {
+    org: 'ProdSource',
+    estimate: 166,
+    verdict: 'near',
+    remaining: 1_000,
+    max: 15_000,
+    readBefore: { scan: 13 },
+  },
 };
 
 /**
@@ -275,6 +285,14 @@ for (const theme of THEMES) {
       const storage = page.getByRole('region', { name: 'Data storage' });
       await expect(storage.getByTestId('step4-fit-plan-storage')).toHaveText(
         '64.5 MB to write, and QASandbox has 22 MB left of 200 MB: a run would be refused.',
+      );
+      await expect(storage.getByTestId('step4-fit-plan-source')).toHaveText(
+        'The run reads about 166 API requests of ProdSource, its source, which has 1,000 of its ' +
+          '15,000 daily requests left: a run asks before it writes, as it would leave less than ' +
+          'a tenth of them.',
+      );
+      await expect(storage.getByTestId('step4-fit-plan-source-read')).toHaveText(
+        'To make this plan, the scan read 13 API requests of ProdSource.',
       );
       await storage.getByRole('button', { name: 'Fit to storage…' }).click();
       const panel = page.getByRole('group', { name: 'Fit the plan to what QASandbox has left' });

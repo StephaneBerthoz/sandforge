@@ -71,9 +71,11 @@ import {
   autopilotApiCheck,
   autopilotEmails,
   autopilotReadBackOf,
+  autopilotSourceApiCheck,
   autopilotWritePlan,
   gateAutopilotWrite,
   objectsThePlanWrites,
+  sourceReadBeforeOf,
   AUTOPILOT_FIT_CODES,
   AUTOPILOT_GATE_CODES,
   type AutopilotCheckpointFirst,
@@ -678,7 +680,7 @@ export class AutopilotHandler implements DomainHandler {
       try {
         return scanResult
           ? await this.planWriteGate(
-              operation.targetOrgId,
+              operation,
               autopilotWritePlan(plan, scanResult.recordCounts, scanResult.personAccounts),
               storage ?? (await this.readTargetDataStorage(operation.targetOrgId)),
             )
@@ -769,22 +771,46 @@ export class AutopilotHandler implements DomainHandler {
   /**
    * What a plan comes to against the target's storage and API requests, as
    * its gate would judge them; a checkpoint taken first counts with the run's
-   * requests, as it does there. Never refuses a plan: what the target would
-   * not say is said.
+   * requests, as it does there. And its reads of the source against what the
+   * source has left, beside what the scan and the fit read of it: Review said
+   * nothing of the source, which the run reads every record of. Never
+   * refuses a plan: what an org would not say is said.
    */
   private async planWriteGate(
-    targetOrgId: string,
+    operation: Pick<AutopilotOperation, 'targetOrgId' | 'sourceOrgId' | 'scanResult' | 'fit'>,
     writePlan: WritePlan,
     storage: DataStorage | { unread: string },
     checkpoint?: AutopilotCheckpointFirst['estimate'],
   ): Promise<AutopilotPlanWriteGate> {
-    const api = await autopilotApiCheck(
+    const { targetOrgId, sourceOrgId } = operation;
+    const [api, source] = await Promise.all([
+      autopilotApiCheck(writePlan, storage, () => this.readApiBudgetOf(targetOrgId), checkpoint),
+      writePlan.totalRows > 0
+        ? autopilotSourceApiCheck(writePlan, () => this.readApiBudgetOf(sourceOrgId))
+        : undefined,
+    ]);
+    const readBefore = this.sourceReadBefore(operation);
+    return planWriteGateOf(
       writePlan,
-      storage,
-      () => this.readApiBudgetOf(targetOrgId),
-      checkpoint,
+      storageCheckOf(writePlan, storage),
+      api,
+      source && {
+        org: orgDisplayName(this.deps.orgManager.getOrg(sourceOrgId), sourceOrgId),
+        check: source,
+        ...(readBefore ? { readBefore } : {}),
+      },
     );
-    return planWriteGateOf(writePlan, storageCheckOf(writePlan, storage), api);
+  }
+
+  /**
+   * What the scan and the fit of the plan under review read of the source,
+   * before any gate: the scan's of the plan it was made from, which a fit
+   * leaves as it was.
+   */
+  private sourceReadBefore(
+    operation: Pick<AutopilotOperation, 'scanResult' | 'fit'>,
+  ): { scan?: number; fit?: number } | undefined {
+    return sourceReadBeforeOf(operation.scanResult?.sourceRequests, operation.fit?.report);
   }
 
   /** Refuse a fit: the plan under review stays as it was. */
@@ -1285,6 +1311,7 @@ export class AutopilotHandler implements DomainHandler {
           keepsAddresses: payload.keepContactPoints === true,
         })
       : undefined;
+    const readBefore = this.sourceReadBefore(operation);
     const gate = await gateAutopilotWrite({
       plan: writePlan,
       storage: await this.readTargetDataStorage(operation.targetOrgId),
@@ -1303,8 +1330,13 @@ export class AutopilotHandler implements DomainHandler {
       mute: muteLeaseRequests(mute?.plan),
       ...(runEmails ? { runEmails } : {}),
       // Its reads of the source, against what the source has left today:
-      // only the target's requests were judged.
-      source: { org: sourceName, readApiBudget: () => this.readApiBudgetOf(operation.sourceOrgId) },
+      // only the target's requests were judged. And what the scan and the
+      // fit read of it, which its question said nothing of.
+      source: {
+        org: sourceName,
+        readApiBudget: () => this.readApiBudgetOf(operation.sourceOrgId),
+        ...(readBefore ? { readBefore } : {}),
+      },
     });
     if (!gate.go) {
       recordWriteRun(this.deps, {
@@ -1974,7 +2006,7 @@ export class AutopilotHandler implements DomainHandler {
     // that threw would leave the page waiting on a run that wrote nothing.
     try {
       const writeGate = await this.planWriteGate(
-        targetOrgId,
+        operation,
         writePlan,
         await this.readTargetDataStorage(targetOrgId),
         checkpointFirst?.estimate,

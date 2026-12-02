@@ -16,6 +16,7 @@
  */
 
 import type {
+  AutopilotFitReport,
   CheckpointRefusal,
   ExecutionPlan,
   ForgeEmailLimit,
@@ -258,6 +259,33 @@ export interface AutopilotSource {
   org: string;
   /** Its daily API requests, as its `/limits` say them. */
   readApiBudget: () => Promise<ApiBudget>;
+  /**
+   * What the scan and the fit read of it to make the plan, spent before any
+   * gate ({@link sourceReadBeforeOf}): said in the question beside the run's
+   * reads. Absent when none was counted.
+   */
+  readBefore?: { scan?: number; fit?: number };
+}
+
+/**
+ * The requests the scan and the fit of the plan under review read of the
+ * source to make it, as the question and Review say them beside the run's
+ * reads, which they are spent before; undefined when none was counted. The
+ * question said the run's reads alone, where the command line said what the
+ * scan had spent of the same day.
+ *
+ * @param scan - The requests the scan sent the source (`SchemaScanResult.sourceRequests`).
+ * @param fit - The fit of the plan under review, when it was fitted.
+ */
+export function sourceReadBeforeOf(
+  scan: number | undefined,
+  fit: Pick<AutopilotFitReport, 'requestsRead'> | undefined,
+): { scan?: number; fit?: number } | undefined {
+  const read = {
+    ...(scan !== undefined && scan > 0 ? { scan } : {}),
+    ...(fit !== undefined && fit.requestsRead > 0 ? { fit: fit.requestsRead } : {}),
+  };
+  return Object.keys(read).length > 0 ? read : undefined;
 }
 
 /**
@@ -474,11 +502,15 @@ export async function gateAutopilotWrite(
       };
     }
     if (reads.verdict === 'near') {
+      const { readBefore } = input.source;
       sourceNear = {
         org: input.source.org,
         estimate: reads.estimate,
         remaining: reads.remaining,
         max: reads.max,
+        // And what the scan and the fit read of it before, which the
+        // question said nothing of.
+        ...(readBefore ? { readBefore: { ...readBefore } } : {}),
       };
     }
   }

@@ -9,6 +9,7 @@ import {
   autopilotWritePlan,
   gateAutopilotWrite,
   objectsThePlanWrites,
+  sourceReadBeforeOf,
 } from './AutopilotRunGate';
 
 /** A plan of the given objects, one wave each. */
@@ -329,6 +330,46 @@ describe('gateAutopilotWrite', () => {
       expect(outcome).toMatchObject({ go: true, asked: false });
       expect(unasked).not.toHaveBeenCalled();
     }
+  });
+
+  it('says in its question about the source what the scan and the fit read of it to make the plan', async () => {
+    // The question said the run's reads alone, where the command line said
+    // what the scan had spent of the same day before any gate.
+    const confirm = vi.fn(async (_question: WriteConfirmation) => 'confirmed' as const);
+    const ask = (readBefore?: { scan?: number; fit?: number }) =>
+      gateAutopilotWrite({
+        plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 1_000]])),
+        storage: roomy,
+        readApiBudget: async () => ({ max: 15_000, remaining: 14_000 }),
+        confirmAboveRecords: 2_000,
+        org: 'TARGET',
+        orgTier: 'development',
+        confirm,
+        source: {
+          org: 'SOURCE',
+          readApiBudget: async () => ({ max: 15_000, remaining: 1_000 }),
+          ...(readBefore ? { readBefore } : {}),
+        },
+      });
+
+    await ask({ scan: 13, fit: 19 });
+    expect(confirm.mock.calls[0]?.[0].sourceApiRequests).toEqual({
+      org: 'SOURCE',
+      estimate: 5,
+      remaining: 1_000,
+      max: 15_000,
+      readBefore: { scan: 13, fit: 19 },
+    });
+    await ask();
+    expect(confirm.mock.calls[1]?.[0].sourceApiRequests).not.toHaveProperty('readBefore');
+  });
+
+  it('counts what the scan and the fit of the plan under review read of the source, none when none was counted', () => {
+    expect(sourceReadBeforeOf(13, { requestsRead: 19 })).toEqual({ scan: 13, fit: 19 });
+    expect(sourceReadBeforeOf(13, undefined)).toEqual({ scan: 13 });
+    expect(sourceReadBeforeOf(undefined, { requestsRead: 19 })).toEqual({ fit: 19 });
+    expect(sourceReadBeforeOf(0, { requestsRead: 0 })).toBeUndefined();
+    expect(sourceReadBeforeOf(undefined, undefined)).toBeUndefined();
   });
 
   it('lets through, unasked, a plan whose reads the source has the requests for, or would not say it has', async () => {
