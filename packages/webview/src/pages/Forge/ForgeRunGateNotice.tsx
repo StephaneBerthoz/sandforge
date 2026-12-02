@@ -274,7 +274,7 @@ export function gateStopSentence(
   return stop.code === 'API_BUDGET_EXCEEDED' &&
     stop.api?.org !== 'source' &&
     stop.api?.kind !== 'bulkBatches'
-    ? `${said} ${t('forgeRun.gate.lockResends')}`
+    ? [said, t('forgeRun.gate.lockResends')].join(' ')
     : said;
 }
 
