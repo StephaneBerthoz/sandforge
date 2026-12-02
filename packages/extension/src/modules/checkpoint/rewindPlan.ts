@@ -1336,14 +1336,23 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
         const file = classFileOf(freshDir, name, cls);
         for await (const row of rowsOf(file)) staying.add(idOf(row, file));
       }
+      const deletingContacts =
+        name === ACCOUNT_CONTACT_RELATION
+          ? await contactAccountsOf(freshDir, (id) => toDelete.has(id))
+          : undefined;
       for await (const row of rowsOf(liveSpoolOf(freshDir, name))) {
         if (typeof row.Id !== 'string' || !RECORD_ID.test(row.Id)) continue;
         // Deleted again by this pass, come back with a parent: it holds nothing.
         if (toDelete.has(row.Id)) continue;
         const created = staying.has(row.Id);
-        // As the removal tells one that goes with its parent: made since T1, unchanged since Tr.
+        // As the removal tells one that goes with its parent: made since T1,
+        // unchanged since Tr — or a contact's direct relation, whatever its
+        // dates, which goes only with its contact.
         const along =
-          created && dateMs(row.CreatedDate) >= t1 && dateMs(row.LastModifiedDate) <= before;
+          created &&
+          (dateMs(row.CreatedDate) >= t1 ||
+            (deletingContacts !== undefined && directOf(row, deletingContacts))) &&
+          dateMs(row.LastModifiedDate) <= before;
         if (along && input.acceptOutside) alongUnpicked.add(row.Id);
         for (const parent of cascadeOf(object, row)) {
           const deleting = toDelete.flagsOf(parent);
@@ -1486,6 +1495,11 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
     let goingAlong = 0;
     const notPicked = limits !== undefined && !isPicked(name);
     const contacts = name === ACCOUNT_CONTACT_RELATION ? await stayingContacts() : undefined;
+    /** Of the contacts this pass deletes or takes along, by key, the account each names. */
+    const contactsGoing =
+      name === ACCOUNT_CONTACT_RELATION
+        ? await contactAccountsOf(freshDir, (id) => goes(id))
+        : undefined;
     for await (const row of rowsOf(file)) {
       const id = typeof row.Id === 'string' ? row.Id : '';
       if (!deleted(id)) {
@@ -1545,9 +1559,14 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
       // going with its account, was sent on its own before it, and kept in
       // the bin for good once the account went after it.
       const carriers = cascadeOf(object, row).filter(goes);
+      // A contact's relation to its own account, the direct one, goes with
+      // the contact whatever its dates: brought back from the recycle bin
+      // with it since the checkpoint, older than T1, it was sent on its own
+      // before it, which Salesforce refuses, and Undo couldn't bring it back.
       const along =
         carriers.length > 0 &&
-        dateMs(row.CreatedDate) >= t1 &&
+        (dateMs(row.CreatedDate) >= t1 ||
+          (contactsGoing !== undefined && directOf(row, contactsGoing))) &&
         (modified <= before || modified <= (stampOf.get(id.slice(0, 15)) ?? Number.NaN));
       if (along) {
         // But one that points, through a lookup that restricts the delete, at
@@ -2040,6 +2059,26 @@ function directOf(row: OrgRow, contacts: ReadonlyMap<string, string>): boolean {
   if (typeof contactId !== 'string' || typeof accountId !== 'string') return false;
   const account = contacts.get(contactId.slice(0, 15));
   return account !== undefined && account === accountId.slice(0, 15);
+}
+
+/**
+ * Of the contacts `keep` names, as the fresh diff read them live, by key, the
+ * account each names: what tells a relation between a contact and an
+ * account the direct one ({@link directOf}).
+ */
+async function contactAccountsOf(
+  freshDir: string,
+  keep: (id: string) => boolean,
+): Promise<Map<string, string>> {
+  const accounts = new Map<string, string>();
+  for await (const row of rowsOf(liveSpoolOf(freshDir, CONTACT))) {
+    if (typeof row.Id !== 'string' || !keep(row.Id)) continue;
+    const account = row.AccountId;
+    if (typeof account === 'string' && RECORD_ID.test(account)) {
+      accounts.set(row.Id.slice(0, 15), account.slice(0, 15));
+    }
+  }
+  return accounts;
 }
 
 /**

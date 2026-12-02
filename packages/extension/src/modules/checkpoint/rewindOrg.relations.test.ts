@@ -491,3 +491,78 @@ describe('what runs as the relations go with their contacts', () => {
     expect(t.org.deletes.flatMap(({ ids }) => ids)).toEqual([account(4)]);
   });
 });
+
+describe('the relation of a contact to its account, brought back from the recycle bin with it since', () => {
+  /**
+   * A contact in the recycle bin at the checkpoint, its relation to its own
+   * account with it, both brought back since by a colleague: older than
+   * the checkpoint, the relation no longer went with its contact by its
+   * dates, and was sent on its own before it, which Salesforce refuses.
+   */
+  async function broughtBackSince(): Promise<Taken> {
+    const t = await taken(
+      (org) => {
+        atCheckpoint(org);
+        org.add('Contact', { Id: contact(2), LastName: 'Two', AccountId: account(1) });
+        org.add(RELATION, { Id: relation(2), AccountId: account(1), ContactId: contact(2) });
+        org.trash('Contact', contact(2));
+      },
+      relationsOrg(),
+      ['Account', 'Contact', RELATION],
+    );
+    clock.now = SINCE;
+    t.org.untrash(contact(2), COLLEAGUE);
+    t.org.refuse.set(
+      relation(2),
+      'To remove a direct relationship between a contact and an account, change the ' +
+        "contact's primary account or delete the contact.",
+    );
+    return t;
+  }
+
+  it('says before it runs that the relation goes with its contact, and that Undo brings both back', async () => {
+    const t = await broughtBackSince();
+
+    const diff = await previewed(t);
+
+    expect(diff.undoCannot).toEqual([]);
+    expect(diff.withParentDeleted).toEqual([{ objectApiName: RELATION, count: 1 }]);
+  });
+
+  it('deletes the contact alone, its relation going with it, never refused for what Undo couldn’t bring back, and its undo brings both back', async () => {
+    const t = await broughtBackSince();
+    const diff = await previewed(t);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(result.status).toBe('success');
+    expect(t.org.deletes.flatMap(({ ids }) => ids)).toEqual([contact(2)]);
+    expect(binIdsOf(t, RELATION)).toEqual([relation(2)]);
+    expect(result.wentAlong).toEqual([{ objectApiName: RELATION, count: 1 }]);
+    expect(result.undo?.cannot ?? []).toEqual([]);
+
+    const undo = await undone(t, result.rewindId);
+
+    expect(undo.status).toBe('success');
+    expect(liveIdsOf(t, 'Contact')).toEqual([contact(1), contact(2)]);
+    expect(liveIdsOf(t, RELATION)).toEqual([relation(1), relation(2)]);
+    expect(undo.cameBackAlong).toEqual([{ objectApiName: RELATION, count: 1 }]);
+  });
+
+  it('takes it along in a rewind of contacts alone once that was accepted, and keeps the contact for it otherwise, as a relation made since', async () => {
+    const t = await broughtBackSince();
+    const diff = await previewed(t);
+
+    const accepted = await planOf(t, diff.previewId, diff.readAt, ['Contact'], true);
+    const kept = await planOf(t, diff.previewId, diff.readAt, ['Contact'], false);
+
+    expect(accepted.acts).toEqual([
+      expect.objectContaining({ objectApiName: RELATION, picked: false, withParent: 1 }),
+      expect.objectContaining({ objectApiName: 'Contact', picked: true, toDelete: 1 }),
+    ]);
+    expect(accepted.left).toEqual([]);
+    expect(kept.left).toEqual([
+      { objectApiName: 'Contact', reason: 'outsideNotAccepted', count: 1 },
+    ]);
+  });
+});
