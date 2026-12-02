@@ -995,6 +995,8 @@ export const dataOpsAnonymizePayloadSchema = z
     maxRequests: z.number().int().positive().max(1_000_000_000).optional(),
     // Give up the set of slices of the template left open on the org.
     abandon: z.boolean().optional(),
+    // Delete, as the run goes, the field history of what it masks.
+    purgeHistory: z.boolean().optional(),
     ...dataOpsWriteAccordShape,
     ...dataOpsAskedFromShape,
   })
@@ -1026,7 +1028,8 @@ export const dataOpsAnonymizePayloadSchema = z
       payload.abandon !== true ||
       (payload.resumeFrom === undefined &&
         payload.snapshot !== true &&
-        payload.maxRequests === undefined),
+        payload.maxRequests === undefined &&
+        payload.purgeHistory !== true),
     {
       message: 'Giving up a set of slices masks nothing: it takes no resume, snapshot or bound',
       path: ['abandon'],
@@ -1161,6 +1164,8 @@ export const dataOpsSubjectErasePayloadSchema = dataOpsSubjectRequestPayloadSche
       { message: 'Each object may be named once per request' },
     ),
   dryRun: z.boolean(),
+  // In place: delete the field history of what it overwrites.
+  purgeHistory: z.boolean().optional(),
   ...dataOpsWriteAccordShape,
 });
 

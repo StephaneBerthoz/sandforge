@@ -1,0 +1,292 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { BaseMessage, SubjectSearchResult } from '@sandforge/shared';
+
+import { DataOpsComplianceHandler } from './DataOpsComplianceHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+
+// What the org runs as an erasure writes over the person's records: nothing.
+vi.mock('../../modules/forge/TargetAutomationReader.js', () => ({
+  TargetAutomationReader: class {
+    read(_orgId: string, objects: readonly string[]) {
+      return Promise.resolve({
+        objectsRead: [...objects],
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 0,
+        requests: 0,
+      });
+    }
+  },
+  targetAutomationQueries: () => ({}),
+}));
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+
+/**
+ * An erasure in place and the field history of the person's records: what
+ * the history keeps of the fields it overwrites, said in its review, and its
+ * lines deleted once it has written, when asked — as a masking does.
+ */
+
+const JANE = 'jane.doe@example.com';
+const JANE_ID = '003000000000001AAA';
+const OTHER_ID = '003000000000002AAA';
+
+const contactDescribe = {
+  name: 'Contact',
+  label: 'Contact',
+  queryable: true,
+  updateable: true,
+  deletable: true,
+  fields: [
+    { name: 'Id', label: 'Contact ID', type: 'id', filterable: true, updateable: false },
+    {
+      name: 'FirstName',
+      label: 'First Name',
+      type: 'string',
+      filterable: true,
+      updateable: true,
+      nillable: true,
+    },
+    {
+      name: 'LastName',
+      label: 'Last Name',
+      type: 'string',
+      filterable: true,
+      updateable: true,
+      nillable: false,
+    },
+    {
+      name: 'Email',
+      label: 'Email',
+      type: 'email',
+      filterable: true,
+      updateable: true,
+      nillable: true,
+    },
+  ],
+  childRelationships: [
+    { childSObject: 'ContactHistory', field: 'ContactId', relationshipName: 'Histories' },
+  ],
+};
+
+const janeRecord = { Id: JANE_ID, FirstName: 'Jane', LastName: 'Doe', Email: JANE };
+
+interface Line {
+  Id: string;
+  ContactId: string;
+  Field: string;
+}
+
+/** Jane's org, whose history tracks Email: an update of it writes a line, as the org did. */
+function janeOrg(deletable: boolean) {
+  let next = 0;
+  const line = (ContactId: string, Field: string): Line => ({
+    Id: `017${String(++next).padStart(15, '0')}`,
+    ContactId,
+    Field,
+  });
+  const lines: Line[] = [line(JANE_ID, 'created'), line(JANE_ID, 'Email'), line(OTHER_ID, 'Email')];
+  const historyOf = (soql: string): Line[] => {
+    const names = (/Field IN \(([^)]*)\)/.exec(soql)?.[1] ?? '')
+      .split(',')
+      .map((n) => n.trim().replace(/'/g, ''));
+    const parents = /ContactId IN \(([^)]*)\)/
+      .exec(soql)?.[1]
+      ?.split(',')
+      .map((p) => p.trim().replace(/'/g, ''));
+    return lines.filter(
+      (l) => names.includes(l.Field) && (parents === undefined || parents.includes(l.ContactId)),
+    );
+  };
+  const update = vi.fn(async (records: Array<Record<string, unknown>>) =>
+    records.map((r) => {
+      if (r.Email !== undefined && r.Email !== JANE) lines.push(line(String(r.Id), 'Email'));
+      return { success: true, id: r.Id };
+    }),
+  );
+  const destroy = vi.fn(async (_type: string, ids: string[]) =>
+    ids.map((id) => {
+      const at = lines.findIndex((l) => l.Id === id);
+      if (at >= 0) lines.splice(at, 1);
+      return { id, success: true, errors: [] };
+    }),
+  );
+  const query = vi.fn(async (soql: string) => {
+    if (soql.includes('FROM ContactHistory')) {
+      const found = historyOf(soql);
+      return soql.startsWith('SELECT COUNT()')
+        ? { totalSize: found.length, records: [], done: true }
+        : { totalSize: found.length, records: found.map((l) => ({ Id: l.Id })), done: true };
+    }
+    if (soql.startsWith('SELECT COUNT()')) return { totalSize: 1, records: [], done: true };
+    return { totalSize: 1, records: [janeRecord], done: true };
+  });
+  const conn = {
+    describe: vi.fn(async (name: string) =>
+      name === 'ContactHistory' ? { name, deletable, fields: [] } : contactDescribe,
+    ),
+    describeGlobal: vi.fn(async () => ({ sobjects: [] })),
+    query,
+    queryMore: vi.fn(),
+    limitInfo: {},
+    sobject: vi.fn(() => ({ update, destroy: vi.fn() })),
+    destroy,
+    tooling: {
+      query: vi.fn(async (soql: string) => ({
+        done: true,
+        records: soql.includes("'Contact'")
+          ? ['FirstName', 'LastName', 'Email'].map((f) => ({
+              QualifiedApiName: f,
+              IsFieldHistoryTracked: f === 'Email',
+            }))
+          : [],
+      })),
+      queryMore: vi.fn(),
+    },
+    soap: { getServerTimestamp: vi.fn(async () => ({ timestamp: new Date().toISOString() })) },
+  };
+  vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+  return { lines, update, destroy };
+}
+
+function createDeps(): HandlerDeps {
+  const configStore = new ConfigStore(new InMemoryConfigStoreBackend());
+  configStore.initialize();
+  let id = 0;
+  return {
+    log: vi.fn(),
+    broker: { postToWebview: vi.fn() },
+    orgManager: { getOrg: vi.fn(() => ({ orgType: 'Sandbox', alias: 'dev' })) },
+    orgRegistry: {},
+    configStore,
+    nextId: () => String(++id),
+    infraServices: { productionGuard: new ProductionGuard(), piiDetector: new PIIDetector() },
+  } as unknown as HandlerDeps;
+}
+
+describe('DataOpsComplianceHandler — field history of an erasure in place', () => {
+  let deps: HandlerDeps;
+  let handler: DataOpsComplianceHandler;
+
+  beforeEach(() => {
+    vi.mocked(getJsforceConnection).mockReset();
+    deps = createDeps();
+    handler = new DataOpsComplianceHandler(deps, { save: vi.fn() } as unknown as SaveDialogAdapter);
+  });
+
+  const answer = <T>(type: string): T =>
+    vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map((c) => c[0] as BaseMessage & { payload?: unknown })
+      .filter((m) => m.type === type)
+      .at(-1)?.payload as T;
+
+  async function eraseJane(payload: Record<string, unknown>): Promise<void> {
+    await handler.handle(
+      inboundRequest({
+        id: 'req-search',
+        type: 'dataops:dsr:search',
+        timestamp: Date.now(),
+        payload: { orgId: 'org-1', objects: ['Contact'], email: JANE },
+      }),
+    );
+    const { requestId } = answer<SubjectSearchResult>('dataops:dsr:search:response');
+    await handler.handle(
+      inboundRequest({
+        id: 'req-erase',
+        type: 'dataops:dsr:erase',
+        timestamp: Date.now(),
+        payload: {
+          orgId: 'org-1',
+          requestId,
+          mode: 'anonymize',
+          records: [{ objectApiName: 'Contact', ids: [JANE_ID] }],
+          ...payload,
+        },
+      }),
+    );
+  }
+
+  it('says in its review the fields it overwrites that the history tracks, and the lines holding their values for the person', async () => {
+    janeOrg(false);
+
+    await eraseJane({ dryRun: true });
+
+    expect(answer<{ history?: unknown }>('dataops:dsr:erase:response').history).toEqual([
+      {
+        objectApiName: 'Contact',
+        historyObject: 'ContactHistory',
+        trackedFields: ['Email'],
+        rows: 1,
+        deletable: false,
+      },
+    ]);
+  });
+
+  it('refuses an erasure asked to delete the history where the user may not, before anything is written', async () => {
+    const { update } = janeOrg(false);
+
+    await eraseJane({ dryRun: false, purgeHistory: true });
+
+    const error = answer<{ code?: string; message: string }>('dataops:error');
+    expect(error.code).toBe('HISTORY_NOT_DELETABLE');
+    expect(error.message).toContain('Enable Delete from Field History');
+    expect(update).not.toHaveBeenCalled();
+    expect(new AuditTrailStore(deps.configStore).list().entries[0]).toMatchObject({
+      action: 'subject_erase',
+      outcome: 'stopped',
+      details: { code: 'HISTORY_NOT_DELETABLE' },
+    });
+  });
+
+  it('deletes the person’s lines of the fields it overwrote once it has written, and says the counts', async () => {
+    const { lines } = janeOrg(true);
+
+    await eraseJane({ dryRun: false, purgeHistory: true });
+
+    const reply = answer<{ historyRun?: unknown; outcome?: unknown }>('dataops:dsr:erase:response');
+    expect(reply.outcome).toMatchObject({ status: 'success', done: 1 });
+    // Jane's line from before and the one the erasure wrote; her created line
+    // and the other contact's stay.
+    expect(reply.historyRun).toEqual({
+      purge: true,
+      objects: [
+        {
+          objectApiName: 'Contact',
+          historyObject: 'ContactHistory',
+          trackedFields: ['Email'],
+          deleted: 2,
+          refused: 0,
+          left: 0,
+        },
+      ],
+    });
+    expect(lines.map((l) => [l.ContactId, l.Field])).toEqual([
+      [JANE_ID, 'created'],
+      [OTHER_ID, 'Email'],
+    ]);
+  });
+
+  it('deletes nothing of the history of an erasure not asked to', async () => {
+    const { destroy } = janeOrg(true);
+
+    await eraseJane({ dryRun: false });
+
+    expect(
+      answer<{ historyRun?: unknown }>('dataops:dsr:erase:response').historyRun,
+    ).toBeUndefined();
+    expect(destroy).not.toHaveBeenCalled();
+  });
+});

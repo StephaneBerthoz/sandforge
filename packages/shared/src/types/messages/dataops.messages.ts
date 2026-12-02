@@ -38,6 +38,7 @@ import type {
 import type { ForgeTargetAutomation, RunDeliverability } from '../forge.types.js';
 import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
 import type { MutedAutomation, MutePlan } from '../../utils/automation-mute.js';
+import type { MaskingHistoryObject, MaskingHistoryRun } from '../maskingHistory.types.js';
 
 /** Backup messages */
 export interface BackupExecuteRequest extends BaseMessage {
@@ -330,6 +331,12 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
      * refused while it is, and the run resumed or the set given up.
      */
     sliceSet?: SliceSetOpen;
+    /**
+     * Of each object the run writes whose history keeps a field it writes:
+     * those fields, the lines that already hold their values, and whether
+     * the user may delete them. Absent when no object keeps any.
+     */
+    history?: MaskingHistoryObject[];
   };
 }
 
@@ -609,6 +616,12 @@ export interface DataOpsAnonymizeRequest extends BaseMessage {
      * expire.
      */
     abandon?: boolean;
+    /**
+     * Delete, as the run goes, the lines of field history of the fields it
+     * masks for the records it masks: for good. Refused before anything is
+     * written (`HISTORY_NOT_DELETABLE`) where the user may not delete them.
+     */
+    purgeHistory?: boolean;
   } & DataOpsWriteAccord &
     DataOpsAskedFrom;
 }
@@ -765,6 +778,8 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     slices?: SliceSetResult;
     /** Present when the request gave up the set of slices it names, and masked nothing. */
     abandoned?: true;
+    /** What it did with the field history of what it masked; absent when it read none. */
+    history?: MaskingHistoryRun;
   };
 }
 
@@ -839,6 +854,11 @@ export interface DataOpsSubjectEraseRequest extends BaseMessage {
     /** The records to erase, each one the request found. */
     records: Array<{ objectApiName: string; ids: string[] }>;
     dryRun: boolean;
+    /**
+     * In place: delete the lines of field history of the fields it overwrites
+     * for the records it overwrites, once they are written over, for good.
+     */
+    purgeHistory?: boolean;
   } & DataOpsWriteAccord;
 }
 
@@ -866,6 +886,13 @@ export interface DataOpsSubjectEraseResponse extends BaseMessage {
      * when it overwrote no record of an object that has one.
      */
     duplicates?: MaskingDuplicatesWritten;
+    /**
+     * An erasure in place's dry run: what field history keeps of the fields
+     * it overwrites, for the person's records. Absent when it keeps none.
+     */
+    history?: MaskingHistoryObject[];
+    /** An erasure in place's: what it did with that history once it wrote. */
+    historyRun?: MaskingHistoryRun;
   };
 }
 

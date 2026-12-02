@@ -20,6 +20,7 @@ import type {
   DataOpsWriteAccord,
   ListedAnonymizationTemplate,
   MaskingDuplicatesWritten,
+  MaskingHistoryObject,
   MutedAutomation,
   SlicePlan,
 } from '@sandforge/shared';
@@ -219,6 +220,17 @@ import {
   type SlicesPlanned,
 } from '../../modules/dataops/slices/slicePlan.js';
 import { runKeyCheck, type RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
+import {
+  HISTORY_NOT_DELETABLE,
+  HistoryPurge,
+  historyNotDeletableMessage,
+  historyOrgOf,
+  historyRunSentence,
+  notDeletable,
+  readMaskingHistory,
+  type HistoryOfObject,
+  type HistoryTarget,
+} from '../../modules/dataops/maskingHistory.js';
 
 /**
  * Convert a jsforce DescribeSObjectResult to the ObjectDescribe shape
@@ -670,6 +682,28 @@ async function maskingWritesDenied(
         .filter((f) => f !== '*'),
     })),
   );
+}
+
+/** An object a masking run writes, as its field history is read for it. */
+interface HistoryWork {
+  objectName: string;
+  /** The filter its rows are held to, when they are. */
+  where?: string;
+  objectRules: readonly AnonymizationTemplateRule[];
+  personRules: readonly AnonymizationTemplateRule[];
+}
+
+/** What the page and the command line are told of an object's history: no statement's parts. */
+function saidOfHistory(of: HistoryOfObject): MaskingHistoryObject {
+  return {
+    objectApiName: of.objectApiName,
+    historyObject: of.historyObject,
+    trackedFields: [...of.trackedFields],
+    ...(of.rows !== undefined ? { rows: of.rows } : {}),
+    ...(of.atLeast ? { atLeast: true as const } : {}),
+    deletable: of.deletable,
+    ...(of.unread !== undefined ? { unread: of.unread } : {}),
+  };
 }
 
 /** Whether a template has anything to mask on an object: a rule of its own, or one for person accounts. */
@@ -5831,6 +5865,18 @@ export class DataOpsHandler implements DomainHandler {
     /** Of a run in slices, the objects whose rows created during it the org would not count. */
     let lateUnread: string[] = [];
     /**
+     * Of a run asked to delete the field history of what it masks, or the
+     * resume of one: the deletes it makes after each page it writes.
+     */
+    let purge: HistoryPurge | undefined;
+    /** What the run's answer says of field history, once it deletes any. */
+    const historySaid = (): {
+      history?: { purge: true; objects: ReturnType<HistoryPurge['result']> };
+    } => (purge ? { history: { purge: true, objects: purge.result() } } : {});
+    /** What a checkpoint of the run keeps of the history it has still to delete. */
+    const historyKept = (): { history?: NonNullable<MaskingCheckpoint['history']> } =>
+      purge ? { history: { purge: true, pending: purge.pending() } } : {};
+    /**
      * Aborted by the registry: a cancel of the run, the window closing. A run
      * was never registered, so nothing could stop it, and it masked every
      * batch of every object to its end.
@@ -5912,6 +5958,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(counted ? { ...totals, objects: maskingResultObjects(tallies) } : {}),
         ...(snapshot ? { snapshot } : {}),
         ...(duplicates ? { duplicates } : {}),
+        ...historySaid(),
         ...(sliceSet
           ? { slices: sliceSetResultOf(sliceSet, { requestsSpent: requestsSent }) }
           : {}),
@@ -5956,10 +6003,12 @@ export class DataOpsHandler implements DomainHandler {
         (sum, t) => sum + t.masked + t.nothingToMask + t.refused + t.unanswered,
         0,
       );
+      // The masked records whose field history a stop came before: a resume deletes it.
+      const historyLeft = (purge?.pending().length ?? 0) > 0;
       try {
         // A set of slices done, or given up, is resumed no more.
         if (
-          (recordsNotMasked === 0 && sliceSet?.state !== 'open') ||
+          (recordsNotMasked === 0 && sliceSet?.state !== 'open' && !historyLeft) ||
           (sliceSet !== undefined && sliceSet.state !== 'open')
         ) {
           checkpoints.clear(payload.orgId, payload.templateId);
@@ -5968,7 +6017,8 @@ export class DataOpsHandler implements DomainHandler {
         // A run that handled no row changed nothing in the org: where the run
         // before it stopped is still where the org stands. A set of slices
         // left open is resumed from its own checkpoint, kept whatever the run did.
-        if (handled === 0 && sliceSet === undefined) {
+        // A run that deletes field history keeps what it has still to delete.
+        if (handled === 0 && sliceSet === undefined && !purge) {
           return checkpoints.load(payload.orgId, payload.templateId, fingerprint) !== undefined;
         }
         const objects = work.map((w) => w.progress);
@@ -5991,6 +6041,7 @@ export class DataOpsHandler implements DomainHandler {
           // again. A resume of a run that kept none adds its own to nothing.
           ...(drawing ? { namesGiven: drawing.namesGiven() } : {}),
           ...(sliceSet ? { setId: sliceSet.setId } : {}),
+          ...historyKept(),
         });
         return true;
       } catch (err: unknown) {
@@ -6023,6 +6074,7 @@ export class DataOpsHandler implements DomainHandler {
           objects: work.map((w) => w.progress),
           ...(drawing ? { namesGiven: drawing.namesGiven() } : {}),
           setId: sliceSet.setId,
+          ...historyKept(),
         });
       } catch (err: unknown) {
         this.deps.log(
@@ -6361,6 +6413,29 @@ export class DataOpsHandler implements DomainHandler {
           authored: true,
         });
       };
+      // Asked to delete the field history of what it masks — or resuming a
+      // run that was —, a run reads before the guard whether the user may: a
+      // run that would leave the lines it was asked to delete writes nothing.
+      if (payload.purgeHistory === true || resumed?.history?.purge === true) {
+        const read = await this.maskingHistoryOf(conn, described, work, {
+          count: false,
+          onRequest: (what) => noteApiUsage(`dataops:anonymize ${what}`),
+        });
+        const blocked = notDeletable(read);
+        if (blocked.length > 0) {
+          refuseBeforeWrite(HISTORY_NOT_DELETABLE, historyNotDeletableMessage(blocked));
+          return;
+        }
+        purge = new HistoryPurge(
+          historyOrgOf(
+            conn,
+            (what) => noteApiUsage(`dataops:anonymize ${what}`),
+            (name) => described.describe(name),
+          ),
+          read,
+        );
+        for (const left of resumed?.history?.pending ?? []) purge.add(left.objectApiName, left.ids);
+      }
       // A run that keeps the values first holds every row of an object in one
       // snapshot, or masks nothing: refused before the guard is asked for an
       // object past what a snapshot holds, with the slices that mask it.
@@ -6633,6 +6708,9 @@ export class DataOpsHandler implements DomainHandler {
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
       /** Whether a cancel stopped the run before every record it was for was masked. */
       let cancelled = false;
+
+      /** Whether a delete of field history stops: a cancel, or the org's day. */
+      const historyStop = (): boolean => stop.signal.aborted || usageAtStop() !== undefined;
 
       /**
        * Rows of one object the run is done with: masked, refused, holding
@@ -7208,11 +7286,19 @@ export class DataOpsHandler implements DomainHandler {
               if (typeof id === 'string' && RECORD_ID.test(id)) refusedIds.push(id);
               collectDmlError(maskErrors, safeObj, r.errors);
             });
+            // Its lines of field history are deleted once this write is over.
+            purge?.add(
+              safeObj,
+              answers.flatMap((r, i) => (r.success ? [String(batch[i]?.Id)] : [])),
+            );
             onAnswered(batch, refusedIds);
             reportProgress(objectName, tally);
           }
           // Rows that held nothing to mask are done with all the same.
           if (payloads.length === 0) reportProgress(objectName, tally);
+          // The field history of what it masked, deleted after each page: a
+          // stop keeps what it did not reach for a resume.
+          await purge?.flush(safeObj, historyStop);
           return false;
         };
 
@@ -7241,8 +7327,11 @@ export class DataOpsHandler implements DomainHandler {
             const row = read.get(sent.id);
             // A row deleted since holds nothing left to mask.
             if (row === undefined) tally.total -= 1;
-            else if (sentValuesDigest(row, sent.fields) === sent.digest) tally.nothingToMask++;
-            else original.push(sent.id);
+            else if (sentValuesDigest(row, sent.fields) === sent.digest) {
+              tally.nothingToMask++;
+              // Masked by the run it resumes: its history is deleted with the rest.
+              purge?.add(safeObj, [sent.id]);
+            } else original.push(sent.id);
           }
           const checked = new Set(part.map((row) => row.id));
           const left = (progress.unconfirmed ?? []).filter((row) => !checked.has(row.id));
@@ -7365,6 +7454,10 @@ export class DataOpsHandler implements DomainHandler {
         if (cancelled || usageAtStop()) break;
       }
 
+      // What field history is still to delete — the resume's, of the run it
+      // resumes — once every object was written, unless a stop came first.
+      await purge?.flushAll(historyStop);
+
       // A run in slices that read every object to its end counts what was
       // created meanwhile in a range a slice masked, or past its last slice:
       // no snapshot holds those rows, so they are left, and said.
@@ -7414,20 +7507,35 @@ export class DataOpsHandler implements DomainHandler {
       const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
       const left = leftByObject(tallies);
       unrecorded = false;
+      const historyEnd = purge?.result();
+      const historyCounts: Record<string, number> = historyEnd
+        ? {
+            historyDeleted: historyEnd.reduce((sum, o) => sum + (o.deleted ?? 0), 0),
+            historyRefused: historyEnd.reduce((sum, o) => sum + (o.refused ?? 0), 0),
+            historyLeft: historyEnd.reduce((sum, o) => sum + (o.left ?? 0), 0),
+          }
+        : {};
       recordWriteRun(this.deps, {
         ...run,
         ...maskingAuditOutcome(tallies, status, cancelled),
         objects: maskingAuditCounts(tallies),
-        ...(sliceSet
+        ...(sliceSet || historyEnd
           ? {
               details: {
-                setId: sliceSet.setId,
-                sliceSize: sliceSet.size,
-                ...(slicesMaskedNow.length > 0 ? { slices: slicesMaskedNow.join(',') } : {}),
+                ...(sliceSet
+                  ? {
+                      setId: sliceSet.setId,
+                      sliceSize: sliceSet.size,
+                      ...(slicesMaskedNow.length > 0 ? { slices: slicesMaskedNow.join(',') } : {}),
+                    }
+                  : {}),
+                ...historyCounts,
               },
             }
           : {}),
       });
+      const historyWords = historyEnd ? historyRunSentence(historyEnd) : '';
+      if (historyWords) this.deps.log(`[INFO] dataops:anonymize ${operationId}: ${historyWords}`);
       const resumable = settleCheckpoint();
       if (recordsNotMasked > 0) {
         const why = cancelled
@@ -7491,7 +7599,8 @@ export class DataOpsHandler implements DomainHandler {
       const message =
         ranMessage +
         (slicesSaid ? ` ${slicesSaid}` : resumeHint) +
-        (duplicatesSaid ? ` ${duplicatesSaid}` : '');
+        (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
+        (historyWords ? ` ${historyWords}` : '');
       replies.ended({
         templateId: payload.templateId,
         status,
@@ -7514,6 +7623,7 @@ export class DataOpsHandler implements DomainHandler {
               }),
             }
           : {}),
+        ...historySaid(),
       });
     } catch (err: unknown) {
       // An error the org answered while a cancel was pending is still the
@@ -7790,6 +7900,13 @@ export class DataOpsHandler implements DomainHandler {
           parsed.templateId,
           maskingFingerprint(template.rules, planned, filterOf(parsed)),
         );
+      // What field history keeps of the fields the run writes, said before it writes them.
+      const history = await this.maskingHistoryOf(
+        conn,
+        describedOnce(conn),
+        this.historyWork(parsed, template, planned),
+        { count: true },
+      );
       const response = buildResponse(this.deps, msg, 'dataops:anonymize:coverage:response', {
         templateId: parsed.templateId,
         ...(backup
@@ -7799,11 +7916,84 @@ export class DataOpsHandler implements DomainHandler {
         ...(checkpoint ? { checkpoint: { id: checkpoint.id, savedAt: checkpoint.savedAt } } : {}),
         ...(plan ? { plan } : {}),
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
+        ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} objects=${objects.length}`);
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'dataops:anonymize:coverage', 'dataops:error', msg, err);
+    }
+  }
+
+  /**
+   * The objects a masking run of `template` writes, as its history is read
+   * for them: each with the filter its rows are held to, and its rules.
+   */
+  private historyWork(
+    scope: { objects?: string[]; where?: string },
+    template: ListedAnonymizationTemplate,
+    planned: readonly string[],
+  ): HistoryWork[] {
+    return planned
+      .filter((objectName) => masksObject(template, objectName))
+      .map((objectName) => {
+        const where = whereOfObject(scope, template, objectName);
+        return {
+          objectName,
+          ...(where !== undefined ? { where } : {}),
+          objectRules: rulesOfObject(template, objectName),
+          personRules: personRulesOfObject(template, objectName),
+        };
+      });
+  }
+
+  /**
+   * What field history keeps of the fields a masking run writes, object by
+   * object (`readMaskingHistory`): the fields it writes as the run resolves
+   * them, its person accounts' on Account among them, and the records it is
+   * for. Nothing here stops anything: a read the org refuses is logged, and
+   * the history said unread on the object it was for, or not said at all.
+   */
+  private async maskingHistoryOf(
+    conn: Connection,
+    described: MaskingDescribes & { describe: (name: string) => Promise<unknown> },
+    work: readonly HistoryWork[],
+    options: { count: boolean; onRequest?: (what: string) => void },
+  ): Promise<HistoryOfObject[]> {
+    const targets: HistoryTarget[] = [];
+    for (const w of work) {
+      if (w.objectRules.length === 0 && w.personRules.length === 0) continue;
+      const objectApiName = sanitizeSoqlObjectName(w.objectName);
+      const fields = await this.maskedFields(
+        described,
+        objectApiName,
+        this.maskingRules(w.objectName, w.objectRules),
+        this.maskingRules(w.objectName, w.personRules),
+      ).then(
+        ({ rules }) =>
+          rules
+            .map((r) => r.fieldApiName)
+            .filter((f, i, all) => f !== 'Id' && f !== '*' && all.indexOf(f) === i),
+        () => [] as string[],
+      );
+      targets.push({
+        objectApiName,
+        fields,
+        records: w.where !== undefined ? { where: w.where } : { all: true },
+      });
+    }
+    try {
+      return await readMaskingHistory(
+        historyOrgOf(conn, options.onRequest, (name) => described.describe(name)),
+        targets,
+        options,
+      );
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] dataops:anonymize: the field history of what it writes was not read: ` +
+          extractErrorMessage(err),
+      );
+      return [];
     }
   }
 

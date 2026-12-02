@@ -1,0 +1,410 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+import type { BaseMessage } from '@sandforge/shared';
+import { DataOpsHandler } from './DataOpsHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import type { SafetyTier } from '../../core/precheck/ProductionGuard.js';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+
+// What the org runs as a masking writes its records: nothing.
+vi.mock('../../modules/forge/TargetAutomationReader.js', () => ({
+  TargetAutomationReader: class {
+    read(_orgId: string, objects: readonly string[]) {
+      return Promise.resolve({
+        objectsRead: [...objects],
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 0,
+        requests: 0,
+      });
+    }
+  },
+  targetAutomationQueries: () => ({}),
+}));
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+
+/**
+ * Field history and a masking run: what the history keeps of the fields a
+ * run writes, said before it writes them, and its lines deleted after, when
+ * asked. Asked live of a scratch org, a masking of a tracked Email wrote the
+ * original address into ContactHistory, and said nothing of it.
+ */
+
+const CONTACT_FIELDS = [
+  'Id',
+  'FirstName',
+  'LastName',
+  'Email',
+  'Phone',
+  'MailingStreet',
+  'MailingCity',
+  'MailingPostalCode',
+  'Department',
+];
+
+const contactDescribe = {
+  name: 'Contact',
+  label: 'Contact',
+  createable: true,
+  updateable: true,
+  deletable: true,
+  queryable: true,
+  fields: CONTACT_FIELDS.map((name) => ({
+    name,
+    label: name,
+    type: name === 'Id' ? 'id' : 'string',
+    createable: name !== 'Id',
+    updateable: name !== 'Id',
+    permissionable: name !== 'Id',
+  })),
+  recordTypeInfos: [],
+  childRelationships: [
+    { childSObject: 'ContactHistory', field: 'ContactId', relationshipName: 'Histories' },
+  ],
+};
+
+/** A contact id, fake but shaped like one. */
+function contactId(n: number): string {
+  return `003${String(n).padStart(15, '0')}`;
+}
+
+/** `count` contacts, the first `scoped` under the last name the filter picks. */
+function contactsOf(count: number, scoped: number): Array<Record<string, unknown>> {
+  return Array.from({ length: count }, (_, i) => ({
+    Id: contactId(i + 1),
+    FirstName: `First${i + 1}`,
+    LastName: i < scoped ? `Scoped${i + 1}` : `Other${i + 1}`,
+    Email: `person${i + 1}@example.com`,
+    Phone: `+33 1 00 00 ${String(i + 1).padStart(2, '0')}`,
+    MailingStreet: `${i + 1} rue Example`,
+    MailingCity: 'Example City',
+    MailingPostalCode: '75000',
+    Department: 'Unmasked',
+  }));
+}
+
+const WHERE = "LastName LIKE 'Scoped%'";
+
+interface Line {
+  Id: string;
+  ContactId: string;
+  Field: string;
+}
+
+/**
+ * An org of contacts whose history tracks Email and Phone: each update of
+ * either writes a line into ContactHistory, as the org did; a count, a read
+ * by `Field IN` and `ContactId IN`, FieldDefinition on Tooling, and a
+ * composite delete of lines, each answered on its own.
+ */
+function orgOf(
+  rows: Array<Record<string, unknown>>,
+  options: { deletable: boolean; tracked?: string[] },
+) {
+  const statements: string[] = [];
+  const tracked = options.tracked ?? ['Email', 'Phone'];
+  let next = 0;
+  const lines: Line[] = rows.flatMap((row) => [
+    { Id: `017${String(++next).padStart(15, '0')}`, ContactId: String(row.Id), Field: 'created' },
+    { Id: `017${String(++next).padStart(15, '0')}`, ContactId: String(row.Id), Field: 'Email' },
+  ]);
+  const historyOf = (soql: string): Line[] => {
+    const names = (/Field IN \(([^)]*)\)/.exec(soql)?.[1] ?? '')
+      .split(',')
+      .map((n) => n.trim().replace(/'/g, ''));
+    const parents = /ContactId IN \(([^)]*)\)/
+      .exec(soql)?.[1]
+      ?.split(',')
+      .map((p) => p.trim().replace(/'/g, ''));
+    return lines.filter(
+      (l) => names.includes(l.Field) && (parents === undefined || parents.includes(l.ContactId)),
+    );
+  };
+  const kept = (soql: string): Array<Record<string, unknown>> => {
+    const like = /\((\w+) LIKE '([^']*)%'\)/.exec(soql) ?? /(\w+) LIKE '([^']*)%'/.exec(soql);
+    const after = /\bId > '(\w+)'/.exec(soql)?.[1];
+    const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
+    const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    return rows.filter(
+      (r) =>
+        (!like || String(r[like[1]]).startsWith(like[2])) &&
+        (after === undefined || String(r.Id) > after) &&
+        (ids === undefined || ids.includes(String(r.Id))),
+    );
+  };
+  const query = vi.fn(async (soql: string) => {
+    statements.push(soql);
+    if (soql === 'SELECT Id FROM Organization') {
+      return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
+    }
+    if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    if (soql.includes('FROM ContactHistory')) {
+      const found = historyOf(soql);
+      return soql.startsWith('SELECT COUNT() ')
+        ? { records: [], done: true, totalSize: found.length }
+        : { records: found.map((l) => ({ Id: l.Id })), done: true, totalSize: found.length };
+    }
+    if (soql.startsWith('SELECT COUNT() ')) {
+      return { records: [], done: true, totalSize: kept(soql).length };
+    }
+    const fields = /^SELECT (.+?) FROM /.exec(soql)?.[1].split(', ') ?? [];
+    const limit = Number(/\bLIMIT (\d+)/.exec(soql)?.[1] ?? rows.length);
+    const records = kept(soql)
+      .slice(0, limit)
+      .map((r) => Object.fromEntries(fields.map((f) => [f, r[f]])));
+    return { records, done: true, totalSize: records.length };
+  });
+  const update = vi.fn(async (batch: Array<Record<string, unknown>>) =>
+    batch.map((sent) => {
+      const row = rows.find((r) => r.Id === sent.Id) ?? {};
+      for (const field of Object.keys(sent)) {
+        if (field !== 'Id' && tracked.includes(field) && row[field] !== sent[field]) {
+          lines.push({
+            Id: `017${String(++next).padStart(15, '0')}`,
+            ContactId: String(sent.Id),
+            Field: field,
+          });
+        }
+      }
+      Object.assign(row, sent);
+      return { success: true, id: sent.Id };
+    }),
+  );
+  const destroy = vi.fn(async (_type: string, ids: string[]) =>
+    ids.map((id) => {
+      const at = lines.findIndex((l) => l.Id === id);
+      if (at >= 0) lines.splice(at, 1);
+      return { id, success: true, errors: [] };
+    }),
+  );
+  const toolingQuery = vi.fn(async (soql: string) => {
+    statements.push(soql);
+    return {
+      done: true,
+      records: soql.includes("'Contact'")
+        ? CONTACT_FIELDS.map((f) => ({
+            QualifiedApiName: f,
+            IsFieldHistoryTracked: tracked.includes(f),
+          }))
+        : [],
+    };
+  });
+  const conn = {
+    query,
+    queryMore: vi.fn(),
+    describe: vi.fn(async (name: string) => {
+      if (name === 'ContactHistory') return { name, deletable: options.deletable, fields: [] };
+      return contactDescribe;
+    }),
+    sobject: vi.fn(() => ({ update, upsert: vi.fn() })),
+    destroy,
+    tooling: { query: toolingQuery, queryMore: vi.fn() },
+    soap: { undelete: vi.fn(async () => []) },
+  };
+  vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+  return { statements, lines, update, destroy, toolingQuery };
+}
+
+describe('DataOpsHandler — field history of what a masking writes', () => {
+  let deps: HandlerDeps;
+  let handler: DataOpsHandler;
+  let store: ConfigStore;
+  let requestConfirmation: ReturnType<
+    typeof vi.fn<(impactSummary: string, orgTier: SafetyTier) => Promise<boolean>>
+  >;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    requestConfirmation = vi.fn(async () => false);
+    let ids = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() },
+      stateSync: {},
+      orgManager: { getOrg: vi.fn(() => ({ alias: 'ORG', orgType: 'Sandbox' })) },
+      orgRegistry: {},
+      configStore: store,
+      secretVault: {},
+      authProvider: {},
+      sfdxBridge: {},
+      services: { getSandforgeSetting: (_key: string, fallback: unknown) => fallback },
+      infraServices: {
+        productionGuard: new ProductionGuard({ requestConfirmation }),
+        backgroundRegistry: new BackgroundOperationRegistry(),
+      },
+      nextId: () => String(++ids),
+    } as unknown as HandlerDeps;
+    handler = new DataOpsHandler(deps);
+  });
+
+  async function send(type: string, payload: Record<string, unknown>, id = `req-${type}`) {
+    await handler.handle(
+      inboundRequest({ id, type, timestamp: Date.now(), payload } as BaseMessage),
+    );
+  }
+
+  function last(type: string): (BaseMessage & { payload: Record<string, unknown> }) | undefined {
+    return (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls
+      .map((c) => c[0] as BaseMessage & { payload: Record<string, unknown> })
+      .filter((m) => m.type === type)
+      .at(-1);
+  }
+
+  const scope = {
+    orgId: 'org-1',
+    templateId: 'tpl-gdpr-standard',
+    objects: ['Contact'],
+    where: WHERE,
+  };
+
+  it('says before a run the fields it writes that the history tracks, the lines holding their values for its records, and whether they can be deleted', async () => {
+    orgOf(contactsOf(5, 3), { deletable: false });
+
+    await send('dataops:anonymize:coverage', scope);
+
+    expect(last('dataops:anonymize:coverage:response')?.payload.history).toEqual([
+      {
+        objectApiName: 'Contact',
+        historyObject: 'ContactHistory',
+        trackedFields: ['Email', 'Phone'],
+        // One Email line per contact the filter selects; the created lines hold no value.
+        rows: 3,
+        deletable: false,
+      },
+    ]);
+  });
+
+  it('says nothing of history for an object whose history tracks none of the fields written', async () => {
+    orgOf(contactsOf(5, 3), { deletable: true, tracked: ['Department'] });
+
+    await send('dataops:anonymize:coverage', scope);
+
+    expect(last('dataops:anonymize:coverage:response')?.payload.history).toBeUndefined();
+  });
+
+  it('refuses a run asked to delete the history where the user may not, before the guard and before any write, with the two gestures', async () => {
+    const { update } = orgOf(contactsOf(5, 3), { deletable: false });
+
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-1');
+
+    const error = last('dataops:error');
+    expect(error?.payload.code).toBe('HISTORY_NOT_DELETABLE');
+    expect(String(error?.payload.message)).toContain('Enable Delete from Field History');
+    expect(String(error?.payload.message)).toContain('Delete From Field History');
+    expect(update).not.toHaveBeenCalled();
+    expect(requestConfirmation).not.toHaveBeenCalled();
+    expect(new AuditTrailStore(store).list().entries[0]).toMatchObject({
+      outcome: 'stopped',
+      details: { code: 'HISTORY_NOT_DELETABLE' },
+    });
+  });
+
+  it('deletes the lines of the masked fields of the masked records only, keeps the created lines, and says the counts', async () => {
+    const rows = contactsOf(5, 3);
+    const { lines, destroy } = orgOf(rows, { deletable: true });
+
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-2');
+
+    const answer = last('dataops:anonymize:response');
+    expect(answer?.payload.recordsProcessed).toBe(3);
+    // The three masked contacts: their Email line from before, and the Email
+    // and Phone lines the run wrote, all deleted.
+    expect(answer?.payload.history).toEqual({
+      purge: true,
+      objects: [
+        {
+          objectApiName: 'Contact',
+          historyObject: 'ContactHistory',
+          trackedFields: ['Email', 'Phone'],
+          deleted: 9,
+          refused: 0,
+          left: 0,
+        },
+      ],
+    });
+    expect(String(answer?.payload.message)).toContain('Field history: 9 line(s) deleted');
+    const masked = new Set(rows.slice(0, 3).map((r) => String(r.Id)));
+    expect(lines.filter((l) => masked.has(l.ContactId)).map((l) => l.Field)).toEqual([
+      'created',
+      'created',
+      'created',
+    ]);
+    // The two contacts the filter leaves keep their lines.
+    expect(lines.filter((l) => !masked.has(l.ContactId) && l.Field === 'Email')).toHaveLength(2);
+    expect(destroy.mock.calls.every(([, ids]) => (ids as string[]).length <= 200)).toBe(true);
+    expect(new AuditTrailStore(store).list().entries[0]).toMatchObject({
+      details: { historyDeleted: 9, historyRefused: 0, historyLeft: 0 },
+    });
+    expect(vi.mocked(deps.log).mock.calls.map(([line]) => line)).toContainEqual(
+      expect.stringContaining('Field history: 9 line(s) deleted'),
+    );
+  });
+
+  it('reads no history and deletes nothing for a run not asked to', async () => {
+    const { destroy, toolingQuery } = orgOf(contactsOf(5, 3), { deletable: true });
+
+    await send('dataops:anonymize', scope, 'run-3');
+
+    expect(last('dataops:anonymize:response')?.payload.recordsProcessed).toBe(3);
+    expect(last('dataops:anonymize:response')?.payload.history).toBeUndefined();
+    expect(destroy).not.toHaveBeenCalled();
+    expect(toolingQuery).not.toHaveBeenCalled();
+  });
+
+  it('keeps for a resume the masked records whose history a cancel came before, and the resume deletes it', async () => {
+    const rows = contactsOf(5, 3);
+    const { lines, update } = orgOf(rows, { deletable: true });
+    const registry = deps.infraServices!.backgroundRegistry as BackgroundOperationRegistry;
+    // The run is cancelled once its first update is in, before its history is deleted.
+    const original = update.getMockImplementation()!;
+    update.mockImplementationOnce(async (batch) => {
+      const answer = await original(batch);
+      registry.abort('run-4');
+      return answer;
+    });
+
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-4');
+
+    // Every record was masked before the cancel came: the run ends, and says
+    // the history it did not reach.
+    expect(last('dataops:anonymize:response')?.payload.history).toEqual({
+      purge: true,
+      objects: [expect.objectContaining({ deleted: 0, notReached: 3 })],
+    });
+    const checkpoint = store.get<{ id: string; history?: unknown }>(
+      'anonymization:checkpoint:org-1:tpl-gdpr-standard',
+    );
+    expect(checkpoint?.id).toBe('run-4');
+    expect(checkpoint?.history).toEqual({
+      purge: true,
+      pending: [{ objectApiName: 'Contact', ids: rows.slice(0, 3).map((r) => String(r.Id)) }],
+    });
+    const masked = new Set(rows.slice(0, 3).map((r) => String(r.Id)));
+    expect(lines.filter((l) => masked.has(l.ContactId) && l.Field !== 'created')).not.toHaveLength(
+      0,
+    );
+
+    // The resume is not asked to delete the history: the run it resumes was.
+    await send('dataops:anonymize', { ...scope, resumeFrom: 'run-4' }, 'run-5');
+
+    expect(lines.filter((l) => masked.has(l.ContactId) && l.Field !== 'created')).toEqual([]);
+    expect(last('dataops:anonymize:response')?.payload.history).toEqual({
+      purge: true,
+      objects: [expect.objectContaining({ deleted: 9, left: 0 })],
+    });
+    // Nothing is left for another resume.
+    expect(store.get('anonymization:checkpoint:org-1:tpl-gdpr-standard')).toBeUndefined();
+  });
+});

@@ -57,6 +57,19 @@ import {
 } from '../../modules/dataops/SubjectErasure.js';
 import { SubjectRequestLog } from '../../modules/dataops/SubjectRequestLog.js';
 import { searchSubject } from '../../modules/dataops/SubjectSearch.js';
+import {
+  HISTORY_NOT_DELETABLE,
+  HistoryPurge,
+  historyNotDeletableMessage,
+  historyOrgOf,
+  notDeletable,
+  readMaskingHistory,
+  type HistoryOfObject,
+} from '../../modules/dataops/maskingHistory.js';
+import {
+  erasureHistoryTargets,
+  historyWrittenSession,
+} from '../../modules/dataops/erasureHistory.js';
 
 /** How long the read of what the org runs may take before an erasure: Seed's and Forge's bound. */
 const AUTOMATION_TIMEOUT_MS = 60_000;
@@ -492,6 +505,12 @@ export class DataOpsComplianceHandler implements DomainHandler {
       // it, whose automation the platform does not run: what fires is read
       // on it, here and by the confirmation.
       const written = erasureWrittenOf(plan);
+      // What field history keeps of the fields an erasure in place overwrites
+      // for the person: said in its review, read again before a delete of it.
+      const history =
+        mode === 'anonymize' && (dryRun || parsed.purgeHistory === true)
+          ? await this.erasureHistory(orgId, prepared, dryRun)
+          : [];
       if (dryRun) {
         const response = buildResponse(this.deps, msg, 'dataops:dsr:erase:response', {
           requestId,
@@ -499,6 +518,11 @@ export class DataOpsComplianceHandler implements DomainHandler {
           dryRun,
           plan,
           written,
+          ...(history.length > 0
+            ? {
+                history: history.map(({ parentField: _p, names: _n, ...said }) => said),
+              }
+            : {}),
         });
         this.deps.broker.postToWebview(response);
         this.deps.log(`[TX] ${response.type} id=${response.id} plan objects=${plan.length}`);
@@ -514,6 +538,38 @@ export class DataOpsComplianceHandler implements DomainHandler {
             ? `Nothing can be erased. ${reasons.join(' ')}`
             : 'Nothing is left to erase: the records found are no longer in the org.',
         );
+      }
+
+      // Asked to delete the field history of what it overwrites, an erasure
+      // where the user may not writes nothing, and says the two gestures.
+      const blocked = notDeletable(history);
+      if (blocked.length > 0) {
+        const operationId = crypto.randomUUID();
+        recordWriteRun(this.deps, {
+          action: 'subject_erase',
+          module: 'dataops',
+          operationId,
+          orgId,
+          outcome: 'stopped',
+          code: HISTORY_NOT_DELETABLE,
+        });
+        this.requestLog.record(requestId, orgId, {
+          kind: 'erased',
+          at: new Date().toISOString(),
+          mode,
+          outcome: 'stopped',
+          operationId,
+          objects: [],
+        });
+        sendHandlerError(
+          this.deps,
+          'dataops:dsr:erase',
+          'dataops:error',
+          msg,
+          new Error(historyNotDeletableMessage(blocked)),
+          { code: HISTORY_NOT_DELETABLE },
+        );
+        return;
       }
 
       // What the org runs as the person's records are written over — as a
@@ -636,6 +692,12 @@ export class DataOpsComplianceHandler implements DomainHandler {
         leased ? { mutedAutomation: given.back ?? leased.outcome } : {};
 
       const engine = new AnonymizationEngine(undefined, this.maskingKey);
+      // The field history of what it overwrites, deleted once it has written.
+      const purge =
+        parsed.purgeHistory === true && mode === 'anonymize' && history.length > 0
+          ? new HistoryPurge(historyOrgOf(conn), history)
+          : undefined;
+      const writing = watch ? watchedSession(session, watch) : session;
       const result = await runGuardedRemoval(
         this.deps,
         {
@@ -646,14 +708,17 @@ export class DataOpsComplianceHandler implements DomainHandler {
           action: 'subject_erase',
           description: `Erase ${recordCount} record(s) of a subject request`,
           origin: 'dataops:dsr:erase',
-          run: (onObject, signal) =>
-            runErasure(
-              watch ? watchedSession(session, watch) : session,
+          run: async (onObject, signal) => {
+            const done = await runErasure(
+              purge ? historyWrittenSession(writing, purge) : writing,
               engine,
               prepared,
               onObject,
               signal,
-            ),
+            );
+            await purge?.flushAll(() => signal?.aborted === true);
+            return done;
+          },
           beforeEnd: endWrites,
         },
         this.liveTracker,
@@ -714,6 +779,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
         outcome: result.outcome,
         ...muteSaid(),
         ...(duplicates ? { duplicates } : {}),
+        ...(purge ? { historyRun: { purge: true, objects: purge.result() } } : {}),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(
@@ -728,6 +794,32 @@ export class DataOpsComplianceHandler implements DomainHandler {
       }
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'dataops:dsr:erase', 'dataops:error', msg, err);
+    }
+  }
+
+  /**
+   * What field history keeps of the fields an erasure in place overwrites,
+   * for the person's records (`readMaskingHistory`). A read the org refuses
+   * is logged, and said as none.
+   *
+   * @param count - Whether to count the lines: its review does.
+   */
+  private async erasureHistory(
+    orgId: string,
+    prepared: Parameters<typeof erasureHistoryTargets>[0],
+    count: boolean,
+  ): Promise<HistoryOfObject[]> {
+    const targets = erasureHistoryTargets(prepared);
+    if (targets.length === 0) return [];
+    try {
+      const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+      return await readMaskingHistory(historyOrgOf(conn), targets, { count });
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] dataops:dsr:erase: the field history of what it overwrites was not read: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
+      return [];
     }
   }
 

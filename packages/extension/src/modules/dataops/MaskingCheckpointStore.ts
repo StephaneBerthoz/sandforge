@@ -18,6 +18,13 @@ const CHECKPOINT_CATEGORY = 'anonymizationCheckpoints';
  */
 export const MAX_CHECKPOINT_REFUSED = 2_000;
 
+/**
+ * The most masked records of one object whose field history a checkpoint
+ * keeps to delete: a run deletes it after each page it writes, so a stop
+ * leaves a page's worth at most.
+ */
+export const MAX_HISTORY_PENDING = 10_000;
+
 /** A record id, 15 or 18 letters and digits: what goes into a statement as it is. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
@@ -92,6 +99,24 @@ const checkpointSchema = z.object({
     .optional(),
   /** Of a run in slices, its set: a resume carries on its slices with the key they were masked with. */
   setId: z.string().min(1).max(200).optional(),
+  /**
+   * Of a run asked to delete the field history of what it masked: the
+   * records it masked whose history it had not deleted when it stopped, per
+   * object. A resume deletes it first, and deletes as it goes.
+   */
+  history: z
+    .object({
+      purge: z.literal(true),
+      pending: z
+        .array(
+          z.object({
+            objectApiName: z.string().min(1).max(255),
+            ids: z.array(z.string().regex(RECORD_ID)).max(MAX_HISTORY_PENDING),
+          }),
+        )
+        .max(200),
+    })
+    .optional(),
 });
 
 /** How far a masking run got through one object, as a checkpoint keeps it. */
