@@ -4,10 +4,9 @@
  * Sharing a template used to mean committing the workspace's
  * `.sandforge/forge-templates.json`, or exporting a whole profile from
  * Settings. A file holds one template, as the workspace's file holds each:
- * the same JSON, read back through the same schema.
+ * the same JSON, read back through the same schema (forgeTemplateRead.ts).
  */
 import type { ForgeTemplate } from '@sandforge/shared';
-import { forgeTemplateSchema } from '@sandforge/shared';
 
 /**
  * The largest file read as a template. A template with every decision and
@@ -41,23 +40,4 @@ export function templateFileName(template: ForgeTemplate): string {
 /** What a template's file holds: the template, as the workspace's file holds it. */
 export function templateFileContent(template: ForgeTemplate): string {
   return `${JSON.stringify(template, null, 2)}\n`;
-}
-
-/**
- * Read `text` as a template, through the schema the extension saves templates
- * with: what it does not name is dropped, and a file it refuses is refused
- * here first, with the part it refused.
- */
-export function readTemplateFile(text: string): TemplateFileReading {
-  if (text.length > TEMPLATE_FILE_MAX_BYTES) return { ok: false, reason: 'too_large' };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.replace(/^\uFEFF/, ''));
-  } catch {
-    return { ok: false, reason: 'not_json' };
-  }
-  const result = forgeTemplateSchema.safeParse(parsed);
-  if (result.success) return { ok: true, template: result.data };
-  const where = result.error.issues[0]?.path.map(String).join('.') ?? '';
-  return { ok: false, reason: 'not_template', where };
 }

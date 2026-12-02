@@ -5,12 +5,12 @@ import {
   SOQL_NEWEST_FIRST,
   SOQL_ROOT_REFUSED_CLAUSES,
   isRecordScoped,
-  soqlOrderBySchema,
+  isSoqlOrderBy,
+  isSoqlWhereFragment,
   soqlRootFilter,
   soqlRootIssueWords,
   soqlRootQuery,
   soqlRootQueryIssue,
-  soqlWhereFragmentSchema,
   type SoqlRootIssue,
 } from './soqlRoot.js';
 
@@ -287,7 +287,7 @@ describe('the rules a clone from a query holds its clauses to', () => {
       'CreatedDate DESC',
       'Account.Owner.Name ASC NULLS FIRST, Id desc nulls last',
     ]) {
-      expect(soqlOrderBySchema.safeParse(orderBy).success, orderBy).toBe(true);
+      expect(isSoqlOrderBy(orderBy), orderBy).toBe(true);
     }
     for (const orderBy of [
       '',
@@ -297,12 +297,12 @@ describe('the rules a clone from a query holds its clauses to', () => {
       `Name, ${'x'.repeat(200)}`,
       'Id DESC NULLS',
     ]) {
-      expect(soqlOrderBySchema.safeParse(orderBy).success, orderBy).toBe(false);
+      expect(isSoqlOrderBy(orderBy), orderBy).toBe(false);
     }
   });
 
   it('proposes the newest first in an order its own rules take, which the ids make total', () => {
-    expect(soqlOrderBySchema.safeParse(SOQL_NEWEST_FIRST).success).toBe(true);
+    expect(isSoqlOrderBy(SOQL_NEWEST_FIRST)).toBe(true);
     expect(SOQL_NEWEST_FIRST.split(',').map((ordering) => ordering.trim())).toEqual([
       'CreatedDate DESC',
       'Id DESC',
@@ -310,9 +310,9 @@ describe('the rules a clone from a query holds its clauses to', () => {
   });
 
   it('takes a WHERE as an object filter is taken, and refuses what would end the statement', () => {
-    expect(soqlWhereFragmentSchema.safeParse("Industry = 'Energy'").success).toBe(true);
+    expect(isSoqlWhereFragment("Industry = 'Energy'")).toBe(true);
     for (const where of ['', "Name = 'x';", 'Name = null --', 'Name /* x */ = null']) {
-      expect(soqlWhereFragmentSchema.safeParse(where).success, where).toBe(false);
+      expect(isSoqlWhereFragment(where), where).toBe(false);
     }
   });
 });

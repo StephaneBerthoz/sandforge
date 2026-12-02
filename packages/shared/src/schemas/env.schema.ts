@@ -23,7 +23,7 @@ import {
   forgeSampleWindowBound,
 } from './forge.schema.js';
 import { FORGE_ROOTS_MAX } from '../utils/forge-run-gate.js';
-import { soqlOrderBySchema } from '../utils/soqlRoot.js';
+import { soqlOrderBySchema } from './soqlRoot.schema.js';
 import { fieldRuleConfigSchema, fieldRuleSchema } from './seed-config.schema.js';
 import {
   USERS_MAX,

@@ -2,12 +2,10 @@ import * as z from 'zod';
 import { anonymizationMethodSchema } from './autopilot.schema.js';
 import { FILE_COPY_CEILING_MB } from '../constants/file-copy.js';
 import { forgeGapParts } from '../utils/forge-gaps.js';
+import { FORGE_NODE_STATUSES } from '../utils/forge-graph-nodes.js';
 import { FORGE_ROOTS_MAX } from '../utils/forge-run-gate.js';
-import {
-  soqlRootIssueWords,
-  soqlRootQueryIssue,
-  soqlWhereFragmentSchema,
-} from '../utils/soqlRoot.js';
+import { soqlRootIssueWords, soqlRootQueryIssue } from '../utils/soqlRoot.js';
+import { soqlWhereFragmentSchema } from './soqlRoot.schema.js';
 import type {
   ForgeConfig,
   ForgeFileCopyOption,
@@ -34,16 +32,8 @@ export const forgeDepthSchema = z.enum(['direct', 'full', 'custom']);
 /** Zod schema for ForgeDepth: a run's depth, the walks above or `all`, the whole org. */
 export const forgeRunDepthSchema = z.enum(['direct', 'full', 'custom', 'all']);
 
-/** Zod schema for ForgeNodeStatus enum */
-export const forgeNodeStatusSchema = z.enum([
-  'idle',
-  'scanning',
-  'running',
-  'done',
-  'error',
-  'skipped',
-  'stopped',
-]);
+/** Zod schema for ForgeNodeStatus enum: the statuses `isForgeNodeStatus` reads without zod. */
+export const forgeNodeStatusSchema = z.enum(FORGE_NODE_STATUSES);
 
 /** Zod schema for ForgeGraphView, the `sandforge.forge.graphView` setting */
 export const forgeGraphViewSchema = z.enum(['auto', 'graph', 'table']);

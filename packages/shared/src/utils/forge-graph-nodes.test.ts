@@ -1,10 +1,38 @@
 import { describe, it, expect } from 'vitest';
 
+import { forgeNodeStatusSchema } from '../schemas/forge.schema.js';
 import {
+  FORGE_NODE_STATUSES,
+  isForgeNodeStatus,
   leftOutAsEmptyTable,
   leftOutByTheUser,
   objectsBeyondTheGraph,
 } from './forge-graph-nodes.js';
+
+// That the Forge page reads a run's progress without zod is checked on the
+// build itself: scripts/check-webview-assets.mjs refuses a page that parses
+// zod before it paints and is not listed as one that validates.
+describe('the statuses of a node', () => {
+  it('are the statuses the schema accepts', () => {
+    expect([...FORGE_NODE_STATUSES].sort()).toEqual([...forgeNodeStatusSchema.options].sort());
+  });
+
+  it.each(['idle', 'scanning', 'running', 'done', 'error', 'skipped', 'stopped'])(
+    'reads %s as a status, as the schema does',
+    (status) => {
+      expect(isForgeNodeStatus(status)).toBe(true);
+      expect(forgeNodeStatusSchema.safeParse(status).success).toBe(true);
+    },
+  );
+
+  it.each([undefined, null, '', 'pending', 'Done', 'done ', 3, {}, ['done']])(
+    'refuses %j, as the schema does',
+    (value) => {
+      expect(isForgeNodeStatus(value)).toBe(false);
+      expect(forgeNodeStatusSchema.safeParse(value).success).toBe(false);
+    },
+  );
+});
 
 describe('leftOutAsEmptyTable', () => {
   it('holds for a node discovery left out because it counted no row', () => {

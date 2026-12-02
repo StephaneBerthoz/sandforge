@@ -85,6 +85,7 @@ export * from './schemas/seed-config.schema.js';
 export * from './schemas/sync-config.schema.js';
 export * from './schemas/autopilot.schema.js';
 export * from './schemas/forge.schema.js';
+export * from './schemas/soqlRoot.schema.js';
 export * from './schemas/robustness-config.schema.js';
 export * from './schemas/quickSync.schema.js';
 export * from './schemas/ai/index.js';
@@ -281,6 +282,8 @@ export {
   type IdMapRow,
 } from './utils/forge-id-map.js';
 export {
+  FORGE_NODE_STATUSES,
+  isForgeNodeStatus,
   leftOutAsEmptyTable,
   leftOutByTheUser,
   objectsBeyondTheGraph,
@@ -381,12 +384,10 @@ export {
   SOQL_ROOT_ORDER_BY_MAX,
   SOQL_ROOT_REFUSED_CLAUSES,
   isRecordScoped,
-  soqlOrderBySchema,
   soqlRootFilter,
   soqlRootIssueWords,
   soqlRootQuery,
   soqlRootQueryIssue,
-  soqlWhereFragmentSchema,
   type SoqlRootFilter,
   type SoqlRootIssue,
   type SoqlRootQuery,

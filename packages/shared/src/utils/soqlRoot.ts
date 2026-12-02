@@ -9,11 +9,15 @@
  * never by the query as typed: a GROUP BY, an OFFSET or an aggregate there
  * would have the clone read other records than the query shows, and are
  * refused rather than dropped.
+ *
+ * It holds no schema: the Forge page reads a query with it as the query is
+ * typed, in code it parses before it paints. The schemas of a condition and
+ * of an ORDER BY, which take what `isSoqlWhereFragment` and `isSoqlOrderBy`
+ * take, are in schemas/soqlRoot.schema.ts.
  */
-import * as z from 'zod';
-
 import type { ForgeConfig } from '../types/forge.types.js';
 import { FORGE_ROOTS_MAX } from './forge-run-gate.js';
+import { textLengthWithin } from './text-length.js';
 
 /** The object a SOQL query reads and its WHERE clause, as SOQL mode applies them. */
 export interface SoqlRootFilter {
@@ -349,19 +353,29 @@ export function soqlRootQuery(soql: string): SoqlRootQuery | null {
 /** An object's API name, as Salesforce allows them. */
 const OBJECT_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
 
+/** The most characters of a SOQL condition Forge sends into a statement of its own. */
+export const SOQL_WHERE_FRAGMENT_MAX = 512;
+
 /**
- * A SOQL condition, without WHERE, as Forge sends one into a statement of its
- * own: 512 characters at most, no comment marker even inside a quoted value,
- * no trailing semicolon, which would end the statement it goes into. The
- * condition itself is free: whoever runs the clone writes their own.
+ * Whether a SOQL condition holds nothing that would end the statement it goes
+ * into: no comment marker, even inside a quoted value, and no trailing
+ * semicolon. The condition itself is free: whoever runs the clone writes
+ * their own.
  */
-export const soqlWhereFragmentSchema = z
-  .string()
-  .min(1)
-  .max(512)
-  .refine((s) => !/--|\/\*|\*\/|;\s*$/.test(s), {
-    message: 'SOQL filter must not contain comment markers (--, /*, */) or trailing semicolon',
-  });
+export function endsNoStatement(condition: string): boolean {
+  return !/--|\/\*|\*\/|;\s*$/.test(condition);
+}
+
+/**
+ * Whether `condition` is a SOQL condition, without WHERE, as Forge sends one
+ * into a statement of its own: 1 to {@link SOQL_WHERE_FRAGMENT_MAX}
+ * characters, counted as zod counts them, ending no statement. What
+ * `soqlWhereFragmentSchema` takes, read without zod where the Forge page
+ * checks a query as it is typed.
+ */
+export function isSoqlWhereFragment(condition: string): boolean {
+  return textLengthWithin(condition, 1, SOQL_WHERE_FRAGMENT_MAX) && endsNoStatement(condition);
+}
 
 /** The most characters of an ORDER BY a clone from a query takes. */
 export const SOQL_ROOT_ORDER_BY_MAX = 200;
@@ -380,19 +394,25 @@ const ORDERING =
   /^[A-Za-z][A-Za-z0-9_]{0,79}(?:\.[A-Za-z][A-Za-z0-9_]{0,79}){0,4}(?:\s+(?:ASC|DESC))?(?:\s+NULLS\s+(?:FIRST|LAST))?$/i;
 
 /**
- * An ORDER BY, without the keywords, as a clone from a query sends it into
- * its statement: field paths, each with ASC or DESC and NULLS FIRST or LAST,
- * separated by commas, 200 characters at most. Nothing else — no function,
- * no literal —, so nothing in it can change the statement it goes into.
+ * Whether an ORDER BY, without the keywords, is field paths, each with ASC
+ * or DESC and NULLS FIRST or LAST, separated by commas. Nothing else — no
+ * function, no literal —, so nothing in it can change the statement it goes
+ * into.
  */
-export const soqlOrderBySchema = z
-  .string()
-  .min(1)
-  .max(SOQL_ROOT_ORDER_BY_MAX)
-  .refine((s) => s.split(',').every((ordering) => ORDERING.test(ordering.trim())), {
-    message:
-      'An ORDER BY takes field paths, each with ASC or DESC and NULLS FIRST or LAST, separated by commas',
-  });
+export function ordersByFieldPaths(orderBy: string): boolean {
+  return orderBy.split(',').every((ordering) => ORDERING.test(ordering.trim()));
+}
+
+/**
+ * Whether `orderBy` is an ORDER BY, without the keywords, as a clone from a
+ * query sends it into its statement: field paths only, 1 to
+ * {@link SOQL_ROOT_ORDER_BY_MAX} characters, counted as zod counts them. What
+ * `soqlOrderBySchema` takes, read without zod where the Forge page checks a
+ * query as it is typed.
+ */
+export function isSoqlOrderBy(orderBy: string): boolean {
+  return textLengthWithin(orderBy, 1, SOQL_ROOT_ORDER_BY_MAX) && ordersByFieldPaths(orderBy);
+}
 
 /**
  * Why a query cannot choose the records a clone takes, by what of it: no
@@ -426,10 +446,10 @@ export function soqlRootQueryIssue(soql: string): SoqlRootIssue | undefined {
   const [clause] = query.refused;
   if (clause !== undefined) return { kind: 'refused', clause };
   if (query.unresolvedAlias) return { kind: 'alias' };
-  if (query.where !== null && !soqlWhereFragmentSchema.safeParse(query.where).success) {
+  if (query.where !== null && !isSoqlWhereFragment(query.where)) {
     return { kind: 'where' };
   }
-  if (query.orderBy !== null && !soqlOrderBySchema.safeParse(query.orderBy).success) {
+  if (query.orderBy !== null && !isSoqlOrderBy(query.orderBy)) {
     return { kind: 'orderBy' };
   }
   if (
