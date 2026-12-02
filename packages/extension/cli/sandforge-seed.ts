@@ -2630,7 +2630,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // layout. Read once per object, their formulas read and never evaluated.
   const readRules = args.dryRun
     ? toolingValidationRules(
-        toolingQueryAll(toolingOf(conn)),
+        async (soql) => [...(await toolingQueryAll(toolingOf(conn))(soql))],
         toolingQueriesOver(conn),
         toolingRetrievesOver(conn),
       )
