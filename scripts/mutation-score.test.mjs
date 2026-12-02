@@ -132,7 +132,10 @@ test('the Stryker workflow runs every config and reads the report that config wr
 
 /**
  * Wall times of runs with no incremental file, in seconds, measured locally at
- * concurrency 4, and the words the workflow header uses for each config.
+ * concurrency 4 on 15 September 2026, and the words the workflow header uses
+ * for each config. Measured again by `pnpm exec stryker run <config> --force`
+ * from the repository root (`--ignorePatterns dist` too in a worktree whose
+ * `dist` is a link): its line "Done in …" gives the time.
  */
 const COLD_RUNS = [
   { name: 'shared', label: 'packages/shared', seconds: [48] },
@@ -183,11 +186,12 @@ test('the Stryker workflow gives each config a run time its cold runs fit in', (
 
 /**
  * The extension leg on GitHub's runners, read from the logs of its runs of
- * 17 to 19 November 2026, in seconds: the setup before Stryker starts, the
- * initial test run, and the mutation phase after it. The longest of each over
- * the forty runs since 3 November are here. On 44098161849 the job's own limit,
+ * 17 November to 2 December 2026, in seconds: the setup before Stryker starts,
+ * the initial test run, and the mutation phase after it. The longest of each
+ * over the runs since 3 November are here. On 44098161849 the job's own limit,
  * thirty minutes then, cut the mutation phase at 399 mutants of 413, so its
- * figure is the least that phase needed.
+ * figure is the least that phase needed. From 20 November the initial test
+ * run took up to 12 min 11 s, a quarter longer than the longest before.
  */
 const RUNNER_RUNS = [
   { run: 44238683596, setup: 26, initial: 583, mutation: 544 },
@@ -195,6 +199,8 @@ const RUNNER_RUNS = [
   { run: 44249323534, setup: 29, initial: 563, mutation: 448 },
   { run: 44098161849, setup: 27, initial: 556, mutation: 1224 },
   { run: 44395185297, setup: 45, initial: 515, mutation: 581 },
+  { run: 44783396765, setup: 30, initial: 727, mutation: 1052 },
+  { run: 45122739448, setup: 29, initial: 731, mutation: 2 },
 ];
 
 test('the extension config gives its initial test run half again the longest a runner took', () => {
@@ -232,6 +238,63 @@ test('the score step fails when the script does, even though its output is piped
   const body = step.slice(0, step.indexOf('\n      - '));
   assert.match(body, /node scripts\/mutation-score\.mjs[^\n]*\|/);
   assert.match(body, /^\s+shell: bash\s*$|set -o pipefail/m);
+});
+
+/** The body of the step `name` of the Stryker workflow, up to the next step. */
+const stepOf = (name) => {
+  const step = strykerYaml.slice(strykerYaml.indexOf(`- name: ${name}\n`));
+  return step.slice(0, step.indexOf('\n      - '));
+};
+
+/**
+ * Whether a step's `if:` runs it, for the outcome of the Run Stryker step and
+ * the job's state then, as GitHub reads it: a condition naming no status
+ * function stands for `success() && (…)`.
+ */
+const runsAfter = (condition, { outcome, failed = false, cancelled = false, skipped = '' }) => {
+  const status = /\b(?:always|success|failure|cancelled)\(\)/.test(condition)
+    ? condition
+    : `success() && (${condition})`;
+  const expression = status
+    .replace(/\balways\(\)/g, 'true')
+    .replace(/\bsuccess\(\)/g, String(!failed && !cancelled))
+    .replace(/\bfailure\(\)/g, String(failed))
+    .replace(/\bcancelled\(\)/g, String(cancelled))
+    .replace(/\bsteps\.stryker\.outcome\b/g, `'${outcome}'`)
+    .replace(/\bsteps\.stryker\.outputs\.skipped\b/g, `'${skipped}'`);
+  assert.match(expression, /^[\s\w'!=&|()]+$/, `a condition this test cannot read: ${condition}`);
+  return new Function(`return ${expression};`)();
+};
+
+test('the steps that read Stryker’s report run once Stryker has run, and a missing report sends the reader to its log', () => {
+  // The nightlies of 7 and 8 November stopped in Stryker's initial test run,
+  // a checkpoint test failing on that day, and the run page said only what
+  // the score step said: "Stryker wrote no report". A pull request whose
+  // install failed got the same line, from a Stryker that never started.
+  for (const name of ['Mutation score', 'Upload HTML report', 'Upload JSON report']) {
+    const condition = stepOf(name).match(/^\s+if: (.+)$/m)?.[1] ?? '';
+    assert.equal(runsAfter(condition, { outcome: 'success' }), true, `${name} after a run`);
+    assert.equal(
+      runsAfter(condition, { outcome: 'failure', failed: true }),
+      true,
+      `${name} after a run that failed`,
+    );
+    assert.equal(
+      runsAfter(condition, { outcome: 'skipped', failed: true }),
+      false,
+      `${name} after an install that failed`,
+    );
+    assert.equal(
+      runsAfter(condition, { outcome: 'success', skipped: 'true' }),
+      false,
+      `${name} after a leg with nothing to mutate`,
+    );
+  }
+  assert.match(
+    stepOf('Mutation score'),
+    /::error::[^\n]*Run Stryker/,
+    'a missing report does not say which step tells why',
+  );
 });
 
 test('the Stryker workflow runs when anything that changes what it measures changes', () => {
