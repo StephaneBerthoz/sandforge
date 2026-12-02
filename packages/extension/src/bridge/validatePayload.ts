@@ -1053,21 +1053,46 @@ export const dataOpsAnonymizePreviewPayloadSchema = z
   })
   .refine(filterOnOneObject, FILTER_ON_ONE_OBJECT);
 /**
+ * Why a template is refused a key beside its name and its rules. A salt is
+ * said for what it is: a file carrying one was saved, its salt dropped without
+ * a word, while the one in a rule was refused.
+ */
+function templateKeyRefusal(keys: readonly string[]): string {
+  const salts = keys.filter((key) => /salt/i.test(key));
+  if (salts.length > 0) {
+    return (
+      'A template carries no salt: the run draws its key as it starts. Take ' +
+      `${salts.join(', ')} out of the file`
+    );
+  }
+  const named = keys.map((key) => `"${key}"`).join(', ');
+  return `${named} ${keys.length === 1 ? 'is not a key' : 'are not keys'} of a template, which takes name and rules`;
+}
+
+/**
  * Rules the user saves as a template of their own: each an `Object.Field`, a
  * method a DataOps run applies, and the setting a Constant or a Truncate needs
- * (savedTemplateRuleSchema), no field twice.
+ * (savedTemplateRuleSchema), no field twice. Nothing beside the name and the
+ * rules: the panel's save, its import and `sandforge dataops --rules` read a
+ * template through it, and a key they would not keep is refused, not dropped.
  */
-export const anonymizationTemplateSavePayloadSchema = z.object({
-  name: z.string().trim().min(1).max(TEMPLATE_NAME_MAX_LENGTH),
-  rules: z
-    .array(savedTemplateRuleSchema)
-    .min(1)
-    .max(TEMPLATE_MAX_RULES)
-    .refine(
-      (rules) => new Set(rules.map((r) => r.fieldPattern.toLowerCase())).size === rules.length,
-      'A field has two rules',
-    ),
-});
+export const anonymizationTemplateSavePayloadSchema = z.strictObject(
+  {
+    name: z.string().trim().min(1).max(TEMPLATE_NAME_MAX_LENGTH),
+    rules: z
+      .array(savedTemplateRuleSchema)
+      .min(1)
+      .max(TEMPLATE_MAX_RULES)
+      .refine(
+        (rules) => new Set(rules.map((r) => r.fieldPattern.toLowerCase())).size === rules.length,
+        'A field has two rules',
+      ),
+  },
+  {
+    error: (issue) =>
+      issue.code === 'unrecognized_keys' ? templateKeyRefusal(issue.keys) : undefined,
+  },
+);
 export const anonymizationTemplateDeletePayloadSchema = z.object({ templateId: opaqueIdSchema });
 /**
  * A masking template file the page read from disk: its name, which names a

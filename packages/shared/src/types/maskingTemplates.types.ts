@@ -3,7 +3,7 @@ import type {
   SavedTemplateRuleConfig,
 } from '../constants/saved-anonymization-templates.js';
 import type { ApiName, ISODateString } from './common.types.js';
-import type { PiiInventoryField } from './dataops.types.js';
+import type { HiddenClassifiedField, PiiInventoryField } from './dataops.types.js';
 
 /**
  * The rule a DataOps masking would give a personal field, as a template's rule
@@ -53,6 +53,12 @@ export interface MaskingTemplateGapScan {
    * is named comes from the detector alone.
    */
   classificationError?: string;
+  /**
+   * The fields the org classifies as personal that field-level security hides
+   * from the connected user and that no rule names: never read, given no rule
+   * — a rule cannot mask them until the user can read and edit them.
+   */
+  hiddenClassified?: HiddenClassifiedField[];
 }
 
 /** An object of the template the read could not describe. */

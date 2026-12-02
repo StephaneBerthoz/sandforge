@@ -59,7 +59,13 @@ function contactOrg(classified = false) {
   const tooling = {
     query: vi.fn(async () => ({
       done: true,
-      records: classified ? [{ QualifiedApiName: 'Reference__c', ComplianceGroup: 'GDPR' }] : [],
+      records: classified
+        ? [
+            { QualifiedApiName: 'Reference__c', ComplianceGroup: 'GDPR' },
+            // Classified, and hidden from the connected user: not in the describe.
+            { QualifiedApiName: 'Hidden_Ref__c', ComplianceGroup: 'GDPR' },
+          ]
+        : [],
     })),
     queryMore: vi.fn(),
   };
@@ -173,6 +179,28 @@ describe('DataOpsTemplateHandler', () => {
         fieldPattern: 'Contact.Reference__c',
         ruleType: 'fake',
       });
+    });
+
+    it('names apart a classified field the connected user cannot see, and proposes no rule for it', async () => {
+      vi.mocked(getJsforceConnection).mockResolvedValue(contactOrg(true) as never);
+
+      await handler.handle(
+        request('dataops:anonymize:gaps', {
+          orgId: 'org-1',
+          templateId: 'tpl-ccpa-california',
+          objects: ['Contact'],
+        }),
+      );
+
+      const gaps = posted()[0]?.payload as MaskingTemplateGaps;
+      const contact = gaps.objects[0];
+      expect(contact?.status === 'scanned' && contact.hiddenClassified).toEqual([
+        {
+          fieldApiName: 'Hidden_Ref__c',
+          orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+        },
+      ]);
+      expect(JSON.stringify(gaps.proposed)).not.toContain('Hidden_Ref__c');
     });
 
     it('reads a template the user saved', async () => {

@@ -2271,13 +2271,15 @@
         "noRule": "no rule proposed: a run cannot write it",
         "failed": "{{object}} was not read: {{message}}",
         "notRead": "Not read, past the {{max}} objects one read takes: {{objects}}.",
-        "copy": "Add them to a copy of this template"
+        "copy": "Add them to a copy of this template",
+        "hidden": "{{object}}: classified by the org, hidden from you: {{fields}}. A rule cannot mask them until you can read and edit them (field-level security, in a permission set)."
       },
       "draft": {
         "inventoryIntro": "One rule per personal field the inventory found on {{objects}}, each with the method proposed for its kind: read them, name the template and save it.",
         "copyIntro": "A copy of {{name}}, {{rules}} rules: its own, and one for each personal field it leaves in this org, with the method proposed for its kind. Read them, name the copy and save it.",
         "unruled": "No rule for {{fields}}: a run cannot write them.",
-        "unread": "Not read: {{objects}}."
+        "unread": "Not read: {{objects}}.",
+        "hidden": "Not added, classified by the org and hidden from you: {{fields}}. A rule cannot mask them until you can read and edit them."
       },
       "buildFromInventory": "Build a masking template from these fields"
     },

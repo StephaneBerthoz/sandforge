@@ -172,6 +172,39 @@ describe('TemplateGaps', () => {
     });
   });
 
+  it('names a classified field hidden from the user apart, and adds no rule for it to the copy, saying so', () => {
+    const contact = ANSWER.objects[0];
+    if (contact?.status !== 'scanned') throw new Error('the fixture reads Contact');
+    gaps.data = {
+      ...ANSWER,
+      objects: [
+        {
+          ...contact,
+          hiddenClassified: [
+            {
+              fieldApiName: 'Hidden_Ref__c',
+              orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+            },
+          ],
+        },
+      ],
+    };
+    const onCopy = vi.fn();
+    render(<TemplateGaps orgId="org-1" template={GDPR} onCopy={onCopy} />);
+
+    expect(screen.getByTestId('template-gaps-hidden-Contact').textContent).toBe(
+      'Contact: classified by the org, hidden from you: Hidden_Ref__c (GDPR). A rule cannot mask ' +
+        'them until you can read and edit them (field-level security, in a permission set).',
+    );
+    fireEvent.click(screen.getByTestId('template-gaps-copy'));
+    const draft = onCopy.mock.calls[0]?.[0] as {
+      rules: Array<{ fieldPattern: string }>;
+      hidden?: string[];
+    };
+    expect(draft.rules.map((rule) => rule.fieldPattern)).not.toContain('Contact.Hidden_Ref__c');
+    expect(draft.hidden).toEqual(['Contact.Hidden_Ref__c']);
+  });
+
   it('shows no answer read for another template or another org', () => {
     gaps.data = { ...ANSWER, templateId: 'tpl-ccpa-california' };
     const { rerender } = render(<TemplateGaps orgId="org-1" template={GDPR} onCopy={vi.fn()} />);

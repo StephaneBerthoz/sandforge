@@ -2271,13 +2271,15 @@
         "noRule": "nenhuma regra proposta: uma execução não pode gravá-lo",
         "failed": "{{object}} não foi lido: {{message}}",
         "notRead": "Não lidos, além dos {{max}} objetos de uma leitura: {{objects}}.",
-        "copy": "Adicioná-los a uma cópia deste modelo"
+        "copy": "Adicioná-los a uma cópia deste modelo",
+        "hidden": "{{object}}: classificados pela org, ocultos para você: {{fields}}. Uma regra não pode mascará-los até que você possa lê-los e editá-los (segurança em nível de campo, em um conjunto de permissões)."
       },
       "draft": {
         "inventoryIntro": "Uma regra por campo pessoal que o inventário encontrou em {{objects}}, cada uma com o método proposto para o seu tipo: revise-as, dê um nome ao modelo e salve-o.",
         "copyIntro": "Uma cópia de {{name}}, {{rules}} regras: as dele e uma para cada campo pessoal que ele deixa nesta org, com o método proposto para o seu tipo. Revise-as, dê um nome à cópia e salve-a.",
         "unruled": "Nenhuma regra para {{fields}}: uma execução não pode gravá-los.",
-        "unread": "Não lidos: {{objects}}."
+        "unread": "Não lidos: {{objects}}.",
+        "hidden": "Não adicionados, classificados pela org e ocultos para você: {{fields}}. Uma regra não pode mascará-los até que você possa lê-los e editá-los."
       },
       "buildFromInventory": "Criar um modelo de mascaramento a partir destes campos"
     },

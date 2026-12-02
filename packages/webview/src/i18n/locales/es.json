@@ -2271,13 +2271,15 @@
         "noRule": "ninguna regla propuesta: una ejecución no puede escribirlo",
         "failed": "No se leyó {{object}}: {{message}}",
         "notRead": "No leídos, más allá de los {{max}} objetos de una lectura: {{objects}}.",
-        "copy": "Añadirlos a una copia de esta plantilla"
+        "copy": "Añadirlos a una copia de esta plantilla",
+        "hidden": "{{object}}: clasificados por la org, ocultos para usted: {{fields}}. Una regla no puede enmascararlos hasta que pueda leerlos y editarlos (seguridad a nivel de campo, en un conjunto de permisos)."
       },
       "draft": {
         "inventoryIntro": "Una regla por cada campo personal que el inventario encontró en {{objects}}, cada una con el método propuesto para su tipo: revíselas, ponga nombre a la plantilla y guárdela.",
         "copyIntro": "Una copia de {{name}}, {{rules}} reglas: las suyas y una por cada campo personal que deja en esta org, con el método propuesto para su tipo. Revíselas, ponga nombre a la copia y guárdela.",
         "unruled": "Ninguna regla para {{fields}}: una ejecución no puede escribirlos.",
-        "unread": "No leídos: {{objects}}."
+        "unread": "No leídos: {{objects}}.",
+        "hidden": "No añadidos, clasificados por la org y ocultos para usted: {{fields}}. Una regla no puede enmascararlos hasta que pueda leerlos y editarlos."
       },
       "buildFromInventory": "Crear una plantilla de enmascaramiento con estos campos"
     },

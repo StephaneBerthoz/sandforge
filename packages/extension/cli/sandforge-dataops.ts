@@ -73,6 +73,7 @@ import type {
   DataOpsAutomationAnswer,
   DataOpsAutomationObject,
   DataOpsWriteAccord,
+  ListedAnonymizationTemplate,
   MaskingHistoryObject,
   MaskingHistoryRun,
   MaskingTemplateGaps,
@@ -136,7 +137,9 @@ Required:
                          "ruleType": "hash"}]} — a rule as the panel's editor saves it,
                          its ruleType fake, mask, hash, nullify, shuffle,
                          preserve_format, constant, truncate or redact: redact
-                         replaces the personal data a text holds and keeps the rest
+                         replaces the personal data a text holds and keeps the rest.
+                         No other key, and no salt: the run draws its key. A dry
+                         run saves nothing, and says the name a run saves it under
 
 Options:
   --object <ApiName>     the object to mask, one per run; without it, every object
@@ -296,6 +299,9 @@ takes the file as it is, its rules go under a masking: set of sandforge.yaml as
 they are, and the panel's Import reads it. It reads no org. Exit codes: 0; 1 a
 template the store does not hold, or a file it could not write; 2 a bad line.
 `;
+
+/** The id a dry run holds the rules of a rules file under, the store left as it is. */
+const DRY_RUN_TEMPLATE_ID = 'tpl-rules-file';
 
 /** What the run does. */
 type Mode = 'run' | 'dry-run' | 'resume' | 'restore' | 'abandon';
@@ -1470,6 +1476,37 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     } else if (same && sameRules(same.rules, fileRules.rules)) {
       // Saved by a run before this one: its checkpoint is kept under its id.
       template = same;
+    } else if (args.mode === 'dry-run') {
+      // A dry run saves nothing: the rules are held by the handlers for this
+      // command alone, and the line says what a run saves. It saved them in
+      // the store, and replaced a saved template of the same name.
+      const named = fileRules.name.trim().toLowerCase();
+      if (templates.some((t) => t.saved !== true && t.name.trim().toLowerCase() === named)) {
+        fail(
+          `a run would be refused: a template named "${fileRules.name}" ships with SandForge, ` +
+            'and these rules are not its own; name the file otherwise',
+        );
+        return;
+      }
+      const held = {
+        id: DRY_RUN_TEMPLATE_ID,
+        name: fileRules.name,
+        description: '',
+        complianceFramework: 'custom',
+        saved: true,
+        // Held to the schema the panel's save goes through as the file was read.
+        rules: fileRules.rules.map((rule) => ({ ...rule, description: '' })),
+      };
+      handler.holdTemplate(held as ListedAnonymizationTemplate);
+      templateHandler.holdTemplate(held as ListedAnonymizationTemplate);
+      template = held;
+      log(
+        same
+          ? `a run replaces template "${same.name}" (${same.id}) in the store, its rules changed, ` +
+              'and saves these; a dry run saves nothing'
+          : `a run saves these rules in the store as template "${fileRules.name}"; a dry run ` +
+              'saves nothing',
+      );
     } else {
       if (same) {
         // Its rules were edited since: a checkpoint of the old ones resumes nothing.

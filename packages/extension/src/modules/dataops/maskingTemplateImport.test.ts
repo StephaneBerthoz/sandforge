@@ -90,6 +90,43 @@ describe('readTemplateFile', () => {
     });
   });
 
+  it('refuses a salt beside the rules, which it saved and dropped without a word', () => {
+    const read = readTemplateFile(
+      JSON.stringify({
+        name: 'Salted',
+        salt: 'a-secret',
+        rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+      }),
+      'salted.json',
+    );
+    expect(read).toEqual({
+      ok: false,
+      problems: [
+        {
+          message:
+            'A template carries no salt: the run draws its key as it starts. Take salt out of the file',
+        },
+      ],
+    });
+  });
+
+  it('names a key the file holds beside the name and the rules, and saves nothing', () => {
+    const read = readTemplateFile(
+      JSON.stringify({
+        name: 'Described',
+        description: 'From the other machine',
+        rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+      }),
+      'described.json',
+    );
+    expect(read).toEqual({
+      ok: false,
+      problems: [
+        { message: '"description" is not a key of a template, which takes name and rules' },
+      ],
+    });
+  });
+
   it('refuses a salt, which no template carries', () => {
     const read = readTemplateFile(
       JSON.stringify({

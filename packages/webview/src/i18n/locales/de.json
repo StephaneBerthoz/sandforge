@@ -2271,13 +2271,15 @@
         "noRule": "keine Regel vorgeschlagen: Ein Lauf kann es nicht schreiben",
         "failed": "{{object}} wurde nicht gelesen: {{message}}",
         "notRead": "Nicht gelesen, über die {{max}} Objekte eines Lesevorgangs hinaus: {{objects}}.",
-        "copy": "Zu einer Kopie dieser Vorlage hinzufügen"
+        "copy": "Zu einer Kopie dieser Vorlage hinzufügen",
+        "hidden": "{{object}}: von der Org klassifiziert, für Sie verborgen: {{fields}}. Eine Regel kann sie erst maskieren, wenn Sie sie lesen und bearbeiten können (Sicherheit auf Feldebene, in einem Berechtigungssatz)."
       },
       "draft": {
         "inventoryIntro": "Eine Regel je personenbezogenem Feld, das das Inventar in {{objects}} gefunden hat, jede mit der für ihre Art vorgeschlagenen Methode: Prüfen Sie sie, benennen Sie die Vorlage und speichern Sie sie.",
         "copyIntro": "Eine Kopie von {{name}}, {{rules}} Regeln: ihre eigenen und eine für jedes personenbezogene Feld, das sie in dieser Org übrig lässt, mit der für seine Art vorgeschlagenen Methode. Prüfen Sie sie, benennen Sie die Kopie und speichern Sie sie.",
         "unruled": "Keine Regel für {{fields}}: Ein Lauf kann sie nicht schreiben.",
-        "unread": "Nicht gelesen: {{objects}}."
+        "unread": "Nicht gelesen: {{objects}}.",
+        "hidden": "Nicht hinzugefügt, von der Org klassifiziert und für Sie verborgen: {{fields}}. Eine Regel kann sie erst maskieren, wenn Sie sie lesen und bearbeiten können."
       },
       "buildFromInventory": "Aus diesen Feldern eine Maskierungsvorlage erstellen"
     },

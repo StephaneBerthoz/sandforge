@@ -376,6 +376,27 @@ describe('a mask resource, and the masking sets it names', () => {
     ]);
   });
 
+  it('refuses a salt in a set, in a rule and in its config, saying why, as the panel’s import does', () => {
+    const why = 'a masking carries no salt: the run draws its key as it starts';
+    const withSalt = (set: Record<string, unknown>) =>
+      refusalsOf(withMask({ rules: 'r', object: 'Contact' }, { r: set }));
+    const rules = [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }];
+
+    expect(withSalt({ salt: 'x', rules })).toEqual([
+      expect.stringMatching(
+        new RegExp(`"salt" is not a key of a rule set, which takes rules: ${why}$`),
+      ),
+    ]);
+    expect(withSalt({ rules: [{ ...rules[0], hashSalt: 'x' }] })).toEqual([
+      expect.stringMatching(new RegExp(`"hashSalt" is not a key of a masking rule.*: ${why}$`)),
+    ]);
+    expect(withSalt({ rules: [{ ...rules[0], config: { hashSalt: 'x' } }] })).toEqual([
+      expect.stringMatching(
+        new RegExp(`"hashSalt" is not a key of a masking rule’s config.*: ${why}$`),
+      ),
+    ]);
+  });
+
   it('takes the limit of the checkpoints and the objects they leave out, which answer a take past its limit', () => {
     const checkpoint = (settings: Record<string, unknown>) =>
       exampleWith(['checkpoint'], { after: 'baseline', ...settings });

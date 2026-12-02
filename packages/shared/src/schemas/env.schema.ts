@@ -980,22 +980,41 @@ export const envFrozenResourceSchema = strictObject('a frozen resource', {
  * held to the schema the panel's save goes through, which refuses a setting a
  * method does not take and a field given two rules.
  */
-const maskingRuleFileSchema = strictObject('a masking rule', {
-  fieldPattern: savedTemplateRuleSchema.shape.fieldPattern,
-  ruleType: savedTemplateRuleSchema.shape.ruleType,
-  config: strictObject(
-    'a masking rule’s config',
-    savedTemplateRuleSchema.shape.config.unwrap().shape,
-  ).optional(),
-});
+/**
+ * Why a salt is no key of a masking set, a rule or its config, as the
+ * panel's import says it: a salt written into a file is read by anyone the
+ * file reaches.
+ */
+const NO_SALT: Readonly<Record<string, string>> = {
+  salt: 'a masking carries no salt: the run draws its key as it starts',
+  hashSalt: 'a masking carries no salt: the run draws its key as it starts',
+};
+
+const maskingRuleFileSchema = strictObject(
+  'a masking rule',
+  {
+    fieldPattern: savedTemplateRuleSchema.shape.fieldPattern,
+    ruleType: savedTemplateRuleSchema.shape.ruleType,
+    config: strictObject(
+      'a masking rule’s config',
+      savedTemplateRuleSchema.shape.config.unwrap().shape,
+      NO_SALT,
+    ).optional(),
+  },
+  NO_SALT,
+);
 
 /** A named set of DataOps rules, as `sandforge dataops --rules` takes them: what mask resources name. */
-const maskingSetFileSchema = strictObject('a rule set', {
-  rules: z
-    .array(maskingRuleFileSchema)
-    .min(1, { error: 'A rule set holds one rule at least' })
-    .max(TEMPLATE_MAX_RULES),
-});
+const maskingSetFileSchema = strictObject(
+  'a rule set',
+  {
+    rules: z
+      .array(maskingRuleFileSchema)
+      .min(1, { error: 'A rule set holds one rule at least' })
+      .max(TEMPLATE_MAX_RULES),
+  },
+  NO_SALT,
+);
 
 /**
  * The fewest records a mask resource's `maxRecords` gives a snapshot: the

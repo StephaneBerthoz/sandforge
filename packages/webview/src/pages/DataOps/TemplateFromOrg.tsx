@@ -22,6 +22,11 @@ export interface TemplateDraft {
   unruled: string[];
   /** The objects the inventory could not read. */
   unread: string[];
+  /**
+   * `Object.Field` of each field the org classifies as personal that the
+   * connected user cannot see: given no rule, which could not mask it.
+   */
+  hidden?: string[];
   /** Of a copy, the template it copies. */
   templateName?: string;
 }
@@ -29,12 +34,18 @@ export interface TemplateDraft {
 /** The draft an inventory gives: a rule per field it found, and what it gives none. */
 export function draftFromInventory(result: PiiInventoryResult): TemplateDraft {
   const { rules, unruled, unread } = rulesFromInventory(result);
+  const hidden = result.objects.flatMap((o) =>
+    o.status === 'scanned'
+      ? (o.hiddenClassified ?? []).map((f) => `${o.objectApiName}.${f.fieldApiName}`)
+      : [],
+  );
   return {
     from: 'inventory',
     rules,
     objects: result.objects.flatMap((o) => (o.status === 'scanned' ? [o.objectApiName] : [])),
     unruled,
     unread,
+    ...(hidden.length > 0 ? { hidden } : {}),
   };
 }
 
@@ -59,6 +70,11 @@ export const DraftNotes: React.FC<{ draft: TemplateDraft }> = ({ draft }) => {
       {draft.unruled.length > 0 && (
         <span data-testid="template-draft-unruled">
           {t('dataops.templateLibrary.draft.unruled', { fields: draft.unruled.join(', ') })}
+        </span>
+      )}
+      {draft.hidden && draft.hidden.length > 0 && (
+        <span data-testid="template-draft-hidden">
+          {t('dataops.templateLibrary.draft.hidden', { fields: draft.hidden.join(', ') })}
         </span>
       )}
       {draft.unread.length > 0 && (

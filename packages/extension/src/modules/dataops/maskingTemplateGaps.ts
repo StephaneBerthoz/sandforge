@@ -16,6 +16,7 @@
 
 import type {
   AnonymizationTemplateRule,
+  HiddenClassifiedField,
   MaskingTemplateFileRule,
   MaskingTemplateGaps,
   PiiInventoryObjectScan,
@@ -111,7 +112,11 @@ function gapsOf(
   object: PiiInventoryObjectScan,
   rules: readonly AnonymizationTemplateRule[],
   personAccounts: boolean,
-): { uncovered: PiiInventoryObjectScan['fields']; proposed: MaskingTemplateFileRule[] } {
+): {
+  uncovered: PiiInventoryObjectScan['fields'];
+  proposed: MaskingTemplateFileRule[];
+  hidden: HiddenClassifiedField[];
+} {
   const covered = ruleFieldsOn(rules, object.objectApiName);
   const onPersons = personAccounts && object.objectApiName.toLowerCase() === ACCOUNT.toLowerCase();
   if (onPersons) {
@@ -139,7 +144,14 @@ function gapsOf(
           },
         ],
   );
-  return { uncovered, proposed };
+  // Classified by the org and hidden from the connected user: never read, so
+  // in no field above. One a rule names is the run's refusal to say, as any
+  // field the user cannot see; one none names is left, and no rule is
+  // proposed for it, which the run could not write.
+  const hidden = (object.hiddenClassified ?? []).filter(
+    (field) => !covered.has(field.fieldApiName.toLowerCase()),
+  );
+  return { uncovered, proposed, hidden };
 }
 
 /**
@@ -207,6 +219,7 @@ export async function readTemplateGaps(
       sampled: object.sampled,
       personal: object.fields.length,
       uncovered: gaps.uncovered,
+      ...(gaps.hidden.length > 0 ? { hiddenClassified: gaps.hidden } : {}),
       ...(object.sampleError !== undefined ? { sampleError: object.sampleError } : {}),
       ...(object.classificationError !== undefined
         ? { classificationError: object.classificationError }

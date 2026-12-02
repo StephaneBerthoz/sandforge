@@ -17,6 +17,7 @@ import {
   COMPLIANCE_MAX_OBJECTS,
   maskingTemplateFileOf,
   maskingTemplateFileText,
+  orgClassificationLabel,
 } from '@sandforge/shared';
 
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
@@ -116,7 +117,11 @@ export function gapLines(gaps: MaskingTemplateGaps, templateId: string): string[
   const leaves =
     gaps.notRead.length > 0 ||
     gaps.objects.some(
-      (o) => o.status === 'failed' || o.uncovered.length > 0 || o.classificationError !== undefined,
+      (o) =>
+        o.status === 'failed' ||
+        o.uncovered.length > 0 ||
+        o.classificationError !== undefined ||
+        (o.hiddenClassified?.length ?? 0) > 0,
     );
   if (!leaves) return [`${head} none`];
   const lines = [head];
@@ -131,8 +136,17 @@ export function gapLines(gaps: MaskingTemplateGaps, templateId: string): string[
           `detector alone named them: ${object.classificationError}`,
       );
     }
+    // Classified by the org, hidden from the connected user: never read,
+    // named apart, given no rule.
+    const hidden = (object.hiddenClassified ?? []).map(
+      (field) =>
+        `    ${object.objectApiName}.${field.fieldApiName}: classified by the org ` +
+        `(${orgClassificationLabel(field.orgClassification) || field.orgClassification.classification}), ` +
+        'hidden from you: a rule cannot mask it until you can read and edit it',
+    );
     if (object.uncovered.length === 0) {
       lines.push(`    ${object.objectApiName}: none of its ${object.personal} personal fields`);
+      lines.push(...hidden);
       continue;
     }
     for (const field of object.uncovered) {
@@ -144,6 +158,7 @@ export function gapLines(gaps: MaskingTemplateGaps, templateId: string): string[
           `(${field.filled} of ${object.sampled} records sampled hold a value)`,
       );
     }
+    lines.push(...hidden);
   }
   for (const object of gaps.notRead) {
     lines.push(

@@ -120,6 +120,37 @@ describe('DraftNotes', () => {
     expect(screen.getByTestId('template-draft-unread').textContent).toBe('Not read: Lead.');
   });
 
+  it('says the classified fields hidden from the user that it gives no rule', () => {
+    render(
+      <DraftNotes draft={{ ...draftFromInventory(RESULT), hidden: ['Contact.Hidden_Ref__c'] }} />,
+    );
+    expect(screen.getByTestId('template-draft-hidden').textContent).toBe(
+      'Not added, classified by the org and hidden from you: Contact.Hidden_Ref__c. A rule ' +
+        'cannot mask them until you can read and edit them.',
+    );
+  });
+
+  it('names the hidden classified fields an inventory found among what it gives no rule', () => {
+    const contact = RESULT.objects[0];
+    if (contact?.status !== 'scanned') throw new Error('the fixture reads Contact');
+    const draft = draftFromInventory({
+      ...RESULT,
+      objects: [
+        {
+          ...contact,
+          hiddenClassified: [
+            {
+              fieldApiName: 'Hidden_Ref__c',
+              orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+            },
+          ],
+        },
+      ],
+    });
+    expect(draft.hidden).toEqual(['Contact.Hidden_Ref__c']);
+    expect(draft.rules.map((rule) => rule.fieldPattern)).not.toContain('Contact.Hidden_Ref__c');
+  });
+
   it('says a copy of a template, its name and how many rules it holds', () => {
     render(
       <DraftNotes

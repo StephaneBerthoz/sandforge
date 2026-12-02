@@ -49,12 +49,25 @@ export class DataOpsTemplateHandler implements DomainHandler {
     return new AnonymizationTemplateStore(this.deps.configStore);
   }
 
-  /** A template that ships, or else one the user saved. */
+  /** A template that ships, or else one the user saved, or one held for a dry run. */
   private findTemplate(templateId: string): ListedAnonymizationTemplate | undefined {
     return (
       ANONYMIZATION_TEMPLATES.find((t) => t.id === templateId) ??
-      this.savedTemplates.load(templateId)
+      this.savedTemplates.load(templateId) ??
+      this.heldTemplates.get(templateId)
     );
+  }
+
+  /**
+   * Templates held for this handler's requests and never stored: the rules
+   * file a dry run of `sandforge dataops --rules` reads, which a run saves in
+   * the store and a dry run does not.
+   */
+  private readonly heldTemplates = new Map<string, ListedAnonymizationTemplate>();
+
+  /** Hold a template for this handler's requests, without storing it: see {@link heldTemplates}. */
+  holdTemplate(template: ListedAnonymizationTemplate): void {
+    this.heldTemplates.set(template.id, template);
   }
 
   /**

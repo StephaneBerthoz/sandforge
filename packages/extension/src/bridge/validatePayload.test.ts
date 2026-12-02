@@ -544,6 +544,32 @@ describe('anonymizationTemplateSavePayloadSchema', () => {
   it('refuses a salt in a saved rule: the run that applies the template brings its own', () => {
     expect(save({ ruleType: 'hash', config: { hashSalt: 'written-down' } }).success).toBe(false);
   });
+
+  it('refuses a salt beside the rules, saying why, where it was dropped without a word', () => {
+    for (const key of ['salt', 'hashSalt']) {
+      const saved = anonymizationTemplateSavePayloadSchema.safeParse({
+        name: 'Support desk',
+        [key]: 'written-down',
+        rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+      });
+      expect(saved.success).toBe(false);
+      expect(saved.error?.issues[0]?.message).toBe(
+        `A template carries no salt: the run draws its key as it starts. Take ${key} out of the file`,
+      );
+    }
+  });
+
+  it('refuses any other key beside the name and the rules, naming it', () => {
+    const saved = anonymizationTemplateSavePayloadSchema.safeParse({
+      name: 'Support desk',
+      description: 'Kept here',
+      rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+    });
+    expect(saved.success).toBe(false);
+    expect(saved.error?.issues[0]?.message).toBe(
+      '"description" is not a key of a template, which takes name and rules',
+    );
+  });
 });
 
 describe('dataOpsCleanupScanPayloadSchema', () => {

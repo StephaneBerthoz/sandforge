@@ -220,6 +220,12 @@ describe('gapLines', () => {
         label: 'Contact',
         sampled: 12,
         personal: 9,
+        hiddenClassified: [
+          {
+            fieldApiName: 'Reference__c',
+            orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+          },
+        ],
         uncovered: [
           {
             fieldApiName: 'MobilePhone',
@@ -262,6 +268,10 @@ describe('gapLines', () => {
     );
     expect(lines).toContain('    Contact.MobilePhone: fake (4 of 12 records sampled hold a value)');
     expect(lines).toContain(
+      '    Contact.Reference__c: classified by the org (GDPR), hidden from you: a rule cannot mask ' +
+        'it until you can read and edit it',
+    );
+    expect(lines).toContain(
       '    Contact.Email_Copy__c: no rule, a run cannot write it (0 of 12 records sampled hold a value)',
     );
     expect(lines).toContain('    Lead: none of its 5 personal fields');
@@ -288,6 +298,26 @@ describe('gapLines', () => {
       '  personal fields no rule of the template masks (the inventory read the last 200 records ' +
         'of each object, 7 requests): none',
     ]);
+  });
+
+  it('says no “none” while a field the org classifies is hidden', () => {
+    const hiddenOnly: MaskingTemplateGaps['objects'][number] = {
+      status: 'scanned',
+      objectApiName: 'Contact',
+      label: 'Contact',
+      sampled: 3,
+      personal: 2,
+      uncovered: [],
+      hiddenClassified: [
+        {
+          fieldApiName: 'Reference__c',
+          orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+        },
+      ],
+    };
+    const lines = gapLines({ ...gaps, notRead: [], proposed: [], objects: [hiddenOnly] }, 'x');
+    expect(lines[0]?.endsWith('none')).toBe(false);
+    expect(lines.join('\n')).toContain('Contact.Reference__c: classified by the org (GDPR)');
   });
 
   it('says no “none” while the org refused its classification', () => {

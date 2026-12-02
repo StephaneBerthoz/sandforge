@@ -265,6 +265,43 @@ describe('readTemplateGaps', () => {
     expect(gaps.requests).toBe(conn.describe.mock.calls.length + conn.query.mock.calls.length + 1);
   });
 
+  it('names apart a field the org classifies that field-level security hides, and proposes no rule for it', async () => {
+    const tooling: ToolingRead = {
+      query: vi.fn(async () => ({
+        done: true,
+        records: [
+          { QualifiedApiName: 'Hidden_Ref__c', ComplianceGroup: 'GDPR' },
+          // Hidden too, and named by a rule of the template: the run's refusal says it.
+          { QualifiedApiName: 'Phone', ComplianceGroup: 'PII' },
+        ],
+      })),
+    };
+    const conn = org();
+    const described = (await conn.describe('Contact')) as { fields: Array<{ name: string }> };
+    described.fields.splice(
+      described.fields.findIndex((f) => f.name === 'Phone'),
+      1,
+    );
+
+    const gaps = await readTemplateGaps(
+      conn,
+      new PIIDetector(),
+      { orgId: 'org-1', template: GDPR, objects: ['Contact'] },
+      undefined,
+      tooling,
+    );
+
+    const contact = gaps.objects[0];
+    expect(contact?.status === 'scanned' && contact.hiddenClassified).toEqual([
+      {
+        fieldApiName: 'Hidden_Ref__c',
+        orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+      },
+    ]);
+    expect(uncoveredOf(gaps).Contact).not.toContain('Hidden_Ref__c');
+    expect(gaps.proposed.map((rule) => rule.fieldPattern)).not.toContain('Contact.Hidden_Ref__c');
+  });
+
   it('says the org refused its classification, and names what the detector found', async () => {
     const tooling: ToolingRead = {
       query: vi.fn(async () => {

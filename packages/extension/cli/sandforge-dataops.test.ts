@@ -47,6 +47,8 @@ import { SAVED_TEMPLATE_METHODS } from '@sandforge/shared';
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
+import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
+import { fileConfigStore } from './fileConfigStore.js';
 import {
   dryRunLines,
   runWouldBeRefused,
@@ -581,6 +583,26 @@ describe('sandforge-dataops', () => {
       for (const template of ANONYMIZATION_TEMPLATES) expect(help).toContain(template.id);
       for (const method of SAVED_TEMPLATE_METHODS) expect(help).toContain(method);
       expect(help).toContain('redact replaces the personal data a text holds');
+    });
+
+    it('refuses a rules file that carries a salt beside its rules, saying why, before any org', () => {
+      const file = join(store, 'salted.json');
+      writeFileSync(
+        file,
+        JSON.stringify({
+          name: 'Salted',
+          salt: 'written-down',
+          rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+        }),
+      );
+
+      const { code, message } = refuse('anonymize', '--org', 'O', '--rules', file, '--dry-run');
+
+      expect(code).toBe(2);
+      expect(message).toContain(
+        'A template carries no salt: the run draws its key as it starts. Take salt out of the file',
+      );
+      expect(loadOrg).not.toHaveBeenCalled();
     });
 
     it('reads a rules file that redacts a description', () => {
@@ -1459,6 +1481,91 @@ describe('sandforge-dataops', () => {
       await run('anonymize', '--org', 'ORG', '--object', 'Contact', '--rules', file, '--dry-run');
       expect(stdout).not.toContain('rules saved in the store');
       expect(stdout).toContain('template: Emails only (tpl-saved-');
+    });
+
+    it('saves nothing in a dry run of a rules file, and says the name a run would save it under', async () => {
+      orgIs('Developer Edition');
+      orgOf(contactsOf(3, 3));
+      const file = join(store, 'rules.json');
+      writeFileSync(
+        file,
+        JSON.stringify({
+          name: 'Emails only',
+          rules: [{ fieldPattern: 'Contact.Email', ruleType: 'nullify' }],
+        }),
+      );
+
+      await run('anonymize', '--org', 'ORG', '--object', 'Contact', '--rules', file, '--dry-run');
+
+      expect(stdout).toContain(
+        'a run saves these rules in the store as template "Emails only"; a dry run saves nothing',
+      );
+      expect(stdout).toContain('    fields: Email (nullify)');
+      expect(stdout).not.toContain('rules saved in the store');
+      expect(
+        new AnonymizationTemplateStore(fileConfigStore(join(store, 'snapshots.json'))).list(),
+      ).toEqual([]);
+    });
+
+    it('keeps a saved template a dry run of other rules under its name would replace, and says so', async () => {
+      orgIs('Developer Edition');
+      orgOf(contactsOf(3, 3));
+      const file = join(store, 'rules.json');
+      const write = (ruleType: string) =>
+        writeFileSync(
+          file,
+          JSON.stringify({
+            name: 'Emails only',
+            rules: [{ fieldPattern: 'Contact.Email', ruleType }],
+          }),
+        );
+      write('nullify');
+      await run('anonymize', '--org', 'ORG', '--object', 'Contact', '--rules', file, '--yes');
+      const templates = () =>
+        new AnonymizationTemplateStore(fileConfigStore(join(store, 'snapshots.json'))).list();
+      const [saved] = templates();
+      stdout = '';
+      write('hash');
+
+      await run('anonymize', '--org', 'ORG', '--object', 'Contact', '--rules', file, '--dry-run');
+
+      expect(stdout).toContain(
+        `a run replaces template "Emails only" (${String(saved?.id)}) in the store, its rules ` +
+          'changed, and saves these; a dry run saves nothing',
+      );
+      expect(stdout).toContain('    fields: Email (hash)');
+      expect(templates()).toEqual([saved]);
+    });
+
+    it('says in a dry run that a run of rules named as a template that ships, and not its own, would be refused: exit 1', async () => {
+      orgIs('Developer Edition');
+      const { update } = orgOf(contactsOf(3, 3));
+      const file = join(store, 'rules.json');
+      writeFileSync(
+        file,
+        JSON.stringify({
+          name: 'GDPR Standard',
+          rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+        }),
+      );
+
+      const code = await run(
+        'anonymize',
+        '--org',
+        'ORG',
+        '--object',
+        'Contact',
+        '--rules',
+        file,
+        '--dry-run',
+      );
+
+      expect(code).toBe(1);
+      expect(stderr).toContain('a run would be refused: a template named "GDPR Standard" ships');
+      expect(update).not.toHaveBeenCalled();
+      expect(
+        new AnonymizationTemplateStore(fileConfigStore(join(store, 'snapshots.json'))).list(),
+      ).toEqual([]);
     });
 
     it('says there is nothing to resume when no run stopped short', async () => {

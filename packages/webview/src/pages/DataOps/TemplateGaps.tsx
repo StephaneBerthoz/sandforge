@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { COMPLIANCE_MAX_OBJECTS } from '@sandforge/shared';
+import { COMPLIANCE_MAX_OBJECTS, orgClassificationLabel } from '@sandforge/shared';
 import type { ListedAnonymizationTemplate, MaskingTemplateGaps } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
@@ -74,6 +74,12 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
     gaps.data && gaps.data.templateId === template.id && gaps.data.orgId === orgId
       ? gaps.data
       : null;
+  /** `Object.Field` of each classified field hidden from the user, which a copy gets no rule for. */
+  const hidden = (answer?.objects ?? []).flatMap((o) =>
+    o.status === 'scanned'
+      ? (o.hiddenClassified ?? []).map((f) => `${o.objectApiName}.${f.fieldApiName}`)
+      : [],
+  );
   const scanned = answer?.objects.filter(
     (o): o is Extract<typeof o, { status: 'scanned' }> => o.status === 'scanned',
   );
@@ -83,7 +89,10 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
     ? answer.notRead.length > 0 ||
       answer.objects.some(
         (o) =>
-          o.status === 'failed' || o.uncovered.length > 0 || o.classificationError !== undefined,
+          o.status === 'failed' ||
+          o.uncovered.length > 0 ||
+          o.classificationError !== undefined ||
+          (o.hiddenClassified?.length ?? 0) > 0,
       )
     : false;
 
@@ -150,6 +159,26 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
                         })}
                 </li>
               ))}
+              {/* Classified by the org, hidden from the connected user: never
+                  read, given no rule, which could not mask them. */}
+              {answer.objects.map((object) =>
+                object.status === 'scanned' && (object.hiddenClassified?.length ?? 0) > 0 ? (
+                  <li
+                    key={`${object.objectApiName}-hidden`}
+                    data-testid={`template-gaps-hidden-${object.objectApiName}`}
+                  >
+                    {t('dataops.templateLibrary.gaps.hidden', {
+                      object: object.objectApiName,
+                      fields: (object.hiddenClassified ?? [])
+                        .map(
+                          (f) =>
+                            `${f.fieldApiName} (${orgClassificationLabel(f.orgClassification)})`,
+                        )
+                        .join(', '),
+                    })}
+                  </li>
+                ) : null,
+              )}
               {answer.objects.map((object) =>
                 object.status === 'scanned' && object.classificationError !== undefined ? (
                   <li
@@ -202,6 +231,7 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
                       ),
                       ...answer.notRead,
                     ],
+                    ...(hidden.length > 0 ? { hidden } : {}),
                   })
                 }
                 data-testid="template-gaps-copy"

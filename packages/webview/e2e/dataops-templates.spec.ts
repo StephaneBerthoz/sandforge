@@ -76,6 +76,13 @@ function gapsFor(orgId: string) {
           field('MobilePhone', 'phone_type', { ruleType: 'fake' }),
           field('Email_Copy__c', 'email_type'),
         ],
+        // Classified GDPR by the org, hidden from the connected user.
+        hiddenClassified: [
+          {
+            fieldApiName: 'Reference__c',
+            orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+          },
+        ],
       },
     ],
   };
@@ -154,6 +161,9 @@ test.describe('DataOps — what a template leaves, and a copy that masks it', ()
     await openMasking(page);
     await readGaps(page);
 
+    await expect(page.getByTestId('template-gaps-hidden-Contact')).toContainText(
+      'Contact: classified by the org, hidden from you: Reference__c (GDPR).',
+    );
     await expect(page.getByTestId('template-gaps-Contact')).toHaveText(
       'Contact: no rule for MobilePhone, Email_Copy__c (no rule proposed: a run cannot write it).',
     );
@@ -162,6 +172,8 @@ test.describe('DataOps — what a template leaves, and a copy that masks it', ()
     await expect(page.getByTestId('template-editor')).toBeVisible();
     await expect(page.getByTestId('template-rule-field-2')).toHaveValue('Contact.MobilePhone');
     await expect(page.getByTestId('template-draft-unruled')).toContainText('Contact.Email_Copy__c');
+    // Named, and given no rule, which could not mask it while it is hidden.
+    await expect(page.getByTestId('template-draft-hidden')).toContainText('Contact.Reference__c');
     await page.getByTestId('template-name-input').fill('GDPR, with the mobile');
     await page.getByTestId('template-save').click();
 

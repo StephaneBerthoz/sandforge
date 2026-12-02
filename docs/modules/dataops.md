@@ -465,9 +465,13 @@ mask:
   masks -- Account too, in an org with person accounts, when its Contact rules
   mask a person account's fields, as a run plans it -- and names, object by
   object, the personal fields no rule of it masks: those the detector finds,
-  and those the org classifies in Setup, whatever their names. When the org
-  refuses the read of its classification, that is said, and what is named
-  comes from the detector alone. A field a person account holds that its
+  and those the org classifies in Setup, whatever their names. A field the
+  org classifies that field-level security hides from you is named apart,
+  classified by the org and hidden from you: no rule is proposed for it, nor
+  added to a copy, since a rule cannot mask it until you can read and edit
+  it, and the editor says so. When the org refuses the read of its
+  classification, that is said, and what is named comes from the detector
+  alone. A field a person account holds that its
   Contact rules mask there, or that the run's own detection overwrites, is
   not named. It is a read: a describe and the last 200 records of each
   object, at most 10 objects, and the Tooling read of the classification,
@@ -508,9 +512,13 @@ mask:
   `masking:` set of `sandforge.yaml` as they are.
   **Import…** reads such a file -- or a file of rules alone, named after the
   file, as `--rules` names it -- and saves it as a template of yours, held to
-  what the editor saves: a file holding a rule wrong is refused,
-  `TEMPLATE_FILE_INVALID`, each such rule named by its number and its field,
-  and nothing is saved. A name another template already goes by is not
+  what the editor saves: a file holding a rule wrong, or a key beside its
+  `name` and its `rules`, is refused, `TEMPLATE_FILE_INVALID`, each such rule
+  named by its number and its field, a salt said for what it is -- no
+  template carries one, the run draws its key -- and nothing is saved;
+  `--rules` and a `masking:` set of `sandforge.yaml` refuse them the same
+  way. A dry run of `--rules` saves nothing either: it says the name a run
+  saves the rules under, and the saved template of that name a run replaces. A name another template already goes by is not
   refused: the template is saved as `GDPR Standard (2)`, the first number
   free, and the page says the name the file gave, so the export of a
   template that ships imports back. `sandforge dataops templates` lists the

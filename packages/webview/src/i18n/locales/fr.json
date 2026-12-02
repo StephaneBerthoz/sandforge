@@ -2271,13 +2271,15 @@
         "noRule": "aucune règle proposée : une exécution ne peut pas l’écrire",
         "failed": "{{object}} n’a pas été lu : {{message}}",
         "notRead": "Non lus, au-delà des {{max}} objets d’une lecture : {{objects}}.",
-        "copy": "Les ajouter à une copie de ce modèle"
+        "copy": "Les ajouter à une copie de ce modèle",
+        "hidden": "{{object}} : classés par l’org, cachés pour vous : {{fields}}. Une règle ne peut pas les masquer tant que vous ne pouvez pas les lire et les modifier (sécurité au niveau du champ, dans un ensemble d’autorisations)."
       },
       "draft": {
         "inventoryIntro": "Une règle par champ personnel que l’inventaire a trouvé sur {{objects}}, chacune avec la méthode proposée pour sa sorte : relisez-les, nommez le modèle et enregistrez-le.",
         "copyIntro": "Une copie de {{name}}, {{rules}} règles : les siennes, et une pour chaque champ personnel qu’il laisse dans cette org, avec la méthode proposée pour sa sorte. Relisez-les, nommez la copie et enregistrez-la.",
         "unruled": "Aucune règle pour {{fields}} : une exécution ne peut pas les écrire.",
-        "unread": "Non lus : {{objects}}."
+        "unread": "Non lus : {{objects}}.",
+        "hidden": "Non ajoutés, classés par l’org et cachés pour vous : {{fields}}. Une règle ne peut pas les masquer tant que vous ne pouvez pas les lire et les modifier."
       },
       "buildFromInventory": "Construire un modèle de masquage à partir de ces champs"
     },

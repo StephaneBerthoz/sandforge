@@ -55,6 +55,8 @@ function wordsOf(issue: z.core.$ZodIssue): string {
     if (issue.code === 'too_big') return `A template holds ${TEMPLATE_MAX_RULES} rules at most`;
   }
   if (issue.path.length === 0) {
+    // A key beside the name and the rules: the save's schema names it.
+    if (issue.code === 'unrecognized_keys') return issue.message;
     return 'The file holds a template’s name and its rules: { "name": …, "rules": [ … ] }';
   }
   return issue.path.length > 0 && typeof index !== 'number'
