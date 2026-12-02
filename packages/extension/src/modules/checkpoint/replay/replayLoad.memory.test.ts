@@ -59,13 +59,14 @@ const PEAK_BOUND = 512 * 1024 * 1024;
 /**
  * Under this many times what its dry run and its load take, the conversion
  * at the bound. Its time alone says how fast the machine is: 4 to 7 seconds
- * on a developer's machine, 6 to 24 on the CI runners, and 30.5 on a loaded
- * Ubuntu runner under coverage, where a bound of 30 seconds failed a
- * conversion as quick as ever. The dry run and the load walk the same
- * records on the same machine a moment later, so its share of their time
- * holds wherever it runs: from 0.55 to 1.21 on every runner in November.
- * A conversion that copies a list at each record grows with the square of
- * the records and took 7.6 times as long as they did.
+ * on a developer's machine, 6 to 24 on the CI runners, and up to 30.5 on
+ * Ubuntu under coverage, where a bound of 30 seconds failed a conversion as
+ * quick as ever. The dry run and the load walk the same records on the same
+ * machine a moment later, so its share of their time holds wherever it runs:
+ * from 0.33 to 1.21 over 41 runs of 18 to 20 November on the three CI
+ * systems, with and without coverage. A conversion that copies a list at
+ * each record grows with the square of the records and took 7.6 to 9.3
+ * times as long as they did.
  */
 const CONVERT_PER_PLAN_AND_LOAD = 3;
 
