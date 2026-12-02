@@ -334,7 +334,7 @@ describe('the file a run of sandforge-sync keeps', () => {
     const [name] = runFiles();
     const runId = name.replace(/\.ndjson$/, '');
     expect(readRunFile(readFileSync(join(runsDir(), name), 'utf8'))?.end?.status).toBe('failure');
-    expect(stderr).toContain(`--remove ${join(runsDir(), name)} takes it back`);
+    expect(stderr).toContain(`--remove ${typedWord(join(runsDir(), name))} takes it back`);
 
     org.add('Account', { Id: A1 }, new Date(Date.now() - 60_000).toISOString());
     stdout = '';

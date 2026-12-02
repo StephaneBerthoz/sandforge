@@ -229,6 +229,14 @@ describe('a seed run without the environment’s lines', () => {
   // Read off the command before --template-file and --run-id existed, the
   // clock stopped and the drawn id fixed: byte for byte what a run printed.
   const RUN_FILE = '<journal>/seed-runs/sandforge-seed-00000000-0000-4000-8000-000000000000.ndjson';
+  // The run file as its --remove lines print it: quoted as the shell reads it
+  // back, which a Windows runner's temporary folder (RUNNER~1) needs.
+  const runWord = (): string =>
+    said([
+      typedWord(
+        join(journal, 'seed-runs', 'sandforge-seed-00000000-0000-4000-8000-000000000000.ndjson'),
+      ),
+    ]);
   const LOGGED = [
     'sandforge seed  -> TGT',
     'seed: 7  (--seed 7 draws the same again)',
@@ -322,7 +330,7 @@ describe('a seed run without the environment’s lines', () => {
       [
         ...LOGGED,
         'executing… (REAL)',
-        `run file: ${RUN_FILE} (--remove ${RUN_FILE} takes back what the run creates)`,
+        `run file: ${RUN_FILE} (--remove ${runWord()} takes back what the run creates)`,
         '  Asset: 3 written, 0 refused',
         '',
       ].join('\n'),
@@ -360,7 +368,7 @@ describe('a seed run without the environment’s lines', () => {
       [
         ...LOGGED,
         'executing… (REAL)',
-        `run file: ${RUN_FILE} (--remove ${RUN_FILE} takes back what the run creates)`,
+        `run file: ${RUN_FILE} (--remove ${runWord()} takes back what the run creates)`,
         '  Asset: 3 written, 0 refused',
         '',
         'status:  success',
@@ -368,7 +376,7 @@ describe('a seed run without the environment’s lines', () => {
         '  Asset: 3 created, 0 failed',
         'seed: 7',
         '',
-        `created 3 record(s) in TGT: --remove ${RUN_FILE} takes them back`,
+        `created 3 record(s) in TGT: --remove ${runWord()} takes them back`,
         '',
         'done in 0ms',
         '',

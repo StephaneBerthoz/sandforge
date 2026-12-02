@@ -810,7 +810,7 @@ describe('sandforge-clone --summary', () => {
       ).toBe(true);
       expect(document.part).toBe(0);
       expect(printed).toContain(
-        `journal: ${journal} (--resume ${journal} takes the run up if it stops)`,
+        `journal: ${journal} (--resume ${typedWord(journal)} takes the run up if it stops)`,
       );
       const journals = nodeRunJournal(String(process.env['SANDFORGE_JOURNAL_DIR']));
       expect(await journals.lastEndAt(journal)).toMatchObject({ status: 'success' });
@@ -900,7 +900,9 @@ describe('sandforge-clone --summary', () => {
       // Given otherwise than the run began, the resume is refused, by its code.
       expect(await run(argv('--resume', journal, '--files', '--max-file-size', '9'))).toBe(1);
       expect(stderr).toContain('refused (RESUME_CHANGED): The clone is set up otherwise');
-      expect(stderr).toContain(`--remove ${journal}, and run the clone again as it is now`);
+      expect(stderr).toContain(
+        `--remove ${typedWord(journal)}, and run the clone again as it is now`,
+      );
       expect(orgs.TGT.written).toEqual(['Account']);
 
       printed.length = 0;

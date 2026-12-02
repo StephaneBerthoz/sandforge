@@ -16,6 +16,7 @@ import {
   runTemplates,
   type TemplatesIo,
 } from './dataopsTemplates.js';
+import { typedWord } from './invocation.js';
 
 /** What a command wrote, and where. */
 function capture(): TemplatesIo & { out: string[]; err: string[] } {
@@ -308,8 +309,8 @@ describe('gapLines', () => {
     expect(hint).not.toContain('templates --export');
     expect(hint).not.toContain('tpl-rules-file');
     expect(hint).toBe(
-      "  to mask them too, add these rules to '/work/emails only.json' and run with --rules " +
-        '\'/work/emails only.json\': a run saves them in the store as template "Emails only"',
+      `  to mask them too, add these rules to ${typedWord('/work/emails only.json')} and run with --rules ` +
+        `${typedWord('/work/emails only.json')}: a run saves them in the store as template "Emails only"`,
     );
   });
 

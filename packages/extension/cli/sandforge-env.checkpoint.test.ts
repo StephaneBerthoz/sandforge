@@ -483,7 +483,18 @@ describe('checkpoint.after, and reset', () => {
     // after it are the script's own.
     const command = `${commandOf('checkpoint')} `;
     expect(answer.undo.line.startsWith(command)).toBe(true);
-    const args = answer.undo.line.slice(command.length).split(' ');
+    // Each word as the shell hands it on: a quoted one, as typedWord quotes a
+    // store under a folder a Windows runner names RUNNER~1, without its quotes.
+    const args = answer.undo.line
+      .slice(command.length)
+      .split(' ')
+      .map((word) =>
+        /^'.*'$/.test(word)
+          ? word.slice(1, -1).replace(/'\\''/g, "'")
+          : /^".*"$/.test(word)
+            ? word.slice(1, -1).replace(/""/g, '"')
+            : word,
+      );
     const undone = await runner(
       'sandforge-checkpoint',
       [...args, '--yes', '--json'],
