@@ -423,6 +423,19 @@ export interface WriteConfirmation {
     };
   };
   /**
+   * The API requests an Autopilot run's reads take of its source, when they
+   * would leave the source under a tenth of its daily requests: the source is
+   * often a production org whose integrations draw on the same requests.
+   * Absent otherwise.
+   */
+  sourceApiRequests?: {
+    /** The source, as the question names it. */
+    org: string;
+    estimate: number;
+    remaining: number;
+    max: number;
+  };
+  /**
    * The checkpoint the run takes of what it writes before its first write,
    * when asked (`Checkpoint first`): what it holds and adds, what it leaves
    * out, what it costs and how long it is kept. Said after what still runs,

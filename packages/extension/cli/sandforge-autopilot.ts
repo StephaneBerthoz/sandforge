@@ -169,7 +169,7 @@ import {
   readPlanValidationRules,
   refusedByRuleLine,
 } from '../src/modules/autopilot/autopilotValidationRules.js';
-import type { AutopilotPlanValidationRules } from '@sandforge/shared';
+import type { AutopilotFitReport, AutopilotPlanValidationRules } from '@sandforge/shared';
 
 const HELP = `sandforge autopilot — run an Autopilot copy between two orgs, without the editor.
 
@@ -721,6 +721,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     },
     (line) => log(`  ${line}`),
   );
+  /** What the scan read of the source, before any gate: a fit replaces the scan, not this. */
+  const scanRequests = scan.sourceRequests;
   let graph = orchestrator.buildGraph(scan, args.batchSize);
   log(`graph: ${graph.nodes.length} node(s), ${graph.edges.length} edge(s)`);
 
@@ -1009,7 +1011,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     writePlan.totalRows > 0
       ? await autopilotSourceApiCheck(writePlan, () => readApiBudget(sourceConn))
       : undefined;
-  if (sourceApi) log(sourceReadsLine(sourceApi, args.source));
+  // And beside them, what the scan and the fit read of it before any gate.
+  const sourceRequestsRead = sourceRequestsReadOf(scanRequests, fit?.report);
+  if (sourceApi) log(sourceReadsLine(sourceApi, args.source, sourceRequestsRead));
   // The target's validation rules on the objects the plan writes records of,
   // read as Sync's simulation reads them and never evaluated: each that may
   // refuse an insert, and whether the user the run writes as holds what lifts
@@ -1117,6 +1121,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
               apiRequests: api,
               // The plan's reads of the source, against what it has left today.
               ...(sourceApi ? { sourceApiRequests: sourceApi } : {}),
+              // What the scan and the fit read of the source, before any gate.
+              ...(sourceRequestsRead ? { sourceRequestsRead } : {}),
               personAccounts: Object.fromEntries(scan.personAccounts),
               emails: emails.checks,
               ...(emails.unread !== undefined ? { emailsUnread: emails.unread } : {}),
@@ -1615,13 +1621,41 @@ export function anonymizationLines(plan: ExecutionPlan): string[] {
 
 /**
  * What a plan's reads of its source come to against the daily API requests
- * the source has left, worded as the target's line words its own.
+ * the source has left, worded as the target's line words its own; and beside
+ * them, what the scan and the fit read of the source to make the plan, spent
+ * before any gate. The line said the run's reads alone.
+ *
+ * @param readBefore - The requests the scan sent the source, and the fit's.
  */
-export function sourceReadsLine(api: ApiBudgetCheck, source: string): string {
-  return apiRequestsLine(api, source).replace(
+export function sourceReadsLine(
+  api: ApiBudgetCheck,
+  source: string,
+  readBefore: { scan?: number; fit?: number } = {},
+): string {
+  const line = apiRequestsLine(api, source).replace(
     /^ {2}API requests:/,
     '  API requests read from the source:',
   );
+  const { scan = 0, fit = 0 } = readBefore;
+  if (scan + fit === 0) return line;
+  const who = scan > 0 && fit > 0 ? 'the scan and the fit' : scan > 0 ? 'the scan' : 'the fit';
+  return `${line}; beside them, ${who} read ${scan + fit} request(s) of ${source} to make the plan`;
+}
+
+/**
+ * The requests the scan and the fit read of the source to make a plan, as
+ * `--json` says them under `writeGate.sourceRequestsRead`; absent when none
+ * were counted.
+ */
+export function sourceRequestsReadOf(
+  scan: number | undefined,
+  fit: Pick<AutopilotFitReport, 'requestsRead'> | undefined,
+): { scan?: number; fit?: number } | undefined {
+  const read = {
+    ...(scan !== undefined && scan > 0 ? { scan } : {}),
+    ...(fit !== undefined && fit.requestsRead > 0 ? { fit: fit.requestsRead } : {}),
+  };
+  return Object.keys(read).length > 0 ? read : undefined;
 }
 
 /**

@@ -14,7 +14,13 @@ vi.mock('./sandforge-clone.js', async (importOriginal) => ({
 
 import type { ForgeTargetAutomation } from '@sandforge/shared';
 import { loadOrg, makeConn } from './sfSession.js';
-import { autopilotInterruptedLine, main, parseArgs } from './sandforge-autopilot';
+import {
+  autopilotInterruptedLine,
+  main,
+  parseArgs,
+  sourceReadsLine,
+  sourceRequestsReadOf,
+} from './sandforge-autopilot';
 import { countingConnection, largeOrg } from '../src/test/largeOrg';
 import { LOCK_RESENDS_NOT_COUNTED } from '../src/core/engine/lockedRows';
 
@@ -286,6 +292,49 @@ describe('sandforge-autopilot — what a plan copies', () => {
     expect(out.join('')).toContain(
       'a real run would be refused (API_BUDGET_EXCEEDED): The run reads the source records',
     );
+  });
+
+  it('says beside the run’s reads of the source the requests the scan read of it to make the plan', async () => {
+    // The scan's reads by id, and the rest of it, came before any gate, and
+    // the line on the source said the run's reads alone.
+    const { source } = orgs(150);
+    vi.spyOn(source.conn, 'request').mockResolvedValue({
+      DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+    } as never);
+
+    await main(argv('--object', 'Lead', '--object', 'Obj004__c', '--plan-only'));
+
+    const scanned = /the scan read (\d+) request\(s\) of SRC to make the plan/.exec(out.join(''));
+    expect(out.join('')).toMatch(
+      /\n {2}API requests read from the source: about \d+, of the 14000 SRC has left of its 15000 a day; beside them, the scan read \d+ request\(s\) of SRC to make the plan\n/,
+    );
+    expect(Number(scanned?.[1])).toBeGreaterThan(
+      source.calls.queries.filter((q) => q.includes('WHERE Id IN (')).length,
+    );
+
+    out.length = 0;
+    await main(argv('--object', 'Lead', '--object', 'Obj004__c', '--plan-only', '--json'));
+    const printed = JSON.parse(out.join('')) as {
+      writeGate: { sourceRequestsRead?: { scan: number } };
+    };
+    expect(printed.writeGate.sourceRequestsRead).toEqual({ scan: Number(scanned?.[1]) });
+  });
+
+  it('names the scan and the fit beside the run’s reads of the source, or the one that read', () => {
+    const api = { verdict: 'fits' as const, estimate: 2, remaining: 100, max: 15_000 };
+
+    expect(sourceReadsLine(api, 'SRC', { scan: 9, fit: 18 })).toBe(
+      '  API requests read from the source: about 2, of the 100 SRC has left of its 15000 a day; ' +
+        'beside them, the scan and the fit read 27 request(s) of SRC to make the plan',
+    );
+    expect(sourceReadsLine(api, 'SRC', { fit: 18 })).toContain(
+      'beside them, the fit read 18 request(s) of SRC',
+    );
+    expect(sourceReadsLine(api, 'SRC')).toBe(
+      '  API requests read from the source: about 2, of the 100 SRC has left of its 15000 a day',
+    );
+    expect(sourceRequestsReadOf(9, { requestsRead: 0 })).toEqual({ scan: 9 });
+    expect(sourceRequestsReadOf(undefined, undefined)).toBeUndefined();
   });
 
   it('refuses a run past --max-total under its code, and says what a plan-only run would meet', async () => {

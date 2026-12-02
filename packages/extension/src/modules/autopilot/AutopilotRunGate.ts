@@ -389,8 +389,9 @@ export interface AutopilotGateInput {
  * the target has left; asked about past `confirmAboveRecords` records, near
  * that storage, when the target would not say what it has left, past a
  * daily email limit the target's flows would send against, as Forge's gate
- * asks, or when what the target runs could not be read, as Sync's asks; let
- * through otherwise.
+ * asks, when what the target runs could not be read, as Sync's asks, or when
+ * its reads would leave the source under a tenth of its daily API requests;
+ * let through otherwise.
  *
  * Asked to take a checkpoint first, the plan is refused before its question
  * when the checkpoint's scope was refused, its requests are counted with the
@@ -453,6 +454,10 @@ export async function gateAutopilotWrite(
   // And past those its source has left: the run reads every record it
   // writes from it, and stopped part way, it would take the source's own
   // integrations down with it. A source that would not say is not judged.
+  // One the reads would leave under a tenth of its day's requests is asked
+  // about, in its figures: only past them was it refused, and short of that
+  // a run went on without a word.
+  let sourceNear: WriteConfirmation['sourceApiRequests'];
   if (input.source) {
     const reads = await autopilotSourceApiCheck(plan, input.source.readApiBudget);
     const overSource = sourceApiBudgetRefusal(reads, input.source.org);
@@ -463,6 +468,14 @@ export async function gateAutopilotWrite(
         message: overSource,
         check,
         source: { estimate: reads.estimate, remaining: reads.remaining, max: reads.max },
+      };
+    }
+    if (reads.verdict === 'near') {
+      sourceNear = {
+        org: input.source.org,
+        estimate: reads.estimate,
+        remaining: reads.remaining,
+        max: reads.max,
       };
     }
   }
@@ -497,6 +510,7 @@ export async function gateAutopilotWrite(
     unreadEmails.length === 0 &&
     uncounted === undefined &&
     checkpoint === undefined &&
+    sourceNear === undefined &&
     !delivered
   ) {
     return go(false);
@@ -517,6 +531,7 @@ export async function gateAutopilotWrite(
     ...(unreadEmails.length > 0 ? { emailsUnread: unreadEmails } : {}),
     ...(uncounted !== undefined ? { emailsUncounted: uncounted } : {}),
     ...confirmationApiOf(api),
+    ...(sourceNear !== undefined ? { sourceApiRequests: sourceNear } : {}),
     ...(checkpoint !== undefined ? { checkpoint } : {}),
     ...emailsGate?.confirmation,
   });

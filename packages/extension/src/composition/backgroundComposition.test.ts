@@ -1667,6 +1667,22 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     ]);
   });
 
+  it("asks an Autopilot run whose reads would leave the source short of its day's API requests, in the source's figures", () => {
+    // Only a source past what it had left refused the run: one the reads
+    // would leave with seven requests was never asked about.
+    const lines = runQuestionDetail({
+      ...write,
+      module: 'autopilot',
+      aboveRecords: undefined,
+      counted: true,
+      sourceApiRequests: { org: 'PROD', estimate: 13, remaining: 20, max: 15_000 },
+    }).split('\n');
+
+    expect(lines).toContain(
+      'The run reads the source records in about 13 API requests, and PROD has 20 of its 15000 daily requests left: it would leave that org with less than a tenth of them.',
+    );
+  });
+
   describe('the checkpoint the run takes first', () => {
     /** What the checkpoint of a clone of contacts would hold and cost. */
     const checkpoint: NonNullable<WriteConfirmation['checkpoint']> = {

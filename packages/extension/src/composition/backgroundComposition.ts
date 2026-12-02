@@ -800,6 +800,20 @@ function limitsLines(question: WriteConfirmation): string[] {
     }
     if (fit > 0) lines.push(vscode.l10n.t('{0} of them fit the run to the storage.', fit));
   }
+  // The day's API requests an Autopilot run's reads would leave its source
+  // short of: often a production org, whose integrations draw on them.
+  const source = question.sourceApiRequests;
+  if (source) {
+    lines.push(
+      vscode.l10n.t(
+        'The run reads the source records in about {0} API requests, and {1} has {2} of its {3} daily requests left: it would leave that org with less than a tenth of them.',
+        source.estimate,
+        source.org,
+        source.remaining,
+        source.max,
+      ),
+    );
+  }
   return lines;
 }
 

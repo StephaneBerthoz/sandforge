@@ -1354,6 +1354,16 @@ describe('what a selection means, on an org of six hundred objects', () => {
     expect(source.calls.queries.length).toBeLessThanOrEqual(2 + planned);
   });
 
+  it('counts each request it sends the source, its reads by id among them', async () => {
+    // Its reads by id, and the rest of the scan, came before any gate and
+    // were said nowhere: the plan's line on the source said the run's reads
+    // alone.
+    const { result, source } = await scanLarge(['Lead', 'Obj004__c'], true);
+
+    expect(source.calls.queries.some((q) => q.includes('WHERE Id IN ('))).toBe(true);
+    expect(result.sourceRequests).toBe(source.total());
+  });
+
   it('tells a polymorphic lookup which object an id belongs to by its key prefix', async () => {
     const { org, result } = await scanLarge(['Task'], true, {}, (org) => {
       org.rows.Task = [

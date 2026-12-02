@@ -163,6 +163,41 @@ export interface SchemaScanResult {
    * sized as any record.
    */
   personAccounts: Map<ApiName, number>;
+  /**
+   * The requests the scan sent the source: its describes, its counts, the
+   * reads of the selected objects' lookups and of the parents by id. They are
+   * spent before any gate, which judges the run's own reads; absent from a
+   * result no scan made.
+   */
+  sourceRequests?: number;
+}
+
+/**
+ * The source connection a scan reads through, each request it sends counted:
+ * what the scan takes of the source's day.
+ */
+function requestsCounted(conn: AutopilotConnection): {
+  conn: AutopilotConnection;
+  requests: () => number;
+} {
+  let requests = 0;
+  const counted =
+    <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
+    (...args: A): Promise<R> => {
+      requests++;
+      return call(...args);
+    };
+  const { queryMore, tooling } = conn;
+  return {
+    conn: {
+      describe: counted((name: string) => conn.describe(name)),
+      describeGlobal: counted(() => conn.describeGlobal()),
+      query: counted((soql: string) => conn.query(soql)),
+      ...(queryMore ? { queryMore: counted((url: string) => queryMore.call(conn, url)) } : {}),
+      ...(tooling ? { tooling: { describeGlobal: counted(() => tooling.describeGlobal()) } } : {}),
+    },
+    requests: () => requests,
+  };
 }
 
 /** How far a scan walks from the selected objects, and what it says as it goes. */
@@ -381,7 +416,7 @@ export class SchemaScanner {
    *    id.
    * 2. Verify objects exist on target org.
    *
-   * @param sourceConn - Connection to the source org.
+   * @param sourceOrg - Connection to the source org.
    * @param targetConn - Connection to the target org.
    * @param selectedObjects - Objects explicitly selected by the user: at least one.
    * @param includeStandardObjects - Whether a standard object is taken when
@@ -392,12 +427,16 @@ export class SchemaScanner {
    * @throws When nothing is selected: see `listObjects`.
    */
   async scan(
-    sourceConn: AutopilotConnection,
+    sourceOrg: AutopilotConnection,
     targetConn: AutopilotConnection,
     selectedObjects: ApiName[],
     includeStandardObjects: boolean,
     options: ScanOptions = {},
   ): Promise<SchemaScanResult> {
+    // Each request to the source counted, for the plan to say beside the
+    // run's reads: its reads by id came before any gate, and nothing said them.
+    const source = requestsCounted(sourceOrg);
+    const sourceConn = source.conn;
     const maxDepth = wholeOr(options.maxDepth, DEFAULT_SCAN_DEPTH);
     const maxObjects = wholeOr(options.maxObjects, DEFAULT_SCAN_OBJECTS);
     const maxRecords = wholeOr(options.maxRecordsPerObject, FORGE_QUERY_MAX_RECORDS);
@@ -514,6 +553,7 @@ export class SchemaScanner {
         ...(currencies ? { currencies } : {}),
         ...(walk.cutShort.length > 0 ? { cutShort: walk.cutShort } : {}),
       },
+      sourceRequests: source.requests(),
     };
   }
 
