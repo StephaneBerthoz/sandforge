@@ -264,6 +264,39 @@ describe('SeedCsvHandler', () => {
       expect(posted(deps, 'operation:started')).toEqual([]);
     });
 
+    it.each([
+      ['no MB left', 0],
+      ['no more MB left than /limits may round up', 0.4],
+    ])(
+      'refuses an import into an org with %s without telling to split the file, as none of its rows fits',
+      async (_case, remaining) => {
+        // Under half a MB left, none of the rows fit, and the refusal said
+        // "room for about 0 of them: split the file", which no split gets through.
+        mockGetConn.mockResolvedValue({
+          describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name', type: 'string' }] }),
+          request: vi.fn(async () => ({
+            DataStorageMB: { Max: 5, Remaining: remaining },
+            DailyApiRequests: { Max: 15_000, Remaining: 15_000 },
+          })),
+          limitInfo: undefined,
+        } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
+        vi.mocked(deps.orgManager.getOrg).mockReturnValue({ alias: 'my-dev-org' } as never);
+        const records = [{ name: 'Acme' }, { name: 'Globex' }, { name: 'Initech' }];
+
+        await handler.handle(buildMsg('seed:csv:execute', csvPayload({ records })));
+
+        expect(writer.insert).not.toHaveBeenCalled();
+        const [error] = posted(deps, 'seed:csv:error');
+        const payload = error.payload as { message: string };
+        expect(payload).toMatchObject({ code: 'CSV_STORAGE_EXCEEDED', rows: 3, fitting: 0 });
+        expect(payload.message).toContain(
+          ', room for none of them: free data storage in my-dev-org',
+        );
+        expect(payload.message).toMatch(/then import it again\. Nothing was written\.$/);
+        expect(payload.message).not.toContain('split');
+      },
+    );
+
     it('notes, before its first row, what it is about to write, for a gate of the same org until its entry ends it', async () => {
       // Two runs into one org at once did not see each other: the second's
       // gate read room the first was about to take.

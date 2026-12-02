@@ -16022,7 +16022,7 @@ for (const theme of SCANNED_THEMES) {
       await expectMeasuredReadable(page, theme, byTestId('clone-admin-copy-copied'));
     });
 
-    test('CSV import refused for its storage, saying how many rows fit', async ({ page }) => {
+    test('CSV import refused for its storage, saying none of its rows fits', async ({ page }) => {
       await openModule(bridge, page, 'seed');
       await refuseCsvForStorage(bridge, page);
       await toMiddle(page, 'csv-error');

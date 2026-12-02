@@ -633,13 +633,18 @@ export class SeedCsvHandler implements DomainHandler {
         const rows = parsed.records.length;
         const fitting = rowsThatFit(parsed.objectApiName, rows, storage);
         const counted = storageCountedOf(storage);
+        // None fits under half a MB left, what `/limits` may round up: no
+        // part of a split file would go in, and the way out is the room.
+        const wayOut =
+          fitting > 0
+            ? `room for about ${fitting} of them: split the file and import one part at a ` +
+              'time, freeing data storage in between as needed.'
+            : `room for none of them: free data storage in ${targetName}, then import it again.`;
         const message =
           `The import was refused before it wrote anything: its ${rows} rows take about ` +
           `${megabytesWords(storage.estimateMB)} MB of data storage, and ${targetName} has ` +
           `${storage.remainingMB} MB left of ${storage.maxMB} MB` +
-          `${storageCountedWords(counted, targetName)}, room for about ${fitting} of ` +
-          'them: split the file and import one part at a time, freeing data storage in between ' +
-          'as needed. Nothing was written.';
+          `${storageCountedWords(counted, targetName)}, ${wayOut} Nothing was written.`;
         recordWriteRun(this.deps, {
           ...run,
           outcome: 'stopped',

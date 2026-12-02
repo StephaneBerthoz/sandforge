@@ -274,28 +274,31 @@ export const OBJECT_NOT_IN_TARGET_WORDS =
   `see it, and nothing was written: untick it to clone the others, or deploy it to ` +
   `${DEV_SANDBOX.alias} first with Compare (Deploy from Diff) and give that user access to it.`;
 
-/** The `seed:csv:error` of a CSV import refused for the data storage its rows take. */
+/**
+ * The `seed:csv:error` of a CSV import refused for the data storage its rows
+ * take, as the extension sends it for three accounts of 2 KB into an org with
+ * no MB left: none of them fits (`SeedCsvHandler`).
+ */
 export const CSV_STORAGE_REFUSAL = {
   message:
     `The import was refused before it wrote anything: its 3 rows take about 0.01 MB of data ` +
-    `storage, and ${QA_SANDBOX.alias} has 0 MB left of 5 MB, room for about 1 of them. Nothing ` +
-    `was written.`,
+    `storage, and ${QA_SANDBOX.alias} has 0 MB left of 5 MB, room for none of them: free data ` +
+    `storage in ${QA_SANDBOX.alias}, then import it again. Nothing was written.`,
   code: 'CSV_STORAGE_EXCEEDED',
   retryable: false,
   org: QA_SANDBOX.alias,
   rows: 3,
-  fitting: 1,
-  estimateMB: 0.006,
+  fitting: 0,
+  estimateMB: (3 * 2048) / (1024 * 1024),
   remainingMB: 0,
   maxMB: 5,
 };
 
-/** What the page says of it: the ways out are the file's. */
+/** What the page says of it: no part of the file would go in, so the way out is the room. */
 export const CSV_STORAGE_WORDS =
   `The import was refused before it wrote anything: its 3 rows take about 0.01 MB of data ` +
-  `storage, and ${QA_SANDBOX.alias} has 0 MB left of 5 MB, room for about 1 of them. Split the ` +
-  `file and import one part at a time, freeing data storage in ${QA_SANDBOX.alias} in between ` +
-  `as needed.`;
+  `storage, and ${QA_SANDBOX.alias} has 0 MB left of 5 MB, room for none of them. Free data ` +
+  `storage in ${QA_SANDBOX.alias}, then import it again.`;
 
 /** A frozen dataset ready to load, never loaded yet. */
 export const FROZEN_STATUS_TO_LOAD = {
