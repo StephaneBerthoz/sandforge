@@ -132,7 +132,10 @@ Options:
 
 A comparison writes nothing to either org. A validation deploys check-only:
 the target compiles the components and runs the tests, keeps none of them,
-and lists the validation in Setup › Deployment Status.
+and lists the validation in Setup › Deployment Status. A Ctrl-C, a SIGTERM or
+a SIGHUP, from the first org connected on, stops the wait: the run says what
+it had sent, names the validation the target runs on, which keeps nothing,
+and exits 130, 143 or 129.
 
 --deploy deploys, as the Deploy tab of the Compare page does: it validates the
 components in the target first, then, once the validation succeeds and the
@@ -153,7 +156,7 @@ was refused or was not answered in time; 2 a bad command line, or --deploy
 with no terminal to type the alias on and no --yes; 3 a validation or a
 deployment came back with no success, a component error or a failed test (a
 deployment rolled back leaves nothing in the target), or --fail-on-drift and
-a diff found differences; 130, 143, 129 --deploy stopped by a Ctrl-C, a
+a diff found differences; 130, 143, 129 a run stopped by a Ctrl-C, a
 SIGTERM or a SIGHUP.
 `;
 
@@ -956,6 +959,32 @@ export async function main(
     process.exitCode = FAILED_EXIT;
     return;
   }
+
+  // Heard from the first request on. A stop while the orgs were connected,
+  // or while a comparison or the validation of --validate ran, ended the
+  // process at once, a SIGTERM on 143, with nothing said: the listener was
+  // set only before a deployment's validation. Each stop now ends the wait,
+  // the run says what it had sent and exits with the stop's code; a second
+  // ends the process at once.
+  const halt = deploy
+    ? haltOnStop(args.target, 'there')
+    : haltOnStop(`${args.source} and ${args.target}`, 'them');
+  try {
+    await runFromLine(args, deps, log, terminal, halt);
+  } finally {
+    halt.release();
+  }
+}
+
+/** The orgs connected, then the requests the line asks for, until a stop. */
+async function runFromLine(
+  args: CliArgs,
+  deps: CompareCliDeps,
+  log: (line: string) => void,
+  terminal: PromptStreams,
+  halt: Halt,
+): Promise<void> {
+  const { deploy } = args;
   const progress = progressLines(log);
   const host = (deps.createHost ?? createPanelHost)({
     storeDir: args.storeDir,
@@ -977,16 +1006,69 @@ export async function main(
         }
       : {}),
   });
-  const source = await host.connect(args.source);
-  const target = await host.connect(args.target);
+  const orgs = await untilStopped(
+    (async () => {
+      const source = await host.connect(args.source);
+      const target = await host.connect(args.target);
+      return { source, target };
+    })(),
+    halt.signal,
+  );
+  if (orgs === undefined) {
+    log(
+      `  stopped while connecting to ${args.source} and ${args.target}: nothing was sent to ` +
+        'either org.',
+    );
+    if (args.json) {
+      const where = { stoppedDuring: 'connection' };
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            tool: 'sandforge-compare',
+            results: [],
+            ...(deploy
+              ? { deploy: { ...deploySummaryOf(args, deploy), outcome: 'interrupted', ...where } }
+              : { interrupted: where }),
+            posted: host.posted,
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    }
+    process.exitCode = halt.code();
+    return;
+  }
+  const { source, target } = orgs;
   log(
     `sandforge compare  ${args.source} (${source.orgType}) -> ${args.target} (${target.orgType})`,
   );
 
   if (deploy) {
-    await deployFromLine({ args, deploy, host, source, target, log, terminal, progress });
+    await deployFromLine({ args, deploy, host, source, target, log, terminal, progress, halt });
     return;
   }
+  await compareFromLine({ args, host, source, target, log, progress, halt });
+}
+
+/** What a run that compares is handed. */
+interface CompareRun {
+  args: CliArgs;
+  host: PanelHost;
+  source: SalesforceOrg;
+  target: SalesforceOrg;
+  log: (line: string) => void;
+  progress: ReturnType<typeof progressLines>;
+  halt: Halt;
+}
+
+/**
+ * The comparison requests the line asks for, one after the other, and the
+ * validation of --validate. A stop ends the wait: a comparison only reads,
+ * and a validation goes on in the target check-only and keeps nothing there.
+ */
+async function compareFromLine(run: CompareRun): Promise<void> {
+  const { args, host, source, target, log, progress, halt } = run;
   if (args.diffLeftOut) {
     log(
       'no --type or --all-types: the diff is left out, as the page runs none with no category ' +
@@ -1001,6 +1083,21 @@ export async function main(
     answer: PanelAnswer;
     changes?: ReturnType<typeof changesOf>;
   }> = [];
+  const answerJson = (interrupted?: Record<string, string>): void => {
+    if (!args.json) return;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          tool: 'sandforge-compare',
+          results,
+          ...(interrupted ? { interrupted } : {}),
+          posted: host.posted,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  };
   for (const op of args.operations) {
     const payload: Record<string, unknown> = { sourceOrgId: source.id, targetOrgId: target.id };
     if (op === 'execute') {
@@ -1016,6 +1113,9 @@ export async function main(
         );
       }
     }
+    // Followed, so that a stop can name the id the target runs it under.
+    const validationRequest =
+      op === 'validate-deployment' ? `cli-validate-${randomUUID()}` : undefined;
     if (op === 'validate-deployment') {
       // What DeployPanel sends: the components, the level, and the names
       // only for the level that runs named tests.
@@ -1024,13 +1124,37 @@ export async function main(
       if (args.validation.testLevel === 'RunSpecifiedTests') {
         payload.runTests = args.validation.runTests;
       }
+      progress.follow(validationRequest);
     }
-    const answer = await host.request({
-      type: `compare:${op}`,
-      payload,
-      ...(op === 'execute' ? { timeoutMs: executeTimeoutMs(args.readBudget) } : {}),
-      ...(op === 'validate-deployment' ? { timeoutMs: PAGE_VALIDATE_TIMEOUT_MS } : {}),
-    });
+    const answer = await untilStopped(
+      host.request({
+        ...(validationRequest !== undefined ? { id: validationRequest } : {}),
+        type: `compare:${op}`,
+        payload,
+        ...(op === 'execute' ? { timeoutMs: executeTimeoutMs(args.readBudget) } : {}),
+        ...(op === 'validate-deployment' ? { timeoutMs: PAGE_VALIDATE_TIMEOUT_MS } : {}),
+      }),
+      halt.signal,
+    );
+    const validating = progress.deployId();
+    progress.follow(undefined);
+    if (answer === undefined) {
+      if (op === 'validate-deployment') {
+        log(validationStoppedLine(args.target, args.validation.components.length, validating));
+        answerJson({
+          stoppedDuring: op,
+          ...(validating !== undefined ? { validationId: validating } : {}),
+        });
+      } else {
+        log(
+          `  stopped during compare:${op}: a comparison only reads, and nothing was written to ` +
+            'either org.',
+        );
+        answerJson({ stoppedDuring: op });
+      }
+      process.exitCode = halt.code();
+      return;
+    }
     const diff =
       op === 'execute' && answer.outcome === 'answered'
         ? (answer.message?.payload as Partial<CompareResult> | undefined)
@@ -1049,12 +1173,68 @@ export async function main(
     }
   }
 
-  if (args.json) {
-    process.stdout.write(
-      `${JSON.stringify({ tool: 'sandforge-compare', results, posted: host.posted }, null, 2)}\n`,
-    );
-  }
+  answerJson();
   endWith(compareExitCode(results, args.failOnDrift));
+}
+
+/**
+ * What a stop during a validation says: the id the target runs it under,
+ * once its progress named one, and that nothing was deployed.
+ */
+function validationStoppedLine(
+  target: string,
+  components: number,
+  validating: string | undefined,
+): string {
+  const theComponents = components === 1 ? 'the component' : 'the components';
+  return validating !== undefined
+    ? `  stopped while ${target} validated ${theComponents} as ${validating}: nothing ` +
+        `was deployed to ${target}. The validation goes on there check-only and keeps ` +
+        'nothing; Setup › Deployment Status lists it.'
+    : `  stopped before ${target} gave the validation an id: nothing was deployed to ` +
+        `${target}, and a validation, check-only, keeps nothing there.`;
+}
+
+/** How a stop signal reaches a run. */
+interface Halt {
+  /** Aborted by a stop signal: the wait ends, and what an org runs goes on there. */
+  signal: AbortSignal;
+  /** Open while the alias is asked for. */
+  question: { open: boolean };
+  /** The exit code of the signal that stopped the run. */
+  code: () => number;
+  /** Let the signals go, once the run is over. */
+  release: () => void;
+}
+
+/**
+ * Hear the stop signals: the first aborts the run's wait and says so, a
+ * second ends the process at once.
+ *
+ * @param waitedOn - The orgs the run waits on, as the line names them.
+ * @param sentTo - How the line says what was sent to them.
+ */
+function haltOnStop(waitedOn: string, sentTo: string): Halt {
+  const stop = new AbortController();
+  let stoppedBy: StopSignal | undefined;
+  const question = { open: false };
+  const release = onStopSignal((signal) => {
+    stoppedBy = signal;
+    // The question waiting on the alias ends its own line once stopped; the
+    // line said here first left a blank one under it.
+    const atQuestion = question.open;
+    stop.abort();
+    process.stderr.write(
+      `${atQuestion ? '' : '\n'}interrupted: the run stops waiting on ${waitedOn} and says ` +
+        `what it sent ${sentTo} (${secondStopWords(signal)})\n`,
+    );
+  });
+  return {
+    signal: stop.signal,
+    question,
+    code: () => stopExitCode(stoppedBy ?? 'SIGINT'),
+    release,
+  };
 }
 
 /** The report of a validation that passed, which a deployment may follow; undefined otherwise. */
@@ -1091,6 +1271,27 @@ interface DeployRun {
   log: (line: string) => void;
   terminal: PromptStreams;
   progress: ReturnType<typeof progressLines>;
+  halt: Halt;
+}
+
+/** What the JSON of a run with --deploy says of what it was asked to deploy. */
+function deploySummaryOf(
+  args: CliArgs,
+  deploy: DeployArgs,
+): {
+  source: string;
+  target: string;
+  components: DeploymentComponentRef[];
+  testLevel: DeployTestLevel;
+  runTests: string[];
+} {
+  return {
+    source: args.source,
+    target: args.target,
+    components: deploy.components,
+    testLevel: deploy.testLevel,
+    runTests: deploy.runTests,
+  };
 }
 
 /**
@@ -1129,13 +1330,7 @@ async function deployFromLine(run: DeployRun): Promise<void> {
   }
 
   for (const line of deployPlanLines(args.source, args.target, deploy)) log(line);
-  const summary = {
-    source: args.source,
-    target: args.target,
-    components: deploy.components,
-    testLevel: deploy.testLevel,
-    runTests: deploy.runTests,
-  };
+  const summary = deploySummaryOf(args, deploy);
   const results: Array<{ op: Sent; answer: PanelAnswer }> = [];
   const answerJson = (outcome: DeployOutcome, ids: Record<string, string> = {}): void => {
     if (!args.json) return;
@@ -1164,34 +1359,20 @@ async function deployFromLine(run: DeployRun): Promise<void> {
   }
 
   // A Metadata API deployment goes on in the target once it is sent, and no
-  // stop calls it back. A Ctrl-C, a SIGTERM or a SIGHUP ended the process at
-  // once: nothing said what it had sent, nor the id Setup › Deployment Status
-  // follows it by. Each now ends the wait, the run says both and exits with
-  // the stop's code; a second ends the process at once.
-  const stop = new AbortController();
-  let stoppedBy: StopSignal | undefined;
-  const question = { open: false };
-  const release = onStopSignal((signal) => {
-    stoppedBy = signal;
-    // The question waiting on the alias ends its own line once stopped; the
-    // line said here first left a blank one under it.
-    const atQuestion = question.open;
-    stop.abort();
-    process.stderr.write(
-      `${atQuestion ? '' : '\n'}interrupted: the run stops waiting on ${args.target} and says ` +
-        `what it sent there (${secondStopWords(signal)})\n`,
-    );
-  });
+  // stop calls it back: a stop ends the wait, and the run says what it sent
+  // and the id Setup › Deployment Status follows it by.
   const stopped = (during: StoppedDuring, line: string, ids: Record<string, string>): void => {
     log(line);
     answerJson('interrupted', { stoppedDuring: during, ...ids });
-    process.exitCode = stopExitCode(stoppedBy ?? 'SIGINT');
+    process.exitCode = run.halt.code();
   };
-  try {
-    await validateThenDeploy(run, { results, answerJson, stop: stop.signal, stopped, question });
-  } finally {
-    release();
-  }
+  await validateThenDeploy(run, {
+    results,
+    answerJson,
+    stop: run.halt.signal,
+    stopped,
+    question: run.halt.question,
+  });
 }
 
 /**
@@ -1204,7 +1385,7 @@ function secondStopWords(signal: StopSignal): string {
 }
 
 /** Where a stop found a run with --deploy, as its JSON names it. */
-type StoppedDuring = 'validation' | 'confirmation' | 'deployment';
+type StoppedDuring = 'connection' | 'validation' | 'confirmation' | 'deployment';
 
 /** What the two requests of a run with --deploy are handed, beside the run. */
 interface DeploySteps {
@@ -1223,10 +1404,7 @@ interface DeploySteps {
  * What `request` comes back with, or nothing once `stop` aborts the wait: the
  * request is not called back, and what it started in an org goes on there.
  */
-function untilStopped(
-  request: Promise<PanelAnswer>,
-  stop: AbortSignal,
-): Promise<PanelAnswer | undefined> {
+function untilStopped<T>(request: Promise<T>, stop: AbortSignal): Promise<T | undefined> {
   if (stop.aborted) return Promise.resolve(undefined);
   return new Promise((resolve, reject) => {
     const onStop = (): void => resolve(undefined);
@@ -1274,12 +1452,7 @@ async function validateThenDeploy(run: DeployRun, steps: DeploySteps): Promise<v
   if (validation === undefined) {
     stopped(
       'validation',
-      validating !== undefined
-        ? `  stopped while ${args.target} validated ${theComponents} as ${validating}: nothing ` +
-            `was deployed to ${args.target}. The validation goes on there check-only and keeps ` +
-            'nothing; Setup › Deployment Status lists it.'
-        : `  stopped before ${args.target} gave the validation an id: nothing was deployed to ` +
-            `${args.target}, and a validation, check-only, keeps nothing there.`,
+      validationStoppedLine(args.target, deploy.components.length, validating),
       validating !== undefined ? { validationId: validating } : {},
     );
     return;

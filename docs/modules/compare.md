@@ -179,6 +179,12 @@ what only the source holds and `added` for what only the target holds; beside
 it, `changes` lists them as `onlyInSource`, `onlyInTarget` and `modified`,
 each as `Type:Name`, the form `--deploy` takes.
 
+A Ctrl-C, a SIGTERM or a SIGHUP stops a comparison, or the validation of
+`--validate`, from the first org connected on: the run says where it was
+stopped and that nothing was written, names the validation the target runs on
+check-only, which keeps nothing there, and exits `130`, `143` or `129`;
+`--json` says it under `interrupted`.
+
 `--read-budget <components>` reads more of what both orgs hold by content than
 the page's 500 from each org, up to 30,000. Each ten more is one more
 readMetadata call in each org -- Apex is read by query, fifty a query -- and

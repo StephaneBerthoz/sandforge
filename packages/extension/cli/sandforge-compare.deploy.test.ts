@@ -45,12 +45,13 @@ type TargetKind = 'sandbox' | 'developer' | 'production';
 interface StopWhile {
   signal: 'SIGINT' | 'SIGTERM' | 'SIGHUP';
   /**
-   * `retrieval`: the source packs the components; `validation` and
-   * `deployment`: the target runs the first or the second deployment, which
-   * its status has named; `sending`: the second deployment is on its way, its
-   * id not yet back.
+   * `connection`: the command connects the target; `listing`: the diff lists
+   * the orgs' metadata; `retrieval`: the source packs the components;
+   * `validation` and `deployment`: the target runs the first or the second
+   * deployment, which its status has named; `sending`: the second deployment
+   * is on its way, its id not yet back.
    */
-  during: 'retrieval' | 'validation' | 'deployment' | 'sending';
+  during: 'connection' | 'listing' | 'retrieval' | 'validation' | 'deployment' | 'sending';
 }
 
 /** A call that stays under way: it never comes back. */
@@ -61,24 +62,34 @@ function stopNow(signal: StopWhile['signal']): void {
   setImmediate(() => process.emit(signal));
 }
 
-/** The Metadata API of one org, answering each deployment with the next of `deployResults`. */
+/**
+ * The Metadata API of one org, answering each deployment with the next of
+ * `deployResults`; `side` says which org of the two it is.
+ */
 function orgApi(
   deployResults: Array<Record<string, unknown>> = [],
   fields: string[] = [],
   stop?: StopWhile,
+  side: 'source' | 'target' = 'target',
 ) {
   let deployments = 0;
   /** The status checks of each deployment, by its id. */
   const checks = new Map<string, number>();
   const metadata = {
     // The custom fields the org lists, and nothing of any other type.
-    list: vi.fn((queries: Array<{ type: string }>) =>
-      Promise.resolve(
+    list: vi.fn((queries: Array<{ type: string }>) => {
+      if (stop?.during === 'listing') {
+        // Both orgs are listed at once: the stop comes once, from the
+        // target's. A second, from the source's, would reach the next test.
+        if (side === 'target') stopNow(stop.signal);
+        return underWay<Array<{ fullName: string; type: string }>>();
+      }
+      return Promise.resolve(
         queries.some((q) => q.type === 'CustomField')
           ? fields.map((fullName) => ({ fullName, type: 'CustomField' }))
           : [],
-      ),
-    ),
+      );
+    }),
     retrieve: vi.fn(() => Promise.resolve({ id: '09S000000000001' })),
     checkRetrieveStatus: vi.fn(() => {
       if (stop?.during === 'retrieval') {
@@ -258,7 +269,7 @@ function harness(
 ): Harness {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-compare-deploy-'));
   dirs.push(dir);
-  const source = orgApi([], options.fields?.source, options.stop);
+  const source = orgApi([], options.fields?.source, options.stop, 'source');
   const target = orgApi(options.targetDeploys, options.fields?.target, options.stop);
   const connected: string[] = [];
   const sent: PanelRequest[] = [];
@@ -286,6 +297,10 @@ function harness(
       },
       connect: async (alias) => {
         connected.push(alias);
+        if (options.stop?.during === 'connection' && alias === 'TGT') {
+          stopNow(options.stop.signal);
+          return underWay();
+        }
         const kind = alias === 'SRC' ? 'sandbox' : (options.target ?? 'developer');
         const session = {
           alias,
@@ -706,12 +721,98 @@ describe('sandforge compare --deploy, stopped', () => {
     expect(stderr).toContain('the deployment goes on in TGT');
   });
 
+  it('says a stop while it connects the orgs, before anything is sent, and exits with its code', async () => {
+    // A SIGTERM there ended the process on 143 with nothing said: the
+    // listener was set only once the orgs were connected and the dry run read.
+    const h = harness({ stop: { signal: 'SIGTERM', during: 'connection' } });
+    const { code, stdout, stderr } = await h.run(noTerminal(), ...COMPONENTS, '--yes', '--json');
+
+    expect(code).toBe(143);
+    expect(h.sent).toEqual([]);
+    expect(stderr).toContain(
+      'interrupted: the run stops waiting on TGT and says what it sent there ' +
+        '(a second signal ends it at once)',
+    );
+    expect(stderr).toContain(
+      '  stopped while connecting to SRC and TGT: nothing was sent to either org.',
+    );
+    expect((JSON.parse(stdout) as { deploy: Record<string, unknown> }).deploy).toMatchObject({
+      outcome: 'interrupted',
+      stoppedDuring: 'connection',
+    });
+  });
+
   it('lets the stop signals go once the run is over', async () => {
     const before = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((s) => process.listenerCount(s));
     const h = harness();
     await h.run(noTerminal(), ...COMPONENTS, '--yes');
 
     expect(['SIGINT', 'SIGTERM', 'SIGHUP'].map((s) => process.listenerCount(s))).toEqual(before);
+  });
+});
+
+describe('sandforge compare, stopped while it compares', () => {
+  /*
+   * A comparison only reads, and a validation keeps nothing; a Ctrl-C ended
+   * either with nothing said, and the validation the target ran on was never
+   * named.
+   */
+
+  it('names the validation a Ctrl-C stops --validate in, which keeps nothing, and exits 130', async () => {
+    const h = harness({ stop: { signal: 'SIGINT', during: 'validation' } });
+    const { code, stdout, stderr } = await h.run(noTerminal(), '--validate', 'ApexClass:Invoicing');
+
+    expect(code).toBe(130);
+    expect(stderr).toContain(
+      'interrupted: the run stops waiting on SRC and TGT and says what it sent them ' +
+        '(Ctrl-C again ends it at once)',
+    );
+    expect(stdout).toContain(
+      '  stopped while TGT validated the component as 0Af000000000001: nothing was deployed ' +
+        'to TGT. The validation goes on there check-only and keeps nothing; Setup › Deployment ' +
+        'Status lists it.',
+    );
+    expect(deploymentsOf(h.target).map((d) => d.checkOnly)).toEqual([true]);
+  });
+
+  it('answers --json with where a stop found the comparison and the validation it names', async () => {
+    const h = harness({ stop: { signal: 'SIGHUP', during: 'validation' } });
+    const { code, stdout } = await h.run(
+      noTerminal(),
+      '--validate',
+      'ApexClass:Invoicing',
+      '--json',
+    );
+
+    expect(code).toBe(129);
+    const answer = JSON.parse(stdout) as { results: unknown[]; interrupted: unknown };
+    expect(answer.results).toEqual([]);
+    expect(answer.interrupted).toEqual({
+      stoppedDuring: 'validate-deployment',
+      validationId: '0Af000000000001',
+    });
+  });
+
+  it('says a diff stopped while it reads wrote nothing to either org', async () => {
+    const h = harness({ stop: { signal: 'SIGINT', during: 'listing' } });
+    const { code, stdout } = await h.run(noTerminal(), '--op', 'execute', '--type', 'CustomField');
+
+    expect(code).toBe(130);
+    expect(stdout).toContain(
+      '  stopped during compare:execute: a comparison only reads, and nothing was written to ' +
+        'either org.',
+    );
+  });
+
+  it('says a stop while it connects the orgs, before any comparison is sent', async () => {
+    const h = harness({ stop: { signal: 'SIGTERM', during: 'connection' } });
+    const { code, stdout } = await h.run(noTerminal(), '--op', 'drift');
+
+    expect(code).toBe(143);
+    expect(h.sent).toEqual([]);
+    expect(stdout).toContain(
+      '  stopped while connecting to SRC and TGT: nothing was sent to either org.',
+    );
   });
 });
 
