@@ -1265,15 +1265,21 @@ function removedInItsLine(
 
 /**
  * Of the rows the last part of a journal linked to a record, those linked to
- * one the part created itself — refused as a copy of a record the run had
- * just written, or of one a job of it wrote under no row — and not written
- * with their record: what an entry counts so, as a run that ended counts them
- * (`linkedToCreatedCount`), its results saying them apart from the records
- * the target held.
+ * one the run created itself, in that part or an earlier one (`everyPart`,
+ * the journal read whole) — refused as a copy of a record the run had just
+ * written, or of one a job of it wrote under no row — and not written with
+ * their record: what an entry counts so, as a run that ended counts them
+ * (`linkedToCreatedCount`, `ForgeRunStore.linkedToCreatedCount`), its results
+ * saying them apart from the records the target held. Counted on the last
+ * part's creations alone, a part that took the run up said a row linked to
+ * the first part's account was a record the target held before the run.
  */
-function linkedToCreatedOf(read: ForgeRunJournalRead): number {
+function linkedToCreatedOf(
+  read: ForgeRunJournalRead,
+  everyPart: ForgeRunJournalRead = read,
+): number {
   const own = new Set(
-    [...read.created, ...(read.unattributed ?? [])].flatMap(({ ids }) =>
+    [...everyPart.created, ...(everyPart.unattributed ?? [])].flatMap(({ ids }) =>
       ids.map((id) => id.slice(0, 15)),
     ),
   );
@@ -1287,15 +1293,20 @@ function linkedToCreatedOf(read: ForgeRunJournalRead): number {
 /**
  * The history entry of the last part of a run a closed window stopped, from
  * its journal: what that part created and linked to, interrupted, set up as
- * the journal says — the part it resumed, when it resumed one, named.
+ * the journal says — the part it resumed, when it resumed one, named. Of a
+ * run of several parts, `everyPart` is its journal read whole.
  */
-function interruptedRunOf(read: ForgeRunJournalRead, graph: ForgeGraph): ForgeExecutionResult {
+function interruptedRunOf(
+  read: ForgeRunJournalRead,
+  graph: ForgeGraph,
+  everyPart?: ForgeRunJournalRead,
+): ForgeExecutionResult {
   const created = read.remap.createdByObject.reduce(
     (sum, object) => sum + object.sourceIds.length,
     0,
   );
   const mapped = Object.keys(read.remap.table).length;
-  const linkedToCreated = linkedToCreatedOf(read);
+  const linkedToCreated = linkedToCreatedOf(read, everyPart);
   // What the platform wrote with a record the part created goes with it, as
   // the command line's summary of the journal says it: left out, an entry
   // past the bound said the person accounts' contacts it linked to stayed.
@@ -6995,7 +7006,13 @@ export class ForgeHandler implements DomainHandler {
         // the journal names, and the call's records in the target: kept, so
         // that the run can be taken up, and the call looked for first.
         if (read.created.length > 0 || journal.callsInFlight(read.journalId) > 0) {
-          const entry = interruptedRunOf(read, startedWith.graph);
+          // A part that took the run up may link to what an earlier part
+          // created: the journal read whole says which.
+          const everyPart =
+            read.parts > 1
+              ? await journal.readAt(journal.pathOf(read.journalId), 'all')
+              : undefined;
+          const entry = interruptedRunOf(read, startedWith.graph, everyPart);
           this.addToHistory(entry, startedWith.config);
           await journal.stop(read.journalId, 'interrupted', entry.forgeId);
         } else if (read.endBefore) {
