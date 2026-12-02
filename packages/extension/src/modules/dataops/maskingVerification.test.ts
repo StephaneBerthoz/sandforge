@@ -104,12 +104,37 @@ function snapshotOf(kept: readonly BackupRecord[], rules = RULES): MaskingToVeri
 function orgOf(
   rows: Record<string, Record<string, unknown>>,
   kept: Record<string, BackupRecord[]>,
-  options: { fields?: typeof CONTACT_FIELDS; refuse?: Error } = {},
+  options: {
+    fields?: typeof CONTACT_FIELDS;
+    refuse?: Error;
+    /** The lines of `ContactHistory` a count answers, for an org whose contacts keep history. */
+    historyLines?: number;
+    /** Whether the reads can count field history at all. */
+    history?: boolean;
+  } = {},
 ): VerifyReads & { soql: string[] } {
   const soql: string[] = [];
+  const tracks = options.historyLines !== undefined;
   return {
     soql,
-    describe: async () => ({ name: 'Contact', fields: options.fields ?? CONTACT_FIELDS }),
+    describe: async () => ({
+      name: 'Contact',
+      fields: options.fields ?? CONTACT_FIELDS,
+      childRelationships: tracks
+        ? [{ childSObject: 'ContactHistory', field: 'ContactId', relationshipName: 'Histories' }]
+        : [],
+    }),
+    ...(options.history === true || tracks
+      ? {
+          history: {
+            count: async (statement: string) => {
+              soql.push(statement);
+              return options.historyLines ?? 0;
+            },
+            ids: async () => [],
+          },
+        }
+      : {}),
     query: async (statement) => {
       soql.push(statement);
       if (options.refuse) throw options.refuse;
@@ -158,6 +183,7 @@ describe('verifyMasking', () => {
       gone: 0,
       notRead: 0,
       notKept: 0,
+      historyLeft: 0,
     });
     const contact = verified.objects[0]!;
     expect(contact.fields.map((f) => [f.fieldApiName, f.compared, f.left])).toEqual([
@@ -317,6 +343,52 @@ describe('verifyMasking', () => {
 
     expect(verified.objects[0]!.fields[0]).toMatchObject({ left: 0, asItsRuleWrites: 1 });
     expect(verified.verdict).toBe('clean');
+  });
+});
+
+describe('verifyMasking — the field history', () => {
+  it('counts the lines of field history still holding a masked value, for the records verified', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { historyLines: 4 });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.history).toEqual([
+      { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 4 },
+    ]);
+    expect(verified.totals.historyLeft).toBe(4);
+    expect(verified.verdict).toBe('left');
+    expect(org.soql.at(-1)).toBe(
+      "SELECT COUNT() FROM ContactHistory WHERE Field IN ('FirstName', 'LastName', 'Email', " +
+        `'Phone') AND ContactId IN ('${ID_1}', '${ID_2}')`,
+    );
+    // Counted among the requests the bound holds to.
+    expect(verified.reads.requests).toBe(3);
+  });
+
+  it('says an object that keeps no field history is not tracked', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { history: true });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.history).toEqual([{ objectApiName: 'Contact', notTracked: true }]);
+    expect(verified.verdict).toBe('clean');
+  });
+
+  it('says the history not read past its bound, and the verification incomplete', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { historyLines: 4 });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), { ...OPTIONS, maxRequests: 2 });
+
+    expect(verified.history).toEqual([
+      { objectApiName: 'Contact', historyObject: 'ContactHistory', unread: 'MAX_REQUESTS' },
+    ]);
+    expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('reads no history when it is given no way to', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+
+    expect((await verifyMasking(org, snapshotOf(KEPT), OPTIONS)).history).toBeNull();
   });
 });
 

@@ -2473,7 +2473,7 @@
       "notKept": "Esta ejecución no conservó ningún valor: no hay con qué comparar la org, así que no se puede verificar. Deje marcada «Conservar primero los valores» en la próxima ejecución.",
       "verdict": {
         "clean": "Ningún valor restante: se leyó cada registro conservado y ninguno contiene un valor que tenía antes.",
-        "left": "Valores restantes: hay registros que aún contienen un valor que tenían antes del enmascaramiento.",
+        "left": "Valores restantes: hay registros que aún contienen un valor que tenían antes del enmascaramiento, en un campo o en su historial de campos.",
         "incomplete": "Incompleto: no se encontró ningún valor restante, pero hay registros que no se leyeron o que ningún tramo conservó."
       },
       "totals": "Conservados: {{kept}} · Verificados: {{verified}} · Desaparecidos desde entonces: {{gone}} · No leídos: {{notRead}} · Solicitudes: {{requests}} · {{seconds}} s",
@@ -2497,7 +2497,14 @@
       "exportJson": "Exportar la certificación (JSON)",
       "exportNote": "La certificación contiene recuentos y nombres, nunca un valor ni un Id de registro. Su Markdown cita el SHA-256 de su JSON.",
       "exported": "Certificación guardada en {{path}}. SHA-256 de su JSON: {{sha256}}",
-      "exportCancelled": "No se guardó nada: se cerró el cuadro de diálogo."
+      "exportCancelled": "No se guardó nada: se cerró el cuadro de diálogo.",
+      "history": {
+        "left_one": "{{object}}: {{formatted}} línea del historial de campos ({{history}}) aún contiene un valor de un campo enmascarado.",
+        "left_other": "{{object}}: {{formatted}} líneas del historial de campos ({{history}}) aún contienen un valor de un campo enmascarado.",
+        "none": "{{object}}: ninguna línea del historial de campos ({{history}}) contiene un valor de un campo enmascarado.",
+        "notTracked": "{{object}}: no guarda historial de campos.",
+        "unread": "{{object}}: no se leyó su historial de campos ({{code}})."
+      }
     },
     "history": {
       "title": "Historial de campos",
@@ -3553,7 +3560,8 @@
       "foundElsewhere": "Encontrados en otro campo",
       "recordsGone": "Registros desaparecidos desde entonces",
       "recordsNotRead": "Registros no leídos",
-      "requests": "Solicitudes"
+      "requests": "Solicitudes",
+      "historyLeft": "Líneas del historial de campos restantes"
     },
     "detailValue": {
       "contactPoints": {

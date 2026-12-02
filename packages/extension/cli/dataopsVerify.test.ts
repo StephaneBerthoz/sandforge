@@ -206,6 +206,7 @@ function verificationOf(overrides: Partial<MaskingVerification> = {}): MaskingVe
       gone: 0,
       notRead: 0,
       notKept: 0,
+      historyLeft: 0,
     },
     reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 1200 },
     verdict: 'left',
@@ -355,8 +356,27 @@ describe('sandforge dataops verify', () => {
         '    found elsewhere: Description (email address) on 1 record(s) — 003000000000002AAA',
       );
       expect(lines.at(-1)).toBe(
-        'Values left: records still hold a value they held before the masking.',
+        'Values left: records still hold a value they held before the masking, in a field or in ' +
+          'their field history.',
       );
+    });
+
+    it('says what the field history still holds, per object', () => {
+      const lines = verificationLines(
+        verificationOf({
+          history: [
+            { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 3 },
+            { objectApiName: 'Lead', notTracked: true },
+            { objectApiName: 'Case', historyObject: 'CaseHistory', unread: 'MAX_REQUESTS' },
+          ],
+        }),
+      );
+
+      expect(lines).toContain(
+        '  field history of Contact: 3 line(s) of ContactHistory still hold a value of a masked field',
+      );
+      expect(lines).toContain('  field history of Lead: none kept');
+      expect(lines).toContain('  field history of Case: not read (MAX_REQUESTS)');
     });
 
     it('ends 0 on a clean verification and 1 on values left or records not read', () => {

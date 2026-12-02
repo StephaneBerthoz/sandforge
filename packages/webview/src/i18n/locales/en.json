@@ -2473,7 +2473,7 @@
       "notKept": "This run kept no values: there is nothing to compare the org with, so it cannot be verified. Leave “Keep the values first” ticked on the next run.",
       "verdict": {
         "clean": "No value left: every record kept was read, and none holds a value it held before.",
-        "left": "Values left: records still hold a value they held before the masking.",
+        "left": "Values left: records still hold a value they held before the masking, in a field or in their field history.",
         "incomplete": "Incomplete: no value was found left, but some records were not read, or no slice kept them."
       },
       "totals": "Kept: {{kept}} · Verified: {{verified}} · Gone since: {{gone}} · Not read: {{notRead}} · Requests: {{requests}} · {{seconds}} s",
@@ -2497,7 +2497,14 @@
       "exportJson": "Export attestation (JSON)",
       "exportNote": "The attestation holds counts and names, never a value nor a record Id. Its Markdown quotes the SHA-256 of its JSON.",
       "exported": "Attestation saved to {{path}}. SHA-256 of its JSON: {{sha256}}",
-      "exportCancelled": "Nothing saved: the dialog was closed."
+      "exportCancelled": "Nothing saved: the dialog was closed.",
+      "history": {
+        "left_one": "{{object}}: {{formatted}} line of field history ({{history}}) still holds a value of a masked field.",
+        "left_other": "{{object}}: {{formatted}} lines of field history ({{history}}) still hold a value of a masked field.",
+        "none": "{{object}}: no line of field history ({{history}}) holds a value of a masked field.",
+        "notTracked": "{{object}}: keeps no field history.",
+        "unread": "{{object}}: its field history was not read ({{code}})."
+      }
     },
     "history": {
       "title": "Field history",
@@ -3553,7 +3560,8 @@
       "foundElsewhere": "Found elsewhere",
       "recordsGone": "Records gone since",
       "recordsNotRead": "Records not read",
-      "requests": "Requests"
+      "requests": "Requests",
+      "historyLeft": "Field history lines left"
     },
     "detailValue": {
       "contactPoints": {

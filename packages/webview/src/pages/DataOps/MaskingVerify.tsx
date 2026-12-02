@@ -96,6 +96,32 @@ const VerificationResult: React.FC<{ found: MaskingVerification }> = ({ found })
       {compared > 0 && totals.valuesLeft === compared && (
         <p className="text-text-secondary">{t('dataops.verify.allLeft')}</p>
       )}
+      {(found.history ?? []).map((history) => (
+        <p
+          key={history.objectApiName}
+          className={(history.left ?? 0) > 0 ? 'text-status-error' : 'text-text-secondary'}
+          data-testid={`masking-verify-history-${history.objectApiName}`}
+        >
+          {history.notTracked
+            ? t('dataops.verify.history.notTracked', { object: history.objectApiName })
+            : history.unread !== undefined
+              ? t('dataops.verify.history.unread', {
+                  object: history.objectApiName,
+                  code: history.unread,
+                })
+              : (history.left ?? 0) > 0
+                ? t('dataops.verify.history.left', {
+                    count: history.left,
+                    formatted: formatNumber(history.left ?? 0),
+                    object: history.objectApiName,
+                    history: history.historyObject,
+                  })
+                : t('dataops.verify.history.none', {
+                    object: history.objectApiName,
+                    history: history.historyObject,
+                  })}
+        </p>
+      ))}
       {found.objects.map((object) => (
         <div key={object.objectApiName} className="flex flex-col gap-0.5">
           {object.fields

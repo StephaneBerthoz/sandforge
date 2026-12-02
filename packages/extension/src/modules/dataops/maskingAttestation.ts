@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 
 import type {
   MaskingFoundAs,
+  MaskingHistoryLeft,
   MaskingVerdict,
   MaskingVerification,
   MaskingVerifiedFrom,
@@ -60,8 +61,8 @@ export interface MaskingAttestation {
   objects: AttestedObject[];
   slices?: MaskingVerifiedSlices;
   reads: MaskingVerifiedReads;
-  /** What the field history still holds of the masked values: null until it is read. */
-  history: null;
+  /** What the field history still holds of the masked values, per object: null when not read. */
+  history: MaskingHistoryLeft[] | null;
 }
 
 /** An attestation of a verification: its counts and names, never an Id of a record. */
@@ -105,7 +106,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
     })),
     ...(verification.slices ? { slices: { ...verification.slices } } : {}),
     reads: { ...verification.reads },
-    history: null,
+    history: verification.history ? verification.history.map((h) => ({ ...h })) : null,
   };
 }
 
@@ -121,7 +122,9 @@ export function attestationJson(verification: MaskingVerification): {
 /** What a verdict says, in the attestation's words. */
 const VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
   clean: 'No value left: every record kept was read, and none holds a value it held before.',
-  left: 'Values left: records still hold a value they held before the masking.',
+  left:
+    'Values left: records still hold a value they held before the masking, in a field or in ' +
+    'their field history.',
   incomplete:
     'Incomplete: no value was found left, but records were not read, or no slice kept them.',
 };
@@ -182,6 +185,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
         'Gone since',
         'Not read',
         'Not kept',
+        'History lines left',
       ],
       [
         [
@@ -192,6 +196,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
           totals.gone,
           totals.notRead,
           totals.notKept,
+          attested.history ? totals.historyLeft : 'not read',
         ],
       ],
     ),
@@ -253,13 +258,24 @@ export function attestationMarkdown(verification: MaskingVerification): string {
       );
     }
   }
-  lines.push(
-    '## Field history',
-    '',
-    'Not read: this attestation says nothing of what the field history keeps.',
-    '',
-    `SHA-256 of the JSON attestation: \`${sha256}\``,
-    '',
-  );
+  lines.push('## Field history', '');
+  if (attested.history) {
+    lines.push(
+      'Lines of field history still holding a value of a masked field, for the records verified:',
+      '',
+      ...table(
+        ['Object', 'History', 'Lines left'],
+        attested.history.map((h) => [
+          h.objectApiName,
+          h.notTracked ? 'not tracked' : (h.historyObject ?? ''),
+          h.notTracked ? 0 : h.unread !== undefined ? `not read (${h.unread})` : (h.left ?? 0),
+        ]),
+      ),
+      '',
+    );
+  } else {
+    lines.push('Not read: this attestation says nothing of what the field history keeps.', '');
+  }
+  lines.push(`SHA-256 of the JSON attestation: \`${sha256}\``, '');
   return lines.join('\n');
 }

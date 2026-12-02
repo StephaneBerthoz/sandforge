@@ -2473,7 +2473,7 @@
       "notKept": "Esta execução não guardou nenhum valor: não há com o que comparar a org, então ela não pode ser verificada. Deixe “Guardar os valores antes” marcado na próxima execução.",
       "verdict": {
         "clean": "Nenhum valor restante: cada registro guardado foi lido, e nenhum contém um valor que tinha antes.",
-        "left": "Valores restantes: há registros que ainda contêm um valor que tinham antes do mascaramento.",
+        "left": "Valores restantes: há registros que ainda contêm um valor que tinham antes do mascaramento, em um campo ou no seu histórico de campos.",
         "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros que não foram lidos ou que nenhuma parte guardou."
       },
       "totals": "Guardados: {{kept}} · Verificados: {{verified}} · Sumidos desde então: {{gone}} · Não lidos: {{notRead}} · Solicitações: {{requests}} · {{seconds}} s",
@@ -2497,7 +2497,14 @@
       "exportJson": "Exportar o atestado (JSON)",
       "exportNote": "O atestado contém contagens e nomes, nunca um valor nem um Id de registro. Seu Markdown cita o SHA-256 do seu JSON.",
       "exported": "Atestado salvo em {{path}}. SHA-256 do seu JSON: {{sha256}}",
-      "exportCancelled": "Nada foi salvo: a caixa de diálogo foi fechada."
+      "exportCancelled": "Nada foi salvo: a caixa de diálogo foi fechada.",
+      "history": {
+        "left_one": "{{object}}: {{formatted}} linha do histórico de campos ({{history}}) ainda contém um valor de um campo mascarado.",
+        "left_other": "{{object}}: {{formatted}} linhas do histórico de campos ({{history}}) ainda contêm um valor de um campo mascarado.",
+        "none": "{{object}}: nenhuma linha do histórico de campos ({{history}}) contém um valor de um campo mascarado.",
+        "notTracked": "{{object}}: não guarda histórico de campos.",
+        "unread": "{{object}}: seu histórico de campos não foi lido ({{code}})."
+      }
     },
     "history": {
       "title": "Histórico de campos",
@@ -3553,7 +3560,8 @@
       "foundElsewhere": "Encontrados em outro campo",
       "recordsGone": "Registros sumidos desde então",
       "recordsNotRead": "Registros não lidos",
-      "requests": "Solicitações"
+      "requests": "Solicitações",
+      "historyLeft": "Linhas do histórico de campos restantes"
     },
     "detailValue": {
       "contactPoints": {

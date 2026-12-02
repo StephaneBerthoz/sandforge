@@ -144,6 +144,21 @@ describe('the attestation of a masking', () => {
     expect(attestationMarkdown(verification)).toContain(`\`${sha256}\``);
   });
 
+  it('says what the field history still holds, per object, in JSON and in Markdown', async () => {
+    const verification = {
+      ...(await verified()),
+      history: [
+        { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 2 },
+        { objectApiName: 'Lead', notTracked: true as const },
+      ],
+    };
+
+    expect(attestationOf(verification).history).toEqual(verification.history);
+    const markdown = attestationMarkdown(verification);
+    expect(markdown).toContain('| Contact | ContactHistory | 2 |');
+    expect(markdown).toContain('| Lead | not tracked | 0 |');
+  });
+
   it('says in Markdown the verdict, the counts by field and the history not read', async () => {
     const markdown = attestationMarkdown(await verified());
 

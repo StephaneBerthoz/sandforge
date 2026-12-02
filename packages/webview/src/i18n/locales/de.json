@@ -2473,7 +2473,7 @@
       "notKept": "Dieser Lauf hat keine Werte aufbewahrt: Es gibt nichts, womit die Org verglichen werden kann, daher lässt er sich nicht prüfen. Lassen Sie beim nächsten Lauf „Die Werte vorher aufbewahren“ angehakt.",
       "verdict": {
         "clean": "Kein Wert übrig: Jeder aufbewahrte Datensatz wurde gelesen, und keiner enthält einen Wert, den er vorher hatte.",
-        "left": "Werte übrig: Datensätze enthalten noch einen Wert, den sie vor der Maskierung hatten.",
+        "left": "Werte übrig: Datensätze enthalten noch einen Wert, den sie vor der Maskierung hatten, in einem Feld oder in ihrem Feldverlauf.",
         "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, oder kein Abschnitt hat sie aufbewahrt."
       },
       "totals": "Aufbewahrt: {{kept}} · Geprüft: {{verified}} · Seitdem verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen: {{requests}} · {{seconds}} s",
@@ -2497,7 +2497,14 @@
       "exportJson": "Bescheinigung exportieren (JSON)",
       "exportNote": "Die Bescheinigung enthält Anzahlen und Namen, nie einen Wert und nie eine Datensatz-Id. Ihr Markdown nennt den SHA-256 ihres JSON.",
       "exported": "Bescheinigung gespeichert unter {{path}}. SHA-256 ihres JSON: {{sha256}}",
-      "exportCancelled": "Nichts gespeichert: Der Dialog wurde geschlossen."
+      "exportCancelled": "Nichts gespeichert: Der Dialog wurde geschlossen.",
+      "history": {
+        "left_one": "{{object}}: {{formatted}} Zeile des Feldverlaufs ({{history}}) enthält noch einen Wert eines maskierten Felds.",
+        "left_other": "{{object}}: {{formatted}} Zeilen des Feldverlaufs ({{history}}) enthalten noch einen Wert eines maskierten Felds.",
+        "none": "{{object}}: Keine Zeile des Feldverlaufs ({{history}}) enthält einen Wert eines maskierten Felds.",
+        "notTracked": "{{object}}: führt keinen Feldverlauf.",
+        "unread": "{{object}}: Sein Feldverlauf wurde nicht gelesen ({{code}})."
+      }
     },
     "history": {
       "title": "Feldverlauf",
@@ -3553,7 +3560,8 @@
       "foundElsewhere": "Anderswo gefunden",
       "recordsGone": "Seitdem verschwundene Datensätze",
       "recordsNotRead": "Nicht gelesene Datensätze",
-      "requests": "Anfragen"
+      "requests": "Anfragen",
+      "historyLeft": "Übrige Zeilen des Feldverlaufs"
     },
     "detailValue": {
       "contactPoints": {

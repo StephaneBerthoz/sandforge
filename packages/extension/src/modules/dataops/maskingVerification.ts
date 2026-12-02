@@ -32,6 +32,7 @@ import type {
   DataOpsAnonymizationRule,
   MaskingFoundAs,
   MaskingFoundElsewhere,
+  MaskingHistoryLeft,
   MaskingVerdict,
   MaskingVerification,
   MaskingVerifiedField,
@@ -52,6 +53,7 @@ import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.
 import { isFilledValue } from './personalDataFields.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
 import { lateRowsOf, type BackupSet } from './slices/backupSet.js';
+import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 
 /**
  * The most requests a verification sends when it is not told otherwise. Each
@@ -193,6 +195,11 @@ export interface MaskingToVerify {
 export interface VerifyReads {
   describe(objectApiName: string): Promise<unknown>;
   query: OrgSession['query'];
+  /**
+   * The counts of field history, when the verification reads it: the lines
+   * a masking wrote the values it masked into, as their old value.
+   */
+  history?: Pick<HistoryOrg, 'count' | 'ids'>;
   /** A part's kept records, `size` at a time; null when its file is not on this machine. */
   kept(
     snapshotId: string,
@@ -411,6 +418,8 @@ export async function verifyMasking(
 
   const objects = new Map<string, ObjectTally>();
   const rulesSaid: MaskingVerifiedRule[] = [];
+  /** What the field history of each object still holds; read only when the reads can. */
+  const history: MaskingHistoryLeft[] = [];
   const objectNames = [...new Set(toVerify.parts.map((p) => p.objectApiName))];
 
   for (const objectApiName of objectNames) {
@@ -441,9 +450,12 @@ export async function verifyMasking(
       continue;
     }
     let described: Array<{ name: string; type: string }>;
+    /** The describe as the org gave it: its history relationship is read from it. */
+    let describe: unknown;
     try {
       requests += 1;
-      described = fieldsOf(await reads.describe(objectApiName));
+      describe = await reads.describe(objectApiName);
+      described = fieldsOf(describe);
     } catch (err: unknown) {
       notRead(tally.out.kept, codeOf(err));
       continue;
@@ -500,6 +512,8 @@ export async function verifyMasking(
     const groups = read.length > 0 ? read : [[]];
     /** Set once the org refused a read of the object: the rest of it is counted, not read. */
     let refused = false;
+    /** The records read back: those whose field history is counted. */
+    const verifiedIds: string[] = [];
 
     for (const part of parts) {
       const batches = await reads.kept(part.snapshotId, objectApiName, RECORDS_PER_CALL);
@@ -542,6 +556,7 @@ export async function verifyMasking(
             continue;
           }
           tally.out.verified += 1;
+          verifiedIds.push(id);
           const leftHere = new Set<string>();
           for (const field of masked) {
             const kept = valueOf(row, field.name);
@@ -578,6 +593,16 @@ export async function verifyMasking(
         }
       }
     }
+    if (reads.history) {
+      history.push(
+        await historyLeftOf(reads.history, describe, objectApiName, masked, verifiedIds, {
+          room: () => maxRequests - requests,
+          sent: () => {
+            requests += 1;
+          },
+        }),
+      );
+    }
   }
 
   const said = [...objects.values()].map((tally) => ({
@@ -596,13 +621,16 @@ export async function verifyMasking(
     gone: said.reduce((sum, o) => sum + o.gone, 0),
     notRead: said.reduce((sum, o) => sum + o.notRead, 0),
     notKept: toVerify.slices?.notKept ?? 0,
+    historyLeft: history.reduce((sum, h) => sum + (h.left ?? 0), 0),
   };
   const unseen = said.some((o) => (o.fieldsUnseen ?? []).length > 0);
+  if (history.some((h) => h.unread === 'MAX_REQUESTS')) stoppedAtBound = true;
   const verdict: MaskingVerdict =
-    totals.valuesLeft + totals.foundElsewhere > 0
+    totals.valuesLeft + totals.foundElsewhere + totals.historyLeft > 0
       ? 'left'
       : totals.gone + totals.notRead + totals.notKept > 0 ||
           unseen ||
+          history.some((h) => h.unread !== undefined) ||
           (toVerify.slices?.notTaken ?? 0) > 0
         ? 'incomplete'
         : 'clean';
@@ -629,8 +657,55 @@ export async function verifyMasking(
       : {}),
     verdict,
     verifiedAt: new Date(now()).toISOString(),
-    history: null,
+    history: reads.history ? history : null,
   };
+}
+
+/**
+ * What the field history of one object still holds of its masked values,
+ * for the records read back (`countHistoryLeft`): not tracked when the object
+ * keeps no history; not read, under the org's code, when it refused, or past
+ * the bound of requests, which one count of two hundred records takes.
+ */
+async function historyLeftOf(
+  org: Pick<HistoryOrg, 'count' | 'ids'>,
+  describe: unknown,
+  objectApiName: string,
+  masked: ReadonlyArray<{ name: string }>,
+  ids: readonly string[],
+  bound: { room: () => number; sent: () => void },
+): Promise<MaskingHistoryLeft> {
+  const of = historyOf(describe);
+  if (!of) return { objectApiName, notTracked: true };
+  if (Math.ceil(ids.length / RECORDS_PER_CALL) > bound.room()) {
+    return { objectApiName, historyObject: of.historyObject, unread: 'MAX_REQUESTS' };
+  }
+  const counted = await countHistoryLeft(
+    {
+      // Read once already, with the records: asked again, it would cost a request.
+      describe: () => Promise.resolve(describe),
+      count: (soql) => {
+        bound.sent();
+        return org.count(soql);
+      },
+      ids: (soql) => {
+        bound.sent();
+        return org.ids(soql);
+      },
+    },
+    objectApiName,
+    masked.map((field) => field.name),
+    ids,
+  );
+  if ('none' in counted) return { objectApiName, notTracked: true };
+  if ('unread' in counted) {
+    return {
+      objectApiName,
+      historyObject: of.historyObject,
+      unread: codeOf(new Error(counted.unread)),
+    };
+  }
+  return { objectApiName, historyObject: counted.historyObject, left: counted.left };
 }
 
 /** The outcome a verification is recorded with in the audit trail: what it found. */

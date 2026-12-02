@@ -36,7 +36,9 @@ const NOW: Record<string, Record<string, unknown>> = {
 
 /** A connection over the contacts above, every query noted. */
 function connection() {
-  const query = vi.fn(async (statement: string) => {
+  /** What a read answers: rows by Id, each field as the org gives it. */
+  type Answer = { totalSize: number; records: Array<Record<string, unknown>> };
+  const query = vi.fn(async (statement: string): Promise<Answer> => {
     const columns = /^SELECT (.+) FROM/.exec(statement)![1]!.split(', ');
     const ids = [...statement.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
     const records = ids.map((id) =>
@@ -146,6 +148,45 @@ describe('DataOpsVerifyHandler', () => {
     expect(conn.query.mock.calls.map((c) => c[0])).toEqual([
       `SELECT Id, Email, Description FROM Contact WHERE Id IN ('${ID_1}', '${ID_2}')`,
     ]);
+  });
+
+  it('counts the lines of field history the masking left, and attests them', async () => {
+    conn.describe.mockResolvedValue({
+      name: 'Contact',
+      fields: [
+        { name: 'Id', type: 'id' },
+        { name: 'Email', type: 'email' },
+        { name: 'Description', type: 'textarea' },
+      ],
+      childRelationships: [
+        { childSObject: 'ContactHistory', field: 'ContactId', relationshipName: 'Histories' },
+      ],
+    } as never);
+    conn.query.mockImplementation(async (statement: string) =>
+      statement.startsWith('SELECT COUNT() FROM ContactHistory')
+        ? { totalSize: 2, records: [] }
+        : {
+            totalSize: 2,
+            records: [ID_1, ID_2].map((id) => ({
+              Id: id,
+              Email: NOW[id]!.Email,
+              Description: NOW[id]!.Description,
+            })),
+          },
+    );
+
+    await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
+
+    const found = answer<MaskingVerification>('dataops:anonymize:verify:response');
+    expect(found.history).toEqual([
+      { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 2 },
+    ]);
+    expect(conn.query.mock.calls.map((c) => c[0]).at(-1)).toBe(
+      "SELECT COUNT() FROM ContactHistory WHERE Field IN ('Email') AND ContactId IN " +
+        `('${ID_1}', '${ID_2}')`,
+    );
+    const [entry] = new AuditTrailStore(deps.configStore).list().entries as AuditLogEntry[];
+    expect(entry?.details).toMatchObject({ historyLeft: 2 });
   });
 
   it('records the verification in the audit trail, counts and names alone', async () => {

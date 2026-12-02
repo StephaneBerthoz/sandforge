@@ -2473,7 +2473,7 @@
       "notKept": "Cette exécution n'a conservé aucune valeur : rien ne permet de comparer l'org, elle ne peut donc pas être vérifiée. Laissez « Conserver d'abord les valeurs » coché à la prochaine exécution.",
       "verdict": {
         "clean": "Aucune valeur restante : chaque enregistrement conservé a été relu, et aucun ne contient une valeur qu'il avait avant.",
-        "left": "Valeurs restantes : des enregistrements contiennent encore une valeur qu'ils avaient avant le masquage.",
+        "left": "Valeurs restantes : des enregistrements contiennent encore une valeur qu'ils avaient avant le masquage, dans un champ ou dans leur historique des champs.",
         "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, ou aucune tranche ne les a conservés."
       },
       "totals": "Conservés : {{kept}} · Vérifiés : {{verified}} · Disparus depuis : {{gone}} · Non relus : {{notRead}} · Requêtes : {{requests}} · {{seconds}} s",
@@ -2497,7 +2497,14 @@
       "exportJson": "Exporter l'attestation (JSON)",
       "exportNote": "L'attestation contient des comptes et des noms, jamais une valeur ni un Id d'enregistrement. Son Markdown cite le SHA-256 de son JSON.",
       "exported": "Attestation enregistrée dans {{path}}. SHA-256 de son JSON : {{sha256}}",
-      "exportCancelled": "Rien n'a été enregistré : la boîte de dialogue a été fermée."
+      "exportCancelled": "Rien n'a été enregistré : la boîte de dialogue a été fermée.",
+      "history": {
+        "left_one": "{{object}} : {{formatted}} ligne d'historique des champs ({{history}}) contient encore une valeur d'un champ masqué.",
+        "left_other": "{{object}} : {{formatted}} lignes d'historique des champs ({{history}}) contiennent encore une valeur d'un champ masqué.",
+        "none": "{{object}} : aucune ligne d'historique des champs ({{history}}) ne contient une valeur d'un champ masqué.",
+        "notTracked": "{{object}} : ne garde aucun historique des champs.",
+        "unread": "{{object}} : son historique des champs n'a pas été lu ({{code}})."
+      }
     },
     "history": {
       "title": "Historique des champs",
@@ -3553,7 +3560,8 @@
       "foundElsewhere": "Trouvées ailleurs",
       "recordsGone": "Enregistrements disparus depuis",
       "recordsNotRead": "Enregistrements non relus",
-      "requests": "Requêtes"
+      "requests": "Requêtes",
+      "historyLeft": "Lignes d'historique des champs restantes"
     },
     "detailValue": {
       "contactPoints": {

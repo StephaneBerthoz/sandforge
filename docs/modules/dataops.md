@@ -775,14 +775,24 @@ those values. It writes nothing.
   records hold one that is nobody's. A value is looked for in the record it
   was masked on, not in the others, and an address at `example.invalid`, one
   a masking wrote before, is not looked for
+- **Field history.** For each object, the lines of its field history that
+  still hold a value of a masked field for the records read back, counted
+  200 records a request, as [Field history](#field-history) counts them: a
+  masking writes the value it masks into the history of a tracked field, as
+  its old value, unless it deleted them. Each line is a value left. An object
+  that keeps no field history says so; a count the org refuses, or the bound
+  of requests reached first, is named, and the verification is then
+  incomplete
 - **Counted apart, never as verified**: the records the org no longer gives
   back by Id, deleted since or out of the user's sight; the records not read,
   past the bound or because the org refused the read, which is named by its
   code; the masked fields the org no longer shows the user; of a set, the
   slices restored since, whose values are back on purpose, the slices never
   backed up, and the records created during the run that no slice kept
-- **The verdict**: no value left, every record kept read; values left; or
-  incomplete, nothing found left but records not read or not kept. Every
+- **The verdict**: no value left, every record kept read; values left, in a
+  field, elsewhere in the record, or in the field history; or incomplete,
+  nothing found left but records or the history not read, or records not
+  kept. Every
   value compared still there says the run wrote nothing, or the backup was
   restored since
 - **Bounded, and said.** A verification sends at most 1,000 requests: a
@@ -799,9 +809,10 @@ those values. It writes nothing.
   the masking run, the backup and when it was kept, the counts per object and
   per field, and the requests and time it took. It holds no value and no
   record Id. Its Markdown quotes the SHA-256 of its JSON, which `sha256sum` of
-  the JSON file gives back. Its `history` is empty: the field history is not
-  read. The rules a set of slices was masked with are read from its template
-  as it is now; deleted since, its fields are named without their method
+  the JSON file gives back. Its `history` lists, per object, the history
+  object and the lines left, or that the object keeps none. The rules a set
+  of slices was masked with are read from its template as it is now; deleted
+  since, its fields are named without their method
 
 From the command line:
 

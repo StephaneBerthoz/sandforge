@@ -13010,11 +13010,15 @@ for (const theme of STATE_THEMES) {
           gone: 1,
           notRead: 0,
           notKept: 0,
+          historyLeft: 2,
         },
-        reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 1400 },
+        reads: { requests: 3, maxRequests: 1000, stoppedAtBound: false, durationMs: 1400 },
         verdict: 'left',
         verifiedAt: '2026-10-02T11:00:00.000Z',
-        history: null,
+        history: [
+          { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 2 },
+          { objectApiName: 'Lead', notTracked: true },
+        ],
       });
       await expect(page.getByTestId('masking-verify-verdict')).toContainText('Values left');
       await page.getByTestId('masking-verify-export-md').click();

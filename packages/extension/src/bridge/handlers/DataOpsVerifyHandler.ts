@@ -14,6 +14,7 @@ import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import { orgSession } from '../../modules/dataops/RecordRemoval.js';
+import { historyOrgOf } from '../../modules/dataops/maskingHistory.js';
 import { attestationJson, attestationMarkdown } from '../../modules/dataops/maskingAttestation.js';
 import {
   auditOutcomeOf,
@@ -169,6 +170,8 @@ export class DataOpsVerifyHandler implements DomainHandler {
       {
         describe: (objectApiName) => session.describe(objectApiName),
         query: (soql) => session.query(soql),
+        // What a masking wrote into the history of a tracked field, its old value.
+        history: historyOrgOf(conn),
         kept: (snapshotId, objectApiName, size) => this.kept(snapshotId, objectApiName, size),
       },
       toVerify,
@@ -198,6 +201,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
         verified: totals.verified,
         valuesLeft: totals.valuesLeft,
         foundElsewhere: totals.foundElsewhere,
+        ...(verification.history ? { historyLeft: totals.historyLeft } : {}),
         recordsGone: totals.gone,
         recordsNotRead: totals.notRead + totals.notKept,
         requests: verification.reads.requests,

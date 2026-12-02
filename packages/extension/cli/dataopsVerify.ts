@@ -119,7 +119,9 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
 /** What a verdict says on the command line. */
 const VERDICT_LINES: Readonly<Record<MaskingVerification['verdict'], string>> = {
   clean: 'No value left: every record kept was read, and none holds a value it held before.',
-  left: 'Values left: records still hold a value they held before the masking.',
+  left:
+    'Values left: records still hold a value they held before the masking, in a field or in ' +
+    'their field history.',
   incomplete:
     'Incomplete: no value was found left, but records were not read, or no slice kept them.',
 };
@@ -174,6 +176,17 @@ export function verificationLines(verification: MaskingVerification): string[] {
         `    not compared, the org no longer shows them: ${object.fieldsUnseen.join(', ')}`,
       );
     }
+  }
+  for (const history of verification.history ?? []) {
+    lines.push(
+      `  field history of ${history.objectApiName}: ` +
+        (history.notTracked
+          ? 'none kept'
+          : history.unread !== undefined
+            ? `not read (${history.unread})`
+            : `${history.left ?? 0} line(s) of ${history.historyObject ?? 'its history'} ` +
+              'still hold a value of a masked field'),
+    );
   }
   if (verification.slices) {
     lines.push(

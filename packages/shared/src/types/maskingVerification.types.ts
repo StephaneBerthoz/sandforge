@@ -15,9 +15,9 @@ export type MaskingVerifiedFrom = 'snapshot' | 'slices';
 /**
  * What a verification concludes: `clean`, every record kept was read and none
  * holds a value it held before; `left`, some still hold one, in the masked
- * field or elsewhere in the record; `incomplete`, none was found but some
- * records were not read — gone since, past the bound, refused — or the set
- * holds records no slice kept.
+ * field, elsewhere in the record, or in the field history; `incomplete`, none
+ * was found but some records were not read — gone since, past the bound,
+ * refused —, the set holds records no slice kept, or the history was not read.
  */
 export type MaskingVerdict = 'clean' | 'left' | 'incomplete';
 
@@ -97,6 +97,25 @@ export interface MaskingVerifiedTotals {
   notRead: number;
   /** Of a set of slices: records no slice holds — created during the run, or in a slice never taken. */
   notKept: number;
+  /** Lines of field history still holding a value of a masked field, for the records verified. */
+  historyLeft: number;
+}
+
+/**
+ * What the field history of one object still holds of the masked values: a
+ * masking writes the value it masks into the history of a tracked field, as
+ * its old value.
+ */
+export interface MaskingHistoryLeft {
+  objectApiName: string;
+  /** The history object read: `ContactHistory`, `X__History`. */
+  historyObject?: string;
+  /** Lines still holding a value of a masked field, for the records verified. */
+  left?: number;
+  /** The object keeps no field history at all. */
+  notTracked?: true;
+  /** Why it was not read, as a code: the org refused, or the bound of requests came first. */
+  unread?: string;
 }
 
 /** What a verification read of the org, and how long it took. */
@@ -147,9 +166,9 @@ export interface MaskingVerification {
   verifiedAt: string;
   /**
    * What the field history of the masked records still holds of their
-   * values: null until it is read.
+   * values, per object; null when it was not read.
    */
-  history: null;
+  history: MaskingHistoryLeft[] | null;
 }
 
 /** The format an attestation is written in. */

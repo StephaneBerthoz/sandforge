@@ -75,6 +75,7 @@ function found(overrides: Partial<MaskingVerification> = {}): MaskingVerificatio
       gone: 0,
       notRead: 0,
       notKept: 0,
+      historyLeft: 0,
     },
     reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 1500 },
     verdict: 'left',
@@ -114,6 +115,24 @@ describe('MaskingVerify', () => {
     ).toBe(
       'Contact.Description holds an email address on 2 records' +
         'First records: 003000000000002AAA',
+    );
+  });
+
+  it('says per object what its field history still holds', () => {
+    verify.data = found({
+      history: [
+        { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 2 },
+        { objectApiName: 'Lead', notTracked: true },
+      ],
+    });
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-history-Contact').textContent).toBe(
+      'Contact: 2 lines of field history (ContactHistory) still hold a value of a masked field.',
+    );
+    expect(screen.getByTestId('masking-verify-history-Lead').textContent).toBe(
+      'Lead: keeps no field history.',
     );
   });
 
