@@ -90,6 +90,9 @@ const SeedMessages = [
   msg('seed:remove:sweep'),
   msg('seed:remove:sweep:response'),
   msg('seed:remove:sweep:error'),
+  msg('seed:remove:automation'),
+  msg('seed:remove:automation:response'),
+  msg('seed:remove:automation:error'),
   // A record a Seed run created, opened in the org it wrote to.
   msg('seed:open-record'),
   msg('seed:open-record:response'),

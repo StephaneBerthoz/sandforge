@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type {
   BaseMessage,
+  ForgeTargetAutomation,
   SalesforceOrg,
   SeedRemovalResult,
   SeedRunRemovalInfo,
@@ -147,17 +148,78 @@ describe('SeedRunRemoval', () => {
     expect(sentAll('seed:remove').pop()?.payload).toEqual({ runId: 'op-1', includeChanged: true });
   });
 
-  it('offers in the confirmation the box that mutes what the deletes fire, read as the removal starts, off', () => {
+  /** What the target runs as the seed's records go: a flow before a contact's delete, a set of the org bypasses. */
+  const AUTOMATION: ForgeTargetAutomation = {
+    objectsRead: ['Contact', 'Account'],
+    objects: [
+      {
+        objectApiName: 'Contact',
+        flows: [
+          {
+            apiName: 'Contact_Delete_Guard',
+            label: 'Contact delete guard',
+            timing: 'beforeDelete',
+            startsOn: 'delete',
+            condition: 'read',
+            permissions: [{ name: 'Skip_Guard', bypass: true, held: false }],
+          },
+        ],
+        triggers: [],
+      },
+      {
+        objectApiName: 'Account',
+        flows: [],
+        triggers: [{ name: 'AccountGuard', events: ['beforeDelete'] }],
+      },
+    ],
+    unread: [],
+    conditionsNotRead: 0,
+    conditionsBound: 25,
+    requests: 5,
+    bypassGrants: [
+      {
+        permission: 'Skip_Guard',
+        permissionSets: [{ name: 'Guard_Bypass', label: 'Guard bypass', grants: 1 }],
+      },
+    ],
+  };
+  const STEPS = { setToDraft: [], delete: ['Contact', 'Account'] };
+
+  it('lists what the deletes fire before the org name is typed, asked by the run alone, and offers the box that mutes it, off', () => {
+    // The confirmation read nothing of it: a trigger on the records the
+    // removal deleted ran unannounced, and the mute was offered blind.
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
+    expect(sentAll('seed:remove:automation')).toEqual([]);
     fireEvent.click(screen.getByTestId('seed-removal-remove'));
 
+    expect(sentAll('seed:remove:automation').pop()?.payload).toEqual({ runId: 'op-1' });
+    answer('seed:remove:automation', 'seed:remove:automation:response', {
+      runId: 'op-1',
+      automation: AUTOMATION,
+      steps: STEPS,
+    });
+
+    const section = screen.getByTestId('seed-removal-automation');
+    expect(within(section).getByRole('heading').textContent).toBe(
+      'What DEV-SANDBOX runs as this run is taken back',
+    );
+    expect(
+      within(section)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+        .slice(0, 2),
+    ).toEqual([
+      'Contact: Flow: Contact delete guard · before delete',
+      'Account: Apex trigger: AccountGuard · before delete',
+    ]);
     expect((screen.getByTestId('seed-removal-mute-toggle') as HTMLInputElement).checked).toBe(
       false,
     );
-    expect(screen.getByTestId('seed-removal-mute-at-start').textContent).toMatch(
-      /^What it silences is read from DEV-SANDBOX as the run starts/,
+    expect(screen.getByTestId('seed-removal-mute-silenced-Contact').textContent).toBe(
+      'Contact: Flow: Contact delete guard · bypass Skip_Guard',
     );
+    expect(sentAll('seed:remove')).toEqual([]);
     fireEvent.click(screen.getByTestId('seed-removal-mute-toggle'));
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
@@ -165,21 +227,51 @@ describe('SeedRunRemoval', () => {
     expect(sentAll('seed:remove').pop()?.payload).toEqual({ runId: 'op-1', muteAutomation: true });
   });
 
+  it('reads what fires on what the sweep’s list takes with the run’s objects', () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
+    fireEvent.click(screen.getByTestId('seed-removal-remove'));
+    fireEvent.click(screen.getByTestId('seed-removal-sweep-toggle'));
+    answer('seed:remove:sweep', 'seed:remove:sweep:response', {
+      runId: 'op-1',
+      listing: {
+        looked: ['Task'],
+        found: [
+          {
+            objectApiName: 'Task',
+            count: 2,
+            names: [],
+            classes: { made: 2, madeOver: 0, late: 0, untied: 0 },
+          },
+        ],
+        unread: [],
+        handWork: [],
+        untied: { objects: [] },
+      },
+    });
+
+    expect(sentAll('seed:remove:automation').pop()?.payload).toEqual({
+      runId: 'op-1',
+      sweptObjects: ['Task'],
+    });
+
+    fireEvent.click(screen.getByTestId('seed-removal-sweep-toggle'));
+    expect(sentAll('seed:remove:automation').pop()?.payload).toEqual({ runId: 'op-1' });
+  });
+
   it('offers no mute in the confirmation to a user the org says cannot assign permission sets, says why, and removes unmuted', () => {
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
     fireEvent.click(screen.getByTestId('seed-removal-remove'));
-    fireEvent.click(screen.getByTestId('seed-removal-mute-toggle'));
-    expect(sentAll('org:assign-right').pop()?.payload).toEqual({ orgId: 'org-dev' });
-
-    answer('org:assign-right', 'org:assign-right:response', {
-      orgId: 'org-dev',
-      cannotAssign: true,
+    answer('seed:remove:automation', 'seed:remove:automation:response', {
+      runId: 'op-1',
+      automation: { ...AUTOMATION, cannotAssign: true },
+      steps: STEPS,
     });
 
     expect(screen.queryByTestId('seed-removal-mute-toggle')).toBeNull();
     expect(screen.getByTestId('seed-removal-mute-no-right').textContent).toMatch(
-      /^Muting isn't offered: it assigns permission sets to the user the run writes as in DEV-SANDBOX/,
+      /^Muting isn't offered: the user the run writes as in DEV-SANDBOX can't assign permission sets/,
     );
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));

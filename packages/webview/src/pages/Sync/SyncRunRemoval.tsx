@@ -23,7 +23,7 @@ import {
 } from '@sandforge/shared';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
-import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { useBridgeMutation, type BridgeMutationState } from '../../hooks/useBridgeMutation';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
@@ -67,7 +67,7 @@ const ERROR_CHANNEL = 'sync:remove:error';
 const SWEEP_READ_TIMEOUT_MS = 150_000;
 
 /** How long the read of what the removal fires may take: the extension gives up after 60 seconds. */
-const AUTOMATION_READ_TIMEOUT_MS = 90_000;
+export const RUN_REMOVAL_AUTOMATION_TIMEOUT_MS = 90_000;
 
 /** What the card says of a removal that cannot run, by why. */
 const REFUSAL_KEYS: Record<SyncRemovalRefusalCode, string> = {
@@ -89,14 +89,14 @@ interface SweepAnswer {
   listing: ForgeSweepListing;
 }
 
-/** What `sync:remove:automation` answers. */
-interface AutomationAnswer {
+/** What `sync:remove:automation` and `seed:remove:automation` answer. */
+export interface RunRemovalAutomationAnswer {
   runId: string;
   automation: ForgeTargetAutomation;
   steps: ForgeRemovalSteps;
 }
 
-/** What the confirmation's automation section says, as a removal of a Sync run takes it back. */
+/** What the confirmation's automation section says, as a removal of a Sync or Seed run takes it back. */
 const AUTOMATION_WORDS: RemovalAutomationWords = {
   title: 'runRemoval.sync.automationTitle',
   loading: 'runRemoval.sync.automationLoading',
@@ -128,8 +128,14 @@ const STEP_KEYS: Readonly<Record<Exclude<ForgeRemovalStep, 'delete'>, string>> =
  * silences something of it, the box that mutes it for the removal is offered
  * under it, planned from the same steps. What a sweep ticked with the removal
  * deletes counts among its deletes, read again as the ticks change it.
+ *
+ * A Seed run's removal is confirmed so too, read on its own channel
+ * (`read`): its confirmation read nothing of what its deletes fire, and
+ * offered the mute without saying what it would silence.
  */
-const SyncRemovalAutomation: React.FC<{
+export const RunRemovalAutomation: React.FC<{
+  /** The read of what the removal fires, on the channel of the page's module. */
+  read: BridgeMutationState<RunRemovalAutomationAnswer>;
   runId: string;
   org: string;
   targetOrgId: string;
@@ -137,16 +143,14 @@ const SyncRemovalAutomation: React.FC<{
   /** The objects a sweep ticked with the removal deletes records of. */
   sweptObjects: readonly string[];
   mute: { checked: boolean; onChange: (checked: boolean) => void };
-}> = ({ runId, org, targetOrgId, again, sweptObjects, mute }) => {
-  const read = useBridgeMutation<AutomationAnswer>('sync:remove:automation', {
-    responseType: 'sync:remove:automation:response',
-    errorType: 'sync:remove:automation:error',
-    timeoutMs: AUTOMATION_READ_TIMEOUT_MS,
-  });
+  testId: string;
+  /** The mute box's: each page keeps its own. */
+  muteTestId: string;
+}> = ({ read, runId, org, targetOrgId, again, sweptObjects, mute, testId, muteTestId }) => {
   const { mutate } = read;
   // A new request clears the answer it waits on: the last one is shown
   // meanwhile.
-  const [lastRead, setLastRead] = useState<AutomationAnswer | null>(null);
+  const [lastRead, setLastRead] = useState<RunRemovalAutomationAnswer | null>(null);
   // By value: a new list of the same objects reads nothing again.
   const swept = sweptObjects.join(',');
   const readAgain = useCallback(
@@ -184,7 +188,7 @@ const SyncRemovalAutomation: React.FC<{
     shown && answer ? mutePlanOf(answer.automation, removalStepsWrites(answer.steps)) : null;
   return (
     <RemovalAutomationView
-      testId="sync-removal-automation"
+      testId={testId}
       org={org}
       targetOrgId={targetOrgId}
       words={AUTOMATION_WORDS}
@@ -198,7 +202,7 @@ const SyncRemovalAutomation: React.FC<{
           checked={mute.checked}
           onChange={mute.onChange}
           org={org}
-          testId="sync-removal-automation-mute"
+          testId={muteTestId}
         />
       }
     />
@@ -454,6 +458,12 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     responseType: 'sync:remove:response',
     errorType: ERROR_CHANNEL,
     timeoutMs: REMOVAL_TIMEOUT_MS,
+  });
+  // What the removal fires, read once the confirmation opens.
+  const automationRead = useBridgeMutation<RunRemovalAutomationAnswer>('sync:remove:automation', {
+    responseType: 'sync:remove:automation:response',
+    errorType: 'sync:remove:automation:error',
+    timeoutMs: RUN_REMOVAL_AUTOMATION_TIMEOUT_MS,
   });
   const { requested: cancelRequested, cancel: cancelRemoval } = useOperationCancel(
     removal.requestId,
@@ -781,13 +791,16 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
             {...(removedOn !== undefined && !again ? { leftBy: removedOn } : {})}
           />
         )}
-        <SyncRemovalAutomation
+        <RunRemovalAutomation
+          read={automationRead}
           runId={runId}
           org={org}
           targetOrgId={kept.targetOrgId}
           again={again}
           sweptObjects={sweep && sweepListing ? sweepTakenObjects(sweepListing, ticks) : []}
           mute={{ checked: muteAutomation, onChange: setMuteAutomation }}
+          testId="sync-removal-automation"
+          muteTestId="sync-removal-automation-mute"
         />
         <label className="flex items-center gap-2 mt-2 cursor-pointer">
           <input

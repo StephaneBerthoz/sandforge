@@ -594,6 +594,13 @@ export const seedRemovePayloadSchema = z.object({
 });
 // What a sweep asked with a run's removal would take: the run, named as for its removal.
 export const seedRemoveSweepPayloadSchema = z.object({ runId: opaqueIdSchema });
+// What the target runs as a Seed run's removal takes it back: the run is named, never its objects.
+export const seedRemoveAutomationPayloadSchema = z.object({
+  runId: opaqueIdSchema,
+  again: z.boolean().optional(),
+  // As the sweep's list reads them: its objects, for this read alone.
+  sweptObjects: sweptObjectsSchema.optional(),
+});
 export const syncHistoryExportPayloadSchema = z.object({
   format: z.enum(['csv', 'json']),
   entryIds: z.array(opaqueIdSchema).max(500).optional(),
