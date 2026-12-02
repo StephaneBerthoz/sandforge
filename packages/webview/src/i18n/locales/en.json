@@ -2459,6 +2459,24 @@
       "openRestore": "Open in Backups",
       "refused": "No backup could be kept, so nothing was masked. An object holding more rows than one backup does is masked in slices: tick “Mask in slices” in the confirmation. To mask without a way back, untick “Keep the values first”."
     },
+    "history": {
+      "title": "Field history",
+      "tracked": "{{object}}: its field history ({{history}}) keeps {{fields}}. Each record masked adds a line per field it changes, the original value with it.",
+      "trackingUnknown": "{{object}}: which fields its history ({{history}}) keeps was not read.",
+      "rows_one": "{{formatted}} line already holds their values for these records.",
+      "rows_other": "{{formatted}} lines already hold their values for these records.",
+      "rowsAtLeast_one": "At least {{formatted}} line already holds their values for these records.",
+      "rowsAtLeast_other": "At least {{formatted}} lines already hold their values for these records.",
+      "unread": "The org said: {{reason}}",
+      "notDeletable": "This user cannot delete these lines. In Setup, turn on “Enable Delete from Field History” (User Interface), then give the user the “Delete From Field History” permission in a permission set.",
+      "purge": "Then delete the field history of what this run masks (cannot be undone)",
+      "purgeErasure": "Then delete the field history of what this erasure overwrites (cannot be undone)",
+      "purgeHint": "The lines of these fields for the records written are deleted for good once they are written; the lines that only say a record was created stay. A restore writes the values back, and the history keeps that too.",
+      "resultTitle": "Field history deleted",
+      "result": "{{history}}: {{deleted}} deleted, {{refused}} refused by the org, {{left}} left holding a value",
+      "notReached_one": "The history of {{formatted}} masked record was not reached before the run stopped: Resume deletes it.",
+      "notReached_other": "The history of {{formatted}} masked records was not reached before the run stopped: Resume deletes it."
+    },
     "slices": {
       "column": "In slices",
       "columnValue_one": "{{formatted}} slice",

@@ -686,6 +686,66 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   `sandforge dataops anonymize --resume`, or `--abandon`, run on the
   resource's store with its object and rules, ends the set
 
+### Field history
+
+A field whose history the org tracks keeps each change of it in the object's
+history (`ContactHistory`, `LeadHistory`, `CaseHistory`,
+`OpportunityFieldHistory`, `<Object>__History`), one line per record and
+field, its old value and its new one. A masking writes over the fields it
+masks, so each record it masks adds a line per tracked field, the original
+value in it: on a scratch org whose contacts tracked Email and Phone, a
+masking left every address and number it had just written over in
+`ContactHistory`, in clear. A sandbox copied from production holds the
+history production had, those values among it, before any masking.
+
+- **Said before it writes.** For each object a run writes whose history
+  tracks a field it writes, the template's card on the **Masking** tab and the
+  confirmation of Apply name those fields, the lines that already hold their
+  values for the records the run is for, and that the run adds one per record
+  and field it changes. The history object is found by the object's describe
+  (its child relationship `Histories`); which fields it tracks is read from
+  `FieldDefinition` on the object written -- on Account for the fields of a
+  person account, whose changes Contact's history does not keep. An object
+  whose history tracks none of the fields written is not named. A run held to
+  a filter counts the lines of its first 2,000 records and says "at least"
+  past them. A read the org refuses -- `FieldDefinition` without View Setup --
+  is said in one line, and stops nothing. `anonymize --dry-run`, the line
+  before the command line's question and an environment's plan say it too
+- **Deleted, when asked.** Where the user may delete those lines, the
+  confirmation offers **Then delete the field history of what this run masks
+  (cannot be undone)**, unticked; the command line takes `--purge-history`,
+  and a mask resource `purgeHistory: true`. After each page it writes -- each
+  slice's, in slices -- the run reads the lines of the fields it masks for the
+  records it masked, two hundred records at a time, and deletes them two
+  hundred a call. The lines that only say a record was created hold no value
+  and stay. Deleted lines do not go to the recycle bin: nothing brings them
+  back
+- **Two gestures in Setup.** Deleting a line of field history takes the org's
+  preference **Enable Delete from Field History** (Setup, User Interface) and
+  the permission **Delete From Field History** in a permission set the user
+  holds. Without either, the box is not offered and the confirmation names
+  both; `--purge-history` and `purgeHistory: true` are refused before anything
+  is written (`HISTORY_NOT_DELETABLE`, exit `1`), and the plan blocks the
+  resource
+- **What it says after.** The run's result, its `--json` answer (`history`),
+  the audit trail and the output channel say, per history object, the lines
+  deleted, those the org refused, and those left holding a value of a masked
+  field for the masked records, counted again after the delete
+- **Stopped, resumed.** A cancel or the org's day stops the deletes with the
+  run: the records it masked whose lines it had not reached are kept with its
+  checkpoint, and the result says how many. A resume of a run that deleted
+  its history deletes them first, and deletes as it goes, whatever its own
+  box
+- **A restore writes the values back** to the fields, and the history keeps
+  that too: a line per field it puts back, the masked value old and the
+  original new
+- **Erasing a person in place** does the same for the fields it overwrites on
+  the person's records: its review says what the history keeps, and its
+  confirmation offers the same box (see [Personal data](#personal-data-gdprccpa))
+- **Out of reach.** Chatter's feed tracking (`FeedTrackedChange`) and Field
+  Audit Trail (`FieldHistoryArchive`) keep changes of their own; neither is
+  read, and these deletes do not reach them
+
 ### Personal data (GDPR/CCPA)
 
 Find which fields hold personal data, then handle a data subject request: find
@@ -761,6 +821,10 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   where Cancel stops it before its next call to the org: what it did by then
   is logged with the request, and the rest is left as it is. Every erasure is
   recorded in the audit trail (Reports), one you cancelled as cancelled
+- An erasure in place says, in its review, what field history keeps of the
+  fields it overwrites for the person's records, and its confirmation offers
+  to delete those lines once it has written, where the user may (see
+  [Field history](#field-history))
 - A backup taken before the erasure still holds the person's records;
   restoring it brings them back. Once anything was erased, the section says
   how many backups of the org this machine keeps and offers to delete them

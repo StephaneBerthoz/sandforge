@@ -6,6 +6,7 @@ import type {
   DataOpsAnonymizeCoverageResponse,
   DataOpsAnonymizePreviewResponse,
   ListedAnonymizationTemplate,
+  MaskingHistoryRun,
   SliceSetResult,
 } from '@sandforge/shared';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
@@ -27,6 +28,7 @@ import type { AnonymizationTemplateDraft } from './AnonymizationTemplateEditor';
 import { RunStopControl } from './RunStopControl';
 import { DeleteQuestion } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
+import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 
 /** AnonymizePanel component props. */
 export interface AnonymizePanelProps {
@@ -62,7 +64,13 @@ export interface AnonymizePanelProps {
    */
   onApply?: (
     templateId: string,
-    options: { snapshot: boolean; slices?: true; accord?: DataOpsAutomationAccord },
+    options: {
+      snapshot: boolean;
+      slices?: true;
+      accord?: DataOpsAutomationAccord;
+      /** Delete, once written, the field history of what it masks. */
+      purgeHistory?: true;
+    },
   ) => void;
   /**
    * Resumes the run of the template that stopped short, the checkpoint the
@@ -117,6 +125,8 @@ export interface AnonymizePanelProps {
   onOpenRestore?: (operationId: string) => void;
   /** Whether the last run was refused because its snapshot could not be taken. */
   snapshotRefused?: boolean;
+  /** What the last run did with the field history of what it masked, when it deleted any. */
+  historyRun?: MaskingHistoryRun | null;
   /**
    * The objects asked to be masked as the tab opened, and whether the template
    * picked masks them: said under the heading, above the templates.
@@ -577,6 +587,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   snapshotTaken,
   onOpenRestore,
   snapshotRefused = false,
+  historyRun,
   asked,
   backup,
 }) => {
@@ -601,6 +612,12 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
    */
   const [keepValues, setKeepValues] = useState(true);
   const keepHintId = useId();
+  /**
+   * Whether Apply deletes the field history of what it masks once written:
+   * offered only where the user may delete every line, ticked by nobody but
+   * the user, and asked again at each confirmation — it cannot be undone.
+   */
+  const [purgeHistory, setPurgeHistory] = useState(false);
   /** What the confirmation's read of the org's automation lets through and mutes. */
   const [accord, setAccord] = useState<DataOpsAutomationAccord>(NO_ACCORD);
   /** Why the confirmation waits on that read, if it does. */
@@ -641,6 +658,8 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const selectedPreview =
     preview && selectedTemplate && preview.templateId === selectedTemplate.id ? preview : null;
   const refusal = selectedPreview ? refusedFor(selectedPreview) : undefined;
+  /** Whether every line of field history the run would add to can be deleted: the box is offered then. */
+  const historyDeletable = (selectedCoverage?.history ?? []).every((o) => o.deletable);
 
   // The editor closes when a save it sent lands, and stays open, with what was
   // typed, when the host refuses it.
@@ -740,6 +759,12 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 </div>
                 {/* Before Apply, which masks every row for good. */}
                 {selectedCoverage && <RestoreCoverage coverage={selectedCoverage} />}
+                {/* What field history keeps of the fields it masks: written
+                    over, a tracked field's value stayed there in clear. */}
+                <FieldHistoryNotice
+                  history={selectedCoverage?.history}
+                  testId="anonymize-history"
+                />
                 {checkpoint && onResume && !openSet && (
                   <span className="text-xs text-text-primary" data-testid="resume-hint">
                     {t('dataops.resumeHint', {
@@ -876,6 +901,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 {sliceRun && !isApplying && (
                   <SliceRunResult run={sliceRun} {...(onOpenSet ? { onOpenSet } : {})} />
                 )}
+                {!isApplying && (
+                  <FieldHistoryResult run={historyRun} testId="anonymize-history-result" />
+                )}
                 {snapshotRefused && !isApplying && (
                   <p
                     role="status"
@@ -920,6 +948,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 setConfirming(null);
                 setAccord(NO_ACCORD);
                 setInSlices(false);
+                setPurgeHistory(false);
               }}
               onConfirm={() => {
                 const resumeFrom = confirming === 'resume' ? checkpoint?.id : undefined;
@@ -927,9 +956,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 // fires is accepted, the emails as their box says.
                 const given = orgId ? accord : undefined;
                 const slices = asksSlices && inSlices;
+                const purge = purgeHistory && historyDeletable;
                 setConfirming(null);
                 setAccord(NO_ACCORD);
                 setInSlices(false);
+                setPurgeHistory(false);
                 if (resumeFrom !== undefined) {
                   // A run in slices resumes its set: its next slice is backed
                   // up before it is masked, as the run's were.
@@ -941,6 +972,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     snapshot: keepValues,
                     ...(slices ? { slices: true as const } : {}),
                     ...(given ? { accord: given } : {}),
+                    ...(purge ? { purgeHistory: true as const } : {}),
                   });
                 }
               }}
@@ -1028,6 +1060,15 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                   {t('dataops.slices.confirm.lock', { org: orgName })}
                 </p>
               )}
+              {/* What field history keeps of what it masks, said where the run
+                  is confirmed, with the box that deletes it once written —
+                  Apply's alone: a resume deletes as the run it resumes did. */}
+              <FieldHistoryNotice
+                history={selectedCoverage?.history}
+                purge={purgeHistory}
+                {...(confirming === 'apply' ? { onPurgeChange: setPurgeHistory } : {})}
+                testId="confirm-history"
+              />
               {/* What the preview found Apply would be refused for, said again
                 where the user confirms it. The host decides: a preview can
                 be out of date once the user has given the access it asks for. */}

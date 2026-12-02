@@ -1,0 +1,113 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import type { MaskingHistoryObject } from '@sandforge/shared';
+import '../../i18n';
+import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
+
+const contact: MaskingHistoryObject = {
+  objectApiName: 'Contact',
+  historyObject: 'ContactHistory',
+  trackedFields: ['Email', 'Phone'],
+  rows: 12,
+  deletable: true,
+};
+
+describe('FieldHistoryNotice', () => {
+  it('says the fields the history tracks, the lines that hold their values, and what a run adds', () => {
+    render(<FieldHistoryNotice history={[contact]} testId="h" />);
+    expect(screen.getByTestId('h-Contact').textContent).toBe(
+      'Contact: its field history (ContactHistory) keeps Email, Phone. Each record masked adds ' +
+        'a line per field it changes, the original value with it. 12 lines already hold their ' +
+        'values for these records.',
+    );
+  });
+
+  it('says at least past the records counted, and what the org would not tell', () => {
+    render(
+      <FieldHistoryNotice
+        history={[{ ...contact, trackedFields: [], rows: 1, atLeast: true, unread: 'View Setup' }]}
+        testId="h"
+      />,
+    );
+    const line = screen.getByTestId('h-Contact').textContent ?? '';
+    expect(line).toContain('which fields its history (ContactHistory) keeps was not read');
+    expect(line).toContain('At least 1 line already holds');
+    expect(line).toContain('The org said: View Setup');
+  });
+
+  it('offers the box that deletes the lines, unticked, where every one can be deleted', () => {
+    const onPurgeChange = vi.fn();
+    render(<FieldHistoryNotice history={[contact]} onPurgeChange={onPurgeChange} testId="h" />);
+    const box = screen.getByTestId('h-purge') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(screen.getByLabelText(/Then delete the field history of what this run masks/)).toBe(box);
+    fireEvent.click(box);
+    expect(onPurgeChange).toHaveBeenCalledWith(true);
+    expect(screen.queryByTestId('h-not-deletable')).toBeNull();
+  });
+
+  it('offers no box where a line cannot be deleted, and names the two gestures in Setup', () => {
+    render(
+      <FieldHistoryNotice
+        history={[
+          contact,
+          { ...contact, objectApiName: 'Lead', historyObject: 'LeadHistory', deletable: false },
+        ]}
+        onPurgeChange={vi.fn()}
+        testId="h"
+      />,
+    );
+    expect(screen.queryByTestId('h-purge')).toBeNull();
+    const gestures = screen.getByTestId('h-not-deletable').textContent ?? '';
+    expect(gestures).toContain('Enable Delete from Field History');
+    expect(gestures).toContain('Delete From Field History');
+  });
+
+  it('names the erasure in its box', () => {
+    render(
+      <FieldHistoryNotice history={[contact]} onPurgeChange={vi.fn()} act="erasure" testId="h" />,
+    );
+    expect(screen.getByText(/what this erasure overwrites/)).toBeDefined();
+  });
+
+  it('shows nothing where no object keeps history of what is written', () => {
+    const { container } = render(<FieldHistoryNotice history={[]} testId="h" />);
+    expect(container.textContent).toBe('');
+  });
+});
+
+describe('FieldHistoryResult', () => {
+  it('says the lines deleted, refused and left, and the records a stop came before', () => {
+    render(
+      <FieldHistoryResult
+        run={{
+          purge: true,
+          objects: [
+            {
+              objectApiName: 'Contact',
+              historyObject: 'ContactHistory',
+              trackedFields: ['Email'],
+              deleted: 9,
+              refused: 1,
+              left: 1,
+              notReached: 2,
+            },
+          ],
+        }}
+        testId="r"
+      />,
+    );
+    const line = screen.getByTestId('r-Contact').textContent ?? '';
+    expect(line).toContain(
+      'ContactHistory: 9 deleted, 1 refused by the org, 1 left holding a value',
+    );
+    expect(line).toContain('The history of 2 masked records was not reached');
+  });
+
+  it('shows nothing for a run that deleted no history', () => {
+    const { container } = render(
+      <FieldHistoryResult run={{ purge: false, objects: [] }} testId="r" />,
+    );
+    expect(container.textContent).toBe('');
+  });
+});

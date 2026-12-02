@@ -11,6 +11,7 @@ import type {
   DataOpsAnonymizeCoverageResponse,
   DataOpsAnonymizePreviewResponse,
   ListedAnonymizationTemplate,
+  MaskingHistoryRun,
   SliceSetResult,
 } from '@sandforge/shared';
 import { useOrgStore, selectSelectedOrg } from '../../stores/useOrgStore';
@@ -65,6 +66,13 @@ function readSnapshot(
   return typeof operationId === 'string' && typeof totalRecords === 'number'
     ? { operationId, totalRecords }
     : null;
+}
+
+/** What a masking run did with field history, as its answer says it once it ended. */
+function readHistoryRun(answer: Record<string, unknown> | null): MaskingHistoryRun | null {
+  const history = answer?.history;
+  if (typeof history !== 'object' || history === null || !('objects' in history)) return null;
+  return Array.isArray(history.objects) ? (history as MaskingHistoryRun) : null;
 }
 
 /**
@@ -761,7 +769,12 @@ export const DataOpsPage: React.FC = () => {
   // on an org with no backup had no way back.
   const handleApplyAnonymize = (
     templateId: string,
-    options: { snapshot: boolean; slices?: true; accord?: DataOpsAutomationAccord },
+    options: {
+      snapshot: boolean;
+      slices?: true;
+      accord?: DataOpsAutomationAccord;
+      purgeHistory?: true;
+    },
   ) => {
     if (!currentOrg) return;
     setError(null);
@@ -773,6 +786,7 @@ export const DataOpsPage: React.FC = () => {
       ...(options.snapshot ? { snapshot: true } : {}),
       // In slices, each backed up just before it is masked: a slice is a snapshot.
       ...(options.snapshot && options.slices ? { slices: true } : {}),
+      ...(options.purgeHistory ? { purgeHistory: true } : {}),
       ...accordPayloadOf(options.accord),
       ...ASKED_FROM_PAGE,
     });
@@ -973,6 +987,7 @@ export const DataOpsPage: React.FC = () => {
               snapshotTaken={anonymizeSnapshot}
               onOpenRestore={openBackupsOn}
               snapshotRefused={anonymizeMutation.errorCode === 'SNAPSHOT_NOT_TAKEN'}
+              historyRun={readHistoryRun(anonymizeMutation.data)}
               {...(maskAsked && orgName
                 ? {
                     asked: (

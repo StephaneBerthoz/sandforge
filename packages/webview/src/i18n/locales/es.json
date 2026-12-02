@@ -2459,6 +2459,24 @@
       "openRestore": "Abrir en Respaldos",
       "refused": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. Un objeto con más filas de las que guarda un respaldo se enmascara por tramos: marque «Enmascarar por tramos» en la confirmación. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores»."
     },
+    "history": {
+      "title": "Historial de campos",
+      "tracked": "{{object}}: su historial de campos ({{history}}) guarda {{fields}}. Cada registro enmascarado añade una línea por campo cambiado, con el valor original.",
+      "trackingUnknown": "{{object}}: no se leyó qué campos guarda su historial ({{history}}).",
+      "rows_one": "{{formatted}} línea ya guarda sus valores para estos registros.",
+      "rows_other": "{{formatted}} líneas ya guardan sus valores para estos registros.",
+      "rowsAtLeast_one": "Al menos {{formatted}} línea ya guarda sus valores para estos registros.",
+      "rowsAtLeast_other": "Al menos {{formatted}} líneas ya guardan sus valores para estos registros.",
+      "unread": "La org respondió: {{reason}}",
+      "notDeletable": "Este usuario no puede eliminar estas líneas. En Setup, active «Enable Delete from Field History» (User Interface) y dé al usuario el permiso «Delete From Field History» en un conjunto de permisos.",
+      "purge": "Después eliminar el historial de campos de lo que enmascara esta ejecución (irreversible)",
+      "purgeErasure": "Después eliminar el historial de campos de lo que sobrescribe este borrado (irreversible)",
+      "purgeHint": "Las líneas de estos campos de los registros escritos se eliminan para siempre una vez escritos; las que solo dicen que se creó un registro se quedan. Una restauración vuelve a escribir los valores, y el historial también lo guarda.",
+      "resultTitle": "Historial de campos eliminado",
+      "result": "{{history}}: {{deleted}} eliminadas, {{refused}} rechazadas por la org, {{left}} quedan con un valor",
+      "notReached_one": "El historial de {{formatted}} registro enmascarado no se alcanzó antes de que la ejecución se detuviera: Reanudar lo elimina.",
+      "notReached_other": "El historial de {{formatted}} registros enmascarados no se alcanzó antes de que la ejecución se detuviera: Reanudar lo elimina."
+    },
     "slices": {
       "column": "Por tramos",
       "columnValue_one": "{{formatted}} tramo",

@@ -2459,6 +2459,24 @@
       "openRestore": "Ouvrir dans Sauvegardes",
       "refused": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. Un objet qui compte plus de lignes qu'une sauvegarde n'en contient se masque par tranches : cochez « Masquer par tranches » dans la confirmation. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs »."
     },
+    "history": {
+      "title": "Historique des champs",
+      "tracked": "{{object}} : son historique des champs ({{history}}) garde {{fields}}. Chaque enregistrement masqué y ajoute une ligne par champ changé, avec la valeur d’origine.",
+      "trackingUnknown": "{{object}} : les champs que garde son historique ({{history}}) n’ont pas été lus.",
+      "rows_one": "{{formatted}} ligne garde déjà leurs valeurs pour ces enregistrements.",
+      "rows_other": "{{formatted}} lignes gardent déjà leurs valeurs pour ces enregistrements.",
+      "rowsAtLeast_one": "Au moins {{formatted}} ligne garde déjà leurs valeurs pour ces enregistrements.",
+      "rowsAtLeast_other": "Au moins {{formatted}} lignes gardent déjà leurs valeurs pour ces enregistrements.",
+      "unread": "L’org a répondu : {{reason}}",
+      "notDeletable": "Cet utilisateur ne peut pas supprimer ces lignes. Dans le Setup, activez « Enable Delete from Field History » (User Interface), puis donnez à l’utilisateur l’autorisation « Delete From Field History » dans un ensemble d’autorisations.",
+      "purge": "Puis supprimer l’historique des champs de ce que ce run masque (irréversible)",
+      "purgeErasure": "Puis supprimer l’historique des champs de ce que cet effacement écrase (irréversible)",
+      "purgeHint": "Les lignes de ces champs pour les enregistrements écrits sont supprimées pour de bon une fois écrites ; celles qui disent seulement qu’un enregistrement a été créé restent. Une restauration réécrit les valeurs, et l’historique le garde aussi.",
+      "resultTitle": "Historique des champs supprimé",
+      "result": "{{history}} : {{deleted}} supprimées, {{refused}} refusées par l’org, {{left}} restantes avec une valeur",
+      "notReached_one": "L’historique de {{formatted}} enregistrement masqué n’a pas été atteint avant l’arrêt du run : Reprendre le supprime.",
+      "notReached_other": "L’historique de {{formatted}} enregistrements masqués n’a pas été atteint avant l’arrêt du run : Reprendre le supprime."
+    },
     "slices": {
       "column": "Par tranches",
       "columnValue_one": "{{formatted}} tranche",

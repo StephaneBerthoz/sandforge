@@ -2459,6 +2459,24 @@
       "openRestore": "In „Sicherungen“ öffnen",
       "refused": "Es konnte keine Sicherung aufbewahrt werden, daher wurde nichts maskiert. Ein Objekt mit mehr Zeilen, als eine Sicherung enthält, wird in Abschnitten maskiert: Aktivieren Sie „In Abschnitten maskieren“ in der Bestätigung. Um ohne Weg zurück zu maskieren, deaktivieren Sie „Die Werte vorher aufbewahren“."
     },
+    "history": {
+      "title": "Feldverlauf",
+      "tracked": "{{object}}: Sein Feldverlauf ({{history}}) speichert {{fields}}. Jeder maskierte Datensatz fügt pro geändertem Feld eine Zeile hinzu, mit dem ursprünglichen Wert.",
+      "trackingUnknown": "{{object}}: Welche Felder sein Verlauf ({{history}}) speichert, wurde nicht gelesen.",
+      "rows_one": "{{formatted}} Zeile enthält bereits ihre Werte für diese Datensätze.",
+      "rows_other": "{{formatted}} Zeilen enthalten bereits ihre Werte für diese Datensätze.",
+      "rowsAtLeast_one": "Mindestens {{formatted}} Zeile enthält bereits ihre Werte für diese Datensätze.",
+      "rowsAtLeast_other": "Mindestens {{formatted}} Zeilen enthalten bereits ihre Werte für diese Datensätze.",
+      "unread": "Die Org antwortete: {{reason}}",
+      "notDeletable": "Dieser Benutzer kann diese Zeilen nicht löschen. Aktivieren Sie im Setup „Enable Delete from Field History“ (User Interface) und geben Sie dem Benutzer die Berechtigung „Delete From Field History“ in einem Berechtigungssatz.",
+      "purge": "Danach den Feldverlauf dessen löschen, was dieser Lauf maskiert (nicht umkehrbar)",
+      "purgeErasure": "Danach den Feldverlauf dessen löschen, was diese Löschung überschreibt (nicht umkehrbar)",
+      "purgeHint": "Die Zeilen dieser Felder für die geschriebenen Datensätze werden nach dem Schreiben endgültig gelöscht; Zeilen, die nur die Erstellung eines Datensatzes festhalten, bleiben. Eine Wiederherstellung schreibt die Werte zurück, und der Verlauf hält auch das fest.",
+      "resultTitle": "Feldverlauf gelöscht",
+      "result": "{{history}}: {{deleted}} gelöscht, {{refused}} von der Org abgelehnt, {{left}} mit einem Wert verblieben",
+      "notReached_one": "Der Verlauf von {{formatted}} maskierten Datensatz wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihn.",
+      "notReached_other": "Der Verlauf von {{formatted}} maskierten Datensätzen wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihn."
+    },
     "slices": {
       "column": "In Abschnitten",
       "columnValue_one": "{{formatted}} Abschnitt",

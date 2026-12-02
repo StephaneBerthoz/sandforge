@@ -11,6 +11,8 @@ import {
 import type {
   BaseMessage,
   DataOpsAutomationObject,
+  MaskingHistoryObject,
+  MaskingHistoryRun,
   MutedAutomation,
   RemovalOutcome,
   RemovalPlanObject,
@@ -29,6 +31,7 @@ import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult
 import { formatNumber } from '../../utils/formatters';
 import { RemovalOutcomeView, RemovalPlanView, plannedRecords } from './RemovalPlanView';
 import { BackupsBeforeErasure } from './BackupsBeforeErasure';
+import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import {
   accordPayloadOf,
   DataOpsAutomation,
@@ -78,6 +81,10 @@ interface EraseAnswer {
   outcome?: RemovalOutcome;
   /** What the erasure's mute assigned, kept quiet and took back, when its box was ticked. */
   mutedAutomation?: MutedAutomation;
+  /** An erasure in place's review: what field history keeps of the fields it overwrites. */
+  history?: MaskingHistoryObject[];
+  /** An erasure in place's: what it did with that history, when it deleted it. */
+  historyRun?: MaskingHistoryRun;
 }
 
 /** What an erasure's mute did, as its failure carries it beside its message. */
@@ -168,6 +175,8 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
   const [accord, setAccord] = useState<DataOpsAutomationAccord>(NO_ACCORD);
   /** Why the confirmation waits on that read, if it does. */
   const [automationHeld, setAutomationHeld] = useState<string | undefined>(undefined);
+  /** Whether the erasure deletes the field history of what it overwrites: asked at each confirmation. */
+  const [purgeHistory, setPurgeHistory] = useState(false);
   /** What the mute of an erasure that failed, or was cancelled, did, as its failure says it. */
   const [stoppedMute, setStoppedMute] = useState<
     { requestId: string; muted: MutedAutomation } | undefined
@@ -267,6 +276,8 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
    * its delete automation as it goes, and is counted in the plan alone.
    */
   const plannedWritten = review.data?.dryRun ? review.data.written : undefined;
+  /** What field history keeps of the fields an erasure in place overwrites, for the person. */
+  const plannedHistory = review.data?.dryRun ? review.data.history : undefined;
   const written = useMemo(
     () =>
       plannedWritten ??
@@ -304,6 +315,10 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     setConfirmOpen(false);
     const given = accord;
     setAccord(NO_ACCORD);
+    // Only where every line it would leave can be deleted: the box is offered then.
+    const purge =
+      purgeHistory && mode === 'anonymize' && (plannedHistory ?? []).every((o) => o.deletable);
+    setPurgeHistory(false);
     if (!result || targets.length === 0) return;
     // Confirmed once what the org runs as the records are written was
     // listed: what fires is accepted, the emails as their box says.
@@ -313,6 +328,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
       mode,
       records: targets,
       dryRun: false,
+      ...(purge ? { purgeHistory: true } : {}),
       ...accordPayloadOf(given),
     });
     review.reset();
@@ -520,6 +536,9 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
                 {t(mode === 'delete' ? 'dataops.dsr.planDelete' : 'dataops.dsr.planAnonymize')}
               </p>
               <RemovalPlanView mode={mode} plan={plan} />
+              {mode === 'anonymize' && (
+                <FieldHistoryNotice history={plannedHistory} act="erasure" testId="dsr-history" />
+              )}
               <div>
                 <Button
                   variant="danger"
@@ -545,6 +564,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
           {erase.data?.outcome && (
             <RemovalOutcomeView mode={erase.data.mode} outcome={erase.data.outcome} />
           )}
+          <FieldHistoryResult run={erase.data?.historyRun} testId="dsr-history-result" />
           {/* What the erasure muted of the org's automation, when its box was
               ticked: what it assigned, kept quiet and took back. */}
           <MutedAutomationResult muted={mutedByErasure} org={orgName} testId="dsr-erase-muted" />
@@ -560,6 +580,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
             onClose={() => {
               setConfirmOpen(false);
               setAccord(NO_ACCORD);
+              setPurgeHistory(false);
             }}
             onConfirm={confirmErase}
             title={t('dataops.dsr.confirmTitle', { count: toErase, formatted: number(toErase) })}
@@ -571,6 +592,17 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
             confirmText={orgName}
             {...(automationHeld !== undefined ? { held: automationHeld } : {})}
           >
+            {/* What field history keeps of what it overwrites, with the box
+                that deletes it once written. */}
+            {mode === 'anonymize' && (
+              <FieldHistoryNotice
+                history={plannedHistory}
+                purge={purgeHistory}
+                onPurgeChange={setPurgeHistory}
+                act="erasure"
+                testId="dsr-confirm-history"
+              />
+            )}
             {/* What the org runs as the person's records are written over or
                 deleted: an erasure fired its flows on them unasked. */}
             {confirmOpen && written.length > 0 && (
