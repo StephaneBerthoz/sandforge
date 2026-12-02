@@ -116,7 +116,7 @@ async function prepareAnonymization(
  *
  * In place, the fields the org classifies as personal in Setup are
  * overwritten as those the detector names (`readOrgClassification`, one
- * Tooling request per object); a read the org refuses leaves the detector
+ * Tooling request for up to ten objects); a read the org refuses leaves the detector
  * alone, and the plan says so.
  *
  * @param conn - The org.

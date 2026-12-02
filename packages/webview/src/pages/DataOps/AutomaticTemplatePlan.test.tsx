@@ -26,6 +26,22 @@ describe('AutomaticTemplatePlan', () => {
     );
   });
 
+  it('says the objects masked because the org classifies a field of them, and a search refused', () => {
+    const { rerender } = render(
+      <AutomaticTemplatePlan plan={{ ...PLAN, classifiedObjects: ['Patient__c'] }} />,
+    );
+    expect(screen.getByTestId('automatic-plan-classified-objects').textContent).toBe(
+      'Classified by the org: Patient__c, masked too, as the org classifies at least one of their fields.',
+    );
+    rerender(
+      <AutomaticTemplatePlan plan={{ ...PLAN, classifiedObjectsUnread: 'INVALID_FIELD' }} />,
+    );
+    expect(screen.getByTestId('automatic-plan-classified-unread').textContent).toContain(
+      'could not be searched (INVALID_FIELD)',
+    );
+    expect(screen.queryByTestId('automatic-plan-classified-objects')).toBeNull();
+  });
+
   it('lists each rule drawn from the org, and what it cannot mask', () => {
     render(<AutomaticTemplatePlan plan={PLAN} />);
 

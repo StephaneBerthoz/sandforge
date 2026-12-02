@@ -1395,7 +1395,7 @@ const ROOTS_PREVIEW_TIMEOUT_MS = 60_000;
 
 /**
  * Timeout for reading how the source org classifies a run's fields, in
- * milliseconds: one Tooling request per object, a clone of the whole org's
+ * milliseconds: one Tooling request for up to ten objects, a clone of the whole org's
  * hundreds of them included.
  */
 const CLASSIFICATION_TIMEOUT_MS = 180_000;

@@ -177,6 +177,106 @@ describe('the automatic template', () => {
     ]);
   });
 
+  it('adds to the shipped objects those of the org where it classifies a field, and says where each comes from', async () => {
+    const patient = {
+      name: 'Patient__c',
+      label: 'Patient',
+      queryable: true,
+      fields: [
+        field('Id', 'id', { createable: false, updateable: false }),
+        field('Code__c', 'string'),
+      ],
+    };
+    const conn = {
+      ...org(),
+      describe: vi.fn(async (name: string) => (name === 'Patient__c' ? patient : DESCRIBES[name])),
+      describeGlobal: vi.fn(async () => ({
+        sobjects: [
+          { name: 'Contact', queryable: true, updateable: true, layoutable: true },
+          { name: 'Patient__c', queryable: true, updateable: true, layoutable: true },
+          { name: 'Invoice__c', queryable: true, updateable: true, layoutable: true },
+          { name: 'ContactHistory', queryable: true, updateable: false, layoutable: false },
+        ],
+      })),
+    };
+    const asked: string[] = [];
+    const read: ToolingRead = {
+      query: async (soql: string) => {
+        asked.push(soql);
+        // The search: Patient__c holds a field in HIPAA, Contact one in GDPR.
+        if (soql.endsWith('ComplianceGroup != null')) {
+          return {
+            done: true,
+            records: [
+              { EntityDefinition: { QualifiedApiName: 'Patient__c' }, ComplianceGroup: 'HIPAA' },
+              { EntityDefinition: { QualifiedApiName: 'Contact' }, ComplianceGroup: 'GDPR' },
+            ],
+          };
+        }
+        if (soql.endsWith('!= null')) return { done: true, records: [] };
+        return {
+          done: true,
+          records: soql.includes("'Patient__c'")
+            ? [
+                {
+                  EntityDefinition: { QualifiedApiName: 'Patient__c' },
+                  QualifiedApiName: 'Code__c',
+                  ComplianceGroup: 'HIPAA',
+                },
+              ]
+            : [],
+        };
+      },
+    };
+
+    const { plan, template } = await planAutomaticTemplate(
+      conn,
+      new PIIDetector(),
+      { orgId: 'org-1' },
+      ['Contact'],
+      read,
+    );
+
+    expect(plan.objects).toEqual(['Contact', 'Patient__c']);
+    expect(plan.classifiedObjects).toEqual(['Patient__c']);
+    expect(plan.classifiedObjectsUnread).toBeUndefined();
+    expect(template.rules.map((r) => r.fieldPattern)).toContain('Patient__c.Code__c');
+    // The search's two statements, and the classification of the two objects in one.
+    expect(plan.toolingRequests).toBe(3);
+    expect(asked.filter((soql) => soql.includes('ContactHistory'))).toEqual([]);
+  });
+
+  it('names the objects a run names, and searches nothing more', async () => {
+    const conn = { ...org(), describeGlobal: vi.fn() };
+    const { plan } = await planAutomaticTemplate(
+      conn,
+      new PIIDetector(),
+      { orgId: 'org-1', objects: ['Contact'] },
+      ['Contact'],
+      tooling(),
+    );
+    expect(conn.describeGlobal).not.toHaveBeenCalled();
+    expect(plan.classifiedObjects).toBeUndefined();
+  });
+
+  it('says the search the org refused, and masks the shipped objects', async () => {
+    const conn = {
+      ...org(),
+      describeGlobal: vi.fn(async () => {
+        throw new Error('REQUEST_LIMIT_EXCEEDED');
+      }),
+    };
+    const { plan } = await planAutomaticTemplate(
+      conn,
+      new PIIDetector(),
+      { orgId: 'org-1' },
+      ['Contact'],
+      tooling(),
+    );
+    expect(plan.objects).toEqual(['Contact']);
+    expect(plan.classifiedObjectsUnread).toBe('REQUEST_LIMIT_EXCEEDED');
+  });
+
   it('says a resume masks with the rules kept where the run stopped', () => {
     const { template, plan } = frozenAutomaticTemplate([
       { fieldPattern: 'Contact.Email', ruleType: 'fake', description: '' },

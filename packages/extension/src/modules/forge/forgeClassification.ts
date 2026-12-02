@@ -24,11 +24,12 @@ export interface ForgeClassificationDeps {
 }
 
 /**
- * Objects one read of the classification takes. Each object is one Tooling
- * request; a clone of the whole org may read hundreds, and the reads of
- * {@link CONCURRENT_DESCRIBE_LIMIT} such groups go at once.
+ * Objects one read of the classification takes: three statements of
+ * `readFieldDefinitions`, ten objects each. A clone of the whole org may read
+ * hundreds, and the reads of {@link CONCURRENT_DESCRIBE_LIMIT} such groups go
+ * at once.
  */
-export const CLASSIFICATION_OBJECTS_PER_READ = 25;
+export const CLASSIFICATION_OBJECTS_PER_READ = 30;
 
 /**
  * How the source org classifies the fields of the objects of a run, as Review

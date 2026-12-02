@@ -2767,7 +2767,7 @@
       }
     },
     "automatic": {
-      "unread": "Seine Regeln werden bei der Vorschau und in der Bestätigung von Anwenden aus dieser Org gelesen: jedes personenbezogene Feld der Objekte, die die anderen Vorlagen maskieren.",
+      "unread": "Seine Regeln werden bei der Vorschau und in der Bestätigung von Anwenden aus dieser Org gelesen: jedes personenbezogene Feld der Objekte, die die anderen Vorlagen maskieren, und der Objekte, in denen die Org ein Feld klassifiziert.",
       "rules_one": "{{count}} Regel aus dieser Org gelesen, auf {{objects}}",
       "rules_other": "{{count}} Regeln aus dieser Org gelesen, auf {{objects}}",
       "rulesKept_one": "{{count}} Regel des angehaltenen Laufs, mit seinem Haltepunkt gespeichert, auf {{objects}}: Eine Fortsetzung oder ein neuer Lauf maskiert damit, bis ein Lauf endet",
@@ -2777,7 +2777,9 @@
       "hidden": "Von der Org klassifiziert, für Sie verborgen, nicht maskiert: {{fields}}.",
       "unwritable": "Personenbezogen, aber kein Lauf darf sie schreiben: {{fields}}.",
       "objectUnread": "{{object}} nicht gelesen: {{message}}",
-      "classificationRefused": "{{object}}: Wie die Org seine Felder klassifiziert, wurde nicht gelesen ({{message}}); nur der Detektor hat sie benannt."
+      "classificationRefused": "{{object}}: Wie die Org seine Felder klassifiziert, wurde nicht gelesen ({{message}}); nur der Detektor hat sie benannt.",
+      "classifiedObjects": "Von der Org klassifiziert: {{objects}}, ebenfalls maskiert, da die Org mindestens eines ihrer Felder klassifiziert.",
+      "classifiedObjectsUnread": "Die Objekte, in denen die Org ein Feld klassifiziert, konnten nicht gesucht werden ({{message}}): Nur die Objekte, die die anderen Vorlagen maskieren, werden maskiert."
     }
   },
   "automation": {

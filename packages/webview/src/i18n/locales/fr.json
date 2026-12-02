@@ -2767,7 +2767,7 @@
       }
     },
     "automatic": {
-      "unread": "Ses règles sont lues dans cette org à l’aperçu et dans la confirmation d’Appliquer : chaque champ personnel des objets que masquent les autres modèles.",
+      "unread": "Ses règles sont lues dans cette org à l’aperçu et dans la confirmation d’Appliquer : chaque champ personnel des objets que masquent les autres modèles, et de ceux où l’org classe un champ.",
       "rules_one": "{{count}} règle lue dans cette org, sur {{objects}}",
       "rules_other": "{{count}} règles lues dans cette org, sur {{objects}}",
       "rulesKept_one": "{{count}} règle du run arrêté, gardée avec l’endroit où il s’est arrêté, sur {{objects}} : une reprise ou un nouveau run masque avec elle jusqu’à la fin d’un run",
@@ -2777,7 +2777,9 @@
       "hidden": "Classés par l’org, cachés pour vous, non masqués : {{fields}}.",
       "unwritable": "Personnels, mais aucun run ne peut les écrire : {{fields}}.",
       "objectUnread": "{{object}} non lu : {{message}}",
-      "classificationRefused": "{{object}} : la classification de ses champs par l’org n’a pas été lue ({{message}}) ; le détecteur seul les a nommés."
+      "classificationRefused": "{{object}} : la classification de ses champs par l’org n’a pas été lue ({{message}}) ; le détecteur seul les a nommés.",
+      "classifiedObjects": "Classés par l’org : {{objects}}, masqués aussi, car l’org classe au moins un de leurs champs.",
+      "classifiedObjectsUnread": "Les objets où l’org classe un champ n’ont pas pu être cherchés ({{message}}) : seuls les objets que masquent les autres modèles sont masqués."
     }
   },
   "automation": {

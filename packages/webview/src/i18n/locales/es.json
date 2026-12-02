@@ -2767,7 +2767,7 @@
       }
     },
     "automatic": {
-      "unread": "Sus reglas se leen de esta org en la vista previa y en la confirmación de Aplicar: cada campo personal de los objetos que enmascaran las otras plantillas.",
+      "unread": "Sus reglas se leen de esta org en la vista previa y en la confirmación de Aplicar: cada campo personal de los objetos que enmascaran las otras plantillas, y de aquellos donde la org clasifica un campo.",
       "rules_one": "{{count}} regla leída de esta org, en {{objects}}",
       "rules_other": "{{count}} reglas leídas de esta org, en {{objects}}",
       "rulesKept_one": "{{count}} regla de la ejecución detenida, guardada con el punto donde se detuvo, en {{objects}}: una reanudación o una nueva ejecución enmascara con ella hasta que una ejecución termina",
@@ -2777,7 +2777,9 @@
       "hidden": "Clasificados por la org, ocultos para usted, no enmascarados: {{fields}}.",
       "unwritable": "Personales, pero ninguna ejecución puede escribirlos: {{fields}}.",
       "objectUnread": "{{object}} no leído: {{message}}",
-      "classificationRefused": "{{object}}: no se leyó cómo la org clasifica sus campos ({{message}}); solo el detector los nombró."
+      "classificationRefused": "{{object}}: no se leyó cómo la org clasifica sus campos ({{message}}); solo el detector los nombró.",
+      "classifiedObjects": "Clasificados por la org: {{objects}}, enmascarados también, porque la org clasifica al menos uno de sus campos.",
+      "classifiedObjectsUnread": "No se pudieron buscar los objetos donde la org clasifica un campo ({{message}}): solo se enmascaran los objetos que enmascaran las otras plantillas."
     }
   },
   "automation": {

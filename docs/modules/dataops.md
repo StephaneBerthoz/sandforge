@@ -465,8 +465,13 @@ mask:
   is not read, so not masked — one the org classifies is named —, a personal
   field no run may write is named, and so is an object the org would not
   read. In the panel it masks the objects the other templates mask (Contact,
-  Lead, Account, Opportunity, Case); the command line's `--object` names
-  another. The rules Preview showed are those Apply masks with; a run that
+  Lead, Account, Opportunity, Case), and the objects of the org a run may
+  write where the org classifies at least one field, each said "classified
+  by the org": they are found by a read of `FieldDefinition` by `IN` lists of
+  objects, two statements (compliance groups, sensitivity levels) for up to
+  200 objects, and a refused read is said, the other objects masked all the
+  same. The Backups tab backs up those objects too. The command line's
+  `--object` names another. The rules Preview showed are those Apply masks with; a run that
   ends forgets them, and the next one reads the org again. A run that stops
   keeps its rules with where it stopped: a resume, or a new run on the same
   objects, masks with them until a run ends. It is listed by
@@ -994,8 +999,8 @@ one person's records, export them, and erase them.
   value), and so are the values the org writes itself, such as a photo URL
 - **The org's own classification** is read too: how an admin classified each
   field in Setup, its **Compliance Categorization** and its **Data
-  Sensitivity Level** (the Tooling API's `FieldDefinition`, one request per
-  object, counted on the page). A field it classifies is listed even when
+  Sensitivity Level** (the Tooling API's `FieldDefinition`, one request for
+  up to ten objects, counted on the page). A field it classifies is listed even when
   the detector does not name it (a custom field with a neutral name put in
   GDPR), found from "the org's classification", with its groups and level; a
   field both name says both. The class it takes: HIPAA gives PHI, PCI gives

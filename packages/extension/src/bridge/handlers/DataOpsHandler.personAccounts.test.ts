@@ -792,6 +792,44 @@ describe('DataOps masking asked for no object, on an org with person accounts or
     expect(every).not.toContain('*');
   });
 
+  it('names among the objects the Backup tab reads for the automatic template those the org classifies a field of', async () => {
+    orgWith(false);
+    const conn = (await getJsforceConnection(
+      'org-1',
+      {} as never,
+      {} as never,
+    )) as unknown as Record<string, unknown>;
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...conn,
+      describeGlobal: vi.fn(async () => ({
+        sobjects: [
+          { name: 'Contact', queryable: true, updateable: true, layoutable: true },
+          { name: 'Patient__c', queryable: true, updateable: true, layoutable: true },
+        ],
+      })),
+      tooling: {
+        query: vi.fn(async (soql: string) => ({
+          done: true,
+          records: soql.endsWith('ComplianceGroup != null')
+            ? [{ EntityDefinition: { QualifiedApiName: 'Patient__c' }, ComplianceGroup: 'HIPAA' }]
+            : [],
+        })),
+        queryMore: vi.fn(),
+      },
+    } as never);
+
+    await send('backup:objects', { orgId: 'org-1', templateId: 'tpl-auto-personal' });
+
+    expect(last('backup:objects:response')?.payload.objects).toEqual([
+      'Contact',
+      'Lead',
+      'Account',
+      'Opportunity',
+      'Case',
+      'Patient__c',
+    ]);
+  });
+
   it('leaves Account out of the Backup tab for the CCPA template on an org without person accounts', async () => {
     orgWith(false);
     await send('backup:objects', { orgId: 'org-1', templateId: 'tpl-ccpa-california' });

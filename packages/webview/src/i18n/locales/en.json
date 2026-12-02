@@ -2767,7 +2767,7 @@
       }
     },
     "automatic": {
-      "unread": "Its rules are read from this org at Preview and in Apply’s confirmation: every personal field of the objects the other templates mask.",
+      "unread": "Its rules are read from this org at Preview and in Apply’s confirmation: every personal field of the objects the other templates mask, and of those where the org classifies a field.",
       "rules_one": "{{count}} rule read from this org, on {{objects}}",
       "rules_other": "{{count}} rules read from this org, on {{objects}}",
       "rulesKept_one": "{{count}} rule of the run that stopped, kept with where it stopped, on {{objects}}: a resume or a new run masks with it until a run ends",
@@ -2777,7 +2777,9 @@
       "hidden": "Classified by the org, hidden from you, not masked: {{fields}}.",
       "unwritable": "Personal, but no run may write them: {{fields}}.",
       "objectUnread": "{{object}} not read: {{message}}",
-      "classificationRefused": "{{object}}: how the org classifies its fields was not read ({{message}}); the detector alone named them."
+      "classificationRefused": "{{object}}: how the org classifies its fields was not read ({{message}}); the detector alone named them.",
+      "classifiedObjects": "Classified by the org: {{objects}}, masked too, as the org classifies at least one of their fields.",
+      "classifiedObjectsUnread": "The objects where the org classifies a field could not be searched ({{message}}): only the objects the other templates mask are masked."
     }
   },
   "automation": {

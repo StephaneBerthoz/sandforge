@@ -284,7 +284,7 @@ export interface ForgePlanRequest extends BaseMessage {
 /**
  * `forge:classification:request`. WebView -> Extension. How the source org
  * classifies the fields of the objects of a run that anonymizes (Compliance
- * Categorization, Data Sensitivity Level): one Tooling request per object.
+ * Categorization, Data Sensitivity Level): one Tooling request for up to ten objects.
  */
 export interface ForgeClassificationRequest extends BaseMessage {
   type: 'forge:classification:request';

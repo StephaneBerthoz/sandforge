@@ -26,6 +26,17 @@ export interface AutomaticMaskingPlan {
   unread: Array<{ objectApiName: string; message: string }>;
   /** The objects whose classification the org did not let the run read: the detector alone named their fields. */
   classificationRefused: Array<{ objectApiName: string; message: string }>;
+  /**
+   * With no object named: the objects added because the org classifies at
+   * least one of their fields, beside those the templates that ship mask.
+   * Absent when none was added.
+   */
+  classifiedObjects?: string[];
+  /**
+   * With no object named: why the objects the org classifies a field of could
+   * not be searched; the run masks the shipped objects alone.
+   */
+  classifiedObjectsUnread?: string;
   /** The Tooling requests the classification took. */
   toolingRequests: number;
   /**

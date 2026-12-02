@@ -200,7 +200,7 @@ async function inventoryObject(
  * a card or a bank number whatever they are called. Given the org's Tooling
  * reads, it also lists the fields an admin classified in Setup — Compliance
  * Categorization, Data Sensitivity Level — whether the detector names them or
- * not (`readOrgClassification`: one request per object, counted). What comes
+ * not (`readOrgClassification`: one request for up to ten objects, counted). What comes
  * back is counts: no value read leaves the extension.
  *
  * @param conn - The org.

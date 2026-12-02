@@ -64,6 +64,7 @@ import {
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import {
   AUTO_PERSONAL_TEMPLATE,
+  automaticObjectsOf,
   defaultAutomaticObjects,
   isAutomaticTemplate,
 } from '../../modules/dataops/automaticTemplate.js';
@@ -7872,12 +7873,29 @@ export class DataOpsHandler implements DomainHandler {
           this.deps.orgRegistry,
           this.deps.orgManager,
         ).then((conn) => orgHasPersonAccounts(conn, this.deps.log)));
+      // The automatic template masks the objects the others mask and those the
+      // org classifies a field of, as its run plans them: read once.
+      let automatic: Promise<string[]> | undefined;
+      const automaticObjects = (): Promise<string[]> =>
+        (automatic ??= getJsforceConnection(
+          parsed.orgId,
+          this.deps.orgRegistry,
+          this.deps.orgManager,
+        ).then(
+          async (conn) =>
+            (
+              await automaticObjectsOf(
+                orgSession(conn, 'backup:objects'),
+                toolingReadOf(conn),
+                defaultAutomaticObjects(ANONYMIZATION_TEMPLATES),
+              )
+            ).objects,
+        ));
       const objects: string[] = [];
       for (const template of picked ? [picked] : this.listedTemplates()) {
         const withPersons = personRowsOnly({}, template, ACCOUNT) && (await personAccounts());
-        // The automatic template masks the objects the others mask, its rules read at the run.
         const planned = isAutomaticTemplate(template)
-          ? defaultAutomaticObjects(ANONYMIZATION_TEMPLATES)
+          ? await automaticObjects()
           : plannedAnonymizeObjects({}, template, withPersons);
         for (const name of planned) {
           // A wildcard rule names no object a backup can read.

@@ -2767,7 +2767,7 @@
       }
     },
     "automatic": {
-      "unread": "Suas regras são lidas desta org na pré-visualização e na confirmação de Aplicar: cada campo pessoal dos objetos que os outros modelos mascaram.",
+      "unread": "Suas regras são lidas desta org na pré-visualização e na confirmação de Aplicar: cada campo pessoal dos objetos que os outros modelos mascaram, e daqueles onde a org classifica um campo.",
       "rules_one": "{{count}} regra lida desta org, em {{objects}}",
       "rules_other": "{{count}} regras lidas desta org, em {{objects}}",
       "rulesKept_one": "{{count}} regra da execução interrompida, guardada com o ponto onde parou, em {{objects}}: uma retomada ou uma nova execução mascara com ela até que uma execução termine",
@@ -2777,7 +2777,9 @@
       "hidden": "Classificados pela org, ocultos para você, não mascarados: {{fields}}.",
       "unwritable": "Pessoais, mas nenhuma execução pode escrevê-los: {{fields}}.",
       "objectUnread": "{{object}} não lido: {{message}}",
-      "classificationRefused": "{{object}}: não foi lido como a org classifica seus campos ({{message}}); só o detector os apontou."
+      "classificationRefused": "{{object}}: não foi lido como a org classifica seus campos ({{message}}); só o detector os apontou.",
+      "classifiedObjects": "Classificados pela org: {{objects}}, mascarados também, pois a org classifica ao menos um de seus campos.",
+      "classifiedObjectsUnread": "Não foi possível buscar os objetos onde a org classifica um campo ({{message}}): só os objetos que os outros modelos mascaram são mascarados."
     }
   },
   "automation": {

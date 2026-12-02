@@ -12,9 +12,10 @@ import type { OrgSession } from '../../modules/dataops/RecordRemoval.js';
 /** What the plans read an org through. */
 export interface AutomaticPlanReads {
   /** The org's session and Tooling reads. */
-  reads: (
-    orgId: string,
-  ) => Promise<{ session: Pick<OrgSession, 'describe' | 'query'>; tooling?: ToolingRead }>;
+  reads: (orgId: string) => Promise<{
+    session: Pick<OrgSession, 'describe' | 'query'> & Partial<Pick<OrgSession, 'describeGlobal'>>;
+    tooling?: ToolingRead;
+  }>;
   /** The pre-flight detector. */
   detector: () => InventoryDetector;
   /** The objects the templates that ship mask: the automatic template's when a run names none. */

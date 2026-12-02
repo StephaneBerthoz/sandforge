@@ -43,6 +43,21 @@ export const AutomaticTemplatePlan: React.FC<AutomaticTemplatePlanProps> = ({ pl
       {plan.defaultObjects && (
         <span className="text-text-secondary">{t('dataops.automatic.defaultObjects')}</span>
       )}
+      {/* Where an object beside the shipped ones comes from: the org classifies a field of it. */}
+      {(plan.classifiedObjects ?? []).length > 0 && (
+        <span data-testid="automatic-plan-classified-objects">
+          {t('dataops.automatic.classifiedObjects', {
+            objects: (plan.classifiedObjects ?? []).join(', '),
+          })}
+        </span>
+      )}
+      {plan.classifiedObjectsUnread !== undefined && (
+        <span className="text-status-warning" data-testid="automatic-plan-classified-unread">
+          {t('dataops.automatic.classifiedObjectsUnread', {
+            message: plan.classifiedObjectsUnread,
+          })}
+        </span>
+      )}
       <div className="flex flex-wrap gap-1">
         {plan.rules.map((rule) => (
           <Badge key={rule.fieldPattern} variant="default">

@@ -2068,4 +2068,24 @@ describe('automaticPlanLines', () => {
     expect(lines.join('\n')).toContain('Case not read: not supported');
     expect(automaticPlanLines(undefined)).toEqual([]);
   });
+
+  it('says which objects come from the org classifying a field of them, and a search it could not make', () => {
+    const base = {
+      objects: ['Contact', 'Patient__c'],
+      defaultObjects: true,
+      rules: [],
+      hidden: [],
+      unwritable: [],
+      unread: [],
+      classificationRefused: [],
+      toolingRequests: 3,
+    };
+    const found = automaticPlanLines({ ...base, classifiedObjects: ['Patient__c'] }).join('\n');
+    expect(found).toContain('classified by the org, masked beside the others: Patient__c');
+    expect(found).toContain('and those the org classifies a field of');
+    const refused = automaticPlanLines({ ...base, classifiedObjectsUnread: 'INVALID_FIELD' });
+    expect(refused.join('\n')).toContain(
+      'the objects the org classifies a field of could not be searched (INVALID_FIELD)',
+    );
+  });
 });

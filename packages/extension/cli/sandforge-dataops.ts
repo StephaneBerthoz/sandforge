@@ -144,6 +144,7 @@ Required:
                          part of an address, emails, phones, birthdates, the
                          fields the org classifies, free text (redact). Without
                          --object, the objects the other templates mask
+                         and those the org classifies a field of
   --anonymize-everything the same as --template tpl-auto-personal: what the
                          sandforge.anonymization.mode setting calls everything.
                          ${ANONYMIZATION_ENV}=everything does the same when
@@ -1042,10 +1043,22 @@ export function automaticPlanLines(plan: AutomaticMaskingPlan | undefined): stri
       (plan.frozen ? ', those of the run that stopped, kept with where it stopped' : '') +
       ` on ${plan.objects.join(', ') || 'no object'}` +
       (plan.defaultObjects
-        ? ' (the objects the other templates mask: name another with --object)'
+        ? ' (the objects the other templates mask, and those the org classifies a field ' +
+          'of: name another with --object)'
         : ''),
     '    fields field-level security hides from this user are not read, so not masked',
   ];
+  if ((plan.classifiedObjects ?? []).length > 0) {
+    lines.push(
+      `    classified by the org, masked beside the others: ${(plan.classifiedObjects ?? []).join(', ')}`,
+    );
+  }
+  if (plan.classifiedObjectsUnread !== undefined) {
+    lines.push(
+      `    the objects the org classifies a field of could not be searched ` +
+        `(${plan.classifiedObjectsUnread}): only the objects the other templates mask are masked`,
+    );
+  }
   const byObject = (fields: ReadonlyArray<{ objectApiName: string; fieldApiName: string }>) =>
     fields.map((f) => `${f.objectApiName}.${f.fieldApiName}`).join(', ');
   if (plan.hidden.length > 0) {

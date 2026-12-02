@@ -39,7 +39,7 @@ function refusedAll(objects: readonly string[], message: string): OrgClassificat
 
 /**
  * Reads how the org classifies the fields of each object, through
- * `readFieldDefinitions`: one Tooling request per object. When Account holds
+ * `readFieldDefinitions`: one Tooling request for up to ten objects. When Account holds
  * a person account's fields, whose classification is Contact's, Contact is
  * read too — one request more, counted — unless it was asked for already.
  *

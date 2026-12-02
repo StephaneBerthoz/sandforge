@@ -23,6 +23,8 @@ import type {
 import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
 
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import { readClassifiedObjects, writableObjectsOf } from '../../core/precheck/classifiedObjects.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { InventoryDetector } from './PersonalDataInventory.js';
 import { inventoryPersonalData } from './PersonalDataInventory.js';
 import type { OrgSession } from './RecordRemoval.js';
@@ -82,22 +84,30 @@ export interface PlannedAutomaticTemplate {
  * objects, every field the mode `everything` covers listed, a rule for each
  * one a run can write.
  *
- * @param conn - The org.
+ * With no object named, the run masks the objects the templates that ship
+ * mask, and those of the org that it may write where the org classifies at
+ * least one field (`readClassifiedObjects`), each said to come from it.
+ *
+ * @param conn - The org; its global describe lists what the run may write.
  * @param detector - The pre-flight detector.
  * @param request - The org, and the objects the run names; none, the
- *   objects of `shippedObjects`.
+ *   objects of `shippedObjects` and those the org classifies.
  * @param shippedObjects - The objects the templates that ship mask.
  * @param tooling - The org's Tooling reads, for its classification.
  */
 export async function planAutomaticTemplate(
-  conn: Pick<OrgSession, 'describe' | 'query'>,
+  conn: Pick<OrgSession, 'describe' | 'query'> & Partial<Pick<OrgSession, 'describeGlobal'>>,
   detector: InventoryDetector,
   request: { orgId: string; objects?: readonly string[] },
   shippedObjects: readonly string[],
   tooling?: ToolingRead,
 ): Promise<PlannedAutomaticTemplate> {
   const defaultObjects = request.objects === undefined || request.objects.length === 0;
-  const objects = defaultObjects ? [...shippedObjects] : [...(request.objects ?? [])];
+  const classified =
+    defaultObjects && tooling ? await automaticObjectsOf(conn, tooling, shippedObjects) : undefined;
+  const objects = defaultObjects
+    ? (classified?.objects ?? [...shippedObjects])
+    : [...(request.objects ?? [])];
   const inventory = await inventoryPersonalData(
     conn,
     detector,
@@ -114,7 +124,11 @@ export async function planAutomaticTemplate(
     unwritable: [],
     unread: [],
     classificationRefused: [],
-    toolingRequests: inventory.classificationRequests ?? 0,
+    toolingRequests: (inventory.classificationRequests ?? 0) + (classified?.requests ?? 0),
+    ...(classified && classified.classified.length > 0
+      ? { classifiedObjects: [...classified.classified] }
+      : {}),
+    ...(classified?.unread !== undefined ? { classifiedObjectsUnread: classified.unread } : {}),
   };
   for (const result of inventory.objects) {
     if (result.status !== 'scanned') {
@@ -153,6 +167,62 @@ export async function planAutomaticTemplate(
   }
   plan.rules = rules.map((r) => ({ fieldPattern: r.fieldPattern, ruleType: r.ruleType }));
   return { template: withAutomaticRules(rules), plan };
+}
+
+/** The objects the automatic template masks when a run names none, and where each comes from. */
+export interface AutomaticObjects {
+  /** The shipped objects, then those the org classifies a field of. */
+  objects: string[];
+  /** Those of `objects` taken because the org classifies at least one of their fields. */
+  classified: string[];
+  /** The Tooling requests the search sent. */
+  requests: number;
+  /** Why the search could not be made, or was refused part way: said, and the shipped objects stand. */
+  unread?: string;
+}
+
+/**
+ * The objects the automatic template masks when a run names none: those the
+ * templates that ship mask, then those of the org a run may write where the
+ * org classifies at least one field — its global describe, then the search
+ * by `IN` lists (`readClassifiedObjects`). A refusal of either is said, and
+ * the shipped objects stand.
+ *
+ * @param conn - The org; its global describe lists what a run may write.
+ * @param tooling - The org's Tooling reads.
+ * @param shipped - The objects the templates that ship mask.
+ */
+export async function automaticObjectsOf(
+  conn: Partial<Pick<OrgSession, 'describeGlobal'>>,
+  tooling: ToolingRead,
+  shipped: readonly string[],
+): Promise<AutomaticObjects> {
+  const none = (unread: string): AutomaticObjects => ({
+    objects: [...shipped],
+    classified: [],
+    requests: 0,
+    unread,
+  });
+  if (conn.describeGlobal === undefined) {
+    return none('The session cannot list the objects of the org.');
+  }
+  let writable: string[];
+  try {
+    writable = writableObjectsOf(await conn.describeGlobal());
+  } catch (err: unknown) {
+    return none(extractErrorMessage(err));
+  }
+  const taken = new Set(shipped.map((name) => name.toLowerCase()));
+  const search = await readClassifiedObjects(
+    tooling,
+    writable.filter((name) => !taken.has(name.toLowerCase())),
+  );
+  return {
+    objects: [...shipped, ...search.objects],
+    classified: search.objects,
+    requests: search.requests,
+    ...(search.refused.length > 0 ? { unread: search.refused.join(' ') } : {}),
+  };
 }
 
 /**
