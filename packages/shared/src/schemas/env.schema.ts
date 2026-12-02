@@ -1053,6 +1053,8 @@ export const envMaskResourceSchema = strictObject('a mask resource', {
     .positive()
     .max(MASK_MAX_REQUESTS)
     .optional(),
+  /** Delete the field history of the fields it masks, for the records it masks: `--purge-history`. */
+  purgeHistory: z.boolean().optional(),
 }).superRefine((resource, ctx) => {
   if (resource.where !== undefined && resource.object === undefined) {
     ctx.addIssue({

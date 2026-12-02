@@ -65,7 +65,14 @@ import { ANONYMIZATION_TEMPLATES } from '../../../src/bridge/templates/anonymiza
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../../src/core/common/soqlValidator.js';
 import { idLists } from '../../../src/modules/dataops/RecordRemoval.js';
 import { fileConfigStore } from '../../fileConfigStore.js';
-import { masksObject, missingFieldLine, notWritableLine } from '../../sandforge-dataops.js';
+import {
+  historyLines,
+  historyRefusedLine,
+  masksObject,
+  missingFieldLine,
+  notWritableLine,
+} from '../../sandforge-dataops.js';
+import { HISTORY_NOT_DELETABLE } from '../../../src/modules/dataops/maskingHistory.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { commandOf } from '../../invocation.js';
 import {
@@ -231,6 +238,9 @@ export function maskRunOfResource(
       ...(resource.slices === true ? { slices: true } : {}),
       ...(resource.maxRecords !== undefined ? { maxRecords: resource.maxRecords } : {}),
       ...(resource.maxRequests !== undefined ? { maxRequests: resource.maxRequests } : {}),
+      // What it deletes beside the records it writes, and nothing it writes:
+      // out of the fingerprint as the slices are.
+      ...(resource.purgeHistory === true ? { purgeHistory: true } : {}),
     },
     warnings,
   };
@@ -326,6 +336,7 @@ function maskSwitches(input: MaskLine): string[] {
     ...(run.slices === true ? ['--slices'] : []),
     ...(run.maxRecords !== undefined ? ['--max-records', String(run.maxRecords)] : []),
     ...(run.maxRequests !== undefined ? ['--max-requests', String(run.maxRequests)] : []),
+    ...(run.purgeHistory === true ? ['--purge-history'] : []),
   ];
 }
 
@@ -363,6 +374,8 @@ export const maskDryRunAnswerSchema = z.object({
   ...answerBase,
   command: z.literal('dry-run'),
   slices: z.literal(true).optional(),
+  // Asked with --purge-history: a history the user may not delete refuses the run.
+  purgeHistory: z.literal(true).optional(),
 });
 
 /** What `sandforge-dataops anonymize --yes --json` prints of a run. */
@@ -422,6 +435,22 @@ const coverageSchema = z.object({
     })
     .loose()
     .optional(),
+  // What field history keeps of the fields a run writes.
+  history: z
+    .array(
+      z
+        .object({
+          objectApiName: z.string().min(1),
+          historyObject: z.string(),
+          trackedFields: z.array(z.string()),
+          rows: countSchema.optional(),
+          atLeast: z.literal(true).optional(),
+          deletable: z.boolean(),
+          unread: z.string().optional(),
+        })
+        .loose(),
+    )
+    .optional(),
 });
 
 const previewSchema = z.object({
@@ -447,6 +476,8 @@ export interface MaskDryRead {
   refusalCodes: string[];
   /** The emails a run makes the org send as it writes the records over, per daily limit. */
   emails: Array<{ limit: 'SingleEmail' | 'DailyWorkflowEmails'; emails: number }>;
+  /** What field history keeps of the fields a run writes, in the script's words. */
+  notes: string[];
 }
 
 /**
@@ -490,7 +521,7 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
           'blind',
       );
     }
-    return { objects: [], refusals, refusalCodes: refusals.map(() => ''), emails: [] };
+    return { objects: [], refusals, refusalCodes: refusals.map(() => ''), emails: [], notes: [] };
   }
   const automation = automationSchema.safeParse(
     postedOf(answer.posted, 'dataops:automation:response'),
@@ -544,6 +575,13 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
     refusals.push(missingFieldLine(missing.objectApiName, missing.fieldApiName));
   }
   const coded = new Map<string, string>();
+  // A run asked to delete the field history of what it masks, where the user
+  // may not: refused before it writes, under the masking's own code.
+  const historyRefused = historyRefusedLine(coverage.data.history, answer.purgeHistory === true);
+  if (historyRefused !== undefined) {
+    refusals.push(historyRefused);
+    coded.set(historyRefused, HISTORY_NOT_DELETABLE);
+  }
   for (const refusal of automation.success ? automation.data.refusals : []) {
     refusals.push(refusal.message);
     coded.set(refusal.message, refusal.code);
@@ -556,6 +594,9 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
     refusals,
     refusalCodes: refusals.map((refusal) => coded.get(refusal) ?? ''),
     emails,
+    notes: historyLines(coverage.data.history, answer.purgeHistory === true).map((line) =>
+      line.trim(),
+    ),
   };
 }
 
@@ -582,6 +623,7 @@ export function maskDryRunCount(answer: MaskDryRunAnswer): EnvDryRunCount {
     emails: read.emails,
     ...(refusal !== undefined ? { refusal } : {}),
     ...(codes.length > 0 ? { refusalCodes: codes } : {}),
+    ...(read.notes.length > 0 ? { notes: read.notes } : {}),
   };
 }
 

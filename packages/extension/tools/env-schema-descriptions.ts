@@ -703,6 +703,13 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'It stops between two slices before the next would send more, the resource left ' +
     'partial; the set stays open in the resource’s store, and the next apply is refused ' +
     'until `sandforge dataops anonymize --resume` or `--abandon`, with that store, ends it.',
+  'resources.<name>{mask}.purgeHistory':
+    '`true` deletes, for good, the lines of field history of the fields it masks, for the ' +
+    'records it masks, after each page it writes: `--purge-history`. A masking of a tracked ' +
+    'field writes its original value into the history. The plan says what the history keeps; ' +
+    'where the user may not delete it — the org’s Enable Delete from Field History off, or no ' +
+    'Delete From Field History permission —, the plan blocks the resource ' +
+    '(`HISTORY_NOT_DELETABLE`). Turning it on or off replaces nothing applied.',
 
   // The users kind
   'resources.<name>{users}':

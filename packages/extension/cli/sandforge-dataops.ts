@@ -72,6 +72,8 @@ import type {
   DataOpsAutomationAnswer,
   DataOpsAutomationObject,
   DataOpsWriteAccord,
+  MaskingHistoryObject,
+  MaskingHistoryRun,
   SlicePlan,
   SlicePlanObject,
   SliceSetOpen,
@@ -88,6 +90,11 @@ import {
 import { refusedLine } from './runRefused.js';
 import { relayTakes } from './relayWords.js';
 import { commandOf } from './invocation.js';
+import {
+  HISTORY_NOT_DELETABLE,
+  HISTORY_SETUP_WAY,
+  historyNotDeletableMessage,
+} from '../src/modules/dataops/maskingHistory.js';
 
 const HELP = `sandforge dataops — mask an org's records, and put them back, without the editor.
 
@@ -135,6 +142,13 @@ Options:
   --max-requests <n>     with --slices: the most requests the run sends. It stops
                          between two slices before the next would send more, exit
                          3, and --resume masks the rest
+  --purge-history        delete, for good, the lines of field history of the fields
+                         a run masks, for the records it masks, after each page it
+                         writes: a masking of a tracked field writes its original
+                         value into the history. Refused before anything is written
+                         (HISTORY_NOT_DELETABLE, exit 1) where the user may not
+                         delete them; a dry run says it. A --resume of a run given
+                         it deletes what that run did not reach
   --resume               mask only what the last run of the same template, object
                          and filter left, from where it stopped; of a run in
                          slices, the rest of its set, with the key it was masked
@@ -202,6 +216,11 @@ set is open, a new run of the template is refused: --resume masks the rest, and
 --abandon gives the set up. The run writes over REST, 200 records a call, and
 sends no Bulk API batch.
 
+Before it writes, a run says what field history keeps of the fields it masks:
+the fields the history tracks, and the lines that already hold their values for
+its records; a dry run says it too. Each record it masks adds a line per tracked
+field, the original value with it, unless --purge-history deletes them.
+
 Before it writes, a run and a --restore say what the org runs as the records are
 written over — its record-triggered flows, Apex triggers, processes and workflow
 rules on update, and on undelete for what a restore brings back from the recycle
@@ -220,7 +239,8 @@ Exit codes: 0 the run masked every record it counted, or the restore put back
 every value; 1 it could not start, was refused or failed — what the org runs as
 it writes, without --accept-automation (AUTOMATION_NOT_ACCEPTED), emails it
 delivers, without --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it
-has left today (EMAILS_EXCEEDED), or a mute refused among the reasons —, or a
+has left today (EMAILS_EXCEEDED), a mute refused, or field history it may not
+delete with --purge-history (HISTORY_NOT_DELETABLE) among the reasons —, or a
 --dry-run saw that a run would be refused; 2 a bad command line,
 or a question with no terminal to answer it (give --yes); 3 the run left
 records unmasked, their personal data still in the org (--resume masks what
@@ -265,6 +285,8 @@ interface CliArgs {
   maxRequests?: number;
   /** Of a restore of a set of slices, the slices to put back, by their number. */
   restoreSlices?: number[];
+  /** Delete the field history of what the run masks, as it goes. */
+  purgeHistory: boolean;
   yes: boolean;
   json: boolean;
   /** What the line accepts of what the org runs as it writes, and the mute it asks for. */
@@ -287,6 +309,7 @@ const FLAGS: CommandFlags = {
     '--abandon',
     '--rewrite-all',
     '--include-changed',
+    '--purge-history',
     '--yes',
     '--json',
     ...DATAOPS_AUTOMATION_SWITCHES,
@@ -428,6 +451,7 @@ export function parseArgs(argv: string[]): CliArgs {
     ...(maxRecords !== undefined ? { maxRecords: Number(maxRecords) } : {}),
     slices,
     ...(maxRequests !== undefined ? { maxRequests: Number(maxRequests) } : {}),
+    purgeHistory: args.includes('--purge-history'),
     yes: args.includes('--yes'),
     json: args.includes('--json'),
     accord: accordOf(args),
@@ -445,6 +469,7 @@ export function parseArgs(argv: string[]): CliArgs {
       '--slices',
       '--max-requests',
       '--abandon',
+      '--purge-history',
     ].filter((flag) => args.includes(flag));
     if (extra.length > 0) {
       refuseLine(`--restore puts a snapshot back as it is: drop ${extra.join(', ')}.`);
@@ -459,7 +484,9 @@ export function parseArgs(argv: string[]): CliArgs {
   if (abandon) {
     // Giving a set up masks nothing: what a run would be bounded or rehearsed
     // by means nothing to it. `--slices` is the line's that left it open.
-    const extra = ['--dry-run', '--resume', '--max-requests'].filter((flag) => args.includes(flag));
+    const extra = ['--dry-run', '--resume', '--max-requests', '--purge-history'].filter((flag) =>
+      args.includes(flag),
+    );
     if (extra.length > 0) {
       refuseLine(`--abandon gives a set of slices up and masks nothing: drop ${extra.join(', ')}.`);
     }
@@ -596,7 +623,69 @@ export function resultLines(
   }
   const set = payload.slices as SliceSetResult | undefined;
   if (set) lines.push(...sliceSetLines(set, restoreLine));
+  const history = payload.history as MaskingHistoryRun | undefined;
+  for (const o of history?.purge === true ? history.objects : []) {
+    lines.push(
+      `  field history ${o.historyObject.padEnd(22)} deleted ${o.deleted ?? 0}  refused ` +
+        `${o.refused ?? 0}  left ${o.left ?? 0}` +
+        (o.notReached ? `  not reached ${o.notReached} masked record(s)` : ''),
+    );
+  }
   return lines;
+}
+
+/**
+ * What a dry run, and a run before its question, say of field history: per
+ * object the run writes whose history tracks a field it writes, those fields,
+ * the lines that already hold their values for its records, and what a run
+ * adds; whether --purge-history deletes them, or the two gestures in Setup
+ * that let it. Exported so it can be tested.
+ *
+ * @param purge - Whether the line asks for --purge-history.
+ */
+export function historyLines(
+  history: readonly MaskingHistoryObject[] | undefined,
+  purge: boolean,
+): string[] {
+  const lines: string[] = [];
+  for (const o of history ?? []) {
+    const rows =
+      o.rows === undefined
+        ? ''
+        : `; ${o.atLeast ? 'at least ' : ''}${o.rows} line(s) already hold their values for ` +
+          'these records';
+    lines.push(
+      o.trackedFields.length > 0
+        ? `  ${o.objectApiName}: its field history (${o.historyObject}) keeps ` +
+            `${o.trackedFields.join(', ')}${rows}; a run adds a line per record and field it ` +
+            'changes, the original value with it'
+        : `  ${o.objectApiName}: its field history (${o.historyObject})${rows}`,
+    );
+    if (o.unread !== undefined) lines.push(`    not read: ${o.unread}`);
+    lines.push(
+      o.deletable
+        ? purge
+          ? '    --purge-history deletes those lines of the records it masks, for good, as it goes'
+          : '    --purge-history would delete those lines of the records it masks, for good'
+        : `    they cannot be deleted by this user: ${HISTORY_SETUP_WAY}`,
+    );
+  }
+  return lines;
+}
+
+/**
+ * Why a run asked for --purge-history is refused before it writes, in the
+ * handler's words, or nothing: an object whose history it may not delete.
+ * Exported so it can be tested.
+ */
+export function historyRefusedLine(
+  history: readonly MaskingHistoryObject[] | undefined,
+  purge: boolean,
+): string | undefined {
+  const blocked = (history ?? []).filter((o) => !o.deletable);
+  return purge && blocked.length > 0
+    ? `${historyNotDeletableMessage(blocked)} (${HISTORY_NOT_DELETABLE})`
+    : undefined;
 }
 
 /**
@@ -1152,6 +1241,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             // What the coverage's counts are read against: a run in slices
             // masks an object past what one snapshot holds.
             ...(args.slices ? { slices: true } : {}),
+            // What its history is read against: a delete the user may not make refuses it.
+            ...(args.purgeHistory ? { purgeHistory: true } : {}),
             posted: withoutOriginals(posted),
           },
           null,
@@ -1365,6 +1456,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     : [];
   /** The set of slices of the template left open on the org, if one is. */
   const openSet = coverage.payload?.sliceSet as SliceSetOpen | undefined;
+  /** What field history keeps of the fields a run masks, and whether --purge-history may delete it. */
+  const history = coverage.payload?.history as MaskingHistoryObject[] | undefined;
+  const historyRefused = historyRefusedLine(history, args.purgeHistory);
   /**
    * The records of each object a run would mask, as the read of what the org
    * runs takes them: of an object planned on the org's figure, as many as its
@@ -1392,6 +1486,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     )) {
       log(line);
     }
+    for (const line of historyLines(history, args.purgeHistory)) log(line);
     // What the org runs as a run would update them, its emails and the mute
     // asked for, and what a real run would be refused for: a dry run said
     // nothing of it, and the run then fired the org's update flows unasked.
@@ -1401,7 +1496,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     for (const line of wouldBeRefusedLines(automation)) log(line);
     const sliceRefused = sliceRefusedLines(coverage.payload ?? {}, args.slices);
     for (const line of sliceRefused) log(`  a run would be refused: ${line}`);
+    if (historyRefused !== undefined) log(`  a run would be refused: ${historyRefused}`);
     if (
+      historyRefused !== undefined ||
       sliceRefused.length > 0 ||
       automation.refusals.length > 0 ||
       runWouldBeRefused(preview.payload ?? {}, coverage.payload ?? {}, args.slices)
@@ -1449,6 +1546,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // of the template left open are refused by the handler before the guard,
   // in its words: a refusal of the line's own said the same twice over.
 
+  // What field history keeps of what it masks, said before the question; a
+  // delete of it the user may not make is refused before it is asked.
+  for (const line of historyLines(history, args.purgeHistory)) log(line);
+  if (historyRefused !== undefined) {
+    emit(args.mode);
+    fail(historyRefused);
+    return;
+  }
+
   // What the org runs as the run updates them, said before the question, and
   // refused before it unless accepted: nothing is asked, nothing written.
   const automation = await automationOf('masking', masked);
@@ -1464,7 +1570,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (!args.yes) {
     /** What the run masks, in words: the object, or the objects the coverage counted. */
     const maskedWords = object ?? counted.map((o) => o.objectApiName).join(', ');
-    if (!(await confirm(maskingQuestion(args, template.name, maskedWords, coverage, resumesSet)))) {
+    const question = maskingQuestion(args, template.name, maskedWords, coverage, resumesSet);
+    if (
+      !(await confirm(
+        args.purgeHistory
+          ? `${question} The lines of field history of what it masks are then deleted, for good.`
+          : question,
+      ))
+    ) {
       log('Nothing written.');
       return;
     }
@@ -1495,6 +1608,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       ...(args.mode === 'resume' ? { resumeFrom: checkpoint!.id } : { snapshot: true }),
       ...(inSlices ? { slices: true } : {}),
       ...(inSlices && args.maxRequests !== undefined ? { maxRequests: args.maxRequests } : {}),
+      ...(args.purgeHistory ? { purgeHistory: true } : {}),
       ...args.accord,
     });
   } finally {

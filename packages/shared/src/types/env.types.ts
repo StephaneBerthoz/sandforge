@@ -319,6 +319,8 @@ export interface EnvMaskResource {
   maxRecords?: number;
   /** With `slices`: the most requests a run sends, `--max-requests`. */
   maxRequests?: number;
+  /** Delete the field history of the fields it masks, for the records it masks: `--purge-history`. */
+  purgeHistory?: boolean;
 }
 
 /**
@@ -463,6 +465,8 @@ export interface EnvMaskRun {
   maxRecords?: number;
   /** The most requests a run in slices sends: the script's `--max-requests`. */
   maxRequests?: number;
+  /** Delete the field history of what it masks, as it goes: the script's `--purge-history`. */
+  purgeHistory?: boolean;
 }
 
 /**
