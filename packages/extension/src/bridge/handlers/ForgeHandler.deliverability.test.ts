@@ -32,7 +32,11 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
-import { muteForRun, muteOrgOf } from '../../modules/forge/AutomationMuteLease.js';
+import {
+  muteForRun,
+  muteOrgOf,
+  type MutePrepared,
+} from '../../modules/forge/AutomationMuteLease.js';
 import { EMAIL_NOT_PERMITTED } from '../../modules/forge/targetDeliverability.js';
 
 vi.mock('../../logger.js', () => ({
@@ -471,25 +475,24 @@ describe('forge:execute, the emails of what still runs', () => {
         >('../../modules/forge/AutomationMuteLease.js');
         const planned = await actual(org, read, options);
         const held: MutedAutomation = { ...planned.muted, state: 'muted', assigned: [] };
+        // Short whether the gate plans it again for the rows or not.
+        const short = (prepared: MutePrepared): MutePrepared => ({
+          ...prepared,
+          acquire: async () => {
+            calls.push('assignment insert');
+            return {
+              outcome: held,
+              release: async () => {
+                calls.push('assignment delete');
+                return held;
+              },
+            };
+          },
+          ...(prepared.narrow ? { narrow: (writes) => short(prepared.narrow!(writes)) } : {}),
+        });
         return {
           ...planned,
-          ...(planned.prepared
-            ? {
-                prepared: {
-                  ...planned.prepared,
-                  acquire: async () => {
-                    calls.push('assignment insert');
-                    return {
-                      outcome: held,
-                      release: async () => {
-                        calls.push('assignment delete');
-                        return held;
-                      },
-                    };
-                  },
-                },
-              }
-            : {}),
+          ...(planned.prepared ? { prepared: short(planned.prepared) } : {}),
         };
       });
     }

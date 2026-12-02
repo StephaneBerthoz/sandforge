@@ -352,10 +352,19 @@ export interface RunEmails {
    *
    * @param held - What the lease holds, read back (`HeldMute.outcome`).
    * @param accepted - Whether the emails were accepted by then: the flag, or the question's answer.
+   * @param leased - Of a mute planned again once the rows were read, for
+   *   fewer writes, the plan the lease was taken from and those writes: what
+   *   it holds is weighed against them. Weighed against the plan of the
+   *   question, a set planned again in place of a wider one counted what it
+   *   silences as left running.
    */
   afterLease(
     held: Pick<MutedAutomation, 'assigned' | 'held'>,
     accepted: boolean,
+    leased?: {
+      plan: Pick<MutePlan, 'assign'>;
+      writes: (objectApiName: string, write: ForgeAutomationWrite) => boolean;
+    },
   ): ReturnType<typeof deliverabilityAfterLeaseStop>;
 }
 
@@ -403,13 +412,14 @@ export async function runEmailsOf(input: RunEmailsInput): Promise<RunEmails> {
       muteQuiets,
       keepsAddresses: input.keepsAddresses === true,
     }),
-    afterLease: (held, accepted) => {
+    afterLease: (held, accepted, leased) => {
       if (plan === undefined || known === undefined) return undefined;
+      const lease = leased ?? { plan, writes };
       return deliverabilityAfterLeaseStop({
         planned: ofRun.senders,
-        held: emailSendersOf(stillRunningOf(known, heldPlanOf(plan, held), writes), {
+        held: emailSendersOf(stillRunningOf(known, heldPlanOf(lease.plan, held), lease.writes), {
           ...named,
-          writes,
+          writes: lease.writes,
         }),
         ...(reading !== undefined ? { reading } : {}),
         accepted,

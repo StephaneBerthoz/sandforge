@@ -96,11 +96,13 @@ import {
   muteForRun,
   muteLeaseRequests,
   muteOrgOf,
+  narrowedRunMute,
   type HeldMute,
   type MuteOrg,
   type MuteLeaseOptions,
   type RunMute,
 } from '../../modules/forge/AutomationMuteLease.js';
+import { writesOfTheRows, type RunWrites } from '../../modules/forge/writesOfTheRows.js';
 import { queryWithFieldsFallback } from '../../core/common/soqlQueryHelper.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -3371,6 +3373,15 @@ export class ForgeHandler implements DomainHandler {
     let running: Pick<StillRunning<unknown>, 'firing'> = { firing: [] };
     /** The mute a simulation planned, nothing assigned: what its gate prices the lease of. */
     let simulatedMute: RunMute['plan'];
+    /**
+     * The run's mute as planned, from the graph before a row is read, then
+     * again at the write gate for the writes the rows make: what the lease
+     * assigns and the gate prices. Undefined when the run does not mute, or
+     * its plan could not be made.
+     */
+    let runMute: RunMute | undefined;
+    /** What the target runs on the objects of the graph, as read before the run; undefined when not read. */
+    let automationRead: ForgeTargetAutomation | undefined;
     /** The checkpoint the run took before its first write, once taken. */
     let checkpointTaken: RunCheckpointTaken | undefined;
     /** Of a simulation asked for one, what the checkpoint would hold and cost. */
@@ -3469,8 +3480,10 @@ export class ForgeHandler implements DomainHandler {
       });
       const updatedNames = new Set(updated.map((object) => object.objectApiName));
       /** The writes the run makes of each object: every insert, and the updates of its second pass. */
-      const writes: Parameters<typeof stillRunningOf>[2] = (objectApiName, write) =>
+      const writes: RunWrites = (objectApiName, write) =>
         write === 'insert' || (write === 'update' && updatedNames.has(objectApiName));
+      /** Those the rows make, once the write gate has them (`writesOfTheRows`): the graph's until then. */
+      let rowWrites: RunWrites = writes;
       if (!dryRun) {
         const read = await this.automationBeforeTheRun(config.targetOrgId, graph);
         automationSent = automationReadRequests('automation' in read ? read.automation : read);
@@ -3486,6 +3499,7 @@ export class ForgeHandler implements DomainHandler {
             'automation' in read ? read.automation : read,
             { ...this.muteLeases, writes },
           );
+          runMute = planned;
           mute = planned.prepared;
           mutedAutomation = planned.muted;
           mutePlan = planned.plan;
@@ -3500,6 +3514,7 @@ export class ForgeHandler implements DomainHandler {
         // creates under it, and the gate of every run counts it with its
         // records against the target's storage: read from the same plan.
         if ('automation' in read) {
+          automationRead = read.automation;
           running = stillRunningOf(read.automation, mutePlan, writes);
         }
         targetAutomation = automation;
@@ -3599,7 +3614,10 @@ export class ForgeHandler implements DomainHandler {
                   ...this.muteLeases,
                   writes,
                 }).then(
-                  (planned) => planned.plan,
+                  (planned) => {
+                    runMute = planned;
+                    return planned.plan;
+                  },
                   (err: unknown) => {
                     logger.warn(
                       `Forge simulation: the mute could not be planned (${extractErrorMessage(err)})`,
@@ -3608,6 +3626,7 @@ export class ForgeHandler implements DomainHandler {
                   },
                 )
               : undefined;
+          automationRead = read.automation;
           running = stillRunningOf(read.automation, mutePlan, writes);
           simulatedMute = mutePlan;
         }
@@ -3844,13 +3863,34 @@ export class ForgeHandler implements DomainHandler {
         // The lease its mute holds while it writes, from the plan the run took
         // it from, or the one a simulation planned.
         mute: muteLeaseRequests(mute?.plan ?? simulatedMute),
+        // Once the gate has the rows, the writes they make, the mute planned
+        // again for them, and what still runs as they go in: what the gate
+        // counts, scopes the checkpoint from and prices the lease of, and
+        // what the lease assigns. Planned from the graph, a clone of an
+        // account into a client's sandbox assigned a set for a flow of an
+        // object it wrote no record of, and its checkpoint held eleven
+        // objects for three records.
+        atTheRows: (boundary, plan) => {
+          rowWrites = writesOfTheRows(boundary.objects, plan, writes);
+          if (runMute) {
+            runMute = narrowedRunMute(runMute, rowWrites);
+            if (dryRun) {
+              simulatedMute = runMute.plan;
+            } else if (!held) {
+              mute = runMute.prepared;
+              mutedAutomation = runMute.muted;
+            }
+          }
+          if (automationRead) running = stillRunningOf(automationRead, runMute?.plan, rowWrites);
+          return { running, mute: muteLeaseRequests(runMute?.plan) };
+        },
         mayBeInTarget,
         ...(jobsUnderway && jobsUnderway.length > 0 ? { jobsUnderway } : {}),
         ...(dryRun ? {} : { simulated: this.simulations.of(volumeCase) }),
         updatedAfterInsert: [...updatedNames],
         // What the target's automation that still runs creates under each
         // record, counted with the records against its data storage.
-        automationRoom: () => automationRoomOf(running, writes).perRecord,
+        automationRoom: () => automationRoomOf(running, rowWrites).perRecord,
         ...(wholeOrg
           ? {
               wholeOrg: {
@@ -3972,7 +4012,13 @@ export class ForgeHandler implements DomainHandler {
             // A set the lease does not hold leaves running what it was to keep
             // quiet: a sender of it no question named refuses the run, and
             // the end of the run gives the lease back, nothing written.
-            const relit = emails?.afterLease(lease.outcome, emailsAccepted);
+            // Weighed against the plan the lease was taken from, made again
+            // for the rows.
+            const relit = emails?.afterLease(
+              lease.outcome,
+              emailsAccepted,
+              runMute?.plan ? { plan: runMute.plan, writes: rowWrites } : undefined,
+            );
             if (relit) throw new ForgeRunGateError(relit.code, relit.message);
             // A job the run closed and lost may be writing still: its rows
             // would go in with the automation the mute keeps quiet. The lease
@@ -5596,6 +5642,17 @@ export class ForgeHandler implements DomainHandler {
     /** What the lease of the mute the run holds while it writes sends (`muteLeaseRequests`). */
     mute?: number;
     /**
+     * Told the rows and what they come to, once the gate has them, before it
+     * counts or asks anything: answers what still runs as they go in — what
+     * the checkpoint holds the creations of — and what the lease of the mute
+     * planned again for them sends, in place of `checkpoint.ask.running` and
+     * `mute`, made from the graph before a row was read.
+     */
+    atTheRows?: (
+      boundary: ForgeWriteBoundary,
+      plan: WritePlan,
+    ) => { running: Pick<StillRunning<unknown>, 'firing'>; mute: number };
+    /**
      * What was sent the target to prepare the run, read as the gate prices it
      * — the reads of its limits by the gate among it: priced with its writes
      * (`forgeRequestPartsOf`).
@@ -5627,11 +5684,18 @@ export class ForgeHandler implements DomainHandler {
     onConfirmed: () => void;
   }): (boundary: ForgeWriteBoundary) => Promise<Pick<ForgeWriteGateAnswer, 'splitAllowance'>> {
     const first = run.checkpoint;
-    /** The checkpoint's ask, given the objects the rows are of: every one the run writes. */
-    const askOf = (plan: WritePlan): BeforeRunAsk | undefined =>
+    /**
+     * The checkpoint's ask, given the objects the rows are of: every one the
+     * run writes, and what still runs as they go in, once the rows say it.
+     */
+    const askOf = (
+      plan: WritePlan,
+      rows?: { running: Pick<StillRunning<unknown>, 'firing'> },
+    ): BeforeRunAsk | undefined =>
       first && {
         ...first.ask,
-        written: plan.objects.filter(({ rows }) => rows > 0).map((o) => o.objectApiName),
+        ...(rows ? { running: rows.running } : {}),
+        written: plan.objects.filter(({ rows: count }) => count > 0).map((o) => o.objectApiName),
       };
     return async (boundary) => {
       const whole = run.wholeOrg;
@@ -5658,7 +5722,8 @@ export class ForgeHandler implements DomainHandler {
         const { sentBefore } = run;
         const simulated = wholeOrgWritePlanOf(boundary.objects, measures);
         run.onSimulated?.(simulated);
-        const ask = askOf(simulated);
+        const rows = run.atTheRows?.(boundary, simulated);
+        const ask = askOf(simulated, rows);
         let checkpoint: RunCheckpointEstimate | undefined;
         if (first && ask && this.beforeRunCheckpoints && simulated.totalRows > 0) {
           checkpoint = await this.beforeRunCheckpoints.scope(ask, first.own).then(
@@ -5680,7 +5745,7 @@ export class ForgeHandler implements DomainHandler {
           ...(run.updatedAfterInsert ? { updatedAfterInsert: run.updatedAfterInsert } : {}),
           ...(checkpoint ? { checkpoint } : {}),
           ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
-          ...(run.mute !== undefined ? { mute: run.mute } : {}),
+          ...((rows?.mute ?? run.mute) !== undefined ? { mute: rows?.mute ?? run.mute } : {}),
           ...(run.deliverability !== undefined ? { deliverability: run.deliverability } : {}),
           // What was sent the target before, as its run's gate prices it.
           ...(sentBefore ? { sentBefore: () => ({ target: sentBefore() }) } : {}),
@@ -5724,7 +5789,7 @@ export class ForgeHandler implements DomainHandler {
       if (boundary.dryRun) {
         const simulated = writePlanOf(boundary.objects);
         run.onSimulated?.(simulated);
-        const ask = askOf(simulated);
+        const ask = askOf(simulated, run.atTheRows?.(boundary, simulated));
         if (first && ask && this.beforeRunCheckpoints && simulated.totalRows > 0) {
           await this.beforeRunCheckpoints.scope(ask, first.own).then(first.onEstimate, (err) => {
             logger.warn(`Forge simulation: ${beforeRunFailedWords(err)}`);
@@ -5742,6 +5807,8 @@ export class ForgeHandler implements DomainHandler {
       const plan = measures
         ? wholeOrgWritePlanOf(boundary.objects, measures)
         : writePlanOf(boundary.objects);
+      const rows = run.atTheRows?.(boundary, plan);
+      const leaseRequests = rows?.mute ?? run.mute;
       if (plan.totalRows === 0) return {};
       sentTheTarget(run.lookup);
       const limits = await this.readTargetDataStorage(run.targetOrgId);
@@ -5823,7 +5890,7 @@ export class ForgeHandler implements DomainHandler {
       } else {
         budget = limits.dailyApiRequests;
       }
-      const ask = askOf(plan);
+      const ask = askOf(plan, rows);
       let estimate: RunCheckpointEstimate | undefined;
       if (first && ask) {
         const checkpoints = this.beforeRunCheckpoints;
@@ -5848,7 +5915,7 @@ export class ForgeHandler implements DomainHandler {
         ...(run.updatedAfterInsert ? { updatedAfterInsert: run.updatedAfterInsert } : {}),
         ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
         ...(estimate ? { checkpoint: estimate } : {}),
-        ...(run.mute !== undefined ? { mute: run.mute } : {}),
+        ...(leaseRequests !== undefined ? { mute: leaseRequests } : {}),
         ...(run.deliverability !== undefined ? { deliverability: run.deliverability } : {}),
         ...(run.sentBefore ? { sentBefore: run.sentBefore() } : {}),
         budget,

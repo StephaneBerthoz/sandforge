@@ -1992,6 +1992,118 @@ describe('sandforge-clone target automation', () => {
       );
     });
 
+    describe('of an object of the graph the rows hold none of', () => {
+      /**
+       * The account's cases join the graph, the source holding a case of
+       * another account alone: the clone reads none. Their flow is the one
+       * the mute keeps quiet; the contact's welcome no bypass does.
+       */
+      const withCases: Record<string, DescribeSObjectResult> = {
+        ...DESCRIBES,
+        Account: object(
+          'Account',
+          '001',
+          [{ name: 'Name' }],
+          [
+            { childSObject: 'Contact', field: 'AccountId', relationshipName: 'Contacts' },
+            { childSObject: 'Case', field: 'AccountId', relationshipName: 'Cases' },
+          ],
+        ),
+        Case: object('Case', '500', [
+          { name: 'Subject' },
+          { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+        ]),
+      };
+      const CASE_FLOW = {
+        ApiName: 'Case_Route',
+        Label: 'Case route',
+        TriggerType: 'RecordAfterSave',
+        RecordTriggerType: 'Create',
+        TriggerObjectOrEvent: { QualifiedApiName: 'Case' },
+        ActiveVersionId: '301000000000003AAA',
+      };
+      /** The target, and a source that describes the cases too. */
+      const casesTarget = () => {
+        const made = mutableTarget({}, withCases, {
+          moreFlows: [CASE_FLOW],
+          unbypassed: [WELCOME_VERSION],
+        });
+        withOrgs(made.target);
+        orgs = { SRC: fakeOrg({ describes: withCases }), TGT: made.target };
+        return made;
+      };
+
+      beforeEach(() => {
+        ROWS.Case = [
+          { Id: '500000000000009AAA', Subject: 'Other', AccountId: '001000000000009AAA' },
+        ];
+      });
+      afterEach(() => {
+        delete ROWS.Case;
+      });
+
+      it('mutes and checkpoints only what the rows write: no set for a flow of cases it writes none of, and none of that flow in the checkpoint', async () => {
+        // Run for real into a client's sandbox, three records to write: the
+        // mute assigned the set of every validation rule for a flow of an
+        // object with no row, and the checkpoint took eleven objects for the
+        // automation of objects with no row.
+        const { perms, events } = casesTarget();
+        const { asked } = checkpointsOf(events);
+
+        expect(
+          await run(
+            argv(
+              '--skip-preflight',
+              '--mute-automation',
+              '--accept-automation',
+              '--checkpoint-first',
+            ),
+          ),
+        ).toBeUndefined();
+
+        expect(events).toEqual(['scope', 'take', 'write Account', 'write Contact', 'settle true']);
+        expect(perms.assignments()).toEqual([]);
+        expect(asked.map((ask) => ask.written)).toEqual([['Account', 'Contact']]);
+        expect(asked[0].running.firing.map((entry) => [entry.objectApiName, entry.name])).toEqual([
+          ['Contact', 'Contact welcome'],
+        ]);
+        expect(printed).toContain(
+          '  mute: planned again for the objects the rows write: Data_Load is not assigned, what ' +
+            'it silences being on objects they write nothing of; nothing is left to mute, and the ' +
+            'run goes on as without the option',
+        );
+      });
+
+      it('says so on a dry run, and gives the plan made again under mutePlan', async () => {
+        const { perms, events } = casesTarget();
+        const { asked } = checkpointsOf(events);
+
+        expect(
+          await run(
+            argv(
+              '--skip-preflight',
+              '--dry-run',
+              '--mute-automation',
+              '--accept-automation',
+              '--checkpoint-first',
+              '--json',
+            ),
+          ),
+        ).toBeUndefined();
+
+        const summary = JSON.parse(stdout) as {
+          mutePlan: { assign: unknown[]; silenced: Array<{ objectApiName: string }> };
+          mutedAutomation: { state: string };
+        };
+        expect(summary.mutePlan.assign).toEqual([]);
+        expect(summary.mutePlan.silenced).toEqual([]);
+        expect(summary.mutedAutomation.state).toBe('nothing');
+        expect(asked[0].running.firing.map((entry) => entry.name)).toEqual(['Contact welcome']);
+        expect(perms.assignments()).toEqual([]);
+        expect(events).toEqual(['scope']);
+      });
+    });
+
     it('deletes the checkpoint of a run whose lease was refused after the take, before any write', async () => {
       const { target, events } = mutableTarget({
         refuseAssigning: { [DATA_LOAD]: 'INSUFFICIENT_ACCESS_OR_READONLY' },

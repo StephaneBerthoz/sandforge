@@ -451,10 +451,13 @@ import {
   muteLeaseRequests,
   muteLines,
   muteOrgOf,
+  narrowedMuteLines,
+  narrowedRunMute,
   planMute,
   type HeldMute,
   type RunMute,
 } from '../src/modules/forge/AutomationMuteLease.js';
+import { writesOfTheRows, type RunWrites } from '../src/modules/forge/writesOfTheRows.js';
 import { partialSummaryOf } from '../src/modules/forge/interruptedRun.js';
 import {
   ForgeRunJournal,
@@ -13096,10 +13099,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     write === 'insert' || (write === 'update' && updatedNames.has(objectApiName));
   // A rule the mute would lift refuses no row: its line says so, where it
   // said its rows would go again without a field — on the trap org, the
-  // rows went in whole.
-  const liftedByMute = muteAutomation
+  // rows went in whole. Planned again once the rows are read, what it no
+  // longer lifts is said then, and the summary's changes for the admin hold it.
+  let liftedByMute = muteAutomation
     ? planMute(targetAutomation, runWrites).plan.alsoLifts
     : undefined;
+  /** The writes the run makes once its rows are read: the graph's until then. */
+  let rowWrites: RunWrites = runWrites;
   say('');
   for (const line of gapLines(targetGaps, args.target, {
     decisions: gapDecisions,
@@ -13727,6 +13733,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const scopeCheckpointFirst = async (
     boundary: ForgeWriteBoundary,
     plan: WritePlan,
+    running: CommandCheckpointAsk['running'],
   ): Promise<string | undefined> => {
     if (!checkpoints || plan.totalRows === 0) return undefined;
     const writing = new Set(plan.objects.map(({ objectApiName }) => objectApiName));
@@ -13734,7 +13741,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       written: boundary.objects
         .map(({ objectApiName }) => objectApiName)
         .filter((name) => writing.has(name)),
-      running: { firing: stillRunningOf(gated, undefined, runWrites).firing },
+      running,
     };
     try {
       checkpointPlanned = { ask, estimate: await checkpoints.scope(ask) };
@@ -13744,6 +13751,33 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
   };
   const unreadOf = (err: unknown): { unread: string } => ({ unread: extractErrorMessage(err) });
+  /**
+   * Once the gate has the rows, the writes they make (`writesOfTheRows`), the
+   * mute planned again for them — said when it assigns fewer sets, and what
+   * those no longer lift — and what still runs as they go in: what the gate
+   * counts against the storage, scopes the checkpoint from and prices the
+   * lease of, and what the lease assigns. Planned from the graph, a clone of
+   * an account into a client's sandbox assigned a set for a flow of an object
+   * it wrote no record of, and its checkpoint held eleven objects for three
+   * records.
+   */
+  const atTheRows = (
+    boundary: ForgeWriteBoundary,
+    plan: WritePlan,
+  ): { running: CommandCheckpointAsk['running']; lines: string[] } => {
+    rowWrites = writesOfTheRows(boundary.objects, plan, runWrites);
+    const lines: string[] = [];
+    if (mute) {
+      const before = mute.plan;
+      mute = narrowedRunMute(mute, rowWrites);
+      if (muteAutomation) liftedByMute = mute.plan?.alsoLifts;
+      lines.push(...narrowedMuteLines(before, mute).map((line) => `  ${line}`));
+    }
+    return {
+      running: { firing: stillRunningOf(mute?.automation ?? gated, undefined, rowWrites).firing },
+      lines,
+    };
+  };
   /**
    * What the command has sent each org by the time its gate prices the run,
    * as counted, the read of the deliverability apart, its own part: what the
@@ -13785,12 +13819,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       });
     }
     const plan = wholeOrgWritePlanOf(boundary.objects, measures);
+    const { running, lines: muteNarrowed } = atTheRows(boundary, plan);
     // What the target's automation that still runs creates under each record
     // the run writes, counted with the records against the data storage, as
     // a sample counts it.
-    const automation = automationRoomOf(
-      { firing: stillRunningOf(gated, undefined, runWrites).firing },
-      (objectApiName, act) => runWrites(objectApiName, act),
+    const automation = automationRoomOf(running, (objectApiName, act) =>
+      rowWrites(objectApiName, act),
     ).perRecord;
     // Of a sample, what its plan drew: the counts above are the plan's.
     const sampled = measures.sample?.report;
@@ -13798,7 +13832,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       sampleSaid = sampled;
       runAudit().sampled(sampled);
     }
-    const checkpointFailed = await scopeCheckpointFirst(boundary, plan);
+    const checkpointFailed = await scopeCheckpointFirst(boundary, plan, running);
     const updatedAfterInsert = [...updatedNames];
     let dry: WholeOrgDryRun | undefined;
     let priced: WholeOrgPriced;
@@ -13938,6 +13972,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       }
     }
     for (const line of writePlanLines(plan, storageCheck, args.target)) say(line);
+    for (const line of muteNarrowed) say(line);
     const asBusiness = personAccountsAsBusinessLine(measures, args.source, args.target);
     if (asBusiness !== undefined) say(asBusiness);
     for (const line of wholeOrgGateLines(
@@ -14088,13 +14123,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // counts it: on a trap org, 41 accounts and their 1 200 contacts were
     // said to take 2.58 MB of the 5 MB it had left, and a flow no mute
     // reaches opens a task under each contact, about 2.3 MB more.
-    const automation = automationRoomOf(
-      { firing: stillRunningOf(gated, undefined, runWrites).firing },
-      (objectApiName, act) => runWrites(objectApiName, act),
+    const { running, lines: muteNarrowed } = atTheRows(boundary, plan);
+    const automation = automationRoomOf(running, (objectApiName, act) =>
+      rowWrites(objectApiName, act),
     ).perRecord;
     const check = storageCheckOf(plan, storage, automationBytesOf(plan, automation));
     say('');
     for (const line of writePlanLines(plan, check, args.target)) say(line);
+    for (const line of muteNarrowed) say(line);
     // The daily API requests the rows take of the target, read with its
     // storage, or on their own when the storage could not be read: a clone
     // into an org whose integrations had spent the day's requests stopped part
@@ -14115,7 +14151,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         written: boundary.objects
           .map(({ objectApiName }) => objectApiName)
           .filter((name) => writing.has(name)),
-        running: { firing: stillRunningOf(gated, undefined, runWrites).firing },
+        running,
       };
       try {
         checkpointPlanned = { ask, estimate: await checkpoints.scope(ask) };
@@ -14785,8 +14821,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     mutedAutomation = lease.outcome;
     // A set the lease does not hold leaves running what it was to keep quiet:
     // a sender of it the run was not refused for refuses it now, and the
-    // run's end gives the lease back, nothing written.
-    const relit = emails?.afterLease(lease.outcome, args.acceptEmails);
+    // run's end gives the lease back, nothing written. Weighed against the
+    // plan the lease was taken from, made again for the rows.
+    const relit = emails?.afterLease(
+      lease.outcome,
+      args.acceptEmails,
+      mute.plan ? { plan: mute.plan, writes: rowWrites } : undefined,
+    );
     if (relit) throw new ForgeRunGateError(relit.code, relit.message);
     return {
       ...allowedAtTheGate,

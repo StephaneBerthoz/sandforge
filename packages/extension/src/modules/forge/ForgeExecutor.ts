@@ -16146,7 +16146,11 @@ export class ForgeExecutor {
     for (const statement of statements) {
       const from = statement.indexOf(' FROM ');
       const rest = statement.slice(from).replace(/ LIMIT \d+$/, '');
-      if (!statement.startsWith('SELECT ') || from < 0 || !rest.startsWith(` FROM ${objectApiName}`)) {
+      if (
+        !statement.startsWith('SELECT ') ||
+        from < 0 ||
+        !rest.startsWith(` FROM ${objectApiName}`)
+      ) {
         return undefined;
       }
       try {
