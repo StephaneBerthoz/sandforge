@@ -164,7 +164,9 @@ them that differ:
 requests without the editor: the diff (`--type`, `--all-types`), the
 permission sets and profiles, the objects and the Organization settings of the
 two orgs, and a validation (`--validate <Type:Name>`), check-only. None of them
-writes to either org. [Command line & CI](../../ci-examples/README.md) lists
+writes to either org. With no `--op`, it sends the first four; given no
+category, it leaves the diff out, as the page runs none with nothing ticked,
+says so and sends the other three. [Command line & CI](../../ci-examples/README.md) lists
 its flags and its exit codes.
 
 The diff is signed as the page signs it: + for a component only the source

@@ -148,7 +148,15 @@ function orgApi(
       });
     }),
   };
-  return { version: '66.0', metadata, limitInfo: undefined };
+  return {
+    version: '66.0',
+    metadata,
+    limitInfo: undefined,
+    // The permission sets, profiles and Organization record the read
+    // operations ask for, and the objects describeGlobal lists: none.
+    query: vi.fn(() => Promise.resolve({ done: true, totalSize: 0, records: [] })),
+    describeGlobal: vi.fn(() => Promise.resolve({ sobjects: [] })),
+  };
 }
 
 type OrgApi = ReturnType<typeof orgApi>;
@@ -721,6 +729,24 @@ describe('sandforge compare, a diff', () => {
     );
     expect(stdout).toContain('  only in the source CustomField: Account.Gate__c, Account.Tier__c');
     expect(stdout).toContain('  only in the target CustomField: Account.Old__c');
+  });
+
+  it('runs the default operations that need no category when none is given, and says the diff was left out', async () => {
+    // Its help gave the first four as the default; given no category, the
+    // line was refused, exit 2, for a diff nobody had asked for.
+    const h = harness({ fields });
+    const { code, stdout } = await h.run(noTerminal());
+
+    expect(code).toBe(0);
+    expect(h.sent.map((r) => r.type)).toEqual([
+      'compare:permissions',
+      'compare:snapshots',
+      'compare:drift',
+    ]);
+    expect(stdout).toContain(
+      'no --type or --all-types: the diff is left out, as the page runs none with no ' +
+        'category ticked; give --type <Type> or --all-types to diff the metadata',
+    );
   });
 
   it('names the changes in --json beside the page’s answer, which keeps its published words', async () => {

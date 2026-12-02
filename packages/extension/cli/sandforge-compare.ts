@@ -82,7 +82,9 @@ Options:
   --op <name>            execute | permissions | snapshots | drift |
                          validate-deployment; repeat for more
                          (default: the first four, or validate-deployment
-                         alone when --validate is given)
+                         alone when --validate is given; with no --type or
+                         --all-types, the last three, and a line says the
+                         diff was left out)
   --type <Type>          a metadata category to diff (execute); repeat for more
   --all-types            every category the page offers, as "Select all" does
   --exclude-managed      leave out what a managed package installed (execute),
@@ -223,6 +225,8 @@ interface CliArgs {
   target: string;
   /** The requests of a comparison; none with --deploy, which sends its own two. */
   operations: Operation[];
+  /** No operation, component or category was given: the default runs without its diff. */
+  diffLeftOut: boolean;
   types: MetadataComponentType[];
   /** Whether the diff compares what a managed package installed; the page's box. */
   includeManaged: boolean;
@@ -306,6 +310,7 @@ export function parseArgs(argv: string[]): CliArgs {
       source: source as string,
       target: target as string,
       operations: [],
+      diffLeftOut: false,
       types: [],
       includeManaged: true,
       validation: { components: [], testLevel: 'NoTestRun', runTests: [] },
@@ -322,17 +327,6 @@ export function parseArgs(argv: string[]): CliArgs {
     }
   }
   const validation = parseValidation(collect, get, refuse);
-  const operations =
-    asked.length > 0
-      ? [...new Set(asked as Operation[])]
-      : validation.components.length > 0
-        ? (['validate-deployment'] as Operation[])
-        : [...READ_OPERATIONS];
-  if (operations.includes('validate-deployment') && validation.components.length === 0) {
-    // Nor does the page validate with nothing picked.
-    refuse('validate-deployment needs a component: give --validate Type:Name.');
-  }
-
   const named = collect('--type');
   for (const type of named) {
     if (!(PAGE_COMPONENT_TYPES as readonly string[]).includes(type)) {
@@ -344,15 +338,42 @@ export function parseArgs(argv: string[]): CliArgs {
   const types = args.includes('--all-types')
     ? [...PAGE_COMPONENT_TYPES]
     : [...new Set(named as MetadataComponentType[])];
+
+  // The default runs the diff when a category is given, as the page's Run
+  // does once one is ticked. Given none, the line its help gave as the
+  // default was refused, exit 2, for a diff nobody had asked for: the diff
+  // is left out, and the run says so.
+  const diffLeftOut =
+    asked.length === 0 && validation.components.length === 0 && types.length === 0;
+  const operations =
+    asked.length > 0
+      ? [...new Set(asked as Operation[])]
+      : validation.components.length > 0
+        ? (['validate-deployment'] as Operation[])
+        : READ_OPERATIONS.filter((op) => op !== 'execute' || !diffLeftOut);
+  if (operations.includes('validate-deployment') && validation.components.length === 0) {
+    // Nor does the page validate with nothing picked.
+    refuse('validate-deployment needs a component: give --validate Type:Name.');
+  }
   if (operations.includes('execute') && types.length === 0) {
     // Nor does it run a diff with no category ticked.
     refuse('execute needs a category: give --type or --all-types, or leave execute out with --op.');
+  }
+  if (diffLeftOut) {
+    // Read by nothing once the diff is left out: a pipeline's gate on drift
+    // would have passed whatever the orgs hold.
+    for (const flag of ['--fail-on-drift', '--exclude-managed']) {
+      if (args.includes(flag)) {
+        refuse(`${flag} goes with a diff, which needs a category: give --type or --all-types.`);
+      }
+    }
   }
 
   return {
     source: source as string,
     target: target as string,
     operations,
+    diffLeftOut,
     types,
     includeManaged: !args.includes('--exclude-managed'),
     validation,
@@ -911,6 +932,12 @@ export async function main(
   if (deploy) {
     await deployFromLine({ args, deploy, host, source, target, log, terminal, progress });
     return;
+  }
+  if (args.diffLeftOut) {
+    log(
+      'no --type or --all-types: the diff is left out, as the page runs none with no category ' +
+        'ticked; give --type <Type> or --all-types to diff the metadata',
+    );
   }
 
   // A diff's answer carries `changes` beside it: the page's message names

@@ -71,11 +71,30 @@ describe('parseArgs', () => {
     expect(args.types).toEqual([]);
   });
 
-  it('refuses a diff with no category, as the page keeps Run disabled', () => {
-    const { code, message } = refuse('--source', 'SRC', '--target', 'TGT');
+  it('refuses a diff asked for with no category, as the page keeps Run disabled', () => {
+    const { code, message } = refuse('--source', 'SRC', '--target', 'TGT', '--op', 'execute');
     expect(code).toBe(2);
     expect(message).toContain('--type');
   });
+
+  it('leaves the diff out of the operations it runs by default when no category is given, where it refused the line its help gave as the default', () => {
+    const args = parseArgs(argv('--source', 'SRC', '--target', 'TGT'));
+    expect(args.operations).toEqual(['permissions', 'snapshots', 'drift']);
+    expect(args.diffLeftOut).toBe(true);
+    expect(parseArgs(argv('--source', 'SRC', '--target', 'TGT', '--all-types')).diffLeftOut).toBe(
+      false,
+    );
+  });
+
+  it.each([['--fail-on-drift'], ['--exclude-managed']])(
+    'refuses %s with no category, which a run that leaves the diff out would read nothing of',
+    (flag) => {
+      const { code, message } = refuse('--source', 'SRC', '--target', 'TGT', flag);
+      expect(code).toBe(2);
+      expect(message).toContain(`${flag} goes with a diff`);
+      expect(message).toContain('--type');
+    },
+  );
 
   it('refuses a category the page does not offer', () => {
     expect(refuse('--source', 'S', '--target', 'T', '--type', 'CustomSetting').code).toBe(2);
