@@ -7,6 +7,8 @@ import {
   objectsRemovedWithSets,
   seedSweepInput,
   seedWrittenBetween,
+  SETS_TAKEN_AFTER,
+  setsTakenAfterPreviewed,
   writerOf,
   writesWindow,
   writtenSince,
@@ -121,6 +123,105 @@ describe('duplicateSetsOfRemoval', () => {
     expect(read.objects).toEqual(['DuplicateRecordSet']);
     expect(none.objects).toEqual([]);
     expect([read.unread, none.unread]).toEqual([undefined, undefined]);
+  });
+});
+
+describe('setsTakenAfterPreviewed', () => {
+  const C1 = fakeId('003', 1);
+  const C2 = fakeId('003', 2);
+  const A1 = fakeId('001', 1);
+  const created = [
+    { objectApiName: 'Contact', ids: [C1, C2] },
+    { objectApiName: 'Account', ids: [A1] },
+  ];
+  /** A preview's line of an object, sending `toDelete` of `planned`. */
+  const line = (objectApiName: string, planned: number, toDelete: number) => ({
+    objectApiName,
+    planned,
+    toDelete,
+    alreadyGone: 0,
+    changedSince: planned - toDelete,
+    keptChanged: planned - toDelete,
+    changedBy: {},
+    undeletable: 0,
+    notVisible: 0,
+    unread: 0,
+    reasons: [],
+  });
+  /** The sets of a run, read by their items, each item naming a record by its 18 characters. */
+  const setsHolding = (items: Array<{ DuplicateRecordSetId: string; RecordId: string }>) =>
+    duplicateSetsOfRemoval(
+      {
+        query: vi.fn(async (soql: string) => ({
+          records: soql.includes('WHERE RecordId IN')
+            ? items.map(({ DuplicateRecordSetId }) => ({ DuplicateRecordSetId }))
+            : items,
+        })),
+      } as unknown as RemovalOrg,
+      created,
+    );
+
+  it('counts a set every item of which names a record the removal sends, last, as the pass after its deletes takes it', async () => {
+    const sets = await setsHolding([
+      { DuplicateRecordSetId: fakeId('0GK', 1), RecordId: C1 },
+      { DuplicateRecordSetId: fakeId('0GK', 1), RecordId: A1 },
+    ]);
+
+    const { object } = await setsTakenAfterPreviewed(sets, created, [
+      line('Contact', 2, 2),
+      line('Account', 1, 1),
+    ]);
+
+    expect(object).toMatchObject({
+      objectApiName: 'DuplicateRecordSet',
+      planned: 1,
+      toDelete: 1,
+      reasons: [SETS_TAKEN_AFTER],
+    });
+  });
+
+  it('counts as one it may take a set naming a record of an object the removal keeps some of, and none naming a record of no run', async () => {
+    const sets = await setsHolding([
+      { DuplicateRecordSetId: fakeId('0GK', 1), RecordId: C1 },
+      { DuplicateRecordSetId: fakeId('0GK', 2), RecordId: A1 },
+      { DuplicateRecordSetId: fakeId('0GK', 2), RecordId: fakeId('001', 9) },
+    ]);
+
+    const { object } = await setsTakenAfterPreviewed(sets, created, [
+      line('Contact', 2, 1),
+      line('Account', 1, 1),
+    ]);
+
+    expect(object).toMatchObject({ planned: 1, toDelete: 0 });
+    expect(object?.reasons[1]).toBe(
+      '1 of them name a record of the run the removal may keep: deleted only if it goes',
+    );
+  });
+
+  it('counts nothing when no set would go, and says why when their items could not be read', async () => {
+    const none = await setsTakenAfterPreviewed(
+      await setsHolding([{ DuplicateRecordSetId: fakeId('0GK', 1), RecordId: C1 }]),
+      created,
+      [line('Contact', 2, 0), line('Account', 1, 1)],
+    );
+    let asked = 0;
+    const refused = await setsTakenAfterPreviewed(
+      await duplicateSetsOfRemoval(
+        {
+          query: vi.fn(async () => {
+            if (asked++ > 0) throw new Error('REQUEST_LIMIT_EXCEEDED');
+            return { records: [{ DuplicateRecordSetId: fakeId('0GK', 1) }] };
+          }),
+        } as unknown as RemovalOrg,
+        [{ objectApiName: 'Contact', ids: [C1] }],
+      ),
+      created,
+      [line('Contact', 2, 2)],
+    );
+
+    expect(none).toEqual({});
+    expect(refused.object).toBeUndefined();
+    expect(refused.note).toContain('REQUEST_LIMIT_EXCEEDED');
   });
 });
 

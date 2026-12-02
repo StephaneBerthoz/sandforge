@@ -225,6 +225,7 @@ import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
   seedSweepInput,
+  setsTakenAfterPreviewed,
 } from '../src/modules/seed/seedRunSweep.js';
 import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import { removalStatusWithSweep } from '../src/modules/forge/removalOutcome.js';
@@ -4252,12 +4253,23 @@ async function previewRemoval(
         '--leave-undeletable, which removes the rest and leaves those.',
     });
   }
+  // Of a run that kept no user, the sets the pass after its deletes takes,
+  // on a line of their own, last, as the removal's result counts them: the
+  // preview counted the run's records alone, and the removal that followed
+  // deleted the sets too. A run that kept its user has its removal take its
+  // sets itself, counted among its copies above.
+  const takenAfter =
+    subject.runUserId === undefined
+      ? await setsTakenAfterPreviewed(sets, run.created, preview.objects)
+      : {};
+  if (takenAfter.note) notes.push(takenAfter.note);
+  const objects = takenAfter.object ? [...preview.objects, takenAfter.object] : preview.objects;
   answer(
     {
       // The sum of its lines, the duplicate record sets the removal takes
       // among them, as the clone's preview counts it.
-      planned: preview.objects.reduce((sum, object) => sum + object.planned, 0),
-      objects: preview.objects,
+      planned: objects.reduce((sum, object) => sum + object.planned, 0),
+      objects,
       ...(undeletable.length > 0 ? { undeletable } : {}),
       userNames: preview.userNames,
     },
