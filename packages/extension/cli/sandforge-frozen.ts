@@ -155,7 +155,7 @@ import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperat
 import { lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
-import { confirm, typed } from './prompt.js';
+import { confirm, endQuestionLine, typed } from './prompt.js';
 import { refusedLine, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import {
@@ -419,7 +419,8 @@ changed and a day has not gone by: each says "graph reused from <step>" or
 
 Ctrl-C stops a step after the call under way, a load recorded in the sas with
 what it wrote, which remove takes back; a SIGTERM — a CI job cancelled or timed
-out — or a SIGHUP stops it the same way. Ctrl-C again ends it at once.
+out — or a SIGHUP stops it the same way. Ctrl-C again ends it at once. Stopped
+at its question, a load or a removal ends there, nothing written or deleted.
 
 Exit codes: 0 the step finished — a removal with nothing to take included, and a
 removal's preview once said, its refusals included —, and verify's verdict is
@@ -2785,11 +2786,18 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   let taking: AbortController | undefined;
   /** Whether a Ctrl-C stopped that take: nothing of it kept, nothing written. */
   let stoppedTaking = false;
-  /** Whether a removal waits on its question: nothing is deleted yet, and no lease taken. */
+  /** Whether a load or a removal waits on its question: nothing is written yet, and no lease taken. */
   let asking = false;
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
+    // At its question, nothing was sent: said so on the question's line,
+    // ended first, and the step ends there.
+    if (asking) {
+      const ended = endQuestionLine();
+      process.stderr.write(`${ended ? '' : '\n'}${stoppedAtItsQuestionLine(args.step, words)}\n`);
+      process.exit(stopExitCode(signal));
+    }
     sayInterrupted(
       `the ${args.step === 'load' ? words.run : args.step} stops after the call under way, and ` +
         'says what it wrote',
@@ -3384,11 +3392,13 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           });
         }
         if (!args.yes) {
+          asking = true;
           const ok = await confirm(
             replay && replayPlan
               ? replay.question(replayPlan)
               : `Load the frozen dataset into ${args.target}${args.reload ? `, purging first what earlier loads created${args.sweep ? " and what the target's automation made for them" : ''}` : ''}?`,
           );
+          asking = false;
           if (!ok) {
             log('Nothing written.');
             return 'ended';
@@ -3829,6 +3839,19 @@ async function scopeCheckpoint(
   } catch (err: unknown) {
     return { refused: beforeRunFailedWords(err).replace(/ Nothing was written\.$/, '') };
   }
+}
+
+/**
+ * What a load or a removal stopped at its question says, the step ending
+ * there: nothing was sent, so nothing was written or deleted. It said it
+ * "stops after the call under way, and says what it wrote", and ended with
+ * nothing under way and nothing more said. Exported so it can be tested.
+ */
+export function stoppedAtItsQuestionLine(step: string, words: FrozenWords = DATASET_WORDS): string {
+  return step === 'remove'
+    ? 'interrupted at its question: the removal stopped before it deleted anything'
+    : `interrupted at its question: the ${step === 'load' ? words.run : step} stopped before ` +
+        'it wrote anything';
 }
 
 /**

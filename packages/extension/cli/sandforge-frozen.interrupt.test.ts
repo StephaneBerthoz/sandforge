@@ -18,6 +18,19 @@ vi.mock('./sfSession.js', () => ({
   makeConn: vi.fn(),
 }));
 
+/** The question a load asks without --yes, which a stop comes at, as a person's Ctrl-C does. */
+const asked = vi.hoisted(() => ({ signal: undefined as 'SIGINT' | 'SIGTERM' | undefined }));
+vi.mock('./prompt.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./prompt.js')>();
+  return {
+    ...actual,
+    confirm: vi.fn(async () => {
+      if (asked.signal) process.emit(asked.signal);
+      return true;
+    }),
+  };
+});
+
 /** What the load the fake handler runs saw: whether its run was stopped through the registry. */
 const seen = vi.hoisted(() => ({
   aborted: false,
@@ -65,7 +78,7 @@ vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
 }));
 
 import { makeConn } from './sfSession.js';
-import { frozenInterruptedLine, main } from './sandforge-frozen.js';
+import { frozenInterruptedLine, main, stoppedAtItsQuestionLine } from './sandforge-frozen.js';
 
 const argv = (...args: string[]): string[] => ['node', 'sandforge-frozen.ts', ...args];
 
@@ -93,6 +106,7 @@ beforeEach(() => {
   seen.aborted = false;
   seen.registered = false;
   seen.signal = 'SIGINT';
+  asked.signal = undefined;
   process.exitCode = undefined;
 });
 
@@ -100,6 +114,40 @@ afterEach(() => {
   vi.restoreAllMocks();
   process.exitCode = undefined;
   rmSync(sasDir, { recursive: true, force: true });
+});
+
+describe('sandforge-frozen stopped at its question', () => {
+  it('says it stopped at the question with nothing written, never that it says what it wrote, and exits 130', async () => {
+    // It said "the load stops after the call under way, and says what it
+    // wrote", and ended there: nothing was under way, and nothing was written.
+    asked.signal = 'SIGINT';
+    const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${String(code)}`);
+    }) as never);
+
+    const ended = await main(argv('load', '--config', configPath, '--target', 'TGT')).catch(
+      (err: unknown) => err,
+    );
+
+    expect(ended).toEqual(new Error('exit 130'));
+    expect(exit).toHaveBeenCalledWith(130);
+    expect(seen.registered).toBe(false);
+    const said = errors.join('');
+    expect(said).toContain(
+      'interrupted at its question: the load stopped before it wrote anything\n',
+    );
+    expect(said).not.toContain('says what it wrote');
+    expect(process.listenerCount('SIGINT')).toBe(0);
+  });
+
+  it('says of a removal stopped at its question that it deleted nothing, and of a replay that it wrote nothing', () => {
+    expect(stoppedAtItsQuestionLine('remove')).toBe(
+      'interrupted at its question: the removal stopped before it deleted anything',
+    );
+    expect(stoppedAtItsQuestionLine('load')).toBe(
+      'interrupted at its question: the load stopped before it wrote anything',
+    );
+  });
 });
 
 describe('sandforge-frozen at Ctrl-C', () => {
