@@ -378,6 +378,55 @@ describe('sandforge-seed --remove', () => {
     });
   });
 
+  it('ends partial, exit 3, when the org refuses the duplicate record set its deletes left empty, and names the set and the org’s answer', async () => {
+    // Run for real: a flow before the sets' delete refused it, "DuplicateRecordSet
+    // planned 1 deleted 0 refused 1", and the removal said success and exited 0,
+    // the refusal in its JSON alone.
+    const SET = fakeId('0GK', 1);
+    const REFUSED =
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: a duplicate record set cannot be deleted without the bypass.';
+    org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: false }],
+      Contact: [{ childSObject: 'DuplicateRecordItem', field: 'RecordId', cascadeDelete: true }],
+    });
+    const at = new Date(Date.now() - 10 * 60_000).toISOString();
+    org.add('Account', { Id: A1 }, at);
+    org.add('Account', { Id: A2 }, at);
+    org.add('Contact', { Id: C1, AccountId: A1 }, at);
+    org.add('Contact', { Id: C2, AccountId: A2 }, at);
+    org.add('DuplicateRecordSet', { Id: SET }, at);
+    org.add(
+      'DuplicateRecordItem',
+      { Id: fakeId('0GL', 1), RecordId: C1, DuplicateRecordSetId: SET },
+      at,
+    );
+    org.refuse.set(SET, REFUSED);
+    vi.mocked(removalOrg).mockReturnValue(org);
+    const exit = stubExit();
+
+    await expect(main(argv('--remove', file, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+
+    expect(exit.code()).toBe(3);
+    expect(JSON.parse(stdout)).toMatchObject({
+      result: {
+        status: 'partial',
+        objects: expect.arrayContaining([
+          expect.objectContaining({ objectApiName: 'DuplicateRecordSet', refused: 1 }),
+        ]),
+      },
+    });
+    const said = exit
+      .stderr()
+      .split('\n')
+      .find((line) => line.startsWith('duplicate record sets:'));
+    expect(said).toMatch(
+      /^duplicate record sets: TGT refused to delete 1 of the 1 the removal's deletes left empty: /,
+    );
+    expect(said).toContain(REFUSED);
+  });
+
   it('counts once the duplicate record set the removal took itself, the run’s user known, in its answer and its lines', async () => {
     // Live, a seed's removal said "DuplicateRecordSet: 11 deleted of 11 (11
     // the target's duplicate rules made of the run's records)", then, after

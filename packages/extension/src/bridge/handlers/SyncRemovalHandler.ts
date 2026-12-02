@@ -92,6 +92,7 @@ import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
   seedSweepInput,
+  statusWithSetsTaken,
   type DuplicateSetsOfRemoval,
 } from '../../modules/seed/seedRunSweep.js';
 import { DUPLICATE_SET_OBJECT } from '../../modules/forge/duplicateRecordSets.js';
@@ -1353,7 +1354,7 @@ export class SyncRemovalHandler implements DomainHandler {
       const result: SyncRemovalResult = {
         ...removed,
         objects: emptied.object ? [...removed.objects, emptied.object] : removed.objects,
-        status: removalStatusWithSweep(removed.status, swept),
+        status: removalStatusWithSweep(statusWithSetsTaken(removed.status, emptied), swept),
         ...(swept ? { sweep: swept } : {}),
         ...(mutedAutomation ? { mutedAutomation } : {}),
       };
@@ -1364,7 +1365,8 @@ export class SyncRemovalHandler implements DomainHandler {
         module: 'sync',
         operationId,
         orgId,
-        outcome: removalAuditOutcome(removed),
+        // A set the org refused to delete counts as a record of the run it refused.
+        outcome: removalAuditOutcome({ status: statusWithSetsTaken(removed.status, emptied) }),
         guard: decision,
         objects: withRestoreAudit(
           removalAuditObjects(result.objects),

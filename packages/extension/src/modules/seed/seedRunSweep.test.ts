@@ -8,7 +8,9 @@ import {
   seedSweepInput,
   seedWrittenBetween,
   SETS_TAKEN_AFTER,
+  setsRefusedLines,
   setsTakenAfterPreviewed,
+  statusWithSetsTaken,
   writerOf,
   writesWindow,
   writtenSince,
@@ -222,6 +224,41 @@ describe('setsTakenAfterPreviewed', () => {
     expect(none).toEqual({});
     expect(refused.object).toBeUndefined();
     expect(refused.note).toContain('REQUEST_LIMIT_EXCEEDED');
+  });
+});
+
+describe('the sets the org refused to delete once the deletes left them empty', () => {
+  const refused = {
+    object: {
+      objectApiName: 'DuplicateRecordSet',
+      planned: 2,
+      deleted: 1,
+      alreadyGone: 0,
+      keptChanged: 0,
+      keptDependents: 0,
+      refused: 1,
+      heldBy: [],
+      unchecked: [],
+      reasons: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: not without the bypass.'],
+    },
+  };
+
+  it('leaves a removal that took every record of the run partial, as a record it refused would', () => {
+    expect(statusWithSetsTaken('success', refused)).toBe('partial');
+    expect(statusWithSetsTaken('success', { object: { ...refused.object, refused: 0 } })).toBe(
+      'success',
+    );
+    expect(statusWithSetsTaken('success', {})).toBe('success');
+    expect(statusWithSetsTaken('cancelled', refused)).toBe('cancelled');
+    expect(statusWithSetsTaken('failure', refused)).toBe('failure');
+  });
+
+  it('names them with the org’s answer, and nothing when it refused none', () => {
+    expect(setsRefusedLines(refused, 'TGT')).toEqual([
+      "duplicate record sets: TGT refused to delete 1 of the 2 the removal's deletes left empty: " +
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: not without the bypass.',
+    ]);
+    expect(setsRefusedLines({}, 'TGT')).toEqual([]);
   });
 });
 

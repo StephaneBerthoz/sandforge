@@ -43,6 +43,7 @@
 import type {
   ForgeTargetAutomation,
   ForgeUndoObjectResult,
+  ForgeUndoStatus,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 
@@ -100,7 +101,7 @@ export async function seedWrittenBetween(
 }
 
 /** What a removal did of the duplicate record sets its deletes left empty. */
-interface EmptyDuplicateSets {
+export interface EmptyDuplicateSets {
   /** The sets, as a line of the removal's objects; absent when none was left empty. */
   object?: ForgeUndoObjectResult;
   /** Why they could not be read, when they could not: said, never thrown. */
@@ -293,6 +294,36 @@ export function objectsRemovedWithSets(
   run: { userKept: boolean },
 ): string[] {
   return [...new Set([...objectsRemovedOf(objects, [], run), ...sets.objects])];
+}
+
+/**
+ * A removal's status once the pass after its deletes took the sets they left
+ * empty: partial when the org refused one, as it is when it refuses a record
+ * of the run. Run for real, a flow before the sets' delete refused it, and
+ * the removal said success and exited 0, the refusal in its JSON alone.
+ */
+export function statusWithSetsTaken(
+  status: ForgeUndoStatus,
+  emptied: Pick<EmptyDuplicateSets, 'object'>,
+): ForgeUndoStatus {
+  return status === 'success' && (emptied.object?.refused ?? 0) > 0 ? 'partial' : status;
+}
+
+/**
+ * What the command line says of the sets the org refused to delete once the
+ * removal's deletes left them empty, with the org's answer: nothing when it
+ * refused none.
+ */
+export function setsRefusedLines(
+  emptied: Pick<EmptyDuplicateSets, 'object'>,
+  target: string,
+): string[] {
+  const object = emptied.object;
+  if (!object || object.refused === 0) return [];
+  return [
+    `duplicate record sets: ${target} refused to delete ${object.refused} of the ` +
+      `${object.planned} the removal's deletes left empty: ${object.reasons.join('; ')}`,
+  ];
 }
 
 /** Why a preview's line of duplicate record sets counts them: the pass after the deletes takes them. */

@@ -108,6 +108,8 @@ import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
   seedSweepInput,
+  setsRefusedLines,
+  statusWithSetsTaken,
 } from '../src/modules/seed/seedRunSweep.js';
 import { listSweep, sweepParts } from '../src/modules/forge/ForgeRunSweep.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
@@ -4337,7 +4339,10 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   }
   const { readWhole, filesForgotten } = outcome.result;
   const sweep = parts?.result();
-  const status = removalStatusWithSweep(outcome.result.status, sweep);
+  // A set the org refused to delete leaves the removal partial, as a record
+  // of the run it refused does, and is named with the org's answer.
+  const status = removalStatusWithSweep(statusWithSetsTaken(outcome.result.status, emptied), sweep);
+  if (args.json) for (const line of setsRefusedLines(emptied, args.target)) say(line);
   const objects = emptied.object
     ? [...outcome.result.objects, emptied.object]
     : outcome.result.objects;

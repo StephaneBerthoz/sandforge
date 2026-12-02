@@ -74,6 +74,7 @@ import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
   seedSweepInput,
+  statusWithSetsTaken,
   type DuplicateSetsOfRemoval,
 } from '../../modules/seed/seedRunSweep.js';
 import { DUPLICATE_SET_OBJECT } from '../../modules/forge/duplicateRecordSets.js';
@@ -1222,7 +1223,7 @@ export class SeedRemovalHandler implements DomainHandler {
       }
       const result: SeedRemovalResult = {
         runId: removed.runId,
-        status: removalStatusWithSweep(removed.status, swept),
+        status: removalStatusWithSweep(statusWithSetsTaken(removed.status, emptied), swept),
         includeChanged: removed.includeChanged,
         objects: emptied.object ? [...removed.objects, emptied.object] : removed.objects,
         finishedAt: removed.finishedAt,
@@ -1237,7 +1238,8 @@ export class SeedRemovalHandler implements DomainHandler {
         module: 'seed',
         operationId,
         orgId,
-        outcome: removalAuditOutcome(removed),
+        // A set the org refused to delete counts as a record of the run it refused.
+        outcome: removalAuditOutcome({ status: statusWithSetsTaken(removed.status, emptied) }),
         guard: decision,
         objects: removalAuditObjects(result.objects),
         ...(result.leftBy ? { leftBy: result.leftBy } : {}),

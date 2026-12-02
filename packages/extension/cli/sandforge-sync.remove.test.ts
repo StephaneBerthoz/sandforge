@@ -825,6 +825,53 @@ describe('sandforge-sync --remove', () => {
     });
   });
 
+  it('ends partial, exit 3, when the org refuses a duplicate record set its deletes left empty, and names the sets and the org’s answer', async () => {
+    // A Seed run's removal, run for real, said success and exited 0 once a
+    // flow refused the delete of its emptied set; Sync's takes them alike.
+    const SET = fakeId('0GK', 1);
+    const REFUSED =
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: a duplicate record set cannot be deleted without the bypass.';
+    org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+      Contact: [{ childSObject: 'DuplicateRecordItem', field: 'RecordId', cascadeDelete: true }],
+    });
+    const at = new Date(Date.now() - 10 * 60_000).toISOString();
+    org.add('Account', { Id: A1 }, at);
+    org.add('Account', { Id: A2 }, at);
+    org.add('Contact', { Id: C1, AccountId: A1 }, at);
+    org.add('DuplicateRecordSet', { Id: SET }, at);
+    org.add(
+      'DuplicateRecordItem',
+      { Id: fakeId('0GL', 1), RecordId: C1, DuplicateRecordSetId: SET },
+      at,
+    );
+    org.refuse.set(SET, REFUSED);
+    vi.mocked(removalOrg).mockReturnValue(org);
+    const exit = stubExit();
+
+    await expect(main(argv('--remove', file, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+
+    expect(exit.code()).toBe(3);
+    expect(JSON.parse(stdout)).toMatchObject({
+      result: {
+        status: 'partial',
+        objects: expect.arrayContaining([
+          expect.objectContaining({ objectApiName: 'DuplicateRecordSet', refused: 1 }),
+        ]),
+      },
+    });
+    const said = exit
+      .stderr()
+      .split('\n')
+      .find((line) => line.startsWith('duplicate record sets:'));
+    expect(said).toMatch(
+      /^duplicate record sets: TGT refused to delete 1 of the 1 the removal's deletes left empty: /,
+    );
+    expect(said).toContain(REFUSED);
+  });
+
   it('takes the duplicate record sets its deletes left empty, keeps one still holding a record that stays, and names them', async () => {
     // Run for real on a Developer Edition, two runs of the same two contacts:
     // the second's duplicate rule put each of its contacts in a set with the
