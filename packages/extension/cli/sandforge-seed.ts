@@ -220,7 +220,7 @@ import {
   droppedRunWords,
   nodeSeedRunsDropped,
 } from '../src/modules/seed/seedRunsDropped.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
@@ -2714,7 +2714,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Said before the first write, on stderr with --json: the file is begun
   // with the first records the org takes.
   if (runFilePath !== undefined) {
-    log(`run file: ${runFilePath} (--remove ${runFilePath} takes back what the run creates)`);
+    log(
+      `run file: ${runFilePath} (--remove ${typedWord(runFilePath)} takes back what the run creates)`,
+    );
   }
   const releaseStop = args.dryRun ? () => undefined : onStopSignal(interrupt);
   let result: Awaited<ReturnType<typeof orchestrator.execute>>;
@@ -2829,7 +2831,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (runFilePath !== undefined && existsSync(runFilePath)) {
       process.stderr.write(
         `the seed stopped on an error; what it created is kept in ${runFilePath}, and ` +
-          `--remove ${runFilePath} takes it back\n`,
+          `--remove ${typedWord(runFilePath)} takes it back\n`,
       );
     }
     throw err;
@@ -2988,7 +2990,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     log(
       `\ncreated ${created} record(s) in ${args.target}: ` +
         (keptInFile !== undefined
-          ? `--remove ${keptInFile} takes them back`
+          ? `--remove ${typedWord(keptInFile)} takes them back`
           : 'run with --json and save the summary to a file, and --remove takes them back from it'),
     );
   }
@@ -3084,7 +3086,7 @@ export function refusalLines(errors: readonly string[]): string[] {
 export function seedInterruptedLine(runFile?: string): string {
   return runFile !== undefined
     ? `interrupted: the seed stopped before it was through; ${runFile} keeps what it wrote, ` +
-        `and --remove ${runFile} takes it back`
+        `and --remove ${typedWord(runFile)} takes it back`
     : 'interrupted: the seed stopped before it was through; the summary above says what it ' +
         'wrote, and --remove takes it back from that summary saved to a file (--json)';
 }

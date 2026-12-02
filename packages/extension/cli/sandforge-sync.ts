@@ -208,7 +208,7 @@ import {
   SYNC_READ_CAP_MIN,
   readCutRemedy,
 } from '../src/modules/sync/syncReadCap.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import {
   toolingQueriesOver,
   toolingValidationRules,
@@ -2167,7 +2167,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const filePath = runs?.pathOf(runId);
     if (runFileSaid || filePath === undefined) return;
     runFileSaid = true;
-    say(`run file: ${filePath} (--remove ${filePath} takes back what the run creates)`);
+    say(`run file: ${filePath} (--remove ${typedWord(filePath)} takes back what the run creates)`);
   };
   const both = bothRecorders(kept, runFile);
   // Said too as the first call or creation is kept, whatever wrote it.
@@ -2932,7 +2932,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       if (runFilePath !== undefined && existsSync(runFilePath)) {
         process.stderr.write(
           `the run stopped on an error; what it created is kept in ${runFilePath}, and ` +
-            `--remove ${runFilePath} takes it back\n`,
+            `--remove ${typedWord(runFilePath)} takes it back\n`,
         );
       }
       throw err;
@@ -3126,7 +3126,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (over > 0) {
     log(
       `\nwrote over ${over} record(s) of ${args.target}, their values from before kept in ` +
-        `${join(backupDir, 'backups')}: --remove ${keptInFile ?? 'with the --json summary'} ` +
+        `${join(backupDir, 'backups')}: --remove ${keptInFile !== undefined ? typedWord(keptInFile) : 'with the --json summary'} ` +
         'gives them back',
     );
   }
@@ -3134,7 +3134,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     log(
       `\ncreated ${count} record(s) and file(s) in ${args.target}: ` +
         (keptInFile !== undefined
-          ? `--remove ${keptInFile} takes them back`
+          ? `--remove ${typedWord(keptInFile)} takes them back`
           : 'run with --json and save the summary to a file, and --remove takes them back from it'),
     );
   }
