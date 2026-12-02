@@ -6,7 +6,7 @@ import type {
 } from '@sandforge/shared';
 
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
-import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import type { ObjectFieldDefinitions, ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
 import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
@@ -46,6 +46,11 @@ export interface PreparedErasure {
   erased?: ErasedField[];
   /** Delete: the records to delete. */
   ids?: string[];
+  /**
+   * In place: what `FieldDefinition` answered for the object, read with its
+   * classification: its field history is read from it, not asked again.
+   */
+  definitions?: ObjectFieldDefinitions;
 }
 
 /**
@@ -150,15 +155,17 @@ export async function prepareErasure(
         );
         continue;
       }
-      prepared.push(
-        await prepareAnonymization(
+      const definitions = classification?.definitions?.get(target.objectApiName);
+      prepared.push({
+        ...(await prepareAnonymization(
           conn,
           detector,
           object,
           target.ids,
           classification?.objects.get(target.objectApiName),
-        ),
-      );
+        )),
+        ...(definitions ? { definitions } : {}),
+      });
       continue;
     }
     if (object.deletable !== true) {

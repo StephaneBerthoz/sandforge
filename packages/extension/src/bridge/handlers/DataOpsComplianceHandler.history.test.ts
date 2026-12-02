@@ -158,7 +158,12 @@ function janeOrg(deletable: boolean) {
     soap: { getServerTimestamp: vi.fn(async () => ({ timestamp: new Date().toISOString() })) },
   };
   vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
-  return { lines, update, destroy };
+  /** The FieldDefinition statements sent for an object. */
+  const definitionReads = (object: string): number =>
+    conn.tooling.query.mock.calls.filter(
+      ([soql]) => soql.includes('FROM FieldDefinition') && soql.includes(`'${object}'`),
+    ).length;
+  return { lines, update, destroy, definitionReads };
 }
 
 function createDeps(): HandlerDeps {
@@ -233,6 +238,18 @@ describe('DataOpsComplianceHandler — field history of an erasure in place', ()
         deletable: false,
       },
     ]);
+  });
+
+  it('reads FieldDefinition once per object for its classification and its history alike', async () => {
+    const { definitionReads } = janeOrg(true);
+
+    await eraseJane({ dryRun: true });
+    expect(answer<{ history?: unknown[] }>('dataops:dsr:erase:response').history).toHaveLength(1);
+    expect(definitionReads('Contact')).toBe(1);
+
+    await eraseJane({ dryRun: false, purgeHistory: true });
+    expect(answer<{ historyRun?: unknown }>('dataops:dsr:erase:response').historyRun).toBeDefined();
+    expect(definitionReads('Contact')).toBe(2);
   });
 
   it('refuses an erasure asked to delete the history where the user may not, before anything is written', async () => {

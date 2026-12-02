@@ -292,6 +292,35 @@ describe('readMaskingHistory', () => {
     });
   });
 
+  it('takes the definitions it is given, and asks FieldDefinition only of the objects it was not', async () => {
+    const org = fakeOrg({ lines: LINES, deletable: true });
+    const given = new Map([
+      [
+        'contact',
+        {
+          fields: new Map([
+            ['email', { name: 'Email', complianceGroups: [], historyTracked: true }],
+          ]),
+        },
+      ],
+    ]);
+    const [read] = await readMaskingHistory(
+      org,
+      [{ objectApiName: 'Contact', fields: ['Email'], records: { all: true } }],
+      { count: true, definitions: given },
+    );
+    expect(read).toMatchObject({ trackedFields: ['Email'], rows: 3 });
+    expect(org.statements.some((s) => s.includes('FieldDefinition'))).toBe(false);
+    // A refusal given is the org's answer already: not asked again either.
+    const refused = await readMaskingHistory(
+      org,
+      [{ objectApiName: 'Contact', fields: ['Email'], records: { all: true } }],
+      { count: false, definitions: new Map([['Contact', { fields: new Map(), refused: 'no' }]]) },
+    );
+    expect(refused[0]?.unread).toContain('no');
+    expect(org.statements.some((s) => s.includes('FieldDefinition'))).toBe(false);
+  });
+
   it('reads no line when asked not to count', async () => {
     const org = fakeOrg({ tracked: ['Email'], lines: LINES, deletable: true });
     const [read] = await readMaskingHistory(

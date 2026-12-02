@@ -34,6 +34,12 @@ describe('readOrgClassification', () => {
     expect(read.asked).toEqual(['Contact', 'Lead']);
     expect([...(result.objects.get('Contact')?.fields.keys() ?? [])]).toEqual(['reference__c']);
     expect(result.objects.get('Lead')).toEqual({ fields: new Map() });
+    // What FieldDefinition answered, given back for another reader of the same fields.
+    expect([...(result.definitions?.get('Contact')?.fields.keys() ?? [])]).toEqual([
+      'reference__c',
+      'title',
+    ]);
+    expect(result.definitions?.has('Lead')).toBe(true);
   });
 
   it('reads Contact behind the person account fields of Account, one request more', async () => {

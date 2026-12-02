@@ -36,7 +36,11 @@ import * as z from 'zod';
 import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { readFieldDefinitions, type ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import {
+  readFieldDefinitions,
+  type ObjectFieldDefinitions,
+  type ToolingRead,
+} from '../../core/precheck/fieldDefinitions.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
 
 /** The code a run asked to delete field history is refused under, where the user may not. */
@@ -266,17 +270,29 @@ export async function countHistoryLines(
  *
  * @param count - Whether to count the lines; a run that only needs to know
  *   whether it may delete them does not.
+ * @param definitions - What `FieldDefinition` already answered for some of
+ *   the objects, by object name, its refusal included: those are not asked
+ *   again. A caller that read the classification gives it: one statement per
+ *   object, not two.
  */
 export async function readMaskingHistory(
   org: HistoryOrg,
   targets: readonly HistoryTarget[],
-  options: { count: boolean },
+  options: { count: boolean; definitions?: ReadonlyMap<string, ObjectFieldDefinitions> },
 ): Promise<HistoryOfObject[]> {
   const wanted = targets.filter((t) => t.fields.length > 0 && API_NAME.test(t.objectApiName));
   if (wanted.length === 0) return [];
-  const { objects: definitions } = await readFieldDefinitions(
-    org.tooling,
-    wanted.map((t) => t.objectApiName),
+  const given = (objectApiName: string): ObjectFieldDefinitions | undefined =>
+    [...(options.definitions ?? [])].find(
+      ([name]) => name.toLowerCase() === objectApiName.toLowerCase(),
+    )?.[1];
+  const toRead = wanted.map((t) => t.objectApiName).filter((name) => given(name) === undefined);
+  const { objects: read } =
+    toRead.length > 0
+      ? await readFieldDefinitions(org.tooling, toRead)
+      : { objects: new Map<string, ObjectFieldDefinitions>() };
+  const definitions = new Map(
+    wanted.map((t) => [t.objectApiName, given(t.objectApiName) ?? read.get(t.objectApiName)]),
   );
   const found: HistoryOfObject[] = [];
   for (const target of wanted) {

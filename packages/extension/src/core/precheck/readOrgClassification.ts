@@ -20,6 +20,13 @@ export interface OrgClassificationRead {
   objects: Map<string, ObjectClassification>;
   /** Tooling requests sent: one per object, and one more for Contact behind person accounts. */
   requests: number;
+  /**
+   * What `FieldDefinition` answered for each object asked, by object as
+   * given: another reader of the same fields — what field history tracks —
+   * takes it from here rather than ask the org again. Absent from a read
+   * that sent no statement.
+   */
+  definitions?: Map<string, ObjectFieldDefinitions>;
 }
 
 /** A read whose every object the org refused with the same answer, said once. */
@@ -85,7 +92,7 @@ export async function readOrgClassification(
       ),
     });
   }
-  return { objects, requests };
+  return { objects, requests, definitions };
 }
 
 /** A connection's Tooling query and its next pages, as `readOrgClassification` reads through. */

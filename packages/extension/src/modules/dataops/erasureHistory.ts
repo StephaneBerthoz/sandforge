@@ -5,6 +5,7 @@
  * masking says and deletes them (`maskingHistory`).
  */
 
+import type { ObjectFieldDefinitions } from '../../core/precheck/fieldDefinitions.js';
 import type { HistoryPurge, HistoryTarget } from './maskingHistory.js';
 import type { OrgSession } from './RecordRemoval.js';
 import type { PreparedErasure } from './SubjectErasure.js';
@@ -22,6 +23,20 @@ export function erasureHistoryTargets(prepared: readonly PreparedErasure[]): His
     if (fields.length === 0 || ids.length === 0) return [];
     return [{ objectApiName: object.objectApiName, fields, records: { ids } }];
   });
+}
+
+/**
+ * What `FieldDefinition` answered for the objects an erasure prepared, read
+ * with their classification: the history read takes them as they are.
+ */
+export function erasureDefinitions(
+  prepared: readonly PreparedErasure[],
+): Map<string, ObjectFieldDefinitions> {
+  return new Map(
+    prepared.flatMap((object) =>
+      object.definitions ? [[object.objectApiName, object.definitions] as const] : [],
+    ),
+  );
 }
 
 /** Whether a row of a write's answer says the org saved its record. */

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { erasureHistoryTargets, historyWrittenSession } from './erasureHistory.js';
+import {
+  erasureDefinitions,
+  erasureHistoryTargets,
+  historyWrittenSession,
+} from './erasureHistory.js';
 import type { OrgSession } from './RecordRemoval.js';
 import type { PreparedErasure } from './SubjectErasure.js';
 
@@ -39,6 +43,15 @@ describe('erasureHistoryTargets', () => {
         planned({ records: [] }),
       ]),
     ).toEqual([]);
+  });
+});
+
+describe('erasureDefinitions', () => {
+  it('gives the history read what FieldDefinition answered with the classification', () => {
+    const definitions = { fields: new Map() };
+    expect(
+      erasureDefinitions([planned({ definitions }), planned({ objectApiName: 'Lead' })]),
+    ).toEqual(new Map([['Contact', definitions]]));
   });
 });
 

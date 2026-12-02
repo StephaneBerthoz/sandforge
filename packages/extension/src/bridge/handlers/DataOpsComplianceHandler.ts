@@ -69,6 +69,7 @@ import {
   type HistoryOfObject,
 } from '../../modules/dataops/maskingHistory.js';
 import {
+  erasureDefinitions,
   erasureHistoryTargets,
   historyWrittenSession,
 } from '../../modules/dataops/erasureHistory.js';
@@ -835,7 +836,11 @@ export class DataOpsComplianceHandler implements DomainHandler {
     if (targets.length === 0) return [];
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
-      return await readMaskingHistory(historyOrgOf(conn), targets, { count });
+      // Read with the classification already: FieldDefinition is asked once per object.
+      return await readMaskingHistory(historyOrgOf(conn), targets, {
+        count,
+        definitions: erasureDefinitions(prepared),
+      });
     } catch (err: unknown) {
       this.deps.log(
         `[WARN] dataops:dsr:erase: the field history of what it overwrites was not read: ` +
