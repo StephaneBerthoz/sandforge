@@ -317,6 +317,13 @@ test('fits from the review with what the run is set to do, and Undo fit gives th
   page,
 }) => {
   const bridge = await reviewOfARefusedPlan(page, 'Dark 2026');
+  // The box waits for the target to say its user may assign permission sets.
+  await expect
+    .poll(async () => (await outgoing(page, 'org:assign-right')).length, { timeout: 10_000 })
+    .toBeGreaterThan(0);
+  await respondToAll(page, 'org:assign-right', 'org:assign-right:response', {
+    orgId: 'org-tgt-1',
+  });
   await page.getByTestId('step4-mute-toggle').check();
   await fitByShare(page, bridge, {
     ...FITTED_PLAN,

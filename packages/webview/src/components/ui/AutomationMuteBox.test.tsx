@@ -466,8 +466,12 @@ describe('AutomationMuteBox', () => {
       expect(sent('org:assign-right').map((message) => message.payload)).toEqual([
         { orgId: 'org-dev' },
       ]);
-      // Until the org says, the box stays: the run's lease asks again as it starts.
-      expect(screen.queryByTestId('mute-toggle')).not.toBeNull();
+      // Until the org says, the box waits, and cannot be ticked: ticked, it
+      // went away under the user's hand once the org said no.
+      expect(screen.getByTestId('mute-toggle')).toHaveProperty('disabled', true);
+      expect(screen.getByTestId('mute-asking').textContent).toBe(
+        'Asking dev whether the user the run writes as can assign permission sets…',
+      );
       expect(onChange).not.toHaveBeenCalled();
 
       answerRight({ orgId: 'org-dev', cannotAssign: true });
@@ -495,7 +499,8 @@ describe('AutomationMuteBox', () => {
         />,
       );
       answerRight({ orgId: 'org-dev' });
-      expect(screen.queryByTestId('mute-toggle')).not.toBeNull();
+      expect(screen.getByTestId('mute-toggle')).toHaveProperty('disabled', false);
+      expect(screen.queryByTestId('mute-asking')).toBeNull();
 
       // The run now writes to another org: its own user is asked, and the
       // answer about the first is not taken for it.
@@ -511,9 +516,35 @@ describe('AutomationMuteBox', () => {
       );
       expect(sent('org:assign-right').at(-1)?.payload).toEqual({ orgId: 'org-uat' });
       answerRight({ orgId: 'org-dev', cannotAssign: true });
-      expect(screen.queryByTestId('mute-toggle')).not.toBeNull();
+      expect(screen.getByTestId('mute-toggle')).toHaveProperty('disabled', true);
       expect(screen.queryByTestId('mute-no-right')).toBeNull();
       expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('lets the box be ticked when the org would not say: the run’s lease asks again as it starts', () => {
+      vi.useFakeTimers();
+      try {
+        render(
+          <AutomationMuteBox
+            offer="atStart"
+            orgId="org-dev"
+            checked={false}
+            onChange={vi.fn()}
+            org="dev"
+            testId="mute"
+          />,
+        );
+        expect(screen.getByTestId('mute-toggle')).toHaveProperty('disabled', true);
+
+        act(() => {
+          vi.advanceTimersByTime(30_000);
+        });
+
+        expect(screen.getByTestId('mute-toggle')).toHaveProperty('disabled', false);
+        expect(screen.queryByTestId('mute-asking')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('asks nothing where the page planned the mute from its own read, nor before the run has an org', () => {

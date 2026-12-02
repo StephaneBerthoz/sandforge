@@ -108,19 +108,24 @@ export const MuteEntryList: React.FC<MuteEntryListProps> = ({
 
 /**
  * Whether the org said the user the run writes as may assign no permission
- * set, asked of `orgId` (`org:assign-right`, the run's lease's own statement):
- * false until it says, for an answer about another org, and where it would
- * not say — the lease then asks again as the run starts. Nothing is asked
+ * set, asked of `orgId` (`org:assign-right`, the run's lease's own statement)
+ * — false for an answer about another org, and where it would not say: the
+ * lease then asks again as the run starts —, and whether it is still asked:
+ * no answer about `orgId` yet, and none refused or timed out. Nothing is asked
  * without an org.
  */
-function useCannotAssign(orgId: string | undefined): boolean {
+function useAssignRight(orgId: string | undefined): { cannotAssign: boolean; asking: boolean } {
   const asked = orgId !== undefined && orgId !== '';
   const right = useBridgeQuery<OrgAssignRightResponse['payload']>(
     'org:assign-right',
     { orgId: orgId ?? '' },
     { skip: !asked },
   );
-  return asked && right.data?.orgId === orgId && right.data.cannotAssign === true;
+  const answered = right.data?.orgId === orgId;
+  return {
+    cannotAssign: asked && answered && right.data?.cannotAssign === true,
+    asking: asked && !answered && right.error === null,
+  };
 }
 
 /** Props for {@link AutomationMuteBox}. */
@@ -195,7 +200,8 @@ export const AutomationMuteBox: React.FC<AutomationMuteBoxProps> = ({
   const detailsId = useId();
   const foldedId = useId();
   const [open, setOpen] = useState(false);
-  const refusedAtStart = useCannotAssign(offer === 'atStart' ? orgId : undefined);
+  const right = useAssignRight(offer === 'atStart' ? orgId : undefined);
+  const refusedAtStart = right.cannotAssign;
   const offered = muteOffered(offer) && !refusedAtStart;
   useEffect(() => {
     if (!readOnly && !offered && checked) onChange(false);
@@ -294,7 +300,7 @@ export const AutomationMuteBox: React.FC<AutomationMuteBoxProps> = ({
         <input
           type="checkbox"
           checked={checked}
-          disabled={readOnly}
+          disabled={readOnly || right.asking}
           onChange={(event) => onChange(event.target.checked)}
           aria-describedby={describedByFold ? `${detailsId} ${foldedId}` : detailsId}
           data-testid={`${testId}-toggle`}
@@ -311,6 +317,13 @@ export const AutomationMuteBox: React.FC<AutomationMuteBoxProps> = ({
         </div>
       )}
       <div id={detailsId} className="ml-5 flex flex-col gap-1">
+        {/* Asked of the org as the page opens: ticked meanwhile, the box went
+            away under the user's hand once the org said the user may not. */}
+        {right.asking && (
+          <p data-testid={`${testId}-asking`} className="text-text-secondary">
+            {t('automationMute.box.askingRight', { org })}
+          </p>
+        )}
         {foldDetails ? (
           <details
             data-testid={`${testId}-more`}

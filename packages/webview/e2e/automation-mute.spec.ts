@@ -376,6 +376,15 @@ for (const theme of THEMES) {
         `What it silences is read from ${ORG} as the run starts`,
       );
       await expect(page.getByTestId('checkpoint-undo-mute-toggle')).not.toBeChecked();
+      // Until the org says whether its user may assign permission sets, the
+      // box waits and cannot be ticked: ticked, it went away under the hand.
+      await expect(page.getByTestId('checkpoint-undo-mute-toggle')).toBeDisabled();
+      await expect(page.getByTestId('checkpoint-undo-mute-asking')).toHaveText(
+        `Asking ${ORG} whether the user the run writes as can assign permission sets…`,
+      );
+      await expectReadable(page, theme, '[data-testid="checkpoint-undo-mute"]');
+      await host.answer('org:assign-right', { orgId: CHECKPOINT_ORG.id });
+      await expect(page.getByTestId('checkpoint-undo-mute-asking')).toHaveCount(0);
       await expectReadable(page, theme, '[data-testid="checkpoint-undo-mute"]');
       await page.getByTestId('checkpoint-undo-mute-toggle').check();
       await confirmTyped(page, ORG);
