@@ -1,6 +1,5 @@
 import type {
   AuditObjectCounts,
-  BaseMessage,
   CompareConfig,
   CompareResult,
   GuardDecision,
@@ -398,20 +397,17 @@ export class CompareHandler implements DomainHandler {
   ): void {
     const message = err instanceof Error ? err.message : String(err);
     this.deps.log(`[INFO] compare:deploy: left running — ${message}`);
-    const answer: BaseMessage & { payload: Record<string, unknown> } = {
-      id: this.deps.nextId(),
-      type: 'compare:error',
-      timestamp: Date.now(),
-      correlationId: msg.id,
-      payload: {
+    // Correlated by the request it answers, as `sendHandlerError` correlates
+    // an error, which would log it as one.
+    this.deps.broker.postToWebview(
+      buildResponse(this.deps, msg, 'compare:error', {
         message,
         code: 'STILL_RUNNING',
         retryable: false,
         leftRunning: true,
         ...(typeof deployId === 'string' ? { deployId } : {}),
-      },
-    };
-    this.deps.broker.postToWebview(answer);
+      }),
+    );
     this.deps.log(`[TX] compare:error id=${msg.id} left running`);
   }
 
