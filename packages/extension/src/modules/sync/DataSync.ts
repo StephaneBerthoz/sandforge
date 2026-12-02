@@ -29,7 +29,17 @@ import {
 } from './syncRowPreparation.js';
 import { targetAccessOf, type TargetWriteFields } from './targetWriteFields.js';
 import { neutralizeSyncRows } from './syncContactPoints.js';
-import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
+import {
+  unreachableFieldsOf,
+  type ContactPointNeutralizer,
+} from '../forge/stages/ContactPointNeutralizer.js';
+import {
+  PHONE_FORMS,
+  formsOutcome,
+  nextForms,
+  type FormsTried,
+  type UnreachableField,
+} from '../forge/stages/contactPointForms.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import { CONTACT_FIELD } from '../../core/common/platformRecords.js';
 
@@ -403,6 +413,18 @@ export class DataSync {
       outcomes,
       target?.references ?? null,
       prepared.settled,
+      // The fields the rows went in unreachable, which a validation rule of
+      // the target that refuses their form has sent again in another form.
+      contactPoints && target?.fields
+        ? {
+            neutralizer: contactPoints,
+            fieldOf: unreachableFieldsOf(
+              config.externalIdField
+                ? target.fields.filter((field) => field.name !== config.externalIdField)
+                : target.fields,
+            ),
+          }
+        : undefined,
     );
     if (run) for (const owner of retried.ownersRefused) run.links.noteOwnerRefused(owner);
 
@@ -584,8 +606,16 @@ export class DataSync {
    * The target names one refusal at a time: run against a target with a phone
    * rule, a contact refused for its phone went again without it, and was then
    * refused for its owner, which had passed unseen. So a row goes again once
-   * for each kind of refusal, at most twice, never twice for the same kind; a
-   * row refused again keeps the target's last word on it.
+   * for each kind of refusal, never twice for the same kind; a row refused
+   * again keeps the target's last word on it.
+   *
+   * But a field the run made unreachable (`unreachable`) that a validation
+   * rule refused goes again in its next form before the row goes without it
+   * (`contactPointForms`): run into a client sandbox, a contact refused on its
+   * email under `.invalid` and its fictional phone was written without both.
+   * The row goes again for its fields each time one of them takes another
+   * form, and once more without those every form of which was refused; what
+   * it went in with is counted on the run's neutralizer, field by field.
    *
    * A cancel that stops a write sent again is answered, not thrown:
    * `cancelled` says so, and the outcomes and notes are those of every record
@@ -609,6 +639,10 @@ export class DataSync {
     outcomes: OperationOutcome[],
     references: ReadonlySet<string> | null,
     settled: readonly ReadonlySet<string>[],
+    unreachable?: {
+      neutralizer: ContactPointNeutralizer;
+      fieldOf: (field: string) => UnreachableField | undefined;
+    },
   ): Promise<{
     outcomes: OperationOutcome[];
     notes: string[];
@@ -626,12 +660,17 @@ export class DataSync {
     /** Per row, the lookups and the named fields it went without. */
     const lookupsLeft = records.map(() => [] as string[]);
     const fieldsLeft = records.map(() => [] as FieldToLeaveOut[]);
+    /** Per row, the other forms of its unreachable fields sent, and whether the last send gave one. */
+    const formsTried = records.map((): FormsTried => new Map());
+    const formsLast = records.map(() => false);
     const notes: string[] = [];
     let cancelledAt: WriteCancelledError | undefined;
 
     /** The owners a refusal named `OwnerId` for, as the rows were first sent. */
     const ownersNamed = new Set<string>();
-    for (let pass = 0; pass < 2 && !cancelledAt; pass++) {
+    // A lookup's pass, a pass for the fields, one for each other form of a
+    // phone, and one without the fields none of whose forms was taken.
+    for (let pass = 0; pass < 2 + PHONE_FORMS && !cancelledAt; pass++) {
       const failedAt: number[] = [];
       const again: Record<string, unknown>[] = [];
       /** For each row sent again: the fields a refusal named, or `null` for a lookup's. */
@@ -673,13 +712,22 @@ export class DataSync {
           named.push(null);
           return;
         }
-        if (tried[index].has('fields')) return;
+        // Sent again for its fields once, and again while its last send gave
+        // one of them another form.
+        if (tried[index].has('fields') && !formsLast[index]) return;
         const fields = refusedFields(outcome.errorDetails, record, key);
         if (!fields || fields.some(({ field }) => kept.has(field))) return;
-        const leave = new Set(fields.map(({ field }) => field));
+        const step = unreachable
+          ? nextForms(fields, record, unreachable.fieldOf, formsTried[index])
+          : { forms: {}, leftOut: fields };
+        const leave = new Set(step.leftOut.map(({ field }) => field));
+        formsLast[index] = Object.keys(step.forms).length > 0;
         failedAt.push(index);
-        again.push(Object.fromEntries(Object.entries(record).filter(([f]) => !leave.has(f))));
-        named.push(fields);
+        again.push({
+          ...Object.fromEntries(Object.entries(record).filter(([f]) => !leave.has(f))),
+          ...step.forms,
+        });
+        named.push(step.leftOut);
       });
       if (failedAt.length === 0) break;
 
@@ -748,6 +796,12 @@ export class DataSync {
           rows: 1,
           fields: fieldsLeft[index].map((field) => ({ ...field, rows: 1 })),
         });
+      }
+      if (unreachable && tried[index].has('fields')) {
+        unreachable.neutralizer.countForms(
+          config.objectApiName,
+          formsOutcome(formsTried[index], fieldsLeft[index], unreachable.fieldOf),
+        );
       }
     });
     return {

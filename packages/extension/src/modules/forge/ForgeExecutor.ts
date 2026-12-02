@@ -139,6 +139,7 @@ import {
   ContactPointNeutralizer,
   FICTIONAL_NUMBERS,
   contactPointFieldsOf,
+  unreachableFieldsOf,
 } from './stages/ContactPointNeutralizer.js';
 import {
   cleanNodeRecords,
@@ -19905,6 +19906,17 @@ export class ForgeExecutor {
                 : {}),
               // A run that writes through the Bulk API: see `WriteNodeInput.bulk`.
               ...(state.bulk ? { bulk: state.bulk } : {}),
+              // The fields it made unreachable, which a rule refusing their
+              // form has go again in another: see `WriteNodeInput.contactPoints`.
+              ...(state.contactPoints
+                ? {
+                    contactPoints: {
+                      fieldOf: unreachableFieldsOf(fieldInfos, fieldRename),
+                      count: (outcome) =>
+                        state.contactPoints?.countForms(node.objectApiName, outcome),
+                    },
+                  }
+                : {}),
               waitIfPaused: () => this.waitIfPaused(),
               stopped: () => this.isAborted,
               onProgress,

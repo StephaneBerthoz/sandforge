@@ -4,6 +4,7 @@ import {
   ContactPointNeutralizer,
   EMAIL_FIELD_LENGTH,
   contactPointFieldsOf,
+  unreachableFieldsOf,
 } from './ContactPointNeutralizer.js';
 
 /** A source field as the describe gives it, writable. */
@@ -105,6 +106,46 @@ describe('ContactPointNeutralizer', () => {
 
     expect(rows).toEqual([{ Email: 'jane@acme.com.INVALID' }, { Email: '' }, { Email: null }]);
     expect(neutralizer.report()).toEqual({ neutralized: true, fields: [], values: 0 });
+  });
+
+  it('leaves an address under .test, the form a run writes once the target refused .invalid, in a field and in a text', () => {
+    const neutralizer = new ContactPointNeutralizer('salt');
+    const rows = neutralized(
+      neutralizer,
+      [field('Email', 'email', 80), field('Notification_Email__c', 'string', 120)],
+      [{ Email: 'jane@acme.com.test', Notification_Email__c: 'cc ana@acme.com.TEST' }],
+    );
+
+    expect(rows).toEqual([
+      { Email: 'jane@acme.com.test', Notification_Email__c: 'cc ana@acme.com.TEST' },
+    ]);
+    expect(neutralizer.report()).toEqual({ neutralized: true, fields: [], values: 0 });
+  });
+
+  it('says, field by field, the rows a rule of the target refused under the first form, written under another or without the field', () => {
+    const neutralizer = new ContactPointNeutralizer('salt');
+    neutralizer.countForms('Contact', [
+      { field: 'Email', kind: 'email', how: 'otherForm' },
+      { field: 'Phone', kind: 'phone', how: 'otherForm' },
+    ]);
+    neutralizer.countForms('Contact', [{ field: 'Phone', kind: 'phone', how: 'withoutField' }]);
+
+    expect(neutralizer.report().refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+      { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 1, withoutField: 1 },
+    ]);
+  });
+
+  it('knows the fields it makes unreachable by the name a row holds them by, whatever its case', () => {
+    const fieldOf = unreachableFieldsOf(
+      [field('Email', 'email', 80), field('Phone', 'phone'), field('Title', 'string', 80)],
+      { Phone: 'Mobile__c' },
+    );
+
+    expect(fieldOf('EMAIL')).toEqual({ kind: 'email', maxLength: 80 });
+    expect(fieldOf('Mobile__c')).toEqual({ kind: 'phone', maxLength: 40 });
+    expect(fieldOf('Phone')).toBeUndefined();
+    expect(fieldOf('Title')).toBeUndefined();
   });
 
   it('gives an address the field cannot hold with the suffix a short one of its own, the same for the same address', () => {

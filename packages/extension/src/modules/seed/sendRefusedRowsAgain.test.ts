@@ -29,6 +29,8 @@ function answer(rows: InsertedRow[], extra: Partial<InsertResult> = {}): InsertR
 /**
  * A target with a phone format rule, and another on the mobile phone: a row
  * holding either in the wrong form is refused, for the first rule it breaks.
+ * The rows below hold numbers of no range a seed draws from, a template's
+ * own: the target refusing one, the row goes again without it at once.
  */
 function ruledTarget() {
   let next = 0;
@@ -55,7 +57,7 @@ describe('sendRefusedRowsAgain', () => {
   it('writes a row refused on a field a validation rule named again without it, and counts it written', async () => {
     const send = ruledTarget();
     const records = [
-      { LastName: 'A', Phone: '+1 555 0100' },
+      { LastName: 'A', Phone: '+44 20 7946 0100' },
       { LastName: 'B', Phone: '+33 1 23 45 67 89' },
     ];
     const first = await send(records);
@@ -83,7 +85,7 @@ describe('sendRefusedRowsAgain', () => {
   it('goes again a second time for the next field the target names, never a third', async () => {
     // The target names one refusal at a time: the phone first, then the mobile.
     const send = ruledTarget();
-    const records = [{ LastName: 'A', Phone: '+1 555 0100', MobilePhone: '+1 555 0101' }];
+    const records = [{ LastName: 'A', Phone: '+44 20 7946 0100', MobilePhone: '+44 20 7946 0101' }];
 
     const { result, written } = await sendRefusedRowsAgain(
       send,
@@ -169,7 +171,7 @@ describe('sendRefusedRowsAgain', () => {
 
   it('sends nothing again once the run is cancelled', async () => {
     const send = ruledTarget();
-    const records = [{ LastName: 'A', Phone: '+1 555 0100' }];
+    const records = [{ LastName: 'A', Phone: '+44 20 7946 0100' }];
 
     const { result } = await sendRefusedRowsAgain(
       send,
@@ -185,7 +187,7 @@ describe('sendRefusedRowsAgain', () => {
 
   it('leaves the rows refused and says why when sending them again fails outright', async () => {
     const send = ruledTarget();
-    const records = [{ LastName: 'A', Phone: '+1 555 0100' }];
+    const records = [{ LastName: 'A', Phone: '+44 20 7946 0100' }];
     const first = await send(records);
     send.mockRejectedValueOnce(new Error('socket hang up'));
 
@@ -200,8 +202,8 @@ describe('sendRefusedRowsAgain', () => {
   it('counts what a cancel let through of the rows sent again, and says the insert stopped', async () => {
     const send = ruledTarget();
     const records = [
-      { LastName: 'A', Phone: '+1 555 0100' },
-      { LastName: 'B', Phone: '+1 555 0101' },
+      { LastName: 'A', Phone: '+44 20 7946 0100' },
+      { LastName: 'B', Phone: '+44 20 7946 0101' },
     ];
     const first = await send(records);
     send.mockResolvedValueOnce(answer([{ id: '003000000000000099' }], { stopped: true }));
@@ -218,7 +220,7 @@ describe('sendRefusedRowsAgain', () => {
     const send = ruledTarget();
     const records = [
       { LastName: 'A', Phone: '+33 1 23 45 67 89' },
-      { LastName: 'B', Phone: '+1 555 0100' },
+      { LastName: 'B', Phone: '+44 20 7946 0100' },
       { LastName: 'C', Phone: '+33 1 23 45 67 90' },
     ];
     const first = await send(records);
@@ -237,8 +239,8 @@ describe('sendRefusedRowsAgain', () => {
   it('marks the rows of a second answer read off its lists, which do not say whose each id is', async () => {
     const send = ruledTarget();
     const records = [
-      { LastName: 'A', Phone: '+1 555 0100' },
-      { LastName: 'B', Phone: '+1 555 0101' },
+      { LastName: 'A', Phone: '+44 20 7946 0100' },
+      { LastName: 'B', Phone: '+44 20 7946 0101' },
     ];
     const first = await send(records);
     send.mockResolvedValueOnce({
@@ -254,12 +256,98 @@ describe('sendRefusedRowsAgain', () => {
 
   it('takes the answer to one row sent again alone as that row’s, read off its lists or not', async () => {
     const send = ruledTarget();
-    const records = [{ LastName: 'A', Phone: '+1 555 0100' }, { LastName: 'B' }];
+    const records = [{ LastName: 'A', Phone: '+44 20 7946 0100' }, { LastName: 'B' }];
     const first = await send(records);
     send.mockResolvedValueOnce({ successIds: ['003000000000000099'], errors: [] });
 
     const { result } = await sendRefusedRowsAgain(send, records, first, new Set());
 
     expect(result.rows?.[0]).toEqual({ id: '003000000000000099' });
+  });
+});
+
+describe('sendRefusedRowsAgain — the forms of a drawn email or phone', () => {
+  /** The commonest email format rule of Salesforce orgs: a top-level domain of two to four letters. */
+  const EMAIL_RULE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,4}$/;
+
+  /**
+   * A target whose phone rule wants a `+`, a `(` and a `)` — or, with
+   * `refusesEveryPhone`, takes no phone at all — and whose email rule wants a
+   * top-level domain of two to four letters.
+   */
+  function formatTarget(refusesEveryPhone = false) {
+    let next = 0;
+    return vi.fn(async (rows: Record<string, unknown>[]) =>
+      answer(
+        rows.map((row): InsertedRow => {
+          const details: Array<typeof PHONE_RULE> = [];
+          const phone = row.Phone;
+          if (
+            typeof phone === 'string' &&
+            (refusesEveryPhone || !(phone.startsWith('+') && /\(.*\)/.test(phone)))
+          ) {
+            details.push({ ...PHONE_RULE, message: 'Phone format', fields: ['Phone'] });
+          }
+          if (typeof row.Email === 'string' && !EMAIL_RULE.test(row.Email)) {
+            details.push({ ...PHONE_RULE, message: 'Email format', fields: ['Email'] });
+          }
+          return details.length > 0
+            ? refused(...details)
+            : { id: `003${String(++next).padStart(15, '0')}` };
+        }),
+      ),
+    );
+  }
+
+  it('writes the seeded contacts with their phone in another layout of the same fictional number', async () => {
+    // Run into a client sandbox, three seeded contacts went in without their
+    // phone: the target's rule wants a +, a ( and a ).
+    const send = formatTarget();
+    const records = [
+      { LastName: 'A', Phone: '+33 6 39 98 00 01' },
+      { LastName: 'B', Phone: '+33 6 39 98 00 02' },
+      { LastName: 'C', Phone: '+33 6 39 98 00 03' },
+    ];
+
+    const sent = await sendRefusedRowsAgain(send, records, await send(records), new Set());
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toEqual([
+      { LastName: 'A', Phone: '+33 (0)6 39 98 00 01' },
+      { LastName: 'B', Phone: '+33 (0)6 39 98 00 02' },
+      { LastName: 'C', Phone: '+33 (0)6 39 98 00 03' },
+    ]);
+    expect(sent.result.successIds).toHaveLength(3);
+    expect(sent.written).toBeUndefined();
+    expect(sent.forms).toEqual([{ field: 'Phone', kind: 'phone', otherForm: 3, withoutField: 0 }]);
+  });
+
+  it('writes a seeded address on a reserved domain under .test when the rule refuses its top-level domain', async () => {
+    const send = formatTarget();
+    const records = [{ LastName: 'A', Email: 'ana@entreprise.example' }];
+
+    const sent = await sendRefusedRowsAgain(send, records, await send(records), new Set());
+
+    expect(send.mock.calls[1][0]).toEqual([{ LastName: 'A', Email: 'ana@entreprise.test' }]);
+    expect(sent.result.successIds).toHaveLength(1);
+    expect(sent.forms).toEqual([{ field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 }]);
+  });
+
+  it('writes the contact without its phone once each of three other layouts is refused', async () => {
+    const send = formatTarget(true);
+    const records = [{ LastName: 'A', Phone: '+33 6 39 98 00 01' }];
+
+    const sent = await sendRefusedRowsAgain(send, records, await send(records), new Set());
+
+    expect(send).toHaveBeenCalledTimes(5);
+    expect(send.mock.calls.slice(1, 4).map(([rows]) => rows[0].Phone)).toEqual([
+      '+33 (0)6 39 98 00 01',
+      '+33(0)639980001',
+      '+33639980001',
+    ]);
+    expect(send.mock.calls[4][0]).toEqual([{ LastName: 'A' }]);
+    expect(sent.result.successIds).toHaveLength(1);
+    expect(sent.written?.fields.map((f) => f.field)).toEqual(['Phone']);
+    expect(sent.forms).toEqual([{ field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 1 }]);
   });
 });

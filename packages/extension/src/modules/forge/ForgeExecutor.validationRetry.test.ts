@@ -21,6 +21,10 @@ const REASON = `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${RULE}`;
 /** The source's phone as a run writes it: a fictional number in its place. */
 const FICTIONAL: unknown = expect.stringMatching(/^\+3363998\d{4}$/);
 
+/** The same number in the other layouts the run tries once the rule refused the first. */
+const FIRST_OTHER_FORM: unknown = expect.stringMatching(/^\+33 \(0\)6 39 98 \d{2} \d{2}$/);
+const SECOND_OTHER_FORM: unknown = expect.stringMatching(/^\+33\(0\)63998\d{4}$/);
+
 function node(objectApiName: string, level: number): ForgeGraphNode {
   return {
     objectApiName,
@@ -86,7 +90,10 @@ const refusedOnThePhone = (): InsertResult =>
 
 /**
  * Deps reading one contact and its case, counting one request per call, and
- * answering each insert of the contact with `contactAnswers`, in turn.
+ * answering each insert of the contact with `contactAnswers`, in turn. The
+ * rule refuses the phone in every layout the run tries after the first: a
+ * call of contacts whose phones all carry `(0)` is refused on the phone, its
+ * answer taken from no turn.
  */
 function deps(contactAnswers: InsertResult[][]): ForgeExecutorDeps & {
   inserts: Array<[string, Record<string, unknown>[]]>;
@@ -115,6 +122,13 @@ function deps(contactAnswers: InsertResult[][]): ForgeExecutorDeps & {
     insertRecords: async (_org, objectName, records) => {
       sent++;
       inserts.push([objectName, records.map((r) => ({ ...r }))]);
+      if (
+        objectName === 'Contact' &&
+        records.length > 0 &&
+        records.every((r) => typeof r.Phone === 'string' && r.Phone.includes('(0)'))
+      ) {
+        return records.map(() => refusedOnThePhone());
+      }
       if (objectName === 'Contact') return answers.shift() ?? [];
       return records.map((_, i) => ({ id: `500NEW${i + 1}`, success: true, errors: [] }));
     },
@@ -133,11 +147,17 @@ describe('ForgeExecutor — a row a validation rule refused on a field it named'
 
     const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', (e) => events.push(e));
 
-    // The phone went neutralized, a fictional number, and was refused all the same.
+    // The phone went neutralized, a fictional number, and was refused all the
+    // same, in each other layout of it too.
     expect(d.inserts).toEqual([
       ['Contact', [{ LastName: 'Doe', Phone: FICTIONAL }]],
+      ['Contact', [{ LastName: 'Doe', Phone: FIRST_OTHER_FORM }]],
+      ['Contact', [{ LastName: 'Doe', Phone: SECOND_OTHER_FORM }]],
       ['Contact', [{ LastName: 'Doe' }]],
       ['Case', [{ Subject: 'Help', ContactId: '003NEW1' }]],
+    ]);
+    expect(summary.contactPoints?.refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 1 },
     ]);
     expect(summary).toMatchObject({ successCount: 2, failedCount: 0, errors: [] });
     expect(summary.remapTable).toEqual({ '003OLD1': '003NEW1', '500OLD1': '500NEW1' });
@@ -153,9 +173,35 @@ describe('ForgeExecutor — a row a validation rule refused on a field it named'
       `Completed Contact: 1 succeeded, 0 failed, 1 written without Phone: ` +
         `a validation rule of the target refused it, ${REASON}`,
     );
-    // The call that wrote it again is one of the run's calls.
+    // The calls that wrote it again are the run's calls.
     expect(summary.apiCalls).toBe(d.requestsSent?.());
-    expect(d.inserts).toHaveLength(3);
+    expect(d.inserts).toHaveLength(5);
+  });
+
+  it('writes the contact with its phone in another layout of the same fictional number when the rule takes it', async () => {
+    // Run into a client sandbox, the rule wanted a +, a ( and a ): the
+    // neutralized phone was refused, and the contact went without it.
+    const d = deps([[refusedOnThePhone()]]);
+    const insert = d.insertRecords;
+    d.insertRecords = async (org, objectName, records) => {
+      if (objectName === 'Contact' && records.every((r) => String(r.Phone).includes('(0)'))) {
+        d.inserts.push([objectName, records.map((r) => ({ ...r }))]);
+        return records.map((_, i) => ({ id: `003NEW${i + 1}`, success: true, errors: [] }));
+      }
+      return insert(org, objectName, records);
+    };
+
+    const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', () => undefined);
+
+    expect(d.inserts).toEqual([
+      ['Contact', [{ LastName: 'Doe', Phone: FICTIONAL }]],
+      ['Contact', [{ LastName: 'Doe', Phone: FIRST_OTHER_FORM }]],
+      ['Case', [{ Subject: 'Help', ContactId: '003NEW1' }]],
+    ]);
+    expect(summary.writtenWithoutFields).toBeUndefined();
+    expect(summary.contactPoints?.refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 1, withoutField: 0 },
+    ]);
   });
 
   it('keeps, by record, a lookup a lookup filter refused and the run left empty, in the result the run is recorded under', async () => {
@@ -236,16 +282,23 @@ describe('ForgeExecutor — a row a validation rule refused on a field it named'
           recordSummary: expect.stringMatching(/^LastName=Doe Phone=\+3363998\d{4}$/),
           messages: [
             'FIELD_CUSTOM_VALIDATION_EXCEPTION: Give a phone or an email',
-            `Sent again without Phone after the first refusal: ${REASON} [Phone]`,
+            'Sent again with Phone in another form that reaches no one after the first ' +
+              `refusal: ${REASON} [Phone]`,
+            'Sent again with Phone in another form that reaches no one after the second ' +
+              `refusal: ${REASON} [Phone]`,
+            `Sent again without Phone too after the third refusal: ${REASON} [Phone]`,
             'A validation rule of the target, or a trigger with its code, refused the row without ' +
               'naming a field: there was none to send it again without.',
           ],
         },
       ],
     });
-    // Two calls for the contact, never a third; the case's lookup at it left empty.
+    // The contact in each layout of its phone, then without it, never again
+    // after; the case's lookup at it left empty.
     expect(d.inserts).toEqual([
       ['Contact', [{ LastName: 'Doe', Phone: FICTIONAL }]],
+      ['Contact', [{ LastName: 'Doe', Phone: FIRST_OTHER_FORM }]],
+      ['Contact', [{ LastName: 'Doe', Phone: SECOND_OTHER_FORM }]],
       ['Contact', [{ LastName: 'Doe' }]],
       ['Case', [{ Subject: 'Help' }]],
     ]);
@@ -316,8 +369,10 @@ describe('ForgeExecutor — a row a validation rule refused on a field it named'
           : d.queryRecords(org, soql, onTruncated),
       insertRecords: async (org, objectName, records) => {
         const answer = await d.insertRecords(org, objectName, records);
-        // The cancel comes once the first row went in again, before the second.
-        if (objectName === 'Contact' && ++contactCalls === 3) executor.abort();
+        // The cancel comes once the first row went in again without its
+        // phone — after each row's first call and two other layouts of its
+        // phone — before the second.
+        if (objectName === 'Contact' && ++contactCalls === 7) executor.abort();
         return answer;
       },
     });

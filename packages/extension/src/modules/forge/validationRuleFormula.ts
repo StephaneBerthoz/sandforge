@@ -333,3 +333,36 @@ export function holdsOnlyOnChange(formula: string): boolean {
     throw err;
   }
 }
+
+/**
+ * The fields of its own record a validation rule's error condition formula
+ * reads, by their API names as the formula spells them, each once: read off
+ * its words, never evaluated. A name a function is called by, a global
+ * (`$Permission.X`, `$User.Id`), a field of a related record (`Account.Phone`),
+ * a literal and a text in quotes are no field of the record. What a run that
+ * changes a value before it writes it — an address put under `.invalid`, a
+ * phone number made a fictional one — names the rules that may refuse that
+ * value by. Undefined for a formula whose words cannot be read.
+ *
+ * @param formula - The rule's `errorConditionFormula`, as its metadata gives it.
+ */
+export function fieldsReadBy(formula: string): string[] | undefined {
+  let tokens: string[];
+  try {
+    tokens = tokensOf(formula);
+  } catch (err: unknown) {
+    if (err instanceof UnreadableFormula) return undefined;
+    throw err;
+  }
+  const read = new Map<string, string>();
+  tokens.forEach((token, at) => {
+    if (!/^[A-Za-z_]/.test(token) || token.includes('.')) return;
+    if (tokens[at + 1] === '(') return;
+    const upper = token.toUpperCase();
+    if (upper === 'TRUE' || upper === 'FALSE' || upper === 'NULL') return;
+    // API names are the org's to spell: one field whatever its case.
+    const key = token.toLowerCase();
+    if (!read.has(key)) read.set(key, token);
+  });
+  return [...read.values()];
+}

@@ -11,8 +11,12 @@
  * - An email field's address goes in under `.invalid`, the top-level domain
  *   kept from ever resolving (RFC 2606): `jane@acme.com` becomes
  *   `jane@acme.com.invalid`, readable and never delivered, as Salesforce
- *   leaves the users' addresses of a refreshed sandbox. An address already
- *   there is left. One the field cannot hold with the suffix becomes a short
+ *   leaves the users' addresses of a refreshed sandbox — or under `.test`,
+ *   reserved and never resolving as well, when the target refuses `.invalid`:
+ *   a validation rule of `\.[A-Z]{2,4}$`, the commonest of Salesforce orgs,
+ *   refuses its seven letters, and the row goes again with
+ *   `jane@acme.com.test` (`contactPointForms`). An address already under
+ *   either is left. One the field cannot hold with the suffix becomes a short
  *   address of its own under `example.invalid`.
  * - A phone field's number becomes a fictional one, in the mobile range the
  *   French regulator keeps for fiction (+33 6 39 98 XX XX), drawn as the
@@ -28,6 +32,9 @@
  *   `+33 6 39 98 XX XX`, `01.23.45.67.89` becomes `06.39.98.XX.XX`. Written
  *   `+3363998XXXX` whatever the source, it was refused by a target whose
  *   validation rule wants `+33 X XX XX XX XX`, a rule the source number met.
+ *   A target whose rule refuses that layout too has the row sent again with
+ *   the same number in up to three other layouts (`contactPointForms`), and
+ *   without the field once every one is refused.
  * - A text field whose API name gives it to either (`contactPointOf`) has
  *   each address in its value, or each run of seven digits or more, treated
  *   so, and the rest of the text left as it is: a text that holds neither is
@@ -44,11 +51,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import type {
   ForgeContactPointField,
   ForgeContactPointKind,
+  ForgeContactPointRefusal,
   ForgeContactPointsReport,
 } from '@sandforge/shared';
 import { contactPointOf } from '../../../core/precheck/PIIDetector.js';
 import { DeterministicPseudonymizer } from '../../frozendataset/DeterministicPseudonymizer.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
+import { NEUTRALIZED_ADDRESS, type FormOutcome, type UnreachableField } from './contactPointForms.js';
 
 /** The most characters an email field takes: 80, whatever the object. */
 export const EMAIL_FIELD_LENGTH = 80;
@@ -69,8 +78,11 @@ const REDRAWS = 64;
 /** The top-level domain no address under it is ever delivered to. */
 const INVALID_TLD = '.invalid';
 
-/** An address that already ends under the domain kept from resolving. */
-const ENDS_INVALID = /\.invalid$/i;
+/**
+ * An address that already ends under a domain kept from resolving: `.invalid`,
+ * or `.test`, the form a run writes when the target refuses `.invalid`.
+ */
+const ENDS_INVALID = NEUTRALIZED_ADDRESS;
 
 /**
  * An address within a text: a local part, `@`, and a domain of two labels or
@@ -182,6 +194,32 @@ export function contactPointFieldsOf(
   return found;
 }
 
+/**
+ * The contact point fields of an object a run makes unreachable, by the name
+ * a row holds each by — whatever its case — with what it holds and its
+ * length: what tells a writer which fields a validation rule refused take
+ * another form before they go without (`contactPointForms.nextForms`).
+ *
+ * @param fields - The object's fields, with their type and length.
+ * @param rename - Source to target field names, from the run's field map.
+ */
+export function unreachableFieldsOf(
+  fields: readonly FieldInfo[],
+  rename: Readonly<Record<string, string>> = {},
+): (field: string) => UnreachableField | undefined {
+  const byName = new Map(
+    contactPointFieldsOf(fields, rename).map((point) => [point.name.toLowerCase(), point]),
+  );
+  return (field) => {
+    const point = byName.get(field.toLowerCase());
+    if (!point) return undefined;
+    return {
+      kind: point.kind,
+      ...(point.maxLength !== undefined ? { maxLength: point.maxLength } : {}),
+    };
+  };
+}
+
 /** What one row's neutralization does to an object's rows, field by field. */
 export type RowNeutralizer = (row: Record<string, unknown>) => void;
 
@@ -223,6 +261,13 @@ export class ContactPointNeutralizer {
     string,
     Map<string, { kind: ForgeContactPointKind; values: number }>
   >();
+
+  /**
+   * Per object and field, in the order the target first refused one, the rows
+   * written under another form and those written without the field: see
+   * {@link countForms}.
+   */
+  private readonly refusedForms = new Map<string, ForgeContactPointRefusal>();
 
   /**
    * @param salt - The key the fictional numbers and the short addresses are
@@ -269,8 +314,8 @@ export class ContactPointNeutralizer {
   /**
    * An email field's address, made undeliverable: `.invalid` after it, or —
    * the field too short for that — a short address of its own under
-   * `example.invalid`. An address already under `.invalid`, and an empty
-   * value, come back as they are.
+   * `example.invalid`. An address already under `.invalid` or `.test`, and an
+   * empty value, come back as they are.
    *
    * @param maxLength - The most characters the field takes.
    * @param key - The field is an external id an upsert matches by: see
@@ -307,6 +352,27 @@ export class ContactPointNeutralizer {
     return this.fictional(value, maxLength);
   }
 
+  /**
+   * Count, for one row the target took, what it went in with of the fields
+   * the run made unreachable that a validation rule of the target refused:
+   * each under another form, or without it (`contactPointForms.formsOutcome`).
+   * What the run's summary says field by field (`refusedForms`).
+   */
+  countForms(objectApiName: string, outcome: readonly FormOutcome[]): void {
+    for (const { field, kind, how } of outcome) {
+      const key = `${objectApiName}\u0000${field}`;
+      const known = this.refusedForms.get(key) ?? {
+        objectApiName,
+        field,
+        kind,
+        otherForm: 0,
+        withoutField: 0,
+      };
+      known[how] += 1;
+      this.refusedForms.set(key, known);
+    }
+  }
+
   /** What the run neutralized, for its summary. */
   report(): ForgeContactPointsReport {
     const fields: ForgeContactPointField[] = [];
@@ -322,6 +388,9 @@ export class ContactPointNeutralizer {
       fields,
       values,
       ...(this.exhausted > 0 ? { numbersExhausted: this.exhausted } : {}),
+      ...(this.refusedForms.size > 0
+        ? { refusedForms: [...this.refusedForms.values()].map((entry) => ({ ...entry })) }
+        : {}),
     };
   }
 

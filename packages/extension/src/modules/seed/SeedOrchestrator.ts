@@ -33,7 +33,12 @@ import type { DataPlanBuilder } from './DataPlanBuilder';
 import type { FieldMapper } from './FieldMapper';
 import type { ReferenceLinker } from './ReferenceLinker';
 import type { SeedGrappeAdapter } from './SeedGrappeAdapter';
-import { sendRefusedRowsAgain, type SentAgain } from './sendRefusedRowsAgain.js';
+import {
+  addDrawnForms,
+  drawnFormsNote,
+  sendRefusedRowsAgain,
+  type SentAgain,
+} from './sendRefusedRowsAgain.js';
 import { recordParentsRefusals } from './existingParents.js';
 import { OPPORTUNITY, SeedPlatformRoles, type UpdateFn } from './seedPlatformRoles.js';
 import { OPPORTUNITY_CONTACT_ROLE, type SoqlQuery } from '../../core/common/platformRecords.js';
@@ -470,7 +475,7 @@ export class SeedOrchestrator {
           obj,
           withUnwritten(written, ready),
           [...ready.notes, ...notesOf(sentAgain)],
-          fallback,
+          { ...fallback, ...drawnFormsOf(sentAgain) },
           keys,
         );
       }
@@ -1063,6 +1068,7 @@ export class SeedOrchestrator {
         if (sent.written) {
           objSentAgain.written = addWrittenWithoutFields(objSentAgain.written, sent.written);
         }
+        objSentAgain.forms = addDrawnForms(objSentAgain.forms, sent.forms);
         objSentAgain.unsent.push(...sent.unsent);
         for (const note of sent.notes ?? []) {
           if (!(objSentAgain.notes ?? []).includes(note)) {
@@ -1117,7 +1123,7 @@ export class SeedOrchestrator {
             obj,
             withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
             [...ready.notes, ...notesOf(objSentAgain)],
-            fallback,
+            { ...fallback, ...drawnFormsOf(objSentAgain) },
             keys,
           );
         }
@@ -1135,7 +1141,7 @@ export class SeedOrchestrator {
         obj,
         withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
         [...ready.notes, ...notesOf(objSentAgain)],
-        fallback,
+        { ...fallback, ...drawnFormsOf(objSentAgain) },
         keys,
       );
     }
@@ -1282,13 +1288,23 @@ function settledFields(ready: ReadyObject): ReadonlySet<string> {
   ]);
 }
 
-/** What an object's result says of its rows sent again: the fields left out, then what could not go. */
-function notesOf(sent: Pick<SentAgain, 'written' | 'unsent' | 'notes'>): string[] {
+/**
+ * What an object's result says of its rows sent again: the fields left out,
+ * the addresses and numbers written under another form, then what could not go.
+ */
+function notesOf(sent: Pick<SentAgain, 'written' | 'forms' | 'unsent' | 'notes'>): string[] {
+  const forms = drawnFormsNote(sent.forms);
   return [
     ...(sent.notes ?? []),
     ...(sent.written ? [fieldsLeftOutNote(sent.written)] : []),
+    ...(forms ? [forms] : []),
     ...sent.unsent,
   ];
+}
+
+/** The forms an object's result counts field by field (`SeedObjectResult.contactPointForms`). */
+function drawnFormsOf(sent: Pick<SentAgain, 'forms'>): Pick<SeedObjectResult, 'contactPointForms'> {
+  return sent.forms && sent.forms.length > 0 ? { contactPointForms: sent.forms } : {};
 }
 
 /** Skip an object before anything is written for it, saying why; null for the caller to return. */
@@ -1308,7 +1324,7 @@ function recordWrite(
   obj: SeedTemplate['objects'][number],
   written: InsertResult,
   notes: string[],
-  fallback: Pick<SeedObjectResult, 'aiFallback'>,
+  fallback: Pick<SeedObjectResult, 'aiFallback' | 'contactPointForms'>,
   keys?: ReadonlyMap<string, KeyedRow>,
 ): void {
   if (keys) {
@@ -1687,6 +1703,7 @@ function keepWhatASliceWrote(kept: SentAgain, sent: SentAgain): void {
   for (const id of sent.result.successIds) kept.result.successIds.push(id);
   for (const error of sent.result.errors) kept.result.errors.push(error);
   if (sent.written) kept.written = addWrittenWithoutFields(kept.written, sent.written);
+  kept.forms = addDrawnForms(kept.forms, sent.forms);
   kept.unsent.push(...sent.unsent);
   // What an insert said of how it sent the records, once however many slices said it.
   for (const note of sent.notes ?? []) {

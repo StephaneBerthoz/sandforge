@@ -9,6 +9,7 @@ import { FakerFallback } from './FakerFallback';
 import { AIDataGenerator } from './AIDataGenerator';
 import { ReferenceLinker } from './ReferenceLinker';
 import { SeedGrappeAdapter } from './SeedGrappeAdapter';
+import { isReservedPhone } from './LocaleData';
 
 /** The trap org's phone rule: a French number written +33 X XX XX XX XX, nothing else. */
 const FRENCH_PHONE = /^\+33 [1-9]( [0-9]{2}){4}$/;
@@ -122,12 +123,48 @@ describe('SeedOrchestrator — a target that refuses the phone it is given', () 
       '10 record(s) written again without the fields the target refused them on, 10 written ' +
         'without Phone: a validation rule of the target refused it, ' +
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33 X XX XX XX XX.',
+      'A validation rule of the target refused the first form of an address or a phone ' +
+        'number the seed drew, which reaches no one — Phone: 0 written in another layout of ' +
+        'the same fictional number, 10 without it.',
     ]);
-    // Sent once with their phones, then again with every other field.
-    expect(target.sent).toHaveLength(2);
+    expect(contact.contactPointForms).toEqual([
+      { field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 10 },
+    ]);
+    // Sent once with their phones, three times with the same numbers in other
+    // layouts, each refused, then again with every other field.
+    expect(target.sent).toHaveLength(5);
+    for (const call of target.sent.slice(1, 4)) {
+      expect(call.records.every((r) => isReservedPhone(String(r.Phone), 'en_US'))).toBe(true);
+    }
     expect(
-      target.sent[1].records.every((r) => !('Phone' in r) && typeof r.Email === 'string'),
+      target.sent[4].records.every((r) => !('Phone' in r) && typeof r.Email === 'string'),
     ).toBe(true);
+  });
+
+  it('writes every contact with its phone in another layout of the same fictional number when the rule takes it', async () => {
+    // Run into a client sandbox whose rule wants a +, a ( and a ), three
+    // seeded contacts went in without their phone.
+    const target = phoneRuleTarget({ rule: /^\+.*\(.*\)/ });
+    const result = await new SeedOrchestrator(seedDeps(target.insert)).execute(
+      template([contacts(3)]),
+      'org',
+    );
+
+    const [contact] = result.objectResults;
+    expect(contact.recordsCreated).toBe(3);
+    expect(target.sent).toHaveLength(2);
+    for (const record of target.sent[1].records) {
+      expect(record.Phone).toMatch(/^\+1 \(\d{3}\) \d{7}$/);
+      expect(isReservedPhone(String(record.Phone), 'en_US')).toBe(true);
+    }
+    expect(contact.contactPointForms).toEqual([
+      { field: 'Phone', kind: 'phone', otherForm: 3, withoutField: 0 },
+    ]);
+    expect(contact.errors).toEqual([
+      'A validation rule of the target refused the first form of an address or a phone ' +
+        'number the seed drew, which reaches no one — Phone: 3 written in another layout of ' +
+        'the same fictional number, 0 without it.',
+    ]);
   });
 
   it('sends nothing again when the target takes every phone', async () => {
@@ -210,7 +247,11 @@ describe('SeedOrchestrator — a target that refuses the phone it is given', () 
 
     const [contact] = result.objectResults;
     expect(contact.recordsCreated).toBe(10);
-    expect(contact.errors).toHaveLength(1);
+    expect(contact.errors).toHaveLength(2);
     expect(contact.errors[0]).toMatch(/^10 record\(s\) written again without the fields/);
+    expect(contact.errors[1]).toMatch(/Phone: 0 written in another layout .*, 10 without it\.$/);
+    expect(contact.contactPointForms).toEqual([
+      { field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 10 },
+    ]);
   });
 });

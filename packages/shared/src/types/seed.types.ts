@@ -1,6 +1,7 @@
 import type { MutedAutomation, MutePlan } from '../utils/automation-mute.js';
 import type { UUID, ISODateString, ApiName, StorageFitBudget } from './common.types.js';
 import type {
+  ForgeContactPointRefusal,
   ForgeEmailLimit,
   ForgeSweepResult,
   ForgeTargetAutomationUnread,
@@ -331,6 +332,14 @@ export interface SeedObjectResult {
    * answered one it refused. Absent when none.
    */
   writtenByThePlatform?: { records: number; given: number; refusal?: string };
+  /**
+   * Per field, the rows a validation rule of the target refused on an address
+   * or a phone number the seed drew, which reaches no one, that went in under
+   * another form of it — an address under `.test`, a number in another layout
+   * of the same fictional one — or without the field once every form was
+   * refused. Absent when the target refused none.
+   */
+  contactPointForms?: Array<Omit<ForgeContactPointRefusal, 'objectApiName'>>;
 }
 
 /**

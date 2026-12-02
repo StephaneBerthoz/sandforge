@@ -37,7 +37,17 @@ import {
   splitStandardPricebookEntries,
 } from '@sandforge/shared';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
-import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
+import {
+  ContactPointNeutralizer,
+  unreachableFieldsOf,
+} from '../forge/stages/ContactPointNeutralizer.js';
+import {
+  PHONE_FORMS,
+  formsOutcome,
+  nextForms,
+  type FormsTried,
+} from '../forge/stages/contactPointForms.js';
+import { refusedFields, type FieldToLeaveOut } from '../../core/common/refusedFields.js';
 import type { FieldInfo, ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
 import type { RecordIdRemapper, UnresolvedLookup } from './RecordIdRemapper.js';
@@ -2504,7 +2514,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const drafts = await this.startAsDrafts(objectApiName, payload);
     // Said only of an object of the target with a type besides Master.
     const givenRule = withoutType.size > 0 ? await this.givenRuleOf(objectApiName) : undefined;
-    const outcomes = await this.insertSendingLocksAgain(objectApiName, payload, state);
+    const outcomes = await this.sendFormsAgain(
+      objectApiName,
+      payload,
+      await this.insertSendingLocksAgain(objectApiName, payload, state),
+      state,
+    );
 
     const keyPrefix = await this.keyPrefixOf(objectApiName);
     const keyFields = NATURAL_KEYS[objectApiName];
@@ -2641,6 +2656,77 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     };
     logger.info(`[autopilot] ${objectApiName}: ${lockedRowsLine('record(s)', again) ?? ''}`);
     return [...again.outcomes, ...outcomes.slice(payload.length)];
+  }
+
+  /**
+   * Send again the records a validation rule of the target refused on an
+   * address or a number the run made unreachable, and on nothing else: each
+   * time with the next form of the fields it named, as unreachable — an
+   * address under `.test`, a number in another layout of the same fictional
+   * one (`contactPointForms`) — and, once every form of a field is refused,
+   * without it. One outcome per record, in order, a record sent again holding
+   * its last; what each record written went in with is counted on the run's
+   * neutralizer, field by field.
+   *
+   * Run into a client sandbox, its rules refused the address under `.invalid`
+   * and the fictional phone, and the contact was not written: a run sends no
+   * record again without the fields a rule refused, and nothing said that a
+   * form of the same unreachable value would have been taken. A record a rule
+   * refused on any other field stays refused, with the target's words.
+   *
+   * The records are changed in place, as they were sent: what the write keeps
+   * of each, by the record, holds.
+   */
+  private async sendFormsAgain(
+    objectApiName: string,
+    payload: Record<string, unknown>[],
+    outcomes: SaveOutcome[],
+    state: ObjectState,
+  ): Promise<SaveOutcome[]> {
+    const neutralizer = this.contactPoints;
+    const describe = this.deps.describeFields;
+    if (!neutralizer || !describe || outcomes.every((outcome) => outcome?.success !== false)) {
+      return outcomes;
+    }
+    const fields = await describe(objectApiName).catch(() => undefined);
+    if (!fields) return outcomes;
+    const fieldOf = unreachableFieldsOf(fields);
+    const merged = [...outcomes];
+    const tried = payload.map((): FormsTried => new Map());
+    const leftOut = payload.map((): FieldToLeaveOut[] => []);
+    for (let pass = 0; pass <= PHONE_FORMS && !this.stopped(); pass++) {
+      const at: number[] = [];
+      merged.forEach((outcome, index) => {
+        const record = payload[index];
+        if (!outcome || outcome.success || !record) return;
+        const named = refusedFields(outcome.errorDetails, record, undefined);
+        if (!named || named.some((f) => f.refusedBy !== 'validation-rule' || !fieldOf(f.field))) {
+          return;
+        }
+        const step = nextForms(named, record, fieldOf, tried[index]);
+        if (Object.keys(step.forms).length === 0 && step.leftOut.length === 0) return;
+        for (const { field } of step.leftOut) delete record[field];
+        Object.assign(record, step.forms);
+        leftOut[index].push(...step.leftOut);
+        at.push(index);
+      });
+      if (at.length === 0) break;
+      state.apiCallsUsed++;
+      const answers = await updateEach(
+        (_object, records) => this.deps.insert(objectApiName, records),
+        objectApiName,
+        at.map((index) => payload[index]),
+      );
+      at.forEach((index, position) => {
+        const answer = answers[position];
+        if (answer) merged[index] = answer;
+      });
+    }
+    merged.forEach((outcome, index) => {
+      if (!outcome?.success || (tried[index].size === 0 && leftOut[index].length === 0)) return;
+      neutralizer.countForms(objectApiName, formsOutcome(tried[index], leftOut[index], fieldOf));
+    });
+    return merged;
   }
 
   /**
