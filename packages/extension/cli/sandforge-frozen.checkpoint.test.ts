@@ -484,6 +484,28 @@ describe('sandforge-frozen load --checkpoint-first', () => {
     expect(process.exitCode).toBe(130);
   });
 
+  it('stopped once the load is sent and before the handler lists it, writes nothing, says so, and exits 130', async () => {
+    // The Ctrl-C came while the handler read what the load replaces, before
+    // it listed the load: nothing held its id, and the load wrote all the same.
+    const events: string[] = [];
+    loadWrites(events);
+    type Replaces = { replaceRefusal: (...args: unknown[]) => Promise<unknown> };
+    const replaces = (FrozenDatasetHandler.prototype as unknown as Replaces).replaceRefusal;
+    vi.spyOn(
+      FrozenDatasetHandler.prototype as unknown as Replaces,
+      'replaceRefusal',
+    ).mockImplementation(async function (this: unknown, ...args: unknown[]) {
+      process.emit('SIGINT');
+      return replaces.apply(this, args);
+    });
+
+    await main(load());
+
+    expect(events).toEqual([]);
+    expect(errored.join('')).toContain(frozenInterruptedLine('load', false));
+    expect(process.exitCode).toBe(130);
+  });
+
   it('stopped as the take ended with its checkpoint, sends no load, deletes what it took, and exits 130', async () => {
     // A stop the take came back from whole: the load went on after it.
     const events: string[] = [];

@@ -2186,6 +2186,80 @@ describe('FrozenDatasetHandler', () => {
           expect(tracker.get(msg.id)?.status).toBe('cancelled');
         });
 
+        it('takes a cancel sent before the load is listed — while a reload reads what it replaces — and writes nothing', async () => {
+          // The page's Cancel, or the command line's Ctrl-C, came while the
+          // reload read what a removal of the loads before it would do, before
+          // the load was listed: answered "Operation not found", the load
+          // then wrote all the same.
+          wireListed();
+          const msg = buildMsg('frozen:load', { targetOrgId: 'org-2', reload: true });
+          type Replaces = { replaceRefusal: (...args: unknown[]) => Promise<unknown> };
+          const replaces = (FrozenDatasetHandler.prototype as unknown as Replaces).replaceRefusal;
+          vi.spyOn(
+            FrozenDatasetHandler.prototype as unknown as Replaces,
+            'replaceRefusal',
+          ).mockImplementation(async function (this: unknown, ...args: unknown[]) {
+            await new ExecutionHandler(deps, registry).handle(
+              buildMsg('execution:abort', { operationId: msg.id }),
+            );
+            return replaces.apply(this, args);
+          });
+
+          loaderLoad.mockImplementation(async () => report());
+
+          await handler.handle(msg);
+
+          expect(loaderLoad).not.toHaveBeenCalled();
+          expect(posted(deps, 'execution:abort:response')[0]?.payload).toMatchObject({
+            success: true,
+            operationId: msg.id,
+          });
+          expect(posted(deps, 'frozen:load:error')[0]?.payload).toMatchObject({
+            code: 'LOAD_CANCELLED',
+            written: 0,
+            message:
+              'The load was cancelled before it created or purged a record: the mapping is left ' +
+              'as it was.',
+          });
+          expect(tracker.get(msg.id)?.status).toBe('cancelled');
+          expect(new AuditTrailStore(deps.configStore).list().entries).toEqual([
+            expect.objectContaining({
+              outcome: 'stopped',
+              details: expect.objectContaining({ code: 'LOAD_CANCELLED' }),
+            }),
+          ]);
+        });
+
+        it('takes a cancel sent as it reads the target, before its first write, and hands the loader nothing', async () => {
+          // Listed, a load its Cancel reached while it read what the target
+          // runs went on through its gates and was handed to the loader.
+          wireListed();
+          loaderLoad.mockImplementation(async () => report());
+          handler.setTargetAutomation({
+            read: vi.fn(async () => {
+              registry.abort(registry.getRunning()[0].operationId);
+              return {
+                objectsRead: [],
+                objects: [],
+                bypassGrants: [],
+                unread: [],
+                conditionsNotRead: 0,
+                conditionsBound: 25,
+                requests: 0,
+              };
+            }),
+          });
+
+          await load();
+
+          expect(loaderLoad).not.toHaveBeenCalled();
+          expect(posted(deps, 'frozen:load:error')[0]?.payload).toMatchObject({
+            code: 'LOAD_CANCELLED',
+            written: 0,
+          });
+          expect(tracker.getAll()).toEqual([expect.objectContaining({ status: 'cancelled' })]);
+        });
+
         it('ends a load a cancel stopped as cancelled', async () => {
           wireListed();
           loaderLoad.mockImplementation(async () => {

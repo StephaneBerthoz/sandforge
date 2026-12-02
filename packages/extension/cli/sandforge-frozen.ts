@@ -2851,6 +2851,12 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
    * into the target (`frozen-loads.ndjson`), and its checkpoint settled.
    */
   let recording = false;
+  /**
+   * Whether the removal's question was answered, or needed no answer: from
+   * there it deletes. Before, it reads — the load's records, what a sweep
+   * takes, what fires as they go — and deletes nothing.
+   */
+  let removing = false;
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
@@ -2876,12 +2882,20 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
     // goes no further, neither to its question nor to its first write. It
     // said "says what it wrote" there, nothing written.
     const reading = args.step === 'load' && !loadSent;
+    // So does a removal before its question: it said "says what it wrote"
+    // there, nothing deleted.
+    const readingToRemove = args.step === 'remove' && !removing;
     sayInterrupted(
       reading
         ? `the ${args.dryRun ? 'dry run' : words.run} stops after the call under way, before it ` +
             'writes anything'
-        : `the ${args.step === 'load' ? words.run : args.step} stops after the call under way, ` +
-            'and says what it wrote',
+        : readingToRemove
+          ? `the ${args.preview ? 'preview' : 'removal'} stops after the call under way, before ` +
+            'it deletes anything'
+          : args.step === 'remove'
+            ? 'the removal stops after the call under way, and says what it deleted'
+            : `the ${args.step === 'load' ? words.run : args.step} stops after the call under way, ` +
+              'and says what it wrote',
       signal,
     );
     // The checkpoint taken first stops between two reads and keeps nothing.
@@ -3020,7 +3034,12 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       : args.step === 'load' && args.dryRun
         ? 'dry run'
         : args.step;
-    const wrote = args.step !== 'load' || (loadSent && frozenLoadWrote(posted));
+    const wrote =
+      args.step === 'load'
+        ? loadSent && frozenLoadWrote(posted)
+        : args.step === 'remove'
+          ? removing
+          : true;
     const through = posted.some((m) => m.type === 'frozen:load:response');
     process.stderr.write(
       `${stoppedTaking ? CHECKPOINT_STOPPED_WORDS : frozenInterruptedLine(step, wrote, words, through)}\n`,
@@ -3749,6 +3768,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
               return { message: 'Nothing deleted.', code: REMOVAL_DECLINED };
             }
           }
+          removing = true;
           log(`removing from ${args.target}…`);
           return undefined;
         });
@@ -3969,7 +3989,8 @@ export function stoppedAtItsQuestionLine(step: string, words: FrozenWords = DATA
  * @param wrote - Of a load, whether it created or purged a record before it
  *   stopped: run on the trap org, a reload stopped in its sweep said "what it
  *   wrote is recorded … and `remove` takes it back" of a load that wrote
- *   nothing, its sas as it was.
+ *   nothing, its sas as it was. Of a removal, whether its question was
+ *   answered, from where it deletes.
  * @param through - Of a load, whether it was through, its report given: the
  *   stop came as the command recorded it, and it said the load "stopped
  *   before it was through".
@@ -4003,6 +4024,13 @@ export function frozenInterruptedLine(
     return (
       `interrupted: the ${words.run} stopped before it was through; what it wrote is recorded ` +
       `in ${kept} and the audit trail, and ${words.remove} takes it back`
+    );
+  }
+  // Stopped before its question was answered, a removal deleted nothing.
+  if (step === 'remove' && !wrote) {
+    return (
+      'interrupted: the removal stopped before it deleted anything, and ' +
+      `${words.remove} again takes the records of the ${words.run}`
     );
   }
   if (step === 'remove') {

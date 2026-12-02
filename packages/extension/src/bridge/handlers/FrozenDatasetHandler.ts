@@ -3930,7 +3930,24 @@ export class FrozenDatasetHandler implements DomainHandler {
 
   // ── frozen:load ────────────────────────────────────────────────────────
 
+  /**
+   * A load, held under the id of its request from the moment it is asked:
+   * a Cancel sent before it is listed — while a replay's checkpoint is read,
+   * or a reload reads what a removal of the loads it replaces would do — is
+   * taken, and the load writes nothing ({@link runLoad}). Answered "Operation
+   * not found", such a Cancel, or the command line's Ctrl-C, left the load to
+   * write all the same.
+   */
   private async handleLoad(msg: InboundRequest): Promise<void> {
+    const pending = this.registry?.holdUntilStart(msg.id);
+    try {
+      await this.runLoad(msg, pending);
+    } finally {
+      pending?.release();
+    }
+  }
+
+  private async runLoad(msg: InboundRequest, pending: PendingStart | undefined): Promise<void> {
     const parsed = validatePayload(frozenLoadPayloadSchema, msg, 'frozen:load:error', this.deps);
     if (!parsed) return;
     // A replay refused before it started — its checkpoint, its target, the
@@ -4024,6 +4041,27 @@ export class FrozenDatasetHandler implements DomainHandler {
     // rejection when no registry has been injected.
     tracked.catch(() => {});
     this.registry?.register(operationId, audited.module, description, tracked, abortController);
+    // Cancelled before it was listed: stopped before anything is read or taken for it.
+    if (pending?.signal.aborted) abortController.abort();
+    /**
+     * Stop a load its Cancel reached before its first write — as it read the
+     * target, judged its emails, its requests, its storage, or took its
+     * checkpoint —: nothing assigned, nothing written, and it ends as a load
+     * cancelled before it created or purged a record. Read only at its first
+     * write, a load cancelled during its gates went on, and its mute
+     * assigned the bypass set to the user it writes as.
+     */
+    const stopIfCancelled = (): void => {
+      if (!abortController.signal.aborted) return;
+      throw new FrozenLoadCancelledError(
+        {
+          perObject: [],
+          placeholders: [],
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+        },
+        false,
+      );
+    };
 
     // Throttle load progress events to ~10/s (same rationale as forge).
     const throttledProgress = throttleProgress((event: FrozenLoadProgressEvent) => {
@@ -4125,6 +4163,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     let sweeps: SweepOfALoad[] = [];
 
     try {
+      stopIfCancelled();
       const guard = new SasPathGuard();
       const sasDir = source.sasDir(guard);
       sasMark = sasMarkOf(sasDir);
@@ -4386,6 +4425,9 @@ export class FrozenDatasetHandler implements DomainHandler {
       if (apiJudged.refused) {
         throw new LoadBudgetStop(apiJudged.refused.message, apiJudged, parsed.targetOrgId);
       }
+      // Its gates read: a Cancel that came meanwhile stops it here, before
+      // anything is kept, taken or assigned for it.
+      stopIfCancelled();
       // A replay keeps what it was asked once every gate let it through,
       // before anything is taken for it: what lists it, and the folder its
       // mapping goes in, outside the checkpoint's own.
@@ -4400,6 +4442,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       // lease and the first write: refused, failed or stopped, the load
       // writes nothing and assigns nothing.
       if (scoped) taken = await this.takeLoadCheckpoint(scoped, abortController.signal);
+      // A take that ended whole as the Cancel came: deleted below, nothing assigned.
+      stopIfCancelled();
       const held = mute?.prepared ? await mute.prepared.acquire(operationId) : undefined;
       if (held) {
         mutedAutomation = held.outcome;

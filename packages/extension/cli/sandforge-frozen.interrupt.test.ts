@@ -40,6 +40,8 @@ const seen = vi.hoisted(() => ({
   readStoppedAt: undefined as string | undefined,
   /** Whether the load was sent. */
   loadSent: false,
+  /** The load into the target the status names, which a removal takes back. */
+  loadRecords: undefined as Array<Record<string, unknown>> | undefined,
 }));
 
 // The handler's load, as the registry sees it: registered under the request's
@@ -60,7 +62,15 @@ vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
     setMuteOffered(): void {}
     setSaltKeeper(): void {}
     setOtherModuleRuns(): void {}
+    setRemovalAsker(): void {}
     async handle(msg: { id: string; type: string }): Promise<boolean> {
+      if (msg.type === 'frozen:status' && seen.loadRecords) {
+        this.deps.broker.postToWebview({
+          type: 'frozen:status:response',
+          correlationId: msg.id,
+          payload: { status: { loadRecords: seen.loadRecords } },
+        });
+      }
       if (msg.type === seen.readStoppedAt) process.emit(seen.signal);
       if (msg.type === 'frozen:load') seen.loadSent = true;
       // Sent once a read was stopped, the load answers at once: it waited on
@@ -116,6 +126,7 @@ beforeEach(() => {
   seen.signal = 'SIGINT';
   seen.readStoppedAt = undefined;
   seen.loadSent = false;
+  seen.loadRecords = undefined;
   asked.signal = undefined;
   process.exitCode = undefined;
 });
@@ -203,6 +214,45 @@ describe('sandforge-frozen stopped while it reads, before its question', () => {
     );
     expect(said).not.toContain('what it wrote is recorded');
     expect(process.exitCode).toBe(143);
+  });
+});
+
+describe('sandforge-frozen remove stopped while it reads, before its question', () => {
+  it('says it deletes nothing, then that it stopped before it deleted anything, and exits 130', async () => {
+    // It said "the remove stops after the call under way, and says what it
+    // wrote", then that what it deleted was recorded: it had deleted nothing.
+    seen.readStoppedAt = 'frozen:remove';
+    seen.loadRecords = [
+      {
+        orgId: '00D000000000009AAA',
+        loadedAt: '2026-11-01T10:00:00.000Z',
+        created: [{ objectApiName: 'Account', count: 2 }],
+        linked: 0,
+        recorded: true,
+      },
+    ];
+
+    await main(argv('remove', '--config', configPath, '--target', 'TGT', '--yes'));
+
+    const said = errors.join('');
+    expect(said).toContain(
+      'interrupted: the removal stops after the call under way, before it deletes anything ' +
+        '(Ctrl-C again ends it at once)\n',
+    );
+    expect(said).toContain(
+      'interrupted: the removal stopped before it deleted anything, and `remove` again takes ' +
+        'the records of the load\n',
+    );
+    expect(said).not.toContain('says what it wrote');
+    expect(said).not.toContain('what it deleted is recorded');
+    expect(process.exitCode).toBe(130);
+  });
+
+  it('keeps for a removal stopped once it deletes the line that says what it deleted is recorded', () => {
+    expect(frozenInterruptedLine('remove', true)).toBe(
+      'interrupted: the removal stopped before it was through; what it deleted is recorded, ' +
+        'and `remove` again takes what it left',
+    );
   });
 });
 

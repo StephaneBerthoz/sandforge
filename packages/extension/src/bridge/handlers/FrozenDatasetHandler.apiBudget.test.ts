@@ -27,6 +27,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { noteStorageBegun, uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -706,6 +707,36 @@ describe('frozen:load, the daily API requests its target has left', () => {
       uncountedWrites,
       refusal: { code: 'FROZEN_STORAGE_EXCEEDED', message },
     });
+  });
+
+  it('assigns nothing and writes nothing for a load its Cancel reached as it read the target', async () => {
+    // Listed, a load cancelled while it read what the target runs went on
+    // through its gates, assigned the mute's permission set to the user it
+    // writes as, and was handed to the loader.
+    const org = target(MAX);
+    const registry = new BackgroundOperationRegistry();
+    handler.setRegistry(registry);
+    handler.setTargetAutomation({
+      read: vi.fn(async () => {
+        registry.abort('wv-load-1');
+        return CONTACT_FLOW;
+      }),
+    });
+
+    await load({ muteAutomation: true });
+
+    expect(org.writes).toEqual([]);
+    expect(loaderLoad).not.toHaveBeenCalled();
+    expect(posted('frozen:load:error')[0]?.payload).toMatchObject({
+      code: 'LOAD_CANCELLED',
+      written: 0,
+    });
+    expect(loads()).toEqual([
+      expect.objectContaining({
+        outcome: 'stopped',
+        details: expect.objectContaining({ code: 'LOAD_CANCELLED' }),
+      }),
+    ]);
   });
 
   it('notes nothing begun of a load its gate refused', async () => {
