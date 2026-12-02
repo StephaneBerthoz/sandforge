@@ -340,6 +340,7 @@ import {
 } from '../../modules/forge/stages/QueryRoots.js';
 import {
   RootPlanError,
+  RootPlanSweepError,
   dryRunRootPlanPathOf,
   openRootPlan,
   sweepRootPlans,
@@ -5547,8 +5548,13 @@ export class ForgeHandler implements DomainHandler {
     await sweepRootPlans(storagePath, now, (setup, held) =>
       this.rootPlansSwept.set(setup, held),
     ).catch((err: unknown) => {
+      // A sweep that went on past what it could not date or remove removed
+      // the others: said so, where the log said nothing was swept.
       logger.warn(
-        `Forge roots: the roots of past simulations were not swept (${extractErrorMessage(err)})`,
+        err instanceof RootPlanSweepError
+          ? `Forge roots: the roots of past simulations were not all swept: ${err.removed} ` +
+              `removed, ${err.left.length} left (${extractErrorMessage(err)})`
+          : `Forge roots: the roots of past simulations were not swept (${extractErrorMessage(err)})`,
       );
     });
   }

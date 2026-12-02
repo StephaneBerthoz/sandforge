@@ -1,5 +1,13 @@
 import path from 'node:path';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -527,6 +535,32 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       expect(lastResult().roots).toMatchObject({ from: 'plan', written: 2 });
       expect(lastResult().roots?.readAgain).toBeUndefined();
     });
+
+    // A link that loops is an entry the sweep can neither read nor date: it
+    // goes on past it. The log said "were not swept" all the same, of a
+    // sweep that had removed the plan past its day.
+    it.skipIf(process.platform === 'win32')(
+      'logs what a sweep it could not finish removed beside what it left, never that nothing was swept',
+      async () => {
+        await simulate();
+        ageThePlan(2);
+        const loop = path.join(rootsDirOf(storage), 'loop.json');
+        symlinkSync(loop, loop);
+        const { logger } = await import('../../logger.js');
+        vi.mocked(logger.warn).mockClear();
+
+        await handler.sweepSimulationPlans();
+
+        expect(keptPlans()).toEqual(['loop.json']);
+        const said = vi.mocked(logger.warn).mock.calls.map(([line]) => String(line));
+        const roots = said.filter((line) => line.startsWith('Forge roots:'));
+        expect(roots).toEqual([
+          expect.stringMatching(
+            /^Forge roots: the roots of past simulations were not all swept: 1 removed, 1 left \(loop\.json: .*ELOOP/,
+          ),
+        ]);
+      },
+    );
 
     it('says nothing of a plan past its day of another setup', async () => {
       await simulate();
