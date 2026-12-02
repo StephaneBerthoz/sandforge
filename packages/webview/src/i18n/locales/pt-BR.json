@@ -2331,7 +2331,8 @@
       "byClassification": "a classificação da org: {{classes}}",
       "classificationRead_one": "Também foi lido como a org classifica os campos no Setup (Compliance Categorization, Data Sensitivity Level), com {{formatted}} solicitação Tooling: um campo que ela classifica é listado mesmo que o detector não o identifique.",
       "classificationRead_other": "Também foi lido como a org classifica os campos no Setup (Compliance Categorization, Data Sensitivity Level), com {{formatted}} solicitações Tooling: um campo que ela classifica é listado mesmo que o detector não o identifique.",
-      "classificationRefused": "Não foi possível ler como a org classifica os campos de {{objects}}, então o que está listado ali vem apenas do detector: {{message}}"
+      "classificationRefused": "Não foi possível ler como a org classifica os campos de {{objects}}, então o que está listado ali vem apenas do detector: {{message}}",
+      "hiddenClassified": "Classificados pela org, ocultos para você: nem lidos, nem sobrescritos: {{fields}}. Dê ao usuário conectado acesso de leitura e edição a estes campos (segurança em nível de campo, em um conjunto de permissões) para que sejam listados e apagados."
     },
     "dsr": {
       "title": "Solicitação de titular",
@@ -2409,7 +2410,9 @@
         "partial": "parcialmente concluído",
         "failure": "falhou",
         "stopped": "interrompido pelo Production Guard"
-      }
+      },
+      "classifiedLeft_one": "{{formatted}} campo que a org classifica foi deixado: oculto para o usuário com o qual foi executado.",
+      "classifiedLeft_other": "{{formatted}} campos que a org classifica foram deixados: ocultos para o usuário com o qual foi executado."
     },
     "removal": {
       "records_one": "{{formatted}} registro",
@@ -2433,7 +2436,10 @@
       "refusedByOrg_one": "{{formatted}} recusado pela org, e deixado como estava.",
       "refusedByOrg_other": "{{formatted}} recusados pela org, e deixados como estavam.",
       "classified": "Classificados pela org:",
-      "classificationUnread": "Não foi possível ler como a org classifica estes campos, então os sobrescritos são os que o detector identifica: {{message}}"
+      "classificationUnread": "Não foi possível ler como a org classifica estes campos, então os sobrescritos são os que o detector identifica: {{message}}",
+      "hiddenClassified": "Classificados pela org, ocultos para você: nem lidos, nem sobrescritos: {{fields}}. Dê ao usuário conectado acesso de leitura e edição a estes campos (segurança em nível de campo, em um conjunto de permissões) e revise o apagamento de novo.",
+      "classifiedLeft_one": "{{formatted}} campo que a org classifica foi deixado como estava: oculto para você, nem lido, nem sobrescrito.",
+      "classifiedLeft_other": "{{formatted}} campos que a org classifica foram deixados como estavam: ocultos para você, nem lidos, nem sobrescritos."
     },
     "cleanupScan": {
       "intro": "Conta, para os objetos que você escolher, os registros que uma limpeza examinaria: os que ninguém modifica há um certo número de dias, os que deixam vazia uma pesquisa em que o negócio se apoia, e as cópias a mais de um valor repetido; e quanto cada campo é preenchido. A org faz a contagem: nenhum registro é lido, e nada é gravado até que você exclua.",
@@ -5527,7 +5533,8 @@
         "requests_other": "Lido com {{formatted}} solicitações Tooling.",
         "field": "classificado pela org: {{classes}}",
         "refused": "Não lido para {{objects}}: {{message}}. Seus campos ficam como a descoberta os encontrou.",
-        "executeWaits": "A execução aguarda a classificação dos campos da org de origem, que ela também anonimiza."
+        "executeWaits": "A execução aguarda a classificação dos campos da org de origem, que ela também anonimiza.",
+        "hidden": "Classificados pela org, ocultos para você: nem lidos, nem copiados: {{fields}}. Dê ao usuário com o qual a origem é lida acesso de leitura a estes campos (segurança em nível de campo) para copiá-los anonimizados."
       }
     },
     "truncatedRead": "Lido apenas em parte: {{objects}}. A origem tem mais linhas do que foram clonadas — divida a execução com filtros que fiquem, cada um, abaixo do limite para clonar o restante.",
@@ -6144,7 +6151,9 @@
       "checkpointRecommended": "Uma execução do Autopilot não pode ser removida depois: marque Primeiro um ponto de verificação para poder retrocedê-la.",
       "orgClassified_one": "{{formatted}} campo que a org de origem classifica como pessoal no Setup também é anonimizado, embora o detector não o identifique.",
       "orgClassified_other": "{{formatted}} campos que a org de origem classifica como pessoais no Setup também são anonimizados, embora o detector não os identifique.",
-      "orgClassificationRefused": "Não foi possível ler como a org de origem classifica os campos de {{objects}}, então seus campos ficam como o detector os identifica: {{message}}"
+      "orgClassificationRefused": "Não foi possível ler como a org de origem classifica os campos de {{objects}}, então seus campos ficam como o detector os identifica: {{message}}",
+      "orgClassifiedHidden_one": "{{formatted}} campo que a org de origem classifica está oculto para você: nem lido, nem copiado ({{fields}}). Dê acesso de leitura a ele (segurança em nível de campo) para copiá-lo anonimizado.",
+      "orgClassifiedHidden_other": "{{formatted}} campos que a org de origem classifica estão ocultos para você: nem lidos, nem copiados ({{fields}}). Dê acesso de leitura a eles (segurança em nível de campo) para copiá-los anonimizados."
     },
     "graph": {
       "title": "Grafo de dependências",

@@ -3,7 +3,7 @@ import { orgClassificationLabel } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
-import { holdsValue } from '../dataops/personalDataFields.js';
+import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
 import type { ObjectDescribe } from './GraphDiscoveryService.js';
 import { CONCURRENT_DESCRIBE_LIMIT } from './orgConcurrency.js';
 
@@ -67,6 +67,7 @@ export async function readForgeClassification(
       result.objects.push(...read.objects);
       result.refused.push(...read.refused);
       result.requests += read.requests;
+      if (read.hidden) (result.hidden ??= []).push(...read.hidden);
     }
   }
   return result;
@@ -105,6 +106,15 @@ async function readGroup(
       fields[field.name] = classified.classification;
     }
     if (Object.keys(fields).length > 0) result.objects.push({ objectApiName, fields });
+    // What the user the source is read as cannot see is never read, so never
+    // copied: named, rather than left out with nothing said.
+    for (const hidden of hiddenClassifiedFields(describe.fields, classification.fields)) {
+      (result.hidden ??= []).push({
+        objectApiName,
+        fieldApiName: hidden.fieldApiName,
+        classification: hidden.orgClassification,
+      });
+    }
   }
   return result;
 }
@@ -132,5 +142,25 @@ export function forgeClassificationLines(read: ForgeClassificationResult): strin
         `names them: ${refused.message}`,
     );
   }
+  for (const hidden of read.hidden ?? []) {
+    lines.push(hiddenClassifiedLine(hidden));
+  }
   return lines;
+}
+
+/**
+ * The line that names a field the org classifies and the user the source is
+ * read as cannot see, and the way to have it read.
+ */
+export function hiddenClassifiedLine(hidden: {
+  objectApiName: string;
+  fieldApiName: string;
+  classification: Pick<OrgFieldClassification, 'complianceGroups' | 'sensitivityLevel'>;
+}): string {
+  return (
+    `  ${hidden.objectApiName}.${hidden.fieldApiName}: ` +
+    `${orgClassificationLabel(hidden.classification)} — classified by the org, hidden from ` +
+    'you: not read, not copied. Grant Read on the field (field-level security) to copy it ' +
+    'anonymized.'
+  );
 }

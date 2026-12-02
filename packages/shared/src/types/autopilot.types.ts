@@ -493,6 +493,14 @@ export interface AnonymizationSummary {
   readonly orgClassification?: {
     readonly fields: number;
     readonly refused: ReadonlyArray<{ readonly objectApiName: ApiName; readonly message: string }>;
+    /**
+     * The fields it classifies as personal that the user the source is read
+     * as cannot see: not read, so not copied. Absent when none.
+     */
+    readonly hidden?: ReadonlyArray<{
+      readonly objectApiName: ApiName;
+      readonly fieldApiName: string;
+    }>;
   };
 }
 

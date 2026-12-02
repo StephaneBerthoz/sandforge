@@ -565,7 +565,11 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
             />
           )}
           {erase.data?.outcome && (
-            <RemovalOutcomeView mode={erase.data.mode} outcome={erase.data.outcome} />
+            <RemovalOutcomeView
+              mode={erase.data.mode}
+              outcome={erase.data.outcome}
+              plan={erase.data.plan}
+            />
           )}
           <FieldHistoryResult run={erase.data?.historyRun} testId="dsr-history-result" />
           {/* What the erasure muted of the org's automation, when its box was

@@ -70,13 +70,21 @@ export const SubjectRequestLog: React.FC<SubjectRequestLogProps> = ({ orgId, ver
       default: {
         const done = event.objects.reduce((sum, o) => sum + o.done, 0);
         const failed = event.objects.reduce((sum, o) => sum + o.failed, 0);
-        return t(event.mode === 'delete' ? 'dataops.dsrLog.deleted' : 'dataops.dsrLog.anonymized', {
-          at: when(event.at),
-          outcome: t(`dataops.dsrLog.outcome.${event.outcome}`),
-          count: done,
-          formatted: number(done),
-          failed: number(failed),
-        });
+        const said = t(
+          event.mode === 'delete' ? 'dataops.dsrLog.deleted' : 'dataops.dsrLog.anonymized',
+          {
+            at: when(event.at),
+            outcome: t(`dataops.dsrLog.outcome.${event.outcome}`),
+            count: done,
+            formatted: number(done),
+            failed: number(failed),
+          },
+        );
+        // What it left of the fields the org classifies, hidden from the user it ran as.
+        const hidden = event.classifiedHidden ?? 0;
+        return hidden > 0
+          ? `${said} ${t('dataops.dsrLog.classifiedLeft', { count: hidden, formatted: number(hidden) })}`
+          : said;
       }
     }
   };

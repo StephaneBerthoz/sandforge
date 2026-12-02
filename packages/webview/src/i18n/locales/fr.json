@@ -2331,7 +2331,8 @@
       "byClassification": "la classification de l'org : {{classes}}",
       "classificationRead_one": "La classification des champs dans Setup (Compliance Categorization, Data Sensitivity Level) a été lue aussi, en {{formatted}} requête Tooling : un champ que l'org classe est listé même si le détecteur ne le repère pas.",
       "classificationRead_other": "La classification des champs dans Setup (Compliance Categorization, Data Sensitivity Level) a été lue aussi, en {{formatted}} requêtes Tooling : un champ que l'org classe est listé même si le détecteur ne le repère pas.",
-      "classificationRefused": "La classification des champs de {{objects}} n'a pas pu être lue, donc ce qui y est listé vient du détecteur seul : {{message}}"
+      "classificationRefused": "La classification des champs de {{objects}} n'a pas pu être lue, donc ce qui y est listé vient du détecteur seul : {{message}}",
+      "hiddenClassified": "Classés par l'org, cachés pour vous : ni lus, ni remplacés : {{fields}}. Donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations) pour qu'ils soient listés et effacés."
     },
     "dsr": {
       "title": "Demande de personne concernée",
@@ -2409,7 +2410,9 @@
         "partial": "faite en partie",
         "failure": "échec",
         "stopped": "arrêtée par Production Guard"
-      }
+      },
+      "classifiedLeft_one": "{{formatted}} champ classé par l'org laissé : caché pour l'utilisateur qui l'a exécuté.",
+      "classifiedLeft_other": "{{formatted}} champs classés par l'org laissés : cachés pour l'utilisateur qui l'a exécuté."
     },
     "removal": {
       "records_one": "{{formatted}} enregistrement",
@@ -2433,7 +2436,10 @@
       "refusedByOrg_one": "{{formatted}} refusé par l'org, et laissé tel quel.",
       "refusedByOrg_other": "{{formatted}} refusés par l'org, et laissés tels quels.",
       "classified": "Classés par l'org :",
-      "classificationUnread": "La classification de ces champs par l'org n'a pas pu être lue, donc ceux qui sont remplacés sont ceux que repère le détecteur : {{message}}"
+      "classificationUnread": "La classification de ces champs par l'org n'a pas pu être lue, donc ceux qui sont remplacés sont ceux que repère le détecteur : {{message}}",
+      "hiddenClassified": "Classés par l'org, cachés pour vous : ni lus, ni remplacés : {{fields}}. Donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations), puis relancez la revue de l'effacement.",
+      "classifiedLeft_one": "{{formatted}} champ classé par l'org a été laissé tel quel : caché pour vous, ni lu, ni remplacé.",
+      "classifiedLeft_other": "{{formatted}} champs classés par l'org ont été laissés tels quels : cachés pour vous, ni lus, ni remplacés."
     },
     "cleanupScan": {
       "intro": "Compte, pour les objets que vous choisissez, les enregistrements qu'un nettoyage examinerait : ceux que personne n'a modifiés depuis un nombre de jours donné, ceux qui laissent vide une référence sur laquelle l'activité s'appuie, et les copies en trop d'une valeur répétée ; et le remplissage de chaque champ. Le comptage est fait par l'org : aucun enregistrement n'est lu, et rien n'est écrit avant que vous ne supprimiez.",
@@ -5527,7 +5533,8 @@
         "requests_other": "Lu en {{formatted}} requêtes Tooling.",
         "field": "classé par l'org : {{classes}}",
         "refused": "Non lue pour {{objects}} : {{message}}. Leurs champs restent ceux que la découverte a trouvés.",
-        "executeWaits": "L'exécution attend la classification des champs par l'org source, qu'elle anonymise aussi."
+        "executeWaits": "L'exécution attend la classification des champs par l'org source, qu'elle anonymise aussi.",
+        "hidden": "Classés par l'org, cachés pour vous : ni lus, ni copiés : {{fields}}. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés."
       }
     },
     "truncatedRead": "Lecture partielle : {{objects}}. La source contient plus de lignes que ce qui a été cloné — répartissez l'exécution en plusieurs filtres qui restent chacun sous la limite pour cloner le reste.",
@@ -6144,7 +6151,9 @@
       "checkpointRecommended": "Une exécution Autopilot ne se supprime pas ensuite : cochez Point de contrôle d'abord pour pouvoir revenir en arrière.",
       "orgClassified_one": "{{formatted}} champ que l'org source classe comme personnel dans Setup est anonymisé aussi, bien que le détecteur ne le repère pas.",
       "orgClassified_other": "{{formatted}} champs que l'org source classe comme personnels dans Setup sont anonymisés aussi, bien que le détecteur ne les repère pas.",
-      "orgClassificationRefused": "La classification des champs de {{objects}} par l'org source n'a pas pu être lue, donc leurs champs restent ceux que repère le détecteur : {{message}}"
+      "orgClassificationRefused": "La classification des champs de {{objects}} par l'org source n'a pas pu être lue, donc leurs champs restent ceux que repère le détecteur : {{message}}",
+      "orgClassifiedHidden_one": "{{formatted}} champ que l'org source classe est caché pour vous : ni lu, ni copié ({{fields}}). Donnez-lui l'accès en lecture (sécurité au niveau du champ) pour le copier anonymisé.",
+      "orgClassifiedHidden_other": "{{formatted}} champs que l'org source classe sont cachés pour vous : ni lus, ni copiés ({{fields}}). Donnez-leur l'accès en lecture (sécurité au niveau du champ) pour les copier anonymisés."
     },
     "graph": {
       "title": "Graphe de dépendances",

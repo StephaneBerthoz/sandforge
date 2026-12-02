@@ -137,6 +137,33 @@ describe('ReviewAnonymizationTab', () => {
       }
     });
 
+    it('names apart the classified fields the source user cannot see: not read, not copied', () => {
+      mockGraphOverride.graph = {
+        ...classifiedGraph,
+        classification: {
+          requests: 1,
+          refused: [],
+          hidden: [
+            {
+              objectApiName: 'Contact',
+              fieldApiName: 'Secret__c',
+              classification: { complianceGroups: ['GDPR'], classification: 'PII' },
+            },
+          ],
+        },
+      };
+      try {
+        render(<ReviewAnonymizationTab classification={{ pending: false, error: null }} />);
+        const hidden = screen.getByTestId('anonymization-classification-hidden');
+        expect(hidden.textContent).toContain(
+          'Classified by the org, hidden from you: not read, not copied: Contact.Secret__c (GDPR).',
+        );
+        expect(hidden.textContent).toContain('Read access');
+      } finally {
+        mockGraphOverride.graph = undefined;
+      }
+    });
+
     it('says the read is under way, then why it could not be made', () => {
       const { rerender } = render(
         <ReviewAnonymizationTab classification={{ pending: true, error: null }} />,

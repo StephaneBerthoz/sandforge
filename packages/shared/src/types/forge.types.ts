@@ -778,6 +778,15 @@ export interface ForgeClassificationRead {
   requests: number;
   /** The objects whose read the org refused, with its answer: their fields stand as the detector names them. */
   refused: Array<{ objectApiName: string; message: string }>;
+  /**
+   * The fields the org classifies as personal that the user the source is
+   * read as cannot see: not read, so not copied. Absent when none.
+   */
+  hidden?: Array<{
+    objectApiName: string;
+    fieldApiName: string;
+    classification: OrgFieldClassification;
+  }>;
 }
 
 /** How the source org classifies the fields of the objects of a graph, as `forge:classification` answers. */

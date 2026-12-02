@@ -140,6 +140,18 @@ const ReviewOrgClassification: React.FC<{
           ))}
         </ul>
       )}
+      {read.hidden && read.hidden.length > 0 && (
+        <p className="text-status-warning" data-testid="anonymization-classification-hidden">
+          {t('forgeRun.review.classification.hidden', {
+            fields: read.hidden
+              .map(
+                (h) =>
+                  `${h.objectApiName}.${h.fieldApiName} (${orgClassificationLabel(h.classification)})`,
+              )
+              .join(', '),
+          })}
+        </p>
+      )}
       {refusalsOf(read).map((refusal) => (
         <p
           key={refusal.message}

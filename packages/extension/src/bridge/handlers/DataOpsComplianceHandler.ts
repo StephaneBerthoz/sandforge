@@ -772,6 +772,13 @@ export class DataOpsComplianceHandler implements DomainHandler {
         );
         return;
       }
+      // The fields the org classifies that the user it ran as could not see
+      // were left as they are: counted with the request, as evidence of what
+      // the erasure did not reach.
+      const classifiedHidden = plan.reduce(
+        (sum, object) => sum + (object.hiddenClassified?.length ?? 0),
+        0,
+      );
       this.requestLog.record(requestId, orgId, {
         kind: 'erased',
         at,
@@ -779,6 +786,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
         outcome: result.outcome.status,
         operationId: result.operationId,
         objects: result.outcome.objects,
+        ...(classifiedHidden > 0 ? { classifiedHidden } : {}),
       });
       const { duplicates } = ruled;
       if (result.error !== undefined) {

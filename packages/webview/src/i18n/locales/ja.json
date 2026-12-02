@@ -2189,7 +2189,8 @@
       },
       "byClassification": "組織の分類：{{classes}}",
       "classificationRead_other": "組織が Setup で項目に付けた分類（Compliance Categorization、Data Sensitivity Level）も {{formatted}} 件の Tooling リクエストで読み取りました。分類された項目は、検出器が特定しなくても一覧に表示されます。",
-      "classificationRefused": "{{objects}} の項目の分類を読み取れなかったため、そこに表示されている内容は検出器だけによるものです：{{message}}"
+      "classificationRefused": "{{objects}} の項目の分類を読み取れなかったため、そこに表示されている内容は検出器だけによるものです：{{message}}",
+      "hiddenClassified": "組織が分類しているが、あなたには表示されない項目：読み取りも上書きもしません：{{fields}}。一覧に表示して消去するには、接続ユーザーにこれらの項目の参照・編集アクセス権（項目レベルセキュリティ、権限セットで）を付与してください。"
     },
     "dsr": {
       "title": "データ主体からの依頼",
@@ -2254,7 +2255,8 @@
         "partial": "一部のみ完了",
         "failure": "失敗",
         "stopped": "Production Guard により停止"
-      }
+      },
+      "classifiedLeft_other": "組織が分類した {{formatted}} 件の項目を残しました：実行したユーザーには表示されません。"
     },
     "removal": {
       "records_other": "{{formatted}} 件",
@@ -2273,7 +2275,9 @@
       "deleted_other": "{{formatted}} 件を削除しました。",
       "refusedByOrg_other": "{{formatted}} 件は組織に拒否され、そのまま残っています。",
       "classified": "組織が分類した項目：",
-      "classificationUnread": "これらの項目の組織による分類を読み取れなかったため、上書きするのは検出器が特定した項目です：{{message}}"
+      "classificationUnread": "これらの項目の組織による分類を読み取れなかったため、上書きするのは検出器が特定した項目です：{{message}}",
+      "hiddenClassified": "組織が分類しているが、あなたには表示されない項目：読み取りも上書きもしません：{{fields}}。接続ユーザーにこれらの項目の参照・編集アクセス権（項目レベルセキュリティ、権限セットで）を付与してから、消去の確認をやり直してください。",
+      "classifiedLeft_other": "組織が分類した {{formatted}} 件の項目をそのまま残しました：あなたには表示されず、読み取りも上書きもしていません。"
     },
     "cleanupScan": {
       "intro": "選択したオブジェクトについて、クリーンアップで確認すべきレコードを数えます。指定した日数のあいだ誰も更新していないレコード、業務が頼りにしている参照項目を空のままにしているレコード、そして繰り返し現れる値の余分なコピーです。各項目の入力状況も数えます。数えるのは組織自身で、レコードは読み込まず、削除するまで何も書き込みません。",
@@ -5222,7 +5226,8 @@
         "requests_other": "{{formatted}} 件の Tooling リクエストで読み取りました。",
         "field": "組織による分類：{{classes}}",
         "refused": "{{objects}} は読み取れませんでした：{{message}}。それらの項目は探索で見つかったままです。",
-        "executeWaits": "実行は、ソース組織による項目の分類を待っています。分類された項目も匿名化します。"
+        "executeWaits": "実行は、ソース組織による項目の分類を待っています。分類された項目も匿名化します。",
+        "hidden": "組織が分類しているが、あなたには表示されない項目：読み取りもコピーもしません：{{fields}}。匿名化してコピーするには、ソースを読み取るユーザーにこれらの項目の参照アクセス権（項目レベルセキュリティ）を付与してください。"
       }
     },
     "truncatedRead": "一部しか読み取れませんでした：{{objects}}。ソースにはクローンされた以上の行があります。残りをクローンするには、それぞれが上限を超えないフィルターで実行を分割してください。",
@@ -5800,7 +5805,8 @@
       "copyInto": "{{target}} にコピー",
       "checkpointRecommended": "Autopilot の実行は後から削除できません。巻き戻せるように「最初にチェックポイント」をオンにしてください。",
       "orgClassified_other": "ソース組織が Setup で個人データとして分類した {{formatted}} 件の項目も、検出器が特定しなくても匿名化します。",
-      "orgClassificationRefused": "{{objects}} の項目のソース組織による分類を読み取れなかったため、それらの項目は検出器が特定したままです：{{message}}"
+      "orgClassificationRefused": "{{objects}} の項目のソース組織による分類を読み取れなかったため、それらの項目は検出器が特定したままです：{{message}}",
+      "orgClassifiedHidden_other": "ソース組織が分類した {{formatted}} 件の項目はあなたには表示されません：読み取りもコピーもしません（{{fields}}）。匿名化してコピーするには、参照アクセス権（項目レベルセキュリティ）を付与してください。"
     },
     "graph": {
       "title": "依存関係グラフ",

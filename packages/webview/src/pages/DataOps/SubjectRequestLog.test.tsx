@@ -69,6 +69,32 @@ describe('SubjectRequestLog', () => {
     expect(request.textContent).toContain('deleted — partly done: 1 record deleted, 1 refused');
   });
 
+  it('says how many fields the org classifies an erasure in place left, hidden from the user it ran as', () => {
+    const base = entry('bbbbbbbb-0000-4000-8000-000000000000');
+    logState.data = {
+      entries: [
+        {
+          ...base,
+          events: [
+            {
+              kind: 'erased',
+              at: '2026-09-23T10:10:00.000Z',
+              mode: 'anonymize',
+              outcome: 'success',
+              operationId: 'op-2',
+              objects: [{ objectApiName: 'Contact', done: 1, failed: 0 }],
+              classifiedHidden: 2,
+            },
+          ],
+        },
+      ],
+    };
+    render(<SubjectRequestLog orgId="org-1" version={0} />);
+    expect(screen.getByTestId('dsr-log-bbbbbbbb').textContent).toContain(
+      '2 fields the org classifies were left: hidden from the user it ran as.',
+    );
+  });
+
   it('shows only the requests of the org on screen', () => {
     logState.data = {
       entries: [

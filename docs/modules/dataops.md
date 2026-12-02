@@ -941,6 +941,13 @@ one person's records, export them, and erase them.
 - A read of the classification the org refuses (the connected user lacks
   View Setup and Configuration, for instance) is said in one line, naming the
   objects, and the inventory goes on with the detector alone
+- A field the org classifies that the connected user cannot see — its
+  field-level security gives them no read access, or the describe leaves it
+  out — is named apart, with its groups: "classified by the org, hidden from
+  you: not read, not overwritten". Nothing is read of it, so it is neither
+  listed with the others nor overwritten by an erasure. Give the connected
+  user Read and Edit access to the field (field-level security, in a
+  permission set) and run the inventory again
 - Only counts come back to the page: no value read leaves the extension
 - **Build a masking template from these fields** opens the Masking tab's
   editor with a rule for each field found, the method proposed for its kind
@@ -973,7 +980,11 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     account's; else first, middle and last name). The review names the fields
     it overwrites because the org classifies them, with their groups, and
     says when the org refused that read: the fields overwritten are then the
-    detector's alone. A made-up value where the
+    detector's alone. A field the org classifies that the connected user
+    cannot see is named apart in the review, "not read, not overwritten",
+    with the way to reach it (Read and Edit access to the field); the
+    result counts it as left as it is, and the request log says how many
+    such fields the erasure left. A made-up value where the
     anonymizer knows one (a name, an email, a phone, an address), nothing where
     the field may be empty. A field that held nothing is left empty, and a
     field you may not edit is left as it is and named. Made-up names and

@@ -738,11 +738,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     args.compliance === 'none'
       ? []
       : detectPersonalFields(new PIIDetector(), scan.objectDescribes, classification?.objects);
-  if (classification) for (const line of classificationLines(classification, detected)) log(line);
+  if (classification) {
+    for (const line of classificationLines(classification, detected, scan.objectDescribes)) {
+      log(line);
+    }
+  }
   const { rules } = orchestrator.buildCompliance(args.compliance, [], detected);
   let plan = withClassificationRefusals(
     orchestrator.generatePlan(graph, args.compliance, rules, scan.scope),
     classification,
+    scan.objectDescribes,
   );
   /** What the plan writes and in what order, and what it copies of each object. */
   const sayThePlan = (): void => {

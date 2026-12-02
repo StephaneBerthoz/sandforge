@@ -23,6 +23,7 @@ import {
 } from './RecordRemoval.js';
 import {
   detectPersonalData,
+  hiddenClassifiedFields,
   holdsValue,
   isFilledValue,
   planErasure,
@@ -77,6 +78,9 @@ async function prepareAnonymization(
   const classified = new Map(
     detected.flatMap((d) => (d.orgClassification ? [[d.field.name, d.orgClassification]] : [])),
   );
+  // What the org classifies and the connected user cannot see is left as it
+  // is, and said: never read, it cannot be overwritten.
+  const hidden = hiddenClassifiedFields(object.fields, classification?.fields);
   return {
     objectApiName: object.name,
     records,
@@ -98,6 +102,7 @@ async function prepareAnonymization(
       ...(classification?.refused !== undefined
         ? { classificationError: classification.refused }
         : {}),
+      ...(hidden.length > 0 ? { hiddenClassified: hidden } : {}),
     },
   };
 }

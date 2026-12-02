@@ -21,6 +21,7 @@ import {
   isFilledValue,
   isWrittenByPeople,
   searchKindOf,
+  hiddenClassifiedFields,
   subjectNameField,
   withOrgClassification,
 } from './personalDataFields.js';
@@ -156,6 +157,7 @@ async function inventoryObject(
     .sort((a, b) => b.filled - a.filled || a.label.localeCompare(b.label));
 
   const nameField = subjectNameField(described);
+  const hidden = hiddenClassifiedFields(described.fields, classified);
   return {
     status: 'scanned',
     objectApiName: requested,
@@ -167,6 +169,7 @@ async function inventoryObject(
     ...(orgClassification?.refused !== undefined
       ? { classificationError: orgClassification.refused }
       : {}),
+    ...(hidden.length > 0 ? { hiddenClassified: hidden } : {}),
   };
 }
 

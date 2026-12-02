@@ -35,7 +35,14 @@ export function withForgeClassification(
   const byObject = new Map(read.objects.map((o) => [o.objectApiName, o.fields]));
   return {
     ...graph,
-    classification: { requests: read.requests, refused: read.refused.map((r) => ({ ...r })) },
+    classification: {
+      requests: read.requests,
+      refused: read.refused.map((r) => ({ ...r })),
+      // What the user the source is read as cannot see: said by Review, never copied.
+      ...(read.hidden && read.hidden.length > 0
+        ? { hidden: read.hidden.map((h) => ({ ...h })) }
+        : {}),
+    },
     nodes: graph.nodes.map((node) => {
       const fields = byObject.get(node.objectApiName);
       if (fields === undefined || Object.keys(fields).length === 0) return node;

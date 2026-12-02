@@ -84,6 +84,18 @@ describe('withForgeClassification', () => {
     ]);
   });
 
+  it('keeps on the graph the classified fields the source user cannot see, for Review to say', () => {
+    const hidden = [{ objectApiName: 'Contact', fieldApiName: 'Secret__c', classification: gdpr }];
+    const merged = withForgeClassification(
+      graph(node('Contact', ['Email'], ['Email'])),
+      { objects: [], requests: 1, refused: [], hidden },
+      true,
+    );
+    expect(merged.classification?.hidden).toEqual(hidden);
+    // Never read, so never a field of the run.
+    expect(merged.nodes[0].piiFields).toEqual(['Email']);
+  });
+
   it('adds nothing twice when the same read is merged again', () => {
     const read = {
       objects: [{ objectApiName: 'Contact', fields: { Reference__c: gdpr } }],

@@ -211,6 +211,43 @@ describe('with the org classification', () => {
     expect(withClassificationRefusals(plan, undefined)).toBe(plan);
   });
 
+  it('names the classified fields the source user cannot see: not read, not copied', () => {
+    const hiddenRead: OrgClassificationRead = {
+      requests: 1,
+      objects: new Map([
+        [
+          'Contact',
+          {
+            fields: new Map([
+              [
+                'secret__c',
+                {
+                  name: 'Secret__c',
+                  classification: { complianceGroups: ['GDPR'], classification: 'PII' },
+                },
+              ],
+            ]),
+          },
+        ],
+      ]),
+    };
+    const describes = new Map([['Contact', CONTACT]]);
+    const engine = new ComplianceEngine();
+    const plan = { anonymizationSummary: engine.buildSummary([]) };
+    expect(
+      withClassificationRefusals(plan, hiddenRead, describes).anonymizationSummary
+        .orgClassification,
+    ).toEqual({
+      fields: 0,
+      refused: [],
+      hidden: [{ objectApiName: 'Contact', fieldApiName: 'Secret__c' }],
+    });
+    expect(classificationLines(hiddenRead, [], describes)).toContain(
+      '  Contact.Secret__c: GDPR — classified by the org, hidden from you: not read, not copied. ' +
+        'Grant Read on the field (field-level security) to copy it anonymized.',
+    );
+  });
+
   it('prints the fields only the classification names, the requests and the refusals', () => {
     const detected = detectPersonalFields(
       new PIIDetector(),

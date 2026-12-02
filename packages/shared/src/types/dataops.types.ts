@@ -219,6 +219,16 @@ export interface OrgFieldClassification {
   classification: PiiClassification;
 }
 
+/**
+ * A field the org classifies as personal that its describe does not show the
+ * connected user — field-level security hides it, or the describe leaves it
+ * out: never read, so never listed nor overwritten, and said apart.
+ */
+export interface HiddenClassifiedField {
+  fieldApiName: string;
+  orgClassification: OrgFieldClassification;
+}
+
 /** The identifier a subject search looks for in a field. */
 export type SubjectIdentifierKind = 'email' | 'phone' | 'name';
 
@@ -264,6 +274,12 @@ export interface PiiInventoryObjectScan {
    * fields listed are those the detector names, and nothing is said of the rest.
    */
   classificationError?: string;
+  /**
+   * The fields the org classifies as personal that the connected user cannot
+   * see: not read, so neither listed with the others nor overwritten by an
+   * erasure. Absent when there is none.
+   */
+  hiddenClassified?: HiddenClassifiedField[];
 }
 
 /** An object an inventory could not read at all. */
@@ -403,6 +419,11 @@ export interface RemovalPlanObject {
    * fields, so those overwritten are the ones the detector names.
    */
   classificationError?: string;
+  /**
+   * Anonymize: the fields the org classifies as personal that the connected
+   * user cannot see, left as they are: not read, not overwritten.
+   */
+  hiddenClassified?: HiddenClassifiedField[];
 }
 
 /** What one erasure or delete wrote, or was refused, per object. */
@@ -435,6 +456,11 @@ export type SubjectRequestEvent =
       /** The run's id in the audit trail. */
       operationId: string;
       objects: Array<{ objectApiName: ApiName; done: number; failed: number }>;
+      /**
+       * In place: the fields the org classifies as personal that the erasure
+       * left because the user it ran as could not see them. Absent when none.
+       */
+      classifiedHidden?: number;
     };
 
 /**

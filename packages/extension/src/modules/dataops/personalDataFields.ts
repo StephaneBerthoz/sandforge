@@ -1,5 +1,6 @@
 import type {
   ErasureMethod,
+  HiddenClassifiedField,
   OrgFieldClassification,
   PiiClassification,
   PiiDetectionMethod,
@@ -188,6 +189,29 @@ export function withOrgClassification(
     });
   }
   return listed;
+}
+
+/**
+ * The fields the org classifies as personal that the describe does not show
+ * the connected user: field-level security hides them, or the describe leaves
+ * them out. Read live, a custom field an admin put in GDPR, its read access not
+ * given to the admin, was in `FieldDefinition` and nowhere else: an erasure
+ * left it with nothing said. Such a field is never read, so never listed with
+ * the others nor overwritten, and is named apart.
+ *
+ * @param fields - The object's described fields.
+ * @param classified - The fields its classification designates, by API name
+ *   in lower case; none when it was not read.
+ */
+export function hiddenClassifiedFields(
+  fields: readonly Pick<DescribedField, 'name'>[],
+  classified: ReadonlyMap<string, ClassifiedField> | undefined,
+): HiddenClassifiedField[] {
+  if (classified === undefined) return [];
+  const shown = new Set(fields.map((f) => f.name.toLowerCase()));
+  return [...classified]
+    .filter(([key]) => !shown.has(key))
+    .map(([, org]) => ({ fieldApiName: org.name, orgClassification: org.classification }));
 }
 
 /**

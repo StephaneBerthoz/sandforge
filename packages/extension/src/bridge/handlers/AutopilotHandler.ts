@@ -661,6 +661,7 @@ export class AutopilotHandler implements DomainHandler {
           operation.scanResult?.scope,
         ),
         classification,
+        operation.scanResult?.objectDescribes,
       );
       operation.plan = plan;
       // A fit in place stays: the same records, planned under this framework.
@@ -675,6 +676,7 @@ export class AutopilotHandler implements DomainHandler {
               operation.fit.scan.scope,
             ),
             classification,
+            operation.scanResult?.objectDescribes,
           ),
         };
       }

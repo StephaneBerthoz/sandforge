@@ -214,6 +214,27 @@ describe('prepareErasure with the org classification', () => {
     expect(names).not.toContain('Title');
   });
 
+  it('names apart a field the org classifies that the connected user cannot see, and writes nothing to it', async () => {
+    const read: ToolingRead = {
+      query: async () => ({
+        done: true,
+        records: [{ QualifiedApiName: 'Secret__c', ComplianceGroup: 'GDPR' }],
+      }),
+    };
+    const conn = org();
+    const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', targets, read);
+
+    expect(prepared[0].plan.hiddenClassified).toEqual([
+      {
+        fieldApiName: 'Secret__c',
+        orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+      },
+    ]);
+    expect(prepared[0].plan.fields?.map((f) => f.fieldApiName)).not.toContain('Secret__c');
+    await runErasure(conn, new AnonymizationEngine(undefined, 'k'), prepared);
+    expect(conn.update.mock.calls[0][1][0]).not.toHaveProperty('Secret__c');
+  });
+
   it('reads no classification for a delete', async () => {
     const read = tooling();
     await prepareErasure(org(), new PIIDetector(), 'delete', targets, read);

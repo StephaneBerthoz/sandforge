@@ -10,6 +10,7 @@ import {
   searchKindOf,
   subjectNameField,
   subjectSearchFields,
+  hiddenClassifiedFields,
   withOrgClassification,
 } from './personalDataFields.js';
 
@@ -243,5 +244,19 @@ describe('withOrgClassification', () => {
   it('leaves the detector alone when the classification was not read', () => {
     const detected = detectPersonalData(new PIIDetector(), 'Contact', fields);
     expect(withOrgClassification(detected, fields, undefined)).toEqual(detected);
+  });
+});
+
+describe('hiddenClassifiedFields', () => {
+  it('names the fields the org classifies that the describe does not show, and only those', () => {
+    const gdpr = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+    const classified = new Map([
+      ['email', { name: 'Email', classification: gdpr }],
+      ['reference__c', { name: 'Reference__c', classification: gdpr }],
+    ]);
+    expect(hiddenClassifiedFields([field('Email', 'email')], classified)).toEqual([
+      { fieldApiName: 'Reference__c', orgClassification: gdpr },
+    ]);
+    expect(hiddenClassifiedFields([field('Email', 'email')], undefined)).toEqual([]);
   });
 });

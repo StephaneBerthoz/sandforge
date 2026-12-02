@@ -315,6 +315,43 @@ describe('inventoryPersonalData', () => {
       expect(names).not.toContain('Reference__c');
     });
 
+    it('names apart a field the org classifies that the connected user cannot see', async () => {
+      // Field-level security hides it: the describe leaves it out.
+      const read = tooling([
+        { QualifiedApiName: 'Reference__c', ComplianceGroup: 'GDPR' },
+        { QualifiedApiName: 'Secret__c', ComplianceGroup: 'PII;GDPR' },
+      ]);
+
+      const result = await inventoryPersonalData(
+        classifiedOrg(),
+        new PIIDetector(),
+        { orgId: 'org-1', objects: ['Contact'] },
+        undefined,
+        read,
+      );
+
+      const contact = result.objects[0] as PiiInventoryObjectScan;
+      expect(contact.hiddenClassified).toEqual([
+        {
+          fieldApiName: 'Secret__c',
+          orgClassification: { complianceGroups: ['PII', 'GDPR'], classification: 'PII' },
+        },
+      ]);
+      expect(contact.fields.map((f) => f.fieldApiName)).not.toContain('Secret__c');
+    });
+
+    it('says nothing hidden when every classified field shows', async () => {
+      const read = tooling([{ QualifiedApiName: 'Reference__c', ComplianceGroup: 'GDPR' }]);
+      const result = await inventoryPersonalData(
+        classifiedOrg(),
+        new PIIDetector(),
+        { orgId: 'org-1', objects: ['Contact'] },
+        undefined,
+        read,
+      );
+      expect((result.objects[0] as PiiInventoryObjectScan).hiddenClassified).toBeUndefined();
+    });
+
     it('hands back the groups and the level, never a value it read', async () => {
       const read = tooling([{ QualifiedApiName: 'Reference__c', ComplianceGroup: 'GDPR' }]);
       const result = await inventoryPersonalData(

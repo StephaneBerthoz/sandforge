@@ -437,6 +437,35 @@ describe('DataOpsComplianceHandler', () => {
     );
   });
 
+  it('records with the request how many fields the org classifies were left hidden from the user it ran as', async () => {
+    const { requestId } = await searchJane();
+    const tooling = {
+      query: vi.fn(async () => ({
+        done: true,
+        records: [{ QualifiedApiName: 'Secret__c', ComplianceGroup: 'GDPR' }],
+      })),
+      queryMore: vi.fn(),
+    };
+    vi.mocked(getJsforceConnection).mockResolvedValue({ ...org.conn, tooling } as never);
+
+    await handler.handle(
+      request('dataops:dsr:erase', {
+        orgId: 'org-1',
+        requestId,
+        mode: 'anonymize',
+        records: [{ objectApiName: 'Contact', ids: ['003000000000001AAA'] }],
+        dryRun: false,
+      }),
+    );
+
+    const reply = answer<{ plan: Array<{ hiddenClassified?: unknown[] }> }>(
+      'dataops:dsr:erase:response',
+    );
+    expect(reply.plan[0].hiddenClassified).toHaveLength(1);
+    const erased = new SubjectRequestLogView(deps).list()[0].events[1];
+    expect(erased).toMatchObject({ kind: 'erased', classifiedHidden: 1 });
+  });
+
   it('erases in place through the guard, and records it in the audit trail and the request', async () => {
     const { requestId } = await searchJane();
 

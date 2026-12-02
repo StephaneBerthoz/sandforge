@@ -483,6 +483,24 @@ describe('Step4_Review', () => {
     );
   });
 
+  it('names the classified fields the source user cannot see: not read, not copied', () => {
+    render(
+      <Step4Review
+        {...defaultProps}
+        orgClassification={{
+          fields: 0,
+          refused: [],
+          hidden: [{ objectApiName: 'Contact', fieldApiName: 'Secret__c' }],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('step4-org-classification-hidden').textContent).toBe(
+      '1 field the source org classifies is hidden from you: not read, not copied (Contact.Secret__c). ' +
+        'Give Read access to it (field-level security) to copy it anonymized.',
+    );
+  });
+
   it('says nothing of a classification that added nothing and refused nothing', () => {
     render(<Step4Review {...defaultProps} />);
     expect(screen.queryByTestId('step4-org-classification')).toBeNull();

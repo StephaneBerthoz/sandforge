@@ -344,6 +344,17 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
               })}
             </p>
           )}
+          {(orgClassification.hidden ?? []).length > 0 && (
+            <p className="text-status-warning" data-testid="step4-org-classification-hidden">
+              {t('autopilot.step4.orgClassifiedHidden', {
+                count: orgClassification.hidden?.length ?? 0,
+                formatted: formatNumber(orgClassification.hidden?.length ?? 0),
+                fields: (orgClassification.hidden ?? [])
+                  .map((h) => `${h.objectApiName}.${h.fieldApiName}`)
+                  .join(', '),
+              })}
+            </p>
+          )}
           {orgClassification.refused.length > 0 && (
             <p className="text-status-warning" data-testid="step4-org-classification-refused">
               {t('autopilot.step4.orgClassificationRefused', {

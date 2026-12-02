@@ -282,6 +282,17 @@ const InventoryObject: React.FC<{ object: PiiInventoryObjectResult }> = ({ objec
           {t('dataops.inventory.sampleRefused', { message: object.sampleError })}
         </p>
       )}
+      {/* Classified by the org and hidden from the connected user: never
+          read, so neither listed below nor overwritten by an erasure. */}
+      {object.hiddenClassified && object.hiddenClassified.length > 0 && (
+        <p className="text-xs text-status-warning" data-testid="inventory-hidden-classified">
+          {t('dataops.inventory.hiddenClassified', {
+            fields: object.hiddenClassified
+              .map((f) => `${f.fieldApiName} (${orgClassificationLabel(f.orgClassification)})`)
+              .join(', '),
+          })}
+        </p>
+      )}
       {object.fields.length === 0 ? (
         <p className="text-xs text-text-secondary" data-testid="inventory-none">
           {t('dataops.inventory.none')}

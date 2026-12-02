@@ -54,6 +54,35 @@ describe('RemovalPlanView', () => {
     expect(screen.queryByTestId('removal-plan-classification-unread')).toBeNull();
   });
 
+  it('names apart a field the org classifies that the connected user cannot see, and says the result left it', () => {
+    const plan: RemovalPlanObject[] = [
+      {
+        ...contactPlan,
+        hiddenClassified: [
+          {
+            fieldApiName: 'Secret__c',
+            orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+          },
+        ],
+      },
+    ];
+    render(<RemovalPlanView mode="anonymize" plan={plan} />);
+    expect(screen.getByTestId('removal-plan-hidden-classified').textContent).toContain(
+      'Classified by the org, hidden from you: not read, not overwritten: Secret__c (GDPR).',
+    );
+
+    render(
+      <RemovalOutcomeView
+        mode="anonymize"
+        outcome={{ status: 'success', done: 2, failed: 0, objects: [], errors: [] }}
+        plan={plan}
+      />,
+    );
+    expect(screen.getByTestId('removal-outcome-classified-left').textContent).toBe(
+      '1 field the org classifies was left as it is: hidden from you, not read, not overwritten.',
+    );
+  });
+
   it('says the org refused the read of its classification', () => {
     render(
       <RemovalPlanView

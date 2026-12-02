@@ -87,6 +87,17 @@ describe('readForgeClassification', () => {
     expect(result.objects.map((o) => o.objectApiName)).toEqual(['Contact']);
   });
 
+  it('names apart a classified field the describe does not show: not read, so not copied', async () => {
+    const d = deps();
+    d.describeObject = vi.fn(async () => ({ fields: [field('Reference__c', 'string')] }));
+    const result = await readForgeClassification(d, 'src', ['Contact']);
+    expect(result.objects).toEqual([{ objectApiName: 'Contact', fields: { Reference__c: gdpr } }]);
+    expect(result.hidden).toEqual([
+      { objectApiName: 'Contact', fieldApiName: 'AccountId', classification: gdpr },
+      { objectApiName: 'Contact', fieldApiName: 'Age__c', classification: gdpr },
+    ]);
+  });
+
   it('reads many objects in groups and adds up their requests', async () => {
     const d = deps();
     const objects = Array.from(
@@ -140,5 +151,19 @@ describe('forgeClassificationLines', () => {
       '  Contact.Department: Restricted',
       '  Lead: classification not read, its fields stand as the detector names them: INSUFFICIENT_ACCESS',
     ]);
+  });
+
+  it('names each field hidden from the user the source is read as, and how to have it read', () => {
+    expect(
+      forgeClassificationLines({
+        objects: [],
+        requests: 1,
+        refused: [],
+        hidden: [{ objectApiName: 'Contact', fieldApiName: 'Secret__c', classification: gdpr }],
+      }),
+    ).toContain(
+      '  Contact.Secret__c: GDPR — classified by the org, hidden from you: not read, not copied. ' +
+        'Grant Read on the field (field-level security) to copy it anonymized.',
+    );
   });
 });

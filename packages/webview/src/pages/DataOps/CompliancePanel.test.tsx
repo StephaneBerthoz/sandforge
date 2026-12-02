@@ -208,6 +208,32 @@ describe('CompliancePanel', () => {
     expect(screen.getAllByTestId('inventory-field-Email').length).toBeGreaterThan(0);
   });
 
+  it('names apart the fields the org classifies that the connected user cannot see, and how to reach them', () => {
+    inventory.data = {
+      ...answer([
+        {
+          ...contact,
+          hiddenClassified: [
+            {
+              fieldApiName: 'Secret__c',
+              orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+            },
+          ],
+        },
+      ]),
+      classificationRequests: 1,
+    };
+
+    render(<CompliancePanel orgId="org-1" orgName="dev1" />);
+
+    const hidden = screen.getByTestId('inventory-hidden-classified');
+    expect(hidden.textContent).toContain(
+      'Classified by the org, hidden from you: not read, not overwritten: Secret__c (GDPR).',
+    );
+    expect(hidden.textContent).toContain('Read and Edit access');
+    expect(screen.queryByTestId('inventory-field-Secret__c')).toBeNull();
+  });
+
   it('groups the refusals by what the org answered', () => {
     expect(
       classificationRefusals([

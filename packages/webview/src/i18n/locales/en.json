@@ -2331,7 +2331,8 @@
       "byClassification": "the org's classification: {{classes}}",
       "classificationRead_one": "How the org classifies the fields in Setup (Compliance Categorization, Data Sensitivity Level) was read too, in {{formatted}} Tooling request: a field it classifies is listed even when the detector does not name it.",
       "classificationRead_other": "How the org classifies the fields in Setup (Compliance Categorization, Data Sensitivity Level) was read too, in {{formatted}} Tooling requests: a field it classifies is listed even when the detector does not name it.",
-      "classificationRefused": "How the org classifies the fields of {{objects}} could not be read, so what is listed there comes from the detector alone: {{message}}"
+      "classificationRefused": "How the org classifies the fields of {{objects}} could not be read, so what is listed there comes from the detector alone: {{message}}",
+      "hiddenClassified": "Classified by the org, hidden from you: not read, not overwritten: {{fields}}. Give the connected user Read and Edit access to these fields (field-level security, in a permission set) to have them listed and erased."
     },
     "dsr": {
       "title": "Data subject request",
@@ -2409,7 +2410,9 @@
         "partial": "partly done",
         "failure": "failed",
         "stopped": "stopped by Production Guard"
-      }
+      },
+      "classifiedLeft_one": "{{formatted}} field the org classifies was left: hidden from the user it ran as.",
+      "classifiedLeft_other": "{{formatted}} fields the org classifies were left: hidden from the user it ran as."
     },
     "removal": {
       "records_one": "{{formatted}} record",
@@ -2433,7 +2436,10 @@
       "refusedByOrg_one": "{{formatted}} refused by the org, and left as it was.",
       "refusedByOrg_other": "{{formatted}} refused by the org, and left as they were.",
       "classified": "Classified by the org:",
-      "classificationUnread": "How the org classifies these fields could not be read, so those overwritten are the ones the detector names: {{message}}"
+      "classificationUnread": "How the org classifies these fields could not be read, so those overwritten are the ones the detector names: {{message}}",
+      "hiddenClassified": "Classified by the org, hidden from you: not read, not overwritten: {{fields}}. Give the connected user Read and Edit access to these fields (field-level security, in a permission set), then review the erasure again.",
+      "classifiedLeft_one": "{{formatted}} field the org classifies was left as it is: hidden from you, not read, not overwritten.",
+      "classifiedLeft_other": "{{formatted}} fields the org classifies were left as they are: hidden from you, not read, not overwritten."
     },
     "cleanupScan": {
       "intro": "Counts, for the objects you pick, the records a cleanup would look at: those nobody has modified for a number of days, those that leave empty a lookup the business relies on, and the extra copies of a repeated value; and how filled each field is. The org does the counting: no record is read, and nothing is written until you delete.",
@@ -5527,7 +5533,8 @@
         "requests_other": "Read in {{formatted}} Tooling requests.",
         "field": "classified by the org: {{classes}}",
         "refused": "Not read for {{objects}}: {{message}}. Their fields stand as discovery found them.",
-        "executeWaits": "The run waits for the source org's classification of its fields, which it anonymizes too."
+        "executeWaits": "The run waits for the source org's classification of its fields, which it anonymizes too.",
+        "hidden": "Classified by the org, hidden from you: not read, not copied: {{fields}}. Give the user the source is read as Read access to these fields (field-level security) to copy them anonymized."
       }
     },
     "truncatedRead": "Read only in part: {{objects}}. The source holds more rows than were cloned — split the run with filters that each stay under the bound to clone the rest.",
@@ -6144,7 +6151,9 @@
       "checkpointRecommended": "An Autopilot run cannot be removed afterwards: tick Checkpoint first to be able to rewind it.",
       "orgClassified_one": "{{formatted}} field the source org classifies as personal in Setup is anonymized too, though the detector does not name it.",
       "orgClassified_other": "{{formatted}} fields the source org classifies as personal in Setup are anonymized too, though the detector does not name them.",
-      "orgClassificationRefused": "How the source org classifies the fields of {{objects}} could not be read, so their fields stand as the detector names them: {{message}}"
+      "orgClassificationRefused": "How the source org classifies the fields of {{objects}} could not be read, so their fields stand as the detector names them: {{message}}",
+      "orgClassifiedHidden_one": "{{formatted}} field the source org classifies is hidden from you: not read, not copied ({{fields}}). Give Read access to it (field-level security) to copy it anonymized.",
+      "orgClassifiedHidden_other": "{{formatted}} fields the source org classifies are hidden from you: not read, not copied ({{fields}}). Give Read access to them (field-level security) to copy them anonymized."
     },
     "graph": {
       "title": "Dependency Graph",

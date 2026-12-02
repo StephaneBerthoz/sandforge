@@ -83,6 +83,17 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
                     .join(', ')}
                 </p>
               )}
+              {object.hiddenClassified && object.hiddenClassified.length > 0 && (
+                <p className="text-status-warning" data-testid="removal-plan-hidden-classified">
+                  {t('dataops.removal.hiddenClassified', {
+                    fields: object.hiddenClassified
+                      .map(
+                        (f) => `${f.fieldApiName} (${orgClassificationLabel(f.orgClassification)})`,
+                      )
+                      .join(', '),
+                  })}
+                </p>
+              )}
               {object.classificationError && (
                 <p className="text-status-warning" data-testid="removal-plan-classification-unread">
                   {t('dataops.removal.classificationUnread', {
@@ -136,12 +147,20 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
 export interface RemovalOutcomeViewProps {
   mode: SubjectEraseMode;
   outcome: RemovalOutcome;
+  /** The plan it ran: the fields it left hidden from the user are counted from it. */
+  plan?: readonly RemovalPlanObject[];
+}
+
+/** The fields the org classifies that a plan leaves, hidden from the user it runs as. */
+export function classifiedLeft(plan: readonly RemovalPlanObject[] | undefined): number {
+  return (plan ?? []).reduce((sum, object) => sum + (object.hiddenClassified?.length ?? 0), 0);
 }
 
 /** What an erasure or a delete did, and what the org said about the records it refused. */
-export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, outcome }) => {
+export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, outcome, plan }) => {
   const { t } = useTranslation();
   const number = (n: number): string => formatNumber(n);
+  const left = mode === 'anonymize' ? classifiedLeft(plan) : 0;
   return (
     <div className="flex flex-col gap-1 text-xs" role="status" data-testid="removal-outcome">
       <p className={outcome.failed > 0 ? 'text-status-warning' : 'text-status-success'}>
@@ -155,6 +174,11 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
             formatted: number(outcome.failed),
           })}`}
       </p>
+      {left > 0 && (
+        <p className="text-status-warning" data-testid="removal-outcome-classified-left">
+          {t('dataops.removal.classifiedLeft', { count: left, formatted: number(left) })}
+        </p>
+      )}
       {outcome.errors.length > 0 && (
         <ul
           className="flex flex-col gap-0.5 text-text-secondary"

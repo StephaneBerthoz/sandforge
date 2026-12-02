@@ -2331,7 +2331,8 @@
       "byClassification": "Klassifizierung der Org: {{classes}}",
       "classificationRead_one": "Auch die Klassifizierung der Felder in Setup (Compliance Categorization, Data Sensitivity Level) wurde gelesen, mit {{formatted}} Tooling-Anfrage: Ein Feld, das die Org klassifiziert, wird aufgeführt, auch wenn der Detektor es nicht erkennt.",
       "classificationRead_other": "Auch die Klassifizierung der Felder in Setup (Compliance Categorization, Data Sensitivity Level) wurde gelesen, mit {{formatted}} Tooling-Anfragen: Ein Feld, das die Org klassifiziert, wird aufgeführt, auch wenn der Detektor es nicht erkennt.",
-      "classificationRefused": "Die Klassifizierung der Felder von {{objects}} konnte nicht gelesen werden, daher stammt das dort Aufgeführte nur vom Detektor: {{message}}"
+      "classificationRefused": "Die Klassifizierung der Felder von {{objects}} konnte nicht gelesen werden, daher stammt das dort Aufgeführte nur vom Detektor: {{message}}",
+      "hiddenClassified": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch überschrieben: {{fields}}. Geben Sie dem verbundenen Benutzer Lese- und Bearbeitungszugriff auf diese Felder (Sicherheit auf Feldebene, in einem Berechtigungssatz), damit sie aufgeführt und gelöscht werden."
     },
     "dsr": {
       "title": "Betroffenenanfrage",
@@ -2409,7 +2410,9 @@
         "partial": "teilweise erledigt",
         "failure": "fehlgeschlagen",
         "stopped": "von Production Guard gestoppt"
-      }
+      },
+      "classifiedLeft_one": "{{formatted}} von der Org klassifiziertes Feld blieb: verborgen für den Benutzer, unter dem sie lief.",
+      "classifiedLeft_other": "{{formatted}} von der Org klassifizierte Felder blieben: verborgen für den Benutzer, unter dem sie lief."
     },
     "removal": {
       "records_one": "{{formatted}} Datensatz",
@@ -2433,7 +2436,10 @@
       "refusedByOrg_one": "{{formatted}} von der Org abgelehnt und unverändert gelassen.",
       "refusedByOrg_other": "{{formatted}} von der Org abgelehnt und unverändert gelassen.",
       "classified": "Von der Org klassifiziert:",
-      "classificationUnread": "Die Klassifizierung dieser Felder durch die Org konnte nicht gelesen werden, daher werden die Felder überschrieben, die der Detektor erkennt: {{message}}"
+      "classificationUnread": "Die Klassifizierung dieser Felder durch die Org konnte nicht gelesen werden, daher werden die Felder überschrieben, die der Detektor erkennt: {{message}}",
+      "hiddenClassified": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch überschrieben: {{fields}}. Geben Sie dem verbundenen Benutzer Lese- und Bearbeitungszugriff auf diese Felder (Sicherheit auf Feldebene, in einem Berechtigungssatz) und prüfen Sie die Löschung dann erneut.",
+      "classifiedLeft_one": "{{formatted}} von der Org klassifiziertes Feld blieb unverändert: für Sie verborgen, weder gelesen noch überschrieben.",
+      "classifiedLeft_other": "{{formatted}} von der Org klassifizierte Felder blieben unverändert: für Sie verborgen, weder gelesen noch überschrieben."
     },
     "cleanupScan": {
       "intro": "Zählt für die gewählten Objekte die Datensätze, die eine Bereinigung betrachten würde: die, die seit einer Anzahl von Tagen niemand geändert hat, die, die ein Lookup-Feld leer lassen, auf das sich das Geschäft stützt, und die überzähligen Kopien eines wiederholten Werts; dazu den Füllgrad jedes Felds. Die Org zählt selbst: Kein Datensatz wird gelesen, und nichts wird geschrieben, bevor Sie löschen.",
@@ -5527,7 +5533,8 @@
         "requests_other": "Mit {{formatted}} Tooling-Anfragen gelesen.",
         "field": "von der Org klassifiziert: {{classes}}",
         "refused": "Für {{objects}} nicht gelesen: {{message}}. Ihre Felder bleiben so, wie die Ermittlung sie gefunden hat.",
-        "executeWaits": "Der Lauf wartet auf die Klassifizierung der Felder in der Quell-Org, die er ebenfalls anonymisiert."
+        "executeWaits": "Der Lauf wartet auf die Klassifizierung der Felder in der Quell-Org, die er ebenfalls anonymisiert.",
+        "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren."
       }
     },
     "truncatedRead": "Nur teilweise gelesen: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — teilen Sie den Lauf mit Filtern auf, die jeweils unter der Grenze bleiben, um den Rest zu klonen.",
@@ -6144,7 +6151,9 @@
       "checkpointRecommended": "Ein Autopilot-Lauf lässt sich danach nicht entfernen: Aktivieren Sie „Zuerst ein Prüfpunkt“, um ihn zurücksetzen zu können.",
       "orgClassified_one": "{{formatted}} Feld, das die Quell-Org in Setup als personenbezogen klassifiziert, wird ebenfalls anonymisiert, obwohl der Detektor es nicht erkennt.",
       "orgClassified_other": "{{formatted}} Felder, die die Quell-Org in Setup als personenbezogen klassifiziert, werden ebenfalls anonymisiert, obwohl der Detektor sie nicht erkennt.",
-      "orgClassificationRefused": "Die Klassifizierung der Felder von {{objects}} in der Quell-Org konnte nicht gelesen werden, daher bleiben ihre Felder so, wie der Detektor sie erkennt: {{message}}"
+      "orgClassificationRefused": "Die Klassifizierung der Felder von {{objects}} in der Quell-Org konnte nicht gelesen werden, daher bleiben ihre Felder so, wie der Detektor sie erkennt: {{message}}",
+      "orgClassifiedHidden_one": "{{formatted}} Feld, das die Quell-Org klassifiziert, ist für Sie verborgen: weder gelesen noch kopiert ({{fields}}). Geben Sie Lesezugriff darauf (Sicherheit auf Feldebene), um es anonymisiert zu kopieren.",
+      "orgClassifiedHidden_other": "{{formatted}} Felder, die die Quell-Org klassifiziert, sind für Sie verborgen: weder gelesen noch kopiert ({{fields}}). Geben Sie Lesezugriff darauf (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren."
     },
     "graph": {
       "title": "Abhängigkeitsgraph",

@@ -24,13 +24,15 @@ import type {
   PIIFieldDetection,
 } from '@sandforge/shared';
 import { orgClassificationLabel } from '@sandforge/shared';
+import type { OrgFieldClassification } from '@sandforge/shared';
 import type { PIIDetector, PIIField } from '../../core/precheck/PIIDetector.js';
 import type {
   ObjectClassification,
   OrgClassificationRead,
 } from '../../core/precheck/readOrgClassification.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
-import { holdsValue } from '../dataops/personalDataFields.js';
+import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
+import { hiddenClassifiedLine } from '../forge/forgeClassification.js';
 import type { ObjectDescribeResult } from './SchemaScanner.js';
 
 /** The detector's classification, in the compliance engine's categories. */
@@ -209,20 +211,60 @@ export function personalDataNotCovered(
  */
 export function withClassificationRefusals<
   P extends { anonymizationSummary: AnonymizationSummary },
->(plan: P, read: OrgClassificationRead | undefined): P {
+>(
+  plan: P,
+  read: OrgClassificationRead | undefined,
+  describes?: ReadonlyMap<ApiName, ObjectDescribeResult>,
+): P {
   const refused = [...(read?.objects ?? new Map<string, ObjectClassification>())].flatMap(
     ([objectApiName, object]) =>
       object.refused !== undefined ? [{ objectApiName, message: object.refused }] : [],
   );
-  if (refused.length === 0) return plan;
+  const hidden = hiddenOf(read, describes).map(({ objectApiName, fieldApiName }) => ({
+    objectApiName,
+    fieldApiName,
+  }));
+  if (refused.length === 0 && hidden.length === 0) return plan;
   const summary = plan.anonymizationSummary;
   return {
     ...plan,
     anonymizationSummary: {
       ...summary,
-      orgClassification: { fields: summary.orgClassification?.fields ?? 0, refused },
+      orgClassification: {
+        fields: summary.orgClassification?.fields ?? 0,
+        refused,
+        ...(hidden.length > 0 ? { hidden } : {}),
+      },
     },
   };
+}
+
+/**
+ * The fields the org classifies that the describe of their object does not
+ * show the user the source is read as: never read, so never copied.
+ */
+function hiddenOf(
+  read: OrgClassificationRead | undefined,
+  describes: ReadonlyMap<ApiName, ObjectDescribeResult> | undefined,
+): Array<{ objectApiName: string; fieldApiName: string; classification: OrgFieldClassification }> {
+  if (read === undefined || describes === undefined) return [];
+  const hidden: Array<{
+    objectApiName: string;
+    fieldApiName: string;
+    classification: OrgFieldClassification;
+  }> = [];
+  for (const [objectApiName, describe] of describes) {
+    const object = read.objects.get(objectApiName);
+    if (object === undefined || object.refused !== undefined) continue;
+    for (const field of hiddenClassifiedFields(describe.fields, object.fields)) {
+      hidden.push({
+        objectApiName,
+        fieldApiName: field.fieldApiName,
+        classification: field.orgClassification,
+      });
+    }
+  }
+  return hidden;
 }
 
 /**
@@ -234,6 +276,7 @@ export function withClassificationRefusals<
 export function classificationLines(
   read: OrgClassificationRead,
   detected: readonly PIIFieldDetection[],
+  describes?: ReadonlyMap<ApiName, ObjectDescribeResult>,
 ): string[] {
   const added = detected.filter((d) => d.detectionMethod === 'org_classification');
   const lines = [
@@ -252,5 +295,6 @@ export function classificationLines(
         `them: ${object.refused}`,
     );
   }
+  for (const hidden of hiddenOf(read, describes)) lines.push(hiddenClassifiedLine(hidden));
   return lines;
 }
