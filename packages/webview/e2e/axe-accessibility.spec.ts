@@ -2813,7 +2813,7 @@ for (const theme of SCANNED_THEMES) {
       ).toBeGreaterThan(0);
     });
 
-    test('Forge recent runs saying the journal of a run is gone, and offering it no removal', async ({
+    test('Forge History saying the journal of a run is gone, and offering it no removal', async ({
       page,
     }) => {
       await navigateToModule(bridge, page, 'forge', 'forge-page', { theme, orgs: true });
@@ -4238,7 +4238,7 @@ for (const theme of SCANNED_THEMES) {
       ).toBeGreaterThan(0);
     });
 
-    test('Forge run whose abort goes unanswered, then the way back to the start and the run in Recent runs', async ({
+    test('Forge run whose abort goes unanswered, then the way back to the start and the run in History', async ({
       page,
     }) => {
       // A clock the test can set: the screen waits a minute for the answer.
@@ -8213,9 +8213,7 @@ for (const theme of SCANNED_THEMES) {
       expectNoViolations(results);
     });
 
-    test('Forge recent runs offering to take a stopped run up where it stopped', async ({
-      page,
-    }) => {
+    test('Forge History offering to take a stopped run up where it stopped', async ({ page }) => {
       const stopped = {
         ...FORGE_REMOVABLE_RUN,
         forgeId: 'forge-run-stopped',
@@ -8938,7 +8936,7 @@ for (const theme of SCANNED_THEMES) {
       expectNoViolations(await checkAccessibility(page));
     });
 
-    test('Forge recent runs with a run that failed and one a cancel stopped, each removable', async ({
+    test('Forge History with a run that failed and one a cancel stopped, each removable', async ({
       page,
     }) => {
       await navigateToModule(bridge, page, 'forge', 'forge-page', { theme, orgs: true });
@@ -13585,7 +13583,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme, '[data-testid="seed-step-configure-content"]');
     });
 
-    test('Seed earlier seeds, one opened onto its removal', async ({ page }) => {
+    test('Seed History, one opened onto its removal', async ({ page }) => {
       await openPanel(bridge, page, 'seed', theme);
       await bridge.seedOrgs(MOCK_ORGS);
       await bridge.waitForMessage('seed:removal:list', { timeout: 10_000 });
@@ -13636,7 +13634,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme, '[data-testid="seed-run-history"]');
     });
 
-    test('Seed earlier seeds, one a rewind took back in part and an undo brought back', async ({
+    test('Seed History, one a rewind took back in part and an undo brought back', async ({
       page,
     }) => {
       await openPanel(bridge, page, 'seed', theme);
@@ -13742,7 +13740,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
-    test('Forge recent runs, one a rewind took back and left some records of', async ({ page }) => {
+    test('Forge History, one a rewind took back and left some records of', async ({ page }) => {
       await openPanel(bridge, page, 'forge', theme);
       await bridge.seedOrgs(MOCK_ORGS);
       await bridge.waitForMessage('forge:history:list', { timeout: 10_000 });
@@ -13761,7 +13759,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
-    test('Forge recent runs, one whose records an undo brought back after its removal, removed again', async ({
+    test('Forge History, one whose records an undo brought back after its removal, removed again', async ({
       page,
     }) => {
       // Its removal on the 23rd at 10:00, after the rewind, found its records
@@ -13806,7 +13804,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
-    test('Seed earlier seeds, one another window is writing', async ({ page }) => {
+    test('Seed History, one another window is writing', async ({ page }) => {
       await openPanel(bridge, page, 'seed', theme);
       await bridge.seedOrgs(MOCK_ORGS);
       await bridge.waitForMessage('seed:removal:list', { timeout: 10_000 });

@@ -272,6 +272,26 @@ describe('a language names one thing with one word', () => {
     expect(walkthroughOf('en').get('forge-clone.md:9')).toContain('**');
   });
 
+  /* The page's titles moved to History while the E2E tests that open those
+     lists kept "Forge recent runs" and "Seed earlier seeds" in their titles:
+     the report of a failing run named a list no page shows. */
+  it('names those lists History in the E2E test titles too', () => {
+    const e2e = join(SRC, '..', 'e2e');
+    const title = /\btest(?:\.describe)?(?:\.\w+)?\(\s*(['`])((?:\\.|(?!\1).)*)\1/g;
+    const formerTitle = /\b(?:recent runs|earlier seeds)\b/i;
+    const titles = readdirSync(e2e, { recursive: true, encoding: 'utf8' })
+      .filter((name) => name.endsWith('.spec.ts'))
+      .flatMap((name) =>
+        [...readFileSync(join(e2e, name), 'utf8').matchAll(title)].map(
+          ([, , text]) => `${name}: ${text}`,
+        ),
+      );
+    expect(titles.filter((text) => formerTitle.test(text))).toEqual([]);
+    // Positive control: the walk reads the titles, and the rule knows one that shipped.
+    expect(titles.length).toBeGreaterThan(500);
+    expect(formerTitle.test('Seed earlier seeds, one another window is writing')).toBe(true);
+  });
+
   /* The panels were masculine, and the Marketplace listing and the walkthrough
      a newcomer reads first said "una sandbox", "tu primera sandbox", "Las
      sandboxes". */

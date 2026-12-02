@@ -911,7 +911,7 @@ test.describe("Seed — the configure step lists an account's fields for the kin
   });
 });
 
-test.describe('Seed — earlier seeds, removable after a reload', () => {
+test.describe('Seed — History, removable after a reload', () => {
   test('lists the seeds kept and opens one onto its removal', async ({ page }) => {
     // What a seed from the panel created was kept for the window's life:
     // once it was reloaded, nothing led back to the run.
