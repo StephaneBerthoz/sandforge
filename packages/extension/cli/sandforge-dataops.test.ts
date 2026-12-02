@@ -746,7 +746,9 @@ describe('sandforge-dataops', () => {
       expect(stdout).toContain('    Contact.Phone: fake (30 of 30 records sampled hold a value)');
       expect(stdout).not.toContain('Contact.Email:');
       // Back to the rules file: the template the dry run holds is in no store to export.
-      expect(stdout).toContain(`add these rules to ${file} and run with --rules ${file}`);
+      expect(stdout).toContain(
+        `add these rules to ${typedWord(file)} and run with --rules ${typedWord(file)}`,
+      );
       expect(stdout).not.toContain('templates --export');
       // Names and counts: the sample's values stay off the terminal.
       expect(stdout).not.toContain('person1@example.com');
@@ -1591,7 +1593,7 @@ describe('sandforge-dataops', () => {
       expect(stdout).toContain('    fields: Email (nullify)');
       // The fields it leaves go back to the file: the template it holds is in no store.
       expect(stdout).toContain(
-        `  to mask them too, add these rules to ${file} and run with --rules ${file}: a run ` +
+        `  to mask them too, add these rules to ${typedWord(file)} and run with --rules ${typedWord(file)}: a run ` +
           'saves them in the store as template "Emails only"',
       );
       expect(stdout).not.toContain('templates --export');
