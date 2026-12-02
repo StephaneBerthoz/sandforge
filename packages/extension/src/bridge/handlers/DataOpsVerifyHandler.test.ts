@@ -1,0 +1,244 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuditLogEntry, BaseMessage, MaskingVerification } from '@sandforge/shared';
+
+import {
+  DataOpsVerifyHandler,
+  MASKING_STILL_RUNNING,
+  VERIFICATION_NOT_FOUND,
+} from './DataOpsVerifyHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { maskingOfSnapshot } from '../../modules/dataops/maskingVerification.js';
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+
+const ID_1 = '003000000000001AAA';
+const ID_2 = '003000000000002AAA';
+const ADDRESS = 'jeanne.m@corp-sample.test';
+
+/** The contacts as the masking left them: one address kept in a description. */
+const NOW: Record<string, Record<string, unknown>> = {
+  [ID_1]: { Id: ID_1, Email: 'avery@example.invalid', Description: `Mail ${ADDRESS}` },
+  [ID_2]: { Id: ID_2, Email: 'robin@example.invalid', Description: null },
+};
+
+/** A connection over the contacts above, every query noted. */
+function connection() {
+  const query = vi.fn(async (statement: string) => {
+    const columns = /^SELECT (.+) FROM/.exec(statement)![1]!.split(', ');
+    const ids = [...statement.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+    const records = ids.map((id) =>
+      Object.fromEntries(columns.map((c) => [c, NOW[id]?.[c] ?? null])),
+    );
+    return { totalSize: records.length, records };
+  });
+  return {
+    query,
+    describe: vi.fn(async () => ({
+      name: 'Contact',
+      fields: [
+        { name: 'Id', type: 'id' },
+        { name: 'Email', type: 'email' },
+        { name: 'Description', type: 'textarea' },
+      ],
+    })),
+    limitInfo: {},
+  };
+}
+
+describe('DataOpsVerifyHandler', () => {
+  let dir: string;
+  let deps: HandlerDeps;
+  let save: ReturnType<typeof vi.fn>;
+  let handler: DataOpsVerifyHandler;
+  let conn: ReturnType<typeof connection>;
+  let running: string | undefined;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'verify-'));
+    const configStore = new ConfigStore(new InMemoryConfigStoreBackend());
+    configStore.initialize();
+    let id = 0;
+    running = undefined;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() },
+      orgManager: { getOrg: vi.fn(() => ({ orgType: 'Sandbox', alias: 'UAT' })) },
+      orgRegistry: {},
+      configStore,
+      nextId: () => String(++id),
+      infraServices: {
+        backgroundRegistry: {
+          get: (operationId: string) =>
+            operationId === running ? { status: 'running' } : undefined,
+        },
+      },
+    } as unknown as HandlerDeps;
+    conn = connection();
+    vi.mocked(getJsforceConnection).mockReset();
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    save = vi.fn(async (name: string) => ({ status: 'saved', path: join(dir, name) }));
+    handler = new DataOpsVerifyHandler(deps, { save } as unknown as SaveDialogAdapter);
+    const store = new BackupRecordStore(nodeBackupFiles(dir));
+    handler.setBackupRecordStore(store);
+    // The snapshot a masking run took of Email before it wrote.
+    await store.begin('run-1-snapshot', 'Contact');
+    await store.append('run-1-snapshot', 'Contact', [
+      { attributes: { type: 'Contact' }, Id: ID_1, Email: ADDRESS },
+      { attributes: { type: 'Contact' }, Id: ID_2, Email: 'p.okafor@corp-sample.test' },
+    ]);
+    configStore.set('backup:run-1-snapshot', {
+      operationId: 'run-1-snapshot',
+      orgId: 'UAT',
+      timestamp: '2026-12-01T10:00:00.000Z',
+      totalRecords: 2,
+      objects: [{ objectApiName: 'Contact', recordCount: 2 }],
+      masking: maskingOfSnapshot('run-1', { id: 'tpl-gdpr-standard', name: 'GDPR Standard' }, [
+        { objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake', config: {} },
+      ]),
+    });
+    configStore.set('backup:by-hand', {
+      operationId: 'by-hand',
+      orgId: 'UAT',
+      objects: [{ objectApiName: 'Contact', recordCount: 2 }],
+    });
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const posted = (): Array<BaseMessage & { payload?: Record<string, unknown> }> =>
+    vi.mocked(deps.broker.postToWebview).mock.calls.map((c) => c[0] as BaseMessage);
+  const answer = <T>(type: string): T =>
+    posted()
+      .filter((m) => m.type === type)
+      .at(-1)?.payload as T;
+  const send = (type: string, payload: Record<string, unknown>) =>
+    handler.handle(inboundRequest({ id: `req-${type}`, type, timestamp: Date.now(), payload }));
+
+  it('verifies a masking run’s snapshot and answers what it found, by object and field', async () => {
+    await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
+
+    const found = answer<MaskingVerification>('dataops:anonymize:verify:response');
+    expect(found).toMatchObject({
+      backupId: 'run-1-snapshot',
+      from: 'snapshot',
+      org: { name: 'UAT', type: 'Sandbox' },
+      template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+      verdict: 'left',
+      totals: { kept: 2, verified: 2, valuesLeft: 0, foundElsewhere: 1 },
+    });
+    expect(found.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'email', records: 1, ids: [ID_1] },
+    ]);
+    // Reads only: a describe, then the records by Id.
+    expect(conn.query.mock.calls.map((c) => c[0])).toEqual([
+      `SELECT Id, Email, Description FROM Contact WHERE Id IN ('${ID_1}', '${ID_2}')`,
+    ]);
+  });
+
+  it('records the verification in the audit trail, counts and names alone', async () => {
+    await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
+
+    const [entry] = new AuditTrailStore(deps.configStore).list().entries as AuditLogEntry[];
+    expect(entry).toMatchObject({
+      action: 'masking_verify',
+      module: 'dataops',
+      outcome: 'failure',
+      details: {
+        backup: 'run-1-snapshot',
+        template: 'GDPR Standard',
+        verified: 2,
+        valuesLeft: 0,
+        foundElsewhere: 1,
+        requests: 2,
+      },
+    });
+    expect(JSON.stringify(entry)).not.toContain('corp-sample');
+    expect(JSON.stringify(entry)).not.toContain(ID_1);
+  });
+
+  it('refuses a backup no masking kept, on the error channel, and reads nothing', async () => {
+    await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'by-hand' });
+
+    expect(answer<{ code: string; message: string }>('dataops:error')).toMatchObject({
+      code: 'MASKING_NOT_VERIFIABLE',
+    });
+    expect(getJsforceConnection).not.toHaveBeenCalled();
+  });
+
+  it('refuses a masking run still under way', async () => {
+    running = 'run-1';
+
+    await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
+
+    expect(answer<{ code: string }>('dataops:error')).toMatchObject({
+      code: MASKING_STILL_RUNNING,
+    });
+    expect(conn.query).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request whose bound is no number of requests', async () => {
+    await send('dataops:anonymize:verify', {
+      orgId: 'UAT',
+      backupId: 'run-1-snapshot',
+      maxRequests: 0,
+    });
+
+    expect(answer<{ code: string }>('dataops:error')).toMatchObject({ code: 'INVALID_PAYLOAD' });
+  });
+
+  it('saves the attestation of a verification it made, in JSON, with its SHA-256', async () => {
+    await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
+    const { verificationId } = answer<MaskingVerification>('dataops:anonymize:verify:response');
+
+    await send('dataops:anonymize:verify:export', { verificationId, format: 'json' });
+
+    const [name, text, extensions] = save.mock.calls[0]!;
+    expect(name).toMatch(/^sandforge-masking-attestation-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(extensions).toEqual(['json']);
+    expect(String(text)).not.toContain(ID_1);
+    expect(String(text)).not.toContain(ADDRESS);
+    const saved = answer<{ sha256: string; saved: { status: string } }>(
+      'dataops:anonymize:verify:export:response',
+    );
+    expect(saved.saved.status).toBe('saved');
+    expect(saved.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('saves the attestation in Markdown, quoting the SHA-256 of its JSON', async () => {
+    await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
+    const { verificationId } = answer<MaskingVerification>('dataops:anonymize:verify:response');
+
+    await send('dataops:anonymize:verify:export', { verificationId, format: 'markdown' });
+
+    const [name, text] = save.mock.calls[0]!;
+    expect(String(name)).toMatch(/\.md$/);
+    const { sha256 } = answer<{ sha256: string }>('dataops:anonymize:verify:export:response');
+    expect(String(text)).toContain(sha256);
+  });
+
+  it('refuses the attestation of a verification it does not hold', async () => {
+    await send('dataops:anonymize:verify:export', { verificationId: 'unknown', format: 'json' });
+
+    expect(answer<{ code: string }>('dataops:error')).toMatchObject({
+      code: VERIFICATION_NOT_FOUND,
+    });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('leaves other messages to other handlers', async () => {
+    expect(await send('dataops:anonymize', { orgId: 'UAT', templateId: 'x' })).toBe(false);
+  });
+});

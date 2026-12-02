@@ -1,0 +1,569 @@
+import { describe, it, expect } from 'vitest';
+
+import type { BackupRecord } from './BackupRecordStore.js';
+import {
+  BACKUP_NOT_FOUND,
+  MASKING_NOT_VERIFIABLE,
+  asItsRuleWrites,
+  auditOutcomeOf,
+  maskingListedOf,
+  maskingOfSnapshot,
+  maskingToVerifyOf,
+  verifyMasking,
+  type KeptStores,
+  type MaskingRuleKept,
+  type MaskingToVerify,
+  type VerifyReads,
+} from './maskingVerification.js';
+import type { BackupSet } from './slices/backupSet.js';
+
+/** Fields of Contact as a describe gives them, the text ones among them. */
+const CONTACT_FIELDS = [
+  { name: 'Id', type: 'id' },
+  { name: 'FirstName', type: 'string' },
+  { name: 'LastName', type: 'string' },
+  { name: 'Name', type: 'string' },
+  { name: 'Email', type: 'email' },
+  { name: 'Phone', type: 'phone' },
+  { name: 'Title', type: 'string' },
+  { name: 'Description', type: 'textarea' },
+  { name: 'Birthdate', type: 'date' },
+];
+
+const ID_1 = '003000000000001AAA';
+const ID_2 = '003000000000002AAA';
+const ID_3 = '003000000000003AAA';
+
+/** The values a masking kept of two contacts before it wrote. */
+const KEPT: BackupRecord[] = [
+  {
+    attributes: { type: 'Contact' },
+    Id: ID_1,
+    FirstName: 'Jeanne',
+    LastName: 'Martinez',
+    Email: 'jeanne.martinez@corp-sample.test',
+    Phone: '+33 6 12 34 56 78',
+  },
+  {
+    attributes: { type: 'Contact' },
+    Id: ID_2,
+    FirstName: 'Paul',
+    LastName: 'Okafor',
+    Email: 'paul.okafor@corp-sample.test',
+    Phone: '(415) 555-0199',
+  },
+];
+
+/** Those two contacts as a complete masking left them. */
+function maskedRows(): Record<string, Record<string, unknown>> {
+  return {
+    [ID_1]: {
+      Id: ID_1,
+      FirstName: 'Avery',
+      LastName: 'Lane',
+      Name: 'Avery Lane',
+      Email: 'avery.lane@example.invalid',
+      Phone: '***********5 678',
+      Title: 'Buyer',
+      Description: 'Met at the fair; prefers mornings.',
+    },
+    [ID_2]: {
+      Id: ID_2,
+      FirstName: 'Robin',
+      LastName: 'Hale',
+      Name: 'Robin Hale',
+      Email: 'robin.hale@example.invalid',
+      Phone: '**********0199',
+      Title: null,
+      Description: null,
+    },
+  };
+}
+
+const RULES: MaskingRuleKept[] = [
+  { objectApiName: 'Contact', fieldApiName: 'FirstName', method: 'fake', config: {} },
+  { objectApiName: 'Contact', fieldApiName: 'LastName', method: 'fake', config: {} },
+  { objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake', config: {} },
+  { objectApiName: 'Contact', fieldApiName: 'Phone', method: 'mask', config: { maskKeepLast: 4 } },
+];
+
+/** A masking of Contact whose snapshot kept `kept`. */
+function snapshotOf(kept: readonly BackupRecord[], rules = RULES): MaskingToVerify {
+  return {
+    from: 'snapshot',
+    backupId: 'run-1-snapshot',
+    template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+    rules,
+    keptAt: '2026-12-01T10:00:00.000Z',
+    runId: 'run-1',
+    parts: [{ objectApiName: 'Contact', snapshotId: 'run-1-snapshot', records: kept.length }],
+  };
+}
+
+/** An org holding `rows` of Contact, read by Id, every query noted. */
+function orgOf(
+  rows: Record<string, Record<string, unknown>>,
+  kept: Record<string, BackupRecord[]>,
+  options: { fields?: typeof CONTACT_FIELDS; refuse?: Error } = {},
+): VerifyReads & { soql: string[] } {
+  const soql: string[] = [];
+  return {
+    soql,
+    describe: async () => ({ name: 'Contact', fields: options.fields ?? CONTACT_FIELDS }),
+    query: async (statement) => {
+      soql.push(statement);
+      if (options.refuse) throw options.refuse;
+      const read = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.+)\)$/.exec(statement);
+      if (!read) throw new Error(`Not a read by Id: ${statement}`);
+      const columns = read[1]!.split(', ');
+      const ids = [...read[3]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+      const records = ids.flatMap((id) => {
+        const row = rows[id];
+        if (!row) return [];
+        return [
+          {
+            attributes: { type: 'Contact' },
+            ...Object.fromEntries(columns.map((c) => [c, row[c] ?? null])),
+          },
+        ];
+      });
+      return { totalSize: records.length, records };
+    },
+    kept: async (snapshotId, _object, size) => {
+      const held = kept[snapshotId];
+      if (!held) return null;
+      return {
+        async *[Symbol.asyncIterator]() {
+          for (let at = 0; at < held.length; at += size) yield held.slice(at, at + size);
+        },
+      };
+    },
+  };
+}
+
+const OPTIONS = { verificationId: 'v-1', org: { name: 'UAT', type: 'Sandbox' } };
+
+describe('verifyMasking', () => {
+  it('verifies a complete masking to no value left, every record read and compared', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.verdict).toBe('clean');
+    expect(verified.totals).toEqual({
+      kept: 2,
+      verified: 2,
+      valuesLeft: 0,
+      foundElsewhere: 0,
+      gone: 0,
+      notRead: 0,
+      notKept: 0,
+    });
+    const contact = verified.objects[0]!;
+    expect(contact.fields.map((f) => [f.fieldApiName, f.compared, f.left])).toEqual([
+      ['FirstName', 2, 0],
+      ['LastName', 2, 0],
+      ['Email', 2, 0],
+      ['Phone', 2, 0],
+    ]);
+    // A describe, then one read of the two records.
+    expect(verified.reads.requests).toBe(2);
+    expect(org.soql).toHaveLength(1);
+  });
+
+  it('names a field the masking left, per field, with the Ids of the records that hold it', async () => {
+    const rows = maskedRows();
+    rows[ID_1]!.Email = 'jeanne.martinez@corp-sample.test';
+    const org = orgOf(rows, { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.verdict).toBe('left');
+    expect(verified.totals.valuesLeft).toBe(1);
+    const email = verified.objects[0]!.fields.find((f) => f.fieldApiName === 'Email')!;
+    expect(email).toMatchObject({ compared: 2, left: 1, leftIds: [ID_1] });
+    // The value left is not found "elsewhere" in the field it was left in.
+    expect(verified.objects[0]!.elsewhere).toEqual([]);
+  });
+
+  it('finds an address kept from a masked field in the description, and says where', async () => {
+    const rows = maskedRows();
+    rows[ID_1]!.Description = 'Call her at JEANNE.MARTINEZ@corp-sample.test. Thanks.';
+    const org = orgOf(rows, { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.verdict).toBe('left');
+    expect(verified.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'email', records: 1, ids: [ID_1] },
+    ]);
+    expect(verified.totals.foundElsewhere).toBe(1);
+  });
+
+  it('finds a phone number by its last eight digits, however it is written', async () => {
+    const rows = maskedRows();
+    rows[ID_2]!.Title = 'Line: 415.555.0199 (desk)';
+    const org = orgOf(rows, { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Title', as: 'phone', records: 1, ids: [ID_2] },
+    ]);
+  });
+
+  it('finds the full name as a whole word, never the first name alone nor inside a word', async () => {
+    const rows = maskedRows();
+    rows[ID_1]!.Description = 'Notes from jeanne   martinez about the order.';
+    rows[ID_2]!.Description = 'Paul called. PaulOkafor and Paul Okaforson are not him.';
+    const org = orgOf(rows, { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'name', records: 1, ids: [ID_1] },
+    ]);
+  });
+
+  it('looks for no address a masking wrote before, which is nobody’s', async () => {
+    const kept = [{ ...KEPT[0]!, Email: 'old.fake@example.invalid' }];
+    const rows = maskedRows();
+    rows[ID_1]!.Description = 'Copied from old.fake@example.invalid';
+    const org = orgOf(rows, { 'run-1-snapshot': kept });
+
+    const verified = await verifyMasking(org, snapshotOf(kept), OPTIONS);
+
+    expect(verified.objects[0]!.elsewhere).toEqual([]);
+    expect(verified.verdict).toBe('clean');
+  });
+
+  it('counts a record the org no longer gives back as gone, never as verified', async () => {
+    const kept = [...KEPT, { Id: ID_3, FirstName: 'Gone', LastName: 'Since', Email: null }];
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': kept });
+
+    const verified = await verifyMasking(org, snapshotOf(kept), OPTIONS);
+
+    expect(verified.totals).toMatchObject({ kept: 3, verified: 2, gone: 1 });
+    expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('stops at its bound of requests and counts the records it did not read', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), { ...OPTIONS, maxRequests: 1 });
+
+    expect(verified.reads).toMatchObject({ requests: 1, maxRequests: 1, stoppedAtBound: true });
+    expect(verified.totals).toMatchObject({ verified: 0, notRead: 2 });
+    expect(verified.verdict).toBe('incomplete');
+    expect(org.soql).toEqual([]);
+  });
+
+  it('counts the records of a read the org refused as not read, under its code alone', async () => {
+    const refusal = Object.assign(
+      new Error("INVALID_FIELD: No such column 'jeanne.martinez@corp-sample.test'"),
+      { errorCode: 'INVALID_FIELD' },
+    );
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { refuse: refusal });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.objects[0]).toMatchObject({ notRead: 2, notReadCode: 'INVALID_FIELD' });
+    expect(JSON.stringify(verified)).not.toContain('corp-sample');
+  });
+
+  it('names a masked field the org no longer shows, and leaves it uncompared', async () => {
+    const fields = CONTACT_FIELDS.filter((f) => f.name !== 'Phone');
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { fields });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.objects[0]!.fieldsUnseen).toEqual(['Phone']);
+    expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('takes the masked fields from the kept columns of a snapshot that kept no rules', async () => {
+    const rows = maskedRows();
+    rows[ID_2]!.LastName = 'Okafor';
+    const org = orgOf(rows, { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT, []), OPTIONS);
+
+    expect(verified.rules.map((r) => r.fieldApiName)).toEqual([
+      'FirstName',
+      'LastName',
+      'Email',
+      'Phone',
+    ]);
+    expect(verified.objects[0]!.fields.find((f) => f.fieldApiName === 'LastName')).toMatchObject({
+      left: 1,
+      leftIds: [ID_2],
+    });
+  });
+
+  it('counts a value its rule writes as it was apart from a value left', async () => {
+    const kept = [{ Id: ID_1, Title: 'N/A' }];
+    const rows = { [ID_1]: { Id: ID_1, Title: 'N/A' } };
+    const rules: MaskingRuleKept[] = [
+      {
+        objectApiName: 'Contact',
+        fieldApiName: 'Title',
+        method: 'constant',
+        config: { constantValue: 'N/A' },
+      },
+    ];
+    const org = orgOf(rows, { 'run-1-snapshot': kept });
+
+    const verified = await verifyMasking(org, snapshotOf(kept, rules), OPTIONS);
+
+    expect(verified.objects[0]!.fields[0]).toMatchObject({ left: 0, asItsRuleWrites: 1 });
+    expect(verified.verdict).toBe('clean');
+  });
+});
+
+describe('asItsRuleWrites', () => {
+  const rule = (method: string, config?: MaskingRuleKept['config']): MaskingRuleKept => ({
+    objectApiName: 'Contact',
+    fieldApiName: 'MailingPostalCode',
+    method,
+    ...(config ? { config } : {}),
+  });
+
+  it('says yes where the rule writes the value as it was', () => {
+    expect(
+      asItsRuleWrites(rule('truncate', { truncateLength: 3, truncateKeep: 'first' }), '75'),
+    ).toBe(true);
+    expect(asItsRuleWrites(rule('constant', { constantValue: 'x' }), 'x')).toBe(true);
+    expect(asItsRuleWrites(rule('redact', {}), 'No personal data here.')).toBe(true);
+    expect(asItsRuleWrites(rule('shuffle', {}), '1111')).toBe(true);
+  });
+
+  it('says no where the rule changes the value, or its settings are no longer known', () => {
+    expect(
+      asItsRuleWrites(rule('truncate', { truncateLength: 3, truncateKeep: 'first' }), '75001'),
+    ).toBe(false);
+    expect(asItsRuleWrites(rule('mask', {}), '75001')).toBe(false);
+    expect(asItsRuleWrites(rule('fake', {}), 'Jeanne')).toBe(false);
+    expect(asItsRuleWrites(rule('constant'), 'x')).toBe(false);
+    expect(asItsRuleWrites(rule('shuffle', {}), '1234')).toBe(false);
+  });
+});
+
+describe('maskingOfSnapshot', () => {
+  it('keeps each field once with its method and settings, the salt of a hash never', () => {
+    const kept = maskingOfSnapshot('run-1', { id: 'tpl-x', name: 'X' }, [
+      { objectApiName: 'Contact', fieldApiName: 'Id', method: 'fake', config: {} },
+      {
+        objectApiName: 'Contact',
+        fieldApiName: 'Email',
+        method: 'hash',
+        config: { hashAlgorithm: 'sha256', hashSalt: 'the-window-key' },
+      },
+      { objectApiName: 'Contact', fieldApiName: 'email', method: 'fake', config: {} },
+    ]);
+
+    expect(kept).toEqual({
+      runId: 'run-1',
+      templateId: 'tpl-x',
+      templateName: 'X',
+      rules: [
+        {
+          objectApiName: 'Contact',
+          fieldApiName: 'Email',
+          method: 'hash',
+          config: { hashAlgorithm: 'sha256' },
+        },
+      ],
+    });
+    expect(JSON.stringify(kept)).not.toContain('the-window-key');
+  });
+});
+
+/** Stores holding the metadata, sets and templates given. */
+function storesOf(
+  metas: Record<string, unknown>,
+  sets: Record<string, BackupSet> = {},
+): KeptStores {
+  return {
+    meta: (id) => metas[id],
+    set: (id) => sets[id],
+    template: (id) =>
+      id === 'tpl-gdpr-standard'
+        ? {
+            id,
+            name: 'GDPR Standard',
+            rules: [
+              { fieldPattern: 'Contact.Email', ruleType: 'fake', description: '' },
+              {
+                fieldPattern: 'Contact.Phone',
+                ruleType: 'mask',
+                description: '',
+                config: { maskKeepLast: 4 },
+              },
+            ],
+          }
+        : undefined,
+  };
+}
+
+/** A set of slices of a masking run: one slice masked, one restored, one never taken. */
+function maskingSet(kind: BackupSet['kind'] = 'masking'): BackupSet {
+  const slice = (
+    index: number,
+    state: BackupSet['objects'][number]['slices'][number]['state'],
+  ) => ({
+    index,
+    rows: state === 'pending' ? 0 : 100,
+    snapshotId: `set-1-s000${index}`,
+    state,
+    masked: 0,
+    refused: 0,
+    deletedSince: 0,
+    nothingToMask: 0,
+    sizeUsed: 100,
+  });
+  return {
+    setId: 'set-1',
+    kind,
+    orgId: 'UAT',
+    templateId: 'tpl-gdpr-standard',
+    size: 100,
+    state: 'done',
+    startedAt: '2026-12-01T09:00:00.000Z',
+    lastActivityAt: '2026-12-01T10:00:00.000Z',
+    requestsSpent: 10,
+    objects: [
+      {
+        objectApiName: 'Contact',
+        select: 'Id, Email, Phone',
+        done: true,
+        tailLeft: 3,
+        slices: [slice(1, 'masked'), slice(2, 'restored'), slice(3, 'pending')],
+      },
+      {
+        objectApiName: 'Account',
+        select: 'Id, PersonEmail, IsPersonAccount',
+        done: true,
+        slices: [slice(4, 'masked')],
+      },
+    ],
+  };
+}
+
+describe('maskingToVerifyOf', () => {
+  it('reads a masking run’s snapshot with the rules it kept', () => {
+    const asked = maskingToVerifyOf(
+      storesOf({
+        'run-1-snapshot': {
+          orgId: 'UAT',
+          timestamp: '2026-12-01T10:00:00.000Z',
+          objects: [{ objectApiName: 'Contact', recordCount: 2 }],
+          masking: maskingOfSnapshot('run-1', { id: 'tpl-gdpr-standard', name: 'GDPR Standard' }, [
+            { objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake', config: {} },
+          ]),
+        },
+      }),
+      { orgId: 'UAT', backupId: 'run-1-snapshot' },
+    );
+
+    expect(asked).toEqual({
+      toVerify: {
+        from: 'snapshot',
+        backupId: 'run-1-snapshot',
+        template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+        rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake', config: {} }],
+        keptAt: '2026-12-01T10:00:00.000Z',
+        runId: 'run-1',
+        parts: [{ objectApiName: 'Contact', snapshotId: 'run-1-snapshot', records: 2 }],
+      },
+    });
+  });
+
+  it('takes a snapshot taken before it kept its rules for a masking’s, by its id', () => {
+    const asked = maskingToVerifyOf(storesOf({ 'run-0-snapshot': { orgId: 'UAT', objects: [] } }), {
+      orgId: 'UAT',
+      backupId: 'run-0-snapshot',
+    });
+
+    expect(asked).toMatchObject({ toVerify: { rules: [], runId: 'run-0' } });
+  });
+
+  it('refuses a backup no masking kept, and says how to keep one next time', () => {
+    const asked = maskingToVerifyOf(storesOf({ 'backup-7': { orgId: 'UAT', objects: [] } }), {
+      orgId: 'UAT',
+      backupId: 'backup-7',
+    });
+
+    expect(asked).toMatchObject({ refused: { code: MASKING_NOT_VERIFIABLE } });
+    expect('refused' in asked && asked.refused.message).toContain('Keep the values first');
+  });
+
+  it('refuses a Sync run’s backup, even named like a snapshot', () => {
+    const asked = maskingToVerifyOf(
+      storesOf({ 'x-snapshot': { orgId: 'UAT', origin: 'sync', objects: [] } }),
+      { orgId: 'UAT', backupId: 'x-snapshot' },
+    );
+
+    expect(asked).toMatchObject({ refused: { code: MASKING_NOT_VERIFIABLE } });
+  });
+
+  it('refuses a backup of another org, and one this machine does not hold', () => {
+    const stores = storesOf({ 'run-1-snapshot': { orgId: 'OTHER', objects: [] } });
+
+    expect(maskingToVerifyOf(stores, { orgId: 'UAT', backupId: 'run-1-snapshot' })).toMatchObject({
+      refused: { code: BACKUP_NOT_FOUND },
+    });
+    expect(maskingToVerifyOf(stores, { orgId: 'UAT', backupId: 'nothing' })).toMatchObject({
+      refused: { code: BACKUP_NOT_FOUND },
+    });
+  });
+
+  it('reads a set of slices: its slices kept, those restored and never taken counted apart', () => {
+    const asked = maskingToVerifyOf(storesOf({}, { 'set-1': maskingSet() }), {
+      orgId: 'UAT',
+      backupId: 'set-1',
+    });
+
+    if (!('toVerify' in asked)) throw new Error('refused');
+    expect(asked.toVerify.parts).toEqual([
+      { objectApiName: 'Contact', snapshotId: 'set-1-s0001', records: 100 },
+      { objectApiName: 'Account', snapshotId: 'set-1-s0004', records: 100 },
+    ]);
+    expect(asked.toVerify.slices).toEqual({ restored: 1, notTaken: 1, notKept: 3 });
+    // Each field with its method, a person account's field as its contact's.
+    expect(asked.toVerify.rules.map((r) => [r.objectApiName, r.fieldApiName, r.method])).toEqual([
+      ['Contact', 'Email', 'fake'],
+      ['Contact', 'Phone', 'mask'],
+      ['Account', 'PersonEmail', 'fake'],
+    ]);
+  });
+
+  it('refuses a backup taken in slices, which masked nothing', () => {
+    expect(
+      maskingToVerifyOf(storesOf({}, { 'set-1': maskingSet('backup') }), {
+        orgId: 'UAT',
+        backupId: 'set-1',
+      }),
+    ).toMatchObject({ refused: { code: MASKING_NOT_VERIFIABLE } });
+  });
+});
+
+describe('maskingListedOf', () => {
+  it('lists a masking run’s snapshot with its template, and nothing of another backup', () => {
+    expect(
+      maskingListedOf('run-1-snapshot', {
+        masking: { runId: 'run-1', templateId: 't', templateName: 'T', rules: [] },
+      }),
+    ).toEqual({ masking: { templateId: 't', templateName: 'T' } });
+    expect(maskingListedOf('run-0-snapshot', {})).toEqual({ masking: {} });
+    expect(maskingListedOf('backup-7', {})).toEqual({});
+    expect(maskingListedOf('x-snapshot', { origin: 'checkpoint' })).toEqual({});
+  });
+});
+
+describe('auditOutcomeOf', () => {
+  it('records a clean verification as a success, one with values left as a failure', () => {
+    expect(auditOutcomeOf('clean')).toBe('success');
+    expect(auditOutcomeOf('incomplete')).toBe('partial');
+    expect(auditOutcomeOf('left')).toBe('failure');
+  });
+});

@@ -1,0 +1,338 @@
+import * as path from 'node:path';
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+import type { BaseMessage, BackupSummary, MaskingVerification } from '@sandforge/shared';
+import { DataOpsHandler } from './DataOpsHandler.js';
+import { DataOpsVerifyHandler } from './DataOpsVerifyHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import type { MaskingOfSnapshot } from '../../modules/dataops/maskingVerification.js';
+
+// Nothing fires as a masking writes: an org without flows or triggers.
+vi.mock('../../modules/forge/TargetAutomationReader.js', () => ({
+  TargetAutomationReader: class {
+    read(_orgId: string, objects: readonly string[]) {
+      return Promise.resolve({
+        objectsRead: [...objects],
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 0,
+        requests: 0,
+      });
+    }
+  },
+  targetAutomationQueries: () => ({}),
+}));
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+
+/**
+ * A masking run of the page, with Keep the values first, then its
+ * verification: what the snapshot keeps of the run, and what a verification
+ * of it finds in the org the run left — the masking engine's own values.
+ */
+
+const CONTACT_FIELDS = [
+  'Id',
+  'FirstName',
+  'LastName',
+  'Email',
+  'Phone',
+  'MailingStreet',
+  'MailingCity',
+  'MailingPostalCode',
+  'Department',
+  // The fields GDPR Complete masks beside GDPR Standard's.
+  'MobilePhone',
+  'HomePhone',
+  'OtherPhone',
+  'Birthdate',
+  'OtherStreet',
+  'OtherCity',
+  'OtherPostalCode',
+  'AssistantName',
+  'AssistantPhone',
+  'Description',
+];
+
+/** The describe type of a field of the contacts above. */
+function typeOf(name: string): string {
+  if (name === 'Id') return 'id';
+  if (name === 'Email') return 'email';
+  if (name === 'Birthdate') return 'date';
+  if (name === 'Description') return 'textarea';
+  return name.endsWith('Phone') ? 'phone' : 'string';
+}
+
+const contactDescribe = {
+  name: 'Contact',
+  label: 'Contact',
+  createable: true,
+  updateable: true,
+  deletable: true,
+  queryable: true,
+  fields: CONTACT_FIELDS.map((name) => ({
+    name,
+    label: name,
+    type: typeOf(name),
+    createable: name !== 'Id',
+    updateable: name !== 'Id',
+    permissionable: name !== 'Id',
+  })),
+  recordTypeInfos: [],
+  childRelationships: [],
+};
+
+function contactsOf(count: number): Array<Record<string, unknown>> {
+  return Array.from({ length: count }, (_, i) => ({
+    Id: `003${String(i + 1).padStart(12, '0')}`,
+    FirstName: `Prenom${i + 1}`,
+    LastName: `Nom${i + 1}`,
+    Email: `person${i + 1}@corp-sample.test`,
+    Phone: `+33 6 12 34 56 ${String(i + 10).padStart(2, '0')}`,
+    MailingStreet: `${i + 1} rue Example`,
+    MailingCity: 'Example City',
+    MailingPostalCode: '75000',
+    Department: 'Unmasked',
+    // Written by hand on the record: its own name, address and number.
+    Description: `Call Prenom${i + 1} Nom${i + 1} at person${i + 1}@corp-sample.test or +33 6 12 34 56 ${String(i + 10).padStart(2, '0')}.`,
+  }));
+}
+
+/** An org of contacts, read by Id or a page at a time, and written by Id. */
+function orgOf(rows: Array<Record<string, unknown>>) {
+  const kept = (soql: string): Array<Record<string, unknown>> => {
+    const after = /\bId > '(\w+)'/.exec(soql)?.[1];
+    const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
+    const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    return rows.filter(
+      (r) =>
+        (after === undefined || String(r.Id) > after) &&
+        (ids === undefined || ids.includes(String(r.Id))),
+    );
+  };
+  const query = vi.fn(async (soql: string) => {
+    if (soql === 'SELECT Id FROM Organization') {
+      return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
+    }
+    if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    if (soql.startsWith('SELECT COUNT() ')) {
+      return { records: [], done: true, totalSize: kept(soql).length };
+    }
+    const fields = /^SELECT (.+?) FROM /.exec(soql)?.[1].split(', ') ?? [];
+    const limit = Number(/\bLIMIT (\d+)/.exec(soql)?.[1] ?? rows.length);
+    const records = kept(soql)
+      .slice(0, limit)
+      .map((r) => Object.fromEntries(fields.map((f) => [f, r[f]])));
+    return { records, done: true, totalSize: records.length };
+  });
+  const write = (batch: Array<Record<string, unknown>>) =>
+    batch.map((sent) => {
+      Object.assign(rows.find((r) => r.Id === sent.Id) ?? {}, sent);
+      return { success: true, id: sent.Id };
+    });
+  const update = vi.fn(async (batch: Array<Record<string, unknown>>) => write(batch));
+  const conn = {
+    query,
+    queryMore: vi.fn(),
+    describe: vi.fn().mockResolvedValue(contactDescribe),
+    sobject: vi.fn(() => ({ update, upsert: update })),
+    soap: { undelete: vi.fn(async () => []) },
+    limitInfo: {},
+  };
+  vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+}
+
+function memoryBackups(): BackupRecordStore {
+  const files = new Map<string, string>();
+  return new BackupRecordStore({
+    storagePath: '/storage',
+    readFile: async (p) => {
+      const content = files.get(p);
+      if (content === undefined) throw new Error('ENOENT');
+      return content;
+    },
+    writeFile: async (p, content) => {
+      files.set(p, content);
+    },
+    appendFile: async (p, content) => {
+      files.set(p, (files.get(p) ?? '') + content);
+    },
+    exists: async (p) => files.has(p),
+    readLines: async function* (p) {
+      yield* (files.get(p) ?? '').split('\n');
+    },
+    mkdir: async () => undefined,
+    rm: async (p) => {
+      files.delete(p);
+    },
+    listFiles: async (dir) =>
+      [...files.keys()]
+        .filter((p) => path.dirname(p) === dir)
+        .map((p) => ({ name: path.basename(p), modifiedMs: Date.now() })),
+  });
+}
+
+describe('DataOpsHandler — a masking with its values kept, then verified', () => {
+  let deps: HandlerDeps;
+  let handler: DataOpsHandler;
+  let verifier: DataOpsVerifyHandler;
+  let store: ConfigStore;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    let ids = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() },
+      stateSync: {},
+      orgManager: { getOrg: vi.fn(() => ({ alias: 'ORG', orgType: 'Sandbox' })) },
+      orgRegistry: {},
+      configStore: store,
+      secretVault: {},
+      authProvider: {},
+      sfdxBridge: {},
+      infraServices: {
+        productionGuard: new ProductionGuard({ requestConfirmation: async () => false }),
+        backgroundRegistry: new BackgroundOperationRegistry(),
+      },
+      nextId: () => String(++ids),
+    } as unknown as HandlerDeps;
+    const backups = memoryBackups();
+    handler = new DataOpsHandler(deps);
+    handler.setBackupRecordStore(backups);
+    verifier = new DataOpsVerifyHandler(deps);
+    verifier.setBackupRecordStore(backups);
+  });
+
+  /** Send what the page sends: an id with no colon, which a snapshot's id is made of. */
+  async function send(
+    target: { handle(msg: never): Promise<boolean> },
+    type: string,
+    payload: object,
+  ) {
+    const id = `req-${type.replaceAll(':', '-')}`;
+    await target.handle(
+      inboundRequest({ id, type, timestamp: Date.now(), payload } as BaseMessage) as never,
+    );
+  }
+
+  function last(type: string): (BaseMessage & { payload: Record<string, unknown> }) | undefined {
+    return (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls
+      .map((c) => c[0] as BaseMessage & { payload: Record<string, unknown> })
+      .filter((m) => m.type === type)
+      .at(-1);
+  }
+
+  /** Mask the contacts with a template, GDPR Standard unless said, the values kept first; the snapshot's id. */
+  async function maskKept(templateId = 'tpl-gdpr-standard'): Promise<string> {
+    await send(handler, 'dataops:anonymize', {
+      orgId: 'org-1',
+      templateId,
+      objects: ['Contact'],
+      snapshot: true,
+    });
+    const snapshot = last('dataops:anonymize:response')?.payload.snapshot as {
+      operationId: string;
+    };
+    return snapshot.operationId;
+  }
+
+  it('keeps with its snapshot the run, the template and each field it masks, never a salt', async () => {
+    orgOf(contactsOf(5));
+
+    const snapshotId = await maskKept();
+
+    const masking = store.get<{ masking?: MaskingOfSnapshot }>(`backup:${snapshotId}`)?.masking;
+    expect(masking).toMatchObject({
+      runId: snapshotId.replace(/-snapshot$/, ''),
+      templateId: 'tpl-gdpr-standard',
+      templateName: 'GDPR Standard',
+    });
+    expect(masking?.rules.map((r) => `${r.fieldApiName}:${r.method}`)).toEqual([
+      'FirstName:fake',
+      'LastName:fake',
+      'Email:fake',
+      'Phone:mask',
+      'MailingStreet:fake',
+      'MailingCity:fake',
+      'MailingPostalCode:mask',
+    ]);
+    expect(JSON.stringify(masking)).not.toContain('hashSalt');
+
+    await send(handler, 'backup:list', { orgId: 'org-1' });
+    const listed = (last('backup:list:result')?.payload.backups as BackupSummary[])[0];
+    expect(listed).toMatchObject({
+      operationId: snapshotId,
+      masking: { templateId: 'tpl-gdpr-standard', templateName: 'GDPR Standard' },
+    });
+  });
+
+  it('verifies a complete masking to no value left, on the values the engine wrote, its descriptions redacted', async () => {
+    orgOf(contactsOf(5));
+    const snapshotId = await maskKept('tpl-gdpr-complete');
+
+    await send(verifier, 'dataops:anonymize:verify', { orgId: 'org-1', backupId: snapshotId });
+
+    const found = last('dataops:anonymize:verify:response')
+      ?.payload as unknown as MaskingVerification;
+    expect(found.verdict).toBe('clean');
+    expect(found.totals).toMatchObject({ kept: 5, verified: 5, valuesLeft: 0, foundElsewhere: 0 });
+  });
+
+  it('names, in a description the template leaves, the address, the number and the name it kept', async () => {
+    orgOf(contactsOf(3));
+    const snapshotId = await maskKept();
+
+    await send(verifier, 'dataops:anonymize:verify', { orgId: 'org-1', backupId: snapshotId });
+
+    const found = last('dataops:anonymize:verify:response')
+      ?.payload as unknown as MaskingVerification;
+    expect(found.verdict).toBe('left');
+    expect(found.objects[0]!.elsewhere.map((e) => [e.fieldApiName, e.as, e.records])).toEqual([
+      ['Description', 'email', 3],
+      ['Description', 'phone', 3],
+      ['Description', 'name', 3],
+    ]);
+    expect(found.totals.valuesLeft).toBe(0);
+  });
+
+  it('names a value a flow wrote back and an address copied into another field', async () => {
+    const rows = contactsOf(5).map((row): Record<string, unknown> => ({
+      ...row,
+      Description: null,
+    }));
+    const before = rows.map((r) => ({ ...r }));
+    orgOf(rows);
+    const snapshotId = await maskKept();
+    // After the run: one email written back, another copied into a field the template leaves.
+    rows[0]!.Email = before[0]!.Email;
+    rows[1]!.Department = `Reach at ${String(before[1]!.Email)}`;
+
+    await send(verifier, 'dataops:anonymize:verify', { orgId: 'org-1', backupId: snapshotId });
+
+    const found = last('dataops:anonymize:verify:response')
+      ?.payload as unknown as MaskingVerification;
+    expect(found.verdict).toBe('left');
+    const contact = found.objects[0]!;
+    expect(contact.fields.find((f) => f.fieldApiName === 'Email')).toMatchObject({
+      left: 1,
+      leftIds: [before[0]!.Id],
+    });
+    expect(contact.elsewhere).toEqual([
+      { fieldApiName: 'Department', as: 'email', records: 1, ids: [before[1]!.Id] },
+    ]);
+  });
+});

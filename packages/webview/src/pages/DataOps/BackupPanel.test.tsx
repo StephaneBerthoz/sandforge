@@ -37,6 +37,26 @@ describe('isRestorable', () => {
 });
 
 describe('BackupPanel', () => {
+  it('offers to verify a masking run’s snapshot, and no other backup', () => {
+    render(
+      <BackupPanel
+        orgName="dev1"
+        orgId="org-1"
+        backups={[
+          {
+            ...backups[0],
+            operationId: 'run-1-snapshot',
+            masking: { templateName: 'GDPR Standard' },
+          },
+          backups[1],
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('masking-verify-run-1-snapshot')).toBeDefined();
+    expect(screen.getAllByTestId('masking-verify-btn')).toHaveLength(1);
+  });
+
   it('should render the panel', () => {
     render(<BackupPanel />);
     expect(screen.getByTestId('backup-panel')).toBeDefined();
@@ -725,6 +745,17 @@ describe('BackupPanel', () => {
         ...(index === 2 ? { restoredAt: '2026-11-14T10:00:00.000Z' } : {}),
       })),
     };
+
+    it('offers to verify a masking run’s set, and not a backup taken in slices', () => {
+      const { unmount } = render(<BackupPanel orgName="dev1" orgId="org-1" sets={[set]} />);
+      expect(screen.getByTestId('masking-verify-set-1')).toBeDefined();
+      unmount();
+
+      render(
+        <BackupPanel orgName="dev1" orgId="org-1" sets={[{ ...set, kind: 'backup' as const }]} />,
+      );
+      expect(screen.queryByTestId('masking-verify-set-1')).toBeNull();
+    });
 
     it('lists the set beside the backups, and offers nothing empty', () => {
       render(<BackupPanel orgName="dev1" sets={[set]} onCreateBackup={vi.fn()} />);

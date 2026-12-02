@@ -2466,6 +2466,39 @@
       "openRestore": "In „Sicherungen“ öffnen",
       "refused": "Es konnte keine Sicherung aufbewahrt werden, daher wurde nichts maskiert. Ein Objekt mit mehr Zeilen, als eine Sicherung enthält, wird in Abschnitten maskiert: Aktivieren Sie „In Abschnitten maskieren“ in der Bestätigung. Um ohne Weg zurück zu maskieren, deaktivieren Sie „Die Werte vorher aufbewahren“."
     },
+    "verify": {
+      "button": "Maskierung prüfen",
+      "running": "Maskierung wird geprüft…",
+      "hint": "Liest die maskierten Datensätze erneut nach Id und vergleicht sie mit den vor der Maskierung aufbewahrten Werten: in jedem maskierten Feld und in jedem Textfeld des Datensatzes.",
+      "notKept": "Dieser Lauf hat keine Werte aufbewahrt: Es gibt nichts, womit die Org verglichen werden kann, daher lässt er sich nicht prüfen. Lassen Sie beim nächsten Lauf „Die Werte vorher aufbewahren“ angehakt.",
+      "verdict": {
+        "clean": "Kein Wert übrig: Jeder aufbewahrte Datensatz wurde gelesen, und keiner enthält einen Wert, den er vorher hatte.",
+        "left": "Werte übrig: Datensätze enthalten noch einen Wert, den sie vor der Maskierung hatten.",
+        "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, oder kein Abschnitt hat sie aufbewahrt."
+      },
+      "totals": "Aufbewahrt: {{kept}} · Geprüft: {{verified}} · Seitdem verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen: {{requests}} · {{seconds}} s",
+      "stoppedAtBound": "Bei der Grenze von {{max}} Anfragen angehalten: In der Befehlszeile liest verify mit einem höheren --max-requests weiter.",
+      "fieldLeft_one": "{{object}}.{{field}}: {{formatted}} Wert übrig von {{compared}} verglichenen",
+      "fieldLeft_other": "{{object}}.{{field}}: {{formatted}} Werte übrig von {{compared}} verglichenen",
+      "elsewhere_one": "{{object}}.{{field}} enthält {{as}} in {{formatted}} Datensatz",
+      "elsewhere_other": "{{object}}.{{field}} enthält {{as}} in {{formatted}} Datensätzen",
+      "as": {
+        "email": "eine E-Mail-Adresse",
+        "phone": "eine Telefonnummer (ihre letzten 8 Ziffern)",
+        "name": "einen vollständigen Namen"
+      },
+      "ids": "Datensätze: {{ids}}",
+      "idsFirst": "Erste Datensätze: {{ids}}",
+      "unseen": "{{object}}: nicht verglichen, die Org zeigt {{fields}} dem Benutzer, mit dem sich SandForge verbindet, nicht mehr.",
+      "notRead": "{{object}}: Datensätze nicht gelesen, die Org hat das Lesen verweigert ({{code}}).",
+      "slices": "Abschnitte: {{read}} gelesen, {{restored}} seitdem wiederhergestellt, {{notTaken}} nie gesichert. Datensätze, die kein Abschnitt aufbewahrt hat: {{notKept}}.",
+      "allLeft": "Jeder verglichene Wert ist noch da: Der Lauf hat nichts geschrieben, oder die Sicherung wurde seitdem wiederhergestellt.",
+      "exportMarkdown": "Bescheinigung exportieren (Markdown)",
+      "exportJson": "Bescheinigung exportieren (JSON)",
+      "exportNote": "Die Bescheinigung enthält Anzahlen und Namen, nie einen Wert und nie eine Datensatz-Id. Ihr Markdown nennt den SHA-256 ihres JSON.",
+      "exported": "Bescheinigung gespeichert unter {{path}}. SHA-256 ihres JSON: {{sha256}}",
+      "exportCancelled": "Nichts gespeichert: Der Dialog wurde geschlossen."
+    },
     "history": {
       "title": "Feldverlauf",
       "tracked": "{{object}}: Sein Feldverlauf ({{history}}) speichert {{fields}}. Jeder maskierte Datensatz fügt pro geändertem Feld eine Zeile hinzu, mit dem ursprünglichen Wert.",
@@ -3280,6 +3313,7 @@
       "backup_create": "Sicherung erstellen",
       "backup_restore": "Sicherung wiederherstellen",
       "anonymize_execute": "Anonymisierung ausführen",
+      "masking_verify": "Prüfung der Maskierung",
       "delete_execute": "Löschung ausführen",
       "compare_execute": "Vergleich ausführen",
       "pipeline_run": "Pipeline ausführen",
@@ -3511,7 +3545,15 @@
       "calls": "API-Aufrufe",
       "recordsLeft": "In der Org verbliebene Datensätze",
       "reason": "Grund",
-      "code": "Code"
+      "code": "Code",
+      "backup": "Sicherung",
+      "template": "Vorlage",
+      "verified": "Geprüfte Datensätze",
+      "valuesLeft": "Übrige Werte",
+      "foundElsewhere": "Anderswo gefunden",
+      "recordsGone": "Seitdem verschwundene Datensätze",
+      "recordsNotRead": "Nicht gelesene Datensätze",
+      "requests": "Anfragen"
     },
     "detailValue": {
       "contactPoints": {

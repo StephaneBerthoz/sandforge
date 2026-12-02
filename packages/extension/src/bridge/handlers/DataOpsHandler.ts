@@ -105,6 +105,11 @@ import {
   rowsToRestore,
   withoutRecords,
 } from '../../modules/dataops/restoreDiff.js';
+import {
+  maskingListedOf,
+  maskingOfSnapshot,
+  type MaskingOfSnapshot,
+} from '../../modules/dataops/maskingVerification.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { writtenUntil } from '../../modules/sync/SyncRunRemoval.js';
 import { runEndOnOrgClock } from '../../modules/sync/SyncRunRestore.js';
@@ -762,6 +767,12 @@ interface BackupMeta {
   setId?: string;
   /** Of a slice, its number in the set and its bounds. */
   slice?: { index: number; afterId?: string; lastId?: string; size: number };
+  /**
+   * Of the snapshot a masking run takes before its first write: the run, its
+   * template and each field it masks with the method, what a verification
+   * of the masking compares and attests. Never a salt.
+   */
+  masking?: MaskingOfSnapshot;
 }
 
 /**
@@ -3687,6 +3698,8 @@ export class DataOpsHandler implements DomainHandler {
         ...(meta.partial ? { partial: true } : {}),
         // A Sync run's, which the Backups tab says: removing the run gives it back.
         ...(meta.origin === 'sync' ? { origin: 'sync' as const } : {}),
+        // A masking run's, which the Backups tab offers to verify.
+        ...maskingListedOf(key.slice('backup:'.length), meta),
       });
     }
     // Newest first — the list is a history, and the most recent restore point
@@ -4831,19 +4844,21 @@ export class DataOpsHandler implements DomainHandler {
     operationId: string,
     orgId: string,
     work: readonly MaskingWork[],
-    options: { origin: string; stop: AbortSignal },
+    options: { origin: string; stop: AbortSignal; template: { id: string; name: string } },
   ): Promise<
     | { taken?: { operationId: string; totalRecords: number } }
     | { refused: string; retryable: boolean }
   > {
     const fields = new Map<string, string>();
+    /** Each field the run masks, with its method: kept with the snapshot for its verification. */
+    const masked: DataOpsAnonymizationRule[] = [];
     /** The rows of each object the run holds to, which are all the snapshot keeps of it. */
     const wheres = new Map<string, string>();
     try {
       for (const w of work) {
         if (w.tally.total === 0) continue;
         if (w.where !== undefined) wheres.set(w.tally.objectApiName, w.where);
-        const { select } = await this.maskedFields(
+        const { select, rules } = await this.maskedFields(
           conn,
           w.tally.objectApiName,
           this.maskingRules(w.objectName, w.objectRules),
@@ -4851,6 +4866,7 @@ export class DataOpsHandler implements DomainHandler {
         );
         // An object none of whose masked fields it has is written nothing.
         if (select !== 'Id') fields.set(w.tally.objectApiName, select);
+        masked.push(...rules.map((rule) => ({ ...rule, objectApiName: w.tally.objectApiName })));
       }
     } catch (err: unknown) {
       return {
@@ -4887,7 +4903,25 @@ export class DataOpsHandler implements DomainHandler {
         retryable: false,
       };
     }
+    this.keepMaskingOf(snapshotId, maskingOfSnapshot(operationId, options.template, masked));
     return { taken: { operationId: snapshotId, totalRecords: outcome.totalRecords } };
+  }
+
+  /**
+   * Keep with a masking run's snapshot what the run masks, in its metadata:
+   * a verification of the masking reads it. A store that cannot keep it
+   * costs the verification its methods, never the run.
+   */
+  private keepMaskingOf(snapshotId: string, masking: MaskingOfSnapshot): void {
+    try {
+      const meta = this.deps.configStore.get<BackupMeta>(`backup:${snapshotId}`);
+      if (meta) this.deps.configStore.set(`backup:${snapshotId}`, { ...meta, masking }, 'backups');
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] dataops:anonymize: what snapshot ${snapshotId} masks was not kept with it: ` +
+          extractErrorMessage(err),
+      );
+    }
   }
 
   /**
@@ -6638,6 +6672,7 @@ export class DataOpsHandler implements DomainHandler {
         const kept = await this.snapshotBeforeMasking(described, operationId, payload.orgId, work, {
           origin: replies.origin,
           stop: stop.signal,
+          template: { id: template.id, name: template.name },
         });
         // Stopped while the snapshot was read: the snapshot is not kept, and
         // nothing was masked.

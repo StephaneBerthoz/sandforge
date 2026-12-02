@@ -29,6 +29,7 @@ import { RunStopControl } from './RunStopControl';
 import { DeleteQuestion } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
+import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 
 /** AnonymizePanel component props. */
 export interface AnonymizePanelProps {
@@ -127,6 +128,12 @@ export interface AnonymizePanelProps {
   snapshotRefused?: boolean;
   /** What the last run did with the field history of what it masked, when it deleted any. */
   historyRun?: MaskingHistoryRun | null;
+  /**
+   * What Verify the masking reads after the last run: the snapshot or the
+   * set of slices that kept its values, or null when it kept none. Absent
+   * before a run ends.
+   */
+  verifyFrom?: string | null;
   /**
    * The objects asked to be masked as the tab opened, and whether the template
    * picked masks them: said under the heading, above the templates.
@@ -588,6 +595,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   onOpenRestore,
   snapshotRefused = false,
   historyRun,
+  verifyFrom,
   asked,
   backup,
 }) => {
@@ -936,6 +944,15 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     )}
                   </div>
                 )}
+                {/* Whether the run left anything, read against what it kept. */}
+                {verifyFrom !== undefined &&
+                  !isApplying &&
+                  orgId &&
+                  (verifyFrom === null ? (
+                    <MaskingNotVerifiable />
+                  ) : (
+                    <MaskingVerify key={verifyFrom} orgId={orgId} backupId={verifyFrom} />
+                  ))}
               </div>
             </CardBody>
           </Card>

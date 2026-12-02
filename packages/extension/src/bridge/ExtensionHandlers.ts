@@ -63,6 +63,7 @@ import { DataOpsHandler } from './handlers/DataOpsHandler.js';
 import { DataOpsComplianceHandler } from './handlers/DataOpsComplianceHandler.js';
 import { DataOpsCleanupHandler } from './handlers/DataOpsCleanupHandler.js';
 import { DataOpsEmptyHandler, type EmptyStores } from './handlers/DataOpsEmptyHandler.js';
+import { DataOpsVerifyHandler } from './handlers/DataOpsVerifyHandler.js';
 import { AutomationHandler } from './handlers/AutomationHandler.js';
 import type { PipelineTriggerWiring } from './handlers/AutomationHandler.js';
 import type { TriggerClaims } from '../modules/automation/TriggerClaims.js';
@@ -207,6 +208,8 @@ export class ExtensionHandlers {
   private readonly cleanupHandler: DataOpsCleanupHandler;
   /** Emptying objects, or the whole org, from DataOps Cleanup. */
   private readonly emptyHandler: DataOpsEmptyHandler;
+  /** Verifying a masking against the values kept before it, and its attestation. */
+  private readonly verifyHandler: DataOpsVerifyHandler;
   private readonly automationHandler: AutomationHandler;
   private readonly aiHandler: AIHandler;
   private readonly autopilotHandler: AutopilotHandler;
@@ -322,6 +325,7 @@ export class ExtensionHandlers {
     this.complianceHandler = new DataOpsComplianceHandler(this.handlerDeps);
     this.cleanupHandler = new DataOpsCleanupHandler(this.handlerDeps);
     this.emptyHandler = new DataOpsEmptyHandler(this.handlerDeps);
+    this.verifyHandler = new DataOpsVerifyHandler(this.handlerDeps);
     this.automationHandler = new AutomationHandler(this.handlerDeps);
     this.aiHandler = new AIHandler(this.handlerDeps);
     this.autopilotHandler = new AutopilotHandler(this.handlerDeps);
@@ -599,6 +603,8 @@ export class ExtensionHandlers {
     this.syncHandler.setBackupRecordStore(store);
     this.syncRemovalHandler.setBackupRecordStore(store);
     this.realtimeHandler.setBackupRecordStore(store);
+    // A masking is verified against the values its backup kept there.
+    this.verifyHandler.setBackupRecordStore(store);
   }
 
   /**
@@ -1259,6 +1265,9 @@ export class ExtensionHandlers {
       ],
       this.emptyHandler,
     );
+
+    // DataOps — verifying a masking, and its attestation
+    route(['dataops:anonymize:verify', 'dataops:anonymize:verify:export'], this.verifyHandler);
 
     // Automation
     route(

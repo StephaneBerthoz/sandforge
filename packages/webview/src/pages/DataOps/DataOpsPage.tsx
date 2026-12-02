@@ -486,6 +486,18 @@ export const DataOpsPage: React.FC = () => {
   const abandonedSlices = useMemo(() => readSliceRun(abandonAnswer), [abandonAnswer]);
   /** The run in slices the tab says the end of: the last one masked, or the set given up since. */
   const [sliceRunShown, setSliceRunShown] = useState<'run' | 'abandon'>('run');
+  /** The run the last masking resumed, whose snapshot kept the values a resume takes none of. */
+  const [resumedFrom, setResumedFrom] = useState<string | null>(null);
+  /**
+   * What Verify the masking reads once the last run ended: its snapshot, its
+   * set of slices, or the snapshot of the run it resumed; null when it kept
+   * no value. Absent before a run ends.
+   */
+  const verifyFrom = anonymizeAnswer
+    ? (anonymizeSnapshot?.operationId ??
+      anonymizeSlices?.result.setId ??
+      (resumedFrom !== null ? `${resumedFrom}-snapshot` : null))
+    : undefined;
   const sliceRun = sliceRunShown === 'abandon' ? abandonedSlices : anonymizeSlices;
   const refetchBackupsOnSnapshot = useLatestRef(() => backupsQuery.refetch());
   useEffect(() => {
@@ -780,6 +792,7 @@ export const DataOpsPage: React.FC = () => {
     setError(null);
     previewMutation.reset();
     setSliceRunShown('run');
+    setResumedFrom(null);
     anonymizeMutation.mutate({
       orgId: currentOrg.id,
       templateId,
@@ -810,6 +823,7 @@ export const DataOpsPage: React.FC = () => {
     setError(null);
     previewMutation.reset();
     setSliceRunShown('run');
+    setResumedFrom(resumeFrom);
     anonymizeMutation.mutate({
       orgId: currentOrg.id,
       templateId,
@@ -986,6 +1000,7 @@ export const DataOpsPage: React.FC = () => {
               stopRequested={anonymizeStop.requested}
               snapshotTaken={anonymizeSnapshot}
               onOpenRestore={openBackupsOn}
+              {...(verifyFrom !== undefined ? { verifyFrom } : {})}
               snapshotRefused={anonymizeMutation.errorCode === 'SNAPSHOT_NOT_TAKEN'}
               historyRun={readHistoryRun(anonymizeMutation.data)}
               {...(maskAsked && orgName

@@ -33,6 +33,7 @@ export * from './smart-action.messages.js';
 export * from './frozen.messages.js';
 export * from './checkpoint.messages.js';
 export * from './recovery.messages.js';
+export * from './maskingVerify.messages.js';
 
 import type {
   OrgListRequest,
@@ -310,6 +311,12 @@ import type {
   GovernanceTemplatesResponse,
   GovernanceErrorResponse,
 } from './dataops.messages.js';
+import type {
+  DataOpsAnonymizeVerifyRequest,
+  DataOpsAnonymizeVerifyResponse,
+  DataOpsAnonymizeVerifyExportRequest,
+  DataOpsAnonymizeVerifyExportResponse,
+} from './maskingVerify.messages.js';
 import type {
   PipelineRunResponse,
   PipelineStepUpdate,
@@ -786,6 +793,8 @@ export type WebViewToExtensionMessage =
   | DataOpsEmptyRunRequest
   | DataOpsEmptyCancelRequest
   | DataOpsEmptyUndoRequest
+  | DataOpsAnonymizeVerifyRequest
+  | DataOpsAnonymizeVerifyExportRequest
   // Governance
   | GovernancePoliciesListRequest
   | GovernancePolicySaveRequest
@@ -1088,6 +1097,8 @@ export type ExtensionToWebViewMessage =
   | DataOpsEmptyRunResponse
   | DataOpsEmptyCancelResponse
   | DataOpsEmptyUndoResponse
+  | DataOpsAnonymizeVerifyResponse
+  | DataOpsAnonymizeVerifyExportResponse
   | DataOpsAutomationResponse
   | DataOpsErrorResponse
   // Governance

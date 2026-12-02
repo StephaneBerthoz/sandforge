@@ -2466,6 +2466,39 @@
       "openRestore": "Open in Backups",
       "refused": "No backup could be kept, so nothing was masked. An object holding more rows than one backup does is masked in slices: tick “Mask in slices” in the confirmation. To mask without a way back, untick “Keep the values first”."
     },
+    "verify": {
+      "button": "Verify the masking",
+      "running": "Verifying the masking…",
+      "hint": "Reads the masked records again, by Id, and compares them with the values kept before the masking: in each masked field, and in every text field of the record.",
+      "notKept": "This run kept no values: there is nothing to compare the org with, so it cannot be verified. Leave “Keep the values first” ticked on the next run.",
+      "verdict": {
+        "clean": "No value left: every record kept was read, and none holds a value it held before.",
+        "left": "Values left: records still hold a value they held before the masking.",
+        "incomplete": "Incomplete: no value was found left, but some records were not read, or no slice kept them."
+      },
+      "totals": "Kept: {{kept}} · Verified: {{verified}} · Gone since: {{gone}} · Not read: {{notRead}} · Requests: {{requests}} · {{seconds}} s",
+      "stoppedAtBound": "Stopped at its bound of {{max}} requests: on the command line, verify with a higher --max-requests reads further.",
+      "fieldLeft_one": "{{object}}.{{field}}: {{formatted}} value left of {{compared}} compared",
+      "fieldLeft_other": "{{object}}.{{field}}: {{formatted}} values left of {{compared}} compared",
+      "elsewhere_one": "{{object}}.{{field}} holds {{as}} on {{formatted}} record",
+      "elsewhere_other": "{{object}}.{{field}} holds {{as}} on {{formatted}} records",
+      "as": {
+        "email": "an email address",
+        "phone": "a phone number (its last 8 digits)",
+        "name": "a full name"
+      },
+      "ids": "Records: {{ids}}",
+      "idsFirst": "First records: {{ids}}",
+      "unseen": "{{object}}: not compared, the org no longer shows {{fields}} to the user SandForge connects as.",
+      "notRead": "{{object}}: records not read, the org refused the read ({{code}}).",
+      "slices": "Slices: {{read}} read, {{restored}} restored since, {{notTaken}} never backed up. Records no slice kept: {{notKept}}.",
+      "allLeft": "Every value compared is still there: the run wrote nothing, or the backup was restored since.",
+      "exportMarkdown": "Export attestation (Markdown)",
+      "exportJson": "Export attestation (JSON)",
+      "exportNote": "The attestation holds counts and names, never a value nor a record Id. Its Markdown quotes the SHA-256 of its JSON.",
+      "exported": "Attestation saved to {{path}}. SHA-256 of its JSON: {{sha256}}",
+      "exportCancelled": "Nothing saved: the dialog was closed."
+    },
     "history": {
       "title": "Field history",
       "tracked": "{{object}}: its field history ({{history}}) keeps {{fields}}. Each record masked adds a line per field it changes, the original value with it.",
@@ -3280,6 +3313,7 @@
       "backup_create": "Backup created",
       "backup_restore": "Backup restored",
       "anonymize_execute": "Masking run",
+      "masking_verify": "Masking verification",
       "delete_execute": "Delete run",
       "compare_execute": "Compare run",
       "pipeline_run": "Pipeline run",
@@ -3511,7 +3545,15 @@
       "calls": "API calls",
       "recordsLeft": "Records left in the org",
       "reason": "Reason",
-      "code": "Code"
+      "code": "Code",
+      "backup": "Backup",
+      "template": "Template",
+      "verified": "Records verified",
+      "valuesLeft": "Values left",
+      "foundElsewhere": "Found elsewhere",
+      "recordsGone": "Records gone since",
+      "recordsNotRead": "Records not read",
+      "requests": "Requests"
     },
     "detailValue": {
       "contactPoints": {

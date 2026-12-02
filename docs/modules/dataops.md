@@ -746,6 +746,81 @@ history production had, those values among it, before any masking.
   Audit Trail (`FieldHistoryArchive`) keep changes of their own; neither is
   read, and these deletes do not reach them
 
+### Verifying a masking
+
+A masking says what it wrote and what the org refused; **Verify the masking**
+looks afterwards at what the org holds. It reads again, by Id, the records
+whose values the run kept before it wrote -- the backup **Keep the values
+first** takes, or the slices of a run in slices -- and compares them with
+those values. It writes nothing.
+
+- **Where.** On **Masking**, in the result of a run, beside the backup it
+  took; on **Backups**, on the backup of a masking run and on the set of a run
+  in slices. A backup taken by hand, a Sync run's, a checkpoint's or a backup
+  in slices holds every field of its records, and nothing says which a
+  masking wrote: it offers no verification, and asked from the command line
+  it is refused, `MASKING_NOT_VERIFIABLE`. A run that kept no values cannot
+  be verified: its result says so, and how to keep them on the next run
+- **Values left.** For each masked field, a record that still holds the
+  value kept, not empty, is a value left, counted per object and per field.
+  A value its rule writes as it was is counted apart, never as left: a
+  constant that was the value already, a truncation of a value no longer than
+  what it keeps, characters a shuffle cannot reorder, text a redaction found
+  nothing to replace in
+- **Found elsewhere.** In every text field of the record -- text, long and
+  rich text, email, phone, URL, not only the masked fields -- an email
+  address kept from a masked field, a phone number by its last 8 digits, as
+  the search for a person compares one, or the full name, first name and last
+  name kept, as a whole word. A first name alone is not looked for: too many
+  records hold one that is nobody's. A value is looked for in the record it
+  was masked on, not in the others, and an address at `example.invalid`, one
+  a masking wrote before, is not looked for
+- **Counted apart, never as verified**: the records the org no longer gives
+  back by Id, deleted since or out of the user's sight; the records not read,
+  past the bound or because the org refused the read, which is named by its
+  code; the masked fields the org no longer shows the user; of a set, the
+  slices restored since, whose values are back on purpose, the slices never
+  backed up, and the records created during the run that no slice kept
+- **The verdict**: no value left, every record kept read; values left; or
+  incomplete, nothing found left but records not read or not kept. Every
+  value compared still there says the run wrote nothing, or the backup was
+  restored since
+- **Bounded, and said.** A verification sends at most 1,000 requests: a
+  describe of each object, then a read of each 200 records, a few columns at a
+  time on a wide object, as a restore reads them. It says the requests it sent
+  and how long it took; past the bound, the records left are counted not read,
+  and `sandforge dataops verify --max-requests` reads further
+- **What the page shows.** The counts, and for each value left or found
+  elsewhere the Ids of its first 50 records, to open or mask again. No value
+  read from the org is shown, kept or logged. A verification goes in the audit
+  trail (Reports), as a masking verification, with its counts and names
+- **The attestation.** **Export attestation** saves it in Markdown or JSON:
+  the org by its name and type, the template and each field with its method,
+  the masking run, the backup and when it was kept, the counts per object and
+  per field, and the requests and time it took. It holds no value and no
+  record Id. Its Markdown quotes the SHA-256 of its JSON, which `sha256sum` of
+  the JSON file gives back. Its `history` is empty: the field history is not
+  read. The rules a set of slices was masked with are read from its template
+  as it is now; deleted since, its fields are named without their method
+
+From the command line:
+
+```sh
+npx sandforge dataops verify --org <alias> --backup <snapshot or set> --out attestation.md
+npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gdpr-standard --verify --out attestation.json --yes
+```
+
+- **`verify --backup <id>`** takes the snapshot a run printed, or its set of
+  slices; `--out` writes the attestation, Markdown for a `.md` file, JSON for
+  a `.json` one; `--max-requests <n>` sets the bound; `--json` prints the
+  verification as the panel receives it, the Ids of what is left among it
+- **`anonymize --verify`** verifies the run once it ended, against the
+  snapshot it took or its set; a resume of a run of no slice, against the
+  snapshot of the run it resumes
+- **Exit codes**: `0` no value left and every record read; `1` values left,
+  records not read or not kept, or the verification refused. With
+  `anonymize --verify`, the run's own code stands when it is not `0`
+
 ### Personal data (GDPR/CCPA)
 
 Find which fields hold personal data, then handle a data subject request: find

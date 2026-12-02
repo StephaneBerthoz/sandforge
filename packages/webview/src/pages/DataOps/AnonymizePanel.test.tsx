@@ -440,6 +440,34 @@ describe('AnonymizePanel', () => {
     expect(onOpenRestore).toHaveBeenCalledWith('an-1-snapshot');
   });
 
+  it('offers to verify the masking against what the last run kept, and says when it kept nothing', () => {
+    const { unmount } = render(
+      <AnonymizePanel
+        orgName="dev1"
+        orgId="org-1"
+        templates={templates}
+        selectedTemplateId="tpl-1"
+        verifyFrom="an-1-snapshot"
+      />,
+    );
+    expect(screen.getByTestId('masking-verify-an-1-snapshot')).toBeDefined();
+    unmount();
+
+    render(
+      <AnonymizePanel
+        orgName="dev1"
+        orgId="org-1"
+        templates={templates}
+        selectedTemplateId="tpl-1"
+        verifyFrom={null}
+      />,
+    );
+    expect(screen.queryByTestId('masking-verify-btn')).toBeNull();
+    expect(screen.getByTestId('masking-verify-not-kept').textContent).toContain(
+      'it cannot be verified',
+    );
+  });
+
   it('applies a template the user saved the way it applies one that ships', () => {
     const onApply = vi.fn();
     render(

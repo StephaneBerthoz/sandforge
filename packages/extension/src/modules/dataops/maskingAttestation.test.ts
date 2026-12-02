@@ -1,0 +1,155 @@
+import { createHash } from 'node:crypto';
+
+import { describe, it, expect } from 'vitest';
+
+import {
+  MASKING_ATTESTATION_VERSION,
+  attestationJson,
+  attestationMarkdown,
+  attestationOf,
+} from './maskingAttestation.js';
+import { verifyMasking, type MaskingToVerify, type VerifyReads } from './maskingVerification.js';
+
+const ID_1 = '003000000000001AAA';
+const ID_2 = '003000000000002AAA';
+
+/** What a masking kept of two contacts: the values the attestation must never hold. */
+const KEPT = [
+  { Id: ID_1, FirstName: 'Jeanne', LastName: 'Martinez', Email: 'jeanne.m@corp-sample.test' },
+  { Id: ID_2, FirstName: 'Paul', LastName: 'Okafor', Email: 'p.okafor@corp-sample.test' },
+];
+
+/** The org after a masking that left one address, and copied another into a description. */
+const NOW: Record<string, Record<string, unknown>> = {
+  [ID_1]: {
+    Id: ID_1,
+    FirstName: 'Avery',
+    LastName: 'Lane',
+    Email: 'jeanne.m@corp-sample.test',
+    Description: null,
+  },
+  [ID_2]: {
+    Id: ID_2,
+    FirstName: 'Robin',
+    LastName: 'Hale',
+    Email: 'robin.hale@example.invalid',
+    Description: 'Wrote from p.okafor@corp-sample.test, signed Paul Okafor.',
+  },
+};
+
+const READS: VerifyReads = {
+  describe: async () => ({
+    fields: [
+      { name: 'Id', type: 'id' },
+      { name: 'FirstName', type: 'string' },
+      { name: 'LastName', type: 'string' },
+      { name: 'Email', type: 'email' },
+      { name: 'Description', type: 'textarea' },
+    ],
+  }),
+  query: async (statement) => {
+    const columns = /^SELECT (.+) FROM/.exec(statement)![1]!.split(', ');
+    const ids = [...statement.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+    const records = ids.map((id) =>
+      Object.fromEntries(columns.map((c) => [c, NOW[id]?.[c] ?? null])),
+    );
+    return { totalSize: records.length, records };
+  },
+  kept: async () => ({
+    async *[Symbol.asyncIterator]() {
+      yield KEPT;
+    },
+  }),
+};
+
+const TO_VERIFY: MaskingToVerify = {
+  from: 'snapshot',
+  backupId: 'run-1-snapshot',
+  template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+  rules: [
+    { objectApiName: 'Contact', fieldApiName: 'FirstName', method: 'fake', config: {} },
+    { objectApiName: 'Contact', fieldApiName: 'LastName', method: 'fake', config: {} },
+    { objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake', config: {} },
+  ],
+  keptAt: '2026-12-01T10:00:00.000Z',
+  runId: 'run-1',
+  parts: [{ objectApiName: 'Contact', snapshotId: 'run-1-snapshot', records: 2 }],
+};
+
+/** A verification that found what the org above holds. */
+async function verified() {
+  return verifyMasking(READS, TO_VERIFY, {
+    verificationId: 'v-1',
+    org: { name: 'UAT', type: 'Sandbox' },
+    now: () => Date.parse('2026-12-02T08:00:00.000Z'),
+  });
+}
+
+/** Every value a record of the test held, before and after the masking, and every record Id. */
+const NEVER_IN_AN_ATTESTATION = [
+  ...KEPT.flatMap((row) => Object.values(row)),
+  ...Object.values(NOW).flatMap((row) =>
+    Object.values(row).filter((v): v is string => typeof v === 'string'),
+  ),
+  ID_1.slice(0, 15),
+];
+
+describe('the attestation of a masking', () => {
+  it('holds the counts the verification found, the rules and the org by its name', async () => {
+    const verification = await verified();
+    expect(verification.verdict).toBe('left');
+
+    const attested = attestationOf(verification);
+
+    expect(attested).toMatchObject({
+      sandforgeMaskingAttestation: MASKING_ATTESTATION_VERSION,
+      verdict: 'left',
+      org: { name: 'UAT', type: 'Sandbox' },
+      template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+      run: { id: 'run-1' },
+      backup: { id: 'run-1-snapshot', from: 'snapshot', keptAt: '2026-12-01T10:00:00.000Z' },
+      totals: { kept: 2, verified: 2, valuesLeft: 1, foundElsewhere: 2 },
+      history: null,
+    });
+    expect(attested.rules.map((r) => `${r.fieldApiName}:${r.method}`)).toEqual([
+      'FirstName:fake',
+      'LastName:fake',
+      'Email:fake',
+    ]);
+    expect(attested.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'email', records: 1 },
+      { fieldApiName: 'Description', as: 'name', records: 1 },
+    ]);
+  });
+
+  it('holds no value read from the org and no record Id, in JSON or in Markdown', async () => {
+    const verification = await verified();
+    // The page is given the Ids of what is left: the attestation never.
+    expect(JSON.stringify(verification)).toContain(ID_1);
+
+    const { text } = attestationJson(verification);
+    const markdown = attestationMarkdown(verification);
+
+    for (const value of NEVER_IN_AN_ATTESTATION) {
+      expect(text).not.toContain(String(value));
+      expect(markdown).not.toContain(String(value));
+    }
+  });
+
+  it('quotes in its Markdown the SHA-256 of its JSON, as sha256sum gives it', async () => {
+    const verification = await verified();
+    const { text, sha256 } = attestationJson(verification);
+
+    expect(sha256).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
+    expect(attestationMarkdown(verification)).toContain(`\`${sha256}\``);
+  });
+
+  it('says in Markdown the verdict, the counts by field and the history not read', async () => {
+    const markdown = attestationMarkdown(await verified());
+
+    expect(markdown).toContain('Values left: records still hold a value');
+    expect(markdown).toContain('| Email | fake | 2 | 1 | 0 |');
+    expect(markdown).toContain('| Description | email address | 1 |');
+    expect(markdown).toContain('## Field history');
+  });
+});

@@ -1,0 +1,826 @@
+/**
+ * Whether a masking left anything: the records whose values a masking kept
+ * before it wrote — the snapshot a run takes when Keep the values first is
+ * ticked, or the slices of a run in slices — read again from the org, by Id
+ * and a batch at a time, and set against what was kept.
+ *
+ * A masking said what it wrote and what the org refused, and nothing after it
+ * looked: a record a flow wrote back, a field the run's template left out, an
+ * address copied into a description before the run went over its record,
+ * all stayed in the org while the run read as complete. Two things are
+ * counted, per object and per field:
+ * - a value left: a masked field that still holds the value kept, not empty;
+ * - a value found elsewhere: in any text field of the record, an address kept
+ *   from a masked field, a phone number by its last eight digits as the
+ *   search for a person compares one, or the person's full name, first name
+ *   and last name, as a whole word. A first name alone is not looked for:
+ *   too many records hold one that is nobody's.
+ * A record the org no longer gives back by Id, and one not read, are counted
+ * apart, never as verified.
+ *
+ * The rows are read as a restore reads them (`restoreDiff`): by Id, a few
+ * columns at a time on a wide object, the values compared as a restore
+ * compares them. Nothing read is kept past the batch it is in, and nothing
+ * of a value leaves the comparison: what comes out is counts, names, and the
+ * Ids of the records with a value left, for the page to show.
+ */
+
+import type {
+  AnonymizationMethod,
+  AnonymizationTemplateRule,
+  AnonymizationTemplateRuleConfig,
+  DataOpsAnonymizationRule,
+  MaskingFoundAs,
+  MaskingFoundElsewhere,
+  MaskingVerdict,
+  MaskingVerification,
+  MaskingVerifiedField,
+  MaskingVerifiedFrom,
+  MaskingVerifiedObject,
+  MaskingVerifiedRule,
+  MaskingVerifiedTotals,
+} from '@sandforge/shared';
+import { phoneDigits, SUBJECT_PHONE_MATCH_DIGITS } from '@sandforge/shared';
+
+import { contactPointOf } from '../../core/precheck/PIIDetector.js';
+import { ACCOUNT } from '../../core/common/platformRecords.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { AnonymizationEngine } from './AnonymizationEngine.js';
+import type { BackupRecord } from './BackupRecordStore.js';
+import { RECORDS_PER_CALL, isRecordId, readRecordsById, type OrgSession } from './RecordRemoval.js';
+import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
+import { isFilledValue } from './personalDataFields.js';
+import { columnGroups, sameValue } from './restoreDiff.js';
+import { lateRowsOf, type BackupSet } from './slices/backupSet.js';
+
+/**
+ * The most requests a verification sends when it is not told otherwise. Each
+ * reads two hundred records of an object, a column group at a time: a
+ * thousand reads some two hundred thousand records of a narrow object.
+ */
+export const VERIFY_MAX_REQUESTS = 1_000;
+
+/** Ids of the records with a value left, per field, that the page is given. */
+export const VERIFY_IDS_SHOWN = 50;
+
+/**
+ * Fields one read names at most, the Id beside them: past a hundred columns,
+ * a read by Id names fewer records per query (`readRecordsById`), and every
+ * read here must cost one request, so the bound holds.
+ */
+const FIELDS_PER_READ = 99;
+
+/** The text types a value kept from a masked field is looked for in. */
+const TEXT_TYPES: ReadonlySet<string> = new Set([
+  'string',
+  'textarea',
+  'email',
+  'phone',
+  'url',
+  'combobox',
+  'encryptedstring',
+]);
+
+/** The columns a backup keeps beside the masked fields. */
+const NOT_MASKED_COLUMNS: ReadonlySet<string> = new Set([
+  'id',
+  'attributes',
+  PERSON_ACCOUNT_FLAG.toLowerCase(),
+]);
+
+/**
+ * Where the addresses a masking writes are (`AnonymizationEngine`): one kept
+ * there was written by a masking before, and is nobody's.
+ */
+const WRITTEN_BY_A_MASKING = '@example.invalid';
+
+/** A value that is an address and nothing else. */
+const EMAIL_VALUE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Addresses in a text. */
+const EMAILS_IN_TEXT = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+
+/** Numbers in a text, written with the spaces, dots, dashes and brackets a phone number takes. */
+const NUMBERS_IN_TEXT = /\+?\d[\d\s().\-/]*\d/g;
+
+/** A rule of a masking as its snapshot keeps it: the field, the method and its settings, never a salt. */
+export interface MaskingRuleKept {
+  objectApiName: string;
+  fieldApiName: string;
+  /** The method; absent when it is no longer known. */
+  method?: string;
+  /** Its settings, the salt left out; absent when they are no longer known. */
+  config?: AnonymizationTemplateRuleConfig;
+}
+
+/**
+ * What the snapshot a masking run takes keeps of that run, in its metadata:
+ * the run, its template, and each field it masks with the method.
+ */
+export interface MaskingOfSnapshot {
+  runId: string;
+  templateId: string;
+  templateName: string;
+  rules: MaskingRuleKept[];
+}
+
+/**
+ * What a masking run's snapshot keeps of the run, from the rules it masks
+ * with as it resolved them in the org: every field once, the salt of a hash
+ * rule never.
+ */
+export function maskingOfSnapshot(
+  runId: string,
+  template: { id: string; name: string },
+  rules: readonly Pick<
+    DataOpsAnonymizationRule,
+    'objectApiName' | 'fieldApiName' | 'method' | 'config'
+  >[],
+): MaskingOfSnapshot {
+  const kept: MaskingRuleKept[] = [];
+  for (const rule of rules) {
+    if (rule.fieldApiName === 'Id') continue;
+    if (
+      kept.some(
+        (k) =>
+          k.objectApiName.toLowerCase() === rule.objectApiName.toLowerCase() &&
+          k.fieldApiName.toLowerCase() === rule.fieldApiName.toLowerCase(),
+      )
+    ) {
+      continue;
+    }
+    // The salt is the window's key: kept, it would undo every hash it made.
+    const config: AnonymizationTemplateRuleConfig = { ...rule.config };
+    delete (config as { hashSalt?: string }).hashSalt;
+    kept.push({
+      objectApiName: rule.objectApiName,
+      fieldApiName: rule.fieldApiName,
+      method: rule.method,
+      config,
+    });
+  }
+  return { runId, templateId: template.id, templateName: template.name, rules: kept };
+}
+
+/** One part of the values kept: an object of a snapshot, or a slice. */
+export interface KeptPart {
+  objectApiName: string;
+  /** The snapshot the part is kept in. */
+  snapshotId: string;
+  /** Records the part holds, as its metadata counts them. */
+  records: number;
+}
+
+/** A masking to verify: where its values are kept, and what it masked with. */
+export interface MaskingToVerify {
+  from: MaskingVerifiedFrom;
+  backupId: string;
+  template?: { id?: string; name: string };
+  /**
+   * The fields it masked. An object no rule names takes the columns its
+   * values were kept in, the Id aside, methods unknown: a snapshot taken
+   * before the run's rules were kept with it.
+   */
+  rules: MaskingRuleKept[];
+  keptAt?: string;
+  runId?: string;
+  parts: KeptPart[];
+  /** Of a set of slices: its slices not read, and its records no slice holds. */
+  slices?: { restored: number; notTaken: number; notKept: number };
+}
+
+/** What a verification reads: the org's describes and records, and the kept values on this machine. */
+export interface VerifyReads {
+  describe(objectApiName: string): Promise<unknown>;
+  query: OrgSession['query'];
+  /** A part's kept records, `size` at a time; null when its file is not on this machine. */
+  kept(
+    snapshotId: string,
+    objectApiName: string,
+    size: number,
+  ): Promise<AsyncIterable<BackupRecord[]> | null>;
+}
+
+/** How a verification is run. */
+export interface VerifyOptions {
+  verificationId: string;
+  org: { name: string; type?: string };
+  maxRequests?: number;
+  /** Ids per field the page is given. */
+  idsShown?: number;
+  /** Stops the read between two batches: what was not read is counted so. */
+  signal?: AbortSignal;
+  now?: () => number;
+}
+
+/**
+ * Whether a field holds the value kept because its rule writes it so, and
+ * not because the masking left it: a constant that was the value already, a
+ * truncation or a mask that leaves a value as short as it is, characters a
+ * shuffle cannot reorder, text in which a redaction found nothing to
+ * replace. Read on the rule's own settings; a rule whose settings are no
+ * longer known says no.
+ */
+export function asItsRuleWrites(rule: MaskingRuleKept, kept: unknown): boolean {
+  switch (rule.method) {
+    case 'redact':
+      return true;
+    case 'shuffle': {
+      const text = String(kept);
+      return [...text].every((character) => character === text[0]);
+    }
+    case 'mask':
+    case 'truncate':
+    case 'constant':
+    case 'preserve_format': {
+      if (rule.config === undefined) return false;
+      // These four draw on no key: whatever the engine's, they write the same.
+      const written = new AnonymizationEngine(undefined, 'verify').applyRule(kept, {
+        objectApiName: rule.objectApiName,
+        fieldApiName: rule.fieldApiName,
+        method: rule.method as AnonymizationMethod,
+        config: rule.config,
+      });
+      return sameValue(kept, written);
+    }
+    default:
+      return false;
+  }
+}
+
+/** A record by its first fifteen characters, whichever length its Id is written in. */
+function keyOf(id: string): string {
+  return id.slice(0, 15);
+}
+
+/** A field's value in a row, whatever the case of its name. */
+function valueOf(row: Readonly<Record<string, unknown>>, field: string): unknown {
+  if (field in row) return row[field];
+  const lower = field.toLowerCase();
+  const key = Object.keys(row).find((k) => k.toLowerCase() === lower);
+  return key === undefined ? undefined : row[key];
+}
+
+/** Why the org refused a read, as a code and never as its message, which can quote a value. */
+function codeOf(err: unknown): string {
+  if (typeof err === 'object' && err !== null) {
+    const { errorCode, code } = err as { errorCode?: unknown; code?: unknown };
+    if (typeof errorCode === 'string' && errorCode !== '') return errorCode;
+    if (typeof code === 'string' && code !== '') return code;
+  }
+  return /^([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+):/.exec(extractErrorMessage(err))?.[1] ?? 'READ_REFUSED';
+}
+
+/** The fields of a describe, as far as they are read here. */
+function fieldsOf(described: unknown): Array<{ name: string; type: string }> {
+  const fields = (described as { fields?: unknown } | null)?.fields;
+  if (!Array.isArray(fields)) return [];
+  return fields.flatMap((field: unknown) => {
+    const { name, type } = (field ?? {}) as { name?: unknown; type?: unknown };
+    return typeof name === 'string' ? [{ name, type: typeof type === 'string' ? type : '' }] : [];
+  });
+}
+
+/** `fields` in groups a read by Id names in one request each. */
+function readGroups(fields: readonly string[]): string[][] {
+  return columnGroups(fields).flatMap((group) => {
+    const parts: string[][] = [];
+    for (let at = 0; at < group.length; at += FIELDS_PER_READ) {
+      parts.push(group.slice(at, at + FIELDS_PER_READ));
+    }
+    return parts;
+  });
+}
+
+/** Words of a name, for a whole-word search of it. */
+function namePattern(name: string): RegExp | undefined {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word !== '')
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (words.length < 2) return undefined;
+  return new RegExp(`(?<![\\p{L}\\p{N}])${words.join('\\s+')}(?![\\p{L}\\p{N}])`, 'iu');
+}
+
+/** What one record's kept values are looked for as, in its other text fields. */
+interface Needles {
+  emails: Set<string>;
+  phones: Set<string>;
+  name?: RegExp;
+}
+
+/** The addresses, numbers and full name a record's kept values give. */
+function needlesOf(
+  kept: Readonly<Record<string, unknown>>,
+  masked: ReadonlyArray<{ name: string; type: string }>,
+): Needles {
+  const needles: Needles = { emails: new Set(), phones: new Set() };
+  for (const field of masked) {
+    const value = valueOf(kept, field.name);
+    if (typeof value !== 'string' || !isFilledValue(value)) continue;
+    const text = value.trim();
+    const kind =
+      contactPointOf(field.name, field.type) ?? (EMAIL_VALUE.test(text) ? 'email' : undefined);
+    if (kind === 'email' && EMAIL_VALUE.test(text)) {
+      const address = text.toLowerCase();
+      if (!address.endsWith(WRITTEN_BY_A_MASKING)) needles.emails.add(address);
+    } else if (kind === 'phone') {
+      const digits = phoneDigits(text);
+      if (digits.length >= SUBJECT_PHONE_MATCH_DIGITS) {
+        needles.phones.add(digits.slice(-SUBJECT_PHONE_MATCH_DIGITS));
+      }
+    }
+  }
+  const first = masked.find((f) => f.name.toLowerCase() === 'firstname');
+  const last = masked.find((f) => f.name.toLowerCase() === 'lastname');
+  if (first && last) {
+    const firstName = valueOf(kept, first.name);
+    const lastName = valueOf(kept, last.name);
+    if (
+      typeof firstName === 'string' &&
+      typeof lastName === 'string' &&
+      isFilledValue(firstName) &&
+      isFilledValue(lastName)
+    ) {
+      const pattern = namePattern(`${firstName} ${lastName}`);
+      if (pattern) needles.name = pattern;
+    }
+  }
+  return needles;
+}
+
+/** What of a record's kept values a text holds, if any. */
+function foundIn(text: string, needles: Needles): MaskingFoundAs[] {
+  const found: MaskingFoundAs[] = [];
+  if (needles.emails.size > 0) {
+    for (const match of text.matchAll(EMAILS_IN_TEXT)) {
+      if (needles.emails.has(match[0].replace(/\.+$/, '').toLowerCase())) {
+        found.push('email');
+        break;
+      }
+    }
+  }
+  if (needles.phones.size > 0) {
+    for (const match of text.matchAll(NUMBERS_IN_TEXT)) {
+      const digits = phoneDigits(match[0]);
+      if (
+        digits.length >= SUBJECT_PHONE_MATCH_DIGITS &&
+        needles.phones.has(digits.slice(-SUBJECT_PHONE_MATCH_DIGITS))
+      ) {
+        found.push('phone');
+        break;
+      }
+    }
+  }
+  if (needles.name?.test(text)) found.push('name');
+  return found;
+}
+
+/** One object as it is counted while it is read. */
+interface ObjectTally {
+  out: MaskingVerifiedObject;
+  fields: Map<string, MaskingVerifiedField>;
+  elsewhere: Map<string, MaskingFoundElsewhere>;
+}
+
+/**
+ * Verify a masking: every part of its kept values read, a batch at a time,
+ * the records read again from the org by Id and compared.
+ *
+ * @returns What it found; never throws for what the org refuses, which is
+ *   counted as not read, under its code.
+ */
+export async function verifyMasking(
+  reads: VerifyReads,
+  toVerify: MaskingToVerify,
+  options: VerifyOptions,
+): Promise<MaskingVerification> {
+  const now = options.now ?? Date.now;
+  const started = now();
+  const maxRequests = options.maxRequests ?? VERIFY_MAX_REQUESTS;
+  const idsShown = options.idsShown ?? VERIFY_IDS_SHOWN;
+  let requests = 0;
+  let stoppedAtBound = false;
+  const counted: Pick<VerifyReads, 'query'> = {
+    query: (soql) => {
+      requests += 1;
+      return reads.query(soql);
+    },
+  };
+
+  const objects = new Map<string, ObjectTally>();
+  const rulesSaid: MaskingVerifiedRule[] = [];
+  const objectNames = [...new Set(toVerify.parts.map((p) => p.objectApiName))];
+
+  for (const objectApiName of objectNames) {
+    const parts = toVerify.parts.filter((p) => p.objectApiName === objectApiName);
+    const tally: ObjectTally = {
+      out: {
+        objectApiName,
+        kept: parts.reduce((sum, p) => sum + p.records, 0),
+        verified: 0,
+        gone: 0,
+        notRead: 0,
+        fields: [],
+        elsewhere: [],
+        textFields: 0,
+      },
+      fields: new Map(),
+      elsewhere: new Map(),
+    };
+    objects.set(objectApiName, tally);
+    const notRead = (records: number, code?: string): void => {
+      tally.out.notRead += records;
+      if (code !== undefined) tally.out.notReadCode ??= code;
+    };
+
+    if (requests + 1 > maxRequests) {
+      stoppedAtBound = true;
+      notRead(tally.out.kept);
+      continue;
+    }
+    let described: Array<{ name: string; type: string }>;
+    try {
+      requests += 1;
+      described = fieldsOf(await reads.describe(objectApiName));
+    } catch (err: unknown) {
+      notRead(tally.out.kept, codeOf(err));
+      continue;
+    }
+    const byName = new Map(described.map((f) => [f.name.toLowerCase(), f]));
+
+    // The fields masked: the rules', or the columns the values were kept in.
+    let named = toVerify.rules.filter(
+      (r) => r.objectApiName.toLowerCase() === objectApiName.toLowerCase(),
+    );
+    if (named.length === 0) {
+      const columns = new Set<string>();
+      for (const part of parts) {
+        const batches = await reads.kept(part.snapshotId, objectApiName, 1);
+        if (!batches) continue;
+        for await (const batch of batches) {
+          for (const key of Object.keys(batch[0] ?? {})) {
+            if (!NOT_MASKED_COLUMNS.has(key.toLowerCase())) columns.add(key);
+          }
+          break;
+        }
+      }
+      named = [...columns].map((fieldApiName) => ({ objectApiName, fieldApiName }));
+    }
+    const masked: Array<{ name: string; type: string; rule: MaskingRuleKept }> = [];
+    const unseen: string[] = [];
+    for (const rule of named) {
+      rulesSaid.push({
+        objectApiName,
+        fieldApiName: rule.fieldApiName,
+        ...(rule.method !== undefined ? { method: rule.method } : {}),
+      });
+      const field = byName.get(rule.fieldApiName.toLowerCase());
+      if (!field) {
+        unseen.push(rule.fieldApiName);
+        continue;
+      }
+      masked.push({ ...field, rule });
+      tally.fields.set(field.name, {
+        fieldApiName: field.name,
+        ...(rule.method !== undefined ? { method: rule.method } : {}),
+        compared: 0,
+        left: 0,
+        asItsRuleWrites: 0,
+      });
+    }
+    if (unseen.length > 0) tally.out.fieldsUnseen = unseen;
+    const text = described.filter((f) => TEXT_TYPES.has(f.type.toLowerCase()));
+    tally.out.textFields = text.length;
+    const columns = [...new Set([...masked.map((f) => f.name), ...text.map((f) => f.name)])];
+    // An object with no column to read is still read by Id: whether its
+    // records are there is what the verification says of them.
+    const read = readGroups(columns);
+    const groups = read.length > 0 ? read : [[]];
+    /** Set once the org refused a read of the object: the rest of it is counted, not read. */
+    let refused = false;
+
+    for (const part of parts) {
+      const batches = await reads.kept(part.snapshotId, objectApiName, RECORDS_PER_CALL);
+      if (!batches) {
+        notRead(part.records, 'NOT_ON_THIS_MACHINE');
+        continue;
+      }
+      for await (const batch of batches) {
+        const ids = batch.map((row) => row.Id).filter(isRecordId);
+        notRead(batch.length - ids.length);
+        if (ids.length === 0) continue;
+        if (refused || options.signal?.aborted) {
+          notRead(ids.length);
+          continue;
+        }
+        if (requests + groups.length > maxRequests) {
+          stoppedAtBound = true;
+          notRead(ids.length);
+          continue;
+        }
+        const held = new Map<string, Record<string, unknown>>();
+        try {
+          for (const group of groups) {
+            for (const row of await readRecordsById(counted, objectApiName, group, ids)) {
+              if (typeof row.Id !== 'string') continue;
+              held.set(keyOf(row.Id), { ...held.get(keyOf(row.Id)), ...row });
+            }
+          }
+        } catch (err: unknown) {
+          refused = true;
+          notRead(ids.length, codeOf(err));
+          continue;
+        }
+        for (const row of batch) {
+          if (!isRecordId(row.Id)) continue;
+          const id = row.Id;
+          const current = held.get(keyOf(id));
+          if (!current) {
+            tally.out.gone += 1;
+            continue;
+          }
+          tally.out.verified += 1;
+          const leftHere = new Set<string>();
+          for (const field of masked) {
+            const kept = valueOf(row, field.name);
+            if (!isFilledValue(kept)) continue;
+            const said = tally.fields.get(field.name)!;
+            said.compared += 1;
+            if (!sameValue(kept, current[field.name])) continue;
+            if (asItsRuleWrites(field.rule, kept)) {
+              said.asItsRuleWrites += 1;
+              continue;
+            }
+            said.left += 1;
+            leftHere.add(field.name);
+            if ((said.leftIds ??= []).length < idsShown) said.leftIds.push(id);
+          }
+          const needles = needlesOf(row, masked);
+          if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name) continue;
+          for (const field of text) {
+            if (leftHere.has(field.name)) continue;
+            const value = current[field.name];
+            if (typeof value !== 'string' || value === '') continue;
+            for (const as of foundIn(value, needles)) {
+              const key = `${field.name}\u0000${as}`;
+              const found = tally.elsewhere.get(key) ?? {
+                fieldApiName: field.name,
+                as,
+                records: 0,
+              };
+              found.records += 1;
+              if ((found.ids ??= []).length < idsShown) found.ids.push(id);
+              tally.elsewhere.set(key, found);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const said = [...objects.values()].map((tally) => ({
+    ...tally.out,
+    fields: [...tally.fields.values()],
+    elsewhere: [...tally.elsewhere.values()],
+  }));
+  const totals: MaskingVerifiedTotals = {
+    kept: said.reduce((sum, o) => sum + o.kept, 0),
+    verified: said.reduce((sum, o) => sum + o.verified, 0),
+    valuesLeft: said.reduce((sum, o) => sum + o.fields.reduce((n, f) => n + f.left, 0), 0),
+    foundElsewhere: said.reduce(
+      (sum, o) => sum + o.elsewhere.reduce((n, e) => n + e.records, 0),
+      0,
+    ),
+    gone: said.reduce((sum, o) => sum + o.gone, 0),
+    notRead: said.reduce((sum, o) => sum + o.notRead, 0),
+    notKept: toVerify.slices?.notKept ?? 0,
+  };
+  const unseen = said.some((o) => (o.fieldsUnseen ?? []).length > 0);
+  const verdict: MaskingVerdict =
+    totals.valuesLeft + totals.foundElsewhere > 0
+      ? 'left'
+      : totals.gone + totals.notRead + totals.notKept > 0 ||
+          unseen ||
+          (toVerify.slices?.notTaken ?? 0) > 0
+        ? 'incomplete'
+        : 'clean';
+  return {
+    verificationId: options.verificationId,
+    backupId: toVerify.backupId,
+    from: toVerify.from,
+    org: options.org,
+    ...(toVerify.template ? { template: toVerify.template } : {}),
+    rules: rulesSaid,
+    ...(toVerify.keptAt !== undefined ? { keptAt: toVerify.keptAt } : {}),
+    ...(toVerify.runId !== undefined ? { runId: toVerify.runId } : {}),
+    objects: said,
+    totals,
+    reads: { requests, maxRequests, stoppedAtBound, durationMs: Math.max(0, now() - started) },
+    ...(toVerify.slices
+      ? {
+          slices: {
+            read: new Set(toVerify.parts.map((p) => p.snapshotId)).size,
+            restored: toVerify.slices.restored,
+            notTaken: toVerify.slices.notTaken,
+          },
+        }
+      : {}),
+    verdict,
+    verifiedAt: new Date(now()).toISOString(),
+    history: null,
+  };
+}
+
+/** The outcome a verification is recorded with in the audit trail: what it found. */
+export function auditOutcomeOf(verdict: MaskingVerdict): 'success' | 'partial' | 'failure' {
+  return verdict === 'clean' ? 'success' : verdict === 'incomplete' ? 'partial' : 'failure';
+}
+
+/** The code of a verification asked of a backup no masking kept. */
+export const MASKING_NOT_VERIFIABLE = 'MASKING_NOT_VERIFIABLE';
+
+/** The code of a verification asked of a backup this machine does not hold for the org. */
+export const BACKUP_NOT_FOUND = 'BACKUP_NOT_FOUND';
+
+/** A backup's metadata, as far as a verification reads it. */
+interface KeptMeta {
+  orgId?: string;
+  objects?: Array<{ objectApiName: string; recordCount: number }>;
+  timestamp?: string;
+  origin?: string;
+  masking?: MaskingOfSnapshot;
+}
+
+/** A template, as far as the method of each field of a set is read from it. */
+export interface TemplateRead {
+  id: string;
+  name: string;
+  rules: readonly AnonymizationTemplateRule[];
+}
+
+/** Where a verification reads what was kept: the backups' metadata, the sets' manifests, the templates. */
+export interface KeptStores {
+  meta(backupId: string): unknown;
+  set(setId: string): BackupSet | undefined;
+  template(templateId: string): TemplateRead | undefined;
+}
+
+/** A verification asked of a backup that cannot be verified: its code and why, in words. */
+export interface VerifyRefused {
+  code: string;
+  message: string;
+}
+
+/** What the id of a masking run's snapshot ends with, after the run's id. */
+const SNAPSHOT_SUFFIX = '-snapshot';
+
+/** Whether a backup is the snapshot a masking run took, by its metadata or, taken before that was kept, by its id. */
+function isMaskingSnapshot(backupId: string, meta: KeptMeta): boolean {
+  return (
+    meta.masking !== undefined || (meta.origin === undefined && backupId.endsWith(SNAPSHOT_SUFFIX))
+  );
+}
+
+/**
+ * What the listing of backups says of a masking run's snapshot: the template
+ * it masked with, when the snapshot kept it; nothing for any other backup.
+ */
+export function maskingListedOf(
+  backupId: string,
+  meta: unknown,
+): { masking?: { templateId?: string; templateName?: string } } {
+  if (typeof meta !== 'object' || meta === null) return {};
+  const kept = meta as KeptMeta;
+  if (!isMaskingSnapshot(backupId, kept)) return {};
+  return {
+    masking: kept.masking
+      ? { templateId: kept.masking.templateId, templateName: kept.masking.templateName }
+      : {},
+  };
+}
+
+/**
+ * The rule a template gives a field of an object: its own rule naming the
+ * object, or the one it derives for a person account's field of Account.
+ * The method unknown when it names the field no more.
+ */
+function templateRuleOf(
+  template: TemplateRead,
+  objectApiName: string,
+  fieldApiName: string,
+): MaskingRuleKept {
+  const wanted = `${objectApiName}.${fieldApiName}`.toLowerCase();
+  const rules =
+    objectApiName.toLowerCase() === ACCOUNT.toLowerCase()
+      ? [...template.rules, ...personAccountRules(template.rules)]
+      : template.rules;
+  const rule = rules.find((r) => r.fieldPattern.toLowerCase() === wanted);
+  return rule
+    ? { objectApiName, fieldApiName, method: rule.ruleType, config: { ...rule.config } }
+    : { objectApiName, fieldApiName };
+}
+
+/**
+ * What a verification of `backupId` reads, or why there is none: the
+ * snapshot a masking run took (Keep the values first), or the set of slices
+ * of a run in slices. A backup of another kind — taken by hand, by a Sync
+ * run, by a checkpoint, a backup in slices — holds every field of its
+ * records, and nothing says which a masking wrote: it is refused, and so is
+ * one of another org.
+ */
+export function maskingToVerifyOf(
+  stores: KeptStores,
+  ask: { orgId: string; backupId: string },
+): { toVerify: MaskingToVerify } | { refused: VerifyRefused } {
+  const { backupId, orgId } = ask;
+  const notAMasking = (what: string): { refused: VerifyRefused } => ({
+    refused: {
+      code: MASKING_NOT_VERIFIABLE,
+      message:
+        `${what} keeps no masking: only the values a masking run kept before it wrote — Keep ` +
+        'the values first, ticked in its confirmation, or its slices — say what it masked. ' +
+        'Leave Keep the values first ticked on the next run, then verify the backup it takes.',
+    },
+  });
+  const notFound: { refused: VerifyRefused } = {
+    refused: {
+      code: BACKUP_NOT_FOUND,
+      message:
+        `No backup or set of slices "${backupId}" of this org is kept on this machine: the ` +
+        'retention may have removed it, or it was taken from another org.',
+    },
+  };
+  const raw = stores.meta(backupId);
+  if (typeof raw === 'object' && raw !== null) {
+    const meta = raw as KeptMeta;
+    if (meta.orgId !== orgId) return notFound;
+    const masking = meta.masking;
+    // A snapshot taken before a run kept its rules with it is one by its id
+    // all the same, and holds the masked fields alone.
+    if (!isMaskingSnapshot(backupId, meta)) return notAMasking(`Backup ${backupId}`);
+    return {
+      toVerify: {
+        from: 'snapshot',
+        backupId,
+        ...(masking ? { template: { id: masking.templateId, name: masking.templateName } } : {}),
+        rules: masking?.rules ?? [],
+        ...(meta.timestamp ? { keptAt: meta.timestamp } : {}),
+        runId: masking?.runId ?? backupId.slice(0, -SNAPSHOT_SUFFIX.length),
+        parts: (meta.objects ?? []).map((o) => ({
+          objectApiName: o.objectApiName,
+          snapshotId: backupId,
+          records: o.recordCount,
+        })),
+      },
+    };
+  }
+  const set = stores.set(backupId);
+  if (!set || set.orgId !== orgId) return notFound;
+  if (set.kind !== 'masking') return notAMasking(`Set ${backupId}, a backup in slices,`);
+  const template = set.templateId !== undefined ? stores.template(set.templateId) : undefined;
+  const rules: MaskingRuleKept[] = [];
+  const parts: KeptPart[] = [];
+  let restored = 0;
+  let notTaken = 0;
+  for (const object of set.objects) {
+    const fields = (object.select ?? '')
+      .split(',')
+      .map((field) => field.trim())
+      .filter((field) => field !== '' && !NOT_MASKED_COLUMNS.has(field.toLowerCase()));
+    for (const field of fields) {
+      rules.push(
+        template
+          ? templateRuleOf(template, object.objectApiName, field)
+          : { objectApiName: object.objectApiName, fieldApiName: field },
+      );
+    }
+    for (const slice of object.slices) {
+      // A slice put back holds its values again, on purpose; one never
+      // backed up kept nothing to compare.
+      if (slice.state === 'restored') restored += 1;
+      else if (slice.state === 'pending') notTaken += 1;
+      else {
+        parts.push({
+          objectApiName: object.objectApiName,
+          snapshotId: slice.snapshotId,
+          records: slice.rows,
+        });
+      }
+    }
+  }
+  return {
+    toVerify: {
+      from: 'slices',
+      backupId,
+      ...(set.templateId !== undefined
+        ? { template: { id: set.templateId, name: template?.name ?? set.templateId } }
+        : {}),
+      rules,
+      keptAt: set.startedAt,
+      parts,
+      slices: { restored, notTaken, notKept: lateRowsOf(set) },
+    },
+  };
+}

@@ -95,6 +95,8 @@ import {
   HISTORY_SETUP_WAY,
   historyNotDeletableMessage,
 } from '../src/modules/dataops/maskingHistory.js';
+import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
+import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
 
 const HELP = `sandforge dataops — mask an org's records, and put them back, without the editor.
 
@@ -106,10 +108,13 @@ Usage:
     [--include-changed] [--store <dir>] [--yes]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
     --org <alias> (--template <id> | --rules <file>) --abandon [--store <dir>] [--yes]
+  pnpm exec tsx packages/extension/cli/sandforge-dataops.ts verify \\
+    --org <alias> --backup <snapshot or set> [--out <file.md|file.json>]
+    [--max-requests <n>] [--store <dir>] [--json]
   A run and a restore take [--accept-automation] [--accept-emails] [--mute-automation].
 
 Required:
-  anonymize              the command
+  anonymize              the command; or verify, which reads a masking again (below)
   --org <alias>          sf CLI alias of the org
   --template <id>        a template that ships (tpl-gdpr-standard, tpl-ccpa-california,
                          tpl-hipaa-health, tpl-sandbox-scrub, tpl-gdpr-complete) or one
@@ -198,9 +203,27 @@ ${dataOpsAutomationHelp('written over', '--dry-run')}  --yes                  do
                          there, exit 2, and writes nothing. It answers no to a
                          restore into a sandbox refreshed since its snapshot,
                          which only a yes typed in a terminal writes
+  --verify               with a run: once it ended, verify it as verify does, against
+                         the snapshot it took or its set of slices; a resume of a
+                         run of no slice verifies the snapshot of the run it resumes
+  --out <file>           with --verify, or verify: write the attestation there,
+                         Markdown for a .md file, JSON for a .json one
   --json                 emit what the panel would receive, every other line on
                          stderr; a preview's original values are left out
   --help                 this text
+
+verify reads again, by Id, the records whose values a masking kept before it
+wrote — the snapshot a run printed, or the set of a run in slices — and says,
+per object and field, the records still holding a value they held (values
+left), and the text fields of a record holding an address, a phone number by
+its last 8 digits, or a full name kept from its masked fields (found
+elsewhere); records the org no longer gives back, or not read, are counted
+apart. It reads only, at most --max-requests requests (default: 1000), and the
+attestation --out writes holds counts and names, never a value nor a record
+Id: the SHA-256 of its JSON is in its Markdown. Exit codes of verify, and of a
+--verify that ran: 0 no value left and every record read; 1 values left,
+records not read or not kept, or the verification refused (a backup no
+masking kept: only a run's own snapshot, or its slices, can be verified).
 
 A run takes a snapshot of the records it masks, their masked fields as they are,
 before its first write, and writes nothing unless the snapshot holds every one of
@@ -265,6 +288,10 @@ interface FileRules {
 interface CliArgs {
   org: string;
   mode: Mode;
+  /** Verify the run once it ended. */
+  verify: boolean;
+  /** Where the verification's attestation goes. */
+  out?: string;
   object?: string;
   templateId?: string;
   rules?: FileRules;
@@ -312,6 +339,7 @@ const FLAGS: CommandFlags = {
     '--purge-history',
     '--yes',
     '--json',
+    '--verify',
     ...DATAOPS_AUTOMATION_SWITCHES,
   ],
   values: [
@@ -326,6 +354,7 @@ const FLAGS: CommandFlags = {
     '--max-records',
     '--max-requests',
     '--max-age-days',
+    '--out',
   ],
 };
 
@@ -373,7 +402,8 @@ export function parseArgs(argv: string[]): CliArgs {
   }
   if (args[0] !== 'anonymize') {
     refuseLine(
-      `The command is anonymize: ${commandOf('dataops')} anonymize --org … Run with --help.`,
+      `The commands are anonymize and verify: ${commandOf('dataops')} anonymize --org … ` +
+        'Run with --help.',
     );
   }
   // `--dry-run=true` or `--dryrun` dropped without a word masked for real.
@@ -442,8 +472,21 @@ export function parseArgs(argv: string[]): CliArgs {
     refuseLine('--include-changed goes with --restore.');
   }
   const maxAgeDays = maxAgeDaysOf(get('--max-age-days'));
+  const verify = args.includes('--verify');
+  const out = outOf(get('--out'));
+  if (out !== undefined && !verify) {
+    refuseLine('--out writes the attestation of a verification: give it with --verify.');
+  }
+  if (verify && (restoreId !== undefined || abandon || dryRun)) {
+    refuseLine(
+      '--verify verifies what a run masked: a --restore, an --abandon or a --dry-run masks ' +
+        'nothing. The verify command reads a snapshot or a set on its own.',
+    );
+  }
   const common = {
     org,
+    verify,
+    ...(out !== undefined ? { out } : {}),
     rewriteAll,
     includeChanged,
     ...(maxAgeDays !== undefined ? { maxAgeDays } : {}),
@@ -1065,6 +1108,11 @@ function withoutOriginals(posted: readonly Posted[]): Posted[] {
 
 /** Run one DataOps masking operation; exported so its parsing can be tested. */
 export async function main(argv: string[] = process.argv): Promise<void> {
+  // Its own line, read by its own flags; --help prints the one help of both.
+  if (argv[2] === 'verify' && !argv.includes('--help') && !argv.includes('-h')) {
+    await verifyMain(argv);
+    return;
+  }
   const args = parseArgs(argv);
   // On stderr with --json, where stdout carries the JSON alone: dropped there,
   // the guard's refusal said nothing at all.
@@ -1107,7 +1155,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Where the masking run and its snapshot are listed while they go, as in
   // the extension: what Ctrl-C stops them through.
   const registry = new BackgroundOperationRegistry();
-  const handler = new DataOpsHandler({
+  const handlerDeps = {
     log: (message: string) => {
       if (/^\[(WARN|INFO)\]/.test(message)) log(`  ${message}`);
     },
@@ -1166,7 +1214,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // Built rather than stubbed: the handler stamps every message it posts
     // with one, and a message with no id settles nothing on the other side.
     nextId: () => `cli-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  } as never);
+  } as never;
+  const handler = new DataOpsHandler(handlerDeps);
   // Every snapshot the retention removes is said on stderr, the one a Sync
   // run kept named, and the retention runs to its end before anything else.
   handler.setExpiryListener((expired) => process.stderr.write(`${expiredLine(expired)}\n`));
@@ -1230,7 +1279,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     for (const line of read.lines) log(line);
     return read;
   };
-  const emit = (command: Mode): void => {
+  const emit = (command: Mode, extra: Record<string, unknown> = {}): void => {
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify(
@@ -1244,6 +1293,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             // What its history is read against: a delete the user may not make refuses it.
             ...(args.purgeHistory ? { purgeHistory: true } : {}),
             posted: withoutOriginals(posted),
+            ...extra,
           },
           null,
           2,
@@ -1614,17 +1664,46 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   } finally {
     releaseStop();
   }
-  emit(args.mode);
+  // With --verify, what the panel would receive is said once the verification is in, with it.
+  if (!args.verify) emit(args.mode);
   for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
   const set = answer.payload?.slices as SliceSetResult | undefined;
   if (interrupted) {
+    if (args.verify) emit(args.mode);
     process.stderr.write(`${maskingInterruptedLine(set?.setId)}\n`);
     process.exitCode = stopExitCode(interrupted);
     return;
   }
   if (failed(answer)) {
+    if (args.verify) emit(args.mode);
     process.exitCode = FAILED_EXIT;
     return;
+  }
+  /** What --verify comes to, once the run ended: its own exit code stands when it has one. */
+  let verified = 0;
+  if (args.verify) {
+    const snapshot = answer.payload?.snapshot as { operationId: string } | undefined;
+    // A resume takes no snapshot: the run it resumes kept the values, under its own id.
+    const backupId =
+      snapshot?.operationId ??
+      set?.setId ??
+      (args.mode === 'resume' ? `${checkpoint!.id}-snapshot` : undefined);
+    if (backupId === undefined) {
+      process.stderr.write('--verify: the run kept no values to verify it against.\n');
+      verified = FAILED_EXIT;
+      emit(args.mode);
+    } else {
+      // Against the values the run kept, in the store it kept them in.
+      const verifier = new DataOpsVerifyHandler(handlerDeps);
+      verifier.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(args.storeDir)));
+      const outcome = await verifyAndSay(
+        verifier,
+        { orgId: args.org, backupId },
+        { json: false, ...(args.out !== undefined ? { out: args.out } : {}), log },
+      );
+      verified = outcome.code;
+      emit(args.mode, outcome.verification ? { verification: outcome.verification } : {});
+    }
   }
   const left = Number(answer.payload?.recordsNotMasked ?? 0);
   // A set left open holds slices not reached, or rows created in a range a
@@ -1640,7 +1719,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // Personal data stays in the org: a pipeline that masks after a refresh
     // went on as if it had masked everything.
     process.exitCode = PARTIAL_EXIT;
+    return;
   }
+  endWith(verified);
 }
 
 /**

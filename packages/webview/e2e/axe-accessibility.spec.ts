@@ -12941,6 +12941,99 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
+    test('DataOps Backups verifying a masking run’s backup: values left, found elsewhere, its attestation saved', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'dataops', theme);
+      await bridge.seedOrgs(MOCK_ORGS);
+      await page.getByTestId('dataops-page').waitFor({ timeout: 10_000 });
+      await bridge.waitForMessage('backup:list', { timeout: 10_000 });
+      await answerAll(page, 'backup:list', 'backup:list:result', {
+        backups: [
+          {
+            operationId: 'run-1-snapshot',
+            orgId: MOCK_ORGS[0].id,
+            timestamp: '2026-10-02T10:00:00.000Z',
+            totalRecords: 3,
+            totalSize: 0,
+            status: 'completed',
+            objectResults: [{ objectApiName: 'Contact', recordCount: 3, truncated: false }],
+            masking: { templateId: 'tpl-gdpr-standard', templateName: 'GDPR Standard' },
+          },
+        ],
+      });
+      await answerAll(
+        page,
+        'dataops:anonymization-templates',
+        'dataops:anonymization-templates:response',
+        { templates: [] },
+      );
+      await page.getByTestId('page-tab-backup').click();
+      await page.getByTestId('masking-verify-btn').click();
+      await bridge.waitForMessage('dataops:anonymize:verify', { timeout: 10_000 });
+      await answerAll(page, 'dataops:anonymize:verify', 'dataops:anonymize:verify:response', {
+        verificationId: 'v-1',
+        backupId: 'run-1-snapshot',
+        from: 'snapshot',
+        org: { name: 'dev1', type: 'Sandbox' },
+        template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+        rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake' }],
+        runId: 'run-1',
+        objects: [
+          {
+            objectApiName: 'Contact',
+            kept: 3,
+            verified: 2,
+            gone: 1,
+            notRead: 0,
+            fields: [
+              {
+                fieldApiName: 'Email',
+                method: 'fake',
+                compared: 2,
+                left: 1,
+                asItsRuleWrites: 0,
+                leftIds: ['003000000000001AAA'],
+              },
+            ],
+            elsewhere: [
+              { fieldApiName: 'Description', as: 'email', records: 1, ids: ['003000000000002AAA'] },
+            ],
+            textFields: 4,
+          },
+        ],
+        totals: {
+          kept: 3,
+          verified: 2,
+          valuesLeft: 1,
+          foundElsewhere: 1,
+          gone: 1,
+          notRead: 0,
+          notKept: 0,
+        },
+        reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 1400 },
+        verdict: 'left',
+        verifiedAt: '2026-10-02T11:00:00.000Z',
+        history: null,
+      });
+      await expect(page.getByTestId('masking-verify-verdict')).toContainText('Values left');
+      await page.getByTestId('masking-verify-export-md').click();
+      await bridge.waitForMessage('dataops:anonymize:verify:export', { timeout: 10_000 });
+      await answerAll(
+        page,
+        'dataops:anonymize:verify:export',
+        'dataops:anonymize:verify:export:response',
+        {
+          verificationId: 'v-1',
+          format: 'markdown',
+          sha256: 'ab'.repeat(32),
+          saved: { status: 'saved', path: '/home/me/attestation.md' },
+        },
+      );
+      await expect(page.getByTestId('masking-verify-exported')).toContainText('SHA-256');
+      await expectReadable(page, theme);
+    });
+
     test('DataOps Backups with a Sync run’s backup cut short, asked whether to delete it', async ({
       page,
     }) => {

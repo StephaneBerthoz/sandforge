@@ -1,0 +1,176 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import '../../i18n';
+import type { MaskingVerification } from '@sandforge/shared';
+import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
+
+interface MutationState {
+  mutate: ReturnType<typeof vi.fn>;
+  data: unknown;
+  loading: boolean;
+  error: string | null;
+  reset: ReturnType<typeof vi.fn>;
+  requestId: string | null;
+}
+
+const idle = (): MutationState => ({
+  mutate: vi.fn(),
+  data: null,
+  loading: false,
+  error: null,
+  reset: vi.fn(),
+  requestId: null,
+});
+
+let verify: MutationState;
+let exported: MutationState;
+
+vi.mock('../../hooks/useBridgeMutation', () => ({
+  useBridgeMutation: (type: string) =>
+    type === 'dataops:anonymize:verify'
+      ? verify
+      : type === 'dataops:anonymize:verify:export'
+        ? exported
+        : idle(),
+}));
+
+/** A verification that found an address left in Email and one copied into Description. */
+function found(overrides: Partial<MaskingVerification> = {}): MaskingVerification {
+  return {
+    verificationId: 'v-1',
+    backupId: 'run-1-snapshot',
+    from: 'snapshot',
+    org: { name: 'UAT', type: 'Sandbox' },
+    template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+    rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake' }],
+    runId: 'run-1',
+    objects: [
+      {
+        objectApiName: 'Contact',
+        kept: 3,
+        verified: 3,
+        gone: 0,
+        notRead: 0,
+        fields: [
+          {
+            fieldApiName: 'Email',
+            method: 'fake',
+            compared: 3,
+            left: 1,
+            asItsRuleWrites: 0,
+            leftIds: ['003000000000001AAA'],
+          },
+        ],
+        elsewhere: [
+          { fieldApiName: 'Description', as: 'email', records: 2, ids: ['003000000000002AAA'] },
+        ],
+        textFields: 4,
+      },
+    ],
+    totals: {
+      kept: 3,
+      verified: 3,
+      valuesLeft: 1,
+      foundElsewhere: 2,
+      gone: 0,
+      notRead: 0,
+      notKept: 0,
+    },
+    reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 1500 },
+    verdict: 'left',
+    verifiedAt: '2026-12-02T08:00:00.000Z',
+    history: null,
+    ...overrides,
+  };
+}
+
+describe('MaskingVerify', () => {
+  beforeEach(() => {
+    verify = idle();
+    exported = idle();
+  });
+
+  it('asks the host to verify the backup of the org, and nothing before the click', () => {
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+    expect(verify.mutate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('masking-verify-btn'));
+
+    expect(verify.mutate).toHaveBeenCalledWith({ orgId: 'org-1', backupId: 'run-1-snapshot' });
+  });
+
+  it('names each value left and each value found elsewhere, with the Ids to open', () => {
+    verify.data = found();
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toContain('Values left');
+    expect(screen.getByTestId('masking-verify-left-Contact-Email').textContent).toBe(
+      'Contact.Email: 1 value left of 3 compared' + 'Records: 003000000000001AAA',
+    );
+    // Two records, one Id given: the first ones, said so.
+    expect(
+      screen.getByTestId('masking-verify-elsewhere-Contact-Description-email').textContent,
+    ).toBe(
+      'Contact.Description holds an email address on 2 records' +
+        'First records: 003000000000002AAA',
+    );
+  });
+
+  it('says a clean verification, and its counts', () => {
+    verify.data = found({
+      verdict: 'clean',
+      objects: [{ ...found().objects[0]!, fields: [], elsewhere: [] }],
+      totals: { ...found().totals, valuesLeft: 0, foundElsewhere: 0 },
+    });
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toContain('No value left');
+    expect(screen.getByTestId('masking-verify-totals').textContent).toContain('Verified: 3');
+  });
+
+  it('shows no answer given for another backup', () => {
+    verify.data = found({ backupId: 'other-snapshot' });
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.queryByTestId('masking-verify-result')).toBeNull();
+  });
+
+  it('exports the attestation of the verification shown, and says where it went', () => {
+    verify.data = found();
+    exported.data = {
+      verificationId: 'v-1',
+      format: 'json',
+      sha256: 'ab'.repeat(32),
+      saved: { status: 'saved', path: '/home/me/attestation.json' },
+    };
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+    fireEvent.click(screen.getByTestId('masking-verify-export-md'));
+
+    expect(exported.mutate).toHaveBeenCalledWith({ verificationId: 'v-1', format: 'markdown' });
+    expect(screen.getByTestId('masking-verify-exported').textContent).toContain(
+      `/home/me/attestation.json. SHA-256 of its JSON: ${'ab'.repeat(32)}`,
+    );
+  });
+
+  it('says why a verification was refused', () => {
+    verify.error = 'Backup by-hand keeps no masking.';
+
+    render(<MaskingVerify orgId="org-1" backupId="by-hand" />);
+
+    expect(screen.getByRole('alert').textContent).toBe('Backup by-hand keeps no masking.');
+  });
+});
+
+describe('MaskingNotVerifiable', () => {
+  it('says a run that kept no values cannot be verified, and how to keep them next time', () => {
+    render(<MaskingNotVerifiable />);
+
+    expect(screen.getByTestId('masking-verify-not-kept').textContent).toContain(
+      'Keep the values first',
+    );
+  });
+});

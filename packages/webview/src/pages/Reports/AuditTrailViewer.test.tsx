@@ -686,6 +686,7 @@ const EVERY_ACTION: Readonly<Record<AuditAction, true>> = {
   backup_create: true,
   backup_restore: true,
   anonymize_execute: true,
+  masking_verify: true,
   delete_execute: true,
   compare_execute: true,
   pipeline_run: true,

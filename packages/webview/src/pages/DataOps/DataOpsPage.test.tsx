@@ -1417,6 +1417,31 @@ describe('DataOpsPage', () => {
       expect(screen.getByTestId('page-tab-backup').getAttribute('aria-selected')).toBe('true');
     });
 
+    it('offers to verify the masking against the snapshot the run took', async () => {
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        data: {
+          templateId: 'tpl-1',
+          status: 'success',
+          snapshot: { operationId: 'req-mask-1-snapshot', totalRecords: 3 },
+        },
+      };
+      await openTemplate();
+
+      expect(screen.getByTestId('masking-verify-req-mask-1-snapshot')).toBeDefined();
+    });
+
+    it('says a run that kept no values cannot be verified', async () => {
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        data: { templateId: 'tpl-1', status: 'success' },
+      };
+      await openTemplate();
+
+      expect(screen.getByTestId('masking-verify-not-kept')).toBeDefined();
+      expect(screen.queryByTestId('masking-verify-btn')).toBeNull();
+    });
+
     it('says a run refused for its snapshot masked nothing, and how to mask without one', async () => {
       mockAnonymizeMutationState = {
         ...mockAnonymizeMutationState,

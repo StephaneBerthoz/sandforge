@@ -150,6 +150,13 @@ export interface BackupSummary {
    * DataOps backup.
    */
   origin?: 'sync';
+  /**
+   * Set on the snapshot a masking run took of what it masked (Keep the
+   * values first): the template it masked with, unless the snapshot was
+   * taken before it was kept. What Verify the masking compares the org with.
+   * Absent from any other backup.
+   */
+  masking?: { templateId?: string; templateName?: string };
 }
 
 /** Export one backup, records included, so it can leave the machine. */

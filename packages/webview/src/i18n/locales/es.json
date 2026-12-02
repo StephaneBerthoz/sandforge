@@ -2466,6 +2466,39 @@
       "openRestore": "Abrir en Respaldos",
       "refused": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. Un objeto con más filas de las que guarda un respaldo se enmascara por tramos: marque «Enmascarar por tramos» en la confirmación. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores»."
     },
+    "verify": {
+      "button": "Verificar el enmascaramiento",
+      "running": "Verificando el enmascaramiento…",
+      "hint": "Vuelve a leer por Id los registros enmascarados y los compara con los valores conservados antes del enmascaramiento: en cada campo enmascarado y en todos los campos de texto del registro.",
+      "notKept": "Esta ejecución no conservó ningún valor: no hay con qué comparar la org, así que no se puede verificar. Deje marcada «Conservar primero los valores» en la próxima ejecución.",
+      "verdict": {
+        "clean": "Ningún valor restante: se leyó cada registro conservado y ninguno contiene un valor que tenía antes.",
+        "left": "Valores restantes: hay registros que aún contienen un valor que tenían antes del enmascaramiento.",
+        "incomplete": "Incompleto: no se encontró ningún valor restante, pero hay registros que no se leyeron o que ningún tramo conservó."
+      },
+      "totals": "Conservados: {{kept}} · Verificados: {{verified}} · Desaparecidos desde entonces: {{gone}} · No leídos: {{notRead}} · Solicitudes: {{requests}} · {{seconds}} s",
+      "stoppedAtBound": "Detenida en su límite de {{max}} solicitudes: en la línea de comandos, verify con un --max-requests mayor lee el resto.",
+      "fieldLeft_one": "{{object}}.{{field}}: {{formatted}} valor restante de {{compared}} comparados",
+      "fieldLeft_other": "{{object}}.{{field}}: {{formatted}} valores restantes de {{compared}} comparados",
+      "elsewhere_one": "{{object}}.{{field}} contiene {{as}} en {{formatted}} registro",
+      "elsewhere_other": "{{object}}.{{field}} contiene {{as}} en {{formatted}} registros",
+      "as": {
+        "email": "una dirección de correo electrónico",
+        "phone": "un número de teléfono (sus 8 últimos dígitos)",
+        "name": "un nombre completo"
+      },
+      "ids": "Registros: {{ids}}",
+      "idsFirst": "Primeros registros: {{ids}}",
+      "unseen": "{{object}}: no comparados, la org ya no muestra {{fields}} al usuario con el que se conecta SandForge.",
+      "notRead": "{{object}}: registros no leídos, la org rechazó la lectura ({{code}}).",
+      "slices": "Tramos: {{read}} leídos, {{restored}} restaurados desde entonces, {{notTaken}} nunca respaldados. Registros que ningún tramo conservó: {{notKept}}.",
+      "allLeft": "Cada valor comparado sigue ahí: la ejecución no escribió nada, o el respaldo se restauró después.",
+      "exportMarkdown": "Exportar la certificación (Markdown)",
+      "exportJson": "Exportar la certificación (JSON)",
+      "exportNote": "La certificación contiene recuentos y nombres, nunca un valor ni un Id de registro. Su Markdown cita el SHA-256 de su JSON.",
+      "exported": "Certificación guardada en {{path}}. SHA-256 de su JSON: {{sha256}}",
+      "exportCancelled": "No se guardó nada: se cerró el cuadro de diálogo."
+    },
     "history": {
       "title": "Historial de campos",
       "tracked": "{{object}}: su historial de campos ({{history}}) guarda {{fields}}. Cada registro enmascarado añade una línea por campo cambiado, con el valor original.",
@@ -3280,6 +3313,7 @@
       "backup_create": "Crear respaldo",
       "backup_restore": "Restaurar respaldo",
       "anonymize_execute": "Ejecutar anonimización",
+      "masking_verify": "Verificación del enmascaramiento",
       "delete_execute": "Ejecutar eliminación",
       "compare_execute": "Ejecutar comparación",
       "pipeline_run": "Ejecutar pipeline",
@@ -3511,7 +3545,15 @@
       "calls": "Llamadas a la API",
       "recordsLeft": "Registros que quedan en la org",
       "reason": "Motivo",
-      "code": "Código"
+      "code": "Código",
+      "backup": "Respaldo",
+      "template": "Plantilla",
+      "verified": "Registros verificados",
+      "valuesLeft": "Valores restantes",
+      "foundElsewhere": "Encontrados en otro campo",
+      "recordsGone": "Registros desaparecidos desde entonces",
+      "recordsNotRead": "Registros no leídos",
+      "requests": "Solicitudes"
     },
     "detailValue": {
       "contactPoints": {

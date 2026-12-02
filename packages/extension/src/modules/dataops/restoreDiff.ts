@@ -57,7 +57,7 @@ export function sameValue(kept: unknown, now: unknown): boolean {
 }
 
 /** `fields` in groups whose names stay short of what one read names. */
-function columnGroups(fields: readonly string[]): string[][] {
+export function columnGroups(fields: readonly string[]): string[][] {
   const groups: string[][] = [];
   let group: string[] = [];
   let length = 0;

@@ -1,0 +1,449 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
+
+import type { MaskingVerification } from '@sandforge/shared';
+
+// Nothing fires as the masking writes: an org without flows or triggers.
+vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/modules/forge/TargetAutomationReader.js')>()),
+  TargetAutomationReader: class {
+    read(_orgId: string, objects: readonly string[]) {
+      return Promise.resolve({
+        objectsRead: [...objects],
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 0,
+        requests: 0,
+      });
+    }
+  },
+}));
+vi.mock('./sfSession.js', () => ({ loadOrg: vi.fn() }));
+vi.mock('../src/core/connection/AuthProvider.js', () => ({
+  AuthProvider: class {
+    validateConnection = vi.fn(async () => ({
+      userId: '005000000000001AAA',
+      username: 'user@example.com',
+      displayName: 'User',
+      orgId: '00D000000000001AAA',
+      orgName: 'Example',
+      orgType: 'Developer Edition',
+      isSandbox: true,
+    }));
+  },
+}));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
+
+import { loadOrg } from './sfSession.js';
+import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { main, parseArgs } from './sandforge-dataops';
+import {
+  attestationFormatOf,
+  parseVerifyArgs,
+  verificationExitCode,
+  verificationLines,
+} from './dataopsVerify';
+
+/** Thrown in place of `process.exit` so a test can read the code it was given. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+function argv(...args: string[]): string[] {
+  return ['node', 'sandforge-dataops.ts', ...args];
+}
+
+const CONTACT_FIELDS = [
+  'Id',
+  'FirstName',
+  'LastName',
+  'Email',
+  'Phone',
+  'MailingStreet',
+  'MailingCity',
+  'MailingPostalCode',
+  'Description',
+];
+
+function contactsOf(count: number): Array<Record<string, unknown>> {
+  return Array.from({ length: count }, (_, i) => ({
+    Id: `003${String(i + 1).padStart(12, '0')}`,
+    FirstName: `Prenom${i + 1}`,
+    LastName: `Nom${i + 1}`,
+    Email: `person${i + 1}@corp-sample.test`,
+    Phone: `+33 6 12 34 56 ${String(i + 10).padStart(2, '0')}`,
+    MailingStreet: `${i + 1} rue Example`,
+    MailingCity: 'Example City',
+    MailingPostalCode: '75000',
+    Description: null,
+  }));
+}
+
+/**
+ * An org of contacts, read and written as Salesforce does; `keeps` names
+ * fields of a record an update leaves as they were, as a flow writing them
+ * back would.
+ */
+function orgOf(rows: Array<Record<string, unknown>>, keeps: Record<string, string[]> = {}) {
+  const kept = (soql: string): Array<Record<string, unknown>> => {
+    const after = /\bId > '(\w+)'/.exec(soql)?.[1];
+    const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
+    const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    return rows.filter(
+      (r) =>
+        (after === undefined || String(r.Id) > after) &&
+        (ids === undefined || ids.includes(String(r.Id))),
+    );
+  };
+  const query = vi.fn(async (soql: string) => {
+    if (soql === 'SELECT Id FROM Organization') {
+      return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
+    }
+    if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    if (soql.startsWith('SELECT COUNT() ')) {
+      return { records: [], done: true, totalSize: kept(soql).length };
+    }
+    const fields = /^SELECT (.+?) FROM /.exec(soql)?.[1].split(', ') ?? [];
+    const limit = Number(/\bLIMIT (\d+)/.exec(soql)?.[1] ?? rows.length);
+    const records = kept(soql)
+      .slice(0, limit)
+      .map((r) => Object.fromEntries(fields.map((f) => [f, r[f] ?? null])));
+    return { records, done: true, totalSize: records.length };
+  });
+  const write = (batch: Array<Record<string, unknown>>) =>
+    batch.map((sent) => {
+      const row = rows.find((r) => r.Id === sent.Id) ?? {};
+      const left = keeps[String(sent.Id)] ?? [];
+      Object.assign(
+        row,
+        Object.fromEntries(Object.entries(sent).filter(([field]) => !left.includes(field))),
+      );
+      return { success: true, id: sent.Id };
+    });
+  const update = vi.fn(async (batch: Array<Record<string, unknown>>) => write(batch));
+  vi.mocked(getJsforceConnection).mockResolvedValue({
+    query,
+    queryMore: vi.fn(),
+    describe: vi.fn().mockResolvedValue({
+      name: 'Contact',
+      label: 'Contact',
+      createable: true,
+      updateable: true,
+      deletable: true,
+      queryable: true,
+      fields: CONTACT_FIELDS.map((name) => ({
+        name,
+        label: name,
+        type:
+          name === 'Id'
+            ? 'id'
+            : name === 'Email'
+              ? 'email'
+              : name === 'Description'
+                ? 'textarea'
+                : 'string',
+        createable: name !== 'Id',
+        updateable: name !== 'Id',
+        permissionable: name !== 'Id',
+      })),
+      recordTypeInfos: [],
+      childRelationships: [],
+    }),
+    sobject: vi.fn(() => ({ update, upsert: update })),
+    soap: { undelete: vi.fn(async () => []) },
+    limitInfo: {},
+  } as never);
+}
+
+/** A verification as the module gives it, for the lines and the exit code. */
+function verificationOf(overrides: Partial<MaskingVerification> = {}): MaskingVerification {
+  return {
+    verificationId: 'v-1',
+    backupId: 'run-1-snapshot',
+    from: 'snapshot',
+    org: { name: 'ORG', type: 'Sandbox' },
+    template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+    rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake' }],
+    keptAt: '2026-12-01T10:00:00.000Z',
+    runId: 'run-1',
+    objects: [
+      {
+        objectApiName: 'Contact',
+        kept: 2,
+        verified: 2,
+        gone: 0,
+        notRead: 0,
+        fields: [
+          {
+            fieldApiName: 'Email',
+            method: 'fake',
+            compared: 2,
+            left: 1,
+            asItsRuleWrites: 0,
+            leftIds: ['003000000000001AAA'],
+          },
+        ],
+        elsewhere: [
+          { fieldApiName: 'Description', as: 'email', records: 1, ids: ['003000000000002AAA'] },
+        ],
+        textFields: 3,
+      },
+    ],
+    totals: {
+      kept: 2,
+      verified: 2,
+      valuesLeft: 1,
+      foundElsewhere: 1,
+      gone: 0,
+      notRead: 0,
+      notKept: 0,
+    },
+    reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 1200 },
+    verdict: 'left',
+    verifiedAt: '2026-12-02T08:00:00.000Z',
+    history: null,
+    ...overrides,
+  };
+}
+
+describe('sandforge dataops verify', () => {
+  let stdout: string;
+  let stderr: string;
+  let store: string;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stdout = '';
+    stderr = '';
+    store = mkdtempSync(join(tmpdir(), 'sandforge-verify-test-'));
+    process.exitCode = undefined;
+    vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+      throw new ExitCalled(typeof code === 'number' ? code : undefined);
+    });
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr += String(chunk);
+      return true;
+    });
+    vi.mocked(loadOrg).mockResolvedValue({
+      alias: 'ORG',
+      username: 'user@example.com',
+      instanceUrl: 'https://org.example.com',
+      accessToken: 'token',
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+    rmSync(store, { recursive: true, force: true });
+  });
+
+  async function run(...args: string[]): Promise<number | undefined> {
+    try {
+      await main(argv(...args, '--store', store));
+    } catch (err: unknown) {
+      if (err instanceof ExitCalled) return err.code;
+      throw err;
+    }
+    return typeof process.exitCode === 'number' ? process.exitCode : undefined;
+  }
+
+  function refused(parse: () => unknown): number | undefined {
+    try {
+      parse();
+    } catch (err: unknown) {
+      if (err instanceof ExitCalled) return err.code;
+      throw err;
+    }
+    return undefined;
+  }
+
+  /** Mask the contacts with GDPR Standard; the snapshot the run printed. */
+  async function maskAll(...extra: string[]): Promise<string> {
+    const code = await run(
+      'anonymize',
+      '--org',
+      'ORG',
+      '--object',
+      'Contact',
+      '--template',
+      'tpl-gdpr-standard',
+      '--yes',
+      ...extra,
+    );
+    const snapshot = /--restore (\S+-snapshot)/.exec(stdout)?.[1];
+    if (!snapshot) throw new Error(`No snapshot printed (exit ${String(code)}): ${stdout}`);
+    return snapshot;
+  }
+
+  describe('its line', () => {
+    it('reads the org, the backup, the bound and where the attestation goes', () => {
+      expect(
+        parseVerifyArgs(
+          argv(
+            'verify',
+            '--org',
+            'ORG',
+            '--backup',
+            'run-1-snapshot',
+            '--out',
+            'a.md',
+            '--max-requests',
+            '50',
+          ),
+        ),
+      ).toMatchObject({
+        org: 'ORG',
+        backup: 'run-1-snapshot',
+        out: 'a.md',
+        maxRequests: 50,
+        json: false,
+      });
+    });
+
+    it('refuses a line with no backup, an attestation of another format, or no number of requests', () => {
+      expect(refused(() => parseVerifyArgs(argv('verify', '--org', 'ORG')))).toBe(2);
+      expect(
+        refused(() =>
+          parseVerifyArgs(argv('verify', '--org', 'ORG', '--backup', 'b', '--out', 'a.txt')),
+        ),
+      ).toBe(2);
+      expect(
+        refused(() =>
+          parseVerifyArgs(argv('verify', '--org', 'ORG', '--backup', 'b', '--max-requests', '0')),
+        ),
+      ).toBe(2);
+      expect(stderr).toContain('a .md or a .json file');
+    });
+
+    it('refuses --verify with what masks nothing, and --out without --verify', () => {
+      const base = ['anonymize', '--org', 'ORG', '--template', 'tpl-gdpr-standard'];
+      expect(refused(() => parseArgs(argv(...base, '--dry-run', '--verify')))).toBe(2);
+      expect(refused(() => parseArgs(argv(...base, '--out', 'a.json')))).toBe(2);
+      expect(parseArgs(argv(...base, '--verify', '--out', 'a.json'))).toMatchObject({
+        verify: true,
+        out: 'a.json',
+      });
+    });
+
+    it('names an attestation’s format by its extension', () => {
+      expect(attestationFormatOf('x.MD')).toBe('markdown');
+      expect(attestationFormatOf('x.json')).toBe('json');
+      expect(attestationFormatOf('x.csv')).toBeUndefined();
+    });
+  });
+
+  describe('what it says', () => {
+    it('names each value left and each value found elsewhere, with the Ids of their records', () => {
+      const lines = verificationLines(verificationOf());
+
+      expect(lines).toContain('    Email: 1 value(s) left of 2 compared — 003000000000001AAA');
+      expect(lines).toContain(
+        '    found elsewhere: Description (email address) on 1 record(s) — 003000000000002AAA',
+      );
+      expect(lines.at(-1)).toBe(
+        'Values left: records still hold a value they held before the masking.',
+      );
+    });
+
+    it('ends 0 on a clean verification and 1 on values left or records not read', () => {
+      expect(verificationExitCode(verificationOf({ verdict: 'clean' }))).toBe(0);
+      expect(verificationExitCode(verificationOf({ verdict: 'left' }))).toBe(1);
+      expect(verificationExitCode(verificationOf({ verdict: 'incomplete' }))).toBe(1);
+    });
+  });
+
+  it('verifies a complete masking to no value left, and ends 0', async () => {
+    orgOf(contactsOf(4));
+    const snapshot = await maskAll();
+    stdout = '';
+
+    const code = await run('verify', '--org', 'ORG', '--backup', snapshot);
+
+    expect(code).toBeUndefined();
+    expect(stdout).toContain('Contact: 4 kept, 4 verified, 0 gone since, 0 not read');
+    expect(stdout).toContain('No value left');
+  });
+
+  it('ends 1 on a value a flow wrote back, and writes an attestation with no value and no Id', async () => {
+    const rows = contactsOf(4);
+    const before = rows.map((r) => ({ ...r }));
+    orgOf(rows, { [String(rows[0]!.Id)]: ['Email'] });
+    const snapshot = await maskAll();
+    stdout = '';
+    const json = join(store, 'attestation.json');
+    const markdown = join(store, 'attestation.md');
+
+    const code = await run('verify', '--org', 'ORG', '--backup', snapshot, '--out', json);
+    await run('verify', '--org', 'ORG', '--backup', snapshot, '--out', markdown);
+
+    expect(code).toBe(1);
+    expect(stdout).toContain(`Email: 1 value(s) left of 4 compared — ${String(before[0]!.Id)}`);
+    const jsonText = readFileSync(json, 'utf8');
+    const markdownText = readFileSync(markdown, 'utf8');
+    for (const value of before.flatMap((r) => Object.values(r)).filter((v) => v !== null)) {
+      expect(jsonText).not.toContain(String(value));
+      expect(markdownText).not.toContain(String(value));
+    }
+    expect(JSON.parse(jsonText)).toMatchObject({ verdict: 'left', totals: { valuesLeft: 1 } });
+    // Each verification has its own id and time: the digest a Markdown quotes is its own JSON's.
+    expect(markdownText).toMatch(/SHA-256 of the JSON attestation: `[0-9a-f]{64}`/);
+    expect(createHash('sha256').update(jsonText).digest('hex')).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('refuses a backup no masking kept, and ends 1', async () => {
+    orgOf(contactsOf(1));
+
+    const code = await run('verify', '--org', 'ORG', '--backup', 'nothing-here');
+
+    expect(code).toBe(1);
+    expect(stderr).toContain('verify refused (BACKUP_NOT_FOUND)');
+  });
+
+  it('verifies a run at its end with --verify, and ends 1 when it left a value', async () => {
+    const rows = contactsOf(3);
+    orgOf(rows, { [String(rows[1]!.Id)]: ['LastName'] });
+
+    await run(
+      'anonymize',
+      '--org',
+      'ORG',
+      '--object',
+      'Contact',
+      '--template',
+      'tpl-gdpr-standard',
+      '--yes',
+      '--verify',
+      '--json',
+    );
+
+    expect(process.exitCode).toBe(1);
+    const said = JSON.parse(stdout) as { verification: MaskingVerification };
+    expect(said.verification.verdict).toBe('left');
+    expect(
+      said.verification.objects[0]!.fields.find((f) => f.fieldApiName === 'LastName'),
+    ).toMatchObject({ left: 1 });
+  });
+
+  it('ends 0 on a run --verify finds clean', async () => {
+    orgOf(contactsOf(3));
+
+    await maskAll('--verify');
+
+    expect(process.exitCode).toBeUndefined();
+    expect(stdout).toContain('No value left');
+  });
+});

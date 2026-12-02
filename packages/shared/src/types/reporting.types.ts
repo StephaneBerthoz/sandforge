@@ -35,6 +35,8 @@ export type AuditAction =
   | 'backup_create'
   | 'backup_restore'
   | 'anonymize_execute'
+  /** A masking read again against the values kept before it: reads only, its counts in `details`. */
+  | 'masking_verify'
   | 'delete_execute'
   | 'compare_execute'
   | 'pipeline_run'

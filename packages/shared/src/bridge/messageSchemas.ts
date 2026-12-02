@@ -328,6 +328,11 @@ const DataOpsMessages = [
   msg('dataops:anonymize:coverage:response'),
   msg('dataops:anonymize:preview'),
   msg('dataops:anonymize:preview:response'),
+  // Verifying a masking against the values kept before it, and its attestation.
+  msg('dataops:anonymize:verify'),
+  msg('dataops:anonymize:verify:response'),
+  msg('dataops:anonymize:verify:export'),
+  msg('dataops:anonymize:verify:export:response'),
   msg('dataops:automation'),
   msg('dataops:automation:response'),
   msg('precheck:pii-scan'),

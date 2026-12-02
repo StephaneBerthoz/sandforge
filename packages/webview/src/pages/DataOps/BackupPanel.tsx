@@ -20,6 +20,7 @@ import { RunStopControl } from './RunStopControl';
 import { SliceSetRow } from './SliceSetRow';
 import { DeleteQuestion } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
+import { MaskingVerify } from './MaskingVerify';
 
 /** What the last restore did, as its answer counts it. */
 export interface RestoreCounts {
@@ -648,6 +649,12 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                     {t('dataops.restoreSyncPartial')}
                   </p>
                 )}
+                {/* A masking run's own: whether it left anything, read against it. */}
+                {backup.masking && orgId && (
+                  <div className="mt-2">
+                    <MaskingVerify orgId={orgId} backupId={backup.operationId} />
+                  </div>
+                )}
                 {/* Kept, a mask was written back over the real value by a restore. */}
                 {backup.objectResults
                   .filter((o) => (o.notKept ?? []).length > 0)
@@ -723,6 +730,11 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
             {...(onDelete ? { onDelete: () => onDelete(set.setId) } : {})}
             busy={isRestoring || isDeleting}
           />
+          {set.kind === 'masking' && orgId && (
+            <div className="mt-2">
+              <MaskingVerify orgId={orgId} backupId={set.setId} />
+            </div>
+          )}
         </div>
       ))}
 
