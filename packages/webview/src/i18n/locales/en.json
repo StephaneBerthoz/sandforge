@@ -4750,6 +4750,7 @@
     "inserted": "Inserted",
     "linkedExisting": "Linked to existing",
     "linkedToOwn": "Linked to the run's records",
+    "writtenByThePlatform": "Written by the platform",
     "skipped": "Skipped",
     "stoppedObjects": "Stopped",
     "objectsSkipped": "Objects skipped",

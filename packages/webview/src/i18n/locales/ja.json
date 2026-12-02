@@ -4526,6 +4526,7 @@
     "inserted": "挿入済み",
     "linkedExisting": "既存にリンク",
     "linkedToOwn": "この実行のレコードにリンク",
+    "writtenByThePlatform": "プラットフォームによる書き込み",
     "skipped": "スキップ",
     "stoppedObjects": "停止",
     "objectsSkipped": "スキップしたオブジェクト",

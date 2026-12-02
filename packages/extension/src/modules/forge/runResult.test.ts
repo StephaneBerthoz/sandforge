@@ -419,6 +419,23 @@ describe('forgeRunResult', () => {
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('linkedToCreatedCount');
   });
 
+  it('counts the linked records the platform wrote with one the run created, for the results to say them apart', () => {
+    const run = { startedAt: Date.now(), status: 'success' as const };
+    const written = summary({
+      linkedCount: 9,
+      writtenByThePlatform: [
+        { objectApiName: 'AccountContactRelation', rows: 3 },
+        { objectApiName: 'EventRelation', rows: 2 },
+      ],
+    });
+
+    expect(forgeRunResult(written, GRAPH, run)).toMatchObject({
+      linkedExistingCount: 9,
+      writtenByThePlatformCount: 5,
+    });
+    expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('writtenByThePlatformCount');
+  });
+
   it('says a simulation is one, with what it would have created and the gaps it found', () => {
     const gaps = [
       {

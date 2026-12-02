@@ -2763,6 +2763,16 @@ export interface ForgeExecutionResult {
    */
   linkedToCreatedCount?: number;
   /**
+   * The records of `linkedExistingCount` the platform wrote itself with one
+   * the run created, or would on a dry run — the direct relation of a
+   * contact to its account, the contact of a person account, the owner's
+   * member and split of an opportunity, the task of an email, the relation
+   * of a task's or an event's who (`ExecutionSummary.writtenByThePlatform`):
+   * none was in the target before the run, which the results say apart.
+   * Absent when there were none, and from runs recorded before it was kept.
+   */
+  writtenByThePlatformCount?: number;
+  /**
    * Records this run created. The graph's per-node counts are never filled
    * in by a run, so without this the results read zero whatever was written.
    * Optional for runs recorded before it.

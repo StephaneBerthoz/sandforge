@@ -4750,6 +4750,7 @@
     "inserted": "Eingefügt",
     "linkedExisting": "Mit Vorhandenem verknüpft",
     "linkedToOwn": "Mit Datensätzen des Laufs verknüpft",
+    "writtenByThePlatform": "Von der Plattform geschrieben",
     "skipped": "Übersprungen",
     "stoppedObjects": "Angehalten",
     "objectsSkipped": "Übersprungene Objekte",
