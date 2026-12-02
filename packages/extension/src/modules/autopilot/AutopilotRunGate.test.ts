@@ -293,6 +293,44 @@ describe('gateAutopilotWrite', () => {
     expect(declined).toMatchObject({ go: false, code: 'WRITE_DECLINED' });
   });
 
+  it('asks about a plan whose writes would leave the target short of a tenth of its daily requests, as a seed is asked', async () => {
+    // Only a target past what it had left refused; one the plan's writes
+    // would leave with 1 399 of its 15 000 requests went on without a word,
+    // where a seed of the same records was asked.
+    const confirm = vi.fn(async (_question: WriteConfirmation) => 'confirmed' as const);
+    const near = {
+      plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 3]])),
+      storage: { ...roomy, dailyApiRequests: { max: 15_000, remaining: 1_400 } },
+      readApiBudget: requestsReadApart,
+      confirmAboveRecords: 2_000,
+      org: 'TARGET',
+      orgTier: 'development' as const,
+      confirm,
+    };
+
+    expect(await gateAutopilotWrite(near)).toMatchObject({ go: true, asked: true });
+    expect(confirm.mock.calls[0]?.[0]).toMatchObject({
+      stage: 'write',
+      module: 'autopilot',
+      apiRequests: { estimate: 1, remaining: 1_400, max: 15_000 },
+    });
+
+    // A question, not a refusal: declined, nothing is written.
+    confirm.mockResolvedValueOnce('declined' as never);
+    expect(await gateAutopilotWrite(near)).toMatchObject({ go: false, code: 'WRITE_DECLINED' });
+
+    // With requests to spare, or a target whose limits list none, nothing is asked.
+    for (const storage of [
+      { ...roomy, dailyApiRequests: { max: 15_000, remaining: 1_501 } },
+      roomy,
+    ]) {
+      const unasked = vi.fn();
+      const outcome = await gateAutopilotWrite({ ...near, storage, confirm: unasked });
+      expect(outcome).toMatchObject({ go: true, asked: false });
+      expect(unasked).not.toHaveBeenCalled();
+    }
+  });
+
   it('lets through, unasked, a plan whose reads the source has the requests for, or would not say it has', async () => {
     for (const readSource of [
       async () => ({ max: 15_000, remaining: 14_000 }),

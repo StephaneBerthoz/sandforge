@@ -184,6 +184,28 @@ describe('forgeWriteBudgetOf', () => {
     });
   });
 
+  it('asks a run its rows alone would leave under a tenth of the target’s daily requests, as a seed is asked', () => {
+    // 1 500 left of 15 000: the rows' 3 leave 1 497, under a tenth of the
+    // day. Only past what was left was a clone stopped; short of it, it went
+    // on without a word where a seed of as many records was asked.
+    const near = forgeWriteBudgetOf({
+      plan,
+      budget: { max: 15_000, remaining: 1_500 },
+      target: 'DEV-SB',
+    });
+
+    expect(near.api.verdict).toBe('near');
+    expect(near.stop).toBeUndefined();
+    expect(near.asks).toBe(true);
+    expect(near.confirmation).toEqual({
+      apiRequests: { estimate: 3, remaining: 1_500, max: 15_000 },
+    });
+    // A target that will not say asks nothing for it, nor one with requests to spare.
+    for (const budget of [{ unread: 'INSUFFICIENT_ACCESS' }, { max: 15_000, remaining: 1_503 }]) {
+      expect(forgeWriteBudgetOf({ plan, budget, target: 'DEV-SB' }).asks).toBe(false);
+    }
+  });
+
   it('asks whenever a checkpoint is taken first, whose cost is the target’s tables', () => {
     const budget = forgeWriteBudgetOf({
       plan,

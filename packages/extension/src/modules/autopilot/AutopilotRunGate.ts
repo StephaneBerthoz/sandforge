@@ -387,11 +387,12 @@ export interface AutopilotGateInput {
 /**
  * Hold a plan to the gate, as the panel holds it: refused past the storage
  * the target has left; asked about past `confirmAboveRecords` records, near
- * that storage, when the target would not say what it has left, past a
- * daily email limit the target's flows would send against, as Forge's gate
- * asks, when what the target runs could not be read, as Sync's asks, or when
- * its reads would leave the source under a tenth of its daily API requests;
- * let through otherwise.
+ * that storage, when its writes would leave the target under a tenth of its
+ * daily API requests, as a seed is asked, when the target would not say
+ * what it has left, past a daily email limit the target's flows would send
+ * against, as Forge's gate asks, when what the target runs could not be
+ * read, as Sync's asks, or when its reads would leave the source under a
+ * tenth of its daily API requests; let through otherwise.
  *
  * Asked to take a checkpoint first, the plan is refused before its question
  * when the checkpoint's scope was refused, its requests are counted with the
@@ -448,7 +449,9 @@ export async function gateAutopilotWrite(
     ...deliverabilityPartOf(input.runEmails?.ofRun),
   });
   // The records a lock refuses go again past what was counted, inserts and
-  // updates alike: said, with their bound, as Sync's gate says them.
+  // updates alike: said, with their bound, as Sync's gate says them. Short of
+  // them, a plan that would leave the target under a tenth of its day is
+  // asked about, as a seed is: it went on without a word.
   const overBudget = apiBudgetRefusal(api, input.org, LOCK_RESENDS_NOT_COUNTED);
   if (overBudget) return { go: false, code: 'API_BUDGET_EXCEEDED', message: overBudget, check };
   // And past those its source has left: the run reads every record it
@@ -510,6 +513,7 @@ export async function gateAutopilotWrite(
     unreadEmails.length === 0 &&
     uncounted === undefined &&
     checkpoint === undefined &&
+    api.verdict !== 'near' &&
     sourceNear === undefined &&
     !delivered
   ) {

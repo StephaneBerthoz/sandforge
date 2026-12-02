@@ -1652,8 +1652,9 @@ export interface ForgeWriteBudget {
   /**
    * Whether the gate asks for them, whatever the volume: a checkpoint taken
    * first reads whole tables of the target, not the run's rows, and its cost
-   * is said before anything is taken; a clone of the whole org is always
-   * asked.
+   * is said before anything is taken; a run that would leave the target
+   * under a tenth of its daily requests is asked, as a seed is; a clone of
+   * the whole org is always asked.
    */
   asks: boolean;
   /** What the run's question says of them: the requests when they run short, and the checkpoint. */
@@ -1693,8 +1694,9 @@ export interface ForgeWriteBudgetInput {
  * the checkpoint it takes first: refused for the checkpoint's own refusal
  * first, then past the requests the target has left, judged on the sum of
  * the parts ({@link forgeRequestPartsOf}); asked whenever a checkpoint is
- * taken first; the question told the requests when they run short, and the
- * checkpoint. Forge's gate held no budget: a clone into an org whose
+ * taken first, and when the run would leave the target under a tenth of its
+ * daily requests, as a seed is; the question told the requests when they run
+ * short, and the checkpoint. Forge's gate held no budget: a clone into an org whose
  * integrations had spent the day's requests stopped part way through, as
  * Sync, Seed and Autopilot no longer do.
  *
@@ -1807,7 +1809,10 @@ export function forgeWriteBudgetOf(input: ForgeWriteBudgetInput): ForgeWriteBudg
     ...(stop ? { stop } : {}),
     ...(whole && alsoRefused.length > 0 ? { alsoRefused } : {}),
     ...(wholeOrg ? { wholeOrg } : {}),
-    asks: input.checkpoint !== undefined || whole !== undefined,
+    // A run its requests would leave under a tenth of the target's day is
+    // asked about, whatever its volume, as a seed is: only past them was a
+    // clone stopped, and short of that it went on without a word.
+    asks: input.checkpoint !== undefined || whole !== undefined || api.verdict === 'near',
     confirmation: {
       ...confirmationApiOf(api),
       ...(input.checkpoint ? { checkpoint: input.checkpoint } : {}),

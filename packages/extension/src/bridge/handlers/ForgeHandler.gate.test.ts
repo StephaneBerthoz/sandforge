@@ -2168,6 +2168,61 @@ describe('forge:execute, the gate before the first write', () => {
       expect(questions[0]).not.toHaveProperty('aboveRecords');
     });
 
+    it('asks when the rows would leave the target under a tenth of its daily API requests, whatever the volume, as a seed is asked', async () => {
+      // Six records into a target with 1 400 of its 15 000 requests left: it
+      // wrote without a word, where a seed of as many was asked.
+      limits = {
+        DataStorageMB: { Max: 200, Remaining: 150 },
+        DailyApiRequests: { Max: 15_000, Remaining: 1_400 },
+      };
+      handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(5)), {
+        targetAutomation: readerOf(QUIET),
+      });
+
+      await execute();
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          stage: 'write',
+          total: 6,
+          apiRequests: expect.objectContaining({ remaining: 1_400, max: 15_000 }),
+        }),
+      ]);
+      expect(questions[0]).not.toHaveProperty('aboveRecords');
+      expect(calls).toContain('written');
+    });
+
+    it('writes nothing when the user declines a run near the target’s daily API requests', async () => {
+      limits = {
+        DataStorageMB: { Max: 200, Remaining: 150 },
+        DailyApiRequests: { Max: 15_000, Remaining: 1_400 },
+      };
+      answers = [false];
+      handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(5)), {
+        targetAutomation: readerOf(QUIET),
+      });
+
+      await execute();
+
+      expect(calls).not.toContain('written');
+      expectStoppedAtTheGate('WRITE_DECLINED');
+    });
+
+    it('asks nothing of a run that leaves the target more than a tenth of its daily API requests', async () => {
+      limits = {
+        DataStorageMB: { Max: 200, Remaining: 150 },
+        DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+      };
+      handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(5)), {
+        targetAutomation: readerOf(QUIET),
+      });
+
+      await execute();
+
+      expect(questions).toEqual([]);
+      expect(calls).toContain('written');
+    });
+
     it('asks when the target will not say what it has left, and never refuses the run for that alone', async () => {
       limits = new Error('INSUFFICIENT_ACCESS: insufficient access rights on object id');
       handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(5)), {
