@@ -16,7 +16,10 @@ import { uiLocale } from '../../../utils/formatters';
  * The regulations by their acronyms, which no language translates. A custom
  * framework and none are named in the interface language, below.
  */
-const FRAMEWORK_ACRONYMS: Record<Exclude<ComplianceFrameworkType, 'custom' | 'none'>, string> = {
+const FRAMEWORK_ACRONYMS: Record<
+  Exclude<ComplianceFrameworkType, 'custom' | 'none' | 'every_personal_field'>,
+  string
+> = {
   gdpr: 'GDPR',
   ccpa: 'CCPA',
   hipaa: 'HIPAA',
@@ -101,7 +104,9 @@ export const ComplianceReport: React.FC = () => {
       ? t('autopilot.step3.none')
       : report.framework === 'custom'
         ? t('autopilot.step3.custom')
-        : FRAMEWORK_ACRONYMS[report.framework];
+        : report.framework === 'every_personal_field'
+          ? t('autopilot.step3.everyPersonalField')
+          : FRAMEWORK_ACRONYMS[report.framework];
 
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="compliance-report">

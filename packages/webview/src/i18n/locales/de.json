@@ -2765,6 +2765,19 @@
         "refused": "So wird es abgelehnt: siehe oben, warum.",
         "emails": "Aktivieren Sie das Kästchen, damit {{org}} diese E-Mails sendet, oder schalten Sie ab, was sie sendet."
       }
+    },
+    "automatic": {
+      "unread": "Seine Regeln werden bei der Vorschau und in der Bestätigung von Anwenden aus dieser Org gelesen: jedes personenbezogene Feld der Objekte, die die anderen Vorlagen maskieren.",
+      "rules_one": "{{count}} Regel aus dieser Org gelesen, auf {{objects}}",
+      "rules_other": "{{count}} Regeln aus dieser Org gelesen, auf {{objects}}",
+      "rulesKept_one": "{{count}} Regel des angehaltenen Laufs, mit seinem Haltepunkt gespeichert, auf {{objects}}: Eine Fortsetzung oder ein neuer Lauf maskiert damit, bis ein Lauf endet",
+      "rulesKept_other": "{{count}} Regeln des angehaltenen Laufs, mit seinem Haltepunkt gespeichert, auf {{objects}}: Eine Fortsetzung oder ein neuer Lauf maskiert damit, bis ein Lauf endet",
+      "defaultObjects": "Die Objekte, die die anderen Vorlagen maskieren. Ein anderes Objekt wird über die Befehlszeile maskiert, mit --object.",
+      "unseen": "Ein Feld, das die Sicherheit auf Feldebene vor Ihnen verbirgt, wird nicht gelesen und daher nicht maskiert.",
+      "hidden": "Von der Org klassifiziert, für Sie verborgen, nicht maskiert: {{fields}}.",
+      "unwritable": "Personenbezogen, aber kein Lauf darf sie schreiben: {{fields}}.",
+      "objectUnread": "{{object}} nicht gelesen: {{message}}",
+      "classificationRefused": "{{object}}: Wie die Org seine Felder klassifiziert, wurde nicht gelesen ({{message}}); nur der Detektor hat sie benannt."
     }
   },
   "automation": {
@@ -3531,7 +3544,8 @@
       },
       "decisionRows_one": "({{count}} Zeile)",
       "decisionRows_other": "({{count}} Zeilen)",
-      "user": "Benutzer {{user}}"
+      "user": "Benutzer {{user}}",
+      "anonymizedEverything": "Anonymisiert, jedes personenbezogene Feld"
     },
     "reportTypes": {
       "forge_execution": "Forge-Klon",
@@ -3611,7 +3625,8 @@
       "recordsGone": "Seitdem verschwundene Datensätze",
       "recordsNotRead": "Nicht gelesene Datensätze",
       "requests": "Anfragen",
-      "historyLeft": "Übrige Zeilen des Feldverlaufs"
+      "historyLeft": "Übrige Zeilen des Feldverlaufs",
+      "anonymizeEverything": "Jedes personenbezogene Feld maskiert, die Regeln aus der Org gelesen"
     },
     "detailValue": {
       "contactPoints": {
@@ -5540,7 +5555,8 @@
         "refused": "Für {{objects}} nicht gelesen: {{message}}. Ihre Felder bleiben so, wie die Ermittlung sie gefunden hat.",
         "executeWaits": "Der Lauf wartet auf die Klassifizierung der Felder in der Quell-Org, die er ebenfalls anonymisiert.",
         "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren."
-      }
+      },
+      "everything": "Alles anonymisieren: Neben den als personenbezogen benannten Feldern werden die Namen von Personen und Firmen, jeder Teil einer Adresse, Geburtsdaten und lange Texte anonymisiert, ein langer Text an Ort und Stelle geschwärzt. Entfernen Sie den Haken bei einem Feld in den Details seines Objekts, um es unverändert zu kopieren."
     },
     "truncatedRead": "Nur teilweise gelesen: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — teilen Sie den Lauf mit Filtern auf, die jeweils unter der Grenze bleiben, um den Rest zu klonen.",
     "cappedRead": "Bei {{limit}} pro Objekt angehalten: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — erhöhen Sie Datensätze pro Objekt, um sie zu klonen.",
@@ -6108,7 +6124,9 @@
       "pciDss": "PCI-DSS",
       "pciDssDesc": "Zahlungskarten — PANs maskieren und Authentifizierungsdaten nullifizieren",
       "custom": "Benutzerdefiniert",
-      "description": "Wählen Sie ein Compliance-Framework für PII-Erkennung und Anonymisierung."
+      "description": "Wählen Sie ein Compliance-Framework für PII-Erkennung und Anonymisierung.",
+      "everyPersonalField": "Jedes personenbezogene Feld",
+      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, die von der Org klassifizierten Felder, Freitext"
     },
     "step4": {
       "title": "Plan überprüfen",
@@ -9826,6 +9844,12 @@
     "step": {
       "deploy": "{{object}} in {{org}} bereitstellen, falls es dort fehlt (in SandForge: Vergleich, dann Aus Diff bereitstellen), dann dem Benutzer, mit dem SandForge schreibt, Lese- und Erstellrecht für {{object}} geben (Setup > sein Profil oder ein Berechtigungssatz > Objekteinstellungen > {{object}}).",
       "grantCreate": "Dem Benutzer, mit dem SandForge schreibt, das Erstellrecht für {{object}} geben (Setup > sein Profil oder ein Berechtigungssatz > Objekteinstellungen > {{object}})."
+    }
+  },
+  "anonymizationMode": {
+    "copiedAsHeld": {
+      "sync": "„Alles anonymisieren“ ist eingestellt, und Sync anonymisiert nicht: Es kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Jedes personenbezogene Feld“.",
+      "seedClone": "„Alles anonymisieren“ ist eingestellt, und ein Klon aus einer Org anonymisiert nicht: Er kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Jedes personenbezogene Feld“."
     }
   }
 }

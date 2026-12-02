@@ -166,6 +166,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
       ccpa: 'CCPA',
       hipaa: 'HIPAA',
       pci_dss: 'PCI-DSS',
+      every_personal_field: t('autopilot.step3.everyPersonalField'),
       custom: t('autopilot.step3.custom'),
       none: t('autopilot.step3.none'),
     };

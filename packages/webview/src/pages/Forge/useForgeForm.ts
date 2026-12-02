@@ -1,4 +1,6 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
+import { startInRunMode } from './forgeRunMode';
 import type { KeyboardEvent, MutableRefObject } from 'react';
 import {
   BUILTIN_FORGE_TEMPLATES,
@@ -383,7 +385,22 @@ export function useForgeForm(): ForgeFormState {
   const [maxNodes, setMaxNodes] = useState<number | undefined>(undefined);
   const [sourceOrgId, setSourceOrgIdState] = useState('');
   const [targetOrgId, setTargetOrgId] = useState('');
-  const [anonymize, setAnonymize] = useState(false);
+  /*
+   * On by default in the mode `everything` (`sandforge.anonymization.mode`),
+   * off otherwise; the user's own choice, a template's or a past run's stands
+   * after that. The setting comes with the extension's first answer, after
+   * the form is drawn.
+   */
+  const everythingByDefault = useAnonymizationModeStore((st) => st.setting === 'everything');
+  const [anonymize, setAnonymizeState] = useState(everythingByDefault);
+  const anonymizeChosen = useRef(false);
+  const setAnonymize = useCallback((on: boolean): void => {
+    anonymizeChosen.current = true;
+    setAnonymizeState(on);
+  }, []);
+  useEffect(() => {
+    if (everythingByDefault && !anonymizeChosen.current) setAnonymizeState(true);
+  }, [everythingByDefault]);
   const [skipEmpty, setSkipEmpty] = useState(false);
   const [expandOrphanParents, setExpandOrphanParents] = useState(false);
   /**
@@ -438,7 +455,7 @@ export function useForgeForm(): ForgeFormState {
         setAnonymize(true);
       }
     },
-    [orgs],
+    [orgs, setAnonymize],
   );
   const setDepth = useCallback(
     (next: ForgeDepth): void => {
@@ -846,37 +863,38 @@ export function useForgeForm(): ForgeFormState {
   const startDiscovery = useCallback(
     (direct: boolean) => {
       if (!canDiscover || (direct && wholeOrg)) return;
+      startInRunMode(anonymize, (anonymization) => {
+        const config: ForgeConfig = withCarried(
+          {
+            ...runInput,
+            depth,
+            customDepth: depth === 'custom' ? customDepth : undefined,
+            maxNodes: wholeOrg ? undefined : maxNodes,
+            ...anonymization,
+            skipEmpty,
+            expandOrphanParents: wholeOrg ? false : expandOrphanParents,
+            keepContactPoints,
+            maxRecordsPerObject: recordLimitValue,
+            sourceOrgId,
+            targetOrgId,
+            batchSize: 'auto',
+            ...(wholeOrg && sample ? { sample } : {}),
+          },
+          carried,
+        );
 
-      const config: ForgeConfig = withCarried(
-        {
-          ...runInput,
-          depth,
-          customDepth: depth === 'custom' ? customDepth : undefined,
-          maxNodes: wholeOrg ? undefined : maxNodes,
-          anonymizePII: anonymize,
-          skipEmpty,
-          expandOrphanParents: wholeOrg ? false : expandOrphanParents,
-          keepContactPoints,
-          maxRecordsPerObject: recordLimitValue,
-          sourceOrgId,
-          targetOrgId,
-          batchSize: 'auto',
-          ...(wholeOrg && sample ? { sample } : {}),
-        },
-        carried,
-      );
-
-      setConfig(config);
-      // Copying the files is a choice of the Review screen, which a Clone
-      // directly skips: its run copies none, as it always did, and never waits
-      // on an acceptance no screen is there to give. A clone of the whole org
-      // copies none either until Review's option is ticked for it: a template
-      // applied before ALL was picked does not tick it for the whole org.
-      if (!direct && !wholeOrg) takeCarriedFiles();
-      // By its request: only the answer to this discovery is taken, page or
-      // no page, and only a Clone directly's starts the run.
-      sendDiscovery(sendMessage, config, direct);
-      setPhase('discovery');
+        setConfig(config);
+        // Copying the files is a choice of the Review screen, which a Clone
+        // directly skips: its run copies none, as it always did, and never waits
+        // on an acceptance no screen is there to give. A clone of the whole org
+        // copies none either until Review's option is ticked for it: a template
+        // applied before ALL was picked does not tick it for the whole org.
+        if (!direct && !wholeOrg) takeCarriedFiles();
+        // By its request: only the answer to this discovery is taken, page or
+        // no page, and only a Clone directly's starts the run.
+        sendDiscovery(sendMessage, config, direct);
+        setPhase('discovery');
+      });
     },
     [
       canDiscover,
@@ -929,33 +947,35 @@ export function useForgeForm(): ForgeFormState {
     const effectiveCap = recordLimit === '100' && tplCap != null ? tplCap : recordLimitValue;
     const rootRecordId = extractRecordId(recordId);
     if (rootRecordId === null) return;
-    const config: ForgeConfig = withCarried(
-      {
-        ...builtinTplCandidate.config,
-        // The template's config says `inputMode: 'record'`; without the record
-        // itself the executor cannot scope the run to its graph.
-        recordId: rootRecordId,
-        sourceOrgId,
-        targetOrgId,
-        anonymizePII: anonymize,
-        skipEmpty,
-        expandOrphanParents,
-        keepContactPoints,
-        maxRecordsPerObject: effectiveCap,
-        batchSize: 'auto',
-      },
-      carried,
-    );
-    setConfig(config);
-    takeCarriedFiles();
-    setGraph(buildSyntheticForgeGraph(objects));
-    sendMessage(
-      buildMessage<{ graph: ReturnType<typeof buildSyntheticForgeGraph>; config: ForgeConfig }>(
-        'forge:plan:request',
-        { graph: buildSyntheticForgeGraph(objects), config },
-      ),
-    );
-    setPhase('review');
+    startInRunMode(anonymize, (anonymization) => {
+      const config: ForgeConfig = withCarried(
+        {
+          ...builtinTplCandidate.config,
+          // The template's config says `inputMode: 'record'`; without the record
+          // itself the executor cannot scope the run to its graph.
+          recordId: rootRecordId,
+          sourceOrgId,
+          targetOrgId,
+          ...anonymization,
+          skipEmpty,
+          expandOrphanParents,
+          keepContactPoints,
+          maxRecordsPerObject: effectiveCap,
+          batchSize: 'auto',
+        },
+        carried,
+      );
+      setConfig(config);
+      takeCarriedFiles();
+      setGraph(buildSyntheticForgeGraph(objects));
+      sendMessage(
+        buildMessage<{ graph: ReturnType<typeof buildSyntheticForgeGraph>; config: ForgeConfig }>(
+          'forge:plan:request',
+          { graph: buildSyntheticForgeGraph(objects), config },
+        ),
+      );
+      setPhase('review');
+    });
   }, [
     canQuickStartTemplate,
     builtinTplCandidate,
@@ -999,36 +1019,38 @@ export function useForgeForm(): ForgeFormState {
     (inputMode !== 'ai' || ai.checked);
   const handleReuseLastGraph = useCallback(() => {
     if (!canReuseLastGraph || !lastGraph) return;
-    const config: ForgeConfig = withCarried(
-      {
-        ...runInput,
-        depth,
-        customDepth: depth === 'custom' ? customDepth : undefined,
-        maxNodes,
-        anonymizePII: anonymize,
-        skipEmpty,
-        expandOrphanParents,
-        keepContactPoints,
-        maxRecordsPerObject: recordLimitValue,
-        sourceOrgId,
-        targetOrgId,
-        batchSize: 'auto',
-      },
-      carried,
-    );
-    setConfig(config);
-    takeCarriedFiles();
-    setGraph(lastGraph);
-    // Re-generate the plan from the cached graph; the wizard's Review tab
-    // listens for forge:plan:response and updates the store. Skips the
-    // 30s+ BFS rediscovery entirely.
-    sendMessage(
-      buildMessage<{ graph: typeof lastGraph; config: ForgeConfig }>('forge:plan:request', {
-        graph: lastGraph,
-        config,
-      }),
-    );
-    setPhase('review');
+    startInRunMode(anonymize, (anonymization) => {
+      const config: ForgeConfig = withCarried(
+        {
+          ...runInput,
+          depth,
+          customDepth: depth === 'custom' ? customDepth : undefined,
+          maxNodes,
+          ...anonymization,
+          skipEmpty,
+          expandOrphanParents,
+          keepContactPoints,
+          maxRecordsPerObject: recordLimitValue,
+          sourceOrgId,
+          targetOrgId,
+          batchSize: 'auto',
+        },
+        carried,
+      );
+      setConfig(config);
+      takeCarriedFiles();
+      setGraph(lastGraph);
+      // Re-generate the plan from the cached graph; the wizard's Review tab
+      // listens for forge:plan:response and updates the store. Skips the
+      // 30s+ BFS rediscovery entirely.
+      sendMessage(
+        buildMessage<{ graph: typeof lastGraph; config: ForgeConfig }>('forge:plan:request', {
+          graph: lastGraph,
+          config,
+        }),
+      );
+      setPhase('review');
+    });
   }, [
     canReuseLastGraph,
     lastGraph,
@@ -1062,25 +1084,28 @@ export function useForgeForm(): ForgeFormState {
    * as they were: it had neither, and the form keeps what the user set for
    * the next run that has them.
    */
-  const applyRunOptions = useCallback((config: ForgeRunConfig): void => {
-    const all = config.inputMode === 'org' || config.depth === 'all';
-    setDepthState(all ? 'all' : config.depth);
-    if (config.depth === 'custom' && config.customDepth != null) {
-      setCustomDepth(config.customDepth);
-    }
-    if (!all) setMaxNodes(config.maxNodes);
-    setAnonymize(config.anonymizePII);
-    setSkipEmpty(config.skipEmpty);
-    setExpandOrphanParents(config.expandOrphanParents ?? false);
-    // A run or a template that predates the choice neutralized nothing, but
-    // its replay is a new run, and goes as every new run does.
-    setKeepContactPoints(config.keepContactPoints ?? false);
-    if (!all) setRecordLimit(recordLimitOptionFor(config.maxRecordsPerObject));
-    // A sample comes back to be drawn again with its options: never with the
-    // plan or the bound on records of a run of the command line, which the
-    // panel does not send.
-    setSample(all && config.sample ? panelSampleOf(config.sample) : undefined);
-  }, []);
+  const applyRunOptions = useCallback(
+    (config: ForgeRunConfig): void => {
+      const all = config.inputMode === 'org' || config.depth === 'all';
+      setDepthState(all ? 'all' : config.depth);
+      if (config.depth === 'custom' && config.customDepth != null) {
+        setCustomDepth(config.customDepth);
+      }
+      if (!all) setMaxNodes(config.maxNodes);
+      setAnonymize(config.anonymizePII);
+      setSkipEmpty(config.skipEmpty);
+      setExpandOrphanParents(config.expandOrphanParents ?? false);
+      // A run or a template that predates the choice neutralized nothing, but
+      // its replay is a new run, and goes as every new run does.
+      setKeepContactPoints(config.keepContactPoints ?? false);
+      if (!all) setRecordLimit(recordLimitOptionFor(config.maxRecordsPerObject));
+      // A sample comes back to be drawn again with its options: never with the
+      // plan or the bound on records of a run of the command line, which the
+      // panel does not send.
+      setSample(all && config.sample ? panelSampleOf(config.sample) : undefined);
+    },
+    [setAnonymize],
+  );
 
   /**
    * Refill the form from a past run's stored configuration.

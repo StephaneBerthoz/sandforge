@@ -229,6 +229,27 @@ describe('firedOnUpdateCounts', () => {
   });
 });
 
+describe('the mode of a run that anonymized', () => {
+  it('keeps everything in the entry of a run that anonymized every personal field, and nothing else', () => {
+    const everything = new ForgeRunAudit(
+      { ...CONFIG, anonymizePII: true, anonymizationMode: 'everything' },
+      { reviewSkipped: false },
+    );
+    const standard = new ForgeRunAudit({ ...CONFIG, anonymizePII: true }, { reviewSkipped: false });
+    const off = new ForgeRunAudit(
+      { ...CONFIG, anonymizePII: false, anonymizationMode: 'everything' },
+      { reviewSkipped: false },
+    );
+
+    expect(everything.context()).toMatchObject({
+      anonymized: true,
+      anonymizationMode: 'everything',
+    });
+    expect(standard.context()).not.toHaveProperty('anonymizationMode');
+    expect(off.context()).not.toHaveProperty('anonymizationMode');
+  });
+});
+
 describe('decisionCounts', () => {
   it('counts the decisions of each kind the config holds, and none it does not', () => {
     const config: ForgeConfig = {

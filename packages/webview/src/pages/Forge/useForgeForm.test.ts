@@ -38,6 +38,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 }));
 
 import { depthKeyOf, useForgeForm, recordLimitOptionFor } from './useForgeForm';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { ROOTS_PREVIEW_DELAY_MS } from './useRootsPreview';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -508,6 +509,49 @@ describe('useForgeForm run history', () => {
     const { config } = lastPayload<{ config: Record<string, unknown> }>('forge:discover');
     expect(config.recordId).toBe('001000000000123AAA');
     expect(config.maxRecordsPerObject).toBeUndefined();
+  });
+
+  it('anonymizes by default in the mode everything, and says the mode in the config it discovers with', () => {
+    useAnonymizationModeStore.setState({ setting: 'everything' });
+    try {
+      const { result } = renderHook(() => useForgeForm());
+      expect(result.current.anonymize).toBe(true);
+      act(() => {
+        result.current.setSourceOrgId('org-src');
+        result.current.setTargetOrgId('org-tgt');
+        result.current.handleRecordIdChange('001000000000123AAA');
+      });
+      act(() => {
+        result.current.handleDiscover();
+      });
+
+      const { config } = lastPayload<{ config: Record<string, unknown> }>('forge:discover');
+      expect(config).toMatchObject({ anonymizePII: true, anonymizationMode: 'everything' });
+    } finally {
+      useAnonymizationModeStore.setState({ setting: undefined });
+    }
+  });
+
+  it('changes nothing in the mode standard: off by default, and no mode in the config', () => {
+    useAnonymizationModeStore.setState({ setting: 'standard' });
+    try {
+      const { result } = renderHook(() => useForgeForm());
+      expect(result.current.anonymize).toBe(false);
+      act(() => {
+        result.current.setSourceOrgId('org-src');
+        result.current.setTargetOrgId('org-tgt');
+        result.current.handleRecordIdChange('001000000000123AAA');
+      });
+      act(() => {
+        result.current.handleDiscover();
+      });
+
+      const { config } = lastPayload<{ config: Record<string, unknown> }>('forge:discover');
+      expect(config.anonymizePII).toBe(false);
+      expect(config).not.toHaveProperty('anonymizationMode');
+    } finally {
+      useAnonymizationModeStore.setState({ setting: undefined });
+    }
   });
 
   it('puts no cap on Smart for a run from a SOQL query, which clones each record it chooses as one record', () => {

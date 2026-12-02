@@ -317,6 +317,10 @@ export class ForgeRunAudit {
     const decisions = decisionCounts(this.config, applied);
     return {
       anonymized: this.config.anonymizePII,
+      // Every personal field, not only those the detector names.
+      ...(this.config.anonymizePII && this.config.anonymizationMode === 'everything'
+        ? { anonymizationMode: 'everything' as const }
+        : {}),
       contactPoints: this.config.keepContactPoints === true ? 'kept' : 'neutralized',
       ...this.before,
       ...(this.fired ? { firedOnInsert: { ...this.fired, unread: [...this.fired.unread] } } : {}),

@@ -2765,6 +2765,19 @@
         "refused": "Do jeito que está, é recusado: veja o motivo acima.",
         "emails": "Marque a caixa para deixar {{org}} enviar estes e-mails, ou desative o que os envia."
       }
+    },
+    "automatic": {
+      "unread": "Suas regras são lidas desta org na pré-visualização e na confirmação de Aplicar: cada campo pessoal dos objetos que os outros modelos mascaram.",
+      "rules_one": "{{count}} regra lida desta org, em {{objects}}",
+      "rules_other": "{{count}} regras lidas desta org, em {{objects}}",
+      "rulesKept_one": "{{count}} regra da execução interrompida, guardada com o ponto onde parou, em {{objects}}: uma retomada ou uma nova execução mascara com ela até que uma execução termine",
+      "rulesKept_other": "{{count}} regras da execução interrompida, guardadas com o ponto onde parou, em {{objects}}: uma retomada ou uma nova execução mascara com elas até que uma execução termine",
+      "defaultObjects": "Os objetos que os outros modelos mascaram. Outro objeto é mascarado pela linha de comando, com --object.",
+      "unseen": "Um campo que a segurança em nível de campo oculta de você não é lido, portanto não é mascarado.",
+      "hidden": "Classificados pela org, ocultos para você, não mascarados: {{fields}}.",
+      "unwritable": "Pessoais, mas nenhuma execução pode escrevê-los: {{fields}}.",
+      "objectUnread": "{{object}} não lido: {{message}}",
+      "classificationRefused": "{{object}}: não foi lido como a org classifica seus campos ({{message}}); só o detector os apontou."
     }
   },
   "automation": {
@@ -3531,7 +3544,8 @@
       },
       "decisionRows_one": "({{count}} linha)",
       "decisionRows_other": "({{count}} linhas)",
-      "user": "Usuário {{user}}"
+      "user": "Usuário {{user}}",
+      "anonymizedEverything": "Anonimizado, cada campo pessoal"
     },
     "reportTypes": {
       "forge_execution": "Clonagem Forge",
@@ -3611,7 +3625,8 @@
       "recordsGone": "Registros sumidos desde então",
       "recordsNotRead": "Registros não lidos",
       "requests": "Solicitações",
-      "historyLeft": "Linhas do histórico de campos restantes"
+      "historyLeft": "Linhas do histórico de campos restantes",
+      "anonymizeEverything": "Cada campo pessoal mascarado, suas regras tiradas da org"
     },
     "detailValue": {
       "contactPoints": {
@@ -5540,7 +5555,8 @@
         "refused": "Não lido para {{objects}}: {{message}}. Seus campos ficam como a descoberta os encontrou.",
         "executeWaits": "A execução aguarda a classificação dos campos da org de origem, que ela também anonimiza.",
         "hidden": "Classificados pela org, ocultos para você: nem lidos, nem copiados: {{fields}}. Dê ao usuário com o qual a origem é lida acesso de leitura a estes campos (segurança em nível de campo) para copiá-los anonimizados."
-      }
+      },
+      "everything": "Anonimizar tudo: além dos campos apontados como pessoais, são anonimizados os nomes de pessoas e de empresas, cada parte de um endereço, as datas de nascimento e os textos longos, um texto longo editado onde está. Desmarque um campo no detalhe do seu objeto para copiá-lo como está."
     },
     "truncatedRead": "Lido apenas em parte: {{objects}}. A origem tem mais linhas do que foram clonadas — divida a execução com filtros que fiquem, cada um, abaixo do limite para clonar o restante.",
     "cappedRead": "Parado em {{limit}} por objeto: {{objects}}. A origem tem mais linhas do que foram clonadas — aumente Registros por objeto para cloná-las.",
@@ -6108,7 +6124,9 @@
       "pciDss": "PCI-DSS",
       "pciDssDesc": "Cartões de pagamento — mascara PANs e anula dados de autenticação",
       "custom": "Personalizado",
-      "description": "Escolha um framework de conformidade para detecção e anonimização de PII."
+      "description": "Escolha um framework de conformidade para detecção e anonimização de PII.",
+      "everyPersonalField": "Cada campo pessoal",
+      "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, os campos que a org classifica, texto livre"
     },
     "step4": {
       "title": "Revisar plano",
@@ -9826,6 +9844,12 @@
     "step": {
       "deploy": "Implantar {{object}} em {{org}} se não estiver lá (no SandForge: Comparação, depois Implantar a partir do diff), e então dar ao usuário com que o SandForge grava as permissões de leitura e criação em {{object}} (Configuração > o perfil dele ou um conjunto de permissões > Configurações de objeto > {{object}}).",
       "grantCreate": "Dar ao usuário com que o SandForge grava a permissão de criação em {{object}} (Configuração > o perfil dele ou um conjunto de permissões > Configurações de objeto > {{object}})."
+    }
+  },
+  "anonymizationMode": {
+    "copiedAsHeld": {
+      "sync": "Anonimizar tudo está ativado, e o Sync não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Cada campo pessoal.",
+      "seedClone": "Anonimizar tudo está ativado, e um clone a partir de uma org não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Cada campo pessoal."
     }
   }
 }

@@ -644,6 +644,7 @@ export class AutopilotHandler implements DomainHandler {
               this.deps.infraServices?.piiDetector ?? new PIIDetector(),
               operation.scanResult.objectDescribes,
               classification?.objects,
+              payload.complianceFramework === 'every_personal_field',
             )
           : [];
       const { profile, rules } = this.orchestrator.buildCompliance(

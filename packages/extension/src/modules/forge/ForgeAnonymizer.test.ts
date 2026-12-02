@@ -491,4 +491,93 @@ describe('ForgeAnonymizer', () => {
       expect(rows[0].Ref__c).toBe('[REDACTED]');
     });
   });
+
+  describe('the mode everything', () => {
+    it('puts a company’s name in the name category, made up as one', () => {
+      expect(anonymizer.categorizeField('Company', 'string')).toBe('name');
+      expect(anonymizer.categorizeField('SuppliedCompany', 'string')).toBe('name');
+    });
+
+    it('anonymizes, on an object read from outside the graph, the names, the address and the long text the detector leaves', () => {
+      const detected = (fields: Array<{ name: string; type: string }>): string[] =>
+        fields.filter((f) => f.type === 'email').map((f) => f.name);
+      const graph: ForgeGraph = {
+        nodes: [],
+        edges: [],
+        totalRecords: 0,
+        estimatedSizeMB: 0,
+        estimatedDurationSeconds: 0,
+      };
+      const fields = [
+        { name: 'Email', type: 'email' },
+        { name: 'Name', type: 'string' },
+        { name: 'BillingCity', type: 'string' },
+        { name: 'Description', type: 'textarea' },
+        { name: 'AnnualRevenue', type: 'currency' },
+      ];
+
+      const standard = runAnonymization(true, graph, {}, detected);
+      const everything = runAnonymization(true, graph, {}, detected, 'everything');
+
+      expect(standard?.personalFieldsOf?.(fields, 'Account')).toEqual(['Email']);
+      expect(standard?.everything).toBeUndefined();
+      expect(everything?.everything).toBe(true);
+      expect(everything?.personalFieldsOf?.(fields, 'Account')).toEqual([
+        'Email',
+        'Name',
+        'BillingCity',
+        'Description',
+      ]);
+    });
+
+    it('empties the birthdate and the state, and redacts the long text with the values the row was given', () => {
+      const salted = new ForgeAnonymizer(undefined, 'run-key');
+      const fields: PIIFieldInfo[] = [
+        { name: 'FirstName', type: 'string' },
+        { name: 'LastName', type: 'string' },
+        { name: 'Email', type: 'email' },
+        { name: 'Birthdate', type: 'date' },
+        { name: 'MailingState', type: 'string' },
+        { name: 'Description', type: 'textarea' },
+      ];
+      const original = {
+        Id: '003000000000001AAA',
+        FirstName: 'Ottoline',
+        LastName: 'Quenneville',
+        Email: 'ottoline.q@mail.test',
+        Birthdate: '1984-03-09',
+        MailingState: 'ME',
+        Description:
+          'Met Ottoline Quenneville; write to ottoline.q@mail.test. Wants the premium plan.',
+      };
+
+      const [row] = salted.anonymize({
+        objectApiName: 'Contact',
+        records: [original],
+        sourceIds: ['003000000000001AAA'],
+        fields,
+        methods: {},
+        everything: true,
+      });
+
+      expect(row.Birthdate).toBeNull();
+      expect(row.MailingState).toBeNull();
+      expect(row.FirstName).not.toBe('Ottoline');
+      expect(row.Description).toBe(
+        `Met ${String(row.FirstName)} ${String(row.LastName)}; write to ${String(row.Email)}. ` +
+          'Wants the premium plan.',
+      );
+
+      // Standard: the category's method — the text of `other` emptied, the state as `address` says.
+      const [kept] = salted.anonymize({
+        objectApiName: 'Contact',
+        records: [original],
+        sourceIds: ['003000000000001AAA'],
+        fields,
+        methods: {},
+      });
+      expect(kept.Description).toBeNull();
+      expect(kept.MailingState).not.toBeNull();
+    });
+  });
 });

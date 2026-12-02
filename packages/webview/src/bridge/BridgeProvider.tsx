@@ -17,6 +17,7 @@ import { useNotificationStore } from '../stores/useNotificationStore';
 import type { NotificationAction } from '../stores/useNotificationStore';
 import { useGrappeStore } from '../stores/useGrappeStore';
 import { useForgeViewStore } from '../stores/useForgeViewStore';
+import { useAnonymizationModeStore } from '../stores/useAnonymizationModeStore';
 import { importLanguageFromSettings } from '../i18n';
 import { buildMessage } from './messageHelpers';
 import { scratchExpiredOn } from '../utils/orgFormatters';
@@ -252,13 +253,16 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
   // carries it — adopt the blob value once (see importLanguageFromSettings).
   // The same answer carries `sandforge.forge.graphView`, taken whenever it
   // comes: the extension sends it again when the setting changes.
-  useMessageListener<BaseMessage & { payload: { settings?: unknown; forgeGraphView?: unknown } }>(
-    'settings:response',
-    (msg) => {
-      importLanguageFromSettings(msg.payload?.settings);
-      useForgeViewStore.getState().adoptSetting(msg.payload?.forgeGraphView);
-    },
-  );
+  // So does `sandforge.anonymization.mode`: what a run started here anonymizes by default.
+  useMessageListener<
+    BaseMessage & {
+      payload: { settings?: unknown; forgeGraphView?: unknown; anonymizationMode?: unknown };
+    }
+  >('settings:response', (msg) => {
+    importLanguageFromSettings(msg.payload?.settings);
+    useForgeViewStore.getState().adoptSetting(msg.payload?.forgeGraphView);
+    useAnonymizationModeStore.getState().adoptSetting(msg.payload?.anonymizationMode);
+  });
 
   // What the command that opened this panel asked its page to start: the
   // launcher's first card opens Organizations on an import from the CLI or on

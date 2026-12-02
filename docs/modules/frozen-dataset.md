@@ -157,6 +157,8 @@ The file is a JSON object with a semver `rulesVersion` and `rules` keyed `Object
 }
 ```
 
+The mode `everything` of `sandforge.anonymization.mode` changes nothing here: an extraction already writes no value as the source holds it unless the rules file keeps it ([Anonymize everything by default](../faq.md#anonymize-everything-by-default)).
+
 ### Security and the Quarantine Directory (Sas)
 
 - The **sas** (`~/.sandforge-sas` by default) is **outside the repository by construction**: `SasPathGuard` refuses any output path located inside the repo. The selection (source IDs), `rt-map.json`, the `{{TOKEN}}` values (`tokens.json`) and the `referenceId -> Id` mapping never leave it.

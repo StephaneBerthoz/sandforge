@@ -505,6 +505,8 @@ import type {
   SettingsGetRequest,
   SettingsUpdateRequest,
   SettingsResponse,
+  AnonymizationModeAskRequest,
+  AnonymizationModeAskResponse,
   I18nLocaleRequest,
   I18nLocaleResponse,
   NotificationMessage,
@@ -890,6 +892,7 @@ export type WebViewToExtensionMessage =
   // Settings
   | SettingsGetRequest
   | SettingsUpdateRequest
+  | AnonymizationModeAskRequest
   | TelemetryStatusRequest
   | TelemetryToggleRequest
   | ConfigExportRequest
@@ -1223,6 +1226,7 @@ export type ExtensionToWebViewMessage =
   | AIBudgetStateMessage
   // Settings
   | SettingsResponse
+  | AnonymizationModeAskResponse
   | NotificationMessage
   | OnboardingShowMessage
   | WhatsNewShowMessage

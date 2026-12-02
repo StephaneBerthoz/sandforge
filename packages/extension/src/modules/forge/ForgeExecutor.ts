@@ -5661,6 +5661,7 @@ export class ForgeExecutor {
         };
       }),
       methods: anonymization.methods,
+      ...(anonymization.everything ? { everything: true } : {}),
     });
   }
 
@@ -5680,6 +5681,7 @@ export class ForgeExecutor {
     const named =
       anonymization.personalFieldsOf?.(
         fieldInfos.map((f) => ({ name: f.name, type: f.type ?? '' })),
+        objectApiName,
       ) ?? [];
     state.detectedPersonalFields.set(objectApiName, named);
     return named;

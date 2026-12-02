@@ -2765,6 +2765,19 @@
         "refused": "This is refused as it stands: see why above.",
         "emails": "Tick the box to let {{org}} send these emails, or turn off what sends them."
       }
+    },
+    "automatic": {
+      "unread": "Its rules are read from this org at Preview and in Apply’s confirmation: every personal field of the objects the other templates mask.",
+      "rules_one": "{{count}} rule read from this org, on {{objects}}",
+      "rules_other": "{{count}} rules read from this org, on {{objects}}",
+      "rulesKept_one": "{{count}} rule of the run that stopped, kept with where it stopped, on {{objects}}: a resume or a new run masks with it until a run ends",
+      "rulesKept_other": "{{count}} rules of the run that stopped, kept with where it stopped, on {{objects}}: a resume or a new run masks with them until a run ends",
+      "defaultObjects": "The objects the other templates mask. Another object is masked from the command line, with --object.",
+      "unseen": "A field that field-level security hides from you is not read, so not masked.",
+      "hidden": "Classified by the org, hidden from you, not masked: {{fields}}.",
+      "unwritable": "Personal, but no run may write them: {{fields}}.",
+      "objectUnread": "{{object}} not read: {{message}}",
+      "classificationRefused": "{{object}}: how the org classifies its fields was not read ({{message}}); the detector alone named them."
     }
   },
   "automation": {
@@ -3531,7 +3544,8 @@
       },
       "decisionRows_one": "({{count}} row)",
       "decisionRows_other": "({{count}} rows)",
-      "user": "User {{user}}"
+      "user": "User {{user}}",
+      "anonymizedEverything": "Anonymized, every personal field"
     },
     "reportTypes": {
       "forge_execution": "Forge clone",
@@ -3611,7 +3625,8 @@
       "recordsGone": "Records gone since",
       "recordsNotRead": "Records not read",
       "requests": "Requests",
-      "historyLeft": "Field history lines left"
+      "historyLeft": "Field history lines left",
+      "anonymizeEverything": "Every personal field masked, its rules drawn from the org"
     },
     "detailValue": {
       "contactPoints": {
@@ -5540,7 +5555,8 @@
         "refused": "Not read for {{objects}}: {{message}}. Their fields stand as discovery found them.",
         "executeWaits": "The run waits for the source org's classification of its fields, which it anonymizes too.",
         "hidden": "Classified by the org, hidden from you: not read, not copied: {{fields}}. Give the user the source is read as Read access to these fields (field-level security) to copy them anonymized."
-      }
+      },
+      "everything": "Anonymize everything: besides the fields named personal, the names of people and companies, every part of an address, birthdates and long texts are anonymized, a long text redacted where it stands. Untick a field in its object’s details to copy it as it is."
     },
     "truncatedRead": "Read only in part: {{objects}}. The source holds more rows than were cloned — split the run with filters that each stay under the bound to clone the rest.",
     "cappedRead": "Stopped at {{limit}} per object: {{objects}}. The source holds more rows than were cloned — raise Records per object to clone them.",
@@ -6108,7 +6124,9 @@
       "pciDss": "PCI-DSS",
       "pciDssDesc": "Payment card — mask PANs and nullify auth data",
       "custom": "Custom",
-      "description": "Choose a compliance framework for PII detection and anonymization."
+      "description": "Choose a compliance framework for PII detection and anonymization.",
+      "everyPersonalField": "Every personal field",
+      "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, the fields the org classifies, free text"
     },
     "step4": {
       "title": "Review plan",
@@ -9826,6 +9844,12 @@
     "step": {
       "deploy": "Deploy {{object}} to {{org}} if it is not there (in SandForge: Compare, then Deploy from Diff), then give the user SandForge writes as Read and Create on {{object}} (Setup > their profile or a permission set > Object Settings > {{object}}).",
       "grantCreate": "Give the user SandForge writes as Create on {{object}} (Setup > their profile or a permission set > Object Settings > {{object}})."
+    }
+  },
+  "anonymizationMode": {
+    "copiedAsHeld": {
+      "sync": "Anonymize everything is set, and Sync does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field.",
+      "seedClone": "Anonymize everything is set, and a clone from an org does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field."
     }
   }
 }

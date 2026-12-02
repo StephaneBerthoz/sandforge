@@ -309,6 +309,9 @@ export const forgeConfigSchema = z.object({
   sourceOrgId: z.string().min(1).max(128),
   targetOrgId: z.string().min(1).max(128),
   anonymizePII: z.boolean(),
+  // Parsing drops what the schema does not name: without it, a run in the
+  // mode everything reached discovery as a standard one.
+  anonymizationMode: z.enum(['standard', 'everything']).optional(),
   skipEmpty: z.boolean(),
   batchSize: z.union([z.literal('auto'), z.number().int().positive().max(10_000)]),
   expandOrphanParents: z.boolean().optional(),

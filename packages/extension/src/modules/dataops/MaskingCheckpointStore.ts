@@ -100,6 +100,22 @@ const checkpointSchema = z.object({
   /** Of a run in slices, its set: a resume carries on its slices with the key they were masked with. */
   setId: z.string().min(1).max(200).optional(),
   /**
+   * Of a run of the automatic template, the rules it drew from the org:
+   * fields and methods, no value. A resume masks with them, where a plan
+   * read again could find another field and match nothing.
+   */
+  rules: z
+    .array(
+      z.object({
+        fieldPattern: z.string().min(1).max(600),
+        ruleType: z.string().min(1).max(40),
+        description: z.string().max(500),
+        config: z.record(z.string(), z.unknown()).optional(),
+      }),
+    )
+    .max(5_000)
+    .optional(),
+  /**
    * Of a run asked to delete the field history of what it masked: the
    * records it masked whose history it had not deleted when it stopped, per
    * object. A resume deletes it first, and deletes as it goes.
@@ -234,6 +250,30 @@ export class MaskingCheckpointStore {
       return undefined;
     }
     return checkpoint;
+  }
+
+  /**
+   * The rules the checkpoint of a run of this template on this org keeps,
+   * whatever its fingerprint: the rules a resume of the automatic template
+   * masks with, and its fingerprint is then computed from. None when no
+   * checkpoint is kept, or it keeps no rule.
+   *
+   * @param orgId - The org the run writes to.
+   * @param templateId - The template it applies.
+   */
+  keptRules(orgId: string, templateId: string): AnonymizationTemplateRule[] | undefined {
+    const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
+    if (!parsed.success) return undefined;
+    const { rules } = parsed.data;
+    if (parsed.data.orgId !== orgId || parsed.data.templateId !== templateId || !rules) {
+      return undefined;
+    }
+    return rules.map((rule) => ({
+      fieldPattern: rule.fieldPattern,
+      ruleType: rule.ruleType,
+      description: rule.description,
+      ...(rule.config ? { config: rule.config as AnonymizationTemplateRule['config'] } : {}),
+    }));
   }
 
   /**

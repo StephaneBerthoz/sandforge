@@ -19,7 +19,7 @@ import type { CompareDependencies } from './modules/compare/CompareOrchestrator.
 import { PipelineOrchestrator } from './modules/automation/PipelineOrchestrator.js';
 import type { PipelineOrchestratorDependencies } from './modules/automation/PipelineOrchestrator.js';
 import type { ApprovalAnswer } from './modules/automation/ApprovalGate.js';
-import type { PipelineRunOrigin } from '@sandforge/shared';
+import type { PipelineRunOrigin, RunAnonymizationMode } from '@sandforge/shared';
 
 /** What the approval notification names: the pipeline, the step, its message, and when it stops waiting. */
 export interface ApprovalQuestionText {
@@ -108,6 +108,15 @@ export interface CoreServices {
    * refused before the run.
    */
   askApproval?: (question: ApprovalQuestionText) => Promise<ApprovalAnswer | undefined>;
+  /**
+   * Ask, once, whether a clone, a copy or a masking anonymizes every personal
+   * field by default: the question a run started from a panel asks while
+   * `sandforge.anonymization.mode` is `ask`. A modal: the run waits on it.
+   * Resolves with the answer, or undefined when it was closed unanswered.
+   * Optional for the same test reason; where it is absent, the run goes as
+   * `standard` and the setting stays `ask`.
+   */
+  askAnonymizationMode?: () => Promise<RunAnonymizationMode | undefined>;
   /**
    * Where this host's pipelines run: in the VS Code window (absent), or from
    * the command line, which has no window — a Notification step prints its
@@ -302,6 +311,26 @@ export function createServices(
       );
       if (choice === approve) return 'approve';
       if (choice === reject) return 'reject';
+      return undefined;
+    },
+    askAnonymizationMode: async () => {
+      // The labels double as the answer, so they are compared in the
+      // language they were shown in.
+      const everything = vscode.l10n.t('Anonymize everything');
+      const standard = vscode.l10n.t('Keep each module as it is');
+      const choice = await vscode.window.showInformationMessage(
+        vscode.l10n.t('Anonymize everything by default?'),
+        {
+          modal: true,
+          detail: vscode.l10n.t(
+            'Every Forge clone, Autopilot run and DataOps masking would anonymize every personal field by default: names of people and companies, addresses, email addresses, phone numbers, birthdates, the fields the org classifies, free text. The answer is kept in the sandforge.anonymization.mode setting. Closed unanswered, this run goes as each module does today, and the next one asks again.',
+          ),
+        },
+        everything,
+        standard,
+      );
+      if (choice === everything) return 'everything';
+      if (choice === standard) return 'standard';
       return undefined;
     },
     approvalTooLate: (question) => {

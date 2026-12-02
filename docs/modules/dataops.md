@@ -445,6 +445,41 @@ mask:
   made-up name is the one Apply writes on the first object; on the next ones Apply may draw another for a
   record whose name an earlier record of the run took first. Apply cannot be
   undone unless it keeps the values first (see above) or a backup holds them.
+- **Every personal field (automatic).** The template `tpl-auto-personal` has
+  no rule of its own: a run draws them from the org it masks, at Preview and
+  in Apply's confirmation, from the [personal data
+  inventory](#personal-data-gdprccpa) of its objects. It masks every field the
+  detector names (by name, type or the values of the last records), every
+  field the org classifies, and, besides, the names of people (first, middle
+  and last names, a suffix, the name a web form supplied, an assistant's
+  name) and of companies (an account's name, a lead's company), every part of
+  an address (street, city, state, postal code, country, its coordinates),
+  the birthdates and the long texts. Each field gets the method the product
+  gives a personal field, the one a template drawn from the org gives it: a
+  name, an email or an address made up, a postal code kept to its first two
+  characters, a state, a country, a date or a number emptied, an identifier
+  hashed, a long text redacted. The Id, the lookups, the checkboxes, the
+  dates the platform stamps, the amounts and what the org computes stay as
+  they are. The card lists the rules once read, each `Object.Field` with its
+  method, and what they leave: a field field-level security hides from you
+  is not read, so not masked — one the org classifies is named —, a personal
+  field no run may write is named, and so is an object the org would not
+  read. In the panel it masks the objects the other templates mask (Contact,
+  Lead, Account, Opportunity, Case); the command line's `--object` names
+  another. The rules Preview showed are those Apply masks with; a run that
+  ends forgets them, and the next one reads the org again. A run that stops
+  keeps its rules with where it stopped: a resume, or a new run on the same
+  objects, masks with them until a run ends. It is listed by
+  `sandforge dataops templates`, run with `--template tpl-auto-personal` or
+  `--anonymize-everything`, and has no file to export; a mask resource of
+  `sandforge.yaml` does not take it, its rules being the org's of the day. In
+  the mode `everything` of `sandforge.anonymization.mode` ([Anonymize
+  everything by default](../faq.md#anonymize-everything-by-default)) it is the
+  template picked until you pick another; the run's answer, `--json` included,
+  says `anonymizationMode: everything`, and the audit trail keeps it. The
+  first Preview or Apply asks the question while the setting is unset: answered
+  yes, Preview shows this template, and Apply stops on its confirmation, whose
+  rules are now these.
 - **Your own templates.** **Create Template** opens an editor on the rules of
   the template on screen, or on none: change a rule's field or method, add or
   remove rules, name the set and save it. A rule names its field as
@@ -899,13 +934,16 @@ those values. It writes nothing.
   trail (Reports), as a masking verification, with its counts and names
 - **The attestation.** **Export attestation** saves it in Markdown or JSON:
   the org by its name and type, the template and each field with its method,
-  the masking run, the backup and when it was kept, the counts per object and
+  what the masking anonymized by default (`anonymizationMode`: `everything`
+  for Every personal field, `standard` for a template's own rules), the
+  masking run, the backup and when it was kept, the counts per object and
   per field, and the requests and time it took. It holds no value and no
   record Id. Its Markdown quotes the SHA-256 of its JSON, which `sha256sum` of
   the JSON file gives back. Its `history` lists, per object, the history
   object and the lines left, or that the object keeps none. The rules a set
   of slices was masked with are read from its template as it is now; deleted
-  since, its fields are named without their method
+  since, or Every personal field, whose rules no store holds, its fields are
+  named without their method
 
 From the command line:
 

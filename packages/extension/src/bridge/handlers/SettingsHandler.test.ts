@@ -120,6 +120,7 @@ describe('SettingsHandler', () => {
       expect(posted().payload).toEqual({
         settings: { settings: { language: 'fr' } },
         forgeGraphView: 'graph',
+        anonymizationMode: 'ask',
       });
     });
 
@@ -130,6 +131,77 @@ describe('SettingsHandler', () => {
       await handler.handle(createMsg('settings:get'));
 
       expect(posted(0).payload).not.toHaveProperty('grappeEnabled');
+    });
+  });
+
+  describe('the anonymization mode, and the question a run asks while it is ask', () => {
+    /** The editor's settings, the question's answer, and what was written. */
+    function editor(held: Record<string, unknown>, answer?: 'everything' | 'standard') {
+      const written: Array<[string, unknown]> = [];
+      const ask = vi.fn(async () => answer);
+      deps.services = {
+        getSandforgeSetting: (key: string, fallback: unknown) =>
+          key in held ? held[key] : fallback,
+        setSandforgeSetting: async (key: string, value: unknown) => {
+          written.push([key, value]);
+          held[key] = value;
+        },
+        askAnonymizationMode: ask,
+      } as unknown as NonNullable<HandlerDeps['services']>;
+      return { written, ask };
+    }
+
+    /** Every message posted to the panels. */
+    const all = () =>
+      (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls.map(
+        (c) => c[0] as { type: string; correlationId?: string; payload: Record<string, unknown> },
+      );
+
+    it('goes with every settings answer, ask when settings.json holds a value it does not offer', async () => {
+      editor({ 'anonymization.mode': 'everything' });
+      await handler.handle(createMsg('settings:get'));
+      editor({ 'anonymization.mode': 'all' });
+      await handler.handle(createMsg('settings:get'));
+
+      expect(all().map((m) => m.payload.anonymizationMode)).toEqual(['everything', 'ask']);
+    });
+
+    it('asks once, keeps the answer in the setting, runs in it, and tells the panels', async () => {
+      const { written, ask } = editor({}, 'everything');
+
+      await handler.handle(createMsg('anonymization:mode:ask'));
+
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(written).toEqual([['anonymization.mode', 'everything']]);
+      const [answer, told] = all();
+      expect(answer).toMatchObject({
+        type: 'anonymization:mode:ask:response',
+        correlationId: 'req-42',
+        payload: { mode: 'everything', setting: 'everything', kept: true },
+      });
+      expect(told).toMatchObject({
+        type: 'settings:response',
+        payload: { anonymizationMode: 'everything' },
+      });
+    });
+
+    it('keeps ask and runs standard when the question is closed unanswered', async () => {
+      const { written } = editor({}, undefined);
+
+      await handler.handle(createMsg('anonymization:mode:ask'));
+
+      expect(written).toEqual([]);
+      expect(all()).toHaveLength(1);
+      expect(all()[0].payload).toEqual({ mode: 'standard', setting: 'ask', kept: false });
+    });
+
+    it('asks nothing once the setting is answered, and runs as it says', async () => {
+      const { ask } = editor({ 'anonymization.mode': 'standard' }, 'everything');
+
+      await handler.handle(createMsg('anonymization:mode:ask'));
+
+      expect(ask).not.toHaveBeenCalled();
+      expect(all()[0].payload).toEqual({ mode: 'standard', setting: 'standard', kept: false });
     });
   });
 

@@ -1880,6 +1880,20 @@ describe('sandforge-clone anonymization', () => {
 
     expect(options.anonymization).toBeUndefined();
   });
+
+  it('anonymizes every personal field with --anonymize-everything, or the variable, and stays standard otherwise', () => {
+    const flagged = parseArgs(argv('--anonymize-everything'));
+    expect(flagged).toMatchObject({ anonymize: true, anonymizationMode: 'everything' });
+    expect(executeOptions(flagged, graph, []).anonymization?.everything).toBe(true);
+
+    const variable = parseArgs(argv(), { SANDFORGE_ANONYMIZATION: 'everything' });
+    expect(variable).toMatchObject({ anonymize: true, anonymizationMode: 'everything' });
+
+    // Nothing changes silently: no flag, no variable, a standard run.
+    const standard = parseArgs(argv('--anonymize'), {});
+    expect(standard.anonymizationMode).toBe('standard');
+    expect(executeOptions(standard, graph, []).anonymization?.everything).toBeUndefined();
+  });
 });
 
 describe('sandforge-clone contact points', () => {

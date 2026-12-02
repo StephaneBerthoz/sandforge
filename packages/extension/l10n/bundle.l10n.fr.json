@@ -320,5 +320,9 @@
   "Roots: {0}.": "Racines : {0}.",
   "No root of these objects is in the draw, the window finding no such date on them: {0}.": "Aucune racine de ces objets n'est dans le tirage, la fenêtre ne leur trouvant pas cette date : {0}.",
   "Drawn with seed {0}, {1}: {2} % of the roots in the draw of each object, with the records they reach; held by {3}.": "Tiré avec la graine {0}, {1} : {2} % des racines du tirage de chaque objet, avec les enregistrements qu'elles atteignent ; limité par {3}.",
-  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "Les plus anciens dans l'ordre de leurs ids, faute de date de création selon laquelle l'org trie, ordre que les ids ne suivent qu'au sein d'un chargement : {0}."
+  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "Les plus anciens dans l'ordre de leurs ids, faute de date de création selon laquelle l'org trie, ordre que les ids ne suivent qu'au sein d'un chargement : {0}.",
+  "Anonymize everything": "Tout anonymiser",
+  "Keep each module as it is": "Garder chaque module tel quel",
+  "Anonymize everything by default?": "Tout anonymiser par défaut ?",
+  "Every Forge clone, Autopilot run and DataOps masking would anonymize every personal field by default: names of people and companies, addresses, email addresses, phone numbers, birthdates, the fields the org classifies, free text. The answer is kept in the sandforge.anonymization.mode setting. Closed unanswered, this run goes as each module does today, and the next one asks again.": "Chaque clone Forge, run Autopilot et masquage DataOps anonymiserait par défaut chaque champ personnel : noms des personnes et des sociétés, adresses, adresses e-mail, numéros de téléphone, dates de naissance, champs que l'org classe, texte libre. La réponse est gardée dans le réglage sandforge.anonymization.mode. Fermée sans réponse, ce run se déroule comme chaque module le fait aujourd'hui, et le suivant redemande."
 }

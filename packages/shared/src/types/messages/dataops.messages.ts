@@ -1,4 +1,6 @@
 import type { BaseMessage } from './base.messages.js';
+import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
+import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
 import type {
   AnonymizationTemplateRuleConfig,
   BackupStatus,
@@ -231,6 +233,11 @@ export interface ListedAnonymizationTemplate {
   rules: readonly AnonymizationTemplateRule[];
   /** True for a template the user saved, which can be deleted; absent for one that ships. */
   saved?: boolean;
+  /**
+   * True for the template whose rules a run draws from the org
+   * (`tpl-auto-personal`): listed with none, planned at Preview and Apply.
+   */
+  automatic?: true;
 }
 
 /** Response containing available anonymization templates with their rules */
@@ -382,6 +389,8 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
      * the user may delete them. Absent when no object keeps any.
      */
     history?: MaskingHistoryObject[];
+    /** Of the automatic template, the rules the run would mask with, drawn from the org. */
+    automatic?: AutomaticMaskingPlan;
   };
 }
 
@@ -455,6 +464,8 @@ export interface DataOpsAnonymizePreviewResponse extends BaseMessage {
      * for them, as it is for an object marked `notCovered`, and masks nothing.
      */
     fieldsNotFound: Array<{ objectApiName: string; fieldApiName: string }>;
+    /** Of the automatic template, the rules drawn from the org that the preview applied. */
+    automatic?: AutomaticMaskingPlan;
   };
 }
 
@@ -779,6 +790,14 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
   type: 'dataops:anonymize:response';
   payload: {
     templateId: string;
+    /**
+     * What the run anonymized by default: `everything` for the automatic
+     * template, every personal field of its objects; `standard` for a
+     * template's own rules. Absent from a run before the setting.
+     */
+    anonymizationMode?: RunAnonymizationMode;
+    /** Of the automatic template, the rules the run masked with. */
+    automatic?: AutomaticMaskingPlan;
     status: string;
     recordsProcessed: number;
     /** Records the org refused to update: they still hold their original values. */

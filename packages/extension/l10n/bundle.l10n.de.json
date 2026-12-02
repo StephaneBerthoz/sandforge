@@ -320,5 +320,9 @@
   "Roots: {0}.": "Wurzeln: {0}.",
   "No root of these objects is in the draw, the window finding no such date on them: {0}.": "Keine Wurzel dieser Objekte ist in der Ziehung, da das Zeitfenster kein solches Datum bei ihnen findet: {0}.",
   "Drawn with seed {0}, {1}: {2} % of the roots in the draw of each object, with the records they reach; held by {3}.": "Gezogen mit Startwert {0}, {1}: {2} % der Wurzeln der Ziehung jedes Objekts, mit den Datensätzen, die sie erreichen; begrenzt durch {3}.",
-  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "Die ältesten in der Reihenfolge ihrer IDs, da es kein Erstellungsdatum gibt, nach dem die Org sortiert; die IDs folgen ihm nur innerhalb eines Ladevorgangs: {0}."
+  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "Die ältesten in der Reihenfolge ihrer IDs, da es kein Erstellungsdatum gibt, nach dem die Org sortiert; die IDs folgen ihm nur innerhalb eines Ladevorgangs: {0}.",
+  "Anonymize everything": "Alles anonymisieren",
+  "Keep each module as it is": "Jedes Modul wie bisher",
+  "Anonymize everything by default?": "Standardmäßig alles anonymisieren?",
+  "Every Forge clone, Autopilot run and DataOps masking would anonymize every personal field by default: names of people and companies, addresses, email addresses, phone numbers, birthdates, the fields the org classifies, free text. The answer is kept in the sandforge.anonymization.mode setting. Closed unanswered, this run goes as each module does today, and the next one asks again.": "Jeder Forge-Klon, Autopilot-Lauf und jede DataOps-Maskierung würde standardmäßig jedes personenbezogene Feld anonymisieren: Namen von Personen und Firmen, Adressen, E-Mail-Adressen, Telefonnummern, Geburtsdaten, die Felder, die die Org klassifiziert, Freitext. Die Antwort wird in der Einstellung sandforge.anonymization.mode gespeichert. Ohne Antwort geschlossen, läuft dieser Lauf wie jedes Modul heute, und der nächste fragt erneut."
 }

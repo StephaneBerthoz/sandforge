@@ -320,5 +320,9 @@
   "Roots: {0}.": "ルート: {0}。",
   "No root of these objects is in the draw, the window finding no such date on them: {0}.": "これらのオブジェクトには期間の日付項目がないため、抽出対象のルートはありません: {0}。",
   "Drawn with seed {0}, {1}: {2} % of the roots in the draw of each object, with the records they reach; held by {3}.": "シード {0} で抽出 ({1}): 各オブジェクトの抽出対象ルートの {2} % と、それらがたどるレコード。上限は {3}。",
-  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "組織が並べ替えに使う作成日がないため、ID の順で古いものを抽出 (ID が作成順に並ぶのは 1 回の読み込み内のみ): {0}。"
+  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "組織が並べ替えに使う作成日がないため、ID の順で古いものを抽出 (ID が作成順に並ぶのは 1 回の読み込み内のみ): {0}。",
+  "Anonymize everything": "すべて匿名化",
+  "Keep each module as it is": "各モジュールを現状のまま",
+  "Anonymize everything by default?": "既定ですべてを匿名化しますか?",
+  "Every Forge clone, Autopilot run and DataOps masking would anonymize every personal field by default: names of people and companies, addresses, email addresses, phone numbers, birthdates, the fields the org classifies, free text. The answer is kept in the sandforge.anonymization.mode setting. Closed unanswered, this run goes as each module does today, and the next one asks again.": "Forge のクローン、Autopilot の実行、DataOps のマスキングのすべてが、既定で個人に関わるすべての項目を匿名化します: 人と会社の名前、住所、メールアドレス、電話番号、生年月日、組織が分類した項目、自由記述のテキスト。回答は sandforge.anonymization.mode 設定に保存されます。回答せずに閉じると、この実行は各モジュールの現在の動作どおりに進み、次の実行で再度確認します。"
 }

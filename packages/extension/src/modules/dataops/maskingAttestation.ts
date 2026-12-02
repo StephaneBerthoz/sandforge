@@ -21,7 +21,9 @@ import type {
   MaskingVerifiedRule,
   MaskingVerifiedSlices,
   MaskingVerifiedTotals,
+  RunAnonymizationMode,
 } from '@sandforge/shared';
+import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
 
 /** The version of the attestation's JSON, under its first key. */
 export const MASKING_ATTESTATION_VERSION = 1;
@@ -54,6 +56,12 @@ export interface MaskingAttestation {
   verdict: MaskingVerdict;
   org: { name: string; type?: string };
   template: { id?: string; name: string } | null;
+  /**
+   * What the masking anonymized by default: `everything` for the automatic
+   * template, every personal field of its objects; `standard` for the rules
+   * of a template. Null when the template was not recorded.
+   */
+  anonymizationMode: RunAnonymizationMode | null;
   rules: MaskingVerifiedRule[];
   run: { id?: string };
   backup: { id: string; from: MaskingVerifiedFrom; keptAt?: string };
@@ -74,6 +82,11 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
     verdict: verification.verdict,
     org: { ...verification.org },
     template: verification.template ? { ...verification.template } : null,
+    anonymizationMode: verification.template
+      ? verification.template.id === AUTO_PERSONAL_TEMPLATE_ID
+        ? 'everything'
+        : 'standard'
+      : null,
     rules: verification.rules.map((rule) => ({ ...rule })),
     run: verification.runId !== undefined ? { id: verification.runId } : {},
     backup: {
@@ -166,6 +179,13 @@ export function attestationMarkdown(verification: MaskingVerification): string {
     '',
     `- Org: ${attested.org.name}${attested.org.type ? ` (${attested.org.type})` : ''}`,
     `- Template: ${attested.template?.name ?? 'not recorded'}`,
+    `- Anonymization: ${
+      attested.anonymizationMode === 'everything'
+        ? 'everything, every personal field of its objects'
+        : attested.anonymizationMode === 'standard'
+          ? "standard, the template's rules"
+          : 'not recorded'
+    }`,
     `- Masking run: ${attested.run.id ?? 'not recorded'}`,
     `- Values kept in: ${attested.backup.from === 'slices' ? 'set of slices' : 'snapshot'} ` +
       `${attested.backup.id}${attested.backup.keptAt ? `, taken ${attested.backup.keptAt}` : ''}`,

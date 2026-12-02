@@ -233,7 +233,7 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
    */
   readPersonalFields(
     graph: ForgeGraph,
-    config: Pick<ForgeConfig, 'sourceOrgId' | 'anonymizePII'>,
+    config: Pick<ForgeConfig, 'sourceOrgId' | 'anonymizePII' | 'anonymizationMode'>,
     signal?: AbortSignal,
   ): Promise<ForgeGraph> {
     return this.deps.discoveryService.readPersonalFields(graph, config, signal);
@@ -473,6 +473,7 @@ export function forgeExecuteOptions(
     graph,
     runOptions?.anonymizationRules,
     personalFieldsOf,
+    config.anonymizationMode,
   );
   const files: ExecuteOptions['files'] = runOptions?.files
     ? {

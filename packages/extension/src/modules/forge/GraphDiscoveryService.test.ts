@@ -521,6 +521,39 @@ describe('GraphDiscoveryService', () => {
       expect(graph.nodes[0].anonymizeFields).toEqual(['Email']);
     });
 
+    it('names, in the mode everything, the names, the address parts and the long text the detector leaves', async () => {
+      const text = (name: string, type = 'string') => ({
+        name,
+        type,
+        referenceTo: [],
+        relationshipName: null,
+        isMasterDetail: false,
+        createable: true,
+      });
+      vi.mocked(deps.describeObject).mockResolvedValue({
+        name: 'Account',
+        fields: [
+          text('Id', 'id'),
+          text('Name'),
+          text('BillingCity'),
+          text('Description', 'textarea'),
+          text('AnnualRevenue', 'currency'),
+          text('ParentId', 'reference'),
+        ],
+        childRelationships: [],
+      });
+      vi.mocked(deps.detectPII).mockReturnValue([]);
+
+      const standard = await service.discover(createConfig({ anonymizePII: true }));
+      const everything = await service.discover(
+        createConfig({ anonymizePII: true, anonymizationMode: 'everything' }),
+      );
+
+      expect(standard.nodes[0].piiFields).toEqual([]);
+      expect(everything.nodes[0].piiFields).toEqual(['Name', 'BillingCity', 'Description']);
+      expect(everything.nodes[0].anonymizeFields).toEqual(['Name', 'BillingCity', 'Description']);
+    });
+
     it('should leave anonymizeFields empty when anonymizePII is false', async () => {
       vi.mocked(deps.detectPII).mockReturnValue(['Email']);
 

@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import type { AutomaticMaskingPlan } from '@sandforge/shared';
+import '../../i18n';
+import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
+
+const PLAN: AutomaticMaskingPlan = {
+  objects: ['Contact', 'Lead'],
+  defaultObjects: true,
+  rules: [
+    { fieldPattern: 'Contact.LastName', ruleType: 'fake' },
+    { fieldPattern: 'Contact.Description', ruleType: 'redact' },
+  ],
+  hidden: [{ objectApiName: 'Contact', fieldApiName: 'Secret__c' }],
+  unwritable: [{ objectApiName: 'Lead', fieldApiName: 'Full_Name__c' }],
+  unread: [{ objectApiName: 'Case', message: 'not supported' }],
+  classificationRefused: [{ objectApiName: 'Lead', message: 'insufficient access' }],
+  toolingRequests: 2,
+};
+
+describe('AutomaticTemplatePlan', () => {
+  it('says the rules are read from the org before any is', () => {
+    render(<AutomaticTemplatePlan plan={undefined} />);
+    expect(screen.getByTestId('automatic-plan-unread').textContent).toContain(
+      'read from this org at Preview',
+    );
+  });
+
+  it('lists each rule drawn from the org, and what it cannot mask', () => {
+    render(<AutomaticTemplatePlan plan={PLAN} />);
+
+    expect(screen.getByTestId('automatic-plan-rules').textContent).toBe(
+      '2 rules read from this org, on Contact, Lead',
+    );
+    expect(screen.getByText('Contact.LastName: Fake')).toBeTruthy();
+    expect(screen.getByText(/Contact\.Description: Redact/)).toBeTruthy();
+    expect(screen.getByText(/field-level security hides from you is not read/)).toBeTruthy();
+    expect(screen.getByTestId('automatic-plan-hidden').textContent).toContain('Contact.Secret__c');
+    expect(screen.getByTestId('automatic-plan-unwritable').textContent).toContain(
+      'Lead.Full_Name__c',
+    );
+    expect(screen.getByText('Case not read: not supported')).toBeTruthy();
+    expect(screen.getByText(/--object/)).toBeTruthy();
+  });
+
+  it('says the rules of a resumed run are those it started with', () => {
+    render(<AutomaticTemplatePlan plan={{ ...PLAN, defaultObjects: false, frozen: true }} />);
+    expect(screen.getByTestId('automatic-plan-rules').textContent).toContain(
+      'of the run that stopped',
+    );
+    expect(screen.queryByText(/--object/)).toBeNull();
+  });
+});

@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CopiedAsHeldNotice } from '../shared/CopiedAsHeldNotice';
 import type { SyncConflictStrategy, MappingType } from '@sandforge/shared';
 import {
   FILE_COPY_CEILING_MB,
@@ -903,6 +904,8 @@ export const SyncPage: React.FC = () => {
             {currentStep === SYNC_STEP.review && (
               <div className="flex flex-col gap-3" data-testid="sync-step-review">
                 <p className="text-xs text-text-secondary">{t('sync.reviewDesc')}</p>
+                {/* Said before it writes, in the mode everything: Sync copies as held. */}
+                <CopiedAsHeldNotice module="sync" testId="sync-copied-as-held" />
 
                 {/* PII scan warnings */}
                 {piiWarnings.length > 0 && (

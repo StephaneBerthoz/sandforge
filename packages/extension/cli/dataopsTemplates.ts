@@ -21,6 +21,7 @@ import {
 } from '@sandforge/shared';
 
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
+import { AUTO_PERSONAL_TEMPLATE } from '../src/modules/dataops/automaticTemplate.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { defaultBackupStoreOf } from './backupStore.js';
 import { unreadArgument, type CommandFlags } from './commandLine.js';
@@ -86,7 +87,7 @@ export function listedTemplates(storeDir: string): ListedAnonymizationTemplate[]
   const saved = existsSync(file)
     ? new AnonymizationTemplateStore(fileConfigStore(file)).list()
     : [];
-  return [...ANONYMIZATION_TEMPLATES, ...saved];
+  return [...ANONYMIZATION_TEMPLATES, AUTO_PERSONAL_TEMPLATE, ...saved];
 }
 
 /** The objects a template's rules name, in the order they first name them. */
@@ -175,6 +176,12 @@ export function gapLines(gaps: MaskingTemplateGaps, templateId: string): string[
 
 /** One line of the list: the id, the name, its rules and objects, whether it ships. */
 function templateLine(template: ListedAnonymizationTemplate): string {
+  if (template.automatic === true) {
+    return (
+      `  ${template.id}  ${template.name}  rules read from the org at the run: every ` +
+      'personal field of the objects it masks  (ships)'
+    );
+  }
   const rules = template.rules.length;
   return (
     `  ${template.id}  ${template.name}  ${rules} rule${rules === 1 ? '' : 's'} on ` +
@@ -202,6 +209,7 @@ export function runTemplates(args: TemplatesArgs, io: TemplatesIo): number {
               id: t.id,
               name: t.name,
               saved: t.saved === true,
+              ...(t.automatic === true ? { automatic: true } : {}),
               objects: objectsOf(t),
               rules: maskingTemplateFileOf(t).rules,
             })),
@@ -228,6 +236,14 @@ export function runTemplates(args: TemplatesArgs, io: TemplatesIo): number {
     io.stderr(
       `No template "${args.exportId}" in ${args.storeDir}. Templates: ` +
         `${templates.map((t) => t.id).join(', ')}\n`,
+    );
+    return 1;
+  }
+  // Its rules are an org's, read at each run: a file of none would mask nothing.
+  if (template.automatic === true) {
+    io.stderr(
+      `"${template.name}" has no rules of its own: a run reads them from its org. Name it ` +
+        `with --template ${template.id}, or save a copy from the panel's Preview.\n`,
     );
     return 1;
   }

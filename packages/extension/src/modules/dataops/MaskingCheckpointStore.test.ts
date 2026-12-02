@@ -129,6 +129,14 @@ describe('MaskingCheckpointStore', () => {
     );
   });
 
+  it('keeps the rules of a run of the automatic template, and gives them back whatever its fingerprint', () => {
+    checkpoints.save(checkpoint({ templateId: 'tpl-auto-personal', rules: RULES }));
+    expect(checkpoints.keptRules('org-1', 'tpl-auto-personal')).toEqual(RULES);
+    expect(checkpoints.keptRules('org-2', 'tpl-auto-personal')).toBeUndefined();
+    checkpoints.save(checkpoint());
+    expect(checkpoints.keptRules('org-1', 'tpl-1')).toBeUndefined();
+  });
+
   it('gives back nothing for another org, another template, or rules changed since', () => {
     checkpoints.save(checkpoint());
     const fingerprint = maskingFingerprint(RULES, ['Contact']);

@@ -12,6 +12,10 @@ import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
+import {
+  MaskingCheckpointStore,
+  maskingFingerprint,
+} from '../../modules/dataops/MaskingCheckpointStore.js';
 
 // What the org runs as a masking or a restore writes its records: nothing,
 // as an org without flows or triggers on them answers. The gate reads it
@@ -640,5 +644,129 @@ describe('DataOps masking with the templates that ship', () => {
     expect(supportCase.Description).toBe(
       '[REDACTED] cannot log in. Card [CARD NUMBER] was charged twice; see case 00000998.',
     );
+  });
+
+  describe('the automatic template, Every personal field', () => {
+    it('is listed among the templates, with no rule of its own', async () => {
+      await new DataOpsHandler(deps).handle(
+        inboundRequest({
+          id: 'list-1',
+          type: 'dataops:anonymization-templates',
+          timestamp: Date.now(),
+          payload: {},
+        } as BaseMessage),
+      );
+      const listed = posted().find((m) => m.type === 'dataops:anonymization-templates:response')
+        ?.payload.templates as Array<{ id: string; automatic?: true; rules: unknown[] }>;
+      expect(listed.find((t) => t.id === 'tpl-auto-personal')).toMatchObject({
+        automatic: true,
+        rules: [],
+      });
+    });
+
+    it('masks the names, the addresses, the birthdate, the contact points and the long text of a contact, and a company name, in everything', async () => {
+      const before = seedRecords();
+      const response = await apply('tpl-auto-personal');
+
+      expect(errors()).toEqual([]);
+      expect(response).toMatchObject({
+        status: 'success',
+        recordsFailed: 0,
+        anonymizationMode: 'everything',
+        automatic: { defaultObjects: true },
+      });
+      const [contact] = org.records.Contact;
+      const [original] = before.Contact;
+      for (const field of [
+        'FirstName',
+        'LastName',
+        'Email',
+        'Phone',
+        'MailingStreet',
+        'MailingCity',
+        'MobilePhone',
+        'HomePhone',
+        'OtherStreet',
+        'OtherCity',
+        'AssistantName',
+        'AssistantPhone',
+      ]) {
+        expect(contact[field], field).not.toEqual(original[field]);
+      }
+      expect(contact.Birthdate).toBeNull();
+      // The region kept, nothing finer.
+      expect(contact.MailingPostalCode).toBe('04');
+      // Redacted: the text kept, the person taken out of it.
+      expect(contact.Description).toBe(
+        `Met ${String(contact.FirstName)} ${String(contact.LastName)} at the fair; write to ` +
+          `${String(contact.Email)} or call ${String(contact.Phone)}. Wants the premium plan.`,
+      );
+      // A customer's name is confidential as well.
+      expect(org.records.Account[0].Name).not.toBe('Birchwood Dental');
+      expect(org.records.Lead[0].Company).not.toBe('Birchwood Dental');
+      expect(org.records.Case[0].SuppliedName).not.toBe('Ottoline Quenneville');
+      // An opportunity's name and stage are no one's.
+      expect(org.records.Opportunity[0]).toMatchObject({
+        Name: 'Birchwood Dental renewal',
+        StageName: 'Prospecting',
+      });
+    });
+
+    it('masks with the rules Preview showed, and says them in Preview and in the run', async () => {
+      const handler = new DataOpsHandler(deps);
+      await preview('tpl-auto-personal', handler);
+      const shown = posted()
+        .filter((m) => m.type === 'dataops:anonymize:preview:response')
+        .at(-1)?.payload.automatic as { rules: Array<{ fieldPattern: string; ruleType: string }> };
+      expect(shown.rules).toContainEqual({ fieldPattern: 'Contact.LastName', ruleType: 'fake' });
+      expect(shown.rules).toContainEqual({
+        fieldPattern: 'Contact.Description',
+        ruleType: 'redact',
+      });
+
+      const response = await apply('tpl-auto-personal', handler);
+      expect((response?.automatic as { rules: unknown[] }).rules).toEqual(shown.rules);
+    });
+
+    it('offers to resume a stopped run with the rules it started with, kept with where it stopped', async () => {
+      const rules = [
+        { fieldPattern: 'Contact.Email', ruleType: 'fake', description: '' },
+        { fieldPattern: 'Contact.LastName', ruleType: 'fake', description: '' },
+      ];
+      new MaskingCheckpointStore(deps.configStore).save({
+        id: 'run-stopped',
+        orgId: 'org-1',
+        templateId: 'tpl-auto-personal',
+        fingerprint: maskingFingerprint(rules, ['Contact']),
+        savedAt: '2026-12-01T10:00:00.000Z',
+        objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
+        rules,
+      });
+
+      await new DataOpsHandler(deps).handle(
+        inboundRequest({
+          id: 'coverage-1',
+          type: 'dataops:anonymize:coverage',
+          timestamp: Date.now(),
+          payload: { orgId: 'org-1', templateId: 'tpl-auto-personal' },
+        } as BaseMessage),
+      );
+      const coverage = posted().find(
+        (m) => m.type === 'dataops:anonymize:coverage:response',
+      )?.payload;
+      expect(coverage).toMatchObject({
+        checkpoint: { id: 'run-stopped' },
+        automatic: {
+          frozen: true,
+          rules: rules.map(({ fieldPattern, ruleType }) => ({ fieldPattern, ruleType })),
+        },
+      });
+    });
+
+    it('says a run with the rules of a template is in standard', async () => {
+      const response = await apply('tpl-gdpr-standard');
+      expect(response).toMatchObject({ anonymizationMode: 'standard' });
+      expect(response).not.toHaveProperty('automatic');
+    });
   });
 });

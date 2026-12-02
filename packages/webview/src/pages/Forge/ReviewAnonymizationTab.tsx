@@ -185,6 +185,7 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
   const graph = useForgeStore((s) => s.graph);
   const applyPreset = useForgeStore((s) => s.applyAnonymizationPreset);
   const anonymizePII = useForgeStore((s) => s.config?.anonymizePII ?? false);
+  const everything = useForgeStore((s) => s.config?.anonymizationMode === 'everything');
   const setAnonymizePII = useForgeStore((s) => s.setAnonymizePII);
   const piiFieldCount = graph?.nodes.reduce((sum, n) => sum + n.piiFields.length, 0) ?? 0;
 
@@ -202,6 +203,11 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
       {!anonymizePII && (
         <p className="text-xs text-text-secondary" data-testid="anonymization-off">
           {t('forgeRun.review.anonymizationOff')}
+        </p>
+      )}
+      {anonymizePII && everything && (
+        <p className="text-xs text-text-primary" data-testid="anonymization-everything">
+          {t('forgeRun.review.everything')}
         </p>
       )}
       {anonymizePII && <ReviewOrgClassification graph={graph} state={classification} />}

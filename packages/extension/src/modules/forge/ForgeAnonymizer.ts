@@ -10,12 +10,21 @@
  * modules that share it: DataOps draws its personas from the same registry.
  */
 
+import { createHmac, randomBytes } from 'node:crypto';
+
 import type { ForgeAnonymizationCategory, ForgeGraph, PiiClassification } from '@sandforge/shared';
-import type { AnonymizationMethod, AutopilotAnonymizationRule } from '@sandforge/shared';
+import type {
+  AnonymizationMethod,
+  AutopilotAnonymizationRule,
+  RunAnonymizationMode,
+} from '@sandforge/shared';
 import { SmartAnonymizer, PersonaRegistry } from '../autopilot/SmartAnonymizer.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
+import { everythingKindOf, personalFieldsOfMode } from '../dataops/everyPersonalField.js';
+import type { KnownValue } from '../dataops/textRedaction.js';
+import { redactText } from '../dataops/textRedaction.js';
 
 /** PII field info for anonymization. */
 export interface PIIFieldInfo {
@@ -58,7 +67,14 @@ export interface ForgeRunAnonymization {
    * from outside the graph, or an object whose node was never described.
    * Absent, such an object is written as the source holds it.
    */
-  personalFieldsOf?: (fields: PIIFieldInfo[]) => string[];
+  personalFieldsOf?: (fields: PIIFieldInfo[], objectApiName?: string) => string[];
+  /**
+   * The run is in the mode `everything`: a birthdate and the state or the
+   * country of an address are emptied, and a long text is redacted where it
+   * stands — the personal data it holds replaced, the rest kept — whatever
+   * the method of their category.
+   */
+  everything?: true;
 }
 
 /** One object's rows to anonymize before they are written. */
@@ -77,6 +93,8 @@ export interface ForgeAnonymizeRequest {
   fields: PIIFieldInfo[];
   /** The method for each PII category. */
   methods: ForgeAnonymizationMethods;
+  /** The run is in the mode `everything` (see {@link ForgeRunAnonymization.everything}). */
+  everything?: boolean;
 }
 
 /**
@@ -101,12 +119,15 @@ export interface ForgeAnonymizeRequest {
  * @param methods - The method per category Review holds, when it sent any.
  * @param personalFieldsOf - The personal fields of an object, as discovery
  *   names them on a node.
+ * @param mode - The run's mode: in `everything`, an object read from outside
+ *   the graph has what the mode covers anonymized too, as a node has.
  */
 export function runAnonymization(
   anonymizePII: boolean,
   graph: ForgeGraph,
   methods: ForgeAnonymizationMethods = {},
   personalFieldsOf?: (fields: PIIFieldInfo[]) => string[],
+  mode?: RunAnonymizationMode,
 ): ForgeRunAnonymization | undefined {
   if (!anonymizePII) return undefined;
   const fields: Record<string, string[]> = {};
@@ -120,13 +141,29 @@ export function runAnonymization(
       );
     }
   }
+  const everything = mode === 'everything';
+  const ofAnObject = personalFieldsOf
+    ? everything
+      ? (described: PIIFieldInfo[], objectApiName?: string) =>
+          personalFieldsOfMode(
+            (fields) => personalFieldsOf([...fields]),
+            objectApiName ?? '',
+            described,
+            'everything',
+          )
+      : personalFieldsOf
+    : undefined;
   return {
     fields,
     methods: { ...methods },
     ...(Object.keys(classes).length > 0 ? { classes } : {}),
-    ...(personalFieldsOf ? { personalFieldsOf } : {}),
+    ...(ofAnObject ? { personalFieldsOf: ofAnObject } : {}),
+    ...(everything ? { everything: true as const } : {}),
   };
 }
+
+/** The parts of an address the org may hold to a list of its own: a state, a country, their codes. */
+const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)$/;
 
 /** What Salesforce takes as an address in an email field. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -206,7 +243,11 @@ export class ForgeAnonymizer {
   constructor(personaRegistry?: PersonaRegistry, salt?: string) {
     this.smartAnonymizer = new SmartAnonymizer(personaRegistry);
     this.contactPoints = new ContactPointNeutralizer(salt);
+    this.redactionKey = salt ?? randomBytes(32).toString('hex');
   }
+
+  /** What a long text's redaction draws its replacements with, in the mode `everything`. */
+  private readonly redactionKey: string;
 
   /**
    * Categorize a field into a ForgeAnonymizationCategory based on its type
@@ -250,6 +291,10 @@ export class ForgeAnonymizer {
       lowerName === 'name' ||
       isPersonNameField(fieldName)
     )
+      return 'name';
+    // A company's name is a name, made up as one: a lead's is required, and
+    // `other` empties it.
+    if (lowerName === 'company' || lowerName === 'companyname' || lowerName === 'suppliedcompany')
       return 'name';
     if (
       lowerName.includes('street') ||
@@ -352,10 +397,52 @@ export class ForgeAnonymizer {
           field,
         );
       }
+      if (request.everything === true) {
+        this.everythingOverrides(request, original, written);
+      }
       if ('Id' in original) written['Id'] = original['Id'];
       else delete written['Id'];
       return written;
     });
+  }
+
+  /**
+   * What the mode `everything` writes whatever the category's method: an
+   * empty birthdate — a date no method but emptying replaces —, an empty
+   * state or country, which an org with state and country picklists holds to
+   * its list, and a long text redacted where it stands: the emails, numbers
+   * and identifiers it holds replaced, and the values the row's other fields
+   * held replaced by what the run wrote there.
+   */
+  private everythingOverrides(
+    request: ForgeAnonymizeRequest,
+    original: Record<string, unknown>,
+    written: Record<string, unknown>,
+  ): void {
+    const texts: string[] = [];
+    for (const field of request.fields) {
+      const kind = everythingKindOf(request.objectApiName, { name: field.name, type: field.type });
+      if (kind === 'birthdate') written[field.name] = null;
+      else if (kind === 'address' && LISTED_ADDRESS_PART.test(field.name)) {
+        written[field.name] = null;
+      } else if (kind === 'free_text') texts.push(field.name);
+    }
+    if (texts.length === 0) return;
+    const redacted = new Set(texts);
+    const known: KnownValue[] = request.fields
+      .filter((field) => !redacted.has(field.name))
+      .flatMap((field) => {
+        const held = original[field.name];
+        if (typeof held !== 'string' || held.trim() === '') return [];
+        const now = written[field.name];
+        return [{ original: held, masked: typeof now === 'string' ? now : null }];
+      });
+    const digest = (input: string): string =>
+      createHmac('sha256', this.redactionKey).update(input).digest('hex');
+    for (const name of texts) {
+      const held = original[name];
+      written[name] = typeof held === 'string' ? redactText(held, { known, digest }) : held;
+    }
   }
 
   /**

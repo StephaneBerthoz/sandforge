@@ -340,3 +340,57 @@ describe('personalDataNotCovered', () => {
     expect(personalDataNotCovered('gdpr', ['Contact'], rulesFor('gdpr'))).toEqual([]);
   });
 });
+
+describe('every personal field, the mode everything', () => {
+  const ACCOUNT: ObjectDescribeResult = {
+    name: 'Account',
+    label: 'Account',
+    custom: false,
+    keyPrefix: '001',
+    recordTypeInfos: [],
+    fields: [
+      field('Id', 'id', { createable: false, updateable: false }),
+      field('Name', 'string', { nillable: false }),
+      field('BillingCity', 'string'),
+      field('BillingPostalCode', 'string'),
+      field('PersonBirthdate', 'date'),
+      field('Description', 'textarea'),
+      field('AnnualRevenue', 'currency'),
+      field('ParentId', 'reference', { referenceTo: ['Account'] }),
+    ],
+  };
+
+  it('adds the names, the address, the birthdate and the long text the detector leaves, each with the product’s method', () => {
+    const describes = new Map([['Account', ACCOUNT]]);
+    const standard = detectPersonalFields(new PIIDetector(), describes);
+    const everything = detectPersonalFields(new PIIDetector(), describes, undefined, true);
+
+    const methods = Object.fromEntries(everything.map((d) => [d.fieldApiName, d.suggestedMethod]));
+    for (const added of ['Name', 'BillingCity', 'PersonBirthdate', 'Description']) {
+      expect(standard.map((d) => d.fieldApiName)).not.toContain(added);
+    }
+    expect(methods).toMatchObject({
+      Name: 'fake',
+      BillingCity: 'fake',
+      PersonBirthdate: 'nullify',
+      Description: 'redact',
+    });
+    // The anonymizer keeps no prefix of a value: a postal code is emptied.
+    expect(methods.BillingPostalCode).toBe('nullify');
+    expect(methods).not.toHaveProperty('AnnualRevenue');
+    expect(methods).not.toHaveProperty('ParentId');
+  });
+
+  it('gives every field a rule under the framework every_personal_field, and none under none', () => {
+    const engine = new ComplianceEngine();
+    const detected = detectPersonalFields(
+      new PIIDetector(),
+      new Map([['Account', ACCOUNT]]),
+      undefined,
+      true,
+    );
+    const rules = engine.generateRules(engine.buildProfile('every_personal_field', detected));
+    expect(rules.map((r) => r.fieldApiName)).toEqual(detected.map((d) => d.fieldApiName));
+    expect(engine.generateRules(engine.buildProfile('none', detected))).toEqual([]);
+  });
+});

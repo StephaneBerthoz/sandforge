@@ -10,6 +10,7 @@ import type {
   AnonymizePreviewValue,
   AuditObjectCounts,
   AuditOutcome,
+  AutomaticMaskingPlan,
   BackupExportObject,
   BackupObjectHeld,
   BackupSummary,
@@ -61,6 +62,15 @@ import {
   sanitizeSoqlValue,
 } from '../../core/common/soqlValidator.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
+import {
+  AUTO_PERSONAL_TEMPLATE,
+  defaultAutomaticObjects,
+  isAutomaticTemplate,
+} from '../../modules/dataops/automaticTemplate.js';
+import type { PlannedAutomaticTemplate } from '../../modules/dataops/automaticTemplate.js';
+import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
+import { orgSession } from '../../modules/dataops/RecordRemoval.js';
+import { AutomaticMaskingPlans } from './automaticMaskingPlans.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { queryAll, queryAllBounded } from '../../core/common/soqlQueryHelper.js';
@@ -1556,15 +1566,64 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
-   * A template that ships, or else one the user saved, or one held for a dry
-   * run; undefined for an id none holds.
+   * A template that ships, the automatic one among them — with no rule until
+   * a run plans them (`automaticTemplateOf`) —, or else one the user saved, or
+   * one held for a dry run; undefined for an id none holds.
    */
   private findTemplate(templateId: string): ListedAnonymizationTemplate | undefined {
+    if (templateId === AUTO_PERSONAL_TEMPLATE.id) return AUTO_PERSONAL_TEMPLATE;
     return (
       ANONYMIZATION_TEMPLATES.find((t) => t.id === templateId) ??
       this.savedTemplates.load(templateId) ??
       this.heldTemplates.get(templateId)
     );
+  }
+
+  /** The plans of the automatic template, made as a run of it needs them. */
+  private automaticPlansKept: AutomaticMaskingPlans | undefined;
+
+  private get automaticPlans(): AutomaticMaskingPlans {
+    this.automaticPlansKept ??= new AutomaticMaskingPlans({
+      reads: async (orgId) => {
+        const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+        return { session: orgSession(conn, 'dataops:anonymize'), tooling: toolingReadOf(conn) };
+      },
+      detector: () => this.deps.infraServices?.piiDetector ?? new PIIDetector(),
+      shippedObjects: defaultAutomaticObjects(ANONYMIZATION_TEMPLATES),
+      keptRules: (orgId) =>
+        new MaskingCheckpointStore(this.deps.configStore).keptRules(
+          orgId,
+          AUTO_PERSONAL_TEMPLATE.id,
+        ),
+    });
+    return this.automaticPlansKept;
+  }
+
+  /**
+   * The rules a run of the automatic template masks an org with: those of
+   * its stopped run while one is kept and the run names no object it did not
+   * mask — a resume, or a new run, masks with the rules the stopped run
+   * started with, until a run ends — otherwise those the org gives now: read
+   * again for a Preview, the plan already shown for the confirmation and
+   * Apply.
+   *
+   * @param objects - The objects the run names; none, the default ones.
+   * @param read - Read the org again, or take the plan already made.
+   */
+  private async automaticTemplateOf(
+    orgId: string,
+    objects: readonly string[] | undefined,
+    read: 'again' | 'kept',
+  ): Promise<PlannedAutomaticTemplate> {
+    const frozen = this.automaticPlans.frozen(orgId);
+    if (
+      frozen &&
+      (objects === undefined ||
+        objects.every((o) => frozen.plan.objects.some((kept) => sameObject(kept, o))))
+    ) {
+      return frozen;
+    }
+    return this.automaticPlans.plan(orgId, objects, read);
   }
 
   /**
@@ -5172,8 +5231,12 @@ export class DataOpsHandler implements DomainHandler {
     const chosen = pipelineMaskingAsked(request, (id) => this.findTemplate(id) !== undefined);
     if ('refusal' in chosen) throw chosen.refusal;
     const payload = chosen.asked;
-    const template = this.findTemplate(payload.templateId);
-    if (!template) throw templateNotFound(payload.templateId);
+    const found = this.findTemplate(payload.templateId);
+    if (!found) throw templateNotFound(payload.templateId);
+    // The automatic template simulated with the rules its run would draw from the org.
+    const template = isAutomaticTemplate(found)
+      ? (await this.automaticTemplateOf(payload.orgId, payload.objects, 'again')).template
+      : found;
     const openSet = this.sliceSets.openFor(payload.orgId, payload.templateId);
     if (openSet) {
       throw refused(SLICE_REFUSAL.runOpen, this.sliceRunOpenMessage(openSet, 'step'));
@@ -5862,8 +5925,14 @@ export class DataOpsHandler implements DomainHandler {
     // Follows the object in progress (see handleBackup).
     const failure: OperationFailureContext = { module: 'dataops', operation: replies.origin };
 
-    // A template the user saved is applied the way one that ships is.
-    const template = this.findTemplate(payload.templateId);
+    // A template the user saved is applied the way one that ships is. The
+    // automatic one gets its rules once the guard is there to ask.
+    let template = this.findTemplate(payload.templateId);
+    /** Of the automatic template, the rules the run masks with, drawn from the org. */
+    let automatic: AutomaticMaskingPlan | undefined;
+    /** The rules a checkpoint of the run keeps: the automatic template's, which no store holds. */
+    const rulesKept = (): { rules?: AnonymizationTemplateRule[] } =>
+      template !== undefined && automatic !== undefined ? { rules: [...template.rules] } : {};
     /** The objects the run addresses: Account joins them once the org says it has person accounts. */
     let plannedObjects = plannedAnonymizeObjects(payload, template);
 
@@ -6105,6 +6174,7 @@ export class DataOpsHandler implements DomainHandler {
           ...(drawing ? { namesGiven: drawing.namesGiven() } : {}),
           ...(sliceSet ? { setId: sliceSet.setId } : {}),
           ...historyKept(),
+          ...rulesKept(),
         });
         return true;
       } catch (err: unknown) {
@@ -6138,6 +6208,7 @@ export class DataOpsHandler implements DomainHandler {
           ...(drawing ? { namesGiven: drawing.namesGiven() } : {}),
           setId: sliceSet.setId,
           ...historyKept(),
+          ...rulesKept(),
         });
       } catch (err: unknown) {
         this.deps.log(
@@ -6157,6 +6228,19 @@ export class DataOpsHandler implements DomainHandler {
           run,
         );
         return;
+      }
+      // The automatic template's rules: those of the stopped run it resumes,
+      // or those Preview showed, read from the org if it showed none. The
+      // next run reads the org again.
+      if (template !== undefined && isAutomaticTemplate(template)) {
+        const planned = await this.automaticTemplateOf(payload.orgId, payload.objects, 'kept');
+        this.automaticPlans.forget(payload.orgId);
+        template = planned.template;
+        automatic = planned.plan;
+        plannedObjects = plannedAnonymizeObjects(payload, template);
+        fingerprint = maskingFingerprint(template.rules, plannedObjects, where);
+        // Said in the trail: the run masked every personal field, its rules drawn from the org.
+        run.details = { ...run.details, anonymizeEverything: true };
       }
       // Before anything is counted: an unknown template has nothing to count.
       if (!template) {
@@ -6184,8 +6268,9 @@ export class DataOpsHandler implements DomainHandler {
         return;
       }
       /** What a checkpoint of a run over these objects is good for, in slices of `size` when given. */
+      const rulesOfRun = template.rules;
       const fingerprintOf = (objects: readonly string[], size?: number): string =>
-        maskingFingerprint(template.rules, objects, where, size);
+        maskingFingerprint(rulesOfRun, objects, where, size);
       const plans = withPersons ? [plannedObjects, withPersons] : [plannedObjects];
       const fingerprints = plans.flatMap((objects) => [
         fingerprintOf(objects),
@@ -7668,6 +7753,8 @@ export class DataOpsHandler implements DomainHandler {
         (historyWords ? ` ${historyWords}` : '');
       replies.ended({
         templateId: payload.templateId,
+        anonymizationMode: automatic ? 'everything' : 'standard',
+        ...(automatic ? { automatic } : {}),
         status,
         recordsProcessed,
         recordsFailed,
@@ -7749,7 +7836,7 @@ export class DataOpsHandler implements DomainHandler {
 
   /** Every template the page lists: those that ship, then those the user saved. */
   private listedTemplates(): ListedAnonymizationTemplate[] {
-    return [...ANONYMIZATION_TEMPLATES, ...this.savedTemplates.list()];
+    return [...ANONYMIZATION_TEMPLATES, AUTO_PERSONAL_TEMPLATE, ...this.savedTemplates.list()];
   }
 
   /**
@@ -7788,7 +7875,11 @@ export class DataOpsHandler implements DomainHandler {
       const objects: string[] = [];
       for (const template of picked ? [picked] : this.listedTemplates()) {
         const withPersons = personRowsOnly({}, template, ACCOUNT) && (await personAccounts());
-        for (const name of plannedAnonymizeObjects({}, template, withPersons)) {
+        // The automatic template masks the objects the others mask, its rules read at the run.
+        const planned = isAutomaticTemplate(template)
+          ? defaultAutomaticObjects(ANONYMIZATION_TEMPLATES)
+          : plannedAnonymizeObjects({}, template, withPersons);
+        for (const name of planned) {
           // A wildcard rule names no object a backup can read.
           if (name !== '' && name !== '*' && !objects.includes(name)) objects.push(name);
         }
@@ -7846,7 +7937,7 @@ export class DataOpsHandler implements DomainHandler {
       this.deps,
     );
     if (!parsed) return;
-    const template = this.findTemplate(parsed.templateId);
+    let template = this.findTemplate(parsed.templateId);
     if (!template) {
       this.refuseUnknownTemplate('dataops:anonymize:coverage', msg, parsed.templateId);
       return;
@@ -7858,6 +7949,13 @@ export class DataOpsHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
+      // The automatic template's rules, as Preview showed them or the org gives them now.
+      let automatic: AutomaticMaskingPlan | undefined;
+      if (isAutomaticTemplate(template)) {
+        const planned = await this.automaticTemplateOf(parsed.orgId, parsed.objects, 'kept');
+        template = planned.template;
+        automatic = planned.plan;
+      }
       const objects: AnonymizeCoverageObject[] = [];
       const planned = await this.plannedObjectsIn(conn, parsed, template);
       /** What a plan in slices reads of each object: its rows, counted or the org's figure, and its fields. */
@@ -7982,6 +8080,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(plan ? { plan } : {}),
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
+        ...(automatic ? { automatic } : {}),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} objects=${objects.length}`);
@@ -8096,7 +8195,7 @@ export class DataOpsHandler implements DomainHandler {
       this.deps,
     );
     if (!parsed) return;
-    const template = this.findTemplate(parsed.templateId);
+    let template = this.findTemplate(parsed.templateId);
     if (!template) {
       this.refuseUnknownTemplate('dataops:anonymize:preview', msg, parsed.templateId);
       return;
@@ -8107,6 +8206,13 @@ export class DataOpsHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
+      // The automatic template's rules, read from the org again: what Apply masks with.
+      let automatic: AutomaticMaskingPlan | undefined;
+      if (isAutomaticTemplate(template)) {
+        const planned = await this.automaticTemplateOf(parsed.orgId, parsed.objects, 'again');
+        template = planned.template;
+        automatic = planned.plan;
+      }
       const { AnonymizationEngine } = await import('../../modules/dataops/AnonymizationEngine.js');
       // The window's key, as Apply's engine is given: see `maskingKey`.
       const engine = new AnonymizationEngine(undefined, this.maskingKey);
@@ -8187,6 +8293,7 @@ export class DataOpsHandler implements DomainHandler {
         templateId: parsed.templateId,
         objects,
         fieldsNotFound,
+        ...(automatic ? { automatic } : {}),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} objects=${objects.length}`);
@@ -8238,7 +8345,7 @@ export class DataOpsHandler implements DomainHandler {
     if (!parsed) return;
     try {
       const name = parsed.name.trim();
-      const taken = [...ANONYMIZATION_TEMPLATES, ...this.savedTemplates.list()].some(
+      const taken = this.listedTemplates().some(
         (t) => t.name.trim().toLowerCase() === name.toLowerCase(),
       );
       if (taken) {
@@ -8277,7 +8384,7 @@ export class DataOpsHandler implements DomainHandler {
     );
     if (!parsed) return;
     const { templateId } = parsed;
-    if (ANONYMIZATION_TEMPLATES.some((t) => t.id === templateId)) {
+    if ([...ANONYMIZATION_TEMPLATES, AUTO_PERSONAL_TEMPLATE].some((t) => t.id === templateId)) {
       sendHandlerError(
         this.deps,
         'dataops:anonymization-template:delete',

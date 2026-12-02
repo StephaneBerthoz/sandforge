@@ -13,6 +13,7 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedField } from './DataQualityScanner.js';
+import { everyPersonalField } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
 import type { OrgSession } from './RecordRemoval.js';
 import {
@@ -33,6 +34,13 @@ export type InventoryDetector = Pick<PIIDetector, 'detectPII' | 'contentMatches'
 export interface InventoryRequest {
   orgId: string;
   objects: string[];
+  /**
+   * List, besides the fields the detector and the org name, every field the
+   * mode `everything` anonymizes (`everyPersonalField`): names, companies,
+   * addresses, birthdates, long texts. What the automatic masking template
+   * is drawn from.
+   */
+  everything?: boolean;
 }
 
 /**
@@ -91,6 +99,7 @@ async function inventoryObject(
   detector: InventoryDetector,
   requested: string,
   orgClassification?: ObjectClassification,
+  everything = false,
 ): Promise<PiiInventoryObjectResult> {
   let described;
   let objectApiName: string;
@@ -124,13 +133,16 @@ async function inventoryObject(
     sampleError = extractErrorMessage(err);
   }
 
-  const detected = withOrgClassification(
+  const nameOrOrg = withOrgClassification(
     sampleError
       ? byNameAndType
       : detectPersonalData(detector, objectApiName, described.fields, sample),
     described.fields,
     classified,
   );
+  const detected = everything
+    ? everyPersonalField(objectApiName, described.fields, nameOrOrg)
+    : nameOrOrg;
   const fields: PiiInventoryField[] = detected
     .map((d) => {
       const kind = searchKindOf(d.field);
@@ -217,6 +229,7 @@ export async function inventoryPersonalData(
         detector,
         objectApiName,
         classification?.objects.get(objectApiName),
+        request.everything === true,
       ),
     );
   }

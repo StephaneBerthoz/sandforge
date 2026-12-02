@@ -1,4 +1,5 @@
 import type { MutedAutomation } from '../utils/automation-mute.js';
+import type { RunAnonymizationMode } from '../utils/anonymization-mode.js';
 import type { ForgeRunGateStop } from '../utils/forge-run-gate.js';
 import type {
   AnonymizationMethod,
@@ -117,6 +118,14 @@ export interface ForgeConfig {
   targetOrgId: string;
   /** Whether to anonymize personally identifiable information */
   anonymizePII: boolean;
+  /**
+   * What the run anonymizes when it anonymizes: `everything` adds, to the
+   * fields the detector names and those the org classifies, the names of
+   * people and companies, every part of an address, the birthdates and the
+   * long texts (redacted where they stand). Absent or `standard`, the
+   * detector's and the org's fields, as before the setting.
+   */
+  anonymizationMode?: RunAnonymizationMode;
   /** Whether to skip objects with zero matching records */
   skipEmpty: boolean;
   /** Batch size for bulk operations — 'auto' lets the engine decide */

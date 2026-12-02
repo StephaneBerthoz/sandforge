@@ -1001,7 +1001,11 @@ export function registerForgeGraphViewListener(
   handlers: Pick<ExtensionHandlers, 'postSettings'>,
 ): vscode.Disposable {
   return vscode.workspace.onDidChangeConfiguration((event) => {
-    if (event.affectsConfiguration('sandforge.forge.graphView')) {
+    // So is `sandforge.anonymization.mode`: what a run anonymizes by default.
+    if (
+      event.affectsConfiguration('sandforge.forge.graphView') ||
+      event.affectsConfiguration('sandforge.anonymization.mode')
+    ) {
       handlers.postSettings();
     }
   });

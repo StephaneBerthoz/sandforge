@@ -6,6 +6,7 @@ import '../../../i18n';
 import en from '../../../i18n/locales/en.json';
 import { AutopilotWizard } from './AutopilotWizard';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
+import { useAnonymizationModeStore } from '../../../stores/useAnonymizationModeStore';
 
 /** Fixture graph returned by scan-schema responses. */
 const GRAPH: AutopilotGraph = {
@@ -395,6 +396,27 @@ describe('AutopilotWizard', () => {
     expect(mockPlanMutate).toHaveBeenCalledTimes(1);
     // The scan's parents are not picked for the user.
     expect(useAutopilotStore.getState().selectedObjects).toEqual(['Account']);
+  });
+
+  it('asks for the plan of every personal field in the mode everything, a framework picked staying the one picked', () => {
+    useAnonymizationModeStore.setState({ setting: 'everything' });
+    try {
+      const { rerender } = render(wizard());
+      toObjects(rerender);
+      fireEvent.click(screen.getByTestId('object-Account'));
+      fireEvent.click(screen.getByTestId('seed-wizard-next'));
+      scanState = { ...scanState, data: { graph: GRAPH } };
+      rerender(wizard());
+
+      expect(mockPlanMutate).toHaveBeenLastCalledWith({
+        complianceFramework: 'every_personal_field',
+        objectFilters: {},
+        overrides: [],
+      });
+      expect(useAutopilotStore.getState().complianceFramework).toBe('every_personal_field');
+    } finally {
+      useAnonymizationModeStore.setState({ setting: undefined });
+    }
   });
 
   it('scans even when every listed object is picked: no earlier scan covers them', () => {

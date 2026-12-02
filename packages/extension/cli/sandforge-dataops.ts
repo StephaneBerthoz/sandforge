@@ -69,6 +69,7 @@ import { ACCOUNT } from '../src/core/common/platformRecords.js';
 import type { ReplacedOrgRestoreQuestion } from '../src/bridge/handlers/HandlerTypes.js';
 import type {
   AnonymizationTemplateRule,
+  AutomaticMaskingPlan,
   DataOpsAct,
   DataOpsAutomationAnswer,
   DataOpsAutomationObject,
@@ -83,6 +84,10 @@ import type {
   SliceSetResult,
 } from '@sandforge/shared';
 import {
+  ANONYMIZATION_ENV,
+  ANONYMIZE_EVERYTHING_FLAG,
+  AUTO_PERSONAL_TEMPLATE_ID,
+  commandLineRunMode,
   formatDurationSec,
   historyHoldsValues,
   MAX_SLICES_PER_SET,
@@ -112,7 +117,8 @@ templates, without the editor.
 
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
-    --org <alias> [--object <ApiName>] (--template <id> | --rules <file>) [options]
+    --org <alias> [--object <ApiName>] (--template <id> | --rules <file>
+    | --anonymize-everything) [options]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
     --org <alias> --restore <snapshot or set> [--slice <k[,k]>] [--rewrite-all]
     [--include-changed] [--store <dir>] [--yes]
@@ -130,8 +136,18 @@ Required:
                          templates, which lists the templates (both below)
   --org <alias>          sf CLI alias of the org
   --template <id>        a template that ships (tpl-gdpr-standard, tpl-ccpa-california,
-                         tpl-hipaa-health, tpl-sandbox-scrub, tpl-gdpr-complete) or one
-                         saved in the store
+                         tpl-hipaa-health, tpl-sandbox-scrub, tpl-gdpr-complete,
+                         tpl-auto-personal) or one saved in the store.
+                         tpl-auto-personal, Every personal field, masks every
+                         personal field of the objects, its rules read from the
+                         org at the run: names of people and companies, every
+                         part of an address, emails, phones, birthdates, the
+                         fields the org classifies, free text (redact). Without
+                         --object, the objects the other templates mask
+  --anonymize-everything the same as --template tpl-auto-personal: what the
+                         sandforge.anonymization.mode setting calls everything.
+                         ${ANONYMIZATION_ENV}=everything does the same when
+                         neither --template nor --rules is given
   --rules <file>         or a JSON file of rules, saved in the store as a template:
                          {"name": "...", "rules": [{"fieldPattern": "Contact.Email",
                          "ruleType": "hash"}]} — a rule as the panel's editor saves it,
@@ -368,6 +384,7 @@ const FLAGS: CommandFlags = {
     '--yes',
     '--json',
     '--verify',
+    ANONYMIZE_EVERYTHING_FLAG,
     ...DATAOPS_AUTOMATION_SWITCHES,
   ],
   values: [
@@ -422,7 +439,14 @@ function readRulesFile(file: string): FileRules {
 }
 
 /** Read the command line, or explain why it cannot be read. */
-export function parseArgs(argv: string[]): CliArgs {
+/**
+ * @param env - The environment, for {@link ANONYMIZATION_ENV}: what a run
+ *   masks with when the line names no template.
+ */
+export function parseArgs(
+  argv: string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): CliArgs {
   const args = argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
     process.stdout.write(HELP);
@@ -541,6 +565,7 @@ export function parseArgs(argv: string[]): CliArgs {
       '--max-requests',
       '--abandon',
       '--purge-history',
+      ANONYMIZE_EVERYTHING_FLAG,
     ].filter((flag) => args.includes(flag));
     if (extra.length > 0) {
       refuseLine(`--restore puts a snapshot back as it is: drop ${extra.join(', ')}.`);
@@ -573,10 +598,30 @@ export function parseArgs(argv: string[]): CliArgs {
     refuseLine(`Not an SObject API name: "${object}"`);
   }
 
-  const templateId = get('--template');
+  const named = get('--template');
   const rulesFile = get('--rules');
+  const everythingAsked = args.includes(ANONYMIZE_EVERYTHING_FLAG);
+  if (
+    everythingAsked &&
+    ((named !== undefined && named !== AUTO_PERSONAL_TEMPLATE_ID) || rulesFile !== undefined)
+  ) {
+    refuseLine(
+      `${ANONYMIZE_EVERYTHING_FLAG} masks with ${AUTO_PERSONAL_TEMPLATE_ID}, every personal ` +
+        `field: drop ${rulesFile !== undefined ? '--rules' : '--template'}, or the flag.`,
+    );
+  }
+  // The flag, or the variable, when the line names no rules of its own:
+  // nothing changes silently, a line that names a template masks with it.
+  const templateId =
+    named ??
+    (rulesFile === undefined && commandLineRunMode(everythingAsked, env) === 'everything'
+      ? AUTO_PERSONAL_TEMPLATE_ID
+      : undefined);
   if ((templateId === undefined) === (rulesFile === undefined)) {
-    refuseLine('Give one of --template or --rules: the rules a run masks with.');
+    refuseLine(
+      'Give one of --template or --rules: the rules a run masks with ' +
+        `(or ${ANONYMIZE_EVERYTHING_FLAG}, every personal field).`,
+    );
   }
   if (dryRun && resume) refuseLine('Give one of --dry-run or --resume.');
 
@@ -611,6 +656,8 @@ interface Listed {
   id: string;
   name: string;
   saved?: boolean;
+  /** The template whose rules a run draws from the org. */
+  automatic?: true;
   rules: Array<{ fieldPattern: string; ruleType: string; config?: unknown }>;
 }
 
@@ -981,6 +1028,45 @@ export function slicePlanLines(plan: SlicePlan, slices: number, store: string): 
 }
 
 /**
+ * What a run of the automatic template masks with, as it drew it from the
+ * org: the objects (the default ones, said so), how many rules, the fields
+ * the org classifies that the user cannot see, the personal fields no run
+ * may write, the objects not read and the classification refused. No value.
+ *
+ * @param plan - The coverage's plan; none for a template of its own rules.
+ */
+export function automaticPlanLines(plan: AutomaticMaskingPlan | undefined): string[] {
+  if (plan === undefined) return [];
+  const lines = [
+    `  anonymize everything: ${plan.rules.length} rule(s) drawn from the org` +
+      (plan.frozen ? ', those of the run that stopped, kept with where it stopped' : '') +
+      ` on ${plan.objects.join(', ') || 'no object'}` +
+      (plan.defaultObjects
+        ? ' (the objects the other templates mask: name another with --object)'
+        : ''),
+    '    fields field-level security hides from this user are not read, so not masked',
+  ];
+  const byObject = (fields: ReadonlyArray<{ objectApiName: string; fieldApiName: string }>) =>
+    fields.map((f) => `${f.objectApiName}.${f.fieldApiName}`).join(', ');
+  if (plan.hidden.length > 0) {
+    lines.push(
+      `    classified by the org, hidden from this user, not masked: ${byObject(plan.hidden)}`,
+    );
+  }
+  if (plan.unwritable.length > 0) {
+    lines.push(`    personal, but no run may write them: ${byObject(plan.unwritable)}`);
+  }
+  for (const o of plan.unread) lines.push(`    ${o.objectApiName} not read: ${o.message}`);
+  for (const o of plan.classificationRefused) {
+    lines.push(
+      `    ${o.objectApiName}: how the org classifies its fields was not read (${o.message}); ` +
+        'the detector alone named them',
+    );
+  }
+  return lines;
+}
+
+/**
  * The lines a dry run comes to: per object, the records a run would mask
  * under its filter, each field with its method, the fields the org lacks, and
  * the first records masked as a run masks them — their new values only. An
@@ -1343,6 +1429,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             tool: 'sandforge-dataops',
             command,
             org: args.org,
+            // What the run anonymizes by default: every personal field with
+            // the automatic template, its own rules with any other.
+            ...(command !== 'restore'
+              ? {
+                  anonymizationMode:
+                    args.templateId === AUTO_PERSONAL_TEMPLATE_ID ? 'everything' : 'standard',
+                }
+              : {}),
             // What the coverage's counts are read against: a run in slices
             // masks an object past what one snapshot holds.
             ...(args.slices ? { slices: true } : {}),
@@ -1534,7 +1628,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
   }
   const object = args.object;
-  if (object !== undefined && !masksObject(template, object)) {
+  /** The automatic template, whose rules the run draws from the org. */
+  const automaticRun = template.automatic === true;
+  if (object !== undefined && !automaticRun && !masksObject(template, object)) {
     fail(`Template "${template.name}" has no rule for ${object}: a run would mask nothing.`);
     return;
   }
@@ -1546,7 +1642,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   };
   log(
     `template: ${template.name} (${template.id})  ` +
-      (object !== undefined ? `object: ${object}` : 'objects: every object the template masks') +
+      (object !== undefined
+        ? `object: ${object}`
+        : automaticRun
+          ? 'objects: those the other templates mask'
+          : 'objects: every object the template masks') +
       (args.where !== undefined ? `  where: ${args.where}` : '') +
       (args.slices ? '  in slices' : ''),
   );
@@ -1634,15 +1734,24 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       log(line);
     }
     for (const line of historyLines(history, args.purgeHistory)) log(line);
+    for (const line of automaticPlanLines(
+      coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
+    )) {
+      log(line);
+    }
     // The personal fields of those objects no rule masks, read as the
-    // panel's Masking reads them: an inventory of their last records.
-    const gaps = await send('dataops:anonymize:gaps', {
-      orgId: args.org,
-      templateId: template.id,
-      ...(object !== undefined ? { objects: [object] } : {}),
-    });
-    if (failed(gaps)) log(`  the personal fields no rule masks were not read: ${reason(gaps)}`);
-    else {
+    // panel's Masking reads them: an inventory of their last records. The
+    // automatic template's rules are that inventory's.
+    const gaps = automaticRun
+      ? undefined
+      : await send('dataops:anonymize:gaps', {
+          orgId: args.org,
+          templateId: template.id,
+          ...(object !== undefined ? { objects: [object] } : {}),
+        });
+    if (gaps !== undefined && failed(gaps)) {
+      log(`  the personal fields no rule masks were not read: ${reason(gaps)}`);
+    } else if (gaps !== undefined) {
       for (const line of gapLines(gaps.payload as unknown as MaskingTemplateGaps, template.id)) {
         log(line);
       }
@@ -1706,6 +1815,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // of the template left open are refused by the handler before the guard,
   // in its words: a refusal of the line's own said the same twice over.
 
+  // What the automatic template masks with, drawn from the org, said before the question.
+  for (const line of automaticPlanLines(
+    coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
+  )) {
+    log(line);
+  }
   // What field history keeps of what it masks, said before the question; a
   // delete of it the user may not make is refused before it is asked.
   for (const line of historyLines(history, args.purgeHistory)) log(line);

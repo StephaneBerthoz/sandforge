@@ -45,6 +45,7 @@ export const complianceFrameworkTypeSchema = z.enum([
   'ccpa',
   'hipaa',
   'pci_dss',
+  'every_personal_field',
   'custom',
   'none',
 ]);

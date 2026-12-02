@@ -1,0 +1,220 @@
+/**
+ * What "anonymize everything" covers of an object, beyond the fields the
+ * personal data detector names and those the org classifies: the one rule
+ * DataOps' automatic template, Forge and Autopilot read in the mode
+ * `everything` (`sandforge.anonymization.mode`), so that none of them
+ * anonymizes a field another leaves.
+ *
+ * The detector names a field from its name, its type and the values it
+ * holds. It leaves what holds a person without saying so: `LastName` and
+ * `FirstName` (a name, not a pattern), an account's name — a customer's,
+ * which is confidential too — every part of an address but the street, a
+ * birthdate under any name but `Birthdate`, and the free text people write
+ * about someone. In the mode `everything`, each of those is anonymized as
+ * well:
+ * - the names of people: first, middle and last names, a suffix, the name a
+ *   web form supplied, an assistant's name, a custom field the detector reads
+ *   as a name;
+ * - the names of companies: an account's name, a lead's company, the company
+ *   a web form supplied;
+ * - every part of an address, a compound field's (street, city, state, postal
+ *   code, country, and its coordinates) or a field named as one;
+ * - a date whose name says birth;
+ * - a long text (text area, long text, rich text).
+ *
+ * Stay as they are: the Id, the lookups, the checkboxes, the dates the
+ * platform stamps, the amounts, and what the org computes — a formula, a
+ * number it assigns. A field nobody writes is not anonymized: the run could
+ * not write it either.
+ *
+ * Pure: it reads the describe of one object, and neither the org nor the page.
+ */
+
+import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import type { DescribedField } from './DataQualityScanner.js';
+import type { PersonalDataField } from './personalDataFields.js';
+
+/** What the mode `everything` adds a field for. */
+export type EveryPersonalFieldKind =
+  'person_name' | 'company_name' | 'address' | 'birthdate' | 'free_text';
+
+/** What the rule reads of a field: a Forge describe and a DataOps describe both give it. */
+export interface EverythingCandidate {
+  name: string;
+  type: string;
+  createable?: boolean;
+  updateable?: boolean;
+  calculated?: boolean;
+  autoNumber?: boolean;
+  /** The compound field the field is a part of: an address, a location. */
+  compoundFieldName?: unknown;
+}
+
+/** The parts of a person's name the platform keeps apart, and the names of the people a record names. */
+const PERSON_NAMES: ReadonlySet<string> = new Set([
+  'FirstName',
+  'MiddleName',
+  'LastName',
+  'Suffix',
+  'SuppliedName',
+  'AssistantName',
+  'PersonAssistantName',
+]);
+
+/** Fields that hold a company's name, whatever the object. */
+const COMPANY_NAMES: ReadonlySet<string> = new Set(['Company', 'CompanyName', 'SuppliedCompany']);
+
+/** Types a name, a company or an address part is written in as text. */
+const TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'textarea', 'encryptedstring']);
+
+/** Types an address part is written in: text, a picked state or country, the coordinates. */
+const ADDRESS_PART_TYPES: ReadonlySet<string> = new Set([
+  ...TEXT_TYPES,
+  'picklist',
+  'combobox',
+  'double',
+]);
+
+/**
+ * The parts of a standard address, after its prefix (`Mailing`, `Other`,
+ * `Billing`, `Shipping`, `PersonMailing`, or none for a lead's): read by name
+ * where the describe does not say which compound the field is a part of.
+ * `GeocodeAccuracy` says how precise the coordinates are, and nothing of
+ * where someone lives.
+ */
+const ADDRESS_PART =
+  /^(?:Person)?(?:Mailing|Other|Billing|Shipping)?(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)$/;
+
+/** Words of a custom field's API name that give it to an address. */
+const ADDRESS_WORDS =
+  /(?:^|_)(?:address|street|city|zip|postal_?code|postcode|adresse|ville)(?:_|$)/i;
+
+/** A date whose name says it is someone's birth. */
+const BIRTH = /birth|(?:^|_)dob(?:_|$)|naissance/i;
+
+/**
+ * Whether a person or an integration writes the field: a run can write it
+ * too. A describe that does not say — a Forge graph's of an object read
+ * whole — reads as written, as Forge reads it.
+ */
+function writtenByPeople(field: EverythingCandidate): boolean {
+  return field.createable !== false || field.updateable !== false;
+}
+
+/** Whether a part of a compound address, by the describe, or by its name. */
+function isAddressPart(field: EverythingCandidate): boolean {
+  const compound = field.compoundFieldName;
+  if (typeof compound === 'string' && compound !== '') {
+    return !/GeocodeAccuracy$/.test(field.name) && /address$/i.test(compound);
+  }
+  if (ADDRESS_PART.test(field.name)) return true;
+  return /__c$/i.test(field.name) && ADDRESS_WORDS.test(field.name.replace(/__c$/i, ''));
+}
+
+/**
+ * What the mode `everything` anonymizes a field of an object for, or
+ * `undefined` when it leaves the field to the detector and the org's
+ * classification — and as it is, if neither names it.
+ *
+ * @param objectApiName - The object the field belongs to.
+ * @param field - The field, as a describe gives it.
+ */
+export function everythingKindOf(
+  objectApiName: string,
+  field: EverythingCandidate,
+): EveryPersonalFieldKind | undefined {
+  if (!writtenByPeople(field) || field.calculated === true || field.autoNumber === true) {
+    return undefined;
+  }
+  const type = field.type.toLowerCase();
+  if (TEXT_TYPES.has(type)) {
+    if (PERSON_NAMES.has(field.name) || isPersonNameField(field.name)) return 'person_name';
+    if (COMPANY_NAMES.has(field.name)) return 'company_name';
+    if (objectApiName.toLowerCase() === 'account' && field.name === 'Name') return 'company_name';
+  }
+  if (ADDRESS_PART_TYPES.has(type) && isAddressPart(field)) return 'address';
+  if ((type === 'date' || type === 'datetime') && BIRTH.test(field.name)) return 'birthdate';
+  if (type === 'textarea') return 'free_text';
+  return undefined;
+}
+
+/** The detector's pattern each kind is listed under, which the rule a field gets is chosen by. */
+const KIND_PATTERN: Readonly<Record<EveryPersonalFieldKind, string>> = {
+  person_name: 'person_name',
+  company_name: 'company_name',
+  address: 'address',
+  birthdate: 'birthdate',
+  free_text: 'free_text',
+};
+
+/**
+ * Every personal field of an object in the mode `everything`: what the
+ * detector or the org's classification named (`named`, as the inventory
+ * lists it), then each field {@link everythingKindOf} adds, in the order of
+ * the describe. A field named already keeps what was said of it.
+ *
+ * @param objectApiName - The object.
+ * @param fields - Its described fields.
+ * @param named - The fields the detector or the org's classification named on it.
+ */
+export function everyPersonalField(
+  objectApiName: string,
+  fields: readonly DescribedField[],
+  named: readonly PersonalDataField[],
+): PersonalDataField[] {
+  const listed = new Set(named.map((n) => n.field.name.toLowerCase()));
+  const all: PersonalDataField[] = [...named];
+  for (const field of fields) {
+    if (listed.has(field.name.toLowerCase())) continue;
+    const kind = everythingKindOf(objectApiName, field);
+    if (kind === undefined) continue;
+    listed.add(field.name.toLowerCase());
+    all.push({ field, classification: 'PII', detectedBy: 'name', pattern: KIND_PATTERN[kind] });
+  }
+  return all;
+}
+
+/**
+ * The fields of an object the mode `everything` anonymizes besides those a
+ * module already names personal: by API name, in the order of the describe.
+ * Forge and Autopilot add them to what their detector named.
+ *
+ * @param objectApiName - The object.
+ * @param fields - Its described fields.
+ * @param named - The API names already named personal.
+ */
+export function everythingFieldNames(
+  objectApiName: string,
+  fields: readonly EverythingCandidate[],
+  named: readonly string[],
+): string[] {
+  const listed = new Set(named.map((n) => n.toLowerCase()));
+  return fields
+    .filter(
+      (f) => !listed.has(f.name.toLowerCase()) && everythingKindOf(objectApiName, f) !== undefined,
+    )
+    .map((f) => f.name);
+}
+
+/**
+ * The personal fields of an object a run anonymizes in its mode: those the
+ * detector names (`detect`), and in the mode `everything` each field
+ * {@link everythingKindOf} adds after them. What Forge's discovery puts on a
+ * node.
+ *
+ * @param detect - The detector's names for the fields.
+ * @param objectApiName - The object.
+ * @param fields - Its described fields.
+ * @param mode - The run's mode; absent, `standard`.
+ */
+export function personalFieldsOfMode<F extends EverythingCandidate>(
+  detect: (fields: readonly F[]) => string[],
+  objectApiName: string,
+  fields: readonly F[],
+  mode: 'standard' | 'everything' | undefined,
+): string[] {
+  const named = detect(fields);
+  return mode === 'everything'
+    ? [...named, ...everythingFieldNames(objectApiName, fields, named)]
+    : named;
+}

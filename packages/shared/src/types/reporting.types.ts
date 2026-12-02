@@ -395,6 +395,11 @@ export interface AuditRunContext {
   /** Whether the run anonymized the personal data of the fields selected for it. */
   anonymized: boolean;
   /**
+   * Present when the run anonymized every personal field (the mode
+   * `everything`): names, addresses, birthdates and long texts too.
+   */
+  anonymizationMode?: 'everything';
+  /**
    * What the run did with the email addresses and phone numbers it wrote, as
    * its config chose: neutralized, or kept as the source holds them. Said of a
    * run stopped before it wrote too, which never reports counts.

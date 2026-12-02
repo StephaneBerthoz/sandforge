@@ -122,6 +122,27 @@ describe('the attestation of a masking', () => {
     ]);
   });
 
+  it('says the masking anonymized everything with the automatic template, and standard otherwise', async () => {
+    const standard = await verified();
+    expect(attestationOf(standard).anonymizationMode).toBe('standard');
+    expect(attestationMarkdown(standard)).toContain(
+      "- Anonymization: standard, the template's rules",
+    );
+
+    const everything = await verifyMasking(
+      READS,
+      {
+        ...TO_VERIFY,
+        template: { id: 'tpl-auto-personal', name: 'Every personal field (automatic)' },
+      },
+      { verificationId: 'v-2', org: { name: 'UAT', type: 'Sandbox' } },
+    );
+    expect(attestationOf(everything).anonymizationMode).toBe('everything');
+    expect(attestationMarkdown(everything)).toContain(
+      '- Anonymization: everything, every personal field of its objects',
+    );
+  });
+
   it('holds no value read from the org and no record Id, in JSON or in Markdown', async () => {
     const verification = await verified();
     // The page is given the Ids of what is left: the attestation never.

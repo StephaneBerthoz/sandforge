@@ -2156,6 +2156,15 @@ describe('registerForgeGraphViewListener', () => {
     expect(postSettings).toHaveBeenCalledTimes(1);
   });
 
+  it('tells the panels the settings again when the anonymization mode changes', () => {
+    const postSettings = vi.fn();
+    registerForgeGraphViewListener({ postSettings });
+
+    configurationListeners.forEach((listener) => listener(change('sandforge.anonymization.mode')));
+
+    expect(postSettings).toHaveBeenCalledTimes(1);
+  });
+
   it('says nothing when Grappe is turned on or off: no page lists it any more', () => {
     const postSettings = vi.fn();
     registerForgeGraphViewListener({ postSettings });

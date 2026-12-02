@@ -6,6 +6,7 @@ import type {
   ForgeGraphEdge,
 } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
 import { isExcludedFromCopy } from './excludedObjects.js';
@@ -720,7 +721,12 @@ export class GraphDiscoveryService {
         // do the records a query chooses: none read, the run says so.
         const theRecord =
           depth === 0 && (isCountedById(config) || rootsQueryCounted(config) !== undefined);
-        const piiFields = this.deps.detectPII(describe.fields);
+        const piiFields = personalFieldsOfMode(
+          this.deps.detectPII,
+          objectName,
+          describe.fields,
+          config.anonymizationMode,
+        );
         const createableFieldCount = describe.fields.filter((f) => f.type !== 'id').length;
         const node: ForgeGraphNode = {
           objectApiName: objectName,
@@ -935,7 +941,7 @@ export class GraphDiscoveryService {
    */
   async readPersonalFields(
     graph: ForgeGraph,
-    config: Pick<ForgeConfig, 'sourceOrgId' | 'anonymizePII'>,
+    config: Pick<ForgeConfig, 'sourceOrgId' | 'anonymizePII' | 'anonymizationMode'>,
     signal?: AbortSignal,
   ): Promise<ForgeGraph> {
     const unread = graph.nodes.filter((node) => !knowsItsFields(node) && node.status !== 'error');
@@ -949,7 +955,12 @@ export class GraphDiscoveryService {
               objectApiName,
               signal,
             );
-            const piiFields = this.deps.detectPII(describe.fields);
+            const piiFields = personalFieldsOfMode(
+              this.deps.detectPII,
+              objectApiName,
+              describe.fields,
+              config.anonymizationMode,
+            );
             if (piiFields.length > 0) found.set(objectApiName, piiFields);
           } catch (err: unknown) {
             logger.warn(

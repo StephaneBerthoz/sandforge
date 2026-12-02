@@ -34,6 +34,7 @@ import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
 import { TemplateGaps } from './TemplateGaps';
+import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
 import { TemplateExportButton, TemplateImportButton } from './TemplateFileButtons';
 
 /** AnonymizePanel component props. */
@@ -829,21 +830,32 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
             />
             <CardBody>
               <div className="flex flex-col gap-2">
-                <span className="text-xs text-text-secondary" data-testid="template-rule-count">
-                  {t('dataops.ruleCount', { count: selectedTemplate.rules.length })}
-                </span>
-                {/* What the host sends: `Object.Field` and the method. The
-                    badges used to read `fieldApiName` and `method`, which no
-                    template the host lists carries: each one read ": ". */}
-                <div className="flex flex-wrap gap-1">
-                  {selectedTemplate.rules.map((rule, i) => (
-                    <Badge key={`${rule.fieldPattern}-${i}`} variant="default">
-                      {rule.fieldPattern}: {ruleTypeLabel(t, rule.ruleType)}
-                    </Badge>
-                  ))}
-                </div>
-                {/* What its rules leave in this org: read here or with Preview. */}
-                {orgId && onSaveTemplate && (
+                {/* The automatic template has no rule of its own: the
+                    confirmation and Preview read them from the org. */}
+                {selectedTemplate.automatic ? (
+                  <AutomaticTemplatePlan
+                    plan={selectedPreview?.automatic ?? selectedCoverage?.automatic}
+                  />
+                ) : (
+                  <>
+                    <span className="text-xs text-text-secondary" data-testid="template-rule-count">
+                      {t('dataops.ruleCount', { count: selectedTemplate.rules.length })}
+                    </span>
+                    {/* What the host sends: `Object.Field` and the method. The
+                        badges used to read `fieldApiName` and `method`, which no
+                        template the host lists carries: each one read ": ". */}
+                    <div className="flex flex-wrap gap-1">
+                      {selectedTemplate.rules.map((rule, i) => (
+                        <Badge key={`${rule.fieldPattern}-${i}`} variant="default">
+                          {rule.fieldPattern}: {ruleTypeLabel(t, rule.ruleType)}
+                        </Badge>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {/* What its rules leave in this org: read here or with Preview.
+                    The automatic template's rules are that inventory's. */}
+                {orgId && onSaveTemplate && !selectedTemplate.automatic && (
                   <TemplateGaps
                     orgId={orgId}
                     template={selectedTemplate}
@@ -969,7 +981,10 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                         {t('dataops.deleteTemplate')}
                       </Button>
                     )}
-                    <TemplateExportButton template={selectedTemplate} />
+                    {/* Its rules are an org's, read at each run: a file of none masks nothing. */}
+                    {!selectedTemplate.automatic && (
+                      <TemplateExportButton template={selectedTemplate} />
+                    )}
                   </div>
                   {/* A question of its own, on a line below Apply: a bare
                       red Confirm took the Delete's place on the row of

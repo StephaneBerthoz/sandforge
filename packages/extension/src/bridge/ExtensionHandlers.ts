@@ -1065,7 +1065,13 @@ export class ExtensionHandlers {
 
     // Settings & infrastructure
     route(
-      ['settings:get', 'settings:update', 'telemetry:status', 'telemetry:toggle'],
+      [
+        'settings:get',
+        'settings:update',
+        'telemetry:status',
+        'telemetry:toggle',
+        'anonymization:mode:ask',
+      ],
       this.settingsHandler,
     );
 

@@ -14,6 +14,7 @@ export * from './types/maskingTemplates.types.js';
 export * from './types/dataOpsEmpty.types.js';
 export * from './types/maskingHistory.types.js';
 export * from './types/maskingVerification.types.js';
+export * from './types/automaticMasking.types.js';
 export * from './types/automation.types.js';
 export {
   type AutopilotNodeStatus,
@@ -287,6 +288,18 @@ export {
   objectsBeyondTheGraph,
 } from './utils/forge-graph-nodes.js';
 export { FORGE_GRAPH_VIEWS, isForgeGraphView } from './utils/forge-graph-view.js';
+export {
+  ANONYMIZATION_ENV,
+  ANONYMIZATION_MODE_SETTINGS,
+  ANONYMIZE_EVERYTHING_FLAG,
+  AUTO_PERSONAL_TEMPLATE_ID,
+  anonymizationModeSettingOf,
+  commandLineRunMode,
+  isAnonymizationModeSetting,
+  runModeOf,
+  type AnonymizationModeSetting,
+  type RunAnonymizationMode,
+} from './utils/anonymization-mode.js';
 export {
   orgClassificationLabel,
   orgClassifiedFieldsOf,

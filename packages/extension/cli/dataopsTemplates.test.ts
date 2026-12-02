@@ -89,12 +89,13 @@ describe('runTemplates', () => {
     expect(runTemplates({ storeDir: store, json: false }, io)).toBe(0);
 
     const text = io.out.join('');
-    const ids = [...ANONYMIZATION_TEMPLATES.map((t) => t.id), saved];
+    const ids = [...ANONYMIZATION_TEMPLATES.map((t) => t.id), 'tpl-auto-personal', saved];
     const at = ids.map((id) => text.indexOf(id));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(text).toContain('GDPR Standard');
     expect(text).toMatch(/Contacts, hashed .*1 rule on Contact.*saved/);
+    expect(text).toMatch(/tpl-auto-personal .*rules read from the org at the run/);
   });
 
   it('lists them as JSON, each with its rules as a file holds them', () => {
@@ -111,6 +112,7 @@ describe('runTemplates', () => {
     expect(listed).toMatchObject({ tool: 'sandforge-dataops', command: 'templates' });
     expect(listed.templates.map((t) => t.saved)).toEqual([
       ...ANONYMIZATION_TEMPLATES.map(() => false),
+      false,
       true,
     ]);
     expect(listed.templates[0]?.rules).toHaveLength(ANONYMIZATION_TEMPLATES[0].rules.length);
@@ -176,6 +178,17 @@ describe('runTemplates', () => {
       command: 'templates',
       exported: { id: saved, name: 'Contacts, hashed', rules: 1, file },
     });
+  });
+
+  it('refuses to write the automatic template, whose rules are an org’s, exit 1', () => {
+    const io = capture();
+    const file = join(store, 'auto.json');
+
+    expect(
+      runTemplates({ storeDir: store, exportId: 'tpl-auto-personal', out: file, json: false }, io),
+    ).toBe(1);
+    expect(io.err.join('')).toContain('no rules of its own');
+    expect(() => readFileSync(file)).toThrow();
   });
 
   it('refuses a template it does not hold, naming those it does, exit 1', () => {

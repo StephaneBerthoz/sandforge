@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CopiedAsHeldNotice } from '../../shared/CopiedAsHeldNotice';
 import type { ClonePreviewResult } from '@sandforge/shared';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -88,6 +89,8 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
       <span className="text-sm font-semibold text-(--sf-text-primary)">
         {t('seed.clone.preview.title')}
       </span>
+      {/* Said before it writes, in the mode everything: a clone from an org copies as held. */}
+      <CopiedAsHeldNotice module="seedClone" testId="clone-copied-as-held" />
 
       {/* Section 1: Insert Order */}
       <Card>

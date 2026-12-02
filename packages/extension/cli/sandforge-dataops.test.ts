@@ -50,6 +50,7 @@ import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTe
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import {
+  automaticPlanLines,
   dryRunLines,
   runWouldBeRefused,
   main,
@@ -399,6 +400,34 @@ describe('sandforge-dataops', () => {
       });
     });
 
+    it('masks every personal field with --anonymize-everything, or the variable when no template is named', () => {
+      expect(parseArgs(argv('anonymize', '--org', 'O', '--anonymize-everything'))).toMatchObject({
+        templateId: 'tpl-auto-personal',
+      });
+      expect(
+        parseArgs(argv('anonymize', '--org', 'O'), { SANDFORGE_ANONYMIZATION: 'everything' }),
+      ).toMatchObject({ templateId: 'tpl-auto-personal' });
+      // A line that names its template masks with it: nothing changes silently.
+      expect(
+        parseArgs(argv('anonymize', '--org', 'O', '--template', 'tpl-gdpr-standard'), {
+          SANDFORGE_ANONYMIZATION: 'everything',
+        }),
+      ).toMatchObject({ templateId: 'tpl-gdpr-standard' });
+    });
+
+    it('refuses --anonymize-everything with a template of its own, with exit 2', () => {
+      const { code, message } = refuse(
+        'anonymize',
+        '--org',
+        'O',
+        '--template',
+        'tpl-gdpr-standard',
+        '--anonymize-everything',
+      );
+      expect(code).toBe(2);
+      expect(message).toContain('tpl-auto-personal');
+    });
+
     it.each([
       ['no command', ['--org', 'O', '--object', 'Contact', '--template', 't']],
       ['no org', ['anonymize', '--object', 'Contact', '--template', 't']],
@@ -658,6 +687,33 @@ describe('sandforge-dataops', () => {
       // New values only: the records' own stay off the terminal.
       expect(stdout).toContain('the first records, masked as a run masks them');
       expect(stdout).not.toContain('person1@example.com');
+    });
+
+    it('says in a dry run of --anonymize-everything the rules it drew from the org, in everything, and no value', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(30, 20);
+      const before = rows.map((r) => ({ ...r }));
+      const { update } = orgOf(rows);
+
+      await run(
+        'anonymize',
+        '--org',
+        'ORG',
+        '--object',
+        'Contact',
+        '--anonymize-everything',
+        '--dry-run',
+        '--json',
+      );
+
+      expect(update).not.toHaveBeenCalled();
+      expect(rows).toEqual(before);
+      expect(stderr).toContain('template: Every personal field (automatic) (tpl-auto-personal)');
+      expect(stderr).toMatch(/anonymize everything: \d+ rule\(s\) drawn from the org on Contact/);
+      expect(stderr).toContain('LastName (fake)');
+      expect(stderr).not.toContain('personal fields no rule of the template masks');
+      expect(JSON.parse(stdout)).toMatchObject({ anonymizationMode: 'everything' });
+      expect(stdout + stderr).not.toContain('person1@example.com');
     });
 
     it('names in a dry run the personal fields its rules leave, with the rule a copy would add, and no value', async () => {
@@ -1986,5 +2042,30 @@ describe('sandforge-dataops', () => {
         '    fields: Phone (mask), PersonEmail (hash), PersonBirthdate (nullify)',
       );
     });
+  });
+});
+
+describe('automaticPlanLines', () => {
+  it('says the rules drawn from the org, the default objects, and what is not masked', () => {
+    const lines = automaticPlanLines({
+      objects: ['Contact', 'Lead'],
+      defaultObjects: true,
+      rules: [
+        { fieldPattern: 'Contact.LastName', ruleType: 'fake' },
+        { fieldPattern: 'Contact.Description', ruleType: 'redact' },
+      ],
+      hidden: [{ objectApiName: 'Contact', fieldApiName: 'Secret__c' }],
+      unwritable: [{ objectApiName: 'Lead', fieldApiName: 'Full_Name__c' }],
+      unread: [{ objectApiName: 'Case', message: 'not supported' }],
+      classificationRefused: [{ objectApiName: 'Lead', message: 'insufficient access' }],
+      toolingRequests: 2,
+    });
+    expect(lines[0]).toContain('2 rule(s) drawn from the org on Contact, Lead');
+    expect(lines[0]).toContain('--object');
+    expect(lines.join('\n')).toContain('not read, so not masked');
+    expect(lines.join('\n')).toContain('hidden from this user, not masked: Contact.Secret__c');
+    expect(lines.join('\n')).toContain('no run may write them: Lead.Full_Name__c');
+    expect(lines.join('\n')).toContain('Case not read: not supported');
+    expect(automaticPlanLines(undefined)).toEqual([]);
   });
 });

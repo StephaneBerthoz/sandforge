@@ -14,6 +14,7 @@ import { SeedWizard } from '../../Seed/SeedWizard';
 import type { WizardStep } from '../../Seed/SeedWizard';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
+import { startInMode } from '../../../stores/useAnonymizationModeStore';
 import type { AutopilotStep } from '../../../stores/useAutopilotStore';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
@@ -256,6 +257,8 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
   // under way between the two, Next turned available under the keyboard, and
   // the wizard took the focus off it.
   const [plannedScan, setPlannedScan] = useState<SchemaResultPayload | null>(null);
+  /** Whether the user picked a framework on the review: the mode's default does not replace it. */
+  const frameworkPicked = useRef(false);
   const planOwed = scanMutation.data !== null && scanMutation.data !== plannedScan;
   useEffect(() => {
     const data = scanMutation.data;
@@ -263,7 +266,16 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
     setPlannedScan(data);
     const store = useAutopilotStore.getState();
     store.setGraph(data.graph);
-    requestPlan(store.complianceFramework);
+    // In the mode `everything` — the setting, or the answer to the question
+    // it asks while unset — a plan no framework was picked for anonymizes
+    // every personal field.
+    startInMode((mode) => {
+      const now = useAutopilotStore.getState();
+      if (mode === 'everything' && !frameworkPicked.current && now.complianceFramework === 'none') {
+        now.setComplianceFramework('every_personal_field');
+      }
+      requestPlan(useAutopilotStore.getState().complianceFramework);
+    });
   }, [scanMutation.data, plannedScan, requestPlan]);
 
   /**
@@ -296,6 +308,7 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
   /** Another framework on the review: the plan is built again for it. */
   const handleFrameworkChange = useCallback(
     (framework: ComplianceFrameworkType) => {
+      frameworkPicked.current = true;
       useAutopilotStore.getState().setComplianceFramework(framework);
       requestPlan(framework);
     },

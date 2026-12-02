@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '../../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { BackupExportResult, SalesforceOrg } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { DataOpsPage } from './DataOpsPage';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
@@ -634,6 +635,54 @@ describe('DataOpsPage', () => {
         target: { value: 'tpl-ccpa' },
       });
       expect(backupObjectsAsked?.payload).toEqual({ orgId: 'org-1', templateId: 'tpl-ccpa' });
+    });
+
+    it('picks Every personal field in the mode everything until another template is picked', async () => {
+      mockTemplatesQueryState = {
+        data: {
+          templates: [
+            {
+              id: 'tpl-gdpr',
+              name: 'GDPR Template',
+              description: '',
+              complianceFramework: 'gdpr',
+              rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash', description: '' }],
+            },
+            {
+              id: 'tpl-auto-personal',
+              name: 'Every personal field (automatic)',
+              description: '',
+              complianceFramework: 'custom',
+              rules: [],
+              automatic: true,
+            },
+          ],
+        },
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+      };
+      useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
+      useAnonymizationModeStore.setState({ setting: 'everything' });
+      try {
+        const { unmount } = render(<DataOpsPage />);
+        await openAnonymizeTab();
+        const select = (): string =>
+          (screen.getByTestId('template-select') as HTMLSelectElement).value;
+        expect(select()).toBe('tpl-auto-personal');
+        // Its rules are read from the org: the card says so before any is.
+        expect(screen.getByTestId('automatic-plan-unread')).toBeDefined();
+        fireEvent.change(screen.getByTestId('template-select'), { target: { value: 'tpl-gdpr' } });
+        expect(select()).toBe('tpl-gdpr');
+        unmount();
+
+        useAnonymizationModeStore.setState({ setting: 'standard' });
+        render(<DataOpsPage />);
+        await openAnonymizeTab();
+        expect(select()).toBe('');
+      } finally {
+        useAnonymizationModeStore.setState({ setting: undefined });
+      }
     });
 
     it('offers no backup when no org is selected', async () => {
@@ -1315,6 +1364,42 @@ describe('DataOpsPage', () => {
 
       expect(mockPreviewMutate).toHaveBeenCalledWith({ orgId: 'org-1', templateId: 'tpl-1' });
       expect(mockAnonymizeMutate).not.toHaveBeenCalled();
+    });
+
+    it('asks, at the first Preview while the setting is unset, and previews Every personal field once the answer is yes', async () => {
+      useAnonymizationModeStore.setState({ setting: 'ask' });
+      mockSendBridge.mockImplementation((type: string) =>
+        type === 'anonymization:mode:ask' ? 'question-1' : undefined,
+      );
+      try {
+        await openTemplate();
+        fireEvent.click(screen.getByTestId('preview-btn'));
+
+        expect(mockSendBridge).toHaveBeenCalledWith('anonymization:mode:ask', {});
+        expect(mockPreviewMutate).not.toHaveBeenCalled();
+        act(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                id: 'a-1',
+                type: 'anonymization:mode:ask:response',
+                correlationId: 'question-1',
+                timestamp: 0,
+                payload: { mode: 'everything', setting: 'everything', kept: true },
+              },
+            }),
+          );
+        });
+        await waitFor(() =>
+          expect(mockPreviewMutate).toHaveBeenCalledWith({
+            orgId: 'org-1',
+            templateId: 'tpl-auto-personal',
+          }),
+        );
+      } finally {
+        mockSendBridge.mockReset();
+        useAnonymizationModeStore.setState({ setting: undefined });
+      }
     });
 
     it('shows what the preview answered, original beside masked', async () => {

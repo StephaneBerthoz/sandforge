@@ -244,6 +244,20 @@ describe('sandforge-autopilot --accept-emails', () => {
     expect(help).toContain('exit 1 (EMAILS_NOT_ACCEPTED)');
   });
 
+  it('anonymizes every personal field with --anonymize-everything or the variable, and goes with a framework the line names', () => {
+    expect(parseArgs(argv()).compliance).toBe('none');
+    expect(parseArgs(argv('--anonymize-everything')).compliance).toBe('every_personal_field');
+    expect(parseArgs(argv(), { SANDFORGE_ANONYMIZATION: 'everything' }).compliance).toBe(
+      'every_personal_field',
+    );
+    expect(
+      parseArgs(argv('--compliance', 'gdpr'), { SANDFORGE_ANONYMIZATION: 'everything' }).compliance,
+    ).toBe('gdpr');
+    expect(parseArgs(argv('--compliance', 'every_personal_field')).compliance).toBe(
+      'every_personal_field',
+    );
+  });
+
   it('refuses a run on All email without it, nothing written, the senders named', async () => {
     const events: string[] = [];
     orgs(events, 'all');

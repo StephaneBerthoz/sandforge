@@ -11,6 +11,7 @@
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { ANONYMIZATION_ENV } from '@sandforge/shared';
 import { FAILED_EXIT } from './exitCodes.js';
 import { STOP_CHANNEL_VARIABLE, STOP_MESSAGE, STOP_SIGNALS, stopExitCode } from './stopSignals.js';
 
@@ -121,8 +122,13 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
     new Promise((resolve, reject) => {
       // Read as each script starts: what this process sets meanwhile reaches it.
       const relayedBy = run.relayedBy ?? options.relayedBy;
+      // What a script anonymizes is said by the file of an environment or the
+      // parameters of a tool call that runs it: the variable a person sets for
+      // the command lines they run would change it with nothing said.
+      const inherited: NodeJS.ProcessEnv = { ...process.env };
+      delete inherited[ANONYMIZATION_ENV];
       const env: NodeJS.ProcessEnv = {
-        ...process.env,
+        ...inherited,
         ...(relayedBy !== undefined ? { [RELAYED_BY_VARIABLE]: relayedBy } : {}),
         ...(windows ? { [STOP_CHANNEL_VARIABLE]: 'ipc' } : {}),
       };

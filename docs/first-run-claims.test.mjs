@@ -460,11 +460,12 @@ test('both READMEs and the Autopilot guide sell Autopilot as the copy it is', ()
   assert.match(guide, /copies whole tables/i);
   assert.match(guide, /Masking is off by default/);
   assert.match(guide, /Emails and phone numbers are neutralized/);
-  // The default stays None, and the review step says what that leaves in clear.
+  // The default stays None, and the review step says what that leaves in clear:
+  // only --anonymize-everything, or the variable, makes it Every personal field.
   assert.match(guide, /\*\*None\*\* is the default, on the review step and on the command line/);
   assert.match(
     read(...EXT, 'cli', 'sandforge-autopilot.ts'),
-    /get\('--compliance', 'none'\) \?\? 'none'/,
+    /=== 'everything'\s*\?\s*'every_personal_field'\s*:\s*'none'\)/,
     'the command line masks by default now — the guide says None is its default',
   );
   assert.match(

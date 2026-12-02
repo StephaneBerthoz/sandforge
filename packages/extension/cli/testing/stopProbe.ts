@@ -6,6 +6,7 @@
  * `wait` says so on stderr and waits until it is stopped, then leaves as a
  * run stopped by that signal leaves.
  */
+import { ANONYMIZATION_ENV } from '@sandforge/shared';
 import { RELAYED_BY_VARIABLE } from '../scriptRunner.js';
 import { onStopSignal, stopExitCode } from '../stopSignals.js';
 
@@ -18,6 +19,7 @@ if (mode === 'exit') {
       args: rest,
       ipc: typeof process.send === 'function',
       relayedBy: process.env[RELAYED_BY_VARIABLE] ?? null,
+      anonymization: process.env[ANONYMIZATION_ENV] ?? null,
     })}\n`,
   );
 } else {

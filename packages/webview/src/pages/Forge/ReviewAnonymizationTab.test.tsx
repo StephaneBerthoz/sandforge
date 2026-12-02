@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import '../../i18n';
 import { ReviewAnonymizationTab } from './ReviewAnonymizationTab';
 import type { ForgeAnonymizationCategory, AnonymizationMethod } from '@sandforge/shared';
@@ -13,7 +13,7 @@ const mockApplyPreset = vi.fn();
 /** The preset the store holds; a template may have brought it back. */
 const mockPreset = vi.hoisted(() => ({ id: '' }));
 /** Whether the run anonymizes, as its config says. */
-const mockAnonymize = vi.hoisted(() => ({ on: true }));
+const mockAnonymize = vi.hoisted(() => ({ on: true, everything: false }));
 const mockSetAnonymizePII = vi.fn();
 /** A graph a test puts in place of the default one: one read for the org's classification. */
 const mockGraphOverride = vi.hoisted(() => ({ graph: undefined as unknown }));
@@ -83,7 +83,10 @@ vi.mock('../../stores/useForgeStore', () => {
         anonymizationPresetId: mockPreset.id,
         setAnonymizationPresetId: mockSetPresetId,
         applyAnonymizationPreset: mockApplyPreset,
-        config: { anonymizePII: mockAnonymize.on },
+        config: {
+          anonymizePII: mockAnonymize.on,
+          ...(mockAnonymize.everything ? { anonymizationMode: 'everything' } : {}),
+        },
         setAnonymizePII: mockSetAnonymizePII,
       }),
     {
@@ -197,6 +200,20 @@ describe('ReviewAnonymizationTab', () => {
       expect(mockSetAnonymizePII).toHaveBeenCalledWith(true);
     } finally {
       mockAnonymize.on = true;
+    }
+  });
+
+  it('says, of a run that anonymizes everything, what it anonymizes besides the fields named personal', () => {
+    expect(render(<ReviewAnonymizationTab />).queryByTestId('anonymization-everything')).toBeNull();
+    cleanup();
+    mockAnonymize.everything = true;
+    try {
+      render(<ReviewAnonymizationTab />);
+      expect(screen.getByTestId('anonymization-everything').textContent).toContain(
+        'the names of people and companies, every part of an address, birthdates and long texts',
+      );
+    } finally {
+      mockAnonymize.everything = false;
     }
   });
 

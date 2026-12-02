@@ -1,6 +1,10 @@
 import type { BaseMessage } from './base.messages.js';
 import type { ActiveOperation } from '../execution.types.js';
 import type { ForgeGraphView } from '../forge.types.js';
+import type {
+  AnonymizationModeSetting,
+  RunAnonymizationMode,
+} from '../../utils/anonymization-mode.js';
 
 /** Settings messages */
 export interface SettingsGetRequest extends BaseMessage {
@@ -22,13 +26,42 @@ export interface SettingsUpdateRequest extends BaseMessage {
  *
  * `forgeGraphView` is the `sandforge.forge.graphView` editor setting, which
  * the blob does not hold. Sent with every answer, and again, with no request
- * behind it, whenever the setting changes.
+ * behind it, whenever the setting changes. `anonymizationMode` is
+ * `sandforge.anonymization.mode`, sent the same way: what a clone, a copy or
+ * a masking anonymizes by default.
  */
 export interface SettingsResponse extends BaseMessage {
   type: 'settings:response';
   payload: {
     settings: Record<string, unknown>;
     forgeGraphView?: ForgeGraphView;
+    anonymizationMode?: AnonymizationModeSetting;
+  };
+}
+
+/**
+ * The question a run started from the panel asks while
+ * `sandforge.anonymization.mode` is `ask`: "Anonymize everything by
+ * default?". The extension asks it, keeps the answer in the setting, and
+ * says the mode the run goes in.
+ */
+export interface AnonymizationModeAskRequest extends BaseMessage {
+  type: 'anonymization:mode:ask';
+  payload: Record<string, never>;
+}
+
+/**
+ * The mode the run goes in, and the setting as it stands: `kept` says the
+ * answer was written in the setting. A question closed unanswered keeps
+ * `ask`, and the run goes `standard`; a setting answered meanwhile is not
+ * asked about again.
+ */
+export interface AnonymizationModeAskResponse extends BaseMessage {
+  type: 'anonymization:mode:ask:response';
+  payload: {
+    mode: RunAnonymizationMode;
+    setting: AnonymizationModeSetting;
+    kept: boolean;
   };
 }
 

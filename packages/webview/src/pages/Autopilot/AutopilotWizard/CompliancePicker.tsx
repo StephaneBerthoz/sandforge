@@ -51,6 +51,12 @@ const FRAMEWORK_OPTIONS: FrameworkOption[] = [
     descriptionKey: 'autopilot.step3.pciDssDesc',
     icon: 'P',
   },
+  {
+    value: 'every_personal_field',
+    labelKey: 'autopilot.step3.everyPersonalField',
+    descriptionKey: 'autopilot.step3.everyPersonalFieldDesc',
+    icon: 'E',
+  },
 ];
 
 /**

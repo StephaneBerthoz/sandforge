@@ -38,6 +38,9 @@ import type {
   StorageRoomNotCounted,
 } from '@sandforge/shared';
 import {
+  ANONYMIZATION_ENV,
+  ANONYMIZE_EVERYTHING_FLAG,
+  commandLineRunMode,
   FORGE_MAX_RECORDS_PER_OBJECT_BOUND,
   recordWriteHeaders,
   stillRunningOf,
@@ -197,7 +200,14 @@ Options:
   --max-records-per-object <n>
                          records of a selected object copied at most, the
                          first by Id, 1 to 1000000               (default: 50000)
-  --compliance <name>    none | gdpr | ccpa | hipaa | pci_dss      (default: none)
+  --compliance <name>    none | gdpr | ccpa | hipaa | pci_dss | every_personal_field
+                         (default: none). every_personal_field anonymizes the
+                         fields the detector names and those the org classifies,
+                         and the names of people and companies, every part of an
+                         address, the birthdates and the long texts
+  --anonymize-everything the same as --compliance every_personal_field;
+                         ${ANONYMIZATION_ENV}=everything does the same when
+                         --compliance is not given
   --keep-contact-points  write emails and phone numbers as read. Without it,
                          as in the panel, every address is written under
                          .invalid and every phone number as a fictional one,
@@ -368,6 +378,7 @@ const FLAGS: CommandFlags = {
     '--fail-on-partial',
     '--mute-automation',
     '--accept-emails',
+    ANONYMIZE_EVERYTHING_FLAG,
     ...CHECKPOINT_FIRST_FLAGS.switches,
   ],
   values: [
@@ -387,8 +398,20 @@ const FLAGS: CommandFlags = {
   ],
 };
 
+/** What a run of a framework anonymizes by default, as `--json` says it. */
+function modeOfCompliance(compliance: ComplianceFrameworkType): 'standard' | 'everything' {
+  return compliance === 'every_personal_field' ? 'everything' : 'standard';
+}
+
 /** Read the command line, or explain why it cannot be read. */
-export function parseArgs(argv: string[]): CliArgs {
+/**
+ * @param env - The environment, for {@link ANONYMIZATION_ENV}: the framework
+ *   a line that names none goes with.
+ */
+export function parseArgs(
+  argv: string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): CliArgs {
   const args = argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
     process.stdout.write(HELP);
@@ -422,8 +445,29 @@ export function parseArgs(argv: string[]): CliArgs {
     }
   }
 
-  const frameworks: ComplianceFrameworkType[] = ['none', 'gdpr', 'ccpa', 'hipaa', 'pci_dss'];
-  const compliance = (get('--compliance', 'none') ?? 'none') as ComplianceFrameworkType;
+  const frameworks: ComplianceFrameworkType[] = [
+    'none',
+    'gdpr',
+    'ccpa',
+    'hipaa',
+    'pci_dss',
+    'every_personal_field',
+  ];
+  const named = get('--compliance');
+  const everythingAsked = args.includes(ANONYMIZE_EVERYTHING_FLAG);
+  if (everythingAsked && named !== undefined && named !== 'every_personal_field') {
+    process.stderr.write(
+      `${ANONYMIZE_EVERYTHING_FLAG} anonymizes every personal field: drop --compliance ${named}, ` +
+        'or the flag.\n',
+    );
+    process.exit(2);
+  }
+  // The flag, or the variable, when the line names no framework: nothing
+  // changes silently, a line that names one goes with it.
+  const compliance = (named ??
+    (commandLineRunMode(everythingAsked, env) === 'everything'
+      ? 'every_personal_field'
+      : 'none')) as ComplianceFrameworkType;
   if (!frameworks.includes(compliance)) {
     process.stderr.write(`--compliance takes ${frameworks.join(', ')} — not "${compliance}".\n`);
     process.exit(2);
@@ -737,7 +781,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const detected =
     args.compliance === 'none'
       ? []
-      : detectPersonalFields(new PIIDetector(), scan.objectDescribes, classification?.objects);
+      : detectPersonalFields(
+          new PIIDetector(),
+          scan.objectDescribes,
+          classification?.objects,
+          args.compliance === 'every_personal_field',
+        );
   if (classification) {
     for (const line of classificationLines(classification, detected, scan.objectDescribes)) {
       log(line);
@@ -1108,6 +1157,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           {
             tool: 'sandforge-autopilot',
             planOnly: true,
+            anonymizationMode: modeOfCompliance(args.compliance),
             graph,
             plan,
             writeGate: {
@@ -1318,7 +1368,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // status: the summary said `stopped` alone, a word neither used.
     const ended = { status, ...result, ...(result.stopped === true ? { cancelled: true } : {}) };
     process.stdout.write(
-      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
     if (interrupted) process.stderr.write(`${autopilotInterruptedLine(result)}\n`);
     return;

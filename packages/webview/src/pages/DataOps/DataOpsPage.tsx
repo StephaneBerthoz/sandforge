@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { m } from 'framer-motion';
-import { isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
+import { AUTO_PERSONAL_TEMPLATE_ID, isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
 import type {
   AnonymizationTemplateImportResponse,
   BackupDeleteResult,
@@ -18,6 +18,7 @@ import type {
 import { useOrgStore, selectSelectedOrg } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useNotificationStore } from '../../stores/useNotificationStore';
+import { startInMode, useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -369,8 +370,16 @@ export const DataOpsPage: React.FC = () => {
   // picked since takes them off the tab.
   const maskAsked =
     landing.mask && landing.mask.orgId === currentOrg?.id ? landing.mask : undefined;
+  // In the mode `everything`, the automatic template, Every personal field,
+  // until another is picked.
+  const everythingByDefault = useAnonymizationModeStore((st) => st.setting === 'everything');
   const selectedTemplateId =
-    pickedTemplateId ?? (maskAsked ? (templateFor(templates, maskAsked.objects) ?? '') : '');
+    pickedTemplateId ??
+    (maskAsked
+      ? (templateFor(templates, maskAsked.objects) ?? '')
+      : everythingByDefault && templates.some((tpl) => tpl.id === AUTO_PERSONAL_TEMPLATE_ID)
+        ? AUTO_PERSONAL_TEMPLATE_ID
+        : '');
 
   /**
    * Bridge query: the objects Create Backup reads in the org — those a masking
@@ -804,10 +813,33 @@ export const DataOpsPage: React.FC = () => {
     deleteTemplateMutation.mutate({ templateId });
   };
 
+  // The first Preview or Apply asks, while the setting is unset, whether a
+  // masking anonymizes every personal field by default. Answered yes, the
+  // run follows the answer: the automatic template is picked, a Preview
+  // shows it, and an Apply stops there for its confirmation to list the
+  // rules it would mask with.
+  /** The template a run goes with, after the question: the automatic one once the answer is yes. */
+  const templateOfRun = (
+    templateId: string,
+    mode: 'standard' | 'everything',
+    answered: boolean,
+  ): string => {
+    if (!answered || mode !== 'everything' || templateId === AUTO_PERSONAL_TEMPLATE_ID) {
+      return templateId;
+    }
+    setSelectedTemplateId(AUTO_PERSONAL_TEMPLATE_ID);
+    return AUTO_PERSONAL_TEMPLATE_ID;
+  };
+
   const handlePreviewAnonymize = (templateId: string) => {
     if (!currentOrg) return;
     setError(null);
-    previewMutation.mutate({ orgId: currentOrg.id, templateId });
+    startInMode((mode, answered) => {
+      previewMutation.mutate({
+        orgId: currentOrg.id,
+        templateId: templateOfRun(templateId, mode, answered),
+      });
+    });
   };
 
   // A run writes over the records a preview showed as they were: the preview
@@ -825,6 +857,23 @@ export const DataOpsPage: React.FC = () => {
   ) => {
     if (!currentOrg) return;
     setError(null);
+    startInMode((mode, answered) => {
+      // Another template than the one confirmed: its rules are confirmed first.
+      if (templateOfRun(templateId, mode, answered) !== templateId) return;
+      applyAnonymize(templateId, options);
+    });
+  };
+
+  const applyAnonymize = (
+    templateId: string,
+    options: {
+      snapshot: boolean;
+      slices?: true;
+      accord?: DataOpsAutomationAccord;
+      purgeHistory?: true;
+    },
+  ) => {
+    if (!currentOrg) return;
     previewMutation.reset();
     setSliceRunShown('run');
     setResumedFrom(null);

@@ -70,6 +70,7 @@ import { isMasterDetailLookup } from './masterDetail.js';
 import { CONCURRENT_DESCRIBE_LIMIT } from './orgConcurrency.js';
 import type { CreateFacts } from './targetCreators.js';
 import { wholeOrgCandidates } from './wholeOrgScope.js';
+import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
 
 /**
  * The most objects a clone of the whole org takes in one run.
@@ -556,7 +557,12 @@ async function wholeOrgGraph(
     const describe = described.get(objectApiName)!;
     const count = countOf.get(objectApiName)!;
     const rows = count.rows;
-    const piiFields = deps.detectPII(describe.fields);
+    const piiFields = personalFieldsOfMode(
+      deps.detectPII,
+      objectApiName,
+      describe.fields,
+      config.anonymizationMode,
+    );
     return {
       objectApiName,
       ...(describe.label ? { label: describe.label } : {}),

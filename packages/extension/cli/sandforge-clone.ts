@@ -172,6 +172,10 @@ import {
   soqlRootQueryIssue,
   soqlWhereFragmentSchema,
   withForgeClassification,
+  ANONYMIZE_EVERYTHING_FLAG,
+  ANONYMIZATION_ENV,
+  commandLineRunMode,
+  type RunAnonymizationMode,
 } from '@sandforge/shared';
 import {
   DEFAULT_MAX_NODES,
@@ -589,6 +593,12 @@ export interface CliArgs {
   maxNodes: number | undefined;
   maxRecordsPerObject: number | undefined;
   anonymize: boolean;
+  /**
+   * What the run anonymizes when it does: `everything` with
+   * `--anonymize-everything` or `SANDFORGE_ANONYMIZATION=everything`, the
+   * names, addresses, birthdates and long texts too; `standard` otherwise.
+   */
+  anonymizationMode: RunAnonymizationMode;
   /**
    * Whether `--anonymize` or `--no-anonymize` said it. A clone of the whole
    * org that neither says anonymizes when its source is a production org, as
@@ -1114,6 +1124,11 @@ Options:
   --anonymize            anonymize PII fields                   (default: off)
                          With --depth all, on unless --no-anonymize when the
                          source's Organization record says a production org.
+  --anonymize-everything anonymize, besides the fields the detector names and
+                         those the org classifies, the names of people and
+                         companies, every part of an address, the birthdates and
+                         the long texts, redacted where they stand. ${ANONYMIZATION_ENV}=
+                         everything does the same unless --no-anonymize is given
   --keep-contact-points  write emails and phone numbers as read (default: off)
                          Off, every record is written with its email addresses
                          under .invalid and its phone numbers in a fictional
@@ -1919,6 +1934,7 @@ export function tablesRunConfig(args: CliArgs, graph: Pick<ForgeGraph, 'nodes'>)
     sourceOrgId: args.source,
     targetOrgId: args.target,
     anonymizePII: args.anonymize,
+    ...modeOfRun(args),
     skipEmpty: true,
     batchSize: 'auto',
     ...(args.maxRecordsPerObject !== undefined
@@ -2066,6 +2082,16 @@ export function cloneSubjectOf(run: {
 }
 
 /**
+ * The mode a run's config says, `everything` alone: a config of a standard
+ * run keeps the shape it always had.
+ */
+function modeOfRun(args: Pick<CliArgs, 'anonymizationMode'>): {
+  anonymizationMode?: RunAnonymizationMode;
+} {
+  return args.anonymizationMode === 'everything' ? { anonymizationMode: 'everything' } : {};
+}
+
+/**
  * The Forge config of a clone of the whole org (`--depth all`), as the
  * panel's run of the whole org sends one: no record, no query, no depth to
  * walk, and every choice of the command line in the fields the run reads
@@ -2078,6 +2104,7 @@ export function wholeOrgRunConfig(args: CliArgs): ForgeConfig {
     sourceOrgId: args.source,
     targetOrgId: args.target,
     anonymizePII: args.anonymize,
+    ...modeOfRun(args),
     skipEmpty: true,
     batchSize: 'auto',
     ...(Object.keys(args.fieldExclusions).length > 0
@@ -2232,6 +2259,7 @@ const CLONE_FLAGS: CommandFlags = {
   switches: [
     '--list-objects',
     '--anonymize',
+    ANONYMIZE_EVERYTHING_FLAG,
     '--keep-contact-points',
     '--dry-run',
     '--rehearse',
@@ -3251,7 +3279,24 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   }
   // A template that anonymizes or keeps contact points does so unless told
   // otherwise; there is no flag to turn either off, so the flag adds to it.
-  const anonymize = has('--anonymize') || template?.config.anonymizePII === true;
+  if (has(ANONYMIZE_EVERYTHING_FLAG) && has('--no-anonymize')) {
+    process.stderr.write(
+      `${ANONYMIZE_EVERYTHING_FLAG} anonymizes every personal field, and --no-anonymize none: ` +
+        'give one of them.\n',
+    );
+    process.exit(2);
+  }
+  // The flag, or the variable: --no-anonymize, of a clone of the whole org,
+  // still copies the personal data as the source holds it.
+  const anonymizationMode: RunAnonymizationMode =
+    !has('--no-anonymize') &&
+    commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env) === 'everything'
+      ? 'everything'
+      : 'standard';
+  const anonymize =
+    has('--anonymize') ||
+    anonymizationMode === 'everything' ||
+    template?.config.anonymizePII === true;
   const keepContactPoints =
     has('--keep-contact-points') || template?.config.keepContactPoints === true;
   const files = fileCopyArgs(args, anonymize);
@@ -3280,6 +3325,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     sourceOrgId: source,
     targetOrgId: target,
     anonymizePII: anonymize,
+    ...(anonymizationMode === 'everything' ? { anonymizationMode } : {}),
     keepContactPoints,
     skipEmpty: true,
     batchSize: 'auto',
@@ -3315,7 +3361,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     maxNodes,
     maxRecordsPerObject,
     anonymize,
-    anonymizeGiven: has('--anonymize') || has('--no-anonymize'),
+    anonymizationMode,
+    anonymizeGiven:
+      has('--anonymize') || has('--no-anonymize') || anonymizationMode === 'everything',
     yes: has('--yes'),
     keepContactPoints: checked.data.keepContactPoints === true,
     dryRun: has('--dry-run'),
@@ -3576,6 +3624,7 @@ export function cliRunSetup(
     maxNodes: args.maxNodes ?? null,
     maxRecordsPerObject: args.maxRecordsPerObject ?? null,
     anonymize: args.anonymize,
+    ...(args.anonymizationMode === 'everything' ? { anonymizationMode: 'everything' } : {}),
     keepContactPoints: args.keepContactPoints,
     upsert: args.upsert,
     expandOrphans: args.expandOrphans,
@@ -6930,6 +6979,7 @@ export function executeOptions(
       graph,
       args.anonymizationRules,
       personalFieldsOf,
+      args.anonymizationMode,
     ),
     // Off, every email address and phone number the run writes is neutralized.
     keepContactPoints: args.keepContactPoints,
@@ -12233,6 +12283,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         sourceOrgId: args.source,
         targetOrgId: args.target,
         anonymizePII: args.anonymize,
+        ...modeOfRun(args),
         keepContactPoints: args.keepContactPoints,
         skipEmpty: true,
         batchSize: 'auto',
@@ -12323,7 +12374,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     say(
       args.anonymize
-        ? `anonymize: on${production && !args.anonymizeGiven ? `, ${args.source} being a production org (--no-anonymize copies its personal data as it is)` : ''}`
+        ? `anonymize: on${args.anonymizationMode === 'everything' ? ', every personal field' : ''}${production && !args.anonymizeGiven ? `, ${args.source} being a production org (--no-anonymize copies its personal data as it is)` : ''}`
         : `anonymize: off, the personal data copied as ${args.source} holds it`,
     );
   }
@@ -12442,6 +12493,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     sourceOrgId: args.source,
     targetOrgId: args.target,
     anonymizePII: args.anonymize,
+    ...modeOfRun(args),
     skipEmpty: true,
     batchSize: 'auto',
     // A table is counted under its filter, as the panel's discovery of a query
@@ -14420,6 +14472,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       target: args.target,
       dryRun: true,
       anonymize: args.anonymize,
+      anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',
       files: args.files !== undefined,
       graph: graphJson(graph, plan),
       // As a dry run of a record or of tables says them: what it would

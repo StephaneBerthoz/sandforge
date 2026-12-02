@@ -1,5 +1,10 @@
-import type { BaseMessage, ForgeGraphView } from '@sandforge/shared';
-import { forgeGraphViewSchema } from '@sandforge/shared';
+import type {
+  AnonymizationModeSetting,
+  BaseMessage,
+  ForgeGraphView,
+  RunAnonymizationMode,
+} from '@sandforge/shared';
+import { anonymizationModeSettingOf, forgeGraphViewSchema, runModeOf } from '@sandforge/shared';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse } from './HandlerTypes.js';
 import {
@@ -21,12 +26,20 @@ function forgeGraphViewOf(deps: HandlerDeps): ForgeGraphView {
   return held.success ? held.data : 'auto';
 }
 
+/** The `sandforge.anonymization.mode` setting, as the panels and the runs read it. */
+function anonymizationModeOf(deps: HandlerDeps): AnonymizationModeSetting {
+  return anonymizationModeSettingOf(
+    deps.services?.getSandforgeSetting?.<unknown>('anonymization.mode', 'ask'),
+  );
+}
+
 /** Message types handled by SettingsHandler. */
 const SETTINGS_TYPES = new Set([
   'settings:get',
   'settings:update',
   'telemetry:status',
   'telemetry:toggle',
+  'anonymization:mode:ask',
 ]);
 
 /**
@@ -62,6 +75,9 @@ export class SettingsHandler implements DomainHandler {
       case 'telemetry:toggle':
         await this.handleTelemetryToggle(msg);
         return true;
+      case 'anonymization:mode:ask':
+        await this.handleAnonymizationModeAsk(msg);
+        return true;
       default:
         return false;
     }
@@ -89,11 +105,65 @@ export class SettingsHandler implements DomainHandler {
   private settingsPayload(): {
     settings: Record<string, unknown>;
     forgeGraphView: ForgeGraphView;
+    anonymizationMode: AnonymizationModeSetting;
   } {
     return {
       settings: this.deps.configStore.getByCategory('settings'),
       forgeGraphView: forgeGraphViewOf(this.deps),
+      anonymizationMode: anonymizationModeOf(this.deps),
     };
+  }
+
+  /**
+   * The question a run started from a panel asks while
+   * `sandforge.anonymization.mode` is `ask`: "Anonymize everything by
+   * default?". The answer goes in the setting, at the user's level, and the
+   * run goes in it; the panels are told the setting again. Closed
+   * unanswered, the setting stays `ask` and the run goes `standard`. A
+   * setting answered meanwhile — in another panel, or in Settings — is not
+   * asked about again: the run goes as it says.
+   */
+  private async handleAnonymizationModeAsk(msg: InboundRequest): Promise<void> {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const answer = (mode: RunAnonymizationMode, kept: boolean): void => {
+      const response = buildResponse(this.deps, msg, 'anonymization:mode:ask:response', {
+        mode,
+        setting: anonymizationModeOf(this.deps),
+        kept,
+      });
+      this.deps.broker.postToWebview(response);
+      this.deps.log(`[TX] ${response.type} id=${response.id} mode=${mode} kept=${String(kept)}`);
+    };
+    const held = anonymizationModeOf(this.deps);
+    const ask = this.deps.services?.askAnonymizationMode;
+    if (held !== 'ask' || !ask) {
+      answer(runModeOf(held), false);
+      return;
+    }
+    let chosen: RunAnonymizationMode | undefined;
+    try {
+      chosen = await ask();
+    } catch (err: unknown) {
+      this.deps.log(`[WARN] anonymization:mode:ask: ${extractErrorMessage(err)}`);
+    }
+    if (chosen === undefined) {
+      answer('standard', false);
+      return;
+    }
+    let kept = false;
+    if (this.deps.services?.setSandforgeSetting) {
+      try {
+        await this.deps.services.setSandforgeSetting('anonymization.mode', chosen);
+        kept = true;
+      } catch (err: unknown) {
+        this.deps.log(
+          `[WARN] anonymization:mode:ask: the answer was not kept: ${extractErrorMessage(err)}`,
+        );
+      }
+    }
+    // The run goes in the answer, kept or not: it is what the user said.
+    answer(chosen, kept);
+    if (kept) this.postSettings();
   }
 
   private handleSettingsGet(msg: InboundRequest): void {

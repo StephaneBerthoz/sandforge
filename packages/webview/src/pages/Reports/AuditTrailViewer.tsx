@@ -243,7 +243,13 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
         )
       : [];
     return [
-      t(context.anonymized ? 'reports.context.anonymized' : 'reports.context.notAnonymized'),
+      t(
+        context.anonymized
+          ? context.anonymizationMode === 'everything'
+            ? 'reports.context.anonymizedEverything'
+            : 'reports.context.anonymized'
+          : 'reports.context.notAnonymized',
+      ),
       t(`reports.context.contactPoints.${context.contactPoints}`),
       ...(context.reviewSkipped ? [t('reports.context.reviewSkipped')] : []),
       ...(context.simulatedMinutesBefore !== undefined

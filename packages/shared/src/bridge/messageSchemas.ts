@@ -609,6 +609,9 @@ const SettingsMessages = [
   msg('telemetry:status:response'),
   msg('telemetry:toggle'),
   msg('telemetry:toggle:response'),
+  // The question a run started from the panel asks while the mode is `ask`.
+  msg('anonymization:mode:ask'),
+  msg('anonymization:mode:ask:response'),
   msg('whats-new:show'),
   msg('notification'),
   msg('state:sync'),

@@ -320,5 +320,9 @@
   "Roots: {0}.": "Raízes: {0}.",
   "No root of these objects is in the draw, the window finding no such date on them: {0}.": "Nenhuma raiz destes objetos está no sorteio, pois a janela não encontra essa data neles: {0}.",
   "Drawn with seed {0}, {1}: {2} % of the roots in the draw of each object, with the records they reach; held by {3}.": "Sorteada com a semente {0}, {1}: {2} % das raízes do sorteio de cada objeto, com os registros que elas alcançam; limitada por {3}.",
-  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "Os mais antigos pela ordem de seus ids, na falta de uma data de criação pela qual a org ordene, ordem que os ids só seguem dentro de uma carga: {0}."
+  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "Os mais antigos pela ordem de seus ids, na falta de uma data de criação pela qual a org ordene, ordem que os ids só seguem dentro de uma carga: {0}.",
+  "Anonymize everything": "Anonimizar tudo",
+  "Keep each module as it is": "Manter cada módulo como está",
+  "Anonymize everything by default?": "Anonimizar tudo por padrão?",
+  "Every Forge clone, Autopilot run and DataOps masking would anonymize every personal field by default: names of people and companies, addresses, email addresses, phone numbers, birthdates, the fields the org classifies, free text. The answer is kept in the sandforge.anonymization.mode setting. Closed unanswered, this run goes as each module does today, and the next one asks again.": "Cada clone do Forge, execução do Autopilot e mascaramento do DataOps anonimizaria por padrão cada campo pessoal: nomes de pessoas e de empresas, endereços, endereços de e-mail, números de telefone, datas de nascimento, os campos que a org classifica, texto livre. A resposta fica guardada na configuração sandforge.anonymization.mode. Fechada sem resposta, esta execução segue como cada módulo faz hoje, e a próxima pergunta de novo."
 }

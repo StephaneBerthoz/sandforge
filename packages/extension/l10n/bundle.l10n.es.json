@@ -320,5 +320,9 @@
   "Roots: {0}.": "Raíces: {0}.",
   "No root of these objects is in the draw, the window finding no such date on them: {0}.": "Ninguna raíz de estos objetos está en la extracción, pues la ventana no les encuentra esa fecha: {0}.",
   "Drawn with seed {0}, {1}: {2} % of the roots in the draw of each object, with the records they reach; held by {3}.": "Extraída con la semilla {0}, {1}: {2} % de las raíces de la extracción de cada objeto, con los registros que alcanzan; limitada por {3}.",
-  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "Los más antiguos por el orden de sus ids, a falta de una fecha de creación por la que la org ordene, orden que los ids solo siguen dentro de una carga: {0}."
+  "Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: {0}.": "Los más antiguos por el orden de sus ids, a falta de una fecha de creación por la que la org ordene, orden que los ids solo siguen dentro de una carga: {0}.",
+  "Anonymize everything": "Anonimizar todo",
+  "Keep each module as it is": "Dejar cada módulo como está",
+  "Anonymize everything by default?": "¿Anonimizar todo por defecto?",
+  "Every Forge clone, Autopilot run and DataOps masking would anonymize every personal field by default: names of people and companies, addresses, email addresses, phone numbers, birthdates, the fields the org classifies, free text. The answer is kept in the sandforge.anonymization.mode setting. Closed unanswered, this run goes as each module does today, and the next one asks again.": "Cada clon de Forge, ejecución de Autopilot y enmascaramiento de DataOps anonimizaría por defecto cada campo personal: nombres de personas y de empresas, direcciones, direcciones de correo electrónico, números de teléfono, fechas de nacimiento, los campos que la org clasifica, texto libre. La respuesta se guarda en el ajuste sandforge.anonymization.mode. Si se cierra sin responder, esta ejecución sigue como cada módulo lo hace hoy, y la siguiente vuelve a preguntar."
 }

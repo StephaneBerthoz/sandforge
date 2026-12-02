@@ -32,6 +32,9 @@ import type {
 } from '../../core/precheck/readOrgClassification.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
+import { everythingKindOf } from '../dataops/everyPersonalField.js';
+import type { EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
+import { suggestMaskingRule } from '../dataops/maskingSuggestion.js';
 import { hiddenClassifiedLine } from '../forge/forgeClassification.js';
 import type { ObjectDescribeResult } from './SchemaScanner.js';
 
@@ -63,6 +66,52 @@ const METHOD: Readonly<Record<PIIField['detectionMethod'], PIIFieldDetection['de
     content_pattern: 'content_sampling',
   };
 
+/** How sure a field the mode `everything` adds is: the user asked for every personal field. */
+const EVERYTHING_CONFIDENCE = 1;
+
+/**
+ * The method an insert of the mode `everything` writes into a field it adds,
+ * from the one rule the product chooses a personal field's method by
+ * (`suggestMaskingRule`), in the methods Autopilot's anonymizer writes. A
+ * postal code, which DataOps truncates, is emptied: the anonymizer keeps no
+ * prefix of a value. A long text is redacted whole, `[REDACTED]`: the
+ * anonymizer replaces no part of a text. A field no method fits, emptied.
+ *
+ * @param kind - What the mode adds the field for.
+ * @param field - The field, as the scan described it: an insert sets it.
+ */
+export function everythingMethodOf(
+  kind: EveryPersonalFieldKind,
+  field: Pick<
+    ObjectDescribeResult['fields'][number],
+    'name' | 'label' | 'type' | 'nillable' | 'createable'
+  >,
+): AnonymizationMethod {
+  const rule = suggestMaskingRule({
+    field: {
+      name: field.name,
+      label: field.label,
+      type: field.type,
+      nillable: field.nillable,
+      updateable: field.createable,
+    },
+    classification: 'PII',
+    detectedBy: 'name',
+    pattern: kind,
+  });
+  switch (rule?.ruleType) {
+    case 'fake':
+    case 'mask':
+    case 'hash':
+    case 'preserve_format':
+    case 'redact':
+    case 'nullify':
+      return rule.ruleType;
+    default:
+      return field.nillable ? 'nullify' : 'mask';
+  }
+}
+
 /** How sure a text field named for an email or a phone is: the detector's own figure for a phone type. */
 const CONTACT_POINT_CONFIDENCE = 0.9;
 
@@ -83,14 +132,22 @@ const ORG_CLASSIFICATION_CONFIDENCE = 1;
  * Only fields an insert can set: a computed or stamped field is never sent,
  * and a rule on it anonymizes nothing.
  *
+ * In the mode `everything` (the framework `every_personal_field`), it adds
+ * every field the mode covers that the detector and the org leave
+ * (`everythingKindOf`): the names of people and companies, every part of an
+ * address, the birthdates and the long texts, each with the method the
+ * product gives such a field ({@link everythingMethodOf}).
+ *
  * @param detector - The detector the session runs (`infraServices.piiDetector`).
  * @param describes - The plan's objects, as the scan described them.
  * @param classified - How the org classifies the fields of each object, when read.
+ * @param everything - Whether the run anonymizes every personal field.
  */
 export function detectPersonalFields(
   detector: Pick<PIIDetector, 'detectPII'>,
   describes: ReadonlyMap<ApiName, ObjectDescribeResult>,
   classified?: ReadonlyMap<string, ObjectClassification>,
+  everything = false,
 ): PIIFieldDetection[] {
   const found: PIIFieldDetection[] = [];
   for (const [objectApiName, describe] of describes) {
@@ -145,6 +202,20 @@ export function detectPersonalFields(
         detectionMethod: 'org_classification',
         confidence: ORG_CLASSIFICATION_CONFIDENCE,
         suggestedMethod: SUGGESTED[category],
+      });
+    }
+    for (const field of everything ? written : []) {
+      const kind = everythingKindOf(objectApiName, field);
+      if (kind === undefined || detected.has(field.name)) continue;
+      detected.set(field.name, {
+        objectApiName,
+        fieldApiName: field.name,
+        fieldLabel: field.label,
+        fieldType: field.type,
+        piiCategory: 'PII',
+        detectionMethod: 'field_name',
+        confidence: EVERYTHING_CONFIDENCE,
+        suggestedMethod: everythingMethodOf(kind, field),
       });
     }
     found.push(...detected.values());

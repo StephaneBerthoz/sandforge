@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+
+import type { DescribedField } from './DataQualityScanner.js';
+import {
+  everyPersonalField,
+  everythingFieldNames,
+  everythingKindOf,
+  personalFieldsOfMode,
+} from './everyPersonalField.js';
+import { suggestMaskingRule } from './maskingSuggestion.js';
+import type { PersonalDataField } from './personalDataFields.js';
+
+/** A field people write, as a describe gives it. */
+function field(name: string, type: string, extra: Partial<DescribedField> = {}): DescribedField {
+  return {
+    name,
+    label: name,
+    type,
+    createable: true,
+    updateable: true,
+    nillable: true,
+    ...extra,
+  };
+}
+
+const CONTACT: DescribedField[] = [
+  field('Id', 'id', { createable: false, updateable: false }),
+  field('AccountId', 'reference'),
+  field('FirstName', 'string'),
+  field('LastName', 'string', { nillable: false }),
+  field('Name', 'string', { createable: false, updateable: false }),
+  field('Email', 'email'),
+  field('Phone', 'phone'),
+  field('MailingStreet', 'textarea', { compoundFieldName: 'MailingAddress' }),
+  field('MailingCity', 'string', { compoundFieldName: 'MailingAddress' }),
+  field('MailingPostalCode', 'string', { compoundFieldName: 'MailingAddress' }),
+  field('MailingCountry', 'string', { compoundFieldName: 'MailingAddress' }),
+  field('MailingLatitude', 'double', { compoundFieldName: 'MailingAddress' }),
+  field('MailingGeocodeAccuracy', 'picklist', { compoundFieldName: 'MailingAddress' }),
+  field('Birthdate', 'date'),
+  field('Description', 'textarea'),
+  field('Reference__c', 'string'),
+  field('HasOptedOutOfEmail', 'boolean'),
+  field('Amount__c', 'currency'),
+  field('Score__c', 'double', { calculated: true, updateable: false, createable: false }),
+  field('CreatedDate', 'datetime', { createable: false, updateable: false }),
+];
+
+describe('everythingKindOf', () => {
+  it('names the parts of a person name, the company of an account and of a lead', () => {
+    expect(everythingKindOf('Contact', field('FirstName', 'string'))).toBe('person_name');
+    expect(everythingKindOf('Lead', field('LastName', 'string'))).toBe('person_name');
+    expect(everythingKindOf('Case', field('SuppliedName', 'string'))).toBe('person_name');
+    expect(everythingKindOf('X__c', field('Maiden_Name__c', 'string'))).toBe('person_name');
+    expect(everythingKindOf('Account', field('Name', 'string'))).toBe('company_name');
+    expect(everythingKindOf('Lead', field('Company', 'string'))).toBe('company_name');
+    expect(everythingKindOf('Project__c', field('Name', 'string'))).toBeUndefined();
+  });
+
+  it('names every part of an address, by its compound or by its name, and leaves the precision of its coordinates', () => {
+    expect(everythingKindOf('Lead', field('City', 'string'))).toBe('address');
+    expect(everythingKindOf('Account', field('BillingStateCode', 'picklist'))).toBe('address');
+    expect(everythingKindOf('Account', field('PersonMailingPostalCode', 'string'))).toBe('address');
+    expect(everythingKindOf('X__c', field('Home_Address__c', 'string'))).toBe('address');
+    expect(
+      everythingKindOf(
+        'Contact',
+        field('MailingLatitude', 'double', { compoundFieldName: 'MailingAddress' }),
+      ),
+    ).toBe('address');
+    expect(
+      everythingKindOf(
+        'Contact',
+        field('MailingGeocodeAccuracy', 'picklist', { compoundFieldName: 'MailingAddress' }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('names a birthdate under any name, and a long text', () => {
+    expect(everythingKindOf('Account', field('PersonBirthdate', 'date'))).toBe('birthdate');
+    expect(everythingKindOf('X__c', field('Date_Naissance__c', 'date'))).toBe('birthdate');
+    expect(everythingKindOf('X__c', field('Signed_On__c', 'date'))).toBeUndefined();
+    expect(everythingKindOf('Case', field('Description', 'textarea'))).toBe('free_text');
+  });
+
+  it('leaves the Id, the lookups, the checkboxes, the amounts, the stamps and what the org computes', () => {
+    for (const f of CONTACT.filter((c) =>
+      [
+        'Id',
+        'AccountId',
+        'Name',
+        'HasOptedOutOfEmail',
+        'Amount__c',
+        'Score__c',
+        'CreatedDate',
+      ].includes(c.name),
+    )) {
+      expect(everythingKindOf('Contact', f), f.name).toBeUndefined();
+    }
+    expect(
+      everythingKindOf('Contact', field('Notes__c', 'textarea', { calculated: true })),
+    ).toBeUndefined();
+  });
+});
+
+describe('everyPersonalField', () => {
+  const detected: PersonalDataField[] = [
+    {
+      field: CONTACT.find((f) => f.name === 'Email') as DescribedField,
+      classification: 'PII',
+      detectedBy: 'type',
+      pattern: 'email',
+    },
+    {
+      field: CONTACT.find((f) => f.name === 'Reference__c') as DescribedField,
+      classification: 'PII',
+      detectedBy: 'classification',
+      pattern: 'org_classification',
+      orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+    },
+  ];
+
+  it('adds names, address, birthdate and long text to what the detector and the org named, each once', () => {
+    const all = everyPersonalField('Contact', CONTACT, detected);
+    expect(all.map((d) => d.field.name)).toEqual([
+      'Email',
+      'Reference__c',
+      'FirstName',
+      'LastName',
+      'MailingStreet',
+      'MailingCity',
+      'MailingPostalCode',
+      'MailingCountry',
+      'MailingLatitude',
+      'Birthdate',
+      'Description',
+    ]);
+    // What the org said of a field stays with it.
+    expect(all[1].orgClassification?.complianceGroups).toEqual(['GDPR']);
+  });
+
+  it('gives each field the rule of the one choice of method the product makes', () => {
+    const rules = Object.fromEntries(
+      everyPersonalField('Contact', CONTACT, detected).map((d) => [
+        d.field.name,
+        suggestMaskingRule(d)?.ruleType,
+      ]),
+    );
+    expect(rules).toMatchObject({
+      FirstName: 'fake',
+      LastName: 'fake',
+      MailingStreet: 'fake',
+      MailingCity: 'fake',
+      MailingPostalCode: 'truncate',
+      MailingCountry: 'nullify',
+      MailingLatitude: 'nullify',
+      Birthdate: 'nullify',
+      Description: 'redact',
+    });
+  });
+});
+
+describe('everythingFieldNames', () => {
+  it('lists the fields to add to what a module named, by API name', () => {
+    expect(
+      everythingFieldNames(
+        'Account',
+        [
+          { name: 'Name', type: 'string', createable: true },
+          { name: 'Phone', type: 'phone', createable: true },
+          { name: 'BillingCity', type: 'string', createable: true },
+          { name: 'Description', type: 'textarea', createable: true },
+          { name: 'ParentId', type: 'reference', createable: true },
+        ],
+        ['phone', 'BillingCity'],
+      ),
+    ).toEqual(['Name', 'Description']);
+  });
+});
+
+describe('personalFieldsOfMode', () => {
+  const fields = [
+    { name: 'Email', type: 'email' },
+    { name: 'LastName', type: 'string' },
+    { name: 'Description', type: 'textarea' },
+  ];
+  const detect = (named: ReadonlyArray<{ name: string }>): string[] =>
+    named.filter((f) => f.name === 'Email').map((f) => f.name);
+
+  it('gives the detector’s fields in standard, and adds what everything covers after them', () => {
+    expect(personalFieldsOfMode(detect, 'Contact', fields, undefined)).toEqual(['Email']);
+    expect(personalFieldsOfMode(detect, 'Contact', fields, 'standard')).toEqual(['Email']);
+    // A describe that says nothing of who writes a field reads as written, as Forge reads it.
+    expect(personalFieldsOfMode(detect, 'Contact', fields, 'everything')).toEqual([
+      'Email',
+      'LastName',
+      'Description',
+    ]);
+  });
+});

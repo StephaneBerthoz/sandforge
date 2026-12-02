@@ -60,6 +60,7 @@ describe('a script in a process of its own', () => {
         args: ['two words', 'a "quoted" one'],
         ipc: process.platform === 'win32',
         relayedBy: null,
+        anonymization: null,
       });
     },
     STARTS_WITHIN,
@@ -100,6 +101,22 @@ describe('a script in a process of its own', () => {
 });
 
 describe('what one run is told beside its line', () => {
+  it(
+    'leaves out the variable that makes a command line anonymize everything: the file or the call says what a script anonymizes',
+    async () => {
+      const held = process.env.SANDFORGE_ANONYMIZATION;
+      process.env.SANDFORGE_ANONYMIZATION = 'everything';
+      try {
+        const ran = await runProbe(process.platform, 'exit');
+        expect(JSON.parse(ran.stdout)).toMatchObject({ anonymization: null });
+      } finally {
+        if (held === undefined) delete process.env.SANDFORGE_ANONYMIZATION;
+        else process.env.SANDFORGE_ANONYMIZATION = held;
+      }
+    },
+    STARTS_WITHIN,
+  );
+
   it(
     'tells the script the command that relays this run in place of the runner’s own, and the runner’s own otherwise',
     async () => {

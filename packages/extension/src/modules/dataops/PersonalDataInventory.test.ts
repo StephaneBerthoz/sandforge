@@ -43,6 +43,52 @@ function org(records: unknown[] = sampled) {
 }
 
 describe('inventoryPersonalData', () => {
+  it('lists, asked for everything, the name parts, the address parts and the long text the detector leaves, each with its rule', async () => {
+    const fields = [
+      ...contactDescribe.fields,
+      { name: 'LastName', label: 'Last Name', type: 'string', updateable: true },
+      { name: 'Suffix', label: 'Suffix', type: 'string', updateable: true, nillable: true },
+      {
+        name: 'MailingCity',
+        label: 'Mailing City',
+        type: 'string',
+        updateable: true,
+        nillable: true,
+        compoundFieldName: 'MailingAddress',
+      },
+      { name: 'Notes__c', label: 'Notes', type: 'textarea', updateable: true, nillable: true },
+    ];
+    const conn = {
+      describe: vi.fn(async () => ({ ...contactDescribe, fields })),
+      query: org().query,
+    };
+
+    const standard = await inventoryPersonalData(conn, new PIIDetector(), {
+      orgId: 'org-1',
+      objects: ['Contact'],
+    });
+    const everything = await inventoryPersonalData(conn, new PIIDetector(), {
+      orgId: 'org-1',
+      objects: ['Contact'],
+      everything: true,
+    });
+
+    const namesOf = (r: typeof standard): string[] =>
+      (r.objects[0] as PiiInventoryObjectScan).fields.map((f) => f.fieldApiName).sort();
+    for (const left of ['Suffix', 'MailingCity', 'Notes__c']) {
+      expect(namesOf(standard)).not.toContain(left);
+    }
+    expect(namesOf(everything)).toEqual(
+      [...namesOf(standard), 'Suffix', 'MailingCity', 'Notes__c'].sort(),
+    );
+    const byName = Object.fromEntries(
+      (everything.objects[0] as PiiInventoryObjectScan).fields.map((f) => [f.fieldApiName, f]),
+    );
+    expect(byName.Suffix.suggestedRule).toEqual({ ruleType: 'fake' });
+    expect(byName.MailingCity.suggestedRule).toEqual({ ruleType: 'fake' });
+    expect(byName.Notes__c.suggestedRule).toEqual({ ruleType: 'redact' });
+  });
+
   it('names the fields the detector finds and counts how many sampled records fill them', async () => {
     const conn = org();
 
