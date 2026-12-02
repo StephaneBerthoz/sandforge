@@ -598,15 +598,15 @@ describe('Autopilot bridge flow', () => {
         rules: [
           {
             objectApiName: 'Account',
-            name: 'Provider_Only',
-            message: 'Only providers may be edited.',
+            name: 'Partner_Only',
+            message: 'Only partners may be edited.',
             liftedBy: ['Account_Bypass'],
           },
         ],
       },
     });
 
-    expect(screen.getByTestId('step4-validation-rules').textContent).toContain('Provider_Only');
+    expect(screen.getByTestId('step4-validation-rules').textContent).toContain('Partner_Only');
 
     fireEvent.click(screen.getByTestId('execute-button'));
     dispatchBridgeMessage(
@@ -624,10 +624,10 @@ describe('Autopilot bridge flow', () => {
             statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
             fields: [],
             count: 3,
-            message: 'Only providers may be edited.',
+            message: 'Only partners may be edited.',
           },
         ],
-        error: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Only providers may be edited.',
+        error: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Only partners may be edited.',
       },
       lastRequestOfType('autopilot:execute').id,
     );
@@ -637,7 +637,7 @@ describe('Autopilot bridge flow', () => {
     fireEvent.click(screen.getByTestId('control-tab-node'));
 
     expect(screen.getByTestId('node-refused-by-rule').textContent).toContain(
-      'Refused by Provider_Only, which the plan listed.',
+      'Refused by Partner_Only, which the plan listed.',
     );
   });
 

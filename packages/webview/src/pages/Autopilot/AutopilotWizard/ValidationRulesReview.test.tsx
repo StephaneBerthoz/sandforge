@@ -14,8 +14,8 @@ const RULES: AutopilotPlanValidationRules = {
   rules: [
     {
       objectApiName: 'Account',
-      name: 'Provider_Only',
-      message: 'Only providers may be edited.',
+      name: 'Partner_Only',
+      message: 'Only partners may be edited.',
       liftedBy: ['Account_Bypass'],
     },
     {
@@ -23,8 +23,8 @@ const RULES: AutopilotPlanValidationRules = {
       name: 'Phone_Required',
       message: 'A phone is required.',
       field: 'Phone',
-      liftedBy: ['Edit_Providers'],
-      held: ['Edit_Providers'],
+      liftedBy: ['Edit_Partners'],
+      held: ['Edit_Partners'],
     },
     { objectApiName: 'Contact', name: 'Not_Read', message: 'No.' },
   ],
@@ -44,14 +44,14 @@ describe('ValidationRulesReview', () => {
     const section = screen.getByTestId('step4-validation-rules');
     expect(section.textContent).toContain('Validation rules of QA');
     expect(section.textContent).toContain('SandForge does not evaluate them: QA does');
-    const [provider, phone, notRead] = screen.getAllByTestId('step4-validation-rule');
-    expect(provider?.textContent).toContain('Only providers may be edited.');
-    expect(provider?.textContent).toContain(
+    const [partner, phone, notRead] = screen.getAllByTestId('step4-validation-rule');
+    expect(partner?.textContent).toContain('Only partners may be edited.');
+    expect(partner?.textContent).toContain(
       'Lifted for a user who holds $Permission.Account_Bypass, which the user SandForge writes as does not.',
     );
     expect(within(phone as HTMLElement).getByText('Phone')).toBeTruthy();
     expect(phone?.textContent).toContain(
-      'Kept quiet for this run: the user SandForge writes as holds $Permission.Edit_Providers.',
+      'Kept quiet for this run: the user SandForge writes as holds $Permission.Edit_Partners.',
     );
     expect(notRead?.textContent).toContain('Its formula was not read: what lifts it is not known.');
     expect(screen.getByTestId('step4-validation-rules-change').textContent).toContain(
@@ -101,12 +101,12 @@ describe('RefusedByRule', () => {
       <RefusedByRule
         rules={RULES}
         objectApiName="Account"
-        refusal={refusal('Only providers may be edited.')}
+        refusal={refusal('Only partners may be edited.')}
       />,
     );
 
     expect(screen.getByTestId('node-refused-by-rule').textContent).toBe(
-      'Refused by Provider_Only, which the plan listed. Lifted for a user who holds ' +
+      'Refused by Partner_Only, which the plan listed. Lifted for a user who holds ' +
         '$Permission.Account_Bypass, which the user SandForge writes as does not.',
     );
   });

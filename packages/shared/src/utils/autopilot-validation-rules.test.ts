@@ -4,7 +4,7 @@ import { VALIDATION_REFUSAL, ruleOfRefusal } from './autopilot-validation-rules.
 
 const list: AutopilotPlanValidationRules = {
   rules: [
-    { objectApiName: 'Account', name: 'Provider_Only', message: 'Only providers.' },
+    { objectApiName: 'Account', name: 'Partner_Only', message: 'Only partners.' },
     { objectApiName: 'Account', name: 'Twin_One', message: 'Same words.' },
     { objectApiName: 'Account', name: 'Twin_Two', message: 'Same words.' },
   ],
@@ -13,16 +13,14 @@ const refused = (message: string, statusCode = VALIDATION_REFUSAL) => ({ statusC
 
 describe('ruleOfRefusal', () => {
   it('names the one rule of the object that says the words a record was refused with', () => {
-    expect(ruleOfRefusal(list, 'account', refused(' Only providers. '))?.name).toBe(
-      'Provider_Only',
-    );
+    expect(ruleOfRefusal(list, 'account', refused(' Only partners. '))?.name).toBe('Partner_Only');
   });
 
   it('names none when two rules say the words, another object does, or another code refused', () => {
     expect(ruleOfRefusal(list, 'Account', refused('Same words.'))).toBeUndefined();
-    expect(ruleOfRefusal(list, 'Contact', refused('Only providers.'))).toBeUndefined();
+    expect(ruleOfRefusal(list, 'Contact', refused('Only partners.'))).toBeUndefined();
     expect(
-      ruleOfRefusal(list, 'Account', refused('Only providers.', 'REQUIRED_FIELD_MISSING')),
+      ruleOfRefusal(list, 'Account', refused('Only partners.', 'REQUIRED_FIELD_MISSING')),
     ).toBeUndefined();
   });
 });

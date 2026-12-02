@@ -578,7 +578,7 @@ describe('readActiveValidationRules', () => {
     // rule that refused its three accounts: it named a record type, a
     // permission the user held, and the bypass the user did not.
     const rows = [
-      rule(ruleId(1), 'Provider_Only', 'Account'),
+      rule(ruleId(1), 'Partner_Only', 'Account'),
       rule(ruleId(2), 'Name_Required', 'Account'),
       rule(ruleId(3), 'Locked_Once_Sent', 'Account'),
       rule(ruleId(4), 'Not_Read', 'Account'),
@@ -586,7 +586,7 @@ describe('readActiveValidationRules', () => {
     const { toolingQueries } = compositesOver(
       {
         [ruleId(1)]:
-          "AND(RecordType.DeveloperName = 'Provider', $Permission.Edit_Providers_Only, " +
+          "AND(RecordType.DeveloperName = 'Partner', $Permission.Edit_Partners_Only, " +
           'NOT($Permission.Account_Bypass_Rules))',
         [ruleId(2)]: 'ISBLANK(Name)',
         [ruleId(3)]: 'AND(ISCHANGED(Status__c), NOT($Permission.Account_Bypass_Rules))',
@@ -614,7 +614,7 @@ describe('readActiveValidationRules', () => {
       Name_Required: [],
       // The permission the rule requires held keeps nothing quiet: only the
       // one it requires not held does.
-      Provider_Only: ['Account_Bypass_Rules'],
+      Partner_Only: ['Account_Bypass_Rules'],
       // Its formula unread, what lifts it is not known: no key at all.
       Not_Read: undefined,
     });

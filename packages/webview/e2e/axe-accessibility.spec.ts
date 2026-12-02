@@ -7643,8 +7643,8 @@ for (const theme of SCANNED_THEMES) {
           rules: [
             {
               objectApiName: 'Account',
-              name: 'Provider_Only',
-              message: 'Only providers may be edited.',
+              name: 'Partner_Only',
+              message: 'Only partners may be edited.',
               liftedBy: ['Account_Bypass'],
             },
             {
@@ -7652,8 +7652,8 @@ for (const theme of SCANNED_THEMES) {
               name: 'Phone_Required',
               message: 'A phone is required.',
               field: 'Phone',
-              liftedBy: ['Edit_Providers'],
-              held: ['Edit_Providers'],
+              liftedBy: ['Edit_Partners'],
+              held: ['Edit_Partners'],
             },
           ],
           onChangeOnly: [{ objectApiName: 'Contact', names: ['Locked_Once_Sent'] }],

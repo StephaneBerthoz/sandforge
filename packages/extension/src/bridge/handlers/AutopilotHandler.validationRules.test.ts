@@ -58,10 +58,10 @@ function rows(): Record<string, LargeOrgRow[]> {
 const RULES = [
   {
     Id: ruleId(1),
-    ValidationName: 'Provider_Only',
+    ValidationName: 'Partner_Only',
     NamespacePrefix: null,
     ErrorDisplayField: null,
-    ErrorMessage: 'Only providers may be edited.',
+    ErrorMessage: 'Only partners may be edited.',
     EntityDefinition: { QualifiedApiName: 'Account' },
   },
   {
@@ -74,7 +74,7 @@ const RULES = [
   },
 ];
 const FORMULAS: Record<string, string> = {
-  [ruleId(1)]: "AND(RecordType.DeveloperName = 'Provider', NOT($Permission.Account_Bypass))",
+  [ruleId(1)]: "AND(RecordType.DeveloperName = 'Partner', NOT($Permission.Account_Bypass))",
   [ruleId(2)]: 'ISCHANGED(Status__c)',
 };
 
@@ -217,8 +217,8 @@ describe("autopilot:plan-ready, the target's validation rules beside the plan", 
       rules: [
         {
           objectApiName: 'Account',
-          name: 'Provider_Only',
-          message: 'Only providers may be edited.',
+          name: 'Partner_Only',
+          message: 'Only partners may be edited.',
           liftedBy: ['Account_Bypass'],
         },
       ],
@@ -230,7 +230,7 @@ describe("autopilot:plan-ready, the target's validation rules beside the plan", 
     await planned();
     await send('plan-gdpr', 'autopilot:generate-plan', { complianceFramework: 'gdpr' });
 
-    expect(rulesOf('plan-gdpr')?.rules.map((rule) => rule.name)).toEqual(['Provider_Only']);
+    expect(rulesOf('plan-gdpr')?.rules.map((rule) => rule.name)).toEqual(['Partner_Only']);
     expect(listed).toBe(1);
   });
 

@@ -186,8 +186,8 @@ describe('Step4_Review', () => {
         rules: [
           {
             objectApiName: 'Account',
-            name: 'Provider_Only',
-            message: 'Only providers may be edited.',
+            name: 'Partner_Only',
+            message: 'Only partners may be edited.',
             liftedBy: ['Account_Bypass'],
           },
         ],
@@ -197,7 +197,7 @@ describe('Step4_Review', () => {
 
     const section = screen.getByTestId('step4-validation-rules');
     expect(section.textContent).toContain('Validation rules of QASandbox');
-    expect(section.textContent).toContain('Provider_Only');
+    expect(section.textContent).toContain('Partner_Only');
     act(() => useAutopilotStore.getState().setValidationRules(null));
   });
 

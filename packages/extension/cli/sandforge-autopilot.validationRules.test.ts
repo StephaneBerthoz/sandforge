@@ -50,16 +50,16 @@ function ruleRow(n: number, name: string, objectApiName: string, field: string |
  * user does not hold. Neutral names: the real ones are a client's.
  */
 const RULES = [
-  ruleRow(1, 'Provider_Only', 'Account'),
+  ruleRow(1, 'Partner_Only', 'Account'),
   ruleRow(2, 'Phone_Required', 'Account', 'Phone'),
   ruleRow(3, 'Locked_Once_Sent', 'Account'),
   ruleRow(4, 'Email_Format', 'Contact', 'Email'),
 ];
 const FORMULAS: Record<string, string> = {
   [ruleId(1)]:
-    "AND(RecordType.DeveloperName = 'Provider', $Permission.Edit_Providers_Only, " +
+    "AND(RecordType.DeveloperName = 'Partner', $Permission.Edit_Partners_Only, " +
     'NOT($Permission.Account_Bypass_Rules))',
-  [ruleId(2)]: 'AND(ISBLANK(Phone), NOT($Permission.Edit_Providers_Only))',
+  [ruleId(2)]: 'AND(ISBLANK(Phone), NOT($Permission.Edit_Partners_Only))',
   [ruleId(3)]: 'ISCHANGED(Status__c)',
   [ruleId(4)]: 'AND(NOT(ISBLANK(Email)), NOT($Permission.Contact_Bypass_Rules))',
 };
@@ -73,7 +73,7 @@ async function accountsRefused(records: unknown[], objectApiName?: string) {
           errors: [
             {
               statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
-              message: 'Provider Only.',
+              message: 'Partner Only.',
               fields: [] as string[],
             },
           ],
@@ -117,7 +117,7 @@ function orgs(listRules: () => unknown[] = () => RULES) {
       }
       if (soql.includes('FROM UserSetupEntityAccess')) {
         return {
-          records: [{ DeveloperName: 'Edit_Providers_Only', NamespacePrefix: null }],
+          records: [{ DeveloperName: 'Edit_Partners_Only', NamespacePrefix: null }],
           totalSize: 1,
           done: true as const,
         };
@@ -228,17 +228,17 @@ describe("sandforge-autopilot — the target's validation rules", () => {
       rules: [
         {
           objectApiName: 'Account',
-          name: 'Phone_Required',
-          message: 'Phone Required.',
-          field: 'Phone',
-          liftedBy: ['Edit_Providers_Only'],
-          held: ['Edit_Providers_Only'],
+          name: 'Partner_Only',
+          message: 'Partner Only.',
+          liftedBy: ['Account_Bypass_Rules'],
         },
         {
           objectApiName: 'Account',
-          name: 'Provider_Only',
-          message: 'Provider Only.',
-          liftedBy: ['Account_Bypass_Rules'],
+          name: 'Phone_Required',
+          message: 'Phone Required.',
+          field: 'Phone',
+          liftedBy: ['Edit_Partners_Only'],
+          held: ['Edit_Partners_Only'],
         },
         {
           objectApiName: 'Contact',
@@ -255,14 +255,14 @@ describe("sandforge-autopilot — the target's validation rules", () => {
       'validation rules: those of TGT that may refuse these inserts, read from its metadata; ' +
         'the plan does not evaluate them, the org does as each record goes in',
     );
-    expect(lines).toContain('    Provider_Only: "Provider Only."\n');
+    expect(lines).toContain('    Partner_Only: "Partner Only."\n');
     expect(lines).toContain(
       '      lifted for a user who holds $Permission.Account_Bypass_Rules, which the user ' +
         'the run writes as does not\n',
     );
     expect(lines).toContain('    Phone_Required on Phone: "Phone Required."\n');
     expect(lines).toContain(
-      '      kept quiet for this run: the user it writes as holds $Permission.Edit_Providers_Only\n',
+      '      kept quiet for this run: the user it writes as holds $Permission.Edit_Partners_Only\n',
     );
     expect(lines).toContain(
       '  left out of them, their formula holding only on a change of a record, which an ' +
@@ -279,10 +279,10 @@ describe("sandforge-autopilot — the target's validation rules", () => {
 
     const lines = out.join('');
     expect(lines).toMatch(
-      /Account +written 0 .*\n +FIELD_CUSTOM_VALIDATION_EXCEPTION x\d+: Provider Only\.\n/,
+      /Account +written 0 .*\n +FIELD_CUSTOM_VALIDATION_EXCEPTION x\d+: Partner Only\.\n/,
     );
     expect(lines).toContain(
-      '        refused by Provider_Only, among the validation rules the plan listed above: ' +
+      '        refused by Partner_Only, among the validation rules the plan listed above: ' +
         'lifted for a user who holds $Permission.Account_Bypass_Rules, which the user the run ' +
         'writes as does not\n',
     );
@@ -316,8 +316,8 @@ describe("sandforge-autopilot — the target's validation rules", () => {
       validationRules: { rules: Array<{ name: string }> };
     };
     expect(printed.validationRules.rules.map((rule) => rule.name)).toEqual([
+      'Partner_Only',
       'Phone_Required',
-      'Provider_Only',
     ]);
   });
 

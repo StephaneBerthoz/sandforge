@@ -24,31 +24,31 @@ describe('planValidationRulesOf', () => {
   it('leaves out the rules a change alone meets, and says of each other what lifts it for the user', () => {
     const list = planValidationRulesOf(
       [
-        read('Account', 'Provider_Only', { liftedBy: ['Account_Bypass'] }),
-        read('Account', 'Held_By_The_User', { liftedBy: ['pkg__Edit_Providers'] }),
+        read('Account', 'Partner_Only', { liftedBy: ['Account_Bypass'] }),
+        read('Account', 'Held_By_The_User', { liftedBy: ['pkg__Edit_Partners'] }),
         read('Account', 'Locked_Once_Sent', { onChangeOnly: true, liftedBy: [] }),
         read('Contact', 'Not_Read', {}),
         read('Contact', 'Always', { field: 'Email', liftedBy: [] }),
         read('Contact', 'Locked_Too', { onChangeOnly: true }),
       ],
       // Keys as permissionKey makes them: the namespace, in lower case.
-      new Set(['pkg__edit_providers']),
+      new Set(['pkg__edit_partners']),
     );
 
     expect(list).toEqual({
       rules: [
         {
           objectApiName: 'Account',
-          name: 'Provider_Only',
-          message: 'Provider_Only words.',
+          name: 'Partner_Only',
+          message: 'Partner_Only words.',
           liftedBy: ['Account_Bypass'],
         },
         {
           objectApiName: 'Account',
           name: 'Held_By_The_User',
           message: 'Held_By_The_User words.',
-          liftedBy: ['pkg__Edit_Providers'],
-          held: ['pkg__Edit_Providers'],
+          liftedBy: ['pkg__Edit_Partners'],
+          held: ['pkg__Edit_Partners'],
         },
         { objectApiName: 'Contact', name: 'Not_Read', message: 'Not_Read words.' },
         {
@@ -68,20 +68,20 @@ describe('planValidationRulesOf', () => {
 
   it("names the set the run's mute assigns that lifts a rule the user does not hold the bypass of", () => {
     const list = planValidationRulesOf(
-      [read('Account', 'Provider_Only', { liftedBy: ['Account_Bypass'] })],
+      [read('Account', 'Partner_Only', { liftedBy: ['Account_Bypass'] })],
       new Set(),
       [
         {
           objectApiName: 'account',
           kind: 'validationRule',
-          name: 'Provider_Only',
+          name: 'Partner_Only',
           permission: 'Account_Bypass',
           permissionSet: 'Bypass_All_Rules',
         },
         {
           objectApiName: 'Account',
           kind: 'flow',
-          name: 'Provider_Only',
+          name: 'Partner_Only',
           permission: 'Other',
           permissionSet: 'Other_Set',
         },
@@ -96,7 +96,7 @@ describe('planValidationRulesOf', () => {
 
   it('says why what the user holds is not known, and takes none for held', () => {
     const list = planValidationRulesOf(
-      [read('Account', 'Provider_Only', { liftedBy: ['Account_Bypass'] })],
+      [read('Account', 'Partner_Only', { liftedBy: ['Account_Bypass'] })],
       { unread: 'INSUFFICIENT_ACCESS' },
     );
 
@@ -189,8 +189,8 @@ describe('readPlanValidationRules', () => {
 describe('the words of the plan', () => {
   const rule = (rest: Partial<AutopilotPlanValidationRules['rules'][number]>) => ({
     objectApiName: 'Account',
-    name: 'Provider_Only',
-    message: 'Only providers.',
+    name: 'Partner_Only',
+    message: 'Only partners.',
     ...rest,
   });
 
@@ -248,8 +248,8 @@ describe('the words of the plan', () => {
     };
     const refused = (message: string, statusCode = VALIDATION_REFUSAL) => ({ statusCode, message });
 
-    expect(refusedByRuleLine(list, 'account', refused(' Only providers. '))).toBe(
-      'refused by Provider_Only, among the validation rules the plan listed above: lifted for a ' +
+    expect(refusedByRuleLine(list, 'account', refused(' Only partners. '))).toBe(
+      'refused by Partner_Only, among the validation rules the plan listed above: lifted for a ' +
         'user who holds $Permission.A, which the user the run writes as does not',
     );
     // Two rules say them: which refused is not known.
