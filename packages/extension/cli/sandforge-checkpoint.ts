@@ -96,7 +96,7 @@ import type {
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT, endWith } from './exitCodes.js';
 import { confirm, hidden, typed } from './prompt.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { checkpointTakePayloadSchema } from '../src/bridge/validatePayload.js';
 import type { InfraServices } from '../src/bridge/handlers/HandlerTypes.js';
 import type { ExtensionHandlers } from '../src/bridge/ExtensionHandlers.js';
@@ -4257,7 +4257,7 @@ async function stoppable(
   });
   const release = onStopSignal((signal) => {
     stopped = signal;
-    process.stderr.write(`\ninterrupted: ${interrupted} (Ctrl-C again ends it at once)\n`);
+    sayInterrupted(interrupted, signal);
     for (const operation of registry.getRunning()) {
       if (operation.module === 'checkpoint') registry.abort(operation.operationId);
     }

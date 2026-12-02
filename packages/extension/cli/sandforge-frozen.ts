@@ -157,7 +157,7 @@ import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { confirm, typed } from './prompt.js';
 import { refusedLine, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import {
   DONE_EXIT,
   endWith,
@@ -2757,9 +2757,10 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    process.stderr.write(
-      `\ninterrupted: the ${args.step === 'load' ? words.run : args.step} stops after the call ` +
-        'under way, and says what it wrote (Ctrl-C again ends it at once)\n',
+    sayInterrupted(
+      `the ${args.step === 'load' ? words.run : args.step} stops after the call under way, and ` +
+        'says what it wrote',
+      signal,
     );
     // The checkpoint taken first stops between two reads and keeps nothing.
     if (taking) {

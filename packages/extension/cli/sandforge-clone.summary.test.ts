@@ -425,7 +425,10 @@ describe('sandforge-clone --summary', () => {
     const kept = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
     expect(kept.interrupted).toBe(true);
     expect(createdIn(kept)).toEqual(['Account']);
-    expect(stderr).toContain('interrupted: the clone stops after the call under way');
+    expect(stderr).toContain(
+      'interrupted: the clone stops after the call under way, and says what it created ' +
+        '(Ctrl-C again ends it at once)\n',
+    );
     expect(printed).toContain(interruptedLine(path));
     expect(process.listenerCount('SIGINT')).toBe(listening);
     // What --remove takes back: the account the run had created.
@@ -451,6 +454,12 @@ describe('sandforge-clone --summary', () => {
 
     expect(await run(argv('--summary', path))).toBe(143);
 
+    // A CI job cancelled, or a closed terminal: nobody is there to press Ctrl-C.
+    expect(stderr).toContain(
+      'interrupted: the clone stops after the call under way, and says what it created ' +
+        '(a second signal ends it at once)\n',
+    );
+    expect(stderr).not.toContain('Ctrl-C again');
     expect(orgs.TGT.written).toEqual(['Account']);
     const kept = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
     expect(kept.interrupted).toBe(true);

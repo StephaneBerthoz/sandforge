@@ -716,6 +716,39 @@ describe('a run', () => {
     expect(org.users.find((user) => user.id === ACME.users.erp)?.frozen).toBe(true);
   });
 
+  it('stops at a SIGTERM after the step under way, exits 143, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {
+    let stopped = false;
+    reach(
+      acmeSetup({
+        refuse: () => {
+          if (!stopped) {
+            stopped = true;
+            process.emit('SIGTERM');
+          }
+          return undefined;
+        },
+      }),
+    );
+
+    expect(
+      await run(
+        'apply',
+        '--org',
+        'uat',
+        '--config',
+        configFile(),
+        '--yes',
+        '--accept-user-emails',
+        '--json',
+      ),
+    ).toBe(143);
+    expect(stderr).toContain(
+      'interrupted: the run ends after the step under way, its file saying what it holds ' +
+        '(a second signal ends it at once)\n',
+    );
+    expect(stderr).not.toContain('Ctrl-C again');
+  });
+
   it('asks before it writes, and with no terminal to answer stops on 2, nothing written', async () => {
     const { org } = reach(acmeSetup());
 

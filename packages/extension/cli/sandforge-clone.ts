@@ -82,7 +82,7 @@ import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { elapsedSince } from './elapsedSince.js';
 import { confirm } from './prompt.js';
 import { runExitCode } from './exitCodes.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 
 import type {
   EmailSender,
@@ -12989,10 +12989,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    process.stderr.write(
-      '\ninterrupted: the clone stops after the call under way, and says what it created ' +
-        '(Ctrl-C again ends it at once)\n',
-    );
+    sayInterrupted('the clone stops after the call under way, and says what it created', signal);
     stops.stop(undefined, {
       discovery: () => undefined,
       run: () => {

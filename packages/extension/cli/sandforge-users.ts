@@ -86,7 +86,7 @@ import { commandOf, nameOf } from './invocation.js';
 import { confirm } from './prompt.js';
 import { refusedLine, wouldBeRefusedLine } from './runRefused.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { untypedTargetRefusal, type TypedTarget } from './targetKind.js';
 import { holdOutputWhole } from './wholeOutput.js';
 
@@ -723,10 +723,7 @@ function stopAfterStep(): {
   let stopped: StopSignal | undefined;
   const release = onStopSignal((signal) => {
     stopped = signal;
-    process.stderr.write(
-      '\ninterrupted: the run ends after the step under way, its file saying what it holds ' +
-        '(Ctrl-C again ends it at once)\n',
-    );
+    sayInterrupted('the run ends after the step under way, its file saying what it holds', signal);
     controller.abort();
   });
   return { signal: controller.signal, stopped: () => stopped, release };

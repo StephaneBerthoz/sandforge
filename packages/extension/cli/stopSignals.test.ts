@@ -4,10 +4,14 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PassThrough, Writable } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirm } from './prompt.js';
 import {
   onStopSignal,
   RELAY_WINDOW_MS,
+  sayInterrupted,
+  secondStopWords,
   STOP_CHANNEL_VARIABLE,
   STOP_MESSAGE,
   STOP_SIGNALS,
@@ -87,6 +91,63 @@ describe('the signals that stop a run', () => {
     expect(stopExitCode('SIGINT')).toBe(130);
     expect(stopExitCode('SIGTERM')).toBe(143);
     expect(stopExitCode('SIGHUP')).toBe(129);
+  });
+});
+
+describe('what a stop says', () => {
+  let said: string;
+
+  beforeEach(() => {
+    said = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      said += String(chunk);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('says what ends the run at once in the words of the signal that stopped it', () => {
+    // After a SIGTERM — a CI job cancelled or timed out — or a SIGHUP, nobody
+    // is there to press Ctrl-C: any signal after the first ends the process.
+    expect(secondStopWords('SIGINT')).toBe('Ctrl-C again ends it at once');
+    expect(secondStopWords('SIGTERM')).toBe('a second signal ends it at once');
+    expect(secondStopWords('SIGHUP')).toBe('a second signal ends it at once');
+  });
+
+  it('says it on a line of its own, its newline ending the one a terminal shows ^C on', () => {
+    sayInterrupted('the run stops before its next call', 'SIGINT');
+    sayInterrupted('the run stops before its next call', 'SIGTERM');
+
+    expect(said).toBe(
+      '\ninterrupted: the run stops before its next call (Ctrl-C again ends it at once)\n' +
+        '\ninterrupted: the run stops before its next call (a second signal ends it at once)\n',
+    );
+  });
+
+  it('says it under a question waiting on its answer, with no blank line once the question stops', async () => {
+    const input = Object.assign(new PassThrough(), { isTTY: true });
+    const output = new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        process.stderr.write(String(chunk));
+        done();
+      },
+    });
+    const stop = new AbortController();
+
+    const asking = confirm('Write 11 records?', { input, output }, stop.signal);
+    sayInterrupted('the clone stops after the call under way', 'SIGHUP');
+    stop.abort();
+    await asking;
+    process.stderr.write('interrupted at its question\n');
+
+    expect(said).toBe(
+      'Write 11 records? [y/N] \n' +
+        'interrupted: the clone stops after the call under way (a second signal ends it at once)\n' +
+        'interrupted at its question\n',
+    );
   });
 });
 

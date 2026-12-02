@@ -768,6 +768,22 @@ describe('sandforge-checkpoint take', () => {
     expect(stderr).toContain('interrupted: the take stops after the read under way');
     expect(await h.kept()).toEqual([]);
   });
+
+  it('stops a take at a SIGTERM the same way, exits 143, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {
+    const h = harness();
+    h.onQuery((soql) => {
+      if (/^SELECT Id, SystemModstamp, CreatedDate/.test(soql)) process.emit('SIGTERM');
+    });
+
+    const { code, stderr } = await h.run('take', '--org', 'DEV-SB', '--json');
+
+    expect(code).toBe(143);
+    expect(stderr).toMatch(
+      /interrupted: the take stops after the read under way[^\n]* \(a second signal ends it at once\)\n/,
+    );
+    expect(stderr).not.toContain('Ctrl-C again');
+    expect(await h.kept()).toEqual([]);
+  });
 });
 
 describe('sandforge-checkpoint list', () => {

@@ -44,7 +44,7 @@ import { basename, join } from 'node:path';
 import { loadOrg } from './sfSession.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { confirm } from './prompt.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import {
@@ -1204,10 +1204,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     let restoreInterrupted: StopSignal | undefined;
     const interruptRestore = (signal: StopSignal): void => {
       restoreInterrupted = signal;
-      process.stderr.write(
-        '\ninterrupted: the restore stops before its next batch, and says what it restored ' +
-          '(Ctrl-C again ends it at once)\n',
-      );
+      sayInterrupted('the restore stops before its next batch, and says what it restored', signal);
       for (const operation of registry.getRunning()) registry.abort(operation.operationId);
     };
     const releaseStop = onStopSignal(interruptRestore);
@@ -1475,10 +1472,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    process.stderr.write(
-      '\ninterrupted: the masking stops before its next page, and says what it masked ' +
-        '(Ctrl-C again ends it at once)\n',
-    );
+    sayInterrupted('the masking stops before its next page, and says what it masked', signal);
     for (const operation of registry.getRunning()) registry.abort(operation.operationId);
   };
   const releaseStop = onStopSignal(interrupt);

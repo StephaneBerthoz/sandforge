@@ -45,7 +45,7 @@ import {
 import { loadOrg, makeConn } from './sfSession.js';
 import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, runExitCode } from './exitCodes.js';
 import { refusedLine, refusedSummary, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
 import {
@@ -1163,10 +1163,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let stoppedBy: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     stoppedBy = signal;
-    process.stderr.write(
-      '\ninterrupted: the run stops after the call under way, and says what it wrote ' +
-        '(Ctrl-C again ends it at once)\n',
-    );
+    sayInterrupted('the run stops after the call under way, and says what it wrote', signal);
     stop.abort();
   };
   const releaseStop = onStopSignal(interrupt);

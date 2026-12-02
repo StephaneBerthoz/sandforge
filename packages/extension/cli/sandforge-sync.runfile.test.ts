@@ -327,6 +327,7 @@ describe('the file a run of sandforge-sync keeps', () => {
       cancelled: true,
     });
     expect(stderr).toContain('interrupted: the run stops before its next call');
+    expect(stderr).toContain('(Ctrl-C again ends it at once)');
   });
 
   it('stops at a SIGTERM, as Jenkins sends on abort or timeout, as at Ctrl-C, and exits 143', async () => {
@@ -343,6 +344,12 @@ describe('the file a run of sandforge-sync keeps', () => {
     expect(readRunFile(readFileSync(join(runsDir(), name), 'utf8'))?.end).toMatchObject({
       cancelled: true,
     });
+    // A CI job cancelled, or a closed terminal: nobody is there to press Ctrl-C.
+    expect(stderr).toContain(
+      'interrupted: the run stops before its next call, and its file keeps what it created ' +
+        '(a second signal ends it at once)\n',
+    );
+    expect(stderr).not.toContain('Ctrl-C again');
     expect(process.listenerCount('SIGTERM')).toBe(0);
     expect(process.listenerCount('SIGINT')).toBe(0);
   });

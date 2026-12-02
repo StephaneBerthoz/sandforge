@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough, Writable } from 'node:stream';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
@@ -1007,6 +1008,41 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       expect(orgs.TGT.creates).toEqual([]);
       expect(stdout.join('')).toBe('');
       expect(journals()).toEqual(journalsBefore);
+    });
+
+    it('says its stop at the question on the line after it, with no blank line before what it says next', async () => {
+      withFakeOrgs();
+      const tty = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+      Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+      const actual = await vi.importActual<typeof import('./prompt.js')>('./prompt.js');
+      // The question asked on a terminal that writes where the command's
+      // stderr goes, and a Ctrl-C once it waits on the answer.
+      vi.mocked(confirm).mockImplementationOnce((question, _streams, signal?: AbortSignal) => {
+        const input = Object.assign(new PassThrough(), { isTTY: true });
+        const output = new Writable({
+          write(chunk: Buffer, _encoding, done) {
+            process.stderr.write(String(chunk));
+            done();
+          },
+        });
+        const asking = actual.confirm(question, { input, output }, signal);
+        process.emit('SIGINT', 'SIGINT');
+        return asking;
+      });
+      try {
+        expect(await run(argv('--json'))).toBe(130);
+      } finally {
+        if (tty) Object.defineProperty(process.stdin, 'isTTY', tty);
+        else delete (process.stdin as { isTTY?: boolean }).isTTY;
+      }
+
+      // The question's line ended once, by the stop's: a second newline, the
+      // question's own as it stopped, left a blank line under it.
+      expect(stderr.join('')).toContain(
+        '[y/N] \ninterrupted: the clone stops after the call under way, and says what it ' +
+          'created (Ctrl-C again ends it at once)\n' +
+          'interrupted at its question: the clone stopped before it wrote anything\n',
+      );
     });
 
     it('writes the whole org with --yes, keeps its journal, and leaves a summary its removal reads as the whole org', async () => {

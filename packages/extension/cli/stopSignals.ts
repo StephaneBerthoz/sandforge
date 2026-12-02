@@ -18,6 +18,8 @@
  * then ended on 130 with no summary.
  */
 
+import { endQuestionLine } from './prompt.js';
+
 /**
  * How long after a stop the same signal is taken for its relay, not for a
  * second Ctrl-C: npm's comes within milliseconds, a person's after reading
@@ -41,6 +43,28 @@ const SIGNAL_EXIT: Readonly<Record<StopSignal, number>> = {
 /** The exit code of a run that `signal` stopped. */
 export function stopExitCode(signal: StopSignal): number {
   return SIGNAL_EXIT[signal];
+}
+
+/**
+ * What ends a stopped run at once, in the words of the signal that stopped
+ * it: after a SIGTERM — a CI job cancelled or timed out — or a SIGHUP, no one
+ * is there to press Ctrl-C, and any signal that follows ends the process
+ * ({@link onStopSignal}). Every command said "Ctrl-C again" whatever the signal.
+ */
+export function secondStopWords(signal: StopSignal): string {
+  return signal === 'SIGINT' ? 'Ctrl-C again ends it at once' : 'a second signal ends it at once';
+}
+
+/**
+ * Say on stderr that `signal` stopped the run, and what the stop does:
+ * `interrupted: <what> (<what ends it at once>)`, on a line of its own. Its
+ * newline ends the line a terminal shows `^C` on; a question waiting on its
+ * answer has its line ended instead ({@link endQuestionLine}), and once
+ * stopped ends it no more.
+ */
+export function sayInterrupted(what: string, signal: StopSignal): void {
+  const ended = endQuestionLine();
+  process.stderr.write(`${ended ? '' : '\n'}interrupted: ${what} (${secondStopWords(signal)})\n`);
 }
 
 /**

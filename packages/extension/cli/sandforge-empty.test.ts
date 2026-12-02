@@ -911,6 +911,32 @@ describe('sandforge-empty: a run', () => {
 });
 
 describe('sandforge-empty: a stop, its resume and its undo', () => {
+  it('stops at a SIGHUP as at Ctrl-C, exits 129, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {
+    const h = harness();
+    h.org.beforeDelete = (_via, objectApiName) => {
+      if (objectApiName === 'Contact') {
+        h.org.beforeDelete = undefined;
+        process.emit('SIGHUP');
+      }
+    };
+
+    const stopped = await h.run(
+      '--target',
+      'DEV',
+      '--objects',
+      'Contact,Opportunity',
+      '--yes',
+      '--json',
+    );
+
+    expect(stopped.code).toBe(129);
+    expect(stopped.stderr).toContain(
+      'interrupted: the run stops before its next call or job, and keeps its journal: --resume ' +
+        'takes it up, --undo brings back what it deleted (a second signal ends it at once)\n',
+    );
+    expect(stopped.stderr).not.toContain('Ctrl-C again');
+  });
+
   it('stops at Ctrl-C before its next call, exits 130, and --resume takes it up', async () => {
     const h = harness();
     h.org.beforeDelete = (_via, objectApiName) => {

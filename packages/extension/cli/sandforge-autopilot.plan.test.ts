@@ -597,6 +597,12 @@ describe('sandforge-autopilot — what the command line refuses, and how a run e
     };
     expect(printed.interrupted).toBe(true);
     expect(Object.values(printed.created).flat().length).toBeGreaterThan(0);
+    // A CI job cancelled, or a closed terminal: nobody is there to press Ctrl-C.
+    expect(err.join('')).toContain(
+      'interrupted: the run stops after the call under way, and says what it wrote ' +
+        '(a second signal ends it at once)\n',
+    );
+    expect(err.join('')).not.toContain('Ctrl-C again');
     expect(process.exitCode).toBe(143);
     expect(process.listenerCount('SIGTERM')).toBe(0);
     expect(process.listenerCount('SIGINT')).toBe(0);

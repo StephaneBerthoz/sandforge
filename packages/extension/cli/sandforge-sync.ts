@@ -155,7 +155,7 @@ import {
 } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, runExitCode } from './exitCodes.js';
 import {
   OTHER_ORG,
@@ -2879,9 +2879,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    process.stderr.write(
-      '\ninterrupted: the run stops before its next call, and its file keeps what it created ' +
-        '(Ctrl-C again ends it at once)\n',
+    sayInterrupted(
+      'the run stops before its next call, and its file keeps what it created',
+      signal,
     );
     controller.abort();
   };

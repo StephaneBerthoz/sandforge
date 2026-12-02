@@ -973,6 +973,34 @@ describe('sandforge-dataops', () => {
       expect(rows.filter((r) => String(r.Email).startsWith('person'))).toEqual([]);
     });
 
+    it('stops a run at a SIGTERM the same way, exits 143, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(700, 700);
+      const { update } = orgOf(rows);
+      update.mockImplementationOnce(async (batch: Array<Record<string, unknown>>) => {
+        process.emit('SIGTERM');
+        return batch.map((sent) => ({ success: true, id: sent.Id }));
+      });
+
+      const code = await run(
+        'anonymize',
+        '--org',
+        'ORG',
+        '--object',
+        'Contact',
+        '--template',
+        'tpl-gdpr-standard',
+        '--yes',
+      );
+
+      expect(code).toBe(143);
+      expect(stderr).toContain(
+        'interrupted: the masking stops before its next page, and says what it masked ' +
+          '(a second signal ends it at once)\n',
+      );
+      expect(stderr).not.toContain('Ctrl-C again');
+    });
+
     it('stops a restore at Ctrl-C before its next batch, says what it restored, and the same line puts back the rest', async () => {
       // Its Ctrl-C reached a restore with no stop, and the process died part way.
       orgIs('Developer Edition');

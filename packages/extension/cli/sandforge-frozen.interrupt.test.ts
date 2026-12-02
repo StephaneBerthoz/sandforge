@@ -122,6 +122,12 @@ describe('sandforge-frozen at Ctrl-C', () => {
 
     expect(seen).toMatchObject({ registered: true, aborted: true });
     expect(errors.join('')).toContain(frozenInterruptedLine('load'));
+    // A CI job cancelled, or a closed terminal: nobody is there to press Ctrl-C.
+    expect(errors.join('')).toContain(
+      'interrupted: the load stops after the call under way, and says what it wrote ' +
+        '(a second signal ends it at once)\n',
+    );
+    expect(errors.join('')).not.toContain('Ctrl-C again');
     expect(process.exitCode).toBe(143);
     expect(process.listenerCount('SIGTERM')).toBe(0);
   });
