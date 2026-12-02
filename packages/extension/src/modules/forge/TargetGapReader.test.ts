@@ -573,6 +573,57 @@ describe('readActiveValidationRules', () => {
     expect(rules.every((r) => r.onChangeOnly)).toBe(true);
   });
 
+  it('keeps, asked for them, the custom permissions whose holder a formula keeps out of the rule', async () => {
+    // Run for real, an Autopilot plan said six records without a word of the
+    // rule that refused its three accounts: it named a record type, a
+    // permission the user held, and the bypass the user did not.
+    const rows = [
+      rule(ruleId(1), 'Partner_Only', 'Account'),
+      rule(ruleId(2), 'Name_Required', 'Account'),
+      rule(ruleId(3), 'Locked_Once_Sent', 'Account'),
+      rule(ruleId(4), 'Not_Read', 'Account'),
+    ];
+    const { toolingQueries } = compositesOver(
+      {
+        [ruleId(1)]:
+          "AND(RecordType.DeveloperName = 'Partner', $Permission.Edit_Partners_Only, " +
+          'NOT($Permission.Account_Bypass_Rules))',
+        [ruleId(2)]: 'ISBLANK(Name)',
+        [ruleId(3)]: 'AND(ISCHANGED(Status__c), NOT($Permission.Account_Bypass_Rules))',
+      },
+      [ruleId(4)],
+    );
+
+    const asked = await readActiveValidationRules(
+      async () => rows,
+      ['Account'],
+      undefined,
+      toolingQueries,
+      undefined,
+      { liftedBy: true },
+    );
+    const unasked = await readActiveValidationRules(
+      async () => rows,
+      ['Account'],
+      undefined,
+      toolingQueries,
+    );
+
+    expect(Object.fromEntries(asked.map((r) => [r.name, r.liftedBy]))).toEqual({
+      Locked_Once_Sent: ['Account_Bypass_Rules'],
+      Name_Required: [],
+      // The permission the rule requires held keeps nothing quiet: only the
+      // one it requires not held does.
+      Partner_Only: ['Account_Bypass_Rules'],
+      // Its formula unread, what lifts it is not known: no key at all.
+      Not_Read: undefined,
+    });
+    expect(asked.find((r) => r.name === 'Not_Read')).not.toHaveProperty('liftedBy');
+    expect(asked.find((r) => r.name === 'Locked_Once_Sent')?.onChangeOnly).toBe(true);
+    // Sync's simulation and Frozen's preview, which do not ask, list what they listed.
+    expect(unasked.some((r) => 'liftedBy' in r)).toBe(false);
+  });
+
   it('reads no formula without a way to send composites, and marks no rule', async () => {
     const asked: string[] = [];
     const rules = await readActiveValidationRules(
@@ -608,16 +659,21 @@ describe('readActiveValidationRules', () => {
       async (soql) =>
         soql.includes('FROM FieldDefinition') ? [] : [rule(ruleId(1), 'Locked', 'Invoice__c')],
       queries,
+      undefined,
+      { reads: true },
     );
 
     const rules = await read(['Invoice__c']);
 
+    // With the fields its formula reads, asked for: what tells a rule that
+    // reads an email or a phone a run writes unreachable.
     expect(rules).toEqual([
       {
         objectApiName: 'Invoice__c',
         name: 'Locked',
         message: 'Locked message',
         onChangeOnly: true,
+        reads: ['Status__c'],
       },
     ]);
     expect(requests.map((r) => r.url)).toEqual(['/tooling/composite']);
@@ -673,7 +729,12 @@ describe('TargetGapReader — validation rules', () => {
         objectApiName: 'Contact',
         field: 'Phone',
         rows: 0,
-        detail: { rule: 'Phone_Format', message: 'Phone_Format message', formula: 'read' },
+        detail: {
+          rule: 'Phone_Format',
+          message: 'Phone_Format message',
+          formula: 'read',
+          readsUnreachable: ['Phone'],
+        },
         decisions: ['leave_empty', 'ignore'],
         defaultDecision: 'leave_empty',
       },
@@ -685,6 +746,58 @@ describe('TargetGapReader — validation rules', () => {
     expect(read.asked.some((call) => call.includes(` ${SOURCE} `) && call.includes('Rule'))).toBe(
       false,
     );
+  });
+
+  it('names the email and phone fields a rule reads, which the run writes unreachable, and what it does if the rule refuses them', async () => {
+    // Run into a client sandbox, a rule of `\.[A-Z]{2,4}$` refused the address
+    // under .invalid and a phone rule the fictional number, and nothing had
+    // said so before the write.
+    const nodes = [node('Contact')];
+    const orgs: FakeOrgs = {
+      rules: [
+        rule(ruleId(1), 'Email_Format', 'Contact', 'Email'),
+        rule(ruleId(2), 'Phone_Format', 'Contact', 'Phone'),
+        rule(ruleId(3), 'Name_Required', 'Contact'),
+      ],
+      formulas: {
+        [ruleId(1)]: 'AND(NOT(ISBLANK(Email)), NOT(REGEX(Email, "[^@]+@[^@]+\\\\.[A-Za-z]{2,4}")))',
+        [ruleId(2)]: 'NOT(AND(BEGINS(Phone, "+"), CONTAINS(Phone, "("), CONTAINS(Phone, ")")))',
+        [ruleId(3)]: 'ISBLANK(LastName)',
+      },
+      targetFields: {
+        Contact: [
+          field('LastName'),
+          field('Email', { type: 'email' }),
+          field('Phone', { type: 'phone' }),
+        ],
+      },
+    };
+
+    const read = await readGaps(nodes, orgs);
+    const kept = await readGaps(nodes, orgs, { keepContactPoints: true });
+
+    expect(
+      Object.fromEntries(
+        ofKind(read, 'validation_rule').map((gap) => [
+          gap.detail?.rule,
+          gap.detail?.readsUnreachable,
+        ]),
+      ),
+    ).toEqual({
+      Email_Format: ['Email'],
+      Name_Required: undefined,
+      Phone_Format: ['Phone'],
+    });
+    expect(gapLines(read, 'TGT').join('\n')).toContain(
+      'validation rule "Email_Format" on Email: "Email_Format message" (reads Email, which the ' +
+        'run writes unreachable: refused, a row goes again with another unreachable form — an ' +
+        'address once under .test, a phone number in up to 3 other layouts of the same ' +
+        'fictional number — then without the field)',
+    );
+    // A run that keeps them as read writes them as the source holds them.
+    expect(
+      ofKind(kept, 'validation_rule').some((gap) => gap.detail?.readsUnreachable !== undefined),
+    ).toBe(false);
   });
 
   it('offers only to ignore a rule that shows its error at the top of the page', async () => {
@@ -1857,7 +1970,9 @@ describe('gapLines', () => {
     );
     expect(lines).toContain(
       '    warning: validation rule "Phone_Format" on Phone: "Phone_Format message" (not when ' +
-        '$Permission.Bypass_VR; a row it refuses goes again without Phone)',
+        '$Permission.Bypass_VR; reads Phone, which the run writes unreachable: refused, a row ' +
+        'goes again with another unreachable form — an address once under .test, a phone ' +
+        'number in up to 3 other layouts of the same fictional number — then without the field)',
     );
     expect(lines).toContain(
       '    warning: lookup filter on ParentId: not checked before the run; a lookup it refuses is left empty',

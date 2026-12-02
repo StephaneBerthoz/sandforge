@@ -9,7 +9,7 @@ import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
  * What a user sees of a run that writes to an org, and of stopping it: Live
  * Operations as the extension pushes it; the Cancel of a backup, a restore, a
  * masking run, a CSV import and a clone; the masking run's snapshot; a seed
- * still writing, and the CSV imports and clones Earlier seeds keeps beside
+ * still writing, and the CSV imports and clones Seed's History keeps beside
  * the seeds; a Sync run cut during a call; before Autopilot writes, that
  * SandForge cannot take it back; and the removal a CSV import and a clone
  * offer of what they wrote. Each state is scanned with axe under VS Code's
@@ -404,7 +404,7 @@ for (const theme of THEMES) {
       await passesAxe(page);
     });
 
-    test('Earlier seeds lists a seed still writing as running, and a CSV import and a clone by their way, and passes axe', async ({
+    test('Seed History lists a seed still writing as running, and a CSV import and a clone by their way, and passes axe', async ({
       page,
     }) => {
       await openModule(page, 'seed', theme);
@@ -437,7 +437,7 @@ for (const theme of THEMES) {
       await expect(page.getByTestId('seed-run-history-origin-op-clone')).toHaveText(
         'Copy records from another org',
       );
-      // The cards no longer say their runs cannot be removed: Earlier seeds takes them back.
+      // The cards no longer say their runs cannot be removed: History takes them back.
       await expect(page.getByTestId('mode-card-csv-not-removable')).toHaveCount(0);
       await expect(page.getByTestId('mode-card-clone-not-removable')).toHaveCount(0);
       await passesAxe(page);

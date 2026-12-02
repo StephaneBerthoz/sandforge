@@ -22,6 +22,7 @@ import {
   type SyncRunKept,
 } from './modules/sync/SyncRunCreations';
 import { nodeSeedRunCreations } from './modules/seed/SeedRunCreations';
+import { droppedCleanupLine, droppedOf } from './modules/seed/seedRunsDropped';
 import { createServices } from './services.js';
 import type { Services } from './services.js';
 import { logger } from './logger.js';
@@ -323,14 +324,30 @@ export function activate(context: vscode.ExtensionContext): void {
     (kind: 'Sync' | 'Seed') =>
     (run: SyncRunKept): void => {
       const records = createdCount(run);
-      const org = orgDisplayName(orgManager.getOrg(run.targetOrgId), run.targetOrgId);
-      const message = vscode.l10n.t(
-        'SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records with npx sandforge cleanup, or from the org.',
-        kind,
-        run.startedAt,
-        org,
-        records,
-      );
+      const target = orgManager.getOrg(run.targetOrgId);
+      const org = orgDisplayName(target, run.targetOrgId);
+      // A Seed run is kept in the index of dropped runs: the toast gives the
+      // line it makes, which lists the run's records and deletes nothing.
+      const message =
+        kind === 'Seed'
+          ? vscode.l10n.t(
+              'SandForge: the record of a Seed run started {0} in {1}, whose {2} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. What it left is kept without its ids: this line lists every record created there since that day, its own among them, and deletes nothing: {3}',
+              run.startedAt,
+              org,
+              records,
+              droppedCleanupLine(
+                droppedOf(run, new Date().toISOString()),
+                'npx sandforge cleanup',
+                target?.alias ?? '<alias>',
+              ),
+            )
+          : vscode.l10n.t(
+              'SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records with npx sandforge cleanup, or from the org.',
+              kind,
+              run.startedAt,
+              org,
+              records,
+            );
       logger.warn(message);
       void vscode.window.showWarningMessage(message);
     };

@@ -37,7 +37,7 @@ type OperationFailedMessage = BaseMessage & {
 
 /** `seed:clone:error` as the extension posts it; read defensively. */
 type CloneErrorMessage = BaseMessage & {
-  payload?: { code?: unknown; objectApiName?: unknown; org?: unknown };
+  payload?: { code?: unknown; objectApiName?: unknown; objectApiNames?: unknown; org?: unknown };
 };
 
 /**
@@ -292,12 +292,12 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
   const [checkpointFirst, setCheckpointFirst] = useState(false);
   const [stoppedCheckpoint, setStoppedCheckpoint] = useState<RunCheckpointInfo | undefined>();
   /*
-   * The object a preview's refusal named as one the target does not show,
-   * with the org and the words the banner says it in: what is copied for the
-   * target's admin goes with that banner, and no other.
+   * The objects a preview's refusal named as ones the target does not show,
+   * with the org and the words the banner says them in: what is copied for
+   * the target's admin goes with that banner, and no other.
    */
   const [notInTarget, setNotInTarget] = useState<{
-    object: string;
+    objects: readonly string[];
     org: string;
     said: string;
   } | null>(null);
@@ -470,11 +470,27 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
       executionStatus === 'previewing' &&
       message.correlationId === previewRequestId
     ) {
-      const { objectApiName, org } = message.payload ?? {};
-      if (typeof objectApiName === 'string' && typeof org === 'string') {
-        const said = t('seed.clone.error.OBJECT_NOT_IN_TARGET', { object: objectApiName, org });
+      // Every object the target does not show, named together: one a
+      // refusal, the next was refused once the first was unticked.
+      const { objectApiName, objectApiNames, org } = message.payload ?? {};
+      const objects =
+        Array.isArray(objectApiNames) &&
+        objectApiNames.length > 0 &&
+        objectApiNames.every((name) => typeof name === 'string')
+          ? objectApiNames
+          : typeof objectApiName === 'string'
+            ? [objectApiName]
+            : [];
+      if (objects.length > 0 && typeof org === 'string') {
+        const said =
+          objects.length === 1
+            ? t('seed.clone.error.OBJECT_NOT_IN_TARGET', { object: objects[0], org })
+            : t('seed.clone.error.OBJECTS_NOT_IN_TARGET', {
+                objects: listWords(objects, (key) => t(key)),
+                org,
+              });
         setError(said);
-        setNotInTarget({ object: objectApiName, org, said });
+        setNotInTarget({ objects, org, said });
       }
       return;
     }
@@ -672,7 +688,11 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     error,
     adminCopy:
       notInTarget !== null && error === notInTarget.said
-        ? objectAdminText(t, notInTarget.org, [{ object: notInTarget.object, need: 'notInTarget' }])
+        ? objectAdminText(
+            t,
+            notInTarget.org,
+            notInTarget.objects.map((object) => ({ object, need: 'notInTarget' as const })),
+          )
         : '',
     keepContactPoints,
     setKeepContactPoints,

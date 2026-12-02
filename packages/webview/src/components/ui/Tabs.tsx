@@ -70,7 +70,7 @@ export const Tabs: React.FC<TabsProps> = ({ tabs, activeTab, onTabChange, classN
             'border-b-2 -mb-px',
             current === tab.id
               ? 'border-(--vscode-focusBorder,#007fd4) text-(--vscode-editor-foreground,#d4d4d4)'
-              : 'border-transparent text-(--vscode-descriptionForeground,#868686) hover:text-(--vscode-editor-foreground,#d4d4d4)',
+              : 'border-transparent text-text-secondary hover:text-(--vscode-editor-foreground,#d4d4d4)',
             tab.disabled && 'opacity-50 cursor-not-allowed',
           )}
           onClick={() => !tab.disabled && handleClick(tab.id)}

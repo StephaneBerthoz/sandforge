@@ -63,7 +63,7 @@ import {
 } from './HandlerTypes.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
-import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
+import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import type { SyncExecutionLogger } from '../../modules/sync/SyncExecutionLogger.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
@@ -100,7 +100,7 @@ import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
-import { emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import {
   NO_APEX_IN_PRODUCTION,
   readEmailDeliverability,
@@ -162,6 +162,7 @@ import type { TargetAutomationReader } from '../../modules/forge/TargetAutomatio
 import { liveAnswer, type WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 import {
   DEFAULT_CONFIRM_ABOVE_RECORDS,
+  limitsOfOrg,
   readApiBudget,
   readDataStorage,
   readEmailLimits,
@@ -602,9 +603,12 @@ export class SyncOpsHandler implements DomainHandler {
     });
     return syncWriteGate(
       {
+        // Read for the target by its id, as Forge's, Seed's and Autopilot's
+        // gates read it: less what runs from this machine wrote to it that it
+        // has not counted yet, what it says noted for the gates after it.
         readStorage: () =>
           new TimeoutManager(LIMITS_TIMEOUT_MS).withTimeout('sync:limits', () =>
-            readDataStorage(targetConn),
+            readDataStorage(limitsOfOrg(targetConn, config.targetOrgId)),
           ),
         readApiBudget: () =>
           new TimeoutManager(LIMITS_TIMEOUT_MS).withTimeout('sync:limits', () =>
@@ -637,7 +641,11 @@ export class SyncOpsHandler implements DomainHandler {
         bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
         ...(checkpointFirst ? { checkpointFirst } : {}),
         ...(mutePlan ? { mutePlan } : {}),
-        ...(countTarget ? { countTarget } : {}),
+        // The whole read of the target goes through the read's retry
+        // (`readersFor`): sent again past a passing failure, said, not counted.
+        ...(countTarget
+          ? { countTarget, readRetries: robustnessConfigOf(this.deps).retry.maxRetries }
+          : {}),
         // The fields that read names, every one the describe the run holds
         // lists, as the read names them: an object too wide for one
         // statement is read in column groups.
@@ -1128,9 +1136,14 @@ export class SyncOpsHandler implements DomainHandler {
       guard: guardDecision,
       objects,
       source: { origin: 'org', orgId: config.sourceOrgId },
-      // What started it: the page, a re-run, a schedule or a pipeline; and
-      // whether the target delivered the emails of what still ran.
-      details: { triggeredBy, ...runEmailsDetailsOf(emails) },
+      // What started it: the page, a re-run, a schedule or a pipeline;
+      // whether the target delivered the emails of what still ran; and what
+      // became of the emails and phone numbers it wrote, counted.
+      details: {
+        triggeredBy,
+        ...runEmailsDetailsOf(emails),
+        ...contactPointsAudit(result.contactPoints).details,
+      },
       ...(result.mutedAutomation ? { muted: auditMutedOf(result.mutedAutomation) } : {}),
       // The checkpoint it took first and kept: what a rewind to before it goes to.
       ...(result.checkpoint?.state === 'taken'
@@ -1666,6 +1679,9 @@ export class SyncOpsHandler implements DomainHandler {
             ).records,
           toolingQueriesOver(readers.targetConn),
           toolingRetrievesOver(readers.targetConn),
+          // And the fields each formula reads: a rule that reads an email or
+          // a phone the run writes unreachable is named so.
+          { reads: true },
         ),
         onSimulationProgress: (done, total, objectApiName) => {
           const pct = Math.round((done / total) * 100);
@@ -2642,12 +2658,26 @@ export class SyncOpsHandler implements DomainHandler {
     let wrote = false;
     /** What became of its emails at its gate: what its audit entry says of them. */
     let emails: RunEmailsSaid | undefined;
-    /** The run's gate, its answer on the emails kept as it answers. */
+    /**
+     * The run's gate, its answer on the emails kept as it answers. Let
+     * through, what it is about to write is noted for a gate of the same
+     * target to take off until its entry ends it: a seed or a clone started
+     * while a sync wrote read room the sync was taking.
+     */
     const emailsKeptBy = (gate: SyncWriteGate): SyncWriteGate => ({
       measure: (counted) => gate.measure(counted),
       hold: async (counted) => {
         const held = await gate.hold(counted);
         emails = held.answer.emails;
+        if (held.answer.go) {
+          noteRunBegun(
+            { action: 'sync_execute', orgId: config.targetOrgId, operationId },
+            {
+              mb: held.check.storage.estimateMB,
+              ...(held.rowBytes ? { rowBytes: held.rowBytes } : {}),
+            },
+          );
+        }
         return held;
       },
     });

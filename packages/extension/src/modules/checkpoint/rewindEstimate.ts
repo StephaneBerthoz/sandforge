@@ -243,6 +243,20 @@ const REWIND_UNDELETE_STAMPS_PER_BATCH = 1;
 const REWIND_USER_REQUESTS = 1;
 
 /**
+ * Requests, per object not picked that a rewind of some objects sends records
+ * of on their own or sets back to Draft, that the parts of its estimate do
+ * not name. Run for real three times each, a
+ * rewind of an account whose order went with it, the order set back to
+ * Draft, and one of an account and a price book that sent their deal on its
+ * own, each sent 3 requests more than every part counted once the describe
+ * and the status read back of the order were (gate A3), whatever their
+ * records: kept as a margin, so its estimate never says less than it sends
+ * there. A rewind of every object writes to no such object, and pays none;
+ * nor does one whose records of the others only go with what it deletes.
+ */
+const UNPICKED_WRITE_MARGIN = 3;
+
+/**
  * SOAP calls one call of `restoreOverwrites` sends for one object, whatever
  * it gives back: the org's clock as its writes begin, and the user it writes
  * as, read once for the stamps it says back.
@@ -1117,8 +1131,10 @@ export function readBelowCost(
  * before it deletes them, the one way the platform deletes an order
  * (`backToDraft`): the org's statuses read once, which tell the Draft one;
  * per batch, the records' own status read by id and what holds them read as
- * their delete reads it; and an update of 200 a call, every record counted
- * as past Draft, which only those are. Nothing for an object with no status
+ * their delete reads it; an update of 200 a call, every record counted as
+ * past Draft, which only those are; and, as it ends, their status read again
+ * by id, to give it back to those the delete left (`putBackStatuses`), which
+ * it reads whatever the delete did. Nothing for an object with no status
  * lifecycle, nor for a contract, deleted as it stands.
  */
 function toDraftCost(
@@ -1138,6 +1154,7 @@ function toDraftCost(
     calls(batchCount, SECONDS_PER_READ),
     calls(dependentsReads, SECONDS_PER_DEPENDENTS_READ),
     calls(batchCount, SECONDS_PER_WRITE),
+    calls(batchCount, SECONDS_PER_READ),
   );
 }
 
@@ -1348,6 +1365,7 @@ function readAfterPass(
   held: EstimatedObject,
   relationships: ReadonlyMap<string, ObjectRelationships> | undefined,
   secondPassThrough: boolean,
+  kept = 0,
 ): ObjectRead {
   const first = readOf(object, held, relationships);
   const back = object.toBringBack;
@@ -1360,8 +1378,12 @@ function readAfterPass(
       object.unexplained +
       broughtBack(object) +
       toRecreate(object) +
-      waiting,
-    deleted: deletedFirst(object) + deletedNext(object) - waiting + stranded(object),
+      waiting +
+      kept,
+    deleted: Math.max(
+      0,
+      deletedFirst(object) + deletedNext(object) - waiting - kept + stranded(object),
+    ),
     valued:
       object.toGiveBack.records +
       object.touched +
@@ -1370,7 +1392,7 @@ function readAfterPass(
       toRecreate(object),
     backTo: stranded(object) > 0 || (held.undeletable === false && goneForGood(object) > 0),
     scans: goneForGood(object) > 0 && held.undeletable !== false,
-    deletes: waiting,
+    deletes: waiting + kept,
   };
 }
 
@@ -1525,15 +1547,20 @@ export function diffEstimate(input: DiffEstimateInput): Cost {
  * are to delete, and the users who last changed them named.
  */
 function readAfterPassCost(
-  input: DiffEstimateInput & Pick<RewindEstimateInput, 'readDiff'>,
+  input: DiffEstimateInput & Pick<RewindEstimateInput, 'readDiff' | 'kept'>,
   secondPassThrough: boolean,
   stampedAnew = false,
 ): Cost {
+  const kept = new Map(
+    (input.kept ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
+  );
   // Before the second, what it finds to give back — the activation the org
-  // stamped anew on what the first made again — names who last changed it.
+  // stamped anew on what the first made again — names who last changed it;
+  // so does what it finds still to delete, which it kept.
   const names =
-    !secondPassThrough &&
-    (stampedAnew || input.diff.objects.some((object) => deletedNext(object) > 0));
+    (!secondPassThrough &&
+      (stampedAnew || input.diff.objects.some((object) => deletedNext(object) > 0))) ||
+    kept.size > 0;
   // What a pass made again in an object nothing moved in moved it: its
   // describe goes with the others', before the change reads.
   const described = input.diff.described;
@@ -1544,7 +1571,13 @@ function readAfterPassCost(
     input.objects,
     readsOf({ ...input, diff: input.readDiff ?? input.diff }, (object, held) =>
       acted.has(object.objectApiName)
-        ? readAfterPass(object, held, input.relationships, secondPassThrough)
+        ? readAfterPass(
+            object,
+            held,
+            input.relationships,
+            secondPassThrough,
+            kept.get(object.objectApiName),
+          )
         : readOf(object, held, input.relationships),
     ),
     new Set(input.diff.unread.map((object) => object.objectApiName)),
@@ -1601,6 +1634,24 @@ export interface RewindEstimateInput extends DiffEstimateInput {
    * to are then described as it brings them back.
    */
   reusesPreview?: boolean;
+  /**
+   * Per object, the records to delete its plan keeps, for what hangs from
+   * them that it leaves — what outside the checkpoint was made since under
+   * them, without `acceptOutside` —, and those they hang from: the read after
+   * each pass finds them still to delete, reads what lies outside under them
+   * again, and names who changed them. Priced as gone, the rewind of every
+   * object of a run that kept two contacts for their duplicate rule's items,
+   * and the account they hang from, sent 90 requests for 81 estimated, live.
+   * Absent, none.
+   */
+  kept?: ReadonlyArray<{ objectApiName: string; count: number }>;
+  /**
+   * Of a rewind limited to some objects, the objects not picked it writes
+   * to, among {@link diff}'s objects: those it sends records of on their own,
+   * or sets back to Draft, are priced with a margin
+   * (`UNPICKED_WRITE_MARGIN`). Absent, none.
+   */
+  unpicked?: readonly string[];
 }
 
 /**
@@ -1798,7 +1849,18 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
    * its parent, the records deleted on their own, but those that come back
    * with a parent, which the second pass deletes.
    */
-  const sentFirst = (object: RewindDiffObject): number => {
+  const kept = new Map(
+    (input.kept ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
+  );
+  /**
+   * Of {@link deletedFirst}, what its plan keeps for what hangs from it is
+   * neither sent nor gone with a parent: priced as sent, the contacts and
+   * relations a rewind kept for a duplicate rule's items made every rewind
+   * that keeps something estimate 118 requests where it sent 86, live.
+   */
+  const sentFirst = (object: RewindDiffObject): number =>
+    Math.max(0, sentOrAlong(object) - (kept.get(object.objectApiName) ?? 0));
+  const sentOrAlong = (object: RewindDiffObject): number => {
     if (along !== undefined) {
       return Math.max(0, deletedFirst(object) - (along.get(object.objectApiName) ?? 0));
     }
@@ -1847,7 +1909,46 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
   const backWithChildren = objects.some(
     (object) => sentBack(object) > 0 && relationships(object.objectApiName).cascades > 0,
   );
+  // What goes with a parent and is set back to Draft first — an order past
+  // Draft would keep it —, as the removal sets it back: its statuses, then a
+  // batch's own status and what holds them read, and an update. Priced as
+  // nothing, a rewind of accounts whose order went with one sent 88 requests
+  // for 75 estimated, live.
+  // Its object is described to read what holds them, which the removal
+  // describes for its own objects alone: one none of whose records it sends
+  // is described for it (`DependentsCheck.heldAmong`), live.
+  const draftedAlong = objects.map((object) => {
+    const records = along?.get(object.objectApiName) ?? 0;
+    if (records === 0) return NOTHING;
+    const { dependents, pointing } = relationships(object.objectApiName);
+    const page = batches(records);
+    const drafted = toDraftCost(
+      object.objectApiName,
+      page,
+      page > 1 ? dependents + Math.min(pointing ?? dependents, dependents) * page : dependents,
+    );
+    return drafted.apiRequests > 0 && sentFirst(object) === 0
+      ? sum(drafted, calls(1, SECONDS_PER_DESCRIBE_CALL))
+      : drafted;
+  });
+  // What the parts above do not name of what a rewind of some objects sends
+  // to the others on their own, or sets back to Draft, counted per such
+  // object (`UNPICKED_WRITE_MARGIN`). What only goes with a parent it deletes
+  // is counted whole: a rewind of contacts alone, their relations going with
+  // them, sent 91 requests for 91 estimated, live.
+  const unpickedNames = new Set(input.unpicked ?? []);
+  const unpickedMargin = calls(
+    UNPICKED_WRITE_MARGIN *
+      objects.filter(
+        (object, at) =>
+          unpickedNames.has(object.objectApiName) &&
+          (sentFirst(object) > 0 || draftedAlong[at].apiRequests > 0),
+      ).length,
+    SECONDS_PER_SMALL_CALL,
+  );
   const passOne = sum(
+    unpickedMargin,
+    ...draftedAlong,
     calls(backWithChildren && !describedBefore ? 1 : 0, SECONDS_PER_DESCRIBE_CALL),
     bringBackCost(
       objects.map((object) => ({

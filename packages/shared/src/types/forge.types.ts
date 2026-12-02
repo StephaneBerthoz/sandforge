@@ -2373,6 +2373,39 @@ export interface ForgeContactPointField {
 }
 
 /**
+ * A field a validation rule of the target reads that a run makes unreachable
+ * before it writes it — an address put under `.invalid`, a phone number made
+ * a fictional one — as a plan names it beside the rule: read off the rule's
+ * formula, never evaluated.
+ */
+export interface ForgeContactPointRead {
+  /** The field, by its API name in the target. */
+  field: string;
+  /** What it holds. */
+  kind: ForgeContactPointKind;
+}
+
+/**
+ * Of one field a run made unreachable, the rows a validation rule of the
+ * target refused under the first form the run wrote, and what became of
+ * them: written under another form, as unreachable — an address under
+ * `.test`, a phone number in another layout of the same fictional number —
+ * or, every form refused, without the field.
+ */
+export interface ForgeContactPointRefusal {
+  /** API name of the object. */
+  objectApiName: string;
+  /** The field, by the API name the run writes it under. */
+  field: string;
+  /** What it holds. */
+  kind: ForgeContactPointKind;
+  /** The rows written under another form of the field's value. */
+  otherForm: number;
+  /** The rows written without the field. */
+  withoutField: number;
+}
+
+/**
  * What a run did with the email addresses and phone numbers of the rows it
  * wrote: neutralized them, unless it was told to keep them as they are
  * (`ForgeConfig.keepContactPoints`). A dry run counts what it would neutralize.
@@ -2394,6 +2427,13 @@ export interface ForgeContactPointsReport {
    * range holds 10 000. Absent when none was.
    */
   numbersExhausted?: number;
+  /**
+   * Per field, the rows a validation rule of the target refused under the
+   * first form the run wrote, written under another or without the field:
+   * the address under `.test` once the target refused `.invalid`. Absent
+   * when the target refused none.
+   */
+  refusedForms?: ForgeContactPointRefusal[];
 }
 
 /**
@@ -2809,6 +2849,16 @@ export interface ForgeExecutionResult {
    * Absent when there were none.
    */
   linkedToCreatedCount?: number;
+  /**
+   * The records of `linkedExistingCount` the platform wrote itself with one
+   * the run created, or would on a dry run — the direct relation of a
+   * contact to its account, the contact of a person account, the owner's
+   * member and split of an opportunity, the task of an email, the relation
+   * of a task's or an event's who (`ExecutionSummary.writtenByThePlatform`):
+   * none was in the target before the run, which the results say apart.
+   * Absent when there were none, and from runs recorded before it was kept.
+   */
+  writtenByThePlatformCount?: number;
   /**
    * Records this run created. The graph's per-node counts are never filled
    * in by a run, so without this the results read zero whatever was written.

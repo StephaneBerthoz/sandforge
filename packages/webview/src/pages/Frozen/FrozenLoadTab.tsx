@@ -15,6 +15,7 @@ import type {
   FrozenReloadSweepListing,
   FrozenSentAgainForALock,
   FrozenVerifyVerdict,
+  FrozenWrittenBeforeStop,
   MutedAutomation,
   RunCheckpointInfo,
 } from '@sandforge/shared';
@@ -63,6 +64,7 @@ import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLi
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { runCheckpointOf } from '../../utils/runCheckpoint';
+import { storageCountedWords } from '../../utils/storageCounted';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 
 /**
@@ -74,11 +76,70 @@ const RELOAD_LEAVES_RECORDS = 'REPLACE_LEAVES_RECORDS';
 /** The requests a reload is refused on: the load, and its preview. */
 const RELOAD_REQUESTS: ReadonlySet<string> = new Set(['frozen:load', 'frozen:load:preview']);
 
-/** What a line of the updates, or of the purge's deletes, sent again for a lock begins with. */
+/** What a line of the records sent again for a lock begins with, by the write they are. */
 const LOCK_RESENT_LEAD: Record<FrozenSentAgainForALock['write'], string> = {
+  insert: 'runResults.sentAgainForALock.lead',
+  placeholder: 'frozen.report.sentAgainForALockOf.placeholder',
   update: 'frozen.report.sentAgainForALockOf.update',
   delete: 'frozen.report.sentAgainForALockOf.delete',
 };
+
+/**
+ * What a load a cancel or a failure stopped sent again for a lock before it,
+ * as its error carries it (`sentAgainForALock`): read from the host's
+ * message, each kept only when it reads as one of a write the page knows.
+ */
+function lockResentAfterErrorOf(value: unknown): FrozenSentAgainForALock[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is FrozenSentAgainForALock => {
+    if (typeof entry !== 'object' || entry === null) return false;
+    const { objectApiName, write, rows, written, stillLocked } = entry as Record<string, unknown>;
+    return (
+      typeof objectApiName === 'string' &&
+      typeof write === 'string' &&
+      Object.keys(LOCK_RESENT_LEAD).includes(write) &&
+      typeof rows === 'number' &&
+      rows > 0 &&
+      typeof written === 'number' &&
+      typeof stillLocked === 'number'
+    );
+  });
+}
+
+/** The counts of what a load a cancel or a failure stopped had written of an object. */
+const WRITTEN_BEFORE_STOP_COUNTS = [
+  'inserted',
+  'placeholders',
+  'failed',
+  'deleted',
+  'deactivated',
+] as const;
+
+/** The header of each of those counts, as the report names it. */
+const WRITTEN_BEFORE_STOP_HEADERS: Record<(typeof WRITTEN_BEFORE_STOP_COUNTS)[number], string> = {
+  inserted: 'frozen.report.inserted',
+  placeholders: 'frozen.report.placeholders',
+  failed: 'frozen.report.failed',
+  deleted: 'frozen.report.purge.deleted',
+  deactivated: 'frozen.report.purge.deactivated',
+};
+
+/**
+ * What a load a cancel or a failure stopped had written per object before
+ * it, as its error carries it (`writtenPerObject`): read from the host's
+ * message, each kept only when it reads as one.
+ */
+function writtenAfterErrorOf(value: unknown): FrozenWrittenBeforeStop[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is FrozenWrittenBeforeStop => {
+    if (typeof entry !== 'object' || entry === null) return false;
+    const counts = entry as Record<string, unknown>;
+    return (
+      typeof counts.objectApiName === 'string' &&
+      WRITTEN_BEFORE_STOP_COUNTS.every((count) => typeof counts[count] === 'number')
+    );
+  });
+}
 
 /**
  * What the sweeps asked with a reload did, as the error that ended it carries
@@ -207,6 +268,33 @@ function excludedAdminSteps(excluded: readonly FrozenExcludedObject[]): ObjectAd
   return excluded.flatMap((o) => (o.cause ? [{ object: o.objectApiName, need: o.cause }] : []));
 }
 
+/**
+ * Why a load does not send an object, in the page's language: from the cause
+ * it is left out for, with the target's own words quoted, or the records it
+ * leaves counted. One of a report kept before those were given — no cause,
+ * or no count of what an object the target takes no insert of leaves — keeps
+ * the extension's English, with its object. Shown in English whatever the
+ * page's language, though the cause said which it was.
+ */
+function excludedReasonOf(
+  o: FrozenExcludedObject,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  if (o.cause === 'notInTarget') {
+    const why = t('frozen.report.excludedWhy.notInTarget', { object: o.objectApiName });
+    return o.detail
+      ? `${why} ${t('frozen.report.excludedWhy.orgSaid', { detail: o.detail })}`
+      : why;
+  }
+  if (o.cause === 'notCreateable' && o.records !== undefined) {
+    return t('frozen.report.excludedWhy.notCreateable', {
+      object: o.objectApiName,
+      count: o.records,
+    });
+  }
+  return `${o.objectApiName}: ${o.reason}`;
+}
+
 /** The rows of a table of failure reasons, one per object, status code and message. */
 function reasonRows(reasons: readonly FrozenFailureReason[]): Array<Record<string, unknown>> {
   return reasons.map((reason) => ({
@@ -294,6 +382,18 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
    * org, named nothing of the set the org had assigned and taken back.
    */
   const [mutedAfterError, setMutedAfterError] = useState<MutedAutomation | undefined>(undefined);
+  /**
+   * What a load a cancel or a failure stopped sent again for a lock before
+   * it, as the error says: no report follows such a load, and its sends
+   * again were in the writer's log alone.
+   */
+  const [lockResentAfterError, setLockResentAfterError] = useState<FrozenSentAgainForALock[]>([]);
+  /**
+   * What a load a cancel or a failure stopped had written per object before
+   * it, as the error says: no report follows such a load, and what it
+   * created per object was in the extension's English alone.
+   */
+  const [writtenAfterError, setWrittenAfterError] = useState<FrozenWrittenBeforeStop[]>([]);
   const [writeEncrypted, setWriteEncrypted] = useState(false);
   // A dataset whose manifest does not say its extraction left out the
   // encrypted fields it read masked may hold their masks: its load leaves out
@@ -325,13 +425,21 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   }, [loadRequestId]);
   useMessageListener<
     BaseMessage & {
-      payload?: { checkpoint?: unknown; sweeps?: unknown; mutedAutomation?: unknown };
+      payload?: {
+        checkpoint?: unknown;
+        sweeps?: unknown;
+        mutedAutomation?: unknown;
+        sentAgainForALock?: unknown;
+        writtenPerObject?: unknown;
+      };
     }
   >('frozen:load:error', (msg) => {
     if (msg.correlationId === lastLoadId.current) {
       setCheckpointAfterError(runCheckpointOf(msg.payload?.checkpoint));
       setSweepsAfterError(reloadSweepsOf(msg.payload?.sweeps));
       setMutedAfterError(mutedAfterErrorOf(msg.payload?.mutedAutomation));
+      setLockResentAfterError(lockResentAfterErrorOf(msg.payload?.sentAgainForALock));
+      setWrittenAfterError(writtenAfterErrorOf(msg.payload?.writtenPerObject));
     }
   });
   const { requested: cancelRequested, cancel: cancelLoad } = useOperationCancel(loadRequestId, {
@@ -429,6 +537,8 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
     setCheckpointAfterError(undefined);
     setSweepsAfterError([]);
     setMutedAfterError(undefined);
+    setLockResentAfterError([]);
+    setWrittenAfterError([]);
     previewMutation.reset();
     loadMutation.mutate({ ...loadOptions(), ...sweepAsked });
   };
@@ -1105,6 +1215,53 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
               />
             </div>
           )}
+          {!loadReport && writtenAfterError.length > 0 && (
+            <div className="flex flex-col gap-1" data-testid="frozen-load-error-written">
+              <span className="text-xs font-medium text-text-primary">
+                {t('frozen.load.writtenBeforeEnd')}
+              </span>
+              <DataTable
+                columns={[
+                  { key: 'objectApiName', header: t('frozen.control.object'), sortable: true },
+                  // The counts something of was written, as the report's columns name them.
+                  ...WRITTEN_BEFORE_STOP_COUNTS.filter(
+                    (count) => count === 'inserted' || writtenAfterError.some((o) => o[count] > 0),
+                  ).map((count) => ({
+                    key: count,
+                    header: t(WRITTEN_BEFORE_STOP_HEADERS[count]),
+                    align: 'right' as const,
+                  })),
+                ]}
+                data={writtenAfterError.map((o) => ({ ...o }))}
+                keyExtractor={(row) => String(row.objectApiName)}
+              />
+            </div>
+          )}
+          {!loadReport && lockResentAfterError.length > 0 && (
+            <div
+              className="flex flex-col gap-1"
+              data-testid="frozen-load-error-sent-again-for-a-lock"
+            >
+              <span className="text-xs font-medium text-text-primary">
+                {t('frozen.load.sentAgainBeforeEnd')}
+              </span>
+              <ul className="flex flex-col gap-0.5">
+                {lockResentAfterError.map((e) => (
+                  <li
+                    key={`${e.write}-${e.objectApiName}`}
+                    className="text-[11px] text-text-secondary"
+                  >
+                    <span className="font-medium text-text-primary">{e.objectApiName}</span>
+                    <SentAgainForALockLine
+                      entry={e}
+                      leadKey={LOCK_RESENT_LEAD[e.write]}
+                      testId={`frozen-load-error-sentAgainForALock-${e.write}-${e.objectApiName}`}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {verifyMutation.error && (
             <ErrorBanner message={verifyMutation.error} code={verifyMutation.errorCode} />
           )}
@@ -1186,6 +1343,8 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     ` ${t('frozen.preview.storage.freed', {
                       freed: roundedUpMegabytes(plan.storage.freedMB),
                     })}`}
+                  {/* What the gate took off what the target says it has left, as it says it. */}
+                  {storageCountedWords(plan.storage, t, roundedUpMegabytes)}
                   {/* A pilot, held to its root folder, has no pilot for a way out. */}
                   {plan.storage.refusal &&
                     ` ${t(
@@ -1214,7 +1373,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   <ul className="flex flex-col gap-0.5">
                     {plan.excludedObjects.map((o) => (
                       <li key={o.objectApiName} className="text-[11px] text-text-secondary">
-                        {o.objectApiName}: {o.reason}
+                        {excludedReasonOf(o, t)}
                       </li>
                     ))}
                   </ul>
@@ -1709,7 +1868,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   <ul className="flex flex-col gap-0.5">
                     {loadReport.alignment.excludedObjects.map((o) => (
                       <li key={o.objectApiName} className="text-[11px] text-text-secondary">
-                        {o.objectApiName}: {o.reason}
+                        {excludedReasonOf(o, t)}
                       </li>
                     ))}
                   </ul>

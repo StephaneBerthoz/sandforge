@@ -11,6 +11,7 @@ import type {
 } from '@sandforge/shared';
 import { guardTierOf } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { storageCountedWords } from '../../utils/storageCounted';
 import { frozenErrorWords, megabytes, type FrozenErrorPayload } from '../Frozen/frozenErrorWords';
 
 /** Translates a key in the interface language. */
@@ -476,27 +477,33 @@ export function replayLines(info: FrozenReplayInfo, target: string, t: Translate
   }
   // Past what the other org has left, the refusal a Replay would meet, said
   // as the command line's dry run says it: shown as figures alone, it was
-  // met only once Replay was pressed.
+  // met only once Replay was pressed. And what its gate took off what the
+  // other org says it has left, as the Load tab says it.
+  const takenOff = info.storage
+    ? storageCountedWords(info.storage, t, (mb) => String(megabytes(mb)))
+    : '';
   if (info.storage?.refusal) {
     lines.push({
       id: 'storage',
-      text: t('checkpoint.replay.plan.storageRefused', {
-        estimate: megabytes(info.storage.estimateMB),
-        remaining: info.storage.remainingMB,
-        max: info.storage.maxMB,
-        target,
-      }),
+      text:
+        t('checkpoint.replay.plan.storageRefused', {
+          estimate: megabytes(info.storage.estimateMB),
+          remaining: info.storage.remainingMB,
+          max: info.storage.maxMB,
+          target,
+        }) + takenOff,
       warn: true,
     });
   } else if (info.storage) {
     lines.push({
       id: 'storage',
-      text: t('checkpoint.replay.plan.storage', {
-        estimate: info.storage.estimateMB,
-        remaining: info.storage.remainingMB,
-        max: info.storage.maxMB,
-        target,
-      }),
+      text:
+        t('checkpoint.replay.plan.storage', {
+          estimate: info.storage.estimateMB,
+          remaining: info.storage.remainingMB,
+          max: info.storage.maxMB,
+          target,
+        }) + takenOff,
     });
   }
   return lines;

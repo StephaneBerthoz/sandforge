@@ -5651,7 +5651,22 @@ test('the Forge reference says what a sample keeps, how it is drawn and what it 
   // Its writes held to the target's requests and batches, a tenth of the day kept.
   assert.match(
     sample,
-    /held besides to the target's daily API requests and Bulk API batches, priced as its gate prices them, what each leaves once a tenth of the day is kept/,
+    /held besides to the target's daily API requests and Bulk API batches, priced as its gate prices them — by REST the objects the target's duplicate rules watch, as the run reads them of the target, by Bulk API jobs the others —, what each leaves once a tenth of the day is kept/,
+  );
+  // The objects the duplicate rules watch, as the run read them for its gate.
+  assert.match(
+    read(...FORGE_SRC, 'ForgeExecutor.ts'),
+    /const restOnly = await this\.restOnlyOfTheWholeOrg\(state\);\s*const terms = runSampleTermsOf\(await sample\.budget\(\), \{\s*\.\.\.\(restOnly \? \{ restOnly \} : \{\}\),/,
+    'the cut no longer prices the objects the duplicate rules watch as the gate does — re-point this gate',
+  );
+  // And to the source's requests reading them, a tenth for the drawing and a tenth kept.
+  assert.match(
+    sample,
+    /and to the source's requests reading them, by their ids or their table's cursor, whichever sends fewer, against what the source has left less the tenth its drawing may read and a tenth kept/,
+  );
+  assert.match(
+    read(...SAMPLE_SRC, 'sampleBudget.ts'),
+    /Math\.floor\(input\.left \* \(1 - 2 \* API_BUDGET_NEAR_SHARE\)\)/,
   );
   assert.match(
     read(...SAMPLE_SRC, 'sampleBudget.ts'),
@@ -5742,7 +5757,12 @@ test('the Forge reference says what a sample keeps, how it is drawn and what it 
   const handlerSweep = read(...EXT, 'src', 'bridge', 'handlers', 'ForgeHandler.ts');
   assert.match(
     handlerSweep,
-    /async sweepSimulationPlans\(now: Date = new Date\(\)\): Promise<void> \{[\s\S]*?await this\.sweepSamplePlansOf\(storagePath, now\);\s*await sweepRootPlans\(storagePath, now\)/,
+    /async sweepSimulationPlans\(now: Date = new Date\(\)\): Promise<void> \{[\s\S]*?await this\.sweepSamplePlansOf\(storagePath, now\);\s*await this\.sweepRootPlansOf\(storagePath, now\)/,
+  );
+  // The roots swept so are noted, for their run to say it read its query again.
+  assert.match(
+    handlerSweep,
+    /private async sweepRootPlansOf\(storagePath: string, now: Date\): Promise<void> \{\s*await sweepRootPlans\(storagePath, now, \(setup, held\) =>\s*this\.rootPlansSwept\.set\(setup, held\),?\s*\)/,
   );
   // Gone so, its run says it was a day old, as of one found too old.
   assert.match(

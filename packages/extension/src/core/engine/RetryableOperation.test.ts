@@ -65,6 +65,48 @@ describe('RetryableOperation', () => {
       expect(result.success).toBe(true);
     });
 
+    it("sends again a call a trigger refused for the lock its own update met, as it sends a lock's", async () => {
+      const op = new RetryableOperation({ retryConfig: { jitter: false, maxRetries: 2 } });
+      const fn = vi
+        .fn()
+        .mockRejectedValueOnce(
+          createJsforceError(
+            'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+            'NeutralTrigger: execution of AfterUpdate caused by: System.DmlException: Update ' +
+              'failed. First exception on row 0 with id 001000000000001AAA; first error: ' +
+              'UNABLE_TO_LOCK_ROW, unable to obtain exclusive access to this record: []',
+          ),
+        )
+        .mockResolvedValue('ok');
+
+      const promise = op.execute(fn);
+      await vi.runAllTimersAsync();
+      const result = await promise;
+
+      // The trigger threw: the platform wrote none of the rows it ran for.
+      expect(fn).toHaveBeenCalledTimes(2);
+      expect(result.success).toBe(true);
+    });
+
+    it('still fails fast on any other refusal of a trigger', async () => {
+      const op = new RetryableOperation({ retryConfig: { jitter: false, maxRetries: 3 } });
+      const fn = vi
+        .fn()
+        .mockRejectedValue(
+          createJsforceError(
+            'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+            'NeutralTrigger: execution of AfterInsert caused by: System.NullPointerException',
+          ),
+        );
+
+      const promise = op.execute(fn);
+      await vi.runAllTimersAsync();
+      const result = await promise;
+
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(result.success).toBe(false);
+    });
+
     it('should still fail fast on a non-retryable errorCode', async () => {
       const op = new RetryableOperation({ retryConfig: { jitter: false, maxRetries: 3 } });
       const fn = vi.fn().mockRejectedValue(createJsforceError('INVALID_FIELD'));

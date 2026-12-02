@@ -172,7 +172,9 @@ describe('what a rewind and an undo write, per object and write', () => {
     expect(checkpointEmailsUncounted(written, unread)).toBe(
       'the definition of Order Touch on Order',
     );
-    // Of a plan, the orders it deletes, those going with a parent among them.
+    // Of a plan, the orders it deletes, those going with a parent among them,
+    // each set back to Draft; deleted, those it sends alone: Salesforce runs
+    // nothing of its own for a record its parent's delete takes along.
     expect(
       writtenByPlan([
         {
@@ -192,7 +194,7 @@ describe('what a rewind and an undo write, per object and write', () => {
       ]),
     ).toEqual([
       { objectApiName: 'Order', write: 'update', records: 3 },
-      { objectApiName: 'Order', write: 'delete', records: 3 },
+      { objectApiName: 'Order', write: 'delete', records: 2 },
     ]);
     // No other object is set back to Draft: a contract past Draft the org deletes as it stands.
     expect(writtenByDiff([diffObject('Contract', { createdSince: 2 })])).toEqual([
@@ -259,7 +261,7 @@ describe('what a rewind and an undo write, per object and write', () => {
     ]);
   });
 
-  it('counts of a plan what it sends and what goes or comes back with a parent', () => {
+  it('counts of a plan what it sends and what comes back with a parent, never what goes with one: Salesforce runs nothing of its own for it', () => {
     expect(
       writtenByPlan([
         {
@@ -280,8 +282,17 @@ describe('what a rewind and an undo write, per object and write', () => {
     ).toEqual([
       { objectApiName: 'Contact', write: 'undelete', records: 3 },
       { objectApiName: 'Contact', write: 'update', records: 5 },
-      { objectApiName: 'Contact', write: 'delete', records: 3 },
+      { objectApiName: 'Contact', write: 'delete', records: 2 },
     ]);
+  });
+
+  it('counts of a diff no delete of what goes with a parent the rewind deletes', () => {
+    expect(
+      writtenByDiff(
+        [diffObject('Account', { createdSince: 1 }), diffObject('Contact', { createdSince: 3 })],
+        [{ objectApiName: 'Contact', count: 3 }],
+      ),
+    ).toEqual([{ objectApiName: 'Account', write: 'delete', records: 1 }]);
   });
 
   it('counts of an undo what it brings back, gives back and sends back to the bin, what goes with a parent among it', () => {

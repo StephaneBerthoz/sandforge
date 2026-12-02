@@ -2789,6 +2789,56 @@ describe('ForgeResults', () => {
     }
   });
 
+  it('says apart the records the platform wrote with the run’s own, never as records the target held, in the cards and in the report', async () => {
+    // A contact's direct relation to its account, written by the platform
+    // with each contact the run created: the card said the target held them.
+    mockResult = {
+      ...makeMockResult(),
+      createdCount: 12,
+      linkedExistingCount: 9,
+      linkedToCreatedCount: 2,
+      writtenByThePlatformCount: 5,
+      existingRecords: [
+        { objectApiName: 'Account', linked: 4, linkedToCreated: 2, unidentified: 0 },
+      ],
+    } as typeof mockResult;
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    });
+    try {
+      render(<ForgeResults />);
+
+      const cards = screen.getAllByTestId('kpi-card');
+      expect(cards).toHaveLength(9);
+      expect(cards[1].textContent).toBe('Linked to existing2');
+      expect(cards[2].textContent).toBe("Linked to the run's records2");
+      expect(cards[3].textContent).toBe('Written by the platform5');
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('forge-copy-report'));
+      });
+      const report = writeText.mock.calls[0]?.[0] ?? '';
+      expect(report).toContain('- Linked to existing: 2\n');
+      expect(report).toContain('- Written by the platform with the records the run created: 5\n');
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('shows no card of the records the platform wrote when it wrote none', () => {
+    mockResult = {
+      ...makeMockResult(),
+      createdCount: 12,
+      linkedExistingCount: 3,
+    } as typeof mockResult;
+    render(<ForgeResults />);
+
+    expect(screen.queryByText('Written by the platform')).toBeNull();
+  });
+
   it('says in the copied report which sample of the whole org the run copied', async () => {
     mockResult = {
       ...makeMockResult(),

@@ -44,7 +44,7 @@ import { basename, join } from 'node:path';
 import { loadOrg } from './sfSession.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { confirm } from './prompt.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import {
@@ -102,7 +102,7 @@ import {
 } from './dataOpsAutomationCli.js';
 import { refusedLine } from './runRefused.js';
 import { relayTakes } from './relayWords.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import {
   HISTORY_NOT_DELETABLE,
   HISTORY_SETUP_WAY,
@@ -1429,7 +1429,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const reason = (answer: Posted): string => String(answer.payload?.message ?? answer.type);
   const restoreLine = (snapshotId: string): string =>
     `${commandOf('dataops')} anonymize --org ${args.org} ` +
-    `--restore ${snapshotId} --store ${args.storeDir}`;
+    `--restore ${snapshotId} --store ${typedWord(args.storeDir)}`;
   /**
    * What the org runs as the act writes the records of `objects`, read before
    * the question, said line by line, with the refusals a run would stop on.
@@ -1530,10 +1530,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     let restoreInterrupted: StopSignal | undefined;
     const interruptRestore = (signal: StopSignal): void => {
       restoreInterrupted = signal;
-      process.stderr.write(
-        '\ninterrupted: the restore stops before its next batch, and says what it restored ' +
-          '(Ctrl-C again ends it at once)\n',
-      );
+      sayInterrupted('the restore stops before its next batch, and says what it restored', signal);
       for (const operation of registry.getRunning()) registry.abort(operation.operationId);
     };
     const releaseStop = onStopSignal(interruptRestore);
@@ -1911,10 +1908,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    process.stderr.write(
-      '\ninterrupted: the masking stops before its next page, and says what it masked ' +
-        '(Ctrl-C again ends it at once)\n',
-    );
+    sayInterrupted('the masking stops before its next page, and says what it masked', signal);
     for (const operation of registry.getRunning()) registry.abort(operation.operationId);
   };
   const releaseStop = onStopSignal(interrupt);

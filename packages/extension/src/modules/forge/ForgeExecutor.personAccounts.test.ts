@@ -1353,6 +1353,31 @@ describe('ForgeExecutor, person accounts', () => {
       );
     });
 
+    it('counts in its journal, per object, the contacts the platform wrote with their person account, as its summary counts them', async () => {
+      // The history entry of a run a closed window stopped is read from its
+      // journal, which kept no such count: it said those contacts with the
+      // records the target held.
+      const { executor } = pagedOrgs();
+      const file = memoryRunFile();
+      const store = ForgeRunStore.open(file);
+
+      const summary = await executor.execute(TABLES_GRAPH, 'src', 'tgt', () => {}, {
+        stream: { pageSize: 1, store },
+      });
+      store.close();
+
+      const counted = new Map<string, number>();
+      for (const line of file.text().split('\n')) {
+        if (!line.startsWith('["b"')) continue;
+        const [, objectApiName, rows] = JSON.parse(line) as [string, string, number];
+        counted.set(objectApiName, (counted.get(objectApiName) ?? 0) + rows);
+      }
+      expect([...counted].map(([objectApiName, rows]) => ({ objectApiName, rows }))).toEqual(
+        summary.writtenByThePlatform,
+      );
+      expect(summary.writtenByThePlatform).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+    });
+
     it('tells the gate of a clone of the whole org the person accounts a target without any takes as business accounts', async () => {
       // Run for real, ten person accounts of the source went in as business
       // accounts, their contacts on their own: the run said it, its dry run

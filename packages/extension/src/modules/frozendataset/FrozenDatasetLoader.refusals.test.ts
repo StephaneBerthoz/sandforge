@@ -1333,4 +1333,189 @@ describe('FrozenDatasetLoader — the updates and the purge deletes the target r
       { objectApiName: 'Account', write: 'update', rows: 1, written: 1, stillLocked: 0 },
     ]);
   });
+
+  /** The contacts' required lookup to an account the dataset leaves empty, a placeholder declared for it. */
+  const PLACEHOLDER_NAME = 'TECH_PLACEHOLDER';
+  const withRequiredLookup = (): Record<string, TargetObjectDescribe> => {
+    const all = describes();
+    all.Contact.fields.push(
+      field({
+        name: 'Required_Lookup__c',
+        type: 'reference',
+        nillable: false,
+        referenceTo: ['Account'],
+      }),
+    );
+    return all;
+  };
+  const placeholderDeclared: FrozenLoadConfig = {
+    requiredLookupPlaceholders: { 'Contact.Required_Lookup__c': { name: PLACEHOLDER_NAME } },
+  };
+  /** Whether a call inserts the placeholder alone. */
+  const isPlaceholder = (rows: Array<Record<string, unknown>>): boolean =>
+    rows.length === 1 && rows[0].Name === PLACEHOLDER_NAME;
+
+  it('says the placeholder its writer sent again for a lock, which has no object’s result to be said on', async () => {
+    // Inserted on its own, before the records that point at it, a placeholder
+    // the lock held once went again and in: counted nowhere, the load that
+    // met the lock read as one that never met it.
+    let placeholderSends = 0;
+    let counter = 0;
+    const sobject = (objectApiName: string) => ({
+      create: async (rows: Array<Record<string, unknown>>) => {
+        if (isPlaceholder(rows) && ++placeholderSends === 1) return [LOCKED];
+        return rows.map(() => ({
+          success: true,
+          id: `${PREFIX[objectApiName]}${String(++counter).padStart(12, '0')}`,
+        }));
+      },
+    });
+    const dataset = accounts();
+    const deps = makeDeps({
+      dataset,
+      writer: writerOver(sobject),
+      describes: withRequiredLookup(),
+      config: placeholderDeclared,
+    });
+
+    const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
+
+    expect(placeholderSends).toBe(2);
+    expect(report.placeholders).toEqual([
+      expect.objectContaining({ placeholderObjectApiName: 'Account', affectedRecords: 1 }),
+    ]);
+    expect(report.sentAgainForALock).toEqual([
+      { objectApiName: 'Account', write: 'placeholder', rows: 1, written: 1, stillLocked: 0 },
+    ]);
+  });
+
+  it('stops on a placeholder the lock still held after its last send, saying to load again rather than to fix the target', async () => {
+    let counter = 0;
+    const sobject = (objectApiName: string) => ({
+      create: async (rows: Array<Record<string, unknown>>) =>
+        isPlaceholder(rows)
+          ? [LOCKED]
+          : rows.map(() => ({
+              success: true,
+              id: `${PREFIX[objectApiName]}${String(++counter).padStart(12, '0')}`,
+            })),
+    });
+    const dataset = accounts();
+    const deps = makeDeps({
+      dataset,
+      writer: writerOver(sobject),
+      describes: withRequiredLookup(),
+      config: placeholderDeclared,
+    });
+
+    const failure = await failureOf(new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset)));
+
+    const message = (failure as Error).message;
+    expect(message).toContain(
+      'Placeholder insert failed for required lookup Contact.Required_Lookup__c',
+    );
+    expect(message).toContain('the target still could not lock a record the write needed');
+    expect(message).toContain('Load again once what holds the record lets go of it.');
+    expect(message).not.toContain('Fix the target org configuration');
+  });
+
+  it('says, in the error of a load a cancel stopped, the updates its writer sent again for a lock before it', async () => {
+    // A load stopped part way has no report: what met the lock before the
+    // cancel was in the writer's log alone.
+    const dataset: FrozenDataset = {
+      datasetVersion: '1.0.0',
+      objects: [
+        {
+          objectApiName: 'ObjA__c',
+          records: [
+            { referenceId: 'ObjA__c-000001', fields: { Name: 'A', B__c: 'ObjB__c-000001' } },
+          ],
+        },
+        {
+          objectApiName: 'ObjB__c',
+          records: [
+            { referenceId: 'ObjB__c-000001', fields: { Name: 'B', A__c: 'ObjA__c-000001' } },
+          ],
+        },
+        {
+          objectApiName: 'Order',
+          records: [{ referenceId: 'Order-000001', fields: { Status: 'ST002' } }],
+        },
+      ],
+      recordTypes: {},
+      personContactSidecar: [],
+    };
+    const abort = new AbortController();
+    let linkSends = 0;
+    let counter = 0;
+    const sobject = (objectApiName: string) => ({
+      create: async (rows: Array<Record<string, unknown>>) =>
+        rows.map(() => ({
+          success: true,
+          id: `a0${objectApiName.length}${String(++counter).padStart(12, '0')}`,
+        })),
+      update: async (rows: Array<Record<string, unknown>>) =>
+        rows.map((row) => {
+          // The link of pass 2 meets the lock once; the cancel comes as it goes in.
+          if (++linkSends === 1) return LOCKED;
+          abort.abort();
+          return { success: true, id: row.Id };
+        }),
+    });
+    const deps = makeDeps({
+      dataset,
+      writer: writerOver(sobject),
+      describes: echoDescribes(dataset),
+      queryImpl: async (_org, soql) =>
+        soql.includes('FROM OrderStatus')
+          ? [
+              { ApiName: 'ST002', StatusCode: 'Activated' },
+              { ApiName: 'ST001', StatusCode: 'Draft' },
+            ]
+          : [],
+    });
+
+    const failure = await failureOf(
+      new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset, { signal: abort.signal })),
+    );
+
+    expect(failure).toBeInstanceOf(FrozenLoadCancelledError);
+    expect((failure as FrozenLoadCancelledError).written.sentAgainForALock).toEqual([
+      { objectApiName: 'ObjA__c', write: 'update', rows: 1, written: 1, stillLocked: 0 },
+    ]);
+  });
+
+  it("says, in the error of a load that failed part way, the purge's deletes its writer sent again for a lock before it", async () => {
+    const ids = { 'Account-000001': '001000000000001AAA' };
+    const sas = await earlierLoad(ids);
+    const held = new Set<string>(Object.values(ids));
+    let deletes = 0;
+    const sobject = () => ({
+      destroy: async (batch: string[]) =>
+        batch.map((id) => {
+          if (++deletes === 1) return LOCKED;
+          held.delete(id);
+          return { success: true, id };
+        }),
+    });
+    const writer = writerOver(sobject);
+    // The purge went through; the first insert after it threw.
+    writer.insert = async () => {
+      throw new Error('the target went away');
+    };
+    const dataset = accounts();
+    const deps = makeDeps({ dataset, writer, queryImpl: heldOf(held) });
+    deps.mappingStore = new SasReferenceIdMappingStore(sas, { guard: new SasPathGuard(repoRoot) });
+
+    const failure = await failureOf(
+      new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset, { reload: true, sasDir: sas })),
+    );
+
+    expect(failure).toBeInstanceOf(FrozenLoadFailedError);
+    const { written } = failure as FrozenLoadFailedError;
+    expect(written.purge.deleted).toEqual({ Account: 1 });
+    expect(written.sentAgainForALock).toEqual([
+      { objectApiName: 'Account', write: 'delete', rows: 1, written: 1, stillLocked: 0 },
+    ]);
+  });
 });

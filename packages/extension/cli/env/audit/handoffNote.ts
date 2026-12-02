@@ -45,7 +45,7 @@ import {
   stillToDoLines,
 } from '../../../src/modules/audit/handoffSections.js';
 import { organizationKey } from '../../../src/modules/checkpoint/OrgCheckpointStore.js';
-import { commandOf } from '../../invocation.js';
+import { commandOf, typedWord } from '../../invocation.js';
 import type { AuditOrgInput } from './auditVerb.js';
 
 /** What a folder of the notes is made with: its owner alone lists them. */
@@ -260,7 +260,7 @@ function dataLines(input: HandoffInput): string[] {
       lines.push(
         `- Checkpoint ${planned !== undefined ? `${code(planned.name)} ` : ''}` +
           `${code(after.checkpoint)}${records}: the org as the testers get it.`,
-        `- Back to it between two test runs: \`${commandOf('env')} reset --file ${input.file} --org ${org}\``,
+        `- Back to it between two test runs: \`${commandOf('env')} reset --file ${typedWord(input.file)} --org ${org}\``,
       );
     } else {
       lines.push(
@@ -275,7 +275,7 @@ function dataLines(input: HandoffInput): string[] {
 /** The line that reads an audit the apply did not. */
 function auditLine(input: HandoffInput): string {
   const org = input.org.alias ?? input.org.organizationId;
-  return `\`${commandOf('env')} audit --file ${input.file} --org ${org}\``;
+  return `\`${commandOf('env')} audit --file ${typedWord(input.file)} --org ${org}\``;
 }
 
 /** The section of what is left, with the command line that reads an audit the apply did not. */

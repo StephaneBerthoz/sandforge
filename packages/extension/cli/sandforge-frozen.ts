@@ -71,6 +71,7 @@ import type {
   FrozenSelectProgress,
   FrozenSelectionStop,
   FrozenSentAgainForALock,
+  FrozenWrittenBeforeStop,
   FrozenVerifyVerdict,
   OrgType,
   RecordTypeGiven,
@@ -126,6 +127,7 @@ import {
   formatMB,
   removalStepsAutomationLines,
   removalStepsAutomationRefusal,
+  storageCountedWords,
   takeCheckpointFirst,
   type RemovalStepsSubject,
 } from '../src/modules/forge/ForgeRunGate.js';
@@ -155,9 +157,9 @@ import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperat
 import { lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
-import { confirm, typed } from './prompt.js';
+import { confirm, endQuestionLine, typed } from './prompt.js';
 import { refusedLine, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import {
   DONE_EXIT,
   endWith,
@@ -419,7 +421,11 @@ changed and a day has not gone by: each says "graph reused from <step>" or
 
 Ctrl-C stops a step after the call under way, a load recorded in the sas with
 what it wrote, which remove takes back; a SIGTERM — a CI job cancelled or timed
-out — or a SIGHUP stops it the same way. Ctrl-C again ends it at once.
+out — or a SIGHUP stops it the same way. Ctrl-C again ends it at once. Stopped
+at its question, a load or a removal ends there, nothing written or deleted;
+stopped while it reads, before it is sent, a load goes no further, nothing
+written; stopped once it is over, a load is recorded among the loads into the
+target, its checkpoint settled, before the command ends.
 
 Exit codes: 0 the step finished — a removal with nothing to take included, and a
 removal's preview once said, its refusals included —, and verify's verdict is
@@ -1371,8 +1377,9 @@ export function frozenStepExit(step: string, posted: readonly Posted[]): number 
  * The data storage a load's records would take against what the target has
  * left, as its gate measures them and a replay's dry run says them: of it,
  * what the target's automation creates under them, as a clone's and a seed's
- * line say it; and what a reload's purge frees first. Exported so it can be
- * tested.
+ * line say it; what its gate took off what the target says it has left, the
+ * writes from this machine it has not counted yet; and what a reload's purge
+ * frees first. Exported so it can be tested.
  */
 export function loadStorageLine(storage: FrozenLoadStorageInfo, target: string): string {
   return (
@@ -1382,6 +1389,10 @@ export function loadStorageLine(storage: FrozenLoadStorageInfo, target: string):
         'creates under them,'
       : '') +
     ` of the ${formatMB(storage.remainingMB)} MB ${target} has left of ${formatMB(storage.maxMB)} MB` +
+    storageCountedWords(
+      storage.uncountedWrites ? { uncountedWrites: storage.uncountedWrites } : {},
+      target,
+    ) +
     (storage.freedMB !== undefined
       ? `, and the reload's purge frees about ${formatMB(storage.freedMB)} MB first`
       : '')
@@ -1475,6 +1486,65 @@ export function notSweptLines(
   ];
 }
 
+/** What the lines of the records sent again for a lock call them, and what those the target took became, by write. */
+const LOCK_RESENT_WORDS: Record<
+  FrozenSentAgainForALock['write'],
+  { what: string; done: string; of: string }
+> = {
+  insert: { what: 'record(s)', done: 'written', of: 'the inserts' },
+  placeholder: { what: 'placeholder(s)', done: 'created', of: 'the placeholders' },
+  update: { what: 'update(s)', done: 'written', of: 'the updates' },
+  delete: { what: 'purge delete(s)', done: 'deleted', of: "the purge's deletes" },
+};
+
+/**
+ * A load's records its writer sent again for a lock, per object and write,
+ * under a line naming the writes they are: nothing when none met the lock.
+ */
+function lockResentLines(entries: readonly FrozenSentAgainForALock[]): string[] {
+  const lines = entries.flatMap(({ objectApiName, write, rows, written, stillLocked }) => {
+    const words = LOCK_RESENT_WORDS[write];
+    const line = lockedRowsLine(
+      words.what,
+      { refused: rows, sentAgain: rows, written, stillLocked, notSentAgain: 0 },
+      words.done,
+    );
+    return line ? [`  ${objectApiName}: ${line}`] : [];
+  });
+  if (lines.length === 0) return [];
+  const kinds = (Object.keys(LOCK_RESENT_WORDS) as Array<FrozenSentAgainForALock['write']>)
+    .filter((write) => entries.some((entry) => entry.write === write && entry.rows > 0))
+    .map((write) => `of ${LOCK_RESENT_WORDS[write].of}`);
+  const named =
+    kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}` : kinds[0];
+  return [`sent again for a record lock, ${named}:`, ...lines];
+}
+
+/**
+ * What a load a cancel or a failure stopped had written per object before it,
+ * as its error carries it, under a line naming it: no report follows such a
+ * load, and its message said what it created per object and what its purge
+ * took as one count. Nothing when it wrote nothing.
+ */
+function writtenBeforeStopLines(
+  entries: readonly FrozenWrittenBeforeStop[],
+  run: string,
+): string[] {
+  const lines = entries.flatMap(
+    ({ objectApiName, inserted, placeholders, failed, deleted, deactivated }) => {
+      const parts = [
+        ...(inserted > 0 ? [`${inserted} inserted`] : []),
+        ...(placeholders > 0 ? [`${placeholders} placeholder(s) created`] : []),
+        ...(failed > 0 ? [`${failed} refused by the target`] : []),
+        ...(deleted > 0 ? [`${deleted} deleted by the purge`] : []),
+        ...(deactivated > 0 ? [`${deactivated} deactivated by the purge`] : []),
+      ];
+      return parts.length > 0 ? [`  ${objectApiName}: ${parts.join(', ')}`] : [];
+    },
+  );
+  return lines.length > 0 ? [`before the ${run} ended, it had written this:`, ...lines] : [];
+}
+
 /**
  * One line per thing the panel would have shown, for a person reading along.
  * Exported so it can be tested.
@@ -1535,6 +1605,21 @@ export function messageLines(
         `sweep of the ${words.run} of ${loadedAt}:`,
         ...sweepLines(result),
       ]),
+      // What a load a cancel or a failure stopped wrote per object before
+      // it: no report follows it, and its message said what it created per
+      // object and what its purge took as one count.
+      ...(type === 'frozen:load:error'
+        ? writtenBeforeStopLines(
+            (p.writtenPerObject as FrozenWrittenBeforeStop[] | undefined) ?? [],
+            words.run,
+          )
+        : []),
+      // What a load a cancel or a failure stopped sent again for a lock
+      // before it, its inserts' among them: no report follows it, and they
+      // were in the writer's log alone.
+      ...(type === 'frozen:load:error'
+        ? lockResentLines((p.sentAgainForALock as FrozenSentAgainForALock[] | undefined) ?? [])
+        : []),
       ...(refused ? [refusedLine(refused)] : []),
     ];
   }
@@ -1616,10 +1701,15 @@ export function messageLines(
         // out what they need.
         ...(m.coverage?.exclusionCosts ?? []).map((cost) => `${cost.objectApiName}: ${cost.note}`),
         // Said now, not at the load that would ask a value for each.
+        // And how to give each one: run for real, a dry run of the load after
+        // it was the first to name requiredFieldDefaults.
         ...((m.coverage?.requiredLeftEmpty ?? []).length > 0
           ? [
               `required in the source and left empty by the rules — a load will ask a value ` +
-                `for each: ${(m.coverage?.requiredLeftEmpty ?? []).join(', ')}`,
+                `for each: ${(m.coverage?.requiredLeftEmpty ?? []).join(', ')}. Give each a rule ` +
+                'that pseudonymizes it rather than clearing it and extract again, or declare its ' +
+                'value in requiredFieldDefaults of the configuration, as "requiredFieldDefaults": ' +
+                `{${JSON.stringify((m.coverage?.requiredLeftEmpty ?? [])[0])}: "…"}`,
             ]
           : []),
         ...((m.coverage?.keptWithoutARule ?? []).length > 0
@@ -1859,25 +1949,13 @@ export function messageLines(
         lines.push('kept by the purge, the platform does not delete them:');
         for (const [objectApiName, count] of kept) lines.push(`  ${objectApiName}: ${count}`);
       }
-      // The updates — pass 2, the statuses, the purge's — and the purge's
-      // deletes the writer sent again for a lock, per object, as those of
-      // the inserts are said under their object's line: in the writer's log
-      // alone, a load whose updates or purge met the lock read as one that
-      // never met it. Those still refused are among their step's refusals.
-      const lockResent = (r.sentAgainForALock ?? []).flatMap(
-        ({ objectApiName, write, rows, written, stillLocked }) => {
-          const line = lockedRowsLine(
-            write === 'delete' ? 'purge delete(s)' : 'update(s)',
-            { refused: rows, sentAgain: rows, written, stillLocked, notSentAgain: 0 },
-            write === 'delete' ? 'deleted' : 'written',
-          );
-          return line ? [`  ${objectApiName}: ${line}`] : [];
-        },
-      );
-      if (lockResent.length > 0) {
-        lines.push("sent again for a record lock, of the updates and of the purge's deletes:");
-        lines.push(...lockResent);
-      }
+      // The updates — pass 2, the statuses, the purge's — the purge's
+      // deletes and the placeholders the writer sent again for a lock, per
+      // object, as those of the inserts are said under their object's line:
+      // in the writer's log alone, a load whose updates, purge or
+      // placeholders met the lock read as one that never met it. Those still
+      // refused are among their step's refusals.
+      lines.push(...lockResentLines(r.sentAgainForALock ?? []));
       // What the target's automation made for each load replaced, swept
       // around the purge as a removal of that load sweeps it.
       for (const swept of (p.report as { sweeps?: FrozenReloadSweep[] }).sweeps ?? []) {
@@ -2473,6 +2551,14 @@ export async function frozenAnswer(
         answer.status = 'cancelled';
         if (mapping) answer.mapping = mapping;
       }
+      // What a load a cancel or a failure stopped wrote per object before
+      // it: no report follows it, and its English message alone said it.
+      const writtenBeforeStop = report
+        ? undefined
+        : (last('frozen:load:error')?.writtenPerObject as FrozenWrittenBeforeStop[] | undefined);
+      if (writtenBeforeStop && writtenBeforeStop.length > 0) {
+        answer.objects = writtenBeforeStop.map((object) => ({ ...object }));
+      }
       const verdict = last('frozen:verify:result')?.verdict as FrozenVerifyVerdict | undefined;
       if (verdict) answer.verdict = verdictAnswer(verdict);
       break;
@@ -2686,7 +2772,17 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         }
         if (quiet) return;
         const lines = refused ? [refusedLine(refused)] : messageLines(message, args, words);
-        for (const line of replay ? replay.lines(message, lines) : lines) log(line);
+        // Once a stop came, the load's answer that it stopped is the stop's
+        // own lines to say: run for real, a Ctrl-C just after "loading
+        // into…" read three times, once as "! frozen:load:error: The load
+        // was cancelled… [LOAD_CANCELLED]". What it wrote before it stopped
+        // is still said; an error of another code is no echo of the stop,
+        // and still reads as one.
+        const said =
+          interrupted !== undefined && stoppedAnswer(message)
+            ? lines.filter((line) => !line.startsWith('! '))
+            : lines;
+        for (const line of replay ? replay.lines(message, said) : said) log(line);
       },
     },
     orgManager: { getOrg: (id: string) => orgs.get(id)?.org },
@@ -2752,14 +2848,65 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   let taking: AbortController | undefined;
   /** Whether a Ctrl-C stopped that take: nothing of it kept, nothing written. */
   let stoppedTaking = false;
-  /** Whether a removal waits on its question: nothing is deleted yet, and no lease taken. */
+  /** Whether a load or a removal waits on its question: nothing is written yet, and no lease taken. */
   let asking = false;
+  /**
+   * Whether the load was sent: before, it reads — what a reload replaces,
+   * what fires as its purge deletes, its checkpoint — and writes nothing. A
+   * dry run is never sent.
+   */
+  let loadSent = false;
+  /**
+   * Whether the load is over and the command records it: among the loads
+   * into the target (`frozen-loads.ndjson`), and its checkpoint settled.
+   */
+  let recording = false;
+  /**
+   * Whether the removal's question was answered, or needed no answer: from
+   * there it deletes. Before, it reads — the load's records, what a sweep
+   * takes, what fires as they go — and deletes nothing.
+   */
+  let removing = false;
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    process.stderr.write(
-      `\ninterrupted: the ${args.step === 'load' ? words.run : args.step} stops after the call ` +
-        'under way, and says what it wrote (Ctrl-C again ends it at once)\n',
+    // At its question, nothing was sent: said so on the question's line,
+    // ended first, and the step ends there.
+    if (asking) {
+      const ended = endQuestionLine();
+      process.stderr.write(`${ended ? '' : '\n'}${stoppedAtItsQuestionLine(args.step, words)}\n`);
+      process.exit(stopExitCode(signal));
+    }
+    // Over, the load is recorded before the command ends. Ended at once, it
+    // was missing from the index another sas's sweep reads, which `remove`
+    // of that sas then refused to sweep past, and the checkpoint taken first
+    // stayed open, neither kept nor deleted.
+    if (recording) {
+      sayInterrupted(
+        `the ${words.run} is over, and the command ends once what it wrote is recorded`,
+        signal,
+      );
+      return;
+    }
+    // Before it is sent, a load reads: it stops after the read under way and
+    // goes no further, neither to its question nor to its first write. It
+    // said "says what it wrote" there, nothing written.
+    const reading = args.step === 'load' && !loadSent;
+    // So does a removal before its question: it said "says what it wrote"
+    // there, nothing deleted.
+    const readingToRemove = args.step === 'remove' && !removing;
+    sayInterrupted(
+      reading
+        ? `the ${args.dryRun ? 'dry run' : words.run} stops after the call under way, before it ` +
+            'writes anything'
+        : readingToRemove
+          ? `the ${args.preview ? 'preview' : 'removal'} stops after the call under way, before ` +
+            'it deletes anything'
+          : args.step === 'remove'
+            ? 'the removal stops after the call under way, and says what it deleted'
+            : `the ${args.step === 'load' ? words.run : args.step} stops after the call under way, ` +
+              'and says what it wrote',
+      signal,
     );
     // The checkpoint taken first stops between two reads and keeps nothing.
     if (taking) {
@@ -2768,7 +2915,8 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
     }
     for (const operation of registry.getRunning()) registry.abort(operation.operationId);
     if (underWay) registry.cancelBeforeStart(underWay);
-    // Nothing under way — a question on the terminal: nothing was written.
+    // Nothing under way — a question on the terminal, a read of the
+    // target of its own: nothing was written.
     if (!underWay || asking) process.exit(stopExitCode(signal));
   };
   const releaseStop = onStopSignal(interrupt);
@@ -2889,8 +3037,22 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   }
   if (interrupted) {
     await emit(undefined, stopExitCode(interrupted));
+    // A load said what it wrote by what it posted once sent, and whether it
+    // was through by its report: a stop as it was recorded came after it.
+    const step = args.preview
+      ? 'preview'
+      : args.step === 'load' && args.dryRun
+        ? 'dry run'
+        : args.step;
+    const wrote =
+      args.step === 'load'
+        ? loadSent && frozenLoadWrote(posted)
+        : args.step === 'remove'
+          ? removing
+          : true;
+    const through = posted.some((m) => m.type === 'frozen:load:response');
     process.stderr.write(
-      `${stoppedTaking ? CHECKPOINT_STOPPED_WORDS : frozenInterruptedLine(args.preview ? 'preview' : args.step, args.step !== 'load' || args.dryRun || frozenLoadWrote(posted), words)}\n`,
+      `${stoppedTaking ? CHECKPOINT_STOPPED_WORDS : frozenInterruptedLine(step, wrote, words, through)}\n`,
     );
     process.exitCode = stopExitCode(interrupted);
     return;
@@ -3287,6 +3449,8 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         let replayPlan: FrozenLoadPlanInfo | undefined;
         if (replay) {
           replayPlan = await previewTheLoad(false);
+          // Stopped while it read: nothing written, and nothing more asked.
+          if (interrupted) return 'ended';
           // What a mute would do was said; what it did is the load's to say.
           dryRunMute = undefined;
           if (replayPlan === undefined || failed || refusals.length > 0) {
@@ -3308,6 +3472,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         // sweep takes met whoever had turned the first off.
         const sweptObjects =
           args.reload && !args.pilot && args.sweep ? await reloadSweepObjects() : [];
+        if (interrupted) return 'ended';
         // What the sweep would take could not be read: nothing is written
         // while what fires on it is not known, as its error says.
         if (sweptObjects === undefined) {
@@ -3315,6 +3480,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           return 'ended';
         }
         const purge = args.reload && !args.pilot ? await purgeAutomation(sweptObjects) : undefined;
+        if (interrupted) return 'ended';
         if (purge?.refusal !== undefined) {
           // With its code, as a refused clone, seed or sync gives it: the
           // sentence alone, a pipeline could not tell why.
@@ -3350,16 +3516,20 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           });
         }
         if (!args.yes) {
+          asking = true;
           const ok = await confirm(
             replay && replayPlan
               ? replay.question(replayPlan)
               : `Load the frozen dataset into ${args.target}${args.reload ? `, purging first what earlier loads created${args.sweep ? " and what the target's automation made for them" : ''}` : ''}?`,
           );
+          asking = false;
           if (!ok) {
             log('Nothing written.');
             return 'ended';
           }
         }
+        // Stopped while it read, before its question or in place of it: nothing written.
+        if (interrupted) return 'ended';
         // The checkpoint asked first, once the load may write — the answer
         // or --yes given — and before the handler takes the mute's lease and
         // writes: of the objects the dataset holds, and of what still runs as
@@ -3416,6 +3586,14 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           )) {
             log(line);
           }
+          // Stopped as the take ended, the load is not sent, and what it
+          // took is deleted, as a load that wrote nothing has it.
+          if (interrupted) {
+            const kept = took.checkpoint;
+            checkpointAnswer = await checkpoints.settle(kept, false).catch(() => kept);
+            for (const line of checkpointSettledLines(checkpointAnswer)) log(line);
+            return 'ended';
+          }
         }
         log(
           replay
@@ -3425,6 +3603,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         const loadStartedAt = new Date().toISOString();
         // A replay is held to the count its dry run gave, unless told less.
         const maxRecords = args.maxTotal ?? (replayPlan ? loadPlanRecords(replayPlan) : undefined);
+        loadSent = true;
         await send('frozen:load', {
           targetOrgId,
           ...sourceOf('load'),
@@ -3452,6 +3631,8 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           stepRefused = refusedFirst;
           refusals.push(stepRefused);
         }
+        // Recorded before the command ends, a stop coming now included.
+        recording = true;
         // Kept where every load of this command is, whichever sas: the sweep
         // of another sas's load into the org counts it a run of its window,
         // to its last write as its mapping keeps it.
@@ -3597,6 +3778,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
               return { message: 'Nothing deleted.', code: REMOVAL_DECLINED };
             }
           }
+          removing = true;
           log(`removing from ${args.target}…`);
           return undefined;
         });
@@ -3798,21 +3980,59 @@ async function scopeCheckpoint(
 }
 
 /**
+ * Whether a message is the handler's answer to a stop: a load that ended
+ * cancelled, before its first write or part way (`LOAD_CANCELLED`). Said
+ * once the stop came, it is no error of the run.
+ */
+function stoppedAnswer(message: Posted): boolean {
+  return message.type === 'frozen:load:error' && message.payload?.code === 'LOAD_CANCELLED';
+}
+
+/**
+ * What a load or a removal stopped at its question says, the step ending
+ * there: nothing was sent, so nothing was written or deleted. It said it
+ * "stops after the call under way, and says what it wrote", and ended with
+ * nothing under way and nothing more said. Exported so it can be tested.
+ */
+export function stoppedAtItsQuestionLine(step: string, words: FrozenWords = DATASET_WORDS): string {
+  return step === 'remove'
+    ? 'interrupted at its question: the removal stopped before it deleted anything'
+    : `interrupted at its question: the ${step === 'load' ? words.run : step} stopped before ` +
+        'it wrote anything';
+}
+
+/**
  * What a step Ctrl-C stopped says last: what was kept of it, and what takes
  * it back. Exported so it can be tested.
  *
  * @param wrote - Of a load, whether it created or purged a record before it
  *   stopped: run on the trap org, a reload stopped in its sweep said "what it
  *   wrote is recorded … and `remove` takes it back" of a load that wrote
- *   nothing, its sas as it was.
+ *   nothing, its sas as it was. Of a removal, whether its question was
+ *   answered, from where it deletes.
+ * @param through - Of a load, whether it was through, its report given: the
+ *   stop came as the command recorded it, and it said the load "stopped
+ *   before it was through".
  */
 export function frozenInterruptedLine(
   step: string,
   wrote = true,
   words: FrozenWords = DATASET_WORDS,
+  through = false,
 ): string {
   // The sas of a load; the folder of the checkpoint's replays, of a replay.
   const kept = words === DATASET_WORDS ? 'the sas' : 'the folder of its replays';
+  if (step === 'load' && through) {
+    return wrote
+      ? `interrupted once the ${words.run} was through: what it wrote is recorded in ${kept} and ` +
+          `the audit trail, and ${words.remove} takes it back`
+      : `interrupted once the ${words.run} was through: it created or purged no record, and ` +
+          `${words.remove} has nothing of this ${words.run} to take back`;
+  }
+  // A dry run only reads: it said what a load's stop says, the sas and `remove` among it.
+  if (step === 'dry run') {
+    return 'interrupted: the dry run stopped before it was through, and wrote nothing';
+  }
   if (step === 'load' && !wrote) {
     return (
       `interrupted: the ${words.run} stopped before it created or purged a record: ${kept} is ` +
@@ -3823,6 +4043,13 @@ export function frozenInterruptedLine(
     return (
       `interrupted: the ${words.run} stopped before it was through; what it wrote is recorded ` +
       `in ${kept} and the audit trail, and ${words.remove} takes it back`
+    );
+  }
+  // Stopped before its question was answered, a removal deleted nothing.
+  if (step === 'remove' && !wrote) {
+    return (
+      'interrupted: the removal stopped before it deleted anything, and ' +
+      `${words.remove} again takes the records of the ${words.run}`
     );
   }
   if (step === 'remove') {

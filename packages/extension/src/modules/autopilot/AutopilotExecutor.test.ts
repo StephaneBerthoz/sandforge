@@ -5126,6 +5126,87 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
     expect(sent[0].Phone).toBe('+1 415 555 0100');
     expect(contactPoints).toBeUndefined();
   });
+
+  /**
+   * A target whose format rules judge each record as an org would: an address
+   * must end in two to four letters, a phone must hold `+`, `(` and `)` — or,
+   * with `everyPhone`, no phone is taken at all. Each call's records are kept.
+   */
+  function formatRuleInsert(everyPhone = false) {
+    const calls: Record<string, unknown>[][] = [];
+    const insert: InsertFn = async (_object, records) => {
+      calls.push(records.map((r) => ({ ...r })));
+      return records.map((record, i): SaveOutcome => {
+        const fields: string[] = [];
+        const email = record.Email;
+        if (typeof email === 'string' && !/\.[A-Za-z]{2,4}$/.test(email)) fields.push('Email');
+        const phone = record.Phone;
+        if (typeof phone === 'string' && (everyPhone || !/^\+.*\(.*\)/.test(phone))) {
+          fields.push('Phone');
+        }
+        if (fields.length === 0) return { id: `003T${i}`, success: true, errors: [] };
+        const details = fields.map((field) => ({
+          statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+          message: `${field} format`,
+          fields: [field],
+        }));
+        return {
+          id: '',
+          success: false,
+          errors: details.map((d) => `${d.statusCode}: ${d.message}`),
+          errorDetails: details,
+        };
+      });
+    };
+    return { insert, calls };
+  }
+
+  async function runAgainst(insert: InsertFn) {
+    const deps = makeDeps({ describeFields, insert });
+    vi.mocked(deps.query).mockResolvedValueOnce([
+      { Id: 'src1', LastName: 'Doe', Email: 'jane@acme.com', Phone: '+1 415 555 0100' },
+    ]);
+    const plan = makePlan([{ order: 0, objects: ['Contact'], dependsOn: [] }], 1);
+    return new AutopilotExecutor(deps).execute(
+      plan,
+      [],
+      [],
+      new Map([['Contact', 1]]),
+      undefined,
+      new Map(),
+    );
+  }
+
+  it('writes a contact a format rule refused with an email and a phone in other forms that reach no one', async () => {
+    // Run into a client sandbox, its rules refused the address under .invalid
+    // and the fictional phone, and the contact was not written.
+    const target = formatRuleInsert();
+
+    const result = await runAgainst(target.insert);
+
+    expect(result.objectOutcomes?.['Contact']).toMatchObject({ written: 1, failed: 0 });
+    const last = target.calls.at(-1)?.[0] ?? {};
+    expect(last.Email).toBe('jane@acme.com.test');
+    expect(String(last.Phone)).toMatch(/^\+33 \(0\)6 39 98 \d{2} \d{2}$/);
+    expect(result.contactPoints?.refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+      { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 1, withoutField: 0 },
+    ]);
+  });
+
+  it('writes the contact without its phone once every form of it is refused, and says so', async () => {
+    const target = formatRuleInsert(true);
+
+    const result = await runAgainst(target.insert);
+
+    expect(result.objectOutcomes?.['Contact']).toMatchObject({ written: 1, failed: 0 });
+    expect(target.calls).toHaveLength(5);
+    expect(target.calls[4][0]).not.toHaveProperty('Phone');
+    expect(result.contactPoints?.refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+      { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 1 },
+    ]);
+  });
 });
 
 describe('AutopilotExecutor — records the target refused for a record it could not lock', () => {

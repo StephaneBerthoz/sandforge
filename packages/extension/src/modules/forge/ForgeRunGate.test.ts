@@ -59,6 +59,7 @@ import {
   removalRiskLines,
   removalStepsAutomationLines,
   removalStepsAutomationRefusal,
+  rowBytesOf,
   rowStorageBytes,
   runBypassesOf,
   storageCheckOf,
@@ -119,6 +120,23 @@ describe('the data storage a row takes, by the sizes Salesforce documents', () =
     expect(
       rowStorageBytes('EmailMessage', { Subject: 'Hello', TextBody: 'é'.repeat(10), Id: 'x' }),
     ).toBe(5 + 20 + 1);
+  });
+});
+
+describe('rowBytesOf', () => {
+  it('says what the plan weighs a record of each object at, person accounts and their contacts as the plan weighs them', () => {
+    const plan = writePlanOf([
+      { objectApiName: 'Account', rows: [], counted: { rows: 10, personAccounts: 4 } },
+      { objectApiName: 'Contact', rows: [], counted: { rows: 10, personAccounts: 4 } },
+      { objectApiName: 'EmailMessage', rows: [{ Subject: 'é'.repeat(50) }] },
+      { objectApiName: 'Case', rows: [] },
+    ]);
+
+    expect(rowBytesOf(plan)).toEqual({
+      Account: (28 * KB) / 10,
+      Contact: (12 * KB) / 10,
+      EmailMessage: 100,
+    });
   });
 });
 
@@ -1192,10 +1210,63 @@ describe('storageCheckOf', () => {
   it('gives the question near what is left what runs from this machine wrote that the org has not counted yet', () => {
     // 3 MB against 5 MB said left is near only once the 1.2 MB a run just
     // wrote is taken off: the question said 5 MB left, and nothing of it.
+    // Against the 3.8 MB that leaves, 3 MB is near only once the half MB of
+    // the rounding is off too, which the question then says.
     const uncountedWrites = { mb: 1.2, runs: 1, minutes: 1 };
     expect(
       confirmationStorageOf(storageCheckOf(plan(3), { maxMB: 5, remainingMB: 5, uncountedWrites })),
-    ).toEqual({ estimateMB: 3, maxMB: 5, remainingMB: 5, near: true, uncountedWrites });
+    ).toEqual({
+      estimateMB: 3,
+      maxMB: 5,
+      remainingMB: 5,
+      near: true,
+      uncountedWrites,
+      roundingMB: 0.5,
+    });
+    expect(
+      confirmationStorageOf(
+        storageCheckOf(plan(3), {
+          maxMB: 5,
+          remainingMB: 5,
+          uncountedWrites: { ...uncountedWrites, mb: 1.5 },
+        }),
+      ),
+    ).not.toHaveProperty('roundingMB');
+  });
+
+  it('gives the question the half MB of the rounding when it alone makes the rows near what is left', () => {
+    // 3.7 MB against 5 MB said left is 74 %: the question asked it as more
+    // than 80 % of what is left, saying 5 MB left and nothing of the 4.5 MB
+    // the gate judged it against.
+    expect(confirmationStorageOf(storageCheckOf(plan(3.7), { maxMB: 5, remainingMB: 5 }))).toEqual({
+      estimateMB: 3.7,
+      maxMB: 5,
+      remainingMB: 5,
+      near: true,
+      roundingMB: 0.5,
+    });
+    // Past 80 % of what the org says, the rounding decides nothing: unsaid.
+    expect(
+      confirmationStorageOf(storageCheckOf(plan(4.1), { maxMB: 5, remainingMB: 5 })),
+    ).not.toHaveProperty('roundingMB');
+    // And the command line's line says it where it says what is left.
+    expect(
+      writePlanLines(
+        writePlanOf([{ objectApiName: 'Contact', rows: rows(30) }]),
+        storageCheckOf(plan(3.7), { maxMB: 5, remainingMB: 5 }),
+        'TGT',
+      ),
+    ).toContain(
+      '  data storage of TGT: 5 MB left of 5 MB (up to 0.5 MB of it may be taken already: ' +
+        'Salesforce says it to the MB)',
+    );
+    expect(
+      writePlanLines(
+        writePlanOf([{ objectApiName: 'Contact', rows: rows(30) }]),
+        storageCheckOf(plan(4.1), { maxMB: 5, remainingMB: 5 }),
+        'TGT',
+      ),
+    ).toContain('  data storage of TGT: 5 MB left of 5 MB');
   });
 
   it('names a run still writing apart from those that ended', () => {

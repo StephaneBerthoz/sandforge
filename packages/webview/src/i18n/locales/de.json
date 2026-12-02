@@ -75,6 +75,7 @@
       "storageRounding": "Salesforce gibt den freien Speicher auf ganze MB gerundet an: Bis zu {{mb}} MB davon können bereits belegt sein.",
       "csvStorageExceeded_one": "Der Import wurde abgelehnt, bevor er etwas geschrieben hat: Seine {{rows}} Zeile braucht rund {{estimate}} MB Datenspeicher, und in {{org}} sind noch {{remaining}} MB von {{max}} MB frei. Geben Sie Datenspeicher in {{org}} frei und importieren Sie sie erneut.",
       "csvStorageExceeded_other": "Der Import wurde abgelehnt, bevor er etwas geschrieben hat: Seine {{rows}} Zeilen brauchen rund {{estimate}} MB Datenspeicher, und in {{org}} sind noch {{remaining}} MB von {{max}} MB frei, Platz für etwa {{fitting}} davon. Teilen Sie die Datei und importieren Sie einen Teil nach dem anderen; geben Sie dazwischen bei Bedarf Datenspeicher in {{org}} frei.",
+      "csvStorageNoRoom": "Der Import wurde abgelehnt, bevor er etwas geschrieben hat: Seine {{rows}} Zeilen brauchen rund {{estimate}} MB Datenspeicher, und in {{org}} sind noch {{remaining}} MB von {{max}} MB frei, kein Platz für eine davon. Geben Sie Datenspeicher in {{org}} frei und importieren Sie sie erneut.",
       "seedEmailsExceeded": "Der Seed wurde abgelehnt, bevor er etwas geschrieben hat. {{limit}}, die diese Datensätze {{org}} senden lassen würden: etwa {{emails}}, bei {{remaining}} von {{max}} heute verbleibenden. Verringern Sie die Anzahl der Datensätze, setzen Sie {{objects}} auf 0, schalten Sie {{senders}} ab oder aktivieren Sie Automatisierungen der Ziel-Org für diesen Durchlauf stummschalten: Nur für den Lauf erhalten Sie damit die Umgehungen, die sie prüfen.",
       "seedEmailsExceededScenario": "Der Seed wurde abgelehnt, bevor er etwas geschrieben hat. {{limit}}, die diese Datensätze {{org}} senden lassen würden: etwa {{emails}}, bei {{remaining}} von {{max}} heute verbleibenden. Gehen Sie zurück und verringern Sie customers.count mit Als JSON bearbeiten, schalten Sie {{senders}} ab oder aktivieren Sie Automatisierungen der Ziel-Org für diesen Durchlauf stummschalten: Nur für den Lauf erhalten Sie damit die Umgehungen, die sie prüfen.",
       "seedWriteDeclined": "Der Seed wurde abgebrochen, bevor er etwas schrieb. In die Ziel-Org wurde nichts geschrieben.",
@@ -102,7 +103,7 @@
     "optional": "Optional",
     "runStopping": "Wird gestoppt: Der Lauf endet vor seinem nächsten Aufruf an die Org.",
     "noWayBack": "SandForge kann nicht entfernen, was dieser Lauf schreibt: Probieren Sie ihn in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können.",
-    "runCancelRefused": "Lauf konnte nicht abgebrochen werden",
+    "runCancelRefused": "Lauf konnte nicht gestoppt werden",
     "runCancelRefusedDetail": "Der Lauf ist nicht mehr aktiv oder wurde nicht in diesem Fenster gestartet.",
     "frozenSalt": {
       "created": "Diese erste Extraktion hat das Salt erstellt, mit dem jedes Pseudonym gezogen wird, und bewahrt es im geheimen Speicher von VS Code auf: Jede spätere Extraktion pseudonymisiert dieselben Datensätze auf dieselbe Weise. Wer im Team dieses Dataset extrahiert, braucht dasselbe Salt: Kopieren Sie es mit „SandForge: Salt des eingefrorenen Datasets kopieren“ und geben Sie es wie ein Passwort weiter; gesetzt wird es mit „SandForge: Ein Salt für das eingefrorene Dataset verwenden“. Wer es hat, kann erkennen, aus welchem Quellwert ein Pseudonym gezogen wurde.",
@@ -272,7 +273,7 @@
       "resumeTargetUnread": "Die Ziel-Org konnte für die Einfügeaufrufe, die beim Anhalten des Laufs liefen, nicht gelesen werden: Ohne sie fortgesetzt, würde der Lauf deren Datensätze doppelt schreiben. Verbinden Sie die Org unter Organisationen erneut, falls ihre Sitzung abgelaufen ist, und setzen Sie den Lauf dann fort. Es wurde nichts geschrieben.",
       "journalUnavailable": "Das Journal des Laufs auf der Festplatte dieses Rechners konnte nicht geöffnet werden.",
       "recsPerSec": "DS/s",
-      "cancelRefused": "Vorgang konnte nicht abgebrochen werden",
+      "cancelRefused": "Lauf konnte nicht gestoppt werden",
       "cancelRefusedDetail": "Der Lauf ist nicht mehr aktiv oder kann von hier aus nicht gestoppt werden. Die Liste wurde neu eingelesen.",
       "activeCount_one": "{{count}} aktiv",
       "activeCount_other": "{{count}} aktiv",
@@ -604,6 +605,7 @@
         "tests": "Ausführung der Apex-Tests: {{done}} von {{total}}"
       },
       "stale": "Die Auswahl oder die Tests haben sich seit dieser Validierung geändert: Validieren Sie erneut, um bereitzustellen.",
+      "leftRunning": "{{target}} führt die Bereitstellung weiter, auf die SandForge nicht mehr wartet: Es behält, was bereitgestellt wird, außer sie schlägt fehl und wird vollständig zurückgesetzt. Setup › Bereitstellungsstatus zeigt, wie sie endete; Berichte führt sie als weiterlaufen gelassen.",
       "confirmTitle": "In {{target}} bereitstellen",
       "confirmDescription_one": "Die als {{id}} validierte Komponente wird mit denselben Tests in {{target}} bereitgestellt, und {{target}} behält sie.",
       "confirmDescription_other": "Die {{count}} als {{id}} validierten Komponenten werden mit denselben Tests in {{target}} bereitgestellt, und {{target}} behält sie.",
@@ -1086,6 +1088,7 @@
         "NOT_PREVIEWED": "SandForge hat diesen Lauf abgelehnt, bevor eine der beiden Orgs gelesen wurde: Er nannte keine Vorschau, und ein Klonvorgang läuft nur aus der Vorschau, für die er erstellt wurde. Erstellen Sie die Vorschau erneut und starten Sie dann den Klonvorgang.",
         "PREVIEW_NOT_HELD": "SandForge hat diesen Lauf abgelehnt, bevor eine der beiden Orgs gelesen wurde: Die genannte Vorschau wird nicht mehr gehalten — SandForge behält die letzten 50 Vorschauen und vergisst sie beim Neustart der Erweiterung. Erstellen Sie die Vorschau erneut und starten Sie dann den Klonvorgang.",
         "OBJECT_NOT_IN_TARGET": "{{object}} gibt es in {{org}} nicht, oder der Benutzer, mit dem SandForge sich dort verbindet, sieht es nicht, und nichts wurde geschrieben: Entfernen Sie das Häkchen, um die anderen zu klonen, oder stellen Sie es zuerst mit Vergleich (Aus Diff bereitstellen) in {{org}} bereit und geben Sie diesem Benutzer Zugriff darauf.",
+        "OBJECTS_NOT_IN_TARGET": "{{objects}} gibt es in {{org}} nicht, oder der Benutzer, mit dem SandForge sich dort verbindet, sieht sie nicht, und nichts wurde geschrieben: Entfernen Sie die Häkchen, um die anderen zu klonen, oder stellen Sie sie zuerst mit Vergleich (Aus Diff bereitstellen) in {{org}} bereit und geben Sie diesem Benutzer Zugriff darauf.",
         "generic": "Der Klonvorgang konnte nicht abgeschlossen werden.",
         "detail": "Einzelheiten: {{detail}}",
         "SEED_WRITE_DECLINED": "Sie haben den Klon abgebrochen, bevor er etwas geschrieben hat. In die Ziel-Org wurde nichts geschrieben."
@@ -1668,6 +1671,7 @@
       "validationRules_other": "{{count}} aktive Validierungsregeln des Ziels, die eine Simulation nicht auswerten kann: Ein Datensatz, den eine von ihnen ablehnt, wird als geschrieben gezählt.",
       "validationRulesUnread": "Die Validierungsregeln des Ziels konnten nicht aufgelistet werden ({{reason}}): Jede von ihnen kann einen als geschrieben gezählten Datensatz ablehnen.",
       "stoppedAt": "Die Simulation hat bei {{object}} angehalten: {{error}}. Ein Lauf würde dort ebenfalls anhalten.",
+      "ruleReadsUnreachable": "Liest {{fields}}, was der Lauf unerreichbar schreibt: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld.",
       "readCut": "Das Lesen endete bei {{cap}} Datensätzen, der Grenze: Ein Lauf kopiert einen Teil dieses Objekts. Um den Rest zu kopieren, erhöhen Sie sandforge.sync.maxRecordsPerObject (höchstens 50.000) oder lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf.",
       "readCutAtMost": "Das Lesen endete bei {{cap}} Datensätzen, dem Höchsten, das ein Lauf von einem Objekt hält: Ein Lauf kopiert einen Teil davon. Um den Rest zu kopieren, lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf.",
       "runNow": "Synchronisierung jetzt starten",
@@ -1735,6 +1739,8 @@
         "near": "API-Anfragen: etwa {{estimate}}, womit der Ziel-Org weniger als ein Zehntel ihrer {{max}} pro Tag bliebe ({{remaining}} übrig).",
         "exceeds": "API-Anfragen: etwa {{estimate}}, mehr als die {{remaining}}, die der Ziel-Org von ihren {{max}} pro Tag bleiben.",
         "unread": "API-Anfragen: etwa {{estimate}}. Was der Ziel-Org heute bleibt, konnte nicht gelesen werden ({{reason}}).",
+        "readsAgain_one": "Ein Lesen der Ziel-Org, das aus einem vorübergehenden Grund fehlschlägt, wird ganz erneut gesendet, bis zu {{count}}-mal mehr: seine Anfragen kommen zu dieser Schätzung hinzu.",
+        "readsAgain_other": "Ein Lesen der Ziel-Org, das aus einem vorübergehenden Grund fehlschlägt, wird ganz erneut gesendet, bis zu {{count}}-mal mehr: seine Anfragen kommen zu dieser Schätzung hinzu.",
         "lockResends": "Zeilen, die die Ziel-Org wegen einer Datensatzsperre ablehnt, gehen allein erneut, jede bis zu 3-mal: bis zu 3 Anfragen mehr je 200 davon, die diese Schätzung vor dem Schreiben nicht zählen kann."
       }
     },
@@ -1743,8 +1749,8 @@
       "pausedNote": "Pausiert: Bis zur Fortsetzung wird nichts mehr geschrieben. Ein bereits gesendeter Stapel oder ein bereits laufender Bulk-API-Job wird zuerst beendet.",
       "stopping": "Wird gestoppt: Der Lauf endet vor seinem nächsten Objekt oder Stapel, und was er geschrieben hat, bleibt in der Ziel-Org.",
       "cancelConfirm": "Laufende Synchronisierung stoppen? Sie endet vor ihrem nächsten Objekt oder Stapel, und bereits geschriebene Datensätze bleiben in der Ziel-Org.",
-      "cancelRefused": "Lauf konnte nicht abgebrochen werden",
-      "cancelRefusedDetail": "Der Lauf ist nicht mehr aktiv oder wurde nicht in diesem Fenster gestartet."
+      "cancelRefused": "Simulation konnte nicht abgebrochen werden",
+      "cancelRefusedDetail": "Die Simulation ist nicht mehr aktiv oder wurde nicht in diesem Fenster gestartet."
     },
     "strategyNotice": {
       "manualReplaced": "Dieser Entwurf verlangte eine manuelle Konfliktprüfung, die ein Synchronisierungslauf nicht bietet: Jeder seiner Läufe schrieb die Werte der Quelle. Er behält jetzt die Werte der Ziel-Org überall dort, wo sich die beiden Orgs unterscheiden. Treffen Sie eine andere Wahl, wenn die Werte der Quelle geschrieben werden sollen."
@@ -3444,7 +3450,8 @@
       "partial": "Teilweise",
       "failure": "Fehlgeschlagen",
       "stopped": "Angehalten",
-      "cancelled": "Abgebrochen"
+      "cancelled": "Abgebrochen",
+      "unsettled": "Weiterlaufen gelassen"
     },
     "guard": {
       "allowed": "Guard: erlaubt",
@@ -3622,6 +3629,7 @@
       "recordsLeft": "In der Org verbliebene Datensätze",
       "reason": "Grund",
       "code": "Code",
+      "deployId": "Id im Bereitstellungsstatus",
       "backup": "Sicherung",
       "template": "Vorlage",
       "verified": "Geprüfte Datensätze",
@@ -3867,9 +3875,9 @@
       "firstRun1610": "Von keiner Org zu Demodaten",
       "firstRun1610Desc": "Neue Nutzer werden ab der ersten Ansicht geführt: die Orgs importieren, die die Salesforce CLI schon kennt, oder sich im Browser anmelden, dann die Org mit Seed füllen. Seed zeigt die Automatisierung des Ziels und lehnt einen Lauf ab, der die E-Mails des Tages aufbrauchen würde. Fehler sind in jedem Modul verständlich formuliert, mit einem nächsten Schritt, ein gestoppter Forge-Lauf wird fortgesetzt, ohne etwas doppelt zu schreiben, und SandForge bleibt untätig, bis eine seiner Ansichten geöffnet wird.",
       "saferCopies1620": "Sicherere Kopien zwischen Orgs",
-      "saferCopies1620Desc": "Sync schreibt jetzt zuerst die übergeordneten Datensätze, kopiert nie erneut, was ein früherer Lauf kopiert hat, und prüft vor dem Schreiben Menge, Speicher und die E-Mails des Tages. Das Klonen aus einer Org in Seed funktioniert zwischen zwei beliebigen Orgs und verbirgt echte E-Mail-Adressen und Telefonnummern. Jeder schreibende Lauf erscheint in Live Operations mit einem Stopp, DataOps-Sicherungen lassen sich löschen, und mit Tastatur und Screenreader lässt sich jeder Ablauf bedienen.",
+      "saferCopies1620Desc": "Sync schreibt jetzt zuerst die übergeordneten Datensätze, kopiert nie erneut, was ein früherer Lauf kopiert hat, und prüft vor dem Schreiben Menge, Speicher und die E-Mails des Tages. „Datensätze aus einer anderen Org kopieren“ in Seed funktioniert zwischen zwei beliebigen Orgs und verbirgt echte E-Mail-Adressen und Telefonnummern. Jeder schreibende Lauf erscheint in Live Operations mit einem Stopp, DataOps-Sicherungen lassen sich löschen, und mit Tastatur und Screenreader lässt sich jeder Ablauf bedienen.",
       "takeBack1630": "Jeder Lauf lässt sich zurücknehmen",
-      "takeBack1630Desc": "Was CSV-Upload und Von Org klonen anlegen, steht unter Verlauf in Seed und lässt sich entfernen, und ein Lauf, dessen Fenster während eines Bulk-Jobs geschlossen wurde, entfernt die Datensätze dieses Jobs trotzdem. Sync setzt jetzt die Nachschlagefelder zwischen Objekten, die aufeinander verweisen, das Entfernen kann bereinigen, was die Automatisierung der Ziel-Org angelegt hat, und jede Seite lädt schlanker.",
+      "takeBack1630Desc": "Was CSV-Upload und „Datensätze aus einer anderen Org kopieren“ anlegen, steht unter Verlauf in Seed und lässt sich entfernen, und ein Lauf, dessen Fenster während eines Bulk-Jobs geschlossen wurde, entfernt die Datensätze dieses Jobs trotzdem. Sync setzt jetzt die Nachschlagefelder zwischen Objekten, die aufeinander verweisen, das Entfernen kann bereinigen, was die Automatisierung der Ziel-Org angelegt hat, und jede Seite lädt schlanker.",
       "undoOverwrites1640": "Aktualisierungen lassen sich zurücknehmen",
       "undoOverwrites1640Desc": "Was eine Sync-Aktualisierung in der Ziel-Org überschreibt, wird zuerst gesichert, und das Entfernen des Laufs gibt den Datensätzen ihre vorherigen Werte zurück. Ein Sync-Lauf über die Befehlszeile lässt sich auch nach einem Abbruch entfernen, und jede Seite öffnet sich unter 900 kB.",
       "beforeWrites1650": "Vor dem Schreiben gewarnt",
@@ -4895,6 +4903,7 @@
     "inserted": "Eingefügt",
     "linkedExisting": "Mit Vorhandenem verknüpft",
     "linkedToOwn": "Mit Datensätzen des Laufs verknüpft",
+    "writtenByThePlatform": "Von der Plattform geschrieben",
     "skipped": "Übersprungen",
     "stoppedObjects": "Angehalten",
     "objectsSkipped": "Übersprungene Objekte",
@@ -4977,6 +4986,7 @@
       "apiBudgetExceeded": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Er braucht mehr API-Anfragen, als die Ziel-Org heute noch hat, und wäre mittendrin stehen geblieben. Starten Sie ihn, sobald die Org Anfragen übrig hat — das Tageslimit zählt über die letzten 24 Stunden —, oder schreiben Sie weniger Datensätze: Lassen Sie in der Überprüfung Objekte weg oder senken Sie Datensätze pro Objekt.",
       "checkpointRefusedFor": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Der Prüfpunkt, den er zuerst von den Objekten nehmen sollte, die er schreibt, wurde abgelehnt. {{reason}} Es wurde nichts geschrieben. Deaktivieren Sie „Zuerst ein Prüfpunkt“, um ihn ohne zu starten, oder beheben Sie, was ihn ablehnt.",
       "apiBudgetExceededWithCheckpoint": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Er braucht mehr API-Anfragen, als die Ziel-Org heute noch hat, der Prüfpunkt, den er zuerst erstellen sollte, eingerechnet, und wäre mittendrin stehen geblieben. Starten Sie ihn, sobald die Org Anfragen übrig hat — das Tageslimit zählt über die letzten 24 Stunden —, schreiben Sie weniger Datensätze (lassen Sie in der Überprüfung Objekte weg oder senken Sie Datensätze pro Objekt), oder deaktivieren Sie „Zuerst ein Prüfpunkt“.",
+      "lockResends": "Zusätzlich gehen Zeilen, die die Ziel-Org wegen einer Datensatzsperre ablehnt, allein erneut, jede bis zu 3-mal: bis zu 3 Anfragen mehr je 200 davon, die keine Schätzung vor dem Schreiben zählen kann.",
       "readBoundExceeded": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Eine Kopie der gesamten Org liest einige Objekte vollständig, und in {{objects}} wurden mehr als {{bound}} Datensätze gefunden, so viele, wie die Einstellung sandforge.forge.maxRecordsPerObject sie auf einmal halten lässt. Erhöhen Sie die Einstellung, oder lassen Sie diese Objekte in der Prüfung weg.",
       "storageExceededAll": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Die Datensätze der gesamten Org belegen etwa {{estimate}} MB Datenspeicher, und die Ziel-Org hat noch {{remaining}} MB frei. Lassen Sie in der Überprüfung Objekte weg oder geben Sie Datenspeicher in der Ziel-Org frei.",
       "storageExceededFiles": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Die Dateien, die er kopiert, belegen etwa {{estimate}} MB Dateispeicher, und die Ziel-Org hat noch {{remaining}} MB frei. Lassen Sie die Dateien in der Überprüfung weg oder geben Sie Dateispeicher in der Ziel-Org frei.",
@@ -5692,7 +5702,8 @@
       "detail": {
         "allowedValues": "Zulässige Werte",
         "targetRecordTypes": "Datensatztypen des Ziels",
-        "editOn": "Bearbeitungsrecht nötig für"
+        "editOn": "Bearbeitungsrecht nötig für",
+        "readsUnreachable": "Liest, was der Lauf unerreichbar schreibt (abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld)"
       },
       "byDefault": "Ohne Entscheidung: {{decision}}.",
       "lifted": "Das Stummschalten hebt sie auf ({{permission}}, im Satz {{set}}).",
@@ -5755,8 +5766,6 @@
         "hint": "Was die Metadaten des Ziels zulassen müssten, damit diese Zeilen so übernommen werden, wie sie sind. SandForge ändert nichts davon: Kopieren Sie die Liste für die Person, die die Ziel-Org verwaltet.",
         "show_one": "Die Änderung anzeigen",
         "show_other": "Die {{count}} Änderungen anzeigen",
-        "copy": "Für den Administrator des Ziels kopieren",
-        "copied": "Kopiert",
         "heading": "Änderungen im Setup der Ziel-Org, damit die Datensätze, die SandForge klont, so übernommen werden, wie sie sind:",
         "objectRecordType": "{{object}}, Datensatztyp {{name}}",
         "step": {
@@ -6183,6 +6192,25 @@
       "orgClassifiedHidden_one": "{{formatted}} Feld, das die Quell-Org klassifiziert, ist für Sie verborgen: weder gelesen noch kopiert ({{fields}}). Geben Sie Lesezugriff darauf (Sicherheit auf Feldebene), um es anonymisiert zu kopieren.",
       "orgClassifiedHidden_other": "{{formatted}} Felder, die die Quell-Org klassifiziert, sind für Sie verborgen: weder gelesen noch kopiert ({{fields}}). Geben Sie Lesezugriff darauf (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren."
     },
+    "rules": {
+      "title": "Validierungsregeln von {{target}}",
+      "intro": "Die Regeln, die die Datensätze ablehnen können, die dieser Lauf einfügt. SandForge wertet sie nicht aus: {{target}} tut es, sobald jeder Datensatz eingeht, und ein Datensatz, den eine von ihnen ablehnt, wird nicht geschrieben.",
+      "none": "{{target}} hat keine aktive Validierungsregel auf den Objekten, die dieser Lauf schreibt.",
+      "noneOnInsert": "Keine von ihnen kann ein Einfügen ablehnen.",
+      "unread": "Die Validierungsregeln von {{target}} konnten nicht aufgelistet werden ({{reason}}): jede von ihnen kann einen Datensatz ablehnen.",
+      "held": "Für diesen Lauf still: Der Benutzer, als der SandForge schreibt, hat {{permissions}}.",
+      "mute": "Für den Lauf aufgehoben: Die Stummschaltung weist {{permissionSet}} zu, das {{permissions}} enthält.",
+      "notHeld": "Aufgehoben für einen Benutzer mit {{permissions}}, das der Benutzer, als der SandForge schreibt, nicht hat.",
+      "heldUnknown": "Aufgehoben für einen Benutzer mit {{permissions}}; ob der Benutzer, als der SandForge schreibt, es hat, konnte nicht gelesen werden.",
+      "noBypass": "Keine benutzerdefinierte Berechtigung hebt sie auf.",
+      "formulaNotRead": "Ihre Formel wurde nicht gelesen: Was sie aufhebt, ist nicht bekannt.",
+      "onChangeOnly": "Ausgelassen, da ihre Formel nur bei einer Änderung eines Datensatzes greift, was ein Einfügen nie ist; der zweite Durchgang, der Nachschlagefelder füllt und Status zurückgibt, kann auf sie treffen: {{rules}}.",
+      "heldUnread": "Die benutzerdefinierten Berechtigungen des Benutzers, als der SandForge schreibt, konnten nicht gelesen werden ({{reason}}).",
+      "refusedBy": "Abgelehnt von {{rule}}, die der Plan aufgelistet hat.",
+      "readsUnreachable": "Liest {{fields}}, was der Lauf unerreichbar schreibt, es sei denn, „E-Mail-Adressen und Telefonnummern neutralisieren“ ist deaktiviert: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld.",
+      "refusedByARule": "Abgelehnt von einer Validierungsregel des Ziels: Der Plan hat die aufgelistet, die diese Einfügungen ablehnen können.",
+      "refusedUnlisted": "Abgelehnt von einer Validierungsregel des Ziels, die der Plan nicht auflisten konnte."
+    },
     "graph": {
       "title": "Abhängigkeitsgraph",
       "legend": {
@@ -6301,6 +6329,16 @@
       "storageUnread": "{{estimate}} MB zu schreiben, und {{org}} hat nicht angegeben, wie viel Datenspeicher sie noch frei hat ({{reason}}): Ein Lauf fragt nach, bevor er schreibt.",
       "requestsExceeds": "Etwa {{estimate}} API-Anfragen, und {{org}} hat noch {{remaining}} ihrer {{max}} täglichen Anfragen: Ein Lauf würde abgelehnt.",
       "requestsNear": "Etwa {{estimate}} API-Anfragen, und {{org}} hat noch {{remaining}} ihrer {{max}} täglichen Anfragen: Ein Lauf fragt nach, bevor er schreibt, da er ihr weniger als ein Zehntel davon ließe.",
+      "sourceRequestsFits": "Der Lauf liest etwa {{estimate}} API-Anfragen aus {{org}}, seiner Quelle, die noch {{remaining}} ihrer {{max}} täglichen Anfragen hat.",
+      "sourceRequestsNear": "Der Lauf liest etwa {{estimate}} API-Anfragen aus {{org}}, seiner Quelle, die noch {{remaining}} ihrer {{max}} täglichen Anfragen hat: Ein Lauf fragt nach, bevor er schreibt, da er ihr weniger als ein Zehntel davon ließe.",
+      "sourceRequestsExceeds": "Der Lauf liest etwa {{estimate}} API-Anfragen aus {{org}}, seiner Quelle, die noch {{remaining}} ihrer {{max}} täglichen Anfragen hat: Ein Lauf würde abgelehnt.",
+      "sourceRequestsUnread": "Der Lauf liest etwa {{estimate}} API-Anfragen aus {{org}}, seiner Quelle, die nicht angegeben hat, wie viele tägliche Anfragen sie noch hat ({{reason}}): Ein Lauf wägt sie nicht ab.",
+      "sourceReadByScan_one": "Um diesen Plan zu erstellen, hat der Scan {{count}} API-Anfrage aus {{org}} gelesen.",
+      "sourceReadByScan_other": "Um diesen Plan zu erstellen, hat der Scan {{count}} API-Anfragen aus {{org}} gelesen.",
+      "sourceReadByScanAndFit_one": "Um diesen Plan zu erstellen, haben der Scan und die Anpassung {{count}} API-Anfrage aus {{org}} gelesen.",
+      "sourceReadByScanAndFit_other": "Um diesen Plan zu erstellen, haben der Scan und die Anpassung {{count}} API-Anfragen aus {{org}} gelesen.",
+      "sourceReadByFit_one": "Um diesen Plan zu erstellen, hat die Anpassung {{count}} API-Anfrage aus {{org}} gelesen.",
+      "sourceReadByFit_other": "Um diesen Plan zu erstellen, hat die Anpassung {{count}} API-Anfragen aus {{org}} gelesen.",
       "open": "An Speicher anpassen…",
       "refit": "Erneut anpassen…",
       "formTitle": "Plan an den freien Speicher von {{org}} anpassen",
@@ -6554,9 +6592,11 @@
       "progress": "Fortschritt",
       "preview": "Simulieren",
       "stopping": "Wird angehalten: Der Ladevorgang endet vor seinem nächsten Schreibvorgang. Was er geschrieben hat, bleibt in der Org und ist im Mapping für ein Entfernen oder ein Neuladen benannt.",
-      "cancelRefused": "Der Ladevorgang konnte nicht abgebrochen werden",
+      "cancelRefused": "Der Ladevorgang konnte nicht gestoppt werden",
       "cancelRefusedDetail": "Der Ladevorgang läuft nicht mehr, oder er wurde nicht aus diesem Fenster gestartet.",
       "sweptBeforeEnd": "Bevor der Ladevorgang endete, hatte sein Aufräumen bereits Folgendes getan:",
+      "sentAgainBeforeEnd": "Bevor der Ladevorgang endete, hatte er Folgendes wegen einer Datensatzsperre erneut gesendet:",
+      "writtenBeforeEnd": "Bevor der Ladevorgang endete, hatte er Folgendes geschrieben:",
       "pilotHint": "Lädt einen Stammdatensatz und was darunter hängt, um das Laden vor dem ganzen Dataset zu erproben.",
       "reloadHint": "Löscht aus dem Ziel, was frühere Ladevorgänge dieses Datasets erstellt haben und dieser nicht wiederfindet, und lädt dann.",
       "runReload": "Neu laden",
@@ -6680,6 +6720,12 @@
       "statuses": "Nach dem Einfügen gesetzte Status: {{restored}} — abgelehnt: {{refused}}",
       "leftToThePlatform": "Beim Laden ausgelassen — diese Datensätze oder das, wovon sie abhängen, schreibt die Plattform selbst: {{objects}}",
       "excludedObjects": "Nicht geladene Objekte",
+      "excludedWhy": {
+        "notInTarget": "{{object}}: nicht in der Ziel-Org vorhanden oder für den ladenden Benutzer nicht sichtbar. Stellen Sie es im Ziel bereit oder geben Sie diesem Benutzer Lesezugriff darauf und laden Sie dann erneut; oder lassen Sie es in der Konfiguration weg (excludedObjects) und extrahieren Sie erneut.",
+        "orgSaid": "Die Ziel-Org antwortete: {{detail}}",
+        "notCreateable_one": "{{object}}: in der Ziel-Org nicht erstellbar, {{count}} Datensatz des Datasets nicht geladen. Geben Sie dem ladenden Benutzer in einem Berechtigungssatz das Recht zum Erstellen, wo die Plattform einem Benutzer das Erstellen erlaubt; andernfalls lassen Sie es in der Konfiguration weg (excludedObjects) und extrahieren Sie erneut.",
+        "notCreateable_other": "{{object}}: in der Ziel-Org nicht erstellbar, {{count}} Datensätze des Datasets nicht geladen. Geben Sie dem ladenden Benutzer in einem Berechtigungssatz das Recht zum Erstellen, wo die Plattform einem Benutzer das Erstellen erlaubt; andernfalls lassen Sie es in der Konfiguration weg (excludedObjects) und extrahieren Sie erneut."
+      },
       "heldForExcludedParents": "Beim Laden ausgelassen — ein Lookup, ohne den diese Datensätze nicht geladen werden können, verweist auf ein Objekt, das excludedObjects auslässt, oder sie hängen von solchen Datensätzen ab; deklarieren Sie einen Platzhalter in requiredLookupPlaceholders, um sie zu laden: {{objects}}",
       "quotesLeftUnsynced": "Ohne synchronisiertes Angebot belassen, ihre Produkte behalten — das Laden hat weniger Angebotspositionen als Produkte der Opportunity geschrieben, und das Synchronisieren eines Angebots ersetzt die Produkte einer Opportunity durch seine Positionen: {{objects}}",
       "keysLeftEmpty": "Zum Einfügen gesendet, ohne im Ziel über ihre Identitätsschlüssel gesucht zu werden — ein Schlüsselfeld blieb in dem, was das Laden geschrieben hat, leer, da das Dataset keinen Wert enthält und kein deklarierter Standardwert es füllt; behalten Sie das Feld in den Regeln, oder geben Sie dem Objekt einen Schlüssel auf einem Feld, das das Dataset enthält: {{objects}}",
@@ -6691,7 +6737,9 @@
         "update_one": "{{count}} Aktualisierung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
         "update_other": "{{count}} Aktualisierungen, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
         "delete_one": "{{count}} Löschung der Bereinigung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} gelöscht.",
-        "delete_other": "{{count}} Löschungen der Bereinigung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} gelöscht."
+        "delete_other": "{{count}} Löschungen der Bereinigung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} gelöscht.",
+        "placeholder_one": "{{count}} technischer Platzhalter, den die Ziel-Org abgelehnt hat, weil sie einen für sein Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} erstellt.",
+        "placeholder_other": "{{count}} technische Platzhalter, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} erstellt."
       },
       "writtenWithoutFields": {
         "title": "Erneut ohne ein von der Ziel-Org abgelehntes Feld geschrieben",
@@ -6767,7 +6815,7 @@
       "filesLeftOut": "Ausgelassen — ihre Dateien lassen sich ohne genehmigte keep-Regel nicht pseudonymisieren: {{objects}}",
       "leftToThePlatform": "Ausgelassen — diese Datensätze oder das, wovon sie abhängen, schreibt die Plattform selbst: {{objects}}",
       "exclusionCosts": "Lassen sich nicht unverändert laden — sie brauchen ein Objekt, das excludedObjects auslässt: {{objects}}",
-      "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen — ein Ladevorgang verlangt für jedes einen Wert: {{fields}}"
+      "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen — ein Ladevorgang verlangt für jedes einen Wert: {{fields}}. Geben Sie jedem eine Regel, die es pseudonymisiert statt es zu leeren, und extrahieren Sie erneut, oder deklarieren Sie seinen Wert in requiredFieldDefaults der Konfiguration."
     },
     "keptWithoutARule": {
       "note": "Ohne Regel im Klartext behalten, als Werte des Schemas statt Worte einer Person: {{fields}}. Prüfen Sie sie: Ein Feld, das etwas über eine Person aussagt, wird besser geleert.",
@@ -7439,7 +7487,12 @@
       "keep": "E-Mails und Telefonnummern unverändert lassen",
       "keepWarning": "E-Mails und Telefonnummern werden so geschrieben, wie die Quelle sie enthält: Flows, Trigger und E-Mail-Benachrichtigungen der Ziel-Org können dann echten Personen E-Mails oder SMS senden.",
       "keepHint": "Aus: Der Klon schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt.",
-      "neutralizedUnlessKept": "E-Mails und Telefonnummern werden neutralisiert (.invalid, fiktive Nummern), es sei denn, Sie aktivieren „E-Mails und Telefonnummern unverändert lassen“."
+      "neutralizedUnlessKept": "E-Mails und Telefonnummern werden neutralisiert (.invalid, fiktive Nummern), es sei denn, Sie aktivieren „E-Mails und Telefonnummern unverändert lassen“.",
+      "refusedForms": "Eine Validierungsregel der Ziel-Org hat die erste Form einiger davon abgelehnt. Diese Datensätze wurden erneut in einer anderen Form geschrieben, die niemanden erreicht — eine Adresse unter .test, eine Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer — oder ohne das Feld, nachdem jede Form abgelehnt wurde:",
+      "refusedOtherForm_one": "{{count}} Datensatz in einer anderen Form",
+      "refusedOtherForm_other": "{{count}} Datensätze in einer anderen Form",
+      "refusedWithoutField_one": "{{count}} Datensatz ohne das Feld",
+      "refusedWithoutField_other": "{{count}} Datensätze ohne das Feld"
     },
     "encryptedLeftOut": "{{fields}}: verschlüsselte Felder, die der Benutzer, mit dem SandForge die Quell-Org liest, ohne die Berechtigung View Encrypted Data maskiert sieht. Aus jedem geschriebenen Datensatz weggelassen, statt maskiert kopiert.",
     "writtenWithoutFields": {
@@ -8475,6 +8528,8 @@
       "toDelete_one": "{{formatted}} zu löschen",
       "toDelete_other": "{{formatted}} zu löschen",
       "toDeleteHint": "seit dem Prüfpunkt erstellt",
+      "keptForOutside_one": "{{formatted}} Datensatz von dem behalten, was dieses Zurücksetzen löschen würde: seitdem erstellte Datensätze außerhalb der angehakten Objekte hängen an ihm oder an dem, was er hält, und seine Löschung würde sie mitnehmen – haken Sie „{{box}}“ an, um ihn mit diesen Datensätzen zu löschen.",
+      "keptForOutside_other": "{{formatted}} Datensätze von dem behalten, was dieses Zurücksetzen löschen würde: seitdem erstellte Datensätze außerhalb der angehakten Objekte hängen an ihnen oder an dem, was sie halten, und ihre Löschung würde sie mitnehmen – haken Sie „{{box}}“ an, um sie mit diesen Datensätzen zu löschen.",
       "toGiveBack_one": "{{formatted}} erhält seine Werte zurück",
       "toGiveBack_other": "{{formatted}} erhalten ihre Werte zurück",
       "toGiveBackHint": "seitdem geändert",
@@ -9513,6 +9568,7 @@
       "never": "Nichts wird deaktiviert, und kein anderer Benutzer wird berührt. Abgelehnt in einer Produktions-Org und für einen Benutzer, der keine Berechtigungssätze zuweisen darf: Der Durchlauf schreibt dann nichts.",
       "noRight": "Stummschalten wird nicht angeboten: Der Benutzer, als der der Durchlauf in {{org}} schreibt, darf keine Berechtigungssätze zuweisen (dafür braucht es „Berechtigungssätze zuweisen“ oder „Benutzer verwalten“), daher würde ein stummgeschalteter Durchlauf abgelehnt. Ein Administrator kann diesem Benutzer „Berechtigungssätze zuweisen“ geben.",
       "noRightAtStart": "Stummschalten wird nicht angeboten: Es weist dem Benutzer, als der der Durchlauf in {{org}} schreibt, nur für diesen Durchlauf Berechtigungssätze zu, und dieser Benutzer darf keine zuweisen (dafür braucht es „Berechtigungssätze zuweisen“ oder „Benutzer verwalten“). Ein Administrator kann diesem Benutzer „Berechtigungssätze zuweisen“ geben.",
+      "askingRight": "{{org}} wird gefragt, ob der Benutzer, als der der Durchlauf schreibt, Berechtigungssätze zuweisen darf …",
       "alsoLifts": "Hebt außerdem auf, durch das, was diese Sätze sonst gewähren:"
     },
     "bypass": "Bypass {{permission}}",

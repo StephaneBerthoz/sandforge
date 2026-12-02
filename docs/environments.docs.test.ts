@@ -2047,7 +2047,7 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
     );
     expect(reset).toContain('for 15 days, sooner if the recycle bin fills');
     expect(joined(CHECKPOINTS)).toContain(
-      "`${commandOf('checkpoint')} undo --org ${input.alias} --checkpoint ${input.checkpoint} --store ${envCheckpointStoreOf(input.journalDir)}`",
+      "`${commandOf('checkpoint')} undo --org ${input.alias} --checkpoint ${input.checkpoint} --store ${typedWord(envCheckpointStoreOf(input.journalDir))}`",
     );
     // Refused before the org is read.
     expect(joined(REWIND)).toContain('names no checkpoint taken after an apply');

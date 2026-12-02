@@ -266,6 +266,12 @@ export const UNATTRIBUTED_TAG = 'n';
  */
 export const WITH_THEIR_RECORD_TAG = 't';
 /**
+ * The tag of a line that counts, of an object, rows a part linked to what the
+ * platform wrote itself with a record the run created: see
+ * `ForgeRunStore.writtenByThePlatform`.
+ */
+export const BY_THE_PLATFORM_TAG = 'b';
+/**
  * What ends the line of a record a call under way when the run stopped had
  * created, found in the target since, whose call never said what its rows
  * went in without — a journal of 1.61: see `ForgeRunStore.owesUntold`.
@@ -1222,6 +1228,19 @@ export class ForgeRunStore {
       const value = parseLine(line.text);
       if (value && value.length >= 2) yield String(value[1]);
     }
+  }
+
+  /**
+   * Count, of `objectApiName`, `rows` the part linked to what the platform
+   * wrote itself with a record the run created — the contact of a person
+   * account, the relation of an event's who, the task of an email: see
+   * `ExecutionSummary.writtenByThePlatform`. A line of the journal, read back
+   * for the history entry of a part a closed window stopped, which said them
+   * with the records the target held: a run that ends counts them in memory.
+   */
+  writtenByThePlatform(objectApiName: string, rows: number): void {
+    if (rows <= 0) return;
+    this.write(JSON.stringify([BY_THE_PLATFORM_TAG, objectApiName, rows]));
   }
 
   /* ---- the insert calls, sent and answered ---- */

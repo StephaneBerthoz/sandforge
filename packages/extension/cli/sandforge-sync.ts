@@ -101,17 +101,28 @@ import {
 import { toSaveOutcomes } from '../src/core/common/existingRecordMatch.js';
 import { readColumnsApart } from '../src/core/common/wideRead.js';
 import { ProductionGuard } from '../src/core/precheck/ProductionGuard.js';
+import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
+import {
+  contactPointRuleWords,
+  refusedFormsLines,
+} from '../src/modules/forge/stages/contactPointForms.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { OperationOutcome } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
-import { removalStatusWithSweep } from '../src/modules/forge/removalOutcome.js';
+import {
+  removalAuditObjects,
+  removalStatusWithSweep,
+} from '../src/modules/forge/removalOutcome.js';
 import { removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
+import { withRestoreAudit } from '../src/modules/sync/SyncRunRestore.js';
 import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
   seedSweepInput,
+  setsRefusedLines,
+  statusWithSetsTaken,
 } from '../src/modules/seed/seedRunSweep.js';
 import { listSweep, sweepParts } from '../src/modules/forge/ForgeRunSweep.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
@@ -159,7 +170,7 @@ import {
 } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, runExitCode } from './exitCodes.js';
 import {
   OTHER_ORG,
@@ -228,12 +239,16 @@ import {
   deliverabilityLineOf,
   emailsOfLimit,
   formatMB,
+  limitsOfOrg,
   readApiBudget,
   readDataStorage,
   readEmailLimits,
   removalStepsAutomationLines,
   removalStepsAutomationRefusal,
+  rowBytesOf,
+  storageCountedWords,
 } from '../src/modules/forge/ForgeRunGate.js';
+import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
 import {
   NO_APEX_IN_PRODUCTION,
@@ -1423,6 +1438,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string): string[]
   } else if (storage.remainingMB !== undefined && storage.maxMB !== undefined) {
     lines.push(
       `  data storage of ${target}: ${storage.remainingMB} MB left of ${storage.maxMB} MB` +
+        storageCountedWords(storage, target) +
         (storage.verdict === 'exceeds'
           ? ': the records do not fit'
           : storage.verdict === 'near'
@@ -1667,6 +1683,13 @@ export function simulationLines(
         lines.push(
           `        ${rule.name}${rule.field ? ` (${rule.field})` : ''}: ${rule.message || '(no message)'}`,
         );
+        // A rule that may refuse the form the run writes an email or a phone
+        // in, and what the run does then.
+        if (rule.readsUnreachable && rule.readsUnreachable.length > 0) {
+          lines.push(
+            `          ${contactPointRuleWords(rule.readsUnreachable.map((field) => ({ field })))}`,
+          );
+        }
       }
     }
   }
@@ -1858,6 +1881,7 @@ export function contactPointLines(report: ForgeContactPointsReport | undefined):
             'fictional numbers were all given to other numbers of the run',
         ]
       : []),
+    ...refusedFormsLines(report).map((line) => `  ${line}`),
   ];
 }
 
@@ -2246,7 +2270,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const filePath = runs?.pathOf(runId);
     if (runFileSaid || filePath === undefined) return;
     runFileSaid = true;
-    say(`run file: ${filePath} (--remove ${filePath} takes back what the run creates)`);
+    say(`run file: ${filePath} (--remove ${typedWord(filePath)} takes back what the run creates)`);
   };
   const both = bothRecorders(kept, runFile);
   // Said too as the first call or creation is kept, whatever wrote it.
@@ -2407,10 +2431,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let checkpointInfo: RunCheckpointInfo | undefined;
 
   // Of a bidirectional configuration, what the target holds of each object
-  // the run reads whole there, counted as the panel counts it.
-  const countTarget = wholeTargetCount(
-    config,
-    async (soql) => (await targetConn.query(soql)).totalSize,
+  // the run reads whole there, counted as the panel counts it: under the
+  // bound the read keeps to (`--max-records-per-object`). Counted past it, a
+  // target of 12,000 records read to 2,000 was priced at all of them.
+  const countTarget = wholeTargetCount(config, async (soql) =>
+    Math.min((await targetConn.query(soql)).totalSize, args.maxRecordsPerObject),
   );
   // What the target runs on the objects the run writes, said once, as its
   // gate first reads it, before anything is written — on a dry run too, as a
@@ -2449,9 +2474,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Held, before its first write, to what the target has left of its data
   // storage and of its daily emails, as a clone is: refused past either, with
   // nothing written. Sync wrote until the target refused its records one by
-  // one; a dry run says what the run would meet.
+  // one; a dry run says what the run would meet. What it has left is read for
+  // the target by its own id, as a seed's and a clone's gates read it: less
+  // what runs from this machine wrote to it that it has not counted yet, what
+  // it says noted for the gates after it (`storageWritten`).
+  const storageOrgId = typed?.id ?? targetSession.orgId;
   const measures: SyncWriteMeasures = {
-    readStorage: () => readDataStorage(targetConn),
+    readStorage: () => readDataStorage(limitsOfOrg(targetConn, storageOrgId)),
     readApiBudget: () => readApiBudget(targetConn),
     readAutomation: readTargetAutomation,
     readLimits: () => readEmailLimits(targetConn),
@@ -2594,6 +2623,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         answer: inTheCommandsWords(
           await takeSyncCheckpoint(measured, answer, measures.checkpointFirst),
         ),
+        rowBytes: rowBytesOf(measured.plan),
       };
     },
   });
@@ -2657,14 +2687,55 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     (args.dryRun && args.muteAutomation
       ? gateOver(readingTheDryRunMute, () => dryRunPlanned?.plan)
       : gateOver(measures.readAutomation));
-  // The run's file named as its gate lets it write, never before.
+  // The run's file named as its gate lets it write, never before. Let
+  // through, what it is about to write is noted for a gate of the same target
+  // to take off until its end is noted: a seed or a clone started while a
+  // sync wrote read room the sync was taking.
   const writeGate: SyncWriteGate = {
     measure: (counted) => heldGate.measure(counted),
     hold: async (counted) => {
       const held = await heldGate.hold(counted);
-      if (held.answer.go) sayRunFile();
+      if (held.answer.go) {
+        sayRunFile();
+        if (!args.dryRun && storageOrgId !== undefined) {
+          noteRunBegun(
+            { action: 'sync_execute', orgId: storageOrgId, operationId: runId },
+            {
+              mb: held.check.storage.estimateMB,
+              ...(held.rowBytes ? { rowBytes: held.rowBytes } : {}),
+            },
+          );
+        }
+      }
       return held;
     },
+  };
+  /** Whether what the run wrote was noted for the storage gates of its target. */
+  let writtenNoted = false;
+  /**
+   * Note, once, as the run ends however it ends, what it created less what it
+   * deleted, under its id: the next storage gate of the target takes it off
+   * until Salesforce has counted it, and no longer as still writing. A sync
+   * from the command line noted nothing, even at its end.
+   */
+  const noteWritten = (): void => {
+    if (writtenNoted || storageOrgId === undefined) return;
+    writtenNoted = true;
+    noteRunWritten({
+      action: 'sync_execute',
+      orgId: storageOrgId,
+      operationId: runId,
+      objects: [
+        ...kept.created().map(({ objectApiName, ids }) => ({
+          ...emptyCounts(objectApiName),
+          created: ids.length,
+        })),
+        ...kept.deletions().map(({ objectApiName, ids }) => ({
+          ...emptyCounts(objectApiName),
+          deleted: ids.length,
+        })),
+      ],
+    });
   };
   /** What the run muted of the target's automation, once it ended. */
   let mutedAutomation: MutedAutomation | undefined;
@@ -2809,6 +2880,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         ).records,
       toolingQueriesOver(targetConn),
       toolingRetrievesOver(targetConn),
+      // And the fields each formula reads: a rule that reads an email or a
+      // phone the run writes unreachable is named so.
+      { reads: true },
     ),
     // Both orgs' currencies, as the panel reads them: a row in one the target
     // does not hold active goes in its corporate currency, its amounts
@@ -2918,9 +2992,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    process.stderr.write(
-      '\ninterrupted: the run stops before its next call, and its file keeps what it created ' +
-        '(Ctrl-C again ends it at once)\n',
+    sayInterrupted(
+      'the run stops before its next call, and its file keeps what it created',
+      signal,
     );
     controller.abort();
   };
@@ -2964,14 +3038,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     await settleCheckpoint();
     if (!(err instanceof SyncRunRefused)) {
       await runFile?.end(ending);
+      noteWritten();
       if (runFilePath !== undefined && existsSync(runFilePath)) {
         process.stderr.write(
           `the run stopped on an error; what it created is kept in ${runFilePath}, and ` +
-            `--remove ${runFilePath} takes it back\n`,
+            `--remove ${typedWord(runFilePath)} takes it back\n`,
         );
       }
       throw err;
     }
+    noteWritten();
     // Stopped while it took the checkpoint first, it ends as a stopped run ends.
     const stopped = err.code === RUN_CANCELLED;
     const also = stopped ? [] : alsoRefusedAtGate;
@@ -3006,6 +3082,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     releaseStop();
   }
   await runFile?.end(ending);
+  noteWritten();
   overwrites?.close();
   const unkept = await runFile?.flush();
   if (unkept !== undefined) {
@@ -3161,7 +3238,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (over > 0) {
     log(
       `\nwrote over ${over} record(s) of ${args.target}, their values from before kept in ` +
-        `${join(backupDir, 'backups')}: --remove ${keptInFile ?? 'with the --json summary'} ` +
+        `${join(backupDir, 'backups')}: --remove ${keptInFile !== undefined ? typedWord(keptInFile) : 'with the --json summary'} ` +
         'gives them back',
     );
   }
@@ -3169,7 +3246,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     log(
       `\ncreated ${count} record(s) and file(s) in ${args.target}: ` +
         (keptInFile !== undefined
-          ? `--remove ${keptInFile} takes them back`
+          ? `--remove ${typedWord(keptInFile)} takes them back`
           : 'run with --json and save the summary to a file, and --remove takes them back from it'),
     );
   }
@@ -3719,14 +3796,18 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
     ...swept,
     ...(runUserId !== undefined ? { runUserId } : {}),
     // Kept beside the summary whatever the removal ended on, written whole
-    // through a file renamed over it.
+    // through a file renamed over it, readable by its owner alone: it names
+    // the run's records and the org, as the run files do. The summary's
+    // folder is the user's, and keeps its mode.
     updateRemoval: async (change) => {
       state = change(state);
       const written = `${removalsFile}.${process.pid}.tmp`;
       writeFileSync(
         written,
         `${JSON.stringify({ version: 1, runId: run.runId, ...state }, null, 2)}\n`,
+        { mode: OWNER_ONLY_FILE_MODE },
       );
+      shutOwnerOnlySync(written, OWNER_ONLY_FILE_MODE);
       renameSync(written, removalsFile);
     },
   };
@@ -4374,7 +4455,23 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   }
   const { readWhole, filesForgotten } = outcome.result;
   const sweep = parts?.result();
-  const status = removalStatusWithSweep(outcome.result.status, sweep);
+  // A set the org refused to delete leaves the removal partial, as a record
+  // of the run it refused does, and is named with the org's answer.
+  const status = removalStatusWithSweep(statusWithSetsTaken(outcome.result.status, emptied), sweep);
+  // What it deleted, and what it brought back from the recycle bin, against
+  // what the run wrote, for the next storage gate of the org, as a seed's
+  // removal and the panel's note it: run for real, the gates took off the
+  // 0.37 MB a sync wrote for ten minutes after its records were gone.
+  noteRunWritten({
+    action: 'cleanup_delete',
+    orgId: org.id,
+    objects: withRestoreAudit(
+      removalAuditObjects(outcome.result.objects),
+      outcome.result.restored ?? [],
+      outcome.result.undeleted ?? [],
+    ),
+  });
+  if (args.json) for (const line of setsRefusedLines(emptied, args.target)) say(line);
   const objects = emptied.object
     ? [...outcome.result.objects, emptied.object]
     : outcome.result.objects;

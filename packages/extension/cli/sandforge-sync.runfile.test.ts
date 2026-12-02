@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
@@ -46,6 +55,7 @@ import { makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import { main, runFileOf, savedConfigStore } from './sandforge-sync.js';
+import { typedWord } from './invocation.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -280,6 +290,37 @@ describe('the file a run of sandforge-sync keeps', () => {
     });
   });
 
+  it('prints the run file its --remove lines name as the shell reads it back whole, a folder with a space included', async () => {
+    // Printed bare, a run file under a folder with a space in its name was
+    // two words for the shell the line was pasted in: --remove read the first.
+    const journalBefore = process.env['SANDFORGE_JOURNAL_DIR'];
+    const spaced = mkdtempSync(join(tmpdir(), 'sandforge sync journal '));
+    process.env['SANDFORGE_JOURNAL_DIR'] = spaced;
+    try {
+      engine.run = async (deps, config) => {
+        deps.creations?.note('Account', [A1]);
+        return answered(config);
+      };
+      await main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account'));
+      const created = join(runsDir(), runFiles()[0]);
+      expect(stdout).toContain(`(--remove ${typedWord(created)} takes back what the run creates)`);
+      expect(stdout).toContain(`--remove ${typedWord(created)} takes them back`);
+
+      rmSync(runsDir(), { recursive: true, force: true });
+      stderr = '';
+      engine.run = async (deps) => {
+        deps.creations?.note('Account', [A1]);
+        throw new Error('INVALID_FIELD: the read of Contact was refused');
+      };
+      await expect(run()).rejects.toThrow('INVALID_FIELD');
+      const stopped = join(runsDir(), runFiles()[0]);
+      expect(stderr).toContain(`--remove ${typedWord(stopped)} takes it back`);
+    } finally {
+      process.env['SANDFORGE_JOURNAL_DIR'] = journalBefore;
+      rmSync(spaced, { recursive: true, force: true });
+    }
+  });
+
   it('keeps what a run that stopped on an error created, and --remove takes it back by the run id', async () => {
     // The command kept what it created in memory, printed once the run
     // returned: a run that threw left nothing to take it back from.
@@ -327,6 +368,7 @@ describe('the file a run of sandforge-sync keeps', () => {
       cancelled: true,
     });
     expect(stderr).toContain('interrupted: the run stops before its next call');
+    expect(stderr).toContain('(Ctrl-C again ends it at once)');
   });
 
   it('stops at a SIGTERM, as Jenkins sends on abort or timeout, as at Ctrl-C, and exits 143', async () => {
@@ -343,6 +385,12 @@ describe('the file a run of sandforge-sync keeps', () => {
     expect(readRunFile(readFileSync(join(runsDir(), name), 'utf8'))?.end).toMatchObject({
       cancelled: true,
     });
+    // A CI job cancelled, or a closed terminal: nobody is there to press Ctrl-C.
+    expect(stderr).toContain(
+      'interrupted: the run stops before its next call, and its file keeps what it created ' +
+        '(a second signal ends it at once)\n',
+    );
+    expect(stderr).not.toContain('Ctrl-C again');
     expect(process.listenerCount('SIGTERM')).toBe(0);
     expect(process.listenerCount('SIGINT')).toBe(0);
   });

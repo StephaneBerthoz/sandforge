@@ -74,7 +74,7 @@ import {
 } from '../../sandforge-dataops.js';
 import { HISTORY_NOT_DELETABLE } from '../../../src/modules/dataops/maskingHistory.js';
 import type { RunnableScript } from '../../scriptRunner.js';
-import { commandOf } from '../../invocation.js';
+import { commandOf, typedWord } from '../../invocation.js';
 import {
   canonicalJson,
   codesSaidIn,
@@ -966,7 +966,7 @@ export interface MaskPlace {
 function restoreLine(place: MaskPlace, snapshot: string): string {
   return (
     `${commandOf('dataops')} anonymize --org ${place.alias} --restore ${snapshot} ` +
-    `--store ${place.store ?? '<its store>'}`
+    `--store ${place.store !== undefined ? typedWord(place.store) : '<its store>'}`
   );
 }
 

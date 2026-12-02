@@ -494,6 +494,55 @@ describe('forge:execute, the checkpoint taken first', () => {
     expect(unmuted.find((entry) => entry.kind === 'flow')?.flow?.creates).toEqual(['Task']);
   });
 
+  describe('of an object of the graph the rows hold none of', () => {
+    // Run for real into a client's sandbox, three records to write: the mute
+    // assigned a set for a flow of an object of the graph with no row, which
+    // lifted twenty validation rules of the records written, and the
+    // checkpoint took eleven objects for the automation of objects with no row.
+    const NO_CONTACT: ForgeWriteBoundary = {
+      objects: [
+        { objectApiName: 'Account', rows: [{ Id: ACCOUNT_ID, Name: 'Acme' }] },
+        { objectApiName: 'Contact', rows: [] },
+      ],
+      dryRun: false,
+    };
+
+    it('assigns nothing for the contacts’ flow and holds nothing it creates, the rows writing no contact', async () => {
+      const port = checkpointsAnswering();
+      const { org } = setUp(orchestratorHanding(NO_CONTACT));
+
+      await execute({ muteAutomation: true, checkpointFirst: {} });
+
+      expect(calls).toEqual([
+        'question automation',
+        'checkpointScope',
+        'question write',
+        'checkpointTake',
+        'written',
+      ]);
+      expect(org.writes).toEqual([]);
+      expect(port.scope.mock.calls[0]?.[0]).toMatchObject({
+        written: ['Account'],
+        running: { firing: [] },
+      });
+      expect(port.take.mock.calls[0]?.[0].running.firing).toEqual([]);
+      // The result says what the mute did: nothing, nothing to mute being written.
+      expect(posted('forge:execute:response')[0]?.payload.result).toMatchObject({
+        mutedAutomation: { state: 'nothing', assigned: [] },
+      });
+    });
+
+    it('says the same of a simulation, pricing no lease', async () => {
+      const port = checkpointsAnswering();
+      setUp(orchestratorHanding({ ...NO_CONTACT, dryRun: true }, { ...RESULT, dryRun: true }));
+
+      await execute({ muteAutomation: true, checkpointFirst: {} }, { ...CONFIG, dryRun: true });
+
+      expect(port.scope.mock.calls[0]?.[0].running.firing).toEqual([]);
+      expect(port.take).not.toHaveBeenCalled();
+    });
+  });
+
   it('counts the run as writing to its target but for the one mark the checkpoint names', async () => {
     const said: boolean[] = [];
     checkpointsAnswering({

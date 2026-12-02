@@ -51,6 +51,7 @@ import {
   type ForgeAutomationWrite,
   type ForgeTargetAutomation,
   type MutedAutomation,
+  type MutedAutomationAlsoLifted,
   type MutePlan,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -745,6 +746,13 @@ export interface MutePrepared {
    * journaled, what it had assigned taken back.
    */
   acquire(runId: string): Promise<HeldMute>;
+  /**
+   * The same mute planned again for fewer writes — those the run's rows make,
+   * once read ({@link narrowedRunMute}) —, nothing read of the org: fewer
+   * writes fire nothing more, so nothing more is assigned. Absent from a mute
+   * made some other way, which stays as it is.
+   */
+  narrow?(writes: (objectApiName: string, write: ForgeAutomationWrite) => boolean): MutePrepared;
 }
 
 /**
@@ -933,15 +941,44 @@ export async function prepareMute(
       },
     };
   }
-  const { plan, automation: muted, planned } = planMute(automation, options.writes);
-  if (plan.assign.length === 0) {
-    return {
-      plan,
-      automation,
-      planned,
-      acquire: async () => ({ outcome: planned, release: async () => planned }),
+  const writes = options.writes ?? (() => true);
+  /** What holds nothing: nothing to mute for these writes. */
+  const nothingFor = (
+    planned: MutedAutomation,
+    plan: MutePlan,
+    narrowed: (fewer: typeof writes) => MutePrepared,
+  ): MutePrepared => ({
+    plan,
+    automation,
+    planned,
+    acquire: async () => ({ outcome: planned, release: async () => planned }),
+    narrow: narrowed,
+  });
+  const { plan, automation: muted, planned } = planMute(automation, writes);
+  /** The plan made again for `fewer` of the run's writes, its lease priced as this one's. */
+  const narrowedFor = (
+    ended: number,
+    of: typeof writes,
+  ): ((fewer: typeof writes) => MutePrepared) => {
+    const narrowed = (fewer: typeof writes): MutePrepared => {
+      const within = (objectApiName: string, write: ForgeAutomationWrite): boolean =>
+        of(objectApiName, write) && fewer(objectApiName, write);
+      const again = planMute(automation, within);
+      if (again.plan.assign.length === 0) {
+        return nothingFor(again.planned, again.plan, narrowedFor(ended, within));
+      }
+      endedLeases.set(again.plan, ended);
+      return {
+        plan: again.plan,
+        automation: again.automation,
+        planned: again.planned,
+        acquire: (runId) => acquireMute(org, again.plan, runId, options),
+        narrow: narrowedFor(ended, within),
+      };
     };
-  }
+    return narrowed;
+  };
+  if (plan.assign.length === 0) return nothingFor(planned, plan, narrowedFor(0, writes));
   const noRight = await assignRightRefusal(org);
   if (noRight !== undefined) {
     return {
@@ -953,15 +990,14 @@ export async function prepareMute(
       },
     };
   }
-  endedLeases.set(
-    plan,
-    await endedLeasesRequests(options.dir ?? defaultMuteLeasesDir(), organizationId),
-  );
+  const ended = await endedLeasesRequests(options.dir ?? defaultMuteLeasesDir(), organizationId);
+  endedLeases.set(plan, ended);
   return {
     plan,
     automation: muted,
     planned,
     acquire: (runId) => acquireMute(org, plan, runId, options),
+    narrow: narrowedFor(ended, writes),
   };
 }
 
@@ -1489,12 +1525,179 @@ export async function muteForRun(
   }
   const prepared = await prepareMute(await org(), read as ForgeTargetAutomation, options);
   if ('refused' in prepared) throw new MuteRefusedError(prepared.refused);
+  return runMuteOf(prepared);
+}
+
+/**
+ * Of the plans a run's mute was made of, what made it: what plans it again,
+ * held beside the plan, when it assigns nothing, as the run then holds no
+ * lease ({@link narrowedRunMute}).
+ */
+const preparedOfPlan = new WeakMap<MutePlan, MutePrepared>();
+
+/** A run's mute from what {@link prepareMute} made: the lease held only when it assigns a set. */
+function runMuteOf(prepared: MutePrepared): RunMute {
+  preparedOfPlan.set(prepared.plan, prepared);
   return {
     automation: prepared.automation,
     ...(prepared.plan.assign.length > 0 ? { prepared } : {}),
     muted: prepared.planned,
     plan: prepared.plan,
   };
+}
+
+/**
+ * A run's mute planned again once its rows are read, for the writes they make
+ * (`writesOfTheRows`): planned from the graph before a row is read, it held
+ * the bypasses of every object the graph may write. Run for real into a
+ * client's sandbox, a clone of an account, its contact and their relation
+ * assigned the set of every validation rule for a flow of an object it wrote
+ * no record of, and that set let some twenty rules of the account and the
+ * contact through.
+ *
+ * Fewer writes fire nothing more: what still runs is among what the question
+ * was asked about, each automation of an object the rows write is silenced as
+ * before — by the smallest set holding its bypass, where the first plan may
+ * have reused a wider one —, and nothing is read of the org. What the run's
+ * gate prices, the lease assigns and the checkpoint holds the creations of are
+ * then this plan's. A mute whose read failed, or made some other way, stays as
+ * it is.
+ */
+export function narrowedRunMute(
+  mute: RunMute,
+  writes: (objectApiName: string, write: ForgeAutomationWrite) => boolean,
+): RunMute {
+  if (mute.plan === undefined || mute.automation === undefined) return mute;
+  const prepared = mute.prepared ?? preparedOfPlan.get(mute.plan);
+  if (prepared) {
+    const narrowed = prepared.narrow?.(writes);
+    return narrowed ? runMuteOf(narrowed) : mute;
+  }
+  // Nothing was to be assigned, and nothing says how it was planned: the
+  // read is the run's own, and the plan's lists of what fires are made again
+  // from it.
+  const { plan, planned } = planMute(mute.automation, writes);
+  return { automation: mute.automation, muted: planned, plan };
+}
+
+/** What a mute's entry is known by, to tell two plans apart. */
+function liftedKey(entry: { objectApiName: string; kind: string; name: string }): string {
+  return `${entry.objectApiName}\n${entry.kind}\n${entry.name}`;
+}
+
+/** What a mute planned again once the rows are read no longer does ({@link mutePlannedAgainOf}). */
+export interface MutePlannedAgain {
+  /** The permission sets the first plan assigned and this one does not, by API name. */
+  notAssigned: string[];
+  /**
+   * What those sets lifted beside, of the objects the rows write, that no set
+   * still assigned lifts: what may now refuse a row, or run as it goes in.
+   */
+  noLongerLifts: MutedAutomationAlsoLifted[];
+}
+
+/** The writes a run's rows may make of an object, as {@link mutePlannedAgainOf} asks each. */
+const ROW_WRITES: readonly ForgeAutomationWrite[] = ['insert', 'update', 'delete', 'undelete'];
+
+/**
+ * What a mute planned again for the writes the rows make ({@link
+ * narrowedRunMute}) no longer does: the sets it no longer assigns, and what
+ * those sets lifted beside on the objects the rows write. A set still
+ * assigned lifts every permission it grants, whatever objects its plan was
+ * made for: what it lifts is lifted still. What lifted an object the rows
+ * write nothing of concerns no row. Run for real into a client's sandbox,
+ * every lift the first plan named of an object without a row was said no
+ * longer lifted — some 160, 126 of them by the set that stayed assigned.
+ * Undefined when the sets stay the same.
+ *
+ * @param before - The plan made before the rows were read.
+ * @param after - The mute planned again.
+ * @param writes - The writes the rows make (`writesOfTheRows`).
+ */
+export function mutePlannedAgainOf(
+  before: MutePlan | undefined,
+  after: RunMute,
+  writes: (objectApiName: string, write: ForgeAutomationWrite) => boolean,
+): MutePlannedAgain | undefined {
+  if (!before || !after.plan) return undefined;
+  const kept = new Set(after.plan.assign.map((set) => set.permissionSet));
+  const notAssigned = before.assign.map((set) => set.permissionSet).filter((set) => !kept.has(set));
+  if (notAssigned.length === 0) return undefined;
+  const gone = new Set(notAssigned);
+  const lifted = new Set((after.plan.alsoLifts ?? []).map(liftedKey));
+  return {
+    notAssigned,
+    noLongerLifts: (before.alsoLifts ?? []).filter(
+      (entry) =>
+        gone.has(entry.permissionSet) &&
+        !lifted.has(liftedKey(entry)) &&
+        ROW_WRITES.some((write) => writes(entry.objectApiName, write)),
+    ),
+  };
+}
+
+/** The most lifts named one a line; past it, they are counted by object, kind and set. */
+const LIFTS_NAMED = 5;
+
+/** What is no longer lifted, by its kind, counted. */
+const LIFTED_KIND_WORDS: Readonly<Record<MutedAutomationAlsoLifted['kind'], string>> = {
+  validationRule: 'validation rule(s)',
+  flow: 'flow(s)',
+  process: 'process(es)',
+  workflowRule: 'workflow rule(s)',
+};
+
+/**
+ * What a run says of its mute once its rows are read and it is planned again
+ * for what they write ({@link mutePlannedAgainOf}): the sets it no longer
+ * assigns, what they no longer lift beside — named one a line up to a few,
+ * counted by object, kind and set past them; a summary's `mutePlannedAgain`
+ * names each —, and, when no set is left, that the run goes on as without the
+ * option. Nothing when the sets stay the same: the lines said before the rows
+ * were read hold.
+ *
+ * @param before - The plan made before the rows were read.
+ * @param after - The mute planned again.
+ * @param writes - The writes the rows make (`writesOfTheRows`).
+ */
+export function narrowedMuteLines(
+  before: MutePlan | undefined,
+  after: RunMute,
+  writes: (objectApiName: string, write: ForgeAutomationWrite) => boolean,
+): string[] {
+  const again = mutePlannedAgainOf(before, after, writes);
+  if (!again) return [];
+  const { notAssigned, noLongerLifts } = again;
+  const one = notAssigned.length === 1;
+  const lines = [
+    `mute: planned again for the objects the rows write: ${notAssigned.join(', ')} ` +
+      `${one ? 'is' : 'are'} not assigned, what ${one ? 'it silences' : 'they silence'} being ` +
+      'on objects they write nothing of' +
+      ((after.plan?.assign.length ?? 0) === 0
+        ? '; nothing is left to mute, and the run goes on as without the option'
+        : ''),
+  ];
+  if (noLongerLifts.length <= LIFTS_NAMED) {
+    return [
+      ...lines,
+      ...noLongerLifts.map((entry) => `  no longer lifts: ${alsoLiftedWords(entry)}`),
+    ];
+  }
+  const counted = new Map<string, { entry: MutedAutomationAlsoLifted; count: number }>();
+  for (const entry of noLongerLifts) {
+    const key = `${entry.objectApiName}\n${entry.kind}\n${entry.permissionSet}`;
+    const group = counted.get(key);
+    if (group) group.count++;
+    else counted.set(key, { entry, count: 1 });
+  }
+  return [
+    ...lines,
+    ...[...counted.values()].map(
+      ({ entry, count }) =>
+        `  no longer lifts: ${count} ${LIFTED_KIND_WORDS[entry.kind]} on ${entry.objectApiName} ` +
+        `(in ${entry.permissionSet})`,
+    ),
+  ];
 }
 
 /**

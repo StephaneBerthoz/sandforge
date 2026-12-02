@@ -768,6 +768,22 @@ describe('sandforge-checkpoint take', () => {
     expect(stderr).toContain('interrupted: the take stops after the read under way');
     expect(await h.kept()).toEqual([]);
   });
+
+  it('stops a take at a SIGTERM the same way, exits 143, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {
+    const h = harness();
+    h.onQuery((soql) => {
+      if (/^SELECT Id, SystemModstamp, CreatedDate/.test(soql)) process.emit('SIGTERM');
+    });
+
+    const { code, stderr } = await h.run('take', '--org', 'DEV-SB', '--json');
+
+    expect(code).toBe(143);
+    expect(stderr).toMatch(
+      /interrupted: the take stops after the read under way[^\n]* \(a second signal ends it at once\)\n/,
+    );
+    expect(stderr).not.toContain('Ctrl-C again');
+    expect(await h.kept()).toEqual([]);
+  });
 });
 
 describe('sandforge-checkpoint list', () => {
@@ -2680,6 +2696,74 @@ describe('sandforge-checkpoint, a rewind of some objects', () => {
       result: { cameBackAlong: [{ objectApiName: 'AccountContactRelation', count: 2 }] },
     });
   });
+
+  it('says under its numbers what a rewind of contacts alone keeps for the relations made since under them, why, and what --accept-outside deletes', async () => {
+    // Run for real on a run's own objects, the rewind led with "0 to delete"
+    // while a feed item the org's automation made held the contact, and that
+    // the contact the account: the flag that deletes them came further down.
+    const quiet: ForgeTargetAutomation = {
+      objectsRead: ['Account', 'Contact', 'AccountContactRelation'],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 0,
+      requests: 0,
+    };
+    const org = new RelationsOrg();
+    org.comesBackOnlyWithParent.add('AccountContactRelation');
+    const h = harness({ org, automation: quiet });
+    await taken(h, '--name', 'Before the run', '--object', 'Account', '--object', 'Contact');
+    clock = T0 + 60_000;
+    h.org.add('Account', {
+      Id: id('001', 3),
+      Name: 'Made by the run',
+      LastModifiedById: COLLEAGUE,
+    });
+    for (const n of [1, 2]) {
+      h.org.add('Contact', {
+        Id: id('003', n),
+        LastName: 'Made by the run',
+        AccountId: id('001', 3),
+        LastModifiedById: COLLEAGUE,
+      });
+      h.org.add('AccountContactRelation', {
+        Id: id('07k', n),
+        AccountId: id('001', 3),
+        ContactId: id('003', n),
+        LastModifiedById: COLLEAGUE,
+      });
+    }
+    clock = T0 + 120_000;
+    const kept =
+      '  2 kept of what it would delete: records made since outside the objects named hang ' +
+      'from them, or from what they hold, which their deletion would take along — with ' +
+      '--accept-outside, 4 to delete, those records with them';
+
+    for (const command of [
+      ['rewind', '--org', 'DEV-SB', '--object', 'Contact', '--dry-run'],
+      ['preview', '--org', 'DEV-SB', '--object', 'Contact'],
+    ]) {
+      const { code, stdout, stderr } = await h.run(...command);
+      expect(code, stderr).toBe(0);
+      const lines = stdout.split('\n');
+      const counts = lines.indexOf('  0 to delete · 0 to give back · 0 to bring back');
+      expect(counts, stdout).toBeGreaterThan(0);
+      expect(lines[counts + 1]).toBe(kept);
+      expect(stdout).not.toContain('nothing to rewind');
+    }
+
+    const accepted = await h.run(
+      'rewind',
+      '--org',
+      'DEV-SB',
+      '--object',
+      'Contact',
+      '--accept-outside',
+      '--dry-run',
+    );
+    expect(accepted.stdout).toContain('  4 to delete · 0 to give back · 0 to bring back');
+    expect(accepted.stdout).not.toContain('kept of what it would delete');
+  });
 });
 
 describe('sandforge-checkpoint undo', () => {
@@ -2737,6 +2821,40 @@ describe('sandforge-checkpoint undo', () => {
     const again = await h.run('undo', '--org', 'DEV-SB', '--json');
     expect(again.code).toBe(1);
     expect(JSON.parse(again.stdout)).toMatchObject({ refusal: { code: 'NOT_FOUND' } });
+  });
+
+  it('says, before it asks, the record its rewind said Undo couldn’t bring back apart from those it brings back', async () => {
+    const h = harness();
+    // Salesforce undeletes a case of this org only with its parent: deleted on its own, it stays.
+    h.org.comesBackOnlyWithParent.add('Case');
+    await taken(h, '--name', 'Before UAT');
+    clock = T0 + 60_000;
+    h.org.add('Case', { Id: id('500', 2), Subject: 'New', LastModifiedById: COLLEAGUE });
+    clock = T0 + 120_000;
+    h.org.ticking = true;
+    const rewound = await h.run(
+      'rewind',
+      '--org',
+      'DEV-SB',
+      '--checkpoint',
+      'Before UAT',
+      '--yes',
+      '--accept-automation',
+      '--accept-no-undo',
+      '--json',
+    );
+    expect(rewound.code, rewound.stderr).toBe(0);
+    expect((JSON.parse(rewound.stdout) as { undo: { cannot: unknown[] } }).undo.cannot).toEqual([
+      expect.objectContaining({ count: 1 }),
+    ]);
+    clock += 60_000;
+
+    const asked = await h.run('undo', '--org', 'DEV-SB');
+
+    expect(asked.stdout).toContain(
+      'it brings back 0 record(s) the rewind deleted — and tries 1 more, which the rewind said ' +
+        "Undo couldn't bring back —, gives",
+    );
   });
 
   it('still takes back the rewind that wrote, after a later rewind the org refused every write of: exit 0, the org as before the first', async () => {

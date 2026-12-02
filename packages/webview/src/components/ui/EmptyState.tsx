@@ -234,15 +234,11 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       {/* Custom icon fallback: an element only, so a name that slipped past
           the type is not printed as a word. */}
       {!module && React.isValidElement(icon) && (
-        <div className="text-3xl text-(--vscode-descriptionForeground,#868686) mb-3">{icon}</div>
+        <div className="text-3xl text-text-secondary mb-3">{icon}</div>
       )}
 
       <h3 className="text-sm font-semibold text-(--vscode-editor-foreground,#d4d4d4)">{title}</h3>
-      {description && (
-        <p className="text-xs text-(--vscode-descriptionForeground,#868686) mt-1 max-w-xs">
-          {description}
-        </p>
-      )}
+      {description && <p className="text-xs text-text-secondary mt-1 max-w-xs">{description}</p>}
 
       {/* Ordered actionable steps */}
       {steps && steps.length > 0 && (
@@ -250,7 +246,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           {steps.map((step, index) => (
             <li
               key={index}
-              className="flex items-start gap-2 text-xs text-(--vscode-descriptionForeground,#868686)"
+              className="flex items-start gap-2 text-xs text-text-secondary"
               data-testid={`empty-step-${String(index)}`}
             >
               <span

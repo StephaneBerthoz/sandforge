@@ -25,18 +25,15 @@
  * oldest go first.
  */
 
-import {
-  appendFile,
-  mkdir,
-  readFile,
-  readdir,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises';
+import { appendFile, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as z from 'zod';
+import {
+  OWNER_ONLY_DIR_MODE,
+  OWNER_ONLY_FILE_MODE,
+  makeOwnerOnlyDir,
+  shutOwnerOnly,
+} from '../../core/storage/ownerOnlyFiles.js';
 
 /** The directory, under the store, that the configurations' files go in. */
 export const SYNC_LINKS_DIR = 'sync-links';
@@ -219,18 +216,21 @@ function readPairs(text: string): Map<string, KeptPair & { source: string }> {
 
 /**
  * The store over Node's file system, under `storagePath`: the extension's
- * storage directory, or the command line's `--store`.
+ * storage directory, or the command line's `--store`. Its folder and every
+ * file in it are their owner's alone, where the platform keeps such modes
+ * (`ownerOnlyFiles`): the pairs name records of both orgs. A folder an
+ * earlier version left open is shut as it is written to or listed.
  */
 export function nodeSyncIdMap(storagePath: string): SyncIdMap {
   return new SyncIdMap({
     storagePath,
     readFile: (filePath) => readFile(filePath, 'utf8'),
-    writeFile: (filePath, content) => writeFile(filePath, content, 'utf8'),
-    appendFile: (filePath, content) => appendFile(filePath, content, 'utf8'),
+    writeFile: (filePath, content) =>
+      writeFile(filePath, content, { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE }),
+    appendFile: (filePath, content) =>
+      appendFile(filePath, content, { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE }),
     rename: (from, to) => rename(from, to),
-    mkdir: async (dirPath) => {
-      await mkdir(dirPath, { recursive: true });
-    },
+    mkdir: (dirPath) => makeOwnerOnlyDir(dirPath),
     rm: (filePath) => rm(filePath, { force: true }),
     listFiles: async (dirPath) => {
       let names: string[];
@@ -240,6 +240,7 @@ export function nodeSyncIdMap(storagePath: string): SyncIdMap {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw err;
       }
+      await shutOwnerOnly(dirPath, OWNER_ONLY_DIR_MODE);
       const files: FileEntry[] = [];
       for (const name of names) {
         const info = await stat(path.join(dirPath, name)).catch(() => undefined);

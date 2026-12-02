@@ -75,6 +75,7 @@
       "storageRounding": "A Salesforce informa o que resta arredondado ao MB: até {{mb}} MB disso podem já estar ocupados.",
       "csvStorageExceeded_one": "A importação foi recusada antes de gravar qualquer coisa: sua {{rows}} linha ocupa cerca de {{estimate}} MB de armazenamento de dados, e restam {{remaining}} MB de {{max}} MB em {{org}}. Libere armazenamento de dados em {{org}} e importe-a de novo.",
       "csvStorageExceeded_other": "A importação foi recusada antes de gravar qualquer coisa: suas {{rows}} linhas ocupam cerca de {{estimate}} MB de armazenamento de dados, e restam {{remaining}} MB de {{max}} MB em {{org}}, espaço para cerca de {{fitting}} delas. Divida o arquivo e importe uma parte por vez, liberando armazenamento de dados em {{org}} entre elas se preciso.",
+      "csvStorageNoRoom": "A importação foi recusada antes de gravar qualquer coisa: suas {{rows}} linhas ocupam cerca de {{estimate}} MB de armazenamento de dados, e restam {{remaining}} MB de {{max}} MB em {{org}}, sem espaço para nenhuma delas. Libere armazenamento de dados em {{org}} e importe-as de novo.",
       "seedEmailsExceeded": "O seed foi recusado antes de gravar qualquer coisa. {{limit}} que estes registros fariam {{org}} enviar: cerca de {{emails}}, com {{remaining}} de {{max}} disponíveis hoje. Reduza o número de registros, defina {{objects}} como 0, desative {{senders}} ou marque Silenciar as automações do destino nesta execução: só durante a execução, ela atribui a você as exceções que eles testam.",
       "seedEmailsExceededScenario": "O seed foi recusado antes de gravar qualquer coisa. {{limit}} que estes registros fariam {{org}} enviar: cerca de {{emails}}, com {{remaining}} de {{max}} disponíveis hoje. Volte e reduza customers.count com Editar como JSON, desative {{senders}} ou marque Silenciar as automações do destino nesta execução: só durante a execução, ela atribui a você as exceções que eles testam.",
       "seedWriteDeclined": "O seed foi cancelado antes de gravar qualquer coisa. Nada foi gravado na org de destino.",
@@ -102,7 +103,7 @@
     "optional": "Opcional",
     "runStopping": "Parando: a execução termina antes da próxima chamada à org.",
     "noWayBack": "O SandForge não pode remover o que esta execução grava: teste-a em uma scratch org ou em uma sandbox que você possa atualizar.",
-    "runCancelRefused": "Não foi possível cancelar a execução",
+    "runCancelRefused": "Não foi possível parar a execução",
     "runCancelRefusedDetail": "A execução não está mais em andamento ou não foi iniciada nesta janela.",
     "frozenSalt": {
       "created": "Esta primeira extração criou o salt com que cada pseudônimo é tirado e o guarda no armazenamento secreto do VS Code: cada extração seguinte pseudonimiza os mesmos registros da mesma forma. Um colega que extrair este dataset precisa do mesmo salt: copie-o com \"SandForge: Copiar o salt do dataset congelado\" e passe-o como passaria uma senha; ele o define com \"SandForge: Usar um salt para o dataset congelado\". Quem o tem pode saber de qual valor de origem um pseudônimo foi tirado.",
@@ -272,7 +273,7 @@
       "resumeTargetUnread": "A org de destino não pôde ser lida para as chamadas de inserção que a execução tinha em andamento ao parar: retomada sem elas, escreveria os registros delas duas vezes. Reconecte a org em Organizações se a sessão expirou e retome a execução. Nada foi escrito.",
       "journalUnavailable": "O diário da execução no disco desta máquina não pôde ser aberto.",
       "recsPerSec": "reg/s",
-      "cancelRefused": "Não foi possível cancelar a operação",
+      "cancelRefused": "Não foi possível parar a execução",
       "cancelRefusedDetail": "A execução não está mais em andamento ou não pode ser interrompida daqui. A lista foi lida novamente.",
       "activeCount_one": "{{count}} ativa",
       "activeCount_other": "{{count}} ativas",
@@ -604,6 +605,7 @@
         "tests": "Executando os testes Apex: {{done}} de {{total}}"
       },
       "stale": "A seleção ou os testes mudaram desde esta validação: valide novamente para implantar.",
+      "leftRunning": "{{target}} continua a implantação, que o SandForge deixou de aguardar: mantém o que implanta, a menos que ela falhe e seja revertida por inteiro. Configuração › Status da implantação diz como terminou; Relatórios a registra como deixada em andamento.",
       "confirmTitle": "Implantar em {{target}}",
       "confirmDescription_one": "O componente validado como {{id}} será implantado em {{target}}, com os mesmos testes, e {{target}} o manterá.",
       "confirmDescription_other": "Os {{count}} componentes validados como {{id}} serão implantados em {{target}}, com os mesmos testes, e {{target}} os manterá.",
@@ -1086,6 +1088,7 @@
         "NOT_PREVIEWED": "O SandForge recusou esta execução antes de ler qualquer uma das orgs: ela não indicava nenhuma pré-visualização, e uma clonagem só é executada a partir da pré-visualização para a qual foi feita. Refaça a pré-visualização e depois execute a clonagem.",
         "PREVIEW_NOT_HELD": "O SandForge recusou esta execução antes de ler qualquer uma das orgs: a pré-visualização indicada não é mais mantida — o SandForge guarda as 50 últimas pré-visualizações e as esquece quando a extensão reinicia. Refaça a pré-visualização e depois execute a clonagem.",
         "OBJECT_NOT_IN_TARGET": "{{object}} não existe em {{org}}, ou o usuário com que o SandForge se conecta lá não o vê, e nada foi gravado: desmarque-o para clonar os outros, ou implante-o primeiro em {{org}} com o Comparação (Implantar a partir do diff) e dê acesso a esse usuário.",
+        "OBJECTS_NOT_IN_TARGET": "{{objects}} não existem em {{org}}, ou o usuário com que o SandForge se conecta lá não os vê, e nada foi gravado: desmarque-os para clonar os outros, ou implante-os primeiro em {{org}} com o Comparação (Implantar a partir do diff) e dê acesso a esse usuário.",
         "generic": "Não foi possível concluir a clonagem.",
         "detail": "Detalhes: {{detail}}",
         "SEED_WRITE_DECLINED": "Você cancelou a clonagem antes que ela gravasse qualquer coisa. Nada foi gravado na org de destino."
@@ -1668,6 +1671,7 @@
       "validationRules_other": "{{count}} regras de validação ativas do destino, que uma simulação não consegue avaliar: um registro que uma delas recuse é contado como gravado.",
       "validationRulesUnread": "Não foi possível listar as regras de validação do destino ({{reason}}): qualquer uma delas pode recusar um registro contado como gravado.",
       "stoppedAt": "A simulação parou em {{object}}: {{error}}. Uma execução também pararia ali.",
+      "ruleReadsUnreachable": "Lê {{fields}}, que a execução grava inalcançável: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo.",
       "readCut": "A leitura parou em {{cap}} registros, o limite: uma execução copia uma parte deste objeto. Para copiar o restante, aumente sandforge.sync.maxRecordsPerObject (50.000 no máximo), ou leia-o em fatias com um filtro em CreatedDate, um intervalo por execução.",
       "readCutAtMost": "A leitura parou em {{cap}} registros, o máximo que uma execução mantém de um objeto: uma execução copia uma parte dele. Para copiar o restante, leia-o em fatias com um filtro em CreatedDate, um intervalo por execução.",
       "runNow": "Executar a sincronização agora",
@@ -1735,6 +1739,8 @@
         "near": "Solicitações de API: cerca de {{estimate}}, o que deixaria a org de destino com menos de um décimo de suas {{max}} diárias ({{remaining}} restantes).",
         "exceeds": "Solicitações de API: cerca de {{estimate}}, mais do que as {{remaining}} que restam à org de destino de suas {{max}} diárias.",
         "unread": "Solicitações de API: cerca de {{estimate}}. O que resta hoje à org de destino não pôde ser lido ({{reason}}).",
+        "readsAgain_one": "Uma leitura da org de destino que falha por um motivo passageiro é enviada de novo inteira, até {{count}} vez a mais: suas solicitações se somam a esta estimativa.",
+        "readsAgain_other": "Uma leitura da org de destino que falha por um motivo passageiro é enviada de novo inteira, até {{count}} vezes a mais: suas solicitações se somam a esta estimativa.",
         "lockResends": "As linhas que a org de destino recusa por um bloqueio de registro são enviadas de novo sozinhas, até 3 vezes cada: até 3 solicitações a mais a cada 200 delas, que esta estimativa não consegue contar antes da gravação."
       }
     },
@@ -1743,8 +1749,8 @@
       "pausedNote": "Em pausa: nada mais é gravado até a retomada. Um lote já enviado, ou um job da Bulk API já em andamento, termina primeiro.",
       "stopping": "Parando: a execução termina antes do próximo objeto ou lote, e o que ela gravou permanece na org de destino.",
       "cancelConfirm": "Parar a sincronização em execução? Ela termina antes do próximo objeto ou lote, e os registros já gravados permanecem na org de destino.",
-      "cancelRefused": "Não foi possível cancelar a execução",
-      "cancelRefusedDetail": "A execução não está mais em andamento ou não foi iniciada nesta janela."
+      "cancelRefused": "Não foi possível cancelar a simulação",
+      "cancelRefusedDetail": "A simulação não está mais em andamento ou não foi iniciada nesta janela."
     },
     "strategyNotice": {
       "manualReplaced": "Este rascunho pedia uma revisão manual de conflitos, que uma sincronização não oferece: cada execução dele gravou os valores da origem. Agora ele mantém os valores da org de destino onde quer que as duas orgs difiram. Faça outra escolha se os valores da origem devem ser gravados."
@@ -3444,7 +3450,8 @@
       "partial": "Parcial",
       "failure": "Falhou",
       "stopped": "Interrompido",
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "unsettled": "Deixado em andamento"
     },
     "guard": {
       "allowed": "Guard: permitido",
@@ -3622,6 +3629,7 @@
       "recordsLeft": "Registros que ficaram na org",
       "reason": "Motivo",
       "code": "Código",
+      "deployId": "Id em Status da implantação",
       "backup": "Backup",
       "template": "Modelo",
       "verified": "Registros verificados",
@@ -3867,9 +3875,9 @@
       "firstRun1610": "De nenhuma org a dados de demonstração",
       "firstRun1610Desc": "Um novo usuário é guiado desde a primeira tela: importar as orgs que a CLI do Salesforce já conhece, ou entrar pelo navegador, e depois preencher a org com o Seed. O Seed mostra a automação do destino e recusa uma execução que esgotaria os e-mails do dia. Os erros aparecem em linguagem clara, com um próximo passo em cada módulo, uma execução do Forge interrompida é retomada sem gravar nada duas vezes, e o SandForge fica parado até que uma de suas telas seja aberta.",
       "saferCopies1620": "Cópias entre orgs mais seguras",
-      "saferCopies1620Desc": "O Sync agora grava primeiro os registros pai, nunca copia de novo o que uma execução anterior copiou e verifica volume, armazenamento e os e-mails do dia antes de gravar. A clonagem de outra org do Seed funciona entre quaisquer duas orgs e oculta e-mails e telefones reais. Toda execução que grava aparece em Live Operations com um botão de parar, os backups do DataOps podem ser excluídos, e com teclado e leitor de tela é possível seguir cada fluxo.",
+      "saferCopies1620Desc": "O Sync agora grava primeiro os registros pai, nunca copia de novo o que uma execução anterior copiou e verifica volume, armazenamento e os e-mails do dia antes de gravar. Copiar registros de outra org, no Seed, funciona entre quaisquer duas orgs e oculta e-mails e telefones reais. Toda execução que grava aparece em Live Operations com um botão de parar, os backups do DataOps podem ser excluídos, e com teclado e leitor de tela é possível seguir cada fluxo.",
       "takeBack1630": "Toda execução pode ser desfeita",
-      "takeBack1630Desc": "O que o Upload CSV e o Clonar de Org criam aparece no Histórico de Seed e pode ser removido, e uma execução cuja janela foi fechada durante um job Bulk ainda remove os registros desse job. O Sync agora define as pesquisas entre objetos que apontam um para o outro, a remoção pode limpar o que a automação do destino criou, e cada página carrega mais leve.",
+      "takeBack1630Desc": "O que o Upload CSV e o Copiar registros de outra org criam aparece no Histórico de Seed e pode ser removido, e uma execução cuja janela foi fechada durante um job Bulk ainda remove os registros desse job. O Sync agora define as pesquisas entre objetos que apontam um para o outro, a remoção pode limpar o que a automação do destino criou, e cada página carrega mais leve.",
       "undoOverwrites1640": "Atualizações podem ser desfeitas",
       "undoOverwrites1640Desc": "O que uma atualização do Sync sobrescreve no destino é guardado antes, e remover a execução devolve aos registros os valores anteriores. Uma execução do Sync pela linha de comando pode ser removida mesmo se foi interrompida, e cada página abre abaixo de 900 kB.",
       "beforeWrites1650": "Avisado antes de gravar",
@@ -4895,6 +4903,7 @@
     "inserted": "Inseridos",
     "linkedExisting": "Vinculados a existentes",
     "linkedToOwn": "Vinculados a registros da execução",
+    "writtenByThePlatform": "Gravados pela plataforma",
     "skipped": "Ignorados",
     "stoppedObjects": "Interrompidos",
     "objectsSkipped": "Objetos ignorados",
@@ -4977,6 +4986,7 @@
       "apiBudgetExceeded": "A execução foi recusada antes de gravar qualquer coisa: ela usa mais solicitações de API do que restam hoje à org de destino, e teria parado no meio do caminho. Execute-a quando a org tiver solicitações de sobra — o limite diário é contado nas últimas 24 horas — ou grave menos registros: exclua objetos ou reduza Registros por objeto na revisão.",
       "checkpointRefusedFor": "A execução foi recusada antes de gravar qualquer coisa: o ponto de verificação que ela devia criar primeiro dos objetos que grava foi recusado. {{reason}} Nada foi gravado. Desmarque Primeiro um ponto de verificação para executá-la sem ele, ou corrija o que o recusa.",
       "apiBudgetExceededWithCheckpoint": "A execução foi recusada antes de gravar qualquer coisa: ela usa mais solicitações de API do que restam hoje à org de destino, contando o ponto de verificação que devia criar primeiro, e teria parado no meio do caminho. Execute-a quando a org tiver solicitações de sobra — o limite diário é contado nas últimas 24 horas —, grave menos registros (exclua objetos ou reduza Registros por objeto na revisão) ou desmarque Primeiro um ponto de verificação.",
+      "lockResends": "Além dessas solicitações, as linhas que a org de destino recusa por um bloqueio de registro são enviadas de novo sozinhas, até 3 vezes cada: até 3 solicitações a mais a cada 200 delas, que nenhuma estimativa feita antes da gravação consegue contar.",
       "readBoundExceeded": "A execução foi recusada antes de gravar qualquer coisa: uma cópia da org inteira lê alguns objetos inteiros, e mais de {{bound}} registros, tantos quantos a configuração sandforge.forge.maxRecordsPerObject a deixa manter de uma vez, foram encontrados em {{objects}}. Aumente a configuração ou exclua esses objetos na revisão.",
       "storageExceededAll": "A execução foi recusada antes de gravar qualquer coisa: os registros da org inteira ocupam cerca de {{estimate}} MB de armazenamento de dados, e a org de destino tem {{remaining}} MB livres. Exclua objetos na revisão ou libere armazenamento de dados na org de destino.",
       "storageExceededFiles": "A execução foi recusada antes de gravar qualquer coisa: os arquivos que ela copia ocupam cerca de {{estimate}} MB de armazenamento de arquivos, e a org de destino tem {{remaining}} MB livres. Exclua os arquivos na revisão ou libere armazenamento de arquivos na org de destino.",
@@ -5692,7 +5702,8 @@
       "detail": {
         "allowedValues": "Valores permitidos",
         "targetRecordTypes": "Tipos de registro do destino",
-        "editOn": "Edição necessária em"
+        "editOn": "Edição necessária em",
+        "readsUnreachable": "Lê o que a execução grava inalcançável (recusado, um registro volta com o endereço sob .test ou o telefone em outra escrita do mesmo número fictício, depois sem o campo)"
       },
       "byDefault": "Sem decisão: {{decision}}.",
       "lifted": "O silenciamento a libera ({{permission}}, em {{set}}).",
@@ -5755,8 +5766,6 @@
         "hint": "O que os metadados do destino precisariam permitir para que estas linhas entrem como estão. O SandForge não muda nada disso: copie a lista para quem administra a org de destino.",
         "show_one": "Mostrar a alteração",
         "show_other": "Mostrar as {{count}} alterações",
-        "copy": "Copiar para o administrador do destino",
-        "copied": "Copiado",
         "heading": "Alterações a fazer na Configuração da org de destino para que os registros que o SandForge clona entrem como estão:",
         "objectRecordType": "{{object}}, tipo de registro {{name}}",
         "step": {
@@ -6183,6 +6192,25 @@
       "orgClassifiedHidden_one": "{{formatted}} campo que a org de origem classifica está oculto para você: nem lido, nem copiado ({{fields}}). Dê acesso de leitura a ele (segurança em nível de campo) para copiá-lo anonimizado.",
       "orgClassifiedHidden_other": "{{formatted}} campos que a org de origem classifica estão ocultos para você: nem lidos, nem copiados ({{fields}}). Dê acesso de leitura a eles (segurança em nível de campo) para copiá-los anonimizados."
     },
+    "rules": {
+      "title": "Regras de validação de {{target}}",
+      "intro": "As que podem recusar os registros que esta execução insere. O SandForge não as avalia: {{target}} o faz, à entrada de cada registro, e um registro que uma delas recusa não é gravado.",
+      "none": "{{target}} não tem nenhuma regra de validação ativa nos objetos que esta execução grava.",
+      "noneOnInsert": "Nenhuma delas pode recusar uma inserção.",
+      "unread": "As regras de validação de {{target}} não puderam ser listadas ({{reason}}): qualquer uma delas pode recusar um registro.",
+      "held": "Sem efeito nesta execução: o usuário com que o SandForge grava tem {{permissions}}.",
+      "mute": "Suspensa para a execução: o silenciamento atribui {{permissionSet}}, que contém {{permissions}}.",
+      "notHeld": "Suspensa para um usuário que tem {{permissions}}, que o usuário com que o SandForge grava não tem.",
+      "heldUnknown": "Suspensa para um usuário que tem {{permissions}}; não foi possível ler se o usuário com que o SandForge grava o tem.",
+      "noBypass": "Nenhuma permissão personalizada a suspende.",
+      "formulaNotRead": "Sua fórmula não foi lida: não se sabe o que a suspende.",
+      "onChangeOnly": "Deixadas de fora, pois sua fórmula só vale na alteração de um registro, o que uma inserção nunca é; a segunda passada, que preenche as pesquisas e devolve os status, pode encontrá-las: {{rules}}.",
+      "heldUnread": "As permissões personalizadas do usuário com que o SandForge grava não puderam ser lidas ({{reason}}).",
+      "refusedBy": "Recusado por {{rule}}, que o plano listou.",
+      "readsUnreachable": "Lê {{fields}}, que a execução grava inalcançável a menos que Neutralizar e-mails e números de telefone esteja desmarcado: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo.",
+      "refusedByARule": "Recusado por uma regra de validação do destino: o plano listou as que podem recusar estas inserções.",
+      "refusedUnlisted": "Recusado por uma regra de validação do destino, que o plano não pôde listar."
+    },
     "graph": {
       "title": "Grafo de dependências",
       "legend": {
@@ -6301,6 +6329,16 @@
       "storageUnread": "{{estimate}} MB a gravar, e {{org}} não informou quanto armazenamento de dados lhe resta ({{reason}}): uma execução pergunta antes de gravar.",
       "requestsExceeds": "Cerca de {{estimate}} solicitações de API, e restam a {{org}} {{remaining}} de suas {{max}} solicitações diárias: uma execução seria recusada.",
       "requestsNear": "Cerca de {{estimate}} solicitações de API, e restam a {{org}} {{remaining}} de suas {{max}} solicitações diárias: uma execução pergunta antes de gravar, pois lhe deixaria menos de um décimo delas.",
+      "sourceRequestsFits": "A execução lê cerca de {{estimate}} solicitações de API de {{org}}, sua origem, à qual restam {{remaining}} das suas {{max}} solicitações diárias.",
+      "sourceRequestsNear": "A execução lê cerca de {{estimate}} solicitações de API de {{org}}, sua origem, à qual restam {{remaining}} das suas {{max}} solicitações diárias: uma execução pergunta antes de gravar, pois lhe deixaria menos de um décimo delas.",
+      "sourceRequestsExceeds": "A execução lê cerca de {{estimate}} solicitações de API de {{org}}, sua origem, à qual restam {{remaining}} das suas {{max}} solicitações diárias: uma execução seria recusada.",
+      "sourceRequestsUnread": "A execução lê cerca de {{estimate}} solicitações de API de {{org}}, sua origem, que não informou quantas solicitações diárias lhe restam ({{reason}}): uma execução não as pondera.",
+      "sourceReadByScan_one": "Para montar este plano, o escaneamento leu {{count}} solicitação de API de {{org}}.",
+      "sourceReadByScan_other": "Para montar este plano, o escaneamento leu {{count}} solicitações de API de {{org}}.",
+      "sourceReadByScanAndFit_one": "Para montar este plano, o escaneamento e o ajuste leram {{count}} solicitação de API de {{org}}.",
+      "sourceReadByScanAndFit_other": "Para montar este plano, o escaneamento e o ajuste leram {{count}} solicitações de API de {{org}}.",
+      "sourceReadByFit_one": "Para montar este plano, o ajuste leu {{count}} solicitação de API de {{org}}.",
+      "sourceReadByFit_other": "Para montar este plano, o ajuste leu {{count}} solicitações de API de {{org}}.",
       "open": "Ajustar ao armazenamento…",
       "refit": "Ajustar de novo…",
       "formTitle": "Ajustar o plano ao que resta em {{org}}",
@@ -6554,9 +6592,11 @@
       "progress": "Progresso",
       "preview": "Simular",
       "stopping": "Parando: a carga termina antes da próxima gravação. O que ela gravou fica na org, nomeado no mapeamento para uma remoção ou uma recarga.",
-      "cancelRefused": "Não foi possível cancelar a carga",
+      "cancelRefused": "Não foi possível parar a carga",
       "cancelRefusedDetail": "A carga não está mais em andamento, ou não foi iniciada a partir desta janela.",
       "sweptBeforeEnd": "Antes de o carregamento terminar, a varredura dele já tinha feito isto:",
+      "sentAgainBeforeEnd": "Antes de o carregamento terminar, ele tinha enviado isto de novo por um bloqueio de registro:",
+      "writtenBeforeEnd": "Antes de o carregamento terminar, ele tinha escrito isto:",
       "pilotHint": "Carrega um registro raiz e o que está abaixo dele, para testar a carga antes do dataset inteiro.",
       "reloadHint": "Exclui do destino o que as cargas anteriores deste dataset criaram e esta não reencontra, depois carrega.",
       "runReload": "Recarregar",
@@ -6680,6 +6720,12 @@
       "statuses": "Status aplicados após a inserção: {{restored}} — recusados: {{refused}}",
       "leftToThePlatform": "Deixados de fora no carregamento — a própria plataforma grava estes registros, ou aquilo de que dependem: {{objects}}",
       "excludedObjects": "Objetos não carregados",
+      "excludedWhy": {
+        "notInTarget": "{{object}}: não está na org de destino, ou não é visível para o usuário que carrega. Implante-o no destino, ou dê a esse usuário acesso de leitura ao objeto, e carregue de novo; ou deixe-o de fora na configuração (excludedObjects) e extraia de novo.",
+        "orgSaid": "A org de destino respondeu: {{detail}}",
+        "notCreateable_one": "{{object}}: não pode ser criado na org de destino, {{count}} registro do dataset não carregado. Dê ao usuário que carrega a permissão de criação em um conjunto de permissões, onde a plataforma permite que um usuário o crie; caso contrário, deixe-o de fora na configuração (excludedObjects) e extraia de novo.",
+        "notCreateable_other": "{{object}}: não pode ser criado na org de destino, {{count}} registros do dataset não carregados. Dê ao usuário que carrega a permissão de criação em um conjunto de permissões, onde a plataforma permite que um usuário o crie; caso contrário, deixe-o de fora na configuração (excludedObjects) e extraia de novo."
+      },
       "heldForExcludedParents": "Deixados de fora no carregamento — um lookup sem o qual estes registros não podem entrar aponta para um objeto que excludedObjects deixa de fora, ou eles dependem de tais registros; declare um marcador em requiredLookupPlaceholders para carregá-los: {{objects}}",
       "quotesLeftUnsynced": "Deixadas sem cotação sincronizada, com seus produtos mantidos — o carregamento gravou menos linhas da cotação do que produtos da oportunidade, e sincronizar uma cotação substitui os produtos de uma oportunidade pelas linhas dela: {{objects}}",
       "keysLeftEmpty": "Enviados para inserção sem serem procurados no destino por suas chaves de identidade — um campo da chave ficou vazio no que o carregamento gravou, sem valor no dataset e sem valor padrão declarado que o preencha; mantenha o campo nas regras, ou dê ao objeto uma chave em um campo que o dataset traz: {{objects}}",
@@ -6691,7 +6737,9 @@
         "update_one": "{{count}} atualização que a org de destino recusou porque não conseguiu bloquear um registro de que sua gravação precisava (UNABLE_TO_LOCK_ROW) foi enviada de novo sozinha, até 3 vezes, com uma espera mais longa a cada vez. Gravadas: {{written}}.",
         "update_other": "{{count}} atualizações que a org de destino recusou porque não conseguiu bloquear um registro de que sua gravação precisava (UNABLE_TO_LOCK_ROW) foram enviadas de novo sozinhas, até 3 vezes, com uma espera mais longa a cada vez. Gravadas: {{written}}.",
         "delete_one": "{{count}} exclusão do expurgo que a org de destino recusou porque não conseguiu bloquear um registro de que sua gravação precisava (UNABLE_TO_LOCK_ROW) foi enviada de novo sozinha, até 3 vezes, com uma espera mais longa a cada vez. Excluídos: {{written}}.",
-        "delete_other": "{{count}} exclusões do expurgo que a org de destino recusou porque não conseguiu bloquear um registro de que sua gravação precisava (UNABLE_TO_LOCK_ROW) foram enviadas de novo sozinhas, até 3 vezes, com uma espera mais longa a cada vez. Excluídos: {{written}}."
+        "delete_other": "{{count}} exclusões do expurgo que a org de destino recusou porque não conseguiu bloquear um registro de que sua gravação precisava (UNABLE_TO_LOCK_ROW) foram enviadas de novo sozinhas, até 3 vezes, com uma espera mais longa a cada vez. Excluídos: {{written}}.",
+        "placeholder_one": "{{count}} placeholder técnico que a org de destino recusou porque não conseguiu bloquear um registro de que sua gravação precisava (UNABLE_TO_LOCK_ROW) foi enviado de novo sozinho, até 3 vezes, com uma espera mais longa a cada vez. Criados: {{written}}.",
+        "placeholder_other": "{{count}} placeholders técnicos que a org de destino recusou porque não conseguiu bloquear um registro de que sua gravação precisava (UNABLE_TO_LOCK_ROW) foram enviados de novo sozinhos, até 3 vezes, com uma espera mais longa a cada vez. Criados: {{written}}."
       },
       "writtenWithoutFields": {
         "title": "Gravados de novo sem um campo recusado pela org de destino",
@@ -6767,7 +6815,7 @@
       "filesLeftOut": "Deixados de fora — seus arquivos não podem ser pseudonimizados sem uma regra keep aprovada: {{objects}}",
       "leftToThePlatform": "Deixados de fora — a própria plataforma grava estes registros, ou aquilo de que dependem: {{objects}}",
       "exclusionCosts": "Não podem ser carregados como estão — precisam de um objeto que excludedObjects deixa de fora: {{objects}}",
-      "requiredLeftEmpty": "Obrigatórios na origem e deixados vazios pelas regras — um carregamento pedirá um valor para cada um: {{fields}}"
+      "requiredLeftEmpty": "Obrigatórios na origem e deixados vazios pelas regras — um carregamento pedirá um valor para cada um: {{fields}}. Dê a cada um uma regra que o pseudonimize em vez de esvaziá-lo e extraia de novo, ou declare o valor dele em requiredFieldDefaults da configuração."
     },
     "keptWithoutARule": {
       "note": "Mantidos em texto claro sem regra, como valores do esquema e não palavras de alguém: {{fields}}. Revise-os: um que diz algo sobre uma pessoa é melhor limpar.",
@@ -7439,7 +7487,12 @@
       "keep": "Manter e-mails e números de telefone como estão",
       "keepWarning": "E-mails e números de telefone serão gravados como a origem os tem: os Flows, os triggers e os alertas de e-mail da org de destino poderão então enviar e-mails ou SMS a pessoas reais.",
       "keepHint": "Desativado, o clone grava cada endereço de e-mail sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Isso não cobre os proprietários dos registros, os registros que já estão na org de destino nem um endereço que um alerta nomeie.",
-      "neutralizedUnlessKept": "E-mails e números de telefone são neutralizados (.invalid, números fictícios), a menos que você marque Manter e-mails e números de telefone como estão."
+      "neutralizedUnlessKept": "E-mails e números de telefone são neutralizados (.invalid, números fictícios), a menos que você marque Manter e-mails e números de telefone como estão.",
+      "refusedForms": "Uma regra de validação da org de destino recusou a primeira forma de alguns deles. Esses registros foram gravados de novo em outra forma que não alcança ninguém — um endereço sob .test, um número de telefone em outra escrita do mesmo número fictício — ou sem o campo depois que todas as formas foram recusadas:",
+      "refusedOtherForm_one": "{{count}} registro em outra forma",
+      "refusedOtherForm_other": "{{count}} registros em outra forma",
+      "refusedWithoutField_one": "{{count}} registro sem o campo",
+      "refusedWithoutField_other": "{{count}} registros sem o campo"
     },
     "encryptedLeftOut": "{{fields}}: campos criptografados que o usuário com que o SandForge lê a org de origem vê mascarados, por não ter a permissão View Encrypted Data. Deixados de fora de cada registro gravado, em vez de copiados mascarados.",
     "writtenWithoutFields": {
@@ -8475,6 +8528,8 @@
       "toDelete_one": "{{formatted}} a excluir",
       "toDelete_other": "{{formatted}} a excluir",
       "toDeleteHint": "criados desde o ponto de verificação",
+      "keptForOutside_one": "{{formatted}} registro mantido do que este retrocesso excluiria: dele, ou do que ele contém, dependem registros criados desde então fora dos objetos marcados, que sua exclusão levaria junto; marque “{{box}}” para excluí-lo junto com esses registros.",
+      "keptForOutside_other": "{{formatted}} registros mantidos do que este retrocesso excluiria: deles, ou do que eles contêm, dependem registros criados desde então fora dos objetos marcados, que sua exclusão levaria junto; marque “{{box}}” para excluí-los junto com esses registros.",
       "toGiveBack_one": "{{formatted}} com valores a devolver",
       "toGiveBack_other": "{{formatted}} com valores a devolver",
       "toGiveBackHint": "alterados desde então",
@@ -9513,6 +9568,7 @@
       "never": "Nada é desativado e nenhum outro usuário é afetado. Recusado em uma org de produção e para um usuário que não pode atribuir conjuntos de permissões: a execução então não grava nada.",
       "noRight": "Silenciar não é oferecido: o usuário com o qual a execução grava em {{org}} não pode atribuir conjuntos de permissões (é preciso Atribuir conjuntos de permissões ou Gerenciar usuários), então uma execução que silencie seria recusada. Um administrador pode dar a esse usuário Atribuir conjuntos de permissões.",
       "noRightAtStart": "Silenciar não é oferecido: silenciar atribui conjuntos de permissões ao usuário com o qual a execução grava em {{org}}, só para esta execução, e esse usuário não pode atribuí-los (é preciso Atribuir conjuntos de permissões ou Gerenciar usuários). Um administrador pode dar a esse usuário Atribuir conjuntos de permissões.",
+      "askingRight": "Perguntando a {{org}} se o usuário com o qual a execução grava pode atribuir conjuntos de permissões…",
       "alsoLifts": "Também libera, pelo que mais esses conjuntos concedem:"
     },
     "bypass": "pelo bypass {{permission}}",

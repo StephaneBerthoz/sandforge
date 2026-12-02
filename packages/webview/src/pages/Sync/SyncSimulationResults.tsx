@@ -297,6 +297,18 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
                       <code>{rule.name}</code>
                       {rule.field ? ` (${rule.field})` : ''}
                       {rule.message ? ` — ${rule.message}` : ''}
+                      {/* A rule that may refuse the form the run writes an
+                          email or a phone in, and what the run does then. */}
+                      {rule.readsUnreachable && rule.readsUnreachable.length > 0 && (
+                        <span
+                          className="block"
+                          data-testid={`sync-simulation-rule-unreachable-${rule.name}`}
+                        >
+                          {t('sync.simulation.ruleReadsUnreachable', {
+                            fields: rule.readsUnreachable.join(', '),
+                          })}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cn, vsCodeTokens } from './index';
+import { cn } from './index';
 
 describe('cn', () => {
   it('should merge simple classes', () => {
@@ -26,33 +26,5 @@ describe('cn', () => {
   it('should handle object syntax', () => {
     const result = cn({ 'text-status-error': true, 'text-status-info': false });
     expect(result).toBe('text-status-error');
-  });
-});
-
-describe('vsCodeTokens', () => {
-  it('should have background tokens', () => {
-    expect(vsCodeTokens.bgPrimary).toContain('--vscode-editor-background');
-    expect(vsCodeTokens.bgSecondary).toContain('--vscode-sideBar-background');
-  });
-
-  it('should have foreground tokens', () => {
-    expect(vsCodeTokens.fgPrimary).toContain('--vscode-editor-foreground');
-    expect(vsCodeTokens.fgSecondary).toContain('--vscode-descriptionForeground');
-  });
-
-  it('should have button tokens', () => {
-    expect(vsCodeTokens.btnPrimaryBg).toContain('--vscode-button-background');
-  });
-
-  it('should have status tokens', () => {
-    expect(vsCodeTokens.error).toContain('--vscode-errorForeground');
-    expect(vsCodeTokens.warning).toContain('--vscode-editorWarning-foreground');
-    expect(vsCodeTokens.success).toContain('--vscode-testing-iconPassed');
-  });
-
-  it('resolves every colour through a VS Code variable, a hex only as its fallback', () => {
-    for (const [name, value] of Object.entries(vsCodeTokens)) {
-      expect(value, name).toMatch(/^var\(--vscode-[\w-]+, #[0-9a-fA-F]{3,8}\)$/);
-    }
   });
 });

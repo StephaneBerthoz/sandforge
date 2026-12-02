@@ -15,11 +15,20 @@
  * Never without a field the run settled: the lookup a relation filled, a
  * reference rule's, the record type the run chose — written without it, the
  * row would stand alone or as another kind of record. The target names one
- * refusal at a time, so a row goes again at most twice, each time without the
- * fields its last refusal named; a row refused again keeps the target's last
- * word on it.
+ * refusal at a time, so a row goes again at most twice without fields, each
+ * time without the fields its last refusal named; a row refused again keeps
+ * the target's last word on it.
+ *
+ * Before an address or a number the seed drew goes, a validation rule
+ * refusing it has the row sent again with its next form, as unreachable
+ * (`contactPointForms`): an address under `.test`, a number in up to three
+ * other layouts of the same fictional one. Run into that client sandbox
+ * again, the seeded contacts went in without their phone, which the rule took
+ * as `+33 (0)6 39 98 …`. A form tried is no time without fields: the row goes
+ * without the field once every form is refused.
  */
 
+import type { ForgeContactPointRefusal } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   addWrittenWithoutFields,
@@ -28,10 +37,20 @@ import {
   type FieldToLeaveOut,
   type WrittenWithoutFields,
 } from '../../core/common/refusedFields.js';
+import {
+  PHONE_FORMS,
+  drawnContactPointOf,
+  formsOutcome,
+  nextForms,
+  type FormsTried,
+} from '../forge/stages/contactPointForms.js';
 import type { InsertResult, InsertedRow } from './SeedOrchestrator.js';
 
-/** How many times a refused row is sent again, at most. */
+/** How many times a refused row is sent again without fields, at most. */
 const MAX_PASSES = 2;
+
+/** Of one field, the rows written under another form of what the seed drew, and without it. */
+export type DrawnFormsOutcome = Omit<ForgeContactPointRefusal, 'objectApiName'>;
 
 /** What sending the refused rows again came to. */
 export interface SentAgain {
@@ -47,6 +66,12 @@ export interface SentAgain {
    * `fieldsLeftOutNote` says in the object's result.
    */
   written?: WrittenWithoutFields;
+  /**
+   * Per field, the rows a validation rule refused on an address or a number
+   * the seed drew, written under another form or without the field. Absent
+   * when the target refused none.
+   */
+  forms?: DrawnFormsOutcome[];
   /** Why refused rows could not be sent again, when sending them failed outright. */
   unsent: string[];
   /** What the first insert said of how it sent the records (`InsertResult.notes`). */
@@ -78,10 +103,18 @@ export async function sendRefusedRowsAgain(
   const rows: InsertedRow[] = [...answered];
   const current = [...records];
   const leftOut = records.map((): FieldToLeaveOut[] => []);
+  /** Per row, the other forms of what the seed drew sent, and the times it went without fields. */
+  const formsTried = records.map((): FormsTried => new Map());
+  const timesWithout = records.map(() => 0);
+  /** What a field of a row holds that the seed drew unreachable, as the row was first sent. */
+  const drawnIn =
+    (index: number) =>
+    (field: string): ReturnType<typeof drawnContactPointOf> =>
+      drawnContactPointOf(records[index][field]);
   const unsent: string[] = [];
   let cancelled = false;
 
-  for (let pass = 0; pass < MAX_PASSES && !stopped(); pass++) {
+  for (let pass = 0; pass < MAX_PASSES + PHONE_FORMS && !stopped(); pass++) {
     const at: number[] = [];
     const again: Record<string, unknown>[] = [];
     const named: FieldToLeaveOut[][] = [];
@@ -89,9 +122,14 @@ export async function sendRefusedRowsAgain(
       if (row.id) return;
       const fields = refusedFields(row.errorDetails, current[index], undefined);
       if (!fields || fields.some(({ field }) => keep.has(field))) return;
+      const step = nextForms(fields, current[index], drawnIn(index), formsTried[index]);
+      if (Object.keys(step.forms).length === 0) {
+        if (timesWithout[index] >= MAX_PASSES) return;
+        timesWithout[index]++;
+      }
       at.push(index);
-      again.push(without(current[index], fields));
-      named.push(fields);
+      again.push({ ...without(current[index], step.leftOut), ...step.forms });
+      named.push(step.leftOut);
     });
     if (at.length === 0) break;
 
@@ -121,8 +159,19 @@ export async function sendRefusedRowsAgain(
   }
 
   let written: WrittenWithoutFields | undefined;
+  const forms = new Map<string, DrawnFormsOutcome>();
   rows.forEach((row, index) => {
-    if (!row.id || leftOut[index].length === 0) return;
+    if (!row.id) return;
+    for (const { field, kind, how } of formsOutcome(
+      formsTried[index],
+      leftOut[index],
+      drawnIn(index),
+    )) {
+      const known = forms.get(field) ?? { field, kind, otherForm: 0, withoutField: 0 };
+      known[how] += 1;
+      forms.set(field, known);
+    }
+    if (leftOut[index].length === 0) return;
     written = addWrittenWithoutFields(written, {
       rows: 1,
       fields: leftOut[index].map((field) => ({ ...field, rows: 1 })),
@@ -136,8 +185,50 @@ export async function sendRefusedRowsAgain(
       ...(cancelled ? { stopped: true } : {}),
     },
     ...(written ? { written } : {}),
+    ...(forms.size > 0 ? { forms: [...forms.values()] } : {}),
     unsent,
   };
+}
+
+/**
+ * `from` added to `into`, which is changed in place — or made, when there is
+ * none: a field counted in both is counted once, with the rows of both.
+ */
+export function addDrawnForms(
+  into: DrawnFormsOutcome[] | undefined,
+  from: readonly DrawnFormsOutcome[] | undefined,
+): DrawnFormsOutcome[] | undefined {
+  if (!from || from.length === 0) return into;
+  const sum = into ?? [];
+  for (const entry of from) {
+    const known = sum.find((f) => f.field === entry.field);
+    if (known) {
+      known.otherForm += entry.otherForm;
+      known.withoutField += entry.withoutField;
+    } else {
+      sum.push({ ...entry });
+    }
+  }
+  return sum;
+}
+
+/**
+ * What an object's result says of its rows a validation rule refused on an
+ * address or a number the seed drew: field by field, how many went in under
+ * another form of it, as unreachable, and how many without the field. Empty
+ * when there were none.
+ */
+export function drawnFormsNote(forms: readonly DrawnFormsOutcome[] | undefined): string {
+  if (!forms || forms.length === 0) return '';
+  const said = forms.map(({ field, kind, otherForm, withoutField }) => {
+    const other =
+      kind === 'email' ? 'under .test' : 'in another layout of the same fictional number';
+    return `${field}: ${otherForm} written ${other}, ${withoutField} without it`;
+  });
+  return (
+    'A validation rule of the target refused the first form of an address or a phone ' +
+    `number the seed drew, which reaches no one — ${said.join('; ')}.`
+  );
 }
 
 /**

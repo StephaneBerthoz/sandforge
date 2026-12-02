@@ -6,6 +6,7 @@ import type {
   AutopilotFitMode,
   AutopilotFitObject,
   AutopilotFitReport,
+  AutopilotPlanSourceRequests,
   AutopilotPlanWriteGate,
   StorageRoomNotCounted,
 } from '@sandforge/shared';
@@ -41,8 +42,9 @@ const API_VERDICTS: readonly string[] = ['fits', 'near', 'exceeds'];
  */
 export function isAutopilotPlanWriteGate(value: unknown): value is AutopilotPlanWriteGate {
   if (!isRecord(value)) return false;
-  const { apiRequests } = value;
+  const { apiRequests, source } = value;
   return (
+    (source === undefined || isSourceRequests(source)) &&
     isNumber(value.records) &&
     isNumber(value.estimateMB) &&
     typeof value.verdict === 'string' &&
@@ -58,6 +60,54 @@ export function isAutopilotPlanWriteGate(value: unknown): value is AutopilotPlan
         typeof apiRequests.verdict === 'string' &&
         API_VERDICTS.includes(apiRequests.verdict)))
   );
+}
+
+/** Whether what the extension says of the source's requests is whole, every part of its kind. */
+function isSourceRequests(value: unknown): value is AutopilotPlanSourceRequests {
+  if (!isRecord(value)) return false;
+  const { readBefore } = value;
+  const told = value.verdict !== 'unread';
+  return (
+    typeof value.org === 'string' &&
+    isNumber(value.estimate) &&
+    typeof value.verdict === 'string' &&
+    VERDICTS.includes(value.verdict) &&
+    (told
+      ? isNumber(value.remaining) && isNumber(value.max)
+      : value.unread === undefined || typeof value.unread === 'string') &&
+    (readBefore === undefined ||
+      (isRecord(readBefore) &&
+        (readBefore.scan === undefined || isNumber(readBefore.scan)) &&
+        (readBefore.fit === undefined || isNumber(readBefore.fit))))
+  );
+}
+
+/** The verdict of the source's requests, as Review says it. */
+const SOURCE_KEYS: Readonly<Record<AutopilotPlanSourceRequests['verdict'], string>> = {
+  fits: 'autopilot.fit.sourceRequestsFits',
+  near: 'autopilot.fit.sourceRequestsNear',
+  exceeds: 'autopilot.fit.sourceRequestsExceeds',
+  unread: 'autopilot.fit.sourceRequestsUnread',
+};
+
+/**
+ * What the scan and the fit read of the source to make the plan, in a
+ * sentence; undefined when none was counted.
+ */
+function sourceReadWords(
+  source: AutopilotPlanSourceRequests,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string | undefined {
+  const { scan = 0, fit = 0 } = source.readBefore ?? {};
+  const count = scan + fit;
+  if (count <= 0) return undefined;
+  const key =
+    scan > 0 && fit > 0
+      ? 'autopilot.fit.sourceReadByScanAndFit'
+      : scan > 0
+        ? 'autopilot.fit.sourceReadByScan'
+        : 'autopilot.fit.sourceReadByFit';
+  return t(key, { count, org: source.org });
 }
 
 /** What a part of the target's automation the room leaves out is, as the panel names it. */
@@ -85,7 +135,9 @@ export interface AutopilotPlanStorageProps {
 /**
  * What the plan comes to against what its target has left, before Run: the
  * data storage its records take and, when they run short, the day's API
- * requests its writes take; refused past either, asked about near it.
+ * requests its writes take; refused past either, asked about near it. And
+ * the requests its reads take of the source, against what the source has
+ * left, beside what the scan and the fit read of it.
  */
 export const AutopilotPlanStorage: React.FC<AutopilotPlanStorageProps> = ({
   writeGate,
@@ -133,6 +185,20 @@ export const AutopilotPlanStorage: React.FC<AutopilotPlanStorageProps> = ({
           },
         )
       : undefined;
+  // The source's requests, whatever they come to, as the command line says
+  // them: the run reads every record it writes of it, often a production
+  // org, and the scan and the fit read it before any gate.
+  const { source } = writeGate;
+  const sourceSaid =
+    source &&
+    t(SOURCE_KEYS[source.verdict], {
+      estimate: formatNumber(source.estimate),
+      org: source.org,
+      remaining: formatNumber(source.remaining ?? 0),
+      max: formatNumber(source.max ?? 0),
+      reason: source.unread ?? '',
+    });
+  const sourceRead = source && sourceReadWords(source, t);
   return (
     <div className="flex flex-col gap-0.5 text-xs" data-testid={testId}>
       <p
@@ -147,6 +213,19 @@ export const AutopilotPlanStorage: React.FC<AutopilotPlanStorageProps> = ({
           data-testid={`${testId}-requests`}
         >
           {requests}
+        </p>
+      )}
+      {sourceSaid && (
+        <p
+          className={source.verdict === 'exceeds' ? 'text-status-error' : 'text-text-primary'}
+          data-testid={`${testId}-source`}
+        >
+          {sourceSaid}
+        </p>
+      )}
+      {sourceRead && (
+        <p className="text-text-primary" data-testid={`${testId}-source-read`}>
+          {sourceRead}
         </p>
       )}
     </div>

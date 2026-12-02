@@ -1,10 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   UNCOUNTED_WINDOW_MINUTES,
   noteStorageBegun,
+  noteStorageEnded,
   noteStorageSaid,
   noteStorageWritten,
   storageWrittenDirOf,
@@ -329,6 +338,87 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       ).toMatchObject({ mb: 30, writing: 1 });
     });
 
+    it('takes a run whose end was never noted, once whatever ran it is over, for having written what it was let through', () => {
+      // A run of the panel whose end its path never noted stayed "still
+      // writing" for a day: its process, the window's, ran on.
+      noteStorageSaid(ORG, 5, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-a', 2, { dir, now: at(0) });
+      noteStorageEnded(ORG, 'run-a', { dir, now: at(3) });
+
+      expect(uncountedWritesOf(ORG, 5, bytesOf, { dir, now: at(4), alive: alive(true) })).toEqual({
+        mb: 2,
+        runs: 1,
+        minutes: 1,
+      });
+      // Gone with the window, as any run that ended is, and once the org counted it.
+      expect(
+        uncountedWritesOf(ORG, 5, bytesOf, { dir, now: at(14), alive: alive(true) }),
+      ).toBeUndefined();
+      expect(
+        uncountedWritesOf(ORG, 3, bytesOf, { dir, now: at(4), alive: alive(true) }),
+      ).toBeUndefined();
+    });
+
+    it('reads a run by its own end once it notes it after the end noted for it', () => {
+      noteStorageSaid(ORG, 5, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-a', 2, { dir, now: at(0) });
+      noteStorageEnded(ORG, 'run-a', { dir, now: at(3) });
+      noteStorageWritten(ORG, { Contact: RECORDS_PER_MB }, { dir, now: at(4), run: 'run-a' });
+
+      expect(uncountedWritesOf(ORG, 5, bytesOf, { dir, now: at(5), alive: alive(true) })).toEqual({
+        mb: 1,
+        runs: 1,
+        minutes: 1,
+      });
+    });
+
+    it('notes no end for a run that noted its own, nor for one never begun', () => {
+      noteStorageSaid(ORG, 5, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-a', 2, { dir, now: at(0) });
+      noteStorageWritten(ORG, {}, { dir, now: at(1), run: 'run-a' });
+      const file = join(dir, `${ORG.slice(0, 15)}.ndjson`);
+      const before = readFileSync(file, 'utf8');
+
+      noteStorageEnded(ORG, 'run-a', { dir, now: at(2) });
+      noteStorageEnded(ORG, 'run-never-begun', { dir, now: at(2) });
+
+      expect(readFileSync(file, 'utf8')).toBe(before);
+    });
+
+    it('weighs what a run wrote as its gate weighed each record of it, a person account at 4 KB', () => {
+      // Run for real: a sync's gate let it through for 0.365 MB, 117
+      // accounts of which 70 person accounts; ended, it was taken off as 117
+      // accounts at 2 KB, 0.23 MB, and the next gate read 0.137 MB of room
+      // the sync had taken.
+      const accounts = (47 * 2 + 70 * 4) * 1024;
+      noteStorageSaid(ORG, 500, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-s', accounts / (1024 * 1024), {
+        dir,
+        now: at(0),
+        rowBytes: { Account: accounts / 117 },
+      });
+      noteStorageWritten(ORG, { Account: 117 }, { dir, now: at(2), run: 'run-s' });
+
+      const ended = uncountedWritesOf(ORG, 500, bytesOf, { dir, now: at(3), alive: alive(true) });
+      expect(ended).toMatchObject({ runs: 1, minutes: 1 });
+      expect(ended?.mb).toBeCloseTo(accounts / (1024 * 1024), 9);
+      // Its removal, which no gate let through, is weighed by the sizes of the gate that asks.
+      noteStorageWritten(ORG, { Account: -117 }, { dir, now: at(4), run: 'run-s-removal' });
+      expect(
+        uncountedWritesOf(ORG, 500, bytesOf, { dir, now: at(5), alive: alive(true) })?.mb,
+      ).toBeCloseTo((accounts - 117 * 2 * 1024) / (1024 * 1024), 9);
+    });
+
+    it("weighs by the sizes of the gate that asks an object its run's gate did not weigh", () => {
+      noteStorageSaid(ORG, 500, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-s', 1, { dir, now: at(0), rowBytes: { Account: 4096 } });
+      noteStorageWritten(ORG, { Contact: RECORDS_PER_MB }, { dir, now: at(1), run: 'run-s' });
+
+      expect(uncountedWritesOf(ORG, 500, bytesOf, { dir, now: at(2), alive: alive(true) })).toEqual(
+        { mb: 1, runs: 1, minutes: 1 },
+      );
+    });
+
     it('keeps no note of what a run began with nothing to write', () => {
       noteStorageBegun(ORG, 'run-a', 0, { dir, now: at(0) });
 
@@ -414,6 +504,21 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       expect(statSync(file).mode & 0o777).toBe(0o600);
       for (let n = 0; n < 300; n++) noteStorageSaid(OTHER, 5, { dir: own, now: at(n) });
       expect(statSync(join(own, `${OTHER.slice(0, 15)}.ndjson`)).mode & 0o777).toBe(0o600);
+    },
+  );
+
+  // Made before 1.84 as the umask left it, the folder stayed every local
+  // user's to open: a mode given to mkdir holds only for what it makes.
+  it.skipIf(process.platform === 'win32')(
+    'shuts the folder an earlier version left open as it notes what a gate read',
+    () => {
+      const own = join(dir, 'storage-written');
+      mkdirSync(own);
+      chmodSync(own, 0o755);
+
+      noteStorageSaid(ORG, 5, { dir: own, now: at(0) });
+
+      expect(statSync(own).mode & 0o777).toBe(0o700);
     },
   );
 

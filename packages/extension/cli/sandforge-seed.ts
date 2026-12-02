@@ -98,6 +98,7 @@ import {
 } from './sandforge-sync.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
+import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
 import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { ownOptionWords, relayTakes, relayedBy } from './relayWords.js';
@@ -220,11 +221,14 @@ import {
   droppedRunWords,
   nodeSeedRunsDropped,
 } from '../src/modules/seed/seedRunsDropped.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
   seedSweepInput,
+  setsRefusedLines,
+  setsTakenAfterPreviewed,
+  statusWithSetsTaken,
 } from '../src/modules/seed/seedRunSweep.js';
 import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import { removalStatusWithSweep } from '../src/modules/forge/removalOutcome.js';
@@ -267,6 +271,15 @@ import { holdOutputWhole } from './wholeOutput.js';
 import type { ScenarioPack } from '@sandforge/shared';
 import { readAgentCatalog, type AgentCatalogRead } from '../src/modules/agentforce/agentCatalog.js';
 import { toolingQueryAll, type ToolingQueries } from '../src/modules/seed/scenario/scenarioOrg.js';
+import {
+  toolingQueriesOver,
+  toolingValidationRules,
+} from '../src/modules/forge/TargetGapReader.js';
+import { toolingRetrievesOver } from '../src/modules/forge/TargetAutomationReader.js';
+import {
+  drawnFieldsOf,
+  unreachableRuleLines,
+} from '../src/modules/forge/stages/contactPointForms.js';
 import { seedKnowledge, type KnowledgeOrg } from '../src/modules/seed/seedKnowledge.js';
 import {
   keepScenarioRun,
@@ -2612,6 +2625,19 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const dryRoles = args.dryRun ? rolesOfADryRun() : undefined;
   /** Ids a dry run gives what it plans, each once across the run. */
   let dryIds = 0;
+  // The target's rules that read an address or a number the seed draws
+  // unreachable, which a dry run names beside the object: a rule of
+  // `\.[A-Z]{2,4}$` refuses a domain under `.example`, a phone rule the drawn
+  // layout. Read once per object, their formulas read and never evaluated.
+  const readRules = args.dryRun
+    ? toolingValidationRules(
+        async (soql) => [...(await toolingQueryAll(toolingOf(conn))(soql))],
+        toolingQueriesOver(conn),
+        toolingRetrievesOver(conn),
+        { reads: true },
+      )
+    : undefined;
+  const rulesNamed = new Set<string>();
   const insert = async (
     orgId: string,
     objectApiName: string,
@@ -2627,6 +2653,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             watchedBy(writePath.duplicateRules, objectApiName),
           ),
       );
+      if (readRules && !rulesNamed.has(objectApiName)) {
+        rulesNamed.add(objectApiName);
+        const drawn = drawnFieldsOf(records);
+        const rules = drawn.length > 0 ? await readRules([objectApiName]).catch(() => []) : [];
+        for (const line of unreachableRuleLines(rules, drawn)) {
+          log(`  [dry-run] ${objectApiName}: ${line}`);
+        }
+      }
       // Answered record by record, as the REST path answers: rows placed by
       // key under these are then planned as the run places them.
       const ids = records.map(() => `dry-${dryIds++}`);
@@ -2711,7 +2745,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Said before the first write, on stderr with --json: the file is begun
   // with the first records the org takes.
   if (runFilePath !== undefined) {
-    log(`run file: ${runFilePath} (--remove ${runFilePath} takes back what the run creates)`);
+    log(
+      `run file: ${runFilePath} (--remove ${typedWord(runFilePath)} takes back what the run creates)`,
+    );
   }
   const releaseStop = args.dryRun ? () => undefined : onStopSignal(interrupt);
   let result: Awaited<ReturnType<typeof orchestrator.execute>>;
@@ -2790,7 +2826,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (!args.dryRun && storageOrgId !== undefined) {
       noteRunBegun(
         { action: 'seed_execute', orgId: storageOrgId, operationId: runId },
-        storage.check.estimateMB,
+        {
+          mb: storage.check.estimateMB,
+          ...(storage.rowBytes ? { rowBytes: storage.rowBytes } : {}),
+        },
       );
     }
     result = await orchestrator.execute(template, args.target, runId).finally(async () => {
@@ -2826,7 +2865,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (runFilePath !== undefined && existsSync(runFilePath)) {
       process.stderr.write(
         `the seed stopped on an error; what it created is kept in ${runFilePath}, and ` +
-          `--remove ${runFilePath} takes it back\n`,
+          `--remove ${typedWord(runFilePath)} takes it back\n`,
       );
     }
     throw err;
@@ -2985,7 +3024,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     log(
       `\ncreated ${created} record(s) in ${args.target}: ` +
         (keptInFile !== undefined
-          ? `--remove ${keptInFile} takes them back`
+          ? `--remove ${typedWord(keptInFile)} takes them back`
           : 'run with --json and save the summary to a file, and --remove takes them back from it'),
     );
   }
@@ -3081,7 +3120,7 @@ export function refusalLines(errors: readonly string[]): string[] {
 export function seedInterruptedLine(runFile?: string): string {
   return runFile !== undefined
     ? `interrupted: the seed stopped before it was through; ${runFile} keeps what it wrote, ` +
-        `and --remove ${runFile} takes it back`
+        `and --remove ${typedWord(runFile)} takes it back`
     : 'interrupted: the seed stopped before it was through; the summary above says what it ' +
         'wrote, and --remove takes it back from that summary saved to a file (--json)';
 }
@@ -3483,14 +3522,18 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
     ...swept,
     ...(runUserId !== undefined ? { runUserId } : {}),
     // Kept beside the summary whatever the removal ended on, written whole
-    // through a file renamed over it.
+    // through a file renamed over it, readable by its owner alone: it names
+    // the run's records and the org, as the run files do. The summary's
+    // folder is the user's, and keeps its mode.
     updateRemoval: async (change) => {
       state = change(state);
       const written = `${removalsFile}.${process.pid}.tmp`;
       writeFileSync(
         written,
         `${JSON.stringify({ version: 1, runId: run.runId, ...state }, null, 2)}\n`,
+        { mode: OWNER_ONLY_FILE_MODE },
       );
+      shutOwnerOnlySync(written, OWNER_ONLY_FILE_MODE);
       renameSync(written, removalsFile);
     },
   };
@@ -3937,7 +3980,11 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     process.stderr.write(`${note}\n`);
   }
   const sweep = parts?.result();
-  const status = removalStatusWithSweep(outcome.result.status, sweep);
+  // A set the org refused to delete leaves the removal partial, as a record
+  // of the run it refused does, and is named with the org's answer: said in
+  // the JSON alone, it ended success, exit 0.
+  const status = removalStatusWithSweep(statusWithSetsTaken(outcome.result.status, emptied), sweep);
+  if (args.json) for (const line of setsRefusedLines(emptied, args.target)) say(line);
   // What it deleted, against what the seed wrote, for the next storage gate
   // of the org: freed, it is no longer taken off what `/limits` says.
   noteRunWritten({
@@ -4252,12 +4299,25 @@ async function previewRemoval(
         '--leave-undeletable, which removes the rest and leaves those.',
     });
   }
+  // The sets the pass after its deletes takes, on a line of their own, last,
+  // as the removal's result counts them: the preview counted the run's
+  // records alone, and the removal that followed deleted the sets too. A run
+  // that kept its user has its removal take its own sets itself, counted
+  // among its copies above, and the pass the others its deletes leave empty.
+  // Each set is judged by the records it names, as the preview sends or
+  // keeps each.
+  const takenAfter = await setsTakenAfterPreviewed(sets, run.created, preview.objects, {
+    kept: read.outcome.previewKept ?? new Set<string>(),
+    ...(read.outcome.duplicateSets ? { taken: read.outcome.duplicateSets } : {}),
+  });
+  if (takenAfter.note) notes.push(takenAfter.note);
+  const objects = takenAfter.object ? [...preview.objects, takenAfter.object] : preview.objects;
   answer(
     {
       // The sum of its lines, the duplicate record sets the removal takes
       // among them, as the clone's preview counts it.
-      planned: preview.objects.reduce((sum, object) => sum + object.planned, 0),
-      objects: preview.objects,
+      planned: objects.reduce((sum, object) => sum + object.planned, 0),
+      objects,
       ...(undeletable.length > 0 ? { undeletable } : {}),
       userNames: preview.userNames,
     },

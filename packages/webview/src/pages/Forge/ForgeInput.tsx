@@ -15,14 +15,18 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { cn } from '../../theme';
-import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { SeedInsteadHint } from '../../components/ui/SeedInsteadHint';
 import { useAppStore } from '../../stores/useAppStore';
 import { useForgeForm } from './useForgeForm';
 import type { ForgeTabMode } from './useForgeForm';
 import { useForgeTemplates } from './useForgeTemplates';
 import { ForgeSoqlNotices } from './ForgeSoqlNotices';
-import { ForgeAIPanel, ForgeHistoryPanel, ForgeTemplatePanel } from './forgeInputPanels';
+import {
+  ForgeAIPanel,
+  ForgeHistoryPanel,
+  ForgeTemplatePanel,
+  TemplateDeleteQuestion,
+} from './forgeInputPanels';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { ForgeLivePreviewPanel } from './ForgeLivePreviewPanel';
 import { ForgeOrgCard } from './ForgeOrgCard';
@@ -92,6 +96,9 @@ export const ForgeInput: React.FC = () => {
   });
   /** Whether the ways to start other than Discover Graph are shown. */
   const [otherWaysOpen, setOtherWaysOpen] = useState(false);
+  /** Whether a template's delete was asked yet: its question is fetched then. */
+  const [deleteAsked, setDeleteAsked] = useState(false);
+  if (templates.deleteConfirmId !== null && !deleteAsked) setDeleteAsked(true);
 
   /*
    * An id the parser cannot read at all — a half-copied paste, an id with a
@@ -852,14 +859,21 @@ export const ForgeInput: React.FC = () => {
       </div>
 
       {/* Delete template confirmation dialog */}
-      <DangerConfirm
-        open={templates.deleteConfirmId !== null}
-        onClose={templates.cancelDeleteTemplate}
-        onConfirm={templates.handleDeleteTemplate}
-        title={t('forge.deleteTemplate')}
-        description={t('forge.deleteTemplateConfirm')}
-        confirmText={t('forge.deleteTemplate')}
-      />
+      {/* Fetched the first time a delete is asked, kept drawn from then on. */}
+      {deleteAsked && (
+        <PartBoundary>
+          <Suspense fallback={null}>
+            <TemplateDeleteQuestion
+              open={templates.deleteConfirmId !== null}
+              onClose={templates.cancelDeleteTemplate}
+              onConfirm={templates.handleDeleteTemplate}
+              title={t('forge.deleteTemplate')}
+              description={t('forge.deleteTemplateConfirm')}
+              confirmText={t('forge.deleteTemplate')}
+            />
+          </Suspense>
+        </PartBoundary>
+      )}
     </div>
   );
 };

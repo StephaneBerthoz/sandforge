@@ -38,9 +38,7 @@ export const Timeline: React.FC<TimelineProps> = ({ items, className }) => {
     >
       {items.map((item, index) => {
         const isLast = index === items.length - 1;
-        const dotClass = item.status
-          ? statusDotClasses[item.status]
-          : 'bg-(--vscode-descriptionForeground,#868686)';
+        const dotClass = item.status ? statusDotClasses[item.status] : 'bg-text-secondary';
 
         return (
           <div key={index} className="relative flex gap-3 pb-6 last:pb-0" role="listitem">
@@ -63,14 +61,12 @@ export const Timeline: React.FC<TimelineProps> = ({ items, className }) => {
                 <span className="text-sm font-medium text-(--vscode-editor-foreground,#d4d4d4)">
                   {item.title}
                 </span>
-                <time className="text-[11px] text-(--vscode-descriptionForeground,#868686) whitespace-nowrap shrink-0">
+                <time className="text-[11px] text-text-secondary whitespace-nowrap shrink-0">
                   {item.timestamp}
                 </time>
               </div>
               {item.description && (
-                <p className="mt-0.5 text-xs text-(--vscode-descriptionForeground,#868686)">
-                  {item.description}
-                </p>
+                <p className="mt-0.5 text-xs text-text-secondary">{item.description}</p>
               )}
             </div>
           </div>

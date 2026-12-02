@@ -56,6 +56,8 @@ import type { SyncCountedObject, SyncCountedWrite, SyncWriteGate } from './SyncR
 import { lookupsOf, orderSyncObjects, type WriteLookup } from './syncWriteOrder.js';
 import { heavyReadAdvice } from './syncReadCap.js';
 import { heldBackOf, type SyncHeldBackObject } from './syncHeldBack.js';
+import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
+import { contactPointsReadBy } from '../forge/stages/contactPointForms.js';
 import {
   REFUSED_BY_THE_TARGET,
   refusedOnTheirFields,
@@ -371,7 +373,11 @@ export interface SyncOrchestratorDeps {
    */
   readValidationRules?: (
     objectApiNames: readonly string[],
-  ) => Promise<ReadonlyArray<SyncValidationRule & { objectApiName: string; onChangeOnly?: true }>>;
+  ) => Promise<
+    ReadonlyArray<
+      SyncValidationRule & { objectApiName: string; onChangeOnly?: true; reads?: string[] }
+    >
+  >;
   /**
    * Injected cross-cutting adapters (telemetry, storage, fs).
    * Provided by the composition root (`services.ts`). Optional to preserve
@@ -445,24 +451,35 @@ interface RunContext {
 type GateReads = Map<string, Record<string, unknown>[]>;
 
 /** An active validation rule of the target as the simulation reads it. */
-type ReadRule = SyncValidationRule & { onChangeOnly?: true };
+type ReadRule = SyncValidationRule & { onChangeOnly?: true; reads?: string[] };
 
 /**
  * The rules a simulation lists beside an object, by what the run does with
  * it, and the names of those it leaves out: a run that only inserts meets no
  * rule whose formula holds only on a change of a record (`onChangeOnly`); one
  * that updates or upserts meets them all; one that deletes, none.
+ *
+ * A rule whose formula reads an email or a phone field the run makes
+ * unreachable (`unreachable`, by the target's names) names it
+ * (`readsUnreachable`): run into a client sandbox, a simulation said 0
+ * refusals, and a rule of `\.[A-Z]{2,4}$` refused the contact's address under
+ * `.invalid`, which the run then wrote without its email.
  */
 function rulesFor(
   operation: SyncObjectConfig['operation'],
   read: readonly ReadRule[],
+  unreachable: ReadonlyArray<{ readonly name: string; readonly kind: 'email' | 'phone' }> = [],
 ): { rules: SyncValidationRule[]; onChange: string[] } {
   if (operation === 'delete') return { rules: [], onChange: [] };
   const rules: SyncValidationRule[] = [];
   const onChange: string[] = [];
-  for (const { onChangeOnly, ...rule } of read) {
-    if (onChangeOnly && operation === 'insert') onChange.push(rule.name);
-    else rules.push(rule);
+  for (const { onChangeOnly, reads, ...rule } of read) {
+    if (onChangeOnly && operation === 'insert') {
+      onChange.push(rule.name);
+      continue;
+    }
+    const named = contactPointsReadBy(reads, unreachable).map(({ field }) => field);
+    rules.push(named.length > 0 ? { ...rule, readsUnreachable: named } : rule);
   }
   return { rules, onChange };
 }
@@ -1721,6 +1738,10 @@ export class SyncOrchestrator {
       );
     };
 
+    // Each object is a partition of the Grappe view, told as it is through:
+    // done whole, as the view counts a partition, at 100%. Reported with the
+    // run's share so far, only the last object got there, and the view ended
+    // on "Partitions 1/N"; an object left out was not reported at all.
     let partitionIndex = 0;
     for (const [index, objectConfig] of sortedObjects.entries()) {
       // A pause holds the run here, between two objects; a cancel ends it.
@@ -1766,6 +1787,17 @@ export class SyncOrchestrator {
           );
         }
         await push(left);
+        if (grappeActive) {
+          partitionIndex++;
+          this.deps.onGrappeEvent?.({
+            type: 'grappe:partitionProgress',
+            payload: {
+              grappeId: `sync-partition-${partitionIndex}`,
+              percentage: 100,
+              processedRecords: left.processed,
+            },
+          });
+        }
         continue;
       }
       // The rows the object's read leaves to the platform, kept out here: its
@@ -2016,7 +2048,7 @@ export class SyncOrchestrator {
           type: 'grappe:partitionProgress',
           payload: {
             grappeId: `sync-partition-${partitionIndex}`,
-            percentage: Math.round((partitionIndex / sortedObjects.length) * 100),
+            percentage: 100,
             processedRecords: result.processed,
           },
         });
@@ -2856,9 +2888,11 @@ export class SyncOrchestrator {
           refused.get(objectConfig.objectApiName),
         );
         const files = filePlan?.objects.get(objectConfig.objectApiName);
+        const readRules = validation.byObject.get(objectConfig.objectApiName) ?? [];
         const { rules, onChange } = rulesFor(
           objectConfig.operation,
-          validation.byObject.get(objectConfig.objectApiName) ?? [],
+          readRules,
+          await this.unreachableFieldsOf(config, objectConfig, readRules),
         );
         const notes = [
           ...simulated.notes,
@@ -2940,6 +2974,30 @@ export class SyncOrchestrator {
       };
     }
     return answer();
+  }
+
+  /**
+   * The email and phone fields of an object the run makes unreachable before
+   * it writes them, by the target's names (`contactPointFieldsOf`, as the
+   * run's neutralizer finds them), the field it matches on left out as the
+   * run leaves it: asked of the target only when a rule's formula was read,
+   * and nothing for a configuration that keeps them as read, or a target that
+   * would not describe the object.
+   */
+  private async unreachableFieldsOf(
+    config: SyncConfig,
+    objectConfig: SyncObjectConfig,
+    rules: readonly ReadRule[],
+  ): Promise<Array<{ name: string; kind: 'email' | 'phone' }>> {
+    const describe = this.deps.describeTargetFields;
+    if (config.keepContactPoints === true || !describe) return [];
+    if (!rules.some((rule) => rule.reads && rule.reads.length > 0)) return [];
+    const target = await describe(objectConfig.objectApiName).catch(() => undefined);
+    if (!target?.fields) return [];
+    const match = objectConfig.externalIdField;
+    return contactPointFieldsOf(
+      match ? target.fields.filter((field) => field.name !== match) : target.fields,
+    ).map(({ name, kind }) => ({ name, kind }));
   }
 
   /**

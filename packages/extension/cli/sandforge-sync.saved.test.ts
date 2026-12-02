@@ -297,7 +297,11 @@ describe('sandforge-sync --config-file', () => {
           {
             referenceId: 'q0',
             httpStatusCode: 200,
-            body: { records: [{ Metadata: { errorConditionFormula: 'NOT(ISNEW())' } }] },
+            body: {
+              records: [
+                { Metadata: { errorConditionFormula: 'AND(NOT(ISNEW()), ISBLANK(Email))' } },
+              ],
+            },
           },
         ],
       })),
@@ -323,12 +327,15 @@ describe('sandforge-sync --config-file', () => {
 
     await run();
 
+    // With the fields its formula reads, which name a rule that reads an
+    // email or a phone the run writes unreachable.
     await expect(engine.deps[0].readValidationRules?.(['Contact'])).resolves.toEqual([
       {
         objectApiName: 'Contact',
         name: 'Locked_Once_Created',
         message: 'Locked.',
         onChangeOnly: true,
+        reads: ['Email'],
       },
     ]);
   });

@@ -1154,6 +1154,7 @@ export class ExtensionHandlers {
         'seed:removal:list',
         'seed:remove',
         'seed:remove:sweep',
+        'seed:remove:automation',
         'seed:open-record',
       ],
       this.seedRemovalHandler,

@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough, Writable } from 'node:stream';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
@@ -1009,6 +1010,41 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       expect(journals()).toEqual(journalsBefore);
     });
 
+    it('says its stop at the question on the line after it, with no blank line before what it says next', async () => {
+      withFakeOrgs();
+      const tty = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+      Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+      const actual = await vi.importActual<typeof import('./prompt.js')>('./prompt.js');
+      // The question asked on a terminal that writes where the command's
+      // stderr goes, and a Ctrl-C once it waits on the answer.
+      vi.mocked(confirm).mockImplementationOnce((question, _streams, signal?: AbortSignal) => {
+        const input = Object.assign(new PassThrough(), { isTTY: true });
+        const output = new Writable({
+          write(chunk: Buffer, _encoding, done) {
+            process.stderr.write(String(chunk));
+            done();
+          },
+        });
+        const asking = actual.confirm(question, { input, output }, signal);
+        process.emit('SIGINT', 'SIGINT');
+        return asking;
+      });
+      try {
+        expect(await run(argv('--json'))).toBe(130);
+      } finally {
+        if (tty) Object.defineProperty(process.stdin, 'isTTY', tty);
+        else delete (process.stdin as { isTTY?: boolean }).isTTY;
+      }
+
+      // The question's line ended once, by the stop's: a second newline, the
+      // question's own as it stopped, left a blank line under it.
+      expect(stderr.join('')).toContain(
+        '[y/N] \ninterrupted: the clone stops after the call under way, and says what it ' +
+          'created (Ctrl-C again ends it at once)\n' +
+          'interrupted at its question: the clone stopped before it wrote anything\n',
+      );
+    });
+
     it('writes the whole org with --yes, keeps its journal, and leaves a summary its removal reads as the whole org', async () => {
       const orgs = withFakeOrgs();
 
@@ -1471,6 +1507,34 @@ describe('what the gate of a clone of the whole org says of its writes', () => {
       '  writes: 1 Bulk API job(s) of 2522 record(s) at most (Case: 1 of 2522; rows of a job ' +
         'carrying the same values go by REST instead), 107 record(s) by REST, 1 object(s) by ' +
         'REST alone; about 1 minute(s) one after another',
+    );
+  });
+
+  it('counts the records that go by REST when the run sends no Bulk API job at all', () => {
+    // Run for real, a sample of 5 139 records over 183 objects, none big
+    // enough for a job, said "0 record(s) by REST" of the records it was
+    // about to send by REST.
+    const [writes] = wholeOrgGateLines(
+      {
+        source: 'SRC',
+        leftOut: 0,
+        targetApi: { estimate: 120 },
+        sourceApi: { estimate: 240 },
+        durationSeconds: 90,
+        restObjects: ['Account', 'Contact', 'Case'],
+      },
+      [],
+      'TGT',
+      [
+        { objectApiName: 'Account', jobs: 0, jobRows: 0, restRows: 40 },
+        { objectApiName: 'Contact', jobs: 0, jobRows: 0, restRows: 95 },
+        { objectApiName: 'Case', jobs: 0, jobRows: 0, restRows: 12 },
+      ],
+    );
+
+    expect(writes).toBe(
+      '  writes: 0 Bulk API job(s) of 0 record(s) at most, 147 record(s) by REST, 3 object(s) ' +
+        'by REST alone; about 2 minute(s) one after another',
     );
   });
 

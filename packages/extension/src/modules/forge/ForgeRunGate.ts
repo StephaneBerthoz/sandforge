@@ -370,6 +370,25 @@ export function countedStorageBytes(
 }
 
 /**
+ * What a plan weighs a record of each object at, in bytes: its storage over
+ * its rows, the person accounts at 4 KB and their contacts at nothing among
+ * them. What a run noted as begun is weighed by once it ends
+ * (`noteStorageBegun`): weighed by object alone, a sync of 117 accounts, 70
+ * of them person accounts, was taken off once ended for 0.137 MB less than
+ * its gate let it through for.
+ */
+export function rowBytesOf(plan: Pick<WritePlan, 'objects'>): Record<string, number> {
+  const sums = new Map<string, { rows: number; bytes: number }>();
+  for (const { objectApiName, rows, storageBytes } of plan.objects) {
+    const sum = sums.get(objectApiName) ?? { rows: 0, bytes: 0 };
+    sums.set(objectApiName, { rows: sum.rows + rows, bytes: sum.bytes + storageBytes });
+  }
+  return Object.fromEntries(
+    [...sums].filter(([, sum]) => sum.rows > 0).map(([name, sum]) => [name, sum.bytes / sum.rows]),
+  );
+}
+
+/**
  * The rows a run is about to write, counted and measured. An object with none
  * is left out. One that comes with what its count says (`counted`) — a run
  * read page by page holds no row before it writes — is measured by the count.
@@ -1652,8 +1671,9 @@ export interface ForgeWriteBudget {
   /**
    * Whether the gate asks for them, whatever the volume: a checkpoint taken
    * first reads whole tables of the target, not the run's rows, and its cost
-   * is said before anything is taken; a clone of the whole org is always
-   * asked.
+   * is said before anything is taken; a run that would leave the target
+   * under a tenth of its daily requests is asked, as a seed is; a clone of
+   * the whole org is always asked.
    */
   asks: boolean;
   /** What the run's question says of them: the requests when they run short, and the checkpoint. */
@@ -1693,8 +1713,9 @@ export interface ForgeWriteBudgetInput {
  * the checkpoint it takes first: refused for the checkpoint's own refusal
  * first, then past the requests the target has left, judged on the sum of
  * the parts ({@link forgeRequestPartsOf}); asked whenever a checkpoint is
- * taken first; the question told the requests when they run short, and the
- * checkpoint. Forge's gate held no budget: a clone into an org whose
+ * taken first, and when the run would leave the target under a tenth of its
+ * daily requests, as a seed is; the question told the requests when they run
+ * short, and the checkpoint. Forge's gate held no budget: a clone into an org whose
  * integrations had spent the day's requests stopped part way through, as
  * Sync, Seed and Autopilot no longer do.
  *
@@ -1807,7 +1828,10 @@ export function forgeWriteBudgetOf(input: ForgeWriteBudgetInput): ForgeWriteBudg
     ...(stop ? { stop } : {}),
     ...(whole && alsoRefused.length > 0 ? { alsoRefused } : {}),
     ...(wholeOrg ? { wholeOrg } : {}),
-    asks: input.checkpoint !== undefined || whole !== undefined,
+    // A run its requests would leave under a tenth of the target's day is
+    // asked about, whatever its volume, as a seed is: only past them was a
+    // clone stopped, and short of that it went on without a word.
+    asks: input.checkpoint !== undefined || whole !== undefined || api.verdict === 'near',
     confirmation: {
       ...confirmationApiOf(api),
       ...(input.checkpoint ? { checkpoint: input.checkpoint } : {}),
@@ -1875,15 +1899,20 @@ export function storageCheckOf(
  * What a gate counted off what the target says it has left, when it changed
  * its verdict or was there to count: what runs from this machine wrote to it
  * that it has not counted yet, and the half MB of its rounding when that
- * alone refused the records — said once what they take is no more than what
- * the target says. The words go inside a refusal's "has N MB left of M MB";
- * the figures, to the page that says it in its own words.
+ * alone refused the records, or alone made them more than
+ * {@link STORAGE_NEAR_SHARE} of what is left — said once what they take is
+ * no more than what the target says, or than that share of it. The words go
+ * inside a refusal's "has N MB left of M MB"; the figures, to the page that
+ * says it in its own words. Unsaid, 3.7 MB of rows against 5 MB said left
+ * was asked about as more than 80 % of what is left.
  */
 export function storageCountedOf(check: StorageCheck): StorageCounted {
   if (check.verdict === 'unread') return {};
   const uncountedMB = check.uncountedWrites?.mb ?? 0;
+  const unrounded = check.remainingMB - uncountedMB;
   const roundingDecided =
-    check.verdict === 'exceeds' && check.estimateMB <= check.remainingMB - uncountedMB;
+    (check.verdict === 'exceeds' && check.estimateMB <= unrounded) ||
+    (check.verdict === 'near' && check.estimateMB <= STORAGE_NEAR_SHARE * unrounded);
   return {
     ...(check.uncountedWrites ? { uncountedWrites: check.uncountedWrites } : {}),
     ...(roundingDecided ? { roundingMB: STORAGE_ROUNDING_MARGIN_MB } : {}),
@@ -3586,19 +3615,22 @@ export function deliverabilityAfterLeaseStop(input: {
 /**
  * The storage of a check, as the confirmation says it: with what runs from
  * this machine wrote that the target has not counted yet, which the verdict
- * took off. Without it, a question near what the target has left said "5 MB
- * left" of rows that took 3, and "more than 80% of what is left".
+ * took off, and the half MB of the rounding when it alone made the rows near
+ * what is left ({@link storageCountedOf}). Without them, a question near what
+ * the target has left said "5 MB left" of rows that took 3, and "more than
+ * 80% of what is left".
  */
 export function confirmationStorageOf(check: StorageCheck): WriteConfirmationStorage {
-  return check.verdict === 'unread'
-    ? { estimateMB: check.estimateMB, unread: check.unread }
-    : {
-        estimateMB: check.estimateMB,
-        maxMB: check.maxMB,
-        remainingMB: check.remainingMB,
-        near: check.verdict === 'near',
-        ...(check.uncountedWrites ? { uncountedWrites: check.uncountedWrites } : {}),
-      };
+  if (check.verdict === 'unread') return { estimateMB: check.estimateMB, unread: check.unread };
+  const { roundingMB } = storageCountedOf(check);
+  return {
+    estimateMB: check.estimateMB,
+    maxMB: check.maxMB,
+    remainingMB: check.remainingMB,
+    near: check.verdict === 'near',
+    ...(check.uncountedWrites ? { uncountedWrites: check.uncountedWrites } : {}),
+    ...(roundingMB !== undefined ? { roundingMB } : {}),
+  };
 }
 
 /**

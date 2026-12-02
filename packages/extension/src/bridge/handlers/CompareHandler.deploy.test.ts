@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { BaseMessage, DeploymentReport } from '@sandforge/shared';
 import { CompareHandler } from './CompareHandler.js';
-import type { HandlerDeps } from './HandlerTypes.js';
+import type { HandlerDeps, InfraServices } from './HandlerTypes.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { Waiting } from '../../modules/compare/MetadataDeployer.js';
@@ -532,6 +532,138 @@ describe('CompareHandler deployments', () => {
             { objectApiName: 'Layout', created: 1, updated: 0, deleted: 0, failed: 0 },
           ]),
         );
+      });
+
+      /** The target's status of every deployment after the validation: still running. */
+      function stillRunning(): void {
+        target.metadata.checkDeployStatus.mockImplementation((id: string) =>
+          Promise.resolve({
+            id,
+            done: false,
+            status: 'InProgress',
+            numberComponentsTotal: 2,
+            numberComponentsDeployed: 1,
+            numberComponentErrors: 0,
+            numberTestsTotal: 0,
+          } as never),
+        );
+      }
+
+      it('records a deployment that outlasts its wait as left running, with its id, where it recorded a failure', async () => {
+        // It goes on in the target, which may well deploy it: the trail said
+        // it had failed.
+        const store = trail();
+        let clock = 0;
+        handler = new CompareHandler(deps, {
+          waiting: { ...instant, deployTimeoutMs: 120_000, now: () => (clock += 60_000) },
+        });
+        const validationId = await validated();
+        stillRunning();
+
+        await handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+
+        expect(error()?.payload.code).toBe('STILL_RUNNING');
+        expect(new AuditTrailStore(store).list().entries).toEqual([
+          expect.objectContaining({
+            action: 'metadata_deploy',
+            outcome: 'unsettled',
+            guard: 'allowed',
+            details: { deployId: '0Af000000000002' },
+          }),
+        ]);
+      });
+
+      it('answers a deployment it leaves running as left running, its id beside the code, and logs it as no error', async () => {
+        // Logged "[ERR] compare:deploy: …", the deployment the org went on
+        // with read as a failure on the command line that stopped waiting.
+        trail();
+        let clock = 0;
+        handler = new CompareHandler(deps, {
+          waiting: { ...instant, deployTimeoutMs: 120_000, now: () => (clock += 60_000) },
+        });
+        const validationId = await validated();
+        stillRunning();
+
+        await handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+
+        expect(error()?.payload).toMatchObject({
+          code: 'STILL_RUNNING',
+          leftRunning: true,
+          deployId: '0Af000000000002',
+        });
+        const logged = (deps.log as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+        expect(logged.filter((line) => line.includes('[ERR]'))).toEqual([]);
+        expect(logged).toContainEqual(
+          expect.stringContaining('[INFO] compare:deploy: left running'),
+        );
+      });
+
+      it('stops following a deployment once whoever waits on it lets it go, records it as left running, and answers', async () => {
+        // A command line stopped in the middle of a deployment ended with no
+        // entry: the handler records one only once the deployment ends.
+        const store = trail();
+        const validationId = await validated();
+        const letGo = new AbortController();
+        deps.infraServices = {
+          deploymentsLetGo: letGo.signal,
+        } as Partial<InfraServices> as InfraServices;
+        target.metadata.checkDeployStatus.mockImplementation(() => {
+          letGo.abort();
+          return new Promise(() => undefined);
+        });
+
+        await handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+
+        expect(error()?.payload.code).toBe('STILL_RUNNING');
+        expect(String(error()?.payload.message)).toContain('0Af000000000002');
+        expect(new AuditTrailStore(store).list().entries).toEqual([
+          expect.objectContaining({
+            action: 'metadata_deploy',
+            operationId: 'req-deploy',
+            outcome: 'unsettled',
+            details: { deployId: '0Af000000000002' },
+          }),
+        ]);
+      });
+
+      it('records a deployment let go on its way, its id not yet back, as left running with no id', async () => {
+        const store = trail();
+        const validationId = await validated();
+        const letGo = new AbortController();
+        deps.infraServices = {
+          deploymentsLetGo: letGo.signal,
+        } as Partial<InfraServices> as InfraServices;
+        target.metadata.deploy.mockImplementation(() => {
+          letGo.abort();
+          return new Promise(() => undefined);
+        });
+
+        await handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+
+        expect(new AuditTrailStore(store).list().entries).toEqual([
+          expect.objectContaining({ action: 'metadata_deploy', outcome: 'unsettled', details: {} }),
+        ]);
+      });
+
+      it('sends no deployment once let go before it is sent, and records it as stopped', async () => {
+        const store = trail();
+        const validationId = await validated();
+        const letGo = new AbortController();
+        letGo.abort();
+        deps.infraServices = {
+          deploymentsLetGo: letGo.signal,
+        } as Partial<InfraServices> as InfraServices;
+
+        await handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+
+        expect(target.metadata.deploy).toHaveBeenCalledTimes(1);
+        expect(new AuditTrailStore(store).list().entries).toEqual([
+          expect.objectContaining({
+            action: 'metadata_deploy',
+            outcome: 'stopped',
+            details: { code: 'ABORTED_BEFORE_START' },
+          }),
+        ]);
       });
 
       it('records a deployment the guard stopped, with the decision that stopped it', async () => {

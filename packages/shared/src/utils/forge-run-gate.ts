@@ -1,6 +1,6 @@
-import * as z from 'zod';
 import type { UncountedWrites } from '../types/common.types.js';
 import type { ForgeSampleDraw, WholeOrgSampleLimit } from '../types/forge.types.js';
+import { textLengthWithin } from './text-length.js';
 
 /**
  * Why a Forge run stopped at its gate — the checks between Execute and the
@@ -340,94 +340,192 @@ const OBJECT_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
 /** The heaviest objects a refusal of a sample that cannot fit names, at most, as the page reads them. */
 const SAMPLE_HEAVIEST_NAMED = 20;
 
-const stopSchema = z.object({
-  code: z.enum(FORGE_RUN_GATE_CODES),
-  storage: z
-    .object({
-      estimateMB: z.number().nonnegative(),
-      remainingMB: z.number(),
-      kind: z.enum(['data', 'files']).optional(),
-      uncountedWrites: z
-        .object({
-          mb: z.number().positive(),
-          runs: z.number().int().nonnegative(),
-          minutes: z.number().int().positive(),
-          writing: z.number().int().positive().optional(),
-        })
-        .optional(),
-      roundingMB: z.number().positive().optional(),
-    })
-    .optional(),
-  ceiling: z.number().int().positive().optional(),
+/*
+ * A stop comes in a message, and is read without zod: the Forge page reads
+ * one in code it parses before it paints, where zod and the schemas built
+ * with it were 113 kB of the 937 kB it parsed. The readers below take what
+ * the zod schema the stop was read by took, and give back what it gave: a
+ * number finite, a whole number a safe integer, an object no array; a key
+ * left out stays out, a key present with nothing in it is kept so, and a key
+ * the stop does not name is dropped. forge-run-gate.reader.test.ts holds
+ * them to that schema.
+ */
+
+/** What a reader gives back for a value that is not what it should be. */
+const REFUSED: unique symbol = Symbol('refused');
+
+/** Reads an untrusted value as a `T`, or refuses it. */
+type Reader<T> = (value: unknown) => T | typeof REFUSED;
+
+/** A reader of a key an object may leave out, or hold with nothing in it. */
+type OptionalReader<T> = Reader<T | undefined> & { readonly optional: true };
+
+/** What a reader gives back of a value it takes. */
+type ReadBy<R> = R extends Reader<infer T> ? T : never;
+
+/** The fields of an object, each with its reader. */
+type Fields = Record<string, Reader<unknown>>;
+
+/** An object as its fields read it: those a reader may leave out, optional. */
+type ShapeOf<F extends Fields> = {
+  [K in keyof F as F[K] extends OptionalReader<unknown> ? never : K]: ReadBy<F[K]>;
+} & {
+  [K in keyof F as F[K] extends OptionalReader<unknown> ? K : never]?: ReadBy<F[K]>;
+};
+
+const positive = (n: number): boolean => n > 0;
+const nonNegative = (n: number): boolean => n >= 0;
+const within =
+  (least: number, most: number) =>
+  (n: number): boolean =>
+    n >= least && n <= most;
+// In code points, as zod measures a string.
+const lengthWithin =
+  (least: number, most: number) =>
+  (s: string): boolean =>
+    textLengthWithin(s, least, most);
+const matching =
+  (pattern: RegExp) =>
+  (s: string): boolean =>
+    pattern.test(s);
+
+/** A finite number that passes each test. */
+function number(...tests: ReadonlyArray<(n: number) => boolean>): Reader<number> {
+  return (value) =>
+    typeof value === 'number' && Number.isFinite(value) && tests.every((test) => test(value))
+      ? value
+      : REFUSED;
+}
+
+/** A whole number a double holds exactly, that passes each test. */
+function whole(...tests: ReadonlyArray<(n: number) => boolean>): Reader<number> {
+  return (value) =>
+    typeof value === 'number' && Number.isSafeInteger(value) && tests.every((test) => test(value))
+      ? value
+      : REFUSED;
+}
+
+/** A string that passes each test. */
+function text(...tests: ReadonlyArray<(s: string) => boolean>): Reader<string> {
+  return (value) =>
+    typeof value === 'string' && tests.every((test) => test(value)) ? value : REFUSED;
+}
+
+/** One of `values`, as it is. */
+function oneOf<const T extends string | boolean>(values: readonly T[]): Reader<T> {
+  return (value) => ((values as readonly unknown[]).includes(value) ? (value as T) : REFUSED);
+}
+
+/** `read`, of a key an object may leave out or hold with nothing in it. */
+function optional<T>(read: Reader<T>): OptionalReader<T> {
+  return Object.assign((value: unknown) => (value === undefined ? undefined : read(value)), {
+    optional: true as const,
+  });
+}
+
+/** An array of `least` to `most` items, each read by `read`. */
+function list<T>(read: Reader<T>, least: number, most: number): Reader<T[]> {
+  return (value) => {
+    if (!Array.isArray(value) || value.length < least || value.length > most) return REFUSED;
+    const items: T[] = [];
+    for (const item of value) {
+      const itemRead = read(item);
+      if (itemRead === REFUSED) return REFUSED;
+      items.push(itemRead);
+    }
+    return items;
+  };
+}
+
+/** An object with `fields`, each read by its reader, and nothing else of it. */
+function shape<F extends Fields>(fields: F): Reader<ShapeOf<F>> {
+  return (value) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return REFUSED;
+    const input = value as Record<string, unknown>;
+    const read: Record<string, unknown> = {};
+    for (const [key, field] of Object.entries(fields)) {
+      if (!(key in input)) {
+        if ('optional' in field) continue;
+        return REFUSED;
+      }
+      const fieldRead = field(input[key]);
+      if (fieldRead === REFUSED) return REFUSED;
+      read[key] = fieldRead;
+    }
+    return read as ShapeOf<F>;
+  };
+}
+
+const readStop = shape({
+  code: oneOf(FORGE_RUN_GATE_CODES),
+  storage: optional(
+    shape({
+      estimateMB: number(nonNegative),
+      remainingMB: number(),
+      kind: optional(oneOf(['data', 'files'])),
+      uncountedWrites: optional(
+        shape({
+          mb: number(positive),
+          runs: whole(nonNegative),
+          minutes: whole(positive),
+          writing: optional(whole(positive)),
+        }),
+      ),
+      roundingMB: optional(number(positive)),
+    }),
+  ),
+  ceiling: optional(whole(positive)),
   // A refusal's code as the checkpoint's guards spell it: never words.
-  reason: z
-    .string()
-    .regex(/^[A-Z][A-Z_]{0,39}$/)
-    .optional(),
+  reason: optional(text(matching(/^[A-Z][A-Z_]{0,39}$/))),
   // What is left can be below zero, as an org over its allocation says.
-  api: z
-    .object({
-      kind: z.enum(['requests', 'bulkBatches']),
-      org: z.enum(['source', 'target']),
-      estimate: z.number().int().nonnegative(),
-      remaining: z.number().int(),
-      drawing: z
-        .object({
-          share: z.number().positive().max(1),
-          draw: z.enum([
-            'uniform',
-            'recent',
-            'oldest',
-          ] as const satisfies readonly ForgeSampleDraw[]),
-          restricted: z.boolean().optional(),
-        })
-        .optional(),
-      reading: z.object({ bound: z.number().int().positive() }).optional(),
-    })
-    .optional(),
+  api: optional(
+    shape({
+      kind: oneOf(['requests', 'bulkBatches']),
+      org: oneOf(['source', 'target']),
+      estimate: whole(nonNegative),
+      remaining: whole(),
+      drawing: optional(
+        shape({
+          share: number(positive, (n) => n <= 1),
+          draw: oneOf<ForgeSampleDraw>(['uniform', 'recent', 'oldest']),
+          restricted: optional(oneOf([true, false])),
+        }),
+      ),
+      reading: optional(shape({ bound: whole(positive) })),
+    }),
+  ),
   // Bounded as a message is: the page names each object, and a forged one
   // naming thousands would only make the notice unreadable.
-  readBound: z
-    .object({
-      bound: z.number().int().positive(),
-      objects: z
-        .array(
-          z.object({
-            objectApiName: z.string().min(1).max(255),
-            rows: z.number().int().nonnegative(),
-          }),
-        )
-        .min(1)
-        .max(200),
-      of: z.literal('roots').optional(),
-    })
-    .optional(),
-  roots: z
-    .object({
-      objectApiName: z.string().regex(OBJECT_NAME),
-      cap: z.number().int().min(1).max(FORGE_ROOTS_MAX).optional(),
-      total: z.number().int().nonnegative().optional(),
-      fits: z.number().int().min(1).max(FORGE_ROOTS_MAX).optional(),
-      ordered: z.literal(true).optional(),
-      plan: z
-        .enum([
-          'gone',
-          'otherOrg',
-          'otherQuery',
-          'changed',
-        ] as const satisfies readonly RootsGatePlanRefusal[])
-        .optional(),
-    })
-    .optional(),
+  readBound: optional(
+    shape({
+      bound: whole(positive),
+      objects: list(
+        shape({ objectApiName: text(lengthWithin(1, 255)), rows: whole(nonNegative) }),
+        1,
+        200,
+      ),
+      of: optional(oneOf(['roots'])),
+    }),
+  ),
+  roots: optional(
+    shape({
+      objectApiName: text(matching(OBJECT_NAME)),
+      cap: optional(whole(within(1, FORGE_ROOTS_MAX))),
+      total: optional(whole(nonNegative)),
+      fits: optional(whole(within(1, FORGE_ROOTS_MAX))),
+      ordered: optional(oneOf([true])),
+      plan: optional(oneOf<RootsGatePlanRefusal>(['gone', 'otherOrg', 'otherQuery', 'changed'])),
+    }),
+  ),
   // Bounded as a message is: sizes and counts never below zero, and the
   // heaviest objects few, each a name.
-  sample: z
-    .object({
-      needMB: z.number().nonnegative().optional(),
-      budgetMB: z.number().nonnegative().optional(),
-      heaviest: z.array(z.string().min(1).max(255)).max(SAMPLE_HEAVIEST_NAMED).optional(),
-      limitedBy: z
-        .enum([
+  sample: optional(
+    shape({
+      needMB: optional(number(nonNegative)),
+      budgetMB: optional(number(nonNegative)),
+      heaviest: optional(list(text(lengthWithin(1, 255)), 0, SAMPLE_HEAVIEST_NAMED)),
+      limitedBy: optional(
+        oneOf<WholeOrgSampleLimit>([
           'storage',
           'within',
           'maxTotal',
@@ -437,16 +535,18 @@ const stopSchema = z.object({
           'heavyRoots',
           'whole',
           'draw',
-        ] as const satisfies readonly WholeOrgSampleLimit[])
-        .optional(),
-      rows: z.number().int().nonnegative().optional(),
-      most: z.number().int().nonnegative().optional(),
-      plan: z.enum(['gone', 'changed', 'otherOrg', 'otherSetup', 'otherSha']).optional(),
-      fittedMB: z.number().nonnegative().optional(),
-      holdsMB: z.number().nonnegative().optional(),
-      requests: z.number().int().nonnegative().optional(),
-    })
-    .optional(),
+        ]),
+      ),
+      rows: optional(whole(nonNegative)),
+      most: optional(whole(nonNegative)),
+      plan: optional(
+        oneOf<SampleGatePlanRefusal>(['gone', 'changed', 'otherOrg', 'otherSetup', 'otherSha']),
+      ),
+      fittedMB: optional(number(nonNegative)),
+      holdsMB: optional(number(nonNegative)),
+      requests: optional(whole(nonNegative)),
+    }),
+  ),
 });
 
 /** Whether `value` is one of the codes a run stops at its gate with. */
@@ -459,9 +559,9 @@ export function isForgeRunGateCode(value: unknown): value is ForgeRunGateCode {
  * message is: null when it carries none, or not one of these.
  */
 export function forgeRunGateStopOf(value: unknown): ForgeRunGateStop | null {
-  const parsed = stopSchema.safeParse(value);
-  if (!parsed.success) return null;
-  const { code, storage, ceiling, reason, api, readBound, sample, roots } = parsed.data;
+  const read = readStop(value);
+  if (read === REFUSED) return null;
+  const { code, storage, ceiling, reason, api, readBound, sample, roots } = read;
   return {
     code,
     ...(storage

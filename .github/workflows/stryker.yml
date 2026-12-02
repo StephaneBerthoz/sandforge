@@ -9,10 +9,11 @@ name: Stryker Mutation Testing
 #
 # On a GitHub runner the extension engine's initial test run alone runs every
 # test that reaches the engine, 13 063 of the extension's 20 360 on 18 November
-# 2026, on one worker. It took 4 min 55 s to 9 min 43 s over forty runs in
-# November, and the ten minutes its config then gave it cut it on six runs of
-# 17 and 18 November, release pull requests among them; its config gives it
-# twenty.
+# 2026 and 13 332 of 20 713 on 20 November, on one worker. It took 4 min 55 s
+# to 10 min 10 s from 3 to 19 November, and up to 12 min 11 s from 20 November
+# to 2 December. The ten minutes its config gave it until 19 November cut it
+# on six runs of 17 and 18 November, release pull requests among them; its
+# config gives it twenty.
 #
 # The paths are everything that changes what a run measures: the mutated code,
 # the test setup and runner config each suite loads, the Stryker configs, and
@@ -53,6 +54,13 @@ on:
         description: 'Optional mutate glob override (e.g., packages/shared/src/utils/*.ts)'
         required: false
         default: ''
+      # A run with this ticked tests every mutant, as a run with no incremental
+      # cache does, and leaves the caches as they are: it measures a cold run.
+      force:
+        description: 'Test every mutant, as with no incremental cache (measures a cold run)'
+        required: false
+        type: boolean
+        default: false
 
 # A newer push to a pull request cancels the run it replaces. Every other run
 # (a master push, the nightly, a dispatch) is a group of its own: a group keeps
@@ -74,12 +82,22 @@ jobs:
     # A full run, cache missed, takes one to four minutes on the maintainer's
     # machine; the extension's took past fifteen after the 1.73.0 wave changed
     # most of what it mutates. On a runner, cache restored, the extension's
-    # leg took up to 29 minutes (an initial test run of 9 min 36 s, then 18 min
-    # 53 s of mutants), and the thirty minutes this limit was then cut one at
-    # 399 mutants of 413. So the limit holds the twenty minutes its config
-    # gives the initial test run and half again the longest mutation phase
-    # seen. It is there to stop a hung test runner, not to budget the run.
-    timeout-minutes: 60
+    # leg took up to 30 minutes (an initial test run of 12 min 7 s, then 17 min
+    # 32 s of mutants, on 20 November), and the thirty minutes this limit gave
+    # it until 19 November cut one at 399 mutants of 413.
+    #
+    # A run that tests every mutant, a lost cache's or a dispatch with force,
+    # needs more: none of the two hundred runs since 16 October was one, the
+    # widest tested 830 mutants of 1 544 in 17 minutes, and the config held
+    # 1 718 on 2 December. Priced so, each mutant 40 % dearer as the initial
+    # test run is longer since, such a run takes about an hour: 12 minutes of
+    # initial test run, 49 of mutants. Cut at an hour, it would write no
+    # incremental report and save no cache, and every run after it would
+    # start from nothing and be cut in turn. So the limit holds the
+    # twenty minutes its config gives the initial test run and half again that
+    # mutation phase. It is there to stop a hung test runner, not to budget
+    # the run.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -134,17 +152,22 @@ jobs:
         # The dispatch glob reaches the script through env, never pasted into
         # it: `${{ }}` is substituted before bash parses the line, so a glob
         # holding quotes would run as shell code. A glob outside this leg's
-        # scope leaves it nothing to mutate; the leg says so and stops.
+        # scope leaves it nothing to mutate; the leg says so and stops. The
+        # force box comes the same way, and adds `--force`: Stryker tests every
+        # mutant again whatever the restored report holds, and writes a new one.
         env:
           CI: true
           CONFIG: ${{ matrix.config }}
           SCOPE: ${{ matrix.scope }}
           MUTATE_GLOB: ${{ github.event.inputs.mutate_glob }}
+          FORCE: ${{ github.event.inputs.force }}
         run: |
+          force=()
+          if [ "$FORCE" = true ]; then force=(--force); fi
           if [ -z "$MUTATE_GLOB" ]; then
-            pnpm exec stryker run "$CONFIG"
+            pnpm exec stryker run "$CONFIG" "${force[@]}"
           elif [[ "$MUTATE_GLOB" == "$SCOPE"/* ]]; then
-            pnpm exec stryker run "$CONFIG" --mutate "$MUTATE_GLOB"
+            pnpm exec stryker run "$CONFIG" --mutate "$MUTATE_GLOB" "${force[@]}"
           else
             echo "::notice::$MUTATE_GLOB is outside $SCOPE: nothing to mutate in this leg"
             echo "skipped=true" >> "$GITHUB_OUTPUT"
@@ -155,8 +178,16 @@ jobs:
       # run page has to say what the log above it says. `shell: bash` adds
       # pipefail, so a report the script cannot read fails the step instead
       # of `tee` passing it with an empty summary.
+      #
+      # It and the uploads run once Stryker has run, failed included: a run
+      # under its break threshold still writes its report. After an install
+      # or a build that failed, they stay out of the way, where they added
+      # "Stryker wrote no report" to a run Stryker never started. A report
+      # missing after a run is Stryker stopping early, as the nightlies of 7
+      # and 8 November did in their initial test run: its own log names the
+      # test that failed there.
       - name: Mutation score
-        if: always() && steps.stryker.outputs.skipped != 'true'
+        if: always() && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure') && steps.stryker.outputs.skipped != 'true'
         shell: bash
         env:
           CONFIG: ${{ matrix.config }}
@@ -164,13 +195,13 @@ jobs:
           MUTATE_GLOB: ${{ github.event.inputs.mutate_glob }}
         run: |
           if [ ! -f "$REPORT" ]; then
-            echo "::error::Stryker wrote no report at $REPORT"
+            echo "::error::Stryker stopped before writing its report at $REPORT: the Run Stryker step's log says why"
             exit 1
           fi
           node scripts/mutation-score.mjs "$REPORT" "$CONFIG" "$MUTATE_GLOB" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload HTML report
-        if: always() && steps.stryker.outputs.skipped != 'true'
+        if: always() && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure') && steps.stryker.outputs.skipped != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stryker-${{ matrix.name }}-html-report
@@ -178,7 +209,7 @@ jobs:
           retention-days: 30
 
       - name: Upload JSON report
-        if: always() && steps.stryker.outputs.skipped != 'true'
+        if: always() && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure') && steps.stryker.outputs.skipped != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stryker-${{ matrix.name }}-json-report

@@ -96,11 +96,13 @@ import {
   muteForRun,
   muteLeaseRequests,
   muteOrgOf,
+  narrowedRunMute,
   type HeldMute,
   type MuteOrg,
   type MuteLeaseOptions,
   type RunMute,
 } from '../../modules/forge/AutomationMuteLease.js';
+import { writesOfTheRows, type RunWrites } from '../../modules/forge/writesOfTheRows.js';
 import { queryWithFieldsFallback } from '../../core/common/soqlQueryHelper.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -203,6 +205,7 @@ import {
   readDataStorage,
   readEmailLimits,
   automationBytesOf,
+  rowBytesOf,
   storageCheckOf,
   storageCountedOf,
   storageRefusal,
@@ -287,7 +290,7 @@ import {
   removalStatusWithSweep,
   spansOf,
 } from '../../modules/forge/removalOutcome.js';
-import { forgeRunResult } from '../../modules/forge/runResult.js';
+import { forgeRunResult, writtenByThePlatformOf } from '../../modules/forge/runResult.js';
 import {
   lookupsLeftEmptyByTheRun,
   RunVerifier,
@@ -338,10 +341,12 @@ import {
 } from '../../modules/forge/stages/QueryRoots.js';
 import {
   RootPlanError,
+  RootPlanSweepError,
   dryRunRootPlanPathOf,
   openRootPlan,
   sweepRootPlans,
   type RootPlan,
+  type RootPlanSwept,
 } from '../../modules/forge/roots/rootPlanStore.js';
 import { ownerMapRefusalOf } from '../../modules/forge/ownerMapRefusal.js';
 import {
@@ -1274,15 +1279,21 @@ function removedInItsLine(
 
 /**
  * Of the rows the last part of a journal linked to a record, those linked to
- * one the part created itself — refused as a copy of a record the run had
- * just written, or of one a job of it wrote under no row — and not written
- * with their record: what an entry counts so, as a run that ended counts them
- * (`linkedToCreatedCount`), its results saying them apart from the records
- * the target held.
+ * one the run created itself, in that part or an earlier one (`everyPart`,
+ * the journal read whole) — refused as a copy of a record the run had just
+ * written, or of one a job of it wrote under no row — and not written with
+ * their record: what an entry counts so, as a run that ended counts them
+ * (`linkedToCreatedCount`, `ForgeRunStore.linkedToCreatedCount`), its results
+ * saying them apart from the records the target held. Counted on the last
+ * part's creations alone, a part that took the run up said a row linked to
+ * the first part's account was a record the target held before the run.
  */
-function linkedToCreatedOf(read: ForgeRunJournalRead): number {
+function linkedToCreatedOf(
+  read: ForgeRunJournalRead,
+  everyPart: ForgeRunJournalRead = read,
+): number {
   const own = new Set(
-    [...read.created, ...(read.unattributed ?? [])].flatMap(({ ids }) =>
+    [...everyPart.created, ...(everyPart.unattributed ?? [])].flatMap(({ ids }) =>
       ids.map((id) => id.slice(0, 15)),
     ),
   );
@@ -1296,15 +1307,20 @@ function linkedToCreatedOf(read: ForgeRunJournalRead): number {
 /**
  * The history entry of the last part of a run a closed window stopped, from
  * its journal: what that part created and linked to, interrupted, set up as
- * the journal says — the part it resumed, when it resumed one, named.
+ * the journal says — the part it resumed, when it resumed one, named. Of a
+ * run of several parts, `everyPart` is its journal read whole.
  */
-function interruptedRunOf(read: ForgeRunJournalRead, graph: ForgeGraph): ForgeExecutionResult {
+function interruptedRunOf(
+  read: ForgeRunJournalRead,
+  graph: ForgeGraph,
+  everyPart?: ForgeRunJournalRead,
+): ForgeExecutionResult {
   const created = read.remap.createdByObject.reduce(
     (sum, object) => sum + object.sourceIds.length,
     0,
   );
   const mapped = Object.keys(read.remap.table).length;
-  const linkedToCreated = linkedToCreatedOf(read);
+  const linkedToCreated = linkedToCreatedOf(read, everyPart);
   // What the platform wrote with a record the part created goes with it, as
   // the command line's summary of the journal says it: left out, an entry
   // past the bound said the person accounts' contacts it linked to stayed.
@@ -1345,6 +1361,10 @@ function interruptedRunOf(read: ForgeRunJournalRead, graph: ForgeGraph): ForgeEx
     linkedExistingCount: read.remap.linked.length,
     // Said apart from the records the target held, on any entry: see `linkedToCreatedOf`.
     ...(linkedToCreated > 0 ? { linkedToCreatedCount: linkedToCreated } : {}),
+    // And what the platform wrote with the part's records, as its journal
+    // counted them: Results said them with the records the target held,
+    // where the entry of a run that ended has a card of its own for them.
+    ...writtenByThePlatformOf(read),
     journalId: read.journalId,
     journalPart: Math.max(0, read.parts - 1),
     ...(read.endBefore ? { retryOf: read.endBefore.forgeId, resumed: true as const } : {}),
@@ -2175,6 +2195,13 @@ export class ForgeHandler implements DomainHandler {
    * opened since, nothing else is known of that simulation.
    */
   private readonly samplePlansSwept = new Set<string>();
+  /**
+   * The setups whose simulation's roots a sweep removed, a day old or more,
+   * as the panels opened or a run started, with what they held: a run of
+   * one finds no roots kept, reads its query again and says what the
+   * simulation held (`readAgain`) rather than nothing. Its ids are not kept.
+   */
+  private readonly rootPlansSwept = new Map<string, RootPlanSwept>();
   /** The runs whose records are being verified, by `forgeId`: one verification at a time each. */
   private readonly verifying = new Set<string>();
 
@@ -3394,6 +3421,15 @@ export class ForgeHandler implements DomainHandler {
     let running: Pick<StillRunning<unknown>, 'firing'> = { firing: [] };
     /** The mute a simulation planned, nothing assigned: what its gate prices the lease of. */
     let simulatedMute: RunMute['plan'];
+    /**
+     * The run's mute as planned, from the graph before a row is read, then
+     * again at the write gate for the writes the rows make: what the lease
+     * assigns and the gate prices. Undefined when the run does not mute, or
+     * its plan could not be made.
+     */
+    let runMute: RunMute | undefined;
+    /** What the target runs on the objects of the graph, as read before the run; undefined when not read. */
+    let automationRead: ForgeTargetAutomation | undefined;
     /** The checkpoint the run took before its first write, once taken. */
     let checkpointTaken: RunCheckpointTaken | undefined;
     /** Of a simulation asked for one, what the checkpoint would hold and cost. */
@@ -3492,8 +3528,10 @@ export class ForgeHandler implements DomainHandler {
       });
       const updatedNames = new Set(updated.map((object) => object.objectApiName));
       /** The writes the run makes of each object: every insert, and the updates of its second pass. */
-      const writes: Parameters<typeof stillRunningOf>[2] = (objectApiName, write) =>
+      const writes: RunWrites = (objectApiName, write) =>
         write === 'insert' || (write === 'update' && updatedNames.has(objectApiName));
+      /** Those the rows make, once the write gate has them (`writesOfTheRows`): the graph's until then. */
+      let rowWrites: RunWrites = writes;
       if (!dryRun) {
         const read = await this.automationBeforeTheRun(config.targetOrgId, graph);
         automationSent = automationReadRequests('automation' in read ? read.automation : read);
@@ -3509,6 +3547,7 @@ export class ForgeHandler implements DomainHandler {
             'automation' in read ? read.automation : read,
             { ...this.muteLeases, writes },
           );
+          runMute = planned;
           mute = planned.prepared;
           mutedAutomation = planned.muted;
           mutePlan = planned.plan;
@@ -3523,6 +3562,7 @@ export class ForgeHandler implements DomainHandler {
         // creates under it, and the gate of every run counts it with its
         // records against the target's storage: read from the same plan.
         if ('automation' in read) {
+          automationRead = read.automation;
           running = stillRunningOf(read.automation, mutePlan, writes);
         }
         targetAutomation = automation;
@@ -3622,7 +3662,10 @@ export class ForgeHandler implements DomainHandler {
                   ...this.muteLeases,
                   writes,
                 }).then(
-                  (planned) => planned.plan,
+                  (planned) => {
+                    runMute = planned;
+                    return planned.plan;
+                  },
                   (err: unknown) => {
                     logger.warn(
                       `Forge simulation: the mute could not be planned (${extractErrorMessage(err)})`,
@@ -3631,6 +3674,7 @@ export class ForgeHandler implements DomainHandler {
                   },
                 )
               : undefined;
+          automationRead = read.automation;
           running = stillRunningOf(read.automation, mutePlan, writes);
           simulatedMute = mutePlan;
         }
@@ -3867,13 +3911,34 @@ export class ForgeHandler implements DomainHandler {
         // The lease its mute holds while it writes, from the plan the run took
         // it from, or the one a simulation planned.
         mute: muteLeaseRequests(mute?.plan ?? simulatedMute),
+        // Once the gate has the rows, the writes they make, the mute planned
+        // again for them, and what still runs as they go in: what the gate
+        // counts, scopes the checkpoint from and prices the lease of, and
+        // what the lease assigns. Planned from the graph, a clone of an
+        // account into a client's sandbox assigned a set for a flow of an
+        // object it wrote no record of, and its checkpoint held eleven
+        // objects for three records.
+        atTheRows: (boundary, plan) => {
+          rowWrites = writesOfTheRows(boundary.objects, plan, writes);
+          if (runMute) {
+            runMute = narrowedRunMute(runMute, rowWrites);
+            if (dryRun) {
+              simulatedMute = runMute.plan;
+            } else if (!held) {
+              mute = runMute.prepared;
+              mutedAutomation = runMute.muted;
+            }
+          }
+          if (automationRead) running = stillRunningOf(automationRead, runMute?.plan, rowWrites);
+          return { running, mute: muteLeaseRequests(runMute?.plan) };
+        },
         mayBeInTarget,
         ...(jobsUnderway && jobsUnderway.length > 0 ? { jobsUnderway } : {}),
         ...(dryRun ? {} : { simulated: this.simulations.of(volumeCase) }),
         updatedAfterInsert: [...updatedNames],
         // What the target's automation that still runs creates under each
         // record, counted with the records against its data storage.
-        automationRoom: () => automationRoomOf(running, writes).perRecord,
+        automationRoom: () => automationRoomOf(running, rowWrites).perRecord,
         ...(wholeOrg
           ? {
               wholeOrg: {
@@ -3995,7 +4060,13 @@ export class ForgeHandler implements DomainHandler {
             // A set the lease does not hold leaves running what it was to keep
             // quiet: a sender of it no question named refuses the run, and
             // the end of the run gives the lease back, nothing written.
-            const relit = emails?.afterLease(lease.outcome, emailsAccepted);
+            // Weighed against the plan the lease was taken from, made again
+            // for the rows.
+            const relit = emails?.afterLease(
+              lease.outcome,
+              emailsAccepted,
+              runMute?.plan ? { plan: runMute.plan, writes: rowWrites } : undefined,
+            );
             if (relit) throw new ForgeRunGateError(relit.code, relit.message);
             // A job the run closed and lost may be writing still: its rows
             // would go in with the automation the mute keeps quiet. The lease
@@ -5497,9 +5568,21 @@ export class ForgeHandler implements DomainHandler {
     const storagePath = this.runJournal?.storagePath;
     if (storagePath === undefined) return;
     await this.sweepSamplePlansOf(storagePath, now);
-    await sweepRootPlans(storagePath, now).catch((err: unknown) => {
+    await this.sweepRootPlansOf(storagePath, now);
+  }
+
+  /** Remove the simulations' roots a day old or more, each setup whose roots went noted with what they held. */
+  private async sweepRootPlansOf(storagePath: string, now: Date): Promise<void> {
+    await sweepRootPlans(storagePath, now, (setup, held) =>
+      this.rootPlansSwept.set(setup, held),
+    ).catch((err: unknown) => {
+      // A sweep that went on past what it could not date or remove removed
+      // the others: said so, where the log said nothing was swept.
       logger.warn(
-        `Forge roots: the roots of past simulations were not swept (${extractErrorMessage(err)})`,
+        err instanceof RootPlanSweepError
+          ? `Forge roots: the roots of past simulations were not all swept: ${err.removed} ` +
+              `removed, ${err.left.length} left (${extractErrorMessage(err)})`
+          : `Forge roots: the roots of past simulations were not swept (${extractErrorMessage(err)})`,
       );
     });
   }
@@ -5619,6 +5702,17 @@ export class ForgeHandler implements DomainHandler {
     /** What the lease of the mute the run holds while it writes sends (`muteLeaseRequests`). */
     mute?: number;
     /**
+     * Told the rows and what they come to, once the gate has them, before it
+     * counts or asks anything: answers what still runs as they go in — what
+     * the checkpoint holds the creations of — and what the lease of the mute
+     * planned again for them sends, in place of `checkpoint.ask.running` and
+     * `mute`, made from the graph before a row was read.
+     */
+    atTheRows?: (
+      boundary: ForgeWriteBoundary,
+      plan: WritePlan,
+    ) => { running: Pick<StillRunning<unknown>, 'firing'>; mute: number };
+    /**
      * What was sent the target to prepare the run, read as the gate prices it
      * — the reads of its limits by the gate among it: priced with its writes
      * (`forgeRequestPartsOf`).
@@ -5650,11 +5744,18 @@ export class ForgeHandler implements DomainHandler {
     onConfirmed: () => void;
   }): (boundary: ForgeWriteBoundary) => Promise<Pick<ForgeWriteGateAnswer, 'splitAllowance'>> {
     const first = run.checkpoint;
-    /** The checkpoint's ask, given the objects the rows are of: every one the run writes. */
-    const askOf = (plan: WritePlan): BeforeRunAsk | undefined =>
+    /**
+     * The checkpoint's ask, given the objects the rows are of: every one the
+     * run writes, and what still runs as they go in, once the rows say it.
+     */
+    const askOf = (
+      plan: WritePlan,
+      rows?: { running: Pick<StillRunning<unknown>, 'firing'> },
+    ): BeforeRunAsk | undefined =>
       first && {
         ...first.ask,
-        written: plan.objects.filter(({ rows }) => rows > 0).map((o) => o.objectApiName),
+        ...(rows ? { running: rows.running } : {}),
+        written: plan.objects.filter(({ rows: count }) => count > 0).map((o) => o.objectApiName),
       };
     return async (boundary) => {
       const whole = run.wholeOrg;
@@ -5681,7 +5782,8 @@ export class ForgeHandler implements DomainHandler {
         const { sentBefore } = run;
         const simulated = wholeOrgWritePlanOf(boundary.objects, measures);
         run.onSimulated?.(simulated);
-        const ask = askOf(simulated);
+        const rows = run.atTheRows?.(boundary, simulated);
+        const ask = askOf(simulated, rows);
         let checkpoint: RunCheckpointEstimate | undefined;
         if (first && ask && this.beforeRunCheckpoints && simulated.totalRows > 0) {
           checkpoint = await this.beforeRunCheckpoints.scope(ask, first.own).then(
@@ -5703,7 +5805,7 @@ export class ForgeHandler implements DomainHandler {
           ...(run.updatedAfterInsert ? { updatedAfterInsert: run.updatedAfterInsert } : {}),
           ...(checkpoint ? { checkpoint } : {}),
           ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
-          ...(run.mute !== undefined ? { mute: run.mute } : {}),
+          ...((rows?.mute ?? run.mute) !== undefined ? { mute: rows?.mute ?? run.mute } : {}),
           ...(run.deliverability !== undefined ? { deliverability: run.deliverability } : {}),
           // What was sent the target before, as its run's gate prices it.
           ...(sentBefore ? { sentBefore: () => ({ target: sentBefore() }) } : {}),
@@ -5747,7 +5849,7 @@ export class ForgeHandler implements DomainHandler {
       if (boundary.dryRun) {
         const simulated = writePlanOf(boundary.objects);
         run.onSimulated?.(simulated);
-        const ask = askOf(simulated);
+        const ask = askOf(simulated, run.atTheRows?.(boundary, simulated));
         if (first && ask && this.beforeRunCheckpoints && simulated.totalRows > 0) {
           await this.beforeRunCheckpoints.scope(ask, first.own).then(first.onEstimate, (err) => {
             logger.warn(`Forge simulation: ${beforeRunFailedWords(err)}`);
@@ -5765,6 +5867,8 @@ export class ForgeHandler implements DomainHandler {
       const plan = measures
         ? wholeOrgWritePlanOf(boundary.objects, measures)
         : writePlanOf(boundary.objects);
+      const rows = run.atTheRows?.(boundary, plan);
+      const leaseRequests = rows?.mute ?? run.mute;
       if (plan.totalRows === 0) return {};
       sentTheTarget(run.lookup);
       const limits = await this.readTargetDataStorage(run.targetOrgId);
@@ -5846,7 +5950,7 @@ export class ForgeHandler implements DomainHandler {
       } else {
         budget = limits.dailyApiRequests;
       }
-      const ask = askOf(plan);
+      const ask = askOf(plan, rows);
       let estimate: RunCheckpointEstimate | undefined;
       if (first && ask) {
         const checkpoints = this.beforeRunCheckpoints;
@@ -5871,7 +5975,7 @@ export class ForgeHandler implements DomainHandler {
         ...(run.updatedAfterInsert ? { updatedAfterInsert: run.updatedAfterInsert } : {}),
         ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
         ...(estimate ? { checkpoint: estimate } : {}),
-        ...(run.mute !== undefined ? { mute: run.mute } : {}),
+        ...(leaseRequests !== undefined ? { mute: leaseRequests } : {}),
         ...(run.deliverability !== undefined ? { deliverability: run.deliverability } : {}),
         ...(run.sentBefore ? { sentBefore: run.sentBefore() } : {}),
         budget,
@@ -5947,11 +6051,12 @@ export class ForgeHandler implements DomainHandler {
       };
       // Let through, what it is about to write is noted for a gate of the
       // same target to take off until the run's entry ends it: two runs into
-      // one org at once did not see each other.
+      // one org at once did not see each other. Its end is weighed as this
+      // gate weighs each record, a person account at 4 KB.
       const begin = (): void =>
         noteRunBegun(
           { action: 'forge_execute', orgId: run.targetOrgId, operationId: run.operationId },
-          storage.estimateMB,
+          { mb: storage.estimateMB, rowBytes: rowBytesOf(plan) },
         );
       // The emails the target's flows send as these records go in, against
       // what it has left today: read only when they send some. Past it, a
@@ -6936,7 +7041,13 @@ export class ForgeHandler implements DomainHandler {
         // the journal names, and the call's records in the target: kept, so
         // that the run can be taken up, and the call looked for first.
         if (read.created.length > 0 || journal.callsInFlight(read.journalId) > 0) {
-          const entry = interruptedRunOf(read, startedWith.graph);
+          // A part that took the run up may link to what an earlier part
+          // created: the journal read whole says which.
+          const everyPart =
+            read.parts > 1
+              ? await journal.readAt(journal.pathOf(read.journalId), 'all')
+              : undefined;
+          const entry = interruptedRunOf(read, startedWith.graph, everyPart);
           this.addToHistory(entry, startedWith.config);
           await journal.stop(read.journalId, 'interrupted', entry.forgeId);
         } else if (read.endBefore) {
@@ -9902,8 +10013,10 @@ export class ForgeHandler implements DomainHandler {
    *   last read for that setup, kept a day;
    * - a run of the same setup takes them up and writes those ids rather
    *   than read its query again — a record made in between is not written,
-   *   one deleted is said gone. One more than a day old is handed all the
-   *   same: the run reads its query again and says it (`readAgain`);
+   *   one deleted is said gone. One more than a day old is swept as the
+   *   run starts, or was as the panels opened: what it held is handed in
+   *   its place (`planPastItsDay`), the run reads its query again and says
+   *   it (`readAgain`);
    * - a run that resumes another reads its roots from its journal, and is
    *   handed no plan;
    * - a retry writes the roots of the run it retries (`runToRetry`), whatever
@@ -9957,11 +10070,7 @@ export class ForgeHandler implements DomainHandler {
     const storagePath = this.runJournal?.storagePath;
     if (storagePath === undefined || run.resumes) return handed;
     const now = new Date();
-    await sweepRootPlans(storagePath, now).catch((err: unknown) => {
-      logger.warn(
-        `Forge roots: the roots of past simulations were not swept (${extractErrorMessage(err)})`,
-      );
-    });
+    await this.sweepRootPlansOf(storagePath, now);
     const fingerprint = this.setupFingerprintOf(
       run.graph,
       config,
@@ -9987,6 +10096,15 @@ export class ForgeHandler implements DomainHandler {
         logger.warn(`Forge roots: the simulation's roots no longer read whole (${err.message})`);
       }
     }
-    return { ...handed, fingerprint, ...(plan ? { plan } : {}) };
+    // Swept past its day — just now, or as the panels opened —, what the
+    // simulation held is handed in its place, for the run to say it as it
+    // reads its query again: it read the query again saying nothing. Roots
+    // a simulation kept since are written in their place.
+    const pastItsDay = plan ? undefined : this.rootPlansSwept.get(fingerprint);
+    return {
+      ...handed,
+      fingerprint,
+      ...(plan ? { plan } : pastItsDay ? { planPastItsDay: pastItsDay } : {}),
+    };
   }
 }

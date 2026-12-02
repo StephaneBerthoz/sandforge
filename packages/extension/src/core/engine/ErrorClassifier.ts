@@ -20,7 +20,7 @@ export interface ClassifiedError {
 export class ErrorClassifier {
   /** Classify a single Salesforce error */
   classify(error: SalesforceApiError): ClassifiedError {
-    const classification = getErrorClassification(error.statusCode);
+    const classification = getErrorClassification(error.statusCode, error.message);
     const suggestedAction = this.getSuggestedAction(error.statusCode, classification);
 
     return {
@@ -72,15 +72,15 @@ export class ErrorClassifier {
     return { classified, summary };
   }
 
-  /** Check if a specific error code is retryable */
-  isRetryable(errorCode: string): boolean {
-    return getErrorClassification(errorCode).retryable;
+  /** Check if a specific error code, with its message when given, is retryable */
+  isRetryable(errorCode: string, message?: string): boolean {
+    return getErrorClassification(errorCode, message).retryable;
   }
 
   /** Check if any error in the list should block all further operations */
   hasBlockingError(errors: SalesforceApiError[]): boolean {
     return errors.some((e) => {
-      const classification = getErrorClassification(e.statusCode);
+      const classification = getErrorClassification(e.statusCode, e.message);
       return classification.blockAll === true;
     });
   }

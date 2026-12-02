@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { holdsOnlyOnChange } from './validationRuleFormula.js';
+import { fieldsReadBy, holdsOnlyOnChange } from './validationRuleFormula.js';
 
 /** The validation rules of the trap org's contacts, as the fixture deploys them. */
 const TRAP_RULES = join(
@@ -94,5 +94,44 @@ describe('holdsOnlyOnChange — formulas that can refuse an insert', () => {
     ['nothing', ''],
   ])('keeps a formula it cannot read: %s', (_, formula) => {
     expect(holdsOnlyOnChange(formula)).toBe(false);
+  });
+});
+
+describe('fieldsReadBy', () => {
+  it("reads the fields of the record the trap org's contact rules test, and nothing else of their words", () => {
+    const read = Object.fromEntries(
+      readdirSync(TRAP_RULES).map((file) => [
+        file.replace('.validationRule-meta.xml', ''),
+        fieldsReadBy(formulaOf(file)),
+      ]),
+    );
+
+    expect(read).toEqual({
+      Trap_Email_Required: ['Email'],
+      Trap_Lead_Source_Locked: ['LeadSource'],
+      Trap_Phone_Format: ['Phone'],
+    });
+  });
+
+  it("names a format rule's fields, not the pattern it tests them against", () => {
+    expect(
+      fieldsReadBy(
+        'OR(AND(NOT(ISBLANK(Email)), NOT(REGEX(Email, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,4}"))), ' +
+          'AND(NOT(ISBLANK(MobilePhone)), NOT(BEGINS(MobilePhone, "+"))))',
+      ),
+    ).toEqual(['Email', 'MobilePhone']);
+  });
+
+  it('leaves out a global, a field of a related record and a literal, and names a field once whatever its case', () => {
+    expect(
+      fieldsReadBy(
+        'AND($Profile.Name <> "Integration", Account.Phone <> Phone, phone <> null, ' +
+          'NOT($Setup.Switches__c.Off__c), Amount__c > 100, TRUE)',
+      ),
+    ).toEqual(['Phone', 'Amount__c']);
+  });
+
+  it('says nothing of a formula whose words cannot be read', () => {
+    expect(fieldsReadBy('AND(Email, "unclosed)')).toBeUndefined();
   });
 });

@@ -350,7 +350,7 @@ interface HeldPreview extends PreviewedOrgs {
  * What a clone creates in the target is kept as a seed's is
  * (`SeedRunCreations`), as each call goes and answers, under the request's id:
  * the result names it (`CloneExecutionResult.runId`), and the clone is taken
- * back from its results or from Earlier seeds by the removal a seed takes
+ * back from its results or from Seed's History by the removal a seed takes
  * (`seed:remove`). A record it linked to was the target's, and is not kept.
  */
 export class SeedCloneHandler implements DomainHandler {
@@ -476,7 +476,7 @@ export class SeedCloneHandler implements DomainHandler {
 
   /**
    * Where each clone keeps what it creates in the target, as it writes it,
-   * for its removal from the results or Earlier seeds: what a clone wrote
+   * for its removal from the results or Seed's History: what a clone wrote
    * could not be taken back from SandForge.
    */
   setRunCreations(store: SeedRunCreations): void {
@@ -701,16 +701,29 @@ export class SeedCloneHandler implements DomainHandler {
       /** Each object counted and sampled; its dependencies come with the order, below. */
       const counted: Array<Omit<ClonePreviewResult['objects'][number], 'relationships'>> = [];
 
+      // Every object described in both orgs before any is counted, and those
+      // the target does not show named together: stopped at the first, the
+      // preview was refused again for the next once that one was unticked or
+      // deployed, and the target's admin was handed them one by one.
+      const notInTarget: ObjectNotInTargetError[] = [];
       for (const objectConfig of parsed.objects) {
         // The run stops on either failing too, before writing anything.
-        const [describe, sourceDescribe] = await Promise.all([
-          describedIn('target', objectConfig.objectApiName, () =>
-            targetConn.describe(objectConfig.objectApiName),
-          ),
-          describedIn('source', objectConfig.objectApiName, () =>
-            fetcher.describe(conn, objectConfig.objectApiName),
-          ),
-        ]);
+        let described: [unknown, unknown];
+        try {
+          described = await Promise.all([
+            describedIn('target', objectConfig.objectApiName, () =>
+              targetConn.describe(objectConfig.objectApiName),
+            ),
+            describedIn('source', objectConfig.objectApiName, () =>
+              fetcher.describe(conn, objectConfig.objectApiName),
+            ),
+          ]);
+        } catch (err: unknown) {
+          if (!(err instanceof ObjectNotInTargetError)) throw err;
+          notInTarget.push(err);
+          continue;
+        }
+        const [describe, sourceDescribe] = described;
         checkApiLimits(
           targetConn.limitInfo,
           `seed:clone:preview describe ${objectConfig.objectApiName} in the target`,
@@ -721,7 +734,15 @@ export class SeedCloneHandler implements DomainHandler {
           objectConfig.objectApiName,
           sourceDescribe as DescribeSObjectResultLike,
         );
+      }
+      if (notInTarget.length > 0) {
+        throw new ObjectNotInTargetError(
+          notInTarget.flatMap((absent) => absent.objectApiNames),
+          notInTarget[0].why,
+        );
+      }
 
+      for (const objectConfig of parsed.objects) {
         // What the clone will send: it leaves to the platform the rows the
         // platform writes itself and what cannot go in without one of them
         // (see the execute below). Counted and sampled with the rest, the
@@ -826,6 +847,7 @@ export class SeedCloneHandler implements DomainHandler {
               retryable: false,
               extraPayload: {
                 objectApiName: absent.objectApiName,
+                objectApiNames: absent.objectApiNames,
                 org: orgDisplayName(
                   this.deps.orgManager.getOrg(parsed.targetOrgId),
                   parsed.targetOrgId,
@@ -1393,7 +1415,7 @@ export class SeedCloneHandler implements DomainHandler {
       const written = { objects: 0, records: 0, of: 1 };
       // What the clone creates in the target, kept as each call goes and
       // answers, under the request's id, as a seed's is: it is listed in
-      // Earlier seeds and taken back from there or from its results, also
+      // Seed's History and taken back from there or from its results, also
       // after a reload or a window closed under it. The clone said, before it
       // wrote, that what it wrote could not be removed.
       kept = this.runCreations?.recorder({
@@ -2258,7 +2280,7 @@ export class SeedCloneHandler implements DomainHandler {
       // A clone the cancel stopped did not write every object it was for.
       const status = (cancelled || lookupsLeftEmpty) && reached === 'success' ? 'partial' : reached;
       // Kept whole before the page is answered, a stopped clone's too: what
-      // it wrote can be taken back from its results, or from Earlier seeds.
+      // it wrote can be taken back from its results, or from Seed's History.
       const keptAll = await this.endKept(kept, operationId, { status, cancelled });
       kept = undefined;
       // The checkpoint taken first, kept once a record went, deleted when none did.
@@ -2500,18 +2522,34 @@ async function describedIn<T>(
  */
 const OBJECT_NOT_IN_TARGET = 'OBJECT_NOT_IN_TARGET';
 
-/** A preview's object the target's describe answered NOT_FOUND for. */
+/** A preview's objects the target's describe answered NOT_FOUND for, the first's answer as `why`. */
 class ObjectNotInTargetError extends Error {
+  /** Every object it names, in the order the preview was asked them. */
+  readonly objectApiNames: readonly string[];
+
   constructor(
-    readonly objectApiName: string,
-    why: string,
+    objectApiNames: string | readonly string[],
+    readonly why: string,
   ) {
+    const names = typeof objectApiNames === 'string' ? [objectApiNames] : objectApiNames;
+    const one = names.length === 1;
+    const named = one
+      ? names[0]
+      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const them = one ? 'it' : 'them';
     super(
-      `${objectApiName} is not in the target org, or the user SandForge connects as there may ` +
-        `not see it (${why}): untick it to clone the others, or deploy it to the target first ` +
-        '(Compare, Deploy from Diff) and give that user access to it.',
+      `${named} ${one ? 'is' : 'are'} not in the target org, or the user SandForge connects as ` +
+        `there may not see ${them} (${why}): untick ${them} to clone the others, or deploy ` +
+        `${them} to the target first (Compare, Deploy from Diff) and give that user access to ` +
+        `${them}.`,
     );
+    this.objectApiNames = names;
     this.name = 'ObjectNotInTargetError';
+  }
+
+  /** The first object it names: what a refusal named before it named them all. */
+  get objectApiName(): string {
+    return this.objectApiNames[0] ?? '';
   }
 }
 

@@ -25,7 +25,9 @@ import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { noteStorageBegun, uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -647,6 +649,104 @@ describe('frozen:load, the daily API requests its target has left', () => {
 
     expect(posted('frozen:load:error')).toEqual([]);
     expect(loaderLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it('notes, before its first write, what its gate let it write, for a gate of the same target until its entry ends it', async () => {
+    // A load noted nothing until it ended: a seed, a sync or a clone into
+    // the same org meanwhile read room the load was about to take.
+    const orgId = '00D000000000009AAA';
+    targetWithStorage(5);
+    const sized = (_object: string, rows: number): number => rows * 2048;
+    let whileWriting: ReturnType<typeof uncountedWritesOf>;
+    loaderLoad.mockImplementation(async () => {
+      whileWriting = uncountedWritesOf(orgId, 5, sized);
+      return report();
+    });
+
+    await load({ targetOrgId: orgId });
+
+    expect(posted('frozen:load:error')).toEqual([]);
+    expect(whileWriting).toMatchObject({ runs: 1, writing: 1 });
+    // Its three records and the task the contact flow opens, as its gate counts them.
+    expect(whileWriting?.mb).toBeCloseTo((4 * 2048) / (1024 * 1024), 6);
+    // Ended, it is the two accounts it wrote, no longer one still writing.
+    expect(uncountedWritesOf(orgId, 5, sized)).toEqual({
+      mb: (2 * 2048) / (1024 * 1024),
+      runs: 1,
+      minutes: 1,
+    });
+  });
+
+  it('takes off what another run from this machine is still writing to the target, which it has not counted yet, its preview and its gate alike', async () => {
+    // A seed, a clone, an Autopilot run and a sync each took it off; a load
+    // read the whole of what `/limits` said, and let through records the
+    // other run was about to take the room of.
+    const orgId = '00D000000000006AAA';
+    noteStorageBegun(orgId, 'sandforge-seed-other', 4.995);
+    loaderPlan.mockResolvedValue(PLAN);
+    targetWithStorage(5);
+
+    await send('frozen:load:preview', { targetOrgId: orgId });
+    await load({ targetOrgId: orgId });
+
+    expect(loaderLoad).not.toHaveBeenCalled();
+    const uncountedWrites = { mb: 4.995, runs: 1, minutes: 1, writing: 1 };
+    const preview = posted('frozen:load:preview:response')[0]?.payload.plan as
+      { storage?: Record<string, unknown> } | undefined;
+    const [error] = posted('frozen:load:error');
+    expect(error?.payload).toMatchObject({
+      code: 'FROZEN_STORAGE_EXCEEDED',
+      storage: { remainingMB: 5, maxMB: 5, uncountedWrites },
+    });
+    const message = String(error?.payload.message);
+    expect(message).toContain(
+      'and DEV has 5 MB left of 5 MB (about 5 MB of it taken by what a run from this machine ' +
+        'is still writing to DEV, begun 1 minute(s) ago, which Salesforce has not counted yet).',
+    );
+    expect(preview?.storage).toMatchObject({
+      uncountedWrites,
+      refusal: { code: 'FROZEN_STORAGE_EXCEEDED', message },
+    });
+  });
+
+  it('assigns nothing and writes nothing for a load its Cancel reached as it read the target', async () => {
+    // Listed, a load cancelled while it read what the target runs went on
+    // through its gates, assigned the mute's permission set to the user it
+    // writes as, and was handed to the loader.
+    const org = target(MAX);
+    const registry = new BackgroundOperationRegistry();
+    handler.setRegistry(registry);
+    handler.setTargetAutomation({
+      read: vi.fn(async () => {
+        registry.abort('wv-load-1');
+        return CONTACT_FLOW;
+      }),
+    });
+
+    await load({ muteAutomation: true });
+
+    expect(org.writes).toEqual([]);
+    expect(loaderLoad).not.toHaveBeenCalled();
+    expect(posted('frozen:load:error')[0]?.payload).toMatchObject({
+      code: 'LOAD_CANCELLED',
+      written: 0,
+    });
+    expect(loads()).toEqual([
+      expect.objectContaining({
+        outcome: 'stopped',
+        details: expect.objectContaining({ code: 'LOAD_CANCELLED' }),
+      }),
+    ]);
+  });
+
+  it('notes nothing begun of a load its gate refused', async () => {
+    const orgId = '00D000000000008AAA';
+    targetWithStorage(0);
+
+    await load({ targetOrgId: orgId });
+
+    expect(posted('frozen:load:error')[0]?.payload.code).toBe('FROZEN_STORAGE_EXCEEDED');
+    expect(uncountedWritesOf(orgId, 0, () => 2048)).toBeUndefined();
   });
 
   it('counts the lease of its mute: a load that fits without it is refused with it', async () => {

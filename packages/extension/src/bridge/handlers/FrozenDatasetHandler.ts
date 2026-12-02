@@ -38,7 +38,9 @@ import type {
   FrozenRulesFileInfo,
   FrozenSelectProgress,
   FrozenSelectionSummary,
+  FrozenSentAgainForALock,
   FrozenStatusInfo,
+  FrozenWrittenBeforeStop,
   ForgeRunObjectRecords,
   ForgeTargetAutomation,
   GuardDecision,
@@ -49,6 +51,7 @@ import type {
   RunCheckpointInfo,
   RunCheckpointRequest,
   RunCheckpointTaken,
+  UncountedWrites,
 } from '@sandforge/shared';
 import {
   AUDIT_TRAIL_LIMIT,
@@ -65,7 +68,12 @@ import {
   consultProductionGuard,
   strongerDecision,
 } from '../../core/precheck/consultProductionGuard.js';
-import { AuditTrailStore, emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import {
+  AuditTrailStore,
+  emptyCounts,
+  noteRunBegun,
+  recordWriteRun,
+} from '../../modules/audit/auditTrail.js';
 import {
   NOTHING_REMOVED,
   objectsRemovedOf,
@@ -116,8 +124,10 @@ import {
   checkpointScopeStop,
   countedStorageBytes,
   deliverabilityPartOf,
+  limitsOfOrg,
   readApiBudget,
   readDataStorage,
+  storageCountedWords,
   takeCheckpointFirst,
   readEmailLimits,
   type ApiBudgetCheck,
@@ -271,6 +281,7 @@ import {
   type FrozenManifest,
   type FrozenObjectData,
   type FrozenRecordTypeRef,
+  type LoadWritten,
   type NonReidentificationReport,
   type PostLoadVerdict,
   type PersonContactLink,
@@ -296,6 +307,7 @@ import {
   type LoadRequestsInput,
 } from '../../modules/frozendataset/loadRequests.js';
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
+import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import {
   CheckpointStoreError,
   defaultCheckpointStoreRoot,
@@ -472,6 +484,8 @@ interface FrozenLoadStorage {
   maxMB: number;
   /** MB a reload's purge frees first, counted with what is left; absent for a first load. */
   freedMB?: number;
+  /** Of `remainingMB`, what runs from this machine wrote that the target has not counted yet. */
+  uncountedWrites?: UncountedWrites;
   /** Set when the figures are a pilot's, of its root folder alone. */
   pilot?: true;
 }
@@ -522,8 +536,13 @@ function limitsReadOnce(conn: LimitsTransport): LimitsTransport {
  * target has left, or nothing: the dataset's records at most, by the
  * documented sizes, with what the target's automation that still runs
  * creates under them ({@link loadAutomationBytes}), against what is left
- * and, on a reload, what its purge deletes first. A target that would not
- * say holds nothing back. A pilot, the way out the refusal names, is held to
+ * and, on a reload, what its purge deletes first. What is left is what the
+ * target says less what runs from this machine wrote to it, or are still
+ * writing, that it has not counted yet (`uncountedWrites`), as the gates of
+ * a seed, a clone, an Autopilot run and a sync take it off: read whole, a
+ * load let through records another run was about to take the room of. A
+ * target that would not say holds nothing back. A pilot, the way out the
+ * refusal names, is held to
  * the records of its root folder (`dataset` is then that folder), as its gate
  * on the API requests holds it: let through whatever it took, a folder larger
  * than what the target has left would go on until the target answered
@@ -551,16 +570,20 @@ function loadStorageRefusal(input: {
     .filter((step) => step.deletes)
     .reduce((sum, step) => sum + countedStorageBytes(step.objectApiName, { rows: step.rows }), 0);
   const MB = 1024 * 1024;
-  const { remainingMB, maxMB } = input.storage;
-  if (bytes <= remainingMB * MB + freedBytes) return undefined;
+  const { remainingMB, maxMB, uncountedWrites } = input.storage;
+  const room = Math.max(0, remainingMB - (uncountedWrites?.mb ?? 0));
+  if (bytes <= room * MB + freedBytes) return undefined;
   const storage: FrozenLoadStorage = {
     estimateMB: bytes / MB,
     ...(automationBytes > 0 ? { automationMB: automationBytes / MB } : {}),
     remainingMB,
     maxMB,
     ...(freedBytes > 0 ? { freedMB: freedBytes / MB } : {}),
+    ...(uncountedWrites ? { uncountedWrites } : {}),
     ...(input.pilot === true ? { pilot: true as const } : {}),
   };
+  // What was taken off what the target says it has left, in brackets after it.
+  const counted = storageCountedWords(uncountedWrites ? { uncountedWrites } : {}, input.target);
   const freed =
     storage.freedMB !== undefined
       ? `, and the reload's purge frees about ${megabytesWords(storage.freedMB)} MB first`
@@ -577,9 +600,9 @@ function loadStorageRefusal(input: {
       message:
         `The replay was refused before it wrote anything: the checkpoint's records take about ` +
         `${megabytesWords(storage.estimateMB)} MB of data storage${automation}, and ` +
-        `${input.target} has ${remainingMB} MB left of ${maxMB} MB${freed}. To replay part of ` +
-        'it, ' +
-        `${COMMAND_LINE_REPLAY_WORDS.fewerObjects}; or free data storage in ${input.target}. ` +
+        `${input.target} has ${remainingMB} MB left of ${maxMB} MB${counted}${freed}. To replay ` +
+        `part of it, ${COMMAND_LINE_REPLAY_WORDS.fewerObjects}; or free data storage in ` +
+        `${input.target}. ` +
         'Nothing was written.',
     };
   }
@@ -590,9 +613,9 @@ function loadStorageRefusal(input: {
       message:
         'The pilot was refused before it wrote anything: the records of its root folder take ' +
         `about ${megabytesWords(storage.estimateMB)} MB of data storage${automation}, and ` +
-        `${input.target} has ${remainingMB} MB left of ${maxMB} MB. Extract a smaller dataset, ` +
-        'with a lower budget in the configuration, a new selection and a new extraction; or ' +
-        `free data storage in ${input.target}. Nothing was written.`,
+        `${input.target} has ${remainingMB} MB left of ${maxMB} MB${counted}. Extract a smaller ` +
+        'dataset, with a lower budget in the configuration, a new selection and a new ' +
+        `extraction; or free data storage in ${input.target}. Nothing was written.`,
     };
   }
   return {
@@ -600,11 +623,10 @@ function loadStorageRefusal(input: {
     message:
       `The load was refused before it wrote anything: the dataset's records take about ` +
       `${megabytesWords(storage.estimateMB)} MB of data storage${automation}, and ` +
-      `${input.target} has ${remainingMB} MB left of ${maxMB} MB${freed}. Load a pilot first, ` +
-      'one root folder of ' +
-      'it; or extract a smaller dataset, with a lower budget in the configuration, a new ' +
-      `selection and a new extraction; or free data storage in ${input.target}. Nothing was ` +
-      'written.',
+      `${input.target} has ${remainingMB} MB left of ${maxMB} MB${counted}${freed}. Load a pilot ` +
+      'first, one root folder of it; or extract a smaller dataset, with a lower budget in the ' +
+      'configuration, a new selection and a new extraction; or free data storage in ' +
+      `${input.target}. Nothing was written.`,
   };
 }
 
@@ -693,6 +715,7 @@ function storageFiguresOf(storage: FrozenLoadStorageInfo): FrozenLoadStorage {
     remainingMB: storage.remainingMB,
     maxMB: storage.maxMB,
     ...(storage.freedMB !== undefined ? { freedMB: storage.freedMB } : {}),
+    ...(storage.uncountedWrites ? { uncountedWrites: storage.uncountedWrites } : {}),
     ...(storage.pilot === true ? { pilot: true as const } : {}),
   };
 }
@@ -1445,6 +1468,68 @@ class CheckpointFirstStop extends Error {
  * Of the records inserted, those the org took only once written again without
  * the fields it refused them on, which lack a value the dataset holds.
  */
+/**
+ * What a load a cancel or a failure stopped sent again for a lock, for its
+ * error's payload (`sentAgainForALock`): nothing when none met the lock. No
+ * report follows such a load, and its sends again were in the writer's log
+ * alone.
+ */
+function lockResentPart(
+  written: LoadWritten,
+): { sentAgainForALock: FrozenSentAgainForALock[] } | Record<string, never> {
+  const sentAgainForALock = lockResentOfAStoppedLoad(written);
+  return sentAgainForALock.length > 0 ? { sentAgainForALock } : {};
+}
+
+/**
+ * What a load a cancel or a failure stopped had written per object before
+ * it, as its error carries it (`writtenPerObject`): the records it inserted,
+ * the placeholders it created, the records the target refused, and what its
+ * reload's purge deleted or deactivated, in the order the load reached them.
+ * No report follows such a load: what it created per object was in its
+ * English message alone, and the panel said its count. Nothing when it wrote
+ * and was refused nothing.
+ */
+function writtenPerObjectPart(
+  written: LoadWritten,
+): { writtenPerObject: FrozenWrittenBeforeStop[] } | Record<string, never> {
+  const byObject = new Map<string, FrozenWrittenBeforeStop>();
+  const of = (objectApiName: string): FrozenWrittenBeforeStop => {
+    let counts = byObject.get(objectApiName);
+    if (!counts) {
+      counts = {
+        objectApiName,
+        inserted: 0,
+        placeholders: 0,
+        failed: 0,
+        deleted: 0,
+        deactivated: 0,
+      };
+      byObject.set(objectApiName, counts);
+    }
+    return counts;
+  };
+  for (const object of written.perObject) {
+    const counts = of(object.objectApiName);
+    counts.inserted += object.inserted;
+    counts.failed += object.failed.length;
+  }
+  for (const placeholder of written.placeholders)
+    of(placeholder.placeholderObjectApiName).placeholders++;
+  for (const [objectApiName, rows] of Object.entries(written.purge.deleted)) {
+    of(objectApiName).deleted += rows;
+  }
+  for (const [objectApiName, rows] of Object.entries(written.purge.deactivated)) {
+    of(objectApiName).deactivated += rows;
+  }
+  const writtenPerObject = [...byObject.values()].filter(
+    (counts) =>
+      counts.inserted + counts.placeholders + counts.failed + counts.deleted + counts.deactivated >
+      0,
+  );
+  return writtenPerObject.length > 0 ? { writtenPerObject } : {};
+}
+
 function frozenAuditObjects(
   report: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>,
 ): AuditObjectCounts[] {
@@ -3191,7 +3276,11 @@ export class FrozenDatasetHandler implements DomainHandler {
     /** Said of a pilot, whose `dataset` is its root folder ({@link writtenOf}). */
     pilot?: boolean;
   }): Promise<FrozenLoadStorageInfo | undefined> {
-    const limits = await readDataStorage(input.conn).catch(() => undefined);
+    // Read for the target, as the load's gate reads it: what runs from this
+    // machine wrote to it and it has not counted yet is taken off.
+    const limits = await readDataStorage(limitsOfOrg(input.conn, input.targetOrgId)).catch(
+      () => undefined,
+    );
     if (limits === undefined) return undefined;
     const automationBytes = Math.max(0, input.automationBytes ?? 0);
     const over = loadStorageRefusal({
@@ -3214,6 +3303,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       remainingMB: limits.remainingMB,
       maxMB: limits.maxMB,
       ...(over?.storage.freedMB !== undefined ? { freedMB: over.storage.freedMB } : {}),
+      ...(limits.uncountedWrites ? { uncountedWrites: limits.uncountedWrites } : {}),
       ...(input.pilot === true ? { pilot: true as const } : {}),
       ...(over ? { refusal: { code: FROZEN_STORAGE_EXCEEDED, message: over.message } } : {}),
     };
@@ -3493,10 +3583,16 @@ export class FrozenDatasetHandler implements DomainHandler {
       const tokens = await this.loadTokens(sasDir, guard);
       const rulesPath = this.resolveRulesPath(config);
       if (!(await pathExists(rulesPath))) {
+        // The smallest file there is, and what it does, as the panel's Create
+        // rules file writes it: from the command line, the refusal named no
+        // form of it, and what to write was found by trial.
         throw new RulesFileMissingError(
           rulesPath,
           `Pseudonymization rules file not found at ${rulesPath} — it is the source of truth ` +
-            '(object.field → generator). Create it, or set rulesFilePath in the configuration.',
+            '(object.field → generator). Create it, or set rulesFilePath in the configuration. ' +
+            `The smallest is ${JSON.stringify(EMPTY_RULES_FILE)}: with no rule, the extraction ` +
+            "clears every field, the platform's own words aside, then lists what it kept without " +
+            'a rule and the required fields it left empty, which a load asks a value for.',
         );
       }
       const rules = parsePseudonymRules(JSON.parse(await fs.readFile(rulesPath, 'utf8')));
@@ -3834,7 +3930,24 @@ export class FrozenDatasetHandler implements DomainHandler {
 
   // ── frozen:load ────────────────────────────────────────────────────────
 
+  /**
+   * A load, held under the id of its request from the moment it is asked:
+   * a Cancel sent before it is listed — while a replay's checkpoint is read,
+   * or a reload reads what a removal of the loads it replaces would do — is
+   * taken, and the load writes nothing ({@link runLoad}). Answered "Operation
+   * not found", such a Cancel, or the command line's Ctrl-C, left the load to
+   * write all the same.
+   */
   private async handleLoad(msg: InboundRequest): Promise<void> {
+    const pending = this.registry?.holdUntilStart(msg.id);
+    try {
+      await this.runLoad(msg, pending);
+    } finally {
+      pending?.release();
+    }
+  }
+
+  private async runLoad(msg: InboundRequest, pending: PendingStart | undefined): Promise<void> {
     const parsed = validatePayload(frozenLoadPayloadSchema, msg, 'frozen:load:error', this.deps);
     if (!parsed) return;
     // A replay refused before it started — its checkpoint, its target, the
@@ -3928,6 +4041,27 @@ export class FrozenDatasetHandler implements DomainHandler {
     // rejection when no registry has been injected.
     tracked.catch(() => {});
     this.registry?.register(operationId, audited.module, description, tracked, abortController);
+    // Cancelled before it was listed: stopped before anything is read or taken for it.
+    if (pending?.signal.aborted) abortController.abort();
+    /**
+     * Stop a load its Cancel reached before its first write — as it read the
+     * target, judged its emails, its requests, its storage, or took its
+     * checkpoint —: nothing assigned, nothing written, and it ends as a load
+     * cancelled before it created or purged a record. Read only at its first
+     * write, a load cancelled during its gates went on, and its mute
+     * assigned the bypass set to the user it writes as.
+     */
+    const stopIfCancelled = (): void => {
+      if (!abortController.signal.aborted) return;
+      throw new FrozenLoadCancelledError(
+        {
+          perObject: [],
+          placeholders: [],
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+        },
+        false,
+      );
+    };
 
     // Throttle load progress events to ~10/s (same rationale as forge).
     const throttledProgress = throttleProgress((event: FrozenLoadProgressEvent) => {
@@ -4029,6 +4163,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     let sweeps: SweepOfALoad[] = [];
 
     try {
+      stopIfCancelled();
       const guard = new SasPathGuard();
       const sasDir = source.sasDir(guard);
       sasMark = sasMarkOf(sasDir);
@@ -4251,19 +4386,23 @@ export class FrozenDatasetHandler implements DomainHandler {
       );
       limitsAnswer.catch(() => {});
       const limitsOnce: LimitsTransport = { request: () => limitsAnswer };
-      const limits = await readDataStorage(limitsOnce).catch((err: unknown) => ({
-        unread: extractErrorMessage(err),
-      }));
+      // Read for the target: what it says is noted for the next gate of the
+      // org, and what runs from this machine wrote to it and it has not
+      // counted yet is taken off what it says, as every other gate does.
+      const limits = await readDataStorage(limitsOfOrg(limitsOnce, parsed.targetOrgId)).catch(
+        (err: unknown) => ({ unread: extractErrorMessage(err) }),
+      );
       // A pilot's, of its root folder, as its gate on the API requests counts
       // it: let through, a folder larger than what is left would go on until
       // the target refused it.
       const sent = await this.loadSentOf(conn, pilotWritten);
+      const automationBytes = loadAutomationBytes(read, mute?.plan, pilotWritten, loadWrites);
       const overStorage = loadStorageRefusal({
         dataset: pilotWritten,
         storage: limits,
         ...(sent ? { sent } : {}),
         ...(purged ? { purged } : {}),
-        automationBytes: loadAutomationBytes(read, mute?.plan, pilotWritten, loadWrites),
+        automationBytes,
         target: this.orgNameOf(parsed.targetOrgId),
         ...(replay ? { replay: true } : {}),
         ...(parsed.pilot === true ? { pilot: true } : {}),
@@ -4286,6 +4425,9 @@ export class FrozenDatasetHandler implements DomainHandler {
       if (apiJudged.refused) {
         throw new LoadBudgetStop(apiJudged.refused.message, apiJudged, parsed.targetOrgId);
       }
+      // Its gates read: a Cancel that came meanwhile stops it here, before
+      // anything is kept, taken or assigned for it.
+      stopIfCancelled();
       // A replay keeps what it was asked once every gate let it through,
       // before anything is taken for it: what lists it, and the folder its
       // mapping goes in, outside the checkpoint's own.
@@ -4300,6 +4442,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       // lease and the first write: refused, failed or stopped, the load
       // writes nothing and assigns nothing.
       if (scoped) taken = await this.takeLoadCheckpoint(scoped, abortController.signal);
+      // A take that ended whole as the Cancel came: deleted below, nothing assigned.
+      stopIfCancelled();
       const held = mute?.prepared ? await mute.prepared.acquire(operationId) : undefined;
       if (held) {
         mutedAutomation = held.outcome;
@@ -4313,6 +4457,15 @@ export class FrozenDatasetHandler implements DomainHandler {
         mutedAutomation = await held.release();
         throw new LoadEmailsStop(relit.code, relit.message, emails.info, parsed.targetOrgId);
       }
+      // What its gate let it write, noted before its first write: until its
+      // entry ends it, the storage gates of the same org — a seed's, a
+      // clone's, an Autopilot run's — take it off what `/limits` says. Noted
+      // only as it ended, a load read as room a run into the same org could
+      // take while it wrote.
+      noteRunBegun(
+        { action: audited.action, orgId: parsed.targetOrgId, operationId },
+        (loadRecordsBytes(pilotWritten, sent) + Math.max(0, automationBytes)) / (1024 * 1024),
+      );
       loadStarted = true;
       const load = (): Promise<FrozenLoadReport> =>
         loader.load({
@@ -4550,6 +4703,8 @@ export class FrozenDatasetHandler implements DomainHandler {
             ...withCheckpoint,
             ...withSweeps,
             ...withMute,
+            ...writtenPerObjectPart(err.written),
+            ...lockResentPart(err.written),
           },
         });
         settle();
@@ -4605,6 +4760,8 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...withSweeps,
         ...withMute,
         ...(wroteNothing ? { written: 0 } : {}),
+        ...(failed ? writtenPerObjectPart(failed.written) : {}),
+        ...(failed ? lockResentPart(failed.written) : {}),
       };
       sendHandlerError(this.deps, 'frozen:load', 'frozen:load:error', msg, err, {
         code,

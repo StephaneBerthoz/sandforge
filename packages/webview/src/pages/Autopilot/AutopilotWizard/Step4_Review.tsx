@@ -17,6 +17,7 @@ import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { AutopilotFitSection, type AutopilotFitSectionProps } from './AutopilotFitPanel';
+import { ValidationRulesReview } from './ValidationRulesReview';
 import { orgDisplayName } from '@sandforge/shared';
 
 /** Step4Review component props. */
@@ -120,6 +121,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   const checkpointFirst = useAutopilotStore((s) => s.checkpointFirst);
   const setCheckpointFirst = useAutopilotStore((s) => s.setCheckpointFirst);
   const runEnd = useAutopilotStore((s) => s.runEnd);
+  const validationRules = useAutopilotStore((s) => s.validationRules);
 
   /** Why a lookup is left empty, in the interface language. */
   const reasonOf = (lookup: AutopilotLookupLeftEmpty): string => {
@@ -366,6 +368,9 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
           )}
         </div>
       )}
+      {/* The target's rules that may refuse the inserts, and what lifts each
+          for the user SandForge writes as: named before Run, never evaluated. */}
+      {validationRules && <ValidationRulesReview rules={validationRules} target={targetName} />}
 
       {(notCovered ?? []).length > 0 && (
         <div role="alert" className="flex flex-col gap-1 text-xs" data-testid="step4-not-covered">

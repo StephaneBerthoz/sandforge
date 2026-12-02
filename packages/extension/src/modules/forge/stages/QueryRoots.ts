@@ -92,6 +92,14 @@ export interface ForgeRootsOptions {
    * may choose other records — and said so (`ForgeRunRoots.ofTheRunRetried`).
    */
   planOfTheRunRetried?: true;
+  /**
+   * Of a run handed no plan: what the dry run of its setup had kept, swept
+   * past its day before the run looked for it — as the panels opened, or as
+   * another run started. The query is read, and the result says what the
+   * simulation held (`ForgeRunRoots.readAgain`), as of a plan handed past
+   * its day.
+   */
+  planPastItsDay?: { roots: number; readAt: string };
   /** The most roots the run takes (`maxRoots`), 1 to `FORGE_ROOTS_MAX`. */
   cap: number;
   /** The most records the run reads in all: `FORGE_ROOTS_READ_TOTAL` when absent. */

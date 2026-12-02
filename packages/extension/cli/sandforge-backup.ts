@@ -73,7 +73,7 @@ import { endWith, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
 import { AuthProvider } from '../src/core/connection/AuthProvider.js';
 import type { ReplacedOrgRestoreQuestion } from '../src/bridge/handlers/HandlerTypes.js';
 import { holdOutputWhole } from './wholeOutput.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 const HELP = `sandforge backup — take and restore DataOps snapshots, without the editor.
 
@@ -487,7 +487,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.stderr.write(
         `No snapshot or set ${missing.join(', ')} of ${args.org} in ${args.storeDir}: nothing ` +
           `deleted for ${missing.length === 1 ? 'it' : 'them'}. "${commandOf('backup')} --list ` +
-          `--org ${args.org} --store ${args.storeDir}" names those it keeps.\n`,
+          `--org ${args.org} --store ${typedWord(args.storeDir)}" names those it keeps.\n`,
       );
       process.exitCode = 1;
     }
@@ -525,9 +525,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       // under another name read as a snapshot lost.
       process.stderr.write(
         `No snapshot "${args.restoreId}" in ${args.storeDir}. "${commandOf('backup')} --list ` +
-          `--org ${args.org} --store ${args.storeDir}" names those it keeps; a snapshot taken ` +
-          'with another --store, or with SANDFORGE_JOURNAL_DIR set otherwise, is restored with ' +
-          'that --store. Nothing was written.\n',
+          `--org ${args.org} --store ${typedWord(args.storeDir)}" names those it keeps; a ` +
+          'snapshot taken with another --store, or with SANDFORGE_JOURNAL_DIR set otherwise, is ' +
+          'restored with that --store. Nothing was written.\n',
       );
       process.exit(1);
     }

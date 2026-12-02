@@ -155,6 +155,37 @@ describe('frozenErrorWords', () => {
     ).toBeUndefined();
   });
 
+  it('says what its gate took off what the target says it has left: what runs from this machine wrote that it has not counted yet', () => {
+    // "0.5 MB, and UAT has 5 MB left of 5 MB" read as a refusal made in
+    // error: the gate had taken off what another run was still writing.
+    const storage = {
+      estimateMB: 0.5,
+      remainingMB: 5,
+      maxMB: 5,
+      uncountedWrites: { mb: 4.8, runs: 1, minutes: 2, writing: 1 },
+    };
+    const said = 'Of what the org says it has left, about 4.8 MB is taken by what runs from this';
+
+    expect(
+      frozenErrorWords({ code: 'FROZEN_STORAGE_EXCEEDED', orgId: 'org-uat', storage }, t, aliasOf),
+    ).toContain(`and nothing was written. ${said}`);
+    expect(
+      frozenErrorWords(
+        { code: 'FROZEN_STORAGE_EXCEEDED', orgId: 'org-uat', storage: { ...storage, pilot: true } },
+        t,
+        aliasOf,
+      ),
+    ).toContain(said);
+    expect(
+      frozenErrorWords(
+        { code: 'FROZEN_STORAGE_EXCEEDED', orgId: 'org-uat', storage },
+        t,
+        aliasOf,
+        'replay',
+      ),
+    ).toContain(said);
+  });
+
   it('says a pilot refused for the data storage of its root folder, naming no pilot as the way out', () => {
     // Held to its root folder, a pilot refused so was told to load a pilot first.
     expect(

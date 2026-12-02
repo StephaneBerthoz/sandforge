@@ -9,6 +9,7 @@ import {
   autopilotWritePlan,
   gateAutopilotWrite,
   objectsThePlanWrites,
+  sourceReadBeforeOf,
 } from './AutopilotRunGate';
 
 /** A plan of the given objects, one wave each. */
@@ -250,13 +251,135 @@ describe('gateAutopilotWrite', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it('lets through a plan whose reads the source has the requests for, or would not say it has', async () => {
+  it('asks about a plan whose reads would leave the source short of a tenth of its daily requests, in its figures', async () => {
+    // Only a source past what it has left refused; one its reads would leave
+    // with seven requests went on without a word.
+    const confirm = vi.fn(async (_question: WriteConfirmation) => 'confirmed' as const);
+    const outcome = await gateAutopilotWrite({
+      plan: autopilotWritePlan(
+        planOf('Lead', 'Contact'),
+        new Map([
+          ['Lead', 1_000],
+          ['Contact', 201],
+        ]),
+      ),
+      storage: roomy,
+      readApiBudget: async () => ({ max: 15_000, remaining: 14_000 }),
+      confirmAboveRecords: 2_000,
+      org: 'TARGET',
+      orgTier: 'development',
+      confirm,
+      source: { org: 'SOURCE', readApiBudget: async () => ({ max: 15_000, remaining: 1_000 }) },
+    });
+
+    expect(outcome).toMatchObject({ go: true, asked: true });
+    expect(confirm.mock.calls[0]?.[0].sourceApiRequests).toEqual({
+      org: 'SOURCE',
+      estimate: 7,
+      remaining: 1_000,
+      max: 15_000,
+    });
+
+    confirm.mockResolvedValueOnce('declined' as never);
+    const declined = await gateAutopilotWrite({
+      plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 10]])),
+      storage: roomy,
+      readApiBudget: async () => ({ max: 15_000, remaining: 14_000 }),
+      confirmAboveRecords: 2_000,
+      org: 'TARGET',
+      orgTier: 'development',
+      confirm,
+      source: { org: 'SOURCE', readApiBudget: async () => ({ max: 15_000, remaining: 7 }) },
+    });
+    expect(declined).toMatchObject({ go: false, code: 'WRITE_DECLINED' });
+  });
+
+  it('asks about a plan whose writes would leave the target short of a tenth of its daily requests, as a seed is asked', async () => {
+    // Only a target past what it had left refused; one the plan's writes
+    // would leave with 1 399 of its 15 000 requests went on without a word,
+    // where a seed of the same records was asked.
+    const confirm = vi.fn(async (_question: WriteConfirmation) => 'confirmed' as const);
+    const near = {
+      plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 3]])),
+      storage: { ...roomy, dailyApiRequests: { max: 15_000, remaining: 1_400 } },
+      readApiBudget: requestsReadApart,
+      confirmAboveRecords: 2_000,
+      org: 'TARGET',
+      orgTier: 'development' as const,
+      confirm,
+    };
+
+    expect(await gateAutopilotWrite(near)).toMatchObject({ go: true, asked: true });
+    expect(confirm.mock.calls[0]?.[0]).toMatchObject({
+      stage: 'write',
+      module: 'autopilot',
+      apiRequests: { estimate: 1, remaining: 1_400, max: 15_000 },
+    });
+
+    // A question, not a refusal: declined, nothing is written.
+    confirm.mockResolvedValueOnce('declined' as never);
+    expect(await gateAutopilotWrite(near)).toMatchObject({ go: false, code: 'WRITE_DECLINED' });
+
+    // With requests to spare, or a target whose limits list none, nothing is asked.
+    for (const storage of [
+      { ...roomy, dailyApiRequests: { max: 15_000, remaining: 1_501 } },
+      roomy,
+    ]) {
+      const unasked = vi.fn();
+      const outcome = await gateAutopilotWrite({ ...near, storage, confirm: unasked });
+      expect(outcome).toMatchObject({ go: true, asked: false });
+      expect(unasked).not.toHaveBeenCalled();
+    }
+  });
+
+  it('says in its question about the source what the scan and the fit read of it to make the plan', async () => {
+    // The question said the run's reads alone, where the command line said
+    // what the scan had spent of the same day before any gate.
+    const confirm = vi.fn(async (_question: WriteConfirmation) => 'confirmed' as const);
+    const ask = (readBefore?: { scan?: number; fit?: number }) =>
+      gateAutopilotWrite({
+        plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 1_000]])),
+        storage: roomy,
+        readApiBudget: async () => ({ max: 15_000, remaining: 14_000 }),
+        confirmAboveRecords: 2_000,
+        org: 'TARGET',
+        orgTier: 'development',
+        confirm,
+        source: {
+          org: 'SOURCE',
+          readApiBudget: async () => ({ max: 15_000, remaining: 1_000 }),
+          ...(readBefore ? { readBefore } : {}),
+        },
+      });
+
+    await ask({ scan: 13, fit: 19 });
+    expect(confirm.mock.calls[0]?.[0].sourceApiRequests).toEqual({
+      org: 'SOURCE',
+      estimate: 5,
+      remaining: 1_000,
+      max: 15_000,
+      readBefore: { scan: 13, fit: 19 },
+    });
+    await ask();
+    expect(confirm.mock.calls[1]?.[0].sourceApiRequests).not.toHaveProperty('readBefore');
+  });
+
+  it('counts what the scan and the fit of the plan under review read of the source, none when none was counted', () => {
+    expect(sourceReadBeforeOf(13, { requestsRead: 19 })).toEqual({ scan: 13, fit: 19 });
+    expect(sourceReadBeforeOf(13, undefined)).toEqual({ scan: 13 });
+    expect(sourceReadBeforeOf(undefined, { requestsRead: 19 })).toEqual({ fit: 19 });
+    expect(sourceReadBeforeOf(0, { requestsRead: 0 })).toBeUndefined();
+    expect(sourceReadBeforeOf(undefined, undefined)).toBeUndefined();
+  });
+
+  it('lets through, unasked, a plan whose reads the source has the requests for, or would not say it has', async () => {
     for (const readSource of [
-      async () => ({ max: 15_000, remaining: 7 }),
+      async () => ({ max: 15_000, remaining: 14_000 }),
       async (): Promise<never> => {
         throw new Error('INSUFFICIENT_ACCESS');
       },
     ]) {
+      const confirm = vi.fn();
       const outcome = await gateAutopilotWrite({
         plan: autopilotWritePlan(
           planOf('Lead', 'Contact'),
@@ -270,11 +393,12 @@ describe('gateAutopilotWrite', () => {
         confirmAboveRecords: 2_000,
         org: 'TARGET',
         orgTier: 'development',
-        confirm: vi.fn(),
+        confirm,
         source: { org: 'SOURCE', readApiBudget: readSource },
       });
 
-      expect(outcome).toMatchObject({ go: true });
+      expect(outcome).toMatchObject({ go: true, asked: false });
+      expect(confirm).not.toHaveBeenCalled();
     }
   });
 

@@ -699,7 +699,9 @@ describe('a sweep asked with the removal of a Seed run', () => {
         expect(tied.ids('DuplicateRecordSet')).toEqual([THE_RUNS, SHARED]);
       });
 
-      it('says the set the org refused, the run’s own records gone, and stays a success', async () => {
+      it('says the set the org refused, the run’s own records gone, and ends partial, as a record of the run it refused does', async () => {
+        // Run for real from the command line: a flow before the sets' delete
+        // refused it, and the removal said success, the refusal in its line alone.
         vi.mocked(getJsforceConnection).mockResolvedValue({
           ...tied.conn,
           sobject: (object: string) =>
@@ -719,13 +721,16 @@ describe('a sweep asked with the removal of a Seed run', () => {
 
         await handler.handle(buildMsg('seed:remove', { runId: 'op-seed' }));
 
-        expect(answer()).toMatchObject({ status: 'success' });
+        expect(answer()).toMatchObject({ status: 'partial' });
         expect(answer()?.objects.at(-1)).toMatchObject({
           objectApiName: 'DuplicateRecordSet',
           refused: 1,
           reasons: [expect.stringContaining('INSUFFICIENT_ACCESS_OR_READONLY')],
         });
         expect(tied.ids('DuplicateRecordSet')).toEqual([THE_RUNS, SHARED]);
+        expect(new AuditTrailStore(store).list().entries.at(-1)).toMatchObject({
+          outcome: 'partial',
+        });
       });
 
       describe('asked to mute the target’s automation', () => {

@@ -30,7 +30,7 @@ import type {
   RunDeliverability,
 } from './forge.types.js';
 import type { SyncValidationRule } from './sync.types.js';
-import type { RecordTypeGiven, SentAgainForALock } from './common.types.js';
+import type { RecordTypeGiven, SentAgainForALock, UncountedWrites } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 
 /**
@@ -525,8 +525,21 @@ export interface FrozenManifestInfo {
  */
 export interface FrozenExcludedObject {
   objectApiName: string;
+  /** Why, in the extension's English: what the command line prints. */
   reason: string;
   cause?: 'notInTarget' | 'notCreateable';
+  /**
+   * Of `notInTarget`, what the target said as its describe failed, in its own
+   * words: the panel quotes it in a sentence of its language. Absent from
+   * reports written before it was kept.
+   */
+  detail?: string;
+  /**
+   * Of `notCreateable`, the records of the dataset it leaves unloaded: the
+   * panel counts them in its language. Absent from reports written before it
+   * was kept.
+   */
+  records?: number;
 }
 
 /**
@@ -659,9 +672,34 @@ export interface FrozenSentAgainForALock extends SentAgainForALock {
    * to Draft for its delete and given its status back; each update counted
    * on its own, `written` the ones the target took. `delete`: a record the
    * purge deleted, by the purge's last word on it, `written` the ones it
-   * counts purged.
+   * counts purged. `placeholder`: a technical placeholder the load created
+   * for a required lookup, `written` the ones the target took; it has no
+   * object's result to be said on. `insert`: a record of the dataset the load
+   * inserted, only in what the error of a load a cancel or a failure stopped
+   * carries (`frozen:load:error`, `sentAgainForALock`), which no report
+   * follows — a report says those on each object's result.
    */
-  write: 'update' | 'delete';
+  write: 'insert' | 'placeholder' | 'update' | 'delete';
+}
+
+/**
+ * Of one object, what a load a cancel or a failure stopped had written to
+ * its target before it stopped, as the error of that load carries it
+ * (`frozen:load:error`, `writtenPerObject`): no report follows such a load,
+ * and what it created per object was said in its English message alone.
+ */
+export interface FrozenWrittenBeforeStop {
+  objectApiName: string;
+  /** Records of the dataset it inserted. */
+  inserted: number;
+  /** Technical placeholders it created of this object for a required lookup. */
+  placeholders: number;
+  /** Records of the dataset the target refused. */
+  failed: number;
+  /** Records earlier loads created that its reload's purge deleted. */
+  deleted: number;
+  /** And those it deactivated, of an object the platform does not delete. */
+  deactivated: number;
 }
 
 /** Final load report — every exclusion/adjustment is listed. */
@@ -1083,6 +1121,12 @@ export interface FrozenLoadStorageInfo {
   maxMB: number;
   /** MB a reload's purge frees first, counted with what is left; absent for a first load. */
   freedMB?: number;
+  /**
+   * Of `remainingMB`, what runs from this machine wrote to the target, or are
+   * still writing, that it has not counted yet, taken off what is left as the
+   * gates of the other modules take it: absent when nothing is.
+   */
+  uncountedWrites?: UncountedWrites;
   /** Set when the figures are a pilot's, of its root folder alone: its refusal names no pilot. */
   pilot?: true;
   refusal?: { code: string; message: string };

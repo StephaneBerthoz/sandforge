@@ -8,6 +8,7 @@ import {
   seedFitBudgetOf,
   seedPartitionOf,
   seedRequestsEstimate,
+  seedRowBytes,
   seedRunReads,
   seedWritesEstimate,
   seedStorageBytes,
@@ -187,7 +188,14 @@ describe('seedStorageGate', () => {
         max: 15_000,
         remaining: 15_000,
       },
+      rowBytes: seedRowBytes(CRM_STARTER, []),
     });
+  });
+
+  it('says what it weighs a record of each object at, a person account at 4 KB, for the end of the seed to be weighed by', async () => {
+    const gate = await seedStorageGate(limits(5, 5), CRM_STARTER, ['Account'], 'my-dev-org');
+
+    expect(gate.rowBytes).toMatchObject({ Account: 4096, Contact: 2048 });
   });
 
   it('refuses a seed past the API requests the org has left today, read from the same limits', async () => {

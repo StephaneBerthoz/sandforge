@@ -132,7 +132,7 @@ interface CsvExecutionResultPayload {
   cancelled?: boolean;
   /**
    * The id what the import created is kept under, for its removal from the
-   * results or Earlier seeds (`seed:remove`): set when it created a record.
+   * results or Seed's History (`seed:remove`): set when it created a record.
    */
   runId?: string;
   /**
@@ -156,7 +156,7 @@ interface CsvExecutionResultPayload {
  *
  * What an import creates is kept as a seed's is (`SeedRunCreations`), as each
  * call goes and answers, under the request's id: the response names it, and
- * the import is taken back from its results or from Earlier seeds by the
+ * the import is taken back from its results or from Seed's History by the
  * removal a seed takes (`seed:remove`).
  */
 export class SeedCsvHandler implements DomainHandler {
@@ -188,7 +188,7 @@ export class SeedCsvHandler implements DomainHandler {
 
   /**
    * Where each import keeps what it creates, as it writes it, for its removal
-   * from the results or Earlier seeds: what an import wrote could not be
+   * from the results or Seed's History: what an import wrote could not be
    * taken back from SandForge.
    */
   setRunCreations(store: SeedRunCreations): void {
@@ -633,13 +633,18 @@ export class SeedCsvHandler implements DomainHandler {
         const rows = parsed.records.length;
         const fitting = rowsThatFit(parsed.objectApiName, rows, storage);
         const counted = storageCountedOf(storage);
+        // None fits under half a MB left, what `/limits` may round up: no
+        // part of a split file would go in, and the way out is the room.
+        const wayOut =
+          fitting > 0
+            ? `room for about ${fitting} of them: split the file and import one part at a ` +
+              'time, freeing data storage in between as needed.'
+            : `room for none of them: free data storage in ${targetName}, then import it again.`;
         const message =
           `The import was refused before it wrote anything: its ${rows} rows take about ` +
           `${megabytesWords(storage.estimateMB)} MB of data storage, and ${targetName} has ` +
           `${storage.remainingMB} MB left of ${storage.maxMB} MB` +
-          `${storageCountedWords(counted, targetName)}, room for about ${fitting} of ` +
-          'them: split the file and import one part at a time, freeing data storage in between ' +
-          'as needed. Nothing was written.';
+          `${storageCountedWords(counted, targetName)}, ${wayOut} Nothing was written.`;
         recordWriteRun(this.deps, {
           ...run,
           outcome: 'stopped',
@@ -819,7 +824,7 @@ export class SeedCsvHandler implements DomainHandler {
         this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200) ?? 200;
       failure.batchSize = defaultBatchSize;
       // What the import creates, kept as each call goes and answers, under
-      // the request's id, as a seed's is: it is listed in Earlier seeds and
+      // the request's id, as a seed's is: it is listed in Seed's History and
       // taken back from there or from its results, also after a reload or a
       // window closed under it. The import said, before it wrote, that what
       // it wrote could not be removed.
@@ -950,7 +955,7 @@ export class SeedCsvHandler implements DomainHandler {
       }
 
       // Kept whole before the page is answered, a stopped import's too: what
-      // it wrote can be taken back from its results, or from Earlier seeds.
+      // it wrote can be taken back from its results, or from Seed's History.
       const keptAll = await this.endKept(kept, operationId, {
         status: cancelled && reached === 'success' ? 'partial' : reached,
         cancelled,

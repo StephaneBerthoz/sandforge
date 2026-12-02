@@ -645,6 +645,29 @@ describe('diffEstimate', () => {
     ).toBe(3 + 3);
   });
 
+  it('prices the read after its pass of the records to delete a rewind keeps for what hangs from them: what lies outside under them read again, and who changed them named', () => {
+    const outsideUnder = new Map([
+      [
+        'Contact',
+        { ...relationshipsOf({ childRelationships: [] }), outside: { all: 12, worked: 12 } },
+      ],
+    ]);
+    const read = {
+      objects: CHECKPOINT,
+      diff: { objects: FOUND, unread: [] },
+      relationships: outsideUnder,
+      automationRequests: 0,
+    };
+    const gone = rewindEstimate(read).apiRequests;
+    const kept = rewindEstimate({ ...read, kept: [{ objectApiName: 'Contact', count: 2 }] });
+
+    // Of the 12 relationships outside, five reads a call, and the names of
+    // those who changed what it found: priced as gone, a rewind that kept
+    // two contacts for their duplicate rule's items sent 90 requests for 81
+    // estimated, live.
+    expect(kept.apiRequests - gone).toBeGreaterThanOrEqual(Math.ceil(12 / 5) + 1);
+  });
+
   it('sends again the reads of FieldDefinition the last read sent to tell a custom field deleted since from one hidden, and none when it sent none', () => {
     const read = { objects: CHECKPOINT, diff: { objects: FOUND, unread: [] } };
     const told = { ...read, diff: { ...read.diff, fieldsRequests: 2 } };
@@ -958,8 +981,9 @@ describe('rewindEstimate', () => {
 
     // OrderStatus once; per batch of 200 its statuses read by id and what
     // holds them read as the delete reads it (each relationship asked once
-    // past 200); then two updates.
-    expect(deleting('Order') - deleting('Account')).toBe(1 + 2 + (2 + 2 * 2) + 2);
+    // past 200); then two updates; and its statuses read again by id, to give
+    // back those the delete left.
+    expect(deleting('Order') - deleting('Account')).toBe(1 + 2 + (2 + 2 * 2) + 2 + 2);
     expect(deleting('Contract')).toBe(deleting('Account'));
   });
 

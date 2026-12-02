@@ -31,6 +31,7 @@ import {
 } from '@sandforge/shared';
 import { formatMB } from '../modules/forge/ForgeRunGate';
 import { UNCOUNTED_WINDOW_MINUTES } from '../modules/forge/storageWritten';
+import { endRunBegun } from '../modules/audit/auditTrail';
 import { uiLocaleOf } from '../core/i18n/catalogueText';
 import type { ConfigStore } from '../core/storage/ConfigStore';
 import type { WebviewStateSync } from '../bridge/WebviewStateSync';
@@ -729,6 +730,18 @@ function limitsLines(question: WriteConfirmation): string[] {
         ),
       );
     }
+    // The half MB the gate kept off for the rounding of `/limits`, when it
+    // alone made the rows near: 3.7 MB of 5 MB said left read as 74 % beside
+    // "more than 80% of what is left".
+    if (storage.roundingMB !== undefined) {
+      lines.push(
+        vscode.l10n.t(
+          '{0} says what it has left rounded to the MB: up to {1} MB of it may be taken already, and it is taken off what is left.',
+          question.org,
+          formatMB(storage.roundingMB),
+        ),
+      );
+    }
     if (storage.near) {
       lines.push(
         vscode.l10n.t(
@@ -786,6 +799,44 @@ function limitsLines(question: WriteConfirmation): string[] {
       );
     }
     if (fit > 0) lines.push(vscode.l10n.t('{0} of them fit the run to the storage.', fit));
+  }
+  // The day's API requests an Autopilot run's reads would leave its source
+  // short of: often a production org, whose integrations draw on them.
+  const source = question.sourceApiRequests;
+  if (source) {
+    lines.push(
+      vscode.l10n.t(
+        'The run reads the source records in about {0} API requests, and {1} has {2} of its {3} daily requests left: it would leave that org with less than a tenth of them.',
+        source.estimate,
+        source.org,
+        source.remaining,
+        source.max,
+      ),
+    );
+    // And what the scan and the fit read of it to make the plan, spent
+    // before any gate: the question said the run's reads alone.
+    const { scan = 0, fit = 0 } = source.readBefore ?? {};
+    if (scan + fit > 0) {
+      lines.push(
+        scan > 0 && fit > 0
+          ? vscode.l10n.t(
+              'Beside them, the scan and the fit read {0} requests of {1} to make the plan.',
+              scan + fit,
+              source.org,
+            )
+          : scan > 0
+            ? vscode.l10n.t(
+                'Beside them, the scan read {0} requests of {1} to make the plan.',
+                scan,
+                source.org,
+              )
+            : vscode.l10n.t(
+                'Beside them, the fit read {0} requests of {1} to make the plan.',
+                fit,
+                source.org,
+              ),
+      );
+    }
   }
   return lines;
 }
@@ -2212,6 +2263,10 @@ export function createBackgroundComposition(
   const offlineManager = new OfflineManager(configStore);
   const piiDetector = new PIIDetector();
   const backgroundRegistry = new BackgroundOperationRegistry();
+  // A run whose path noted its start for the storage gates of its org and
+  // never its end ends with its operation, taken for what its gate let it
+  // through: its process the window's, it stayed "still writing" for a day.
+  backgroundRegistry.onSettled((operationId) => endRunBegun(operationId));
 
   return { performanceTracker, productionGuard, offlineManager, piiDetector, backgroundRegistry };
 }

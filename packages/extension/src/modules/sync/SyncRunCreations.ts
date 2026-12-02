@@ -42,6 +42,12 @@ import {
   forgeRemovalPlanLeft,
   runCheckpointNoteCodeFields,
 } from '@sandforge/shared';
+import {
+  OWNER_ONLY_DIR_MODE,
+  OWNER_ONLY_FILE_MODE,
+  makeOwnerOnlyDir,
+  shutOwnerOnly,
+} from '../../core/storage/ownerOnlyFiles.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import { SyncIdMap } from './SyncIdMap.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
@@ -112,6 +118,13 @@ export interface SyncRunCreationsDeps {
  * The store over Node's file system, under the extension's storage directory,
  * or the directory the command line is told.
  *
+ * The runs' folders and every file in them are their owner's alone, where
+ * the platform keeps such modes (`ownerOnlyFiles`): they name the records
+ * each run created and the org it wrote them to. A folder an earlier version
+ * left open is shut as its runs are listed or written to. The folder a run's
+ * file the command line is handed sits in (`runsDir` empty) is the user's,
+ * and is never shut: only the files written there are their owner's alone.
+ *
  * @param onDropped - See {@link SyncRunCreationsDeps.onDropped}.
  */
 export function nodeSyncRunCreations(
@@ -119,16 +132,21 @@ export function nodeSyncRunCreations(
   runsDir?: string,
   onDropped?: (run: SyncRunKept) => void,
 ): SyncRunCreations {
+  const ownFolder = (dirPath: string): boolean =>
+    path.resolve(dirPath) !== path.resolve(storagePath);
   return new SyncRunCreations({
     storagePath,
     ...(runsDir !== undefined ? { runsDir } : {}),
     ...(onDropped ? { onDropped } : {}),
     readFile: (filePath) => readFile(filePath, 'utf8'),
-    writeFile: (filePath, content) => writeFile(filePath, content, 'utf8'),
-    appendFile: (filePath, content) => appendFile(filePath, content, 'utf8'),
+    writeFile: (filePath, content) =>
+      writeFile(filePath, content, { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE }),
+    appendFile: (filePath, content) =>
+      appendFile(filePath, content, { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE }),
     rename: (from, to) => rename(from, to),
     mkdir: async (dirPath) => {
-      await mkdir(dirPath, { recursive: true });
+      if (ownFolder(dirPath)) await makeOwnerOnlyDir(dirPath);
+      else await mkdir(dirPath, { recursive: true, mode: OWNER_ONLY_DIR_MODE });
     },
     rm: (filePath) => rm(filePath, { force: true }),
     listFiles: async (dirPath) => {
@@ -139,6 +157,7 @@ export function nodeSyncRunCreations(
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw err;
       }
+      if (ownFolder(dirPath)) await shutOwnerOnly(dirPath, OWNER_ONLY_DIR_MODE);
       const files: SyncRunFileEntry[] = [];
       for (const name of names) {
         // Removed between the listing and now, by another window's bound.

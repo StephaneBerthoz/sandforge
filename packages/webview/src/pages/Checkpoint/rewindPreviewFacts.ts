@@ -339,10 +339,16 @@ const MADE_AS_DRAFT_OBJECTS: ReadonlySet<string> = new Set(['Order', 'Contract']
  * record it removes is a delete of {@link FILE_LINK_OBJECT}, one it puts back
  * an insert, one it gives its sharing back an update, as the rewind lists
  * them: a trigger on links — a file attached updates its case — runs on each.
+ * What goes with a parent it deletes (`withParentDeleted`) runs nothing of
+ * its own: Salesforce ran neither the trigger nor the flow of a task deleted
+ * with its contact, nor of a contact deleted with its account.
  */
 export function rewindSteps(
-  diff: Pick<RewindDiff, 'objects'> & Partial<Pick<RewindDiff, 'files'>>,
+  diff: Pick<RewindDiff, 'objects'> & Partial<Pick<RewindDiff, 'files' | 'withParentDeleted'>>,
 ): ForgeRemovalSteps {
+  const along = new Map(
+    (diff.withParentDeleted ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
+  );
   const rows = diff.objects.map((object) => ({
     ...rowOf(object),
     carriers: carriersOf(object),
@@ -356,9 +362,12 @@ export function rewindSteps(
   const linked = (step: string[], writes: number): string[] =>
     writes > 0 ? [...step, FILE_LINK_OBJECT] : step;
   const deleted = rows
-    .filter((row) => row.toDelete + row.carriers > 0)
+    .filter((row) => row.toDelete - (along.get(row.objectApiName) ?? 0) + row.carriers > 0)
     .map((row) => row.objectApiName);
-  const drafted = deleted.filter((name) => name === SET_TO_DRAFT_OBJECT);
+  // An order that goes with its account is set back to Draft all the same.
+  const drafted = rows
+    .filter((row) => row.objectApiName === SET_TO_DRAFT_OBJECT && row.toDelete > 0)
+    .map((row) => row.objectApiName);
   return {
     bringBack: rows
       .filter((row) => row.toBringBack + row.carriers > 0)
@@ -407,11 +416,12 @@ export function pickedDiff(diff: RewindDiff, picked: readonly string[]): RewindD
  * The diff a rewind limited to the objects of `plan` is counted by, as the
  * command line counts it (`selectionDiff` of sandforge-checkpoint): the
  * objects picked and those not picked the plan writes to, each with the
- * plan's numbers in place of the diff's, and what Undo couldn't bring back as
- * the plan says it. A class the plan acts on whole keeps what the diff says
- * of it — the field values to give back, the records that come back with a
- * parent — and one it acts on in part says only the plan's number, as the
- * diff's details would count what the plan leaves. Of an object not picked,
+ * plan's numbers in place of the diff's, and what Undo couldn't bring back and
+ * what goes with a parent it deletes as the plan says them. A class the plan
+ * acts on whole keeps what the diff says of it — the field values to give
+ * back, the records that come back with a parent — and one it acts on in part
+ * says only the plan's number, as the diff's details would count what the
+ * plan leaves. Of an object not picked,
  * the records made since that come back with a record the rewind brings back
  * are all it deletes, and nothing else of it is said: who changed it, what it
  * cannot undo, its fields, are of a rewind that leaves it as it is.
@@ -470,6 +480,12 @@ export function selectionDiff(diff: RewindDiff, plan: RewindSelectionPlan): Rewi
         };
       }),
     undoCannot: [...plan.undoCannot],
+    // What goes with a record it deletes, as the plan says, of every object
+    // it writes to: a relation goes with the contact a rewind of contacts
+    // alone deletes.
+    withParentDeleted: plan.acts.flatMap(({ objectApiName, withParent }) =>
+      (withParent ?? 0) > 0 ? [{ objectApiName, count: withParent ?? 0 }] : [],
+    ),
   };
 }
 
@@ -483,11 +499,18 @@ export interface UnpickedDeleted {
  * Of the objects not picked, those a rewind limited to the plan's objects
  * deletes records of again: made since, they come back with a record it
  * brings back, and leaving them would make a state that never existed. What
- * goes with a record it deletes is not among them (`goneWith`).
+ * goes with a record it deletes is not among them (`goneWith`), nor what it
+ * deletes on its own before a record it points at, which Undo couldn't bring
+ * back and the plan names among those (`undoCannot`).
  */
-export function deletedAgain(plan: Pick<RewindSelectionPlan, 'acts'>): UnpickedDeleted[] {
+export function deletedAgain(
+  plan: Pick<RewindSelectionPlan, 'acts'> & Partial<Pick<RewindSelectionPlan, 'undoCannot'>>,
+): UnpickedDeleted[] {
   return plan.acts.flatMap((act) => {
-    const records = act.toDelete - (act.withParent ?? 0);
+    const alone = (plan.undoCannot ?? [])
+      .filter((cannot) => cannot.objectApiName === act.objectApiName)
+      .reduce((sum, cannot) => sum + cannot.count, 0);
+    const records = act.toDelete - (act.withParent ?? 0) - alone;
     return !act.picked && records > 0 ? [{ objectApiName: act.objectApiName, records }] : [];
   });
 }

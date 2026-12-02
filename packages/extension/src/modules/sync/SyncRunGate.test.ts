@@ -649,6 +649,49 @@ describe('of a run both ways, the whole read of the target it compares with', ()
     expect(bothSent.api.estimate).toBe(oneSent.api.estimate + 2 + (1 + 3) + (1 + 1));
   });
 
+  it('says that the whole read of the target is read again after a passing failure, its requests on top, where the run reads it so, and counts it nowhere', async () => {
+    // The panel reads the target again whole, its describe and its pages,
+    // when a read fails for a passing reason; the estimate priced it once.
+    const countTarget = vi.fn(async () => 2_500);
+    const accounts = counted([{ objectApiName: 'Account', operation: 'update', rows: 10 }]);
+    const budget = {
+      readStorage: async () => ({
+        maxMB: 5,
+        remainingMB: 3,
+        dailyApiRequests: { max: 15_000, remaining: 14_000 },
+      }),
+    };
+    const once = await measureSyncWrite(accounts, measures({ ...budget, countTarget }));
+    const again = await measureSyncWrite(
+      accounts,
+      measures({ ...budget, countTarget, readRetries: 3 }),
+    );
+    const oneWay = await measureSyncWrite(accounts, measures({ ...budget, readRetries: 3 }));
+
+    expect(again.check.apiRequests).toMatchObject({ estimate: once.api.estimate, readsAgain: 3 });
+    expect(once.check.apiRequests?.readsAgain).toBeUndefined();
+    expect(oneWay.check.apiRequests?.readsAgain).toBeUndefined();
+
+    const short = await measureSyncWrite(
+      accounts,
+      measures({
+        countTarget,
+        readRetries: 3,
+        readStorage: async () => ({
+          maxMB: 5,
+          remainingMB: 3,
+          dailyApiRequests: { max: 15_000, remaining: 4 },
+        }),
+      }),
+    );
+    const [stop] = syncGateStops(short, { policy: 'ask', org: 'TRAP' });
+    expect(stop?.message).toContain(
+      'which no estimate made before the write can count. A read of the target that fails for ' +
+        'a passing reason is sent again whole, up to 3 more times: its requests are not ' +
+        'counted either. Nothing was written.',
+    );
+  });
+
   /** An account of 600 custom fields: too wide for one statement to name them. */
   const WIDE = [
     'Id',

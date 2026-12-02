@@ -1605,6 +1605,167 @@ describe('FrozenDatasetHandler', () => {
         ]);
       });
 
+      it('hands the panel, with the error of a load a cancel or a failure stopped, what it sent again for a lock before it', async () => {
+        // No report follows such a load: what met the lock before it stopped
+        // was in the writer's log alone.
+        const { config } = writeDataset();
+        wire(config);
+        const written = {
+          perObject: [
+            {
+              objectApiName: 'Contact',
+              fromFiles: 4,
+              inserted: 4,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [],
+              sentAgainForALock: { rows: 2, written: 2, stillLocked: 0 },
+            },
+          ],
+          placeholders: [],
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+          sentAgainForALock: [
+            {
+              objectApiName: 'Account',
+              write: 'placeholder' as const,
+              rows: 1,
+              written: 1,
+              stillLocked: 0,
+            },
+            {
+              objectApiName: 'Order',
+              write: 'update' as const,
+              rows: 1,
+              written: 0,
+              stillLocked: 1,
+            },
+          ],
+        };
+        loaderLoad.mockImplementationOnce(async () => {
+          throw new FrozenLoadCancelledError(written);
+        });
+
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        const said = [
+          { objectApiName: 'Contact', write: 'insert', rows: 2, written: 2, stillLocked: 0 },
+          ...written.sentAgainForALock,
+        ];
+        expect(posted(deps, 'frozen:load:error')[0].payload).toMatchObject({
+          code: 'LOAD_CANCELLED',
+          sentAgainForALock: said,
+        });
+
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        loaderLoad.mockImplementationOnce(async () => {
+          throw new FrozenLoadFailedError(new Error('the target went away'), written);
+        });
+
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        expect(posted(deps, 'frozen:load:error')[0].payload.sentAgainForALock).toEqual(said);
+      });
+
+      it('hands the panel, with the error of a load a cancel or a failure stopped, what it wrote per object before it', async () => {
+        // No report follows such a load: what it created per object was in
+        // its English message alone, and the panel said its count.
+        const { config } = writeDataset();
+        wire(config);
+        const written = {
+          perObject: [
+            {
+              objectApiName: 'Account',
+              fromFiles: 3,
+              inserted: 2,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [{ referenceId: 'A3', errors: ['REQUIRED_FIELD_MISSING: Name'] }],
+            },
+            {
+              objectApiName: 'Contact',
+              fromFiles: 1,
+              inserted: 0,
+              reused: 1,
+              skippedDuplicates: [],
+              failed: [],
+            },
+          ],
+          placeholders: [
+            {
+              objectApiName: 'Case',
+              field: 'AccountId',
+              placeholderObjectApiName: 'Account',
+              placeholderId: '001000000000001AAA',
+              affectedRecords: 1,
+            },
+          ],
+          purge: { deleted: { Opportunity: 3 }, deactivated: { Product2: 1 }, failures: [] },
+        } as unknown as ConstructorParameters<typeof FrozenLoadCancelledError>[0];
+        const said = [
+          {
+            objectApiName: 'Account',
+            inserted: 2,
+            placeholders: 1,
+            failed: 1,
+            deleted: 0,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Opportunity',
+            inserted: 0,
+            placeholders: 0,
+            failed: 0,
+            deleted: 3,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Product2',
+            inserted: 0,
+            placeholders: 0,
+            failed: 0,
+            deleted: 0,
+            deactivated: 1,
+          },
+        ];
+        loaderLoad.mockImplementationOnce(async () => {
+          throw new FrozenLoadCancelledError(written);
+        });
+
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        expect(posted(deps, 'frozen:load:error')[0].payload).toMatchObject({
+          code: 'LOAD_CANCELLED',
+          writtenPerObject: said,
+        });
+
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        loaderLoad.mockImplementationOnce(async () => {
+          throw new FrozenLoadFailedError(new Error('the target went away'), written);
+        });
+
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        expect(posted(deps, 'frozen:load:error')[0].payload.writtenPerObject).toEqual(said);
+      });
+
+      it('hands the panel nothing sent again for a lock when nothing met it', async () => {
+        const { config } = writeDataset();
+        wire(config);
+        loaderLoad.mockImplementation(async () => {
+          throw new FrozenLoadCancelledError({
+            perObject: [],
+            placeholders: [],
+            purge: { deleted: {}, deactivated: {}, failures: [] },
+          });
+        });
+
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        expect(posted(deps, 'frozen:load:error')[0].payload).not.toHaveProperty(
+          'sentAgainForALock',
+        );
+      });
+
       it('records, of an object the cancel cut short, what it wrote, what failed and what the cancel kept back', async () => {
         // Recorded with what it inserted and what failed alone, the entry
         // said nothing of the rows the cancel kept from the target.
@@ -2023,6 +2184,80 @@ describe('FrozenDatasetHandler', () => {
           });
           expect(posted(deps, 'operation:started')[0]?.payload.operationId).toBe(msg.id);
           expect(tracker.get(msg.id)?.status).toBe('cancelled');
+        });
+
+        it('takes a cancel sent before the load is listed — while a reload reads what it replaces — and writes nothing', async () => {
+          // The page's Cancel, or the command line's Ctrl-C, came while the
+          // reload read what a removal of the loads before it would do, before
+          // the load was listed: answered "Operation not found", the load
+          // then wrote all the same.
+          wireListed();
+          const msg = buildMsg('frozen:load', { targetOrgId: 'org-2', reload: true });
+          type Replaces = { replaceRefusal: (...args: unknown[]) => Promise<unknown> };
+          const replaces = (FrozenDatasetHandler.prototype as unknown as Replaces).replaceRefusal;
+          vi.spyOn(
+            FrozenDatasetHandler.prototype as unknown as Replaces,
+            'replaceRefusal',
+          ).mockImplementation(async function (this: unknown, ...args: unknown[]) {
+            await new ExecutionHandler(deps, registry).handle(
+              buildMsg('execution:abort', { operationId: msg.id }),
+            );
+            return replaces.apply(this, args);
+          });
+
+          loaderLoad.mockImplementation(async () => report());
+
+          await handler.handle(msg);
+
+          expect(loaderLoad).not.toHaveBeenCalled();
+          expect(posted(deps, 'execution:abort:response')[0]?.payload).toMatchObject({
+            success: true,
+            operationId: msg.id,
+          });
+          expect(posted(deps, 'frozen:load:error')[0]?.payload).toMatchObject({
+            code: 'LOAD_CANCELLED',
+            written: 0,
+            message:
+              'The load was cancelled before it created or purged a record: the mapping is left ' +
+              'as it was.',
+          });
+          expect(tracker.get(msg.id)?.status).toBe('cancelled');
+          expect(new AuditTrailStore(deps.configStore).list().entries).toEqual([
+            expect.objectContaining({
+              outcome: 'stopped',
+              details: expect.objectContaining({ code: 'LOAD_CANCELLED' }),
+            }),
+          ]);
+        });
+
+        it('takes a cancel sent as it reads the target, before its first write, and hands the loader nothing', async () => {
+          // Listed, a load its Cancel reached while it read what the target
+          // runs went on through its gates and was handed to the loader.
+          wireListed();
+          loaderLoad.mockImplementation(async () => report());
+          handler.setTargetAutomation({
+            read: vi.fn(async () => {
+              registry.abort(registry.getRunning()[0].operationId);
+              return {
+                objectsRead: [],
+                objects: [],
+                bypassGrants: [],
+                unread: [],
+                conditionsNotRead: 0,
+                conditionsBound: 25,
+                requests: 0,
+              };
+            }),
+          });
+
+          await load();
+
+          expect(loaderLoad).not.toHaveBeenCalled();
+          expect(posted(deps, 'frozen:load:error')[0]?.payload).toMatchObject({
+            code: 'LOAD_CANCELLED',
+            written: 0,
+          });
+          expect(tracker.getAll()).toEqual([expect.objectContaining({ status: 'cancelled' })]);
         });
 
         it('ends a load a cancel stopped as cancelled', async () => {
@@ -3215,6 +3450,27 @@ describe('FrozenDatasetHandler', () => {
         expect(posted(deps, 'frozen:extract:error').map((m) => m.payload)).toEqual([
           expect.objectContaining({ code: 'RULES_MISSING', rulesPath }),
         ]);
+      });
+
+      it('shows, in the words the command line prints, the smallest file there is and what it does', async () => {
+        // Run for real from the command line, the refusal named the file and
+        // no form of it: what to write was found by trial.
+        vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
+        const config = realConfig();
+        await readyToExtract(config);
+        fs.rmSync(path.join(config.sasDir as string, 'rules.json'));
+        withEditor(config);
+
+        await handler.handle(buildMsg('frozen:extract', { sourceOrgId: 'org-1' }));
+
+        const message = String(posted(deps, 'frozen:extract:error')[0]?.payload.message);
+        expect(message).toContain('{"rulesVersion":"1.0.0","rules":{}}');
+        expect(message).toContain(
+          "with no rule, the extraction clears every field, the platform's own words aside",
+        );
+        expect(message).toContain(
+          'the required fields it left empty, which a load asks a value for',
+        );
       });
 
       it('writes the empty file there, opens it, and the extraction it was refused for then runs past it', async () => {

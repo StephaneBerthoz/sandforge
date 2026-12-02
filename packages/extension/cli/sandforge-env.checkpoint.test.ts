@@ -34,7 +34,7 @@ import { EnvWorld } from './testing/envWorld.js';
 import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
 import type { CommandRunner } from './scriptRunner.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 /*
  * The checkpoints of an environment on the command line, on the memory org:
@@ -476,7 +476,7 @@ describe('checkpoint.after, and reset', () => {
     const answer = envRewindResultSchema.parse(reset.answer) as EnvRewindResult;
     if (!answer.undo.offered) throw new Error('no undo offered');
     expect(reset.said).toContain(
-      `undo it until ${answer.undo.until}, sooner if the recycle bin fills: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts undo --org POOL --checkpoint ${answer.checkpoint.id} --store ${join(journalDir, 'checkpoints')}`,
+      `undo it until ${answer.undo.until}, sooner if the recycle bin fills: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts undo --org POOL --checkpoint ${answer.checkpoint.id} --store ${typedWord(join(journalDir, 'checkpoints'))}`,
     );
 
     // The line runs the checkpoint script as this checkout runs it; the words

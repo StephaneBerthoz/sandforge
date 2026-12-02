@@ -144,7 +144,8 @@ export function previewTotals(diff: Pick<RewindDiff, 'objects'>): PreviewTotals 
  * whole one: of the objects picked, and of those not picked it writes to, the
  * plan's numbers in place of the diff's, what it cannot take back and the
  * objects it could not read of the objects picked alone, and what Undo
- * couldn't bring back as the plan says it.
+ * couldn't bring back and what goes with a parent it deletes as the plan
+ * says them.
  */
 export function selectionDiff(diff: RewindDiff, plan: RewindSelectionPlan): RewindDiff {
   const picked = new Set(plan.objects);
@@ -179,7 +180,49 @@ export function selectionDiff(diff: RewindDiff, plan: RewindSelectionPlan): Rewi
         };
       }),
     undoCannot: [...plan.undoCannot],
+    // What goes with a record it deletes, as the plan says, of every object
+    // it writes to: a relation goes with the contact a rewind of contacts
+    // alone deletes.
+    withParentDeleted: plan.acts.flatMap(({ objectApiName, withParent }) =>
+      (withParent ?? 0) > 0 ? [{ objectApiName, count: withParent ?? 0 }] : [],
+    ),
   };
+}
+
+/**
+ * Of a rewind limited to some objects, the objects not picked its plan
+ * deletes records of, as an estimate prices them: the records sent on their
+ * own — those Undo couldn't bring back — and those that go with a record it
+ * deletes, created since; those that come back with a parent it brings back,
+ * to be deleted again by the second pass. Nothing else of them is written.
+ */
+export function unpickedActsOf(diff: RewindDiff, plan: RewindSelectionPlan): RewindDiffObject[] {
+  const picked = new Set(plan.objects);
+  const read = new Map(diff.objects.map((object) => [object.objectApiName, object]));
+  return plan.acts.flatMap((act) => {
+    const object = read.get(act.objectApiName);
+    if (picked.has(act.objectApiName) || object === undefined || act.toDelete === 0) return [];
+    const alone = plan.undoCannot
+      .filter((cannot) => cannot.objectApiName === act.objectApiName)
+      .reduce((total, cannot) => total + cannot.count, 0);
+    const along = act.withParent ?? 0;
+    return [
+      {
+        ...object,
+        toDelete: {
+          createdSince: alone + along,
+          broughtBackSince: 0,
+          comesBackWithParent: Math.max(0, act.toDelete - along - alone),
+        },
+        toGiveBack: { records: 0, fields: 0, clearedLookups: 0 },
+        toBringBack: { inBin: 0, withParent: 0, deletedWhileTaken: 0 },
+        toRecreate: 0,
+        cannotUndo: [],
+        touched: 0,
+        unexplained: 0,
+      },
+    ];
+  });
 }
 
 /**
@@ -192,12 +235,18 @@ export function selectionDiff(diff: RewindDiff, plan: RewindSelectionPlan): Rewi
  * moment, then deletes again.
  */
 export function rewindStepsOf(
-  diff: Pick<RewindDiff, 'objects'> & Partial<Pick<RewindDiff, 'files'>>,
+  diff: Pick<RewindDiff, 'objects'> & Partial<Pick<RewindDiff, 'files' | 'withParentDeleted'>>,
 ): ForgeRemovalSteps {
   // What comes back for a moment is brought back and deleted, as the rewind
-  // itself lists it: its automation runs on both.
+  // itself lists it: its automation runs on both. What goes with a parent it
+  // deletes runs nothing of its own: Salesforce ran neither the trigger nor
+  // the flow of a task deleted with its contact, nor of a contact deleted
+  // with its account, each refused deleted on its own (GC3, GC4).
+  const along = new Map(
+    (diff.withParentDeleted ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
+  );
   const deleted = diff.objects
-    .filter((o) => toDeleteOf(o) + carriersOf(o) > 0)
+    .filter((o) => toDeleteOf(o) - (along.get(o.objectApiName) ?? 0) + carriersOf(o) > 0)
     .map((o) => o.objectApiName);
   // A link between a file and a record removed is a delete, one put back an
   // insert, one given its sharing back an update, as the rewind lists them:

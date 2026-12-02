@@ -190,7 +190,7 @@ describe('a rewind and the duplicate record sets made since its checkpoint', () 
     expect(liveIds(t, SET)).toEqual([set(1)]);
   });
 
-  it('keeps the set with its records when what hangs from them outside the checkpoint was not accepted', async () => {
+  it('keeps the set with its records when what hangs from them outside the checkpoint was not accepted, never counting it among what it set out to delete', async () => {
     const { t, diff } = await afterTheRun();
 
     const result = resultOf(await rewound(t, diff.previewId));
@@ -198,13 +198,11 @@ describe('a rewind and the duplicate record sets made since its checkpoint', () 
     expect(liveIds(t, 'Contact')).toEqual(expect.arrayContaining([contact(5), contact(6)]));
     expect(liveIds(t, SET)).toEqual([set(1)]);
     expect(liveIds(t, ITEM)).toHaveLength(2);
-    // Named among what goes along, it is said left, with why.
-    expect(result.deleted.find((object) => object.objectApiName === SET)).toMatchObject({
-      planned: 1,
-      deleted: 0,
-      keptDependents: 1,
-      reasons: ['they still report records alike that this rewind keeps'],
-    });
+    // Its items hang from the records the rewind keeps: never planned, it is
+    // neither read again nor said left. Counted, a set the rewind kept made
+    // its planned deletions one more than it set out to do, live.
+    expect(result.deleted.find((object) => object.objectApiName === SET)).toBeUndefined();
+    expect(t.org.deletes).toEqual([]);
   });
 
   it('takes no set its preview did not name', async () => {

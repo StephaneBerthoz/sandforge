@@ -35,6 +35,18 @@ describe('AdminCopy', () => {
     expect(screen.getByTestId('admin-copy-copied').textContent).toBe('');
   });
 
+  it('says it copied under the status id it is given', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    render(<AdminCopy text="x" testId="gaps-admin-copy" statusTestId="gaps-admin-copied" />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('gaps-admin-copy'));
+    });
+
+    expect(screen.getByTestId('gaps-admin-copied').textContent).toBe('Copied');
+    expect(screen.queryByTestId('gaps-admin-copy-copied')).toBeNull();
+  });
+
   it('says the words it is given', () => {
     render(<AdminCopy text="x" testId="admin-copy" labelKey="forgeRun.review.leftOutAdmin.copy" />);
 

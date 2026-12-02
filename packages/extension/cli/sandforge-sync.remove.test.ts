@@ -1,11 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { ForgeTargetAutomation, MutedAutomation } from '@sandforge/shared';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
+import {
+  noteStorageSaid,
+  noteStorageWritten,
+  uncountedWritesOf,
+} from '../src/modules/forge/storageWritten.js';
 import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 
 vi.mock('../src/logger.js', () => ({
@@ -466,6 +480,42 @@ describe('sandforge-sync --remove', () => {
     expect(makeConn).not.toHaveBeenCalled();
   });
 
+  it("notes what it deleted for the storage gates of the org, as a seed's removal notes it", async () => {
+    // The gates went on taking off what the run wrote for ten minutes after
+    // its records were gone: run for real, 0.37 MB of accounts removed.
+    const bytesOf = (_object: string, rows: number): number => rows * 2 * 1024;
+    noteStorageSaid(ORG_ID, 100);
+    noteStorageWritten(ORG_ID, { Account: 2, Contact: 1 }, { run: 'sandforge-sync-1' });
+    expect(uncountedWritesOf(ORG_ID, 100, bytesOf)).toMatchObject({ mb: (3 * 2) / 1024 });
+
+    await main(argv('--remove', file, '--target', 'TGT', '--json'));
+
+    expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success', planned: 3 } });
+    expect(uncountedWritesOf(ORG_ID, 100, bytesOf)).toBeUndefined();
+  });
+
+  // What the removal left names the run's records and the org: written under
+  // the umask, every local user read it, 644, beside the summary.
+  it.skipIf(process.platform === 'win32')(
+    'keeps what it did beside the summary readable by its owner alone, one an earlier version left too, and never shuts the folder the summary is in',
+    async () => {
+      const modeOf = (target: string): number => statSync(target).mode & 0o777;
+      chmodSync(dir, 0o755);
+      writeFileSync(
+        join(dir, 'run.removals.json'),
+        `${JSON.stringify({ version: 1, runId: 'sandforge-sync-1' })}\n`,
+        { mode: 0o644 },
+      );
+      chmodSync(join(dir, 'run.removals.json'), 0o644);
+
+      await main(argv('--remove', file, '--target', 'TGT', '--json'));
+
+      expect(modeOf(join(dir, 'run.removals.json'))).toBe(0o600);
+      expect(modeOf(dir)).toBe(0o755);
+      expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    },
+  );
+
   it('refuses a production org, deleting nothing', async () => {
     edition = 'Enterprise Edition';
     const exit = stubExit();
@@ -823,6 +873,53 @@ describe('sandforge-sync --remove', () => {
       expect(exit.stderr()).toContain('names none');
       expect(org.deletes).toEqual([]);
     });
+  });
+
+  it('ends partial, exit 3, when the org refuses a duplicate record set its deletes left empty, and names the sets and the org’s answer', async () => {
+    // A Seed run's removal, run for real, said success and exited 0 once a
+    // flow refused the delete of its emptied set; Sync's takes them alike.
+    const SET = fakeId('0GK', 1);
+    const REFUSED =
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: a duplicate record set cannot be deleted without the bypass.';
+    org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+      Contact: [{ childSObject: 'DuplicateRecordItem', field: 'RecordId', cascadeDelete: true }],
+    });
+    const at = new Date(Date.now() - 10 * 60_000).toISOString();
+    org.add('Account', { Id: A1 }, at);
+    org.add('Account', { Id: A2 }, at);
+    org.add('Contact', { Id: C1, AccountId: A1 }, at);
+    org.add('DuplicateRecordSet', { Id: SET }, at);
+    org.add(
+      'DuplicateRecordItem',
+      { Id: fakeId('0GL', 1), RecordId: C1, DuplicateRecordSetId: SET },
+      at,
+    );
+    org.refuse.set(SET, REFUSED);
+    vi.mocked(removalOrg).mockReturnValue(org);
+    const exit = stubExit();
+
+    await expect(main(argv('--remove', file, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+
+    expect(exit.code()).toBe(3);
+    expect(JSON.parse(stdout)).toMatchObject({
+      result: {
+        status: 'partial',
+        objects: expect.arrayContaining([
+          expect.objectContaining({ objectApiName: 'DuplicateRecordSet', refused: 1 }),
+        ]),
+      },
+    });
+    const said = exit
+      .stderr()
+      .split('\n')
+      .find((line) => line.startsWith('duplicate record sets:'));
+    expect(said).toMatch(
+      /^duplicate record sets: TGT refused to delete 1 of the 1 the removal's deletes left empty: /,
+    );
+    expect(said).toContain(REFUSED);
   });
 
   it('takes the duplicate record sets its deletes left empty, keeps one still holding a record that stays, and names them', async () => {

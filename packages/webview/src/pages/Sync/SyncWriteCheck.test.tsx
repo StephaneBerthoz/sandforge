@@ -375,6 +375,62 @@ describe('SyncWriteCheckCard', () => {
         'each: up to 3 more requests for every 200 of them, which this estimate cannot count ' +
         'before the write.',
     );
+    // A run one way reads nothing of the target whole: nothing said of it.
+    expect(screen.queryByTestId('sync-write-check-api-reads-again')).toBeNull();
+  });
+
+  it('says that a run both ways sends its whole read of the target again past a passing failure, on top of the estimate', () => {
+    // The panel's read of the target goes through its retry, describe and
+    // pages sent again whole, and the estimate priced it once without a word.
+    render(
+      <SyncWriteCheckCard
+        check={{
+          ...PAST_EMAILS,
+          apiRequests: {
+            verdict: 'fits',
+            estimate: 15,
+            remaining: 14_000,
+            max: 15_000,
+            readsAgain: 3,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-write-check-api-reads-again').textContent).toBe(
+      'A read of the target org that fails for a passing reason is sent again whole, up to 3 ' +
+        'more times: its requests come on top of this estimate.',
+    );
+  });
+
+  it('says what the gate took off what the target says it has left before it judged the records', () => {
+    // The gate judged 3 MB of records against 5 MB said left as near, once
+    // it had taken off what a run from this machine was still writing and
+    // the half MB of the rounding: the card said 5 MB left and nothing of it.
+    render(
+      <SyncWriteCheckCard
+        check={{
+          ...PAST_EMAILS,
+          emails: [],
+          storage: {
+            verdict: 'near',
+            estimateMB: 3,
+            maxMB: 5,
+            remainingMB: 5,
+            uncountedWrites: { mb: 1.2, runs: 1, minutes: 2, writing: 1 },
+            roundingMB: 0.5,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-write-check-storage').textContent).toBe(
+      'Data storage: about 3 MB, more than 80% of the 5 MB the target org has left out of 5 MB. ' +
+        'Of what the org says it has left, about 1.2 MB is taken by what runs from this machine ' +
+        'wrote to it in the last 10 minutes, or are still writing, which Salesforce has not ' +
+        'counted yet. Salesforce says what is left rounded to the MB: up to 0.5 MB of it may be ' +
+        'taken already.',
+    );
   });
 
   it('says a run past the storage is refused before it writes anything', () => {

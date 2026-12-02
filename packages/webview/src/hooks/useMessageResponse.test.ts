@@ -991,6 +991,37 @@ describe('useMessageResponse', () => {
       );
     });
 
+    it('says a CSV import none of whose rows fits to free data storage, not to split the file', () => {
+      // Under half a MB left, it said "room for about 0 of them. Split the
+      // file", which no part of the file gets through.
+      const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+      act(() => {
+        result.current.setLoading(true);
+        result.current.listen('req-1');
+      });
+      act(() => {
+        simulateResponse(
+          'org:error',
+          {
+            message: 'The import was refused before it wrote anything: the English of the host.',
+            code: 'CSV_STORAGE_EXCEEDED',
+            org: 'my-dev-org',
+            rows: 3,
+            fitting: 0,
+            estimateMB: 0.006,
+            remainingMB: 0,
+            maxMB: 5,
+          },
+          'req-1',
+        );
+      });
+      expect(result.current.error).toBe(
+        'The import was refused before it wrote anything: its 3 rows take about 0.01 MB of ' +
+          'data storage, and my-dev-org has 0 MB left of 5 MB, room for none of them. Free data ' +
+          'storage in my-dev-org, then import it again.',
+      );
+    });
+
     it('says a masking run refused for a field the org hides in the interface language, the field named and what to do', () => {
       const said = 'The template "People" masks Contact.Birthdate: the English of the host.';
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));

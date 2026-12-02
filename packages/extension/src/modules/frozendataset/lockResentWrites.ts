@@ -7,13 +7,14 @@
  *
  * The report counted those of the inserts alone (`PerObjectLoadResult
  * .sentAgainForALock`). The links of pass 2, the statuses set aside, the
- * fields of what the platform wrote, and the purge's deletes and
- * deactivations go through the same writer and the same sends again: said in
- * the writer's log alone, a load whose updates or purge met the lock and wrote
- * every record read as one that never met it.
+ * fields of what the platform wrote, the purge's deletes and deactivations,
+ * and the technical placeholders, inserted one by one before the records that
+ * point at them, go through the same writer and the same sends again: said in
+ * the writer's log alone, a load whose updates, purge or placeholders met the
+ * lock and wrote every record read as one that never met it.
  */
 
-import type { FrozenSentAgainForALock } from '@sandforge/shared';
+import type { FrozenSentAgainForALock, SentAgainForALock } from '@sandforge/shared';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 
@@ -28,7 +29,7 @@ function recordKey(id: string): string {
 interface Met {
   objectApiName: string;
   write: Write;
-  /** Of the updates, the answer of each one sent again: each counted on its own. */
+  /** Of the updates and the placeholders, the answer of each one sent again: each counted on its own. */
   updates: OperationOutcome[];
   /** Of the deletes, the last answer of each record sent again, by its key. */
   deletes: Map<string, { id: string; outcome: OperationOutcome }>;
@@ -53,6 +54,17 @@ export class LockResentWrites {
   updated(objectApiName: string, outcomes: readonly OperationOutcome[]): void {
     const sent = outcomes.filter((outcome) => outcome.lockResends !== undefined);
     if (sent.length > 0) this.of(objectApiName, 'update').updates.push(...sent);
+  }
+
+  /**
+   * Note the answer of the insert of a technical placeholder of
+   * `objectApiName`: counted on its own, as an update is, `written` when the
+   * target took it.
+   */
+  placeholderInserted(objectApiName: string, outcome: OperationOutcome): void {
+    if (outcome.lockResends !== undefined) {
+      this.of(objectApiName, 'placeholder').updates.push(outcome);
+    }
   }
 
   /**
@@ -87,12 +99,12 @@ export class LockResentWrites {
   list(purged: (objectApiName: string, id: string) => boolean): FrozenSentAgainForALock[] {
     return [...this.met.values()].map(({ objectApiName, write, updates, deletes }) => {
       const answers =
-        write === 'update'
-          ? updates.map((outcome) => ({ outcome, taken: outcome.success }))
-          : [...deletes.values()].map(({ id, outcome }) => ({
+        write === 'delete'
+          ? [...deletes.values()].map(({ id, outcome }) => ({
               outcome,
               taken: purged(objectApiName, id),
-            }));
+            }))
+          : updates.map((outcome) => ({ outcome, taken: outcome.success }));
       let written = 0;
       let stillLocked = 0;
       for (const { outcome, taken } of answers) {
@@ -112,6 +124,25 @@ export class LockResentWrites {
     }
     return met;
   }
+}
+
+/**
+ * What a load a cancel or a failure stopped sent again for a lock, as its
+ * error says it beside what it left, no report following it: its inserts',
+ * per object, then the rest in the order the load met them. Empty when none
+ * met the lock. In the writer's log alone, a load stopped part way said
+ * nothing of them.
+ */
+export function lockResentOfAStoppedLoad(written: {
+  perObject: ReadonlyArray<{ objectApiName: string; sentAgainForALock?: SentAgainForALock }>;
+  sentAgainForALock?: readonly FrozenSentAgainForALock[];
+}): FrozenSentAgainForALock[] {
+  return [
+    ...written.perObject.flatMap(({ objectApiName, sentAgainForALock: sent }) =>
+      sent && sent.rows > 0 ? [{ objectApiName, write: 'insert' as const, ...sent }] : [],
+    ),
+    ...(written.sentAgainForALock ?? []),
+  ];
 }
 
 function keyOf(objectApiName: string, write: Write): string {

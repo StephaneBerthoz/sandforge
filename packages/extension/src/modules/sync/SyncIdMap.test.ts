@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import {
@@ -157,6 +165,24 @@ describe('SyncIdMap', () => {
 
     expect((await map.load('cfg-1', ORGS)).size).toBe(0);
   });
+
+  // The pairs name records of both orgs: made as the umask left them, 755
+  // and 644, every local user read them.
+  it.skipIf(process.platform === 'win32')(
+    'keeps its folder and each file its owner’s alone, a folder an earlier version left open shut as it is written to',
+    async () => {
+      const links = join(dir, SYNC_LINKS_DIR);
+      mkdirSync(links);
+      chmodSync(links, 0o755);
+
+      await nodeSyncIdMap(dir).record('cfg-1', ORGS, 'Account', [
+        [fakeId('001', 1), fakeId('001', 901)],
+      ]);
+
+      expect(statSync(links).mode & 0o777).toBe(0o700);
+      expect(statSync(join(links, 'cfg-1.ndjson')).mode & 0o777).toBe(0o600);
+    },
+  );
 });
 
 describe('savedConfigIdMap', () => {

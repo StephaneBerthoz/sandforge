@@ -503,7 +503,7 @@ test.describe('a Frozen load’s preview of objects it would not send', () => {
 });
 
 test.describe('a CSV import refused for the data storage the target has left', () => {
-  test('says what its rows take, how many fit and how to split the file, and offers Execute again', async ({
+  test('says what its rows take, that none of them fits and to free data storage, and offers Execute again', async ({
     page,
   }) => {
     const bridge = new MockBridge();

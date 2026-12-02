@@ -31,6 +31,7 @@ import {
   step,
 } from './testing/pipelineWorld.js';
 import type { PlanRefusal } from './sandforge-pipeline.js';
+import { typedWord } from './invocation.js';
 
 /*
  * The plan: each org connected and typed live, the Automation page's check
@@ -304,13 +305,16 @@ describe('sandforge pipeline plan', () => {
 
   it('refuses a file a later release wrote, naming the release that runs it', async () => {
     const world = new PipelineWorld(dir, [{ alias: 'UAT', organizationId: WORLD_TARGET_ID }]);
-    const file = join(dir, 'later.sandforge-pipeline.json');
+    // A space in its name: the line printed takes it as one word.
+    const file = join(dir, 'later run.sandforge-pipeline.json');
     writeFileSync(file, JSON.stringify({ sandforgePipeline: 2, exportedBy: 'SandForge 1.83.0' }));
 
     const planned = await world.run(['plan', '--file', file]);
 
     expect(planned.code).toBe(2);
-    expect(planned.stderr).toContain(`npx -y sandforge@1.83.0 pipeline plan --file ${file}`);
+    expect(planned.stderr).toContain(
+      `npx -y sandforge@1.83.0 pipeline plan --file ${typedWord(file)}`,
+    );
   });
 });
 
@@ -336,7 +340,7 @@ describe('sandforge pipeline plan, a Rewind step never confirmed on this machine
         }),
       ],
     });
-    const store = join(dir, 'kept');
+    const store = join(dir, 'kept runs');
 
     for (const verb of ['plan', 'run']) {
       const refused = await world.run([verb, '--file', file, '--store', store, '--json']);
@@ -351,8 +355,9 @@ describe('sandforge pipeline plan, a Rewind step never confirmed on this machine
             "once UAT's alias is confirmed for it.",
           wayOut:
             'run it with --confirm-rewind UAT; or confirm it once, at a terminal, with ' +
-            `pnpm exec tsx packages/extension/cli/sandforge-pipeline.ts confirm --file ${file} ` +
-            `--store ${store}, typing UAT: the runs of that store then rewind it without the flag.`,
+            `pnpm exec tsx packages/extension/cli/sandforge-pipeline.ts confirm --file ` +
+            `${typedWord(file)} --store ${typedWord(store)}, typing UAT: the runs of that store ` +
+            'then rewind it without the flag.',
         },
       ]);
       const answer = JSON.parse(refused.stdout) as { steps: Array<{ refusal?: string }> };

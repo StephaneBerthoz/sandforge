@@ -7,6 +7,7 @@ import {
   AuditTrailStore,
   auditUserKey,
   emptyCounts,
+  endRunBegun,
   noteRunBegun,
   recordWriteRun,
 } from './auditTrail.js';
@@ -380,6 +381,22 @@ describe('recordWriteRun', () => {
       ]);
     });
 
+    it('ends what a run the guard stopped had noted as begun, though nothing of it is recorded', () => {
+      // Its entry was its end: returned before it, the run stayed "still
+      // writing" to the storage gates of its org for as long as its process ran.
+      const org = '00D000000000006AAA';
+      const deps = { ...makeDeps(), services: settings(false) };
+      noteRunBegun({ action: 'frozen_load', orgId: org, operationId: 'op-stopped' }, 4);
+
+      recordWriteRun(
+        deps,
+        run({ orgId: org, operationId: 'op-stopped', outcome: 'stopped', objects: [] }),
+      );
+
+      expect(new AuditTrailStore(deps.configStore).list().total).toBe(0);
+      expect(uncountedWritesOf(org, 50, (_object, rows) => rows * 1024 * 1024)).toBeUndefined();
+    });
+
     it('keeps both when the switch is on, as it is by default', () => {
       const deps = { ...makeDeps(), services: settings(true) };
 
@@ -429,6 +446,53 @@ describe('recordWriteRun', () => {
     // Failed before it wrote: its entry ends it, nothing left to take off.
     recordWriteRun(deps, run({ orgId: org, operationId: 'op-a', outcome: 'failure', objects: [] }));
     expect(records(org)).toBeUndefined();
+  });
+
+  it('ends, once its operation is over, a run this window noted as begun and never as ended, taken for what it was let through', () => {
+    // A run of the panel whose path never recorded it stayed "still writing"
+    // for a day: its process, the window's, ran on.
+    const org = '00D000000000007AAA';
+    const records = (orgId: string) =>
+      uncountedWritesOf(orgId, 50, (_object, rows) => rows * 1024 * 1024);
+    const deps = makeDeps();
+
+    noteRunBegun({ action: 'seed_execute', orgId: org, operationId: 'op-lost' }, 4);
+    endRunBegun('op-lost');
+    expect(records(org)).toEqual({ mb: 4, runs: 1, minutes: 1 });
+
+    // A run whose entry ended it is left as its entry says: 3 MB written.
+    noteRunBegun({ action: 'seed_execute', orgId: org, operationId: 'op-kept' }, 9);
+    recordWriteRun(deps, run({ orgId: org, operationId: 'op-kept' }));
+    endRunBegun('op-kept');
+    // Nor is an operation that noted nothing touched.
+    endRunBegun('op-never-begun');
+    expect(records(org)).toEqual({ mb: 7, runs: 2, minutes: 1 });
+  });
+
+  it("weighs a run's end as its gate weighed each record of it, when the gate says", () => {
+    // 10 person accounts let through at 4 KB each, ended as 10 accounts.
+    const org = '00D000000000005AAA';
+    const deps = makeDeps();
+    noteRunBegun(
+      { action: 'sync_execute', orgId: org, operationId: 'op-persons' },
+      { mb: (10 * 4) / 1024, rowBytes: { Account: 4 * 1024 } },
+    );
+    recordWriteRun(
+      deps,
+      run({
+        orgId: org,
+        operationId: 'op-persons',
+        action: 'sync_execute',
+        module: 'sync',
+        objects: [{ ...emptyCounts('Account'), created: 10 }],
+      }),
+    );
+
+    expect(uncountedWritesOf(org, 50, (_object, rows) => rows * 2 * 1024)).toEqual({
+      mb: (10 * 4) / 1024,
+      runs: 1,
+      minutes: 1,
+    });
   });
 
   it('logs a store that cannot be written instead of failing the run it records', () => {

@@ -49,3 +49,37 @@ describe('getErrorClassification', () => {
     }
   });
 });
+
+describe('a trigger refused for the lock its own update met', () => {
+  // As the org words it (REST and Bulk alike): the trigger threw, so the
+  // platform wrote none of the rows it ran for. The same lock, under another code.
+  const nestedLock =
+    'NeutralTrigger: execution of AfterInsert caused by: System.DmlException: Update failed. ' +
+    'First exception on row 0 with id 001000000000001AAA; first error: UNABLE_TO_LOCK_ROW, ' +
+    'unable to obtain exclusive access to this record: []';
+
+  it('is classified as the lock is: sent again after the same wait, as its hint says', () => {
+    expect(getErrorClassification('CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY', nestedLock)).toEqual(
+      SF_ERROR_CLASSIFICATIONS['UNABLE_TO_LOCK_ROW'],
+    );
+  });
+
+  it('keeps any other refusal of a trigger, and the code read alone, not retryable', () => {
+    const failing =
+      'NeutralTrigger: execution of AfterInsert caused by: System.NullPointerException: ' +
+      'Attempt to de-reference a null object';
+    expect(getErrorClassification('CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY', failing)).toEqual({
+      retryable: false,
+      category: 'trigger',
+    });
+    expect(getErrorClassification('CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY')).toEqual({
+      retryable: false,
+      category: 'trigger',
+    });
+    // The lock's words under another code are that code's.
+    expect(getErrorClassification('FIELD_CUSTOM_VALIDATION_EXCEPTION', nestedLock)).toEqual({
+      retryable: false,
+      category: 'validation',
+    });
+  });
+});

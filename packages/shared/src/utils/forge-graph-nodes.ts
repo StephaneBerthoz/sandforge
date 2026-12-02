@@ -1,4 +1,32 @@
-import type { ForgeExecutionResult, ForgeGraphNode } from '../types/forge.types.js';
+import type {
+  ForgeExecutionResult,
+  ForgeGraphNode,
+  ForgeNodeStatus,
+} from '../types/forge.types.js';
+
+/**
+ * The statuses a node of a Forge graph can have, in a module that holds no
+ * schema.
+ *
+ * The Forge page reads the status of each object a run's progress names, in
+ * a store every step of the page shares. It read it with
+ * `forgeNodeStatusSchema`, and that one parse put zod and the module of
+ * Forge's schemas in what the page parses before its input step paints.
+ */
+export const FORGE_NODE_STATUSES = [
+  'idle',
+  'scanning',
+  'running',
+  'done',
+  'error',
+  'skipped',
+  'stopped',
+] as const satisfies readonly ForgeNodeStatus[];
+
+/** Whether `value` is a status a node of a Forge graph can have. */
+export function isForgeNodeStatus(value: unknown): value is ForgeNodeStatus {
+  return typeof value === 'string' && (FORGE_NODE_STATUSES as readonly string[]).includes(value);
+}
 
 /**
  * Whether discovery left a node out of the run because its table is empty:

@@ -78,8 +78,15 @@ export type AuditAction =
  * what it deleted by then. Each was recorded as partial, or failed when it had
  * written nothing, and only Live Operations said the user had stopped it. A
  * run the org or a limit stopped keeps the outcome its counts give it.
+ * `unsettled` is a run sent to the org that SandForge left running there,
+ * its end unknown: a metadata deployment that outlasted its wait, or that a
+ * command line stopped waiting on. It goes on in the org, which no stop calls
+ * back, and the org's own record says how it ended: Setup › Deployment
+ * Status, under the id the entry's `details.deployId` gives once the org gave
+ * one. It had no entry, or one that said it failed.
  */
-export type AuditOutcome = 'success' | 'partial' | 'failure' | 'stopped' | 'cancelled';
+export type AuditOutcome =
+  'success' | 'partial' | 'failure' | 'stopped' | 'cancelled' | 'unsettled';
 
 /**
  * What Production Guard decided about a run.

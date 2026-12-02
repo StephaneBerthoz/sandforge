@@ -49,7 +49,7 @@ import type {
 import { PIPELINE_FILE_SETTINGS, readPipelineFile } from '@sandforge/shared';
 import { SF_ALIAS_RE, unreadArgument, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import type { PanelAnswer, PostedMessage } from './panelHost.js';
 import {
   createPipelineHost,
@@ -412,7 +412,7 @@ export function fileRefusals(
       {
         code: refusal.code,
         message: refusal.message,
-        wayOut: `npx -y sandforge@${refusal.exporterVersion} pipeline ${verb} --file ${file}`,
+        wayOut: `npx -y sandforge@${refusal.exporterVersion} pipeline ${verb} --file ${typedWord(file)}`,
       },
     ];
   }
@@ -698,8 +698,8 @@ export function confirmLineOf(
   const orgs = [...args.orgs].map(([key, alias]) => ` --org ${key}=${alias}`).join('');
   const accepted = [...args.accepted].map(([name, id]) => ` --accept-org ${name}=${id}`).join('');
   return (
-    `${commandOf('pipeline')} confirm --file ${args.file}${orgs}${accepted}` +
-    (args.store !== undefined ? ` --store ${args.store}` : '')
+    `${commandOf('pipeline')} confirm --file ${typedWord(args.file)}${orgs}${accepted}` +
+    (args.store !== undefined ? ` --store ${typedWord(args.store)}` : '')
   );
 }
 
@@ -804,7 +804,7 @@ export function takeBackOf(
       if (runId === undefined || target === undefined) return undefined;
       if (Number(output['totalSuccess'] ?? 0) === 0) return undefined;
       // By the name of its file: the id it ran under carries colons.
-      return `${commandOf('sync')} --remove ${syncRunFileId(runId)} --target ${target} --store ${store}`;
+      return `${commandOf('sync')} --remove ${syncRunFileId(runId)} --target ${target} --store ${typedWord(store)}`;
     }
     case 'anonymize': {
       const snapshot = (output['snapshot'] ?? {}) as { operationId?: unknown };

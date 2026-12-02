@@ -20,7 +20,10 @@ const stableApi = {
  * (forgeInputPanels.test.tsx); here they are drawn at once.
  */
 const historyUnreadable = vi.hoisted(() => ({ value: false }));
+/** Set once the step draws the question asked before a template goes. */
+const questionDrawn = vi.hoisted(() => ({ value: false }));
 vi.mock('./forgeInputPanels', async () => {
+  const { DangerConfirm } = await import('../../components/ui/DangerConfirm');
   const { ForgeHistoryPanel } = await import('./ForgeHistoryPanel');
   return {
     ForgeHistoryPanel: (props: React.ComponentProps<typeof ForgeHistoryPanel>) => {
@@ -34,6 +37,14 @@ vi.mock('./forgeInputPanels', async () => {
     },
     ForgeTemplatePanel: (await import('./ForgeTemplatePanel')).ForgeTemplatePanel,
     ForgeAIPanel: (await import('./ForgeAIPanel')).ForgeAIPanel,
+    // The part fetched the first time it is drawn (forgeInputPanels.test.tsx),
+    // noted as it is.
+    TemplateDeleteQuestion: (
+      props: React.ComponentProps<typeof import('../../components/ui/DangerConfirm').DangerConfirm>,
+    ) => {
+      questionDrawn.value = true;
+      return <DangerConfirm {...props} />;
+    },
   };
 });
 
@@ -128,23 +139,25 @@ vi.mock('../../stores/useNotificationStore', () => ({
     selector({ addNotification: vi.fn() }),
 }));
 
-vi.mock('../../components/ui/DangerConfirm', () => ({
-  DangerConfirm: ({
-    open,
-    onConfirm,
-    title,
-  }: {
-    open: boolean;
-    onConfirm: () => void;
-    title: string;
-  }) =>
-    open ? (
-      <div data-testid="danger-confirm">
-        <span>{title}</span>
-        <button onClick={onConfirm}>Confirm</button>
-      </div>
-    ) : null,
-}));
+vi.mock('../../components/ui/DangerConfirm', () => {
+  return {
+    DangerConfirm: ({
+      open,
+      onConfirm,
+      title,
+    }: {
+      open: boolean;
+      onConfirm: () => void;
+      title: string;
+    }) =>
+      open ? (
+        <div data-testid="danger-confirm">
+          <span>{title}</span>
+          <button onClick={onConfirm}>Confirm</button>
+        </div>
+      ) : null,
+  };
+});
 
 vi.mock('../../stores/useOrgStore', () => ({
   useOrgStore: (selector: (state: Record<string, unknown>) => unknown) =>
@@ -1330,6 +1343,20 @@ describe('ForgeInput', () => {
       expect(screen.getByTestId('forge-discover-hint').textContent).toBe(
         i18n.t('forge.hintNoTarget'),
       );
+    });
+
+    // The step drew it closed, and every panel showing Forge parsed its 15 kB
+    // of rich text before it painted, for a question asked as a template goes.
+    it('draws the question asked before a template goes once a delete is asked, from its own part', async () => {
+      questionDrawn.value = false;
+      mockTemplates.list.push(WEEKLY);
+      openTemplateTab();
+      expect(questionDrawn.value).toBe(false);
+
+      fireEvent.click(screen.getByTestId('forge-template-delete-tpl-weekly'));
+
+      expect(await screen.findByTestId('danger-confirm')).toBeDefined();
+      expect(questionDrawn.value).toBe(true);
     });
 
     it('names the template each rename and delete button acts on', () => {

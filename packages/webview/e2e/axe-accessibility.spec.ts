@@ -1018,8 +1018,10 @@ const FROZEN_LOAD_REPORT_WITH_LEFT_OUT = {
       ],
     },
   ],
-  // An update of pass 2 the lock held to its last send, beside the insert's.
+  // An update of pass 2 the lock held to its last send, beside the insert's,
+  // and a placeholder it held once.
   sentAgainForALock: [
+    { objectApiName: 'Account', write: 'placeholder', rows: 1, written: 1, stillLocked: 0 },
     { objectApiName: 'Opportunity', write: 'update', rows: 1, written: 0, stillLocked: 1 },
   ],
   pass2: {
@@ -2699,6 +2701,33 @@ for (const theme of SCANNED_THEMES) {
         'that the run kept the emails and phone numbers as read',
         { neutralized: false, fields: [], values: 0 },
       ],
+      [
+        'the records a format rule of the target refused under the first form',
+        {
+          neutralized: true,
+          fields: [
+            { objectApiName: 'Account', field: 'Phone', kind: 'phone', values: 1 },
+            { objectApiName: 'Account', field: 'Billing_Email__c', kind: 'email', values: 1 },
+          ],
+          values: 2,
+          refusedForms: [
+            {
+              objectApiName: 'Account',
+              field: 'Billing_Email__c',
+              kind: 'email',
+              otherForm: 1,
+              withoutField: 0,
+            },
+            {
+              objectApiName: 'Account',
+              field: 'Phone',
+              kind: 'phone',
+              otherForm: 0,
+              withoutField: 1,
+            },
+          ],
+        },
+      ],
     ] as const) {
       test(`Forge results saying ${name}`, async ({ page }) => {
         await startForgeRun(bridge, page, theme, FORGE_RUN_GRAPH);
@@ -2813,7 +2842,7 @@ for (const theme of SCANNED_THEMES) {
       ).toBeGreaterThan(0);
     });
 
-    test('Forge recent runs saying the journal of a run is gone, and offering it no removal', async ({
+    test('Forge History saying the journal of a run is gone, and offering it no removal', async ({
       page,
     }) => {
       await navigateToModule(bridge, page, 'forge', 'forge-page', { theme, orgs: true });
@@ -4238,7 +4267,7 @@ for (const theme of SCANNED_THEMES) {
       ).toBeGreaterThan(0);
     });
 
-    test('Forge run whose abort goes unanswered, then the way back to the start and the run in Recent runs', async ({
+    test('Forge run whose abort goes unanswered, then the way back to the start and the run in History', async ({
       page,
     }) => {
       // A clock the test can set: the screen waits a minute for the answer.
@@ -7521,6 +7550,62 @@ for (const theme of SCANNED_THEMES) {
       expect(shortfalls, shortfalls.join('\n')).toEqual([]);
     });
 
+    test('Checkpoint preview of a rewind limited to some objects that keeps records for what hangs outside them: what it keeps, under its numbers', async ({
+      page,
+    }) => {
+      const checkpoint = readyCheckpoint({ checkpointId: 'ck-axe-kept' });
+      await openPanel(bridge, page, 'checkpoint', theme);
+      await bridge.seedOrgs(MOCK_ORGS);
+      await bridge.waitForMessage('checkpoint:list', { timeout: 10_000 });
+      await answerAll(page, 'checkpoint:list', 'checkpoint:list:response', {
+        checkpoints: [listEntry(checkpoint)],
+      });
+      await page.getByTestId('checkpoint-rewind-ck-axe-kept').click();
+      await bridge.waitForMessage('checkpoint:preview', { timeout: 10_000 });
+      await answerAll(page, 'checkpoint:preview', 'checkpoint:preview:response', {
+        ...plainPreview('ck-axe-kept', 'pv-axe-kept'),
+      });
+      await page.getByRole('checkbox', { name: 'Rewind Account' }).uncheck();
+      await bridge.waitForMessage('checkpoint:plan-selection', { timeout: 10_000 });
+      // The contacts alone: a feed item made since under one holds it.
+      await answerAll(page, 'checkpoint:plan-selection', 'checkpoint:plan-selection:response', {
+        checkpointId: 'ck-axe-kept',
+        previewId: 'pv-axe-kept',
+        plan: {
+          objects: ['Contact'],
+          acts: [
+            {
+              objectApiName: 'Contact',
+              picked: true,
+              toDelete: 0,
+              toGiveBack: 2,
+              toBringBack: 0,
+              toRecreate: 0,
+            },
+          ],
+          left: [{ objectApiName: 'Contact', reason: 'outsideNotAccepted', count: 1 }],
+          needs: [],
+          undoCannot: [],
+        },
+      });
+      await expect(page.getByTestId('checkpoint-preview-kept-for-outside')).toContainText(
+        '1 record kept of what this rewind would delete',
+      );
+
+      const results = await checkAccessibility(page);
+      expectNoViolations(results);
+      expect(
+        await contrastMeasuredIn(
+          page,
+          results,
+          '[data-testid="checkpoint-preview-kept-for-outside"]',
+        ),
+        'axe measured no text of what the rewind keeps',
+      ).toBeGreaterThan(0);
+      const shortfalls = await themeContrastShortfalls(page, vscodeTheme(theme));
+      expect(shortfalls, shortfalls.join('\n')).toEqual([]);
+    });
+
     test('Checkpoint preview holding Rewind: the boxes it waits for said under it, each a link to its box', async ({
       page,
     }) => {
@@ -7637,12 +7722,34 @@ for (const theme of SCANNED_THEMES) {
       await pickAutopilotObjectsAndScan(bridge, page);
 
       // Step 3: Review — the plan's numbers, the neutralization of emails and
-      // phone numbers, and the framework behind its disclosure, opened.
+      // phone numbers, the target's validation rules, one its user cannot
+      // lift said in the warning colour, and the framework behind its
+      // disclosure, opened.
       await bridge.respondToNext('autopilot:generate-plan', 'autopilot:plan-ready', {
         plan: MOCK_PLAN,
         graph: MOCK_GRAPH,
+        validationRules: {
+          rules: [
+            {
+              objectApiName: 'Account',
+              name: 'Partner_Only',
+              message: 'Only partners may be edited.',
+              liftedBy: ['Account_Bypass'],
+            },
+            {
+              objectApiName: 'Account',
+              name: 'Phone_Required',
+              message: 'A phone is required.',
+              field: 'Phone',
+              liftedBy: ['Edit_Partners'],
+              held: ['Edit_Partners'],
+            },
+          ],
+          onChangeOnly: [{ objectApiName: 'Contact', names: ['Locked_Once_Sent'] }],
+        },
       });
       await page.getByTestId('step4-review').waitFor({ state: 'visible', timeout: 5000 });
+      await page.getByTestId('step4-validation-rules').waitFor({ state: 'visible' });
       const review = await checkAccessibility(page);
       expectNoViolations(review);
       await page.getByTestId('step4-compliance-advanced').locator('summary').click();
@@ -8219,9 +8326,36 @@ for (const theme of SCANNED_THEMES) {
       expectNoViolations(results);
     });
 
-    test('Forge recent runs offering to take a stopped run up where it stopped', async ({
+    test('Compare deployment the target goes on with past the wait, said as no failure', async ({
       page,
     }) => {
+      await openDeployTab(bridge, page, theme);
+      await validateInvoicing(page);
+      await bridge.waitForMessage('compare:validate-deployment', { timeout: 10_000 });
+      await answerAll(page, 'compare:validate-deployment', 'compare:validate-deployment:response', {
+        report: validationReport(),
+      });
+      await page.getByTestId('deploy-deploy-btn').click();
+      await page.getByTestId('danger-input').fill('QASandbox');
+      await page.getByTestId('danger-confirm-btn').click();
+      await bridge.waitForMessage('compare:deploy', { timeout: 10_000 });
+      await answerAll(page, 'compare:deploy', 'compare:error', {
+        message:
+          'Deployment 0Af000000000002 was still InProgress after 30 min; it goes on in the ' +
+          'target org, and Setup › Deployment Status follows it.',
+        code: 'STILL_RUNNING',
+        retryable: false,
+        leftRunning: true,
+        deployId: '0Af000000000002',
+      });
+      await page
+        .getByTestId('deploy-deployment-left-running')
+        .waitFor({ state: 'visible', timeout: 5000 });
+
+      expectNoViolations(await checkAccessibility(page));
+    });
+
+    test('Forge History offering to take a stopped run up where it stopped', async ({ page }) => {
       const stopped = {
         ...FORGE_REMOVABLE_RUN,
         forgeId: 'forge-run-stopped',
@@ -8944,7 +9078,7 @@ for (const theme of SCANNED_THEMES) {
       expectNoViolations(await checkAccessibility(page));
     });
 
-    test('Forge recent runs with a run that failed and one a cancel stopped, each removable', async ({
+    test('Forge History with a run that failed and one a cancel stopped, each removable', async ({
       page,
     }) => {
       await navigateToModule(bridge, page, 'forge', 'forge-page', { theme, orgs: true });
@@ -13688,7 +13822,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme, '[data-testid="seed-step-configure-content"]');
     });
 
-    test('Seed earlier seeds, one opened onto its removal', async ({ page }) => {
+    test('Seed History, one opened onto its removal', async ({ page }) => {
       await openPanel(bridge, page, 'seed', theme);
       await bridge.seedOrgs(MOCK_ORGS);
       await bridge.waitForMessage('seed:removal:list', { timeout: 10_000 });
@@ -13739,7 +13873,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme, '[data-testid="seed-run-history"]');
     });
 
-    test('Seed earlier seeds, one a rewind took back in part and an undo brought back', async ({
+    test('Seed History, one a rewind took back in part and an undo brought back', async ({
       page,
     }) => {
       await openPanel(bridge, page, 'seed', theme);
@@ -13845,7 +13979,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
-    test('Forge recent runs, one a rewind took back and left some records of', async ({ page }) => {
+    test('Forge History, one a rewind took back and left some records of', async ({ page }) => {
       await openPanel(bridge, page, 'forge', theme);
       await bridge.seedOrgs(MOCK_ORGS);
       await bridge.waitForMessage('forge:history:list', { timeout: 10_000 });
@@ -13864,7 +13998,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
-    test('Forge recent runs, one whose records an undo brought back after its removal, removed again', async ({
+    test('Forge History, one whose records an undo brought back after its removal, removed again', async ({
       page,
     }) => {
       // Its removal on the 23rd at 10:00, after the rewind, found its records
@@ -13909,7 +14043,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
-    test('Seed earlier seeds, one another window is writing', async ({ page }) => {
+    test('Seed History, one another window is writing', async ({ page }) => {
       await openPanel(bridge, page, 'seed', theme);
       await bridge.seedOrgs(MOCK_ORGS);
       await bridge.waitForMessage('seed:removal:list', { timeout: 10_000 });
@@ -14627,6 +14761,9 @@ for (const theme of STATE_THEMES) {
       await expect(
         page.getByTestId('frozen-report-sentAgainForALock-update-Opportunity'),
       ).toBeVisible({ timeout: 10_000 });
+      await expect(
+        page.getByTestId('frozen-report-sentAgainForALock-placeholder-Account'),
+      ).toBeVisible({ timeout: 10_000 });
       // The report closes on a checkpoint of the org the load filled.
       await expect(page.getByTestId('frozen-report-checkpoint-now')).toContainText(
         `keep ${QA_SANDBOX.alias} as it is now`,
@@ -14759,6 +14896,38 @@ for (const theme of STATE_THEMES) {
             },
           },
         ],
+        // And what it sent again for a record lock before it, said beside it too.
+        sentAgainForALock: [
+          { objectApiName: 'Contact', write: 'insert', rows: 12, written: 12, stillLocked: 0 },
+          { objectApiName: 'Account', write: 'delete', rows: 2, written: 1, stillLocked: 1 },
+        ],
+        // And what it wrote per object before it, which no report follows.
+        writtenPerObject: [
+          {
+            objectApiName: 'Account',
+            inserted: 3,
+            placeholders: 0,
+            failed: 0,
+            deleted: 1,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Opportunity',
+            inserted: 1,
+            placeholders: 0,
+            failed: 1,
+            deleted: 0,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Contact',
+            inserted: 200,
+            placeholders: 0,
+            failed: 0,
+            deleted: 0,
+            deactivated: 0,
+          },
+        ],
       });
       const lines = page.getByTestId('frozen-load-progress').locator('li');
       await expect(lines).toHaveCount(4, { timeout: 10_000 });
@@ -14766,6 +14935,12 @@ for (const theme of STATE_THEMES) {
       await page.getByTestId('frozen-error').waitFor({ state: 'visible', timeout: 10_000 });
       await page
         .getByTestId('frozen-load-error-sweeps')
+        .waitFor({ state: 'visible', timeout: 10_000 });
+      await page
+        .getByTestId('frozen-load-error-sent-again-for-a-lock')
+        .waitFor({ state: 'visible', timeout: 10_000 });
+      await page
+        .getByTestId('frozen-load-error-written')
         .waitFor({ state: 'visible', timeout: 10_000 });
 
       await expectReadable(page, theme);
@@ -16092,7 +16267,7 @@ for (const theme of SCANNED_THEMES) {
       await expectMeasuredReadable(page, theme, byTestId('clone-admin-copy-copied'));
     });
 
-    test('CSV import refused for its storage, saying how many rows fit', async ({ page }) => {
+    test('CSV import refused for its storage, saying none of its rows fits', async ({ page }) => {
       await openModule(bridge, page, 'seed');
       await refuseCsvForStorage(bridge, page);
       await toMiddle(page, 'csv-error');
@@ -16497,13 +16672,26 @@ for (const theme of SCANNED_THEMES) {
       page,
     }) => {
       await openModule(bridge, page, 'sync', { state: { syncDraft: SYNC_READY_DRAFT } });
-      await simulateSyncDraft(bridge, page, simulationCutAtReadCap(10_000));
+      // A run both ways: its whole read of the target sent again past a passing failure.
+      const cut = simulationCutAtReadCap(10_000);
+      const writeCheck = cut.writeCheck as Record<string, unknown>;
+      await simulateSyncDraft(bridge, page, {
+        ...cut,
+        writeCheck: {
+          ...writeCheck,
+          apiRequests: {
+            ...(writeCheck.apiRequests as Record<string, unknown>),
+            readsAgain: 3,
+          },
+        },
+      });
       await toMiddle(page, 'sync-write-check-api-lock-resends');
       await expectMeasuredReadable(
         page,
         theme,
         byTestId('sync-simulation-read-cap'),
         byTestId('sync-write-check-api-lock-resends'),
+        byTestId('sync-write-check-api-reads-again'),
       );
 
       await toMiddle(page, 'sync-simulation-read-cut-Invoice__c');

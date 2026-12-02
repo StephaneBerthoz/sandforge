@@ -277,9 +277,14 @@ export const PAGE_FIRST_PAINT_BUDGET = 1_000_000;
  * DataOps for the template schema built beside the constants its Masking tab
  * reads, the tab it opens on, a chunk of its own fetched once the page has
  * painted.
+ *
+ * Forge was listed, for the SOQL filter its input step checks as it is typed,
+ * and parsed zod and its schemas, 113 kB of its 937, for four checks: that
+ * filter's WHERE and ORDER BY, the status of an object in a run's progress
+ * and the stop of a run at its gate, now read without zod, and a template
+ * file picked, whose reader comes with the Template tab.
  */
 export const PAGES_THAT_VALIDATE = new Map([
-  ['forge', 'a SOQL filter typed in, against the rule the extension holds every filter to'],
   ['migration', 'the configuration the user edits, against the Sync configuration schema'],
   [
     'automation',

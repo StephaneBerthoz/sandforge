@@ -220,6 +220,12 @@ export type WriteConfirmationStorage =
        * verdict was given, and said by the question. Absent when nothing is.
        */
       uncountedWrites?: UncountedWrites;
+      /**
+       * The half MB the rounding of `/limits` may hide, kept off what is
+       * left, when it alone made the rows take more than 80 % of it: said by
+       * the question. Absent otherwise.
+       */
+      roundingMB?: number;
     }
   | { estimateMB: number; unread: string };
 
@@ -415,6 +421,24 @@ export interface WriteConfirmation {
       deliverability?: number;
       fit?: number;
     };
+  };
+  /**
+   * The API requests an Autopilot run's reads take of its source, when they
+   * would leave the source under a tenth of its daily requests: the source is
+   * often a production org whose integrations draw on the same requests.
+   * Absent otherwise.
+   */
+  sourceApiRequests?: {
+    /** The source, as the question names it. */
+    org: string;
+    estimate: number;
+    remaining: number;
+    max: number;
+    /**
+     * What the scan and the fit read of the source to make the plan, before
+     * any gate: said beside the run's reads. Absent when none was counted.
+     */
+    readBefore?: { scan?: number; fit?: number };
   };
   /**
    * The checkpoint the run takes of what it writes before its first write,

@@ -986,8 +986,8 @@ describe('ForgeExecutor', () => {
         { name: 'Phone', queryable: true, createable: true, isReference: false, type: 'phone' },
       ]);
       vi.mocked(deps.queryRecords).mockResolvedValue([
-        { Id: '003OLD1', LastName: 'Source One', Email: 'one@source.test', Phone: '0102030405' },
-        { Id: '003OLD2', LastName: 'Source Two', Email: 'two@source.test', Phone: '0607080910' },
+        { Id: '003OLD1', LastName: 'Source One', Email: 'one@source.com', Phone: '0102030405' },
+        { Id: '003OLD2', LastName: 'Source Two', Email: 'two@source.com', Phone: '0607080910' },
       ]);
     }
 
@@ -1009,8 +1009,8 @@ describe('ForgeExecutor', () => {
 
       const rows = inserted();
       // A fake address, and a different person for each record, delivered nowhere.
-      expect(rows.map((r) => r['Email'])).not.toContain('one@source.test');
-      expect(rows.map((r) => r['Email'])).not.toContain('two@source.test');
+      expect(rows.map((r) => r['Email'])).not.toContain('one@source.com');
+      expect(rows.map((r) => r['Email'])).not.toContain('two@source.com');
       expect(String(rows[0]['Email'])).toMatch(/^[a-z]+\.[a-z]+\.[0-9a-f]{4}@example\.invalid$/);
       // The method Review chose for phones, not the default mask.
       expect(rows.map((r) => r['Phone'])).toEqual(['[REDACTED]', '[REDACTED]']);
@@ -1026,7 +1026,7 @@ describe('ForgeExecutor', () => {
       ]);
       const sourceRows = Array.from({ length: 40 }, (_, i) => ({
         Id: `003OLD${String(i).padStart(3, '0')}`,
-        Email: `person${i}@source.test`,
+        Email: `person${i}@source.com`,
       }));
       vi.mocked(deps.queryRecords).mockResolvedValue(sourceRows);
       vi.mocked(deps.insertRecords).mockImplementation(async (_org, _obj, recs) =>
@@ -1086,8 +1086,8 @@ describe('ForgeExecutor', () => {
 
       const rows = inserted();
       expect(rows.map((r) => r['Email'])).toEqual([
-        'one@source.test.invalid',
-        'two@source.test.invalid',
+        'one@source.com.invalid',
+        'two@source.com.invalid',
       ]);
       // In the layout of the number each replaces, the national form here.
       for (const row of rows) expect(String(row['Phone'])).toMatch(/^063998\d{4}$/);
@@ -1112,8 +1112,8 @@ describe('ForgeExecutor', () => {
       });
 
       expect(inserted().map((r) => [r['Email'], r['Phone']])).toEqual([
-        ['one@source.test', '0102030405'],
-        ['two@source.test', '0607080910'],
+        ['one@source.com', '0102030405'],
+        ['two@source.com', '0607080910'],
       ]);
       expect(summary.contactPoints).toEqual({ neutralized: false, fields: [], values: 0 });
     });
@@ -1186,7 +1186,7 @@ describe('ForgeExecutor', () => {
         {
           Id: '003OLD1',
           LastName: 'Source One',
-          Notification_Email__c: 'one@source.test',
+          Notification_Email__c: 'one@source.com',
           SMS_Number__c: '+33 6 12 34 56 78',
           Email_Opt_Out__c: true,
           Phone_Type__c: 'Mobile',
@@ -1198,7 +1198,7 @@ describe('ForgeExecutor', () => {
       expect(inserted()).toEqual([
         {
           LastName: 'Source One',
-          Notification_Email__c: 'one@source.test.invalid',
+          Notification_Email__c: 'one@source.com.invalid',
           SMS_Number__c: expect.stringMatching(/^\+33 6 39 98 \d{2} \d{2}$/),
           Email_Opt_Out__c: true,
           Phone_Type__c: 'Mobile',

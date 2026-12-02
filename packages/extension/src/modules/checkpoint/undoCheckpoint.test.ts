@@ -593,8 +593,9 @@ describe('undoCheckpoint: what it refuses before it writes', () => {
           'accept that it runs to undo the rewind all the same. No record was written.',
       },
     });
-    // What it read is what the undo writes: what the rewind deleted, wrote over and brought back.
-    expect(asked).toEqual([['Account', 'Contact']]);
+    // What it read is what the undo writes: what the rewind deleted, wrote over and brought
+    // back. The contacts that go back to the bin with their account run nothing of their own.
+    expect(asked).toEqual([['Account']]);
     expect(stateOf(r.org)).toEqual(before);
     expect((await lastRewindOf(r))?.undoneAt).toBeUndefined();
 

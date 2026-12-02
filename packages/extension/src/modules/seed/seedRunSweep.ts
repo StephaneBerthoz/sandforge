@@ -43,13 +43,19 @@
 import type {
   ForgeTargetAutomation,
   ForgeUndoObjectResult,
+  ForgeUndoStatus,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
-import { deleteBatch, objectsRemovedOf, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import {
+  deleteBatch,
+  objectsRemovedOf,
+  type RemovalOrg,
+  type RemovalPreviewObject,
+} from '../forge/ForgeRunRemoval.js';
 import { DUPLICATE_SET_OBJECT } from '../forge/duplicateRecordSets.js';
 import {
   SWEEP_LEAD_MS,
@@ -95,7 +101,7 @@ export async function seedWrittenBetween(
 }
 
 /** What a removal did of the duplicate record sets its deletes left empty. */
-interface EmptyDuplicateSets {
+export interface EmptyDuplicateSets {
   /** The sets, as a line of the removal's objects; absent when none was left empty. */
   object?: ForgeUndoObjectResult;
   /** Why they could not be read, when they could not: said, never thrown. */
@@ -109,9 +115,31 @@ export interface DuplicateSetsOfRemoval {
    * none of a run it read none of, or could not read.
    */
   objects: readonly string[];
+  /**
+   * Why the sets could not be read, when they could not: none is taken then,
+   * and `objects` is empty, but a read of them later — the removal's own,
+   * after a confirmation's — may find some.
+   */
+  unread?: string;
   /** Take the sets the removal's deletes left empty, but those it took itself (`taken`). */
   take: (taken?: readonly string[]) => Promise<EmptyDuplicateSets>;
+  /**
+   * Of the sets read, as a preview counts them before any delete: those the
+   * removal's deletes would leave empty, every item naming a record `goes`
+   * says goes (`empty`), and those they may, an item naming a record it may
+   * keep (`may`). Read by their items; a set one item of which names a
+   * record that stays is neither, nor is one the removal takes itself
+   * (`taken`), as {@link take} leaves it. Why their items could not be read,
+   * when they could not.
+   */
+  emptiedBy: (
+    goes: (recordId: string) => RecordGoes,
+    taken?: readonly string[],
+  ) => Promise<{ empty: number; may: number } | { unread: string }>;
 }
+
+/** Whether a removal deletes a record, as a preview reads it: it may when it keeps some of its object's. */
+export type RecordGoes = 'goes' | 'may' | 'stays';
 
 /**
  * The duplicate record sets of a run, read before its removal, and what takes
@@ -163,10 +191,49 @@ export async function duplicateSetsOfRemoval(
       }
     }
   } catch (err: unknown) {
-    return { objects: [], take: async () => unread(err) };
+    const why = extractErrorMessage(err);
+    return {
+      objects: [],
+      unread: why,
+      take: async () => unread(err),
+      emptiedBy: async () => ({ unread: why }),
+    };
   }
   return {
     objects: sets.size > 0 ? [DUPLICATE_SET_OBJECT] : [],
+    emptiedBy: async (goes, taken = []) => {
+      const byTheRemoval = new Set(taken.map((id) => id.slice(0, 15)));
+      const left = [...sets].filter((set) => !byTheRemoval.has(set.slice(0, 15)));
+      const items = new Map<string, RecordGoes[]>();
+      try {
+        for (const list of idLists(left)) {
+          const { records } = await org.query(
+            'SELECT DuplicateRecordSetId, RecordId FROM DuplicateRecordItem ' +
+              `WHERE DuplicateRecordSetId IN (${list})`,
+          );
+          for (const row of records as Array<{
+            DuplicateRecordSetId?: unknown;
+            RecordId?: unknown;
+          }>) {
+            const set = String(row.DuplicateRecordSetId);
+            const of = items.get(set) ?? [];
+            of.push(typeof row.RecordId === 'string' ? goes(row.RecordId) : 'stays');
+            items.set(set, of);
+          }
+        }
+      } catch (err: unknown) {
+        return { unread: extractErrorMessage(err) };
+      }
+      let empty = 0;
+      let may = 0;
+      for (const set of left) {
+        // A set none of whose items is left goes too, as the pass takes it.
+        const of = items.get(set) ?? [];
+        if (of.every((item) => item === 'goes')) empty++;
+        else if (of.every((item) => item !== 'stays')) may++;
+      }
+      return { empty, may };
+    },
     take: async (taken = []) => {
       const byTheRemoval = new Set(taken.map((id) => id.slice(0, 15)));
       const left = [...sets].filter((set) => !byTheRemoval.has(set.slice(0, 15)));
@@ -231,6 +298,114 @@ export function objectsRemovedWithSets(
   run: { userKept: boolean },
 ): string[] {
   return [...new Set([...objectsRemovedOf(objects, [], run), ...sets.objects])];
+}
+
+/**
+ * A removal's status once the pass after its deletes took the sets they left
+ * empty: partial when the org refused one, as it is when it refuses a record
+ * of the run. Run for real, a flow before the sets' delete refused it, and
+ * the removal said success and exited 0, the refusal in its JSON alone.
+ */
+export function statusWithSetsTaken(
+  status: ForgeUndoStatus,
+  emptied: Pick<EmptyDuplicateSets, 'object'>,
+): ForgeUndoStatus {
+  return status === 'success' && (emptied.object?.refused ?? 0) > 0 ? 'partial' : status;
+}
+
+/**
+ * What the command line says of the sets the org refused to delete once the
+ * removal's deletes left them empty, with the org's answer: nothing when it
+ * refused none.
+ */
+export function setsRefusedLines(
+  emptied: Pick<EmptyDuplicateSets, 'object'>,
+  target: string,
+): string[] {
+  const object = emptied.object;
+  if (!object || object.refused === 0) return [];
+  return [
+    `duplicate record sets: ${target} refused to delete ${object.refused} of the ` +
+      `${object.planned} the removal's deletes left empty: ${object.reasons.join('; ')}`,
+  ];
+}
+
+/** Why a preview's line of duplicate record sets counts them: the pass after the deletes takes them. */
+export const SETS_TAKEN_AFTER =
+  "deleted after the removal's deletes, once these leave them empty: the duplicate rules of " +
+  "the target wrote them for the run's records";
+
+/**
+ * The duplicate record sets the pass after a removal's deletes would take,
+ * as a line of its preview (`--remove --preview`), last, after the run's
+ * objects: of a run that kept no user, whose removal reads none of them
+ * itself, the preview counted the run's records alone, and the removal that
+ * followed deleted the sets too; of a run that kept its user, the sets its
+ * removal does not take itself (`taken`) — made once the run was over, out
+ * of its window — went uncounted the same way. A set is counted to delete
+ * when each of its items names a record of the run the preview sends: told
+ * the records it keeps one by one (`kept`), it judges each record; told
+ * none, by object — a record whose object it sends whole goes, and one of an
+ * object it keeps some of may, the set counted as one that may go, which
+ * records it does not say. Nothing when none would go; why, when their items
+ * could not be read.
+ *
+ * @param objects - The preview's lines of the run's objects.
+ * @param read.kept - The run's records the preview keeps, by key, though
+ *   their object's others go (`RunRemovalOutcome.previewKept`).
+ * @param read.taken - The sets the removal takes itself, as its preview read
+ *   them (`RunRemovalOutcome.duplicateSets`).
+ */
+export async function setsTakenAfterPreviewed(
+  sets: Pick<DuplicateSetsOfRemoval, 'emptiedBy'>,
+  created: Created,
+  objects: readonly RemovalPreviewObject[],
+  read: { kept?: ReadonlySet<string>; taken?: readonly string[] } = {},
+): Promise<{ object?: RemovalPreviewObject; note?: string }> {
+  const objectOf = new Map<string, string>();
+  for (const { objectApiName, ids } of created) {
+    for (const id of ids) objectOf.set(id.slice(0, 15), objectApiName);
+  }
+  const lines = new Map(objects.map((line) => [line.objectApiName, line]));
+  const { kept } = read;
+  const emptied = await sets.emptiedBy((recordId) => {
+    const line = lines.get(objectOf.get(recordId.slice(0, 15)) ?? '');
+    if (!line || line.toDelete === 0) return 'stays';
+    if (kept) return kept.has(recordId.slice(0, 15)) ? 'stays' : 'goes';
+    return line.toDelete + line.alreadyGone >= line.planned ? 'goes' : 'may';
+  }, read.taken);
+  if ('unread' in emptied) {
+    return {
+      note:
+        `the duplicate record sets the removal's deletes may leave empty could not be read ` +
+        `(${emptied.unread}): those it would delete after them are not counted`,
+    };
+  }
+  const { empty, may } = emptied;
+  if (empty + may === 0) return {};
+  return {
+    object: {
+      objectApiName: DUPLICATE_SET_OBJECT,
+      planned: empty + may,
+      toDelete: empty,
+      alreadyGone: 0,
+      changedSince: 0,
+      keptChanged: 0,
+      changedBy: {},
+      undeletable: 0,
+      notVisible: 0,
+      unread: 0,
+      reasons: [
+        SETS_TAKEN_AFTER,
+        ...(may > 0
+          ? [
+              `${may} of them name a record of the run the removal may keep: deleted only if ` +
+                'it goes',
+            ]
+          : []),
+      ],
+    },
+  };
 }
 
 /**

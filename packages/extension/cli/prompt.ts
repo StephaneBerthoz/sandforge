@@ -28,6 +28,23 @@ export const NO_TERMINAL_EXIT = 2;
 /** The command's own terminal. */
 const terminal = (): PromptStreams => ({ input: process.stdin, output: process.stderr });
 
+/** The line of the question waiting on its answer, while it waits. */
+let waiting: { output: NodeJS.WritableStream; ended: boolean } | undefined;
+
+/**
+ * End the line of a question waiting on its answer, if one is, for what a
+ * stop says next to begin a line of its own: whether one was. Stopped after,
+ * the question ends its line no more: said under it, the stop's line was
+ * followed by the question's own newline, a blank line between it and what
+ * the command said next.
+ */
+export function endQuestionLine(): boolean {
+  if (waiting === undefined || waiting.ended) return false;
+  waiting.output.write('\n');
+  waiting.ended = true;
+  return true;
+}
+
 /**
  * The line typed in answer, or undefined when the input closed first, or
  * when `stopped` aborted: a Ctrl-C that stops the command while it waits on
@@ -47,8 +64,11 @@ function answerOf(
   }
   if (stopped?.aborted === true) return Promise.resolve(undefined);
   output.write(`${question} `);
+  const line = { output, ended: false };
+  waiting = line;
   return new Promise((resolve) => {
     const settle = (answer: string | undefined): void => {
+      if (waiting === line) waiting = undefined;
       input.off('data', onData);
       input.off('end', onEnd);
       stopped?.removeEventListener('abort', onStop);
@@ -58,7 +78,7 @@ function answerOf(
     const onData = (chunk: Buffer | string): void => settle(String(chunk).trim());
     const onEnd = (): void => settle(undefined);
     const onStop = (): void => {
-      output.write('\n');
+      if (!line.ended) output.write('\n');
       settle(undefined);
     };
     input.on('data', onData);

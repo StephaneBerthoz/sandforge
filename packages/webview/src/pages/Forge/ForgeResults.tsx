@@ -124,11 +124,16 @@ function ranAsSimulation(result: ForgeExecutionResult | null): boolean {
 const SAVE_FROM_THE_JOURNAL_MS = 600_000;
 
 /**
- * The columns of the row of figures on a wide screen, by how many of the two
- * cards of linked records it shows: each class written whole, for the build
- * to keep it.
+ * The columns of the row of figures on a wide screen, by how many of the
+ * three cards of linked records it shows: each class written whole, for the
+ * build to keep it.
  */
-const KPI_COLUMNS = ['lg:grid-cols-6', 'lg:grid-cols-7', 'lg:grid-cols-8'] as const;
+const KPI_COLUMNS = [
+  'lg:grid-cols-6',
+  'lg:grid-cols-7',
+  'lg:grid-cols-8',
+  'lg:grid-cols-9',
+] as const;
 
 /** Today, as an export's file name carries it. */
 function exportDate(): string {
@@ -304,8 +309,15 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
    * as records the target already held.
    */
   const linkedToOwn = Math.min(linkedAll, result?.linkedToCreatedCount ?? 0);
+  /**
+   * Of them, those the platform wrote itself with a record the run created —
+   * a contact's direct relation to its account, a person account's contact:
+   * none was in the target before the run, and the card of the records it
+   * held counted them all.
+   */
+  const byThePlatform = Math.min(linkedAll - linkedToOwn, result?.writtenByThePlatformCount ?? 0);
   /** Records the target already held and named: linked to, neither created nor failed. */
-  const linked = linkedAll - linkedToOwn;
+  const linked = linkedAll - linkedToOwn - byThePlatform;
 
   const idRemaps = result?.idRemapCount ?? 0;
 
@@ -622,6 +634,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       ...(linkedToOwn > 0
         ? [`- Linked to records the run created (refused as copies): ${String(linkedToOwn)}`]
         : []),
+      // And the records the platform wrote with them, as the card says them.
+      ...(byThePlatform > 0
+        ? [`- Written by the platform with the records the run created: ${String(byThePlatform)}`]
+        : []),
       // Which sample of the whole org the run copied, as its results say it.
       ...(result?.sample ? [`- Sample of the whole org: ${sampleReportWords(result.sample)}`] : []),
       `- Objects skipped: ${String(skippedObjects)}`,
@@ -705,6 +721,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     inserted,
     linked,
     linkedToOwn,
+    byThePlatform,
     result?.sample,
     skippedObjects,
     idRemaps,
@@ -1138,7 +1155,9 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
         animate="visible"
         className={cn(
           'grid grid-cols-2 gap-3 sm:grid-cols-3',
-          KPI_COLUMNS[(linked > 0 ? 1 : 0) + (linkedToOwn > 0 ? 1 : 0)],
+          KPI_COLUMNS[
+            (linked > 0 ? 1 : 0) + (linkedToOwn > 0 ? 1 : 0) + (byThePlatform > 0 ? 1 : 0)
+          ],
         )}
       >
         <KPICard
@@ -1164,6 +1183,16 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             icon="link"
             label={t('forgeRun.linkedToOwn')}
             value={linkedToOwn}
+            variant="success"
+          />
+        )}
+        {/* And rows the platform wrote itself with the run's records, which
+            were never in the target before it. */}
+        {byThePlatform > 0 && (
+          <KPICard
+            icon="link"
+            label={t('forgeRun.writtenByThePlatform')}
+            value={byThePlatform}
             variant="success"
           />
         )}

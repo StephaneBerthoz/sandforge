@@ -29,7 +29,8 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { inboundRequest } from '../../test/mockFactories.js';
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { storageWrittenDirOf } from '../../modules/forge/storageWritten.js';
 import { tmpdir } from 'node:os';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { muteOrgOf } from '../../modules/forge/AutomationMuteLease.js';
@@ -2146,6 +2147,18 @@ describe('forge:execute, the gate before the first write', () => {
         'UAT has 5 MB left of 5 MB (about 2 MB of it taken by what a run from this machine is ' +
           'still writing to UAT, begun 1 minute(s) ago, which Salesforce has not counted yet)',
       );
+      // Noted with what its gate weighed a record of each object at, which
+      // its end is weighed by: a person account's run was taken off once
+      // ended as any account's.
+      const begun = readFileSync(
+        path.join(storageWrittenDirOf(), `${target.slice(0, 15)}.ndjson`),
+        'utf8',
+      )
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .find((note) => 'begunMB' in note);
+      expect(begun?.['rowBytes']).toEqual({ Account: 2048, Contact: 2048 });
     });
 
     it('asks near what the target has left, whatever the volume', async () => {
@@ -2166,6 +2179,61 @@ describe('forge:execute, the gate before the first write', () => {
         }),
       ]);
       expect(questions[0]).not.toHaveProperty('aboveRecords');
+    });
+
+    it('asks when the rows would leave the target under a tenth of its daily API requests, whatever the volume, as a seed is asked', async () => {
+      // Six records into a target with 1 400 of its 15 000 requests left: it
+      // wrote without a word, where a seed of as many was asked.
+      limits = {
+        DataStorageMB: { Max: 200, Remaining: 150 },
+        DailyApiRequests: { Max: 15_000, Remaining: 1_400 },
+      };
+      handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(5)), {
+        targetAutomation: readerOf(QUIET),
+      });
+
+      await execute();
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          stage: 'write',
+          total: 6,
+          apiRequests: expect.objectContaining({ remaining: 1_400, max: 15_000 }),
+        }),
+      ]);
+      expect(questions[0]).not.toHaveProperty('aboveRecords');
+      expect(calls).toContain('written');
+    });
+
+    it('writes nothing when the user declines a run near the target’s daily API requests', async () => {
+      limits = {
+        DataStorageMB: { Max: 200, Remaining: 150 },
+        DailyApiRequests: { Max: 15_000, Remaining: 1_400 },
+      };
+      answers = [false];
+      handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(5)), {
+        targetAutomation: readerOf(QUIET),
+      });
+
+      await execute();
+
+      expect(calls).not.toContain('written');
+      expectStoppedAtTheGate('WRITE_DECLINED');
+    });
+
+    it('asks nothing of a run that leaves the target more than a tenth of its daily API requests', async () => {
+      limits = {
+        DataStorageMB: { Max: 200, Remaining: 150 },
+        DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+      };
+      handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(5)), {
+        targetAutomation: readerOf(QUIET),
+      });
+
+      await execute();
+
+      expect(questions).toEqual([]);
+      expect(calls).toContain('written');
     });
 
     it('asks when the target will not say what it has left, and never refuses the run for that alone', async () => {

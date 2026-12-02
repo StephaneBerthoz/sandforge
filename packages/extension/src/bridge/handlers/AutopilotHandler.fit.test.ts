@@ -19,7 +19,7 @@ import {
   type BeforeRunCheckpoints,
   type WritePathStep,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
-import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { ProductionGuard, type WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
@@ -347,6 +347,92 @@ describe('autopilot:fit-plan, the panel fitting a plan to its target', () => {
       apiRequests: { remaining: 14_000, max: 15_000, verdict: 'fits' },
     });
     expect(calls.filter((call) => call === 'limits')).toHaveLength(1);
+  });
+
+  /**
+   * The source, named SRC, saying it has `remaining` of its 15 000 daily
+   * requests left; the questions put before a run in what it returns.
+   */
+  function sourceLeaves(remaining: number): WriteConfirmation[] {
+    vi.mocked(deps.orgManager.getOrg).mockImplementation(
+      (id: string) => ({ orgType: 'Sandbox', alias: id === 'src' ? 'SRC' : 'TGT' }) as never,
+    );
+    const opened = mockGetConn.getMockImplementation();
+    mockGetConn.mockImplementation(async (...args: Parameters<typeof getJsforceConnection>) => {
+      const conn = (await opened?.(...args)) as unknown as Record<string, unknown>;
+      return (
+        args[0] === 'src'
+          ? {
+              ...conn,
+              request: async () => ({ DailyApiRequests: { Max: 15_000, Remaining: remaining } }),
+            }
+          : conn
+      ) as never;
+    });
+    const questions: WriteConfirmation[] = [];
+    (deps.infraServices as { productionGuard: ProductionGuard }).productionGuard =
+      new ProductionGuard({
+        requestRunConfirmation: async (question) => {
+          if (question.stage === 'write') questions.push(question);
+          return true;
+        },
+      });
+    return questions;
+  }
+
+  it("says before Run what the plan's reads of the source come to against what it has left, and what the scan read of it", async () => {
+    // Review said nothing of the source, which the run reads every record
+    // of: the command line's --plan-only said its figures, and what the
+    // scan had read of it before any gate.
+    orgs();
+    sourceLeaves(1_000);
+
+    await planned();
+
+    const source = planReadyOf('plan-1')?.writeGate?.source;
+    expect(source).toMatchObject({
+      org: 'SRC',
+      estimate: 2,
+      verdict: 'near',
+      remaining: 1_000,
+      max: 15_000,
+    });
+    expect(source?.readBefore?.scan).toBeGreaterThan(0);
+    expect(source?.readBefore).not.toHaveProperty('fit');
+  });
+
+  it('says beside the reads of a plan fitted what its fit read of the source too', async () => {
+    orgs();
+    sourceLeaves(14_000);
+    await planned();
+
+    await send('fit-1', 'autopilot:fit-plan', { mode: { share: true, withinMB: 0.006 } });
+
+    const fitted = planReadyOf('fit-1');
+    const readBefore = fitted?.writeGate?.source?.readBefore;
+    expect(fitted?.writeGate?.source).toMatchObject({ org: 'SRC', verdict: 'fits' });
+    expect(readBefore?.scan).toBe(planReadyOf('plan-1')?.writeGate?.source?.readBefore?.scan);
+    expect(readBefore?.fit).toBe(fitted?.plan.scope?.fitted?.requestsRead);
+    expect(readBefore?.fit).toBeGreaterThan(0);
+  });
+
+  it('says in the question before a run near what the source has left what the scan read of it', async () => {
+    orgs();
+    const questions = sourceLeaves(1_000);
+    executor();
+    await planned();
+    const scan = planReadyOf('plan-1')?.writeGate?.source?.readBefore?.scan;
+
+    await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
+
+    expect(questions).toHaveLength(1);
+    expect(questions[0]?.sourceApiRequests).toEqual({
+      org: 'SRC',
+      estimate: 2,
+      remaining: 1_000,
+      max: 15_000,
+      readBefore: { scan },
+    });
   });
 
   it('fits from the plan as it was made, keeping a contact with its account, and says what it kept', async () => {

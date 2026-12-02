@@ -61,7 +61,7 @@ import type {
 } from './panelHost.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import {
@@ -959,7 +959,7 @@ async function stoppable(
   });
   const release = onStopSignal((signal) => {
     stopped = signal;
-    process.stderr.write(`\ninterrupted: ${interrupted} (Ctrl-C again ends it at once)\n`);
+    sayInterrupted(interrupted, signal);
     for (const operation of registry.getRunning()) {
       if (operation.module === MODULE) registry.abort(operation.operationId);
     }

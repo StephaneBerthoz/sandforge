@@ -4,7 +4,8 @@
  * every request the command sent the target, counted as it sent them,
  * through the real orchestrator over a pair of fake orgs whose target takes
  * each call through its own `request`, as jsforce sends each. And, over the
- * same pair, how a run whose read of the source the bound cut ends.
+ * same pair, how a run whose read of the source the bound cut ends, and what
+ * a run notes for the storage gates of its target.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -41,6 +42,12 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 import { makeConn } from './sfSession.js';
 import { main, syncApiRequestsJson } from './sandforge-sync.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
+import { SyncOrchestrator } from '../src/modules/sync/SyncOrchestrator.js';
+import {
+  noteStorageBegun,
+  noteStorageSaid,
+  uncountedWritesOf,
+} from '../src/modules/forge/storageWritten.js';
 
 const QUIET: ForgeTargetAutomation = {
   objectsRead: ['Account'],
@@ -111,6 +118,8 @@ interface TargetShape {
   wide?: number;
   /** Each account of the source names the one before it as its parent account. */
   parents?: boolean;
+  /** Called as the target creates accounts, before it answers. */
+  onCreate?: () => void;
 }
 
 /**
@@ -207,6 +216,7 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
       },
       create: async (records: unknown[]) => {
         await send('/composite/sobjects');
+        shape.onCreate?.();
         if (shape.refusesFirst && creates++ === 0) {
           return records.map(() => ({
             success: false,
@@ -448,6 +458,24 @@ describe('sandforge-sync --json, its API requests', () => {
       expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
     });
 
+    it('prices the whole read of the target at the bound it reads to, --max-records-per-object', async () => {
+      // The read stops at the bound; its count at the gate did not, and a
+      // target of 12,000 accounts read to 2,000 was priced at all twelve
+      // pages, as if nothing bounded it.
+      const estimateOf = async (held: number): Promise<number | undefined> => {
+        orgs({ held });
+        out.length = 0;
+        await main([...bothWays(), '--max-records-per-object', '2000', '--dry-run', '--json']);
+        return (JSON.parse(out.join('')) as { apiRequests: { estimate?: number } }).apiRequests
+          .estimate;
+      };
+
+      const bounded = await estimateOf(12_000);
+
+      expect(bounded).toBeDefined();
+      expect(bounded).toBe(await estimateOf(2_000));
+    });
+
     it('prices the whole read of an object too wide for one statement in its column groups: never fewer than it sends', async () => {
       const real = orgs({ held: 5_000, wide: 600 });
       out.length = 0;
@@ -572,5 +600,102 @@ describe('sandforge-sync, a run whose read of the source the bound cut short', (
 
     expect((JSON.parse(out.join('')) as { readCut?: unknown }).readCut).toBeUndefined();
     expect(process.exitCode).toBeUndefined();
+  });
+});
+
+describe('sandforge-sync, what it writes, for the storage gates of its target', () => {
+  /** The target's own id, as its Organization record gives it. */
+  const ORG_ID = '00D000000000002AAA';
+  /** 2 KB an account, as a gate that knows nothing of the run sizes it. */
+  const bytesOf = (_object: string, rows: number): number => rows * 2 * 1024;
+  /**
+   * The 150 accounts the run copies, in MB, as its gate weighed them: the
+   * fake source answers every count with its 150 accounts, those it counts
+   * as person accounts too, which the gate weighs at 4 KB each.
+   */
+  const RUN_MB = (150 * 4) / 1024;
+  let out: string[];
+  let err: string[];
+
+  beforeEach(() => {
+    out = [];
+    err = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      err.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Exited(code);
+    }) as never);
+    readAutomation.mockReset();
+    readAutomation.mockResolvedValue(QUIET);
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+  });
+
+  it('notes before its first write what its gate let it through to write, and its end closes it', async () => {
+    // A sync noted nothing, not even at its end: a seed or a clone started
+    // while it wrote, or minutes after, read room it had taken.
+    let whileWriting: ReturnType<typeof uncountedWritesOf>;
+    orgs({
+      onCreate: () => {
+        whileWriting ??= uncountedWritesOf(ORG_ID, 150, bytesOf);
+      },
+    });
+
+    await main(argv('--json'));
+
+    expect(whileWriting).toMatchObject({ runs: 1, writing: 1 });
+    expect(whileWriting?.mb).toBeCloseTo(RUN_MB, 6);
+    // Ended: what it created, no longer as still writing, weighed as its gate
+    // weighed it. Weighed as any account, a run of person accounts was taken
+    // off for less than it took once it ended.
+    expect(uncountedWritesOf(ORG_ID, 150, bytesOf)).toEqual({ mb: RUN_MB, runs: 1, minutes: 1 });
+  });
+
+  it('takes off, at its gate, what a run from this machine is still writing to the same target, and says it', async () => {
+    orgs();
+    noteStorageSaid(ORG_ID, 150);
+    noteStorageBegun(ORG_ID, 'a-seed-still-writing', 3);
+
+    await main(argv('--dry-run'));
+
+    expect(out.join('')).toContain(
+      'data storage of TGT: 150 MB left of 200 MB (about 3 MB of it taken by what a run from ' +
+        'this machine is still writing to TGT, begun 1 minute(s) ago, which Salesforce has not ' +
+        'counted yet)',
+    );
+  });
+
+  it('notes what a run that stopped on an error created', async () => {
+    orgs();
+    const execute = SyncOrchestrator.prototype.execute;
+    vi.spyOn(SyncOrchestrator.prototype, 'execute').mockImplementation(async function (
+      this: SyncOrchestrator,
+      ...args: Parameters<SyncOrchestrator['execute']>
+    ) {
+      await execute.apply(this, args);
+      throw new Error('ECONNRESET: socket hang up');
+    });
+
+    await expect(main(argv('--json'))).rejects.toThrow('ECONNRESET');
+
+    expect(err.join('')).toContain('the run stopped on an error');
+    expect(uncountedWritesOf(ORG_ID, 150, bytesOf)).toEqual({ mb: RUN_MB, runs: 1, minutes: 1 });
+  });
+
+  it('notes nothing of a dry run', async () => {
+    orgs();
+
+    await main(argv('--dry-run', '--json'));
+
+    expect(uncountedWritesOf(ORG_ID, 150, bytesOf)).toBeUndefined();
   });
 });

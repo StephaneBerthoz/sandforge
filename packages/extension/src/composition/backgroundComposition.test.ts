@@ -63,6 +63,8 @@ import type {
 import { RELATED_RECORDS_ALSO_WRITTEN } from '../core/precheck/ProductionGuard';
 import { OfflineManager } from '../core/connection/OfflineManager';
 import { BackgroundOperationRegistry } from '../core/engine/BackgroundOperationRegistry';
+import { noteRunBegun } from '../modules/audit/auditTrail';
+import { uncountedWritesOf } from '../modules/forge/storageWritten';
 import type { ConfigStore } from '../core/storage/ConfigStore';
 import type { ExtensionHandlers } from '../bridge/ExtensionHandlers';
 import type { WebviewStateSync } from '../bridge/WebviewStateSync';
@@ -195,6 +197,28 @@ describe('production confirmation modal (localized)', () => {
   beforeEach(() => {
     vi.mocked(vscode.window.showWarningMessage).mockReset();
     l10nBundle.current = {};
+  });
+
+  it('ends, once its operation settles, a run noted as begun whose end its path never noted', async () => {
+    // Its process the window's, such a run stayed "still writing" for a day,
+    // taken off every storage gate of its org.
+    const org = '00D000000000006AAA';
+    const { backgroundRegistry } = createBackgroundComposition({
+      configStore: createMockConfigStore(),
+    });
+    noteRunBegun({ action: 'seed_execute', orgId: org, operationId: 'op-unended' }, 2);
+    const writing = () => uncountedWritesOf(org, 50, (_object, rows) => rows * 2 * 1024);
+    expect(writing()).toMatchObject({ writing: 1 });
+
+    backgroundRegistry.register(
+      'op-unended',
+      'seed',
+      'Seed',
+      Promise.resolve(),
+      new AbortController(),
+    );
+
+    await vi.waitFor(() => expect(writing()).toEqual({ mb: 2, runs: 1, minutes: 1 }));
   });
 
   it('accepts the confirmation when the action label is translated', async () => {
@@ -1574,6 +1598,34 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     );
   });
 
+  it('says, near what is left, the half MB of the rounding when it alone made the rows near it', () => {
+    // 3.7 MB against 5 MB said left is 74 %: asked as more than 80 % of what
+    // is left, with nothing of the half MB the gate kept off for the rounding.
+    const question = {
+      ...write,
+      storage: { estimateMB: 3.7, maxMB: 5, remainingMB: 5, near: true, roundingMB: 0.5 },
+    };
+    const lines = runQuestionDetail(question).split('\n');
+
+    const said = lines.indexOf(
+      'They take about 3.7 MB of data storage; DEV has 5 MB left of 5 MB.',
+    );
+    expect(lines.slice(said, said + 3)).toEqual([
+      'They take about 3.7 MB of data storage; DEV has 5 MB left of 5 MB.',
+      'DEV says what it has left rounded to the MB: up to 0.5 MB of it may be taken already, and it is taken off what is left.',
+      'That is more than 80% of what is left. Salesforce counts storage a while after a load, so less may be left than it says.',
+    ]);
+    expect(
+      runQuestionDetail({ ...write, storage: { ...question.storage, roundingMB: undefined } }),
+    ).not.toContain('rounded to the MB');
+    l10nBundle.current = JSON.parse(
+      readFileSync(join(__dirname, '..', '..', 'l10n', 'bundle.l10n.fr.json'), 'utf8'),
+    ) as Record<string, string>;
+    expect(runQuestionDetail(question)).toContain(
+      "DEV donne ce qui lui reste arrondi au Mo : jusqu'à 0.5 Mo peuvent déjà en être pris, et c'est retiré de ce qui reste.",
+    );
+  });
+
   it("says in the question's language that the target does not tell a Standard User its storage", () => {
     // Its `/limits` leave the storage out: the question quoted the reason the
     // command line prints, English in every language.
@@ -1613,6 +1665,49 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'The run takes about 20 API requests, and DEV has 900 of its 15000 daily requests left: it would leave the org with less than a tenth of them.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
+  });
+
+  it("asks an Autopilot run whose reads would leave the source short of its day's API requests, in the source's figures", () => {
+    // Only a source past what it had left refused the run: one the reads
+    // would leave with seven requests was never asked about.
+    const lines = runQuestionDetail({
+      ...write,
+      module: 'autopilot',
+      aboveRecords: undefined,
+      counted: true,
+      sourceApiRequests: { org: 'PROD', estimate: 13, remaining: 20, max: 15_000 },
+    }).split('\n');
+
+    expect(lines).toContain(
+      'The run reads the source records in about 13 API requests, and PROD has 20 of its 15000 daily requests left: it would leave that org with less than a tenth of them.',
+    );
+  });
+
+  it('says, beside the reads of the source, what the scan and the fit read of it to make the plan', () => {
+    // The command line said it; the question said the run's reads alone.
+    const said = (readBefore: { scan?: number; fit?: number }) =>
+      runQuestionDetail({
+        ...write,
+        module: 'autopilot',
+        aboveRecords: undefined,
+        counted: true,
+        sourceApiRequests: { org: 'PROD', estimate: 13, remaining: 20, max: 15_000, readBefore },
+      }).split('\n');
+    const sourceLine =
+      'The run reads the source records in about 13 API requests, and PROD has 20 of its 15000 daily requests left: it would leave that org with less than a tenth of them.';
+
+    for (const [readBefore, line] of [
+      [{ scan: 13 }, 'Beside them, the scan read 13 requests of PROD to make the plan.'],
+      [
+        { scan: 13, fit: 19 },
+        'Beside them, the scan and the fit read 32 requests of PROD to make the plan.',
+      ],
+      [{ fit: 19 }, 'Beside them, the fit read 19 requests of PROD to make the plan.'],
+    ] as const) {
+      const lines = said(readBefore);
+      expect(lines[lines.indexOf(sourceLine) + 1]).toBe(line);
+    }
+    expect(said({}).join('\n')).not.toContain('Beside them');
   });
 
   describe('the checkpoint the run takes first', () => {

@@ -302,6 +302,40 @@ describe('SyncSimulationResults', () => {
     expect(rules.textContent).toContain('Type_By_Profile — One account type for this profile');
     expect(rules.textContent).toContain('Siret_Format (Siret__c) — SIRET: 14 digits');
     expect(screen.queryByTestId('sync-simulation-rules-Contact')).toBeNull();
+    expect(screen.queryByTestId('sync-simulation-rule-unreachable-Siret_Format')).toBeNull();
+  });
+
+  it('says beside a rule that reads an email or a phone the run writes unreachable what the run does if it refuses', () => {
+    const base = simulation();
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={{
+          ...base,
+          objects: [
+            {
+              ...base.objects[0],
+              validationRules: [
+                {
+                  name: 'Email_Format',
+                  message: 'Bad address',
+                  field: 'Email__c',
+                  readsUnreachable: ['Email__c'],
+                },
+              ],
+            },
+            base.objects[1],
+          ],
+        }}
+        onRun={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-simulation-rule-unreachable-Email_Format').textContent).toBe(
+      'Reads Email__c, which the run writes unreachable: refused, a record goes again with an ' +
+        'address under .test or the phone number in another layout of the same fictional ' +
+        'number, then without the field.',
+    );
   });
 
   it("says when the target's validation rules could not be listed", () => {

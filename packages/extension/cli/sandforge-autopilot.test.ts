@@ -818,4 +818,25 @@ describe('contactPointLines', () => {
       'emails and phone numbers: written as read (--keep-contact-points)',
     ]);
   });
+
+  it('says the records a format rule of the target refused under the first form, written under another or without the field', () => {
+    const lines = contactPointLines({
+      contactPoints: {
+        neutralized: true,
+        fields: [{ objectApiName: 'Contact', field: 'Email', kind: 'email', values: 1 }],
+        values: 1,
+        refusedForms: [
+          {
+            objectApiName: 'Contact',
+            field: 'Email',
+            kind: 'email',
+            otherForm: 1,
+            withoutField: 0,
+          },
+        ],
+      },
+    });
+
+    expect(lines.at(-1)).toBe('    Contact.Email  1 under .test, 0 without it');
+  });
 });

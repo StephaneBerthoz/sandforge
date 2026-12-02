@@ -435,9 +435,11 @@ describe('the English a panel loads', () => {
       }),
     );
     const forge = parts.find((part) => label(part.file) === 'pages/Forge/ForgePage.tsx');
-    // Positive control: the four steps, and the input's past runs and AI
-    // draft, are read as parts of their own.
+    // Positive control: the four steps, and the input's past runs, AI draft
+    // and the question asked before a template goes, are read as parts of
+    // their own.
     expect(sorted(nestedParts(forge!).map((nested) => label(nested.file)))).toEqual([
+      'components/ui/DangerConfirm.tsx',
       'pages/Forge/ForgeAIPanel.tsx',
       'pages/Forge/ForgeDiscovery.tsx',
       'pages/Forge/ForgeExecution.tsx',

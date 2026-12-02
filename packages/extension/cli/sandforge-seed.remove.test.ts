@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -343,6 +353,28 @@ describe('sandforge-seed --remove', () => {
     expect(makeConn).not.toHaveBeenCalled();
   });
 
+  // What the removal left names the run's records and the org: written under
+  // the umask, every local user read it, 644, beside the summary.
+  it.skipIf(process.platform === 'win32')(
+    'keeps what it did beside the summary readable by its owner alone, one an earlier version left too, and never shuts the folder the summary is in',
+    async () => {
+      const modeOf = (target: string): number => statSync(target).mode & 0o777;
+      chmodSync(dir, 0o755);
+      writeFileSync(
+        join(dir, 'seed.removals.json'),
+        `${JSON.stringify({ version: 1, runId: 'cli-run-1' })}\n`,
+        { mode: 0o644 },
+      );
+      chmodSync(join(dir, 'seed.removals.json'), 0o644);
+
+      await main(argv('--remove', file, '--target', 'TGT', '--json'));
+
+      expect(modeOf(join(dir, 'seed.removals.json'))).toBe(0o600);
+      expect(modeOf(dir)).toBe(0o755);
+      expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    },
+  );
+
   it('takes the duplicate record set its deletes left empty, and names it in its answer', async () => {
     const SET = fakeId('0GK', 1);
     org = new MemoryRemovalOrg({
@@ -376,6 +408,55 @@ describe('sandforge-seed --remove', () => {
         ]),
       },
     });
+  });
+
+  it('ends partial, exit 3, when the org refuses the duplicate record set its deletes left empty, and names the set and the org’s answer', async () => {
+    // Run for real: a flow before the sets' delete refused it, "DuplicateRecordSet
+    // planned 1 deleted 0 refused 1", and the removal said success and exited 0,
+    // the refusal in its JSON alone.
+    const SET = fakeId('0GK', 1);
+    const REFUSED =
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: a duplicate record set cannot be deleted without the bypass.';
+    org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: false }],
+      Contact: [{ childSObject: 'DuplicateRecordItem', field: 'RecordId', cascadeDelete: true }],
+    });
+    const at = new Date(Date.now() - 10 * 60_000).toISOString();
+    org.add('Account', { Id: A1 }, at);
+    org.add('Account', { Id: A2 }, at);
+    org.add('Contact', { Id: C1, AccountId: A1 }, at);
+    org.add('Contact', { Id: C2, AccountId: A2 }, at);
+    org.add('DuplicateRecordSet', { Id: SET }, at);
+    org.add(
+      'DuplicateRecordItem',
+      { Id: fakeId('0GL', 1), RecordId: C1, DuplicateRecordSetId: SET },
+      at,
+    );
+    org.refuse.set(SET, REFUSED);
+    vi.mocked(removalOrg).mockReturnValue(org);
+    const exit = stubExit();
+
+    await expect(main(argv('--remove', file, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+
+    expect(exit.code()).toBe(3);
+    expect(JSON.parse(stdout)).toMatchObject({
+      result: {
+        status: 'partial',
+        objects: expect.arrayContaining([
+          expect.objectContaining({ objectApiName: 'DuplicateRecordSet', refused: 1 }),
+        ]),
+      },
+    });
+    const said = exit
+      .stderr()
+      .split('\n')
+      .find((line) => line.startsWith('duplicate record sets:'));
+    expect(said).toMatch(
+      /^duplicate record sets: TGT refused to delete 1 of the 1 the removal's deletes left empty: /,
+    );
+    expect(said).toContain(REFUSED);
   });
 
   it('counts once the duplicate record set the removal took itself, the run’s user known, in its answer and its lines', async () => {

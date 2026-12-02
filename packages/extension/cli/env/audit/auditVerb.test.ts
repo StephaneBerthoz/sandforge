@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { envAuditResultSchema, type EnvAudits } from '@sandforge/shared';
-import { commandOf } from '../../invocation.js';
+import { commandOf, typedWord } from '../../invocation.js';
 import { fakeAuditOrg, sfError, type FakeAuditOrgInit, type FakeAuditRow } from './auditFakeOrg.js';
 import { saveInventory } from '../../../src/modules/audit/auditStore.js';
 import {
@@ -298,6 +298,17 @@ describe('env audit the morning after a refresh', () => {
       `  before the next refresh, keep one: ${commandOf('env')} audit --file ../uat/sandforge.yaml --org uat --save`,
     );
     expect(outcome.result.schedules?.jobs.map((job) => job.status)).toEqual(['frozen']);
+  });
+
+  it('quotes the file of the line to run as a shell reads it: a folder with a space in its name', async () => {
+    const dir = journal();
+    await eve(dir, 'other--uat.sandbox.my.salesforce.com');
+    const file = '../uat env/sandforge.yaml';
+    const { outcome } = await run(uat(), dir, { file });
+    if (!('result' in outcome)) throw new Error(outcome.refusal.message);
+    expect(outcome.lines).toContain(
+      `  before the next refresh, keep one: ${commandOf('env')} audit --file ${typedWord(file)} --org uat --save`,
+    );
   });
 
   it('names a sandbox before enhanced domains by its My Domain, and deduces no production host from it', async () => {

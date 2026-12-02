@@ -113,7 +113,8 @@ export interface SpawnOptions {
  * cleanly. Windows has no signals, and Node ends a child it is asked to
  * SIGINT there at once: the script is started with an IPC channel instead,
  * and stopped with the message its stop signals hear as Ctrl-C
- * (`STOP_MESSAGE`).
+ * (`STOP_MESSAGE`). Either way it is told how (`STOP_CHANNEL_VARIABLE`), and
+ * says this process stopped it, where it said to press Ctrl-C again.
  */
 export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
   const windows = (options.platform ?? process.platform) === 'win32';
@@ -130,7 +131,7 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
       const env: NodeJS.ProcessEnv = {
         ...inherited,
         ...(relayedBy !== undefined ? { [RELAYED_BY_VARIABLE]: relayedBy } : {}),
-        ...(windows ? { [STOP_CHANNEL_VARIABLE]: 'ipc' } : {}),
+        [STOP_CHANNEL_VARIABLE]: windows ? 'ipc' : 'signal',
       };
       const child = spawn(
         process.execPath,

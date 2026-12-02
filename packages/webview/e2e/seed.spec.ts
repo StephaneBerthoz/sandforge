@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { RETAIL_ORDERS_PACK } from '@sandforge/shared';
-import { MockBridge } from './helpers';
+import { MockBridge, checkAccessibility, formatViolations } from './helpers';
 import { MOCK_ORGS } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
@@ -708,6 +708,33 @@ test.describe('Seed — a run taken back from its results', () => {
 
     await page.getByTestId('seed-removal-remove').click();
     await expect(page.getByTestId('forge-removal-plan')).toContainText('Contact');
+    // What the deletes fire, listed before the org's name is typed: the
+    // confirmation read nothing of it.
+    const read = await bridge.waitForMessage('seed:remove:automation', { timeout: 10_000 });
+    expect(read.payload).toEqual({ runId: 'op-seed-1' });
+    await respondToAll(page, 'seed:remove:automation', 'seed:remove:automation:response', {
+      runId: 'op-seed-1',
+      automation: {
+        objectsRead: ['Contact', 'Account'],
+        objects: [
+          {
+            objectApiName: 'Account',
+            flows: [],
+            triggers: [{ name: 'AccountGuard', events: ['beforeDelete'] }],
+          },
+        ],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 25,
+        requests: 5,
+      },
+      steps: { setToDraft: [], delete: ['Contact', 'Account'] },
+    });
+    await expect(page.getByTestId('seed-removal-automation-delete-Account')).toContainText(
+      'AccountGuard · before delete',
+    );
+    const confirming = await checkAccessibility(page);
+    expect(confirming.violations.length, formatViolations(confirming.violations)).toBe(0);
     expect(await outgoing(page, 'seed:remove')).toEqual([]);
     await page.getByTestId('danger-input').fill('DevSandbox');
     await page.getByTestId('danger-confirm-btn').click();
@@ -911,7 +938,7 @@ test.describe("Seed — the configure step lists an account's fields for the kin
   });
 });
 
-test.describe('Seed — earlier seeds, removable after a reload', () => {
+test.describe('Seed — History, removable after a reload', () => {
   test('lists the seeds kept and opens one onto its removal', async ({ page }) => {
     // What a seed from the panel created was kept for the window's life:
     // once it was reloaded, nothing led back to the run.

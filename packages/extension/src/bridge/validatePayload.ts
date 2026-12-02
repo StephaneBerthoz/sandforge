@@ -65,6 +65,7 @@ import type { HandlerDeps, InboundRequest } from './handlers/HandlerTypes.js';
 import { AUDIT_TRAIL_LIMIT } from '../modules/audit/auditTrail.js';
 import { sendHandlerError } from './handlers/HandlerTypes.js';
 import { isNeverCopiedWhenPicked } from '../modules/forge/excludedObjects.js';
+import { MAX_READ_COMPONENTS } from '../modules/compare/readBudget.js';
 import { deletionKeyOf } from '../modules/sync/SyncDelta.js';
 
 /**
@@ -594,6 +595,13 @@ export const seedRemovePayloadSchema = z.object({
 });
 // What a sweep asked with a run's removal would take: the run, named as for its removal.
 export const seedRemoveSweepPayloadSchema = z.object({ runId: opaqueIdSchema });
+// What the target runs as a Seed run's removal takes it back: the run is named, never its objects.
+export const seedRemoveAutomationPayloadSchema = z.object({
+  runId: opaqueIdSchema,
+  again: z.boolean().optional(),
+  // As the sweep's list reads them: its objects, for this read alone.
+  sweptObjects: sweptObjectsSchema.optional(),
+});
 export const syncHistoryExportPayloadSchema = z.object({
   format: z.enum(['csv', 'json']),
   entryIds: z.array(opaqueIdSchema).max(500).optional(),
@@ -1357,6 +1365,8 @@ export const compareExecutePayloadSchema = compareOrgsPayloadSchema.extend({
   types: z.array(z.string().min(1).max(80)).min(1).max(50),
   /** False leaves out what a managed package installed; absent compares it. */
   includeManaged: z.boolean().optional(),
+  /** The components read by content from each org; absent, the default bound. */
+  readBudget: z.number().int().min(1).max(MAX_READ_COMPONENTS).optional(),
 });
 
 /**

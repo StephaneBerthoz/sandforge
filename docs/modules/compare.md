@@ -49,7 +49,9 @@ seconds, those whose listings differ first, shared evenly across the chosen
 types. A component both orgs hold that was not read is **not compared** (?),
 with the reason: beyond what one run reads, content that cannot be read (the
 Apex of a managed package is hidden), or a read that failed. It is neither a
-change nor a match.
+change nor a match. The page keeps that bound, since it waits five minutes for
+a whole comparison; from the command line, `--read-budget` reads more (see
+[Command line](#command-line)).
 
 What a managed package installed -- a component an org lists under the
 package's namespace prefix, as installed -- is compared with the rest while
@@ -104,6 +106,11 @@ comparison finds.
 
 Each report gives the deployment's id, under which the target lists it in
 Setup › Deployment Status, validations included.
+
+Reports → Audit trail records each deployment as it ends. One still running
+after the 30 minutes SandForge follows it goes on in the target: the tab says
+so, as no failure, it is recorded as **Left running**, with that id, and
+Setup › Deployment Status says how it ended.
 
 A production target is refused, validation included, and so is an org whose
 type SandForge cannot tell: SandForge deploys metadata to a sandbox, a scratch
@@ -164,7 +171,9 @@ them that differ:
 requests without the editor: the diff (`--type`, `--all-types`), the
 permission sets and profiles, the objects and the Organization settings of the
 two orgs, and a validation (`--validate <Type:Name>`), check-only. None of them
-writes to either org. [Command line & CI](../../ci-examples/README.md) lists
+writes to either org. With no `--op`, it sends the first four; given no
+category, it leaves the diff out, as the page runs none with nothing ticked,
+says so and sends the other three. [Command line & CI](../../ci-examples/README.md) lists
 its flags and its exit codes.
 
 The diff is signed as the page signs it: + for a component only the source
@@ -174,6 +183,20 @@ type. With `--json`, the page's own message keeps its words, `removed` for
 what only the source holds and `added` for what only the target holds; beside
 it, `changes` lists them as `onlyInSource`, `onlyInTarget` and `modified`,
 each as `Type:Name`, the form `--deploy` takes.
+
+A Ctrl-C, a SIGTERM or a SIGHUP stops a comparison, or the validation of
+`--validate`, from the first org connected on: the run says where it was
+stopped and that nothing was written, names the validation the target runs on
+check-only, which keeps nothing there, and exits `130`, `143` or `129`;
+`--json` says it under `interrupted`.
+
+`--read-budget <components>` reads more of what both orgs hold by content than
+the page's 500 from each org, up to 30,000. Each ten more is one more
+readMetadata call in each org -- Apex is read by query, fifty a query -- and
+the time the reads may start in grows with it, ninety seconds per five
+hundred; the run says both before the diff, and waits for it. Its line of what
+was not compared names the flag while some components were left over the
+budget.
 
 `--deploy <Type:Name>`, given once per component, deploys as **Deploy from
 Diff** does, through the same two requests: the components are validated in
@@ -199,7 +222,9 @@ org is reached.
   deployment it sent goes on there. The run says where it was stopped, names
   the validation or the deployment the target runs, which Setup › Deployment
   Status follows, and exits `130`, `143` or `129`. Stopped before the
-  deployment was sent, it deployed nothing.
+  deployment was sent, it deployed nothing. A deployment it let go of is in
+  the store's audit trail, left running, with its id once the target gave
+  one.
 - **It deletes nothing** from the target: a component it created stays there
   until it is deleted in the target itself.
 

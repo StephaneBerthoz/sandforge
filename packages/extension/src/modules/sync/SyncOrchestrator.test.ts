@@ -353,6 +353,21 @@ describe('SyncOrchestrator', () => {
       expect(events[3].payload).toMatchObject({ operationId: result.operationId });
     });
 
+    it('reports each object done whole as its write ends, so the Grappe view ends on every partition', async () => {
+      // Each object was reported with the run's share so far: the view
+      // counts a partition done at 100%, and a run of two objects ended on
+      // "Partitions 1/2", its first object at 50%.
+      const events = withGrappe(async () => 5_000);
+
+      await orchestrator.execute(twoObjects());
+
+      const progress = events.filter((event) => event.type === 'grappe:partitionProgress');
+      expect(progress.map((event) => event.payload)).toEqual([
+        { grappeId: 'sync-partition-1', percentage: 100, processedRecords: 1 },
+        { grappeId: 'sync-partition-2', percentage: 100, processedRecords: 1 },
+      ]);
+    });
+
     it('stays silent when the source counts cannot be read, and still writes', async () => {
       const events = withGrappe(async () => {
         throw new Error('INVALID_TYPE');
@@ -1300,6 +1315,50 @@ describe('a simulation reads as the run does and writes nothing', () => {
     ]);
     expect(result.objects[1].validationRules).toBeUndefined();
     expect(result.validationRulesUnread).toBeUndefined();
+  });
+
+  it('names, beside a rule, the email and phone fields its formula reads, which the run writes unreachable', async () => {
+    // Run into a client sandbox, a simulation said 0 refusals, and a rule of
+    // `\.[A-Z]{2,4}$` refused the address under .invalid: the contact went in
+    // without its email.
+    const deps = simulatedDeps();
+    deps.describeTargetFields = vi.fn().mockResolvedValue(
+      targetWriteFieldsOf({
+        name: 'Account',
+        fields: [
+          { name: 'Name', createable: true, type: 'string' },
+          { name: 'Email__c', createable: true, type: 'email' },
+          { name: 'Phone', createable: true, type: 'phone' },
+        ],
+      }),
+    );
+    deps.readValidationRules = vi.fn().mockResolvedValue([
+      {
+        objectApiName: 'Account',
+        name: 'Email_Format',
+        message: 'Bad address',
+        field: 'Email__c',
+        reads: ['email__c'],
+      },
+      { objectApiName: 'Account', name: 'Name_Set', message: 'Name', reads: ['Name'] },
+    ]);
+    const config = createConfig({
+      objects: [createObjectConfig({ objectApiName: 'Account', operation: 'insert' })],
+    });
+
+    const result = await new SyncOrchestrator(deps).simulate(config);
+    const kept = await new SyncOrchestrator(deps).simulate({ ...config, keepContactPoints: true });
+
+    expect(result.objects[0].validationRules).toEqual([
+      {
+        name: 'Email_Format',
+        message: 'Bad address',
+        field: 'Email__c',
+        readsUnreachable: ['Email__c'],
+      },
+      { name: 'Name_Set', message: 'Name' },
+    ]);
+    expect(kept.objects[0].validationRules?.some((rule) => rule.readsUnreachable)).toBe(false);
   });
 
   it('leaves out of an insert the rules that refuse only a change, and keeps them for an upsert', async () => {

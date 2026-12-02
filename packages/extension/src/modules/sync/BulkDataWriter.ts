@@ -761,7 +761,9 @@ export class BulkDataWriter {
       wait: (ms) => this.wait(ms),
       stopped: () => this.deps.signal?.aborted === true,
     });
-    const line = lockedRowsLine('row(s)', again);
+    // A delete's rows the target took are gone, not written: the log of a
+    // Frozen reload's purge said "written" of the records it deleted.
+    const line = lockedRowsLine('row(s)', again, operation === 'delete' ? 'deleted' : 'written');
     if (line === undefined) return outcomes;
     this.deps.log(`[INFO] ${operation} ${objectName}: ${line}`);
     const marked = again.outcomes.map((outcome, i) => {

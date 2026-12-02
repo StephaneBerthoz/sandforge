@@ -13,6 +13,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => stableApi,
 }));
 
+import { readTemplateFile } from './forgeTemplateRead';
 import { useForgeTemplates } from './useForgeTemplates';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useNotificationStore } from '../../stores/useNotificationStore';
@@ -218,7 +219,7 @@ describe('useForgeTemplates', () => {
       };
       const { result } = mount();
 
-      act(() => result.current.importTemplateFile(file(JSON.stringify(tpl))));
+      act(() => result.current.importTemplateFile(file(JSON.stringify(tpl)), readTemplateFile));
 
       await once(() =>
         expect(sent<{ template: ForgeTemplate }>('forge:templates:save')).toEqual([
@@ -234,14 +235,14 @@ describe('useForgeTemplates', () => {
     it('refuses a file that is not a template, says why, and saves nothing', async () => {
       const { result } = mount();
 
-      act(() => result.current.importTemplateFile(file('{"id":"x"}')));
+      act(() => result.current.importTemplateFile(file('{"id":"x"}'), readTemplateFile));
 
       await once(() =>
         expect(result.current.importRefused).toEqual({ reason: 'not_template', where: 'name' }),
       );
       expect(sent('forge:templates:save')).toEqual([]);
 
-      act(() => result.current.importTemplateFile(file('not json')));
+      act(() => result.current.importTemplateFile(file('not json'), readTemplateFile));
       await once(() => expect(result.current.importRefused).toEqual({ reason: 'not_json' }));
     });
 
@@ -249,7 +250,10 @@ describe('useForgeTemplates', () => {
       const { result } = mount();
 
       act(() =>
-        result.current.importTemplateFile(file(JSON.stringify(template('b', 'Handed over')))),
+        result.current.importTemplateFile(
+          file(JSON.stringify(template('b', 'Handed over'))),
+          readTemplateFile,
+        ),
       );
       await once(() => expect(sent('forge:templates:save')).toHaveLength(1));
       replyTo('forge:templates:save', 'forge:templates:save:error', {

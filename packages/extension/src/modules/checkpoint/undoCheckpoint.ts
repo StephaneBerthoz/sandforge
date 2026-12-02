@@ -131,6 +131,13 @@ export interface UndoCheckpointDeps {
   runWriting?: (organizationId: string) => Promise<string | undefined> | string | undefined;
   /** Asked before the first delete when the user may not delete some objects' records. */
   onUndeletable?: RunRemovalOptions['onUndeletable'];
+  /**
+   * Told, once its gate let it through and before its first write, the
+   * records it is about to bring back per object — what the rewind deleted,
+   * and what went with it —: what the storage gates of other runs into the
+   * org take off until it ends, as `RewindDeps.onWriting` is told.
+   */
+  onWriting?: (adds: ReadonlyArray<{ objectApiName: string; records: number }>) => void;
   onProgress?: (progress: UndoProgress) => void;
   /** Stops the undo before its next call to the org. */
   signal?: AbortSignal;
@@ -443,6 +450,14 @@ export async function undoCheckpoint(
     const plans = await undoPlansOf(folder, rewindId, checkpoint.objects);
     const rewound = rewoundObjects(plans);
     const along = plans.goesWithParent.objects;
+    // What it brings back, and what comes back with it, per object.
+    const adds = new Map<string, number>();
+    for (const { objectApiName, count } of [
+      ...plans.bringBack.objects,
+      ...plans.comesWithParent.objects,
+    ]) {
+      if (count > 0) adds.set(objectApiName, (adds.get(objectApiName) ?? 0) + count);
+    }
     // What the rewind made again goes to the bin too, and is said so.
     const sending =
       plans.remade.keys.size > 0
@@ -451,9 +466,9 @@ export async function undoCheckpoint(
         : 'Sending back to the recycle bin what the rewind brought back';
     const namesOf = (spooled: ReadonlyArray<{ objectApiName: string; count: number }>): string[] =>
       spooled.filter((object) => object.count > 0).map((object) => object.objectApiName);
-    // What goes back to the bin with its parent is read with what the undo
-    // deletes, as it was when it was sent on its own: what the org runs for
-    // a record its parent's delete takes along is not told apart here.
+    // What goes back to the bin with its parent runs nothing of its own:
+    // Salesforce ran neither the trigger nor the flow of a task deleted with
+    // its contact, nor of a contact deleted with its account (GC3, GC4).
     // A link removed again is a delete, one inserted again an insert, one
     // shared again an update: what a trigger on links runs on.
     const links = plans.links;
@@ -471,13 +486,7 @@ export async function undoCheckpoint(
       bringBack: namesOf(plans.bringBack.objects),
       giveBack: [...namesOf(plans.giveBack.objects), ...linked(links?.share.count ?? 0)],
       ...(drafted.length > 0 ? { setToDraft: namesOf(drafted) } : {}),
-      delete: [
-        ...new Set([
-          ...namesOf(along),
-          ...namesOf(plans.remove.objects),
-          ...linked(links?.remove.count ?? 0),
-        ]),
-      ],
+      delete: [...new Set([...namesOf(plans.remove.objects), ...linked(links?.remove.count ?? 0)])],
       ...((links?.reinsert.count ?? 0) > 0 ? { recreate: [FILE_LINK_OBJECT] } : {}),
     };
     let files: { files: number; bytes: number };
@@ -562,7 +571,7 @@ export async function undoCheckpoint(
         : undefined;
     // What sends emails and could not be read is not counted below: the
     // acceptance of the automation covers it, and its refusal says so.
-    const written = writtenByUndo(rewound, along, drafted);
+    const written = writtenByUndo(rewound, [], drafted);
     const uncounted = automation ? checkpointEmailsUncounted(written, automation) : undefined;
     // Every refusal of its gate, in order, each read from what is read
     // already: refused for its automation alone, an undo was refused for its
@@ -621,6 +630,10 @@ export async function undoCheckpoint(
     // Automated Process, changed again since is its own automation's doing.
     const userId = await count.org.userId();
     const owners = new Set(rewindWriters(checkpoint.takenBy, userId).map(keyOf));
+    // What it brings back takes data storage again, which another run's
+    // storage gate into the org would read as room left until the org counts
+    // it: told before the first write, as those runs tell theirs.
+    deps.onWriting?.([...adds].map(([objectApiName, records]) => ({ objectApiName, records })));
     progress(20, 'Bringing back what the rewind deleted and giving back what it wrote over');
     let muted: MutedAutomation | undefined;
     let undone: UndoRewindOutcome | { relit: CheckpointRefusal };

@@ -1012,8 +1012,18 @@ export interface RunRemovalOutcome {
    * (`duplicateSetsOf`), by id, whatever became of each: counted on its own
    * line. A caller's pass that takes the sets the deletes left empty
    * (`duplicateSetsOfRemoval`) leaves these to it. Absent when it read none.
+   * Said by a {@link preview} too, as the removal would read them.
    */
   duplicateSets?: string[];
+  /**
+   * Set with {@link preview}: the run's records it would keep, by key, though
+   * their object's other records go — changed since the run, changed records
+   * not included, or an article version kept for its article. The pass after
+   * a removal's deletes takes a duplicate record set once every record it
+   * names went: judged by object, a set naming a record the removal sends
+   * was one it "may" take, beside one it keeps. Absent when it keeps none so.
+   */
+  previewKept?: ReadonlySet<string>;
 }
 
 /** What a removal that took none of the run's records hands on: a sweep alone. */
@@ -1640,6 +1650,7 @@ export async function removeRunRecords(
     if (stopped()) return untouched();
     /** The run's records the preview would not send: they stay, and hold their parents. */
     const notSent = new Set<string>();
+    const kept = new Set<string>();
     const preview = await previewOf(session, records, order, {
       snapshots,
       changed,
@@ -1647,6 +1658,7 @@ export async function removeRunRecords(
       includeChanged: options.includeChanged,
       stopped,
       copiesOf,
+      kept,
       ...(options.previewHeld === true
         ? {
             held: {
@@ -1690,6 +1702,8 @@ export async function removeRunRecords(
       stamps: {},
       left: () => everyRecordOf(handed),
       preview,
+      ...(duplicateSets.length > 0 ? { duplicateSets } : {}),
+      ...(kept.size > 0 ? { previewKept: kept } : {}),
     };
   }
   // The run's other parts are read before the first write too, as their own
@@ -2065,6 +2079,8 @@ interface PreviewReading {
    * which it fills as it goes.
    */
   held?: { check: DependentsCheck; notSent: Set<string> };
+  /** The keys of the run's records it keeps one by one, which it fills as it goes. */
+  kept?: Set<string>;
 }
 
 /**
@@ -2178,11 +2194,13 @@ async function previewOf(
           } else {
             object.keptChanged++;
             notSent(key);
+            reading.kept?.add(key);
           }
         } else if (articles?.kept.has(key)) {
           object.changedSince++;
           object.keptChanged++;
           notSent(key);
+          reading.kept?.add(key);
         } else {
           object.toDelete++;
           sent.push(id);

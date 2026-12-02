@@ -165,6 +165,8 @@ const ROOTED_AT_THE_CASE: ExecuteOptions = { rootRecordId: CASE, rootObjectApiNa
  *
  * @param targetFields - The target's fields, where they are not the source's.
  * @param isObjectCreatable - Whether the target takes inserts of an object.
+ * @param counts - Whether the source answers a `SELECT COUNT()`, kept with
+ *   what it was asked, or refuses it; absent, it is not asked one.
  */
 function orgs(
   tables: Record<string, FakeRow[]> = sourceRows(),
@@ -172,10 +174,12 @@ function orgs(
     fields = FIELDS,
     targetFields = {},
     isObjectCreatable,
+    counts,
   }: {
     fields?: Record<string, FieldInfo[]>;
     targetFields?: Record<string, FieldInfo[]>;
     isObjectCreatable?: ForgeExecutorDeps['isObjectCreatable'];
+    counts?: 'answered' | 'refused';
   } = {},
 ) {
   const inserted: Record<string, Array<Record<string, unknown>>> = {};
@@ -217,6 +221,18 @@ function orgs(
       rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
     ),
     ...(isObjectCreatable ? { isObjectCreatable } : {}),
+    ...(counts
+      ? {
+          countRecords: vi.fn(async (org: string, soql: string) => {
+            if (org !== 'src') return 0;
+            asked.push(soql);
+            if (counts === 'refused') {
+              throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
+            }
+            return selectRows(tables, soql).length;
+          }),
+        }
+      : {}),
   } satisfies ForgeExecutorDeps;
   return { deps, inserted, insertOrder, asked, read };
 }
@@ -731,6 +747,94 @@ describe('ForgeExecutor, a record whose required parent belongs to an object out
         skipped: true,
       });
       expect(finishedRunStatus(lost)).toBe('partial');
+    });
+
+    it('counts, of an object the target does not have under what the run read, the records the source holds there: none ends a success, some a partial run that says how many', async () => {
+      // Run for real into a client's sandbox, a clone of an account that
+      // wrote its records and was refused none ended partial: five objects
+      // the graph reached under the account, which the target had not, were
+      // said skipped whole, never read, and the source held none of them
+      // under that account.
+      const notFound = Object.assign(new Error('The requested resource does not exist'), {
+        errorCode: 'NOT_FOUND',
+      });
+      const withContacts = (contacts: FakeRow[], counts: 'answered' | 'refused' = 'answered') =>
+        orgs(
+          { ...sourceRows(), Contact: contacts },
+          {
+            counts,
+            isObjectCreatable: async (_org, object) => {
+              if (object === 'Contact') throw notFound;
+              return true;
+            },
+          },
+        );
+      const graph = graphOf(
+        [...caseGraph().nodes, node('Contact', 2)],
+        [...caseGraph().edges, edge('Account', 'Contact')],
+      );
+      const said: string[] = [];
+      const none = withContacts([
+        { Id: '003000000000002AAA', Name: 'Doe', AccountId: OTHER_CUSTOMER },
+      ]);
+
+      const summary = await new ForgeExecutor(none.deps).execute(
+        graph,
+        'src',
+        'tgt',
+        (event) => said.push(event.message),
+        ROOTED_AT_THE_CASE,
+      );
+
+      expect(statementsOf(none.asked, 'Contact')).toEqual([
+        `SELECT COUNT() FROM Contact WHERE AccountId IN ('${CUSTOMER}')`,
+      ]);
+      expect(summary.errors.filter((e) => e.objectApiName === 'Contact')).toEqual([]);
+      expect(finishedRunStatus(summary)).toBe('success');
+      expect(said).toContain(
+        'Skipped Contact (not in the target org; the source holds none of its records under ' +
+          'what the run read)',
+      );
+
+      // Two contacts of the customer: lost with their object, and counted.
+      const two = withContacts([
+        { Id: '003000000000001AAA', Name: 'Roe', AccountId: CUSTOMER },
+        { Id: '003000000000003AAA', Name: 'Poe', AccountId: CUSTOMER },
+      ]);
+      const lost = await new ForgeExecutor(two.deps).execute(
+        graph,
+        'src',
+        'tgt',
+        () => undefined,
+        ROOTED_AT_THE_CASE,
+      );
+      expect(lost.errors.find((e) => e.objectApiName === 'Contact')).toMatchObject({
+        skipped: true,
+        samples: [
+          {
+            messages: [
+              'Object is not in the target org, or the user the run writes as cannot see it: ' +
+                'none of its records can be written there; the source holds 2 of them under ' +
+                'what the run read',
+            ],
+          },
+        ],
+      });
+      expect(finishedRunStatus(lost)).toBe('partial');
+
+      // A count the source refuses leaves it unknown: skipped whole, as before.
+      const unknown = withContacts([], 'refused');
+      const unread = await new ForgeExecutor(unknown.deps).execute(
+        graph,
+        'src',
+        'tgt',
+        () => undefined,
+        ROOTED_AT_THE_CASE,
+      );
+      expect(unread.errors.find((e) => e.objectApiName === 'Contact')).toMatchObject({
+        skipped: true,
+      });
+      expect(finishedRunStatus(unread)).toBe('partial');
     });
 
     it("writes the rows without the lookup where the target's object does not carry it, as before", async () => {

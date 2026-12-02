@@ -523,6 +523,24 @@ describe('a clone from the records a query chooses', () => {
     });
   });
 
+  it('reads the query and says what a plan swept past its day held, handed in its place', async () => {
+    const org = energyOrg();
+    const graph = queryRootsGraph(org, 'Account', ['Account']);
+    const readAt = new Date(Date.now() - 2 * 24 * 60 * 60_000).toISOString();
+    const { summary, error } = await run(
+      org,
+      graph,
+      recordsConfig("SELECT Id FROM Account WHERE Industry = 'Energy'", { dryRun: true }),
+      { runOptions: { roots: { planPastItsDay: { roots: 5, readAt } } } },
+    );
+    expect(error).toBeUndefined();
+    expect(summary?.roots).toMatchObject({
+      from: 'query',
+      asked: 2,
+      readAgain: { roots: 5, readAt },
+    });
+  });
+
   it('names each root with its copy in the target, and none on a dry run', async () => {
     const org = energyOrg();
     const graph = queryRootsGraph(org, 'Account', ['Account', 'Contact']);

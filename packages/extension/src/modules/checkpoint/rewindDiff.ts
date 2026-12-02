@@ -213,7 +213,7 @@ import {
 } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
+import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
 import { MAX_STATEMENT_URI_CHARS, readColumnsApart } from '../../core/common/wideRead.js';
 import { idLists, RECORDS_PER_CALL, workedObjects } from '../dataops/RecordRemoval.js';
 import { orgDateTime } from '../sync/SyncDelta.js';
@@ -598,11 +598,21 @@ interface PendingUndo {
    * one from a record that keeps its parent: created at or after T1, and not
    * changed in the second the read began in or since. One made while the
    * checkpoint was taken, or brought back since, keeps its parent: it is
-   * deleted on its own.
+   * deleted on its own — but a contact's direct relation ({@link relation}).
    */
   goesAlong: boolean;
   /** Whether Salesforce undeletes it on its own. */
   undeletable: boolean;
+  /**
+   * Of a relation between a contact and an account that its dates do not
+   * take along — older than T1: brought back since with its contact, or made
+   * while the checkpoint was taken —, unchanged in the second the read began
+   * in or since, the contact and the account it names, by key. The contact's
+   * relation to its own account, the direct one, goes with the contact all
+   * the same: Salesforce deletes it only with the contact, and refuses it
+   * sent on its own.
+   */
+  relation?: { contact: string; account: string };
 }
 
 /** One object told: its diff, who changed it, and what Undo may not bring back of it. */
@@ -610,6 +620,8 @@ interface Told {
   diff: RewindDiffObject;
   people: People;
   pending: PendingUndo[];
+  /** Of the contacts to delete, by key, the account each names: which relation is the direct one. */
+  accounts?: ReadonlyMap<string, string>;
 }
 
 /** What one object's diff came to: what a rewind would do, or why it could not be read. */
@@ -1713,6 +1725,7 @@ async function diffObject(
   const countOf = (cls: RewindClass): number => spools.get(cls)?.count ?? 0;
   const people = new People(context.activeFrom);
   const pending: PendingUndo[] = [];
+  const accounts = new Map<string, string>();
 
   try {
     const index = await SnapshotIndex.read(folder, checkpoint.snapshotId, objectApiName);
@@ -1791,13 +1804,32 @@ async function diffObject(
       people.add(row);
       const parents = parentsOf(row, key);
       const restricts = keysOf(restrict, row, key);
-      const goesAlong =
-        live && dateMs(row.CreatedDate) >= t1 && dateMs(row.LastModifiedDate) <= unchangedUntil;
+      const unchanged = live && dateMs(row.LastModifiedDate) <= unchangedUntil;
+      const goesAlong = unchanged && dateMs(row.CreatedDate) >= t1;
+      const account = objectApiName === CONTACT && live ? keyOf(row.AccountId) : undefined;
+      if (account !== undefined) accounts.set(key, account);
+      const contact = keyOf(row.ContactId);
+      const of = keyOf(row.AccountId);
+      const relation =
+        objectApiName === ACCOUNT_CONTACT_RELATION &&
+        unchanged &&
+        !goesAlong &&
+        contact !== undefined &&
+        of !== undefined
+          ? { contact, account: of }
+          : undefined;
       // Of an object that comes back on its own, only what hangs from or
       // points at a record is counted: it may go with that record, or be
       // deleted before it. The rest is sent, and Undo brings it back alone.
       if (object.undeletable && parents.length + restricts.length === 0) return;
-      pending.push({ id, parents, restricts, goesAlong, undeletable: object.undeletable });
+      pending.push({
+        id,
+        parents,
+        restricts,
+        goesAlong,
+        undeletable: object.undeletable,
+        ...(relation ? { relation } : {}),
+      });
     };
 
     // The rows of the snapshot whose lookups name a record the rewind brings
@@ -2111,7 +2143,7 @@ async function diffObject(
       ...(fieldsNow.drift ? { schemaDrift: fieldsNow.drift } : {}),
       notCompared,
     };
-    return { told: { diff, people, pending } };
+    return { told: { diff, people, pending, ...(accounts.size > 0 ? { accounts } : {}) } };
   } catch (err: unknown) {
     for (const held of spools.values()) await held.discard();
     if (err instanceof OrgReadStopped) throw err;
@@ -2372,8 +2404,16 @@ async function withParentOf(
   const records = new Map(
     told.flatMap(({ pending }) => pending.map((record) => [record.id.slice(0, 15), record])),
   );
+  const accounts = new Map(told.flatMap(({ accounts: of }) => [...(of ?? [])]));
+  /** Whether a record is the relation of a contact deleted to its own account, the direct one. */
+  const direct = ({ relation }: PendingUndo): boolean =>
+    relation !== undefined &&
+    deleted.has(relation.contact) &&
+    accounts.get(relation.contact) === relation.account;
   const goesWith = (record: PendingUndo): string | undefined =>
-    record.goesAlong ? record.parents.find((parent) => deleted.has(parent)) : undefined;
+    record.goesAlong || direct(record)
+      ? record.parents.find((parent) => deleted.has(parent))
+      : undefined;
   /** The record `key` goes to the bin with: itself, unless it goes with a parent. */
   const rootOf = (key: string, seen: ReadonlySet<string> = new Set()): string => {
     const record = records.get(key);

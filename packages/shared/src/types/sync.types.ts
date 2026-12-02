@@ -7,6 +7,7 @@ import type {
   PriceCurrencySettled,
   RecordTypeGiven,
   SentAgainForALock,
+  UncountedWrites,
 } from './common.types.js';
 import type {
   ForgeContactPointsReport,
@@ -956,6 +957,17 @@ export interface SyncWriteCheck {
     remainingMB?: number;
     /** Why the target did not say what it has left. */
     unread?: string;
+    /**
+     * Of `remainingMB`, what runs from this machine wrote to the target, or
+     * are still writing, that it has not counted yet: taken off as the
+     * verdict was given. Absent when nothing is.
+     */
+    uncountedWrites?: UncountedWrites;
+    /**
+     * The half MB the rounding of `/limits` may hide, kept off what is left,
+     * when it alone refused the records or made them near what is left.
+     */
+    roundingMB?: number;
   };
   /** Per daily email limit the target's automation sends against as the records go in. */
   emails: Array<{
@@ -1028,6 +1040,13 @@ export interface SyncWriteCheck {
     max?: number;
     /** Why the target did not say what it has left. */
     unread?: string;
+    /**
+     * Of a run both ways read from the panel, how many more times at most a
+     * whole read of the target that fails for a passing reason is sent again,
+     * its describe and its pages: not counted in `estimate`, as no failure
+     * is known before the run. Absent where the read is sent once.
+     */
+    readsAgain?: number;
   };
   /**
    * What the run comes to before it writes, asked from the page: it writes,
@@ -1058,6 +1077,15 @@ export interface SyncValidationRule {
   message: string;
   /** The field it shows its error on; absent for the top of the page. */
   field?: string;
+  /**
+   * The email and phone fields its formula reads that the run makes
+   * unreachable before it writes them, by their names in the target: read off
+   * the formula, never evaluated. Refused on one, a record goes again with an
+   * address under `.test` or the number in another layout of the same
+   * fictional one, then without the field. Absent when it reads none, or the
+   * configuration keeps them as read.
+   */
+  readsUnreachable?: string[];
 }
 
 /** Records a simulation counts refused for one reason the target names by its status code. */

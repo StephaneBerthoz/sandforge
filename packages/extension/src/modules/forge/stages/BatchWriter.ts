@@ -116,6 +116,13 @@ import {
   type BulkWriteAnswer,
 } from '../forgeBulkWrite.js';
 import type { CleanedRecord } from './RecordCleaner.js';
+import {
+  formsOutcome,
+  nextForms,
+  type FormOutcome,
+  type FormsTried,
+  type UnreachableField,
+} from './contactPointForms.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
 import type { PicklistField } from './RecordTypePicklists.js';
 import type { IdRemapper } from '../IdRemapper.js';
@@ -366,6 +373,18 @@ export interface WriteNodeInput {
    * Absent, every call goes by REST, as it always did.
    */
   bulk?: BulkTransport;
+  /**
+   * The fields of the object the run made unreachable — its email addresses
+   * and phone numbers, by the names the rows hold them by — and where what a
+   * row went in with of them is counted. A validation rule of the target
+   * refusing one has the row go again with its next form, as unreachable,
+   * before it goes without it (`contactPointForms`). Absent, for a run that
+   * keeps them as read, a refused field goes at once.
+   */
+  contactPoints?: {
+    readonly fieldOf: (field: string) => UnreachableField | undefined;
+    readonly count: (outcome: readonly FormOutcome[]) => void;
+  };
   /** Pause/abort checkpoint — called between batch iterations. */
   waitIfPaused: () => Promise<void>;
   /**
@@ -548,6 +567,11 @@ interface RefusalOnFields {
   readonly errors: readonly string[];
   /** The fields it named, as the payload names them. */
   readonly leftOut: readonly FieldToLeaveOut[];
+  /**
+   * The fields it named that the run made unreachable, which the row went
+   * again with in another form rather than without: see `RowToWrite.forms`.
+   */
+  readonly formed?: readonly string[];
 }
 
 /**
@@ -568,6 +592,13 @@ interface RowToWrite {
   readonly refusals: readonly RefusalOnFields[];
   /** Times it was sent again for a record the target could not lock. */
   readonly lockResends: number;
+  /**
+   * The fields it made unreachable that a validation rule refused, each with
+   * the other form it goes again with (`WriteNodeInput.contactPoints`); and
+   * the forms tried, from the value first sent. Absent until one was refused.
+   */
+  readonly forms?: Readonly<Record<string, string>>;
+  readonly formsTried?: FormsTried;
 }
 
 /** A row the target refused for a record it could not lock, and the refusal. */
@@ -611,9 +642,13 @@ export function carriesRecordTypeId(payload: Readonly<Record<string, unknown>>):
   return typeof recordTypeId === 'string' && recordTypeId !== '';
 }
 
-/** What a row is sent as now: the payload first sent, without each field refused since. */
+/**
+ * What a row is sent as now: the payload first sent, without each field
+ * refused since, and with the other form of each field given one.
+ */
 function sentAs(row: RowToWrite): Record<string, unknown> {
-  return row.refusals.length === 0 ? row.payload : without(row.payload, leftOutOf(row));
+  const sent = row.refusals.length === 0 ? row.payload : without(row.payload, leftOutOf(row));
+  return row.forms ? { ...sent, ...row.forms } : sent;
 }
 
 /** One node's write as its calls are answered: where each answer is counted. */
@@ -645,6 +680,8 @@ interface NodeWrite {
   readonly upsertField: string | undefined;
   /** The users the run's owner mapping gives records to: see `WriteNodeInput.ownersMapped`. */
   readonly ownersMapped: ReadonlySet<string> | undefined;
+  /** The fields the run made unreachable: see `WriteNodeInput.contactPoints`. */
+  readonly contactPoints: WriteNodeInput['contactPoints'];
   /**
    * The picklist fields, by their lowercased name, whose values the run
    * remembers once the target refuses them: those the target's describe
@@ -843,20 +880,37 @@ export function sentAgainNote(
   return `Sent again without ${fieldList(leftOut)} after the first refusal: ${firstRefusal.join('; ')}`;
 }
 
-/** Which refusal of a row each of its rounds without fields answered: one per round. */
-const NTH_REFUSAL: readonly string[] = ['first', 'second', 'third'];
+/** Which refusal of a row each of its rounds answered: one per round. */
+const NTH_REFUSAL: readonly string[] = [
+  'first',
+  'second',
+  'third',
+  'fourth',
+  'fifth',
+  'sixth',
+  'seventh',
+];
 
 /**
  * What the sample of a row sent again says of each refusal it went again
- * after: the fields that refusal made it go without, and what it said.
+ * after: the fields that refusal made it go without, or go with in another
+ * form that reaches no one, and what it said.
  */
 function sentAgainNotes(refusals: readonly RefusalOnFields[]): string[] {
-  return refusals.map(({ leftOut, errors }, round) =>
-    round === 0
+  return refusals.map(({ leftOut, errors, formed }, round) => {
+    const nth = NTH_REFUSAL[round] ?? `${round + 1}th`;
+    if (formed !== undefined) {
+      const also = leftOut.length > 0 ? ` and without ${fieldList(leftOut)}` : '';
+      return (
+        `Sent again with ${formed.join(', ')} in another form that reaches no one${also} ` +
+        `after the ${nth} refusal: ${errors.join('; ')}`
+      );
+    }
+    return round === 0
       ? sentAgainNote(leftOut, errors)
-      : `Sent again without ${fieldList(leftOut)} too after the ${NTH_REFUSAL[round]} refusal: ` +
-        errors.join('; '),
-  );
+      : `Sent again without ${fieldList(leftOut)} too after the ${nth} refusal: ` +
+          errors.join('; ');
+  });
 }
 
 /**
@@ -1213,6 +1267,7 @@ export class BatchWriter {
       locked: [],
       upsertField,
       ownersMapped: input.ownersMapped,
+      contactPoints: input.contactPoints,
       remembered: new Set(
         [...(input.picklistFields ?? [])]
           .filter(([, field]) => field.controllerName === undefined)
@@ -2222,6 +2277,13 @@ export class BatchWriter {
           fields: leftOut.map((f) => ({ ...f, rows: 1 })),
         });
       }
+      // What it went in with of the fields it made unreachable that a rule
+      // refused: another form of each, or without it.
+      if (write.contactPoints && (row.formsTried || row.refusals.length > 0)) {
+        write.contactPoints.count(
+          formsOutcome(row.formsTried ?? new Map(), leftOutOf(row), write.contactPoints.fieldOf),
+        );
+      }
       // Each lookup a filter refused, by record: verified later, an empty
       // lookup the run left so is told from one that broke. Run on a large
       // client sandbox, a verification counted fourteen of them as broken.
@@ -2270,13 +2332,50 @@ export class BatchWriter {
     // with the target's words rather than go to another than the user chose.
     const mayBeEmpty = (field: string): boolean =>
       write.mayBeEmpty?.has(field.toLowerCase()) ?? false;
-    const leftOut = fieldsToLeaveOut(result, payload, write.upsertField, mayBeEmpty, {
+    const named = fieldsToLeaveOut(result, payload, write.upsertField, mayBeEmpty, {
       inactiveOwner: !ownerMapped(write, payload),
     });
-    const roundsLeft = row.refusals.length < ROUNDS_WITHOUT_FIELDS;
-    if (leftOut && roundsLeft) {
+    // An address or a number the run made unreachable that a validation rule
+    // refused goes again in its next form, as unreachable, before the row
+    // goes without it: a round of its own, the rounds without fields kept for
+    // what else the target refuses.
+    const formsTried: FormsTried = row.formsTried ?? new Map();
+    const step =
+      named && write.contactPoints
+        ? nextForms(named, payload, write.contactPoints.fieldOf, formsTried)
+        : undefined;
+    if (step && Object.keys(step.forms).length > 0) {
+      const leaving = new Set(step.leftOut.map(({ field }) => field));
       write.refusedOnTheirFields.push({
         ...row,
+        forms: {
+          ...Object.fromEntries(
+            Object.entries(row.forms ?? {}).filter(([field]) => !leaving.has(field)),
+          ),
+          ...step.forms,
+        },
+        formsTried,
+        refusals: [
+          ...row.refusals,
+          { errors: result.errors, leftOut: step.leftOut, formed: Object.keys(step.forms) },
+        ],
+      });
+      return;
+    }
+    const leftOut = step?.leftOut ?? named;
+    const roundsLeft =
+      row.refusals.filter((refusal) => refusal.formed === undefined).length < ROUNDS_WITHOUT_FIELDS;
+    if (leftOut && roundsLeft) {
+      const leaving = new Set(leftOut.map(({ field }) => field));
+      write.refusedOnTheirFields.push({
+        ...row,
+        ...(row.forms
+          ? {
+              forms: Object.fromEntries(
+                Object.entries(row.forms).filter(([field]) => !leaving.has(field)),
+              ),
+            }
+          : {}),
         refusals: [...row.refusals, { errors: result.errors, leftOut }],
       });
       return;
@@ -2459,7 +2558,10 @@ export class BatchWriter {
         messages: [
           ...(last?.errors ?? []),
           ...sentAgainNotes(row.refusals.slice(0, -1)),
-          `Not written again without ${fieldList(leftOutOf(row))}: ${why}`,
+          leftOutOf(row).length > 0 || !row.forms
+            ? `Not written again without ${fieldList(leftOutOf(row))}: ${why}`
+            : `Not written again with ${Object.keys(row.forms).join(', ')} in another form ` +
+              `that reaches no one: ${why}`,
           ...sentWithoutNote(row.before),
         ],
       });
@@ -2539,7 +2641,10 @@ export class BatchWriter {
         progress: 100,
         message:
           `Writing ${rows.length} ${write.objectApiName} record${rows.length === 1 ? '' : 's'} ` +
-          `again without the fields ${whatRefused(rows.flatMap(leftOutOf))} refused...`,
+          `again without the fields ${whatRefused(rows.flatMap(leftOutOf))} refused` +
+          (rows.some((row) => row.forms && Object.keys(row.forms).length > 0)
+            ? ', or with another form of an address or a number that reaches no one...'
+            : '...'),
       });
       if (
         this.jobsCanCarry(write.bulk, write.objectApiName) &&

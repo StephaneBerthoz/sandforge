@@ -11,8 +11,9 @@
  * Each gate that reads `/limits` of an org notes what it said, and each run
  * notes what it wrote when it ends: per object, the records it created less
  * those it deleted. What a gate takes off is what the runs that ended in the
- * last {@link UNCOUNTED_WINDOW_MINUTES} minutes wrote, sized by the gate's own
- * sizes, less the drop `/limits` shows since the last thing it said before
+ * last {@link UNCOUNTED_WINDOW_MINUTES} minutes wrote, sized as the gate that
+ * let each through weighed its records, else by the gate's own sizes, less
+ * the drop `/limits` shows since the last thing it said before
  * the first of them: nothing once it has counted them, never more room than
  * it says. The folder is the journals' own, one file per org under its
  * 15-character id, so the panel and the command lines of the same user see
@@ -23,14 +24,16 @@
  * into the same org at once did not see each other: the second's gate read
  * room the first was about to take, the first noting nothing until it ended.
  * A run still writing is taken off by what it was let through to write less
- * what the org has counted since it began, for as long as its process runs.
+ * what the org has counted since it began, for as long as its process runs,
+ * or until whatever ran it is over ({@link noteStorageEnded}).
  */
 
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as z from 'zod';
 import { BYTES_PER_MB, type UncountedWrites } from '@sandforge/shared';
+import { makeOwnerOnlyDirSync } from '../../core/storage/ownerOnlyFiles.js';
 
 /**
  * Minutes after its end a run's writes are taken off what `/limits` says, at
@@ -45,11 +48,12 @@ const KEPT_MS = 24 * 60 * 60_000;
 const LINES_BEFORE_PRUNE = 200;
 
 /**
- * What the folder and its files are made with: their owner's alone, as the
- * checkpoints, locks and run histories beside them are. They say which orgs
- * this user wrote to, when and how much.
+ * What the files are made with, in a folder made likewise
+ * (`ownerOnlyFiles`): their owner's alone, as the checkpoints, locks and run
+ * histories beside them are. They say which orgs this user wrote to, when
+ * and how much. The folder, made before 1.84 as the umask left it, stayed
+ * every local user's to open: it is shut as a note is added.
  */
-const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 
 const MINUTE_MS = 60_000;
@@ -119,6 +123,7 @@ const noteSchema = z.union([
     at: z.string(),
     wrote: z.record(z.string(), z.number()),
     run: runKeySchema.optional(),
+    mb: z.number().positive().optional(),
   }),
   z.object({
     at: z.string(),
@@ -126,6 +131,7 @@ const noteSchema = z.union([
     run: runKeySchema,
     pid: z.number().int().positive(),
     host: z.string(),
+    rowBytes: z.record(z.string(), z.number().nonnegative()).optional(),
   }),
 ]);
 interface Said {
@@ -136,6 +142,12 @@ interface Wrote {
   at: number;
   wrote: Readonly<Record<string, number>>;
   run?: string;
+  /**
+   * What it is taken for having written, in MB, where its objects are not
+   * known: of a run whose end was noted for it ({@link noteStorageEnded}),
+   * what its gate let it through to write.
+   */
+  mb?: number;
 }
 interface Begun {
   at: number;
@@ -143,6 +155,11 @@ interface Begun {
   run: string;
   pid: number;
   host: string;
+  /**
+   * What its gate weighed a record of each object at, in bytes: what its end
+   * is weighed by ({@link noteStorageBegun}).
+   */
+  rowBytes?: Readonly<Record<string, number>>;
 }
 type Note = Said | Wrote | Begun;
 
@@ -171,8 +188,20 @@ function notesOf(file: string): Note[] {
       'saidMB' in data
         ? { at: time, saidMB: data.saidMB }
         : 'wrote' in data
-          ? { at: time, wrote: data.wrote, ...(data.run !== undefined ? { run: data.run } : {}) }
-          : { at: time, begunMB: data.begunMB, run: data.run, pid: data.pid, host: data.host },
+          ? {
+              at: time,
+              wrote: data.wrote,
+              ...(data.run !== undefined ? { run: data.run } : {}),
+              ...(data.mb !== undefined ? { mb: data.mb } : {}),
+            }
+          : {
+              at: time,
+              begunMB: data.begunMB,
+              run: data.run,
+              pid: data.pid,
+              host: data.host,
+              ...(data.rowBytes !== undefined ? { rowBytes: data.rowBytes } : {}),
+            },
     );
   }
   // Two processes may append out of order: read in the order they happened.
@@ -189,7 +218,7 @@ function append(orgId: string, note: object, options: StorageWrittenOptions): vo
   if (!file) return;
   const now = (options.now ?? new Date()).getTime();
   try {
-    mkdirSync(options.dir ?? storageWrittenDirOf(), { recursive: true, mode: DIR_MODE });
+    makeOwnerOnlyDirSync(options.dir ?? storageWrittenDirOf());
     appendFileSync(file, `${JSON.stringify(note)}\n`, { encoding: 'utf8', mode: FILE_MODE });
     const notes = notesOf(file);
     if (notes.length <= LINES_BEFORE_PRUNE) return;
@@ -232,16 +261,37 @@ export function noteStorageSaid(
  * noted under the same key ({@link noteStorageWritten}), or its process is
  * gone, the gates of that org take it off what `/limits` says. Nothing for
  * nothing to write.
+ *
+ * `rowBytes`, what the gate weighed a record of each object at, weighs what
+ * the run wrote once it ends, as the gate weighed it: run for real, a sync
+ * let through for 117 accounts, 70 of them person accounts at 4 KB, was
+ * taken off once ended as 117 accounts at 2 KB, 0.137 MB less than it took.
  */
 export function noteStorageBegun(
   orgId: string,
   run: string,
   mb: number,
-  options: StorageWrittenOptions = {},
+  options: StorageWrittenOptions & { rowBytes?: Readonly<Record<string, number>> } = {},
 ): void {
   if (!Number.isFinite(mb) || mb <= 0 || !runKeySchema.safeParse(run).success) return;
   const at = (options.now ?? new Date()).toISOString();
-  append(orgId, { at, begunMB: mb, run, pid: process.pid, host: hostname() }, options);
+  const rowBytes = Object.fromEntries(
+    Object.entries(options.rowBytes ?? {}).filter(
+      ([, bytes]) => Number.isFinite(bytes) && bytes >= 0,
+    ),
+  );
+  append(
+    orgId,
+    {
+      at,
+      begunMB: mb,
+      run,
+      pid: process.pid,
+      host: hostname(),
+      ...(Object.keys(rowBytes).length > 0 ? { rowBytes } : {}),
+    },
+    options,
+  );
 }
 
 /**
@@ -263,6 +313,47 @@ export function noteStorageWritten(
   if (Object.keys(wrote).length === 0 && !begunUnder(orgId, keyed, options)) return;
   const at = (options.now ?? new Date()).toISOString();
   append(orgId, { at, wrote, ...(keyed !== undefined ? { run: keyed } : {}) }, options);
+}
+
+/**
+ * Note the end of a run noted as begun ({@link noteStorageBegun}) whose own
+ * end was never noted, once whatever ran it is over: taken for having written
+ * what its gate let it through to write, the gates of the org take it off as
+ * a run that ended, less what the org counted since, and no longer as still
+ * writing. A run of the panel whose path never noted its end stayed "still
+ * writing" for a day: its process, the window's, ran on. Nothing for a run
+ * not begun under `run`, or whose end is noted; a run that notes its own end
+ * after this one is read by its own ({@link uncountedWritesOf}).
+ */
+export function noteStorageEnded(
+  orgId: string,
+  run: string,
+  options: StorageWrittenOptions = {},
+): void {
+  const file = fileOf(orgId, options);
+  if (!file) return;
+  const notes = notesOf(file);
+  if (notes.some((note) => 'wrote' in note && note.run === run)) return;
+  const begun = notes.find((note): note is Begun => 'begunMB' in note && note.run === run);
+  if (!begun) return;
+  const at = (options.now ?? new Date()).toISOString();
+  append(orgId, { at, wrote: {}, run, mb: begun.begunMB }, options);
+}
+
+/**
+ * `notes` less the ends noted for a run ({@link noteStorageEnded}) that the
+ * run noted its own end beside: what it wrote, by object, is what it wrote.
+ */
+function ownEndsFirst(notes: readonly Note[]): Note[] {
+  const own = new Set(
+    notes.flatMap((note) =>
+      'wrote' in note && note.run !== undefined && note.mb === undefined ? [note.run] : [],
+    ),
+  );
+  return notes.filter(
+    (note) =>
+      !('wrote' in note && note.mb !== undefined && note.run !== undefined && own.has(note.run)),
+  );
 }
 
 /** Whether an org's file holds what `run` began with, its end not noted yet. */
@@ -304,8 +395,10 @@ export function writtenOfCounts(
 /**
  * What runs from this machine wrote to an org in the last
  * {@link UNCOUNTED_WINDOW_MINUTES} minutes, and are still writing, that
- * `/limits`, saying `remainingMB` now, has not counted yet, sized by
- * `bytesOf`: the runs that came after the ones the change in what it says
+ * `/limits`, saying `remainingMB` now, has not counted yet, sized as the gate
+ * that let each through weighed its records (`rowBytes` of
+ * {@link noteStorageBegun}), else by `bytesOf`: the runs that came after the
+ * ones the change in what it says
  * accounts for. Nothing when it has counted them all, when what is left to
  * count frees more than it takes, or nothing was written.
  *
@@ -335,7 +428,7 @@ export function uncountedWritesOf(
   const file = fileOf(orgId, options);
   if (!file) return undefined;
   const now = (options.now ?? new Date()).getTime();
-  const notes = notesOf(file);
+  const notes = ownEndsFirst(notesOf(file));
   const window = UNCOUNTED_WINDOW_MINUTES * MINUTE_MS;
   const open = stillWriting(notes, now, options.alive ?? processRuns);
   // Back to the first run still writing: what ended since it began explains
@@ -344,12 +437,29 @@ export function uncountedWritesOf(
   const since = Math.min(now - window, open[0]?.at ?? Infinity);
   const isWrite = (note: Note): note is Wrote =>
     'wrote' in note && note.at <= now && note.at >= since;
-  const sized = (note: Wrote): number =>
-    Object.entries(note.wrote).reduce(
-      (sum, [objectApiName, rows]) =>
-        sum + Math.sign(rows) * bytesOf(objectApiName, Math.abs(rows)),
-      0,
+  // A run's end weighed as its gate weighed each record of it, where its
+  // gate said: by the sizes of the gate that asks, a person account was
+  // weighed as any account, an email message at nothing.
+  const weighedByItsGate = new Map(
+    notes.flatMap((note) =>
+      'begunMB' in note && note.rowBytes !== undefined ? [[note.run, note.rowBytes] as const] : [],
+    ),
+  );
+  const sized = (note: Wrote): number => {
+    const rowBytes = note.run !== undefined ? weighedByItsGate.get(note.run) : undefined;
+    return Object.entries(note.wrote).reduce(
+      (sum, [objectApiName, rows]) => {
+        const perRow = rowBytes?.[objectApiName];
+        return (
+          sum +
+          (perRow !== undefined
+            ? rows * perRow
+            : Math.sign(rows) * bytesOf(objectApiName, Math.abs(rows)))
+        );
+      },
+      (note.mb ?? 0) * BYTES_PER_MB,
     );
+  };
   const writes = notes.filter(isWrite).map((note) => ({ at: note.at, bytes: sized(note) }));
   if (writes.length === 0 && open.length === 0) return undefined;
   // What it said last before the first of them, in the order noted: a gate's

@@ -1346,6 +1346,42 @@ describe('FrozenPage', () => {
     expect(within(section).getByText('Order')).toBeDefined();
   });
 
+  it('says the placeholders sent again for a record lock, which have no object’s line of their own', async () => {
+    useFrozenStore.setState({
+      tab: 'load',
+      status: statusFixture(),
+      loadReport: {
+        status: 'completed',
+        orgId: 'org-2',
+        mode: { pilot: false, reload: false },
+        startedAt: '2026-08-01T11:00:00Z',
+        durationMs: 1_000,
+        alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+        placeholders: [],
+        requiredDefaults: [],
+        perObject: [],
+        pass2: { resolved: 0, unresolved: [] },
+        personContact: { restored: 0, unresolved: [] },
+        purge: { deleted: {}, deactivated: {}, failures: [] },
+        sentAgainForALock: [
+          { objectApiName: 'Account', write: 'placeholder', rows: 1, written: 1, stillLocked: 0 },
+        ],
+        mappingPath: '/tmp/sas/referenceid-mapping.json',
+        contractPath: '/tmp/sas/counting-contract.json',
+      },
+    });
+    render(<FrozenPage />);
+    await loadTabShown();
+
+    expect(
+      screen.getByTestId('frozen-report-sentAgainForALock-placeholder-Account').textContent,
+    ).toBe(
+      '1 technical placeholder the target org refused because it could not lock a record its ' +
+        'write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer ' +
+        'each time: 1 created.',
+    );
+  });
+
   it('says what a reload purged of earlier loads, what it left in place, and why the target kept the rest', async () => {
     // A reload whose only errors were in its purge read "Completed with
     // errors" over a report that named none: the purge was counted nowhere.

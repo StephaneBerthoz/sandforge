@@ -35,6 +35,59 @@ describe('planWriteGateOf', () => {
   });
 });
 
+describe('planWriteGateOf, of the source', () => {
+  // Review said nothing of the source, which the run reads every record of
+  // and is often a production org, where the command line's --plan-only
+  // said its figures and what the scan had read of it.
+  it('says the plan’s reads of its source against what it has left, and what the scan and the fit read of it', () => {
+    const gate = planWriteGateOf(
+      { totalRows: 1_201 },
+      { verdict: 'fits', estimateMB: 2.4, remainingMB: 150, maxMB: 200 },
+      { verdict: 'fits', estimate: 7, remaining: 14_000, max: 15_000 },
+      {
+        org: 'PROD',
+        check: { verdict: 'near', estimate: 7, remaining: 1_000, max: 15_000 },
+        readBefore: { scan: 13, fit: 19 },
+      },
+    );
+
+    expect(gate.source).toEqual({
+      org: 'PROD',
+      estimate: 7,
+      verdict: 'near',
+      remaining: 1_000,
+      max: 15_000,
+      readBefore: { scan: 13, fit: 19 },
+    });
+  });
+
+  it('says why a source did not say what it has left, and nothing of reads none counted', () => {
+    const gate = planWriteGateOf(
+      { totalRows: 10 },
+      { verdict: 'fits', estimateMB: 0.02, remainingMB: 150, maxMB: 200 },
+      { verdict: 'fits', estimate: 1, remaining: 14_000, max: 15_000 },
+      { org: 'PROD', check: { verdict: 'unread', estimate: 1, unread: 'INSUFFICIENT_ACCESS' } },
+    );
+
+    expect(gate.source).toEqual({
+      org: 'PROD',
+      estimate: 1,
+      verdict: 'unread',
+      unread: 'INSUFFICIENT_ACCESS',
+    });
+  });
+
+  it('says nothing of a source it was not told of', () => {
+    const gate = planWriteGateOf(
+      { totalRows: 10 },
+      { verdict: 'fits', estimateMB: 0.02, remainingMB: 150, maxMB: 200 },
+      { verdict: 'fits', estimate: 1, remaining: 14_000, max: 15_000 },
+    );
+
+    expect(gate).not.toHaveProperty('source');
+  });
+});
+
 describe('autopilotAuditFitOf', () => {
   it('keeps the share, the bound asked and the records, never an id', () => {
     expect(

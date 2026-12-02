@@ -405,6 +405,29 @@ describe('AuditTrailViewer', () => {
     expect(row.querySelector('li')?.textContent).toBe('Contact 2 deleted');
   });
 
+  it('says a deployment SandForge left running in the org was left running, and names it', () => {
+    // A deployment that outlasted its wait read "Failed" while the org went on
+    // with it, and one a command line stopped waiting on had no entry.
+    const leftRunning: AuditLogEntry = {
+      id: 'aud-deploy-left-running',
+      action: 'metadata_deploy',
+      module: 'compare',
+      orgId: '00D000000000001AAA',
+      orgAlias: 'target-sandbox',
+      outcome: 'unsettled',
+      guard: 'allowed',
+      objects: [],
+      details: { deployId: '0Af000000000002' },
+      timestamp: '2026-12-02T10:00:00.000Z',
+    };
+    render(<AuditTrailViewer entries={[leftRunning]} />);
+    const row = screen.getByTestId('audit-aud-deploy-left-running');
+
+    expect(row.textContent).toContain('Left running');
+    expect(row.textContent).not.toContain('Failed');
+    expect(row.textContent).toContain('Deployment Status id: 0Af000000000002');
+  });
+
   it('says a removal took up what an earlier one left, and when that one ended', () => {
     // Counted alone, the few records a second removal took read as the
     // removal of the whole run.

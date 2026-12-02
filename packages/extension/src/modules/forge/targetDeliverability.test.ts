@@ -726,5 +726,76 @@ describe('runEmailsOf', () => {
       expect(emails.gate.verdict).toBe('withheld');
       expect(emails.afterLease({ assigned: [], held: [] }, false)).toBeUndefined();
     });
+
+    it('holds a lease planned again for the rows to that plan and their writes, refusing none of what it silences', async () => {
+      // Planned from the graph, the contact's bypass went into the wide set
+      // a flow of order forms needed; the rows held no order form, and the
+      // lease planned again assigned the contact's own set. Held against the
+      // first plan, the welcome email it silences counted as left running.
+      const wide = automation(
+        [
+          {
+            objectApiName: 'Order_Form__c',
+            flows: [
+              flow({
+                apiName: 'Form_Sync',
+                label: 'Order form sync',
+                permissions: [{ name: 'Form_Bypass', bypass: true, held: false }],
+              }),
+            ],
+            triggers: [],
+          },
+          {
+            objectApiName: 'Contact',
+            flows: [
+              bypassed({
+                label: 'Welcome email',
+                apiName: 'Welcome_Email',
+                messages: SEND_WELCOME,
+              }),
+            ],
+            triggers: [],
+          },
+        ],
+        {
+          bypassGrants: [
+            {
+              permission: 'Form_Bypass',
+              permissionSets: [{ name: 'Wide_Set', label: 'Wide', grants: 2 }],
+            },
+            {
+              permission: 'Org_Bypass',
+              permissionSets: [
+                { name: 'Org_Bypass_Set', label: 'Org bypass', grants: 1 },
+                { name: 'Wide_Set', label: 'Wide', grants: 2 },
+              ],
+            },
+          ],
+        },
+      );
+      const planned = mutePlanOf(wide, inserts);
+      expect(planned.assign.map((set) => set.permissionSet)).toEqual(['Wide_Set']);
+      const contacts = (object: string, write: ForgeAutomationWrite): boolean =>
+        object === 'Contact' && write === 'insert';
+      const leased = mutePlanOf(wide, contacts);
+      expect(leased.assign.map((set) => set.permissionSet)).toEqual(['Org_Bypass_Set']);
+      const emails = await runEmailsOf({
+        ...input(orgAnswering(OPEN)).asked,
+        read: wide,
+        plan: planned,
+      });
+
+      expect(
+        emails.afterLease({ assigned: ['Org_Bypass_Set'], held: [] }, false, {
+          plan: leased,
+          writes: contacts,
+        }),
+      ).toBeUndefined();
+      // What the lease planned again leaves running is still refused.
+      expect(
+        emails.afterLease({ assigned: [], held: [] }, false, { plan: leased, writes: contacts })
+          ?.code,
+      ).toBe('EMAILS_NOT_ACCEPTED');
+    });
   });
 });

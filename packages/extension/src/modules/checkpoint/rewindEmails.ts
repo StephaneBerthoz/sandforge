@@ -213,9 +213,15 @@ export function statusBackByPlan(
  * what it brings back among it, the values it had when deleted given back
  * once it is back, the status of what it made again as a draft — and the
  * orders it sets back to Draft, then what it deletes. A carrier is brought
- * back and deleted again: the automation of either write fires on it.
+ * back and deleted again: the automation of either write fires on it. What
+ * goes with a parent it deletes (`along`, the diff's `withParentDeleted`) is
+ * not among what it deletes: Salesforce runs nothing of its own for it.
  */
-export function writtenByDiff(objects: readonly RewindDiffObject[]): WrittenRecords[] {
+export function writtenByDiff(
+  objects: readonly RewindDiffObject[],
+  along: ReadonlyArray<{ objectApiName: string; count: number }> = [],
+): WrittenRecords[] {
+  const alongOf = new Map(along.map(({ objectApiName, count }) => [objectApiName, count]));
   return objects.flatMap((object) =>
     written(object.objectApiName, {
       undelete:
@@ -225,17 +231,20 @@ export function writtenByDiff(objects: readonly RewindDiffObject[]): WrittenReco
         (object.toBringBack.carriers ?? 0),
       insert: object.toRecreate ?? 0,
       update: updatedByDiff(object) + statusBackByDiff(object) + draftedByDiff(object),
-      delete: deletedByDiff(object),
+      delete: Math.max(0, deletedByDiff(object) - (alongOf.get(object.objectApiName) ?? 0)),
     }),
   );
 }
 
 /**
  * What a rewind's first pass writes, per object and write, as its plan holds
- * it: what comes back with a parent and what goes with one counted with what
- * is sent, as the org's automation may fire on them all, and the statuses it
- * gives back to what it made again as drafts and the orders it sets back to
- * Draft among its updates.
+ * it: what comes back with a parent counted with what is brought back, as the
+ * org's automation may fire on them all, the statuses it gives back to what
+ * it made again as drafts and the orders it sets back to Draft among its
+ * updates, and what it sends to be deleted or leaves to the next pass. What
+ * goes with a parent it deletes runs nothing of its own: Salesforce ran
+ * neither the trigger nor the flow of a task deleted with its contact, nor
+ * of a contact deleted with its account (GC3, GC4).
  */
 export function writtenByPlan(objects: readonly RewindPlanObject[]): WrittenRecords[] {
   return objects.flatMap((object) =>
@@ -248,7 +257,7 @@ export function writtenByPlan(objects: readonly RewindPlanObject[]): WrittenReco
         object.givenBackNextPass +
         statusBackByPlan(object) +
         draftedByPlan(object),
-      delete: deletedByPlan(object),
+      delete: object.deleted + object.nextPassDeleted,
     }),
   );
 }

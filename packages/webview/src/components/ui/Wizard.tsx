@@ -221,7 +221,7 @@ export const Wizard: React.FC<WizardProps> = ({
                     status === 'current' &&
                       'font-semibold text-(--vscode-list-activeSelectionForeground,#fff)',
                     status === 'completed' && 'text-text-primary',
-                    status === 'future' && 'text-(--vscode-descriptionForeground,#868686)',
+                    status === 'future' && 'text-text-secondary',
                   )}
                 >
                   {t(step.labelKey)}
@@ -232,7 +232,7 @@ export const Wizard: React.FC<WizardProps> = ({
                       'text-[11px]',
                       status === 'current' && 'text-(--vscode-list-activeSelectionForeground,#fff)',
                       status === 'completed' && 'text-text-primary',
-                      status === 'future' && 'text-(--vscode-descriptionForeground,#868686)',
+                      status === 'future' && 'text-text-secondary',
                     )}
                     data-testid={tid(testIdPrefix, `optional-${step.id}`)}
                   >
@@ -258,7 +258,7 @@ export const Wizard: React.FC<WizardProps> = ({
                       'text-[10px] truncate',
                       status === 'current' && 'text-(--vscode-list-activeSelectionForeground,#fff)',
                       status === 'completed' && 'text-text-primary',
-                      status === 'future' && 'text-(--vscode-descriptionForeground,#868686)',
+                      status === 'future' && 'text-text-secondary',
                     )}
                   >
                     {t(step.descriptionKey)}

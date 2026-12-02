@@ -4,10 +4,14 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PassThrough, Writable } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirm } from './prompt.js';
 import {
   onStopSignal,
   RELAY_WINDOW_MS,
+  sayInterrupted,
+  secondStopWords,
   STOP_CHANNEL_VARIABLE,
   STOP_MESSAGE,
   STOP_SIGNALS,
@@ -90,6 +94,63 @@ describe('the signals that stop a run', () => {
   });
 });
 
+describe('what a stop says', () => {
+  let said: string;
+
+  beforeEach(() => {
+    said = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      said += String(chunk);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('says what ends the run at once in the words of the signal that stopped it', () => {
+    // After a SIGTERM — a CI job cancelled or timed out — or a SIGHUP, nobody
+    // is there to press Ctrl-C: any signal after the first ends the process.
+    expect(secondStopWords('SIGINT')).toBe('Ctrl-C again ends it at once');
+    expect(secondStopWords('SIGTERM')).toBe('a second signal ends it at once');
+    expect(secondStopWords('SIGHUP')).toBe('a second signal ends it at once');
+  });
+
+  it('says it on a line of its own, its newline ending the one a terminal shows ^C on', () => {
+    sayInterrupted('the run stops before its next call', 'SIGINT');
+    sayInterrupted('the run stops before its next call', 'SIGTERM');
+
+    expect(said).toBe(
+      '\ninterrupted: the run stops before its next call (Ctrl-C again ends it at once)\n' +
+        '\ninterrupted: the run stops before its next call (a second signal ends it at once)\n',
+    );
+  });
+
+  it('says it under a question waiting on its answer, with no blank line once the question stops', async () => {
+    const input = Object.assign(new PassThrough(), { isTTY: true });
+    const output = new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        process.stderr.write(String(chunk));
+        done();
+      },
+    });
+    const stop = new AbortController();
+
+    const asking = confirm('Write 11 records?', { input, output }, stop.signal);
+    sayInterrupted('the clone stops after the call under way', 'SIGHUP');
+    stop.abort();
+    await asking;
+    process.stderr.write('interrupted at its question\n');
+
+    expect(said).toBe(
+      'Write 11 records? [y/N] \n' +
+        'interrupted: the clone stops after the call under way (a second signal ends it at once)\n' +
+        'interrupted at its question\n',
+    );
+  });
+});
+
 describe('the IPC channel a parent stops a run through', () => {
   const send = Object.getOwnPropertyDescriptor(process, 'send');
   const channel = Object.getOwnPropertyDescriptor(process, 'channel');
@@ -146,6 +207,57 @@ describe('the IPC channel a parent stops a run through', () => {
     expect(stop).toHaveBeenCalledWith('SIGINT');
     expect(process.listenerCount('message')).toBe(before);
     release();
+  });
+
+  /** What a run says ends it at once, as each stop it hears is heard. */
+  function wordsOfStops(): { said: string[]; release: () => void } {
+    const said: string[] = [];
+    const release = onStopSignal((signal) => said.push(secondStopWords(signal)));
+    return { said, release };
+  }
+
+  it('says, stopped by the message, that the command that started it stopped it, and names no Ctrl-C', () => {
+    // The MCP server's run_stop: no one is at a terminal to press Ctrl-C.
+    vi.stubEnv(STOP_CHANNEL_VARIABLE, 'ipc');
+    withChannel();
+    const { said, release } = wordsOfStops();
+
+    process.emit('message', STOP_MESSAGE, undefined);
+    release();
+
+    expect(said).toEqual(['stopped by the command that started it']);
+  });
+
+  it('keeps the words of a Ctrl-C that came first from the console it shares with that command', () => {
+    vi.stubEnv(STOP_CHANNEL_VARIABLE, 'ipc');
+    withChannel();
+    const { said, release } = wordsOfStops();
+
+    process.emit('SIGINT');
+    release();
+
+    expect(said).toEqual(['Ctrl-C again ends it at once']);
+  });
+
+  it('takes a signal for the command that started it, alone in a process group no terminal reaches', () => {
+    vi.stubEnv(STOP_CHANNEL_VARIABLE, 'signal');
+    const stop = vi.fn();
+    const { said, release } = wordsOfStops();
+    const own = onStopSignal(stop);
+
+    process.emit('SIGINT');
+    own();
+    release();
+
+    expect(said).toEqual(['stopped by the command that started it']);
+    // Its exit code stays a Ctrl-C's, as the runner reads it.
+    expect(stop).toHaveBeenCalledWith('SIGINT');
+
+    vi.unstubAllEnvs();
+    const after = wordsOfStops();
+    process.emit('SIGTERM');
+    after.release();
+    expect(after.said).toEqual(['a second signal ends it at once']);
   });
 });
 

@@ -5,6 +5,7 @@ import type { ForgeTemplate } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { ForgeTemplatePanel } from './ForgeTemplatePanel';
+import { readTemplateFile } from './forgeTemplateRead';
 import type { ForgeTemplatesManager } from './useForgeTemplates';
 
 const SAVED: ForgeTemplate = {
@@ -197,7 +198,7 @@ describe('ForgeTemplatePanel', () => {
       expect(m.exportTemplate).toHaveBeenCalledWith(SAVED);
     });
 
-    it('hands the file picked to the import', () => {
+    it('hands the file picked to the import, with the reader of the template schema the tab brings', () => {
       const m = manager();
       renderPanel(m);
       const picked = new File(['{}'], 'shared.json', { type: 'application/json' });
@@ -205,7 +206,7 @@ describe('ForgeTemplatePanel', () => {
       fireEvent.change(screen.getByTestId('forge-template-import-file'), {
         target: { files: [picked] },
       });
-      expect(m.importTemplateFile).toHaveBeenCalledWith(picked);
+      expect(m.importTemplateFile).toHaveBeenCalledWith(picked, readTemplateFile);
     });
 
     it('says why a file was refused, naming the part the schema refused', () => {

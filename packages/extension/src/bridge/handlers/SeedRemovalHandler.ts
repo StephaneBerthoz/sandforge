@@ -1,4 +1,5 @@
 import type {
+  ForgeRemovalSteps,
   ForgeTargetAutomation,
   GuardDecision,
   SeedRemovalResult,
@@ -37,6 +38,7 @@ import {
   validatePayload,
   seedOpenRecordPayloadSchema,
   seedRemovalInfoPayloadSchema,
+  seedRemoveAutomationPayloadSchema,
   seedRemovePayloadSchema,
   seedRemoveSweepPayloadSchema,
 } from '../validatePayload.js';
@@ -47,7 +49,7 @@ import type {
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import type { ProductionGuard, SafetyTier } from '../../core/precheck/ProductionGuard.js';
-import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
+import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
@@ -72,7 +74,10 @@ import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
   seedSweepInput,
+  statusWithSetsTaken,
+  type DuplicateSetsOfRemoval,
 } from '../../modules/seed/seedRunSweep.js';
+import { DUPLICATE_SET_OBJECT } from '../../modules/forge/duplicateRecordSets.js';
 import {
   listSweep,
   sweepAuditDetails,
@@ -101,6 +106,7 @@ const SEED_REMOVAL_TYPES = new Set([
   'seed:removal:list',
   'seed:remove',
   'seed:remove:sweep',
+  'seed:remove:automation',
   'seed:open-record',
 ]);
 
@@ -237,6 +243,7 @@ export class SeedRemovalHandler implements DomainHandler {
     if (msg.type === 'seed:removal:info') await this.handleInfo(msg);
     else if (msg.type === 'seed:removal:list') await this.handleList(msg);
     else if (msg.type === 'seed:remove:sweep') await this.handleSweepList(msg);
+    else if (msg.type === 'seed:remove:automation') await this.handleRemovalAutomation(msg);
     else if (msg.type === 'seed:open-record') await this.handleOpenRecord(msg);
     else await this.handleRemove(msg);
     return true;
@@ -707,6 +714,135 @@ export class SeedRemovalHandler implements DomainHandler {
   }
 
   /**
+   * The objects each step of a removal of the run writes, as the removal
+   * takes them: the activated orders it sets back to Draft, then what it
+   * deletes — every record it created (`again`) or what is left, the
+   * duplicate record sets it takes with the records of a run that kept the
+   * user it wrote as, and those its deletes leave empty, whoever the run wrote
+   * as (`sets`) —, and what a sweep asked with it deletes (`swept`).
+   */
+  private removalStepsOf(
+    run: SyncRunKept,
+    again: boolean,
+    sets: Pick<DuplicateSetsOfRemoval, 'objects'>,
+    swept: readonly string[],
+  ): ForgeRemovalSteps {
+    const removed = [
+      ...new Set(syncRemovalPlan(run, again).map(({ objectApiName }) => objectApiName)),
+    ];
+    return removalStepsWithSweep(
+      {
+        setToDraft: setBackToDraftOf(removed),
+        delete: objectsRemovedWithSets(removed, sets, { userKept: run.runUserId !== undefined }),
+      },
+      swept,
+    );
+  }
+
+  /**
+   * The duplicate record sets a removal of the run leaves empty, read for its
+   * confirmation as the removal reads them before its first delete, by the
+   * items that name the run's records. None asked of a run that kept its
+   * user, whose removal takes its sets itself and names them already. Of an
+   * org that cannot be reached for them now, or that refuses the read of
+   * their items, the sets' object is read as one the removal deletes: it
+   * reads them again before its deletes and may find some.
+   */
+  private async setsOfConfirmation(
+    run: SyncRunKept,
+  ): Promise<Pick<DuplicateSetsOfRemoval, 'objects'>> {
+    if (run.runUserId !== undefined || run.created.every(({ ids }) => ids.length === 0)) {
+      return { objects: [] };
+    }
+    const unread = { objects: [DUPLICATE_SET_OBJECT] };
+    try {
+      const conn = await getJsforceConnection(
+        run.targetOrgId,
+        this.deps.orgRegistry,
+        this.deps.orgManager,
+      );
+      const sets = await duplicateSetsOfRemoval(
+        removalOrg(conn, 'seed:remove:automation'),
+        run.created,
+      );
+      return sets.unread !== undefined ? unread : sets;
+    } catch {
+      return unread;
+    }
+  }
+
+  /**
+   * `seed:remove:automation`: what the target runs as a removal of the run
+   * takes it back, for the confirmation to list before the user types the
+   * org's name, as a Sync run's confirmation lists it — read on the objects
+   * each step of the removal writes ({@link removalStepsOf}). The
+   * confirmation read nothing of it: a trigger on what the removal deleted
+   * ran unannounced, and the mute was offered without saying what it would
+   * silence. Read only.
+   */
+  private async handleRemovalAutomation(msg: InboundRequest): Promise<void> {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const parsed = validatePayload(
+      seedRemoveAutomationPayloadSchema,
+      msg,
+      'seed:remove:automation:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    const refuse = (message: string, code: string): void =>
+      sendHandlerError(
+        this.deps,
+        'seed:remove:automation',
+        'seed:remove:automation:error',
+        msg,
+        new Error(message),
+        { code },
+      );
+    try {
+      const run = await this.runOf(parsed.runId);
+      if (!run) {
+        refuse('Nothing this run created is kept: there is nothing to remove.', 'NOT_KEPT');
+        return;
+      }
+      if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
+        refuse(
+          'The org the run wrote to is no longer connected: connect it again to remove the run.',
+          'ORG_GONE',
+        );
+        return;
+      }
+      const steps = this.removalStepsOf(
+        run,
+        parsed.again === true,
+        await this.setsOfConfirmation(run),
+        parsed.sweptObjects ?? [],
+      );
+      const objects = [...new Set(Object.values(steps).flat())];
+      const reader = this.targetAutomation;
+      const automation = await new TimeoutManager(SWEEP_AUTOMATION_TIMEOUT_MS).withTimeout(
+        'seed:remove:automation',
+        () => reader.read(run.targetOrgId, objects),
+      );
+      const response = buildResponse(this.deps, msg, 'seed:remove:automation:response', {
+        runId: run.runId,
+        automation,
+        steps,
+      });
+      this.deps.broker.postToWebview(response);
+      this.deps.log(`[TX] ${response.type} id=${response.id}`);
+    } catch (err: unknown) {
+      sendHandlerError(
+        this.deps,
+        'seed:remove:automation',
+        'seed:remove:automation:error',
+        msg,
+        err,
+        { code: err instanceof TimeoutError ? 'TIMEOUT' : 'AUTOMATION_ERROR', retryable: true },
+      );
+    }
+  }
+
+  /**
    * The sweep of a run's removal, in its parts around the run's records
    * (`removalSweepOf`): what the target's automation made for the run, as
    * its user, tied to what the run created — what came late or is tied to
@@ -1004,24 +1140,16 @@ export class SeedRemovalHandler implements DomainHandler {
       // Asked to mute, the removal reads what its deletes fire, what the sweep
       // deletes among them, plans the mute from it, and takes the lease before
       // its first delete; it is given back as the removal ends, whatever it
-      // ended on. Refused, nothing goes. The confirmation reads none of this:
-      // what a mute silences is read here alone. Among its deletes, the
+      // ended on. Refused, nothing goes. Read again here, whatever the
+      // confirmation listed: what a mute silences is what the org runs as the
+      // removal starts (`seed:remove:automation`). Among its deletes, the
       // duplicate record sets it takes with the records of a run that kept
       // the user it wrote as, and those its deletes leave empty, whoever the
       // run wrote as: read on the run's objects alone, a trigger on the sets
       // fired under the mute asked for.
       let removalMute: RunMute | undefined;
       if (asked.muteAutomation === true) {
-        const removed = [...new Set(plan.map((object) => object.objectApiName))];
-        const steps = removalStepsWithSweep(
-          {
-            setToDraft: setBackToDraftOf(removed),
-            delete: objectsRemovedWithSets(removed, duplicateSets, {
-              userKept: run.runUserId !== undefined,
-            }),
-          },
-          sweepParts?.takes ?? [],
-        );
+        const steps = this.removalStepsOf(run, again, duplicateSets, sweepParts?.takes ?? []);
         const objects = steps.delete ?? [];
         const reader = this.targetAutomation;
         const read = await new TimeoutManager(SWEEP_AUTOMATION_TIMEOUT_MS)
@@ -1095,7 +1223,7 @@ export class SeedRemovalHandler implements DomainHandler {
       }
       const result: SeedRemovalResult = {
         runId: removed.runId,
-        status: removalStatusWithSweep(removed.status, swept),
+        status: removalStatusWithSweep(statusWithSetsTaken(removed.status, emptied), swept),
         includeChanged: removed.includeChanged,
         objects: emptied.object ? [...removed.objects, emptied.object] : removed.objects,
         finishedAt: removed.finishedAt,
@@ -1110,7 +1238,8 @@ export class SeedRemovalHandler implements DomainHandler {
         module: 'seed',
         operationId,
         orgId,
-        outcome: removalAuditOutcome(removed),
+        // A set the org refused to delete counts as a record of the run it refused.
+        outcome: removalAuditOutcome({ status: statusWithSetsTaken(removed.status, emptied) }),
         guard: decision,
         objects: removalAuditObjects(result.objects),
         ...(result.leftBy ? { leftBy: result.leftBy } : {}),

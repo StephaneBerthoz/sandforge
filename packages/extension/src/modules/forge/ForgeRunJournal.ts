@@ -25,6 +25,7 @@ import {
   nodeRunFile,
   RUN_FILE_MODE,
   storedRootsOf,
+  BY_THE_PLATFORM_TAG,
   WITH_THEIR_RECORD_TAG,
   type RunFile,
   type StoredRoots,
@@ -405,6 +406,13 @@ export interface ForgeRunJournalRead {
    * parts names is left out. Absent when there is none.
    */
   unattributed?: ForgeRemovalPlan['objects'];
+  /**
+   * Per object, the rows the parts read linked to what the platform wrote
+   * itself with a record the run created, as each counted them
+   * (`ForgeRunStore.writtenByThePlatform`): what a run's summary says under
+   * `writtenByThePlatform`. Absent when none was counted.
+   */
+  writtenByThePlatform?: Array<{ objectApiName: string; rows: number }>;
 }
 
 /**
@@ -1312,6 +1320,8 @@ export class ForgeRunJournal {
     let unattributed = new Map<string, Set<string>>();
     /** The source ids the parts read marked written with a record of the run. */
     let withTheirRecord = new Set<string>();
+    /** Per object, the rows the parts read counted written by the platform with a record of the run. */
+    let byThePlatform = new Map<string, number>();
     /** The roots of a clone from records, the last line that names them. */
     let roots: StoredRoots | undefined;
     const newPart = (): void => {
@@ -1322,6 +1332,7 @@ export class ForgeRunJournal {
         table = new Map();
         unattributed = new Map();
         withTheirRecord = new Set();
+        byThePlatform = new Map();
       }
     };
     /** Whether the part under way is one whose records are read. */
@@ -1357,6 +1368,21 @@ export class ForgeRunJournal {
         if (tag === WITH_THEIR_RECORD_TAG) {
           if (reading() && idSchema.safeParse(sourceId).success) {
             withTheirRecord.add(String(sourceId));
+          }
+          continue;
+        }
+        // `["b", object, rows]`: what the platform wrote with the run's records.
+        if (tag === BY_THE_PLATFORM_TAG) {
+          const [, objectApiName, rows] = value as unknown[];
+          if (
+            reading() &&
+            typeof objectApiName === 'string' &&
+            objectSchema.safeParse(objectApiName).success &&
+            typeof rows === 'number' &&
+            Number.isSafeInteger(rows) &&
+            rows > 0
+          ) {
+            byThePlatform.set(objectApiName, (byThePlatform.get(objectApiName) ?? 0) + rows);
           }
           continue;
         }
@@ -1459,6 +1485,14 @@ export class ForgeRunJournal {
           : {}),
       },
       ...(unmatched.length > 0 ? { unattributed: unmatched } : {}),
+      ...(byThePlatform.size > 0
+        ? {
+            writtenByThePlatform: [...byThePlatform].map(([objectApiName, rows]) => ({
+              objectApiName,
+              rows,
+            })),
+          }
+        : {}),
     };
   }
 }

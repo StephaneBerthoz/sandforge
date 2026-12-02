@@ -9,11 +9,10 @@ import { useFileSave } from '../../hooks/useFileSave';
 import { useSaveForgeTemplate } from './useSaveForgeTemplate';
 import {
   TEMPLATE_FILE_MAX_BYTES,
-  readTemplateFile,
   templateFileContent,
   templateFileName,
 } from './forgeTemplateFile';
-import type { TemplateFileRefusal } from './forgeTemplateFile';
+import type { TemplateFileReading, TemplateFileRefusal } from './forgeTemplateFile';
 
 /** The text of a file the user picked. */
 function fileText(file: File): Promise<string> {
@@ -72,9 +71,12 @@ export interface ForgeTemplatesManager {
   exportTemplate: (tpl: ForgeTemplate) => void;
   /**
    * Read a file the user picked as a template and save it with the others
-   * once it reads as one; refuse it, and say why, otherwise.
+   * once it reads as one; refuse it, and say why, otherwise. `read` is the
+   * reader of the template schema (forgeTemplateRead.ts), which the Template
+   * tab brings with its chunk: zod and Forge's schemas come with the tab a
+   * file is picked on, not with the page.
    */
-  importTemplateFile: (file: File) => void;
+  importTemplateFile: (file: File, read: (text: string) => TemplateFileReading) => void;
   /** Why the last file picked was not taken as a template, or null. */
   importRefused: TemplateFileRefusal | null;
   /** Why the extension did not save the template the last file held, or null. */
@@ -168,7 +170,7 @@ export function useForgeTemplates({
   const [importRefused, setImportRefused] = useState<TemplateFileRefusal | null>(null);
   const [importAsked, setImportAsked] = useState(false);
   const importTemplateFile = useCallback(
-    (file: File) => {
+    (file: File, read: (text: string) => TemplateFileReading) => {
       setImportRefused(null);
       setImportAsked(false);
       if (file.size > TEMPLATE_FILE_MAX_BYTES) {
@@ -177,7 +179,7 @@ export function useForgeTemplates({
       }
       fileText(file).then(
         (text) => {
-          const reading = readTemplateFile(text);
+          const reading = read(text);
           if (!reading.ok) {
             setImportRefused(
               reading.reason === 'not_template'

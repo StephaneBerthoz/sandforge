@@ -79,7 +79,11 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
-import { ABORTED_BEFORE_START, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import {
+  ABORTED_BEFORE_START,
+  noteRunBegun,
+  recordWriteRun,
+} from '../../modules/audit/auditTrail.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
 import { removalAuditObjects } from '../../modules/forge/removalOutcome.js';
 import { withRestoreAudit } from '../../modules/sync/SyncRunRestore.js';
@@ -569,6 +573,7 @@ async function loadCheckpointModules() {
     previewCheckpoint: preview.previewCheckpoint,
     rewindOrg: rewind.rewindOrg,
     rewindOrgOf: rewind.rewindOrgOf,
+    addedStorageMB: rewind.addedStorageMB,
     RewindStopped: rewind.RewindStopped,
     undoCheckpoint: undo.undoCheckpoint,
     UndoStopped: undo.UndoStopped,
@@ -1536,6 +1541,11 @@ export class CheckpointHandler implements DomainHandler {
                 );
                 return Promise.resolve(false);
               },
+              onWriting: (adds) =>
+                noteRunBegun(
+                  { action: 'checkpoint_rewind', orgId: org.id, operationId: at.operationId },
+                  m.addedStorageMB(adds),
+                ),
               onProgress: ({ percentage, step }) => onProgress(percentage, step),
               signal: stop,
               ...(config.muteAutomation ? { mute: this.muteOf(conn) } : {}),
@@ -3164,6 +3174,11 @@ export class CheckpointHandler implements DomainHandler {
                 'No record was read or written.',
               ),
               onUndeletable: undeletableAsker(this.deps, org.id, 'checkpoint:rewind'),
+              onWriting: (adds) =>
+                noteRunBegun(
+                  { action: 'checkpoint_rewind', orgId: org.id, operationId: at.operationId },
+                  m.addedStorageMB(adds),
+                ),
               onProgress: ({ percentage, step }) => onProgress(percentage, step),
               signal,
               ...(parsed.muteAutomation === true ? { mute: this.muteOf(conn) } : {}),
@@ -3249,6 +3264,11 @@ export class CheckpointHandler implements DomainHandler {
                 'No record was read or written.',
               ),
               onUndeletable: undeletableAsker(this.deps, org.id, 'checkpoint:undo'),
+              onWriting: (adds) =>
+                noteRunBegun(
+                  { action: 'checkpoint_undo', orgId: org.id, operationId: at.operationId },
+                  m.addedStorageMB(adds),
+                ),
               onProgress: ({ percentage, step }) => onProgress(percentage, step),
               signal,
               ...(parsed.muteAutomation === true ? { mute: this.muteOf(conn) } : {}),

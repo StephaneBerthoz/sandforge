@@ -41,6 +41,34 @@ describe('ErrorClassifier', () => {
     });
   });
 
+  describe('classify - a refusal read by its message', () => {
+    it('classifies a trigger refused for the lock its own update met as the lock', () => {
+      const result = classifier.classify(
+        createError(
+          'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+          'NeutralTrigger: execution of AfterInsert caused by: System.DmlException: Update ' +
+            'failed. First exception on row 0 with id 001000000000001AAA; first error: ' +
+            'UNABLE_TO_LOCK_ROW, unable to obtain exclusive access to this record: []',
+        ),
+      );
+
+      expect(result.classification.retryable).toBe(true);
+      expect(result.classification.strategy).toBe('exponential');
+      expect(result.suggestedAction).toBe('Retry after 2000ms');
+    });
+
+    it('keeps any other refusal of a trigger to fix', () => {
+      const result = classifier.classify(
+        createError(
+          'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+          'NeutralTrigger: execution of AfterInsert caused by: System.NullPointerException',
+        ),
+      );
+
+      expect(result.classification).toEqual({ retryable: false, category: 'trigger' });
+    });
+  });
+
   describe('classify - non-retryable errors', () => {
     it('should classify INVALID_FIELD as non-retryable schema error', () => {
       const result = classifier.classify(createError('INVALID_FIELD'));

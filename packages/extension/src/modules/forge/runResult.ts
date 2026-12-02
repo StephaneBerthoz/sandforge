@@ -65,6 +65,18 @@ export function finishedRunStatus(
 }
 
 /**
+ * Of a run's linked records, how many the platform wrote with one the run
+ * created, when any: of its summary, or of its journal's count for a part a
+ * closed window stopped (`ForgeRunJournalRead.writtenByThePlatform`).
+ */
+export function writtenByThePlatformOf(
+  summary: Pick<ExecutionSummary, 'writtenByThePlatform'>,
+): Pick<ForgeExecutionResult, 'writtenByThePlatformCount'> {
+  const rows = (summary.writtenByThePlatform ?? []).reduce((sum, { rows }) => sum + rows, 0);
+  return rows > 0 ? { writtenByThePlatformCount: rows } : {};
+}
+
+/**
  * The result of a run, from its executor's summary.
  *
  * @param summary - What the executor did: what it returned, or the tallies it
@@ -105,6 +117,9 @@ export function forgeRunResult(
     ...(summary.linkedToCreatedCount !== undefined && summary.linkedToCreatedCount > 0
       ? { linkedToCreatedCount: summary.linkedToCreatedCount }
       : {}),
+    // And those the platform wrote with a record the run created: none was
+    // in the target before the run, which the results' card said they were.
+    ...writtenByThePlatformOf(summary),
     createdCount: summary.successCount,
     // Only a run that upserted says how many records it wrote over.
     ...(summary.updatedCount > 0 ? { updatedCount: summary.updatedCount } : {}),

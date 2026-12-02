@@ -11,7 +11,7 @@ import {
   type EnvRunResult,
   type UsersApplyAnswer,
 } from '@sandforge/shared';
-import { commandOf } from '../../invocation.js';
+import { commandOf, typedWord } from '../../invocation.js';
 import {
   handoffNoteOf,
   handoffPathOf,
@@ -386,6 +386,17 @@ describe('the handoff note', () => {
     );
     expect(note).toContain(
       `- Back to it between two test runs: \`${commandOf('env')} reset --file ../uat/sandforge.yaml --org uat\``,
+    );
+  });
+
+  it('quotes the file of the lines to run as a shell reads it: a folder with a space in its name', () => {
+    const file = '../uat env/sandforge.yaml';
+    const note = handoffNoteOf(input({ file, run: apply({ audits: undefined }) }));
+    expect(note).toContain(
+      `- Back to it between two test runs: \`${commandOf('env')} reset --file ${typedWord(file)} --org uat\``,
+    );
+    expect(note).toContain(
+      `   - Not audited: \`${commandOf('env')} audit --file ${typedWord(file)} --org uat\` lists`,
     );
   });
 

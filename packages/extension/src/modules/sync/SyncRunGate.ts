@@ -67,6 +67,7 @@ import {
   emailRefusal,
   formatMB,
   overEmailOf,
+  rowBytesOf,
   storageCheckOf,
   storageCountedOf,
   storageCountedWords,
@@ -536,6 +537,16 @@ export interface SyncWriteMeasures {
    */
   countTarget?: (objectApiName: string) => Promise<number>;
   /**
+   * How many more times at most the run sends again a whole read of the
+   * target that fails for a passing reason, its describe and its pages: the
+   * panel's read goes through its retry (`RetryableOperation`). Said beside
+   * the requests and in a refusal for them, never counted: no failure is
+   * known before the run, and counted for every read, a run both ways would
+   * be priced at four times its reads. Absent where the read goes once, as
+   * on the command line.
+   */
+  readRetries?: number;
+  /**
    * Of a bidirectional run, the fields the whole read of an object of the
    * target names, as the panel or the command line names them, from the
    * target's describe the run holds: an object too wide for one statement is
@@ -656,6 +667,18 @@ function readOnce(read: SyncWriteMeasures['readAutomation']): SyncWriteMeasures[
     first ??= { objects: [...objects], answer };
     return answer;
   };
+}
+
+/**
+ * What a refusal for the API requests says of the whole reads of the target
+ * a run sends again past a passing failure ({@link SyncWriteMeasures.readRetries}),
+ * which its estimate does not count.
+ */
+export function targetReadsAgainNotCounted(readsAgain: number): string {
+  return (
+    'A read of the target that fails for a passing reason is sent again whole, up to ' +
+    `${readsAgain} more times: its requests are not counted either.`
+  );
 }
 
 /**
@@ -815,6 +838,12 @@ export async function measureSyncWrite(
     total > 0 && measures.countTarget
       ? await targetHeldOf(counted, measures.countTarget, measures.targetFields)
       : undefined;
+  // The whole reads of the target sent again past a passing failure, said
+  // and not counted: see `SyncWriteMeasures.readRetries`.
+  const readsAgain =
+    target !== undefined && target.held.size > 0 && (measures.readRetries ?? 0) > 0
+      ? measures.readRetries
+      : undefined;
   // The checkpoint's reads, the lease of the mute, the read-backs of the
   // record types given and the read of the deliverability are the target's,
   // and are counted beside the run's own. Its own are its writes and what it
@@ -932,6 +961,9 @@ export async function measureSyncWrite(
               estimateMB: storage.estimateMB,
               maxMB: storage.maxMB,
               remainingMB: storage.remainingMB,
+              // What the gate took off what the target says before it judged
+              // the records, for the page and the command line to say beside it.
+              ...storageCountedOf(storage),
             },
     emails: emails.map((email) => ({
       limit: email.limit,
@@ -949,15 +981,17 @@ export async function measureSyncWrite(
     ...(heldBack.length > 0 ? { heldBack } : {}),
     ...(total > 0
       ? {
-          apiRequests:
-            api.verdict === 'unread'
+          apiRequests: {
+            ...(api.verdict === 'unread'
               ? { verdict: 'unread' as const, estimate: api.estimate, unread: api.unread }
               : {
                   verdict: api.verdict,
                   estimate: api.estimate,
                   remaining: api.remaining,
                   max: api.max,
-                },
+                }),
+            ...(readsAgain !== undefined ? { readsAgain } : {}),
+          },
         }
       : {}),
     verdict,
@@ -1086,8 +1120,16 @@ export function syncGateStops(
   }
   // Past the requests the target has left today, whoever answers for it: it
   // would stop part way through, its records refused with REQUEST_LIMIT_EXCEEDED.
-  // The rows a lock refuses go again past what was counted: said, with their bound.
-  const overBudget = apiBudgetRefusal(api, input.org, LOCK_RESENDS_NOT_COUNTED);
+  // The rows a lock refuses go again past what was counted: said, with their
+  // bound; so do the whole reads of the target the panel sends again.
+  const readsAgain = check.apiRequests?.readsAgain;
+  const overBudget = apiBudgetRefusal(
+    api,
+    input.org,
+    readsAgain !== undefined
+      ? `${LOCK_RESENDS_NOT_COUNTED} ${targetReadsAgainNotCounted(readsAgain)}`
+      : LOCK_RESENDS_NOT_COUNTED,
+  );
   if (overBudget) stops.push({ code: API_BUDGET_EXCEEDED, message: overBudget });
   if (input.policy !== 'ask') {
     const over = emailRefusal(emails, input.org);
@@ -1288,8 +1330,16 @@ export function unwritableRefusal(
 export interface SyncWriteGate {
   /** Measure the records a simulation counted, asking nobody. */
   measure(counted: SyncCountedWrite): Promise<SyncWriteCheck>;
-  /** Measure the records a run counted, and say whether it writes. */
-  hold(counted: SyncCountedWrite): Promise<{ check: SyncWriteCheck; answer: SyncGateAnswer }>;
+  /**
+   * Measure the records a run counted, and say whether it writes: with what
+   * the gate weighed a record of each object at, in bytes (`rowBytesOf`),
+   * which the run's end is weighed by for the storage gates after it.
+   */
+  hold(counted: SyncCountedWrite): Promise<{
+    check: SyncWriteCheck;
+    answer: SyncGateAnswer;
+    rowBytes?: Readonly<Record<string, number>>;
+  }>;
 }
 
 /**
@@ -1310,6 +1360,7 @@ export function syncWriteGate(
       return {
         check: measured.check,
         answer: await takeSyncCheckpoint(measured, answer, measures.checkpointFirst),
+        rowBytes: rowBytesOf(measured.plan),
       };
     },
   };

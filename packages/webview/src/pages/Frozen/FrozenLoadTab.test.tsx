@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import type { FrozenLoadPlanInfo, FrozenLoadReportInfo, FrozenStatusInfo } from '@sandforge/shared';
 import { FrozenLoadTab } from './FrozenLoadTab';
 import { useFrozenStore } from '../../stores/useFrozenStore';
@@ -305,7 +306,7 @@ describe('FrozenLoadTab', () => {
       rerender(tab());
 
       expect(useNotificationStore.getState().notifications).toEqual([
-        expect.objectContaining({ level: 'warning', title: 'Could not cancel the load' }),
+        expect.objectContaining({ level: 'warning', title: 'Could not stop the load' }),
       ]);
       expect(screen.getByTestId('frozen-load-cancel').getAttribute('aria-disabled')).toBeNull();
     });
@@ -540,6 +541,39 @@ describe('FrozenLoadTab', () => {
           'load would be refused. Load a pilot first, one root folder of it; or extract a smaller ' +
           'dataset: lower the budget in the configuration, then run the selection and the ' +
           'extraction again; or free data storage in DEV-SANDBOX.',
+      );
+    });
+
+    it('says in the preview what its gate took off what the target has left: what another run from this machine is still writing', () => {
+      // "0.5 MB, more than the 5 MB DEV-SANDBOX has left" read as a refusal
+      // made in error: the gate had taken off what the other run was writing.
+      answers['frozen:load:preview'] = {
+        data: {
+          plan: {
+            ...PLAN,
+            mode: { pilot: false, reload: false },
+            storage: {
+              estimateMB: 0.5,
+              remainingMB: 5,
+              maxMB: 5,
+              uncountedWrites: { mb: 4.8, runs: 1, minutes: 2, writing: 1 },
+              refusal: {
+                code: 'FROZEN_STORAGE_EXCEEDED',
+                message: 'The load was refused before it wrote anything…',
+              },
+            },
+          },
+        },
+      };
+      render(tab());
+
+      expect(screen.getByTestId('frozen-preview-storage').textContent).toBe(
+        'Data storage: about 0.5 MB, more than the 5 MB DEV-SANDBOX has left of its 5 MB: the ' +
+          'load would be refused. Of what the org says it has left, about 4.8 MB is taken by ' +
+          'what runs from this machine wrote to it in the last 10 minutes, or are still ' +
+          'writing, which Salesforce has not counted yet. Load a pilot first, one root folder ' +
+          'of it; or extract a smaller dataset: lower the budget in the configuration, then run ' +
+          'the selection and the extraction again; or free data storage in DEV-SANDBOX.',
       );
     });
 
@@ -1079,6 +1113,77 @@ describe('FrozenLoadTab', () => {
       });
       expect(writeText).toHaveBeenLastCalledWith(copied);
       vi.unstubAllGlobals();
+    });
+
+    it('says why each object is not sent in the page’s language, the target’s words quoted, and in English what a report kept before says', async () => {
+      // The reason was the extension's English whatever the page's language,
+      // though the cause it gives says which it is.
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      try {
+        answers['frozen:load:preview'] = {
+          data: {
+            plan: {
+              ...PLAN,
+              excludedObjects: [
+                {
+                  objectApiName: 'Invoice__c',
+                  reason: 'Not present in target org: NOT_FOUND. Deploy it to the target, …',
+                  cause: 'notInTarget' as const,
+                  detail: "sObject type 'Invoice__c' is not supported.",
+                },
+                {
+                  objectApiName: 'ErrorLog__c',
+                  reason: 'Not createable in target org: 2 records of the dataset not loaded. …',
+                  cause: 'notCreateable' as const,
+                  records: 2,
+                },
+                {
+                  objectApiName: 'Older__c',
+                  reason: 'Not present in target org: NOT_FOUND. Deploy it to the target, …',
+                  cause: 'notInTarget' as const,
+                },
+              ],
+            },
+          },
+        };
+        render(tab());
+
+        const lines = within(screen.getByTestId('frozen-preview-excluded'))
+          .getAllByRole('listitem')
+          .map((li) => li.textContent);
+        const notInTarget = (object: string): string =>
+          `${object} : absent de l'org cible, ou invisible pour l'utilisateur qui charge. ` +
+          "Déployez-le dans la cible, ou donnez à cet utilisateur la lecture sur l'objet, puis " +
+          'chargez à nouveau ; ou laissez-le de côté dans la configuration (excludedObjects) et ' +
+          'extrayez à nouveau.';
+        expect(lines).toEqual([
+          `${notInTarget('Invoice__c')} L'org cible a répondu : sObject type 'Invoice__c' is not supported.`,
+          "ErrorLog__c : non créable dans l'org cible, 2 enregistrements du jeu de données non " +
+            "chargés. Donnez à l'utilisateur qui charge la création sur l'objet dans un ensemble " +
+            "d'autorisations, là où la plateforme laisse un utilisateur le créer ; sinon " +
+            'laissez-le de côté dans la configuration (excludedObjects) et extrayez à nouveau.',
+          notInTarget('Older__c'),
+        ]);
+      } finally {
+        await i18n.changeLanguage('en');
+      }
+    });
+
+    it('keeps the English of a report kept before the cause was given', () => {
+      answers['frozen:load:preview'] = {
+        data: {
+          plan: {
+            ...PLAN,
+            excludedObjects: [{ objectApiName: 'Invoice__c', reason: 'Not present in target org' }],
+          },
+        },
+      };
+      render(tab());
+
+      expect(
+        within(screen.getByTestId('frozen-preview-excluded')).getByRole('listitem').textContent,
+      ).toBe('Invoice__c: Not present in target org');
     });
 
     it('offers no copy for the admin of an object left out for a reason it does not name', () => {

@@ -467,6 +467,30 @@ export function seedStorageBytes(
 }
 
 /**
+ * What a seed's gate weighs a record of each object at, in bytes, as
+ * {@link seedStorageBytes} weighs them: a person account at 4 KB. What its
+ * end is weighed by for the storage gates after it (`noteStorageBegun`).
+ *
+ * @param personObjects - The objects written as person accounts.
+ */
+export function seedRowBytes(
+  template: Pick<SeedTemplate, 'objects'>,
+  personObjects: readonly string[],
+): Record<string, number> {
+  return Object.fromEntries(
+    template.objects
+      .filter((object) => object.recordCount > 0)
+      .map((object) => [
+        object.objectApiName,
+        countedStorageBytes(object.objectApiName, {
+          rows: object.recordCount,
+          personAccounts: personObjects.includes(object.objectApiName) ? object.recordCount : 0,
+        }) / object.recordCount,
+      ]),
+  );
+}
+
+/**
  * A flow of the target that creates records under a seed's, whose start
  * condition requires fields of them filled: the fields the seed leaves empty,
  * and so what of it is counted — nothing when the seed leaves them empty on
@@ -498,6 +522,11 @@ export type SeedStorageCheck = StorageCheck & {
 /** What the seed takes against what the target has left, and why it cannot run when it cannot. */
 export interface SeedStorageGate {
   check: SeedStorageCheck;
+  /**
+   * What the gate weighed a record of each object at, in bytes
+   * ({@link seedRowBytes}): what the seed's end is weighed by.
+   */
+  rowBytes?: Record<string, number>;
   /**
    * Its calls against the daily API requests the target has left, read from
    * the same `/limits`, or on their own when the storage could not be read:
@@ -654,6 +683,7 @@ export async function seedStorageGate(
     ...(atMostBytes > 0 ? { automationAtMostMB: atMostBytes / BYTES_PER_MB } : {}),
     ...(room.starts && room.starts.length > 0 ? { automationStarts: room.starts } : {}),
   };
+  const rowBytes = seedRowBytes(template, personObjects);
   // The daily requests on their own when the storage could not be read, as
   // Sync reads them: a Standard User's `/limits` list them and not the
   // storage, and the seed took both for unread, refused past neither.
@@ -676,6 +706,7 @@ export async function seedStorageGate(
     return {
       check,
       api,
+      rowBytes,
       refusal: refused.message,
       refusedFor: 'checkpoint',
       checkpointRefusal: refused.refusal,
@@ -683,14 +714,20 @@ export async function seedStorageGate(
   }
   const refusal = storageRefusal(check, target);
   if (refusal) {
-    return { check, api, refusal: `${refusal} Nothing was written.`, refusedFor: 'storage' };
+    return {
+      check,
+      api,
+      rowBytes,
+      refusal: `${refusal} Nothing was written.`,
+      refusedFor: 'storage',
+    };
   }
   // The insert sends again the rows the target refuses for a lock, which no
   // estimate made before the write counts: said, as Sync's gate says it.
   const overBudget = apiBudgetRefusal(api, target, LOCK_RESENDS_NOT_COUNTED);
   return overBudget
-    ? { check, api, refusal: overBudget, refusedFor: 'apiRequests' }
-    : { check, api };
+    ? { check, api, rowBytes, refusal: overBudget, refusedFor: 'apiRequests' }
+    : { check, api, rowBytes };
 }
 
 /**

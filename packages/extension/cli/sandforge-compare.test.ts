@@ -71,10 +71,68 @@ describe('parseArgs', () => {
     expect(args.types).toEqual([]);
   });
 
-  it('refuses a diff with no category, as the page keeps Run disabled', () => {
-    const { code, message } = refuse('--source', 'SRC', '--target', 'TGT');
+  it('refuses a diff asked for with no category, as the page keeps Run disabled', () => {
+    const { code, message } = refuse('--source', 'SRC', '--target', 'TGT', '--op', 'execute');
     expect(code).toBe(2);
     expect(message).toContain('--type');
+  });
+
+  it('leaves the diff out of the operations it runs by default when no category is given, where it refused the line its help gave as the default', () => {
+    const args = parseArgs(argv('--source', 'SRC', '--target', 'TGT'));
+    expect(args.operations).toEqual(['permissions', 'snapshots', 'drift']);
+    expect(args.diffLeftOut).toBe(true);
+    expect(parseArgs(argv('--source', 'SRC', '--target', 'TGT', '--all-types')).diffLeftOut).toBe(
+      false,
+    );
+  });
+
+  it.each([['--fail-on-drift'], ['--exclude-managed']])(
+    'refuses %s with no category, which a run that leaves the diff out would read nothing of',
+    (flag) => {
+      const { code, message } = refuse('--source', 'SRC', '--target', 'TGT', flag);
+      expect(code).toBe(2);
+      expect(message).toContain(`${flag} goes with a diff`);
+      expect(message).toContain('--type');
+    },
+  );
+
+  it('reads the components a diff reads by content from each org, and none unless asked', () => {
+    const base = ['--source', 'SRC', '--target', 'TGT', '--type', 'CustomField'];
+    expect(parseArgs(argv(...base)).readBudget).toBeUndefined();
+    expect(parseArgs(argv(...base, '--read-budget', '13425')).readBudget).toBe(13_425);
+  });
+
+  it.each([['0'], ['30001'], ['2.5'], ['many']])(
+    'refuses --read-budget %s, past what it reads or no whole number',
+    (value) => {
+      const { code, message } = refuse(
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--all-types',
+        '--read-budget',
+        value,
+      );
+      expect(code).toBe(2);
+      expect(message).toContain('--read-budget takes a whole number of components, 1 to 30000');
+    },
+  );
+
+  it('refuses --read-budget beside a run that sends no diff', () => {
+    const { code, message } = refuse(
+      '--source',
+      'SRC',
+      '--target',
+      'TGT',
+      '--op',
+      'drift',
+      '--read-budget',
+      '2000',
+    );
+    expect(code).toBe(2);
+    expect(message).toContain('--read-budget goes with a diff');
+    expect(refuse('--source', 'S', '--target', 'T', '--read-budget', '2000').code).toBe(2);
   });
 
   it('refuses a category the page does not offer', () => {
@@ -338,8 +396,27 @@ describe('describeCoverage', () => {
   it('says how many of the components in both orgs were compared by content, and why the rest were not', () => {
     expect(describeCoverage(RESULT)).toBe(
       '  content compared for 3 of 5 in both orgs; not compared: 1 over the budget ' +
-        '(500 per org, 90 s), 1 unreadable, 0 read failed',
+        '(500 per org, 90 s; --read-budget raises it, up to 30000, a readMetadata call per ' +
+        '10 more in each org), 1 unreadable, 0 read failed',
     );
+  });
+
+  it('names --read-budget only while it can read more of what it left over the budget', () => {
+    // 12,925 components both orgs held were left "over the budget", and
+    // nothing said a run could read more of them.
+    const none = {
+      ...RESULT,
+      content: {
+        ...RESULT.content,
+        notCompared: { ...RESULT.content.notCompared, over_budget: 0 },
+      },
+    };
+    expect(describeCoverage(none)).toContain('0 over the budget (500 per org, 90 s), ');
+    const widest = {
+      ...RESULT,
+      content: { ...RESULT.content, budget: { components: 30_000, seconds: 5400 } },
+    };
+    expect(describeCoverage(widest)).toContain('1 over the budget (30000 per org, 5400 s), ');
   });
 });
 
@@ -348,7 +425,8 @@ describe('describeCoverage with managed packages left out', () => {
     const leftOut = { ...RESULT, content: { ...RESULT.content, managedLeftOut: 8 } };
     expect(describeCoverage(leftOut)).toBe(
       '  content compared for 3 of 5 in both orgs; not compared: 1 over the budget ' +
-        '(500 per org, 90 s), 1 unreadable, 0 read failed; left out, as asked: 8 installed by ' +
+        '(500 per org, 90 s; --read-budget raises it, up to 30000, a readMetadata call per ' +
+        '10 more in each org), 1 unreadable, 0 read failed; left out, as asked: 8 installed by ' +
         'a managed package',
     );
   });

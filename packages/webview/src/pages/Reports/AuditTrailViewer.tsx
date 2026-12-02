@@ -74,6 +74,8 @@ const OUTCOME_VARIANTS: Record<AuditOutcome, BadgeVariant> = {
   failure: 'error',
   stopped: 'warning',
   cancelled: 'default',
+  // Sent and left running in the org: its end is read there, not here.
+  unsettled: 'warning',
 };
 
 /** A pass needs no attention; a person's answer, or a refusal, does. */

@@ -130,10 +130,7 @@ export const FileDropZone: React.FC<FileDropZoneProps> = ({
         data-testid="drop-area"
       >
         <div className="flex flex-col items-center gap-3">
-          <Upload
-            className="w-10 h-10 text-(--vscode-descriptionForeground,#868686)"
-            aria-hidden="true"
-          />
+          <Upload className="w-10 h-10 text-text-secondary" aria-hidden="true" />
           <div className="flex flex-col gap-1">
             <p className="text-sm font-medium text-(--vscode-editor-foreground,#d4d4d4)">
               {t('seed.csv.dropzone.title')}
@@ -144,9 +141,7 @@ export const FileDropZone: React.FC<FileDropZoneProps> = ({
             <p
               className={cn(
                 'text-xs',
-                isDragOver && !disabled
-                  ? 'text-text-primary'
-                  : 'text-(--vscode-descriptionForeground,#868686)',
+                isDragOver && !disabled ? 'text-text-primary' : 'text-text-secondary',
               )}
             >
               {t('seed.csv.dropzone.subtitle')}

@@ -375,6 +375,46 @@ describe('the --json answer of each step, as an environment reads it', () => {
     ).not.toHaveProperty('status');
   });
 
+  it('gives a load a cancel or a failure stopped what it wrote per object before it, as its objects', async () => {
+    // No report follows such a load: what it created per object was in its
+    // English message alone, which a pipeline could not read.
+    const writtenPerObject = [
+      {
+        objectApiName: 'Account',
+        inserted: 2,
+        placeholders: 1,
+        failed: 1,
+        deleted: 0,
+        deactivated: 0,
+      },
+      {
+        objectApiName: 'Opportunity',
+        inserted: 0,
+        placeholders: 0,
+        failed: 0,
+        deleted: 3,
+        deactivated: 0,
+      },
+    ];
+    for (const code of ['LOAD_CANCELLED', 'LOAD_ERROR']) {
+      const answer = await frozenAnswer(
+        'load',
+        [{ type: 'frozen:load:error', payload: { code, message: 'The load …', writtenPerObject } }],
+        context(),
+      );
+
+      expect(answer.objects).toEqual(writtenPerObject);
+    }
+    // Refused before it wrote, it has no objects to say.
+    expect(
+      await frozenAnswer(
+        'load',
+        [{ type: 'frozen:load:error', payload: { code: 'AUTOMATION_NOT_ACCEPTED', written: 0 } }],
+        context(),
+      ),
+    ).not.toHaveProperty('objects');
+  });
+
   it('gives a load what the target gave, as read back, and a dry run what the describe says', async () => {
     const predicted = {
       objectApiName: 'Opportunity',

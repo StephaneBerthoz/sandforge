@@ -213,6 +213,23 @@ describe('what a run prints of an object', () => {
     expect(contactPointLines(undefined)).toEqual([]);
   });
 
+  it('prints the rows a format rule of the target refused under .invalid, written under .test or without the field', () => {
+    const lines = contactPointLines({
+      neutralized: true,
+      fields: [{ objectApiName: 'Contact', field: 'Email', kind: 'email', values: 1 }],
+      values: 1,
+      refusedForms: [
+        { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+      ],
+    });
+
+    expect(lines.slice(-2)).toEqual([
+      '  refused under the first form by a validation rule of the target, written under another ' +
+        'that reaches no one, or without the field once every form was refused:',
+      '    Contact.Email  1 under .test, 0 without it',
+    ]);
+  });
+
   it('prints every row it sent in another currency, apart from its refusals', () => {
     expect(
       objectCurrencyLines([
@@ -980,6 +997,12 @@ describe('what a dry run prints', () => {
           validationRules: [
             { name: 'Type_By_Profile', message: 'This profile creates one account type only' },
             { name: 'Siret_Format', message: 'SIRET: 14 digits', field: 'Siret__c' },
+            {
+              name: 'Email_Format',
+              message: 'Bad address',
+              field: 'Email__c',
+              readsUnreachable: ['Email__c'],
+            },
           ],
         },
       ],
@@ -990,10 +1013,14 @@ describe('what a dry run prints', () => {
     expect(lines).toEqual([
       '\nsimulation: 1 object(s), nothing written',
       '  Account (insert): 652 read, would insert 652, update 0, delete 0, skip 0, refuse 0',
-      '      2 active validation rule(s) of the target, which a simulation cannot evaluate — ' +
+      '      3 active validation rule(s) of the target, which a simulation cannot evaluate — ' +
         'a record one of them refuses is counted as written:',
       '        Type_By_Profile: This profile creates one account type only',
       '        Siret_Format (Siret__c): SIRET: 14 digits',
+      '        Email_Format (Email__c): Bad address',
+      '          reads Email__c, which the run writes unreachable: refused, a row goes again with ' +
+        'another unreachable form — an address once under .test, a phone number in up to 3 ' +
+        'other layouts of the same fictional number — then without the field',
     ]);
   });
 

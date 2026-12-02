@@ -63,7 +63,7 @@ export const Pagination: React.FC<PaginationProps> = ({
       aria-label={t('pagination.navigation', 'Pagination')}
       className={cn(
         'flex items-center justify-between gap-4 px-2 py-1.5 text-xs',
-        'text-(--vscode-descriptionForeground,#999)',
+        'text-text-secondary',
         className,
       )}
     >

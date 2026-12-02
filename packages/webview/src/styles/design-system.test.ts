@@ -463,6 +463,12 @@ const HEX_ALLOWLIST: Readonly<Record<string, string>> = {
     "the product's mark, in the colours of its Marketplace icon: a logo is painted the same on every theme",
 };
 
+/**
+ * The files that may still write the old description shade, #868686, each
+ * with why. Taken off as soon as the file no longer writes it.
+ */
+const OLD_SHADE_LEFT: Readonly<Record<string, string>> = {};
+
 /** The product's own TypeScript: no tests, no test infrastructure under `testing/`. */
 function productionSources(): string[] {
   return collectSourceFiles(SRC_ROOT).filter(
@@ -518,6 +524,55 @@ describe('fixed colour gate', () => {
   it('allowlists only files that still write a hex colour', () => {
     const writing = new Set(rawHexColours().map((hit) => hit.slice(0, hit.indexOf(':'))));
     expect(Object.keys(HEX_ALLOWLIST).filter((file) => !writing.has(file))).toEqual([]);
+  });
+
+  it('writes the description colour through --sf-text-secondary, never with a fallback of its own', () => {
+    // The shared components wrote `--vscode-descriptionForeground` with a
+    // fallback of their own, #868686: 4.21:1 on the #252526 of a header where
+    // no host sends the colour, under the 4.5:1 a small text needs. The token
+    // was raised to a fallback that reads there; twenty sites kept theirs.
+    // design-system.css is where the panel's colours meet VS Code's: a copy
+    // of its tokens in theme/index.ts, which no page read, kept the old
+    // fallback until it was matched by hand.
+    const ownFallback: string[] = [];
+    for (const file of productionSources()) {
+      const relative = path.relative(SRC_ROOT, file).split(path.sep).join('/');
+      fs.readFileSync(file, 'utf8')
+        .split('\n')
+        .forEach((line, at) => {
+          if (/--vscode-descriptionForeground\s*,/.test(line)) {
+            ownFallback.push(`${relative}:${at + 1}`);
+          }
+        });
+    }
+    expect(ownFallback).toEqual([]);
+  });
+
+  it('writes the old description shade nowhere, not even as a fallback never painted', () => {
+    // #868686 read 4.21:1 on the #252526 of a header with no host theme. The
+    // token's fallback was raised, and the shared components took the token;
+    // the Welcome and Help pages, the Monitor's health score and a run's
+    // pipeline still wrote the old shade after `--sf-text-secondary` or
+    // `--sf-text-muted`. Both tokens are always defined, so it was never
+    // painted there, and it was what the next page would copy.
+    const stale: string[] = [];
+    for (const file of productionSources()) {
+      const relative = path.relative(SRC_ROOT, file).split(path.sep).join('/');
+      if (relative in OLD_SHADE_LEFT) continue;
+      fs.readFileSync(file, 'utf8')
+        .split('\n')
+        .forEach((line, at) => {
+          if (/#868686\b/i.test(line)) stale.push(`${relative}:${at + 1}`);
+        });
+    }
+    expect(stale).toEqual([]);
+  });
+
+  it('leaves the old description shade only to files that still write it', () => {
+    const writing = Object.keys(OLD_SHADE_LEFT).filter((relative) =>
+      /#868686\b/i.test(fs.readFileSync(path.join(SRC_ROOT, relative), 'utf8')),
+    );
+    expect(writing).toEqual(Object.keys(OLD_SHADE_LEFT));
   });
 
   it('is rejected by the lint rule in pages and in design-system primitives alike, at every shade', async () => {

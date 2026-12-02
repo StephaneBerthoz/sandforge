@@ -80,6 +80,29 @@ export class RootPlanError extends Error {
   }
 }
 
+/**
+ * A sweep that could not remove every plan past its day (`sweepRootPlans`):
+ * it went on past those it could not date or remove, and says which, with
+ * how many it did remove. Its message names the first few it left and why
+ * the first was left.
+ */
+export class RootPlanSweepError extends Error {
+  constructor(
+    /** How many files were removed, as `sweepRootPlans` returns it. */
+    readonly removed: number,
+    /** The files it could not date or remove. */
+    readonly left: readonly string[],
+    cause: unknown,
+  ) {
+    const named =
+      left.length > 3
+        ? `${left.slice(0, 3).join(', ')} and ${left.length - 3} more`
+        : left.join(', ');
+    super(`${named}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = 'RootPlanSweepError';
+  }
+}
+
 const querySchema = z.strictObject({
   where: z.string().min(1).max(512).optional(),
   orderBy: z.string().min(1).max(200).optional(),
@@ -217,14 +240,32 @@ export async function lastDryRunRootPlan(
   return rootPlanAgeMs(plan, now) >= ROOT_PLAN_MAX_AGE_MS ? 'tooOld' : plan;
 }
 
+/** What a plan swept held: how many roots, and when they were read. */
+export interface RootPlanSwept {
+  roots: number;
+  readAt: string;
+}
+
 /**
  * Remove the dry runs' roots read a day or more before `now`, and what a
  * keep left half written as long ago: their ids are a production's, kept no
  * longer than a run may take them up.
  *
+ * A file it cannot date or remove does not keep it from the others: one
+ * that is gone as it is read — another window's sweep took it, or a link
+ * leads nowhere — is passed over; one it could not date or remove is said
+ * once the others are swept ({@link RootPlanSweepError}).
+ *
+ * @param swept - Told of each plan removed that read whole: the setup it was
+ *   kept for, by its file's name, and what it held — never its ids. A run of
+ *   that setup finds no plan, and says what the simulation held all the same.
  * @returns How many files were removed.
  */
-export async function sweepRootPlans(storagePath: string, now: Date): Promise<number> {
+export async function sweepRootPlans(
+  storagePath: string,
+  now: Date,
+  swept?: (setup: string, held: RootPlanSwept) => void,
+): Promise<number> {
   const root = rootsDirOf(storagePath);
   let names: string[];
   try {
@@ -234,23 +275,31 @@ export async function sweepRootPlans(storagePath: string, now: Date): Promise<nu
     throw error;
   }
   let removed = 0;
+  const left: string[] = [];
+  let firstCause: unknown;
   for (const name of names) {
     const file = join(root, name);
-    let readAt: number;
     try {
-      readAt = Date.parse((await openRootPlan(file)).readAt);
-    } catch {
-      // Half written, or no longer read as a plan: by when it was last written.
+      let readAt: number;
+      let held: RootPlanSwept | undefined;
       try {
+        const plan = await openRootPlan(file);
+        readAt = Date.parse(plan.readAt);
+        held = { roots: plan.ids.length, readAt: plan.readAt };
+      } catch {
+        // Half written, or no longer read as a plan: by when it was last written.
         readAt = (await stat(file)).mtimeMs;
-      } catch (error: unknown) {
-        if (isMissing(error)) continue;
-        throw error;
       }
+      if (now.getTime() - readAt < ROOT_PLAN_MAX_AGE_MS) continue;
+      await rm(file, { force: true });
+      removed++;
+      if (held && name.endsWith('.json')) swept?.(name.slice(0, -'.json'.length), held);
+    } catch (error: unknown) {
+      if (isMissing(error)) continue;
+      left.push(name);
+      firstCause ??= error;
     }
-    if (now.getTime() - readAt < ROOT_PLAN_MAX_AGE_MS) continue;
-    await rm(file, { force: true });
-    removed++;
   }
+  if (left.length > 0) throw new RootPlanSweepError(removed, left, firstCause);
   return removed;
 }

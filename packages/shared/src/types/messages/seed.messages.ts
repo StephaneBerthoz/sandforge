@@ -17,7 +17,8 @@ import type {
 } from '../seed.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
 import type { CloneConfig, ClonePreviewResult, CloneExecutionResult } from '../clone.types.js';
-import type { ForgeSweepListing } from '../forge.types.js';
+import type { ForgeSweepListing, ForgeTargetAutomation } from '../forge.types.js';
+import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
 import type { ScenarioCompileOptions, ScenarioPack } from '../scenario.types.js';
 import type { AgentDefinition, AgentTestChoice } from '../../schemas/agentTestSpec.schema.js';
 import type { ScenarioCasePicklists } from './ai.messages.js';
@@ -298,6 +299,39 @@ export interface SeedRemoveSweepResponse extends BaseMessage {
 /** `seed:remove:sweep:error`. Extension -> WebView. The read of what a sweep would take failed. */
 export interface SeedRemoveSweepErrorResponse extends BaseMessage {
   type: 'seed:remove:sweep:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `seed:remove:automation`. WebView -> Extension. What the target runs as the
+ * removal of a run takes it back, read only, for the confirmation to list
+ * before the org's name is typed, as `sync:remove:automation` reads it. The
+ * run is named, never its objects; a sweep's are, read from the listing the
+ * confirmation shows, for this read alone.
+ */
+export interface SeedRemoveAutomationRequest extends BaseMessage {
+  type: 'seed:remove:automation';
+  /**
+   * `again`: on the objects of every record the run created, as `seed:remove`
+   * takes them `again`. `sweptObjects`: on those a sweep asked with the removal
+   * deletes records of too (`sweepTakenObjects`).
+   */
+  payload: { runId: string; again?: boolean; sweptObjects?: string[] };
+}
+
+/**
+ * `seed:remove:automation:response`. Extension -> WebView. What the target
+ * runs on the objects the removal writes, and the objects each of its steps
+ * writes: the activated orders it sets back to Draft, and what it deletes.
+ */
+export interface SeedRemoveAutomationResponse extends BaseMessage {
+  type: 'seed:remove:automation:response';
+  payload: { runId: string; automation: ForgeTargetAutomation; steps: ForgeRemovalSteps };
+}
+
+/** `seed:remove:automation:error`. Extension -> WebView. The read of what the removal fires failed. */
+export interface SeedRemoveAutomationErrorResponse extends BaseMessage {
+  type: 'seed:remove:automation:error';
   payload: { message: string; code: string; retryable: boolean };
 }
 

@@ -375,10 +375,14 @@ test('it finds a namespace every panel starts with in a chunk outside the base, 
   );
 });
 
-test('a page may parse no more than 1 MB before it paints, and only three pages may parse zod', () => {
+test('a page may parse no more than 1 MB before it paints, and only two pages may parse zod', () => {
   assert.equal(PAGE_FIRST_PAINT_BUDGET, 1_000_000);
-  assert.deepEqual([...PAGES_THAT_VALIDATE.keys()].sort(), ['automation', 'forge', 'migration']);
+  assert.deepEqual([...PAGES_THAT_VALIDATE.keys()].sort(), ['automation', 'migration']);
   assert.ok(!PAGES_THAT_VALIDATE.has('home'), 'Home reads a record id, and validates nothing');
+  assert.ok(
+    !PAGES_THAT_VALIDATE.has('forge'),
+    "Forge reads its filter, a run's progress and its stop without zod, and a template file with the reader a dropped file brings",
+  );
   assert.ok(
     !PAGES_THAT_VALIDATE.has('dataops'),
     'DataOps opens on Masking, a chunk of its own beside whose constants the template schema is built, fetched once the page has painted',

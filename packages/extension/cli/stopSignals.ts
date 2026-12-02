@@ -18,6 +18,8 @@
  * then ended on 130 with no summary.
  */
 
+import { endQuestionLine } from './prompt.js';
+
 /**
  * How long after a stop the same signal is taken for its relay, not for a
  * second Ctrl-C: npm's comes within milliseconds, a person's after reading
@@ -44,6 +46,42 @@ export function stopExitCode(signal: StopSignal): number {
 }
 
 /**
+ * Whether the stop the run heard last came from the command that started it
+ * — the MCP server, an environment — and not from a terminal: its message on
+ * the IPC channel, or a signal where that command started the run alone in a
+ * process group of its own ({@link STOP_CHANNEL_VARIABLE}), which no
+ * terminal's Ctrl-C reaches. Set as a stop is heard, before the run is told;
+ * cleared each time a run begins to hear its stops.
+ */
+let stoppedByItsCommand = false;
+
+/**
+ * What ends a stopped run at once, in the words of the signal that stopped
+ * it: after a SIGTERM — a CI job cancelled or timed out — or a SIGHUP, no one
+ * is there to press Ctrl-C, and any signal that follows ends the process
+ * ({@link onStopSignal}). Every command said "Ctrl-C again" whatever the signal.
+ * A run the command that started it stopped says so instead: a client's
+ * run_stop reached a script of the MCP server as a SIGINT, and its line said
+ * "Ctrl-C again ends it at once" where no one was at a terminal.
+ */
+export function secondStopWords(signal: StopSignal): string {
+  if (stoppedByItsCommand) return 'stopped by the command that started it';
+  return signal === 'SIGINT' ? 'Ctrl-C again ends it at once' : 'a second signal ends it at once';
+}
+
+/**
+ * Say on stderr that `signal` stopped the run, and what the stop does:
+ * `interrupted: <what> (<what ends it at once>)`, on a line of its own. Its
+ * newline ends the line a terminal shows `^C` on; a question waiting on its
+ * answer has its line ended instead ({@link endQuestionLine}), and once
+ * stopped ends it no more.
+ */
+export function sayInterrupted(what: string, signal: StopSignal): void {
+  const ended = endQuestionLine();
+  process.stderr.write(`${ended ? '' : '\n'}interrupted: ${what} (${secondStopWords(signal)})\n`);
+}
+
+/**
  * What a parent that started the run with an IPC channel sends to stop it as
  * Ctrl-C does. Windows has no signals: Node ends a child it is asked to
  * SIGINT at once, before it says what it wrote, so the MCP server stops a
@@ -52,11 +90,14 @@ export function stopExitCode(signal: StopSignal): number {
 export const STOP_MESSAGE = 'sandforge:stop';
 
 /**
- * The variable a parent sets, with the IPC channel it opens, when the channel
- * is the run's way to stop. Only then is the channel heard and let go of: a
- * process that has one for another purpose — a test runner's worker, whose
- * channel to its parent is what keeps it alive — kept the channel unheld, and
- * the worker ended in the middle of its tests.
+ * The variable a parent sets to the way it stops the run it starts. `ipc`,
+ * with the IPC channel it opens, when the channel is the run's way to stop.
+ * Only then is the channel heard and let go of: a process that has one for
+ * another purpose — a test runner's worker, whose channel to its parent is
+ * what keeps it alive — kept the channel unheld, and the worker ended in the
+ * middle of its tests. `signal` when it started the run in a process group of
+ * its own and stops it with a SIGINT sent to it alone: no terminal's Ctrl-C
+ * reaches the run, and a stop it hears is that parent's.
  */
 export const STOP_CHANNEL_VARIABLE = 'SANDFORGE_STOP_CHANNEL';
 
@@ -74,6 +115,7 @@ export const STOP_CHANNEL_VARIABLE = 'SANDFORGE_STOP_CHANNEL';
  * @returns What lets them go, once the run is over.
  */
 export function onStopSignal(stop: (signal: StopSignal) => void): () => void {
+  stoppedByItsCommand = false;
   const listeners = new Map<StopSignal, () => void>();
   /**
    * Of each signal, what takes its relay once a stop came on it, and does
@@ -122,6 +164,7 @@ export function onStopSignal(stop: (signal: StopSignal) => void): () => void {
       // test that answers every pause at once makes, may give back no handle.
       if (typeof timer === 'object') timer.unref();
       if (relayOf === held) held.timer = timer;
+      stoppedByItsCommand = process.env[STOP_CHANNEL_VARIABLE] === 'signal';
       stop(signal);
     };
     listeners.set(signal, listener);
@@ -131,6 +174,7 @@ export function onStopSignal(stop: (signal: StopSignal) => void): () => void {
     message = (sent: unknown): void => {
       if (sent !== STOP_MESSAGE) return;
       release();
+      stoppedByItsCommand = true;
       stop('SIGINT');
     };
     process.on('message', message);

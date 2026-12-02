@@ -310,6 +310,77 @@ describe('a seed from the command line', () => {
     expect(seedWritePathOf(200, 200, true)).toBe('(REST)');
   });
 
+  it('names on a dry run the rules of the target that read a phone the seed draws, and what a run does if they refuse it', async () => {
+    // Run into a client sandbox whose rule wants a +, a ( and a ), a seed's
+    // contacts went in without their phone, and its dry run had said nothing.
+    const CONTACT = {
+      ...ASSET,
+      name: 'Contact',
+      fields: [
+        { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
+        { name: 'LastName', type: 'string', createable: true, nillable: false, length: 80 },
+        { name: 'Phone', type: 'phone', createable: true, nillable: true, length: 40 },
+      ].map((f) => ({ referenceTo: [], defaultedOnCreate: false, picklistValues: [], ...f })),
+    };
+    const RULE_ID = '03d000000000001AAA';
+    const org = fakeOrg(undefined, { IsSandbox: true }, Infinity, { Contact: CONTACT });
+    const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+    Object.assign(org.conn, {
+      version: '66.0',
+      tooling: {
+        query: async (soql: string) =>
+          soql.includes('FROM ValidationRule WHERE Active = true')
+            ? page([
+                {
+                  Id: RULE_ID,
+                  ValidationName: 'Phone_Format',
+                  NamespacePrefix: null,
+                  ErrorDisplayField: 'Phone',
+                  ErrorMessage: 'Phone format',
+                  EntityDefinition: { QualifiedApiName: 'Contact' },
+                },
+              ])
+            : page([]),
+      },
+      request: async () => ({
+        compositeResponse: [
+          {
+            referenceId: 'r0',
+            httpStatusCode: 200,
+            body: {
+              Id: RULE_ID,
+              Metadata: {
+                errorConditionFormula:
+                  'NOT(AND(BEGINS(Phone, "+"), CONTAINS(Phone, "("), CONTAINS(Phone, ")")))',
+              },
+            },
+          },
+        ],
+      }),
+    });
+
+    await main([
+      'node',
+      'sandforge-seed.ts',
+      '--target',
+      'TGT',
+      '--object',
+      'Contact:2',
+      '--locale',
+      'en_US',
+      '--seed',
+      '7',
+      '--dry-run',
+    ]);
+
+    expect(org.restCalls).toEqual([]);
+    expect(stdout.join('')).toContain(
+      '[dry-run] Contact: validation rule Phone_Format reads Phone, which the run writes ' +
+        'unreachable: refused, a row goes again with another unreachable form — a phone number ' +
+        'in up to 3 other layouts of the same fictional number — then without the field\n',
+    );
+  });
+
   it('skips an --object the user may not create, saying why, and writes the others', async () => {
     // Run as a Standard User, who reads products and may not create one: none
     // of its fields read as one to set, the validator refused the whole run
@@ -603,6 +674,13 @@ describe('a seed from the command line', () => {
         runs: 1,
         minutes: 1,
       });
+      // Weighed as its gate weighed each record, whatever the gate that asks
+      // weighs one at: a seed of person accounts was taken off once ended as
+      // one of any accounts.
+      expect(uncountedWritesOf(ORG_ID, 150, (_object, rows) => rows * 1024)?.mb).toBeCloseTo(
+        (100 * 2) / 1024,
+        9,
+      );
     });
 
     it('takes off, at its gate, what a seed from this machine is still writing to the same org', async () => {

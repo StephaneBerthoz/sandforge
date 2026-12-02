@@ -11,6 +11,7 @@ import type {
   AutopilotNodeStatus,
   AutopilotRunStatus,
   AutopilotStopLeftover,
+  AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
   MutedAutomation,
@@ -159,12 +160,14 @@ export const AutopilotPage: React.FC = () => {
         plan: ExecutionPlan;
         graph: AutopilotGraphType;
         writeGate?: AutopilotPlanWriteGate;
+        validationRules?: AutopilotPlanValidationRules;
       };
     }
   >('autopilot:plan-ready', (msg) => {
     useAutopilotStore.getState().setPlan(msg.payload.plan);
     useAutopilotStore.getState().setGraph(msg.payload.graph);
     useAutopilotStore.getState().setWriteGate(msg.payload.writeGate ?? null);
+    useAutopilotStore.getState().setValidationRules(msg.payload.validationRules ?? null);
     useAutopilotStore.getState().setStep('review');
   });
 

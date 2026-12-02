@@ -31,7 +31,9 @@ import {
   parseArgs,
   readTemplateFile,
   runIdRefusal,
+  seedInterruptedLine,
 } from './sandforge-seed.js';
+import { typedWord } from './invocation.js';
 
 /*
  * The two lines an environment gives a seed: the template it converted from
@@ -372,6 +374,30 @@ describe('a seed run without the environment’s lines', () => {
         '',
       ].join('\n'),
     );
+  });
+
+  it('prints the run file its --remove lines name as the shell reads it back whole, a folder with a space included', async () => {
+    // Printed bare, a run file under a folder with a space in its name was
+    // two words for the shell the line was pasted in: --remove read the first.
+    const spaced = mkdtempSync(join(tmpdir(), 'sandforge seed journal '));
+    process.env['SANDFORGE_JOURNAL_DIR'] = spaced;
+    try {
+      await main(LINE);
+
+      const file = join(
+        spaced,
+        'seed-runs',
+        'sandforge-seed-00000000-0000-4000-8000-000000000000.ndjson',
+      );
+      expect(stdout.join('')).toContain(
+        `(--remove ${typedWord(file)} takes back what the run creates)`,
+      );
+      expect(stdout.join('')).toContain(`--remove ${typedWord(file)} takes them back`);
+      expect(seedInterruptedLine(file)).toContain(`--remove ${typedWord(file)} takes it back`);
+    } finally {
+      process.env['SANDFORGE_JOURNAL_DIR'] = journal;
+      rmSync(spaced, { recursive: true, force: true });
+    }
   });
 
   it('prints a dry run’s lines as it did without --json', async () => {

@@ -1,3 +1,5 @@
+import { storageCountedWords } from '../../utils/storageCounted';
+
 /** A `frozen:*:error` payload: the host's English, its code, and what it names beside them. */
 export interface FrozenErrorPayload {
   message?: string;
@@ -197,6 +199,20 @@ export function megabytes(value: number): number {
 }
 
 /**
+ * What a load's gate on the data storage took off what the target says it
+ * has left, as the gates of the other modules say it: what runs from this
+ * machine wrote to it that it has not counted yet. Said with the figures
+ * alone, "0.5 MB, and UAT has 5 MB left of 5 MB" read as a refusal made in
+ * error. Nothing when the gate took nothing off.
+ */
+function storageTakenOffWords(
+  storage: unknown,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  return storageCountedWords(storage, t, (mb) => String(megabytes(mb)));
+}
+
+/**
  * A load its gate refused for the data storage its records take past what
  * the target has left, nothing written, with the figures it measured and the
  * ways out of a dataset loaded whole: a pilot, a smaller dataset. A pilot,
@@ -225,9 +241,10 @@ function storageWords(
     remaining: storage.remainingMB,
     max: storage.maxMB,
   };
+  const takenOff = storageTakenOffWords(storage, t);
   if (storage.pilot === true) {
     return (
-      `${t('frozen.refusal.storageExceeded.explanationPilot', figures)} ` +
+      `${t('frozen.refusal.storageExceeded.explanationPilot', figures)}${takenOff} ` +
       t('frozen.refusal.storageExceeded.actionPilot', { org })
     );
   }
@@ -238,7 +255,7 @@ function storageWords(
           freed: megabytes(storage.freedMB),
         })
       : t('frozen.refusal.storageExceeded.explanation', figures);
-  return `${explanation} ${t('frozen.refusal.storageExceeded.action', { org })}`;
+  return `${explanation}${takenOff} ${t('frozen.refusal.storageExceeded.action', { org })}`;
 }
 
 /**
@@ -573,12 +590,14 @@ function replayErrorWords(
       ) {
         return undefined;
       }
-      return t('frozen.replay.refusal.storage', {
-        org,
-        estimate: megabytes(storage.estimateMB),
-        remaining: storage.remainingMB,
-        max: storage.maxMB,
-      });
+      return (
+        t('frozen.replay.refusal.storage', {
+          org,
+          estimate: megabytes(storage.estimateMB),
+          remaining: storage.remainingMB,
+          max: storage.maxMB,
+        }) + storageTakenOffWords(storage, t)
+      );
     }
     case 'API_BUDGET_EXCEEDED': {
       const api = payload.apiRequests as Record<string, unknown> | undefined;

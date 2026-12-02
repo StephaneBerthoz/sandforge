@@ -8,6 +8,8 @@ export interface AdminCopyProps {
   text: string;
   /** What the test ids of the button and its status begin with. */
   testId: string;
+  /** The test id of the word said once copied, where it is not `<testId>-copied`. */
+  statusTestId?: string;
   /** The words of the button; absent, those of a list for the target's admin. */
   labelKey?: string;
   /** What the words of the button are given, such as how many objects the list names. */
@@ -17,9 +19,10 @@ export interface AdminCopyProps {
 /**
  * A button that copies, for whoever administers an org, the changes to make
  * in its Setup, with the word it says once the copy is done. Nothing is
- * claimed copied when the host refuses the clipboard. Forge's Review, Seed's
- * clone, Autopilot's objects and Frozen's load said what an admin would
- * change, and the user had to write it out again to hand it over.
+ * claimed copied when the host refuses the clipboard. Forge's Review (its
+ * plan, metadata and gaps), Seed's clone, Autopilot's objects and Frozen's
+ * load said what an admin would change, and the user had to write it out
+ * again to hand it over.
  *
  * Its words are in `adminCopy`, a namespace each page that draws it loads
  * (PanelRouter, forgeSteps.ts).
@@ -27,6 +30,7 @@ export interface AdminCopyProps {
 export const AdminCopy: React.FC<AdminCopyProps> = ({
   text,
   testId,
+  statusTestId = `${testId}-copied`,
   labelKey = 'adminCopy.copy',
   labelValues,
 }) => {
@@ -58,7 +62,7 @@ export const AdminCopy: React.FC<AdminCopyProps> = ({
       <Button variant="secondary" size="sm" data-testid={testId} onClick={copy}>
         {t(labelKey, labelValues)}
       </Button>
-      <span role="status" data-testid={`${testId}-copied`} className="text-text-secondary">
+      <span role="status" data-testid={statusTestId} className="text-text-secondary">
         {copied ? t('adminCopy.copied') : ''}
       </span>
     </span>

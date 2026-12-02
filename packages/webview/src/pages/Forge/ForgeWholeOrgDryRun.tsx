@@ -244,8 +244,9 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
       'forgeRun.wholeOrgDryRun.leftAsideRows',
       'forgeRun.wholeOrgDryRun.leftAside',
     ),
-    // Of a sample, what a lookup it needs names outside its object's filter:
-    // dropped by the plan, never sent.
+    // Rows a lookup they may not leave empty points outside its object's
+    // filter, a sample's or one typed on a parent under ALL: left aside,
+    // never sent.
     ...rowsOf(
       'outsideFilter',
       'outside-filter',

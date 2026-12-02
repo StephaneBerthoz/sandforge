@@ -848,6 +848,56 @@ describe('a sweep asked with the removal of a Sync run', () => {
       });
     });
 
+    it('ends partial when the org refuses the duplicate record set its deletes left empty, and audits it so', async () => {
+      // A Seed run's removal, run for real, said success once a flow refused
+      // the delete of its emptied set; Sync's takes them alike.
+      const THE_RUNS = id('0GK', 1);
+      tied.shape('Contact', {
+        references: { AccountId: ['Account'] },
+        children: [{ childSObject: 'DuplicateRecordItem', field: 'RecordId', cascadeDelete: true }],
+      });
+      tied.shape('DuplicateRecordItem', {
+        references: { RecordId: ['Contact'], DuplicateRecordSetId: ['DuplicateRecordSet'] },
+      });
+      tied.add('DuplicateRecordSet', rec(THE_RUNS, 'The run’s set', USER, JUST_AFTER));
+      tied.add('DuplicateRecordItem', {
+        ...rec(id('0GL', 1), 'Item 1', USER, JUST_AFTER),
+        RecordId: CONTACT,
+        DuplicateRecordSetId: THE_RUNS,
+      });
+      const sobject = tied.conn.sobject.bind(tied.conn);
+      (tied.conn as { sobject: typeof sobject }).sobject = (object: string) =>
+        object === 'DuplicateRecordSet'
+          ? {
+              ...sobject(object),
+              destroy: async (ids: string[]) =>
+                ids.map((recordId) => ({
+                  id: recordId,
+                  success: false,
+                  errors: [
+                    {
+                      statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+                      message: 'a duplicate record set cannot be deleted without the bypass.',
+                    },
+                  ],
+                })),
+            }
+          : sobject(object);
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-cases' }));
+
+      expect(errors()).toEqual([]);
+      expect(tied.ids('DuplicateRecordSet')).toEqual([THE_RUNS]);
+      expect(answer()).toMatchObject({ status: 'partial' });
+      expect(answer()?.objects.at(-1)).toMatchObject({
+        objectApiName: 'DuplicateRecordSet',
+        refused: 1,
+      });
+      expect(new AuditTrailStore(store).list().entries.at(-1)).toMatchObject({
+        outcome: 'partial',
+      });
+    });
+
     it('counts once the duplicate record set the removal took itself, the run’s file keeping its user', async () => {
       // Live, a pipeline's Sync step's removal said the set of its two leads
       // twice: "1 deleted of 1 (1 the target's duplicate rules made of the

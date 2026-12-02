@@ -1,6 +1,8 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 
-import { MockBridge } from './helpers';
+import { MockBridge, formatViolations } from './helpers';
+import { waitForStillness } from './helpers/axe-helper';
 import { MOCK_ORGS } from './fixtures';
 
 /**
@@ -131,4 +133,91 @@ test.describe('VS Code theming', () => {
     expect(color).not.toBe('rgba(0, 0, 0, 0)');
     expect(color).not.toBe(background);
   });
+});
+
+/** The colour `--sf-text-secondary` resolves to on the page, as `getComputedStyle` reports it. */
+async function descriptionToken(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--sf-text-secondary)';
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+}
+
+/**
+ * With no host theme, a description falls back on what the page writes. The
+ * shared components (a card's subtitle, a field's hint, an empty state, and a
+ * wizard's steps to come, disabled buttons axe leaves out) wrote #868686 of
+ * their own: 4.21:1 on the panel's #252526, where the panel's token falls back
+ * on a colour that reads there.
+ */
+const DESCRIPTIONS: ReadonlyArray<{
+  what: string;
+  module: string;
+  pageTestId: string;
+  text: (page: Page) => ReturnType<Page['getByTestId']>;
+}> = [
+  {
+    what: "a card's subtitle",
+    module: 'migration',
+    pageTestId: 'migration-source-card',
+    text: (page) =>
+      page.getByTestId('migration-source-card').getByText('Convert an SFDMU export.json', {
+        exact: false,
+      }),
+  },
+  {
+    what: "a field's hint",
+    module: 'migration',
+    pageTestId: 'migration-path-input',
+    text: (page) =>
+      page.getByText('Browse… to pick it, or paste its absolute path', { exact: false }),
+  },
+  {
+    what: 'an empty state',
+    module: 'automation',
+    pageTestId: 'automation-page',
+    text: (page) => page.getByText('Start from a template, click New pipeline', { exact: false }),
+  },
+];
+
+test.describe('No host theme: descriptions', () => {
+  for (const { what, module, pageTestId, text } of DESCRIPTIONS) {
+    test(`${module}: ${what} paints the panel's description token, which axe reads at 4.5:1`, async ({
+      page,
+    }) => {
+      const bridge = new MockBridge();
+      await bridge.setup(page);
+      await page.addInitScript((id) => {
+        (window as unknown as Record<string, unknown>).__SANDFORGE_MODULE__ = id;
+      }, module);
+      await page.goto('/');
+      await bridge.seedOrgs(MOCK_ORGS);
+      await page.getByTestId(pageTestId).waitFor({ timeout: 10_000 });
+      expect(
+        await page.evaluate(() =>
+          getComputedStyle(document.documentElement).getPropertyValue(
+            '--vscode-descriptionForeground',
+          ),
+        ),
+      ).toBe('');
+
+      const description = text(page);
+      await expect(description).toBeVisible();
+      await expect(description).toHaveCSS('color', await descriptionToken(page));
+
+      const words = ((await description.textContent()) ?? '').trim().slice(0, 20);
+      // Measured once the panel's entrance has faded in: mid-fade, every text
+      // of it reads at part opacity.
+      await waitForStillness(page);
+      const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+      expect(results.violations, formatViolations(results.violations)).toEqual([]);
+      // Positive control: axe measured the description rather than skipping it.
+      const measured = results.passes.flatMap((rule) => rule.nodes.map((node) => node.html));
+      expect(measured.some((html) => html.includes(words))).toBe(true);
+    });
+  }
 });

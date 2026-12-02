@@ -473,7 +473,7 @@ const ResourceGroup: React.FC<{
               <h3 className="text-sm font-medium" style={{ color: 'var(--sf-text-link)' }}>
                 {t(link.titleKey)}
               </h3>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--sf-text-secondary, #868686)' }}>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--sf-text-secondary)' }}>
                 {t(link.descKey)}
               </p>
             </div>
@@ -546,7 +546,7 @@ const HelpSectionView: React.FC<{
           aria-labelledby={`help-header-${section.id}`}
           style={{
             background: 'var(--sf-bg-primary)',
-            color: 'var(--sf-text-secondary, #868686)',
+            color: 'var(--sf-text-secondary)',
             whiteSpace: 'pre-line',
           }}
         >
@@ -760,7 +760,7 @@ export const HelpPage: React.FC = () => {
       >
         {t('help.title')}
       </h1>
-      <p className="text-sm mb-4" style={{ color: 'var(--sf-text-secondary, #868686)' }}>
+      <p className="text-sm mb-4" style={{ color: 'var(--sf-text-secondary)' }}>
         {t('help.gettingStartedDesc')}
       </p>
 

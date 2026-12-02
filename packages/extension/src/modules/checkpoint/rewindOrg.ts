@@ -192,12 +192,14 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import * as z from 'zod';
 import {
+  BYTES_PER_MB,
   blindedBy,
   firedOnRemovalStepsOf,
   removalStepsWrites,
   type ForgeAutomationWrite,
   type MutedAutomation,
   type MutePlan,
+  type CheckpointObject,
   type CheckpointRefusal,
   type CheckpointRefusalCode,
   type ForgeRemovalSpan,
@@ -240,6 +242,7 @@ import {
   type HeldMute,
   type RunMute,
 } from '../forge/AutomationMuteLease.js';
+import { countedStorageBytes } from '../forge/ForgeRunGate.js';
 import { deliverabilityPartOf, type DeliverabilityGate } from '../forge/ForgeRunGate.js';
 import { readEmailDeliverability } from '../forge/targetDeliverability.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
@@ -755,6 +758,13 @@ export interface RewindDeps {
   runWriting?: (organizationId: string) => Promise<string | undefined> | string | undefined;
   /** Asked before a pass's first delete when the user may not delete some objects' records. */
   onUndeletable?: RunRemovalOptions['onUndeletable'];
+  /**
+   * Told, once its gate let it through and before its first write, the
+   * records it is about to add to the org per object — what it brings back
+   * from the recycle bin, with its first pass, and makes again —: what the
+   * storage gates of other runs into the org take off until it ends.
+   */
+  onWriting?: (adds: ReadonlyArray<{ objectApiName: string; records: number }>) => void;
   onProgress?: (progress: RewindProgress) => void;
   /** Stops the rewind before its next call to the org. */
   signal?: AbortSignal;
@@ -1704,8 +1714,11 @@ function keepingDescribes(reader: CompositeReader): {
 /** The objects whose records each step of a plan writes, and what a removal sets back to Draft. */
 function stepsOf(plan: RewindPlan): ForgeRemovalSteps {
   const objects = plan.objects;
+  // What goes with a parent it deletes runs nothing of its own: Salesforce
+  // ran neither the trigger nor the flow of a task deleted with its contact,
+  // nor of a contact deleted with its account (GC3, GC4).
   const deleted = objects
-    .filter((object) => object.deleted + object.withParentDeleted + object.nextPassDeleted > 0)
+    .filter((object) => object.deleted + object.nextPassDeleted > 0)
     .map((object) => object.objectApiName);
   return {
     bringBack: objects
@@ -1757,6 +1770,72 @@ function stepsWithLinks(plan: RewindPlan): ForgeRemovalSteps {
 function linkWrites(plan: RewindPlan): number {
   const { unlink, relink, share, unlinkFrom } = plan.links;
   return unlink.count + relink.count + share.count + unlinkFrom.count;
+}
+
+/**
+ * What `adds` take of the org's data storage, in MB, by the documented sizes
+ * (`countedStorageBytes`): what a rewind or an undo about to write tells the
+ * storage gates of other runs into the org (`RewindDeps.onWriting`).
+ */
+export function addedStorageMB(
+  adds: ReadonlyArray<{ objectApiName: string; records: number }>,
+): number {
+  return (
+    adds.reduce(
+      (bytes, { objectApiName, records }) =>
+        bytes + countedStorageBytes(objectApiName, { rows: records }),
+      0,
+    ) / BYTES_PER_MB
+  );
+}
+
+/**
+ * What a rewind's journal says it deleted that Undo couldn't bring back, per
+ * object and reason: of an object Salesforce undeletes only with its parent,
+ * what it deleted on its own; and what it deleted before a record it points
+ * at that went too, which Salesforce keeps in the recycle bin for good. What
+ * it brought back since is not among it.
+ */
+export function undoCannotOfJournal(
+  read: Pick<RewindJournalRead, 'did'>,
+  objects: ReadonlyArray<Pick<CheckpointObject, 'objectApiName' | 'undeletable'>>,
+): RewindUndoCannot[] {
+  const alone = new Set(
+    objects.filter((object) => !object.undeletable).map((object) => object.objectApiName),
+  );
+  const back = new Set(read.did.broughtBack.flatMap(({ ids }) => ids.map(keyOf)));
+  const before = new Set((read.did.deletedBeforeParent ?? []).flatMap(({ ids }) => ids.map(keyOf)));
+  const cannot: RewindUndoCannot[] = [];
+  for (const { objectApiName, ids } of read.did.deleted) {
+    const gone = ids.map(keyOf).filter((key) => !back.has(key));
+    const beforeParent = gone.filter((key) => before.has(key)).length;
+    const withParent = alone.has(objectApiName) ? gone.length - beforeParent : 0;
+    if (withParent > 0) cannot.push({ objectApiName, count: withParent });
+    if (beforeParent > 0) {
+      cannot.push({ objectApiName, count: beforeParent, reason: 'deletedBeforeParent' });
+    }
+  }
+  return cannot;
+}
+
+/** The reasons a plan keeps a record it would delete, for what hangs from it. */
+const KEPT_TO_DELETE: ReadonlySet<RewindPlanLeftReason> = new Set([
+  'outsideNotAccepted',
+  'holdsLeft',
+  'contactKept',
+]);
+
+/**
+ * Per object, the records to delete a plan keeps for what hangs from them,
+ * and those they hang from: the read after its pass finds them still to
+ * delete (`RewindEstimateInput.kept`).
+ */
+function keptOfPlan(plan: RewindPlan): Array<{ objectApiName: string; count: number }> {
+  const kept = new Map<string, number>();
+  for (const { objectApiName, reason, count } of plan.left) {
+    if (KEPT_TO_DELETE.has(reason)) kept.set(objectApiName, (kept.get(objectApiName) ?? 0) + count);
+  }
+  return [...kept].map(([objectApiName, count]) => ({ objectApiName, count }));
 }
 
 /** Whether a plan writes anything to the org. */
@@ -2133,9 +2212,14 @@ class Rewind {
         ? { diff: reused, dir: previewDirOf(folder, this.request.previewId) }
         : await this.diff(tr);
       first = await this.plan(1, previewDirOf(folder, this.request.previewId), fresh, tr);
-      this.confirmedSets = await confirmedDuplicateSets(
-        previewDirOf(folder, this.request.previewId),
-      );
+      // A set's items hang from the records it reports, outside every
+      // checkpoint: without --accept-outside, those records stay, and so does
+      // the set. Taken for planned, a set its preview named was counted among
+      // what the rewind set out to delete, and said left, live.
+      this.confirmedSets =
+        checkpoint.scope.mode === 'picked' && !this.request.acceptOutside
+          ? new Set()
+          : await confirmedDuplicateSets(previewDirOf(folder, this.request.previewId));
     } catch (err: unknown) {
       if (err instanceof OrgReadStopped || this.stopped()) throw new RewindStopped();
       throw err;
@@ -2234,24 +2318,32 @@ class Rewind {
     // writes, and a lease another run left was taken back past it too.
     // Limited to some objects, what goes with a parent is what goes with one
     // it deletes, as its plan says, not as the diff of every object says.
+    // What goes with a parent is what goes with one it deletes, as its plan
+    // says, not as the diff of every object says: limited to some objects,
+    // or keeping records for what hangs from them, the plan sends on their
+    // own records the diff counts gone with their parent. What it writes to
+    // the objects not picked is its plan's too, as its preview prices it
+    // (`unpickedActsOf`).
     const pickedDiff = diffOfPicked(fresh.diff, this.picked);
+    const unpicked = this.unpickedWrites(fresh.diff, first.plan);
     const rest = rewindWritesCost({
       objects: checkpoint.objects,
-      diff:
-        this.picked !== undefined
-          ? {
-              ...pickedDiff,
-              withParentDeleted: first.plan.objects.flatMap(
-                ({ objectApiName, withParentDeleted }) =>
-                  withParentDeleted > 0 ? [{ objectApiName, count: withParentDeleted }] : [],
-              ),
-            }
-          : pickedDiff,
+      ...(unpicked.length > 0
+        ? { unpicked: unpicked.map(({ objectApiName }) => objectApiName) }
+        : {}),
+      diff: {
+        ...pickedDiff,
+        objects: [...pickedDiff.objects, ...unpicked],
+        withParentDeleted: first.plan.objects.flatMap(({ objectApiName, withParentDeleted }) =>
+          withParentDeleted > 0 ? [{ objectApiName, count: withParentDeleted }] : [],
+        ),
+      },
       ...(this.picked !== undefined ? { readDiff: fresh.diff } : {}),
       automationRequests: 0,
       relationships: await this.relationships(),
       ...(this.confirmedSets.size > 0 ? { duplicateSets: this.confirmedSets.size } : {}),
       ...(reused ? { reusesPreview: true } : {}),
+      kept: keptOfPlan(first.plan),
     });
     const deliverability = deliverabilityPartOf(emails?.ofRun);
     const overBudget = budgetRefusal(
@@ -2307,6 +2399,17 @@ class Rewind {
     this.owners = new Set(rewindWriters(checkpoint.takenBy, this.userId).map(keyOf));
 
     // ─── The journal, then the passes ───
+    // What it brings back takes data storage again, which another run's
+    // storage gate into the org would read as room left until the org counts
+    // it: told before the first write, as those runs tell theirs.
+    this.deps.onWriting?.(
+      first.plan.objects.flatMap(
+        ({ objectApiName, broughtBack, backWithParent, carriers, recreated }) => {
+          const records = broughtBack + backWithParent + (carriers ?? 0) + recreated;
+          return records > 0 ? [{ objectApiName, records }] : [];
+        },
+      ),
+    );
     const journal = await openRewindJournal({
       folder,
       lock: this.lock,
@@ -2385,7 +2488,12 @@ class Rewind {
       rewound: true,
       result: this.resultOf({
         rewindId: newFolderId('rw', this.now()),
-        status: residual.length > 0 || unread.length > 0 ? 'partial' : 'success',
+        // Something changed as it read the org: what it read no longer holds.
+        status: residual.some((entry) => entry.reason === 'changedDuringRewind')
+          ? 'unstable'
+          : residual.length > 0 || unread.length > 0
+            ? 'partial'
+            : 'success',
         tally: {
           deleted: setsLeft ? [setsLeft] : [],
           restored: [],
@@ -2724,26 +2832,7 @@ class Rewind {
    * deleted.
    */
   private undoCannotOf(read: RewindJournalRead): RewindUndoCannot[] {
-    const alone = new Set(
-      this.request.checkpoint.objects
-        .filter((object) => !object.undeletable)
-        .map((object) => object.objectApiName),
-    );
-    const back = new Set(read.did.broughtBack.flatMap(({ ids }) => ids.map(keyOf)));
-    const before = new Set(
-      (read.did.deletedBeforeParent ?? []).flatMap(({ ids }) => ids.map(keyOf)),
-    );
-    const cannot: RewindUndoCannot[] = [];
-    for (const { objectApiName, ids } of read.did.deleted) {
-      const gone = ids.map(keyOf).filter((key) => !back.has(key));
-      const beforeParent = gone.filter((key) => before.has(key)).length;
-      const withParent = alone.has(objectApiName) ? gone.length - beforeParent : 0;
-      if (withParent > 0) cannot.push({ objectApiName, count: withParent });
-      if (beforeParent > 0) {
-        cannot.push({ objectApiName, count: beforeParent, reason: 'deletedBeforeParent' });
-      }
-    }
-    return cannot;
+    return undoCannotOfJournal(read, this.request.checkpoint.objects);
   }
 
   private resultOf(parts: {
@@ -4485,6 +4574,9 @@ class Rewind {
       }
       if (found.length === 0) continue;
       const rows = await this.whoChanged(verify.dir, name, found);
+      // As the rewind first read the org, before it wrote anything.
+      const firstRead =
+        verify.dir === fresh.dir ? rows : await this.whoChanged(fresh.dir, name, found);
       const kept = this.keptOf(last, name);
       // Gone for good when the rewind began: the preview it acted on named it
       // among what can't be taken back, and nothing the rewind sends reaches
@@ -4512,7 +4604,16 @@ class Rewind {
         }
         const row = rows.get(keyOf(id));
         const after = dateMs(row?.at) > this.before;
-        const own = after && this.isOwn(id, row);
+        // Changed after Tr, and so already as the rewind first read the org,
+        // before its first write, and not since: nobody's doing but someone
+        // else's, whoever the org names. On an org whose people sign in as the
+        // user SandForge connects as, a relation changed as the rewind read
+        // the org was taken for its own, said kept in the words of the
+        // relations kept with their contacts, and the rewind said partial.
+        const read = firstRead.get(keyOf(id));
+        const beforeWriting =
+          after && dateMs(read?.at) > this.before && dateMs(row?.at) <= dateMs(read?.at);
+        const own = after && !beforeWriting && this.isOwn(id, row);
         if (after && !own) {
           add(name, 'changedDuringRewind', id, row?.by ? { by: row.by } : {});
           continue;
@@ -4722,6 +4823,38 @@ class Rewind {
     return rows;
   }
 
+  /**
+   * Of a rewind limited to some objects, the objects not picked its first
+   * pass deletes records of, as an estimate prices them: what it sends on its
+   * own and what goes with a record it deletes, created since; what comes
+   * back with a parent, deleted again by the second pass.
+   */
+  private unpickedWrites(diff: RewindDiff, plan: RewindPlan): RewindDiff['objects'] {
+    const read = new Map(diff.objects.map((object) => [object.objectApiName, object]));
+    return plan.objects.flatMap((counts) => {
+      const object = read.get(counts.objectApiName);
+      if (object === undefined || this.picked?.has(counts.objectApiName) !== false) return [];
+      const deleting = counts.deleted + counts.withParentDeleted + counts.nextPassDeleted;
+      if (deleting === 0) return [];
+      return [
+        {
+          ...object,
+          toDelete: {
+            createdSince: counts.deleted + counts.withParentDeleted,
+            broughtBackSince: 0,
+            comesBackWithParent: counts.nextPassDeleted,
+          },
+          toGiveBack: { records: 0, fields: 0, clearedLookups: 0 },
+          toBringBack: { inBin: 0, withParent: 0, deletedWhileTaken: 0 },
+          toRecreate: 0,
+          cannotUndo: [],
+          touched: 0,
+          unexplained: 0,
+        },
+      ];
+    });
+  }
+
   /** Whether the record's last change after Tr is the rewind's own: by its users, or no later than a date it left. */
   private isOwn(id: string, row: { by?: string; at?: string } | undefined): boolean {
     if (row?.by !== undefined && this.owners.has(keyOf(row.by))) return true;
@@ -4744,18 +4877,20 @@ class Rewind {
    * Why the last plan kept a record of `objectApiName` it would otherwise act
    * on, in the rewind's words: by the ids it names, or, for a record to delete
    * it did not hand the removal, by the reason it kept that object's records
-   * for. Undefined for a record it did not keep.
+   * for. Undefined for a record it did not keep, and for one it names left
+   * for a reason of no such words — changed while the rewind ran —: said in
+   * the words of the others, a relation changed as the rewind read the org
+   * was said kept with its contact, live.
    */
   private keptOf(
     made: PlanMade,
     objectApiName: string,
   ): (id: string, cls: RewindClass) => string | undefined {
-    const entries = made.plan.left.filter(
-      (entry) => entry.objectApiName === objectApiName && KEPT_WORDS[entry.reason] !== undefined,
-    );
+    const ofObject = made.plan.left.filter((entry) => entry.objectApiName === objectApiName);
+    const entries = ofObject.filter((entry) => KEPT_WORDS[entry.reason] !== undefined);
     return (id, cls) => {
       if (entries.length === 0) return undefined;
-      const named = entries.find((entry) => entry.ids.some((held) => keyOf(held) === keyOf(id)));
+      const named = ofObject.find((entry) => entry.ids.some((held) => keyOf(held) === keyOf(id)));
       if (named) return KEPT_WORDS[named.reason];
       if (BRICK_OF[cls] === 'removal' && !made.plan.deletes.has(keyOf(id)))
         return KEPT_WORDS[entries[0].reason];

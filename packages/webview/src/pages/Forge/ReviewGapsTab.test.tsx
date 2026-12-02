@@ -3,10 +3,16 @@ import { render, screen, fireEvent, within, renderHook, act } from '@testing-lib
 import type { ForgeConfig, ForgeGap, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import { forgeGapId } from '@sandforge/shared';
 import '../../i18n';
+import { AdminCopy } from '../../components/ui/AdminCopy';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { ReviewGapsTab, useUndecidedBlockingGaps } from './ReviewGapsTab';
 
 vi.mock('../../bridge/sendBridgeMessage', () => ({ sendBridgeMessage: vi.fn(() => 'req-1') }));
+// The button itself, watched: what it is handed is what the tab copies.
+vi.mock('../../components/ui/AdminCopy', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../components/ui/AdminCopy')>();
+  return { ...actual, AdminCopy: vi.fn(actual.AdminCopy) };
+});
 
 const CONFIG: ForgeConfig = {
   inputMode: 'record',
@@ -521,6 +527,33 @@ describe('ReviewGapsTab', () => {
       expect(renderHook(() => useUndecidedBlockingGaps()).result.current).toBe(1);
     });
 
+    it('names in its own words the email and phone fields a rule reads, which the run writes unreachable', () => {
+      const format: ForgeGap = {
+        id: forgeGapId('validation_rule', 'Contact', 'Email', undefined, 'Email_Format'),
+        kind: 'validation_rule',
+        severity: 'warning',
+        source: 'metadata',
+        objectApiName: 'Contact',
+        field: 'Email',
+        rows: 0,
+        detail: { rule: 'Email_Format', readsUnreachable: ['Email'] },
+        decisions: ['leave_empty', 'ignore'],
+      };
+      act(() => {
+        useForgeStore.getState().setGaps('metadata', [format]);
+        useForgeStore.getState().setGaps('simulation', []);
+      });
+      render(<ReviewGapsTab />);
+
+      const detail = within(item(format)).getByTestId('gap-detail').textContent ?? '';
+      expect(detail).toContain(
+        'Reads what the run writes unreachable (refused, a record goes again with an address ' +
+          'under .test or the phone in another layout of the same fictional number, then ' +
+          'without the field)Email',
+      );
+      expect(detail).not.toContain('readsUnreachable');
+    });
+
     it('maps a refused value in one pick, shows it chosen, and takes it back', () => {
       render(<ReviewGapsTab />);
       fireEvent.change(within(item(REFUSED)).getByTestId('gap-map-value'), {
@@ -738,6 +771,23 @@ describe('ReviewGapsTab', () => {
       });
       expect(writeText).toHaveBeenCalledWith(expected);
       expect(within(admin).getByTestId('gaps-admin-copied').textContent).toBe('Copied');
+    });
+
+    it("copies the list with the button every copy for an admin is made with, in the tab's own ids", () => {
+      // The tab kept a copy button of its own, the one Seed, Autopilot, Frozen
+      // and the Plan and Metadata tabs share written out again beside it.
+      vi.mocked(AdminCopy).mockClear();
+      useForgeStore.getState().setGaps('metadata', [REQUIRED]);
+      render(<ReviewGapsTab />);
+
+      const text = screen.getByTestId('gaps-admin-text').textContent;
+      const drawn = vi.mocked(AdminCopy).mock.calls.map(([props]) => props);
+      expect(drawn.at(-1)).toEqual({
+        text,
+        testId: 'gaps-admin-copy',
+        statusTestId: 'gaps-admin-copied',
+      });
+      expect(screen.getByTestId('gaps-admin-copy').textContent).toBe("Copy for the target's admin");
     });
 
     it('asks for the package of a record type only its package can bring', () => {

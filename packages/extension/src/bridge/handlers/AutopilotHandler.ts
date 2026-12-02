@@ -6,11 +6,13 @@ import type {
   AutopilotStatusesNotApplied,
   AutopilotNodeProgress,
   AutopilotNodeRunStatus,
+  AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
   ComplianceProfile,
   AutopilotAnonymizationRule,
   AutopilotStopLeftover,
+  ForgeContactPointsReport,
 } from '@sandforge/shared';
 import { FORGE_MAX_RECORDS_PER_OBJECT_BOUND, guardTierOf, orgDisplayName } from '@sandforge/shared';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
@@ -53,6 +55,7 @@ import {
   readApiBudget,
   readDataStorage,
   readEmailLimits,
+  rowBytesOf,
   storageCheckOf,
   storageCountedOf,
   type ApiBudget,
@@ -69,9 +72,11 @@ import {
   autopilotApiCheck,
   autopilotEmails,
   autopilotReadBackOf,
+  autopilotSourceApiCheck,
   autopilotWritePlan,
   gateAutopilotWrite,
   objectsThePlanWrites,
+  sourceReadBeforeOf,
   AUTOPILOT_FIT_CODES,
   AUTOPILOT_GATE_CODES,
   type AutopilotCheckpointFirst,
@@ -117,7 +122,7 @@ import {
   type RunCheckpointRequest,
   type RunCheckpointTaken,
 } from '@sandforge/shared';
-import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
+import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
@@ -230,6 +235,12 @@ interface AutopilotOperation {
    * every fit starts from them, and Undo goes back to them.
    */
   fit?: OperationFit;
+  /**
+   * The target's validation rules on the objects of the plan fits start
+   * from, read once as its first plan was made: a plan of another framework,
+   * or fitted, writes the same objects or some of them.
+   */
+  validationRules?: Promise<AutopilotPlanValidationRules>;
 }
 
 /** A plan fitted to the target's storage, what it runs with and what its fit came to. */
@@ -712,50 +723,141 @@ export class AutopilotHandler implements DomainHandler {
     if (!plan || !graph) return;
     // What the plan comes to is said beside it, never in its place: a plan
     // whose figures could not be told is shown without them.
-    let writeGate: AutopilotPlanWriteGate | undefined;
-    try {
-      writeGate = scanResult
-        ? await this.planWriteGate(
-            operation.targetOrgId,
-            autopilotWritePlan(plan, scanResult.recordCounts, scanResult.personAccounts),
-            storage ?? (await this.readTargetDataStorage(operation.targetOrgId)),
-          )
-        : undefined;
-    } catch (err: unknown) {
-      this.deps.log(
-        `[WARN] ${msg.type}: what the plan comes to against the target could not be told ` +
-          `(${extractErrorMessage(err)})`,
-      );
-    }
+    const gateOf = async (): Promise<AutopilotPlanWriteGate | undefined> => {
+      try {
+        return scanResult
+          ? await this.planWriteGate(
+              operation,
+              autopilotWritePlan(plan, scanResult.recordCounts, scanResult.personAccounts),
+              storage ?? (await this.readTargetDataStorage(operation.targetOrgId)),
+            )
+          : undefined;
+      } catch (err: unknown) {
+        this.deps.log(
+          `[WARN] ${msg.type}: what the plan comes to against the target could not be told ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      }
+    };
+    // And the target's rules that may refuse its inserts, read beside it, and
+    // never in its place either.
+    const [writeGate, validationRules] = await Promise.all([
+      gateOf(),
+      this.planValidationRules(operation, plan, scanResult).catch((err: unknown) => {
+        this.deps.log(
+          `[WARN] ${msg.type}: the target's validation rules could not be listed ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      }),
+    ]);
     if ((operation.fit ?? operation).plan !== plan) return;
     const response = buildResponse(this.deps, msg, 'autopilot:plan-ready', {
       plan,
       graph,
       ...(writeGate ? { writeGate } : {}),
+      ...(validationRules ? { validationRules } : {}),
       ...(fitNotApplied ? { fitNotApplied } : {}),
     });
     this.deps.broker.postToWebview(response);
   }
 
   /**
+   * The target's active validation rules on the objects of `plan` that hold
+   * records, as its Review lists them: those that may refuse its inserts, and
+   * whether the user the run writes as holds what lifts each. Read once for
+   * the objects of the plan fits start from, and narrowed to `plan`'s. Never
+   * evaluated, and never refuses a plan: what the target would not say is
+   * said. A plan of six records said nothing of a rule, and its run wrote none.
+   */
+  private async planValidationRules(
+    operation: AutopilotOperation,
+    plan: ExecutionPlan,
+    scanResult: SchemaScanResult | undefined,
+  ): Promise<AutopilotPlanValidationRules | undefined> {
+    const from = operation.scanResult;
+    if (!operation.plan || !from || !scanResult) return undefined;
+    const holding = (of: Pick<ExecutionPlan, 'waves'>, counts: ReadonlyMap<string, number>) =>
+      objectsThePlanWrites(of).filter((name) => (counts.get(name) ?? 0) > 0);
+    const rules = await import('../../modules/autopilot/autopilotValidationRules.js');
+    const reading = (operation.validationRules ??= this.readPlanRules(
+      operation.targetOrgId,
+      holding(operation.plan, from.recordCounts),
+    ));
+    const list = await reading;
+    // A list the target would not give is asked again with the next plan.
+    if (list.unread !== undefined && operation.validationRules === reading) {
+      operation.validationRules = undefined;
+    }
+    return rules.planValidationRulesFor(list, holding(plan, scanResult.recordCounts));
+  }
+
+  /** The rules of `objects` read over the target, or why they could not be. */
+  private async readPlanRules(
+    targetOrgId: string,
+    objects: readonly string[],
+  ): Promise<AutopilotPlanValidationRules> {
+    try {
+      const { planRulesReadsOver, readPlanValidationRules } =
+        await import('../../modules/autopilot/autopilotValidationRules.js');
+      const conn = await getJsforceConnection(
+        targetOrgId,
+        this.deps.orgRegistry,
+        this.deps.orgManager,
+      );
+      return await new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout(
+        'autopilot:validation-rules',
+        () => readPlanValidationRules(planRulesReadsOver(conn), objects),
+      );
+    } catch (err: unknown) {
+      return { rules: [], unread: extractErrorMessage(err) };
+    }
+  }
+
+  /**
    * What a plan comes to against the target's storage and API requests, as
    * its gate would judge them; a checkpoint taken first counts with the run's
-   * requests, as it does there. Never refuses a plan: what the target would
-   * not say is said.
+   * requests, as it does there. And its reads of the source against what the
+   * source has left, beside what the scan and the fit read of it: Review said
+   * nothing of the source, which the run reads every record of. Never
+   * refuses a plan: what an org would not say is said.
    */
   private async planWriteGate(
-    targetOrgId: string,
+    operation: Pick<AutopilotOperation, 'targetOrgId' | 'sourceOrgId' | 'scanResult' | 'fit'>,
     writePlan: WritePlan,
     storage: DataStorage | { unread: string },
     checkpoint?: AutopilotCheckpointFirst['estimate'],
   ): Promise<AutopilotPlanWriteGate> {
-    const api = await autopilotApiCheck(
+    const { targetOrgId, sourceOrgId } = operation;
+    const [api, source] = await Promise.all([
+      autopilotApiCheck(writePlan, storage, () => this.readApiBudgetOf(targetOrgId), checkpoint),
+      writePlan.totalRows > 0
+        ? autopilotSourceApiCheck(writePlan, () => this.readApiBudgetOf(sourceOrgId))
+        : undefined,
+    ]);
+    const readBefore = this.sourceReadBefore(operation);
+    return planWriteGateOf(
       writePlan,
-      storage,
-      () => this.readApiBudgetOf(targetOrgId),
-      checkpoint,
+      storageCheckOf(writePlan, storage),
+      api,
+      source && {
+        org: orgDisplayName(this.deps.orgManager.getOrg(sourceOrgId), sourceOrgId),
+        check: source,
+        ...(readBefore ? { readBefore } : {}),
+      },
     );
-    return planWriteGateOf(writePlan, storageCheckOf(writePlan, storage), api);
+  }
+
+  /**
+   * What the scan and the fit of the plan under review read of the source,
+   * before any gate: the scan's of the plan it was made from, which a fit
+   * leaves as it was.
+   */
+  private sourceReadBefore(
+    operation: Pick<AutopilotOperation, 'scanResult' | 'fit'>,
+  ): { scan?: number; fit?: number } | undefined {
+    return sourceReadBeforeOf(operation.scanResult?.sourceRequests, operation.fit?.report);
   }
 
   /** Refuse a fit: the plan under review stays as it was. */
@@ -1256,6 +1358,7 @@ export class AutopilotHandler implements DomainHandler {
           keepsAddresses: payload.keepContactPoints === true,
         })
       : undefined;
+    const readBefore = this.sourceReadBefore(operation);
     const gate = await gateAutopilotWrite({
       plan: writePlan,
       storage: await this.readTargetDataStorage(operation.targetOrgId),
@@ -1274,8 +1377,13 @@ export class AutopilotHandler implements DomainHandler {
       mute: muteLeaseRequests(mute?.plan),
       ...(runEmails ? { runEmails } : {}),
       // Its reads of the source, against what the source has left today:
-      // only the target's requests were judged.
-      source: { org: sourceName, readApiBudget: () => this.readApiBudgetOf(operation.sourceOrgId) },
+      // only the target's requests were judged. And what the scan and the
+      // fit read of it, which its question said nothing of.
+      source: {
+        org: sourceName,
+        readApiBudget: () => this.readApiBudgetOf(operation.sourceOrgId),
+        ...(readBefore ? { readBefore } : {}),
+      },
     });
     if (!gate.go) {
       recordWriteRun(this.deps, {
@@ -1309,7 +1417,7 @@ export class AutopilotHandler implements DomainHandler {
     // not see each other.
     noteRunBegun(
       { action: 'autopilot_execute', orgId: operation.targetOrgId, operationId: msg.id },
-      gate.check.estimateMB,
+      { mb: gate.check.estimateMB, rowBytes: rowBytesOf(writePlan) },
     );
     this.executingOperations.add(operation.id);
     /** Per object, what the run wrote, as each node settles. */
@@ -1326,6 +1434,7 @@ export class AutopilotHandler implements DomainHandler {
     let writing = false;
     const recordRun = (
       outcome: 'success' | 'partial' | 'failure' | 'stopped' | 'cancelled',
+      contactPoints?: ForgeContactPointsReport,
     ): void => {
       if (recorded) return;
       recorded = true;
@@ -1344,8 +1453,12 @@ export class AutopilotHandler implements DomainHandler {
         ...(mutedAutomation ? { muted: auditMutedOf(mutedAutomation) } : {}),
         ...(checkpoint?.state === 'taken' ? { checkpointId: checkpoint.checkpointId } : {}),
         ...(auditFit ? { fit: auditFit } : {}),
-        // Whether the target delivered the emails of what still ran.
-        details: runEmailsDetailsOf(gate.emails),
+        // Whether the target delivered the emails of what still ran, and what
+        // became of the emails and phone numbers it wrote, counted.
+        details: {
+          ...runEmailsDetailsOf(gate.emails),
+          ...contactPointsAudit(contactPoints).details,
+        },
       });
     };
     try {
@@ -1690,6 +1803,7 @@ export class AutopilotHandler implements DomainHandler {
             ? 'cancelled'
             : 'stopped'
           : status,
+        result.contactPoints,
       );
 
       const response = buildResponse(this.deps, msg, 'autopilot:completed', {
@@ -1939,7 +2053,7 @@ export class AutopilotHandler implements DomainHandler {
     // that threw would leave the page waiting on a run that wrote nothing.
     try {
       const writeGate = await this.planWriteGate(
-        targetOrgId,
+        operation,
         writePlan,
         await this.readTargetDataStorage(targetOrgId),
         checkpointFirst?.estimate,

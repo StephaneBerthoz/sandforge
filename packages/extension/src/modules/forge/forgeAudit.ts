@@ -149,18 +149,28 @@ export function cancelledRunOutcome(
 /**
  * What the audit trail keeps of a run's email addresses and phone numbers:
  * whether it neutralized them or kept them as read, and how many fields and
- * values it neutralized — counts, never an address or a number. Nothing for a
- * run that reported none.
+ * values it neutralized — counts, never an address or a number. Of the rows a
+ * validation rule of the target refused under the first form, how many went
+ * in under another (`contactPointOtherForm`) and how many without the field
+ * (`contactPointWithoutField`), every field together. Nothing for a run that
+ * reported none.
  */
 export function contactPointsAudit(
   report: ForgeContactPointsReport | undefined,
 ): { details: Record<string, string | number> } | Record<string, never> {
   if (!report) return {};
+  const refused = report.refusedForms ?? [];
   return {
     details: {
       contactPoints: report.neutralized ? 'neutralized' : 'kept',
       contactPointFields: report.fields.length,
       contactPointValues: report.values,
+      ...(refused.length > 0
+        ? {
+            contactPointOtherForm: refused.reduce((sum, f) => sum + f.otherForm, 0),
+            contactPointWithoutField: refused.reduce((sum, f) => sum + f.withoutField, 0),
+          }
+        : {}),
     },
   };
 }

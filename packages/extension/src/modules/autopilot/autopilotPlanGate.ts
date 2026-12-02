@@ -10,21 +10,54 @@
  * this on the activation path.
  */
 
-import type { AuditFit, AutopilotFitReport, AutopilotPlanWriteGate } from '@sandforge/shared';
+import type {
+  AuditFit,
+  AutopilotFitReport,
+  AutopilotPlanSourceRequests,
+  AutopilotPlanWriteGate,
+} from '@sandforge/shared';
 import type { ApiBudgetCheck, StorageCheck, WritePlan } from '../forge/ForgeRunGate.js';
+
+/** The source a plan reads, as its review says it: see {@link planWriteGateOf}. */
+export interface PlanSourceReads {
+  /** The source, as the run's question names it. */
+  org: string;
+  /** The plan's reads against what it has left today (`autopilotSourceApiCheck`). */
+  check: ApiBudgetCheck;
+  /** What the scan and the fit of the plan read of it; absent when none was counted. */
+  readBefore?: { scan?: number; fit?: number };
+}
+
+/** The source's part of a plan's write gate: its figures, or why it gave none. */
+function sourceOf({ org, check, readBefore }: PlanSourceReads): AutopilotPlanSourceRequests {
+  return {
+    org,
+    estimate: check.estimate,
+    verdict: check.verdict,
+    ...(check.verdict === 'unread'
+      ? { unread: check.unread }
+      : { remaining: check.remaining, max: check.max }),
+    ...(readBefore ? { readBefore: { ...readBefore } } : {}),
+  };
+}
 
 /**
  * A plan against the target's storage and its API requests, as the run's gate
- * would judge them from the same `/limits`.
+ * would judge them from the same `/limits`; and its reads of its source
+ * against what the source has left, beside what the scan and the fit read of
+ * it. Review said nothing of the source, which the run reads every record of
+ * and is often a production org.
  *
  * @param plan - The records it writes (`autopilotWritePlan`).
  * @param check - Its storage against what the target has left.
  * @param api - Its requests against what the target has left of the day's.
+ * @param source - Its reads of the source; absent when they were not read.
  */
 export function planWriteGateOf(
   plan: Pick<WritePlan, 'totalRows'>,
   check: StorageCheck,
   api: ApiBudgetCheck,
+  source?: PlanSourceReads,
 ): AutopilotPlanWriteGate {
   return {
     records: plan.totalRows,
@@ -43,6 +76,7 @@ export function planWriteGateOf(
             verdict: api.verdict,
           },
         }),
+    ...(source ? { source: sourceOf(source) } : {}),
   };
 }
 

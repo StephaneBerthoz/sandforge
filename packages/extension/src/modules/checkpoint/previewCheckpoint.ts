@@ -92,7 +92,7 @@ import {
   type OrgLockHolder,
 } from './OrgCheckpointStore.js';
 import { actAccessOf } from './rewindAccess.js';
-import { objectsWrittenBy, rewindStepsOf, selectionDiff } from './rewindBounds.js';
+import { objectsWrittenBy, rewindStepsOf, selectionDiff, unpickedActsOf } from './rewindBounds.js';
 import { rewindDiff } from './rewindDiff.js';
 import { nameDuplicateSets, setsNamed } from './rewindDuplicateSets.js';
 import { diffOfPicked, planSelection, snapshotRowsOf } from './rewindPlan.js';
@@ -488,11 +488,22 @@ export async function previewCheckpoint(
   // Of a rewind limited to some objects, what goes with a parent is what goes
   // with a parent it deletes, as its own plan says: the diff counts what goes
   // with any, and a rewind of contacts alone, their accounts left, was
-  // estimated 25 requests and sent 89.
+  // estimated 25 requests and sent 89. So it is of a rewind that keeps what
+  // records outside hang from: the contacts of an account it kept no longer
+  // went with it, each deleted on its own and read for what hangs from it,
+  // and a rewind estimated 91 requests sent 113, live.
+  // What it writes to the objects not picked is its plan's too: what goes
+  // with a record it deletes, an order among it set back to Draft first; what
+  // it sends on its own, which Undo couldn't bring back; what comes back with
+  // a parent it brings back, deleted again. Left out, a rewind of an account
+  // and a price book that sent their opportunity on its own was estimated 86
+  // requests and sent 101, live.
+  const unpicked = plan !== undefined ? unpickedActsOf(diff, plan) : [];
   const priced =
-    plan !== undefined && picked !== undefined
+    plan !== undefined
       ? {
           ...selected,
+          objects: [...selected.objects, ...unpicked],
           withParentDeleted: plan.acts.flatMap(({ objectApiName, withParent }) =>
             (withParent ?? 0) > 0 ? [{ objectApiName, count: withParent ?? 0 }] : [],
           ),
@@ -505,12 +516,20 @@ export async function previewCheckpoint(
   const along = new Map(
     (priced.withParentDeleted ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
   );
+  // What its plan keeps is not sent either.
+  const keptBack = new Map(
+    (plan !== undefined ? keptOfSelection(plan) : []).map(({ objectApiName, count }) => [
+      objectApiName,
+      count,
+    ]),
+  );
   const pointing = new Map<string, number>();
   for (const object of priced.objects) {
     const alone =
       object.toDelete.createdSince +
       object.toDelete.broughtBackSince -
-      (along.get(object.objectApiName) ?? 0);
+      (along.get(object.objectApiName) ?? 0) -
+      (keptBack.get(object.objectApiName) ?? 0);
     const body = kept.bodies.get(object.objectApiName);
     const held = relationships.get(object.objectApiName);
     if (alone <= ASKED_FIRST_PAST || body === undefined || held === undefined) continue;
@@ -532,12 +551,20 @@ export async function previewCheckpoint(
     automationRequests: automation?.requests ?? 0,
     ...(deliverabilityRequests > 0 ? { deliverabilityRequests } : {}),
     ...(muteRequests > 0 ? { muteRequests } : {}),
-    ...(setsNamed(selected) > 0 ? { duplicateSets: setsNamed(selected) } : {}),
+    // Kept with the records they report, without --accept-outside: never read again.
+    ...(setsNamed(selected) > 0 &&
+    !(checkpoint.scope.mode === 'picked' && request.acceptOutside === false)
+      ? { duplicateSets: setsNamed(selected) }
+      : {}),
     relationships,
     ...(request.reusesPreview === true ? { reusesPreview: true } : {}),
+    ...(plan !== undefined ? { kept: keptOfSelection(plan) } : {}),
+    ...(unpicked.length > 0
+      ? { unpicked: unpicked.map(({ objectApiName }) => objectApiName) }
+      : {}),
   });
   const estimate: CheckpointEstimate = { ...cost, apiRequestsLeft: budget.remaining };
-  const records = writtenByDiff(acted.objects);
+  const records = writtenByDiff(acted.objects, acted.withParentDeleted);
   // What still runs: a rewind that mutes sends nothing of what its bypasses
   // keep quiet, which neither counts against the day's emails nor refuses it.
   const running = muted?.automation ?? automation;
@@ -548,22 +575,24 @@ export async function previewCheckpoint(
   // one that keeps it does not write, planned on this machine from the reads
   // made, the org not read again. Counted for the rewind that deletes it
   // alone, the page said the emails of an account its rewind kept.
-  const emailsKeepingOutside =
+  const keepingOutside =
     outsideHangs && request.acceptOutside === undefined && running
+      ? selectionDiff(
+          diff,
+          await planSelection({
+            checkpoint,
+            previewDir: previewDirOf(request.folder, previewId),
+            readAt,
+            acceptOutside: false,
+            heldRows: snapshotRowsOf(checkpoint, request.folder),
+            ...(signal ? { signal } : {}),
+          }),
+        )
+      : undefined;
+  const emailsKeepingOutside =
+    keepingOutside && running
       ? checkpointEmails(
-          writtenByDiff(
-            selectionDiff(
-              diff,
-              await planSelection({
-                checkpoint,
-                previewDir: previewDirOf(request.folder, previewId),
-                readAt,
-                acceptOutside: false,
-                heldRows: snapshotRowsOf(checkpoint, request.folder),
-                ...(signal ? { signal } : {}),
-              }),
-            ).objects,
-          ),
+          writtenByDiff(keepingOutside.objects, keepingOutside.withParentDeleted),
           running,
           budget.emails,
         )
@@ -607,4 +636,26 @@ export async function previewCheckpoint(
     estimate,
     ...(refusal ? { refusal } : {}),
   };
+}
+
+/** The reasons a plan keeps a record it would delete, for what hangs from it. */
+const KEPT_TO_DELETE: ReadonlySet<string> = new Set([
+  'outsideNotAccepted',
+  'holdsLeft',
+  'contactKept',
+]);
+
+/**
+ * Per object, the records to delete the plan of a selection keeps for what
+ * hangs from them, and those they hang from: the read after its pass finds
+ * them still to delete (`RewindEstimateInput.kept`).
+ */
+function keptOfSelection(
+  plan: Pick<RewindSelectionPlan, 'left'>,
+): Array<{ objectApiName: string; count: number }> {
+  const kept = new Map<string, number>();
+  for (const { objectApiName, reason, count } of plan.left) {
+    if (KEPT_TO_DELETE.has(reason)) kept.set(objectApiName, (kept.get(objectApiName) ?? 0) + count);
+  }
+  return [...kept].map(([objectApiName, count]) => ({ objectApiName, count }));
 }

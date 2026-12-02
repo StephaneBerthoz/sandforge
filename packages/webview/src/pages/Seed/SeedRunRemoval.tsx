@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Square, Trash2 } from 'lucide-react';
-import { backAfterRemoval, orgDisplayName } from '@sandforge/shared';
+import { backAfterRemoval, orgDisplayName, sweepTakenObjects } from '@sandforge/shared';
 import type {
   ForgeSweepListing,
   RewoundMark,
@@ -30,7 +30,11 @@ import {
   useRemovalSweep,
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
-import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
+import {
+  RUN_REMOVAL_AUTOMATION_TIMEOUT_MS,
+  RunRemovalAutomation,
+  type RunRemovalAutomationAnswer,
+} from '../Sync/SyncRunRemoval';
 
 /**
  * How long a removal may keep the card waiting: Production Guard may wait on a
@@ -81,7 +85,9 @@ const SeedRemovalSweep: React.FC<{
   org: string;
   ticks: SweepTicks;
   onTicksChange: (ticks: SweepTicks) => void;
-}> = ({ runId, org, ticks, onTicksChange }) => {
+  /** Told what it read, null until it has: what the confirmation reads the automation of. */
+  onListing: (listing: ForgeSweepListing | null) => void;
+}> = ({ runId, org, ticks, onTicksChange, onListing }) => {
   const { t } = useTranslation();
   const headingId = useId();
   const read = useBridgeMutation<SweepAnswer>('seed:remove:sweep', {
@@ -93,6 +99,11 @@ const SeedRemovalSweep: React.FC<{
   useEffect(() => {
     mutate({ runId });
   }, [runId, mutate]);
+  const listing = read.data?.runId === runId ? (read.data?.listing ?? null) : null;
+  useEffect(() => {
+    onListing(listing);
+  }, [listing, onListing]);
+  useEffect(() => () => onListing(null), [onListing]);
 
   let body: React.ReactNode;
   if (read.error) {
@@ -101,20 +112,14 @@ const SeedRemovalSweep: React.FC<{
         {t('runRemoval.sweep.error', { org, reason: read.error })}
       </p>
     );
-  } else if (!read.data || read.data.runId !== runId) {
+  } else if (!listing) {
     body = (
       <p data-testid="seed-sweep-loading" className="text-text-secondary">
         {t('runRemoval.sweep.loading', { org })}
       </p>
     );
   } else {
-    body = (
-      <ForgeSweepListingView
-        listing={read.data.listing}
-        ticks={ticks}
-        onTicksChange={onTicksChange}
-      />
-    );
+    body = <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />;
   }
   return (
     <section
@@ -170,6 +175,8 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   const [confirming, setConfirming] = useState(false);
   const [includeChanged, setIncludeChanged] = useState(false);
   const { sweep, setSweep, ticks, setTicks, asked } = useRemovalSweep();
+  /** What the sweep's list says, while it is shown: what fires as its records go is read with the run's. */
+  const [sweepListing, setSweepListing] = useState<ForgeSweepListing | null>(null);
   /** The confirmation's box: the removal mutes what it fires, through the org's own bypass. */
   const [muteAutomation, setMuteAutomation] = useState(false);
   const info = useBridgeQuery<{
@@ -181,6 +188,12 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
     responseType: 'seed:remove:response',
     errorType: ERROR_CHANNEL,
     timeoutMs: REMOVAL_TIMEOUT_MS,
+  });
+  // What the removal fires, read once the confirmation opens.
+  const automationRead = useBridgeMutation<RunRemovalAutomationAnswer>('seed:remove:automation', {
+    responseType: 'seed:remove:automation:response',
+    errorType: 'seed:remove:automation:error',
+    timeoutMs: RUN_REMOVAL_AUTOMATION_TIMEOUT_MS,
   });
   const { requested: cancelRequested, cancel: cancelRemoval } = useOperationCancel(
     removal.requestId,
@@ -421,18 +434,27 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
           {t('runRemoval.removeSweep')}
         </label>
         {sweep && confirming && (
-          <SeedRemovalSweep runId={runId} org={org} ticks={ticks} onTicksChange={setTicks} />
+          <SeedRemovalSweep
+            runId={runId}
+            org={org}
+            ticks={ticks}
+            onTicksChange={setTicks}
+            onListing={setSweepListing}
+          />
         )}
-        {/* The confirmation reads nothing of what the deletes fire: what a
-            mute silences is read as the removal starts, and its result says it. */}
-        <AutomationMuteBox
-          offer="atStart"
-          orgId={kept.targetOrgId}
-          checked={muteAutomation}
-          onChange={setMuteAutomation}
+        {/* What the deletes fire, and the box that mutes it, read as the
+            confirmation opens, as a Sync run's: it read nothing of it, and
+            the mute was offered without saying what it would silence. */}
+        <RunRemovalAutomation
+          read={automationRead}
+          runId={runId}
           org={org}
-          testId="seed-removal-mute"
-          className="mt-2"
+          targetOrgId={kept.targetOrgId}
+          again={again}
+          sweptObjects={sweep && sweepListing ? sweepTakenObjects(sweepListing, ticks) : []}
+          mute={{ checked: muteAutomation, onChange: setMuteAutomation }}
+          testId="seed-removal-automation"
+          muteTestId="seed-removal-mute"
         />
       </DangerConfirm>
     </section>

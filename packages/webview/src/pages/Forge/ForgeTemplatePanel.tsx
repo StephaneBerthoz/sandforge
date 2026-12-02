@@ -12,6 +12,7 @@ import type { TemplateTargetOutcome } from './useForgeForm';
 import { configSubject, inputModeKeyOf } from './forgeRunConfig';
 import { starterTemplateKeys } from './forgeUtils';
 import type { TemplateFileRefusal } from './forgeTemplateFile';
+import { readTemplateFile } from './forgeTemplateRead';
 
 /** Props for the ForgeTemplatePanel component. */
 export interface ForgeTemplatePanelProps {
@@ -176,7 +177,7 @@ export const ForgeTemplatePanel: React.FC<ForgeTemplatePanelProps> = ({
           data-testid="forge-template-import-file"
           onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) manager.importTemplateFile(file);
+            if (file) manager.importTemplateFile(file, readTemplateFile);
             // The same file picked again is read again.
             e.target.value = '';
           }}

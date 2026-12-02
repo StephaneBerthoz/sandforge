@@ -40,6 +40,47 @@ describe('ForgeContactPointsResult', () => {
     expect(screen.queryByTestId('forge-results-contact-points-exhausted')).toBeNull();
   });
 
+  it('says, field by field, the records a rule of the target refused under the first form, written under another or without the field', () => {
+    const { rerender } = render(
+      <ForgeContactPointsResult
+        report={{
+          ...NEUTRALIZED,
+          refusedForms: [
+            {
+              objectApiName: 'Contact',
+              field: 'Email',
+              kind: 'email',
+              otherForm: 1,
+              withoutField: 0,
+            },
+            {
+              objectApiName: 'Contact',
+              field: 'Phone',
+              kind: 'phone',
+              otherForm: 2,
+              withoutField: 1,
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-results-contact-points-refused').textContent).toContain(
+      i18n.t('runResults.contactPoints.refusedForms'),
+    );
+    expect(
+      screen
+        .getAllByTestId('forge-results-contact-points-refused-row')
+        .map((row) => row.textContent),
+    ).toEqual([
+      'Contact.Email — 1 record under another form, 0 records without the field',
+      'Contact.Phone — 2 records under another form, 1 record without the field',
+    ]);
+
+    rerender(<ForgeContactPointsResult report={NEUTRALIZED} />);
+    expect(screen.queryByTestId('forge-results-contact-points-refused')).toBeNull();
+  });
+
   it('says what a real run would do after a simulation, which wrote nothing', () => {
     // Said in the past, it told of addresses that went in and a target that
     // reached no one, on a run that wrote no record.

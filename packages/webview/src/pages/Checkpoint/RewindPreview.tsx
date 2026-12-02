@@ -111,6 +111,16 @@ const SELECTION_LEFT_KEYS: Readonly<Record<RewindSelectionLeftReason, string>> =
   keyTaken: 'checkpoint.preview.selection.left.keyTaken',
 };
 
+/**
+ * The reasons a rewind keeps a record it would delete for what hangs from it,
+ * counted together under its numbers, as the command line counts them.
+ */
+const KEPT_FOR_OUTSIDE: ReadonlySet<RewindSelectionLeftReason> = new Set([
+  'outsideNotAccepted',
+  'holdsLeft',
+  'contactKept',
+]);
+
 /** `value`, once it has stopped changing for `ms`. */
 function useSettled<T>(value: T, ms: number): T {
   const [settled, setSettled] = useState(value);
@@ -753,6 +763,17 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
   const leftForOutside = plan?.left.some((entry) => entry.reason === 'outsideNotAccepted') ?? false;
   const unpickedBox =
     !limitedTo && selecting && !outsideBoxed && (leftForOutside || ticked.outside);
+  // What the plan of the objects ticked keeps of what it would delete for
+  // records outside them that hang from it, said under its numbers with the
+  // box that deletes it: read on a client's org, a rewind of a run's objects
+  // led with "0 to delete", a feed item its automation made holding the
+  // contact, and that the account, and said both further down alone.
+  const keptForOutside =
+    !limitedTo && plan && leftForOutside && !ticked.outside
+      ? plan.left
+          .filter((entry) => KEPT_FOR_OUTSIDE.has(entry.reason))
+          .reduce((sum, entry) => sum + entry.count, 0)
+      : 0;
 
   const lifted = refusal ? LIFTED_BY[refusal.code] : undefined;
   const refused = refusal !== undefined && (lifted === undefined || !ticked[lifted]);
@@ -878,6 +899,17 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
       {writesAny ? (
         <>
           <Numbers diff={counted} />
+          {keptForOutside > 0 && (
+            <p data-testid="checkpoint-preview-kept-for-outside">
+              {t('checkpoint.preview.keptForOutside', {
+                count: keptForOutside,
+                formatted: formatNumber(keptForOutside),
+                box: outsideBoxed
+                  ? t('checkpoint.preview.outside.accept')
+                  : t('checkpoint.preview.selection.acceptOutside'),
+              })}
+            </p>
+          )}
           <People diff={counted} checkpoint={checkpoint} org={org} />
           <ObjectTable
             diff={diff}

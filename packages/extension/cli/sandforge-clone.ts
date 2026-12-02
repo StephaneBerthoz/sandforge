@@ -15,7 +15,7 @@
  *
  * A run printed with `--json` and saved to a file can be taken back: `--remove`
  * deletes from the target the records that run created, with the removal the
- * wizard runs from Recent runs.
+ * wizard runs from its History.
  *
  * Runs from a checkout of the repository, at its root, after `pnpm install`
  * and `pnpm build:shared`.
@@ -82,7 +82,7 @@ import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { elapsedSince } from './elapsedSince.js';
 import { confirm } from './prompt.js';
 import { runExitCode } from './exitCodes.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 
 import type {
   EmailSender,
@@ -207,6 +207,7 @@ import { BulkJobLostError, forgeBulkWrite } from '../src/modules/forge/forgeBulk
 import { LostBulkJobs, type LostBulkJob } from '../src/modules/forge/lostBulkJobs.js';
 import { jsforceBulk } from '../src/core/engine/jsforceBulk.js';
 import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
+import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
 import { objectsUnderDuplicateRules } from '../src/modules/seed/seedDuplicateRules.js';
 import { ForgeAbortedError, ForgeExecutor } from '../src/modules/forge/ForgeExecutor.js';
 import { ownerMapRefusalOf } from '../src/modules/forge/ownerMapRefusal.js';
@@ -348,6 +349,7 @@ import {
   forgeAuditObjects,
   forgeCarried,
 } from '../src/modules/forge/forgeAudit.js';
+import { refusedFormsLines } from '../src/modules/forge/stages/contactPointForms.js';
 import { ForgeRunAudit } from '../src/modules/forge/forgeRunAudit.js';
 import { finishedRunStatus, type ForgeRunStatus } from '../src/modules/forge/runResult.js';
 import {
@@ -392,6 +394,7 @@ import {
   sendersOfNothingWrittenLine,
   automationBytesOf,
   storageCheckOf,
+  rowBytesOf,
   storageCountedOf,
   storageCountedWords,
   storageRoomMB,
@@ -461,10 +464,15 @@ import {
   muteLeaseRequests,
   muteLines,
   muteOrgOf,
+  mutePlannedAgainOf,
+  narrowedMuteLines,
+  narrowedRunMute,
   planMute,
   type HeldMute,
+  type MutePlannedAgain,
   type RunMute,
 } from '../src/modules/forge/AutomationMuteLease.js';
+import { writesOfTheRows, type RunWrites } from '../src/modules/forge/writesOfTheRows.js';
 import { partialSummaryOf } from '../src/modules/forge/interruptedRun.js';
 import {
   ForgeRunJournal,
@@ -558,7 +566,7 @@ import {
   type SourceOrg,
 } from '../src/modules/forge/RunVerifier.js';
 import { holdOutputWhole } from './wholeOutput.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 export interface CliArgs {
   /**
@@ -3725,7 +3733,7 @@ export async function resumeRefusal(
       code: 'RESUME_UNAVAILABLE',
       message:
         `--resume ${journalPath}: the journal does not say how its run was set up, and the run ` +
-        `cannot be taken up: --remove ${journalPath} takes back what it wrote, then run the ` +
+        `cannot be taken up: --remove ${typedWord(journalPath)} takes back what it wrote, then run the ` +
         'clone again. Nothing was written.',
     };
   }
@@ -3786,7 +3794,7 @@ export async function resumeRefusal(
       message:
         `The clone is set up otherwise than the run to take up: ${resumeChangedWords(head.resume, run)}. ` +
         'Give the same record or tables, orgs, depth, choices and flags it ran with; or take ' +
-        `back what it wrote with --remove ${journalPath}, and run the clone again as it is now. ` +
+        `back what it wrote with --remove ${typedWord(journalPath)}, and run the clone again as it is now. ` +
         'Nothing was written.',
     };
   }
@@ -5107,6 +5115,7 @@ export function contactPointLines(report: ForgeContactPointsReport, dryRun: bool
             '10 000 fictional numbers were all given to other numbers of the run',
         ]
       : []),
+    ...refusedFormsLines(report).map((line) => `  ${line}`),
   ];
 }
 
@@ -5591,17 +5600,30 @@ function namedSome(names: readonly string[]): string {
  * for real, the line said one job of 2 522 records and named no object; the
  * job carried 2 520 cases, and two went by REST.
  *
+ * The records it sends by REST are those its question counts beside its jobs,
+ * or, when it sends no job and its question counts none, those its writes say
+ * go by REST: a sample of 5 139 records over 183 objects, none big enough for
+ * a job, said "0 record(s) by REST" of every record it sent so.
+ *
  * @param leftOut - How many objects of the source it leaves out for each reason.
- * @param writes - Per object it writes, the jobs and the records they carry
- *   (`WholeOrgBoundary.writes`); absent, the jobs are said in all.
+ * @param writes - Per object it writes, the jobs, the records they carry and
+ *   those that go by REST (`WholeOrgBoundary.writes`); absent, the jobs are
+ *   said in all.
  */
 export function wholeOrgGateLines(
   question: WholeOrgConfirmation,
   leftOut: ReadonlyArray<{ reason: ForgeLeftOutReason; count: number }>,
   target: string,
-  writes: ReadonlyArray<{ objectApiName: string; jobs: number; jobRows: number }> = [],
+  writes: ReadonlyArray<{
+    objectApiName: string;
+    jobs: number;
+    jobRows: number;
+    restRows?: number;
+  }> = [],
 ): string[] {
   const { source, bulk } = question;
+  const restRows =
+    bulk?.restRows ?? writes.reduce((sum, write) => sum + Math.max(0, write.restRows ?? 0), 0);
   const byJob = writes.filter(({ jobs }) => jobs > 0);
   const jobsOf =
     byJob.length > 0
@@ -5610,7 +5632,7 @@ export function wholeOrgGateLines(
       : '';
   const lines = [
     `  writes: ${bulk?.jobs ?? 0} Bulk API job(s) of ${bulk?.jobRows ?? 0} record(s) at most` +
-      `${jobsOf}, ${bulk?.restRows ?? 0} record(s) by REST, ${question.restObjects.length} ` +
+      `${jobsOf}, ${restRows} record(s) by REST, ${question.restObjects.length} ` +
       `object(s) by REST alone; about ` +
       `${Math.max(1, Math.round(question.durationSeconds / 60))} minute(s) one after another`,
     allowanceLine('API requests', question.targetApi, target),
@@ -9832,11 +9854,19 @@ export function earlierOfTheRun(
  * all: a process stopped while it wrote would leave half a file, which the
  * next removal refuses. Says why it could not, or nothing once it is written.
  * Exported so it can be tested.
+ *
+ * @param ownerOnly - Whether only its owner may read it: what a removal
+ *   keeps names the run's records and the org, as the run files do. The
+ *   summary is the user's, written under their umask, as a shell writes one.
  */
-export function writeWhole(path: string, value: unknown): string | undefined {
+export function writeWhole(path: string, value: unknown, ownerOnly = false): string | undefined {
   const written = `${path}.${process.pid}.tmp`;
   try {
-    writeFileSync(written, JSON.stringify(value, null, 2) + '\n', 'utf8');
+    writeFileSync(written, JSON.stringify(value, null, 2) + '\n', {
+      encoding: 'utf8',
+      ...(ownerOnly ? { mode: OWNER_ONLY_FILE_MODE } : {}),
+    });
+    if (ownerOnly) shutOwnerOnlySync(written, OWNER_ONLY_FILE_MODE);
     renameSync(written, path);
     return undefined;
   } catch (err: unknown) {
@@ -9851,7 +9881,7 @@ export function writeWhole(path: string, value: unknown): string | undefined {
 
 /**
  * Remove from its target the records a run created, from the summary the run
- * printed with `--json`: the removal the wizard runs on a run of Recent runs
+ * printed with `--json`: the removal the wizard runs on a run of its History
  * (`removeRunRecords`), on the plan it reads from a history entry, dated by
  * the target's own dates of the run's writes. Exported so it can be tested.
  *
@@ -10721,7 +10751,7 @@ async function removeUnderItsLock(
   if (removals && inParts && !ofTheRun) {
     removals.partsRemoved = inParts.parts.map((part) => part.part);
   }
-  const failure = removals ? writeWhole(removalsFile, removals) : undefined;
+  const failure = removals ? writeWhole(removalsFile, removals, true) : undefined;
   if (failure) {
     process.stderr.write(
       `What this removal left on the run's records could not be kept in ${removalsFile} ` +
@@ -10745,7 +10775,7 @@ async function removeUnderItsLock(
       gone: done.flatMap((one) => one.gone),
       parts: [ofTheRun.part, ...leftByOtherParts.map((left) => left.part.part)],
     });
-    const notKept = ofTheRunNow ? writeWhole(ofTheRun.file, ofTheRunNow) : undefined;
+    const notKept = ofTheRunNow ? writeWhole(ofTheRun.file, ofTheRunNow, true) : undefined;
     if (notKept) {
       process.stderr.write(
         `What this removal left on the run's records could not be kept in ${ofTheRun.file} ` +
@@ -11805,7 +11835,7 @@ const OBJECT_ENDS: ReadonlySet<ForgeProgressEvent['status']> = new Set([
 export function interruptedLine(summaryPath: string | undefined): string {
   return summaryPath
     ? `interrupted: the clone stopped before it was through; ${summaryPath} says what it created, ` +
-        `and --remove ${summaryPath} takes it back`
+        `and --remove ${typedWord(summaryPath)} takes it back`
     : 'interrupted: the clone stopped before it was through; the summary above says what it ' +
         'created, and --remove takes it back from that summary saved to a file (--json)';
 }
@@ -13085,10 +13115,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   let interrupted: StopSignal | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    process.stderr.write(
-      '\ninterrupted: the clone stops after the call under way, and says what it created ' +
-        '(Ctrl-C again ends it at once)\n',
-    );
+    sayInterrupted('the clone stops after the call under way, and says what it created', signal);
     stops.stop(undefined, {
       discovery: () => undefined,
       run: () => {
@@ -13171,6 +13198,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       fieldExclusions: args.fieldExclusions,
       fieldMappings: args.fieldMappings,
       excludedObjects: objectsLeftOut,
+      // Whether the run makes the emails and phone numbers unreachable: a
+      // rule that reads one is named with what the run does if it refuses.
+      ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
     },
   );
   // A gap a decision of the run answers — a default from --config given to
@@ -13195,10 +13225,20 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     write === 'insert' || (write === 'update' && updatedNames.has(objectApiName));
   // A rule the mute would lift refuses no row: its line says so, where it
   // said its rows would go again without a field — on the trap org, the
-  // rows went in whole.
-  const liftedByMute = muteAutomation
+  // rows went in whole. Planned again once the rows are read, what it no
+  // longer lifts is said then, and the summary's changes for the admin hold it.
+  let liftedByMute = muteAutomation
     ? planMute(targetAutomation, runWrites).plan.alsoLifts
     : undefined;
+  /** The writes the run makes once its rows are read: the graph's until then. */
+  let rowWrites: RunWrites = runWrites;
+  /**
+   * What the mute planned again for the rows no longer does — the sets it no
+   * longer assigns, what they no longer lift on the objects the rows write —,
+   * given with --json under `mutePlannedAgain`, each by name: the lines count
+   * them past a few.
+   */
+  let mutePlannedAgain: MutePlannedAgain | undefined;
   say('');
   for (const line of gapLines(targetGaps, args.target, {
     decisions: gapDecisions,
@@ -13826,6 +13866,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const scopeCheckpointFirst = async (
     boundary: ForgeWriteBoundary,
     plan: WritePlan,
+    running: CommandCheckpointAsk['running'],
   ): Promise<string | undefined> => {
     if (!checkpoints || plan.totalRows === 0) return undefined;
     const writing = new Set(plan.objects.map(({ objectApiName }) => objectApiName));
@@ -13833,7 +13874,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       written: boundary.objects
         .map(({ objectApiName }) => objectApiName)
         .filter((name) => writing.has(name)),
-      running: { firing: stillRunningOf(gated, undefined, runWrites).firing },
+      running,
     };
     try {
       checkpointPlanned = { ask, estimate: await checkpoints.scope(ask) };
@@ -13843,6 +13884,34 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
   };
   const unreadOf = (err: unknown): { unread: string } => ({ unread: extractErrorMessage(err) });
+  /**
+   * Once the gate has the rows, the writes they make (`writesOfTheRows`), the
+   * mute planned again for them — said when it assigns fewer sets, and what
+   * those no longer lift — and what still runs as they go in: what the gate
+   * counts against the storage, scopes the checkpoint from and prices the
+   * lease of, and what the lease assigns. Planned from the graph, a clone of
+   * an account into a client's sandbox assigned a set for a flow of an object
+   * it wrote no record of, and its checkpoint held eleven objects for three
+   * records.
+   */
+  const atTheRows = (
+    boundary: ForgeWriteBoundary,
+    plan: WritePlan,
+  ): { running: CommandCheckpointAsk['running']; lines: string[] } => {
+    rowWrites = writesOfTheRows(boundary.objects, plan, runWrites);
+    const lines: string[] = [];
+    if (mute) {
+      const before = mute.plan;
+      mute = narrowedRunMute(mute, rowWrites);
+      if (muteAutomation) liftedByMute = mute.plan?.alsoLifts;
+      mutePlannedAgain = mutePlannedAgainOf(before, mute, rowWrites) ?? mutePlannedAgain;
+      lines.push(...narrowedMuteLines(before, mute, rowWrites).map((line) => `  ${line}`));
+    }
+    return {
+      running: { firing: stillRunningOf(mute?.automation ?? gated, undefined, rowWrites).firing },
+      lines,
+    };
+  };
   /**
    * What the command has sent each org by the time its gate prices the run,
    * as counted, the read of the deliverability apart, its own part: what the
@@ -13884,12 +13953,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       });
     }
     const plan = wholeOrgWritePlanOf(boundary.objects, measures);
+    const { running, lines: muteNarrowed } = atTheRows(boundary, plan);
     // What the target's automation that still runs creates under each record
     // the run writes, counted with the records against the data storage, as
     // a sample counts it.
-    const automation = automationRoomOf(
-      { firing: stillRunningOf(gated, undefined, runWrites).firing },
-      (objectApiName, act) => runWrites(objectApiName, act),
+    const automation = automationRoomOf(running, (objectApiName, act) =>
+      rowWrites(objectApiName, act),
     ).perRecord;
     // Of a sample, what its plan drew: the counts above are the plan's.
     const sampled = measures.sample?.report;
@@ -13897,7 +13966,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       sampleSaid = sampled;
       runAudit().sampled(sampled);
     }
-    const checkpointFailed = await scopeCheckpointFirst(boundary, plan);
+    const checkpointFailed = await scopeCheckpointFirst(boundary, plan, running);
     const updatedAfterInsert = [...updatedNames];
     let dry: WholeOrgDryRun | undefined;
     let priced: WholeOrgPriced;
@@ -14037,6 +14106,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       }
     }
     for (const line of writePlanLines(plan, storageCheck, args.target)) say(line);
+    for (const line of muteNarrowed) say(line);
     const asBusiness = personAccountsAsBusinessLine(measures, args.source, args.target);
     if (asBusiness !== undefined) say(asBusiness);
     for (const line of wholeOrgGateLines(
@@ -14187,13 +14257,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // counts it: on a trap org, 41 accounts and their 1 200 contacts were
     // said to take 2.58 MB of the 5 MB it had left, and a flow no mute
     // reaches opens a task under each contact, about 2.3 MB more.
-    const automation = automationRoomOf(
-      { firing: stillRunningOf(gated, undefined, runWrites).firing },
-      (objectApiName, act) => runWrites(objectApiName, act),
+    const { running, lines: muteNarrowed } = atTheRows(boundary, plan);
+    const automation = automationRoomOf(running, (objectApiName, act) =>
+      rowWrites(objectApiName, act),
     ).perRecord;
     const check = storageCheckOf(plan, storage, automationBytesOf(plan, automation));
     say('');
     for (const line of writePlanLines(plan, check, args.target)) say(line);
+    for (const line of muteNarrowed) say(line);
     // The daily API requests the rows take of the target, read with its
     // storage, or on their own when the storage could not be read: a clone
     // into an org whose integrations had spent the day's requests stopped part
@@ -14214,7 +14285,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         written: boundary.objects
           .map(({ objectApiName }) => objectApiName)
           .filter((name) => writing.has(name)),
-        running: { firing: stillRunningOf(gated, undefined, runWrites).firing },
+        running,
       };
       try {
         checkpointPlanned = { ask, estimate: await checkpoints.scope(ask) };
@@ -14351,9 +14422,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     // Let through: what it is about to write, for a gate of the same target
     // to take off until the run's entry ends it, as the panel notes it. Two
-    // runs into one org at once did not see each other.
+    // runs into one org at once did not see each other. Its end is weighed
+    // as this gate weighs each record, a person account at 4 KB.
     if (targetOrgId !== undefined && !args.rehearse) {
-      noteRunBegun({ action: 'forge_execute', orgId: targetOrgId, operationId }, check.estimateMB);
+      noteRunBegun(
+        { action: 'forge_execute', orgId: targetOrgId, operationId },
+        { mb: check.estimateMB, rowBytes: rowBytesOf(plan) },
+      );
     }
   };
 
@@ -14449,6 +14524,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // ran, what they lifted beside, and whether they were taken back. Of a
     // dry run, what a real one would do, and the plan it is made from.
     ...(mutedAutomation ? { mutedAutomation } : args.dryRun ? dryRunMuteOf(mute) : {}),
+    // What the mute planned again once the rows were read no longer assigns
+    // and lifts, each by name.
+    ...(mutePlannedAgain ? { mutePlannedAgain } : {}),
     // Its API requests: what the gate priced, and what each org was sent.
     ...apiRequestsDocument(),
     // What may refuse a removal of the run's records, per object: the flows
@@ -14525,6 +14603,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         ? { ...targetAutomation, deliverability: emails.ofRun.read.reading }
         : targetAutomation,
       ...dryRunMuteOf(mute),
+      ...(mutePlannedAgain ? { mutePlannedAgain } : {}),
       removalRisks,
       targetGaps: gapsWithAnswers(targetGaps, gapDecisions),
       wholeOrg: {
@@ -14649,7 +14728,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     say(
       relayedByAnEnvironment()
         ? `journal: ${journalPath}`
-        : `journal: ${journalPath} (--resume ${journalPath} takes the run up if it stops)`,
+        : `journal: ${journalPath} (--resume ${typedWord(journalPath)} takes the run up if it stops)`,
     );
   }
   /** The part of the journal this run writes, once it began it. */
@@ -14887,8 +14966,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     mutedAutomation = lease.outcome;
     // A set the lease does not hold leaves running what it was to keep quiet:
     // a sender of it the run was not refused for refuses it now, and the
-    // run's end gives the lease back, nothing written.
-    const relit = emails?.afterLease(lease.outcome, args.acceptEmails);
+    // run's end gives the lease back, nothing written. Weighed against the
+    // plan the lease was taken from, made again for the rows.
+    const relit = emails?.afterLease(
+      lease.outcome,
+      args.acceptEmails,
+      mute.plan ? { plan: mute.plan, writes: rowWrites } : undefined,
+    );
     if (relit) throw new ForgeRunGateError(relit.code, relit.message);
     return {
       ...allowedAtTheGate,

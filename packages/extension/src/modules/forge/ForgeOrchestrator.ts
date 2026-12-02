@@ -371,7 +371,8 @@ export type ForgeRunOptions = Pick<
   /**
    * Of a clone from records (`isRecordScoped`), what its caller hands over
    * beside its config: the ids named one by one in place of a query (the
-   * command line's repeated `--record`), a dry run's plan to take up, where
+   * command line's repeated `--record`), a dry run's plan to take up, or
+   * what one swept past its day held, where
    * to keep the roots read, the fingerprint kept with them, what the source
    * has left today, and a lower bound on the records read in all
    * (`--max-read-total`). See `ExecuteOptions.roots`.
@@ -381,6 +382,7 @@ export type ForgeRunOptions = Pick<
     | 'ids'
     | 'plan'
     | 'planOfTheRunRetried'
+    | 'planPastItsDay'
     | 'keepAt'
     | 'fingerprint'
     | 'sourceRequestsLeft'
@@ -614,6 +616,7 @@ function rootsOf(
   const handed = {
     ...(given?.plan ? { plan: given.plan } : {}),
     ...(given?.plan && given.planOfTheRunRetried ? { planOfTheRunRetried: true as const } : {}),
+    ...(!given?.plan && given?.planPastItsDay ? { planPastItsDay: given.planPastItsDay } : {}),
     ...(given?.keepAt !== undefined ? { keepAt: given.keepAt } : {}),
     ...(given?.fingerprint !== undefined ? { fingerprint: given.fingerprint } : {}),
     ...(given?.sourceRequestsLeft !== undefined

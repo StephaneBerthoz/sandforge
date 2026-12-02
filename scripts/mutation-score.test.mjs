@@ -132,7 +132,13 @@ test('the Stryker workflow runs every config and reads the report that config wr
 
 /**
  * Wall times of runs with no incremental file, in seconds, measured locally at
- * concurrency 4, and the words the workflow header uses for each config.
+ * concurrency 4 on 15 September 2026, and the words the workflow header uses
+ * for each config. To measure them again, dispatch the Stryker workflow with
+ * `force` ticked: each leg tests every mutant on a runner, the caches left as
+ * they are, and its line "Done in …" gives the time; the header then names the
+ * runner instead of this machine. Locally, `pnpm exec stryker run <config>
+ * --force` from the repository root does the same (`--ignorePatterns dist` too
+ * in a worktree whose `dist` is a link).
  */
 const COLD_RUNS = [
   { name: 'shared', label: 'packages/shared', seconds: [48] },
@@ -183,11 +189,12 @@ test('the Stryker workflow gives each config a run time its cold runs fit in', (
 
 /**
  * The extension leg on GitHub's runners, read from the logs of its runs of
- * 17 to 19 November 2026, in seconds: the setup before Stryker starts, the
- * initial test run, and the mutation phase after it. The longest of each over
- * the forty runs since 3 November are here. On 44098161849 the job's own limit,
+ * 17 November to 2 December 2026, in seconds: the setup before Stryker starts,
+ * the initial test run, and the mutation phase after it. The longest of each
+ * over the runs since 3 November are here. On 44098161849 the job's own limit,
  * thirty minutes then, cut the mutation phase at 399 mutants of 413, so its
- * figure is the least that phase needed.
+ * figure is the least that phase needed. From 20 November the initial test
+ * run took up to 12 min 11 s, a quarter longer than the longest before.
  */
 const RUNNER_RUNS = [
   { run: 44238683596, setup: 26, initial: 583, mutation: 544 },
@@ -195,6 +202,8 @@ const RUNNER_RUNS = [
   { run: 44249323534, setup: 29, initial: 563, mutation: 448 },
   { run: 44098161849, setup: 27, initial: 556, mutation: 1224 },
   { run: 44395185297, setup: 45, initial: 515, mutation: 581 },
+  { run: 44783396765, setup: 30, initial: 727, mutation: 1052 },
+  { run: 45122739448, setup: 29, initial: 731, mutation: 2 },
 ];
 
 test('the extension config gives its initial test run half again the longest a runner took', () => {
@@ -224,6 +233,122 @@ test('the Stryker job outlasts its setup, the initial test run its configs allow
   assert.ok(limit >= needed, `timeout-minutes gives ${limit} s, a run may need ${needed} s`);
 });
 
+/**
+ * The extension leg's run that tested the most mutants on a runner, 830 of
+ * 1 544 on 13 November 2026, in seconds: the nearest to a run with no
+ * incremental cache in the two hundred since 16 October, none of which was
+ * one. Its config held 1 718 mutants on 2 December.
+ */
+const WIDEST_RUN = { run: 43422760986, initial: 523, mutants: 830, mutation: 1018 };
+const EXTENSION_MUTANTS = 1718;
+
+test('the Stryker job outlasts a run that tests every mutant, as a lost cache or a forced dispatch runs it', () => {
+  // Cut, such a run writes no incremental report and its job saves no cache:
+  // the next run starts from nothing again, and is cut again. A mutant is
+  // priced as on the widest run, scaled by how much longer the initial test
+  // run takes since: the tests that reach the engine grew with it.
+  const job = strykerYaml.slice(strykerYaml.indexOf('\njobs:'));
+  const limit = Number(job.match(/^\s+timeout-minutes: (\d+)/m)?.[1]) * 60;
+  const ceiling = readConfig('stryker.extension.conf.json').dryRunTimeoutMinutes * 60;
+  const setup = Math.max(...RUNNER_RUNS.map((run) => run.setup));
+  const slowdown = Math.max(...RUNNER_RUNS.map(({ initial }) => initial)) / WIDEST_RUN.initial;
+  const mutation = EXTENSION_MUTANTS * (WIDEST_RUN.mutation / WIDEST_RUN.mutants) * slowdown;
+  const needed = Math.round(setup + ceiling + mutation * 1.5);
+  assert.ok(limit >= needed, `timeout-minutes gives ${limit} s, a cold run may need ${needed} s`);
+});
+
+/** The inputs a dispatch of the Stryker workflow takes, as `{ name: block }`. */
+const dispatchInputs = () => {
+  const block = strykerYaml.slice(strykerYaml.indexOf('  workflow_dispatch:'));
+  const inputs = block.slice(block.indexOf('    inputs:\n'), block.search(/\n\S/));
+  return Object.fromEntries(
+    inputs
+      .split(/\n(?= {6}\w)/)
+      .slice(1)
+      .map((input) => [input.trim().split(':')[0], input]),
+  );
+};
+
+/** The `env:` of the step `name`, as written. */
+const envOf = (name) =>
+  Object.fromEntries(
+    [
+      ...(stepOf(name).match(/\n\s+env:\n((?:\s{10}\w+: .+\n?)+)/)?.[1] ?? '').matchAll(
+        /^\s+(\w+): (.+)$/gm,
+      ),
+    ].map(([, key, value]) => [key, value.trim()]),
+  );
+
+test(
+  'a dispatch with force tests every mutant of each leg, and leaves the caches as they are',
+  {
+    skip: process.platform === 'win32' && 'the step runs under bash on an Ubuntu runner',
+  },
+  () => {
+    const force = dispatchInputs().force ?? '';
+    assert.match(force, /^\s+type: boolean$/m, 'the dispatch takes no force box');
+    assert.match(force, /^\s+default: false$/m, 'a dispatch forces unless told not to');
+    // The box reaches the script through env, as the glob does.
+    assert.equal(envOf('Run Stryker').FORCE, '${{ github.event.inputs.force }}');
+
+    // The step's script, run with a pnpm that only says what it was asked.
+    const run = stepOf('Run Stryker').split('\n        run: |\n')[1] ?? '';
+    const scriptText = run.replace(/^ {10}/gm, '');
+    const dir = mkdtempSync(join(tmpdir(), 'stryker-step-'));
+    try {
+      writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n', {
+        mode: 0o755,
+      });
+      const step = (FORCE, MUTATE_GLOB = '') => {
+        const calls = join(dir, `calls-${FORCE}-${MUTATE_GLOB.length}`);
+        const output = join(dir, `output-${FORCE}-${MUTATE_GLOB.length}`);
+        writeFileSync(calls, '');
+        writeFileSync(output, '');
+        const ran = spawnSync('bash', ['-e', '-c', scriptText], {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${dir}:${process.env.PATH}`,
+            CALLS: calls,
+            GITHUB_OUTPUT: output,
+            CONFIG: 'stryker.extension.conf.json',
+            SCOPE: 'packages/extension/src/core/engine',
+            MUTATE_GLOB,
+            FORCE,
+          },
+        });
+        assert.equal(ran.status, 0, ran.stderr);
+        return { calls: readFileSync(calls, 'utf8').trim(), output: readFileSync(output, 'utf8') };
+      };
+      const forced = 'exec stryker run stryker.extension.conf.json --force';
+      assert.equal(step('true').calls, forced);
+      assert.equal(step('false').calls, 'exec stryker run stryker.extension.conf.json');
+      // A push, a pull request or the nightly: no input at all.
+      assert.equal(step('').calls, 'exec stryker run stryker.extension.conf.json');
+      const glob = 'packages/extension/src/core/engine/retry/*.ts';
+      assert.equal(
+        step('true', glob).calls,
+        `exec stryker run stryker.extension.conf.json --mutate ${glob} --force`,
+      );
+      const outside = step('true', 'packages/shared/src/utils/*.ts');
+      assert.equal(outside.calls, '');
+      assert.match(outside.output, /^skipped=true$/m);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    // The cache it restores is the one every run restores, and a forced run
+    // saves its own under its run id: one cut leaves the others in place.
+    const cache = stepOf('Restore Stryker incremental cache');
+    assert.doesNotMatch(cache, /^\s+if:/m);
+    assert.match(
+      cache,
+      /key: stryker-incremental-\$\{\{ matrix\.name \}\}-\$\{\{ github\.run_id \}\}/,
+    );
+    assert.doesNotMatch(strykerYaml, /cache delete|actions\/cache\/(?:save|delete)|delete-cache/);
+  },
+);
+
 test('the score step fails when the script does, even though its output is piped', () => {
   // A step without `shell: bash` runs under `bash -e` with no pipefail: a
   // malformed report makes the script throw, `tee` exits 0, and the step goes
@@ -232,6 +357,63 @@ test('the score step fails when the script does, even though its output is piped
   const body = step.slice(0, step.indexOf('\n      - '));
   assert.match(body, /node scripts\/mutation-score\.mjs[^\n]*\|/);
   assert.match(body, /^\s+shell: bash\s*$|set -o pipefail/m);
+});
+
+/** The body of the step `name` of the Stryker workflow, up to the next step. */
+const stepOf = (name) => {
+  const step = strykerYaml.slice(strykerYaml.indexOf(`- name: ${name}\n`));
+  return step.slice(0, step.indexOf('\n      - '));
+};
+
+/**
+ * Whether a step's `if:` runs it, for the outcome of the Run Stryker step and
+ * the job's state then, as GitHub reads it: a condition naming no status
+ * function stands for `success() && (…)`.
+ */
+const runsAfter = (condition, { outcome, failed = false, cancelled = false, skipped = '' }) => {
+  const status = /\b(?:always|success|failure|cancelled)\(\)/.test(condition)
+    ? condition
+    : `success() && (${condition})`;
+  const expression = status
+    .replace(/\balways\(\)/g, 'true')
+    .replace(/\bsuccess\(\)/g, String(!failed && !cancelled))
+    .replace(/\bfailure\(\)/g, String(failed))
+    .replace(/\bcancelled\(\)/g, String(cancelled))
+    .replace(/\bsteps\.stryker\.outcome\b/g, `'${outcome}'`)
+    .replace(/\bsteps\.stryker\.outputs\.skipped\b/g, `'${skipped}'`);
+  assert.match(expression, /^[\s\w'!=&|()]+$/, `a condition this test cannot read: ${condition}`);
+  return new Function(`return ${expression};`)();
+};
+
+test('the steps that read Stryker’s report run once Stryker has run, and a missing report sends the reader to its log', () => {
+  // The nightlies of 7 and 8 November stopped in Stryker's initial test run,
+  // a checkpoint test failing on that day, and the run page said only what
+  // the score step said: "Stryker wrote no report". A pull request whose
+  // install failed got the same line, from a Stryker that never started.
+  for (const name of ['Mutation score', 'Upload HTML report', 'Upload JSON report']) {
+    const condition = stepOf(name).match(/^\s+if: (.+)$/m)?.[1] ?? '';
+    assert.equal(runsAfter(condition, { outcome: 'success' }), true, `${name} after a run`);
+    assert.equal(
+      runsAfter(condition, { outcome: 'failure', failed: true }),
+      true,
+      `${name} after a run that failed`,
+    );
+    assert.equal(
+      runsAfter(condition, { outcome: 'skipped', failed: true }),
+      false,
+      `${name} after an install that failed`,
+    );
+    assert.equal(
+      runsAfter(condition, { outcome: 'success', skipped: 'true' }),
+      false,
+      `${name} after a leg with nothing to mutate`,
+    );
+  }
+  assert.match(
+    stepOf('Mutation score'),
+    /::error::[^\n]*Run Stryker/,
+    'a missing report does not say which step tells why',
+  );
 });
 
 test('the Stryker workflow runs when anything that changes what it measures changes', () => {

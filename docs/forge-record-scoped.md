@@ -85,8 +85,12 @@ ForgeOrchestrator.execute(graph, config)
        │    the clone holds records of it — an object skipped whole, which the
        │    audit entry names, its count unknown. An object the target does
        │    not have (its describe answers `NOT_FOUND`, as it does for one the
-       │    user the run writes as cannot see) is not read at all: skipped
-       │    whole, said once as not in the target org, its count unknown. A
+       │    user the run writes as cannot see) is not read at all: once every
+       │    row is read, its records under what the run read are counted in
+       │    the source (`SELECT COUNT()` of the statements its read would
+       │    send); none, it is only skipped, the run losing nothing; some, or
+       │    a count refused, skipped whole, said once as not in the target
+       │    org, with the count when there is one. A
        │    check that failed otherwise is reported for that object, which is
        │    still attempted. Reference data is matched by name, never
        │    inserted, so it is not asked about.
@@ -171,9 +175,12 @@ for.
 
 - An email field's address goes in under `.invalid`, the domain kept from ever
   resolving: `jane@acme.com` becomes `jane@acme.com.invalid`, as Salesforce
-  leaves the users' addresses of a refreshed sandbox. One already under
-  `.invalid` is left; one the field's length cannot hold with the suffix
-  becomes a short address of its own under `example.invalid`.
+  leaves the users' addresses of a refreshed sandbox — or under `.test`,
+  reserved as well, when the target refuses `.invalid`: a validation rule
+  that names the field and refuses the row has it go again with
+  `jane@acme.com.test`, once (`stages/contactPointForms.ts`). One already
+  under `.invalid` or `.test` is left; one the field's length cannot hold with
+  the suffix becomes a short address of its own under `example.invalid`.
 - A phone field's number becomes a fictional one of the mobile range kept for
   fiction, drawn as the Frozen dataset draws its numbers: the same number gives
   the same one throughout the run, another in the next, and two numbers never
@@ -184,7 +191,11 @@ for.
   form of the fiction is as long as becomes `+3363998XXXX`, or the national
   form, `063998XXXX`, in a field too short for the country code. Past the
   10 000 numbers of the range, a number is left out, its field empty, and
-  counted (`numbersExhausted`).
+  counted (`numbersExhausted`). A validation rule that names the field and
+  refuses the row has it go again with the same number in up to three other
+  layouts — `+33 (0)6 39 98 XX XX`, `+33(0)63998XXXX`, `+3363998XXXX` — then
+  without the field; the summary counts, field by field, the rows written
+  under another form and those written without it (`refusedForms`).
 - A text field whose API name gives it to either — `Notification_Email__c`,
   `SMS_Number__c` — has each address, or each run of seven digits or more, in
   its value treated so; a checkbox or a picklist named like one is left alone.
@@ -783,9 +794,13 @@ excluded from this run`). Skipped before its read, as a run of whole tables
 skips it, it counts none: the run never learned how many rows it held. An
 object the target takes no insert of, whose records the clone holds, is flagged
 the same way and counts none either, one row having been read to know; so is an
-object the target does not have, which is not read at all (`Skipped X (not in
-the target org)`), the run ending partial or failed as for any object skipped
-whole. The run's audit entry names such an object either way, marked skipped —
+object the target does not have, which is not read at all, when the source
+holds records of it under what the run read, or would not count them
+(`Skipped X (not in the target org)`, its message saying how many it counted),
+the run ending partial or failed as for any object skipped whole. One the
+source holds none of there is only skipped (`Skipped X (not in the target org;
+the source holds none of its records under what the run read)`), and the run
+lost nothing of it. The run's audit entry names such an object either way, marked skipped —
 `counted`, or `uncounted` when the run never learned its rows — and the Audit
 Trail page says it was skipped, and that its record count is unknown when it
 is. An object read with no row left to write lost nothing, and is only skipped.

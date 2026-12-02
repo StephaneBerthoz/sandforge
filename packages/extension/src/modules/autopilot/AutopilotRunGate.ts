@@ -16,6 +16,7 @@
  */
 
 import type {
+  AutopilotFitReport,
   CheckpointRefusal,
   ExecutionPlan,
   ForgeEmailLimit,
@@ -258,6 +259,33 @@ export interface AutopilotSource {
   org: string;
   /** Its daily API requests, as its `/limits` say them. */
   readApiBudget: () => Promise<ApiBudget>;
+  /**
+   * What the scan and the fit read of it to make the plan, spent before any
+   * gate ({@link sourceReadBeforeOf}): said in the question beside the run's
+   * reads. Absent when none was counted.
+   */
+  readBefore?: { scan?: number; fit?: number };
+}
+
+/**
+ * The requests the scan and the fit of the plan under review read of the
+ * source to make it, as the question and Review say them beside the run's
+ * reads, which they are spent before; undefined when none was counted. The
+ * question said the run's reads alone, where the command line said what the
+ * scan had spent of the same day.
+ *
+ * @param scan - The requests the scan sent the source (`SchemaScanResult.sourceRequests`).
+ * @param fit - The fit of the plan under review, when it was fitted.
+ */
+export function sourceReadBeforeOf(
+  scan: number | undefined,
+  fit: Pick<AutopilotFitReport, 'requestsRead'> | undefined,
+): { scan?: number; fit?: number } | undefined {
+  const read = {
+    ...(scan !== undefined && scan > 0 ? { scan } : {}),
+    ...(fit !== undefined && fit.requestsRead > 0 ? { fit: fit.requestsRead } : {}),
+  };
+  return Object.keys(read).length > 0 ? read : undefined;
 }
 
 /**
@@ -387,10 +415,12 @@ export interface AutopilotGateInput {
 /**
  * Hold a plan to the gate, as the panel holds it: refused past the storage
  * the target has left; asked about past `confirmAboveRecords` records, near
- * that storage, when the target would not say what it has left, past a
- * daily email limit the target's flows would send against, as Forge's gate
- * asks, or when what the target runs could not be read, as Sync's asks; let
- * through otherwise.
+ * that storage, when its writes would leave the target under a tenth of its
+ * daily API requests, as a seed is asked, when the target would not say
+ * what it has left, past a daily email limit the target's flows would send
+ * against, as Forge's gate asks, when what the target runs could not be
+ * read, as Sync's asks, or when its reads would leave the source under a
+ * tenth of its daily API requests; let through otherwise.
  *
  * Asked to take a checkpoint first, the plan is refused before its question
  * when the checkpoint's scope was refused, its requests are counted with the
@@ -447,12 +477,18 @@ export async function gateAutopilotWrite(
     ...deliverabilityPartOf(input.runEmails?.ofRun),
   });
   // The records a lock refuses go again past what was counted, inserts and
-  // updates alike: said, with their bound, as Sync's gate says them.
+  // updates alike: said, with their bound, as Sync's gate says them. Short of
+  // them, a plan that would leave the target under a tenth of its day is
+  // asked about, as a seed is: it went on without a word.
   const overBudget = apiBudgetRefusal(api, input.org, LOCK_RESENDS_NOT_COUNTED);
   if (overBudget) return { go: false, code: 'API_BUDGET_EXCEEDED', message: overBudget, check };
   // And past those its source has left: the run reads every record it
   // writes from it, and stopped part way, it would take the source's own
   // integrations down with it. A source that would not say is not judged.
+  // One the reads would leave under a tenth of its day's requests is asked
+  // about, in its figures: only past them was it refused, and short of that
+  // a run went on without a word.
+  let sourceNear: WriteConfirmation['sourceApiRequests'];
   if (input.source) {
     const reads = await autopilotSourceApiCheck(plan, input.source.readApiBudget);
     const overSource = sourceApiBudgetRefusal(reads, input.source.org);
@@ -463,6 +499,18 @@ export async function gateAutopilotWrite(
         message: overSource,
         check,
         source: { estimate: reads.estimate, remaining: reads.remaining, max: reads.max },
+      };
+    }
+    if (reads.verdict === 'near') {
+      const { readBefore } = input.source;
+      sourceNear = {
+        org: input.source.org,
+        estimate: reads.estimate,
+        remaining: reads.remaining,
+        max: reads.max,
+        // And what the scan and the fit read of it before, which the
+        // question said nothing of.
+        ...(readBefore ? { readBefore: { ...readBefore } } : {}),
       };
     }
   }
@@ -497,6 +545,8 @@ export async function gateAutopilotWrite(
     unreadEmails.length === 0 &&
     uncounted === undefined &&
     checkpoint === undefined &&
+    api.verdict !== 'near' &&
+    sourceNear === undefined &&
     !delivered
   ) {
     return go(false);
@@ -517,6 +567,7 @@ export async function gateAutopilotWrite(
     ...(unreadEmails.length > 0 ? { emailsUnread: unreadEmails } : {}),
     ...(uncounted !== undefined ? { emailsUncounted: uncounted } : {}),
     ...confirmationApiOf(api),
+    ...(sourceNear !== undefined ? { sourceApiRequests: sourceNear } : {}),
     ...(checkpoint !== undefined ? { checkpoint } : {}),
     ...emailsGate?.confirmation,
   });

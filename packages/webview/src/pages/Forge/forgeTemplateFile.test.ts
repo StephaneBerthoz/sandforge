@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ForgeTemplate } from '@sandforge/shared';
-import {
-  TEMPLATE_FILE_MAX_BYTES,
-  readTemplateFile,
-  templateFileContent,
-  templateFileName,
-} from './forgeTemplateFile';
+import { templateFileContent, templateFileName } from './forgeTemplateFile';
 
 const TEMPLATE: ForgeTemplate = {
   id: 'tpl-1',
@@ -40,36 +35,11 @@ describe('templateFileName', () => {
   });
 });
 
-describe('readTemplateFile', () => {
-  it('reads back the file a template was exported to, as it was', () => {
-    const reading = readTemplateFile(templateFileContent(TEMPLATE));
+describe('templateFileContent', () => {
+  it('writes the template as the workspace’s file holds it, a line of its own at the end', () => {
+    const content = templateFileContent(TEMPLATE);
 
-    expect(reading).toEqual({ ok: true, template: TEMPLATE });
-  });
-
-  it('reads a file saved with a byte order mark', () => {
-    expect(readTemplateFile(`\uFEFF${templateFileContent(TEMPLATE)}`).ok).toBe(true);
-  });
-
-  it('refuses a file that is not JSON', () => {
-    expect(readTemplateFile('id: tpl-1')).toEqual({ ok: false, reason: 'not_json' });
-  });
-
-  it('refuses a template the schema refuses, naming the part it refused', () => {
-    const forged = { ...TEMPLATE, config: { ...TEMPLATE.config, excludedObjects: ['Task; DROP'] } };
-
-    expect(readTemplateFile(JSON.stringify(forged))).toEqual({
-      ok: false,
-      reason: 'not_template',
-      where: 'config.excludedObjects.0',
-    });
-    expect(readTemplateFile('[]')).toEqual({ ok: false, reason: 'not_template', where: '' });
-  });
-
-  it('refuses a file larger than any template', () => {
-    expect(readTemplateFile(' '.repeat(TEMPLATE_FILE_MAX_BYTES + 1))).toEqual({
-      ok: false,
-      reason: 'too_large',
-    });
+    expect(JSON.parse(content)).toEqual(TEMPLATE);
+    expect(content.endsWith('}\n')).toBe(true);
   });
 });

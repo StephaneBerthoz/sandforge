@@ -480,6 +480,47 @@ describe('useClone', () => {
       expect(result.current.adminCopy).toBe('');
     });
 
+    it('names every object the target does not show, and gives its admin the deploy and grants of each', () => {
+      // One object was named a refusal: unticked or deployed, the next one
+      // was refused the same way, and the admin got them one at a time.
+      const { result, rerender } = previewSent();
+      const failed = 'Invoice__c and Receipt__c are not in the target org, or …';
+
+      act(() => {
+        mockPreviewState = { ...mockPreviewState, loading: false, error: failed };
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'host-error',
+              type: 'seed:clone:error',
+              timestamp: Date.now(),
+              correlationId: 'wv-preview',
+              payload: {
+                message: failed,
+                code: 'OBJECT_NOT_IN_TARGET',
+                retryable: false,
+                objectApiName: 'Invoice__c',
+                objectApiNames: ['Invoice__c', 'Receipt__c'],
+                org: 'my-dev-org',
+              },
+            },
+          }),
+        );
+      });
+      rerender();
+
+      expect(result.current.error).toBe(
+        'Invoice__c and Receipt__c are not in my-dev-org, or the user SandForge connects as ' +
+          'there may not see them, and nothing was written: untick them to clone the others, or ' +
+          'deploy them to my-dev-org first with Compare (Deploy from Diff) and give that user ' +
+          'access to them.',
+      );
+      expect(result.current.adminCopy.split('\n').filter((line) => line.startsWith('- '))).toEqual([
+        '- Deploy Invoice__c to my-dev-org if it is not there (in SandForge: Compare, then Deploy from Diff), then give the user SandForge writes as Read and Create on Invoice__c (Setup > their profile or a permission set > Object Settings > Invoice__c).',
+        '- Deploy Receipt__c to my-dev-org if it is not there (in SandForge: Compare, then Deploy from Diff), then give the user SandForge writes as Read and Create on Receipt__c (Setup > their profile or a permission set > Object Settings > Receipt__c).',
+      ]);
+    });
+
     it('gives nothing for the admin beside a refusal that asks nothing of them', () => {
       const { result, rerender } = previewSent();
 

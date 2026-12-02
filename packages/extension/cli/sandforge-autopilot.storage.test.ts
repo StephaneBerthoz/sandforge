@@ -1,0 +1,155 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(actual.loadOrg), makeConn: vi.fn(actual.makeConn) };
+});
+// What the target runs, as the reader Forge's clone command reads it with
+// would answer: nothing.
+vi.mock('./sandforge-clone.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: () => ({
+    read: async () => ({
+      objectsRead: [],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 0,
+    }),
+  }),
+}));
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadOrg, makeConn } from './sfSession.js';
+import { main } from './sandforge-autopilot';
+import { countingConnection, largeOrg } from '../src/test/largeOrg';
+import {
+  noteStorageBegun,
+  noteStorageSaid,
+  storageWrittenDirOf,
+  uncountedWritesOf,
+} from '../src/modules/forge/storageWritten.js';
+
+/** The target's own id, as its Organization record gives it. */
+const ORG_ID = '00D000000000001AAA';
+/** 2 KB a record, as the gate sizes a lead. */
+const bytesOf = (_object: string, rows: number): number => rows * 2 * 1024;
+
+/** The command line, after the script's own two words. */
+const argv = (...rest: string[]) => [
+  'node',
+  'sandforge-autopilot.ts',
+  '--source',
+  'SRC',
+  '--target',
+  'TGT',
+  ...rest,
+];
+
+/**
+ * A source and a sandbox target over the same large org, the target with
+ * 150 MB of data storage left of 200; `onCreate` is told of each write.
+ */
+function orgs(onCreate: () => void = () => {}) {
+  const org = largeOrg();
+  const source = countingConnection(org);
+  const target = countingConnection(org);
+  const conn = {
+    ...target.conn,
+    query: async (soql: string) =>
+      soql.includes('FROM Organization')
+        ? { records: [{ Id: ORG_ID, IsSandbox: true }], totalSize: 1, done: true as const }
+        : target.conn.query(soql),
+    request: async () => ({ DataStorageMB: { Max: 200, Remaining: 150 } }),
+    sobject: (name: string) => ({
+      ...target.conn.sobject(name),
+      create: async (records: unknown[]) => {
+        onCreate();
+        return records.map((_, i) => ({ id: `new-${i}`, success: true, errors: [] }));
+      },
+    }),
+  };
+  // The org's id as `sf org display` gives it: what a plan-only run, which
+  // does not ask the target what it is, reads the registry by.
+  vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+    alias,
+    username: `${alias}@example.invalid`,
+    accessToken: 'token',
+    instanceUrl: 'https://example.invalid',
+    ...(alias === 'TGT' ? { orgId: ORG_ID } : {}),
+  }));
+  vi.mocked(makeConn).mockImplementation(
+    (session) => (session.alias === 'SRC' ? source.conn : conn) as never,
+  );
+}
+
+/** The notes of the target's file, as the registry keeps them. */
+function notesOfTheTarget(): Array<Record<string, unknown>> {
+  return readFileSync(join(storageWrittenDirOf(), `${ORG_ID.slice(0, 15)}.ndjson`), 'utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+describe('sandforge-autopilot — what a run is still writing, for the storage gates of its target', () => {
+  let out: string[];
+
+  beforeEach(() => {
+    out = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+  });
+
+  it('notes before its first write what its gate let it through to write, under its run, and its end closes it', async () => {
+    // Two runs into one org at once did not see each other: the second's
+    // gate read the room the first was about to take. The command's note
+    // was wired with no test of its own.
+    let whileWriting: ReturnType<typeof uncountedWritesOf>;
+    orgs(() => {
+      whileWriting ??= uncountedWritesOf(ORG_ID, 150, bytesOf);
+    });
+
+    await main(argv('--object', 'Lead', '--json'));
+
+    expect(whileWriting).toMatchObject({ runs: 1, writing: 1 });
+    expect(whileWriting?.mb).toBeGreaterThan(0);
+    const notes = notesOfTheTarget();
+    const begun = notes.find((note) => note.begunMB !== undefined);
+    expect(begun).toMatchObject({ run: expect.stringMatching(/^sandforge-autopilot-\d+$/) });
+    expect(begun?.pid).toBe(process.pid);
+    // With what its gate weighed a record of each object at, which its end
+    // is weighed by: a plan of person accounts was taken off once ended as
+    // one of any accounts.
+    expect(begun?.rowBytes).toEqual(expect.objectContaining({ Lead: 2048 }));
+    // Its end, under the same run, after it began: no longer still writing.
+    const ended = notes.filter((note) => note.run === begun?.run && note.begunMB === undefined);
+    expect(ended).toHaveLength(1);
+    expect(notes.indexOf(ended[0] as Record<string, unknown>)).toBeGreaterThan(
+      notes.indexOf(begun as Record<string, unknown>),
+    );
+    expect(uncountedWritesOf(ORG_ID, 150, bytesOf)).not.toHaveProperty('writing');
+  });
+
+  it('takes off, at its gate, what another run from this machine is still writing to the same org', async () => {
+    orgs();
+    noteStorageSaid(ORG_ID, 150);
+    noteStorageBegun(ORG_ID, 'another-run', 3);
+
+    await main(argv('--object', 'Lead', '--plan-only'));
+
+    expect(out.join('')).toContain(
+      'TGT: 150 MB left of 200 MB (about 3 MB of it taken by what a run from this machine is ' +
+        'still writing to TGT, begun 1 minute(s) ago, which Salesforce has not counted yet)',
+    );
+  });
+});

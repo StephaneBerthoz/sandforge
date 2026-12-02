@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PassThrough } from 'node:stream';
-import { confirm, hidden, typed, type PromptStreams } from './prompt.js';
+import { confirm, endQuestionLine, hidden, typed, type PromptStreams } from './prompt.js';
 
 /** A terminal, or a CI step's stdin when `tty` is false, and what was written to it. */
 function streams(tty: boolean): { io: PromptStreams; input: PassThrough; asked: () => string } {
@@ -102,6 +102,35 @@ describe('a question on the terminal', () => {
     await expect(asking).resolves.toBe('');
     expect(asked()).toBe('Type TGT to deploy it: \n');
     expect(input.listenerCount('data')).toBe(0);
+  });
+
+  it('ends the line of a question waiting on its answer for what a stop says next, and ends it no more once stopped', async () => {
+    // The stop's line said under the question, then the question's own
+    // newline as it stopped: a blank line between it and what came after.
+    const { io, asked } = streams(true);
+    const stop = new AbortController();
+    expect(endQuestionLine()).toBe(false);
+
+    const asking = confirm('Write 11 records?', io, stop.signal);
+    expect(endQuestionLine()).toBe(true);
+    expect(endQuestionLine()).toBe(false);
+    stop.abort();
+
+    await expect(asking).resolves.toBe(false);
+    expect(asked()).toBe('Write 11 records? [y/N] \n');
+    // Answered, the question has no line left open.
+    expect(endQuestionLine()).toBe(false);
+  });
+
+  it('leaves a question answered with no line open for a stop that comes after', async () => {
+    const { io, input, asked } = streams(true);
+
+    const asking = typed('Type TGT to delete them:', io);
+    input.write('TGT\n');
+    await expect(asking).resolves.toBe('TGT');
+
+    expect(endQuestionLine()).toBe(false);
+    expect(asked()).toBe('Type TGT to delete them: ');
   });
 
   it('stops the command with exit 2 when no terminal is there to answer, and says to give --yes', async () => {

@@ -27,7 +27,7 @@ import type {
 } from '@sandforge/shared';
 import {
   FILE_COPY_DEFAULT_MAX_MB,
-  forgeNodeStatusSchema,
+  isForgeNodeStatus,
   withForgeClassification,
 } from '@sandforge/shared';
 import i18n from '../i18n';
@@ -1687,15 +1687,19 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
 function progressUpdate(payload: unknown): ForgeProgressUpdate | null {
   if (!payload || typeof payload !== 'object') return null;
   const event = payload as Record<string, unknown>;
-  const status = forgeNodeStatusSchema.safeParse(event.status);
-  if (typeof event.objectName !== 'string' || event.objectName === '' || !status.success) {
+  const { status } = event;
+  if (
+    typeof event.objectName !== 'string' ||
+    event.objectName === '' ||
+    !isForgeNodeStatus(status)
+  ) {
     return null;
   }
   const count = (value: unknown): number | undefined =>
     typeof value === 'number' ? value : undefined;
   return {
     objectName: event.objectName,
-    status: status.data,
+    status,
     progress: count(event.progress),
     message: typeof event.message === 'string' ? event.message : undefined,
     recordCount: count(event.recordCount),

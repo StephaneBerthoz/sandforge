@@ -118,5 +118,11 @@ describe('FrozenCoverageNotes', () => {
     const text = screen.getByTestId('coverage').textContent ?? '';
     expect(text).toContain('left empty by the rules');
     expect(text).toContain('BusinessHours.Name, OperatingHours.Name');
+    // And how to give each one, before a load asks: a dry run of the load
+    // after it was the first to name requiredFieldDefaults.
+    expect(text).toContain(
+      'Give each a rule that pseudonymizes it rather than clearing it and extract again, or ' +
+        'declare its value in requiredFieldDefaults of the configuration.',
+    );
   });
 });

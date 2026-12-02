@@ -16,7 +16,9 @@ import type { SeedOrchestratorDependencies } from '../../modules/seed/SeedOrches
 import { LOCALE_DATA } from '../../modules/seed/LocaleData.js';
 import { ErrorResolver } from '../../modules/ai/ErrorResolver.js';
 import { seedRequestsEstimate } from '../../modules/seed/seedStorage.js';
-import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { storageWrittenDirOf, uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 import type { AIProvider } from '../../modules/ai/types.js';
 
 vi.mock('../../logger.js', () => ({
@@ -214,6 +216,15 @@ describe('SeedOpsHandler — storage and locale', () => {
 
     expect(whileWriting).toMatchObject({ runs: 1, writing: 1 });
     expect(whileWriting?.mb).toBeGreaterThan(0);
+    // With what its gate weighed a record of each object at, which its end
+    // is weighed by: a person account's run was taken off once ended as any
+    // account's.
+    const begun = readFileSync(join(storageWrittenDirOf(), `${org.slice(0, 15)}.ndjson`), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((note) => 'begunMB' in note);
+    expect(begun?.['rowBytes']).toEqual(expect.objectContaining({ Account: 2048 }));
     // Its entry, written as it ended, ends it: it created nothing.
     await vi.waitFor(() => expect(uncountedWritesOf(org, 5, sized)).toBeUndefined());
   });

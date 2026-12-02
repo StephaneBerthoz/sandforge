@@ -233,7 +233,7 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
                     >
                       {title}
                     </Dialog.Title>
-                    <Dialog.Description className="text-xs text-(--vscode-descriptionForeground,#868686) mt-2">
+                    <Dialog.Description className="text-xs text-text-secondary mt-2">
                       {description}
                     </Dialog.Description>
                     {children && (

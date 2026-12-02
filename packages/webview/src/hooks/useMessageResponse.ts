@@ -160,6 +160,8 @@ function guardRefusal(
   }
   // A CSV import its rows' data storage stopped before the first write, with
   // how many of them the storage left holds: the ways out are the file's.
+  // Of rows none of which fits, the way out is the room: no part of a split
+  // file would go in.
   if (code === 'CSV_STORAGE_EXCEEDED') {
     const { rows, fitting, estimateMB, remainingMB, maxMB, org } = payload;
     return typeof rows === 'number' &&
@@ -168,15 +170,20 @@ function guardRefusal(
       typeof remainingMB === 'number' &&
       typeof maxMB === 'number' &&
       typeof org === 'string'
-      ? i18n.t('common.refusal.csvStorageExceeded', {
-          count: rows,
-          rows: formatNumber(rows),
-          fitting: formatNumber(fitting),
-          estimate: megabytes(estimateMB),
-          remaining: formatNumber(remainingMB),
-          max: formatNumber(maxMB),
-          org,
-        }) + storageCounted(payload)
+      ? i18n.t(
+          rows > 1 && fitting === 0
+            ? 'common.refusal.csvStorageNoRoom'
+            : 'common.refusal.csvStorageExceeded',
+          {
+            count: rows,
+            rows: formatNumber(rows),
+            fitting: formatNumber(fitting),
+            estimate: megabytes(estimateMB),
+            remaining: formatNumber(remainingMB),
+            max: formatNumber(maxMB),
+            org,
+          },
+        ) + storageCounted(payload)
       : undefined;
   }
   // A seed its records' emails stopped before the first write, past what the

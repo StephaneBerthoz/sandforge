@@ -150,6 +150,7 @@ import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { withGivenAnswer, type SafetyTier } from '../../core/precheck/ProductionGuard.js';
 import { emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { noteStorageWritten } from '../../modules/forge/storageWritten.js';
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import {
   MAX_CHECKPOINT_REFUSED,
@@ -4578,6 +4579,12 @@ export class DataOpsHandler implements DomainHandler {
           this.deps.log(
             `[INFO] Rollback on ${safeObj}: ${brought.undeleted} record(s) brought back from the recycle bin`,
           );
+          // Back from the bin, they take data storage again: noted as they
+          // come back, for a storage gate of the org to take off until
+          // Salesforce counts them. The restore's entry counts what it wrote
+          // over, which takes none, and a seed started meanwhile read room
+          // they had taken back.
+          noteStorageWritten(payload.orgId, { [safeObj]: brought.undeleted });
         }
 
         type JsforceResult = { success: boolean; id?: string; errors?: Array<{ message: string }> };

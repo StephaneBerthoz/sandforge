@@ -75,6 +75,7 @@
       "storageRounding": "Salesforce says what is left rounded to the MB: up to {{mb}} MB of it may be taken already.",
       "csvStorageExceeded_one": "The import was refused before it wrote anything: its {{rows}} row takes about {{estimate}} MB of data storage, and {{org}} has {{remaining}} MB left of {{max}} MB. Free data storage in {{org}}, then import it again.",
       "csvStorageExceeded_other": "The import was refused before it wrote anything: its {{rows}} rows take about {{estimate}} MB of data storage, and {{org}} has {{remaining}} MB left of {{max}} MB, room for about {{fitting}} of them. Split the file and import one part at a time, freeing data storage in {{org}} in between as needed.",
+      "csvStorageNoRoom": "The import was refused before it wrote anything: its {{rows}} rows take about {{estimate}} MB of data storage, and {{org}} has {{remaining}} MB left of {{max}} MB, room for none of them. Free data storage in {{org}}, then import it again.",
       "seedEmailsExceeded": "The seed was refused before it wrote anything. {{limit}} these records would make {{org}} send: about {{emails}}, with {{remaining}} of {{max}} left today. Lower the record counts, set {{objects}} to 0, turn off {{senders}}, or tick Mute the target's automation for this run: for the run alone, it gives you the bypasses they test.",
       "seedEmailsExceededScenario": "The seed was refused before it wrote anything. {{limit}} these records would make {{org}} send: about {{emails}}, with {{remaining}} of {{max}} left today. Go Back and lower customers.count with Edit as JSON, turn off {{senders}}, or tick Mute the target's automation for this run: for the run alone, it gives you the bypasses they test.",
       "seedWriteDeclined": "The seed was cancelled before it wrote anything. Nothing was written to the target org.",
@@ -102,7 +103,7 @@
     "optional": "Optional",
     "runStopping": "Stopping: the run ends before its next call to the org.",
     "noWayBack": "SandForge cannot remove what this run writes: try it on a scratch org or a sandbox you can refresh.",
-    "runCancelRefused": "Could not cancel the run",
+    "runCancelRefused": "Could not stop the run",
     "runCancelRefusedDetail": "The run is no longer in progress, or it was not started from this window.",
     "frozenSalt": {
       "created": "This first extraction made the salt every pseudonym is drawn with, and keeps it in VS Code's secret storage: every later extraction pseudonymizes the same records the same way. A teammate who extracts this dataset needs the same salt: copy it with \"SandForge: Copy Frozen Dataset Salt\" and give it to them as you would a password; they set it with \"SandForge: Use a Frozen Dataset Salt\". Whoever holds it can tell which source value a pseudonym was drawn from.",
@@ -272,7 +273,7 @@
       "resumeTargetUnread": "The target could not be read for the insert calls the run had under way when it stopped: taken up without them, it would write their records twice. Reconnect the org on Organizations if its session expired, then resume the run again. Nothing was written.",
       "journalUnavailable": "The run's journal on this machine's disk could not be opened.",
       "recsPerSec": "rec/s",
-      "cancelRefused": "Could not cancel the operation",
+      "cancelRefused": "Could not stop the run",
       "cancelRefusedDetail": "The run is no longer in progress, or it cannot be stopped from here. The list has been read again.",
       "activeCount_one": "{{count}} active",
       "activeCount_other": "{{count}} active",
@@ -604,6 +605,7 @@
         "tests": "Running the Apex tests: {{done}} of {{total}}"
       },
       "stale": "What is picked, or the tests, changed since this validation: validate again to deploy.",
+      "leftRunning": "{{target}} goes on with the deployment, which SandForge stopped waiting on: it keeps what it deploys unless it fails and is rolled back whole. Setup › Deployment Status says how it ended; Reports records it as left running.",
       "confirmTitle": "Deploy to {{target}}",
       "confirmDescription_one": "The component validated as {{id}} will be deployed to {{target}}, with the same tests, and {{target}} keeps it.",
       "confirmDescription_other": "The {{count}} components validated as {{id}} will be deployed to {{target}}, with the same tests, and {{target}} keeps them.",
@@ -1086,6 +1088,7 @@
         "NOT_PREVIEWED": "SandForge refused this run before reading either org: it named no preview, and a clone runs only from the preview it was made from. Preview again, then run the clone.",
         "PREVIEW_NOT_HELD": "SandForge refused this run before reading either org: the preview it named is no longer held — SandForge keeps the last 50 previews and forgets them when the extension restarts. Preview again, then run the clone.",
         "OBJECT_NOT_IN_TARGET": "{{object}} is not in {{org}}, or the user SandForge connects as there may not see it, and nothing was written: untick it to clone the others, or deploy it to {{org}} first with Compare (Deploy from Diff) and give that user access to it.",
+        "OBJECTS_NOT_IN_TARGET": "{{objects}} are not in {{org}}, or the user SandForge connects as there may not see them, and nothing was written: untick them to clone the others, or deploy them to {{org}} first with Compare (Deploy from Diff) and give that user access to them.",
         "generic": "The clone could not be completed.",
         "detail": "Details: {{detail}}",
         "SEED_WRITE_DECLINED": "You cancelled the clone before it wrote anything. Nothing was written to the target org."
@@ -1668,6 +1671,7 @@
       "validationRules_other": "{{count}} active validation rules of the target, which a simulation cannot evaluate: a record one of them refuses is counted as written.",
       "validationRulesUnread": "The target's validation rules could not be listed ({{reason}}): any of them may refuse a record counted as written.",
       "stoppedAt": "The simulation stopped at {{object}}: {{error}}. A run would stop there too.",
+      "ruleReadsUnreachable": "Reads {{fields}}, which the run writes unreachable: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field.",
       "readCut": "The read stopped at {{cap}} records, the bound: a run copies part of this object. To copy the rest, raise sandforge.sync.maxRecordsPerObject (50,000 at most), or read it in slices with a filter on CreatedDate, one range per run.",
       "readCutAtMost": "The read stopped at {{cap}} records, the most a run holds of an object: a run copies part of it. To copy the rest, read it in slices with a filter on CreatedDate, one range per run.",
       "runNow": "Run the sync now",
@@ -1735,6 +1739,8 @@
         "near": "API requests: about {{estimate}}, which would leave the target org less than a tenth of its {{max}} a day ({{remaining}} left).",
         "exceeds": "API requests: about {{estimate}}, more than the {{remaining}} the target org has left of its {{max}} a day.",
         "unread": "API requests: about {{estimate}}. What the target org has left today could not be read ({{reason}}).",
+        "readsAgain_one": "A read of the target org that fails for a passing reason is sent again whole, up to {{count}} more time: its requests come on top of this estimate.",
+        "readsAgain_other": "A read of the target org that fails for a passing reason is sent again whole, up to {{count}} more times: its requests come on top of this estimate.",
         "lockResends": "Rows the target org refuses for a record lock go again on their own, up to 3 times each: up to 3 more requests for every 200 of them, which this estimate cannot count before the write."
       }
     },
@@ -1743,8 +1749,8 @@
       "pausedNote": "Paused: nothing more is written until you resume. A batch already sent, or a Bulk API job already under way, finishes first.",
       "stopping": "Stopping: the run ends before its next object or batch, and what it wrote stays in the target org.",
       "cancelConfirm": "Stop the running sync? It ends before its next object or batch, and the records already written stay in the target org.",
-      "cancelRefused": "Could not cancel the run",
-      "cancelRefusedDetail": "The run is no longer in progress, or it was not started from this window."
+      "cancelRefused": "Could not cancel the simulation",
+      "cancelRefusedDetail": "The simulation is no longer in progress, or it was not started from this window."
     },
     "strategyNotice": {
       "manualReplaced": "This draft asked for manual conflict review, which a sync run does not offer: every run of it wrote the source values. It now keeps the target's values wherever the two orgs differ. Pick another choice if the source's values should be written."
@@ -3444,7 +3450,8 @@
       "partial": "Partial",
       "failure": "Failed",
       "stopped": "Stopped",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "unsettled": "Left running"
     },
     "guard": {
       "allowed": "Guard: allowed",
@@ -3622,6 +3629,7 @@
       "recordsLeft": "Records left in the org",
       "reason": "Reason",
       "code": "Code",
+      "deployId": "Deployment Status id",
       "backup": "Backup",
       "template": "Template",
       "verified": "Records verified",
@@ -3867,9 +3875,9 @@
       "firstRun1610": "From no org to demo data",
       "firstRun1610Desc": "A new user is led from the first view: import the orgs the Salesforce CLI already has, or sign in with the browser, then fill the org with Seed. Seed shows the target's automation and refuses a run that would exhaust the day's emails. Errors read in plain words with a next step in every module, a stopped Forge run resumes without writing anything twice, and SandForge stays idle until one of its views opens.",
       "saferCopies1620": "Safer copies between orgs",
-      "saferCopies1620Desc": "Sync now writes parents first, never copies again what an earlier run copied, and checks volume, storage and the day's emails before writing. Seed's Clone from Org works between any two orgs and hides real emails and phone numbers. Every run that writes shows in Live Operations with a Stop, DataOps backups can be deleted, and keyboard and screen-reader users can follow every flow.",
+      "saferCopies1620Desc": "Sync now writes parents first, never copies again what an earlier run copied, and checks volume, storage and the day's emails before writing. Seed's Copy records from another org works between any two orgs and hides real emails and phone numbers. Every run that writes shows in Live Operations with a Stop, DataOps backups can be deleted, and keyboard and screen-reader users can follow every flow.",
       "takeBack1630": "Every run can be taken back",
-      "takeBack1630Desc": "What CSV Upload and Clone from Org create is listed in Seed's History and can be removed, and a run whose window closed during a Bulk job still removes that job's records. Sync now sets the lookups between objects that point at each other, its removal can sweep what the target's automation created, and every page loads lighter.",
+      "takeBack1630Desc": "What CSV Upload and Copy records from another org create is listed in Seed's History and can be removed, and a run whose window closed during a Bulk job still removes that job's records. Sync now sets the lookups between objects that point at each other, its removal can sweep what the target's automation created, and every page loads lighter.",
       "undoOverwrites1640": "Updates can be taken back",
       "undoOverwrites1640Desc": "What a Sync update writes over in the target is kept first, and removing the run gives the records their values back. A Sync run from the command line can be removed even when it was killed part way, and every page opens under 900 kB.",
       "beforeWrites1650": "Told before it writes",
@@ -4895,6 +4903,7 @@
     "inserted": "Inserted",
     "linkedExisting": "Linked to existing",
     "linkedToOwn": "Linked to the run's records",
+    "writtenByThePlatform": "Written by the platform",
     "skipped": "Skipped",
     "stoppedObjects": "Stopped",
     "objectsSkipped": "Objects skipped",
@@ -4977,6 +4986,7 @@
       "apiBudgetExceeded": "The run was refused before it wrote anything: it takes more API requests than the target org has left today, and would have stopped part way through. Run it once the org has requests to spare — the daily limit is counted over the last 24 hours — or write fewer records: leave objects out or lower Records per object on Review.",
       "checkpointRefusedFor": "The run was refused before it wrote anything: the checkpoint it was to take first of the objects it writes was refused. {{reason}} Nothing was written. Untick Checkpoint first to run without it, or fix what refuses it.",
       "apiBudgetExceededWithCheckpoint": "The run was refused before it wrote anything: it takes more API requests than the target org has left today, the checkpoint it was to take first among them, and would have stopped part way through. Run it once the org has requests to spare — the daily limit is counted over the last 24 hours —, write fewer records (leave objects out or lower Records per object on Review), or untick Checkpoint first.",
+      "lockResends": "On top of those requests, rows the target org refuses for a record lock go again on their own, up to 3 times each: up to 3 more requests for every 200 of them, which no estimate made before the write can count.",
       "readBoundExceeded": "The run was refused before it wrote anything: a clone of the whole org reads a few objects whole, and more than {{bound}} records, as many as the sandforge.forge.maxRecordsPerObject setting lets it hold at once, were found in {{objects}}. Raise the setting, or leave these objects out on Review.",
       "storageExceededAll": "The run was refused before it wrote anything: the records of the whole org take about {{estimate}} MB of data storage, and the target org has {{remaining}} MB left. Leave objects out on Review, or free data storage in the target org.",
       "storageExceededFiles": "The run was refused before it wrote anything: the files it copies take about {{estimate}} MB of file storage, and the target org has {{remaining}} MB left. Leave the files out on Review, or free file storage in the target org.",
@@ -5692,7 +5702,8 @@
       "detail": {
         "allowedValues": "Allowed values",
         "targetRecordTypes": "Target record types",
-        "editOn": "Edit needed on"
+        "editOn": "Edit needed on",
+        "readsUnreachable": "Reads what the run writes unreachable (refused, a record goes again with an address under .test or the phone in another layout of the same fictional number, then without the field)"
       },
       "byDefault": "If nothing is decided: {{decision}}.",
       "lifted": "The mute lifts it ({{permission}}, in {{set}}).",
@@ -5755,8 +5766,6 @@
         "hint": "What the target's metadata would need for these rows to go in as they are. SandForge changes none of it: copy the list for whoever administers the target org.",
         "show_one": "Show the change",
         "show_other": "Show the {{count}} changes",
-        "copy": "Copy for the target's admin",
-        "copied": "Copied",
         "heading": "Changes to make in the Setup of the target org for the records SandForge clones to go in as they are:",
         "objectRecordType": "{{object}}, record type {{name}}",
         "step": {
@@ -6183,6 +6192,25 @@
       "orgClassifiedHidden_one": "{{formatted}} field the source org classifies is hidden from you: not read, not copied ({{fields}}). Give Read access to it (field-level security) to copy it anonymized.",
       "orgClassifiedHidden_other": "{{formatted}} fields the source org classifies are hidden from you: not read, not copied ({{fields}}). Give Read access to them (field-level security) to copy them anonymized."
     },
+    "rules": {
+      "title": "Validation rules of {{target}}",
+      "intro": "Those that may refuse the records this run inserts. SandForge does not evaluate them: {{target}} does, as each record goes in, and a record one of them refuses is not written.",
+      "none": "{{target}} has no active validation rule on the objects this run writes.",
+      "noneOnInsert": "None of them may refuse an insert.",
+      "unread": "The validation rules of {{target}} could not be listed ({{reason}}): any of them may refuse a record.",
+      "held": "Kept quiet for this run: the user SandForge writes as holds {{permissions}}.",
+      "mute": "Lifted for the run: the mute assigns {{permissionSet}}, which holds {{permissions}}.",
+      "notHeld": "Lifted for a user who holds {{permissions}}, which the user SandForge writes as does not.",
+      "heldUnknown": "Lifted for a user who holds {{permissions}}; whether the user SandForge writes as does could not be read.",
+      "noBypass": "No custom permission lifts it.",
+      "formulaNotRead": "Its formula was not read: what lifts it is not known.",
+      "onChangeOnly": "Left out, their formula holding only on a change of a record, which an insert never is; the second pass, which fills lookups and gives statuses back, may meet them: {{rules}}.",
+      "heldUnread": "The custom permissions of the user SandForge writes as could not be read ({{reason}}).",
+      "refusedBy": "Refused by {{rule}}, which the plan listed.",
+      "readsUnreachable": "Reads {{fields}}, which the run writes unreachable unless Neutralize emails and phone numbers is unticked: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field.",
+      "refusedByARule": "Refused by a validation rule of the target: the plan listed those that may refuse these inserts.",
+      "refusedUnlisted": "Refused by a validation rule of the target, which the plan could not list."
+    },
     "graph": {
       "title": "Dependency Graph",
       "legend": {
@@ -6301,6 +6329,16 @@
       "storageUnread": "{{estimate}} MB to write, and {{org}} did not say what data storage it has left ({{reason}}): a run asks before it writes.",
       "requestsExceeds": "About {{estimate}} API requests, and {{org}} has {{remaining}} of its {{max}} daily requests left: a run would be refused.",
       "requestsNear": "About {{estimate}} API requests, and {{org}} has {{remaining}} of its {{max}} daily requests left: a run asks before it writes, as it would leave less than a tenth of them.",
+      "sourceRequestsFits": "The run reads about {{estimate}} API requests of {{org}}, its source, which has {{remaining}} of its {{max}} daily requests left.",
+      "sourceRequestsNear": "The run reads about {{estimate}} API requests of {{org}}, its source, which has {{remaining}} of its {{max}} daily requests left: a run asks before it writes, as it would leave less than a tenth of them.",
+      "sourceRequestsExceeds": "The run reads about {{estimate}} API requests of {{org}}, its source, which has {{remaining}} of its {{max}} daily requests left: a run would be refused.",
+      "sourceRequestsUnread": "The run reads about {{estimate}} API requests of {{org}}, its source, which did not say what it has left of its daily requests ({{reason}}): a run does not weigh them.",
+      "sourceReadByScan_one": "To make this plan, the scan read {{count}} API request of {{org}}.",
+      "sourceReadByScan_other": "To make this plan, the scan read {{count}} API requests of {{org}}.",
+      "sourceReadByScanAndFit_one": "To make this plan, the scan and the fit read {{count}} API request of {{org}}.",
+      "sourceReadByScanAndFit_other": "To make this plan, the scan and the fit read {{count}} API requests of {{org}}.",
+      "sourceReadByFit_one": "To make this plan, the fit read {{count}} API request of {{org}}.",
+      "sourceReadByFit_other": "To make this plan, the fit read {{count}} API requests of {{org}}.",
       "open": "Fit to storage…",
       "refit": "Fit again…",
       "formTitle": "Fit the plan to what {{org}} has left",
@@ -6554,9 +6592,11 @@
       "progress": "Progress",
       "preview": "Simulate",
       "stopping": "Stopping: the load ends before its next write. What it wrote stays in the org, named in the mapping for a removal or a reload.",
-      "cancelRefused": "Could not cancel the load",
+      "cancelRefused": "Could not stop the load",
       "cancelRefusedDetail": "The load is no longer in progress, or it was not started from this window.",
       "sweptBeforeEnd": "Before the load ended, its sweep had already done this:",
+      "sentAgainBeforeEnd": "Before the load ended, it had sent these again for a record lock:",
+      "writtenBeforeEnd": "Before the load ended, it had written this:",
       "pilotHint": "Loads one root record and what hangs under it, to try the load before the whole dataset.",
       "reloadHint": "Deletes from the target what earlier loads of this dataset created and this one does not find again, then loads.",
       "runReload": "Reload",
@@ -6680,6 +6720,12 @@
       "statuses": "Statuses applied after insert: {{restored}} — refused: {{refused}}",
       "leftToThePlatform": "Left out at load — the platform writes these records, or what they depend on, itself: {{objects}}",
       "excludedObjects": "Objects not loaded",
+      "excludedWhy": {
+        "notInTarget": "{{object}}: not in the target org, or not visible to the user who loads. Deploy it to the target, or give that user Read on it, then load again; or leave it out of the configuration (excludedObjects) and extract again.",
+        "orgSaid": "The target org answered: {{detail}}",
+        "notCreateable_one": "{{object}}: not createable in the target org, {{count}} record of the dataset not loaded. Give the user who loads Create on it in a permission set, where the platform lets a user create it; otherwise leave it out of the configuration (excludedObjects) and extract again.",
+        "notCreateable_other": "{{object}}: not createable in the target org, {{count}} records of the dataset not loaded. Give the user who loads Create on it in a permission set, where the platform lets a user create it; otherwise leave it out of the configuration (excludedObjects) and extract again."
+      },
       "heldForExcludedParents": "Left out at load — a lookup these records cannot go in without names an object excludedObjects leaves out, or they depend on such records; declare a placeholder in requiredLookupPlaceholders to load them: {{objects}}",
       "quotesLeftUnsynced": "Left unsynced with their quote, their products kept — the load wrote fewer of the quote's lines than of the opportunity's products, and syncing a quote replaces an opportunity's products with its lines: {{objects}}",
       "keysLeftEmpty": "Sent to be inserted without being looked up in the target by their identity keys — a key field stayed empty in what the load wrote, the dataset holding no value and no declared default filling it; keep the field in the rules, or key the object on a field the dataset holds: {{objects}}",
@@ -6691,7 +6737,9 @@
         "update_one": "{{count}} update the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} written.",
         "update_other": "{{count}} updates the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} written.",
         "delete_one": "{{count}} delete of the purge the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} deleted.",
-        "delete_other": "{{count}} deletes of the purge the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} deleted."
+        "delete_other": "{{count}} deletes of the purge the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} deleted.",
+        "placeholder_one": "{{count}} technical placeholder the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} created.",
+        "placeholder_other": "{{count}} technical placeholders the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} created."
       },
       "writtenWithoutFields": {
         "title": "Written again without a field the target org refused",
@@ -6767,7 +6815,7 @@
       "filesLeftOut": "Left out — their files cannot be pseudonymized without an approved keep rule: {{objects}}",
       "leftToThePlatform": "Left out — the platform writes these records, or what they depend on, itself: {{objects}}",
       "exclusionCosts": "Cannot be loaded as they are — they need an object excludedObjects leaves out: {{objects}}",
-      "requiredLeftEmpty": "Required by the source and left empty by the rules — a load will ask a value for each: {{fields}}"
+      "requiredLeftEmpty": "Required by the source and left empty by the rules — a load will ask a value for each: {{fields}}. Give each a rule that pseudonymizes it rather than clearing it and extract again, or declare its value in requiredFieldDefaults of the configuration."
     },
     "keptWithoutARule": {
       "note": "Kept unmasked, with no rule, as values of the schema rather than anyone's words: {{fields}}. Review them: one that says something about a person is better cleared.",
@@ -7439,7 +7487,12 @@
       "keep": "Keep emails and phone numbers as they are",
       "keepWarning": "Emails and phone numbers will be written as the source holds them: the target org's flows, triggers and email alerts may then email or text real people.",
       "keepHint": "Off, the clone writes every email address under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names.",
-      "neutralizedUnlessKept": "Emails and phone numbers are neutralized (.invalid, fictional numbers) unless you tick Keep emails and phone numbers as they are."
+      "neutralizedUnlessKept": "Emails and phone numbers are neutralized (.invalid, fictional numbers) unless you tick Keep emails and phone numbers as they are.",
+      "refusedForms": "A validation rule of the target org refused the first form of some of them. Those records went in again under another form that reaches no one — an address under .test, a phone number in another layout of the same fictional number — or without the field once every form was refused:",
+      "refusedOtherForm_one": "{{count}} record under another form",
+      "refusedOtherForm_other": "{{count}} records under another form",
+      "refusedWithoutField_one": "{{count}} record without the field",
+      "refusedWithoutField_other": "{{count}} records without the field"
     },
     "encryptedLeftOut": "{{fields}}: encrypted fields the user SandForge reads the source org as sees masked, lacking View Encrypted Data. Left out of every record written, rather than copied as masks.",
     "writtenWithoutFields": {
@@ -8475,6 +8528,8 @@
       "toDelete_one": "{{formatted}} to delete",
       "toDelete_other": "{{formatted}} to delete",
       "toDeleteHint": "created since the checkpoint",
+      "keptForOutside_one": "{{formatted}} record kept of what this rewind would delete: records made since outside the objects ticked hang from it, or from what it holds, which its deletion would take along — tick “{{box}}” to delete it, those records with it.",
+      "keptForOutside_other": "{{formatted}} records kept of what this rewind would delete: records made since outside the objects ticked hang from them, or from what they hold, which their deletion would take along — tick “{{box}}” to delete them, those records with them.",
       "toGiveBack_one": "{{formatted}} to restore values",
       "toGiveBack_other": "{{formatted}} to restore values",
       "toGiveBackHint": "changed since",
@@ -9513,6 +9568,7 @@
       "never": "Nothing is deactivated and no other user is touched. Refused on a production org and for a user who can't assign permission sets: the run then writes nothing.",
       "noRight": "Muting isn't offered: the user the run writes as in {{org}} can't assign permission sets (that takes Assign Permission Sets or Manage Users), so a run that mutes would be refused. An admin can give that user Assign Permission Sets.",
       "noRightAtStart": "Muting isn't offered: it assigns permission sets to the user the run writes as in {{org}}, for the run alone, and that user can't assign them (that takes Assign Permission Sets or Manage Users). An admin can give that user Assign Permission Sets.",
+      "askingRight": "Asking {{org}} whether the user the run writes as can assign permission sets…",
       "alsoLifts": "Also lifts, by what else these sets grant:"
     },
     "bypass": "bypass {{permission}}",

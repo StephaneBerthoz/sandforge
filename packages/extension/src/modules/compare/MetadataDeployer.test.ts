@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { DeploymentComponentRef } from '@sandforge/shared';
 import {
+  DeploymentLetGo,
   DeploymentStillRunning,
   deployOptions,
   deployPackage,
@@ -390,6 +391,42 @@ describe('deployPackage', () => {
     await expect(outcome).rejects.toThrow(
       'Deployment 0Af000000000001 was still InProgress after 2 min; it goes on in the target org, and Setup › Deployment Status follows it.',
     );
+  });
+
+  it('stops following a deployment it is let go of, reads its status no more, and names it', async () => {
+    const letGo = new AbortController();
+    const api = fakeApi([], [running({})]);
+    // The wait between two checks ends with the following, not after it.
+    const waiting = fakeWaiting({
+      sleep: () => {
+        letGo.abort();
+        return new Promise(() => undefined);
+      },
+    });
+
+    const outcome = deployPackage(api, 'UEsDBA==', deployOptions(false, 'NoTestRun', []), {
+      waiting,
+      letGo: letGo.signal,
+    });
+
+    await expect(outcome).rejects.toBeInstanceOf(DeploymentLetGo);
+    await expect(outcome).rejects.toMatchObject({ deployId: '0Af000000000001', sent: true });
+    await expect(outcome).rejects.toThrow('Deployment 0Af000000000001 goes on in the target org');
+    expect(api.checkDeployStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing once let go of before it is sent', async () => {
+    const letGo = new AbortController();
+    letGo.abort();
+    const api = fakeApi([], [running({})]);
+
+    const outcome = deployPackage(api, 'UEsDBA==', deployOptions(false, 'NoTestRun', []), {
+      waiting: fakeWaiting(),
+      letGo: letGo.signal,
+    });
+
+    await expect(outcome).rejects.toMatchObject({ sent: false });
+    expect(api.deploy).not.toHaveBeenCalled();
   });
 });
 

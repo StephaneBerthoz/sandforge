@@ -647,7 +647,7 @@ describe('initForgeComposition', () => {
               ...page,
               records: page.records.map((r, i) => ({
                 ...r,
-                Email: `person${i + 1}@source.test`,
+                Email: `person${i + 1}@source.com`,
                 Phone: `0102030${i}`,
               })),
             };
@@ -708,8 +708,8 @@ describe('initForgeComposition', () => {
 
       const contacts = created.get('Contact') ?? [];
       expect(contacts.map((c) => c['Email'])).toEqual([
-        'person1@source.test.invalid',
-        'person2@source.test.invalid',
+        'person1@source.com.invalid',
+        'person2@source.com.invalid',
       ]);
       expect(contacts.map((c) => c['Phone'])).not.toContain('01020300');
     });
@@ -792,7 +792,7 @@ describe('initForgeComposition', () => {
                 ...page,
                 records: page.records.map((r, i) => ({
                   ...r,
-                  Notification_Email__c: `person${i + 1}@source.test`,
+                  Notification_Email__c: `person${i + 1}@source.com`,
                   SMS_Number__c: `061234567${i}`,
                   Email_Opt_Out__c: true,
                   Phone_Type__c: 'Mobile',
@@ -824,7 +824,7 @@ describe('initForgeComposition', () => {
         // Neutralized within the field's length, as the describe gives it: the
         // national form of the fictional number fits ten characters.
         for (const contact of writtenContacts(created)) {
-          expect(String(contact['Notification_Email__c'])).toMatch(/@source\.test\.invalid$/);
+          expect(String(contact['Notification_Email__c'])).toMatch(/@source\.com\.invalid$/);
           expect(String(contact['SMS_Number__c'])).toMatch(/^063998\d{4}$/);
           expect(contact['Email_Opt_Out__c']).toBe(true);
           expect(contact['Phone_Type__c']).toBe('Mobile');
@@ -862,8 +862,8 @@ describe('initForgeComposition', () => {
 
       const contacts = created.get('Contact') ?? [];
       expect(contacts.map((c) => c['Email'])).toEqual([
-        'person1@source.test.invalid',
-        'person2@source.test.invalid',
+        'person1@source.com.invalid',
+        'person2@source.com.invalid',
       ]);
       for (const contact of contacts) expect(String(contact['Phone'])).toMatch(/^\+3363998\d{4}$/);
       expect(result.contactPoints).toMatchObject({ neutralized: true, values: 4 });
@@ -878,8 +878,8 @@ describe('initForgeComposition', () => {
       const result = await orchestrator.execute(graph, config);
 
       expect(created.get('Contact')?.map((c) => [c['Email'], c['Phone']])).toEqual([
-        ['person1@source.test', '01020300'],
-        ['person2@source.test', '01020301'],
+        ['person1@source.com', '01020300'],
+        ['person2@source.com', '01020301'],
       ]);
       expect(result.contactPoints).toEqual({ neutralized: false, fields: [], values: 0 });
     });

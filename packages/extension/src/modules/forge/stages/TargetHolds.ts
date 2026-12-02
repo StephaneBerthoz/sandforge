@@ -9,7 +9,8 @@
  * INVALID_CROSS_REFERENCE_KEY on its owner. Each id is asked of the target
  * once a run, of every object its lookup can name; the row then goes without
  * the lookup, which the platform fills — the owner with the user the copy
- * writes as. Forge's runs of whole tables and Seed's Clone from Org ask so.
+ * writes as. Forge's runs of whole tables and Seed's Copy records from
+ * another org ask so.
  *
  * A run of whole tables carries as read, too, a lookup at an object it does
  * not write (`outsideTheRun`): the account of a table of contacts copied

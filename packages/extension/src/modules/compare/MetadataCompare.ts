@@ -1,12 +1,8 @@
 import { createHash } from 'node:crypto';
-import type {
-  CompareContentCoverage,
-  CompareItem,
-  MetadataComponentType,
-  NotComparedReason,
-} from '@sandforge/shared';
+import type { CompareItem, MetadataComponentType, NotComparedReason } from '@sandforge/shared';
 import type { DiffEngine } from './DiffEngine';
 import type { ContentReader, ReadContent } from './ContentReader';
+import { DEFAULT_READ_BUDGET, type ReadBudget } from './readBudget';
 import { logger } from '../../logger.js';
 
 /**
@@ -17,9 +13,6 @@ export type FetchMetadataFn = (
   orgId: string,
   componentType: MetadataComponentType,
 ) => Promise<Map<string, string>>;
-
-/** How much one comparison reads by content. */
-export type ReadBudget = CompareContentCoverage['budget'];
 
 /** What a comparison leaves out of the listings before it compares anything. */
 export interface CompareScope {
@@ -97,20 +90,6 @@ function withoutManaged(
     new Map([...listing].filter(([name]) => !managed.has(name)));
   return { source: keep(source), target: keep(target), leftOut: managed.size };
 }
-
-/**
- * Five hundred components from each org, and no read started after ninety
- * seconds.
- *
- * Reading everything is out of reach: "select all" between two sandboxes
- * listed 25,484 components, 24,442 of them custom fields, and readMetadata
- * takes ten a call. Between those two sandboxes, 374 components had listings
- * that differ, and 352 of those go through readMetadata: this budget reads
- * all of them. Measured there, ten profiles took 23 s to read, ten objects
- * 4.7 s, most batches about a second; listing everything took 87 s, and the
- * page stops waiting at five minutes. Ninety seconds of reads leaves room.
- */
-export const DEFAULT_READ_BUDGET: ReadBudget = { components: 500, seconds: 90 };
 
 /** Batches read at once, each from both orgs side by side. */
 const READS_IN_FLIGHT = 4;

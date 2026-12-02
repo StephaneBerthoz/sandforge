@@ -93,7 +93,9 @@ import {
   type CreateFacts,
   type NotCreatableBy,
 } from './targetCreators.js';
-import { holdsOnlyOnChange } from './validationRuleFormula.js';
+import { fieldsReadBy, holdsOnlyOnChange } from './validationRuleFormula.js';
+import { contactPointOf } from '../../core/precheck/PIIDetector.js';
+import { contactPointRuleWords } from './stages/contactPointForms.js';
 
 /**
  * The most validation rule formulas a read reads one request each, when it is
@@ -265,6 +267,7 @@ export type GapRunScope = Partial<
     | 'fieldExclusions'
     | 'fieldMappings'
     | 'excludedObjects'
+    | 'keepContactPoints'
   >
 >;
 
@@ -364,6 +367,8 @@ interface ReadRule {
   bypasses: string[];
   /** The custom permissions among them, by name. */
   permissions: string[];
+  /** The fields of the record its formula reads (`fieldsReadBy`), once read. */
+  reads?: string[];
 }
 
 /**
@@ -482,6 +487,37 @@ export interface ActiveValidationRule {
    * Absent for a rule whose formula may hold on an insert, or was not read.
    */
   onChangeOnly?: true;
+  /**
+   * The custom permissions whose holder the rule's formula keeps out of it
+   * (`NOT($Permission.X)`), as {@link bypassesOf} names them: empty when it
+   * names none. Set only for a reader that asks for them
+   * ({@link ActiveRulesOptions}), and a rule whose formula was read.
+   */
+  liftedBy?: string[];
+  /**
+   * The fields of the record the rule's formula reads (`fieldsReadBy`), read
+   * off its words and never evaluated: what tells a rule that may refuse an
+   * address or a number a run makes unreachable. Absent when the formula was
+   * not read, or reads no field of the record.
+   */
+  reads?: string[];
+}
+
+/** What a read of the active validation rules keeps beside them. */
+export interface ActiveRulesOptions {
+  /**
+   * Keep, of each rule whose formula is read, the custom permissions that
+   * lift it (`ActiveValidationRule.liftedBy`): an Autopilot plan says, of
+   * each rule, whether the user the run writes as holds one.
+   */
+  liftedBy?: boolean;
+  /**
+   * Keep, of each rule whose formula is read, the fields of the record it
+   * reads (`ActiveValidationRule.reads`): Sync's simulation, a seed's dry run
+   * and an Autopilot plan name a rule that reads an email or a phone the run
+   * writes unreachable.
+   */
+  reads?: boolean;
 }
 
 /**
@@ -532,12 +568,14 @@ export type ToolingRetrieves = (reads: readonly ToolingRetrieve[]) => Promise<To
  * retrieve, {@link FORMULA_REQUESTS_BOUND} requests at most, a query the org
  * halts sent again among them. A rule whose formula is not read — past the
  * bound, refused, or with no id a query can hold — is left as it is: one that
- * may refuse an insert.
+ * may refuse an insert. Asked to, it keeps what lifts each rule read
+ * (`liftedBy`).
  */
 async function markChangeOnlyRules(
   rules: ReadonlyArray<{ id: string; rule: ActiveValidationRule }>,
   toolingQueries: ToolingQueries,
   toolingRetrieves?: ToolingRetrieves,
+  options: ActiveRulesOptions = {},
 ): Promise<void> {
   const readable = rules.filter(({ id }) => SF_ID_RE.test(id));
   if (readable.length === 0) return;
@@ -554,9 +592,11 @@ async function markChangeOnlyRules(
               typeof metadata === 'object' && metadata !== null
                 ? (metadata as { errorConditionFormula?: unknown }).errorConditionFormula
                 : undefined;
-            if (typeof formula === 'string' && holdsOnlyOnChange(formula)) {
-              rule.onChangeOnly = true;
-            }
+            if (typeof formula !== 'string') return;
+            if (holdsOnlyOnChange(formula)) rule.onChangeOnly = true;
+            if (options.liftedBy) rule.liftedBy = bypassesOf(formula).permissions;
+            const reads = options.reads ? fieldsReadBy(formula) : undefined;
+            if (reads && reads.length > 0) rule.reads = reads;
           },
           // Unread, the rule stays one that may refuse an insert.
           refused: () => undefined,
@@ -601,6 +641,7 @@ async function markChangeOnlyRules(
  *   marked.
  * @param toolingRetrieves - Rules retrieved by id on the same org, 25 a
  *   composite; without it, the formulas are read by query, five a composite.
+ * @param options - What to keep beside the rules: see {@link ActiveRulesOptions}.
  */
 export async function readActiveValidationRules(
   toolingQuery: (soql: string) => Promise<Row[]>,
@@ -608,6 +649,7 @@ export async function readActiveValidationRules(
   fieldsOf?: (objectApiName: string) => Promise<ReadonlyArray<{ name: string; label?: string }>>,
   toolingQueries?: ToolingQueries,
   toolingRetrieves?: ToolingRetrieves,
+  options: ActiveRulesOptions = {},
 ): Promise<ActiveValidationRule[]> {
   const queryable = [...new Set(objectApiNames)].filter((name) => API_NAME_RE.test(name));
   if (queryable.length === 0) return [];
@@ -659,7 +701,9 @@ export async function readActiveValidationRules(
         (order.get(a.rule.objectApiName) ?? 0) - (order.get(b.rule.objectApiName) ?? 0) ||
         a.rule.name.localeCompare(b.rule.name),
     );
-  if (toolingQueries) await markChangeOnlyRules(sorted, toolingQueries, toolingRetrieves);
+  if (toolingQueries) {
+    await markChangeOnlyRules(sorted, toolingQueries, toolingRetrieves, options);
+  }
   return sorted.map(({ rule }) => rule);
 }
 
@@ -769,21 +813,23 @@ export async function readValidationRuleBypasses(
 /**
  * {@link readActiveValidationRules} over one Tooling API, with the fields of
  * each object read there too (`fieldLabelsSoql`): the reader Sync's
- * simulation, its command line and Frozen's load preview list the target's
- * rules with. Wired in one of them alone, a French target's rules reached the
- * others with their field missing — the label the org answers names no API
- * name — while the load preview named it.
+ * simulation, its command line, Frozen's load preview and an Autopilot plan
+ * list the target's rules with. Wired in one of them alone, a French target's
+ * rules reached the others with their field missing — the label the org
+ * answers names no API name — while the load preview named it.
  *
  * @param toolingQuery - A SOQL query on the target's Tooling API, every page of it.
  * @param toolingQueries - Tooling composites on the target, which each rule's
  *   formula is read through, to mark the rules that refuse an update only.
  * @param toolingRetrieves - Rules retrieved by id on the target, 25 a
  *   composite, beside those queries.
+ * @param options - What to keep beside the rules: see {@link ActiveRulesOptions}.
  */
 export function toolingValidationRules(
   toolingQuery: (soql: string) => Promise<Row[]>,
   toolingQueries?: ToolingQueries,
   toolingRetrieves?: ToolingRetrieves,
+  options: ActiveRulesOptions = {},
 ): (objectApiNames: readonly string[]) => Promise<ActiveValidationRule[]> {
   // The field a rule shows its error on comes back as its label in the org's
   // language, read back to its API name by the labels the org's field
@@ -809,6 +855,7 @@ export function toolingValidationRules(
       fieldsOf,
       toolingQueries,
       toolingRetrieves,
+      options,
     );
 }
 
@@ -989,6 +1036,8 @@ export class TargetGapReader {
       }
       rule.formula = 'read';
       Object.assign(rule, bypassesOf(formula));
+      const reads = fieldsReadBy(formula);
+      if (reads && reads.length > 0) rule.reads = reads;
       // The definition names the field by its API name, where the rule's row
       // gives its label in the org's language: on a French org, "Adresse
       // e-mail" for Email, which matched no field, and the rule offered no
@@ -1143,7 +1192,16 @@ export class TargetGapReader {
         : undefined;
 
     const gaps: ForgeGap[] = [
-      ...rules.map((rule) => validationGap(rule, heldKnown ? held : undefined, grants)),
+      ...rules.map((rule) =>
+        validationGap(
+          rule,
+          heldKnown ? held : undefined,
+          grants,
+          scope.keepContactPoints === true
+            ? []
+            : unreachableReadBy(rule, targetFields.get(rule.objectApiName)),
+        ),
+      ),
       ...duplicates.map((rule) => duplicateGap(rule, definitions.get(rule.fullName.toLowerCase()))),
       ...objects.flatMap((objectApiName) => {
         // An object the target's user may not create: one gap, which holds
@@ -1238,18 +1296,46 @@ function notCreatableGap(
 }
 
 /**
+ * The fields of the target a rule's formula reads that a run makes
+ * unreachable before it writes them — its email and phone fields, and the
+ * texts their API name gives to either (`contactPointOf`) — by their API
+ * names, in the formula's order. Read off the formula's words, never
+ * evaluated: a rule of `\.[A-Z]{2,4}$` on `Email`, the commonest of
+ * Salesforce orgs, refuses `.invalid`, and a run into a client sandbox met
+ * it unannounced. Nothing for a rule whose formula was not read, or an object
+ * the target would not describe.
+ */
+function unreachableReadBy(rule: ReadRule, fields: readonly GapField[] | undefined): string[] {
+  if (!rule.reads || !fields) return [];
+  const byName = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
+  const read: string[] = [];
+  for (const name of rule.reads) {
+    const field = byName.get(name.toLowerCase());
+    if (field && contactPointOf(field.name, field.type) && !read.includes(field.name)) {
+      read.push(field.name);
+    }
+  }
+  return read;
+}
+
+/**
  * A validation rule as a gap: a warning, rows may be refused — written again
  * without the field it shows its error on, which is what the writer does with
  * a row a rule refuses on a field. A rule the user the run writes as is kept
  * out of by a permission they hold refuses nothing: an info. For a bypass
  * the user does not hold, the permission sets that hold it, as `grants`
  * found them (`detail.assign`, {@link gapAssignEntry}); nothing when they
- * could not be read, or the user holds a bypass of the rule already.
+ * could not be read, or the user holds a bypass of the rule already. The
+ * fields its formula reads that the run makes unreachable (`unreachable`),
+ * whose form it may refuse: a row it refuses on one goes again in other
+ * forms, as unreachable, before it goes without the field
+ * (`detail.readsUnreachable`).
  */
 function validationGap(
   rule: ReadRule,
   held: ReadonlySet<string> | undefined,
   grants: readonly ForgeBypassGrant[] | undefined,
+  unreachable: readonly string[] = [],
 ): ForgeGap {
   const heldBypasses = held ? rule.permissions.filter((name) => held.has(name.toLowerCase())) : [];
   const assign =
@@ -1273,6 +1359,7 @@ function validationGap(
       ...(rule.bypasses.length > 0 ? { bypasses: rule.bypasses } : {}),
       ...(heldBypasses.length > 0 ? { heldBypasses } : {}),
       ...(assign.length > 0 ? { assign } : {}),
+      ...(unreachable.length > 0 ? { readsUnreachable: [...unreachable] } : {}),
     },
     decisions,
     ...(rule.field ? { defaultDecision: 'leave_empty' as const } : {}),
@@ -1629,6 +1716,7 @@ function gapWords(gap: ForgeGap, lifted = false): string {
       );
     case 'validation_rule': {
       const on = gap.field ? ` on ${gap.field}` : '';
+      const unreachable = textsOf(detail.readsUnreachable);
       const notes = [
         ...textsOf(detail.bypasses).map((bypass) => `not when ${bypass}`),
         ...(textsOf(detail.heldBypasses).length > 0
@@ -1638,7 +1726,12 @@ function gapWords(gap: ForgeGap, lifted = false): string {
           : []),
         ...(detail.formula === 'notRead' ? ['formula not read'] : []),
         ...(detail.formula === 'unreadable' ? ['formula unreadable'] : []),
-        ...(gap.field && !lifted ? [`a row it refuses goes again without ${gap.field}`] : []),
+        ...(unreachable.length > 0 && !lifted
+          ? [contactPointRuleWords(unreachable.map((field) => ({ field })))]
+          : []),
+        ...(gap.field && !lifted && !unreachable.includes(gap.field)
+          ? [`a row it refuses goes again without ${gap.field}`]
+          : []),
       ];
       const message = text(detail.message) ? `: "${text(detail.message)}"` : '';
       return `validation rule "${text(detail.rule)}"${on}${message}${notes.length > 0 ? ` (${notes.join('; ')})` : ''}`;

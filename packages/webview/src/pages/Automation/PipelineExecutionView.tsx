@@ -239,7 +239,7 @@ export const PipelineExecutionView: React.FC<PipelineExecutionViewProps> = ({
               )}
               {step.status === 'failed' && <span className="text-status-error">{'\u2717'}</span>}
               {step.status === 'pending' && (
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-(--sf-text-muted,#868686)" />
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-(--sf-text-muted)" />
               )}
               {step.status === 'skipped' && <span className="text-text-secondary">{'\u2014'}</span>}
               {step.status === 'stopped' && <span className="text-text-secondary">{'\u25A0'}</span>}

@@ -338,6 +338,29 @@ describe('what a replay says beside its plan', () => {
     });
   });
 
+  it('says what the gate of its simulation took off what the other org has left: what runs from this machine wrote that it has not counted yet', () => {
+    const uncountedWrites = { mb: 4.8, runs: 1, minutes: 2, writing: 1 };
+    const said = (storage: Record<string, unknown>) =>
+      replayLines(
+        infoOf(plainSummary(), {
+          storage: { estimateMB: 0.5, remainingMB: 5, maxMB: 5, ...storage },
+        } as Parameters<typeof infoOf>[1]),
+        'QA',
+        t,
+      ).find((line) => line.id === 'storage')?.text;
+    const takenOff =
+      ' Of what the org says it has left, about 4.8 MB is taken by what runs from this machine';
+
+    expect(
+      said({
+        uncountedWrites,
+        refusal: { code: 'FROZEN_STORAGE_EXCEEDED', message: 'The replay was refused…' },
+      }),
+    ).toContain(takenOff);
+    expect(said({ uncountedWrites })).toContain(takenOff);
+    expect(said({})).not.toContain('Of what the org says');
+  });
+
   it('says nothing of the standard price book when the annex told it', () => {
     const lines = replayLines(infoOf(plainSummary({ standardPricebook: 'annex' })), 'QA', t);
     expect(lines.some((line) => line.id === 'standard-pricebook')).toBe(false);
