@@ -18,6 +18,7 @@ function stand(name: string) {
 vi.mock('./ForgeHistoryPanel', () => stand('ForgeHistoryPanel'));
 vi.mock('./ForgeTemplatePanel', () => stand('ForgeTemplatePanel'));
 vi.mock('./ForgeAIPanel', () => stand('ForgeAIPanel'));
+vi.mock('../../components/ui/DangerConfirm', () => stand('DangerConfirm'));
 
 import * as panels from './forgeInputPanels';
 
@@ -35,6 +36,19 @@ describe('forgeInputPanels', () => {
     expect(screen.getByTestId('loading')).toBeDefined();
     expect(await screen.findByTestId('panel-ForgeAIPanel')).toBeDefined();
     expect([...evaluated]).toEqual(['ForgeAIPanel']);
+  });
+
+  it('loads the question asked before a template goes once it is drawn, under its own name', async () => {
+    expect(evaluated.has('DangerConfirm')).toBe(false);
+    const { TemplateDeleteQuestion } = panels as unknown as Record<string, React.FC>;
+
+    render(
+      <Suspense fallback={null}>
+        <TemplateDeleteQuestion />
+      </Suspense>,
+    );
+
+    expect(await screen.findByTestId('panel-DangerConfirm')).toBeDefined();
   });
 
   it('loads each panel under its own name', async () => {

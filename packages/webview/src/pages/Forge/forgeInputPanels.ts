@@ -32,6 +32,19 @@ export const ForgeTemplatePanel = lazy(() =>
   import('./ForgeTemplatePanel').then((module) => ({ default: module.ForgeTemplatePanel })),
 );
 
+/**
+ * The question asked before a saved template goes: its rich text, 15 kB, was
+ * parsed before the step painted, for a question asked once a delete is.
+ * Drawn the first time it is asked, and kept from then on: taken off the page
+ * as it closes, it would not play its way out, and gave the keyboard back to
+ * nothing.
+ */
+export const TemplateDeleteQuestion = lazy(() =>
+  withEnglish(() => import('../../components/ui/DangerConfirm'), [])().then((module) => ({
+    default: module.DangerConfirm,
+  })),
+);
+
 /** The AI tab: a run drafted from a sentence. */
 export const ForgeAIPanel = lazy(() =>
   withEnglish(() => import('./ForgeAIPanel'), ['ai'])().then((module) => ({
