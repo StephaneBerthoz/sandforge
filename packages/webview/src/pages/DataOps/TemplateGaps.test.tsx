@@ -182,6 +182,32 @@ describe('TemplateGaps', () => {
     expect(screen.queryByTestId('template-gaps-result')).toBeNull();
   });
 
+  it('says the org refused its classification, and says no “every field has a rule” over it', () => {
+    gaps.data = {
+      ...ANSWER,
+      notRead: [],
+      proposed: [],
+      objects: [
+        {
+          status: 'scanned',
+          objectApiName: 'Lead',
+          label: 'Lead',
+          sampled: 3,
+          personal: 4,
+          uncovered: [],
+          classificationError: 'View Setup and Configuration is required',
+        },
+      ],
+    };
+    render(<TemplateGaps orgId="org-1" template={GDPR} onCopy={vi.fn()} />);
+
+    expect(screen.queryByTestId('template-gaps-none')).toBeNull();
+    expect(screen.getByTestId('template-gaps-classification-Lead').textContent).toBe(
+      'How the org classifies the fields of Lead could not be read, so what is listed there ' +
+        'comes from the detector alone: View Setup and Configuration is required',
+    );
+  });
+
   it('says why the read was refused', () => {
     gaps.error = 'Template "tpl-gone" not found.';
     render(<TemplateGaps orgId="org-1" template={GDPR} onCopy={vi.fn()} />);

@@ -3,6 +3,7 @@ import { COMPLIANCE_MAX_OBJECTS } from '@sandforge/shared';
 import type { MaskingTemplateGapScan } from '@sandforge/shared';
 
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { ANONYMIZATION_TEMPLATES } from '../../bridge/templates/anonymizationTemplates.js';
 import { readTemplateGaps } from './maskingTemplateGaps.js';
 
@@ -234,5 +235,55 @@ describe('readTemplateGaps', () => {
       `Object${COMPLIANCE_MAX_OBJECTS}__c`,
       `Object${COMPLIANCE_MAX_OBJECTS + 1}__c`,
     ]);
+  });
+
+  it('names a field the org classifies as personal, its name neutral, and counts the Tooling read', async () => {
+    const conn = org();
+    const described = (await conn.describe('Contact')) as { fields: unknown[] };
+    described.fields.push(field('Reference__c', 'string', { length: 40 }));
+    conn.describe.mockClear();
+    const tooling: ToolingRead = {
+      query: vi.fn(async () => ({
+        done: true,
+        records: [{ QualifiedApiName: 'Reference__c', ComplianceGroup: 'GDPR' }],
+      })),
+    };
+
+    const gaps = await readTemplateGaps(
+      conn,
+      new PIIDetector(),
+      { orgId: 'org-1', template: GDPR, objects: ['Contact'] },
+      undefined,
+      tooling,
+    );
+
+    expect(uncoveredOf(gaps).Contact).toContain('Reference__c');
+    expect(gaps.proposed).toContainEqual({
+      fieldPattern: 'Contact.Reference__c',
+      ruleType: 'fake',
+    });
+    expect(gaps.requests).toBe(conn.describe.mock.calls.length + conn.query.mock.calls.length + 1);
+  });
+
+  it('says the org refused its classification, and names what the detector found', async () => {
+    const tooling: ToolingRead = {
+      query: vi.fn(async () => {
+        throw new Error('INSUFFICIENT_ACCESS: View Setup and Configuration is required');
+      }),
+    };
+
+    const gaps = await readTemplateGaps(
+      org(),
+      new PIIDetector(),
+      { orgId: 'org-1', template: GDPR, objects: ['Contact'] },
+      undefined,
+      tooling,
+    );
+
+    const contact = gaps.objects[0];
+    expect(contact?.status === 'scanned' && contact.classificationError).toContain(
+      'View Setup and Configuration',
+    );
+    expect(uncoveredOf(gaps).Contact).toContain('MobilePhone');
   });
 });

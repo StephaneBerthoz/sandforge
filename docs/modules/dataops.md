@@ -452,10 +452,14 @@ mask:
   [Personal data](#personal-data-gdprccpa)) over the objects the template
   masks -- Account too, in an org with person accounts, when its Contact rules
   mask a person account's fields, as a run plans it -- and names, object by
-  object, the personal fields no rule of it masks. A field a person account
-  holds that its Contact rules mask there, or that the run's own detection
-  overwrites, is not named. It is a read: a describe and the last 200 records
-  of each object, at most 10 objects, the requests counted; Preview runs it
+  object, the personal fields no rule of it masks: those the detector finds,
+  and those the org classifies in Setup, whatever their names. When the org
+  refuses the read of its classification, that is said, and what is named
+  comes from the detector alone. A field a person account holds that its
+  Contact rules mask there, or that the run's own detection overwrites, is
+  not named. It is a read: a describe and the last 200 records of each
+  object, at most 10 objects, and the Tooling read of the classification,
+  the requests counted; Preview runs it
   too, and Apply never does: Apply masks what the rules name. **Add them to a
   copy of this template** opens the editor on the template's rules and one
   more for each field it leaves, the method proposed for its kind (below); a

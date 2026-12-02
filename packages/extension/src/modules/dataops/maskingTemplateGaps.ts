@@ -26,6 +26,7 @@ import { ACCOUNT } from '../../core/common/platformRecords.js';
 import { inventoryPersonalData, type InventoryDetector } from './PersonalDataInventory.js';
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
 import type { OrgSession } from './RecordRemoval.js';
+import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 
 /** What the read is asked: the org, the template, and the objects a run of one object names. */
 export interface TemplateGapsRequest {
@@ -154,12 +155,16 @@ function gapsOf(
  * @param detector - The personal data detector.
  * @param request - The org, the template, and the objects of a run of one object.
  * @param now - When the read ran (injected by tests).
+ * @param tooling - The org's Tooling reads, through which the inventory reads
+ *   how the org classifies the fields in Setup: a field it classifies as
+ *   personal is named whatever its name says. Without it, the detector alone.
  */
 export async function readTemplateGaps(
   conn: Pick<OrgSession, 'describe' | 'query'>,
   detector: InventoryDetector,
   request: TemplateGapsRequest,
   now: () => Date = () => new Date(),
+  tooling?: ToolingRead,
 ): Promise<MaskingTemplateGaps> {
   const { session, requests } = countedSession(conn);
   const rules = request.template.rules;
@@ -187,6 +192,7 @@ export async function readTemplateGaps(
     detector,
     { orgId: request.orgId, objects: read },
     now,
+    tooling,
   );
 
   const proposed: MaskingTemplateFileRule[] = [];
@@ -202,6 +208,9 @@ export async function readTemplateGaps(
       personal: object.fields.length,
       uncovered: gaps.uncovered,
       ...(object.sampleError !== undefined ? { sampleError: object.sampleError } : {}),
+      ...(object.classificationError !== undefined
+        ? { classificationError: object.classificationError }
+        : {}),
     };
   });
 
@@ -213,6 +222,6 @@ export async function readTemplateGaps(
     objects,
     notRead: candidates.slice(COMPLIANCE_MAX_OBJECTS),
     proposed,
-    requests: requests(),
+    requests: requests() + (inventory.classificationRequests ?? 0),
   };
 }

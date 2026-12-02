@@ -247,6 +247,7 @@ describe('gapLines', () => {
         sampled: 3,
         personal: 5,
         uncovered: [],
+        classificationError: 'INSUFFICIENT_ACCESS: View Setup and Configuration is required',
       },
       { status: 'failed', objectApiName: 'Account', message: 'The org refused the describe.' },
     ],
@@ -264,20 +265,38 @@ describe('gapLines', () => {
       '    Contact.Email_Copy__c: no rule, a run cannot write it (0 of 12 records sampled hold a value)',
     );
     expect(lines).toContain('    Lead: none of its 5 personal fields');
+    expect(lines).toContain(
+      '    Lead: how the org classifies its fields was not read, the detector alone named them: ' +
+        'INSUFFICIENT_ACCESS: View Setup and Configuration is required',
+    );
     expect(lines).toContain('    Account: not read: The org refused the describe.');
     expect(lines).toContain('    Object10__c: not read, past the 10 objects one read takes');
     expect(lines.at(-1)).toContain('templates --export tpl-gdpr-standard --out <file>');
     expect(lines.at(-1)).toContain('--rules <file>');
   });
 
-  it('says in one line a template that leaves nothing', () => {
-    const lead = gaps.objects[1];
-    expect(lead).toBeDefined();
-    expect(
-      gapLines({ ...gaps, notRead: [], proposed: [], objects: lead ? [lead] : [] }, 'x'),
-    ).toEqual([
+  it('says in one line a template that leaves nothing, the org’s classification read', () => {
+    const covered: MaskingTemplateGaps['objects'][number] = {
+      status: 'scanned',
+      objectApiName: 'Lead',
+      label: 'Lead',
+      sampled: 3,
+      personal: 5,
+      uncovered: [],
+    };
+    expect(gapLines({ ...gaps, notRead: [], proposed: [], objects: [covered] }, 'x')).toEqual([
       '  personal fields no rule of the template masks (the inventory read the last 200 records ' +
         'of each object, 7 requests): none',
     ]);
+  });
+
+  it('says no “none” while the org refused its classification', () => {
+    const lead = gaps.objects[1];
+    const lines = gapLines(
+      { ...gaps, notRead: [], proposed: [], objects: lead ? [lead] : [] },
+      'x',
+    );
+    expect(lines[0]?.endsWith('none')).toBe(false);
+    expect(lines.join('\n')).toContain('how the org classifies its fields was not read');
   });
 });

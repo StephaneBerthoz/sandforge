@@ -10,6 +10,7 @@ import {
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { readTemplateGaps } from '../../modules/dataops/maskingTemplateGaps.js';
 import {
@@ -109,6 +110,9 @@ export class DataOpsTemplateHandler implements DomainHandler {
           template,
           ...(parsed.objects ? { objects: parsed.objects } : {}),
         },
+        undefined,
+        // How the org classifies the fields in Setup, as Personal data reads it.
+        toolingReadOf(conn),
       );
       const response = buildResponse(this.deps, msg, 'dataops:anonymize:gaps:response', {
         ...gaps,

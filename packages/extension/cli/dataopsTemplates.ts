@@ -111,15 +111,25 @@ export function gapLines(gaps: MaskingTemplateGaps, templateId: string): string[
   const head =
     `  personal fields no rule of the template masks (the inventory read the last ` +
     `${gaps.sampleSize} records of each object, ${gaps.requests} requests):`;
+  // A refused read of the org's classification is said, never folded into a
+  // "none" the detector alone gave.
   const leaves =
     gaps.notRead.length > 0 ||
-    gaps.objects.some((o) => o.status === 'failed' || o.uncovered.length > 0);
+    gaps.objects.some(
+      (o) => o.status === 'failed' || o.uncovered.length > 0 || o.classificationError !== undefined,
+    );
   if (!leaves) return [`${head} none`];
   const lines = [head];
   for (const object of gaps.objects) {
     if (object.status === 'failed') {
       lines.push(`    ${object.objectApiName}: not read: ${object.message}`);
       continue;
+    }
+    if (object.classificationError !== undefined) {
+      lines.push(
+        `    ${object.objectApiName}: how the org classifies its fields was not read, the ` +
+          `detector alone named them: ${object.classificationError}`,
+      );
     }
     if (object.uncovered.length === 0) {
       lines.push(`    ${object.objectApiName}: none of its ${object.personal} personal fields`);

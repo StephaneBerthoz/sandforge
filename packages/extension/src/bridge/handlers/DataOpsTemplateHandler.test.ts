@@ -23,8 +23,12 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 /** An address the sample holds, which no answer may carry. */
 const HELD = 'held.address@example.org';
 
-/** A contact org: an email and a mobile phone, a sample holding one address. */
-function contactOrg() {
+/**
+ * A contact org: an email, a mobile phone and a reference of a neutral name,
+ * which the org classifies GDPR in Setup when `classified`; a sample holding
+ * one address.
+ */
+function contactOrg(classified = false) {
   const field = (name: string, type: string) => ({
     name,
     label: name,
@@ -44,6 +48,7 @@ function contactOrg() {
         { ...field('Id', 'id'), updateable: false },
         field('Email', 'email'),
         field('MobilePhone', 'phone'),
+        field('Reference__c', 'string'),
       ],
     };
   });
@@ -51,7 +56,14 @@ function contactOrg() {
     totalSize: 1,
     records: [{ Id: '003000000000001AAA', Email: HELD, MobilePhone: '+33 6 00 00 00 01' }],
   }));
-  return { describe, query, sobject: vi.fn() };
+  const tooling = {
+    query: vi.fn(async () => ({
+      done: true,
+      records: classified ? [{ QualifiedApiName: 'Reference__c', ComplianceGroup: 'GDPR' }] : [],
+    })),
+    queryMore: vi.fn(),
+  };
+  return { describe, query, tooling, sobject: vi.fn() };
 }
 
 function createDeps(): HandlerDeps {
@@ -139,6 +151,28 @@ describe('DataOpsTemplateHandler', () => {
       expect(reply?.type).toBe('dataops:error');
       expect(reply?.payload).toMatchObject({ code: 'TEMPLATE_NOT_FOUND' });
       expect(getJsforceConnection).not.toHaveBeenCalled();
+    });
+
+    it('names a field the org classifies as personal in Setup, whatever its name', async () => {
+      vi.mocked(getJsforceConnection).mockResolvedValue(contactOrg(true) as never);
+
+      await handler.handle(
+        request('dataops:anonymize:gaps', {
+          orgId: 'org-1',
+          templateId: 'tpl-ccpa-california',
+          objects: ['Contact'],
+        }),
+      );
+
+      const gaps = posted()[0]?.payload as MaskingTemplateGaps;
+      const contact = gaps.objects[0];
+      expect(contact?.status === 'scanned' && contact.uncovered.map((f) => f.fieldApiName)).toEqual(
+        expect.arrayContaining(['MobilePhone', 'Reference__c']),
+      );
+      expect(gaps.proposed).toContainEqual({
+        fieldPattern: 'Contact.Reference__c',
+        ruleType: 'fake',
+      });
     });
 
     it('reads a template the user saved', async () => {

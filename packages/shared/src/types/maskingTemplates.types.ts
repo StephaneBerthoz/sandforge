@@ -48,6 +48,11 @@ export interface MaskingTemplateGapScan {
   uncovered: PiiInventoryField[];
   /** The org refused the sample: the fields named from their names and types stand unconfirmed. */
   sampleError?: string;
+  /**
+   * The org refused the read of how it classifies the fields in Setup: what
+   * is named comes from the detector alone.
+   */
+  classificationError?: string;
 }
 
 /** An object of the template the read could not describe. */

@@ -77,9 +77,14 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
   const scanned = answer?.objects.filter(
     (o): o is Extract<typeof o, { status: 'scanned' }> => o.status === 'scanned',
   );
+  // A refused read of the org's classification is said, never covered by an
+  // "every field has a rule" the detector alone gave.
   const leaves = answer
     ? answer.notRead.length > 0 ||
-      answer.objects.some((o) => o.status === 'failed' || o.uncovered.length > 0)
+      answer.objects.some(
+        (o) =>
+          o.status === 'failed' || o.uncovered.length > 0 || o.classificationError !== undefined,
+      )
     : false;
 
   return (
@@ -145,6 +150,19 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
                         })}
                 </li>
               ))}
+              {answer.objects.map((object) =>
+                object.status === 'scanned' && object.classificationError !== undefined ? (
+                  <li
+                    key={`${object.objectApiName}-classification`}
+                    data-testid={`template-gaps-classification-${object.objectApiName}`}
+                  >
+                    {t('dataops.inventory.classificationRefused', {
+                      objects: object.objectApiName,
+                      message: object.classificationError,
+                    })}
+                  </li>
+                ) : null,
+              )}
               {answer.notRead.length > 0 && (
                 <li data-testid="template-gaps-not-read">
                   {t('dataops.templateLibrary.gaps.notRead', {
