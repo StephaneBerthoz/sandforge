@@ -317,6 +317,16 @@
           "default": true,
           "description": "%config.orgs.validateOnStartup.description%"
         },
+        "sandforge.anonymization.mode": {
+          "type": "string",
+          "default": "ask",
+          "enum": [
+            "ask",
+            "standard",
+            "everything"
+          ],
+          "description": "%config.anonymization.mode.description%"
+        },
         "sandforge.forge.graphView": {
           "type": "string",
           "default": "auto",
