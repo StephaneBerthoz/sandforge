@@ -4230,7 +4230,7 @@
     "forge": {
       "step1": "Wählen Sie die Ziel-Org; die Quell-Org ist bereits die im Seitenpanel ausgewählte Org.",
       "step2": "Fügen Sie eine Datensatz-ID oder auf dem Tab SOQL eine Abfrage ein, oder wählen Sie ALL für die gesamte Org, und klicken Sie auf Graph ermitteln.",
-      "step3": "Klicken Sie nach Abschluss der Ermittlung auf Weiter zur Überprüfung.",
+      "step3": "Klicken Sie auf Weiter zur Überprüfung; mit Alles anonymisieren zählt Personendaten auch Namen und Adressen.",
       "step4": "Klicken Sie auf Forge ausführen und lesen Sie nach dem Durchlauf die Karte Eingefügt ab.",
       "tip": "Simulieren schreibt nichts; Testlauf im Ziel schreibt eine Stichprobe und setzt sie zurück; Die von diesem Durchlauf erstellten Datensätze entfernen, unter Verlauf, löscht sie."
     },
@@ -4267,7 +4267,7 @@
     "autopilot": {
       "step1": "Wählen Sie eine Org unter Quell-Org und eine andere unter Ziel-Org, dann klicken Sie auf Weiter.",
       "step2": "Markieren Sie jedes Objekt, das kopiert werden soll, dann klicken Sie auf Weiter.",
-      "step3": "Prüfen Sie im Schritt Plan überprüfen die beiden Orgs und die Angaben Datensätze gesamt und Was der Plan kopiert.",
+      "step3": "Lesen Sie im Schritt Plan überprüfen Datensätze gesamt und Was der Plan kopiert; Jedes personenbezogene Feld anonymisiert alles.",
       "step4": "Klicken Sie auf In … kopieren, das die Ziel-Org nennt, und verfolgen Sie jede Welle unter Fortschritt in der Steuerung.",
       "tip": "SandForge kann nicht entfernen, was ein Autopilot-Lauf schreibt: Probieren Sie ihn in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können."
     },
@@ -4288,12 +4288,12 @@
       "tip": "Der Vergleich schreibt nichts. Aus Diff bereitstellen validiert zuerst im Ziel, löscht dort nichts und lehnt eine Produktions-Org als Ziel ab."
     },
     "dataops": {
-      "step1": "Maskierung: Wählen Sie eine Vorlage, klicken Sie auf Vorschau, dann auf Anwenden mit Die Werte vorher aufbewahren.",
+      "step1": "Maskierung: Wählen Sie eine Vorlage, Vorschau, Anwenden mit Die Werte vorher aufbewahren, dann Maskierung prüfen.",
       "step2": "Sicherungen: Jede Sicherung hat Wiederherstellen…, Exportieren und Löschen; Wiederherstellen… nennt die Org vorher.",
       "step3": "Personenbezogene Daten: Finden Sie die Felder, dann die Datensätze einer Person zum Exportieren oder Anonymisieren.",
       "step4": "Bereinigung: Objekte wählen, Prüfen, dann neben jedem Befund exportieren oder löschen, Füllgrad inbegriffen.",
       "step5": "Leeren: Objekte oder die ganze Org wählen, Simulieren, dann den Namen der Org eintippen, um sie zu leeren.",
-      "tip": "Sicherung erstellen, neben der Vorlage unter Maskierung, bewahrt, was sie maskiert; vor jedem anderen riskanten Lauf erstellen Sie einen Prüfpunkt."
+      "tip": "Aus dieser Org… entwirft eine Vorlage mit einer Regel je personenbezogenem Feld; Every personal field (automatic) liest seine Regeln bei jedem Lauf aus der Org."
     },
     "monitor": {
       "step1": "Zeigt die Seite Org zum Überwachen auswählen, klicken Sie auf die Org, die Sie beobachten möchten.",

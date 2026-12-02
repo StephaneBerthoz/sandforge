@@ -10,13 +10,13 @@ the work: **Masking**, **Backups**, **Personal data**, **Cleanup** and
 
 ## How to
 
-1. Masking: pick a template, click Preview, then Apply with Keep the values first ticked.
+1. Masking: pick a template, Preview, Apply with Keep the values first ticked, then Verify the masking.
 2. Backups: each backup has Restore…, Export and Delete; Restore… names the org before it writes.
 3. Personal data: find the fields that hold it, then one person's records to export or erase.
 4. Cleanup: pick objects, Scan, then export or delete beside what it found, fill rates included.
 5. Emptying: pick objects or the whole org, Simulate, then type the org's name to empty it.
 
-**Tip:** Create backup, beside the template on Masking, keeps what it masks; before any other risky run, take a checkpoint.
+**Tip:** From this org… drafts a template, a rule per personal field; Every personal field (automatic) reads its rules from the org at each run.
 
 <!-- how-to:end -->
 

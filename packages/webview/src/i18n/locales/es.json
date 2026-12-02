@@ -4230,7 +4230,7 @@
     "forge": {
       "step1": "Elija la Org de destino; la Org de origen ya es la org seleccionada en el panel lateral.",
       "step2": "Pegue un ID de registro o una consulta en la pestaña SOQL, o elija ALL para copiar toda la org, y haga clic en Descubrir grafo.",
-      "step3": "Cuando termine el descubrimiento, haga clic en Continuar a la revisión.",
+      "step3": "Haga clic en Continuar a la revisión; con Anonimizar todo, Datos personales cuenta también los nombres y las direcciones.",
       "step4": "Haga clic en Ejecutar Forge y, cuando termine la ejecución, lea la tarjeta Insertados.",
       "tip": "Simular no escribe nada; Ensayar escribe una muestra y la revierte; Eliminar los registros que creó esta ejecución, en Historial, los borra."
     },
@@ -4267,7 +4267,7 @@
     "autopilot": {
       "step1": "Elija una org en Org de origen y otra en Org de destino, y haga clic en Siguiente.",
       "step2": "Marque cada objeto que quiera copiar y haga clic en Siguiente.",
-      "step3": "En el paso Revisar plan, compruebe las dos orgs, Total de registros y Lo que copia el plan.",
+      "step3": "En el paso Revisar plan, lea Total de registros y Lo que copia el plan; Cada campo personal lo anonimiza todo.",
       "step4": "Haga clic en Copiar en, que nombra la org de destino, y siga cada ola en Progreso, en el Panel de control.",
       "tip": "SandForge no puede quitar lo que escribe una ejecución de Autopilot: pruébela en una scratch org o en un sandbox que pueda actualizar."
     },
@@ -4288,12 +4288,12 @@
       "tip": "Comparar no escribe nada. Desplegar desde diff valida primero en el destino, no elimina nada allí y rechaza un destino de producción."
     },
     "dataops": {
-      "step1": "Enmascaramiento: elija una plantilla, haga clic en Vista previa y luego en Aplicar con Conservar primero los valores.",
+      "step1": "Enmascaramiento: elija una plantilla, Vista previa, Aplicar con Conservar primero los valores marcado y luego Verificar el enmascaramiento.",
       "step2": "Respaldos: cada respaldo tiene Restaurar…, Exportar y Eliminar; Restaurar… nombra la org antes de escribir.",
       "step3": "Datos personales: encuentre los campos que los contienen y luego los registros de una persona para exportar o borrar.",
       "step4": "Limpieza: elija objetos, Analizar, y luego exporte o elimine junto a cada hallazgo, relleno incluido.",
       "step5": "Vaciado: elija objetos o toda la org, Simular, y luego escriba el nombre de la org para vaciarla.",
-      "tip": "Crear respaldo, junto a la plantilla en Enmascaramiento, guarda lo que enmascara; antes de cualquier otra ejecución arriesgada, cree un punto de control."
+      "tip": "Desde esta org… esboza una plantilla con una regla por campo personal; Every personal field (automatic) lee sus reglas en la org en cada ejecución."
     },
     "monitor": {
       "step1": "Si la página muestra Seleccione una org para vigilar, haga clic en la org que quiere seguir.",

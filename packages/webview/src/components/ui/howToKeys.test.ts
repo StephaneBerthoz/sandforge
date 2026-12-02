@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { MODULE_HOW_TO, hasHowTo, howToKeys, type HowToModule } from './howToKeys';
 import en from '../../i18n/locales/en.json';
@@ -9,6 +11,21 @@ import ja from '../../i18n/locales/ja.json';
 
 const CATALOGUES = { en, fr, de, es, 'pt-BR': ptBR, ja } as const;
 const MODULES = Object.keys(MODULE_HOW_TO) as HowToModule[];
+
+/**
+ * The name the extension lists DataOps' automatic template under, read from
+ * its source: the picker shows a template's name as the extension gives it,
+ * in English whatever the panel's language.
+ */
+const AUTOMATIC_TEMPLATE_NAME = ((): string => {
+  const source = readFileSync(
+    resolve(__dirname, '../../../../extension/src/modules/dataops/automaticTemplate.ts'),
+    'utf8',
+  );
+  const name = /\bname: '([^']+)'/.exec(source)?.[1];
+  if (name === undefined) throw new Error('automaticTemplate.ts no longer names its template');
+  return name;
+})();
 
 /** The value at a dotted key of a catalogue, or undefined. */
 function at(catalogue: unknown, key: string): unknown {
@@ -52,6 +69,36 @@ describe('MODULE_HOW_TO', () => {
       expect((at(en, tip) as string).length, tip).toBeLessThanOrEqual(140);
     }
   });
+
+  /* A step sends the reader to a button or a row by its label, so it names the
+     label as the page shows it in that language. Masking gained Verify the
+     masking and From this org…, DataOps a template that reads its rules from
+     the org, Forge and Autopilot a way to anonymize every personal field: the
+     steps that say them, said with other words, would send the reader to
+     buttons no page shows. */
+  it.each(Object.entries(CATALOGUES))(
+    'names in %s the anonymization gestures by the labels their pages show',
+    (_, catalogue) => {
+      const said = (key: string): string => {
+        const value = at(catalogue, key);
+        expect(typeof value, key).toBe('string');
+        return value as string;
+      };
+      // Forge's Review line opens with the mode's name, then a colon.
+      const everything = said('forgeRun.review.everything').split(/[:：]/)[0].trim();
+      const named: Array<[step: string, label: string]> = [
+        [said('howTo.dataops.step1'), said('dataops.verify.button')],
+        [said('howTo.dataops.tip'), said('dataops.templateLibrary.fromOrg.open')],
+        [said('howTo.dataops.tip'), AUTOMATIC_TEMPLATE_NAME],
+        [said('howTo.forge.step3'), said('forgeRun.reviewAndExecute')],
+        [said('howTo.forge.step3'), said('forgeRun.review.anonymizationTab')],
+        [said('howTo.forge.step3'), everything],
+        [said('howTo.autopilot.step3'), said('autopilot.step4.title')],
+        [said('howTo.autopilot.step3'), said('autopilot.step3.everyPersonalField')],
+      ];
+      for (const [step, label] of named) expect(step).toContain(label);
+    },
+  );
 
   it('tells a module that has a how-to from an id that has none', () => {
     expect(hasHowTo('seed')).toBe(true);

@@ -4230,7 +4230,7 @@
     "forge": {
       "step1": "Pick the Target Org; the Source Org is already the org selected in the side panel.",
       "step2": "Paste a Record ID, a query on the SOQL tab, or pick ALL to copy the whole org; click Discover Graph.",
-      "step3": "When discovery ends, click Continue to Review.",
+      "step3": "Click Continue to Review; with Anonymize everything, Personal data counts names and addresses too.",
       "step4": "Click Execute Forge, then read the Inserted card once the run ends.",
       "tip": "Simulate writes nothing; Rehearse writes a sample and rolls it back; Remove the records this run created, in History, deletes them."
     },
@@ -4267,7 +4267,7 @@
     "autopilot": {
       "step1": "Pick an org under Source Org and another under Target Org, then click Next.",
       "step2": "Tick each object to copy, then click Next.",
-      "step3": "On Review plan, check the two orgs, Total records and What the plan copies.",
+      "step3": "On Review plan, read Total records and What the plan copies; Every personal field anonymizes it all.",
       "step4": "Click Copy into, which names the target org, then follow each wave under Progress.",
       "tip": "SandForge cannot remove what an Autopilot run writes: try it on a scratch org or a sandbox you can refresh."
     },
@@ -4288,12 +4288,12 @@
       "tip": "Comparing writes nothing. Deploy from Diff validates in the target first, deletes nothing there and refuses a production target."
     },
     "dataops": {
-      "step1": "Masking: pick a template, click Preview, then Apply with Keep the values first ticked.",
+      "step1": "Masking: pick a template, Preview, Apply with Keep the values first ticked, then Verify the masking.",
       "step2": "Backups: each backup has Restore…, Export and Delete; Restore… names the org before it writes.",
       "step3": "Personal data: find the fields that hold it, then one person's records to export or erase.",
       "step4": "Cleanup: pick objects, Scan, then export or delete beside what it found, fill rates included.",
       "step5": "Emptying: pick objects or the whole org, Simulate, then type the org's name to empty it.",
-      "tip": "Create backup, beside the template on Masking, keeps what it masks; before any other risky run, take a checkpoint."
+      "tip": "From this org… drafts a template, a rule per personal field; Every personal field (automatic) reads its rules from the org at each run."
     },
     "monitor": {
       "step1": "If the page shows Select an org to monitor, click the org you want to watch.",

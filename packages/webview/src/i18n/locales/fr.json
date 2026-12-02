@@ -4230,7 +4230,7 @@
     "forge": {
       "step1": "Choisissez l'Org cible ; l'Org source est déjà l'org sélectionnée dans le panneau latéral.",
       "step2": "Collez un ID d'enregistrement ou une requête dans l'onglet SOQL, ou choisissez ALL pour copier toute l'org, puis cliquez sur Découvrir le graphe.",
-      "step3": "Une fois la découverte terminée, cliquez sur Passer à la revue.",
+      "step3": "Cliquez sur Passer à la revue ; avec Tout anonymiser, Données personnelles compte aussi les noms et les adresses.",
       "step4": "Cliquez sur Exécuter le Forge, puis lisez la carte Insérés une fois l'exécution terminée.",
       "tip": "Simuler n'écrit rien ; Répéter dans la cible écrit un échantillon puis l'annule ; Supprimer les enregistrements créés par cette exécution, dans l'Historique, les efface."
     },
@@ -4267,7 +4267,7 @@
     "autopilot": {
       "step1": "Choisissez une org sous Org source et une autre sous Org cible, puis cliquez sur Suivant.",
       "step2": "Cochez chaque objet à copier, puis cliquez sur Suivant.",
-      "step3": "À l'étape Vérifier le plan, contrôlez les deux orgs, Total des enregistrements et Ce que le plan copie.",
+      "step3": "À l'étape Vérifier le plan, lisez Total des enregistrements et Ce que le plan copie ; Chaque champ personnel anonymise tout.",
       "step4": "Cliquez sur Copier dans, qui nomme l'org cible, puis suivez chaque vague dans l'onglet Progression du Panneau de contrôle.",
       "tip": "SandForge ne peut pas retirer ce qu'une exécution d'Autopilot écrit : essayez-la sur une scratch org ou une sandbox que vous pouvez rafraîchir."
     },
@@ -4288,12 +4288,12 @@
       "tip": "Comparer n'écrit rien. Déployer depuis le diff valide d'abord dans la cible, n'y supprime rien et refuse une cible de production."
     },
     "dataops": {
-      "step1": "Masquage : choisissez un modèle, cliquez sur Aperçu, puis sur Appliquer avec Conserver d'abord les valeurs coché.",
+      "step1": "Masquage : choisissez un modèle, Aperçu, Appliquer avec Conserver d'abord les valeurs coché, puis Vérifier le masquage.",
       "step2": "Sauvegardes : chaque sauvegarde a Restaurer…, Exporter et Supprimer ; Restaurer… nomme l'org avant d'écrire.",
       "step3": "Données personnelles : trouvez les champs qui en contiennent, puis les enregistrements d'une personne à exporter ou effacer.",
       "step4": "Nettoyage : choisissez des objets, Analyser, puis exportez ou supprimez à côté de chaque constat, remplissage compris.",
       "step5": "Vidage : choisissez des objets ou toute l'org, Simuler, puis saisissez le nom de l'org pour la vider.",
-      "tip": "Créer une sauvegarde, à côté du modèle dans Masquage, garde ce qu'il masque ; avant toute autre exécution risquée, créez un point de contrôle."
+      "tip": "Depuis cette org… ébauche un modèle, une règle par champ personnel ; Every personal field (automatic) lit ses règles dans l'org à chaque exécution."
     },
     "monitor": {
       "step1": "Si la page affiche Sélectionnez une org à surveiller, cliquez sur l'org à suivre.",

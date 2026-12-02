@@ -700,6 +700,39 @@ test('both READMEs sell the DataOps snapshot as what it is', () => {
   }
 });
 
+/**
+ * Masking reads how the org classifies its fields in Setup, offers to delete
+ * the field history of what it masks, and verifies afterwards what the org
+ * still holds. The row says the three in one sentence, each as the panel
+ * offers it: a row that outlives one of them sells a gesture no page shows.
+ */
+test('both READMEs say what a masking reaches, deletes and checks, as the panel offers it', () => {
+  assert.match(
+    label('dataops.automatic.unread'),
+    /where the org classifies a field/,
+    'the automatic template no longer reads the classification — re-read the DataOps rows',
+  );
+  assert.match(
+    label('dataops.history.purge'),
+    /delete the field history of what this run masks/,
+    'Masking no longer deletes the field history — re-read the DataOps rows',
+  );
+  assert.match(
+    label('dataops.verify.verdict.clean'),
+    /No value left/,
+    'Verify the masking no longer says no value is left — re-read the DataOps rows',
+  );
+  for (const relPath of READMES) {
+    const dataops = read(...relPath.split('/'))
+      .split('\n')
+      .find((line) => line.startsWith('| **DataOps**'));
+    assert.ok(dataops, `${relPath}: the DataOps row is gone`);
+    assert.match(dataops, /the fields the org classifies in Setup/, relPath);
+    assert.match(dataops, /field history of what it masks/, relPath);
+    assert.match(dataops, /no value is left/, relPath);
+  }
+});
+
 // ── the words people search for ───────────────────────────────────────────
 
 /** The Marketplace keeps 30 tags; vsce sends every keyword as one. */

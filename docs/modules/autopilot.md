@@ -8,7 +8,7 @@ Copy objects from one Salesforce org into another, whole or fitted to what the t
 
 1. Pick an org under Source Org and another under Target Org, then click Next.
 2. Tick each object to copy, then click Next.
-3. On Review plan, check the two orgs, Total records and What the plan copies.
+3. On Review plan, read Total records and What the plan copies; Every personal field anonymizes it all.
 4. Click Copy into, which names the target org, then follow each wave under Progress.
 
 **Tip:** SandForge cannot remove what an Autopilot run writes: try it on a scratch org or a sandbox you can refresh.
