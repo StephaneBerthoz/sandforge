@@ -4,6 +4,8 @@ import {
   parseArgs,
   buildConfig,
   buildQueryFn,
+  anonymizedCopyArgs,
+  copiedAsHeldLine,
   cliCountFn,
   cliFileDeps,
   contactPointLines,
@@ -20,7 +22,8 @@ import {
   statusWithReadCuts,
   writeCheckLines,
 } from './sandforge-sync.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
+import { parseArgs as parseCloneArgs } from './sandforge-clone.js';
 import type { RecordTypeGiven } from '@sandforge/shared';
 import { gateSyncWrite, measureSyncWrite } from '../src/modules/sync/SyncRunGate.js';
 
@@ -277,6 +280,58 @@ function refuse(...args: string[]): { code: number | undefined; message: string 
   }
   return { code, message };
 }
+
+describe('copiedAsHeldLine', () => {
+  const run = { anonymizationMode: 'everything' as const, source: 'SRC', target: 'TGT' };
+
+  it('says nothing of a standard run', () => {
+    expect(
+      copiedAsHeldLine({ ...run, anonymizationMode: 'standard' }, [{ objectApiName: 'Account' }]),
+    ).toBeUndefined();
+  });
+
+  it('gives a clone command that runs as it stands: the run’s orgs, its objects and its filters', () => {
+    const where = "Industry = 'Tech'";
+    const said = copiedAsHeldLine(run, [
+      { objectApiName: 'Account', where },
+      { objectApiName: 'Contact' },
+    ]);
+
+    // It named the command alone, with no org and no object: copied as it
+    // stood, it did not run.
+    expect(said).toContain(
+      `A copy that anonymizes: ${commandOf('clone')} --source SRC --target TGT ` +
+        `--object Account --where ${typedWord(where)} --object Contact --anonymize-everything;`,
+    );
+    expect(said).toContain(
+      `or mask the target afterwards: ${commandOf('dataops')} anonymize --org TGT ` +
+        '--anonymize-everything.',
+    );
+  });
+
+  it('gives a line the clone reads as a copy of those tables, every personal field anonymized', () => {
+    const cloned = parseCloneArgs([
+      'node',
+      'sandforge-clone.ts',
+      ...anonymizedCopyArgs(run, [
+        { objectApiName: 'Account', where: "Industry = 'Tech'" },
+        { objectApiName: 'Contact' },
+      ]),
+    ]);
+    expect(cloned).toMatchObject({
+      source: 'SRC',
+      target: 'TGT',
+      anonymize: true,
+      anonymizationMode: 'everything',
+    });
+    expect(cloned.tables?.map((t) => t.objectApiName)).toEqual(['Account', 'Contact']);
+  });
+
+  it('quotes an alias the shell would split', () => {
+    const said = copiedAsHeldLine({ ...run, source: 'my org' }, [{ objectApiName: 'Lead' }]);
+    expect(said).toContain(`--source ${typedWord('my org')} --target TGT --object Lead`);
+  });
+});
 
 describe('parseArgs', () => {
   it('reads the three things a run cannot do without', () => {

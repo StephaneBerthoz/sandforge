@@ -210,7 +210,7 @@ import {
   SYNC_READ_CAP_MIN,
   readCutRemedy,
 } from '../src/modules/sync/syncReadCap.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import {
   toolingQueriesOver,
   toolingValidationRules,
@@ -904,14 +904,43 @@ export function parseArgs(
  */
 export function copiedAsHeldLine(
   args: Pick<CliArgs, 'anonymizationMode' | 'source' | 'target'>,
+  objects: ReadonlyArray<{ objectApiName: string; where?: string }>,
 ): string | undefined {
   if (args.anonymizationMode !== 'everything') return undefined;
+  const typed = (words: readonly string[]): string => words.map((w) => typedWord(w)).join(' ');
   return (
     `anonymize everything: Sync does not anonymize, it copies the personal data as ` +
     `${args.source} holds it (emails and phone numbers neutralized unless kept). A copy that ` +
-    `anonymizes: ${commandOf('clone')} ${ANONYMIZE_EVERYTHING_FLAG}; or mask the target ` +
-    `afterwards: ${commandOf('dataops')} anonymize --org ${args.target} ${ANONYMIZE_EVERYTHING_FLAG}.`
+    `anonymizes: ${commandOf('clone')} ${typed(anonymizedCopyArgs(args, objects))}; or mask ` +
+    `the target afterwards: ${commandOf('dataops')} ` +
+    `${typed(['anonymize', '--org', args.target, ANONYMIZE_EVERYTHING_FLAG])}.`
   );
+}
+
+/**
+ * The line of a clone that copies what a run of Sync copies, anonymized: the
+ * run's orgs, each of its objects with its filter, every personal field. It
+ * named the command alone, with no org and no object: copied as it stood, it
+ * did not run.
+ *
+ * @param objects - The objects the run copies, each with its filter.
+ */
+export function anonymizedCopyArgs(
+  args: Pick<CliArgs, 'source' | 'target'>,
+  objects: ReadonlyArray<{ objectApiName: string; where?: string }>,
+): string[] {
+  return [
+    '--source',
+    args.source,
+    '--target',
+    args.target,
+    ...objects.flatMap((o) => [
+      '--object',
+      o.objectApiName,
+      ...(o.where !== undefined && o.where.trim() !== '' ? ['--where', o.where] : []),
+    ]),
+    ANONYMIZE_EVERYTHING_FLAG,
+  ];
 }
 
 /**
@@ -2143,7 +2172,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   );
   // Before anything is read: asked to anonymize every personal field, Sync
   // copied as it holds it with nothing said, as its panel says it does.
-  const copiedAsHeld = copiedAsHeldLine(args);
+  const copiedAsHeld = copiedAsHeldLine(args, config.objects);
   if (copiedAsHeld !== undefined) say(copiedAsHeld);
 
   const sourceConn = makeConn(await loadOrg(args.source));
