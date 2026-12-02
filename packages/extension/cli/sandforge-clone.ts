@@ -551,7 +551,7 @@ import {
   type SourceOrg,
 } from '../src/modules/forge/RunVerifier.js';
 import { holdOutputWhole } from './wholeOutput.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 export interface CliArgs {
   /**
@@ -3643,7 +3643,7 @@ export async function resumeRefusal(
       code: 'RESUME_UNAVAILABLE',
       message:
         `--resume ${journalPath}: the journal does not say how its run was set up, and the run ` +
-        `cannot be taken up: --remove ${journalPath} takes back what it wrote, then run the ` +
+        `cannot be taken up: --remove ${typedWord(journalPath)} takes back what it wrote, then run the ` +
         'clone again. Nothing was written.',
     };
   }
@@ -3704,7 +3704,7 @@ export async function resumeRefusal(
       message:
         `The clone is set up otherwise than the run to take up: ${resumeChangedWords(head.resume, run)}. ` +
         'Give the same record or tables, orgs, depth, choices and flags it ran with; or take ' +
-        `back what it wrote with --remove ${journalPath}, and run the clone again as it is now. ` +
+        `back what it wrote with --remove ${typedWord(journalPath)}, and run the clone again as it is now. ` +
         'Nothing was written.',
     };
   }
@@ -11735,7 +11735,7 @@ const OBJECT_ENDS: ReadonlySet<ForgeProgressEvent['status']> = new Set([
 export function interruptedLine(summaryPath: string | undefined): string {
   return summaryPath
     ? `interrupted: the clone stopped before it was through; ${summaryPath} says what it created, ` +
-        `and --remove ${summaryPath} takes it back`
+        `and --remove ${typedWord(summaryPath)} takes it back`
     : 'interrupted: the clone stopped before it was through; the summary above says what it ' +
         'created, and --remove takes it back from that summary saved to a file (--json)';
 }
@@ -14580,7 +14580,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     say(
       relayedByAnEnvironment()
         ? `journal: ${journalPath}`
-        : `journal: ${journalPath} (--resume ${journalPath} takes the run up if it stops)`,
+        : `journal: ${journalPath} (--resume ${typedWord(journalPath)} takes the run up if it stops)`,
     );
   }
   /** The part of the journal this run writes, once it began it. */

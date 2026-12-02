@@ -37,6 +37,7 @@ import {
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
 import { ForgeStops } from '../src/modules/forge/ForgeStops.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
+import { typedWord } from './invocation.js';
 import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
 import type { InFlightJobUnderway } from '../src/modules/forge/ForgeInFlight.js';
 
@@ -1321,6 +1322,47 @@ describe('sandforge-clone --summary', () => {
         'refused (RESUME_TARGET_CHANGED): TGT is not the org the run to take up wrote to',
       );
       expect(orgs.TGT.written).toEqual([]);
+    });
+
+    /*
+     * The journal's path, printed bare in the commands to type, split at its
+     * space: `--resume` and `--remove` were given the folder's first word.
+     */
+    it('names the journal in the commands it prints as the shell reads it back, its folder named with a space', async () => {
+      const journalDir = process.env['SANDFORGE_JOURNAL_DIR'];
+      process.env['SANDFORGE_JOURNAL_DIR'] = join(dir, 'my runs');
+      try {
+        withOrgs();
+        const path = join(dir, 'clone-summary.json');
+        expect(await run(argv('--summary', path))).toBeUndefined();
+        const journal = String(documentOf(path).journal);
+        expect(typedWord(journal)).not.toBe(journal);
+        expect(printed).toContain(
+          `journal: ${journal} (--resume ${typedWord(journal)} takes the run up if it stops)`,
+        );
+
+        // Its end taken off: as a run that stopped, set up otherwise.
+        rmSync(journal.replace(/\.ndjson$/, '.end.json'));
+        const lines = readFileSync(journal, 'utf8').split('\n');
+        writeFileSync(journal, lines.filter((line) => !line.startsWith('{"end"')).join('\n'));
+        expect(await run(argv('--resume', journal, '--exclude', 'Contact.LastName'))).toBe(1);
+        expect(stderr).toContain(
+          `--remove ${typedWord(journal)}, and run the clone again as it is now`,
+        );
+
+        // A head that does not say how its run was set up.
+        const [head = '', ...rest] = readFileSync(journal, 'utf8').split('\n');
+        const parsed = JSON.parse(head) as { run: Record<string, unknown> };
+        delete parsed.run['resume'];
+        writeFileSync(journal, [JSON.stringify(parsed), ...rest].join('\n'));
+        stderr = '';
+        expect(await run(argv('--resume', journal))).toBe(1);
+        expect(stderr).toContain(`--remove ${typedWord(journal)} takes back what it wrote`);
+      } finally {
+        process.env['SANDFORGE_JOURNAL_DIR'] = journalDir;
+      }
+      const summary = join(dir, 'my summaries', 'clone.json');
+      expect(interruptedLine(summary)).toContain(`--remove ${typedWord(summary)} takes it back`);
     });
 
     it('keeps its journals in SANDFORGE_JOURNAL_DIR, or in the home directory, and reads a run id in them', () => {
