@@ -1165,9 +1165,10 @@ async function waitForRequests(
 }
 
 /**
- * Answer what Review reads of the target as it opens — the schema diff, what
- * the target runs, what its metadata holds against the rows. Unanswered, the
- * shot shows three reads in progress, and a Gaps tab with nothing read.
+ * Answer what Review reads as it opens — of the target, the schema diff, what
+ * it runs, what its metadata holds against the rows; of the source, how it
+ * classifies the fields the run anonymizes. Unanswered, the shot shows the
+ * reads in progress, and a Gaps tab with nothing read.
  *
  * Review reads again each time it opens, and keeps only the answer to its
  * last read of the gaps: `opening` says which time this is, and the answers
@@ -1193,6 +1194,17 @@ async function answerReviewReads(
   });
   await respondToAll(page, 'forge:gaps:request', 'forge:gaps:response', {
     gaps: MOCK_FORGE_METADATA_GAPS,
+  });
+  // A run that anonymizes reads how the source org classifies its fields,
+  // once per graph, and Simulate and Execute wait on that read: unanswered,
+  // every shot of the review showed "Reading…" over two greyed buttons. The
+  // four objects take one Tooling request, and the source classifies none of
+  // their fields in Setup.
+  await waitForRequests(page, 'forge:classification:request', 1);
+  await respondToAll(page, 'forge:classification:request', 'forge:classification:response', {
+    objects: [],
+    requests: 1,
+    refused: [],
   });
 }
 
