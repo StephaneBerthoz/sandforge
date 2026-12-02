@@ -106,13 +106,7 @@ const RadialGauge: React.FC<{ score: number; size?: number }> = ({ score, size =
       >
         {score}
       </text>
-      <text
-        x={cx}
-        y={cy + 14}
-        textAnchor="middle"
-        fontSize="10"
-        fill="var(--sf-text-secondary, #868686)"
-      >
+      <text x={cx} y={cy + 14} textAnchor="middle" fontSize="10" fill="var(--sf-text-secondary)">
         /100
       </text>
     </svg>

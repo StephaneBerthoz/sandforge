@@ -463,6 +463,15 @@ const HEX_ALLOWLIST: Readonly<Record<string, string>> = {
     "the product's mark, in the colours of its Marketplace icon: a logo is painted the same on every theme",
 };
 
+/**
+ * The files that may still write the old description shade, #868686, each
+ * with why. Taken off as soon as the file no longer writes it.
+ */
+const OLD_SHADE_LEFT: Readonly<Record<string, string>> = {
+  'pages/Welcome/WhatsNewPage.tsx':
+    'the notes of each release, whose four fallbacks go with the notes of the next one',
+};
+
 /** The product's own TypeScript: no tests, no test infrastructure under `testing/`. */
 function productionSources(): string[] {
   return collectSourceFiles(SRC_ROOT).filter(
@@ -540,6 +549,33 @@ describe('fixed colour gate', () => {
         });
     }
     expect(ownFallback).toEqual([]);
+  });
+
+  it('writes the old description shade nowhere, not even as a fallback never painted', () => {
+    // #868686 read 4.21:1 on the #252526 of a header with no host theme. The
+    // token's fallback was raised, and the shared components took the token;
+    // the Welcome and Help pages, the Monitor's health score and a run's
+    // pipeline still wrote the old shade after `--sf-text-secondary` or
+    // `--sf-text-muted`. Both tokens are always defined, so it was never
+    // painted there, and it was what the next page would copy.
+    const stale: string[] = [];
+    for (const file of productionSources()) {
+      const relative = path.relative(SRC_ROOT, file).split(path.sep).join('/');
+      if (relative in OLD_SHADE_LEFT) continue;
+      fs.readFileSync(file, 'utf8')
+        .split('\n')
+        .forEach((line, at) => {
+          if (/#868686\b/i.test(line)) stale.push(`${relative}:${at + 1}`);
+        });
+    }
+    expect(stale).toEqual([]);
+  });
+
+  it('leaves the old description shade only to files that still write it', () => {
+    const writing = Object.keys(OLD_SHADE_LEFT).filter((relative) =>
+      /#868686\b/i.test(fs.readFileSync(path.join(SRC_ROOT, relative), 'utf8')),
+    );
+    expect(writing).toEqual(Object.keys(OLD_SHADE_LEFT));
   });
 
   it('is rejected by the lint rule in pages and in design-system primitives alike, at every shade', async () => {

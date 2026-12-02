@@ -247,7 +247,7 @@ function WelcomePageView(
         <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--sf-text-link)' }}>
           {t('onboarding.welcomeTitle')}
         </h1>
-        <p className="text-base" style={{ color: 'var(--sf-text-secondary, #868686)' }}>
+        <p className="text-base" style={{ color: 'var(--sf-text-secondary)' }}>
           {t('onboarding.welcomeSubtitle')}
         </p>
       </div>
@@ -297,7 +297,7 @@ function WelcomePageView(
                   aria-hidden="true"
                 />
               </button>
-              <p className="mt-2 text-xs" style={{ color: 'var(--sf-text-secondary, #868686)' }}>
+              <p className="mt-2 text-xs" style={{ color: 'var(--sf-text-secondary)' }}>
                 {t('onboarding.heroDesc')}
               </p>
             </div>
@@ -338,7 +338,7 @@ function WelcomePageView(
             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--sf-text-primary)' }}>
               {t('onboarding.step1Title')}
             </h2>
-            <p className="mb-6" style={{ color: 'var(--sf-text-secondary, #868686)' }}>
+            <p className="mb-6" style={{ color: 'var(--sf-text-secondary)' }}>
               {t('onboarding.step1Desc')}
             </p>
             <div className="flex gap-3 justify-center">
@@ -358,10 +358,7 @@ function WelcomePageView(
             >
               {t('onboarding.step2Title')}
             </h2>
-            <p
-              className="text-sm mb-4 text-center"
-              style={{ color: 'var(--sf-text-secondary, #868686)' }}
-            >
+            <p className="text-sm mb-4 text-center" style={{ color: 'var(--sf-text-secondary)' }}>
               {t('onboarding.step2Desc')}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -375,10 +372,7 @@ function WelcomePageView(
                     >
                       {t(path.titleKey)}
                     </h3>
-                    <p
-                      className="text-xs flex-1"
-                      style={{ color: 'var(--sf-text-secondary, #868686)' }}
-                    >
+                    <p className="text-xs flex-1" style={{ color: 'var(--sf-text-secondary)' }}>
                       {t(path.descKey)}
                     </p>
                     <Button
