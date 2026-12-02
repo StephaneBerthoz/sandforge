@@ -14,6 +14,8 @@ const OFFICIAL_IBANS = [
   'CH9300762011623852957',
   'IT60X0542811101000000123456',
   'ES9121000418450200051332',
+  // The last country the registry added, in its release 99.
+  'HN54PISA00000000000000123124',
 ];
 
 describe('ibanLengthAt', () => {
