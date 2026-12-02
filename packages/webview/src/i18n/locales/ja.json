@@ -3119,7 +3119,8 @@
       "partial": "一部成功",
       "failure": "失敗",
       "stopped": "停止",
-      "cancelled": "キャンセル済み"
+      "cancelled": "キャンセル済み",
+      "unsettled": "実行中のまま"
     },
     "guard": {
       "allowed": "Guard: 許可",
@@ -3276,7 +3277,8 @@
       "calls": "API コール",
       "recordsLeft": "組織に残ったレコード",
       "reason": "理由",
-      "code": "コード"
+      "code": "コード",
+      "deployId": "リリース状況の ID"
     },
     "detailValue": {
       "contactPoints": {

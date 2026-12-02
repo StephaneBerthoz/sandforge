@@ -22,8 +22,9 @@ import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
-import { recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { ABORTED_BEFORE_START, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import type { DeployProgress, Waiting } from '../../modules/compare/MetadataDeployer.js';
+import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import { readBudgetOf } from '../../modules/compare/readBudget.js';
 
 /**
@@ -270,6 +271,12 @@ export class CompareHandler implements DomainHandler {
    * what the page describes. A validation is deployed at most once. The
    * Production Guard is asked again, with the target's type as it stands now,
    * and asks for the confirmation it requires.
+   *
+   * The audit trail records it once, as it ends, or as it is left running in
+   * the org: past its wait, or let go of by whoever waited on it
+   * (`deploymentsLetGo`). A command line stopped in its middle ended with no
+   * entry, and one that outlasted its wait was recorded as failed, while the
+   * org went on with it.
    */
   private async handleDeploy(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
@@ -324,6 +331,9 @@ export class CompareHandler implements DomainHandler {
         {
           waiting: this.options.waiting ?? deployer.DEFAULT_WAITING,
           onProgress: this.progressTo(msg),
+          ...(this.deps.infraServices?.deploymentsLetGo
+            ? { letGo: this.deps.infraServices.deploymentsLetGo }
+            : {}),
         },
       );
       const report = deployer.deploymentReport(
@@ -356,14 +366,39 @@ export class CompareHandler implements DomainHandler {
           module: 'compare',
           operationId: msg.id,
           orgId: validation.targetOrgId,
-          outcome: 'failure',
           guard: decision,
+          ...(await this.endOfFollowing(err)),
+          source: { origin: 'org', orgId: validation.sourceOrgId },
         });
       }
       sendHandlerError(this.deps, 'compare:deploy', 'compare:error', msg, err, {
         code: await this.deployErrorCode(err),
       });
     }
+  }
+
+  /**
+   * How a deployment that threw ended, as the audit trail records it: left
+   * running in the org, with its id once the org gave one, when it outlasted
+   * its wait or was let go of after it was sent; stopped, nothing sent, when
+   * it was let go of before; failed otherwise.
+   */
+  private async endOfFollowing(
+    err: unknown,
+  ): Promise<Pick<WriteRun, 'outcome'> & Partial<Pick<WriteRun, 'code' | 'details'>>> {
+    const { DeploymentLetGo, DeploymentStillRunning } =
+      await import('../../modules/compare/MetadataDeployer.js');
+    if (err instanceof DeploymentLetGo) {
+      if (!err.sent) return { outcome: 'stopped', code: ABORTED_BEFORE_START };
+      return {
+        outcome: 'unsettled',
+        details: err.deployId !== undefined ? { deployId: err.deployId } : {},
+      };
+    }
+    if (err instanceof DeploymentStillRunning && err.kind === 'deployment') {
+      return { outcome: 'unsettled', details: { deployId: err.asyncId } };
+    }
+    return { outcome: 'failure' };
   }
 
   /**
@@ -480,7 +515,9 @@ export class CompareHandler implements DomainHandler {
 
   /** The code a failed deployment request answers with. */
   private async deployErrorCode(err: unknown): Promise<string> {
-    const { DeploymentStillRunning } = await import('../../modules/compare/MetadataDeployer.js');
+    const { DeploymentLetGo, DeploymentStillRunning } =
+      await import('../../modules/compare/MetadataDeployer.js');
+    if (err instanceof DeploymentLetGo) return err.sent ? 'STILL_RUNNING' : ABORTED_BEFORE_START;
     return err instanceof DeploymentStillRunning ? 'STILL_RUNNING' : 'DEPLOY_ERROR';
   }
 

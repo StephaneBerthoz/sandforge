@@ -146,7 +146,9 @@ trail of the store records it. A production target, or one that cannot be
 told from one, is refused before anything is sent to either org, --dry-run
 included; no flag lifts it. A Ctrl-C, a SIGTERM or a SIGHUP stops the wait,
 not the org: the run says what it sent, names the validation or the
-deployment the target runs, which goes on there, and exits 130, 143 or 129.
+deployment the target runs, which goes on there, and exits 130, 143 or 129;
+the audit trail of the store records a deployment it let go of as left
+running.
 
 Exit codes: 0 every request was answered, every validation succeeded and,
 with --deploy, the deployment succeeded (a diff is read, whatever it found,
@@ -999,9 +1001,12 @@ async function runFromLine(
           // The handler's Production Guard is a command line's: no for a
           // production org, which this command refuses before it, and yes
           // for any other, whose alias was typed or --yes given.
+          // A stop lets the deployment under way go: the handler records it
+          // as left running in the target, which goes on with it.
           compose: (wiring: PanelHostWiring) =>
             wiring.handlers.setInfraServices({
               productionGuard: commandLineGuard(log, args.target),
+              deploymentsLetGo: halt.signal,
             } as Partial<InfraServices> as InfraServices),
         }
       : {}),
@@ -1422,6 +1427,24 @@ function untilStopped<T>(request: Promise<T>, stop: AbortSignal): Promise<T | un
   });
 }
 
+/**
+ * How long a run stopped in the middle of a deployment waits for the handler
+ * to let it go: a moment, since it does so on the same stop.
+ */
+const LET_GO_MS = 5_000;
+
+/** Once `request` settles, or `ms` later, whichever comes first. */
+function settledWithin(request: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    request.then(done, done);
+  });
+}
+
 /** The validation, then, once its alias is typed or --yes given, the deployment of what it validated. */
 async function validateThenDeploy(run: DeployRun, steps: DeploySteps): Promise<void> {
   const { args, deploy, host, target, log } = run;
@@ -1504,28 +1527,31 @@ async function validateThenDeploy(run: DeployRun, steps: DeploySteps): Promise<v
 
   const deploymentRequest = `cli-deploy-${randomUUID()}`;
   run.progress.follow(deploymentRequest);
-  const deployment = await untilStopped(
-    host.request({
-      id: deploymentRequest,
-      type: 'compare:deploy',
-      payload: { validationId, targetOrgId: target.id },
-      timeoutMs: PAGE_DEPLOY_TIMEOUT_MS,
-    }),
-    stop,
-  );
+  const deploymentAnswer = host.request({
+    id: deploymentRequest,
+    type: 'compare:deploy',
+    payload: { validationId, targetOrgId: target.id },
+    timeoutMs: PAGE_DEPLOY_TIMEOUT_MS,
+  });
+  const deployment = await untilStopped(deploymentAnswer, stop);
   const deploying = run.progress.deployId();
   run.progress.follow(undefined);
   if (deployment === undefined) {
+    // The handler lets the deployment go on the same stop, and records it in
+    // the store's audit trail before it answers: the run ended first, and
+    // left no entry of a deployment the target went on with.
+    await settledWithin(deploymentAnswer, LET_GO_MS);
     stopped(
       'deployment',
-      deploying !== undefined
+      (deploying !== undefined
         ? `  stopped while ${args.target} deployed ${theComponents} as ${deploying}: the ` +
-            `deployment goes on in ${args.target}, which keeps what it deploys unless it fails ` +
-            `and is rolled back whole. Setup › Deployment Status follows it as ${deploying}, and ` +
-            'can cancel it there while it runs.'
+          `deployment goes on in ${args.target}, which keeps what it deploys unless it fails ` +
+          `and is rolled back whole. Setup › Deployment Status follows it as ${deploying}, and ` +
+          'can cancel it there while it runs.'
         : `  stopped while the deployment of validation ${validationId} was on its way to ` +
-            `${args.target}: if ${args.target} took it, the deployment goes on there, and ` +
-            'Setup › Deployment Status follows it.',
+          `${args.target}: if ${args.target} took it, the deployment goes on there, and ` +
+          'Setup › Deployment Status follows it.') +
+        ' The audit trail of the store records it as left running.',
       { validationId, ...(deploying !== undefined ? { deploymentId: deploying } : {}) },
     );
     return;

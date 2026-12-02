@@ -627,6 +627,39 @@ describe('sandforge compare --deploy, stopped', () => {
     expect(h.sent.map((r) => r.type)).toEqual(['compare:validate-deployment', 'compare:deploy']);
   });
 
+  it('records the deployment a stop let go of in the audit trail of its store, as left running, with its id', async () => {
+    // The run ended with no entry: the handler records a deployment once it
+    // ends, and the process ended before it did.
+    const h = harness({ stop: { signal: 'SIGINT', during: 'deployment' } });
+    const { stdout } = await h.run(noTerminal(), ...COMPONENTS, '--yes');
+
+    expect(stdout).toContain('The audit trail of the store records it as left running.');
+    const { entries } = new AuditTrailStore(
+      fileConfigStore(join(h.dir, 'configStore.json')),
+    ).list();
+    expect(entries).toEqual([
+      expect.objectContaining({
+        action: 'metadata_deploy',
+        orgId: TARGET_ID,
+        sourceOrgId: SOURCE_ID,
+        outcome: 'unsettled',
+        details: { deployId: '0Af000000000002' },
+      }),
+    ]);
+  });
+
+  it('records a deployment a stop let go of on its way, its id not yet back, as left running', async () => {
+    const h = harness({ stop: { signal: 'SIGTERM', during: 'sending' } });
+    await h.run(noTerminal(), ...COMPONENTS, '--yes');
+
+    const { entries } = new AuditTrailStore(
+      fileConfigStore(join(h.dir, 'configStore.json')),
+    ).list();
+    expect(entries).toEqual([
+      expect.objectContaining({ action: 'metadata_deploy', outcome: 'unsettled', details: {} }),
+    ]);
+  });
+
   it('stops on a SIGTERM as on a Ctrl-C, with its own exit code', async () => {
     const h = harness({ stop: { signal: 'SIGTERM', during: 'deployment' } });
     const { code, stdout, stderr } = await h.run(noTerminal(), ...COMPONENTS, '--yes');

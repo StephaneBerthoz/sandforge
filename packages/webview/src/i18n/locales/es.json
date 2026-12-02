@@ -3308,7 +3308,8 @@
       "partial": "Parcial",
       "failure": "Fallido",
       "stopped": "Detenido",
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "unsettled": "Dejado en curso"
     },
     "guard": {
       "allowed": "Guard: permitido",
@@ -3484,7 +3485,8 @@
       "calls": "Llamadas a la API",
       "recordsLeft": "Registros que quedan en la org",
       "reason": "Motivo",
-      "code": "Código"
+      "code": "Código",
+      "deployId": "Id en Estado de la implementación"
     },
     "detailValue": {
       "contactPoints": {

@@ -76,6 +76,15 @@ export interface InfraServices {
    * to ask, and the page never names a path.
    */
   checkpointFiles?: CheckpointFileDialogs;
+  /**
+   * Aborted once whoever waits on Compare's metadata deployments stops
+   * waiting: a command line a Ctrl-C, a SIGTERM or a SIGHUP stopped. A
+   * deployment goes on in its org, which no stop calls back; the handler
+   * stops following it, records it in the audit trail as left running, and
+   * answers at once. Absent, a deployment is followed to its end or to its
+   * wait's bound.
+   */
+  deploymentsLetGo?: AbortSignal;
 }
 
 /**

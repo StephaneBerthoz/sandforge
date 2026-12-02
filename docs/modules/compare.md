@@ -107,6 +107,11 @@ comparison finds.
 Each report gives the deployment's id, under which the target lists it in
 Setup › Deployment Status, validations included.
 
+Reports → Audit trail records each deployment as it ends. One still running
+after the 30 minutes SandForge follows it goes on in the target: it is
+recorded as **Left running**, with that id, and Setup › Deployment Status says
+how it ended.
+
 A production target is refused, validation included, and so is an org whose
 type SandForge cannot tell: SandForge deploys metadata to a sandbox, a scratch
 org or a Developer Edition org -- a Trailhead playground is one -- and to no
@@ -217,7 +222,9 @@ org is reached.
   deployment it sent goes on there. The run says where it was stopped, names
   the validation or the deployment the target runs, which Setup › Deployment
   Status follows, and exits `130`, `143` or `129`. Stopped before the
-  deployment was sent, it deployed nothing.
+  deployment was sent, it deployed nothing. A deployment it let go of is in
+  the store's audit trail, left running, with its id once the target gave
+  one.
 - **It deletes nothing** from the target: a component it created stays there
   until it is deleted in the target itself.
 

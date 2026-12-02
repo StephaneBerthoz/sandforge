@@ -189,6 +189,61 @@ export class DeploymentStillRunning extends Error {
   }
 }
 
+/**
+ * A deployment let go of before the org said how it ended, because whoever
+ * waited on it stopped waiting. Sent, it goes on in the org, which no stop
+ * calls back; its id, once the org gave one, says where to follow it. Let go
+ * of before it was sent, nothing was sent.
+ */
+export class DeploymentLetGo extends Error {
+  constructor(
+    /** The id the org runs it under; absent while it was on its way. */
+    readonly deployId: string | undefined,
+    /** Whether it was sent to the org. */
+    readonly sent: boolean,
+  ) {
+    super(
+      !sent
+        ? 'The deployment was let go of before it was sent: nothing was deployed.'
+        : deployId !== undefined
+          ? `Deployment ${deployId} goes on in the target org, which keeps what it deploys ` +
+            'unless it fails and is rolled back whole; SandForge stopped following it, and ' +
+            'Setup › Deployment Status follows it.'
+          : 'The deployment was on its way to the target org when SandForge stopped following ' +
+            'it: if the org took it, it goes on there, and Setup › Deployment Status follows it.',
+    );
+    this.name = 'DeploymentLetGo';
+  }
+}
+
+/**
+ * What `work` comes back with, or a {@link DeploymentLetGo} as soon as
+ * `letGo` aborts: the call is not taken back, and the deployment it follows
+ * goes on in the org.
+ */
+function unlessLetGo<T>(
+  work: Promise<T>,
+  letGo: AbortSignal | undefined,
+  deployId: () => string | undefined,
+): Promise<T> {
+  if (!letGo) return work;
+  return new Promise<T>((resolve, reject) => {
+    const onLetGo = (): void => reject(new DeploymentLetGo(deployId(), true));
+    if (letGo.aborted) onLetGo();
+    else letGo.addEventListener('abort', onLetGo, { once: true });
+    work.then(
+      (value) => {
+        letGo.removeEventListener('abort', onLetGo);
+        resolve(value);
+      },
+      (error: unknown) => {
+        letGo.removeEventListener('abort', onLetGo);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
+}
+
 /** What the source handed over for a deployment. */
 export interface RetrievedPackage {
   /** The package, base64 as the Metadata API carries it; empty when nothing came back. */
@@ -375,29 +430,44 @@ export function deployOptions(
  * The status is read without its details while the org works, since the
  * details list every component and every test; once it is done, they are
  * read once.
+ *
+ * `letGo` ends the following, not the deployment: once it aborts, the call
+ * under way is left, and a {@link DeploymentLetGo} names the deployment the
+ * org goes on with. A command line stopped in the middle of one waited no
+ * more, and its handler, still following it, never got to record it.
  */
 export async function deployPackage(
   api: DeployMetadataApi,
   zipFile: string,
   options: DeployOptionsInput,
-  hooks: { waiting?: Waiting; onProgress?: (progress: DeployProgress) => void } = {},
+  hooks: {
+    waiting?: Waiting;
+    onProgress?: (progress: DeployProgress) => void;
+    letGo?: AbortSignal;
+  } = {},
 ): Promise<DeployStatus> {
   const waiting = hooks.waiting ?? DEFAULT_WAITING;
-  const { id } = await api.deploy(zipFile, options);
+  const { letGo } = hooks;
+  if (letGo?.aborted) throw new DeploymentLetGo(undefined, false);
+  // The id the org gave the deployment, once it did: what a let go names.
+  const sent: { id?: string } = {};
+  const following = <T>(work: Promise<T>): Promise<T> => unlessLetGo(work, letGo, () => sent.id);
+  const { id: deployId } = await following(api.deploy(zipFile, options));
+  sent.id = deployId;
   const startedAt = waiting.now();
   for (;;) {
-    const status = await api.checkDeployStatus(id, false);
-    if (status.done) return api.checkDeployStatus(id, true);
-    hooks.onProgress?.({ ...progressOf(status), deployId: id });
+    const status = await following(api.checkDeployStatus(deployId, false));
+    if (status.done) return following(api.checkDeployStatus(deployId, true));
+    hooks.onProgress?.({ ...progressOf(status), deployId });
     if (waiting.now() - startedAt >= waiting.deployTimeoutMs) {
       throw new DeploymentStillRunning(
         'deployment',
-        id,
+        deployId,
         status.status ?? 'running',
         Math.round(waiting.deployTimeoutMs / 60_000),
       );
     }
-    await waiting.sleep(waiting.pollMs);
+    await following(waiting.sleep(waiting.pollMs));
   }
 }
 
