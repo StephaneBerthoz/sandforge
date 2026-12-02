@@ -695,7 +695,7 @@ field, its old value and its new one. A masking writes over the fields it
 masks, so each record it masks adds a line per tracked field, the original
 value in it: on a scratch org whose contacts tracked Email and Phone, a
 masking left every address and number it had just written over in
-`ContactHistory`, in clear. A sandbox copied from production holds the
+`ContactHistory`, as the org had held them. A sandbox copied from production holds the
 history production had, those values among it, before any masking.
 
 - **Said before it writes.** For each object a run writes whose history
