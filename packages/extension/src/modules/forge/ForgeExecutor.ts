@@ -4128,7 +4128,7 @@ function outsideTheSampleSaid(state: ExecutionState, objectApiName: string): num
  * itself with a record the run created: see `ExecutionSummary.writtenByThePlatform`.
  */
 function countWrittenByThePlatform(
-  state: Pick<ExecutionState, 'writtenByThePlatform'>,
+  state: Pick<ExecutionState, 'writtenByThePlatform' | 'store'>,
   objectApiName: string,
   rows: number,
 ): void {
@@ -4137,6 +4137,9 @@ function countWrittenByThePlatform(
     objectApiName,
     (state.writtenByThePlatform.get(objectApiName) ?? 0) + rows,
   );
+  // And in the journal, which the history entry of a part a closed window
+  // stopped is read from: it counted them with the records the target held.
+  state.store?.writtenByThePlatform(objectApiName, rows);
 }
 
 /**

@@ -289,7 +289,7 @@ import {
   removalStatusWithSweep,
   spansOf,
 } from '../../modules/forge/removalOutcome.js';
-import { forgeRunResult } from '../../modules/forge/runResult.js';
+import { forgeRunResult, writtenByThePlatformOf } from '../../modules/forge/runResult.js';
 import {
   lookupsLeftEmptyByTheRun,
   RunVerifier,
@@ -1348,6 +1348,10 @@ function interruptedRunOf(
     linkedExistingCount: read.remap.linked.length,
     // Said apart from the records the target held, on any entry: see `linkedToCreatedOf`.
     ...(linkedToCreated > 0 ? { linkedToCreatedCount: linkedToCreated } : {}),
+    // And what the platform wrote with the part's records, as its journal
+    // counted them: Results said them with the records the target held,
+    // where the entry of a run that ended has a card of its own for them.
+    ...writtenByThePlatformOf(read),
     journalId: read.journalId,
     journalPart: Math.max(0, read.parts - 1),
     ...(read.endBefore ? { retryOf: read.endBefore.forgeId, resumed: true as const } : {}),

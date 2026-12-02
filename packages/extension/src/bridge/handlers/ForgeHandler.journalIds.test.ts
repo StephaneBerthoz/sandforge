@@ -967,6 +967,30 @@ describe('a run whose ids are in its journal', () => {
       expect(forgeRunLinkedKeptCount(entry)).toBe(1);
     });
 
+    it('counts on the entry of a run it stopped the rows the platform wrote with a record the run created apart from those the target held, as the entry of a run that ended does', async () => {
+      // The relation the platform wrote for the who of an event the run had
+      // inserted, linked to: Results said it on "Linked to existing", with
+      // the records the target held, where a run that ended has a card of
+      // its own for them.
+      execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
+        const store = (options as ExecuteOptions | undefined)?.stream?.store;
+        writeTheRun(store, 2);
+        store?.setMapping('existing', sourceOf('0RE', 1), targetOf('0RE', 1), 'EventRelation');
+        store?.writtenByThePlatform('EventRelation', 1);
+        return new Promise<ForgeExecutionResult>(() => {});
+      });
+      void send('wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+      await vi.waitFor(() => expect(execute).toHaveBeenCalled());
+      handler = windowOpened();
+
+      const entry = (await listed()).history[0];
+      expect(entry).toMatchObject({
+        interrupted: true,
+        linkedExistingCount: 2,
+        writtenByThePlatformCount: 1,
+      });
+    });
+
     it('names on the entry of a run under the bound it stopped the rows the platform wrote with a record the run created, which go with it', async () => {
       execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
         const store = (options as ExecuteOptions | undefined)?.stream?.store;

@@ -64,8 +64,12 @@ export function finishedRunStatus(
   return settled > 0 ? 'partial' : 'failure';
 }
 
-/** Of a run's linked records, how many the platform wrote with one the run created, when any. */
-function writtenByThePlatformOf(
+/**
+ * Of a run's linked records, how many the platform wrote with one the run
+ * created, when any: of its summary, or of its journal's count for a part a
+ * closed window stopped (`ForgeRunJournalRead.writtenByThePlatform`).
+ */
+export function writtenByThePlatformOf(
   summary: Pick<ExecutionSummary, 'writtenByThePlatform'>,
 ): Pick<ForgeExecutionResult, 'writtenByThePlatformCount'> {
   const rows = (summary.writtenByThePlatform ?? []).reduce((sum, { rows }) => sum + rows, 0);

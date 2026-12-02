@@ -339,6 +339,39 @@ describe("a run's journal", () => {
     expect((await journal.read('plain'))?.remap).not.toHaveProperty('withTheirRecord');
   });
 
+  it('counts per object the rows each part linked to what the platform wrote with a record of the run, as the part counted them', async () => {
+    // An entry read from the journal of a part a closed window stopped said
+    // them with the records the target held: the journal kept no count.
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await journal.begin('platform', 'tgt-org', STARTED, RESUME);
+    const store = journal.open('platform');
+    store.beginPart(STARTED);
+    store.writtenByThePlatform('Contact', 2);
+    store.writtenByThePlatform('AccountContactRelation', 1);
+    store.writtenByThePlatform('Contact', 1);
+    store.writtenByThePlatform('Contact', 0);
+    store.beginPart(STARTED);
+    store.writtenByThePlatform('Contact', 4);
+    store.close();
+    const filePath = journal.pathOf('platform');
+
+    expect((await journal.read('platform'))?.writtenByThePlatform).toEqual([
+      { objectApiName: 'Contact', rows: 4 },
+    ]);
+    expect((await journal.readAt(filePath, 0))?.writtenByThePlatform).toEqual([
+      { objectApiName: 'Contact', rows: 3 },
+      { objectApiName: 'AccountContactRelation', rows: 1 },
+    ]);
+    expect((await journal.readAt(filePath, 'all'))?.writtenByThePlatform).toEqual([
+      { objectApiName: 'Contact', rows: 7 },
+      { objectApiName: 'AccountContactRelation', rows: 1 },
+    ]);
+    // A journal that counted none says none.
+    await runThatWrote(journal, 'plain');
+    expect(await journal.read('plain')).not.toHaveProperty('writtenByThePlatform');
+  });
+
   it('reads the records a Bulk API job of the parts read wrote that no row was matched to, never one a mapping names', async () => {
     const { deps } = memoryDisk();
     const journal = new ForgeRunJournal(deps);
