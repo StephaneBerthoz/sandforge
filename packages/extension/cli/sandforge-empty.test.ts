@@ -24,6 +24,7 @@ import {
 import type { DataOpsEmptyHandler } from '../src/bridge/handlers/DataOpsEmptyHandler.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
+import { ASSIGN_RIGHT_SOQL, NO_ASSIGN_RIGHT } from '../src/modules/forge/AutomationMuteLease.js';
 import {
   EMPTY_ORG_ID,
   MemoryEmptyOrg,
@@ -445,6 +446,103 @@ describe('sandforge-empty: the dry run', () => {
     expect(`${stdout}${stderr}`).not.toContain('tester@example.com');
     expect(stderr).toContain('the user SandForge deletes as');
     expect(stderr).not.toContain('No record was read or deleted');
+  });
+
+  it('says that a run asked to mute would be refused for a user who cannot assign permission sets, under MUTE_NO_RIGHT, and assigns nothing', async () => {
+    // Every other command's dry run was held to it; this one was never looked at.
+    const h = harness({
+      automation: (objects) => ({
+        ...nothingFires(objects),
+        objects: [
+          {
+            objectApiName: 'Contact',
+            flows: [
+              {
+                apiName: 'Guard_Delete',
+                label: 'Guard Delete',
+                timing: 'beforeSave' as const,
+                startsOn: 'delete' as const,
+                condition: 'read' as const,
+                permissions: [{ name: 'Bypass_Flow', bypass: true, held: false }],
+              },
+            ],
+            triggers: [],
+          },
+        ],
+        bypassGrants: [
+          {
+            permission: 'Bypass_Flow',
+            permissionSets: [{ name: 'PS_Bypass', label: 'Bypass', grants: 1 }],
+          },
+        ],
+      }),
+    });
+    // The org's type and the right of its user, as the mute reads them; an
+    // assignment would be a create, which none is.
+    const asked: string[] = [];
+    const created: string[] = [];
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      query: async (soql: string) => {
+        asked.push(soql);
+        if (soql.includes('FROM Organization')) {
+          return { records: [{ Id: EMPTY_ORG_ID, IsSandbox: true }], totalSize: 1, done: true };
+        }
+        if (soql === ASSIGN_RIGHT_SOQL) {
+          return {
+            records: [{ PermissionsAssignPermissionSets: false, PermissionsManageUsers: false }],
+            totalSize: 1,
+            done: true,
+          };
+        }
+        throw new Error(`unexpected ${soql}`);
+      },
+      sobject: (name: string) => ({
+        create: async () => {
+          created.push(name);
+          throw new Error(`no ${name} is written by a dry run`);
+        },
+      }),
+      identity: async () => ({ user_id: fakeId('005', 1), organization_id: EMPTY_ORG_ID }),
+    } as never);
+
+    const { code, stdout, stderr } = await h.run(
+      '--target',
+      'DEV',
+      '--objects',
+      'Contact',
+      '--mute-automation',
+      '--dry-run',
+      '--json',
+    );
+
+    expect(code).toBe(1);
+    expect(asked).toContain(ASSIGN_RIGHT_SOQL);
+    const answer = JSON.parse(stdout) as {
+      wouldBeRefused: string[];
+      wouldBeRefusedCodes: string[];
+    };
+    expect(answer.wouldBeRefusedCodes).toContain('MUTE_NO_RIGHT');
+    expect(answer.wouldBeRefused[answer.wouldBeRefusedCodes.indexOf('MUTE_NO_RIGHT')]).toContain(
+      NO_ASSIGN_RIGHT,
+    );
+    expect(stderr).toContain('a real run would be refused (MUTE_NO_RIGHT)');
+    expect(created).toEqual([]);
+    expect(h.org.sent).toEqual([]);
+
+    // A run is refused under the same code, nothing assigned or deleted.
+    const run = await h.run(
+      '--target',
+      'DEV',
+      '--objects',
+      'Contact',
+      '--mute-automation',
+      '--yes',
+      '--json',
+    );
+    expect(run.code).toBe(1);
+    expect(JSON.parse(run.stdout)).toMatchObject({ refused: { code: 'MUTE_NO_RIGHT' } });
+    expect(created).toEqual([]);
+    expect(h.org.sent).toEqual([]);
   });
 
   it('gives in --json the requests its estimate priced and those the dry run sent, counted as sent', async () => {
