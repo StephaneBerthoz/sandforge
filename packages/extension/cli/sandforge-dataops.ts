@@ -1455,7 +1455,17 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const same = templates.find(
       (t) => t.saved === true && t.name.trim().toLowerCase() === fileRules.name.toLowerCase(),
     );
-    if (same && sameRules(same.rules, fileRules.rules)) {
+    // The file `templates --export` wrote of a template that ships, as it
+    // wrote it: that template, whose name no copy may take.
+    const shipped = templates.find(
+      (t) =>
+        t.saved !== true &&
+        t.name.trim().toLowerCase() === fileRules.name.toLowerCase() &&
+        sameRules(t.rules, fileRules.rules),
+    );
+    if (shipped) {
+      template = shipped;
+    } else if (same && sameRules(same.rules, fileRules.rules)) {
       // Saved by a run before this one: its checkpoint is kept under its id.
       template = same;
     } else {

@@ -675,6 +675,20 @@ describe('sandforge-dataops', () => {
       });
     });
 
+    it('runs the template that ships with --rules on its own exported file, saving no copy under a name it holds', async () => {
+      orgIs('Developer Edition');
+      orgOf(contactsOf(5, 5));
+      const file = join(store, 'gdpr.json');
+      await run('templates', '--export', 'tpl-gdpr-standard', '--out', file);
+      stdout = '';
+
+      await run('anonymize', '--org', 'ORG', '--object', 'Contact', '--rules', file, '--dry-run');
+
+      expect(stderr).not.toContain('already exists');
+      expect(stdout).toContain('template: GDPR Standard (tpl-gdpr-standard)');
+      expect(stdout).not.toContain('rules saved in the store');
+    });
+
     it('answers a dry run with --json alone on stdout: the records it would mask, the fields, the new values only, nothing written', async () => {
       // What an environment's plan reads of a mask resource: the counts, and
       // the fields the org lacks, which it refuses the resource for.

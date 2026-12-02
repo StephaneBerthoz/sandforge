@@ -485,8 +485,11 @@ mask:
   writes it to a JSON file through the Save dialog: `{ "name": …, "rules":
 [ … ] }`, each rule its `fieldPattern`, its `ruleType` and, for a Constant, a
   Mask or a Truncate, its `config`. No description, and never a salt. The
-  file is what `sandforge dataops anonymize --rules <file>` reads as it is,
-  and its rules go under a `masking:` set of `sandforge.yaml` as they are.
+  file is what `sandforge dataops anonymize --rules <file>` reads as it is --
+  the file of a template that ships, unchanged, runs that template; changed
+  and still under its name, it is refused, as a name another template goes
+  by, until the file names it otherwise -- and its rules go under a
+  `masking:` set of `sandforge.yaml` as they are.
   **Import…** reads such a file -- or a file of rules alone, named after the
   file, as `--rules` names it -- and saves it as a template of yours, held to
   what the editor saves: a file holding a rule wrong is refused,
