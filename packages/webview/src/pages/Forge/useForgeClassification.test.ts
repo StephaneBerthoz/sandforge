@@ -1,0 +1,168 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
+import type {
+  BaseMessage,
+  ForgeClassificationResult,
+  ForgeConfig,
+  ForgeGraph,
+  ForgeGraphNode,
+} from '@sandforge/shared';
+
+const mockPostMessage = vi.fn();
+const stableApi = {
+  postMessage: (...args: unknown[]) => mockPostMessage(...args),
+  getState: () => undefined,
+  setState: () => undefined,
+};
+vi.mock('../../hooks/useVSCodeApi', () => ({
+  useVSCodeApi: () => stableApi,
+  getVscodeApi: () => stableApi,
+}));
+
+import {
+  classificationToRead,
+  classifiedObjectsOf,
+  useForgeClassification,
+} from './useForgeClassification';
+import { useForgeStore } from '../../stores/useForgeStore';
+
+const CONFIG: ForgeConfig = {
+  inputMode: 'record',
+  recordId: '001000000000001AAA',
+  depth: 'direct',
+  sourceOrgId: 'src-org',
+  targetOrgId: 'tgt-org',
+  anonymizePII: true,
+  skipEmpty: false,
+  batchSize: 'auto',
+};
+
+function node(objectApiName: string, included = true): ForgeGraphNode {
+  return {
+    objectApiName,
+    recordCount: 1,
+    fieldCount: 5,
+    status: 'idle',
+    progress: 0,
+    included,
+    piiFields: ['Email'],
+    anonymizeFields: ['Email'],
+    level: 0,
+    successCount: 0,
+    failureCount: 0,
+    errors: [],
+    createableFieldCount: 5,
+    estimatedSizeMB: 0,
+    estimatedApiCalls: 1,
+    batchStrategy: 'auto',
+  };
+}
+
+const GRAPH: ForgeGraph = {
+  nodes: [node('Contact'), node('Lead', false)],
+  edges: [],
+  totalRecords: 1,
+  estimatedSizeMB: 0,
+  estimatedDurationSeconds: 0,
+};
+
+const READ: ForgeClassificationResult = {
+  objects: [
+    {
+      objectApiName: 'Contact',
+      fields: { Reference__c: { complianceGroups: ['GDPR'], classification: 'PII' } },
+    },
+  ],
+  requests: 1,
+  refused: [],
+};
+
+/** The classification requests the hook posted. */
+function requests(): Array<BaseMessage & { payload: { sourceOrgId: string; objects: string[] } }> {
+  return mockPostMessage.mock.calls
+    .map(
+      (call) =>
+        (
+          call[0] as {
+            payload: BaseMessage & { payload: { sourceOrgId: string; objects: string[] } };
+          }
+        ).payload,
+    )
+    .filter((message) => message.type === 'forge:classification:request');
+}
+
+/** Deliver an extension -> webview message, answering `correlationId`. */
+function fromExtension(type: string, correlationId: string, payload: unknown): void {
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { id: `resp-${type}`, type, timestamp: Date.now(), correlationId, payload },
+        origin: '',
+      }),
+    );
+  });
+}
+
+describe('classificationToRead', () => {
+  it('reads for a run that anonymizes a graph never read, and for no other', () => {
+    expect(classificationToRead(CONFIG, GRAPH)).toBe(true);
+    expect(classificationToRead({ ...CONFIG, anonymizePII: false }, GRAPH)).toBe(false);
+    expect(
+      classificationToRead(CONFIG, { ...GRAPH, classification: { requests: 1, refused: [] } }),
+    ).toBe(false);
+    expect(classificationToRead(CONFIG, null)).toBe(false);
+  });
+
+  it('reads the objects the run writes only', () => {
+    expect(classifiedObjectsOf(GRAPH)).toEqual(['Contact']);
+  });
+});
+
+describe('useForgeClassification', () => {
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    useForgeStore.setState({ config: CONFIG, graph: GRAPH });
+  });
+
+  it("asks once for the classification of the run's objects, and puts the answer on the graph", () => {
+    const { result } = renderHook(() => useForgeClassification());
+
+    expect(requests().map((message) => message.payload)).toEqual([
+      { sourceOrgId: 'src-org', objects: ['Contact'] },
+    ]);
+    expect(result.current.pending).toBe(true);
+
+    fromExtension('forge:classification:response', requests()[0].id, READ);
+
+    expect(result.current).toEqual({ pending: false, error: null });
+    const contact = useForgeStore.getState().graph?.nodes[0];
+    expect(contact?.piiFields).toEqual(['Email', 'Reference__c']);
+    expect(contact?.anonymizeFields).toEqual(['Email', 'Reference__c']);
+    expect(useForgeStore.getState().graph?.classification).toEqual({ requests: 1, refused: [] });
+    // Read once: the graph now says it was.
+    expect(requests()).toHaveLength(1);
+  });
+
+  it('asks nothing while the run does not anonymize, and asks once it is turned on', () => {
+    useForgeStore.setState({ config: { ...CONFIG, anonymizePII: false } });
+    renderHook(() => useForgeClassification());
+    expect(requests()).toHaveLength(0);
+
+    act(() => useForgeStore.getState().setAnonymizePII(true));
+    expect(requests()).toHaveLength(1);
+  });
+
+  it('says why the read could not be made, and asks no more', () => {
+    const { result } = renderHook(() => useForgeClassification());
+    fromExtension('forge:classification:error', requests()[0].id, { message: 'TIMEOUT' });
+    expect(result.current).toEqual({ pending: false, error: 'TIMEOUT' });
+    expect(requests()).toHaveLength(1);
+  });
+
+  it('takes no answer to another request', () => {
+    const { result } = renderHook(() => useForgeClassification());
+    fromExtension('forge:classification:response', 'someone-else', READ);
+    expect(result.current.pending).toBe(true);
+    expect(useForgeStore.getState().graph?.classification).toBeUndefined();
+  });
+});

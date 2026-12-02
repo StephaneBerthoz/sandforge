@@ -389,6 +389,7 @@ import type {
   ForgeVerifyRequest,
   ForgeExportIdsRequest,
   ForgePlanRequest,
+  ForgeClassificationRequest,
   ForgeComplianceRequest,
   ForgeMetadataDiffRequest,
   ForgeRehearseRequest,
@@ -425,6 +426,8 @@ import type {
   ForgeExportIdsErrorMessage,
   ForgePlanResponse,
   ForgePlanErrorMessage,
+  ForgeClassificationResponse,
+  ForgeClassificationErrorMessage,
   ForgeComplianceResponse,
   ForgeComplianceErrorMessage,
   ForgeMetadataDiffResponse,
@@ -837,6 +840,7 @@ export type WebViewToExtensionMessage =
   | ForgeVerifyRequest
   | ForgeExportIdsRequest
   | ForgePlanRequest
+  | ForgeClassificationRequest
   | ForgeComplianceRequest
   | ForgeMetadataDiffRequest
   | ForgeRehearseRequest
@@ -1150,6 +1154,8 @@ export type ExtensionToWebViewMessage =
   | ForgeExportIdsErrorMessage
   | ForgePlanResponse
   | ForgePlanErrorMessage
+  | ForgeClassificationResponse
+  | ForgeClassificationErrorMessage
   | ForgeComplianceResponse
   | ForgeComplianceErrorMessage
   | ForgeMetadataDiffResponse

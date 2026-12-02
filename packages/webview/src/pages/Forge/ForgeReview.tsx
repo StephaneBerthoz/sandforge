@@ -39,6 +39,7 @@ import { startForgeRun } from './startForgeRun';
 import { clonesFromRecords, clonesWholeOrg } from './forgeRunConfig';
 import { PERSONAL_AS_IS_ID, ReviewWholeOrgNotes } from './ReviewWholeOrgNotes';
 import { useForgeGaps } from './useForgeGaps';
+import { useForgeClassification } from './useForgeClassification';
 import { ReviewGapsRead } from './ReviewGapsRead';
 import { ReviewDiscoveryCost } from './ReviewDiscoveryCost';
 import { ReviewCheckpointFirst, ReviewControlsTab } from './ReviewControlsTab';
@@ -221,6 +222,11 @@ export const ForgeReview: React.FC = () => {
   const piiFieldCount = graph?.nodes.reduce((sum, n) => sum + n.piiFields.length, 0) ?? 0;
   // A run that anonymizes waits for the files to be accepted as they are.
   const filesBlocked = useForgeStore(filesBlockExecute);
+  // And for the source org's classification of its fields, read as soon as
+  // the run anonymizes: started before it answers, a field an admin put in
+  // GDPR would be copied as the source holds it.
+  const classification = useForgeClassification();
+  const classificationReading = classification.pending;
   // The plan, and why it could not be made, are the store's: the input step
   // asks for it as it moves the page here, before this screen's chunk has
   // loaded (useForgeStore's plan listener).
@@ -707,7 +713,7 @@ export const ForgeReview: React.FC = () => {
             onToggle={() => toggleRow('anonymization')}
           >
             <div className="flex flex-col gap-4">
-              <ReviewAnonymizationTab />
+              <ReviewAnonymizationTab classification={classification} />
               <div className="flex flex-col gap-2 border-t border-subtle pt-3">
                 <h4 className="text-xs font-semibold text-text-primary">
                   {t('forgeRun.review.complianceTab')}
@@ -842,10 +848,11 @@ export const ForgeReview: React.FC = () => {
                 type="button"
                 data-testid="simulate-button"
                 onClick={handleSimulate}
-                disabled={!graph || !config || filesBlocked}
+                disabled={!graph || !config || filesBlocked || classificationReading}
                 aria-describedby={[
                   'forge-simulate-caption',
                   filesBlocked ? 'forge-files-execute-hint' : '',
+                  classificationReading ? 'forge-classification-execute-hint' : '',
                   wholeOrg ? 'forge-all-simulation' : '',
                 ]
                   .filter(Boolean)
@@ -886,10 +893,11 @@ export const ForgeReview: React.FC = () => {
             <button
               data-testid="execute-button"
               onClick={handleExecute}
-              disabled={!graph || !config || filesBlocked}
+              disabled={!graph || !config || filesBlocked || classificationReading}
               aria-describedby={
                 [
                   filesBlocked ? 'forge-files-execute-hint' : '',
+                  classificationReading ? 'forge-classification-execute-hint' : '',
                   undecidedBlocking > 0 ? 'forge-gaps-execute-hint' : '',
                   muteAutomation ? 'forge-mute-execute-hint' : '',
                   // What a clone of the whole org copies as it is, said
@@ -903,6 +911,15 @@ export const ForgeReview: React.FC = () => {
             >
               {executeLabel}
             </button>
+            {classificationReading && (
+              <p
+                id="forge-classification-execute-hint"
+                data-testid="forge-classification-execute-hint"
+                className="text-xs text-text-secondary"
+              >
+                {t('forgeRun.review.classification.executeWaits')}
+              </p>
+            )}
             {filesBlocked && (
               <p
                 id="forge-files-execute-hint"

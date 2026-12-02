@@ -1343,6 +1343,7 @@ export class ExtensionHandlers {
         'forge:verify:request',
         'forge:export-ids:request',
         'forge:plan:request',
+        'forge:classification:request',
         'forge:compliance:request',
         'forge:metadata-diff:request',
         'forge:rehearse:request',

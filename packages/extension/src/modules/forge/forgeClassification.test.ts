@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
+import {
+  CLASSIFICATION_OBJECTS_PER_READ,
+  forgeClassificationLines,
+  readForgeClassification,
+  type ForgeClassificationDeps,
+} from './forgeClassification.js';
+
+const gdpr = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+
+/** A field of a describe, as discovery keeps it. */
+function field(name: string, type: string, createable = true) {
+  return {
+    name,
+    type,
+    referenceTo: [],
+    relationshipName: null,
+    isMasterDetail: false,
+    createable,
+  };
+}
+
+/** An org whose Contact holds a classified custom field, a classified lookup and a classified formula. */
+function deps(refused?: Record<string, string>): ForgeClassificationDeps & {
+  readFieldClassification: ReturnType<typeof vi.fn>;
+} {
+  const readFieldClassification = vi.fn(
+    async (_orgId: string, objects: readonly string[]): Promise<OrgClassificationRead> => ({
+      requests: objects.length,
+      objects: new Map(
+        objects.map((o) => [
+          o,
+          refused?.[o] !== undefined
+            ? { fields: new Map(), refused: refused[o] }
+            : {
+                fields: new Map(
+                  o === 'Contact'
+                    ? [
+                        ['reference__c', { name: 'Reference__c', classification: gdpr }],
+                        ['accountid', { name: 'AccountId', classification: gdpr }],
+                        ['age__c', { name: 'Age__c', classification: gdpr }],
+                      ]
+                    : [],
+                ),
+              },
+        ]),
+      ),
+    }),
+  );
+  return {
+    readFieldClassification,
+    describeObject: vi.fn(async () => ({
+      fields: [
+        field('Reference__c', 'string'),
+        field('AccountId', 'reference'),
+        field('Age__c', 'double', false),
+        field('Email', 'email'),
+      ],
+    })),
+  };
+}
+
+describe('readForgeClassification', () => {
+  it('keeps the classified fields a run writes, and leaves a lookup and a computed field out', async () => {
+    const result = await readForgeClassification(deps(), 'src', ['Contact', 'Lead']);
+    expect(result).toEqual({
+      objects: [{ objectApiName: 'Contact', fields: { Reference__c: gdpr } }],
+      requests: 2,
+      refused: [],
+    });
+  });
+
+  it('says an object whose read the org refused, and reads the others', async () => {
+    const result = await readForgeClassification(
+      deps({ Lead: 'INSUFFICIENT_ACCESS: View Setup and Configuration is required' }),
+      'src',
+      ['Contact', 'Lead'],
+    );
+    expect(result.refused).toEqual([
+      {
+        objectApiName: 'Lead',
+        message: 'INSUFFICIENT_ACCESS: View Setup and Configuration is required',
+      },
+    ]);
+    expect(result.objects.map((o) => o.objectApiName)).toEqual(['Contact']);
+  });
+
+  it('reads many objects in groups and adds up their requests', async () => {
+    const d = deps();
+    const objects = Array.from(
+      { length: CLASSIFICATION_OBJECTS_PER_READ * 2 + 1 },
+      (_, i) => `Object${i}__c`,
+    );
+    const result = await readForgeClassification(d, 'src', objects);
+    expect(d.readFieldClassification).toHaveBeenCalledTimes(3);
+    expect(result.requests).toBe(objects.length);
+  });
+
+  it('describes no object the org classifies nothing of', async () => {
+    const d = deps();
+    await readForgeClassification(d, 'src', ['Lead']);
+    expect(d.describeObject).not.toHaveBeenCalled();
+  });
+
+  it('starts no read once stopped', async () => {
+    const d = deps();
+    const controller = new AbortController();
+    controller.abort();
+    const result = await readForgeClassification(d, 'src', ['Contact'], controller.signal);
+    expect(d.readFieldClassification).not.toHaveBeenCalled();
+    expect(result.requests).toBe(0);
+  });
+});
+
+describe('forgeClassificationLines', () => {
+  it('names each classified field with its groups, the requests, and each refusal', () => {
+    expect(
+      forgeClassificationLines({
+        objects: [
+          {
+            objectApiName: 'Contact',
+            fields: {
+              Reference__c: gdpr,
+              Department: {
+                complianceGroups: [],
+                sensitivityLevel: 'Restricted',
+                classification: 'Confidential',
+              },
+            },
+          },
+        ],
+        requests: 2,
+        refused: [{ objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' }],
+      }),
+    ).toEqual([
+      "classification: 2 field(s) the source org classifies as personal, anonymized as the detector's are (2 Tooling request(s))",
+      '  Contact.Reference__c: GDPR',
+      '  Contact.Department: Restricted',
+      '  Lead: classification not read, its fields stand as the detector names them: INSUFFICIENT_ACCESS',
+    ]);
+  });
+});

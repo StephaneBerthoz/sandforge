@@ -2284,12 +2284,17 @@
         "financial": "eine Karten- oder Kontonummer",
         "document": "ein Ausweisdokument",
         "health": "Gesundheitsdaten",
-        "name": "den Namen einer Person"
+        "name": "den Namen einer Person",
+        "classified": "Daten, die die Org als personenbezogen klassifiziert"
       },
       "searchedFor": {
         "email": "einer E-Mail-Adresse",
         "phone": "einer Telefonnummer"
-      }
+      },
+      "byClassification": "Klassifizierung der Org: {{classes}}",
+      "classificationRead_one": "Auch die Klassifizierung der Felder in Setup (Compliance Categorization, Data Sensitivity Level) wurde gelesen, mit {{formatted}} Tooling-Anfrage: Ein Feld, das die Org klassifiziert, wird aufgeführt, auch wenn der Detektor es nicht erkennt.",
+      "classificationRead_other": "Auch die Klassifizierung der Felder in Setup (Compliance Categorization, Data Sensitivity Level) wurde gelesen, mit {{formatted}} Tooling-Anfragen: Ein Feld, das die Org klassifiziert, wird aufgeführt, auch wenn der Detektor es nicht erkennt.",
+      "classificationRefused": "Die Klassifizierung der Felder von {{objects}} konnte nicht gelesen werden, daher stammt das dort Aufgeführte nur vom Detektor: {{message}}"
     },
     "dsr": {
       "title": "Betroffenenanfrage",
@@ -2389,7 +2394,9 @@
       "deleted_one": "{{formatted}} Datensatz gelöscht.",
       "deleted_other": "{{formatted}} Datensätze gelöscht.",
       "refusedByOrg_one": "{{formatted}} von der Org abgelehnt und unverändert gelassen.",
-      "refusedByOrg_other": "{{formatted}} von der Org abgelehnt und unverändert gelassen."
+      "refusedByOrg_other": "{{formatted}} von der Org abgelehnt und unverändert gelassen.",
+      "classified": "Von der Org klassifiziert:",
+      "classificationUnread": "Die Klassifizierung dieser Felder durch die Org konnte nicht gelesen werden, daher werden die Felder überschrieben, die der Detektor erkennt: {{message}}"
     },
     "cleanupScan": {
       "intro": "Zählt für die gewählten Objekte die Datensätze, die eine Bereinigung betrachten würde: die, die seit einer Anzahl von Tagen niemand geändert hat, die, die ein Lookup-Feld leer lassen, auf das sich das Geschäft stützt, und die überzähligen Kopien eines wiederholten Werts; dazu den Füllgrad jedes Felds. Die Org zählt selbst: Kein Datensatz wird gelesen, und nichts wird geschrieben, bevor Sie löschen.",
@@ -5420,6 +5427,18 @@
             "none": "{{object}} hat keine Auswahlliste, kein Kontrollkästchen und kein Nachschlagefeld, das der Lauf schreibt."
           }
         }
+      },
+      "classification": {
+        "reading": "Die Klassifizierung der Felder dieser Objekte in der Quell-Org wird gelesen…",
+        "error": "Die Klassifizierung der Felder in der Quell-Org konnte nicht gelesen werden: {{error}}. Anonymisiert werden die Felder, die die Ermittlung gefunden hat.",
+        "found_one": "{{formatted}} Feld, das die Org in Setup klassifiziert, wird wie die von der Ermittlung gefundenen Felder anonymisiert:",
+        "found_other": "{{formatted}} Felder, die die Org in Setup klassifiziert, werden wie die von der Ermittlung gefundenen Felder anonymisiert:",
+        "none": "Die Quell-Org klassifiziert in Setup kein Feld dieser Objekte als personenbezogen.",
+        "requests_one": "Mit {{formatted}} Tooling-Anfrage gelesen.",
+        "requests_other": "Mit {{formatted}} Tooling-Anfragen gelesen.",
+        "field": "von der Org klassifiziert: {{classes}}",
+        "refused": "Für {{objects}} nicht gelesen: {{message}}. Ihre Felder bleiben so, wie die Ermittlung sie gefunden hat.",
+        "executeWaits": "Der Lauf wartet auf die Klassifizierung der Felder in der Quell-Org, die er ebenfalls anonymisiert."
       }
     },
     "truncatedRead": "Nur teilweise gelesen: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — teilen Sie den Lauf mit Filtern auf, die jeweils unter der Grenze bleiben, um den Rest zu klonen.",
@@ -6033,7 +6052,10 @@
       "personalDataNone": "Keine: wie in der Quelle kopiert",
       "durationMinutes": "~{{minutes}} Min.",
       "copyInto": "In {{target}} kopieren",
-      "checkpointRecommended": "Ein Autopilot-Lauf lässt sich danach nicht entfernen: Aktivieren Sie „Zuerst ein Prüfpunkt“, um ihn zurücksetzen zu können."
+      "checkpointRecommended": "Ein Autopilot-Lauf lässt sich danach nicht entfernen: Aktivieren Sie „Zuerst ein Prüfpunkt“, um ihn zurücksetzen zu können.",
+      "orgClassified_one": "{{formatted}} Feld, das die Quell-Org in Setup als personenbezogen klassifiziert, wird ebenfalls anonymisiert, obwohl der Detektor es nicht erkennt.",
+      "orgClassified_other": "{{formatted}} Felder, die die Quell-Org in Setup als personenbezogen klassifiziert, werden ebenfalls anonymisiert, obwohl der Detektor sie nicht erkennt.",
+      "orgClassificationRefused": "Die Klassifizierung der Felder von {{objects}} in der Quell-Org konnte nicht gelesen werden, daher bleiben ihre Felder so, wie der Detektor sie erkennt: {{message}}"
     },
     "graph": {
       "title": "Abhängigkeitsgraph",

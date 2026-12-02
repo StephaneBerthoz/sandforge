@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { erasureWrittenOf, prepareErasure, runErasure } from './SubjectErasure.js';
 
@@ -137,6 +138,86 @@ describe('prepareErasure', () => {
       'The connected user may not delete Contact records: erase them with Anonymize in place ' +
         'instead, or have an admin grant Delete on Contact in a permission set.',
     );
+  });
+});
+
+describe('prepareErasure with the org classification', () => {
+  /** The org's Tooling reads: Title classified GDPR on Contact, or the read refused. */
+  function tooling(refusal?: Error): ToolingRead & { asked: string[] } {
+    const asked: string[] = [];
+    return {
+      asked,
+      query: async (soql: string) => {
+        asked.push(soql);
+        if (refusal) throw refusal;
+        return {
+          done: true,
+          records: [
+            { QualifiedApiName: 'Title', ComplianceGroup: 'GDPR' },
+            {
+              QualifiedApiName: 'Email',
+              ComplianceGroup: 'PII;GDPR',
+              SecurityClassification: 'Restricted',
+            },
+          ],
+        };
+      },
+    };
+  }
+
+  it('overwrites a field the org classifies though the detector does not name it, and says its groups', async () => {
+    const read = tooling();
+    const conn = org();
+    const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', targets, read);
+    const [contact] = prepared;
+
+    expect(read.asked).toHaveLength(1);
+    expect(contact.plan.fields).toEqual(
+      expect.arrayContaining([
+        {
+          fieldApiName: 'Title',
+          label: 'Title',
+          method: 'nullify',
+          orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+        },
+        {
+          fieldApiName: 'Email',
+          label: 'Email',
+          method: 'fake',
+          orgClassification: {
+            complianceGroups: ['PII', 'GDPR'],
+            sensitivityLevel: 'Restricted',
+            classification: 'PII',
+          },
+        },
+      ]),
+    );
+    expect(contact.plan.classificationError).toBeUndefined();
+
+    await runErasure(conn, new AnonymizationEngine(undefined, 'k'), prepared);
+    const [, sent] = conn.update.mock.calls[0];
+    expect(sent[0]).toHaveProperty('Title', null);
+  });
+
+  it('says the org refused the read, and overwrites what the detector names', async () => {
+    const [contact] = await prepareErasure(
+      org(),
+      new PIIDetector(),
+      'anonymize',
+      targets,
+      tooling(new Error('INSUFFICIENT_ACCESS: View Setup and Configuration is required')),
+    );
+
+    expect(contact.plan.classificationError).toMatch(/View Setup/);
+    const names = contact.plan.fields?.map((f) => f.fieldApiName);
+    expect(names).toContain('Email');
+    expect(names).not.toContain('Title');
+  });
+
+  it('reads no classification for a delete', async () => {
+    const read = tooling();
+    await prepareErasure(org(), new PIIDetector(), 'delete', targets, read);
+    expect(read.asked).toHaveLength(0);
   });
 });
 

@@ -26,6 +26,48 @@ describe('RemovalPlanView', () => {
     expect(screen.getByTestId('removal-plan-Contact').textContent).toContain('2 records');
   });
 
+  it('names the fields it overwrites because the org classifies them, with their groups', () => {
+    render(
+      <RemovalPlanView
+        mode="anonymize"
+        plan={[
+          {
+            ...contactPlan,
+            fields: [
+              ...(contactPlan.fields ?? []),
+              {
+                fieldApiName: 'Reference__c',
+                label: 'Reference',
+                method: 'nullify',
+                orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('removal-plan-fields').textContent).toContain('Reference (emptied)');
+    expect(screen.getByTestId('removal-plan-classified').textContent).toBe(
+      'Classified by the org: Reference (GDPR)',
+    );
+    expect(screen.queryByTestId('removal-plan-classification-unread')).toBeNull();
+  });
+
+  it('says the org refused the read of its classification', () => {
+    render(
+      <RemovalPlanView
+        mode="anonymize"
+        plan={[{ ...contactPlan, classificationError: 'INSUFFICIENT_ACCESS' }]}
+      />,
+    );
+
+    expect(screen.getByTestId('removal-plan-classification-unread').textContent).toContain(
+      'INSUFFICIENT_ACCESS',
+    );
+    expect(screen.queryByTestId('removal-plan-classified')).toBeNull();
+  });
+
   it('names what the org deletes along with the records, and what it would not count', () => {
     render(
       <RemovalPlanView

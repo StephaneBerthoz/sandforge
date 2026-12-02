@@ -484,6 +484,16 @@ export interface AnonymizationSummary {
     readonly objectApiName: ApiName;
     readonly missing: ExpectedPersonalData[];
   }>;
+  /**
+   * What the source org's own classification of its fields (Setup's
+   * Compliance Categorization, Data Sensitivity Level) added: the fields only
+   * it names, anonymized with the rest, and the objects whose classification
+   * the org refused to read. Absent when it added nothing and refused nothing.
+   */
+  readonly orgClassification?: {
+    readonly fields: number;
+    readonly refused: ReadonlyArray<{ readonly objectApiName: ApiName; readonly message: string }>;
+  };
 }
 
 /**
@@ -627,6 +637,8 @@ export interface AutopilotAnonymizationRule extends BaseAnonymizationRule {
    * phone. Absent, the value is a token.
    */
   readonly fieldType?: string;
+  /** Set when only the source org's classification of the field named it, not the detector. */
+  readonly orgClassified?: true;
 }
 
 /** User override for an anonymization rule */
@@ -654,8 +666,13 @@ export interface PIIFieldDetection {
   readonly fieldType: string;
   /** PII category detected */
   readonly piiCategory: PIICategory;
-  /** How the PII was detected */
-  readonly detectionMethod: 'field_name' | 'regex' | 'content_sampling' | 'ai';
+  /**
+   * How the PII was detected: `org_classification` when the detector named
+   * nothing and the org's own classification of the field did (Setup's
+   * Compliance Categorization, Data Sensitivity Level).
+   */
+  readonly detectionMethod:
+    'field_name' | 'regex' | 'content_sampling' | 'ai' | 'org_classification';
   /** Confidence score (0-1) */
   readonly confidence: number;
   /** Suggested anonymization method */

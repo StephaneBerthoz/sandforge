@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  ForgeClassificationResult,
   ForgeConfig,
   ForgeGraph,
   ForgeGraphNode,
@@ -24,7 +25,11 @@ import type {
   RunCheckpointEstimate,
   RunCheckpointInfo,
 } from '@sandforge/shared';
-import { FILE_COPY_DEFAULT_MAX_MB, forgeNodeStatusSchema } from '@sandforge/shared';
+import {
+  FILE_COPY_DEFAULT_MAX_MB,
+  forgeNodeStatusSchema,
+  withForgeClassification,
+} from '@sandforge/shared';
 import i18n from '../i18n';
 import { updateGraphNodeStatus } from '../utils/graphStoreUtils';
 import { muteRefusalWords } from '../utils/muteRefusal';
@@ -800,6 +805,12 @@ export interface ForgeState {
    * node, and everything else set on these, as it is.
    */
   fillPersonalFields: (described: ForgeGraph) => void;
+  /**
+   * Take how the source org classifies the fields of the run's objects: each
+   * field it classifies becomes a personal field of its node, selected when
+   * the run anonymizes (`withForgeClassification`).
+   */
+  applyOrgClassification: (read: ForgeClassificationResult) => void;
   /** Toggle whether a node is included in execution. */
   toggleNodeIncluded: (objectName: string) => void;
   /**
@@ -1344,6 +1355,16 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
         },
       };
     });
+  },
+
+  applyOrgClassification(read: ForgeClassificationResult): void {
+    set((state) =>
+      state.graph
+        ? {
+            graph: withForgeClassification(state.graph, read, state.config?.anonymizePII === true),
+          }
+        : state,
+    );
   },
 
   toggleNodeIncluded(objectName: string): void {

@@ -2284,12 +2284,17 @@
         "financial": "a card or bank account number",
         "document": "an identity document",
         "health": "health data",
-        "name": "a person's name"
+        "name": "a person's name",
+        "classified": "data the org classifies as personal"
       },
       "searchedFor": {
         "email": "an email address",
         "phone": "a phone number"
-      }
+      },
+      "byClassification": "the org's classification: {{classes}}",
+      "classificationRead_one": "How the org classifies the fields in Setup (Compliance Categorization, Data Sensitivity Level) was read too, in {{formatted}} Tooling request: a field it classifies is listed even when the detector does not name it.",
+      "classificationRead_other": "How the org classifies the fields in Setup (Compliance Categorization, Data Sensitivity Level) was read too, in {{formatted}} Tooling requests: a field it classifies is listed even when the detector does not name it.",
+      "classificationRefused": "How the org classifies the fields of {{objects}} could not be read, so what is listed there comes from the detector alone: {{message}}"
     },
     "dsr": {
       "title": "Data subject request",
@@ -2389,7 +2394,9 @@
       "deleted_one": "{{formatted}} record deleted.",
       "deleted_other": "{{formatted}} records deleted.",
       "refusedByOrg_one": "{{formatted}} refused by the org, and left as it was.",
-      "refusedByOrg_other": "{{formatted}} refused by the org, and left as they were."
+      "refusedByOrg_other": "{{formatted}} refused by the org, and left as they were.",
+      "classified": "Classified by the org:",
+      "classificationUnread": "How the org classifies these fields could not be read, so those overwritten are the ones the detector names: {{message}}"
     },
     "cleanupScan": {
       "intro": "Counts, for the objects you pick, the records a cleanup would look at: those nobody has modified for a number of days, those that leave empty a lookup the business relies on, and the extra copies of a repeated value; and how filled each field is. The org does the counting: no record is read, and nothing is written until you delete.",
@@ -5420,6 +5427,18 @@
             "none": "{{object}} has no picklist, checkbox or lookup the run writes."
           }
         }
+      },
+      "classification": {
+        "reading": "Reading how the source org classifies the fields of these objects…",
+        "error": "How the source org classifies its fields could not be read: {{error}}. The fields anonymized are those discovery found.",
+        "found_one": "{{formatted}} field classified by the org in Setup, anonymized as the fields discovery found are:",
+        "found_other": "{{formatted}} fields classified by the org in Setup, anonymized as the fields discovery found are:",
+        "none": "The source org classifies none of these objects' fields as personal in Setup.",
+        "requests_one": "Read in {{formatted}} Tooling request.",
+        "requests_other": "Read in {{formatted}} Tooling requests.",
+        "field": "classified by the org: {{classes}}",
+        "refused": "Not read for {{objects}}: {{message}}. Their fields stand as discovery found them.",
+        "executeWaits": "The run waits for the source org's classification of its fields, which it anonymizes too."
       }
     },
     "truncatedRead": "Read only in part: {{objects}}. The source holds more rows than were cloned — split the run with filters that each stay under the bound to clone the rest.",
@@ -6033,7 +6052,10 @@
       "personalDataNone": "None: copied as in the source",
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copy into {{target}}",
-      "checkpointRecommended": "An Autopilot run cannot be removed afterwards: tick Checkpoint first to be able to rewind it."
+      "checkpointRecommended": "An Autopilot run cannot be removed afterwards: tick Checkpoint first to be able to rewind it.",
+      "orgClassified_one": "{{formatted}} field the source org classifies as personal in Setup is anonymized too, though the detector does not name it.",
+      "orgClassified_other": "{{formatted}} fields the source org classifies as personal in Setup are anonymized too, though the detector does not name them.",
+      "orgClassificationRefused": "How the source org classifies the fields of {{objects}} could not be read, so their fields stand as the detector names them: {{message}}"
     },
     "graph": {
       "title": "Dependency Graph",

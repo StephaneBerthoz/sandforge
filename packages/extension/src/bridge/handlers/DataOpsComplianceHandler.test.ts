@@ -220,6 +220,54 @@ describe('DataOpsComplianceHandler', () => {
     expect(JSON.stringify(result)).not.toContain(JANE);
   });
 
+  it("reads how the org classifies the fields through the connection's Tooling API, and says what it sent", async () => {
+    const tooling = {
+      query: vi.fn(async () => ({
+        done: true,
+        records: [{ QualifiedApiName: 'Email', ComplianceGroup: 'GDPR' }],
+      })),
+      queryMore: vi.fn(),
+    };
+    vi.mocked(getJsforceConnection).mockResolvedValue({ ...org.conn, tooling } as never);
+
+    await handler.handle(
+      request('dataops:pii-inventory', { orgId: 'org-1', objects: ['Contact'] }, 'req-inv'),
+    );
+
+    expect(tooling.query).toHaveBeenCalledTimes(1);
+    const result = answer<PiiInventoryResult>('dataops:pii-inventory:response');
+    expect(result.classificationRequests).toBe(1);
+    expect(result.objects[0]).toMatchObject({
+      fields: expect.arrayContaining([
+        expect.objectContaining({
+          fieldApiName: 'Email',
+          orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+        }),
+      ]),
+    });
+    expect(logged()).toContain('classification requests=1');
+  });
+
+  it('answers the inventory from the detector when the org refuses the classification', async () => {
+    const tooling = {
+      query: vi.fn(async () => {
+        throw new Error('INSUFFICIENT_ACCESS: View Setup and Configuration is required');
+      }),
+      queryMore: vi.fn(),
+    };
+    vi.mocked(getJsforceConnection).mockResolvedValue({ ...org.conn, tooling } as never);
+
+    await handler.handle(
+      request('dataops:pii-inventory', { orgId: 'org-1', objects: ['Contact'] }, 'req-inv'),
+    );
+
+    const result = answer<PiiInventoryResult>('dataops:pii-inventory:response');
+    expect(result.objects[0]).toMatchObject({
+      status: 'scanned',
+      classificationError: expect.stringContaining('View Setup'),
+    });
+  });
+
   it('refuses an inventory of more objects than it reads, before it reaches the org', async () => {
     await handler.handle(
       request('dataops:pii-inventory', {
@@ -352,6 +400,41 @@ describe('DataOpsComplianceHandler', () => {
     );
     expect(org.update).not.toHaveBeenCalled();
     expect(new AuditTrailStore(deps.configStore).list().entries).toEqual([]);
+  });
+
+  it("plans to overwrite the fields the org classifies, read through the connection's Tooling API", async () => {
+    const { requestId } = await searchJane();
+    const tooling = {
+      query: vi.fn(async () => ({
+        done: true,
+        records: [{ QualifiedApiName: 'Email', ComplianceGroup: 'GDPR' }],
+      })),
+      queryMore: vi.fn(),
+    };
+    vi.mocked(getJsforceConnection).mockResolvedValue({ ...org.conn, tooling } as never);
+
+    await handler.handle(
+      request('dataops:dsr:erase', {
+        orgId: 'org-1',
+        requestId,
+        mode: 'anonymize',
+        records: [{ objectApiName: 'Contact', ids: ['003000000000001AAA'] }],
+        dryRun: true,
+      }),
+    );
+
+    const reply = answer<{ plan: Array<{ fields: Array<Record<string, unknown>> }> }>(
+      'dataops:dsr:erase:response',
+    );
+    // Read through the connection's Tooling API: the classification, and the
+    // field history's own read of which fields it tracks.
+    expect(tooling.query).toHaveBeenCalledWith(expect.stringContaining('FROM FieldDefinition'));
+    expect(reply.plan[0].fields).toContainEqual(
+      expect.objectContaining({
+        fieldApiName: 'Email',
+        orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+      }),
+    );
   });
 
   it('erases in place through the guard, and records it in the audit trail and the request', async () => {

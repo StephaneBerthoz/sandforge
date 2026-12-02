@@ -165,6 +165,16 @@ function createMockOrchestrator(): ForgeOrchestrator {
     clearDiscoveryCache: vi.fn(),
     // A discovered graph knows its fields: nothing to read, handed back as is.
     readPersonalFields: vi.fn(async (graph: ForgeGraph) => graph),
+    readClassification: vi.fn(async () => ({
+      objects: [
+        {
+          objectApiName: 'Contact',
+          fields: { Reference__c: { complianceGroups: ['GDPR'], classification: 'PII' } },
+        },
+      ],
+      requests: 2,
+      refused: [{ objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' }],
+    })),
   } as unknown as ForgeOrchestrator;
 }
 
@@ -4796,6 +4806,49 @@ describe('ForgeHandler', () => {
         payload: { history: ForgeExecutionResult[] };
       };
       expect(response.payload.history).toEqual(history);
+    });
+  });
+
+  describe('forge:classification:request', () => {
+    it("answers how the source org classifies the run's fields, with what the read sent and was refused", async () => {
+      handler.setForgeOrchestrator(orchestrator);
+      const msg = buildMsg('forge:classification:request', {
+        sourceOrgId: 'org-source',
+        objects: ['Contact', 'Lead'],
+      });
+
+      expect(await handler.handle(msg)).toBe(true);
+
+      expect(orchestrator.readClassification).toHaveBeenCalledWith(
+        'org-source',
+        ['Contact', 'Lead'],
+        expect.anything(),
+      );
+      const reply = vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map((c) => c[0] as BaseMessage & { payload?: unknown; correlationId?: string })
+        .find((m) => m.type === 'forge:classification:response');
+      expect(reply?.correlationId).toBe(msg.id);
+      expect(reply?.payload).toMatchObject({
+        requests: 2,
+        refused: [{ objectApiName: 'Lead' }],
+        objects: [{ objectApiName: 'Contact' }],
+      });
+    });
+
+    it('refuses an object name that is not one, before reading anything', async () => {
+      handler.setForgeOrchestrator(orchestrator);
+      await handler.handle(
+        buildMsg('forge:classification:request', {
+          sourceOrgId: 'org-source',
+          objects: ["Contact' OR Name != '"],
+        }),
+      );
+      expect(orchestrator.readClassification).not.toHaveBeenCalled();
+      const types = vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map((c) => (c[0] as BaseMessage).type);
+      expect(types).toContain('forge:classification:error');
     });
   });
 

@@ -10,7 +10,7 @@
  * modules that share it: DataOps draws its personas from the same registry.
  */
 
-import type { ForgeAnonymizationCategory, ForgeGraph } from '@sandforge/shared';
+import type { ForgeAnonymizationCategory, ForgeGraph, PiiClassification } from '@sandforge/shared';
 import type { AnonymizationMethod, AutopilotAnonymizationRule } from '@sandforge/shared';
 import { SmartAnonymizer, PersonaRegistry } from '../autopilot/SmartAnonymizer.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
@@ -25,6 +25,12 @@ export interface PIIFieldInfo {
   type: string;
   /** The most characters the field takes, when the describe says. */
   length?: number;
+  /**
+   * The class the source org's classification gives the field, when an admin
+   * classified it (`ForgeGraphNode.orgClassified`): what its category falls
+   * back on when its name and type say nothing.
+   */
+  classification?: PiiClassification;
 }
 
 /** A method for some PII categories; a category left out takes its default. */
@@ -41,6 +47,11 @@ export interface ForgeRunAnonymization {
   fields: Record<string, string[]>;
   /** The method Review holds for each PII category. */
   methods: ForgeAnonymizationMethods;
+  /**
+   * Per object, the class the source org's classification gives the fields
+   * it classifies (`ForgeGraphNode.orgClassified`). Absent when it was not read.
+   */
+  classes?: Record<string, Record<string, PiiClassification>>;
   /**
    * The personal fields of an object `fields` says nothing about, as
    * discovery would have named them on its node: an orphan parent fetched
@@ -99,10 +110,22 @@ export function runAnonymization(
 ): ForgeRunAnonymization | undefined {
   if (!anonymizePII) return undefined;
   const fields: Record<string, string[]> = {};
+  const classes: Record<string, Record<string, PiiClassification>> = {};
   for (const node of graph.nodes) {
     if (knowsItsFields(node)) fields[node.objectApiName] = [...node.anonymizeFields];
+    const classified = Object.entries(node.orgClassified ?? {});
+    if (classified.length > 0) {
+      classes[node.objectApiName] = Object.fromEntries(
+        classified.map(([field, org]) => [field, org.classification]),
+      );
+    }
   }
-  return { fields, methods: { ...methods }, ...(personalFieldsOf ? { personalFieldsOf } : {}) };
+  return {
+    fields,
+    methods: { ...methods },
+    ...(Object.keys(classes).length > 0 ? { classes } : {}),
+    ...(personalFieldsOf ? { personalFieldsOf } : {}),
+  };
 }
 
 /** What Salesforce takes as an address in an email field. */
@@ -185,8 +208,25 @@ export class ForgeAnonymizer {
     this.contactPoints = new ContactPointNeutralizer(salt);
   }
 
-  /** Categorize a field into a ForgeAnonymizationCategory based on its type and name. */
-  categorizeField(fieldName: string, fieldType: string): ForgeAnonymizationCategory {
+  /**
+   * Categorize a field into a ForgeAnonymizationCategory based on its type
+   * and name — and, when they say nothing, on the class the org's
+   * classification gives it: a field an admin put in PCI is card data, its
+   * method the one Review holds for financial data, where `other` would have
+   * emptied it whatever the category said.
+   */
+  categorizeField(
+    fieldName: string,
+    fieldType: string,
+    classification?: PiiClassification,
+  ): ForgeAnonymizationCategory {
+    const category = this.categoryByNameAndType(fieldName, fieldType);
+    if (category === 'other' && classification === 'PCI') return 'financial';
+    return category;
+  }
+
+  /** The category a field's type and name give it. */
+  private categoryByNameAndType(fieldName: string, fieldType: string): ForgeAnonymizationCategory {
     // Match by field type first
     const lowerType = fieldType.toLowerCase();
     if (lowerType === 'email') return 'email';
@@ -292,10 +332,12 @@ export class ForgeAnonymizer {
     }));
     const anonymized = this.anonymizeRecords(keyed, request.fields, rules, request.objectApiName);
     const emailFields = request.fields.filter(
-      (field) => this.categorizeField(field.name, field.type) === 'email',
+      (field) => this.categorizeField(field.name, field.type, field.classification) === 'email',
     );
     const numberFields = NUMBER_METHODS.has(rules.phone)
-      ? request.fields.filter((field) => this.categorizeField(field.name, field.type) === 'phone')
+      ? request.fields.filter(
+          (field) => this.categorizeField(field.name, field.type, field.classification) === 'phone',
+        )
       : [];
     return anonymized.map((row, index) => {
       const original = request.records[index];
@@ -365,7 +407,7 @@ export class ForgeAnonymizer {
   ): Record<string, unknown>[] {
     // Convert category rules to per-field AnonymizationRule[]
     const rules: AutopilotAnonymizationRule[] = piiFields.map((field) => {
-      const category = this.categorizeField(field.name, field.type);
+      const category = this.categorizeField(field.name, field.type, field.classification);
       return {
         objectApiName,
         fieldApiName: field.name,

@@ -4,7 +4,14 @@ import { PIIDetector } from '../../core/precheck/PIIDetector';
 import { ComplianceEngine } from './ComplianceEngine';
 import { SmartAnonymizer } from './SmartAnonymizer';
 import type { FieldDescribeResult, ObjectDescribeResult } from './SchemaScanner';
-import { detectPersonalFields, personalDataNotCovered, withAiDetections } from './personalFields';
+import {
+  classificationLines,
+  detectPersonalFields,
+  personalDataNotCovered,
+  withAiDetections,
+  withClassificationRefusals,
+} from './personalFields';
+import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification';
 
 /** A field as a describe gives it. */
 function field(name: string, type: string, extra: Partial<FieldDescribeResult> = {}) {
@@ -117,6 +124,104 @@ describe('detectPersonalFields', () => {
 
     expect(detected.map((d) => d.fieldApiName)).not.toContain('Name');
     expect(detected.map((d) => d.fieldApiName)).not.toContain('LastModifiedDate');
+  });
+});
+
+describe('with the org classification', () => {
+  /** Contact's Title in GDPR, Department-less, a stamp classified too; Lead refused. */
+  const read: OrgClassificationRead = {
+    requests: 2,
+    objects: new Map([
+      [
+        'Contact',
+        {
+          fields: new Map([
+            [
+              'title',
+              {
+                name: 'Title',
+                classification: { complianceGroups: ['GDPR'], classification: 'PII' },
+              },
+            ],
+            [
+              'email',
+              {
+                name: 'Email',
+                classification: { complianceGroups: ['HIPAA'], classification: 'PHI' },
+              },
+            ],
+            [
+              'lastmodifieddate',
+              {
+                name: 'LastModifiedDate',
+                classification: {
+                  complianceGroups: [],
+                  sensitivityLevel: 'Restricted',
+                  classification: 'Confidential',
+                },
+              },
+            ],
+          ]),
+        },
+      ],
+      ['Lead', { fields: new Map(), refused: 'INSUFFICIENT_ACCESS' }],
+    ]),
+  };
+
+  it('adds a field only the org classifies, with the method its class suggests', () => {
+    const detected = detectPersonalFields(
+      new PIIDetector(),
+      new Map([['Contact', CONTACT]]),
+      read.objects,
+    );
+    const title = detected.find((d) => d.fieldApiName === 'Title');
+    expect(title).toMatchObject({
+      piiCategory: 'PII',
+      detectionMethod: 'org_classification',
+      suggestedMethod: 'fake',
+    });
+    // The detector named it already: its finding stands.
+    expect(detected.find((d) => d.fieldApiName === 'Email')?.detectionMethod).not.toBe(
+      'org_classification',
+    );
+    // No insert sets a stamp, whatever the org says of it.
+    expect(detected.map((d) => d.fieldApiName)).not.toContain('LastModifiedDate');
+  });
+
+  it('marks the rule of such a field, and the plan counts it', () => {
+    const engine = new ComplianceEngine();
+    const detected = detectPersonalFields(
+      new PIIDetector(),
+      new Map([['Contact', CONTACT]]),
+      read.objects,
+    );
+    const rules = engine.generateRules(engine.buildProfile('gdpr', detected));
+    expect(rules.find((r) => r.fieldApiName === 'Title')?.orgClassified).toBe(true);
+    expect(rules.find((r) => r.fieldApiName === 'Email')?.orgClassified).toBeUndefined();
+    expect(engine.buildSummary(rules).orgClassification).toEqual({ fields: 1, refused: [] });
+  });
+
+  it('says the objects whose classification the org refused', () => {
+    const engine = new ComplianceEngine();
+    const plan = { anonymizationSummary: engine.buildSummary([]) };
+    expect(withClassificationRefusals(plan, read).anonymizationSummary.orgClassification).toEqual({
+      fields: 0,
+      refused: [{ objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' }],
+    });
+    expect(withClassificationRefusals(plan, undefined)).toBe(plan);
+  });
+
+  it('prints the fields only the classification names, the requests and the refusals', () => {
+    const detected = detectPersonalFields(
+      new PIIDetector(),
+      new Map([['Contact', CONTACT]]),
+      read.objects,
+    );
+    expect(classificationLines(read, detected)).toEqual([
+      "classification: 1 field(s) only the source org's classification names, anonymized with the rest (2 Tooling request(s))",
+      '  Contact.Title: GDPR',
+      '  Lead: classification not read, its fields stand as the detector names them: INSUFFICIENT_ACCESS',
+    ]);
   });
 });
 

@@ -3,6 +3,7 @@ import { PII_SAMPLE_SIZE } from '@sandforge/shared';
 import type { PiiInventoryObjectScan } from '@sandforge/shared';
 
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import type { ToolingPage, ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { inventoryPersonalData, SAMPLE_FIELDS_PER_QUERY } from './PersonalDataInventory.js';
 
 /** A contact describe: an email, a phone, a text field, a flag, a lookup. */
@@ -180,5 +181,117 @@ describe('inventoryPersonalData', () => {
     expect(sent).not.toContain('example.com');
     expect(sent).not.toContain('Call back');
     expect(sent).not.toContain('003000000000001AAA');
+  });
+
+  describe('with the org classification', () => {
+    /** Contact with a custom field of a neutral name, which the detector does not name. */
+    const classifiedDescribe = {
+      ...contactDescribe,
+      fields: [
+        ...contactDescribe.fields,
+        { name: 'Reference__c', label: 'Reference', type: 'string', updateable: true },
+        { name: 'Flagged__c', label: 'Flagged', type: 'boolean', updateable: true },
+      ],
+    };
+    const records = sampled.map((r, i) => ({ ...r, Reference__c: i === 0 ? 'R-1' : null }));
+
+    /** The org's Tooling reads, answering FieldDefinition from `rows` or refusing with `refusal`. */
+    function tooling(
+      rows: Array<Record<string, unknown>>,
+      refusal?: Error,
+    ): ToolingRead & { asked: string[] } {
+      const asked: string[] = [];
+      return {
+        asked,
+        query: async (soql: string): Promise<ToolingPage> => {
+          asked.push(soql);
+          if (refusal) throw refusal;
+          return { done: true, records: rows };
+        },
+      };
+    }
+
+    function classifiedOrg() {
+      return {
+        describe: vi.fn(async () => classifiedDescribe),
+        query: vi.fn(async () => ({ totalSize: records.length, records })),
+      };
+    }
+
+    it('lists a field the org classifies though the detector does not name it, with its groups', async () => {
+      const read = tooling([
+        { QualifiedApiName: 'Reference__c', ComplianceGroup: 'GDPR' },
+        {
+          QualifiedApiName: 'Email',
+          ComplianceGroup: 'PII;GDPR',
+          SecurityClassification: 'Restricted',
+        },
+        { QualifiedApiName: 'Flagged__c', ComplianceGroup: 'GDPR' },
+      ]);
+
+      const result = await inventoryPersonalData(
+        classifiedOrg(),
+        new PIIDetector(),
+        { orgId: 'org-1', objects: ['Contact'] },
+        undefined,
+        read,
+      );
+
+      expect(result.classificationRequests).toBe(1);
+      expect(read.asked).toHaveLength(1);
+      const contact = result.objects[0] as PiiInventoryObjectScan;
+      const byName = Object.fromEntries(contact.fields.map((f) => [f.fieldApiName, f]));
+      expect(byName.Reference__c).toMatchObject({
+        detectedBy: 'classification',
+        classification: 'PII',
+        filled: 1,
+        orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+      });
+      // Detected and classified: both are said.
+      expect(byName.Email).toMatchObject({
+        detectedBy: 'name',
+        orgClassification: {
+          complianceGroups: ['PII', 'GDPR'],
+          sensitivityLevel: 'Restricted',
+        },
+      });
+      // A flag holds no one's data, whatever the org's classification.
+      expect(byName.Flagged__c).toBeUndefined();
+      expect(contact.classificationError).toBeUndefined();
+    });
+
+    it('says the org refused the read, and lists what the detector names alone', async () => {
+      const read = tooling(
+        [],
+        new Error('INSUFFICIENT_ACCESS: View Setup and Configuration is required'),
+      );
+
+      const result = await inventoryPersonalData(
+        classifiedOrg(),
+        new PIIDetector(),
+        { orgId: 'org-1', objects: ['Contact'] },
+        undefined,
+        read,
+      );
+
+      const contact = result.objects[0] as PiiInventoryObjectScan;
+      expect(contact.status).toBe('scanned');
+      expect(contact.classificationError).toMatch(/View Setup/);
+      const names = contact.fields.map((f) => f.fieldApiName);
+      expect(names).toContain('Email');
+      expect(names).not.toContain('Reference__c');
+    });
+
+    it('hands back the groups and the level, never a value it read', async () => {
+      const read = tooling([{ QualifiedApiName: 'Reference__c', ComplianceGroup: 'GDPR' }]);
+      const result = await inventoryPersonalData(
+        classifiedOrg(),
+        new PIIDetector(),
+        { orgId: 'org-1', objects: ['Contact'] },
+        undefined,
+        read,
+      );
+      expect(JSON.stringify(result)).not.toContain('R-1');
+    });
   });
 });

@@ -3,7 +3,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import i18n from '../../i18n';
 import type { PiiInventoryObjectResult, PiiInventoryResult } from '@sandforge/shared';
-import { CompliancePanel, holdsLabel, searchableObjects } from './CompliancePanel';
+import {
+  CompliancePanel,
+  classificationRefusals,
+  holdsLabel,
+  searchableObjects,
+} from './CompliancePanel';
 
 interface MutationState {
   mutate: ReturnType<typeof vi.fn>;
@@ -137,6 +142,80 @@ describe('CompliancePanel', () => {
     expect(screen.getByTestId('inventory-object-Product2').textContent).toContain(
       'No field of this object holds personal data',
     );
+  });
+
+  it('lists a field the org classifies though the detector does not name it, and says both for one it names', () => {
+    const classified: PiiInventoryObjectResult = {
+      ...contact,
+      fields: [
+        {
+          ...(contact.status === 'scanned' ? contact.fields[0] : ({} as never)),
+          orgClassification: {
+            complianceGroups: ['PII', 'GDPR'],
+            sensitivityLevel: 'Restricted',
+            classification: 'PII',
+          },
+        },
+        {
+          fieldApiName: 'Reference__c',
+          label: 'Reference',
+          classification: 'PII',
+          detectedBy: 'classification',
+          pattern: 'org_classification',
+          filled: 4,
+          orgClassification: { complianceGroups: ['GDPR'], classification: 'PII' },
+        },
+      ],
+    };
+    inventory.data = { ...answer([classified]), classificationRequests: 1 };
+
+    render(<CompliancePanel orgId="org-1" orgName="dev1" />);
+
+    const reference = screen.getByTestId('inventory-field-Reference__c');
+    expect(reference.textContent).toContain('data the org classifies as personal');
+    expect(reference.textContent).toContain("the org's classification: GDPR");
+    expect(reference.textContent).not.toContain('its name');
+    const email = screen.getByTestId('inventory-field-Email');
+    expect(email.textContent).toContain('its name');
+    expect(screen.getByTestId('inventory-classified-Email').textContent).toBe(
+      "the org's classification: PII, GDPR · Restricted",
+    );
+    expect(screen.getByTestId('inventory-classification-read').textContent).toContain(
+      'in 1 Tooling request',
+    );
+    expect(screen.queryByTestId('inventory-classification-refused')).toBeNull();
+  });
+
+  it('says in one line that the org refused the classification, and lists what the detector names', () => {
+    const refused = (objectApiName: string): PiiInventoryObjectResult => ({
+      ...contact,
+      objectApiName,
+      classificationError: 'INSUFFICIENT_ACCESS: View Setup and Configuration is required',
+    });
+    inventory.data = {
+      ...answer([refused('Contact'), refused('Lead')]),
+      classificationRequests: 2,
+    };
+
+    render(<CompliancePanel orgId="org-1" orgName="dev1" />);
+
+    const lines = screen.getAllByTestId('inventory-classification-refused');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].textContent).toContain('Contact, Lead');
+    expect(lines[0].textContent).toContain('View Setup');
+    // Nothing was read: no line says it was.
+    expect(screen.queryByTestId('inventory-classification-read')).toBeNull();
+    expect(screen.getAllByTestId('inventory-field-Email').length).toBeGreaterThan(0);
+  });
+
+  it('groups the refusals by what the org answered', () => {
+    expect(
+      classificationRefusals([
+        { ...contact, classificationError: 'A' },
+        { ...product, classificationError: 'A' },
+        { status: 'failed', objectApiName: 'Nope__c', message: 'gone' },
+      ]),
+    ).toEqual([{ objects: ['Contact', 'Product2'], message: 'A' }]);
   });
 
   it('points a subject request at the objects the inventory found something to search in', () => {

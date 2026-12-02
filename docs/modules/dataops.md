@@ -767,6 +767,25 @@ one person's records, export them, and erase them.
   inventory says how many of the sampled values matched
 - Checkboxes and lookups are left out (they hold a flag or a pointer, not a
   value), and so are the values the org writes itself, such as a photo URL
+- **The org's own classification** is read too: how an admin classified each
+  field in Setup, its **Compliance Categorization** and its **Data
+  Sensitivity Level** (the Tooling API's `FieldDefinition`, one request per
+  object, counted on the page). A field it classifies is listed even when
+  the detector does not name it (a custom field with a neutral name put in
+  GDPR), found from "the org's classification", with its groups and level; a
+  field both name says both. The class it takes: HIPAA gives PHI, PCI gives
+  PCI, GDPR, CCPA, PII, COPPA and PersonalInfo give PII, and a group the org
+  adds later gives PII too. A field in no group but with a sensitivity level
+  is Confidential, unless the level is `Public` or `Internal`; an admin can
+  rename the levels and add others, and a level SandForge does not know
+  counts as sensitive. A person account's field of Account
+  (`PersonEmail`, `<X>__pc`) takes the classification of the Contact field
+  it stands for (`Email`, `<X>__c`): read live, Account's `FieldDefinition`
+  lists those fields without it, and Contact is read for them, one request
+  more
+- A read of the classification the org refuses (the connected user lacks
+  View Setup and Configuration, for instance) is said in one line, naming the
+  objects, and the inventory goes on with the detector alone
 - Only counts come back to the page: no value read leaves the extension
 
 **Data subject request.** Type the person's email address, name, phone
@@ -790,8 +809,12 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   - **Anonymize in place**: the DataOps anonymizer overwrites the fields that
     hold personal data — those the detector names on these very records, by
     name, by type, or by an email address or social security number in their
-    values — and the person's name (the name field where it can be written, an
-    account's; else first, middle and last name). A made-up value where the
+    values, and those the org classifies as personal, as the inventory reads
+    them — and the person's name (the name field where it can be written, an
+    account's; else first, middle and last name). The review names the fields
+    it overwrites because the org classifies them, with their groups, and
+    says when the org refused that read: the fields overwritten are then the
+    detector's alone. A made-up value where the
     anonymizer knows one (a name, an email, a phone, an address), nothing where
     the field may be empty. A field that held nothing is left empty, and a
     field you may not edit is left as it is and named. Made-up names and

@@ -1,6 +1,7 @@
 import type { BaseMessage } from './base.messages.js';
 import type {
   ForgeAnonymizationCategory,
+  ForgeClassificationResult,
   ForgeConfig,
   ForgeExecutionResult,
   ForgeFileCopyOption,
@@ -278,6 +279,16 @@ export interface ForgeExportIdsRequest extends BaseMessage {
 export interface ForgePlanRequest extends BaseMessage {
   type: 'forge:plan:request';
   payload: { graph: ForgeGraph; config: ForgeConfig };
+}
+
+/**
+ * `forge:classification:request`. WebView -> Extension. How the source org
+ * classifies the fields of the objects of a run that anonymizes (Compliance
+ * Categorization, Data Sensitivity Level): one Tooling request per object.
+ */
+export interface ForgeClassificationRequest extends BaseMessage {
+  type: 'forge:classification:request';
+  payload: { sourceOrgId: string; objects: string[] };
 }
 
 /**
@@ -731,6 +742,18 @@ export interface ForgePlanResponse extends BaseMessage {
      */
     graph?: ForgeGraph;
   };
+}
+
+/** `forge:classification:response`. Extension -> WebView. How the source org classifies the run's fields. */
+export interface ForgeClassificationResponse extends BaseMessage {
+  type: 'forge:classification:response';
+  payload: ForgeClassificationResult;
+}
+
+/** `forge:classification:error`. Extension -> WebView (emitted via sendHandlerError). */
+export interface ForgeClassificationErrorMessage extends BaseMessage {
+  type: 'forge:classification:error';
+  payload: { message: string; code: string; retryable: boolean };
 }
 
 /** `forge:plan:error`. Extension -> WebView (emitted via sendHandlerError). */

@@ -446,6 +446,8 @@ const AutomationMessages = [
   // Saves the Id map of a past run whose ids are in its journal.
   msg('forge:export-ids:request'),
   msg('forge:plan:request'),
+  // How the source org classifies the fields of a run that anonymizes.
+  msg('forge:classification:request'),
   msg('forge:compliance:request'),
   msg('forge:metadata-diff:request'),
   // Rehearses a run: its rows created in the target, every write rolled back.
@@ -492,6 +494,8 @@ const AutomationMessages = [
   msg('forge:export-ids:error'),
   msg('forge:plan:response'),
   msg('forge:plan:error'),
+  msg('forge:classification:response'),
+  msg('forge:classification:error'),
   msg('forge:compliance:response'),
   msg('forge:compliance:error'),
   msg('forge:metadata-diff:response'),

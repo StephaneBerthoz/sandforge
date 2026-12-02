@@ -4960,6 +4960,12 @@ for (const theme of SCANNED_THEMES) {
       ).toBeGreaterThan(0);
 
       await page.getByTestId('forge-files-as-is-accept').check();
+      // A run that anonymizes waits on the source org's classification of its fields too.
+      await answerAll(page, 'forge:classification:request', 'forge:classification:response', {
+        objects: [],
+        requests: 1,
+        refused: [],
+      });
       await expect(page.getByTestId('execute-button')).toBeEnabled();
       await toMiddle(page, 'forge-files-option');
       const accepted = await checkAccessibility(page, reviewScan);

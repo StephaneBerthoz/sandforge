@@ -283,6 +283,11 @@ export {
   objectsBeyondTheGraph,
 } from './utils/forge-graph-nodes.js';
 export { FORGE_GRAPH_VIEWS, isForgeGraphView } from './utils/forge-graph-view.js';
+export {
+  orgClassificationLabel,
+  orgClassifiedFieldsOf,
+  withForgeClassification,
+} from './utils/org-classification.js';
 export { leftOutCosts, type ForgeLeftOutCost } from './utils/forge-left-out-costs.js';
 export {
   forgeGapId,

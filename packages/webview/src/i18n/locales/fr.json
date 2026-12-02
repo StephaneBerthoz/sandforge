@@ -2284,12 +2284,17 @@
         "financial": "un numéro de carte ou de compte bancaire",
         "document": "une pièce d'identité",
         "health": "des données de santé",
-        "name": "le nom d'une personne"
+        "name": "le nom d'une personne",
+        "classified": "des données que l'org classe comme personnelles"
       },
       "searchedFor": {
         "email": "une adresse e-mail",
         "phone": "un numéro de téléphone"
-      }
+      },
+      "byClassification": "la classification de l'org : {{classes}}",
+      "classificationRead_one": "La classification des champs dans Setup (Compliance Categorization, Data Sensitivity Level) a été lue aussi, en {{formatted}} requête Tooling : un champ que l'org classe est listé même si le détecteur ne le repère pas.",
+      "classificationRead_other": "La classification des champs dans Setup (Compliance Categorization, Data Sensitivity Level) a été lue aussi, en {{formatted}} requêtes Tooling : un champ que l'org classe est listé même si le détecteur ne le repère pas.",
+      "classificationRefused": "La classification des champs de {{objects}} n'a pas pu être lue, donc ce qui y est listé vient du détecteur seul : {{message}}"
     },
     "dsr": {
       "title": "Demande de personne concernée",
@@ -2389,7 +2394,9 @@
       "deleted_one": "{{formatted}} enregistrement supprimé.",
       "deleted_other": "{{formatted}} enregistrements supprimés.",
       "refusedByOrg_one": "{{formatted}} refusé par l'org, et laissé tel quel.",
-      "refusedByOrg_other": "{{formatted}} refusés par l'org, et laissés tels quels."
+      "refusedByOrg_other": "{{formatted}} refusés par l'org, et laissés tels quels.",
+      "classified": "Classés par l'org :",
+      "classificationUnread": "La classification de ces champs par l'org n'a pas pu être lue, donc ceux qui sont remplacés sont ceux que repère le détecteur : {{message}}"
     },
     "cleanupScan": {
       "intro": "Compte, pour les objets que vous choisissez, les enregistrements qu'un nettoyage examinerait : ceux que personne n'a modifiés depuis un nombre de jours donné, ceux qui laissent vide une référence sur laquelle l'activité s'appuie, et les copies en trop d'une valeur répétée ; et le remplissage de chaque champ. Le comptage est fait par l'org : aucun enregistrement n'est lu, et rien n'est écrit avant que vous ne supprimiez.",
@@ -5420,6 +5427,18 @@
             "none": "{{object}} n'a ni liste de sélection, ni case à cocher, ni référence que le clonage écrit."
           }
         }
+      },
+      "classification": {
+        "reading": "Lecture de la classification que l'org source donne aux champs de ces objets…",
+        "error": "La classification des champs par l'org source n'a pas pu être lue : {{error}}. Les champs anonymisés sont ceux que la découverte a trouvés.",
+        "found_one": "{{formatted}} champ classé par l'org dans Setup, anonymisé comme les champs trouvés par la découverte :",
+        "found_other": "{{formatted}} champs classés par l'org dans Setup, anonymisés comme les champs trouvés par la découverte :",
+        "none": "L'org source ne classe aucun champ de ces objets comme personnel dans Setup.",
+        "requests_one": "Lu en {{formatted}} requête Tooling.",
+        "requests_other": "Lu en {{formatted}} requêtes Tooling.",
+        "field": "classé par l'org : {{classes}}",
+        "refused": "Non lue pour {{objects}} : {{message}}. Leurs champs restent ceux que la découverte a trouvés.",
+        "executeWaits": "L'exécution attend la classification des champs par l'org source, qu'elle anonymise aussi."
       }
     },
     "truncatedRead": "Lecture partielle : {{objects}}. La source contient plus de lignes que ce qui a été cloné — répartissez l'exécution en plusieurs filtres qui restent chacun sous la limite pour cloner le reste.",
@@ -6033,7 +6052,10 @@
       "personalDataNone": "Aucune : copiées telles que dans la source",
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copier dans {{target}}",
-      "checkpointRecommended": "Une exécution Autopilot ne se supprime pas ensuite : cochez Point de contrôle d'abord pour pouvoir revenir en arrière."
+      "checkpointRecommended": "Une exécution Autopilot ne se supprime pas ensuite : cochez Point de contrôle d'abord pour pouvoir revenir en arrière.",
+      "orgClassified_one": "{{formatted}} champ que l'org source classe comme personnel dans Setup est anonymisé aussi, bien que le détecteur ne le repère pas.",
+      "orgClassified_other": "{{formatted}} champs que l'org source classe comme personnels dans Setup sont anonymisés aussi, bien que le détecteur ne les repère pas.",
+      "orgClassificationRefused": "La classification des champs de {{objects}} par l'org source n'a pas pu être lue, donc leurs champs restent ceux que repère le détecteur : {{message}}"
     },
     "graph": {
       "title": "Graphe de dépendances",

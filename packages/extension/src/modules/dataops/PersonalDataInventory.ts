@@ -6,6 +6,9 @@ import type {
 import { PII_SAMPLE_SIZE } from '@sandforge/shared';
 
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
+import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
@@ -18,6 +21,7 @@ import {
   isWrittenByPeople,
   searchKindOf,
   subjectNameField,
+  withOrgClassification,
 } from './personalDataFields.js';
 
 /** What an inventory needs of the detector: its verdict, and the patterns it reads values with. */
@@ -76,11 +80,15 @@ async function readSample(
   return order.map((id) => byId.get(id) as Record<string, unknown>);
 }
 
-/** Read one object. A describe the org refuses fails the object, not the inventory. */
+/**
+ * Read one object. A describe the org refuses fails the object, not the
+ * inventory; a classification it refused to read leaves the detector alone.
+ */
 async function inventoryObject(
   conn: Pick<OrgSession, 'describe' | 'query'>,
   detector: InventoryDetector,
   requested: string,
+  orgClassification?: ObjectClassification,
 ): Promise<PiiInventoryObjectResult> {
   let described;
   let objectApiName: string;
@@ -95,7 +103,13 @@ async function inventoryObject(
   // Named from their names and types first: the sample reads those, and every
   // text field people write, whose values may give away what their names do not.
   const byNameAndType = detectPersonalData(detector, objectApiName, described.fields);
-  const named = new Set(byNameAndType.map((d) => d.field.name));
+  const classified = orgClassification?.fields;
+  // The fields the org classifies are sampled too: how many records fill
+  // them is said of them as of the others.
+  const named = new Set([
+    ...byNameAndType.map((d) => d.field.name),
+    ...described.fields.filter((f) => classified?.has(f.name.toLowerCase())).map((f) => f.name),
+  ]);
   const sampled = described.fields.filter(
     (f) => (holdsText(f) && isWrittenByPeople(f)) || named.has(f.name),
   );
@@ -108,9 +122,13 @@ async function inventoryObject(
     sampleError = extractErrorMessage(err);
   }
 
-  const detected = sampleError
-    ? byNameAndType
-    : detectPersonalData(detector, objectApiName, described.fields, sample);
+  const detected = withOrgClassification(
+    sampleError
+      ? byNameAndType
+      : detectPersonalData(detector, objectApiName, described.fields, sample),
+    described.fields,
+    classified,
+  );
   const patterns = detector.getPatterns();
   const fields: PiiInventoryField[] = detected
     .map((d) => {
@@ -128,6 +146,7 @@ async function inventoryObject(
           ? { matched: values.filter((v) => typeof v === 'string' && regex.test(v)).length }
           : {}),
         ...(kind ? { searchedFor: kind } : {}),
+        ...(d.orgClassification ? { orgClassification: d.orgClassification } : {}),
       };
     })
     // The fields the sample confirms first, the most filled first.
@@ -142,6 +161,9 @@ async function inventoryObject(
     fields,
     nameField: nameField ? { fieldApiName: nameField.name, label: nameField.label } : null,
     ...(sampleError !== undefined ? { sampleError } : {}),
+    ...(orgClassification?.refused !== undefined
+      ? { classificationError: orgClassification.refused }
+      : {}),
   };
 }
 
@@ -153,24 +175,46 @@ async function inventoryObject(
  * {@link PII_SAMPLE_SIZE} records of each object by Id — to see which of those
  * fields actually hold values, and hands the sample's text values to the same
  * detector, which names the fields whose values look like an email, a phone,
- * a card or a bank number whatever they are called. What comes back is counts:
- * no value read leaves the extension.
+ * a card or a bank number whatever they are called. Given the org's Tooling
+ * reads, it also lists the fields an admin classified in Setup — Compliance
+ * Categorization, Data Sensitivity Level — whether the detector names them or
+ * not (`readOrgClassification`: one request per object, counted). What comes
+ * back is counts: no value read leaves the extension.
  *
  * @param conn - The org.
  * @param detector - The pre-flight PII detector.
  * @param request - The org and the objects to read.
  * @param now - When the inventory ran (injected by tests).
+ * @param tooling - The org's Tooling reads, for its classification; without
+ *   them, the detector alone.
  */
 export async function inventoryPersonalData(
   conn: Pick<OrgSession, 'describe' | 'query'>,
   detector: InventoryDetector,
   request: InventoryRequest,
   now: () => Date = () => new Date(),
+  tooling?: ToolingRead,
 ): Promise<PiiInventoryResult> {
   const scannedAt = now().toISOString();
+  const classification = tooling
+    ? await readOrgClassification(tooling, request.objects)
+    : undefined;
   const objects: PiiInventoryObjectResult[] = [];
   for (const objectApiName of request.objects) {
-    objects.push(await inventoryObject(conn, detector, objectApiName));
+    objects.push(
+      await inventoryObject(
+        conn,
+        detector,
+        objectApiName,
+        classification?.objects.get(objectApiName),
+      ),
+    );
   }
-  return { orgId: request.orgId, scannedAt, sampleSize: PII_SAMPLE_SIZE, objects };
+  return {
+    orgId: request.orgId,
+    scannedAt,
+    sampleSize: PII_SAMPLE_SIZE,
+    objects,
+    ...(classification ? { classificationRequests: classification.requests } : {}),
+  };
 }

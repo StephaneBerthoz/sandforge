@@ -617,6 +617,13 @@ export const forgeConfigSchemaStrict = forgeConfigSchema.superRefine((c, ctx) =>
 
 // ─── Graph Schemas ──────────────────────────────────────────────────────────
 
+/** How the org classifies one field, as a node of a graph carries it (`ForgeGraphNode.orgClassified`). */
+export const orgFieldClassificationSchema = z.object({
+  complianceGroups: z.array(z.string().max(80)).max(20),
+  sensitivityLevel: z.string().max(80).optional(),
+  classification: z.enum(['PII', 'PHI', 'PCI', 'Confidential']),
+});
+
 /** Zod schema for ForgeGraphNode */
 export const forgeGraphNodeSchema = z.object({
   objectApiName: z.string().regex(SF_OBJECT_NAME_REGEX, 'Invalid SObject API name'),
@@ -641,6 +648,12 @@ export const forgeGraphNodeSchema = z.object({
   leftOutByUser: z.boolean().optional(),
   piiFields: z.array(z.string().max(80)).max(500),
   anonymizeFields: z.array(z.string().max(80)).max(500),
+  // Parsing drops what the schema does not name: without it, a field the org
+  // classifies reached the run without the class its method follows.
+  orgClassified: z
+    .record(z.string().max(80), orgFieldClassificationSchema)
+    .refine((fields) => Object.keys(fields).length <= 500, 'Too many classified fields')
+    .optional(),
   level: z.number().int().nonnegative().max(20),
   successCount: z.number().int().nonnegative(),
   failureCount: z.number().int().nonnegative(),

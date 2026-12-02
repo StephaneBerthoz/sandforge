@@ -10,6 +10,7 @@ import {
   searchKindOf,
   subjectNameField,
   subjectSearchFields,
+  withOrgClassification,
 } from './personalDataFields.js';
 
 /** A described field, writable and nillable unless told otherwise. */
@@ -207,5 +208,40 @@ describe('personal data fields', () => {
     expect(isFilledValue(null)).toBe(false);
     expect(isFilledValue('x')).toBe(true);
     expect(isFilledValue(0)).toBe(true);
+  });
+});
+
+describe('withOrgClassification', () => {
+  const gdpr = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+  const classified = new Map([
+    ['reference__c', { name: 'Reference__c', classification: gdpr }],
+    ['email', { name: 'Email', classification: gdpr }],
+    ['flag__c', { name: 'Flag__c', classification: gdpr }],
+  ]);
+  const fields = [
+    field('Email', 'email'),
+    field('Reference__c', 'string'),
+    field('Flag__c', 'boolean'),
+  ];
+
+  it("adds the fields only the org classifies, and gives the detector's its classification", () => {
+    const detected = detectPersonalData(new PIIDetector(), 'Contact', fields);
+    const listed = withOrgClassification(detected, fields, classified);
+
+    const email = listed.find((d) => d.field.name === 'Email');
+    expect(email?.detectedBy).not.toBe('classification');
+    expect(email?.orgClassification).toEqual(gdpr);
+    expect(listed.find((d) => d.field.name === 'Reference__c')).toMatchObject({
+      detectedBy: 'classification',
+      classification: 'PII',
+      orgClassification: gdpr,
+    });
+    // A flag holds no one's data to list or overwrite.
+    expect(listed.map((d) => d.field.name)).not.toContain('Flag__c');
+  });
+
+  it('leaves the detector alone when the classification was not read', () => {
+    const detected = detectPersonalData(new PIIDetector(), 'Contact', fields);
+    expect(withOrgClassification(detected, fields, undefined)).toEqual(detected);
   });
 });

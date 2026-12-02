@@ -63,6 +63,9 @@ const defaultGraph: ForgeGraph = {
   totalRecords: 200,
   estimatedSizeMB: 2,
   estimatedDurationSeconds: 10,
+  // Read already: a graph that was not makes Review read the source org's
+  // classification of its fields as it opens, and hold the run meanwhile.
+  classification: { requests: 2, refused: [] },
 };
 
 /** Only the ForgeConfig fields ForgeReview reads. */
@@ -152,6 +155,7 @@ vi.mock('../../stores/useForgeStore', () => {
     setGaps: (...args: unknown[]) => mockSetGaps(...args),
     setAnonymizationRule: vi.fn(),
     setAnonymizePII: (...args: unknown[]) => mockSetAnonymizePII(...args),
+    applyOrgClassification: vi.fn(),
     anonymizationPresetId: '',
     setAnonymizationPresetId: vi.fn(),
     applyAnonymizationPreset: vi.fn(),
@@ -310,6 +314,38 @@ describe('ForgeReview', () => {
       'forge:gaps:request',
     ]);
     expect(screen.queryByTestId('review-controls-tab')).toBeNull();
+  });
+
+  it("reads the source org's classification as a run that anonymizes opens, and holds Execute and Simulate until it answers", () => {
+    mockGraph = { ...defaultGraph, classification: undefined };
+    render(<ForgeReview />);
+
+    const asked = mockSendBridgeMessage.mock.calls.filter(
+      ([type]) => type === 'forge:classification:request',
+    );
+    expect(asked.map(([, payload]) => payload)).toEqual([
+      { sourceOrgId: 'src-org', objects: ['Account', 'Contact'] },
+    ]);
+    expect(screen.getByTestId('execute-button')).toHaveProperty('disabled', true);
+    expect(screen.getByTestId('simulate-button')).toHaveProperty('disabled', true);
+    expect(screen.getByTestId('forge-classification-execute-hint').textContent).toBe(
+      "The run waits for the source org's classification of its fields, which it anonymizes too.",
+    );
+    expect(screen.getByTestId('execute-button').getAttribute('aria-describedby') ?? '').toContain(
+      'forge-classification-execute-hint',
+    );
+  });
+
+  it('reads no classification for a run that does not anonymize, nor holds it', () => {
+    mockGraph = { ...defaultGraph, classification: undefined };
+    mockConfig = { ...defaultConfig, anonymizePII: false };
+    render(<ForgeReview />);
+
+    expect(mockSendBridgeMessage.mock.calls.map(([type]) => type)).not.toContain(
+      'forge:classification:request',
+    );
+    expect(screen.getByTestId('execute-button')).toHaveProperty('disabled', false);
+    expect(screen.queryByTestId('forge-classification-execute-hint')).toBeNull();
   });
 
   it('keeps Checkpoint first beside Execute, and opens the controls of the run when asked', () => {

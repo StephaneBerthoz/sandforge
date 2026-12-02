@@ -9,7 +9,7 @@ import type {
 } from '@sandforge/shared';
 import { Button } from '../../../components/ui/Button';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
-import { uiLocale } from '../../../utils/formatters';
+import { formatNumber, uiLocale } from '../../../utils/formatters';
 import { CompliancePicker } from './CompliancePicker';
 import { AutomationMuteBox } from '../../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
@@ -60,6 +60,8 @@ export interface Step4ReviewProps {
   readonly scope?: AutopilotPlanScope;
   /** The person objects whose names, emails or phones no rule anonymizes. */
   readonly notCovered?: AnonymizationSummary['notCovered'];
+  /** What the source org's classification of its fields added to the plan, and what it refused. */
+  readonly orgClassification?: AnonymizationSummary['orgClassification'];
   /**
    * What the plan comes to against the target, and its fit to storage: the
    * section's props but the target and the objects, which the review knows.
@@ -101,6 +103,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   error,
   scope,
   notCovered,
+  orgClassification,
   fit,
   onExecute,
   onBack,
@@ -327,6 +330,29 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
           selectedObjects={scope?.selected ?? selectedObjects}
           disabled={isExecuting || planning}
         />
+      )}
+
+      {/* A field an admin classified as personal in Setup is anonymized as
+          the detector's are; an org that refused the read is said too. */}
+      {orgClassification && (
+        <div className="flex flex-col gap-1 text-xs" data-testid="step4-org-classification">
+          {orgClassification.fields > 0 && (
+            <p className="text-text-secondary">
+              {t('autopilot.step4.orgClassified', {
+                count: orgClassification.fields,
+                formatted: formatNumber(orgClassification.fields),
+              })}
+            </p>
+          )}
+          {orgClassification.refused.length > 0 && (
+            <p className="text-status-warning" data-testid="step4-org-classification-refused">
+              {t('autopilot.step4.orgClassificationRefused', {
+                objects: orgClassification.refused.map((r) => r.objectApiName).join(', '),
+                message: orgClassification.refused[0]?.message ?? '',
+              })}
+            </p>
+          )}
+        </div>
       )}
 
       {(notCovered ?? []).length > 0 && (

@@ -2284,12 +2284,17 @@
         "financial": "um número de cartão ou de conta bancária",
         "document": "um documento de identidade",
         "health": "dados de saúde",
-        "name": "o nome de uma pessoa"
+        "name": "o nome de uma pessoa",
+        "classified": "dados que a org classifica como pessoais"
       },
       "searchedFor": {
         "email": "um endereço de e-mail",
         "phone": "um número de telefone"
-      }
+      },
+      "byClassification": "a classificação da org: {{classes}}",
+      "classificationRead_one": "Também foi lido como a org classifica os campos no Setup (Compliance Categorization, Data Sensitivity Level), com {{formatted}} solicitação Tooling: um campo que ela classifica é listado mesmo que o detector não o identifique.",
+      "classificationRead_other": "Também foi lido como a org classifica os campos no Setup (Compliance Categorization, Data Sensitivity Level), com {{formatted}} solicitações Tooling: um campo que ela classifica é listado mesmo que o detector não o identifique.",
+      "classificationRefused": "Não foi possível ler como a org classifica os campos de {{objects}}, então o que está listado ali vem apenas do detector: {{message}}"
     },
     "dsr": {
       "title": "Solicitação de titular",
@@ -2389,7 +2394,9 @@
       "deleted_one": "{{formatted}} registro excluído.",
       "deleted_other": "{{formatted}} registros excluídos.",
       "refusedByOrg_one": "{{formatted}} recusado pela org, e deixado como estava.",
-      "refusedByOrg_other": "{{formatted}} recusados pela org, e deixados como estavam."
+      "refusedByOrg_other": "{{formatted}} recusados pela org, e deixados como estavam.",
+      "classified": "Classificados pela org:",
+      "classificationUnread": "Não foi possível ler como a org classifica estes campos, então os sobrescritos são os que o detector identifica: {{message}}"
     },
     "cleanupScan": {
       "intro": "Conta, para os objetos que você escolher, os registros que uma limpeza examinaria: os que ninguém modifica há um certo número de dias, os que deixam vazia uma pesquisa em que o negócio se apoia, e as cópias a mais de um valor repetido; e quanto cada campo é preenchido. A org faz a contagem: nenhum registro é lido, e nada é gravado até que você exclua.",
@@ -5420,6 +5427,18 @@
             "none": "{{object}} não tem lista de opções, caixa de seleção nem pesquisa que a execução grave."
           }
         }
+      },
+      "classification": {
+        "reading": "Lendo como a org de origem classifica os campos destes objetos…",
+        "error": "Não foi possível ler como a org de origem classifica seus campos: {{error}}. Os campos anonimizados são os que a descoberta encontrou.",
+        "found_one": "{{formatted}} campo classificado pela org no Setup, anonimizado como os campos que a descoberta encontrou:",
+        "found_other": "{{formatted}} campos classificados pela org no Setup, anonimizados como os campos que a descoberta encontrou:",
+        "none": "A org de origem não classifica como pessoal no Setup nenhum campo destes objetos.",
+        "requests_one": "Lido com {{formatted}} solicitação Tooling.",
+        "requests_other": "Lido com {{formatted}} solicitações Tooling.",
+        "field": "classificado pela org: {{classes}}",
+        "refused": "Não lido para {{objects}}: {{message}}. Seus campos ficam como a descoberta os encontrou.",
+        "executeWaits": "A execução aguarda a classificação dos campos da org de origem, que ela também anonimiza."
       }
     },
     "truncatedRead": "Lido apenas em parte: {{objects}}. A origem tem mais linhas do que foram clonadas — divida a execução com filtros que fiquem, cada um, abaixo do limite para clonar o restante.",
@@ -6033,7 +6052,10 @@
       "personalDataNone": "Nenhum: copiados como na origem",
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copiar para {{target}}",
-      "checkpointRecommended": "Uma execução do Autopilot não pode ser removida depois: marque Primeiro um ponto de verificação para poder retrocedê-la."
+      "checkpointRecommended": "Uma execução do Autopilot não pode ser removida depois: marque Primeiro um ponto de verificação para poder retrocedê-la.",
+      "orgClassified_one": "{{formatted}} campo que a org de origem classifica como pessoal no Setup também é anonimizado, embora o detector não o identifique.",
+      "orgClassified_other": "{{formatted}} campos que a org de origem classifica como pessoais no Setup também são anonimizados, embora o detector não os identifique.",
+      "orgClassificationRefused": "Não foi possível ler como a org de origem classifica os campos de {{objects}}, então seus campos ficam como o detector os identifica: {{message}}"
     },
     "graph": {
       "title": "Grafo de dependências",

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RemovalOutcome, RemovalPlanObject, SubjectEraseMode } from '@sandforge/shared';
+import { orgClassificationLabel } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link RemovalPlanView}. */
@@ -68,6 +69,25 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
               {object.kept && object.kept.length > 0 && (
                 <p className="text-status-warning" data-testid="removal-plan-kept">
                   {t('dataops.removal.kept')} {object.kept.map((f) => f.label).join(', ')}
+                </p>
+              )}
+              {(object.fields ?? []).some((f) => f.orgClassification) && (
+                <p className="text-text-secondary" data-testid="removal-plan-classified">
+                  {t('dataops.removal.classified')}{' '}
+                  {(object.fields ?? [])
+                    .flatMap((f) =>
+                      f.orgClassification
+                        ? [`${f.label} (${orgClassificationLabel(f.orgClassification)})`]
+                        : [],
+                    )
+                    .join(', ')}
+                </p>
+              )}
+              {object.classificationError && (
+                <p className="text-status-warning" data-testid="removal-plan-classification-unread">
+                  {t('dataops.removal.classificationUnread', {
+                    message: object.classificationError,
+                  })}
                 </p>
               )}
             </>

@@ -23,7 +23,12 @@ import type {
   PIICategory,
   PIIFieldDetection,
 } from '@sandforge/shared';
+import { orgClassificationLabel } from '@sandforge/shared';
 import type { PIIDetector, PIIField } from '../../core/precheck/PIIDetector.js';
+import type {
+  ObjectClassification,
+  OrgClassificationRead,
+} from '../../core/precheck/readOrgClassification.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { holdsValue } from '../dataops/personalDataFields.js';
 import type { ObjectDescribeResult } from './SchemaScanner.js';
@@ -60,26 +65,34 @@ const METHOD: Readonly<Record<PIIField['detectionMethod'], PIIFieldDetection['de
 const CONTACT_POINT_CONFIDENCE = 0.9;
 
 /**
+ * How sure a field the org classifies is: the org's own word, an admin's
+ * choice in Setup.
+ */
+const ORG_CLASSIFICATION_CONFIDENCE = 1;
+
+/**
  * The personal fields of every object of a plan that a copy writes, as the
  * detector names them from their API names, labels and types — and, as Forge
  * adds them, the text fields an API name gives to an email address or a phone
- * number, which no pattern finds in an API name.
+ * number, which no pattern finds in an API name — and, given how the org
+ * classifies its fields, those an admin classified as personal in Setup
+ * (`readOrgClassification`), each with the method its class suggests.
  *
  * Only fields an insert can set: a computed or stamped field is never sent,
  * and a rule on it anonymizes nothing.
  *
  * @param detector - The detector the session runs (`infraServices.piiDetector`).
  * @param describes - The plan's objects, as the scan described them.
+ * @param classified - How the org classifies the fields of each object, when read.
  */
 export function detectPersonalFields(
   detector: Pick<PIIDetector, 'detectPII'>,
   describes: ReadonlyMap<ApiName, ObjectDescribeResult>,
+  classified?: ReadonlyMap<string, ObjectClassification>,
 ): PIIFieldDetection[] {
   const found: PIIFieldDetection[] = [];
   for (const [objectApiName, describe] of describes) {
-    const written = describe.fields.filter(
-      (f) => f.createable && holdsValue({ name: f.name, label: f.label, type: f.type }),
-    );
+    const written = describe.fields.filter((f) => f.createable && holdsValue(f));
     const byName = new Map(written.map((f) => [f.name, f]));
     const detected = new Map<string, PIIFieldDetection>();
     const result = detector.detectPII(
@@ -114,6 +127,22 @@ export function detectPersonalFields(
         detectionMethod: 'field_name',
         confidence: CONTACT_POINT_CONFIDENCE,
         suggestedMethod: 'fake',
+      });
+    }
+    const orgClassified = classified?.get(objectApiName)?.fields;
+    for (const field of written) {
+      const org = orgClassified?.get(field.name.toLowerCase());
+      if (org === undefined || detected.has(field.name)) continue;
+      const category = CATEGORY[org.classification.classification];
+      detected.set(field.name, {
+        objectApiName,
+        fieldApiName: field.name,
+        fieldLabel: field.label,
+        fieldType: field.type,
+        piiCategory: category,
+        detectionMethod: 'org_classification',
+        confidence: ORG_CLASSIFICATION_CONFIDENCE,
+        suggestedMethod: SUGGESTED[category],
       });
     }
     found.push(...detected.values());
@@ -168,4 +197,60 @@ export function personalDataNotCovered(
     if (missing.length > 0) notCovered.push({ objectApiName, missing });
   }
   return notCovered;
+}
+
+/**
+ * The plan with the objects whose classification the org refused to read,
+ * said beside what the classification added: their fields stand as the
+ * detector names them.
+ *
+ * @param plan - The plan as generated.
+ * @param read - The read of the classification, when it was made.
+ */
+export function withClassificationRefusals<
+  P extends { anonymizationSummary: AnonymizationSummary },
+>(plan: P, read: OrgClassificationRead | undefined): P {
+  const refused = [...(read?.objects ?? new Map<string, ObjectClassification>())].flatMap(
+    ([objectApiName, object]) =>
+      object.refused !== undefined ? [{ objectApiName, message: object.refused }] : [],
+  );
+  if (refused.length === 0) return plan;
+  const summary = plan.anonymizationSummary;
+  return {
+    ...plan,
+    anonymizationSummary: {
+      ...summary,
+      orgClassification: { fields: summary.orgClassification?.fields ?? 0, refused },
+    },
+  };
+}
+
+/**
+ * What the command line says of the read of the classification: the requests
+ * it sent, the fields only the org's classification names, with their groups
+ * and level, and each object whose read the org refused. Names only: no
+ * value is read.
+ */
+export function classificationLines(
+  read: OrgClassificationRead,
+  detected: readonly PIIFieldDetection[],
+): string[] {
+  const added = detected.filter((d) => d.detectionMethod === 'org_classification');
+  const lines = [
+    `classification: ${added.length} field(s) only the source org's classification names, ` +
+      `anonymized with the rest (${read.requests} Tooling request(s))`,
+  ];
+  for (const d of added) {
+    const org = read.objects.get(d.objectApiName)?.fields.get(d.fieldApiName.toLowerCase());
+    const label = org ? orgClassificationLabel(org.classification) : d.piiCategory;
+    lines.push(`  ${d.objectApiName}.${d.fieldApiName}: ${label}`);
+  }
+  for (const [objectApiName, object] of read.objects) {
+    if (object.refused === undefined) continue;
+    lines.push(
+      `  ${objectApiName}: classification not read, its fields stand as the detector names ` +
+        `them: ${object.refused}`,
+    );
+  }
+  return lines;
 }

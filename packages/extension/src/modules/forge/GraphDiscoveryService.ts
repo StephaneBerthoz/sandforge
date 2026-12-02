@@ -1,4 +1,10 @@
-import type { ForgeConfig, ForgeGraph, ForgeGraphNode, ForgeGraphEdge } from '@sandforge/shared';
+import type {
+  ForgeClassificationResult,
+  ForgeConfig,
+  ForgeGraph,
+  ForgeGraphNode,
+  ForgeGraphEdge,
+} from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
@@ -15,6 +21,8 @@ import type { GlobalObject } from '../checkpoint/checkpointScope.js';
 import type { CreateFacts } from './targetCreators.js';
 import { discoverWholeOrg, refusedByTheOrg } from './WholeOrgDiscovery.js';
 import { isMasterDetailLookup } from './masterDetail.js';
+import type { ForgeClassificationDeps } from './forgeClassification.js';
+import { readForgeClassification } from './forgeClassification.js';
 
 /** Describe result for an object returned by the org connection. */
 export interface ObjectDescribe {
@@ -134,6 +142,12 @@ export interface GraphDiscoveryDeps {
    * or failing, the target says nothing of it.
    */
   createFacts?: (orgId: string) => Promise<CreateFacts>;
+  /**
+   * How the org classifies the fields of some objects in Setup
+   * (`readOrgClassification`): what a run that anonymizes takes as personal
+   * beside the detector's. Absent, the org's classification is never read.
+   */
+  readFieldClassification?: ForgeClassificationDeps['readFieldClassification'];
 }
 
 /**
@@ -877,6 +891,30 @@ export class GraphDiscoveryService {
    */
   personalFields(fields: ReadonlyArray<Pick<FieldDescribe, 'name' | 'type'>>): string[] {
     return this.deps.detectPII(fields);
+  }
+
+  /**
+   * How the source org classifies the fields of the objects a run writes, as
+   * Review asks for it once the run anonymizes (`readForgeClassification`).
+   *
+   * @param sourceOrgId - The source org.
+   * @param objectApiNames - The objects of the run.
+   * @param signal - Stops the reads still to start.
+   * @returns Undefined when the session cannot read the classification.
+   */
+  async readClassification(
+    sourceOrgId: string,
+    objectApiNames: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ForgeClassificationResult | undefined> {
+    const readFieldClassification = this.deps.readFieldClassification;
+    if (readFieldClassification === undefined) return undefined;
+    return readForgeClassification(
+      { describeObject: this.deps.describeObject, readFieldClassification },
+      sourceOrgId,
+      objectApiNames,
+      signal,
+    );
   }
 
   /**

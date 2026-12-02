@@ -533,6 +533,7 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
             error={planMutation.error ?? lastError}
             scope={plan?.scope}
             notCovered={plan?.anonymizationSummary.notCovered}
+            orgClassification={plan?.anonymizationSummary.orgClassification}
             fit={{
               writeGate,
               ...(plan?.scope?.fitted ? { fitted: plan.scope.fitted } : {}),

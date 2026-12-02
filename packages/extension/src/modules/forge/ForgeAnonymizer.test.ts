@@ -452,5 +452,43 @@ describe('ForgeAnonymizer', () => {
       expect(run?.fields).toEqual({ Account: [] });
       expect(run?.personalFieldsOf).toBe(personalFieldsOf);
     });
+
+    it('carries the class the org gives each field it classifies', () => {
+      const classified: ForgeGraph = {
+        ...graph,
+        nodes: [
+          node('Contact', {
+            piiFields: ['Card_Ref__c', 'Reference__c'],
+            anonymizeFields: ['Card_Ref__c', 'Reference__c'],
+            orgClassified: {
+              Card_Ref__c: { complianceGroups: ['PCI'], classification: 'PCI' },
+              Reference__c: { complianceGroups: ['GDPR'], classification: 'PII' },
+            },
+          }),
+        ],
+      };
+      expect(runAnonymization(true, classified)?.classes).toEqual({
+        Contact: { Card_Ref__c: 'PCI', Reference__c: 'PII' },
+      });
+    });
+  });
+
+  describe('a field the org classifies', () => {
+    it("takes financial data's method for a field in PCI whose name says nothing, and keeps its own otherwise", () => {
+      expect(anonymizer.categorizeField('Ref__c', 'string', 'PCI')).toBe('financial');
+      expect(anonymizer.categorizeField('Ref__c', 'string', 'PII')).toBe('other');
+      expect(anonymizer.categorizeField('Email', 'email', 'PCI')).toBe('email');
+    });
+
+    it('anonymizes a field in PCI with the method Review holds for financial data', () => {
+      const rows = anonymizer.anonymize({
+        objectApiName: 'Contact',
+        records: [{ Ref__c: '4111 1111 1111 1111' }],
+        sourceIds: ['003000000000001AAA'],
+        fields: [{ name: 'Ref__c', type: 'string', classification: 'PCI' }],
+        methods: { financial: 'redact', other: 'nullify' },
+      });
+      expect(rows[0].Ref__c).toBe('[REDACTED]');
+    });
   });
 });

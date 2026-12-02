@@ -1,10 +1,12 @@
 import type {
   ErasureMethod,
+  OrgFieldClassification,
   PiiClassification,
   PiiDetectionMethod,
   SubjectIdentifierKind,
 } from '@sandforge/shared';
 
+import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import type { FieldDescribe, PIIDetector, PIIField } from '../../core/precheck/PIIDetector.js';
 import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
 import type { DescribedField, DescribedObject } from './DataQualityScanner.js';
@@ -54,7 +56,7 @@ export function isFilledValue(value: unknown): boolean {
 }
 
 /** Whether a field holds a value about the record rather than a flag or a pointer. */
-export function holdsValue(field: DescribedField): boolean {
+export function holdsValue(field: Pick<DescribedField, 'type'>): boolean {
   return VALUE_TYPES.has(field.type);
 }
 
@@ -70,13 +72,18 @@ const DETECTED_BY: Record<PIIField['detectionMethod'], PiiDetectionMethod> = {
   content_pattern: 'content',
 };
 
-/** A field the detector names, with what it said about it. */
+/** A field the detector names, or the org classifies, with what each said about it. */
 export interface PersonalDataField {
   field: DescribedField;
   classification: PiiClassification;
   detectedBy: PiiDetectionMethod;
   pattern: string;
+  /** How the org classifies the field in Setup, when it does. */
+  orgClassification?: OrgFieldClassification;
 }
+
+/** The pattern a field only the org's classification names is listed under. */
+export const CLASSIFICATION_PATTERN = 'org_classification';
 
 /** A described field in the shape the detector reads. */
 function toDetectorField(field: DescribedField): FieldDescribe {
@@ -142,6 +149,45 @@ export function detectPersonalData(
         ]
       : [];
   });
+}
+
+/**
+ * The fields the detector names, each with how the org classifies it, and
+ * after them the fields the org classifies that the detector does not name:
+ * a custom field with a neutral name an admin put in GDPR. Only a field that
+ * holds a value is added, as only those are put to the detector: a checkbox
+ * or a lookup holds no one's data to list or overwrite.
+ *
+ * @param detected - What the detector named (`detectPersonalData`).
+ * @param fields - The object's described fields.
+ * @param classified - The fields the org's classification designates
+ *   (`readOrgClassification`), by API name in lower case; none when it was
+ *   not read.
+ */
+export function withOrgClassification(
+  detected: readonly PersonalDataField[],
+  fields: readonly DescribedField[],
+  classified: ReadonlyMap<string, ClassifiedField> | undefined,
+): PersonalDataField[] {
+  if (classified === undefined || classified.size === 0) return [...detected];
+  const named = new Set(detected.map((d) => d.field.name.toLowerCase()));
+  const listed: PersonalDataField[] = detected.map((d) => {
+    const org = classified.get(d.field.name.toLowerCase());
+    return org ? { ...d, orgClassification: org.classification } : d;
+  });
+  for (const field of fields) {
+    const key = field.name.toLowerCase();
+    const org = classified.get(key);
+    if (org === undefined || named.has(key) || !holdsValue(field)) continue;
+    listed.push({
+      field,
+      classification: org.classification.classification,
+      detectedBy: 'classification',
+      pattern: CLASSIFICATION_PATTERN,
+      orgClassification: org.classification,
+    });
+  }
+  return listed;
 }
 
 /**

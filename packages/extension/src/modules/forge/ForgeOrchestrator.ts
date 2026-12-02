@@ -1,5 +1,6 @@
 import { TypedEventEmitter } from '../../core/common/TypedEventEmitter.js';
 import type {
+  ForgeClassificationResult,
   ForgeConfig,
   ForgeFileCopyOption,
   ForgeGraph,
@@ -236,6 +237,18 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
     signal?: AbortSignal,
   ): Promise<ForgeGraph> {
     return this.deps.discoveryService.readPersonalFields(graph, config, signal);
+  }
+
+  /**
+   * How the source org classifies the fields of a run's objects — see
+   * {@link GraphDiscoveryService.readClassification}.
+   */
+  readClassification(
+    sourceOrgId: string,
+    objectApiNames: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ForgeClassificationResult | undefined> {
+    return this.deps.discoveryService.readClassification(sourceOrgId, objectApiNames, signal);
   }
 
   /**

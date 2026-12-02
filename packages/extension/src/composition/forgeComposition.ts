@@ -12,6 +12,7 @@ import type { ExtensionHandlers } from '../bridge/ExtensionHandlers';
 import type { OrgRegistry } from '../core/connection/OrgRegistry';
 import type { OrgManager } from '../core/connection/OrgManager';
 import { personalFieldsByApiName, type PIIDetector } from '../core/precheck/PIIDetector';
+import { readOrgClassification, toolingReadOf } from '../core/precheck/readOrgClassification';
 import { forgeWriteHeaders, type ForgeWriteOptions } from '@sandforge/shared';
 import {
   FORGE_QUERY_MAX_PAGES,
@@ -405,6 +406,13 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
           // number — `Notification_Email__c`, `SMS_Number__c` — is read from
           // the words of that name, which the detector's patterns never found.
           detectPII: (fields) => personalFieldsByApiName(piiDetector, fields),
+          // How the org classifies its fields in Setup, read when Review asks
+          // for the objects of a run that anonymizes (`forge:classification`):
+          // a field an admin put in GDPR is anonymized whatever its name.
+          readFieldClassification: async (orgId, objects) => {
+            const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
+            return readOrgClassification(toolingReadOf(conn), objects);
+          },
           describeGlobal: async (orgId, signal) => {
             const cached = describeGlobalCache.get(orgId);
             if (cached) return cached;

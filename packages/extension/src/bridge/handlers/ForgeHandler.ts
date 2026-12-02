@@ -773,6 +773,18 @@ const planRequestPayloadSchema = z.object({
   graph: forgeGraphSchema,
   config: forgeRunConfigSchema,
 });
+// The objects of a run: as many as a graph holds.
+const classificationRequestPayloadSchema = z.object({
+  sourceOrgId: orgIdSchema,
+  objects: z
+    .array(
+      z
+        .string()
+        .regex(/^[A-Za-z][A-Za-z0-9_]*$/)
+        .max(80),
+    )
+    .max(2_000),
+});
 const complianceRequestPayloadSchema = z.object({
   framework: z.string().min(1).max(50),
   graph: forgeGraphSchema,
@@ -1361,6 +1373,7 @@ const FORGE_TYPES = new Set([
   'forge:verify:request',
   'forge:export-ids:request',
   'forge:plan:request',
+  'forge:classification:request',
   'forge:compliance:request',
   'forge:metadata-diff:request',
   'forge:rehearse:request',
@@ -1379,6 +1392,13 @@ const PLAN_TIMEOUT_MS = 30_000;
 
 /** Timeout for reading what a query chooses before Discover, in milliseconds: a page or two of ids. */
 const ROOTS_PREVIEW_TIMEOUT_MS = 60_000;
+
+/**
+ * Timeout for reading how the source org classifies a run's fields, in
+ * milliseconds: one Tooling request per object, a clone of the whole org's
+ * hundreds of them included.
+ */
+const CLASSIFICATION_TIMEOUT_MS = 180_000;
 
 /** Timeout for compliance report generation in milliseconds. */
 const COMPLIANCE_TIMEOUT_MS = 30_000;
@@ -2410,6 +2430,9 @@ export class ForgeHandler implements DomainHandler {
         return true;
       case 'forge:plan:request':
         await this.handlePlanRequest(msg);
+        return true;
+      case 'forge:classification:request':
+        await this.handleClassificationRequest(msg);
         return true;
       case 'forge:compliance:request':
         await this.handleComplianceRequest(msg);
@@ -8934,6 +8957,50 @@ export class ForgeHandler implements DomainHandler {
     } catch (error: unknown) {
       logger.warn(`Forge personal fields not read: ${extractErrorMessage(error)}`);
       return graph;
+    }
+  }
+
+  /**
+   * Answer `forge:classification:request`: how the source org classifies the
+   * fields of a run's objects, which Review asks once the run anonymizes. A
+   * read only; a refusal of an object is in the answer, not an error.
+   */
+  private async handleClassificationRequest(msg: InboundRequest): Promise<void> {
+    const parsed = parsePayload(
+      classificationRequestPayloadSchema,
+      msg,
+      'forge:classification:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    const orchestrator = this.orchestrator;
+    try {
+      const result = orchestrator
+        ? await new TimeoutManager(CLASSIFICATION_TIMEOUT_MS).withTimeout(
+            'forge:classification',
+            (signal) => orchestrator.readClassification(parsed.sourceOrgId, parsed.objects, signal),
+          )
+        : undefined;
+      if (!result) throw new Error('This session cannot read how the org classifies its fields.');
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'forge:classification:response', { ...result }),
+      );
+      logger.info('Forge classification read', {
+        objects: parsed.objects.length,
+        classified: result.objects.length,
+        refused: result.refused.length,
+        requests: result.requests,
+      });
+    } catch (error: unknown) {
+      const isTimeout = error instanceof TimeoutError;
+      sendHandlerError(
+        this.deps,
+        'forge:classification',
+        'forge:classification:error',
+        msg,
+        error,
+        { code: isTimeout ? 'TIMEOUT' : 'CLASSIFICATION_ERROR', retryable: true },
+      );
     }
   }
 

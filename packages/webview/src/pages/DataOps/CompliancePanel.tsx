@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { COMPLIANCE_MAX_OBJECTS } from '@sandforge/shared';
+import { COMPLIANCE_MAX_OBJECTS, orgClassificationLabel } from '@sandforge/shared';
 import type {
   PiiInventoryField,
   PiiInventoryObjectResult,
@@ -26,6 +26,8 @@ export interface CompliancePanelProps {
 
 /** What the detector's patterns name, in a reader's words: the key of each. */
 const HOLDS: Array<[RegExp, string]> = [
+  // A field only the org's classification names: the detector said nothing of what it holds.
+  [/org_classification/, 'dataops.inventory.holds.classified'],
   [/email/, 'dataops.inventory.holds.email'],
   [/phone/, 'dataops.inventory.holds.phone'],
   [/street|address/, 'dataops.inventory.holds.address'],
@@ -54,6 +56,23 @@ export function searchableObjects(objects: readonly PiiInventoryObjectResult[]):
       ? [object.objectApiName]
       : [],
   );
+}
+
+/**
+ * The objects whose classification the org refused to read, grouped by what
+ * it answered: one line for each answer, however many objects it refused.
+ */
+export function classificationRefusals(
+  objects: readonly PiiInventoryObjectResult[],
+): Array<{ objects: string[]; message: string }> {
+  const byMessage = new Map<string, string[]>();
+  for (const object of objects) {
+    if (object.status !== 'scanned' || object.classificationError === undefined) continue;
+    const listed = byMessage.get(object.classificationError) ?? [];
+    listed.push(object.objectApiName);
+    byMessage.set(object.classificationError, listed);
+  }
+  return [...byMessage].map(([message, refused]) => ({ objects: refused, message }));
 }
 
 /**
@@ -114,6 +133,30 @@ export const CompliancePanel: React.FC<CompliancePanelProps> = ({ orgId, orgName
             <p className="text-xs text-text-secondary">
               {t('dataops.inventory.method', { sample: formatNumber(result.sampleSize) })}
             </p>
+            {result.classificationRequests !== undefined &&
+              result.objects.some((o) => o.status === 'scanned' && !o.classificationError) && (
+                <p
+                  className="text-xs text-text-secondary"
+                  data-testid="inventory-classification-read"
+                >
+                  {t('dataops.inventory.classificationRead', {
+                    count: result.classificationRequests,
+                    formatted: formatNumber(result.classificationRequests),
+                  })}
+                </p>
+              )}
+            {classificationRefusals(result.objects).map((refusal) => (
+              <p
+                key={refusal.message}
+                className="text-xs text-status-warning"
+                data-testid="inventory-classification-refused"
+              >
+                {t('dataops.inventory.classificationRefused', {
+                  objects: refusal.objects.join(', '),
+                  message: refusal.message,
+                })}
+              </p>
+            ))}
             {result.objects.map((object) => (
               <InventoryObject key={object.objectApiName} object={object} />
             ))}
@@ -156,12 +199,14 @@ const InventoryObject: React.FC<{ object: PiiInventoryObjectResult }> = ({ objec
     );
   }
 
-  const foundFrom = (field: PiiInventoryField): string => {
+  const foundFrom = (field: PiiInventoryField): string | null => {
     switch (field.detectedBy) {
       case 'name':
         return t('dataops.inventory.byName');
       case 'type':
         return t('dataops.inventory.byType');
+      case 'classification':
+        return null;
       default:
         return t('dataops.inventory.byValues');
     }
@@ -245,7 +290,20 @@ const InventoryObject: React.FC<{ object: PiiInventoryObjectResult }> = ({ objec
                   {holdsLabel(t, field.pattern)}{' '}
                   <Badge variant="default">{field.classification}</Badge>
                 </td>
-                <td className={`${cell} text-text-primary`}>{foundFrom(field)}</td>
+                <td className={`${cell} text-text-primary`}>
+                  {foundFrom(field)}
+                  {/* Detected and classified: both are said, the org's on a line of its own. */}
+                  {field.orgClassification && (
+                    <span
+                      className={field.detectedBy === 'classification' ? undefined : 'block'}
+                      data-testid={`inventory-classified-${field.fieldApiName}`}
+                    >
+                      {t('dataops.inventory.byClassification', {
+                        classes: orgClassificationLabel(field.orgClassification),
+                      })}
+                    </span>
+                  )}
+                </td>
                 <td className={`${cell} text-text-primary`}>
                   {inSample(field)}
                   {field.filled === 0 && object.sampled > 0 && (

@@ -130,6 +130,13 @@ async function openReview(page: Page, theme: Theme): Promise<MockBridge> {
       { objectApiName: 'Account', records: 20 },
     ],
   });
+  // A run that anonymizes reads how the source classifies its fields, and
+  // waits on it: the source classifies none here.
+  await answerAll(page, 'forge:classification:request', 'forge:classification:response', {
+    objects: [],
+    requests: 2,
+    refused: [],
+  });
   return bridge;
 }
 

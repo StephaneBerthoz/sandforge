@@ -133,6 +133,9 @@ export class ComplianceEngine {
         userOverridden: false,
         // What a value invented for the field has to be: see SmartAnonymizer.
         fieldType: detection.fieldType,
+        ...(detection.detectionMethod === 'org_classification'
+          ? { orgClassified: true as const }
+          : {}),
       });
     }
 
@@ -153,11 +156,14 @@ export class ComplianceEngine {
       methodBreakdown[rule.method]++;
     }
     const uniqueObjects = [...new Set(rules.map((r) => r.objectApiName))];
+    // The fields only the org's classification names: the plan says them.
+    const orgClassified = rules.filter((r) => r.orgClassified === true).length;
     return {
       totalPiiFields: rules.length,
       totalFieldsToAnonymize: rules.length,
       methodBreakdown,
       objectsWithPii: uniqueObjects,
+      ...(orgClassified > 0 ? { orgClassification: { fields: orgClassified, refused: [] } } : {}),
     };
   }
 

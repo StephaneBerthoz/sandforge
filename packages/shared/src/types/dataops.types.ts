@@ -200,9 +200,23 @@ export type PiiClassification = 'PII' | 'PHI' | 'PCI' | 'Confidential';
 
 /**
  * How the detector came to name a field: its API name or label, its type
- * (`email`, `phone`), or the values the inventory's sample holds in it.
+ * (`email`, `phone`), or the values the inventory's sample holds in it — or
+ * how the org itself classified it in Setup, which the detector did not name.
  */
-export type PiiDetectionMethod = 'name' | 'type' | 'content';
+export type PiiDetectionMethod = 'name' | 'type' | 'content' | 'classification';
+
+/**
+ * How an admin classified a field in Setup, and the class it gives the field
+ * in the detector's words.
+ */
+export interface OrgFieldClassification {
+  /** Compliance Categorization, as the org writes it: `GDPR`, `PII`… Empty when none. */
+  complianceGroups: string[];
+  /** Data Sensitivity Level (`Confidential`, `Restricted`…), when one is set. */
+  sensitivityLevel?: string;
+  /** The class the classification gives the field. */
+  classification: PiiClassification;
+}
 
 /** The identifier a subject search looks for in a field. */
 export type SubjectIdentifierKind = 'email' | 'phone' | 'name';
@@ -221,6 +235,8 @@ export interface PiiInventoryField {
   matched?: number;
   /** A subject search looks here for an address or a number; absent when it does not. */
   searchedFor?: Exclude<SubjectIdentifierKind, 'name'>;
+  /** How the org classifies the field in Setup, when it does. */
+  orgClassification?: OrgFieldClassification;
 }
 
 /** One object an inventory read. */
@@ -236,6 +252,11 @@ export interface PiiInventoryObjectScan {
   nameField: { fieldApiName: string; label: string } | null;
   /** The org refused the sample: the fields named from their names and types stand unconfirmed. */
   sampleError?: string;
+  /**
+   * The org refused the read of how it classifies the object's fields: the
+   * fields listed are those the detector names, and nothing is said of the rest.
+   */
+  classificationError?: string;
 }
 
 /** An object an inventory could not read at all. */
@@ -259,6 +280,8 @@ export interface PiiInventoryResult {
   /** Records read per object, at most. */
   sampleSize: number;
   objects: PiiInventoryObjectResult[];
+  /** The Tooling requests sent to read how the org classifies the fields: one per object. */
+  classificationRequests?: number;
 }
 
 /** What a subject search looks for: one person's address, name or number. At least one. */
@@ -353,8 +376,13 @@ export interface RemovalPlanObject {
   label: string;
   /** Records it acts on. */
   records: number;
-  /** Anonymize: each field overwritten, and how. */
-  fields?: Array<{ fieldApiName: string; label: string; method: ErasureMethod }>;
+  /** Anonymize: each field overwritten, and how — and how the org classifies it, when it does. */
+  fields?: Array<{
+    fieldApiName: string;
+    label: string;
+    method: ErasureMethod;
+    orgClassification?: OrgFieldClassification;
+  }>;
   /** Anonymize: fields holding personal data the connected user may not write, left as they are. */
   kept?: Array<{ fieldApiName: string; label: string }>;
   /** Delete: what the org deletes along with these records. */
@@ -363,6 +391,11 @@ export interface RemovalPlanObject {
   uncounted?: string[];
   /** Why nothing can be done to this object: the connected user may not update or delete it. */
   refused?: string;
+  /**
+   * Anonymize: the org refused the read of how it classifies the object's
+   * fields, so those overwritten are the ones the detector names.
+   */
+  classificationError?: string;
 }
 
 /** What one erasure or delete wrote, or was refused, per object. */

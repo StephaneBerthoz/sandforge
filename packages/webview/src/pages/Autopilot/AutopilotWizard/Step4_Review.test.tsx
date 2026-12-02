@@ -464,6 +464,30 @@ describe('Step4_Review', () => {
     );
   });
 
+  it('says the fields only the source org classifies are anonymized too, and the objects it refused to say', () => {
+    render(
+      <Step4Review
+        {...defaultProps}
+        orgClassification={{
+          fields: 2,
+          refused: [{ objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' }],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('step4-org-classification').textContent).toContain(
+      '2 fields the source org classifies as personal in Setup are anonymized too',
+    );
+    expect(screen.getByTestId('step4-org-classification-refused').textContent).toContain(
+      'Lead could not be read',
+    );
+  });
+
+  it('says nothing of a classification that added nothing and refused nothing', () => {
+    render(<Step4Review {...defaultProps} />);
+    expect(screen.queryByTestId('step4-org-classification')).toBeNull();
+  });
+
   it('names a custom framework and no framework in the language the panel is set to', async () => {
     // Both read "Custom" and "None" in all six languages.
     i18n.addResourceBundle('fr', 'translation', fr, true, true);

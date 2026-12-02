@@ -6,6 +6,9 @@ import type {
 } from '@sandforge/shared';
 
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
+import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedObject } from './DataQualityScanner.js';
@@ -23,6 +26,7 @@ import {
   holdsValue,
   isFilledValue,
   planErasure,
+  withOrgClassification,
 } from './personalDataFields.js';
 import type { ErasedField } from './personalDataFields.js';
 
@@ -47,18 +51,27 @@ export interface PreparedErasure {
 /**
  * The plan of an anonymizing erasure of one object: read the records, let the
  * detector name the fields that hold personal data — on these very records,
- * by name, type and value — and add the person's name.
+ * by name, type and value —, add those the org classifies as personal, and
+ * the person's name.
  */
 async function prepareAnonymization(
   conn: Pick<OrgSession, 'query'>,
   detector: Pick<PIIDetector, 'detectPII'>,
   object: DescribedObject,
   ids: readonly string[],
+  classification?: ObjectClassification,
 ): Promise<PreparedErasure> {
   const valueFields = object.fields.filter(holdsValue).map((f) => f.name);
   const records = await readRecordsById(conn, object.name, valueFields, ids);
-  const detected = detectPersonalData(detector, object.name, object.fields, records);
+  const detected = withOrgClassification(
+    detectPersonalData(detector, object.name, object.fields, records),
+    object.fields,
+    classification?.fields,
+  );
   const erasure = planErasure(object, detected);
+  const classified = new Map(
+    detected.flatMap((d) => (d.orgClassification ? [[d.field.name, d.orgClassification]] : [])),
+  );
   return {
     objectApiName: object.name,
     records,
@@ -67,12 +80,19 @@ async function prepareAnonymization(
       objectApiName: object.name,
       label: object.label,
       records: records.length,
-      fields: erasure.fields.map((e) => ({
-        fieldApiName: e.field.name,
-        label: e.field.label,
-        method: e.method,
-      })),
+      fields: erasure.fields.map((e) => {
+        const org = classified.get(e.field.name);
+        return {
+          fieldApiName: e.field.name,
+          label: e.field.label,
+          method: e.method,
+          ...(org ? { orgClassification: org } : {}),
+        };
+      }),
       kept: erasure.kept.map((f) => ({ fieldApiName: f.name, label: f.label })),
+      ...(classification?.refused !== undefined
+        ? { classificationError: classification.refused }
+        : {}),
     },
   };
 }
@@ -84,19 +104,33 @@ async function prepareAnonymization(
  * An object the connected user may not update — or delete — is planned as
  * refused, and the run leaves it alone.
  *
+ * In place, the fields the org classifies as personal in Setup are
+ * overwritten as those the detector names (`readOrgClassification`, one
+ * Tooling request per object); a read the org refuses leaves the detector
+ * alone, and the plan says so.
+ *
  * @param conn - The org.
  * @param detector - The pre-flight PII detector.
  * @param mode - Overwrite in place, or delete.
  * @param targets - The records to erase, per object.
+ * @param tooling - The org's Tooling reads, for its classification.
  */
 export async function prepareErasure(
   conn: Pick<OrgSession, 'describe' | 'describeGlobal' | 'query'>,
   detector: Pick<PIIDetector, 'detectPII'>,
   mode: SubjectEraseMode,
   targets: readonly ErasureTarget[],
+  tooling?: ToolingRead,
 ): Promise<PreparedErasure[]> {
   const prepared: PreparedErasure[] = [];
   let worked: Map<string, string> | undefined;
+  const classification =
+    mode === 'anonymize' && tooling
+      ? await readOrgClassification(
+          tooling,
+          targets.map((t) => t.objectApiName),
+        )
+      : undefined;
   for (const target of targets) {
     const object = describedObjectSchema.parse(
       await conn.describe(assertSoqlIdentifier(target.objectApiName)),
@@ -116,7 +150,15 @@ export async function prepareErasure(
         );
         continue;
       }
-      prepared.push(await prepareAnonymization(conn, detector, object, target.ids));
+      prepared.push(
+        await prepareAnonymization(
+          conn,
+          detector,
+          object,
+          target.ids,
+          classification?.objects.get(target.objectApiName),
+        ),
+      );
       continue;
     }
     if (object.deletable !== true) {

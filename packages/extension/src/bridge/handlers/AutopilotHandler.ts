@@ -90,7 +90,15 @@ import {
   type BeforeRunAsk,
   type BeforeRunCheckpoints,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
-import { detectPersonalFields } from '../../modules/autopilot/personalFields.js';
+import {
+  detectPersonalFields,
+  withClassificationRefusals,
+} from '../../modules/autopilot/personalFields.js';
+import {
+  readOrgClassification,
+  toolingReadOf,
+  type OrgClassificationRead,
+} from '../../core/precheck/readOrgClassification.js';
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import {
   isMuteRefusedError,
@@ -573,6 +581,27 @@ export class AutopilotHandler implements DomainHandler {
     }
   }
 
+  /**
+   * How the source org classifies the fields of a plan's objects: one Tooling
+   * request per object. A connection that cannot be had stands every object
+   * refused, said by the plan, and the plan is made from the detector alone.
+   */
+  private async readClassificationOf(
+    orgId: string,
+    objects: readonly string[],
+  ): Promise<OrgClassificationRead> {
+    try {
+      const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+      return await readOrgClassification(toolingReadOf(conn), objects);
+    } catch (err: unknown) {
+      const message = extractErrorMessage(err);
+      return {
+        requests: 0,
+        objects: new Map(objects.map((o) => [o, { fields: new Map(), refused: message }])),
+      };
+    }
+  }
+
   private async handleGeneratePlan(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     if (!this.orchestrator) {
@@ -601,12 +630,20 @@ export class AutopilotHandler implements DomainHandler {
     try {
       // The personal fields the detector names, whenever the framework
       // anonymizes: the panel has no AI scan to hand the profile, and with
-      // none a GDPR plan anonymized nothing.
+      // none a GDPR plan anonymized nothing. With them, those the source org
+      // classifies as personal in Setup, read for the plan's objects only.
+      const classification =
+        payload.complianceFramework !== 'none' && operation.scanResult
+          ? await this.readClassificationOf(operation.sourceOrgId, [
+              ...operation.scanResult.objectDescribes.keys(),
+            ])
+          : undefined;
       const detected =
         payload.complianceFramework !== 'none' && operation.scanResult
           ? detectPersonalFields(
               this.deps.infraServices?.piiDetector ?? new PIIDetector(),
               operation.scanResult.objectDescribes,
+              classification?.objects,
             )
           : [];
       const { profile, rules } = this.orchestrator.buildCompliance(
@@ -616,22 +653,28 @@ export class AutopilotHandler implements DomainHandler {
       );
       operation.profile = profile;
       operation.rules = rules;
-      const plan = this.orchestrator.generatePlan(
-        operation.graph,
-        payload.complianceFramework,
-        rules,
-        operation.scanResult?.scope,
+      const plan = withClassificationRefusals(
+        this.orchestrator.generatePlan(
+          operation.graph,
+          payload.complianceFramework,
+          rules,
+          operation.scanResult?.scope,
+        ),
+        classification,
       );
       operation.plan = plan;
       // A fit in place stays: the same records, planned under this framework.
       if (operation.fit) {
         operation.fit = {
           ...operation.fit,
-          plan: this.orchestrator.generatePlan(
-            operation.fit.graph,
-            payload.complianceFramework,
-            rules,
-            operation.fit.scan.scope,
+          plan: withClassificationRefusals(
+            this.orchestrator.generatePlan(
+              operation.fit.graph,
+              payload.complianceFramework,
+              rules,
+              operation.fit.scan.scope,
+            ),
+            classification,
           ),
         };
       }

@@ -44,6 +44,8 @@ import {
 } from '../validatePayload.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import { describedObjectSchema } from '../../modules/dataops/DataQualityScanner.js';
@@ -257,8 +259,19 @@ export class DataOpsComplianceHandler implements DomainHandler {
   }
 
   private async session(orgId: string, context: string): Promise<OrgSession> {
+    return (await this.reads(orgId, context)).session;
+  }
+
+  /**
+   * The session over the org's connection, and its Tooling reads: how the org
+   * classifies its fields is read there (`FieldDefinition`).
+   */
+  private async reads(
+    orgId: string,
+    context: string,
+  ): Promise<{ session: OrgSession; tooling: ToolingRead }> {
     const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
-    return orgSession(conn, context);
+    return { session: orgSession(conn, context), tooling: toolingReadOf(conn) };
   }
 
   /**
@@ -305,13 +318,22 @@ export class DataOpsComplianceHandler implements DomainHandler {
     );
     if (!parsed) return;
     try {
-      const session = await this.session(parsed.orgId, 'dataops:pii-inventory');
-      const result = await inventoryPersonalData(session, this.detector, parsed);
+      const { session, tooling } = await this.reads(parsed.orgId, 'dataops:pii-inventory');
+      const result = await inventoryPersonalData(
+        session,
+        this.detector,
+        parsed,
+        undefined,
+        tooling,
+      );
       const response = buildResponse(this.deps, msg, 'dataops:pii-inventory:response', {
         ...result,
       });
       this.deps.broker.postToWebview(response);
-      this.deps.log(`[TX] ${response.type} id=${response.id} objects=${result.objects.length}`);
+      this.deps.log(
+        `[TX] ${response.type} id=${response.id} objects=${result.objects.length} ` +
+          `classification requests=${result.classificationRequests ?? 0}`,
+      );
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'dataops:pii-inventory', 'dataops:error', msg, err);
     }
@@ -498,8 +520,8 @@ export class DataOpsComplianceHandler implements DomainHandler {
         );
       }
 
-      const session = await this.session(orgId, 'dataops:dsr:erase');
-      const prepared = await prepareErasure(session, this.detector, mode, parsed.records);
+      const { session, tooling } = await this.reads(orgId, 'dataops:dsr:erase');
+      const prepared = await prepareErasure(session, this.detector, mode, parsed.records, tooling);
       const plan = prepared.map((p) => p.plan);
       // What the erasure writes itself — not what the org deletes along with
       // it, whose automation the platform does not run: what fires is read

@@ -1043,6 +1043,29 @@ describe('ForgeExecutor', () => {
       expect(emails.size).toBeGreaterThan(1);
     });
 
+    it('anonymizes a field the org classifies in PCI with the method held for financial data', async () => {
+      vi.mocked(deps.describeFields).mockResolvedValue([
+        { name: 'Id', queryable: true, createable: false, isReference: false, type: 'id' },
+        { name: 'LastName', queryable: true, createable: true, isReference: false, type: 'string' },
+        { name: 'Ref__c', queryable: true, createable: true, isReference: false, type: 'string' },
+      ]);
+      vi.mocked(deps.queryRecords).mockResolvedValue([
+        { Id: '003OLD1', LastName: 'Source One', Ref__c: '4111 1111 1111 1111' },
+      ]);
+      const graph = makeGraph([makeNode('Contact')]);
+
+      await executor.execute(graph, 'src', 'tgt', onProgress, {
+        anonymization: {
+          fields: { Contact: ['Ref__c'] },
+          methods: { financial: 'redact', other: 'nullify' },
+          classes: { Contact: { Ref__c: 'PCI' } },
+        },
+      });
+
+      // Its name says nothing: without its class, `other` would have emptied it.
+      expect(inserted().map((r) => r['Ref__c'])).toEqual(['[REDACTED]']);
+    });
+
     it('anonymizes a renamed field under the name it is written by', async () => {
       contactsWithEmail();
       const graph = makeGraph([makeNode('Contact')]);

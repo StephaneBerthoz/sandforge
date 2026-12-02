@@ -89,7 +89,15 @@ import { sanitizeSoqlValue } from '../src/core/common/soqlValidator.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { LOCK_RESENDS_NOT_COUNTED, lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
-import { detectPersonalFields } from '../src/modules/autopilot/personalFields.js';
+import {
+  classificationLines,
+  detectPersonalFields,
+  withClassificationRefusals,
+} from '../src/modules/autopilot/personalFields.js';
+import {
+  readOrgClassification,
+  toolingReadOf,
+} from '../src/core/precheck/readOrgClassification.js';
 import {
   autopilotApiCheck,
   autopilotEmails,
@@ -720,10 +728,22 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // The personal fields the detector names, whenever the framework
   // anonymizes: the compliance engine maps them to its rules. Without them a
   // GDPR plan anonymized nothing.
+  // With them, the fields the source org classifies as personal in Setup:
+  // one Tooling request per object of the plan.
+  const classification =
+    args.compliance === 'none'
+      ? undefined
+      : await readOrgClassification(toolingReadOf(sourceConn), [...scan.objectDescribes.keys()]);
   const detected =
-    args.compliance === 'none' ? [] : detectPersonalFields(new PIIDetector(), scan.objectDescribes);
+    args.compliance === 'none'
+      ? []
+      : detectPersonalFields(new PIIDetector(), scan.objectDescribes, classification?.objects);
+  if (classification) for (const line of classificationLines(classification, detected)) log(line);
   const { rules } = orchestrator.buildCompliance(args.compliance, [], detected);
-  let plan = orchestrator.generatePlan(graph, args.compliance, rules, scan.scope);
+  let plan = withClassificationRefusals(
+    orchestrator.generatePlan(graph, args.compliance, rules, scan.scope),
+    classification,
+  );
   /** What the plan writes and in what order, and what it copies of each object. */
   const sayThePlan = (): void => {
     log(`plan: ${plan.waves.length} wave(s), ${plan.totalRecords} record(s)`);

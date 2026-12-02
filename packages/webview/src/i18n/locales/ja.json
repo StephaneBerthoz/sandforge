@@ -2143,12 +2143,16 @@
         "financial": "カード番号または銀行口座番号",
         "document": "身分証明書",
         "health": "健康に関するデータ",
-        "name": "個人の氏名"
+        "name": "個人の氏名",
+        "classified": "組織が個人データとして分類したデータ"
       },
       "searchedFor": {
         "email": "メールアドレス",
         "phone": "電話番号"
-      }
+      },
+      "byClassification": "組織の分類：{{classes}}",
+      "classificationRead_other": "組織が Setup で項目に付けた分類（Compliance Categorization、Data Sensitivity Level）も {{formatted}} 件の Tooling リクエストで読み取りました。分類された項目は、検出器が特定しなくても一覧に表示されます。",
+      "classificationRefused": "{{objects}} の項目の分類を読み取れなかったため、そこに表示されている内容は検出器だけによるものです：{{message}}"
     },
     "dsr": {
       "title": "データ主体からの依頼",
@@ -2230,7 +2234,9 @@
       "alongAutomation": "組織が一緒に削除するものは、削除時の自動化を一切実行しません。Salesforce は親と一緒に削除されたレコードでフローもトリガーも実行しないため、確認画面にはこれらのレコード自体で起動するものだけが表示されます。",
       "overwritten_other": "{{formatted}} 件を上書きしました。",
       "deleted_other": "{{formatted}} 件を削除しました。",
-      "refusedByOrg_other": "{{formatted}} 件は組織に拒否され、そのまま残っています。"
+      "refusedByOrg_other": "{{formatted}} 件は組織に拒否され、そのまま残っています。",
+      "classified": "組織が分類した項目：",
+      "classificationUnread": "これらの項目の組織による分類を読み取れなかったため、上書きするのは検出器が特定した項目です：{{message}}"
     },
     "cleanupScan": {
       "intro": "選択したオブジェクトについて、クリーンアップで確認すべきレコードを数えます。指定した日数のあいだ誰も更新していないレコード、業務が頼りにしている参照項目を空のままにしているレコード、そして繰り返し現れる値の余分なコピーです。各項目の入力状況も数えます。数えるのは組織自身で、レコードは読み込まず、削除するまで何も書き込みません。",
@@ -5121,6 +5127,16 @@
             "none": "{{object}} には、実行で書き込む選択リスト、チェックボックス、参照項目がありません。"
           }
         }
+      },
+      "classification": {
+        "reading": "ソース組織がこれらのオブジェクトの項目に付けた分類を読み取っています…",
+        "error": "ソース組織による項目の分類を読み取れませんでした：{{error}}。匿名化するのは探索で見つかった項目です。",
+        "found_other": "組織が Setup で分類した {{formatted}} 件の項目を、探索で見つかった項目と同様に匿名化します：",
+        "none": "ソース組織は Setup で、これらのオブジェクトの項目をどれも個人データとして分類していません。",
+        "requests_other": "{{formatted}} 件の Tooling リクエストで読み取りました。",
+        "field": "組織による分類：{{classes}}",
+        "refused": "{{objects}} は読み取れませんでした：{{message}}。それらの項目は探索で見つかったままです。",
+        "executeWaits": "実行は、ソース組織による項目の分類を待っています。分類された項目も匿名化します。"
       }
     },
     "truncatedRead": "一部しか読み取れませんでした：{{objects}}。ソースにはクローンされた以上の行があります。残りをクローンするには、それぞれが上限を超えないフィルターで実行を分割してください。",
@@ -5696,7 +5712,9 @@
       "personalDataNone": "なし: ソースのままコピー",
       "durationMinutes": "約 {{minutes}} 分",
       "copyInto": "{{target}} にコピー",
-      "checkpointRecommended": "Autopilot の実行は後から削除できません。巻き戻せるように「最初にチェックポイント」をオンにしてください。"
+      "checkpointRecommended": "Autopilot の実行は後から削除できません。巻き戻せるように「最初にチェックポイント」をオンにしてください。",
+      "orgClassified_other": "ソース組織が Setup で個人データとして分類した {{formatted}} 件の項目も、検出器が特定しなくても匿名化します。",
+      "orgClassificationRefused": "{{objects}} の項目のソース組織による分類を読み取れなかったため、それらの項目は検出器が特定したままです：{{message}}"
     },
     "graph": {
       "title": "依存関係グラフ",

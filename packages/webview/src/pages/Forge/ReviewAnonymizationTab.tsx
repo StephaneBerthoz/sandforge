@@ -1,8 +1,19 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForgeStore } from '../../stores/useForgeStore';
-import type { ForgeAnonymizationCategory, AnonymizationMethod } from '@sandforge/shared';
-import { FORGE_ANONYMIZATION_PRESETS, findForgeAnonymizationPreset } from '@sandforge/shared';
+import type {
+  ForgeAnonymizationCategory,
+  AnonymizationMethod,
+  ForgeGraph,
+} from '@sandforge/shared';
+import {
+  FORGE_ANONYMIZATION_PRESETS,
+  findForgeAnonymizationPreset,
+  orgClassificationLabel,
+  orgClassifiedFieldsOf,
+} from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
+import type { ForgeClassificationState } from './useForgeClassification';
 
 /** All anonymization categories in display order. */
 const CATEGORIES: ForgeAnonymizationCategory[] = [
@@ -40,14 +51,122 @@ const CATEGORY_LABEL_KEYS: Record<ForgeAnonymizationCategory, string> = {
   other: 'forgeRun.anonCategory.other',
 };
 
+/** Props of {@link ReviewAnonymizationTab}. */
+export interface ReviewAnonymizationTabProps {
+  /** Review's read of how the source org classifies the run's fields (`useForgeClassification`). */
+  classification?: ForgeClassificationState;
+}
+
+/**
+ * The objects whose classification the org refused to read, grouped by what
+ * it answered: one line for each answer.
+ */
+function refusalsOf(
+  read: NonNullable<ForgeGraph['classification']>,
+): Array<{ objects: string[]; message: string }> {
+  const byMessage = new Map<string, string[]>();
+  for (const refused of read.refused) {
+    byMessage.set(refused.message, [
+      ...(byMessage.get(refused.message) ?? []),
+      refused.objectApiName,
+    ]);
+  }
+  return [...byMessage].map(([message, objects]) => ({ objects, message }));
+}
+
+/**
+ * The fields the source org classifies as personal in Setup, each said
+ * "classified by the org" with its groups and level, the read's requests, and
+ * what the org refused to say: a field an admin put in GDPR is anonymized as
+ * the fields discovery found are, whatever its name.
+ */
+const ReviewOrgClassification: React.FC<{
+  graph: ForgeGraph | null;
+  state?: ForgeClassificationState;
+}> = ({ graph, state }) => {
+  const { t } = useTranslation();
+  if (state?.pending) {
+    return (
+      <p
+        className="text-xs text-text-secondary"
+        role="status"
+        data-testid="anonymization-classification-reading"
+      >
+        {t('forgeRun.review.classification.reading')}
+      </p>
+    );
+  }
+  if (state?.error) {
+    return (
+      <p className="text-xs text-status-warning" data-testid="anonymization-classification-error">
+        {t('forgeRun.review.classification.error', { error: state.error })}
+      </p>
+    );
+  }
+  const read = graph?.classification;
+  if (!graph || !read) return null;
+  const classified = orgClassifiedFieldsOf(graph);
+  return (
+    <div className="flex flex-col gap-1 text-xs" data-testid="anonymization-classification">
+      <p className="text-text-secondary">
+        {classified.length > 0
+          ? t('forgeRun.review.classification.found', {
+              count: classified.length,
+              formatted: formatNumber(classified.length),
+            })
+          : t('forgeRun.review.classification.none')}{' '}
+        {t('forgeRun.review.classification.requests', {
+          count: read.requests,
+          formatted: formatNumber(read.requests),
+        })}
+      </p>
+      {classified.length > 0 && (
+        <ul className="flex flex-col gap-0.5" data-testid="anonymization-classified">
+          {classified.map((field) => (
+            <li
+              key={`${field.objectApiName}.${field.fieldApiName}`}
+              className="text-text-primary"
+              data-testid={`anonymization-classified-${field.objectApiName}.${field.fieldApiName}`}
+            >
+              <span className="font-mono">
+                {field.objectApiName}.{field.fieldApiName}
+              </span>{' '}
+              <span className="text-text-secondary">
+                {t('forgeRun.review.classification.field', {
+                  classes: orgClassificationLabel(field.classification),
+                })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {refusalsOf(read).map((refusal) => (
+        <p
+          key={refusal.message}
+          className="text-status-warning"
+          data-testid="anonymization-classification-refused"
+        >
+          {t('forgeRun.review.classification.refused', {
+            objects: refusal.objects.join(', '),
+            message: refusal.message,
+          })}
+        </p>
+      ))}
+    </div>
+  );
+};
+
 /**
  * Anonymization tab within the Forge Review phase.
  *
  * Opens on the switch that anonymizes the fields discovery found personal,
- * for the run Review shows; on, a table with one row per PII category and a
- * dropdown to select the anonymization method for each category.
+ * for the run Review shows; on, the fields the source org classifies as
+ * personal, then a table with one row per PII category and a dropdown to
+ * select the anonymization method for each category.
  */
-export const ReviewAnonymizationTab: React.FC = () => {
+export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
+  classification,
+}) => {
   const { t } = useTranslation();
   const rules = useForgeStore((s) => s.anonymizationRules);
   const setRule = useForgeStore((s) => s.setAnonymizationRule);
@@ -73,6 +192,7 @@ export const ReviewAnonymizationTab: React.FC = () => {
           {t('forgeRun.review.anonymizationOff')}
         </p>
       )}
+      {anonymizePII && <ReviewOrgClassification graph={graph} state={classification} />}
       {anonymizePII && (
         <ReviewAnonymizationMethods
           piiFieldCount={piiFieldCount}

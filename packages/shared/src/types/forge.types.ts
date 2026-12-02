@@ -7,6 +7,7 @@ import type {
   UncountedWrites,
 } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
+import type { OrgFieldClassification } from './dataops.types.js';
 
 /**
  * Mode used to specify the input for a Forge operation.
@@ -648,6 +649,14 @@ export interface ForgeGraphNode {
   piiFields: string[];
   /** API names of fields selected for anonymization */
   anonymizeFields: string[];
+  /**
+   * The fields of `piiFields` the source org classifies as personal in Setup
+   * (Compliance Categorization, Data Sensitivity Level), by API name: read
+   * for the objects of a run that anonymizes, and anonymized as the fields
+   * the detector names are. A field the detector names too is in both.
+   * Absent until the classification is read.
+   */
+  orgClassified?: Record<string, OrgFieldClassification>;
   /** Topological level in the dependency graph (0 = root). Set during discovery. */
   level: number;
   /** Number of successfully processed records. Updated during execution. */
@@ -755,6 +764,26 @@ export interface ForgeGraph {
    * schema keeps it in (`forgeGraphSchema`).
    */
   discoveryRequests?: { source: number; target: number };
+  /**
+   * The read of how the source org classifies the fields of the graph's
+   * objects, once it was made: the Tooling requests it sent, and the objects
+   * whose read the org refused, with its answer. Absent until it is read.
+   */
+  classification?: ForgeClassificationRead;
+}
+
+/** What the read of how the source org classifies the fields of a graph sent, and what it was refused. */
+export interface ForgeClassificationRead {
+  /** Tooling requests sent: one per object, and one more for Contact behind person accounts. */
+  requests: number;
+  /** The objects whose read the org refused, with its answer: their fields stand as the detector names them. */
+  refused: Array<{ objectApiName: string; message: string }>;
+}
+
+/** How the source org classifies the fields of the objects of a graph, as `forge:classification` answers. */
+export interface ForgeClassificationResult extends ForgeClassificationRead {
+  /** Per object read, the fields a run writes that its classification designates as personal. */
+  objects: Array<{ objectApiName: string; fields: Record<string, OrgFieldClassification> }>;
 }
 
 /**

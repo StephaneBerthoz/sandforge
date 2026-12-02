@@ -171,6 +171,7 @@ import {
   soqlRootQuery,
   soqlRootQueryIssue,
   soqlWhereFragmentSchema,
+  withForgeClassification,
 } from '@sandforge/shared';
 import {
   DEFAULT_MAX_NODES,
@@ -263,6 +264,11 @@ import {
   contactPointOf,
   personalFieldsByApiName,
 } from '../src/core/precheck/PIIDetector.js';
+import {
+  readOrgClassification,
+  toolingReadOf,
+} from '../src/core/precheck/readOrgClassification.js';
+import { forgeClassificationLines } from '../src/modules/forge/forgeClassification.js';
 import {
   formatSaveError,
   saveErrorDetail,
@@ -12477,6 +12483,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // As the extension's discovery reads them: no label, and a text field
     // named for an email address or a phone number read from its API name.
     detectPII: (fields) => personalFieldsByApiName(piiDetector, fields),
+    // How the org classifies its fields in Setup, read for a run that anonymizes.
+    readFieldClassification: async (orgId, objects) => {
+      const c = conns.get(orgId);
+      if (!c) throw new Error(`No connection for ${orgId}`);
+      return readOrgClassification(toolingReadOf(c), objects);
+    },
     describeGlobal: (orgId) => {
       // Read once: what the record to clone is an object of is asked before
       // discovery, which asks it again.
@@ -12651,12 +12663,23 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const objectsLeftOut = runConfig.excludedObjects ?? args.excludedObjects;
   // Listed as excluded and out of the plan; the run leaves them out as well,
   // and those discovery never reached, which it would otherwise add.
-  const graph = wholeOrg
+  const shaped = wholeOrg
     ? wholeOrgGraphOf(discovered, new Set(objectsLeftOut))
     : withTemplateFields(
         withObjectsLeftOut(discovered, new Set(objectsLeftOut)),
         args.anonymizeFields,
       );
+  // A run that anonymizes takes the fields the source org classifies as
+  // personal in Setup as it takes the detector's, as Review does in the
+  // panel: read for the objects it writes, one Tooling request each.
+  const classification = args.anonymize
+    ? await discovery.readClassification(
+        config.sourceOrgId,
+        shaped.nodes.filter((node) => node.included).map((node) => node.objectApiName),
+      )
+    : undefined;
+  const graph = classification ? withForgeClassification(shaped, classification, true) : shaped;
+  if (classification) for (const line of forgeClassificationLines(classification)) say(line);
   const plan = new ForgePlanGenerator().generate(graph);
   say(
     wholeOrg

@@ -15,6 +15,8 @@ const mockPreset = vi.hoisted(() => ({ id: '' }));
 /** Whether the run anonymizes, as its config says. */
 const mockAnonymize = vi.hoisted(() => ({ on: true }));
 const mockSetAnonymizePII = vi.fn();
+/** A graph a test puts in place of the default one: one read for the org's classification. */
+const mockGraphOverride = vi.hoisted(() => ({ graph: undefined as unknown }));
 
 const defaultRules: Record<ForgeAnonymizationCategory, AnonymizationMethod> = {
   email: 'fake',
@@ -77,7 +79,7 @@ vi.mock('../../stores/useForgeStore', () => {
       selector({
         anonymizationRules: defaultRules,
         setAnonymizationRule: mockSetAnonymizationRule,
-        graph: mockGraph,
+        graph: mockGraphOverride.graph ?? mockGraph,
         anonymizationPresetId: mockPreset.id,
         setAnonymizationPresetId: mockSetPresetId,
         applyAnonymizationPreset: mockApplyPreset,
@@ -98,6 +100,61 @@ vi.mock('../../stores/useForgeStore', () => {
 /* ---- Tests ---- */
 
 describe('ReviewAnonymizationTab', () => {
+  describe("the org's classification", () => {
+    const classifiedGraph = {
+      ...mockGraph,
+      nodes: [
+        {
+          ...mockGraph.nodes[1],
+          piiFields: ['FirstName', 'Reference__c'],
+          orgClassified: {
+            Reference__c: { complianceGroups: ['GDPR'], classification: 'PII' },
+          },
+        },
+      ],
+      classification: {
+        requests: 2,
+        refused: [{ objectApiName: 'Account', message: 'INSUFFICIENT_ACCESS' }],
+      },
+    };
+
+    it('names each field the org classifies, "classified by the org", with its groups, the requests and the refusals', () => {
+      mockGraphOverride.graph = classifiedGraph;
+      try {
+        render(<ReviewAnonymizationTab classification={{ pending: false, error: null }} />);
+
+        expect(
+          screen.getByTestId('anonymization-classified-Contact.Reference__c').textContent,
+        ).toBe('Contact.Reference__c classified by the org: GDPR');
+        const said = screen.getByTestId('anonymization-classification').textContent;
+        expect(said).toContain('1 field classified by the org in Setup');
+        expect(said).toContain('Read in 2 Tooling requests.');
+        expect(screen.getByTestId('anonymization-classification-refused').textContent).toBe(
+          'Not read for Account: INSUFFICIENT_ACCESS. Their fields stand as discovery found them.',
+        );
+      } finally {
+        mockGraphOverride.graph = undefined;
+      }
+    });
+
+    it('says the read is under way, then why it could not be made', () => {
+      const { rerender } = render(
+        <ReviewAnonymizationTab classification={{ pending: true, error: null }} />,
+      );
+      expect(screen.getByTestId('anonymization-classification-reading')).toBeTruthy();
+
+      rerender(<ReviewAnonymizationTab classification={{ pending: false, error: 'TIMEOUT' }} />);
+      expect(screen.getByTestId('anonymization-classification-error').textContent).toContain(
+        'TIMEOUT',
+      );
+    });
+
+    it('says nothing of a classification never read', () => {
+      render(<ReviewAnonymizationTab classification={{ pending: false, error: null }} />);
+      expect(screen.queryByTestId('anonymization-classification')).toBeNull();
+    });
+  });
+
   it('opens on the switch, and says of a run that does not anonymize that its fields go as read', () => {
     mockAnonymize.on = false;
     try {

@@ -5642,18 +5642,22 @@ export class ForgeExecutor {
       this.detectedPersonalFields(state, anonymization, objectApiName, fieldInfos);
     if (selected.length === 0) return rows;
     const described = new Map(fieldInfos.map((f) => [f.name, f]));
+    const classes = anonymization.classes?.[objectApiName];
     return state.anonymize({
       objectApiName,
       records: rows,
       sourceIds,
       // With its length: a fictional number in place of a phone has to fit
-      // the field it goes in.
+      // the field it goes in. With the class the org's classification gives
+      // it, which its category falls back on.
       fields: selected.map((name) => {
         const field = described.get(name);
+        const classification = classes?.[name];
         return {
           name: rename[name] ?? name,
           type: field?.type ?? '',
           ...(field?.length !== undefined ? { length: field.length } : {}),
+          ...(classification !== undefined ? { classification } : {}),
         };
       }),
       methods: anonymization.methods,
