@@ -202,6 +202,7 @@ import { BulkJobLostError, forgeBulkWrite } from '../src/modules/forge/forgeBulk
 import { LostBulkJobs, type LostBulkJob } from '../src/modules/forge/lostBulkJobs.js';
 import { jsforceBulk } from '../src/core/engine/jsforceBulk.js';
 import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
+import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
 import { objectsUnderDuplicateRules } from '../src/modules/seed/seedDuplicateRules.js';
 import { ForgeAbortedError, ForgeExecutor } from '../src/modules/forge/ForgeExecutor.js';
 import { ownerMapRefusalOf } from '../src/modules/forge/ownerMapRefusal.js';
@@ -9766,11 +9767,19 @@ export function earlierOfTheRun(
  * all: a process stopped while it wrote would leave half a file, which the
  * next removal refuses. Says why it could not, or nothing once it is written.
  * Exported so it can be tested.
+ *
+ * @param ownerOnly - Whether only its owner may read it: what a removal
+ *   keeps names the run's records and the org, as the run files do. The
+ *   summary is the user's, written under their umask, as a shell writes one.
  */
-export function writeWhole(path: string, value: unknown): string | undefined {
+export function writeWhole(path: string, value: unknown, ownerOnly = false): string | undefined {
   const written = `${path}.${process.pid}.tmp`;
   try {
-    writeFileSync(written, JSON.stringify(value, null, 2) + '\n', 'utf8');
+    writeFileSync(written, JSON.stringify(value, null, 2) + '\n', {
+      encoding: 'utf8',
+      ...(ownerOnly ? { mode: OWNER_ONLY_FILE_MODE } : {}),
+    });
+    if (ownerOnly) shutOwnerOnlySync(written, OWNER_ONLY_FILE_MODE);
     renameSync(written, path);
     return undefined;
   } catch (err: unknown) {
@@ -10655,7 +10664,7 @@ async function removeUnderItsLock(
   if (removals && inParts && !ofTheRun) {
     removals.partsRemoved = inParts.parts.map((part) => part.part);
   }
-  const failure = removals ? writeWhole(removalsFile, removals) : undefined;
+  const failure = removals ? writeWhole(removalsFile, removals, true) : undefined;
   if (failure) {
     process.stderr.write(
       `What this removal left on the run's records could not be kept in ${removalsFile} ` +
@@ -10679,7 +10688,7 @@ async function removeUnderItsLock(
       gone: done.flatMap((one) => one.gone),
       parts: [ofTheRun.part, ...leftByOtherParts.map((left) => left.part.part)],
     });
-    const notKept = ofTheRunNow ? writeWhole(ofTheRun.file, ofTheRunNow) : undefined;
+    const notKept = ofTheRunNow ? writeWhole(ofTheRun.file, ofTheRunNow, true) : undefined;
     if (notKept) {
       process.stderr.write(
         `What this removal left on the run's records could not be kept in ${ofTheRun.file} ` +

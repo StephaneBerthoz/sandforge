@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -465,6 +474,28 @@ describe('sandforge-sync --remove', () => {
     expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success', planned: 0 } });
     expect(makeConn).not.toHaveBeenCalled();
   });
+
+  // What the removal left names the run's records and the org: written under
+  // the umask, every local user read it, 644, beside the summary.
+  it.skipIf(process.platform === 'win32')(
+    'keeps what it did beside the summary readable by its owner alone, one an earlier version left too, and never shuts the folder the summary is in',
+    async () => {
+      const modeOf = (target: string): number => statSync(target).mode & 0o777;
+      chmodSync(dir, 0o755);
+      writeFileSync(
+        join(dir, 'run.removals.json'),
+        `${JSON.stringify({ version: 1, runId: 'sandforge-sync-1' })}\n`,
+        { mode: 0o644 },
+      );
+      chmodSync(join(dir, 'run.removals.json'), 0o644);
+
+      await main(argv('--remove', file, '--target', 'TGT', '--json'));
+
+      expect(modeOf(join(dir, 'run.removals.json'))).toBe(0o600);
+      expect(modeOf(dir)).toBe(0o755);
+      expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    },
+  );
 
   it('refuses a production org, deleting nothing', async () => {
     edition = 'Enterprise Edition';

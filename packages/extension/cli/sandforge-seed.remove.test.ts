@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -342,6 +352,28 @@ describe('sandforge-seed --remove', () => {
     expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success', planned: 0 } });
     expect(makeConn).not.toHaveBeenCalled();
   });
+
+  // What the removal left names the run's records and the org: written under
+  // the umask, every local user read it, 644, beside the summary.
+  it.skipIf(process.platform === 'win32')(
+    'keeps what it did beside the summary readable by its owner alone, one an earlier version left too, and never shuts the folder the summary is in',
+    async () => {
+      const modeOf = (target: string): number => statSync(target).mode & 0o777;
+      chmodSync(dir, 0o755);
+      writeFileSync(
+        join(dir, 'seed.removals.json'),
+        `${JSON.stringify({ version: 1, runId: 'cli-run-1' })}\n`,
+        { mode: 0o644 },
+      );
+      chmodSync(join(dir, 'seed.removals.json'), 0o644);
+
+      await main(argv('--remove', file, '--target', 'TGT', '--json'));
+
+      expect(modeOf(join(dir, 'seed.removals.json'))).toBe(0o600);
+      expect(modeOf(dir)).toBe(0o755);
+      expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    },
+  );
 
   it('takes the duplicate record set its deletes left empty, and names it in its answer', async () => {
     const SET = fakeId('0GK', 1);

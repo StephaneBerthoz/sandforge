@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection } from 'jsforce';
@@ -1519,6 +1528,29 @@ describe('sandforge-clone --remove', () => {
           'which the next --remove of this summary reads',
       );
     });
+
+    // It names the run's records and the org: written under the umask, every
+    // local user read it, 644, beside the summary.
+    it.skipIf(process.platform === 'win32')(
+      'keeps it readable by its owner alone, one an earlier version left too, and never shuts the folder the summary is in',
+      async () => {
+        const modeOf = (target: string): number => statSync(target).mode & 0o777;
+        const path = file(runSummary());
+        chmodSync(dir, 0o755);
+        const summaryMode = modeOf(path);
+        vi.mocked(removeRunRecords).mockResolvedValue(STOPPED_AFTER_CONTACTS);
+
+        expect(await run(['--remove', path, '--target', 'TGT'])).toBe(3);
+        expect(modeOf(removalsPath(path))).toBe(0o600);
+        chmodSync(removalsPath(path), 0o644);
+        expect(await run(['--remove', path, '--target', 'TGT'])).toBe(3);
+
+        expect(modeOf(removalsPath(path))).toBe(0o600);
+        expect(modeOf(dir)).toBe(0o755);
+        expect(modeOf(path)).toBe(summaryMode);
+        expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+      },
+    );
 
     it("hands a second removal of the summary what the first left, as the wizard hands it a run's history", async () => {
       // Told nothing, the second removal reads the account the first dated,

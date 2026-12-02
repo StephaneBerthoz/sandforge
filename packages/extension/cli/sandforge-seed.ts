@@ -98,6 +98,7 @@ import {
 } from './sandforge-sync.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
+import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
 import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { ownOptionWords, relayTakes, relayedBy } from './relayWords.js';
@@ -3518,14 +3519,18 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
     ...swept,
     ...(runUserId !== undefined ? { runUserId } : {}),
     // Kept beside the summary whatever the removal ended on, written whole
-    // through a file renamed over it.
+    // through a file renamed over it, readable by its owner alone: it names
+    // the run's records and the org, as the run files do. The summary's
+    // folder is the user's, and keeps its mode.
     updateRemoval: async (change) => {
       state = change(state);
       const written = `${removalsFile}.${process.pid}.tmp`;
       writeFileSync(
         written,
         `${JSON.stringify({ version: 1, runId: run.runId, ...state }, null, 2)}\n`,
+        { mode: OWNER_ONLY_FILE_MODE },
       );
+      shutOwnerOnlySync(written, OWNER_ONLY_FILE_MODE);
       renameSync(written, removalsFile);
     },
   };
