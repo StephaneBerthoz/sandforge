@@ -26,7 +26,7 @@ import { AnonymizationTemplateStore } from '../src/modules/dataops/Anonymization
 import { defaultBackupStoreOf } from './backupStore.js';
 import { unreadArgument, type CommandFlags } from './commandLine.js';
 import { fileConfigStore } from './fileConfigStore.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 /** What `templates` reads after its command. */
 export const TEMPLATES_FLAGS: CommandFlags = {
@@ -108,8 +108,16 @@ function objectsOf(template: ListedAnonymizationTemplate): string[] {
  * Field names and counts, never a value.
  *
  * @param templateId - The template the run masks with, which the line exports.
+ * @param rulesFile - Of a run given `--rules`, the file, which the line sends
+ *   the rules back to, and the name a run saves them under when it saves
+ *   them: the template a dry run holds for itself is in no store, and
+ *   `templates --export` of its id failed.
  */
-export function gapLines(gaps: MaskingTemplateGaps, templateId: string): string[] {
+export function gapLines(
+  gaps: MaskingTemplateGaps,
+  templateId: string,
+  rulesFile?: { path: string; savedAs?: string },
+): string[] {
   const head =
     `  personal fields no rule of the template masks (the inventory read the last ` +
     `${gaps.sampleSize} records of each object, ${gaps.requests} requests):`;
@@ -165,6 +173,16 @@ export function gapLines(gaps: MaskingTemplateGaps, templateId: string): string[
     lines.push(
       `    ${object}: not read, past the ${COMPLIANCE_MAX_OBJECTS} objects one read takes`,
     );
+  }
+  if (rulesFile !== undefined) {
+    const file = typedWord(rulesFile.path);
+    lines.push(
+      `  to mask them too, add these rules to ${file} and run with --rules ${file}` +
+        (rulesFile.savedAs !== undefined
+          ? `: a run saves them in the store as template "${rulesFile.savedAs}"`
+          : ''),
+    );
+    return lines;
   }
   lines.push(
     '  to mask them too, write the template to a file ' +

@@ -340,6 +340,8 @@ interface CliArgs {
   object?: string;
   templateId?: string;
   rules?: FileRules;
+  /** The file `--rules` read them from, which a dry run sends the rules it leaves back to. */
+  rulesFile?: string;
   where?: string;
   restoreId?: string;
   /** With a restore: every row of the snapshot written back, the unchanged ones too. */
@@ -640,7 +642,7 @@ export function parseArgs(
     mode: abandon ? 'abandon' : dryRun ? 'dry-run' : resume ? 'resume' : 'run',
     ...(object !== undefined ? { object } : {}),
     ...(templateId !== undefined ? { templateId } : {}),
-    ...(rulesFile !== undefined ? { rules: readRulesFile(rulesFile) } : {}),
+    ...(rulesFile !== undefined ? { rules: readRulesFile(rulesFile), rulesFile } : {}),
     ...(where !== undefined ? { where } : {}),
   };
 }
@@ -1565,6 +1567,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const listed = await send('dataops:anonymization-templates', {});
   const templates = (listed.payload?.templates as Listed[] | undefined) ?? [];
   let template: Listed | undefined;
+  /** The name a run saves the rules of `--rules` under, when a dry run holds them unsaved. */
+  let savedAs: string | undefined;
   if (args.rules) {
     const fileRules = args.rules;
     const same = templates.find(
@@ -1607,6 +1611,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       handler.holdTemplate(held as ListedAnonymizationTemplate);
       templateHandler.holdTemplate(held as ListedAnonymizationTemplate);
       template = held;
+      savedAs = fileRules.name;
       log(
         same
           ? `a run replaces template "${same.name}" (${same.id}) in the store, its rules changed, ` +
@@ -1765,7 +1770,17 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (gaps !== undefined && failed(gaps)) {
       log(`  the personal fields no rule masks were not read: ${reason(gaps)}`);
     } else if (gaps !== undefined) {
-      for (const line of gapLines(gaps.payload as unknown as MaskingTemplateGaps, template.id)) {
+      // Of a rules file, the rules it leaves go back to that file: the
+      // template a dry run holds is in no store to export.
+      const fromFile =
+        args.rulesFile !== undefined
+          ? { path: args.rulesFile, ...(savedAs !== undefined ? { savedAs } : {}) }
+          : undefined;
+      for (const line of gapLines(
+        gaps.payload as unknown as MaskingTemplateGaps,
+        template.id,
+        fromFile,
+      )) {
         log(line);
       }
     }

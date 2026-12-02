@@ -298,6 +298,27 @@ describe('gapLines', () => {
     expect(lines.at(-1)).toContain('--rules <file>');
   });
 
+  it('sends the rules of a rules file back to that file, never to a template the store does not hold', () => {
+    const lines = gapLines(gaps, 'tpl-rules-file', {
+      path: '/work/emails only.json',
+      savedAs: 'Emails only',
+    });
+
+    const hint = lines.at(-1) ?? '';
+    expect(hint).not.toContain('templates --export');
+    expect(hint).not.toContain('tpl-rules-file');
+    expect(hint).toBe(
+      "  to mask them too, add these rules to '/work/emails only.json' and run with --rules " +
+        '\'/work/emails only.json\': a run saves them in the store as template "Emails only"',
+    );
+  });
+
+  it('says no template name for a rules file a run saves under none', () => {
+    expect(gapLines(gaps, 'tpl-saved-1', { path: 'rules.json' }).at(-1)).toBe(
+      '  to mask them too, add these rules to rules.json and run with --rules rules.json',
+    );
+  });
+
   it('says in one line a template that leaves nothing, the org’s classification read', () => {
     const covered: MaskingTemplateGaps['objects'][number] = {
       status: 'scanned',
