@@ -2180,7 +2180,8 @@
       "shuffle": "Mischen",
       "truncate": "Kürzen",
       "constant": "Konstante",
-      "preserve_format": "Format beibehalten"
+      "preserve_format": "Format beibehalten",
+      "redact": "Schwärzen"
     },
     "emptyState": {
       "title": "Schützen Sie die Daten Ihrer Org",
@@ -2240,7 +2241,8 @@
       "truncateLengthMissing": "Kürzen braucht die Anzahl der Zeichen, die es behält: eine ganze Zahl von 1 bis {{max}}.",
       "truncateKeep": "Behalten ab",
       "truncateKeepLast": "dem Ende",
-      "truncateKeepFirst": "dem Anfang"
+      "truncateKeepFirst": "dem Anfang",
+      "redactHint": "Ersetzt im Text die gefundenen E-Mail-Adressen, Telefonnummern, IBANs, Karten-, Sozialversicherungs- und Kontonummern sowie die Namen, E-Mail-Adressen, Telefonnummern und Anschriften, die dieser Lauf in den anderen Feldern des Datensatzes maskiert; der übrige Text bleibt erhalten. Für ein Feld, das als Ganzes personenbezogen ist, wählen Sie eine andere Methode."
     },
     "objectPicker": {
       "loading": "Objekte der Org werden geladen…",

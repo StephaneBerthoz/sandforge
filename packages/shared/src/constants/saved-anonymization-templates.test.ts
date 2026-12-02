@@ -8,7 +8,7 @@ import {
 } from './saved-anonymization-templates.js';
 
 describe('SAVED_TEMPLATE_METHODS', () => {
-  it('offers every method a run applies, Constant and Truncate among them now a rule carries their setting', () => {
+  it('offers every method a run applies, Constant and Truncate among them now a rule carries their setting, and Redact', () => {
     expect([...SAVED_TEMPLATE_METHODS]).toEqual([
       'fake',
       'mask',
@@ -18,6 +18,7 @@ describe('SAVED_TEMPLATE_METHODS', () => {
       'preserve_format',
       'constant',
       'truncate',
+      'redact',
     ]);
     for (const method of SAVED_TEMPLATE_METHODS) {
       expect(isSavedTemplateMethod(method)).toBe(true);
@@ -79,10 +80,19 @@ describe('savedRuleSettingProblem', () => {
     );
     expect(savedRuleSettingProblem('hash', undefined)).toBe(undefined);
     expect(savedRuleSettingProblem('mask', {})).toBe(undefined);
+    expect(savedRuleSettingProblem('redact', undefined)).toBe(undefined);
+    expect(savedRuleSettingProblem('redact', { maskKeepLast: 4 })).toBe('settingNotTaken');
   });
 });
 
 describe('savedTemplateRuleSchema', () => {
+  it('takes a Redact rule, which needs no setting', () => {
+    expect(
+      savedTemplateRuleSchema.safeParse({ fieldPattern: 'Contact.Description', ruleType: 'redact' })
+        .success,
+    ).toBe(true);
+  });
+
   it('keeps the settings of a rule that needs them', () => {
     const parsed = savedTemplateRuleSchema.safeParse({
       fieldPattern: 'Contact.MailingPostalCode',

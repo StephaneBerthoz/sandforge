@@ -2180,7 +2180,8 @@
       "shuffle": "Embaralhar",
       "truncate": "Truncar",
       "constant": "Constante",
-      "preserve_format": "Preservar formato"
+      "preserve_format": "Preservar formato",
+      "redact": "Censurar"
     },
     "emptyState": {
       "title": "Proteja os dados da sua org",
@@ -2240,7 +2241,8 @@
       "truncateLengthMissing": "Truncar precisa de quantos caracteres mantém: um número inteiro de 1 a {{max}}.",
       "truncateKeep": "Mantidos a partir de",
       "truncateKeepLast": "o fim",
-      "truncateKeepFirst": "o início"
+      "truncateKeepFirst": "o início",
+      "redactHint": "Substitui, dentro do texto, os endereços de e-mail, números de telefone, IBANs e números de cartão, de seguridade social e de conta que encontra, além dos nomes, e-mails, telefones e endereços que esta execução mascara nos outros campos do registro; o resto do texto permanece. Para um campo pessoal por inteiro, escolha outro método."
     },
     "objectPicker": {
       "loading": "Carregando os objetos da org…",

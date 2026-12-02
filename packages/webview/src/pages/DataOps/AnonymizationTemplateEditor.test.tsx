@@ -310,7 +310,42 @@ describe('AnonymizationTemplateEditor', () => {
       'preserve_format',
       'constant',
       'truncate',
+      'redact',
     ]);
+  });
+
+  it('saves a Redact rule, and says beside its method what it replaces in the text', () => {
+    const { onSave } = editor({ initialRules: [rule('Contact.Description', 'redact')] });
+    fireEvent.change(nameInput(), { target: { value: 'Mine' } });
+
+    const method = screen.getByTestId('template-rule-method-0') as HTMLSelectElement;
+    expect(method.selectedOptions[0].textContent).toBe('Redact');
+    const hint = screen.getByTestId('template-rule-redact-0');
+    expect(hint.textContent).toContain('the rest of the text stays');
+    expect(method.getAttribute('aria-describedby')).toBe(hint.id);
+    fireEvent.click(saveButton());
+    expect(onSave).toHaveBeenCalledWith({
+      name: 'Mine',
+      rules: [{ fieldPattern: 'Contact.Description', ruleType: 'redact' }],
+    });
+  });
+
+  it('names Redact and what it replaces in the language the panel is set to', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    editor({ initialRules: [rule('Contact.Description', 'redact')] });
+
+    const method = screen.getByTestId('template-rule-method-0') as HTMLSelectElement;
+    expect(method.selectedOptions[0].textContent).toBe('Caviarder');
+    expect(screen.getByTestId('template-rule-redact-0').textContent).toBe(
+      fr.dataops.templateEditor.redactHint,
+    );
+  });
+
+  it('says nothing of Redact on a rule of another method', () => {
+    editor({ initialRules: [rule('Contact.Email', 'fake')] });
+
+    expect(screen.queryByTestId('template-rule-redact-0')).toBeNull();
   });
 
   it('removes a rule, named by its number for a screen reader', () => {

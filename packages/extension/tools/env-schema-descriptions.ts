@@ -251,7 +251,10 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     '`hash` writes a pseudonym, the same value giving the same pseudonym across the run; ' +
     '`nullify` empties it; `shuffle` reorders its characters; `preserve_format` writes `x` ' +
     'for each letter and `0` for each digit; `constant` writes `constantValue`; `truncate` ' +
-    'keeps `truncateLength` characters. No rule carries a salt: the run draws its own key.',
+    'keeps `truncateLength` characters; `redact` replaces the emails, phones, IBANs, card, ' +
+    'social security and account numbers a text holds, and the values the run masks in the ' +
+    'record’s other fields, and keeps the rest of the text. No rule carries a salt: the run ' +
+    'draws its own key.',
   'masking.<set>.rules[].config':
     'The settings the rule’s method takes, and only those: `constantValue` for `constant`, ' +
     '`maskKeepLast` for `mask`, `truncateLength` and `truncateKeep` for `truncate`. A setting ' +

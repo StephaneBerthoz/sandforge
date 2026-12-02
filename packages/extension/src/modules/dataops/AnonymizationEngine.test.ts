@@ -535,3 +535,107 @@ describe('AnonymizationEngine — forgetting the people of a slice', () => {
     expect(engine.peopleHeld()).toBe(0);
   });
 });
+
+describe('AnonymizationEngine — redact, in a text', () => {
+  const rule = (
+    field: string,
+    method: DataOpsAnonymizationRule['method'],
+  ): DataOpsAnonymizationRule => ({
+    objectApiName: 'Contact',
+    fieldApiName: field,
+    method,
+    config: {},
+  });
+
+  /** A contact as a run reads it. */
+  const contact = {
+    Id: '003000000000001AAA',
+    FirstName: 'Jean',
+    LastName: 'Dupont',
+    Email: 'jean.dupont@mail.test',
+    Phone: '+33 6 12 34 56 78',
+    Description:
+      'Met Jean Dupont at the fair; write to jean.dupont@mail.test or call 06 12 34 56 78. ' +
+      'Wants the premium plan.',
+  };
+
+  /** The rules of a template that redacts the description, which it lists first. */
+  const rules: DataOpsAnonymizationRule[] = [
+    rule('Description', 'redact'),
+    rule('FirstName', 'fake'),
+    rule('LastName', 'fake'),
+    rule('Email', 'fake'),
+    { ...rule('Phone', 'mask'), config: { maskKeepLast: 4 } },
+  ];
+
+  const engine = (key = 'k'.repeat(64)): AnonymizationEngine =>
+    new AnonymizationEngine(undefined, key);
+
+  it('writes the record’s made-up name, address and masked phone into its description, and keeps the rest', () => {
+    const [masked] = engine().anonymize([contact], rules);
+
+    const name = `${String(masked.FirstName)} ${String(masked.LastName)}`;
+    expect(masked.Description).toBe(
+      `Met ${name} at the fair; write to ${String(masked.Email)} or call ${String(masked.Phone)}. ` +
+        'Wants the premium plan.',
+    );
+    expect(String(masked.Description)).not.toMatch(/Jean|Dupont|mail\.test|12 34/);
+  });
+
+  it('writes the same text under the same key, and another under another', () => {
+    const text = 'Copy to claire.martin@mail.test, mobile +44 7700 900123.';
+    const redact = (key: string): unknown =>
+      engine(key).anonymize(
+        [{ Id: '003a1', Description: text }],
+        [rule('Description', 'redact')],
+      )[0].Description;
+
+    const once = redact('k'.repeat(64));
+
+    expect(once).toMatch(
+      /^Copy to redacted-[0-9a-f]{8}@example\.invalid, mobile \+3363998\d{4}\.$/,
+    );
+    expect(redact('k'.repeat(64))).toBe(once);
+    expect(redact('j'.repeat(64))).not.toBe(once);
+  });
+
+  it('redacts a value handed alone, with what its patterns find', () => {
+    expect(
+      engine().applyRule('IBAN FR7630006000011234567890189 please', rule('Description', 'redact')),
+    ).toBe('IBAN [IBAN] please');
+  });
+
+  it('leaves a text with nothing to redact, and a value that is no text, as they were', () => {
+    const [masked] = engine().anonymize(
+      [{ Id: '003a1', Description: 'Wants the premium plan.', NumberOfEmployees: 12 }],
+      [rule('Description', 'redact'), rule('NumberOfEmployees', 'redact')],
+    );
+
+    expect(masked).toEqual({
+      Id: '003a1',
+      Description: 'Wants the premium plan.',
+      NumberOfEmployees: 12,
+    });
+  });
+});
+
+describe('AnonymizationEngine — a lead’s address', () => {
+  it('makes up a street, a city and a postal code for a lead, as for a contact’s mailing address', () => {
+    const engine = new AnonymizationEngine(undefined, 'k'.repeat(64));
+    const fake = (field: string): DataOpsAnonymizationRule => ({
+      objectApiName: 'Lead',
+      fieldApiName: field,
+      method: 'fake',
+      config: {},
+    });
+
+    const [lead] = engine.anonymize(
+      [{ Id: '00Qa1', Street: '12 Harbour Row', City: 'Portwick', PostalCode: '04101' }],
+      [fake('Street'), fake('City'), fake('PostalCode')],
+    );
+
+    expect(lead.Street).toMatch(/^\d+ [A-Z][a-z]+ [A-Z][a-z]+$/);
+    expect(lead.City).toMatch(/^[A-Z][a-z]+$/);
+    expect(lead.PostalCode).toMatch(/^\d{5}$/);
+  });
+});

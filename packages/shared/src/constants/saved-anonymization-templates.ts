@@ -12,6 +12,8 @@ import type { AnonymizationMethod } from '../types/common.types.js';
  * now carries those two settings ({@link SavedTemplateRuleConfig}), and a rule
  * of either method is refused without its own. The run gives `hash` its salt —
  * the key the window draws when it starts — so no template carries one.
+ * `redact` replaces the personal data a text holds and keeps the rest, for a
+ * description or a comment, and takes no setting.
  */
 export const SAVED_TEMPLATE_METHODS = [
   'fake',
@@ -22,6 +24,7 @@ export const SAVED_TEMPLATE_METHODS = [
   'preserve_format',
   'constant',
   'truncate',
+  'redact',
 ] as const satisfies readonly AnonymizationMethod[];
 
 /** A method a saved template's rule may use. */
@@ -79,6 +82,7 @@ const SETTINGS_TAKEN: Readonly<
   preserve_format: [],
   constant: ['constantValue'],
   truncate: ['truncateLength', 'truncateKeep'],
+  redact: [],
 };
 
 /**

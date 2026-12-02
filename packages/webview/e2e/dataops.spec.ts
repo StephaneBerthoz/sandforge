@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { MockBridge } from './helpers';
+import { MockBridge, checkAccessibility, formatViolations } from './helpers';
 import { MOCK_ORGS } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
@@ -396,6 +396,34 @@ test.describe('DataOps — with a connected org', () => {
     await expect(detail).toContainText('Contact.Email: Hash');
     await expect(detail).toContainText('Contact.Phone: Mask');
     await expect(page.getByTestId('template-rule-count')).toHaveText('2 rules');
+  });
+
+  test('says beside Redact what it replaces in a text, saves it, and leaves nothing axe flags', async ({
+    page,
+  }) => {
+    await answerMountQueries(page, bridge);
+    await page.getByTestId('page-tab-anonymize').click();
+    await page.getByTestId('template-select').selectOption('tpl-gdpr');
+    await page.getByTestId('create-template-btn').click();
+
+    await page.getByTestId('template-name-input').fill('Descriptions');
+    const method = page.getByTestId('template-rule-method-1');
+    await method.selectOption('redact');
+    const hint = page.getByTestId('template-rule-redact-1');
+    await expect(hint).toContainText('the rest of the text stays');
+    await expect(method).toHaveAttribute('aria-describedby', (await hint.getAttribute('id')) ?? '');
+    const results = await checkAccessibility(page);
+    expect(results.violations, formatViolations(results.violations)).toEqual([]);
+
+    await page.getByTestId('template-save').click();
+    const [save] = await outgoing(page, 'dataops:anonymization-template:save');
+    expect(save.payload).toEqual({
+      name: 'Descriptions',
+      rules: [
+        { fieldPattern: 'Contact.Email', ruleType: 'hash' },
+        { fieldPattern: 'Contact.Phone', ruleType: 'redact' },
+      ],
+    });
   });
 
   test('saves the rules on screen as a template of the user’s, then picks it', async ({ page }) => {

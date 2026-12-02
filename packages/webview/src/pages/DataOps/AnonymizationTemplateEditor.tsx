@@ -41,6 +41,7 @@ const RULE_TYPE_LABELS: Record<string, string> = {
   truncate: 'dataops.ruleTypes.truncate',
   constant: 'dataops.ruleTypes.constant',
   preserve_format: 'dataops.ruleTypes.preserve_format',
+  redact: 'dataops.ruleTypes.redact',
 };
 
 /** A method in the reader's language; one no label names stays as the host wrote it. */
@@ -263,6 +264,12 @@ export const AnonymizationTemplateEditor: React.FC<AnonymizationTemplateEditorPr
             problem?.key === 'dataops.templateEditor.fieldDuplicate';
           const methodWrong = problem?.key === 'dataops.templateEditor.methodUnavailable';
           const settingWrong = problem !== undefined && !fieldWrong && !methodWrong;
+          // Redact keeps most of a text: what it replaces is said beside the method.
+          const redactHintId = `${titleId}-rule-${row.key}-redact`;
+          const methodDescribedBy =
+            [problem ? problemId : undefined, row.ruleType === 'redact' ? redactHintId : undefined]
+              .filter((id) => id !== undefined)
+              .join(' ') || undefined;
           const methods: string[] = isSavedTemplateMethod(row.ruleType)
             ? [...SAVED_TEMPLATE_METHODS]
             : [row.ruleType, ...SAVED_TEMPLATE_METHODS];
@@ -295,7 +302,7 @@ export const AnonymizationTemplateEditor: React.FC<AnonymizationTemplateEditorPr
                     value={row.ruleType}
                     onChange={(event) => updateRow(row.key, { ruleType: event.target.value })}
                     aria-invalid={methodWrong || undefined}
-                    aria-describedby={problem ? problemId : undefined}
+                    aria-describedby={methodDescribedBy}
                     data-testid={`template-rule-method-${index}`}
                   >
                     {methods.map((method) => (
@@ -315,6 +322,15 @@ export const AnonymizationTemplateEditor: React.FC<AnonymizationTemplateEditorPr
                   <Icon name="trash" />
                 </button>
               </div>
+              {row.ruleType === 'redact' && (
+                <p
+                  id={redactHintId}
+                  className="text-xs text-text-secondary"
+                  data-testid={`template-rule-redact-${index}`}
+                >
+                  {t('dataops.templateEditor.redactHint')}
+                </p>
+              )}
               {row.ruleType === 'constant' && (
                 <label className="flex flex-col gap-1 text-xs text-text-primary">
                   <span>{t('dataops.templateEditor.constantValue')}</span>

@@ -2041,7 +2041,8 @@
       "shuffle": "シャッフル",
       "truncate": "切り詰め",
       "constant": "定数",
-      "preserve_format": "フォーマット保持"
+      "preserve_format": "フォーマット保持",
+      "redact": "墨消し"
     },
     "emptyState": {
       "title": "組織のデータを保護",
@@ -2101,7 +2102,8 @@
       "truncateLengthMissing": "切り詰めには、残す文字数（1～{{max}} の整数）が必要です。",
       "truncateKeep": "残す位置",
       "truncateKeepLast": "末尾",
-      "truncateKeepFirst": "先頭"
+      "truncateKeepFirst": "先頭",
+      "redactHint": "テキスト内で見つかったメールアドレス、電話番号、IBAN、カード番号、社会保障番号、口座番号と、この実行がレコードの他の項目でマスクする氏名、メールアドレス、電話番号、住所を置き換えます。テキストの残りはそのまま残ります。項目全体が個人データである場合は、別の方法を選んでください。"
     },
     "objectPicker": {
       "loading": "組織のオブジェクトを読み込んでいます…",

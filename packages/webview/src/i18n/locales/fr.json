@@ -2180,7 +2180,8 @@
       "shuffle": "Mélanger",
       "truncate": "Tronquer",
       "constant": "Constante",
-      "preserve_format": "Conserver le format"
+      "preserve_format": "Conserver le format",
+      "redact": "Caviarder"
     },
     "emptyState": {
       "title": "Protégez les données de votre org",
@@ -2240,7 +2241,8 @@
       "truncateLengthMissing": "Tronquer a besoin du nombre de caractères qu'il conserve : un nombre entier de 1 à {{max}}.",
       "truncateKeep": "Conservés depuis",
       "truncateKeepLast": "la fin",
-      "truncateKeepFirst": "le début"
+      "truncateKeepFirst": "le début",
+      "redactHint": "Remplace, dans le texte, les adresses e-mail, les numéros de téléphone, les IBAN, les numéros de carte, de sécurité sociale et de compte qu'il trouve, ainsi que les noms, e-mails, téléphones et adresses que ce run masque dans les autres champs de l'enregistrement ; le reste du texte demeure. Pour un champ personnel dans son entier, choisissez une autre méthode."
     },
     "objectPicker": {
       "loading": "Chargement des objets de l'org…",

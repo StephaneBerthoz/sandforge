@@ -1,8 +1,69 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
-import type { DataOpsAnonymizationRule, AnonymizationMethod } from '@sandforge/shared';
+import type {
+  AnonymizedPersona,
+  DataOpsAnonymizationRule,
+  AnonymizationMethod,
+} from '@sandforge/shared';
 
+import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { keyedShuffle, PERSONA_FIELD_MAP, PersonaRegistry } from '../autopilot/SmartAnonymizer.js';
+import { isContactPointValue, redactText } from './textRedaction.js';
+import type { KnownValue } from './textRedaction.js';
+
+/**
+ * A lead's address, which a persona fills as it fills a contact's mailing
+ * one. Unnamed by the persona's fields, GDPR Standard's "fake street address"
+ * on a lead wrote an opaque token.
+ */
+const LEAD_ADDRESS_FIELDS: Readonly<Record<string, keyof AnonymizedPersona>> = {
+  Street: 'address',
+  City: 'city',
+  PostalCode: 'postalCode',
+};
+
+/** The part of a persona a field takes, when it takes one. */
+function personaFieldOf(fieldApiName: string): keyof AnonymizedPersona | undefined {
+  if (Object.hasOwn(PERSONA_FIELD_MAP, fieldApiName)) return PERSONA_FIELD_MAP[fieldApiName];
+  if (Object.hasOwn(LEAD_ADDRESS_FIELDS, fieldApiName)) return LEAD_ADDRESS_FIELDS[fieldApiName];
+  return undefined;
+}
+
+/**
+ * The values of a record that its text may name it by, and that the run masks
+ * in their own fields: its names, addresses, emails and phones. A picklist's
+ * value or a state's code is left out: "Other" or "ME" would be taken out of
+ * every sentence that holds the word.
+ *
+ * @param original - The record as it was read.
+ * @param masked - The record once the rules other than redact were applied.
+ */
+function knownValuesOf(
+  original: Record<string, unknown>,
+  masked: Record<string, unknown>,
+  rules: readonly DataOpsAnonymizationRule[],
+): KnownValue[] {
+  return rules.flatMap((rule) => {
+    if (rule.method === 'redact') return [];
+    const value = original[rule.fieldApiName];
+    if (typeof value !== 'string') return [];
+    const field = rule.fieldApiName;
+    if (
+      !isPersonNameField(field) &&
+      personaFieldOf(field) === undefined &&
+      !isContactPointValue(value)
+    ) {
+      return [];
+    }
+    const written = masked[field];
+    return [
+      {
+        original: value,
+        masked: written === null || written === undefined ? null : String(written),
+      },
+    ];
+  });
+}
 
 /**
  * Number of characters a `truncate` rule keeps.
@@ -61,8 +122,8 @@ export class MissingHashSaltError extends Error {
 /**
  * Applies anonymization rules to records in order to protect
  * sensitive data (PII, PHI, etc.) before moving data between environments.
- * Supports 8 rule types: mask, hash, fake, nullify, shuffle, truncate,
- * constant, and preserve_format.
+ * Supports 9 rule types: mask, hash, fake, nullify, shuffle, truncate,
+ * constant, preserve_format, and redact.
  */
 export class AnonymizationEngine {
   private readonly personaRegistry: PersonaRegistry;
@@ -171,9 +232,18 @@ export class AnonymizationEngine {
       // Every field of a record must draw from the same persona, or a "fake"
       // Contact ends up with one person's name and another's email.
       const recordId = String(record['Id'] ?? record['id'] ?? '');
+      const redacted: DataOpsAnonymizationRule[] = [];
       for (const rule of rules) {
-        if (rule.fieldApiName in copy) {
-          copy[rule.fieldApiName] = this.applyRule(copy[rule.fieldApiName], rule, recordId);
+        if (!(rule.fieldApiName in copy)) continue;
+        // Redact writes into a text what the other rules write in their
+        // fields: it goes once they have, wherever the template lists it.
+        if (rule.method === 'redact') redacted.push(rule);
+        else copy[rule.fieldApiName] = this.applyRule(copy[rule.fieldApiName], rule, recordId);
+      }
+      if (redacted.length > 0) {
+        const known = knownValuesOf(record, copy, rules);
+        for (const rule of redacted) {
+          copy[rule.fieldApiName] = this.applyRedact(record[rule.fieldApiName], rule, known);
         }
       }
       return copy;
@@ -201,6 +271,7 @@ export class AnonymizationEngine {
       truncate: (v, r) => this.applyTruncate(v, r),
       constant: (_v, r) => r.config.constantValue ?? '',
       preserve_format: (v) => this.applyPreserveFormat(v),
+      redact: (v, r) => this.applyRedact(v, r, []),
     };
 
     const handler = handlers[rule.method];
@@ -336,7 +407,7 @@ export class AnonymizationEngine {
   private applyFake(value: unknown, rule: DataOpsAnonymizationRule, recordId: string): string {
     const personaKey = recordId !== '' ? recordId : this.keyedDigest(String(value ?? ''), rule);
     const persona = this.registryFor(rule).getPersona(personaKey);
-    const personaField = PERSONA_FIELD_MAP[rule.fieldApiName];
+    const personaField = personaFieldOf(rule.fieldApiName);
     if (personaField === 'email') {
       return undeliverable(persona.email);
     }
@@ -386,6 +457,25 @@ export class AnonymizationEngine {
     if (keep === 0) return '';
     const str = String(value ?? '');
     return rule.config.truncateKeep === 'first' ? str.slice(0, keep) : str.slice(-keep);
+  }
+
+  /**
+   * Redact: the personal data a text holds replaced where it stands, the rest
+   * of the text kept (`redactText`). What it writes for an address or a number
+   * the record does not hold is keyed as `fake` and `hash` are, by the rule's
+   * salt or the run's key: the same in every record of the run, and another in
+   * the next window. A value that is no text is left as it is.
+   *
+   * @param known - The values the run masks in the record's other fields, and
+   *   what it writes there.
+   */
+  private applyRedact(
+    value: unknown,
+    rule: DataOpsAnonymizationRule,
+    known: readonly KnownValue[],
+  ): unknown {
+    if (typeof value !== 'string') return value;
+    return redactText(value, { known, digest: (input) => this.keyedDigest(input, rule) });
   }
 
   /** HMAC over `input`, keyed by the rule salt when set and the instance key otherwise. */

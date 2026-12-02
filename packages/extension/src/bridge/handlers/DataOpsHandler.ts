@@ -1563,7 +1563,8 @@ export class DataOpsHandler implements DomainHandler {
         | 'shuffle'
         | 'truncate'
         | 'constant'
-        | 'preserve_format',
+        | 'preserve_format'
+        | 'redact',
       config: this.ruleConfig(r, key),
     }));
   }
@@ -7114,14 +7115,17 @@ export class DataOpsHandler implements DomainHandler {
           // the same fields — so no record could be masked. An empty field
           // holds nobody's data, and a value made up for it — a fake street,
           // the digest of nothing, which an Email field refuses along with the
-          // rest of the record — is data the record never had.
+          // rest of the record — is data the record never had. A text redact
+          // found nothing in is not written either: the write would change
+          // nothing but the record's date.
           const payloads: Array<Record<string, unknown>> = [];
           records.forEach((original, index) => {
             const update: Record<string, unknown> = { Id: original.Id };
             for (const rule of rulesOfEach[index]) {
-              if (isFilledValue(original[rule.fieldApiName])) {
-                update[rule.fieldApiName] = anonymized[index][rule.fieldApiName];
-              }
+              const value = original[rule.fieldApiName];
+              const masked = anonymized[index][rule.fieldApiName];
+              if (!isFilledValue(value) || (rule.method === 'redact' && masked === value)) continue;
+              update[rule.fieldApiName] = masked;
             }
             // A record none of whose masked fields held anything is done, as
             // an erasure counts one; the audit trail keeps to what was written.

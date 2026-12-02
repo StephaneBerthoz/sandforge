@@ -1,0 +1,372 @@
+/**
+ * Redact: the personal data a free text holds, replaced where it stands, and
+ * the rest of the text left as it was.
+ *
+ * A description, a comment, a case's body: a field kept for its text, which
+ * no template masked, while it held the email, the phone and the name that
+ * the same run made up on the record's own fields. Emptied, the text took
+ * with it everything a tester reads; left, it kept the person. Redact keeps
+ * the text and takes the person out of it:
+ * - an email address becomes one under `example.invalid`, which receives no
+ *   mail;
+ * - a phone number becomes one of the range kept for fiction, +33 6 39 98,
+ *   the range the rest of the product writes;
+ * - an IBAN, a card number, a social security number (the French NIR as well
+ *   as the US one) and an account number become a fixed token that says what
+ *   stood there;
+ * - a value the same run masks in another field of the record — a name, an
+ *   email, a phone, an address — becomes what the run writes there, so that
+ *   the text still speaks of the record's made-up person.
+ *
+ * It finds what the personal data detector's content patterns find
+ * (`PIIDetector.getPatterns()`, {@link REDACTED_DETECTOR_PATTERNS}), read
+ * otherwise: the detector tells a field's kind from a whole value, and its
+ * phone pattern takes any run of eight characters among digits, spaces and
+ * dashes, a date included. In a text, each occurrence is found where it
+ * stands, an IBAN written in groups of four, a number given in any layout;
+ * and a date, a year range, an amount, a case number or the digits of a link
+ * are left alone.
+ *
+ * What it does not recognize stays: the name of someone the record does not
+ * hold, a street written in the text. A field that is personal as a whole is
+ * masked by another method.
+ */
+
+/** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
+const UNDELIVERABLE_DOMAIN = 'example.invalid';
+
+/** The French numbers kept for fiction, +33 6 39 98 XX XX, in E.164: the range the product writes. */
+const FICTION_PHONE_PREFIX = '+3363998';
+
+/** A kind of what redact replaces in a text. */
+export type RedactedKind = 'email' | 'phone' | 'iban' | 'card' | 'ssn' | 'account';
+
+/**
+ * The kind each content pattern of the detector stands for, by its label: a
+ * pattern the detector adds without a kind here fails the test that reads
+ * both, until redact replaces what it finds.
+ */
+export const REDACTED_DETECTOR_PATTERNS: Readonly<Record<string, RedactedKind>> = {
+  email_content: 'email',
+  ssn_content: 'ssn',
+  credit_card_content: 'card',
+  iban_content: 'iban',
+  phone_content: 'phone',
+};
+
+/** The fixed token each kind of identifier becomes: it says what stood there, and nothing of it. */
+export const REDACTION_TOKENS = {
+  iban: '[IBAN]',
+  card: '[CARD NUMBER]',
+  ssn: '[SSN]',
+  account: '[ACCOUNT NUMBER]',
+} as const;
+
+/** What a value of the record becomes where the run empties the field it came from. */
+export const REDACTED_VALUE_TOKEN = '[REDACTED]';
+
+/** A value the run masks in another field of the record, and what it writes there. */
+export interface KnownValue {
+  original: string;
+  /** What the run writes over it; empty or null where it empties the field. */
+  masked: string | null;
+}
+
+/** What redact needs besides the text. */
+export interface RedactionOptions {
+  /** The values the same run masks in the record's other fields. */
+  known?: readonly KnownValue[];
+  /**
+   * A keyed digest, in hex: the run's own, so that an address or a number not
+   * held by the record gets the same replacement wherever it appears in the
+   * run, and one nobody can recompute from the original without the key.
+   */
+  digest: (input: string) => string;
+}
+
+/** An email address within a text: letters of any script, no quote. */
+const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+
+/** A whole email address, as a field holds one. */
+const EMAIL_VALUE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * An IBAN: a country, two check digits, then up to thirty letters and digits,
+ * run together or in groups of four. How long it is is checked apart
+ * ({@link isIbanLength}); its check digits are not, so a mistyped one is
+ * still taken out.
+ */
+const IBAN_IN_TEXT = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g;
+
+/** The shortest IBAN, Norway's, and the longest any country gives. */
+function isIbanLength(found: string): boolean {
+  const length = found.replace(/ /g, '').length;
+  return length >= 15 && length <= 34;
+}
+
+/**
+ * A French social security number (NIR): sex, year, month, department —
+ * Corsica's 2A and 2B among them — town, order, and its two-digit key when
+ * written, with or without spaces.
+ */
+const NIR_IN_TEXT =
+  /(?<![\p{L}\p{N}])[1-478] ?\d{2} ?(?:0[1-9]|1[0-2]|[2-9]\d) ?(?:\d{2}|2[AB]) ?\d{3} ?\d{3}(?: ?\d{2})?(?![\p{L}\p{N}])/gu;
+
+/**
+ * A number as a text writes one: digits with a space, a dot or a dash between
+ * them, a leading `+`, an area code in brackets. It ends at a letter, so the
+ * digits of a record id are not one.
+ */
+const NUMBER_IN_TEXT =
+  /(?<![\p{L}\p{N}+])(?:\+ ?)?(?:\(\d{1,4}\) ?)?\d(?:[ .-]?\d|[ .-]?\(\d{1,4}\)[ .-]?\d)*(?![\p{L}\p{N}])/gu;
+
+/** A link: its digits are its own, never a phone. */
+const LINK_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+
+/** The layouts of a date and of a span of years, which a number of eight digits can be. */
+const DATE_SHAPES: readonly RegExp[] = [
+  /^\d{4}[-./]\d{1,2}[-./]\d{1,2}$/,
+  /^\d{1,2}[-./]\d{1,2}[-./]\d{2,4}$/,
+  /^\d{4} ?- ?\d{4}$/,
+];
+
+/** A US social security number as it is written. */
+const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
+
+/**
+ * What says, just before a number, that it is an account's: "Account number:",
+ * "acct #", "N° de compte", "Kontonummer", "RIB".
+ */
+const ACCOUNT_BEFORE =
+  /(?<!\p{L})(?:account|acct|a\/c|compte|konto|kontonummer|cuenta|conta|rib)(?!\p{L})(?:\s*(?:number|no\.?|n[°º]\.?|nr\.?|num(?:ber|[eé]ro)?\.?|#))?\s*[:#]?\s*$/iu;
+
+/** How far before a number the words that name an account are looked for. */
+const ACCOUNT_LOOKBACK = 40;
+
+/** Markup in a rich text: a comment, or a tag with its attributes. */
+const MARKUP = /<!--[\s\S]*?-->|<\/?[A-Za-z][^<>]*>/g;
+
+/** An attribute's quoted value within a tag. */
+const ATTRIBUTE_VALUE = /(=\s*)(?:"([^"]*)"|'([^']*)')/g;
+
+/** A digit string passes the Luhn check card numbers carry. */
+function passesLuhn(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let digit = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
+
+/** One thing found in a text: where it stands, and what replaces it. */
+interface Found {
+  start: number;
+  end: number;
+  /** Which wins between two found at the same place: lower first. */
+  rank: number;
+  replacement: string;
+}
+
+/** The record's values, ready to be looked for. */
+interface Known {
+  /** By the address lowercased. */
+  emails: Map<string, string>;
+  /** By the last eight digits of the number. */
+  phones: Map<string, string>;
+  /** The other values, each found as whole words whatever their case. */
+  words: Array<{ pattern: RegExp; replacement: string }>;
+}
+
+/** What replaces a value of the record: what the run writes, or the token where it writes nothing. */
+function replacementOf(value: KnownValue): string {
+  return typeof value.masked === 'string' && value.masked !== ''
+    ? value.masked
+    : REDACTED_VALUE_TOKEN;
+}
+
+/** The last eight digits of a number: a phone in any layout, with or without its country code. */
+function phoneKey(digits: string): string {
+  return digits.slice(-8);
+}
+
+/** Whether a value is a phone number: eight digits or more, and nothing but a number's characters. */
+function isPhoneValue(value: string): boolean {
+  return (
+    /^[\d\s+().-]+$/.test(value) &&
+    value.replace(/\D/g, '').length >= 8 &&
+    !DATE_SHAPES.some((shape) => shape.test(value.trim()))
+  );
+}
+
+/**
+ * Whether a value is a whole email address or a phone number: a field that
+ * holds one names the record in a text, whatever the field's name.
+ */
+export function isContactPointValue(value: string): boolean {
+  const trimmed = value.trim();
+  return EMAIL_VALUE.test(trimmed) || isPhoneValue(trimmed);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** The record's values sorted by how each is found in a text. */
+function knownOf(values: readonly KnownValue[]): Known {
+  const known: Known = { emails: new Map(), phones: new Map(), words: [] };
+  for (const value of values) {
+    const original = value.original.trim();
+    if (original.length < 2 || original === value.masked) continue;
+    const replacement = replacementOf(value);
+    if (EMAIL_VALUE.test(original)) {
+      known.emails.set(original.toLowerCase(), replacement);
+    } else if (isPhoneValue(original)) {
+      known.phones.set(phoneKey(original.replace(/\D/g, '')), replacement);
+    } else {
+      // Any spacing between the words of a value — a street on two lines.
+      const words = original.split(/\s+/).map(escapeRegExp).join('\\s+');
+      known.words.push({
+        pattern: new RegExp(`(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`, 'giu'),
+        replacement,
+      });
+    }
+  }
+  return known;
+}
+
+/** Every match of a global pattern in a text, with where it starts. */
+function* matchesOf(pattern: RegExp, text: string): Generator<{ index: number; found: string }> {
+  for (const match of text.matchAll(pattern)) {
+    yield { index: match.index, found: match[0] };
+  }
+}
+
+/**
+ * What a number found in a text is, and what replaces it: undefined for one
+ * that is no personal data — a date, a year range, a count, an amount, a case
+ * number — or a short one.
+ *
+ * @param number - The number as written.
+ * @param before - The text just before it, where the words that name an account are.
+ */
+function numberReplacement(
+  number: string,
+  before: string,
+  known: Known,
+  digest: (input: string) => string,
+): string | undefined {
+  if (DATE_SHAPES.some((shape) => shape.test(number))) return undefined;
+  if (US_SSN.test(number)) return REDACTION_TOKENS.ssn;
+  const digits = number.replace(/\D/g, '');
+  if (digits.length >= 5 && ACCOUNT_BEFORE.test(before)) return REDACTION_TOKENS.account;
+  if (digits.length < 8) return undefined;
+  const held = known.phones.get(phoneKey(digits));
+  if (held !== undefined) return held;
+  const written = number.startsWith('+') || /[ .()-]/.test(number);
+  if (!number.startsWith('+') && !number.includes('(') && digits.length >= 13) {
+    if (digits.length <= 19 && passesLuhn(digits)) return REDACTION_TOKENS.card;
+  }
+  if (digits.length > 15) return REDACTION_TOKENS.account;
+  // Eight or nine digits run together are a case or an order number as often
+  // as a phone: the record's own number was matched above.
+  if (!written && digits.length < 10) return undefined;
+  const pick = parseInt(digest(`redact:phone:${digits}`).slice(0, 8), 16) % 10_000;
+  return `${FICTION_PHONE_PREFIX}${String(pick).padStart(4, '0')}`;
+}
+
+/** Redact a text with no markup in it, or the value of an attribute. */
+function redactPlain(text: string, known: Known, digest: (input: string) => string): string {
+  if (text.trim() === '') return text;
+  const links = [...matchesOf(LINK_IN_TEXT, text)].map(({ index, found }) => [
+    index,
+    index + found.length,
+  ]);
+  const inLink = (index: number): boolean =>
+    links.some(([start, end]) => index >= start && index < end);
+  const found: Found[] = [];
+  const add = (index: number, length: number, rank: number, replacement: string): void => {
+    found.push({ start: index, end: index + length, rank, replacement });
+  };
+
+  for (const { index, found: address } of matchesOf(EMAIL_IN_TEXT, text)) {
+    const lower = address.toLowerCase();
+    add(
+      index,
+      address.length,
+      0,
+      known.emails.get(lower) ??
+        `redacted-${digest(`redact:email:${lower}`).slice(0, 8)}@${UNDELIVERABLE_DOMAIN}`,
+    );
+  }
+  for (const { pattern, replacement } of known.words) {
+    for (const { index, found: value } of matchesOf(pattern, text)) {
+      add(index, value.length, 1, replacement);
+    }
+  }
+  for (const { index, found: iban } of matchesOf(IBAN_IN_TEXT, text)) {
+    if (!inLink(index) && isIbanLength(iban)) add(index, iban.length, 2, REDACTION_TOKENS.iban);
+  }
+  for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
+    if (!inLink(index)) add(index, nir.length, 3, REDACTION_TOKENS.ssn);
+  }
+  for (const { index, found: number } of matchesOf(NUMBER_IN_TEXT, text)) {
+    if (inLink(index)) continue;
+    const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
+    const replacement = numberReplacement(number, before, known, digest);
+    if (replacement !== undefined) add(index, number.length, 4, replacement);
+  }
+  if (found.length === 0) return text;
+
+  // The first to start wins, the longest of those, then the surest kind: an
+  // address holds a name, a number in an IBAN is the IBAN's.
+  found.sort((a, b) => a.start - b.start || b.end - a.end || a.rank - b.rank);
+  let redacted = '';
+  let at = 0;
+  for (const each of found) {
+    if (each.start < at) continue;
+    redacted += text.slice(at, each.start) + each.replacement;
+    at = each.end;
+  }
+  return redacted + text.slice(at);
+}
+
+/** A tag with the values of its attributes redacted, its names and its layout kept. */
+function redactTag(tag: string, known: Known, digest: (input: string) => string): string {
+  if (tag.startsWith('<!--')) {
+    return `<!--${redactPlain(tag.slice(4, -3), known, digest)}-->`;
+  }
+  return tag.replace(
+    ATTRIBUTE_VALUE,
+    (_all, equals: string, doubleQuoted: string | undefined, singleQuoted: string | undefined) =>
+      doubleQuoted !== undefined
+        ? `${equals}"${redactPlain(doubleQuoted, known, digest)}"`
+        : `${equals}'${redactPlain(singleQuoted ?? '', known, digest)}'`,
+  );
+}
+
+/**
+ * A text with the personal data it holds replaced, and the rest as it was:
+ * see the module's comment for what is replaced, and by what. The markup of a
+ * rich text stays as it is; the values of its attributes — a `mailto:` link,
+ * an image's alternative text — are redacted as its text is.
+ *
+ * @returns The text itself when it holds nothing to redact.
+ */
+export function redactText(text: string, options: RedactionOptions): string {
+  const known = knownOf(options.known ?? []);
+  let redacted = '';
+  let at = 0;
+  for (const { index, found: tag } of matchesOf(MARKUP, text)) {
+    redacted +=
+      redactPlain(text.slice(at, index), known, options.digest) +
+      redactTag(tag, known, options.digest);
+    at = index + tag.length;
+  }
+  redacted += redactPlain(text.slice(at), known, options.digest);
+  return redacted === text ? text : redacted;
+}
