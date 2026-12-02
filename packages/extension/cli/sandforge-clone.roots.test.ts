@@ -968,6 +968,10 @@ describe('a clone from records weighed before it writes', () => {
     expect(begun).toBeGreaterThan(-1);
     expect(notes[begun]).toMatchObject({ run: expect.stringMatching(/^sandforge-clone-/) });
     expect(notes[begun]?.['begunMB']).toBeCloseTo(1.2, 1);
+    // With what its gate weighed a record of each object at, which its end
+    // is weighed by: a person account's run was taken off once ended as any
+    // account's.
+    expect(notes[begun]?.['rowBytes']).toEqual(expect.objectContaining({ Account: 2048 }));
     expect(notes.slice(begun + 1)).toEqual([
       expect.objectContaining({ run: notes[begun]?.['run'], wrote: expect.any(Object) }),
     ]);

@@ -2826,7 +2826,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (!args.dryRun && storageOrgId !== undefined) {
       noteRunBegun(
         { action: 'seed_execute', orgId: storageOrgId, operationId: runId },
-        storage.check.estimateMB,
+        {
+          mb: storage.check.estimateMB,
+          ...(storage.rowBytes ? { rowBytes: storage.rowBytes } : {}),
+        },
       );
     }
     result = await orchestrator.execute(template, args.target, runId).finally(async () => {

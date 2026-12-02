@@ -567,10 +567,14 @@ describe('sandforge-sync, a run whose read of the source the bound cut short', (
 describe('sandforge-sync, what it writes, for the storage gates of its target', () => {
   /** The target's own id, as its Organization record gives it. */
   const ORG_ID = '00D000000000002AAA';
-  /** 2 KB an account, as the gate sizes it. */
+  /** 2 KB an account, as a gate that knows nothing of the run sizes it. */
   const bytesOf = (_object: string, rows: number): number => rows * 2 * 1024;
-  /** The 150 accounts the run copies, in MB. */
-  const RUN_MB = (150 * 2) / 1024;
+  /**
+   * The 150 accounts the run copies, in MB, as its gate weighed them: the
+   * fake source answers every count with its 150 accounts, those it counts
+   * as person accounts too, which the gate weighs at 4 KB each.
+   */
+  const RUN_MB = (150 * 4) / 1024;
   let out: string[];
   let err: string[];
 
@@ -609,12 +613,11 @@ describe('sandforge-sync, what it writes, for the storage gates of its target', 
 
     await main(argv('--json'));
 
-    // What its gate let it through to write: the fake source answers every
-    // count with its 150 accounts, those it counts as person accounts too,
-    // which the gate sizes at 4 KB each.
     expect(whileWriting).toMatchObject({ runs: 1, writing: 1 });
-    expect(whileWriting?.mb).toBeCloseTo((150 * 4) / 1024, 6);
-    // Ended: what it created, no longer as still writing.
+    expect(whileWriting?.mb).toBeCloseTo(RUN_MB, 6);
+    // Ended: what it created, no longer as still writing, weighed as its gate
+    // weighed it. Weighed as any account, a run of person accounts was taken
+    // off for less than it took once it ended.
     expect(uncountedWritesOf(ORG_ID, 150, bytesOf)).toEqual({ mb: RUN_MB, runs: 1, minutes: 1 });
   });
 

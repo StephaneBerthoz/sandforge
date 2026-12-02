@@ -370,6 +370,25 @@ export function countedStorageBytes(
 }
 
 /**
+ * What a plan weighs a record of each object at, in bytes: its storage over
+ * its rows, the person accounts at 4 KB and their contacts at nothing among
+ * them. What a run noted as begun is weighed by once it ends
+ * (`noteStorageBegun`): weighed by object alone, a sync of 117 accounts, 70
+ * of them person accounts, was taken off once ended for 0.137 MB less than
+ * its gate let it through for.
+ */
+export function rowBytesOf(plan: Pick<WritePlan, 'objects'>): Record<string, number> {
+  const sums = new Map<string, { rows: number; bytes: number }>();
+  for (const { objectApiName, rows, storageBytes } of plan.objects) {
+    const sum = sums.get(objectApiName) ?? { rows: 0, bytes: 0 };
+    sums.set(objectApiName, { rows: sum.rows + rows, bytes: sum.bytes + storageBytes });
+  }
+  return Object.fromEntries(
+    [...sums].filter(([, sum]) => sum.rows > 0).map(([name, sum]) => [name, sum.bytes / sum.rows]),
+  );
+}
+
+/**
  * The rows a run is about to write, counted and measured. An object with none
  * is left out. One that comes with what its count says (`counted`) — a run
  * read page by page holds no row before it writes — is measured by the count.

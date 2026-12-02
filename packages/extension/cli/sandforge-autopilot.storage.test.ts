@@ -127,6 +127,10 @@ describe('sandforge-autopilot — what a run is still writing, for the storage g
     const begun = notes.find((note) => note.begunMB !== undefined);
     expect(begun).toMatchObject({ run: expect.stringMatching(/^sandforge-autopilot-\d+$/) });
     expect(begun?.pid).toBe(process.pid);
+    // With what its gate weighed a record of each object at, which its end
+    // is weighed by: a plan of person accounts was taken off once ended as
+    // one of any accounts.
+    expect(begun?.rowBytes).toEqual(expect.objectContaining({ Lead: 2048 }));
     // Its end, under the same run, after it began: no longer still writing.
     const ended = notes.filter((note) => note.run === begun?.run && note.begunMB === undefined);
     expect(ended).toHaveLength(1);

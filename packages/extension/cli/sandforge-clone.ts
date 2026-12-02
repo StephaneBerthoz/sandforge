@@ -384,6 +384,7 @@ import {
   sendersOfNothingWrittenLine,
   automationBytesOf,
   storageCheckOf,
+  rowBytesOf,
   storageCountedOf,
   storageCountedWords,
   storageRoomMB,
@@ -14309,9 +14310,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     // Let through: what it is about to write, for a gate of the same target
     // to take off until the run's entry ends it, as the panel notes it. Two
-    // runs into one org at once did not see each other.
+    // runs into one org at once did not see each other. Its end is weighed
+    // as this gate weighs each record, a person account at 4 KB.
     if (targetOrgId !== undefined && !args.rehearse) {
-      noteRunBegun({ action: 'forge_execute', orgId: targetOrgId, operationId }, check.estimateMB);
+      noteRunBegun(
+        { action: 'forge_execute', orgId: targetOrgId, operationId },
+        { mb: check.estimateMB, rowBytes: rowBytesOf(plan) },
+      );
     }
   };
 

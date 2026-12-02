@@ -67,6 +67,7 @@ import {
   emailRefusal,
   formatMB,
   overEmailOf,
+  rowBytesOf,
   storageCheckOf,
   storageCountedOf,
   storageCountedWords,
@@ -1329,8 +1330,16 @@ export function unwritableRefusal(
 export interface SyncWriteGate {
   /** Measure the records a simulation counted, asking nobody. */
   measure(counted: SyncCountedWrite): Promise<SyncWriteCheck>;
-  /** Measure the records a run counted, and say whether it writes. */
-  hold(counted: SyncCountedWrite): Promise<{ check: SyncWriteCheck; answer: SyncGateAnswer }>;
+  /**
+   * Measure the records a run counted, and say whether it writes: with what
+   * the gate weighed a record of each object at, in bytes (`rowBytesOf`),
+   * which the run's end is weighed by for the storage gates after it.
+   */
+  hold(counted: SyncCountedWrite): Promise<{
+    check: SyncWriteCheck;
+    answer: SyncGateAnswer;
+    rowBytes?: Readonly<Record<string, number>>;
+  }>;
 }
 
 /**
@@ -1351,6 +1360,7 @@ export function syncWriteGate(
       return {
         check: measured.check,
         answer: await takeSyncCheckpoint(measured, answer, measures.checkpointFirst),
+        rowBytes: rowBytesOf(measured.plan),
       };
     },
   };

@@ -332,21 +332,36 @@ export function endRunBegun(operationId: string, now: Date = new Date()): void {
 }
 
 /**
+ * What a gate let a run through to write: in MB, and what it weighed a record
+ * of each object at, in bytes (`rowBytesOf`), which its end is weighed by.
+ */
+export interface RunEstimate {
+  mb: number;
+  rowBytes?: Readonly<Record<string, number>>;
+}
+
+/**
  * Note, as a gate lets a run through and before its first write, what the
  * run is about to write to its org, in MB, under its operation: until its end
  * is noted ({@link noteRunWritten}), its operation is over
  * ({@link endRunBegun}) or its process is gone, the storage gates of that org
  * take it off what `/limits` says. Two runs into one org at once
  * did not see each other: the second read room the first was about to take.
+ * Given what the gate weighed a record of each object at, what the run wrote
+ * is weighed so once it ends: a person account at 4 KB, not as any account.
  * Never throws.
  */
 export function noteRunBegun(
   run: Pick<WriteRun, 'action' | 'orgId' | 'operationId'>,
-  estimateMB: number,
+  estimate: number | RunEstimate,
   now: Date = new Date(),
 ): void {
   if (!RECORD_WRITES.has(run.action)) return;
-  noteStorageBegun(run.orgId, run.operationId, estimateMB, { now });
+  const { mb, rowBytes } = typeof estimate === 'number' ? { mb: estimate } : estimate;
+  noteStorageBegun(run.orgId, run.operationId, mb, {
+    now,
+    ...(rowBytes !== undefined ? { rowBytes } : {}),
+  });
   begunHere.set(run.operationId, run.orgId);
 }
 

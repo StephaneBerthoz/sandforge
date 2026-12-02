@@ -753,5 +753,12 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
     // Ended: what it wrote, no longer as still writing.
     expect(uncountedWritesOf(target, 150, sized)).toMatchObject({ runs: 1 });
     expect(uncountedWritesOf(target, 150, sized)).not.toHaveProperty('writing');
+    // Weighed as its gate weighed each record, whatever the gate that asks
+    // weighs one at: a plan of person accounts was taken off once ended as
+    // one of any accounts.
+    expect(uncountedWritesOf(target, 150, (_object, n) => n * 1024)?.mb).toBeCloseTo(
+      uncountedWritesOf(target, 150, sized)?.mb ?? 0,
+      9,
+    );
   });
 });

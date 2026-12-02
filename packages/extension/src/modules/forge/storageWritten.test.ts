@@ -385,6 +385,40 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       expect(readFileSync(file, 'utf8')).toBe(before);
     });
 
+    it('weighs what a run wrote as its gate weighed each record of it, a person account at 4 KB', () => {
+      // Run for real: a sync's gate let it through for 0.365 MB, 117
+      // accounts of which 70 person accounts; ended, it was taken off as 117
+      // accounts at 2 KB, 0.23 MB, and the next gate read 0.137 MB of room
+      // the sync had taken.
+      const accounts = (47 * 2 + 70 * 4) * 1024;
+      noteStorageSaid(ORG, 500, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-s', accounts / (1024 * 1024), {
+        dir,
+        now: at(0),
+        rowBytes: { Account: accounts / 117 },
+      });
+      noteStorageWritten(ORG, { Account: 117 }, { dir, now: at(2), run: 'run-s' });
+
+      const ended = uncountedWritesOf(ORG, 500, bytesOf, { dir, now: at(3), alive: alive(true) });
+      expect(ended).toMatchObject({ runs: 1, minutes: 1 });
+      expect(ended?.mb).toBeCloseTo(accounts / (1024 * 1024), 9);
+      // Its removal, which no gate let through, is weighed by the sizes of the gate that asks.
+      noteStorageWritten(ORG, { Account: -117 }, { dir, now: at(4), run: 'run-s-removal' });
+      expect(
+        uncountedWritesOf(ORG, 500, bytesOf, { dir, now: at(5), alive: alive(true) })?.mb,
+      ).toBeCloseTo((accounts - 117 * 2 * 1024) / (1024 * 1024), 9);
+    });
+
+    it("weighs by the sizes of the gate that asks an object its run's gate did not weigh", () => {
+      noteStorageSaid(ORG, 500, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-s', 1, { dir, now: at(0), rowBytes: { Account: 4096 } });
+      noteStorageWritten(ORG, { Contact: RECORDS_PER_MB }, { dir, now: at(1), run: 'run-s' });
+
+      expect(uncountedWritesOf(ORG, 500, bytesOf, { dir, now: at(2), alive: alive(true) })).toEqual(
+        { mb: 1, runs: 1, minutes: 1 },
+      );
+    });
+
     it('keeps no note of what a run began with nothing to write', () => {
       noteStorageBegun(ORG, 'run-a', 0, { dir, now: at(0) });
 

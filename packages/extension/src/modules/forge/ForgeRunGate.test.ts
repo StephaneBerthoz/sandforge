@@ -59,6 +59,7 @@ import {
   removalRiskLines,
   removalStepsAutomationLines,
   removalStepsAutomationRefusal,
+  rowBytesOf,
   rowStorageBytes,
   runBypassesOf,
   storageCheckOf,
@@ -119,6 +120,23 @@ describe('the data storage a row takes, by the sizes Salesforce documents', () =
     expect(
       rowStorageBytes('EmailMessage', { Subject: 'Hello', TextBody: 'é'.repeat(10), Id: 'x' }),
     ).toBe(5 + 20 + 1);
+  });
+});
+
+describe('rowBytesOf', () => {
+  it('says what the plan weighs a record of each object at, person accounts and their contacts as the plan weighs them', () => {
+    const plan = writePlanOf([
+      { objectApiName: 'Account', rows: [], counted: { rows: 10, personAccounts: 4 } },
+      { objectApiName: 'Contact', rows: [], counted: { rows: 10, personAccounts: 4 } },
+      { objectApiName: 'EmailMessage', rows: [{ Subject: 'é'.repeat(50) }] },
+      { objectApiName: 'Case', rows: [] },
+    ]);
+
+    expect(rowBytesOf(plan)).toEqual({
+      Account: (28 * KB) / 10,
+      Contact: (12 * KB) / 10,
+      EmailMessage: 100,
+    });
   });
 });
 

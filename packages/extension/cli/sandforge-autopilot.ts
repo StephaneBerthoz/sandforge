@@ -120,6 +120,7 @@ import {
   readDataStorage,
   readEmailLimits,
   sourceApiBudgetRefusal,
+  rowBytesOf,
   storageCheckOf,
   storageRefusal,
   takeCheckpointFirst,
@@ -1266,7 +1267,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           orgId: typedTarget.id,
           operationId: `sandforge-autopilot-${t0}`,
         },
-        check.estimateMB,
+        { mb: check.estimateMB, rowBytes: rowBytesOf(writePlan) },
       );
     }
     result = await orchestrator

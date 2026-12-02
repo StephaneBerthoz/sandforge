@@ -205,6 +205,7 @@ import {
   readDataStorage,
   readEmailLimits,
   automationBytesOf,
+  rowBytesOf,
   storageCheckOf,
   storageCountedOf,
   storageRefusal,
@@ -6027,11 +6028,12 @@ export class ForgeHandler implements DomainHandler {
       };
       // Let through, what it is about to write is noted for a gate of the
       // same target to take off until the run's entry ends it: two runs into
-      // one org at once did not see each other.
+      // one org at once did not see each other. Its end is weighed as this
+      // gate weighs each record, a person account at 4 KB.
       const begin = (): void =>
         noteRunBegun(
           { action: 'forge_execute', orgId: run.targetOrgId, operationId: run.operationId },
-          storage.estimateMB,
+          { mb: storage.estimateMB, rowBytes: rowBytesOf(plan) },
         );
       // The emails the target's flows send as these records go in, against
       // what it has left today: read only when they send some. Past it, a

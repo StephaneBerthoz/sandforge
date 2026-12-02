@@ -777,6 +777,12 @@ describe('a Sync run from the page, for the storage gates of its target', () => 
       runs: 1,
       minutes: 1,
     });
+    // Weighed as its gate weighed each contact, whatever the gate that asks
+    // weighs one at: a person account's run was taken off as any account's.
+    expect(uncountedWritesOf(ORG_ID, 4, (_object, rows) => rows * 1024)?.mb).toBeCloseTo(
+      (5 * 2) / 1024,
+      9,
+    );
   });
 
   it('takes off, at its gate, what a run from this machine is still writing to the same target', async () => {

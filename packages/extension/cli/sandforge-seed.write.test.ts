@@ -674,6 +674,13 @@ describe('a seed from the command line', () => {
         runs: 1,
         minutes: 1,
       });
+      // Weighed as its gate weighed each record, whatever the gate that asks
+      // weighs one at: a seed of person accounts was taken off once ended as
+      // one of any accounts.
+      expect(uncountedWritesOf(ORG_ID, 150, (_object, rows) => rows * 1024)?.mb).toBeCloseTo(
+        (100 * 2) / 1024,
+        9,
+      );
     });
 
     it('takes off, at its gate, what a seed from this machine is still writing to the same org', async () => {

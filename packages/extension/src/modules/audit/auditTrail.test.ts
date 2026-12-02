@@ -469,6 +469,32 @@ describe('recordWriteRun', () => {
     expect(records(org)).toEqual({ mb: 7, runs: 2, minutes: 1 });
   });
 
+  it("weighs a run's end as its gate weighed each record of it, when the gate says", () => {
+    // 10 person accounts let through at 4 KB each, ended as 10 accounts.
+    const org = '00D000000000005AAA';
+    const deps = makeDeps();
+    noteRunBegun(
+      { action: 'sync_execute', orgId: org, operationId: 'op-persons' },
+      { mb: (10 * 4) / 1024, rowBytes: { Account: 4 * 1024 } },
+    );
+    recordWriteRun(
+      deps,
+      run({
+        orgId: org,
+        operationId: 'op-persons',
+        action: 'sync_execute',
+        module: 'sync',
+        objects: [{ ...emptyCounts('Account'), created: 10 }],
+      }),
+    );
+
+    expect(uncountedWritesOf(org, 50, (_object, rows) => rows * 2 * 1024)).toEqual({
+      mb: (10 * 4) / 1024,
+      runs: 1,
+      minutes: 1,
+    });
+  });
+
   it('logs a store that cannot be written instead of failing the run it records', () => {
     const deps = makeDeps();
     deps.configStore = {

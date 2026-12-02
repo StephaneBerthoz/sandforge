@@ -55,6 +55,7 @@ import {
   readApiBudget,
   readDataStorage,
   readEmailLimits,
+  rowBytesOf,
   storageCheckOf,
   storageCountedOf,
   type ApiBudget,
@@ -1370,7 +1371,7 @@ export class AutopilotHandler implements DomainHandler {
     // not see each other.
     noteRunBegun(
       { action: 'autopilot_execute', orgId: operation.targetOrgId, operationId: msg.id },
-      gate.check.estimateMB,
+      { mb: gate.check.estimateMB, rowBytes: rowBytesOf(writePlan) },
     );
     this.executingOperations.add(operation.id);
     /** Per object, what the run wrote, as each node settles. */

@@ -29,7 +29,8 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { inboundRequest } from '../../test/mockFactories.js';
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { storageWrittenDirOf } from '../../modules/forge/storageWritten.js';
 import { tmpdir } from 'node:os';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { muteOrgOf } from '../../modules/forge/AutomationMuteLease.js';
@@ -2146,6 +2147,18 @@ describe('forge:execute, the gate before the first write', () => {
         'UAT has 5 MB left of 5 MB (about 2 MB of it taken by what a run from this machine is ' +
           'still writing to UAT, begun 1 minute(s) ago, which Salesforce has not counted yet)',
       );
+      // Noted with what its gate weighed a record of each object at, which
+      // its end is weighed by: a person account's run was taken off once
+      // ended as any account's.
+      const begun = readFileSync(
+        path.join(storageWrittenDirOf(), `${target.slice(0, 15)}.ndjson`),
+        'utf8',
+      )
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .find((note) => 'begunMB' in note);
+      expect(begun?.['rowBytes']).toEqual({ Account: 2048, Contact: 2048 });
     });
 
     it('asks near what the target has left, whatever the volume', async () => {

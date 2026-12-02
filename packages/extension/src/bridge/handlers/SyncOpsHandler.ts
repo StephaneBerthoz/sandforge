@@ -2672,7 +2672,10 @@ export class SyncOpsHandler implements DomainHandler {
         if (held.answer.go) {
           noteRunBegun(
             { action: 'sync_execute', orgId: config.targetOrgId, operationId },
-            held.check.storage.estimateMB,
+            {
+              mb: held.check.storage.estimateMB,
+              ...(held.rowBytes ? { rowBytes: held.rowBytes } : {}),
+            },
           );
         }
         return held;

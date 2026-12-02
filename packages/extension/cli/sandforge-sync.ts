@@ -237,6 +237,7 @@ import {
   readEmailLimits,
   removalStepsAutomationLines,
   removalStepsAutomationRefusal,
+  rowBytesOf,
   storageCountedWords,
 } from '../src/modules/forge/ForgeRunGate.js';
 import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
@@ -2533,6 +2534,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         answer: inTheCommandsWords(
           await takeSyncCheckpoint(measured, answer, measures.checkpointFirst),
         ),
+        rowBytes: rowBytesOf(measured.plan),
       };
     },
   });
@@ -2609,7 +2611,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         if (!args.dryRun && storageOrgId !== undefined) {
           noteRunBegun(
             { action: 'sync_execute', orgId: storageOrgId, operationId: runId },
-            held.check.storage.estimateMB,
+            {
+              mb: held.check.storage.estimateMB,
+              ...(held.rowBytes ? { rowBytes: held.rowBytes } : {}),
+            },
           );
         }
       }

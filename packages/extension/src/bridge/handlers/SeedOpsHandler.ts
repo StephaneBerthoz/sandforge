@@ -418,6 +418,8 @@ interface SeedCleared {
   plannedRecords: number;
   /** The data storage its gate let it through to take, in MB. */
   storageMB: number;
+  /** What its gate weighed a record of each object at, in bytes: what its end is weighed by. */
+  rowBytes?: Record<string, number>;
   guardDecision: GuardDecision;
   /** What the org runs as the records are created, or why it could not be read. */
   automation: SeedAutomationRead;
@@ -2234,6 +2236,7 @@ export class SeedOpsHandler implements DomainHandler {
       run: payload,
       plannedRecords,
       storageMB: storage.check.estimateMB,
+      ...(storage.rowBytes ? { rowBytes: storage.rowBytes } : {}),
       guardDecision: decision,
       automation,
       orgName,
@@ -2270,7 +2273,7 @@ export class SeedOpsHandler implements DomainHandler {
     // did not see each other.
     noteRunBegun(
       { action: 'seed_execute', orgId: cleared.run.orgId, operationId },
-      cleared.storageMB,
+      { mb: cleared.storageMB, ...(cleared.rowBytes ? { rowBytes: cleared.rowBytes } : {}) },
     );
 
     // Create AbortController for this operation
