@@ -2082,6 +2082,36 @@ export function cloneSubjectOf(run: {
 }
 
 /**
+ * The line a clone says of what it anonymizes, before it reads the source:
+ * on, every personal field in the mode `everything`; off, the personal data
+ * copied as the source holds it.
+ *
+ * @param why - Why it is on, when the line has to say it: a production source.
+ */
+export function anonymizeLine(
+  args: Pick<CliArgs, 'anonymize' | 'anonymizationMode' | 'source'>,
+  why?: string,
+): string {
+  if (!args.anonymize) return `anonymize: off, the personal data copied as ${args.source} holds it`;
+  return (
+    'anonymize: on' +
+    (args.anonymizationMode === 'everything' ? ', every personal field' : '') +
+    (why !== undefined ? `, ${why}` : '')
+  );
+}
+
+/** What `--json` says of a clone's anonymization: whether it anonymizes, and in which mode. */
+export function anonymizationJson(args: Pick<CliArgs, 'anonymize' | 'anonymizationMode'>): {
+  anonymize: boolean;
+  anonymizationMode: RunAnonymizationMode;
+} {
+  return {
+    anonymize: args.anonymize,
+    anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',
+  };
+}
+
+/**
  * The mode a run's config says, `everything` alone: a config of a standard
  * run keeps the shape it always had.
  */
@@ -12373,10 +12403,17 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       }
     }
     say(
-      args.anonymize
-        ? `anonymize: on${args.anonymizationMode === 'everything' ? ', every personal field' : ''}${production && !args.anonymizeGiven ? `, ${args.source} being a production org (--no-anonymize copies its personal data as it is)` : ''}`
-        : `anonymize: off, the personal data copied as ${args.source} holds it`,
+      anonymizeLine(
+        args,
+        production && !args.anonymizeGiven
+          ? `${args.source} being a production org (--no-anonymize copies its personal data as it is)`
+          : undefined,
+      ),
     );
+  } else {
+    // Every clone says what it anonymizes, a record's and a query's too: the
+    // mode was said for a clone of the whole org alone.
+    say(anonymizeLine(args));
   }
   // The records a query chooses, read before anything else of the run: a
   // query that chooses none or more than the run takes is refused here, one
@@ -14374,6 +14411,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           ? { roots: rootsAskedJson(args.roots, graph) }
           : { record: args.record }),
     dryRun: args.dryRun,
+    // What the run anonymized, and in which mode (`sandforge.anonymization.mode`):
+    // said of a clone of the whole org alone, it went unsaid of a record's.
+    ...anonymizationJson(args),
     upsert: args.upsert,
     expandOrphans: args.expandOrphans,
     // Whether the run's writes let the target's assignment rules apply.
@@ -14471,8 +14511,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       source: args.source,
       target: args.target,
       dryRun: true,
-      anonymize: args.anonymize,
-      anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',
+      ...anonymizationJson(args),
       files: args.files !== undefined,
       graph: graphJson(graph, plan),
       // As a dry run of a record or of tables says them: what it would

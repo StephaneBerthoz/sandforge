@@ -75,6 +75,10 @@ import type {
   SyncWriteCheck,
 } from '@sandforge/shared';
 import {
+  ANONYMIZATION_ENV,
+  ANONYMIZE_EVERYTHING_FLAG,
+  commandLineRunMode,
+  type RunAnonymizationMode,
   FILE_COPY_CEILING_MB,
   SYNC_FILES_MAX_RUN_MB,
   fieldlessTransformRefusal,
@@ -343,6 +347,10 @@ Options:
                          it, as in the panel, every address is written
                          under .invalid and every phone number as a
                          fictional one                     (default: off)
+  --anonymize-everything say that the run copies the personal data as the
+                         source holds it, and what anonymizes it: Sync
+                         anonymizes nothing. ${ANONYMIZATION_ENV}=everything
+                         does the same; --json says anonymizationMode
   --json                 emit the run summary as JSON      (default: off)
                          Saved to a file, it is what --remove takes the
                          run back from: it names what the run created.
@@ -576,6 +584,11 @@ interface ObjectSpec {
 interface CliArgs {
   source: string;
   target: string;
+  /**
+   * The mode `--anonymize-everything` or `SANDFORGE_ANONYMIZATION` asks for:
+   * Sync anonymizes nothing in either, and says so in `everything`.
+   */
+  anonymizationMode: RunAnonymizationMode;
   objects: ObjectSpec[];
   operation: 'insert' | 'upsert' | 'update';
   where: Record<string, string>;
@@ -653,6 +666,7 @@ const RUN_FLAGS: CommandFlags = {
     '--fail-on-partial',
     '--mute-automation',
     '--accept-emails',
+    ANONYMIZE_EVERYTHING_FLAG,
     ...CHECKPOINT_FIRST_FLAGS.switches,
   ],
   values: [
@@ -703,8 +717,15 @@ function boundedFlag(
   return value;
 }
 
-/** Read the command line, or explain why it cannot be read. */
-export function parseArgs(argv: string[]): CliArgs {
+/**
+ * Read the command line, or explain why it cannot be read.
+ *
+ * @param env - The environment, for {@link ANONYMIZATION_ENV}.
+ */
+export function parseArgs(
+  argv: string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): CliArgs {
   const args = argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
     process.stdout.write(HELP);
@@ -769,6 +790,7 @@ export function parseArgs(argv: string[]): CliArgs {
       files: false,
       maxRecordsPerObject,
       keepContactPoints: false,
+      anonymizationMode: commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env),
       json: has('--json'),
       failOnPartial: has('--fail-on-partial'),
       muteAutomation: has('--mute-automation'),
@@ -865,12 +887,42 @@ export function parseArgs(argv: string[]): CliArgs {
     ...(maxRunMB !== undefined ? { maxRunMB } : {}),
     maxRecordsPerObject,
     keepContactPoints: has('--keep-contact-points'),
+    anonymizationMode: commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env),
     json: has('--json'),
     failOnPartial: has('--fail-on-partial'),
     muteAutomation: has('--mute-automation'),
     acceptEmails: has('--accept-emails'),
     ...asked,
   };
+}
+
+/**
+ * What a run says, before it reads anything, in the mode `everything`: that
+ * Sync anonymizes nothing — it copies the personal data as the source holds
+ * it, emails and phone numbers aside — and the two ways that do. Nothing in
+ * the mode `standard`, which promised nothing of the kind.
+ */
+export function copiedAsHeldLine(
+  args: Pick<CliArgs, 'anonymizationMode' | 'source' | 'target'>,
+): string | undefined {
+  if (args.anonymizationMode !== 'everything') return undefined;
+  return (
+    `anonymize everything: Sync does not anonymize, it copies the personal data as ` +
+    `${args.source} holds it (emails and phone numbers neutralized unless kept). A copy that ` +
+    `anonymizes: ${commandOf('clone')} ${ANONYMIZE_EVERYTHING_FLAG}; or mask the target ` +
+    `afterwards: ${commandOf('dataops')} anonymize --org ${args.target} ${ANONYMIZE_EVERYTHING_FLAG}.`
+  );
+}
+
+/**
+ * What `--json` says of the run's anonymization: the mode asked for, and that
+ * Sync anonymized nothing in it.
+ */
+function anonymizationJson(args: Pick<CliArgs, 'anonymizationMode'>): {
+  anonymizationMode: RunAnonymizationMode;
+  anonymized: false;
+} {
+  return { anonymizationMode: args.anonymizationMode, anonymized: false };
 }
 
 /** Turn the command line into the config the orchestrator executes. */
@@ -2089,6 +2141,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     `objects: ${config.objects.map((o) => o.objectApiName).join(', ')}` +
       (saved ? `  (configuration ${config.id}, ${config.mode})` : ''),
   );
+  // Before anything is read: asked to anonymize every personal field, Sync
+  // copied as it holds it with nothing said, as its panel says it does.
+  const copiedAsHeld = copiedAsHeldLine(args);
+  if (copiedAsHeld !== undefined) say(copiedAsHeld);
 
   const sourceConn = makeConn(await loadOrg(args.source));
   const targetSession = await loadOrg(args.target);
@@ -2805,7 +2861,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     endWith(runExitCode(statusWithReadCuts('success', [...readCuts.values()]), args.failOnPartial));
     if (args.json) {
       process.stdout.write(
-        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
+        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...anonymizationJson(args), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
       );
       return;
     }
@@ -2901,6 +2957,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             source: args.source,
             target: args.target,
             dryRun: false,
+            ...anonymizationJson(args),
             refused: { code: err.code, message: err.message },
             ...(also.length > 0 ? { alsoRefused: also } : {}),
             ...(gateCheck ? { writeCheck: gateCheck } : {}),
@@ -2958,6 +3015,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           // The saved configuration that ran: --remove tells its store.
           ...(saved ? { configId: config.id } : {}),
           dryRun: args.dryRun,
+          ...anonymizationJson(args),
           startedAt,
           finishedAt: new Date().toISOString(),
           // How it ended, partial when the bound cut a read, as its status

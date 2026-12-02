@@ -297,6 +297,45 @@ describe('sandforge-sync --json, its API requests', () => {
     };
   };
 
+  it('says, in the mode everything, that it copies the personal data as held and what anonymizes it, on stderr and in --json', async () => {
+    const said: string[] = [];
+    vi.mocked(process.stderr.write).mockImplementation((chunk) => {
+      said.push(String(chunk));
+      return true;
+    });
+
+    orgs();
+    const flagged = (await summaryOf(argv('--dry-run', '--json', '--anonymize-everything'))) as {
+      anonymizationMode?: string;
+      anonymized?: boolean;
+    };
+    expect(flagged).toMatchObject({ anonymizationMode: 'everything', anonymized: false });
+    expect(said.join('')).toContain('Sync does not anonymize');
+    expect(said.join('')).toContain('--anonymize-everything');
+
+    said.length = 0;
+    orgs();
+    const held = process.env.SANDFORGE_ANONYMIZATION;
+    process.env.SANDFORGE_ANONYMIZATION = 'everything';
+    try {
+      const ran = (await summaryOf(argv('--json'))) as { anonymizationMode?: string };
+      expect(ran.anonymizationMode).toBe('everything');
+      expect(said.join('')).toContain('Sync does not anonymize');
+    } finally {
+      if (held === undefined) delete process.env.SANDFORGE_ANONYMIZATION;
+      else process.env.SANDFORGE_ANONYMIZATION = held;
+    }
+
+    // Standard: the mode said, and no line of it.
+    said.length = 0;
+    orgs();
+    const standard = (await summaryOf(argv('--dry-run', '--json'))) as {
+      anonymizationMode?: string;
+    };
+    expect(standard.anonymizationMode).toBe('standard');
+    expect(said.join('')).not.toContain('Sync does not anonymize');
+  });
+
   it('says every request it sent the target beside what its gate priced, a dry run and a run alike', async () => {
     const dry = orgs();
     const planned = await summaryOf(argv('--dry-run', '--json'));

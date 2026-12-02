@@ -2582,6 +2582,60 @@ describe('sandforge-clone describes', () => {
       }
     });
 
+    it('says what a clone of a record anonymizes, and in which mode, before the run and in the JSON summary', async () => {
+      const cases: Array<[string[], Record<string, string>, string, Record<string, unknown>]> = [
+        [
+          [],
+          {},
+          'anonymize: off, the personal data copied as SRC holds it',
+          {
+            anonymize: false,
+            anonymizationMode: 'standard',
+          },
+        ],
+        [
+          ['--anonymize'],
+          {},
+          'anonymize: on\n',
+          { anonymize: true, anonymizationMode: 'standard' },
+        ],
+        [
+          ['--anonymize-everything'],
+          {},
+          'anonymize: on, every personal field',
+          {
+            anonymize: true,
+            anonymizationMode: 'everything',
+          },
+        ],
+        [
+          [],
+          { SANDFORGE_ANONYMIZATION: 'everything' },
+          'anonymize: on, every personal field',
+          {
+            anonymize: true,
+            anonymizationMode: 'everything',
+          },
+        ],
+      ];
+      for (const [flags, env, line, said] of cases) {
+        withFakeOrgs();
+        const { stdout, stderr } = captureStreams();
+        const held = process.env.SANDFORGE_ANONYMIZATION;
+        if (env.SANDFORGE_ANONYMIZATION)
+          process.env.SANDFORGE_ANONYMIZATION = env.SANDFORGE_ANONYMIZATION;
+        try {
+          expect(await run(argv('--dry-run', '--json', ...flags))).toBeUndefined();
+        } finally {
+          if (held === undefined) delete process.env.SANDFORGE_ANONYMIZATION;
+          else process.env.SANDFORGE_ANONYMIZATION = held;
+        }
+
+        expect(stderr.join('')).toContain(line);
+        expect(JSON.parse(stdout.join(''))).toMatchObject(said);
+      }
+    });
+
     it('prints the objects of the graph as JSON alone on stdout under --list-objects --json', async () => {
       // stdout carries the JSON alone under --json, and the listing is not
       // JSON: it went to stderr, and a CI job that saved the objects a clone
