@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { EnvMaskResource, EnvResourceState, EnvState } from '@sandforge/shared';
+import { typedWord } from '../../invocation.js';
 import { missingFieldLine, notWritableLine } from '../../sandforge-dataops.js';
 import {
   createdAfterMasking,
@@ -819,6 +820,19 @@ describe('what the plan and the destroy say', () => {
       { n: 2, script: 'sandforge-dataops', startedAt: '2026-10-25T09:05:00.000Z', objects: [] },
     ],
   };
+
+  it('quotes the store of the line that puts values back as a shell reads it, and leaves a placeholder bare', () => {
+    const store = '/j/data ops/customers';
+    expect(maskNotes('customers', { alias: 'pool-1', store })[0]).toContain(
+      `--restore <the snapshot its run names> --store ${typedWord(store)}`,
+    );
+    expect(maskDeleteWhy('destroy', 'customers', kept, { alias: 'pool-1', store })).toContain(
+      `--restore s1-snapshot --store ${typedWord(store)}`,
+    );
+    expect(maskNotes('customers', { alias: 'pool-1' })[0]).toContain(
+      '--restore <the snapshot its run names> --store <its store>',
+    );
+  });
 
   it('says masking is one-way, and the line that puts values back is the person’s own act', () => {
     expect(maskNotes('customers', { alias: 'pool-1', store: '/j/dataops/customers' })).toEqual([

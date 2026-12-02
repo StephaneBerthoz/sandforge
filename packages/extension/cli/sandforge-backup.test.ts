@@ -45,6 +45,7 @@ import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { main, parseArgs, snapshotListing, snapshotTaken } from './sandforge-backup.js';
 import { fileConfigStore } from './fileConfigStore.js';
+import { typedWord } from './invocation.js';
 
 /** One day, in milliseconds. */
 const DAY = 24 * 60 * 60_000;
@@ -618,6 +619,8 @@ describe('against an org', () => {
     await inStore(async (store) => {
       orgIs('Developer Edition');
       const { upsert } = orgOf(contactsOf(2));
+      // A folder with a space in its name: the line printed is typed as it reads.
+      const spaced = join(store, 'kept snapshots');
       let stderr = '';
       vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
         stderr += chunk;
@@ -629,15 +632,37 @@ describe('against an org', () => {
       vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
 
       await expect(
-        main(argv('--org', 'ORG', '--restore', 'op-404', '--store', store, '--yes')),
+        main(argv('--org', 'ORG', '--restore', 'op-404', '--store', spaced, '--yes')),
       ).rejects.toThrow('exit 1');
 
       expect(upsert).not.toHaveBeenCalled();
       expect(stderr).toBe(
-        `No snapshot "op-404" in ${store}. "pnpm exec tsx packages/extension/cli/` +
-          `sandforge-backup.ts --list --org ORG --store ${store}" names those it keeps; a ` +
-          'snapshot taken with another --store, or with SANDFORGE_JOURNAL_DIR set otherwise, is ' +
-          'restored with that --store. Nothing was written.\n',
+        `No snapshot "op-404" in ${spaced}. "pnpm exec tsx packages/extension/cli/` +
+          `sandforge-backup.ts --list --org ORG --store ${typedWord(spaced)}" names those it ` +
+          'keeps; a snapshot taken with another --store, or with SANDFORGE_JOURNAL_DIR set ' +
+          'otherwise, is restored with that --store. Nothing was written.\n',
+      );
+    });
+  });
+
+  it('names the --list of its store, typed as it reads, for an id it has nothing of to delete', async () => {
+    await inStore(async (store) => {
+      const spaced = join(store, 'kept snapshots');
+      let stderr = '';
+      vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+        stderr += chunk;
+        return true;
+      }) as never);
+      vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+      await main(argv('--org', 'ORG', '--delete', 'op-404', '--store', spaced));
+
+      expect(process.exitCode).toBe(1);
+      process.exitCode = undefined;
+      expect(stderr).toContain(
+        `No snapshot or set op-404 of ORG in ${spaced}: nothing deleted for it. ` +
+          '"pnpm exec tsx packages/extension/cli/sandforge-backup.ts --list --org ORG ' +
+          `--store ${typedWord(spaced)}" names those it keeps.\n`,
       );
     });
   });

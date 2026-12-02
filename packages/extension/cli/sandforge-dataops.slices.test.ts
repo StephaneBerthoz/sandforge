@@ -40,6 +40,7 @@ import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { SlicedOrg, type SlicedRow } from '../src/test/slicedOrg.js';
 import { fileConfigStore } from './fileConfigStore.js';
+import { typedWord } from './invocation.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import {
   main,
@@ -311,7 +312,7 @@ describe('sandforge-dataops in slices', () => {
       );
       expect(stdout).toMatch(/ {2}slice 3 {2}Contact +masked +50 record\(s\)/);
       expect(stdout).toContain(
-        `pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org ORG --restore ${set?.setId} --store ${store}`,
+        `pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org ORG --restore ${set?.setId} --store ${typedWord(store)}`,
       );
       // The set is done: its key is gone with it.
       expect(keys()).toEqual([]);

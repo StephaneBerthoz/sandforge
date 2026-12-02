@@ -33,6 +33,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 
 import { OUTPUT_MASK_DESTROYED_WHY, OUTPUT_MASK_WHY } from './env/envOutput.js';
 import { openEnvStore } from './env/envState.js';
+import { typedWord } from './invocation.js';
 import type { CommandRunner } from './scriptRunner.js';
 import { missingFieldLine } from './sandforge-dataops.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
@@ -245,7 +246,7 @@ describe('a mask resource', () => {
     ]);
     expect(planned.actions[0]?.notes?.[0]).toContain(
       'pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org TGT --restore <the snapshot its run names> ' +
-        `--store ${await storeDirOf()}`,
+        `--store ${typedWord(await storeDirOf())}`,
     );
     // The masking's dry run counts the emails the org sends as the records
     // are written over, and the plan no longer warns that it does not.

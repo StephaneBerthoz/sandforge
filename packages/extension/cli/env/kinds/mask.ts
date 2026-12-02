@@ -67,7 +67,7 @@ import { idLists } from '../../../src/modules/dataops/RecordRemoval.js';
 import { fileConfigStore } from '../../fileConfigStore.js';
 import { masksObject, missingFieldLine, notWritableLine } from '../../sandforge-dataops.js';
 import type { RunnableScript } from '../../scriptRunner.js';
-import { commandOf } from '../../invocation.js';
+import { commandOf, typedWord } from '../../invocation.js';
 import {
   canonicalJson,
   codesSaidIn,
@@ -923,7 +923,7 @@ export interface MaskPlace {
 function restoreLine(place: MaskPlace, snapshot: string): string {
   return (
     `${commandOf('dataops')} anonymize --org ${place.alias} --restore ${snapshot} ` +
-    `--store ${place.store ?? '<its store>'}`
+    `--store ${place.store !== undefined ? typedWord(place.store) : '<its store>'}`
   );
 }
 

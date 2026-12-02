@@ -7,6 +7,7 @@ vi.mock('../../src/logger.js', () => ({
 }));
 
 import { parseArgs as parseCheckpointArgs } from '../sandforge-checkpoint.js';
+import { typedWord } from '../invocation.js';
 import type { CommandRun, CommandRunner } from '../scriptRunner.js';
 import {
   CHECKPOINT_SCRIPT,
@@ -554,6 +555,17 @@ describe('a rewind, as the checkpoint script answers it', () => {
     });
   });
 
+  it('quotes the store of the undo line as a shell reads it: a journal folder with a space in its name', () => {
+    const journalDir = '/home/qa one/.sandforge';
+    const offered = rewindUndoOf(
+      { verb: 'reset', alias: 'pool-1', checkpoint: CK, journalDir, deleted: false },
+      { exitCode: 0, status: 'success', undoUntil: '2026-11-09T09:05:00.000Z' },
+    );
+    expect(offered.offered ? offered.line : '').toBe(
+      `pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts undo --org pool-1 --checkpoint ${CK} --store ${typedWord(join(journalDir, 'checkpoints'))}`,
+    );
+  });
+
   it('offers the undo the checkpoint script offers, in its line, and none for a destroy whose checkpoints are deleted', () => {
     const until = '2026-11-09T09:05:00.000Z';
     const input = {
@@ -569,7 +581,7 @@ describe('a rewind, as the checkpoint script answers it', () => {
     expect(offered).toEqual({
       offered: true,
       until,
-      line: `pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts undo --org pool-1 --checkpoint ${CK} --store ${join('/journal', 'checkpoints')}`,
+      line: `pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts undo --org pool-1 --checkpoint ${CK} --store ${typedWord(join('/journal', 'checkpoints'))}`,
     });
     expect(undoLine(offered)).toBe(
       `undo it until ${until}, sooner if the recycle bin fills: ${offered.offered ? offered.line : ''}`,

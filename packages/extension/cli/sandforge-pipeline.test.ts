@@ -14,6 +14,7 @@ import {
   variablesOf,
   type RunOrg,
 } from './sandforge-pipeline.js';
+import { typedWord } from './invocation.js';
 
 /*
  * What `sandforge pipeline` settles before it reaches any org: its line, the
@@ -283,6 +284,22 @@ describe('takeBackOf', () => {
     expect(of('checkpoint', { orgId: '00D9', checkpointId: 'c1' })).toMatch(
       /sandforge-checkpoint\.ts delete --org UAT --checkpoint c1$/,
     );
+  });
+
+  it('quotes the store of a Sync step’s line as a shell reads it: a folder with a space in its name', () => {
+    const store = '/home/qa one/.sandforge';
+    expect(
+      takeBackOf(
+        {
+          stepType: 'sync' as never,
+          status: 'completed',
+          output: { configId: 'cfg', operationId: 'o1', totalSuccess: 3 },
+        },
+        alias,
+        store,
+        target,
+      ),
+    ).toContain(`--remove o1 --target UAT --store ${typedWord(store)}`);
   });
 
   it('names none for a step that wrote nothing, nor for a dry run', () => {

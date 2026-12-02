@@ -44,6 +44,7 @@ const validateConnection = vi.hoisted(() => vi.fn());
 
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { typedWord } from './invocation.js';
 import {
   dryRunLines,
   runWouldBeRefused,
@@ -287,7 +288,8 @@ describe('sandforge-dataops', () => {
     orgRuns.bypassGrants = [];
     stdout = '';
     stderr = '';
-    store = mkdtempSync(join(tmpdir(), 'sandforge-dataops-test-'));
+    // A space in its name: the lines printed to type take it as one word.
+    store = mkdtempSync(join(tmpdir(), 'sandforge dataops-test-'));
     process.exitCode = undefined;
     vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
       throw new ExitCalled(typeof code === 'number' ? code : undefined);
@@ -762,7 +764,7 @@ describe('sandforge-dataops', () => {
       expect(rows.slice(20)).toEqual(before.slice(20));
       const snapshotId = /snapshot (\S+): 20 record\(s\)/.exec(stdout)?.[1];
       expect(snapshotId).toBeDefined();
-      expect(stdout).toContain(`--restore ${snapshotId} --store ${store}`);
+      expect(stdout).toContain(`--restore ${snapshotId} --store ${typedWord(store)}`);
 
       stdout = '';
       const restored = await run('anonymize', '--org', 'ORG', '--restore', snapshotId!, '--yes');
@@ -1006,7 +1008,7 @@ describe('sandforge-dataops', () => {
       expect(stderr).toContain(
         restoreInterruptedLine(
           'pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org ORG ' +
-            `--restore ${snapshotId} --store ${store}`,
+            `--restore ${snapshotId} --store ${typedWord(store)}`,
         ),
       );
       expect(rows.filter((r, i) => r.Email === before[i].Email)).toHaveLength(200);

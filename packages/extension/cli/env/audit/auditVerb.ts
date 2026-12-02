@@ -45,7 +45,7 @@ import {
 } from '../../../src/modules/audit/readAudits.js';
 import type { CommandFlags } from '../../commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT } from '../../exitCodes.js';
-import { commandOf } from '../../invocation.js';
+import { commandOf, typedWord } from '../../invocation.js';
 
 export { auditsAskedOf, readAudits, type AuditOrgInput };
 
@@ -179,7 +179,7 @@ export function auditLines(
     } else if (against === undefined) {
       const org = result.org.alias ?? result.org.organizationId;
       lines.push(
-        `  before the next refresh, keep one: ${commandOf('env')} audit --file ${input.file} ` +
+        `  before the next refresh, keep one: ${commandOf('env')} audit --file ${typedWord(input.file)} ` +
           `--org ${org} --save`,
       );
     }

@@ -207,8 +207,12 @@ describe('sandforge pipeline, a Sync step', () => {
       expect(syncLine).toMatch(
         /sandforge-sync\.ts --remove \S+ --target UAT --store \S+ --include-changed$/,
       );
+      // As a shell reads the line: a path quoted for its spaces, or on
+      // Windows for its backslashes, is one word, without its quotes.
       const argsOf = (line: string, from: string): string[] => {
-        const words = line.split(' ');
+        const words = [...line.matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)].map(
+          (word) => word[1] ?? word[2] ?? word[3] ?? '',
+        );
         return words.slice(words.indexOf(from));
       };
 

@@ -87,7 +87,7 @@ import {
 } from './dataOpsAutomationCli.js';
 import { refusedLine } from './runRefused.js';
 import { relayTakes } from './relayWords.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 const HELP = `sandforge dataops — mask an org's records, and put them back, without the editor.
 
@@ -1114,7 +1114,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const reason = (answer: Posted): string => String(answer.payload?.message ?? answer.type);
   const restoreLine = (snapshotId: string): string =>
     `${commandOf('dataops')} anonymize --org ${args.org} ` +
-    `--restore ${snapshotId} --store ${args.storeDir}`;
+    `--restore ${snapshotId} --store ${typedWord(args.storeDir)}`;
   /**
    * What the org runs as the act writes the records of `objects`, read before
    * the question, said line by line, with the refusals a run would stop on.
