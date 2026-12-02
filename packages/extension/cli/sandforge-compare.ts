@@ -63,7 +63,7 @@ import { openBackupStore, toolStoreOf } from './backupStore.js';
 import { DONE_EXIT, endWith, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { nameOf } from './invocation.js';
 import { NO_TERMINAL_EXIT, typed, type PromptStreams } from './prompt.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './stopSignals.js';
 import { productionTargetRefusal } from './targetKind.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import type { InfraServices } from '../src/bridge/handlers/HandlerTypes.js';
@@ -1378,15 +1378,6 @@ async function deployFromLine(run: DeployRun): Promise<void> {
     stopped,
     question: run.halt.question,
   });
-}
-
-/**
- * What ends a stopped run at once, in the words of the signal that stopped
- * it: after a SIGTERM — a CI job cancelled or timed out — or a SIGHUP, no one
- * is there to press Ctrl-C, and any signal that follows ends the process.
- */
-function secondStopWords(signal: StopSignal): string {
-  return signal === 'SIGINT' ? 'Ctrl-C again ends it at once' : 'a second signal ends it at once';
 }
 
 /** Where a stop found a run with --deploy, as its JSON names it. */
