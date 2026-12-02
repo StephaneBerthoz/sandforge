@@ -26,11 +26,12 @@
  * what the org has counted since it began, for as long as its process runs.
  */
 
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as z from 'zod';
 import { BYTES_PER_MB, type UncountedWrites } from '@sandforge/shared';
+import { makeOwnerOnlyDirSync } from '../../core/storage/ownerOnlyFiles.js';
 
 /**
  * Minutes after its end a run's writes are taken off what `/limits` says, at
@@ -45,11 +46,12 @@ const KEPT_MS = 24 * 60 * 60_000;
 const LINES_BEFORE_PRUNE = 200;
 
 /**
- * What the folder and its files are made with: their owner's alone, as the
- * checkpoints, locks and run histories beside them are. They say which orgs
- * this user wrote to, when and how much.
+ * What the files are made with, in a folder made likewise
+ * (`ownerOnlyFiles`): their owner's alone, as the checkpoints, locks and run
+ * histories beside them are. They say which orgs this user wrote to, when
+ * and how much. The folder, made before 1.84 as the umask left it, stayed
+ * every local user's to open: it is shut as a note is added.
  */
-const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 
 const MINUTE_MS = 60_000;
@@ -189,7 +191,7 @@ function append(orgId: string, note: object, options: StorageWrittenOptions): vo
   if (!file) return;
   const now = (options.now ?? new Date()).getTime();
   try {
-    mkdirSync(options.dir ?? storageWrittenDirOf(), { recursive: true, mode: DIR_MODE });
+    makeOwnerOnlyDirSync(options.dir ?? storageWrittenDirOf());
     appendFileSync(file, `${JSON.stringify(note)}\n`, { encoding: 'utf8', mode: FILE_MODE });
     const notes = notesOf(file);
     if (notes.length <= LINES_BEFORE_PRUNE) return;

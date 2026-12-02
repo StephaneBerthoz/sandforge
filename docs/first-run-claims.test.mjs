@@ -343,6 +343,43 @@ test('the FAQ says what SandForge keeps on the machine, where the code keeps it'
     );
   }
 
+  // The run files of Sync and Seed, the links of a saved configuration and
+  // the notes of the storage gates name records and orgs too: made as the
+  // umask left them, 755 and 644, every local user read them, and a folder
+  // an earlier version made stays so until it is shut.
+  const ownerOnly = read(...EXT_SRC, 'core', 'storage', 'ownerOnlyFiles.ts');
+  assert.match(ownerOnly, /export const OWNER_ONLY_DIR_MODE = 0o700;/);
+  assert.match(ownerOnly, /export const OWNER_ONLY_FILE_MODE = 0o600;/);
+  assert.match(ownerOnly, /chmod\(target, mode\)/);
+  for (const store of [
+    read(...modules, 'sync', 'SyncRunCreations.ts'),
+    read(...modules, 'sync', 'SyncIdMap.ts'),
+  ]) {
+    assert.match(
+      store,
+      /appendFile\(filePath, content, \{ encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE \}\)/,
+    );
+    assert.match(store, /makeOwnerOnlyDir\(dirPath\)/);
+    assert.match(store, /shutOwnerOnly\(dirPath, OWNER_ONLY_DIR_MODE\)/);
+  }
+  assert.match(
+    read(...modules, 'forge', 'storageWritten.ts'),
+    /makeOwnerOnlyDirSync\(options\.dir \?\? storageWrittenDirOf\(\)\)/,
+  );
+  for (const [claim, what] of [
+    [
+      '`sync-runs/` and `seed-runs/` beside them, ids and dates only, readable by your user alone',
+      'the command line’s run files',
+    ],
+    [
+      'in `sync-links/`, ids and dates only, readable by your user alone',
+      'the panel’s run files and links',
+    ],
+    ['counts and dates only, readable by your user alone', 'the notes of the storage gates'],
+  ]) {
+    assert.ok(body.includes(claim), `${what}, their owner's alone`);
+  }
+
   assert.match(
     read(...EXT_SRC, 'bridge', 'handlers', 'FrozenDatasetHandler.ts'),
     /path\.join\(os\.homedir\(\), '\.sandforge-sas'\)/,

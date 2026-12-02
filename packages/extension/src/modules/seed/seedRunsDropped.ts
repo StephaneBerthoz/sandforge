@@ -19,6 +19,11 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import * as z from 'zod';
 import type { SeedRunDropped } from '@sandforge/shared';
+import {
+  OWNER_ONLY_DIR_MODE,
+  OWNER_ONLY_FILE_MODE,
+  shutOwnerOnly,
+} from '../../core/storage/ownerOnlyFiles.js';
 import { syncRemovalPlan, type SyncRunKept } from '../sync/SyncRunCreations.js';
 
 /** The file, under the folder the runs' folder is in, that keeps the dropped runs. */
@@ -37,17 +42,23 @@ export interface SeedRunsDroppedFiles {
 
 /**
  * Node's file system, the folder made first: a journal folder named by
- * `SANDFORGE_JOURNAL_DIR` may not be there yet.
+ * `SANDFORGE_JOURNAL_DIR` may not be there yet. The file is its owner's
+ * alone, where the platform keeps such modes (`ownerOnlyFiles`): it names
+ * the orgs runs left records in. One an earlier version made as the umask
+ * left it is shut before a line is added; the folder, which holds more than
+ * SandForge's, keeps its mode.
  */
 const NODE_FILES: SeedRunsDroppedFiles = {
   readFile: (filePath) => readFile(filePath, 'utf8'),
   appendFile: async (filePath, content) => {
-    await mkdir(dirname(filePath), { recursive: true });
-    await appendFile(filePath, content, 'utf8');
+    await mkdir(dirname(filePath), { recursive: true, mode: OWNER_ONLY_DIR_MODE });
+    await shutOwnerOnly(filePath, OWNER_ONLY_FILE_MODE);
+    await appendFile(filePath, content, { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE });
   },
   writeFile: async (filePath, content) => {
-    await mkdir(dirname(filePath), { recursive: true });
-    await writeFile(filePath, content, 'utf8');
+    await mkdir(dirname(filePath), { recursive: true, mode: OWNER_ONLY_DIR_MODE });
+    await shutOwnerOnly(filePath, OWNER_ONLY_FILE_MODE);
+    await writeFile(filePath, content, { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE });
   },
 };
 

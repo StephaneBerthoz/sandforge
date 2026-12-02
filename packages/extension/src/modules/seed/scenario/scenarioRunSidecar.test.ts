@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { BROADBAND_SUPPORT_PACK, RETAIL_ORDERS_PACK } from '@sandforge/shared';
@@ -229,5 +229,22 @@ describe('the companion file on disk', () => {
       await writeFile(scenarioSidecarPath(root, 'seed-run-1'), 'not json');
       expect((await readScenarioRunSidecar(files, root, 'seed-run-1')).kind).toBe('invalid');
     });
+
+    // It names the open cases the run wrote, by their ids: made as the umask
+    // left it, every local user read it.
+    it.skipIf(process.platform === 'win32')(
+      'keeps the file its owner’s alone, and shuts the folder of the runs an earlier version left open',
+      async () => {
+        root = await mkdtemp(path.join(os.tmpdir(), 'sandforge-scenario-sidecar-'));
+        const runs = path.join(root, 'seed-runs');
+        await mkdir(runs);
+        await chmod(runs, 0o755);
+
+        await writeScenarioRunSidecar(nodeScenarioSidecarFiles(), root, sidecar());
+
+        expect((await stat(runs)).mode & 0o777).toBe(0o700);
+        expect((await stat(scenarioSidecarPath(root, 'seed-run-1'))).mode & 0o777).toBe(0o600);
+      },
+    );
   });
 });

@@ -16,7 +16,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as z from 'zod';
 import {
@@ -30,6 +30,7 @@ import type {
   ScenarioCompileOptions,
   ScenarioPack,
 } from '@sandforge/shared';
+import { OWNER_ONLY_FILE_MODE, makeOwnerOnlyDir } from '../../../core/storage/ownerOnlyFiles';
 import { SEED_RUNS_DIR } from '../SeedRunCreations';
 import { SCENARIO_COMPANION_SUFFIX } from '../../sync/SyncRunCreations';
 import { compileScenario, ScenarioCompileError } from './compileScenario';
@@ -154,15 +155,18 @@ export interface ScenarioSidecarFiles {
   mkdir: (dirPath: string) => Promise<void>;
 }
 
-/** The companion file's operations over Node's file system. */
+/**
+ * The companion file's operations over Node's file system: it names cases by
+ * their ids, and is its owner's alone, as the runs' own files are, in their
+ * folder, which is shut as the file is written (`ownerOnlyFiles`).
+ */
 export function nodeScenarioSidecarFiles(): ScenarioSidecarFiles {
   return {
     readFile: (filePath) => readFile(filePath, 'utf8'),
-    writeFile: (filePath, content) => writeFile(filePath, content, 'utf8'),
+    writeFile: (filePath, content) =>
+      writeFile(filePath, content, { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE }),
     rename: (from, to) => rename(from, to),
-    mkdir: async (dirPath) => {
-      await mkdir(dirPath, { recursive: true });
-    },
+    mkdir: (dirPath) => makeOwnerOnlyDir(dirPath),
   };
 }
 

@@ -21,6 +21,11 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import type { AuditLogEntry } from '@sandforge/shared';
 import type { LocalRun } from '../../bridge/handlers/removalSweep.js';
+import {
+  OWNER_ONLY_DIR_MODE,
+  OWNER_ONLY_FILE_MODE,
+  shutOwnerOnlySync,
+} from '../../core/storage/ownerOnlyFiles.js';
 
 /** How far after a load recorded in the sas an entry left without a mark is still taken for it. */
 export const UNMARKED_ENTRY_MARGIN_MS = 15 * 60_000;
@@ -140,10 +145,21 @@ interface IndexedLoad extends MarkedLoad {
   organizationId: string;
 }
 
-/** Add a load the command line ran to the index of `journalDir`. */
+/**
+ * Add a load the command line ran to the index of `journalDir`: its owner's
+ * alone, where the platform keeps such modes (`ownerOnlyFiles`), as it names
+ * the orgs this machine loaded into. One an earlier version made as the
+ * umask left it is shut before the line is added; the journal folder, which
+ * holds more than the index, keeps its mode.
+ */
 export function indexLoad(journalDir: string, load: IndexedLoad): void {
-  mkdirSync(journalDir, { recursive: true });
-  appendFileSync(path.join(journalDir, LOADS_INDEX_FILE), `${JSON.stringify(load)}\n`);
+  mkdirSync(journalDir, { recursive: true, mode: OWNER_ONLY_DIR_MODE });
+  const index = path.join(journalDir, LOADS_INDEX_FILE);
+  shutOwnerOnlySync(index, OWNER_ONLY_FILE_MODE);
+  appendFileSync(index, `${JSON.stringify(load)}\n`, {
+    encoding: 'utf8',
+    mode: OWNER_ONLY_FILE_MODE,
+  });
 }
 
 /** Two ids of one org: the 15 characters both forms of an id begin with. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -63,6 +63,25 @@ describe('the Seed runs the bound on their files dropped', () => {
 
     expect((await nodeSeedRunsDropped(journal).find('op-big'))?.runId).toBe('op-big');
   });
+
+  // A line names a run, the org it left records in and their counts: made as
+  // the umask left it, every local user read it.
+  it.skipIf(process.platform === 'win32')(
+    'keeps its file its owner’s alone, one an earlier version left readable shut at the next run it notes, and one written again whole',
+    async () => {
+      const file = join(dir, SEED_RUNS_DROPPED_FILE);
+      await nodeSeedRunsDropped(dir).note(seed('op-1'));
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+
+      chmodSync(file, 0o644);
+      await nodeSeedRunsDropped(dir).note(seed('op-2'));
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+
+      chmodSync(file, 0o644);
+      await new SeedRunsDropped(file, undefined, 2).note(seed('op-3'));
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+    },
+  );
 
   it('names how a CSV import or a clone wrote the run', async () => {
     await nodeSeedRunsDropped(dir).note({ ...seed('op-csv'), origin: 'csv' });

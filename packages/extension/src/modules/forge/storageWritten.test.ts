@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -414,6 +422,21 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       expect(statSync(file).mode & 0o777).toBe(0o600);
       for (let n = 0; n < 300; n++) noteStorageSaid(OTHER, 5, { dir: own, now: at(n) });
       expect(statSync(join(own, `${OTHER.slice(0, 15)}.ndjson`)).mode & 0o777).toBe(0o600);
+    },
+  );
+
+  // Made before 1.84 as the umask left it, the folder stayed every local
+  // user's to open: a mode given to mkdir holds only for what it makes.
+  it.skipIf(process.platform === 'win32')(
+    'shuts the folder an earlier version left open as it notes what a gate read',
+    () => {
+      const own = join(dir, 'storage-written');
+      mkdirSync(own);
+      chmodSync(own, 0o755);
+
+      noteStorageSaid(ORG, 5, { dir: own, now: at(0) });
+
+      expect(statSync(own).mode & 0o777).toBe(0o700);
     },
   );
 

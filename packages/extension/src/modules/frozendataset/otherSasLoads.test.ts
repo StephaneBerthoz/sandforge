@@ -189,6 +189,21 @@ describe('the index of the command line’s loads', () => {
     ]);
   });
 
+  // Its lines name the orgs this machine loaded into, and when: made as the
+  // umask left it, every local user read it.
+  it.skipIf(process.platform === 'win32')(
+    'keeps the index its owner’s alone, one an earlier version left readable shut at the next load',
+    () => {
+      const index = path.join(dir, LOADS_INDEX_FILE);
+      indexLoad(dir, { organizationId: ORG, sas: 'sha256:a', endedAt: END });
+      expect(fs.statSync(index).mode & 0o777).toBe(0o600);
+
+      fs.chmodSync(index, 0o644);
+      indexLoad(dir, { organizationId: ORG, sas: 'sha256:a', endedAt: END });
+      expect(fs.statSync(index).mode & 0o777).toBe(0o600);
+    },
+  );
+
   it('passes over a line that does not read, and gives nothing without an index', () => {
     expect(indexedLoadsOf(dir, ORG)).toEqual([]);
     fs.writeFileSync(path.join(dir, LOADS_INDEX_FILE), `not json\n{"endedAt":1}\n`);
