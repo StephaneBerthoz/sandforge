@@ -199,6 +199,7 @@ import {
   type ForgeAutomationWrite,
   type MutedAutomation,
   type MutePlan,
+  type CheckpointObject,
   type CheckpointRefusal,
   type CheckpointRefusalCode,
   type ForgeRemovalSpan,
@@ -1788,6 +1789,35 @@ export function addedStorageMB(
   );
 }
 
+/**
+ * What a rewind's journal says it deleted that Undo couldn't bring back, per
+ * object and reason: of an object Salesforce undeletes only with its parent,
+ * what it deleted on its own; and what it deleted before a record it points
+ * at that went too, which Salesforce keeps in the recycle bin for good. What
+ * it brought back since is not among it.
+ */
+export function undoCannotOfJournal(
+  read: Pick<RewindJournalRead, 'did'>,
+  objects: ReadonlyArray<Pick<CheckpointObject, 'objectApiName' | 'undeletable'>>,
+): RewindUndoCannot[] {
+  const alone = new Set(
+    objects.filter((object) => !object.undeletable).map((object) => object.objectApiName),
+  );
+  const back = new Set(read.did.broughtBack.flatMap(({ ids }) => ids.map(keyOf)));
+  const before = new Set((read.did.deletedBeforeParent ?? []).flatMap(({ ids }) => ids.map(keyOf)));
+  const cannot: RewindUndoCannot[] = [];
+  for (const { objectApiName, ids } of read.did.deleted) {
+    const gone = ids.map(keyOf).filter((key) => !back.has(key));
+    const beforeParent = gone.filter((key) => before.has(key)).length;
+    const withParent = alone.has(objectApiName) ? gone.length - beforeParent : 0;
+    if (withParent > 0) cannot.push({ objectApiName, count: withParent });
+    if (beforeParent > 0) {
+      cannot.push({ objectApiName, count: beforeParent, reason: 'deletedBeforeParent' });
+    }
+  }
+  return cannot;
+}
+
 /** The reasons a plan keeps a record it would delete, for what hangs from it. */
 const KEPT_TO_DELETE: ReadonlySet<RewindPlanLeftReason> = new Set([
   'outsideNotAccepted',
@@ -2451,7 +2481,12 @@ class Rewind {
       rewound: true,
       result: this.resultOf({
         rewindId: newFolderId('rw', this.now()),
-        status: residual.length > 0 || unread.length > 0 ? 'partial' : 'success',
+        // Something changed as it read the org: what it read no longer holds.
+        status: residual.some((entry) => entry.reason === 'changedDuringRewind')
+          ? 'unstable'
+          : residual.length > 0 || unread.length > 0
+            ? 'partial'
+            : 'success',
         tally: {
           deleted: setsLeft ? [setsLeft] : [],
           restored: [],
@@ -2790,26 +2825,7 @@ class Rewind {
    * deleted.
    */
   private undoCannotOf(read: RewindJournalRead): RewindUndoCannot[] {
-    const alone = new Set(
-      this.request.checkpoint.objects
-        .filter((object) => !object.undeletable)
-        .map((object) => object.objectApiName),
-    );
-    const back = new Set(read.did.broughtBack.flatMap(({ ids }) => ids.map(keyOf)));
-    const before = new Set(
-      (read.did.deletedBeforeParent ?? []).flatMap(({ ids }) => ids.map(keyOf)),
-    );
-    const cannot: RewindUndoCannot[] = [];
-    for (const { objectApiName, ids } of read.did.deleted) {
-      const gone = ids.map(keyOf).filter((key) => !back.has(key));
-      const beforeParent = gone.filter((key) => before.has(key)).length;
-      const withParent = alone.has(objectApiName) ? gone.length - beforeParent : 0;
-      if (withParent > 0) cannot.push({ objectApiName, count: withParent });
-      if (beforeParent > 0) {
-        cannot.push({ objectApiName, count: beforeParent, reason: 'deletedBeforeParent' });
-      }
-    }
-    return cannot;
+    return undoCannotOfJournal(read, this.request.checkpoint.objects);
   }
 
   private resultOf(parts: {
@@ -4551,6 +4567,9 @@ class Rewind {
       }
       if (found.length === 0) continue;
       const rows = await this.whoChanged(verify.dir, name, found);
+      // As the rewind first read the org, before it wrote anything.
+      const firstRead =
+        verify.dir === fresh.dir ? rows : await this.whoChanged(fresh.dir, name, found);
       const kept = this.keptOf(last, name);
       // Gone for good when the rewind began: the preview it acted on named it
       // among what can't be taken back, and nothing the rewind sends reaches
@@ -4578,7 +4597,16 @@ class Rewind {
         }
         const row = rows.get(keyOf(id));
         const after = dateMs(row?.at) > this.before;
-        const own = after && this.isOwn(id, row);
+        // Changed after Tr, and so already as the rewind first read the org,
+        // before its first write, and not since: nobody's doing but someone
+        // else's, whoever the org names. On an org whose people sign in as the
+        // user SandForge connects as, a relation changed as the rewind read
+        // the org was taken for its own, said kept in the words of the
+        // relations kept with their contacts, and the rewind said partial.
+        const read = firstRead.get(keyOf(id));
+        const beforeWriting =
+          after && dateMs(read?.at) > this.before && dateMs(row?.at) <= dateMs(read?.at);
+        const own = after && !beforeWriting && this.isOwn(id, row);
         if (after && !own) {
           add(name, 'changedDuringRewind', id, row?.by ? { by: row.by } : {});
           continue;
@@ -4810,18 +4838,20 @@ class Rewind {
    * Why the last plan kept a record of `objectApiName` it would otherwise act
    * on, in the rewind's words: by the ids it names, or, for a record to delete
    * it did not hand the removal, by the reason it kept that object's records
-   * for. Undefined for a record it did not keep.
+   * for. Undefined for a record it did not keep, and for one it names left
+   * for a reason of no such words — changed while the rewind ran —: said in
+   * the words of the others, a relation changed as the rewind read the org
+   * was said kept with its contact, live.
    */
   private keptOf(
     made: PlanMade,
     objectApiName: string,
   ): (id: string, cls: RewindClass) => string | undefined {
-    const entries = made.plan.left.filter(
-      (entry) => entry.objectApiName === objectApiName && KEPT_WORDS[entry.reason] !== undefined,
-    );
+    const ofObject = made.plan.left.filter((entry) => entry.objectApiName === objectApiName);
+    const entries = ofObject.filter((entry) => KEPT_WORDS[entry.reason] !== undefined);
     return (id, cls) => {
       if (entries.length === 0) return undefined;
-      const named = entries.find((entry) => entry.ids.some((held) => keyOf(held) === keyOf(id)));
+      const named = ofObject.find((entry) => entry.ids.some((held) => keyOf(held) === keyOf(id)));
       if (named) return KEPT_WORDS[named.reason];
       if (BRICK_OF[cls] === 'removal' && !made.plan.deletes.has(keyOf(id)))
         return KEPT_WORDS[entries[0].reason];

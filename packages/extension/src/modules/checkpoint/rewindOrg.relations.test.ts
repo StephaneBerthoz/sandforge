@@ -9,6 +9,7 @@ import {
   CHILDREN,
   COLLEAGUE,
   FIELDS,
+  PREVIEWED,
   SINCE,
   STAMP_FIELDS,
   T0,
@@ -19,6 +20,7 @@ import {
   id,
   previewed,
   removeTaken,
+  request,
   resultOf,
   rewound,
   taken,
@@ -27,7 +29,9 @@ import {
   RewindTestOrg,
   type Taken,
 } from '../../test/rewindTestOrg.js';
+import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import { previewDirOf, rewindDirOf } from './OrgCheckpointStore.js';
+import { previewCheckpoint } from './previewCheckpoint.js';
 import { rewindStepsOf, selectionDiff } from './rewindBounds.js';
 import { planSelection, snapshotRowsOf } from './rewindPlan.js';
 
@@ -367,9 +371,9 @@ describe('the relation of a contact to its account, its contact kept', () => {
    * its contact by the dates the removal reads, and Salesforce deletes a
    * contact's relation to its own account only with the contact.
    */
-  const rolesChangedAsItReads = (t: Taken): void => {
+  const rolesChangedAsItReads = (t: Taken, n = 4, by = COLLEAGUE): void => {
     t.org.refuse.set(
-      relation(4),
+      relation(n),
       'To remove a direct relationship between a contact and an account, change the ' +
         "contact's primary account or delete the contact.",
     );
@@ -379,11 +383,64 @@ describe('the relation of a contact to its account, its contact kept', () => {
       const at = await read();
       if (!changed) {
         changed = true;
-        t.org.edit(RELATION, relation(4), { Roles: 'Decision Maker' }, COLLEAGUE);
+        t.org.edit(RELATION, relation(n), { Roles: 'Decision Maker' }, by);
       }
       return at;
     };
   };
+
+  it('names the relation changed as it reads as changed while it ran, its status unstable, though the user who changed it is the one it writes as', async () => {
+    // On an org of one user, the one SandForge connects as, a change made as
+    // the rewind read the org was taken for the rewind's own, and the
+    // relation it kept for it named in the words of the relations kept with
+    // their contacts, the rewind said partial.
+    const t = await afterTheRun(surveyed);
+    const diff = await previewed(t);
+    rolesChangedAsItReads(t, 5, MEMORY_ORG_USER);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(result.status, JSON.stringify(result.residual)).toBe('unstable');
+    expect(result.residual).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          objectApiName: RELATION,
+          reason: 'changedDuringRewind',
+          by: MEMORY_ORG_USER,
+          count: 1,
+          ids: [relation(5)],
+        }),
+        expect.objectContaining({
+          objectApiName: RELATION,
+          reason: 'kept',
+          count: 1,
+          ids: [relation(4)],
+        }),
+      ]),
+    );
+  });
+
+  it('never names a relation changed while it ran, and again once it wrote, in the words of the relations kept with their contacts', async () => {
+    const t = await afterTheRun((org) => {
+      surveyed(org);
+      org.add('Account', { Id: account(6), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    });
+    const diff = await previewed(t);
+    rolesChangedAsItReads(t, 5, MEMORY_ORG_USER);
+    // Changed again by the same user once the rewind deletes.
+    t.org.beforeDelete = () => {
+      t.org.beforeDelete = undefined;
+      clock.now += 2_000;
+      t.org.edit(RELATION, relation(5), { Roles: 'Influencer' }, MEMORY_ORG_USER);
+    };
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(t.org.deletes.flatMap(({ ids }) => ids)).toEqual([account(6)]);
+    const words = result.residual.filter((entry) => entry.ids.includes(relation(5)));
+    expect(words).toHaveLength(1);
+    expect(words[0]?.message ?? '').not.toContain('only with the contact');
+  });
 
   it('is never sent on its own when changed as the rewind reads: kept, with its contact, and the rewind not refused for what Undo couldn’t bring back', async () => {
     const t = await afterTheRun();
@@ -564,5 +621,54 @@ describe('the relation of a contact to its account, brought back from the recycl
     expect(kept.left).toEqual([
       { objectApiName: 'Contact', reason: 'outsideNotAccepted', count: 1 },
     ]);
+  });
+});
+
+describe('the estimate of a rewind that keeps an account for what hangs from one of its contacts', () => {
+  /**
+   * A survey, outside the checkpoint, answered by the run's first contact,
+   * and more contacts made under the same account: without --accept-outside
+   * the contact stays, and so does the account, and the account's other
+   * contacts no longer go with it but are deleted one by one, each read for
+   * what hangs from it. Priced as gone with their account, a rewind that
+   * kept one was estimated 91 requests and sent 113, live.
+   */
+  const run = (org: RewindTestOrg): void => {
+    org.add(SURVEY, {
+      Id: survey(1),
+      Score__c: 9,
+      Contact__c: contact(4),
+      LastModifiedById: COLLEAGUE,
+    });
+    for (let n = 10; n < 610; n++) contactMade(org, n, account(4));
+  };
+
+  /** What the rewind of the run sent, against what its own preview estimated. */
+  async function sentAndEstimated(
+    acceptOutside: boolean,
+  ): Promise<{ sent: number; estimated: number }> {
+    const t = await afterTheRun(run);
+    clock.now = PREVIEWED;
+    const preview = await previewCheckpoint(
+      { org: t.org, store: t.store },
+      { ...request(t), acceptOutside },
+    );
+    if (!preview.previewed) throw new Error(preview.refusal.message);
+    const result = resultOf(
+      await rewound(t, preview.diff.previewId, {
+        request: { acceptOutside, reusesPreview: preview.diff },
+      }),
+    );
+    removeTaken();
+    return { sent: result.apiRequests.used, estimated: preview.estimate.apiRequests };
+  }
+
+  it('prices the contacts the account it keeps no longer takes along, deleted one by one: its estimate holds what it sends', async () => {
+    const kept = await sentAndEstimated(false);
+    const along = await sentAndEstimated(true);
+
+    expect(kept.sent).toBeGreaterThan(along.sent);
+    // The contacts deleted one by one cost what going with the account did not.
+    expect(kept.estimated, JSON.stringify({ kept, along })).toBeGreaterThanOrEqual(kept.sent);
   });
 });

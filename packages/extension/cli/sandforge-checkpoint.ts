@@ -127,8 +127,11 @@ import {
 } from '../src/modules/checkpoint/rewindEmails.js';
 import { DUPLICATE_SET_OBJECT } from '../src/modules/checkpoint/rewindDuplicateSets.js';
 import { rewindWriters } from '../src/modules/checkpoint/rewindPlan.js';
-import { undoPlansOf } from '../src/modules/checkpoint/rewindJournal.js';
-import { REWIND_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/rewindOrg.js';
+import { readRewindJournal, undoPlansOf } from '../src/modules/checkpoint/rewindJournal.js';
+import {
+  REWIND_AUTOMATION_LIFTED_BY,
+  undoCannotOfJournal,
+} from '../src/modules/checkpoint/rewindOrg.js';
 import { UNDO_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/undoCheckpoint.js';
 import { HELD_WHEN_PICKED } from '../src/modules/checkpoint/checkpointScope.js';
 import {
@@ -2199,9 +2202,21 @@ export function previewLines(
         'nothing to rewind.',
     );
   }
+  // What Undo couldn't bring back of what it deletes is counted where the
+  // table says what can't be undone: left out, the column said 0 above the
+  // line that named it.
+  const undoCannotOf = (o: RewindDiffObject): number =>
+    diff.undoCannot
+      .filter((cannot) => cannot.objectApiName === o.objectApiName)
+      .reduce((total, cannot) => total + cannot.count, 0);
   const shown = diff.objects.filter(
     (o) =>
-      toDeleteOf(o) + o.toGiveBack.records + toBringBackOf(o) + toRecreateOf(o) + cannotUndoOf(o) >
+      toDeleteOf(o) +
+        o.toGiveBack.records +
+        toBringBackOf(o) +
+        toRecreateOf(o) +
+        cannotUndoOf(o) +
+        undoCannotOf(o) >
       0,
   );
   if (shown.length > 0) {
@@ -2214,7 +2229,7 @@ export function previewLines(
       lines.push(
         `  ${o.objectApiName.padEnd(width)}  ${count(toDeleteOf(o)).padStart(8)}  ` +
           `${count(o.toGiveBack.records).padStart(9)}  ${count(toBringBackOf(o)).padStart(10)}  ` +
-          `${count(cannotUndoOf(o)).padStart(10)}`,
+          `${count(cannotUndoOf(o) + undoCannotOf(o)).padStart(10)}`,
       );
     }
   }
@@ -2707,6 +2722,19 @@ export function selectionLines(plan: RewindSelectionPlan): string[] {
       `  also deleted with them, outside the objects named: ${someOf(along)} — made since ` +
         'under the records it deletes, they go to the recycle bin with them, and an undo ' +
         'brings them back with them',
+    );
+  }
+  // An order past Draft keeps the account it goes with from its delete: set
+  // back to Draft first, which nothing said, and brought back a draft.
+  const drafted = others.flatMap((act) =>
+    (act.withParent ?? 0) > 0 && setBackToDraftOf([act.objectApiName]).length > 0
+      ? [`${act.objectApiName} ${count(act.withParent ?? 0)}`]
+      : [],
+  );
+  if (drafted.length > 0) {
+    lines.push(
+      `  set back to Draft first: ${someOf(drafted)} — past Draft, an order keeps the record it ` +
+        'goes with from its delete; an undo brings it back a draft',
     );
   }
   // Gone with them, they would stay in the bin for good all the same: sent
@@ -4645,6 +4673,11 @@ export interface UndoCounts {
    * the one way Salesforce deletes one — an update.
    */
   drafted: number;
+  /**
+   * Of {@link bringBack}, what the rewind said Undo couldn't bring back:
+   * tried, and named as it fails. Absent, none.
+   */
+  cannot?: number;
 }
 
 /**
@@ -4662,9 +4695,16 @@ export function undoLine(
     `undo the rewind ${rewindId} of ${orgName} to '${checkpoint.name}' (open until ` +
     `${when(until)}, sooner if the recycle bin fills)` +
     (counts
-      ? `: it brings back ${count(counts.bringBack)} record(s) the rewind deleted` +
+      ? `: it brings back ${count(counts.bringBack - (counts.cannot ?? 0))} record(s) the ` +
+        'rewind deleted' +
         ((counts.bringBackAlong ?? 0) > 0
           ? `, with the ${count(counts.bringBackAlong ?? 0)} that went with them`
+          : '') +
+        // Said beside what it brings back, as the rewind said it: announced
+        // whole, an undo said it brought back 3 records, then 2 and the loss.
+        ((counts.cannot ?? 0) > 0
+          ? ` — and tries ${count(counts.cannot ?? 0)} more, which the rewind said Undo ` +
+            "couldn't bring back —"
           : '') +
         ', gives ' +
         `${count(counts.giveBack)} record(s) back the values they had before it, and sends ` +
@@ -4699,7 +4739,12 @@ async function undoCounts(
     const folder = store.folderOf(entry.organizationId, entry.checkpointId);
     const plans = await undoPlansOf(folder, rewindId, checkpoint.objects);
     try {
+      const cannot = undoCannotOfJournal(
+        await readRewindJournal(folder, rewindId),
+        checkpoint.objects,
+      ).reduce((total, { count }) => total + count, 0);
       return {
+        ...(cannot > 0 ? { cannot } : {}),
         bringBack: plans.bringBack.count,
         bringBackAlong: plans.comesWithParent.count,
         giveBack: plans.giveBack.count,

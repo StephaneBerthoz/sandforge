@@ -2823,6 +2823,40 @@ describe('sandforge-checkpoint undo', () => {
     expect(JSON.parse(again.stdout)).toMatchObject({ refusal: { code: 'NOT_FOUND' } });
   });
 
+  it('says, before it asks, the record its rewind said Undo couldn’t bring back apart from those it brings back', async () => {
+    const h = harness();
+    // Salesforce undeletes a case of this org only with its parent: deleted on its own, it stays.
+    h.org.comesBackOnlyWithParent.add('Case');
+    await taken(h, '--name', 'Before UAT');
+    clock = T0 + 60_000;
+    h.org.add('Case', { Id: id('500', 2), Subject: 'New', LastModifiedById: COLLEAGUE });
+    clock = T0 + 120_000;
+    h.org.ticking = true;
+    const rewound = await h.run(
+      'rewind',
+      '--org',
+      'DEV-SB',
+      '--checkpoint',
+      'Before UAT',
+      '--yes',
+      '--accept-automation',
+      '--accept-no-undo',
+      '--json',
+    );
+    expect(rewound.code, rewound.stderr).toBe(0);
+    expect((JSON.parse(rewound.stdout) as { undo: { cannot: unknown[] } }).undo.cannot).toEqual([
+      expect.objectContaining({ count: 1 }),
+    ]);
+    clock += 60_000;
+
+    const asked = await h.run('undo', '--org', 'DEV-SB');
+
+    expect(asked.stdout).toContain(
+      'it brings back 0 record(s) the rewind deleted — and tries 1 more, which the rewind said ' +
+        "Undo couldn't bring back —, gives",
+    );
+  });
+
   it('still takes back the rewind that wrote, after a later rewind the org refused every write of: exit 0, the org as before the first', async () => {
     const h = harness();
     h.org.add('Case', { Id: id('500', 3), Subject: 'Emptied' });

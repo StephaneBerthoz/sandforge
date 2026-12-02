@@ -1979,6 +1979,23 @@ describe('rewindLines, undoLines and resultJson', () => {
     ).not.toContain('Draft');
   });
 
+  it('says, before an undo asks, the records the rewind deleted that it said Undo couldn’t bring back, apart from those it brings back', () => {
+    const counts = { bringBack: 3, giveBack: 0, remove: 0, along: 0, remade: 0, drafted: 0 };
+
+    const line = undoLine('DEV-SB', checkpoint, 'rw-1', '2026-11-06T17:00:00.000Z', {
+      ...counts,
+      cannot: 1,
+    });
+
+    expect(line).toContain(
+      'it brings back 2 record(s) the rewind deleted — and tries 1 more, which the rewind said ' +
+        "Undo couldn't bring back —, gives 0 record(s)",
+    );
+    expect(undoLine('DEV-SB', checkpoint, 'rw-1', '2026-11-06T17:00:00.000Z', counts)).toContain(
+      'it brings back 3 record(s) the rewind deleted, gives',
+    );
+  });
+
   it('says a rewind that went through, what it did, how long it can be undone and what it sent', () => {
     const lines = rewindLines(
       'DEV-SB',
@@ -2772,6 +2789,27 @@ describe('files', () => {
     expect(lines.join('\n')).not.toContain('also deleted with them');
   });
 
+  it('counts in its table’s Can’t undo what Undo couldn’t bring back of what it deletes, as the line under it says', () => {
+    const diff = {
+      ...diffOf([
+        object({
+          objectApiName: 'Opportunity',
+          toDelete: { createdSince: 1, broughtBackSince: 0, comesBackWithParent: 0 },
+        }),
+      ]),
+      undoCannot: [
+        { objectApiName: 'Opportunity', count: 1, reason: 'deletedBeforeParent' as const },
+      ],
+    };
+    const lines = previewLines('DEV-SB', checkpoint, { diff, estimate });
+
+    const row = lines.find((line) => line.startsWith('  Opportunity '));
+    expect(row?.trim().split(/\s+/)).toEqual(['Opportunity', '1', '0', '0', '1']);
+    expect(lines.some((line) => line.startsWith("  undo couldn't bring back: Opportunity 1"))).toBe(
+      true,
+    );
+  });
+
   it('says nothing of files for a checkpoint taken before they were held', () => {
     const lines = previewLines('DEV-SB', checkpoint, {
       diff: diffOf([object({ toGiveBack: { records: 1, fields: 1, clearedLookups: 0 } })]),
@@ -3317,6 +3355,33 @@ describe('selectionLines and keptLines', () => {
     expect(lines.find((line) => line.startsWith('  also deleted with them'))).toContain(
       'Opportunity 2',
     );
+  });
+
+  it('says an order of an object not named that goes with what it deletes is set back to Draft first, and comes back a draft', () => {
+    const lines = selectionLines(
+      planOf([
+        {
+          objectApiName: 'Order',
+          picked: false,
+          toDelete: 1,
+          withParent: 1,
+          toGiveBack: 0,
+          toBringBack: 0,
+          toRecreate: 0,
+        },
+        contacts,
+      ]),
+    );
+
+    expect(lines).toContain(
+      '  set back to Draft first: Order 1 — past Draft, an order keeps the record it goes ' +
+        'with from its delete; an undo brings it back a draft',
+    );
+    expect(
+      selectionLines(
+        planOf([{ ...contacts, objectApiName: 'Case', picked: false, withParent: 1 }]),
+      ).join('\n'),
+    ).not.toContain('Draft');
   });
 
   it('leaves the other objects as they are, said so plainly, when it deletes nothing of them', () => {

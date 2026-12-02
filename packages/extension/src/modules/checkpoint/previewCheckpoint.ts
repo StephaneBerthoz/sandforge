@@ -488,9 +488,12 @@ export async function previewCheckpoint(
   // Of a rewind limited to some objects, what goes with a parent is what goes
   // with a parent it deletes, as its own plan says: the diff counts what goes
   // with any, and a rewind of contacts alone, their accounts left, was
-  // estimated 25 requests and sent 89.
+  // estimated 25 requests and sent 89. So it is of a rewind that keeps what
+  // records outside hang from: the contacts of an account it kept no longer
+  // went with it, each deleted on its own and read for what hangs from it,
+  // and a rewind estimated 91 requests sent 113, live.
   const priced =
-    plan !== undefined && picked !== undefined
+    plan !== undefined
       ? {
           ...selected,
           withParentDeleted: plan.acts.flatMap(({ objectApiName, withParent }) =>
