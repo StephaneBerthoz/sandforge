@@ -6,10 +6,12 @@ import {
   PHONE_FORMS,
   contactPointRuleWords,
   contactPointsReadBy,
+  drawnFieldsOf,
   formsOutcome,
   nextForms,
   otherFormsOf,
   refusedFormsLines,
+  unreachableRuleLines,
   type FormsTried,
   type UnreachableField,
 } from './contactPointForms.js';
@@ -251,13 +253,53 @@ describe('contactPointsReadBy and contactPointRuleWords', () => {
   });
 });
 
+describe('drawnFieldsOf and unreachableRuleLines', () => {
+  it('finds the fields a seed drew unreachable and names the rules that read them, and no other', () => {
+    const fields = drawnFieldsOf([
+      { LastName: 'Roe', Email: 'ana@courriel.test', Phone: '+33 6 39 98 00 01' },
+      { LastName: 'Doe', Email: 'jane@acme.com', Phone: null, Fax: '+33 1 23 45 67 89' },
+    ]);
+
+    expect(fields).toEqual([
+      { name: 'Email', kind: 'email' },
+      { name: 'Phone', kind: 'phone' },
+    ]);
+    expect(
+      unreachableRuleLines(
+        [
+          { name: 'Phone_Format', reads: ['Phone'] },
+          { name: 'Fax_Format', reads: ['Fax'] },
+          { name: 'Unread' },
+        ],
+        fields,
+      ),
+    ).toEqual([
+      'validation rule Phone_Format reads Phone, which the run writes unreachable: refused, a ' +
+        'row goes again with another unreachable form — a phone number in up to 3 other ' +
+        'layouts of the same fictional number — then without the field',
+    ]);
+  });
+});
+
 describe('refusedFormsLines', () => {
   it('says, field by field, the rows written under another form and those written without the field', () => {
     expect(
       refusedFormsLines({
         refusedForms: [
-          { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
-          { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 2, withoutField: 1 },
+          {
+            objectApiName: 'Contact',
+            field: 'Email',
+            kind: 'email',
+            otherForm: 1,
+            withoutField: 0,
+          },
+          {
+            objectApiName: 'Contact',
+            field: 'Phone',
+            kind: 'phone',
+            otherForm: 2,
+            withoutField: 1,
+          },
         ],
       }),
     ).toEqual([

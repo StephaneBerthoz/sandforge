@@ -55,6 +55,7 @@ const DETAIL_KEYS: Readonly<Record<string, string>> = {
   targetRecordTypes: 'forgeRun.gaps.detail.targetRecordTypes',
   mapTo: 'forgeRun.gaps.detail.targetRecordTypes',
   editOn: 'forgeRun.gaps.detail.editOn',
+  readsUnreachable: 'forgeRun.gaps.detail.readsUnreachable',
 };
 
 /**

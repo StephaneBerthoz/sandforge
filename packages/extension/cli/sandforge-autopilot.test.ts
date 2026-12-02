@@ -826,7 +826,13 @@ describe('contactPointLines', () => {
         fields: [{ objectApiName: 'Contact', field: 'Email', kind: 'email', values: 1 }],
         values: 1,
         refusedForms: [
-          { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+          {
+            objectApiName: 'Contact',
+            field: 'Email',
+            kind: 'email',
+            otherForm: 1,
+            withoutField: 0,
+          },
         ],
       },
     });

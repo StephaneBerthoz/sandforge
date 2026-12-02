@@ -1670,6 +1670,7 @@
       "validationRules_other": "{{count}} regras de validação ativas do destino, que uma simulação não consegue avaliar: um registro que uma delas recuse é contado como gravado.",
       "validationRulesUnread": "Não foi possível listar as regras de validação do destino ({{reason}}): qualquer uma delas pode recusar um registro contado como gravado.",
       "stoppedAt": "A simulação parou em {{object}}: {{error}}. Uma execução também pararia ali.",
+      "ruleReadsUnreachable": "Lê {{fields}}, que a execução grava inalcançável: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo.",
       "readCut": "A leitura parou em {{cap}} registros, o limite: uma execução copia uma parte deste objeto. Para copiar o restante, aumente sandforge.sync.maxRecordsPerObject (50.000 no máximo), ou leia-o em fatias com um filtro em CreatedDate, um intervalo por execução.",
       "readCutAtMost": "A leitura parou em {{cap}} registros, o máximo que uma execução mantém de um objeto: uma execução copia uma parte dele. Para copiar o restante, leia-o em fatias com um filtro em CreatedDate, um intervalo por execução.",
       "runNow": "Executar a sincronização agora",
@@ -5539,7 +5540,8 @@
       "detail": {
         "allowedValues": "Valores permitidos",
         "targetRecordTypes": "Tipos de registro do destino",
-        "editOn": "Edição necessária em"
+        "editOn": "Edição necessária em",
+        "readsUnreachable": "Lê o que a execução grava inalcançável (recusado, um registro volta com o endereço sob .test ou o telefone em outra escrita do mesmo número fictício, depois sem o campo)"
       },
       "byDefault": "Sem decisão: {{decision}}.",
       "lifted": "O silenciamento a libera ({{permission}}, em {{set}}).",

@@ -74,7 +74,9 @@ function formatRuleTarget(options: { phoneRefusedAlways?: boolean } = {}) {
       if (typeof phone === 'string' && (options.phoneRefusedAlways || !phoneRuleHolds(phone))) {
         fields.push('Phone');
       }
-      return fields.length > 0 ? refused(...fields) : { id: TARGET_CONTACT, success: true, errors: [] };
+      return fields.length > 0
+        ? refused(...fields)
+        : { id: TARGET_CONTACT, success: true, errors: [] };
     });
   };
   const deps: DataSyncDeps = {

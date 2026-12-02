@@ -98,7 +98,10 @@ import { toSaveOutcomes } from '../src/core/common/existingRecordMatch.js';
 import { readColumnsApart } from '../src/core/common/wideRead.js';
 import { ProductionGuard } from '../src/core/precheck/ProductionGuard.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
-import { refusedFormsLines } from '../src/modules/forge/stages/contactPointForms.js';
+import {
+  contactPointRuleWords,
+  refusedFormsLines,
+} from '../src/modules/forge/stages/contactPointForms.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { OperationOutcome } from '../src/modules/sync/DataSync.js';
@@ -1593,6 +1596,13 @@ export function simulationLines(
         lines.push(
           `        ${rule.name}${rule.field ? ` (${rule.field})` : ''}: ${rule.message || '(no message)'}`,
         );
+        // A rule that may refuse the form the run writes an email or a phone
+        // in, and what the run does then.
+        if (rule.readsUnreachable && rule.readsUnreachable.length > 0) {
+          lines.push(
+            `          ${contactPointRuleWords(rule.readsUnreachable.map((field) => ({ field })))}`,
+          );
+        }
       }
     }
   }

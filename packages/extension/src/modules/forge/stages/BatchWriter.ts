@@ -2364,8 +2364,7 @@ export class BatchWriter {
     }
     const leftOut = step?.leftOut ?? named;
     const roundsLeft =
-      row.refusals.filter((refusal) => refusal.formed === undefined).length <
-      ROUNDS_WITHOUT_FIELDS;
+      row.refusals.filter((refusal) => refusal.formed === undefined).length < ROUNDS_WITHOUT_FIELDS;
     if (leftOut && roundsLeft) {
       const leaving = new Set(leftOut.map(({ field }) => field));
       write.refusedOnTheirFields.push({

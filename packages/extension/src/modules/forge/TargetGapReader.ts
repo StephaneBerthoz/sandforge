@@ -93,7 +93,9 @@ import {
   type CreateFacts,
   type NotCreatableBy,
 } from './targetCreators.js';
-import { holdsOnlyOnChange } from './validationRuleFormula.js';
+import { fieldsReadBy, holdsOnlyOnChange } from './validationRuleFormula.js';
+import { contactPointOf } from '../../core/precheck/PIIDetector.js';
+import { contactPointRuleWords } from './stages/contactPointForms.js';
 
 /**
  * The most validation rule formulas a read reads one request each, when it is
@@ -265,6 +267,7 @@ export type GapRunScope = Partial<
     | 'fieldExclusions'
     | 'fieldMappings'
     | 'excludedObjects'
+    | 'keepContactPoints'
   >
 >;
 
@@ -364,6 +367,8 @@ interface ReadRule {
   bypasses: string[];
   /** The custom permissions among them, by name. */
   permissions: string[];
+  /** The fields of the record its formula reads (`fieldsReadBy`), once read. */
+  reads?: string[];
 }
 
 /**
@@ -489,6 +494,13 @@ export interface ActiveValidationRule {
    * ({@link ActiveRulesOptions}), and a rule whose formula was read.
    */
   liftedBy?: string[];
+  /**
+   * The fields of the record the rule's formula reads (`fieldsReadBy`), read
+   * off its words and never evaluated: what tells a rule that may refuse an
+   * address or a number a run makes unreachable. Absent when the formula was
+   * not read.
+   */
+  reads?: string[];
 }
 
 /** What a read of the active validation rules keeps beside them. */
@@ -576,6 +588,8 @@ async function markChangeOnlyRules(
             if (typeof formula !== 'string') return;
             if (holdsOnlyOnChange(formula)) rule.onChangeOnly = true;
             if (options.liftedBy) rule.liftedBy = bypassesOf(formula).permissions;
+            const reads = fieldsReadBy(formula);
+            if (reads) rule.reads = reads;
           },
           // Unread, the rule stays one that may refuse an insert.
           refused: () => undefined,
@@ -1015,6 +1029,8 @@ export class TargetGapReader {
       }
       rule.formula = 'read';
       Object.assign(rule, bypassesOf(formula));
+      const reads = fieldsReadBy(formula);
+      if (reads) rule.reads = reads;
       // The definition names the field by its API name, where the rule's row
       // gives its label in the org's language: on a French org, "Adresse
       // e-mail" for Email, which matched no field, and the rule offered no
@@ -1169,7 +1185,16 @@ export class TargetGapReader {
         : undefined;
 
     const gaps: ForgeGap[] = [
-      ...rules.map((rule) => validationGap(rule, heldKnown ? held : undefined, grants)),
+      ...rules.map((rule) =>
+        validationGap(
+          rule,
+          heldKnown ? held : undefined,
+          grants,
+          scope.keepContactPoints === true
+            ? []
+            : unreachableReadBy(rule, targetFields.get(rule.objectApiName)),
+        ),
+      ),
       ...duplicates.map((rule) => duplicateGap(rule, definitions.get(rule.fullName.toLowerCase()))),
       ...objects.flatMap((objectApiName) => {
         // An object the target's user may not create: one gap, which holds
@@ -1264,18 +1289,46 @@ function notCreatableGap(
 }
 
 /**
+ * The fields of the target a rule's formula reads that a run makes
+ * unreachable before it writes them — its email and phone fields, and the
+ * texts their API name gives to either (`contactPointOf`) — by their API
+ * names, in the formula's order. Read off the formula's words, never
+ * evaluated: a rule of `\.[A-Z]{2,4}$` on `Email`, the commonest of
+ * Salesforce orgs, refuses `.invalid`, and a run into a client sandbox met
+ * it unannounced. Nothing for a rule whose formula was not read, or an object
+ * the target would not describe.
+ */
+function unreachableReadBy(rule: ReadRule, fields: readonly GapField[] | undefined): string[] {
+  if (!rule.reads || !fields) return [];
+  const byName = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
+  const read: string[] = [];
+  for (const name of rule.reads) {
+    const field = byName.get(name.toLowerCase());
+    if (field && contactPointOf(field.name, field.type) && !read.includes(field.name)) {
+      read.push(field.name);
+    }
+  }
+  return read;
+}
+
+/**
  * A validation rule as a gap: a warning, rows may be refused — written again
  * without the field it shows its error on, which is what the writer does with
  * a row a rule refuses on a field. A rule the user the run writes as is kept
  * out of by a permission they hold refuses nothing: an info. For a bypass
  * the user does not hold, the permission sets that hold it, as `grants`
  * found them (`detail.assign`, {@link gapAssignEntry}); nothing when they
- * could not be read, or the user holds a bypass of the rule already.
+ * could not be read, or the user holds a bypass of the rule already. The
+ * fields its formula reads that the run makes unreachable (`unreachable`),
+ * whose form it may refuse: a row it refuses on one goes again in other
+ * forms, as unreachable, before it goes without the field
+ * (`detail.readsUnreachable`).
  */
 function validationGap(
   rule: ReadRule,
   held: ReadonlySet<string> | undefined,
   grants: readonly ForgeBypassGrant[] | undefined,
+  unreachable: readonly string[] = [],
 ): ForgeGap {
   const heldBypasses = held ? rule.permissions.filter((name) => held.has(name.toLowerCase())) : [];
   const assign =
@@ -1299,6 +1352,7 @@ function validationGap(
       ...(rule.bypasses.length > 0 ? { bypasses: rule.bypasses } : {}),
       ...(heldBypasses.length > 0 ? { heldBypasses } : {}),
       ...(assign.length > 0 ? { assign } : {}),
+      ...(unreachable.length > 0 ? { readsUnreachable: [...unreachable] } : {}),
     },
     decisions,
     ...(rule.field ? { defaultDecision: 'leave_empty' as const } : {}),
@@ -1655,6 +1709,7 @@ function gapWords(gap: ForgeGap, lifted = false): string {
       );
     case 'validation_rule': {
       const on = gap.field ? ` on ${gap.field}` : '';
+      const unreachable = textsOf(detail.readsUnreachable);
       const notes = [
         ...textsOf(detail.bypasses).map((bypass) => `not when ${bypass}`),
         ...(textsOf(detail.heldBypasses).length > 0
@@ -1664,7 +1719,12 @@ function gapWords(gap: ForgeGap, lifted = false): string {
           : []),
         ...(detail.formula === 'notRead' ? ['formula not read'] : []),
         ...(detail.formula === 'unreadable' ? ['formula unreadable'] : []),
-        ...(gap.field && !lifted ? [`a row it refuses goes again without ${gap.field}`] : []),
+        ...(unreachable.length > 0 && !lifted
+          ? [contactPointRuleWords(unreachable.map((field) => ({ field })))]
+          : []),
+        ...(gap.field && !lifted && !unreachable.includes(gap.field)
+          ? [`a row it refuses goes again without ${gap.field}`]
+          : []),
       ];
       const message = text(detail.message) ? `: "${text(detail.message)}"` : '';
       return `validation rule "${text(detail.rule)}"${on}${message}${notes.length > 0 ? ` (${notes.join('; ')})` : ''}`;

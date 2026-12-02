@@ -270,6 +270,15 @@ import { holdOutputWhole } from './wholeOutput.js';
 import type { ScenarioPack } from '@sandforge/shared';
 import { readAgentCatalog, type AgentCatalogRead } from '../src/modules/agentforce/agentCatalog.js';
 import { toolingQueryAll, type ToolingQueries } from '../src/modules/seed/scenario/scenarioOrg.js';
+import {
+  toolingQueriesOver,
+  toolingValidationRules,
+} from '../src/modules/forge/TargetGapReader.js';
+import { toolingRetrievesOver } from '../src/modules/forge/TargetAutomationReader.js';
+import {
+  drawnFieldsOf,
+  unreachableRuleLines,
+} from '../src/modules/forge/stages/contactPointForms.js';
 import { seedKnowledge, type KnowledgeOrg } from '../src/modules/seed/seedKnowledge.js';
 import {
   keepScenarioRun,
@@ -2615,6 +2624,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const dryRoles = args.dryRun ? rolesOfADryRun() : undefined;
   /** Ids a dry run gives what it plans, each once across the run. */
   let dryIds = 0;
+  // The target's rules that read an address or a number the seed draws
+  // unreachable, which a dry run names beside the object: a rule of
+  // `\.[A-Z]{2,4}$` refuses a domain under `.example`, a phone rule the drawn
+  // layout. Read once per object, their formulas read and never evaluated.
+  const readRules = args.dryRun
+    ? toolingValidationRules(
+        toolingQueryAll(toolingOf(conn)),
+        toolingQueriesOver(conn),
+        toolingRetrievesOver(conn),
+      )
+    : undefined;
+  const rulesNamed = new Set<string>();
   const insert = async (
     orgId: string,
     objectApiName: string,
@@ -2630,6 +2651,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             watchedBy(writePath.duplicateRules, objectApiName),
           ),
       );
+      if (readRules && !rulesNamed.has(objectApiName)) {
+        rulesNamed.add(objectApiName);
+        const drawn = drawnFieldsOf(records);
+        const rules = drawn.length > 0 ? await readRules([objectApiName]).catch(() => []) : [];
+        for (const line of unreachableRuleLines(rules, drawn)) {
+          log(`  [dry-run] ${objectApiName}: ${line}`);
+        }
+      }
       // Answered record by record, as the REST path answers: rows placed by
       // key under these are then planned as the run places them.
       const ids = records.map(() => `dry-${dryIds++}`);

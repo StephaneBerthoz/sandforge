@@ -527,6 +527,33 @@ describe('ReviewGapsTab', () => {
       expect(renderHook(() => useUndecidedBlockingGaps()).result.current).toBe(1);
     });
 
+    it('names in its own words the email and phone fields a rule reads, which the run writes unreachable', () => {
+      const format: ForgeGap = {
+        id: forgeGapId('validation_rule', 'Contact', 'Email', undefined, 'Email_Format'),
+        kind: 'validation_rule',
+        severity: 'warning',
+        source: 'metadata',
+        objectApiName: 'Contact',
+        field: 'Email',
+        rows: 0,
+        detail: { rule: 'Email_Format', readsUnreachable: ['Email'] },
+        decisions: ['leave_empty', 'ignore'],
+      };
+      act(() => {
+        useForgeStore.getState().setGaps('metadata', [format]);
+        useForgeStore.getState().setGaps('simulation', []);
+      });
+      render(<ReviewGapsTab />);
+
+      const detail = within(item(format)).getByTestId('gap-detail').textContent ?? '';
+      expect(detail).toContain(
+        'Reads what the run writes unreachable (refused, a record goes again with an address ' +
+          'under .test or the phone in another layout of the same fictional number, then ' +
+          'without the field)Email',
+      );
+      expect(detail).not.toContain('readsUnreachable');
+    });
+
     it('maps a refused value in one pick, shows it chosen, and takes it back', () => {
       render(<ReviewGapsTab />);
       fireEvent.change(within(item(REFUSED)).getByTestId('gap-map-value'), {

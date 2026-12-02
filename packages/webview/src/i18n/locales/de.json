@@ -1670,6 +1670,7 @@
       "validationRules_other": "{{count}} aktive Validierungsregeln des Ziels, die eine Simulation nicht auswerten kann: Ein Datensatz, den eine von ihnen ablehnt, wird als geschrieben gezählt.",
       "validationRulesUnread": "Die Validierungsregeln des Ziels konnten nicht aufgelistet werden ({{reason}}): Jede von ihnen kann einen als geschrieben gezählten Datensatz ablehnen.",
       "stoppedAt": "Die Simulation hat bei {{object}} angehalten: {{error}}. Ein Lauf würde dort ebenfalls anhalten.",
+      "ruleReadsUnreachable": "Liest {{fields}}, was der Lauf unerreichbar schreibt: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld.",
       "readCut": "Das Lesen endete bei {{cap}} Datensätzen, der Grenze: Ein Lauf kopiert einen Teil dieses Objekts. Um den Rest zu kopieren, erhöhen Sie sandforge.sync.maxRecordsPerObject (höchstens 50.000) oder lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf.",
       "readCutAtMost": "Das Lesen endete bei {{cap}} Datensätzen, dem Höchsten, das ein Lauf von einem Objekt hält: Ein Lauf kopiert einen Teil davon. Um den Rest zu kopieren, lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf.",
       "runNow": "Synchronisierung jetzt starten",
@@ -5539,7 +5540,8 @@
       "detail": {
         "allowedValues": "Zulässige Werte",
         "targetRecordTypes": "Datensatztypen des Ziels",
-        "editOn": "Bearbeitungsrecht nötig für"
+        "editOn": "Bearbeitungsrecht nötig für",
+        "readsUnreachable": "Liest, was der Lauf unerreichbar schreibt (abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld)"
       },
       "byDefault": "Ohne Entscheidung: {{decision}}.",
       "lifted": "Das Stummschalten hebt sie auf ({{permission}}, im Satz {{set}}).",

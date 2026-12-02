@@ -1670,6 +1670,7 @@
       "validationRules_other": "{{count}} règles de validation actives de la cible, qu'une simulation ne peut pas évaluer : un enregistrement que l'une d'elles refuse est compté comme écrit.",
       "validationRulesUnread": "Les règles de validation de la cible n'ont pas pu être listées ({{reason}}) : chacune peut refuser un enregistrement compté comme écrit.",
       "stoppedAt": "La simulation s'est arrêtée sur {{object}} : {{error}}. Une exécution s'y arrêterait aussi.",
+      "ruleReadsUnreachable": "Lit {{fields}}, que le run écrit injoignable : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ.",
       "readCut": "La lecture s'est arrêtée à {{cap}} enregistrements, la borne : une exécution copie une partie de cet objet. Pour copier le reste, relevez sandforge.sync.maxRecordsPerObject (50 000 au plus), ou lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution.",
       "readCutAtMost": "La lecture s'est arrêtée à {{cap}} enregistrements, le plus qu'une exécution tienne d'un objet : une exécution en copie une partie. Pour copier le reste, lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution.",
       "runNow": "Lancer la synchronisation maintenant",
@@ -5539,7 +5540,8 @@
       "detail": {
         "allowedValues": "Valeurs autorisées",
         "targetRecordTypes": "Types d'enregistrement de la cible",
-        "editOn": "Modification requise sur"
+        "editOn": "Modification requise sur",
+        "readsUnreachable": "Lit ce que le run écrit injoignable (refusé, un enregistrement repart avec l'adresse sous .test ou le téléphone dans une autre écriture du même numéro fictif, puis sans le champ)"
       },
       "byDefault": "Sans décision : {{decision}}.",
       "lifted": "Levée quand les automatisations sont rendues muettes ({{permission}}, dans {{set}}).",

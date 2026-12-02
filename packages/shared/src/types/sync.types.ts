@@ -1077,6 +1077,15 @@ export interface SyncValidationRule {
   message: string;
   /** The field it shows its error on; absent for the top of the page. */
   field?: string;
+  /**
+   * The email and phone fields its formula reads that the run makes
+   * unreachable before it writes them, by their names in the target: read off
+   * the formula, never evaluated. Refused on one, a record goes again with an
+   * address under `.test` or the number in another layout of the same
+   * fictional one, then without the field. Absent when it reads none, or the
+   * configuration keeps them as read.
+   */
+  readsUnreachable?: string[];
 }
 
 /** Records a simulation counts refused for one reason the target names by its status code. */

@@ -13074,6 +13074,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       fieldExclusions: args.fieldExclusions,
       fieldMappings: args.fieldMappings,
       excludedObjects: objectsLeftOut,
+      // Whether the run makes the emails and phone numbers unreachable: a
+      // rule that reads one is named with what the run does if it refuses.
+      ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
     },
   );
   // A gap a decision of the run answers — a default from --config given to

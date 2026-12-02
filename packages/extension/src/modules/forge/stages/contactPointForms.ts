@@ -118,7 +118,8 @@ function reservedNumberOf(value: string): ReservedNumber | undefined {
       trunkPrefix !== '' && national.startsWith(trunkPrefix)
         ? national.slice(trunkPrefix.length)
         : national;
-    if (nationalNumber.test(withoutTrunk)) return { countryCode, trunkPrefix, national: withoutTrunk };
+    if (nationalNumber.test(withoutTrunk))
+      return { countryCode, trunkPrefix, national: withoutTrunk };
     if (nationalNumber.test(national)) return { countryCode, trunkPrefix, national };
   }
   return undefined;
@@ -370,16 +371,54 @@ export function contactPointsReadBy(
 }
 
 /**
+ * The fields of rows a seed drew that hold an address or a number nobody can
+ * be reached at (`drawnContactPointOf`), each once, in the order met: those a
+ * format rule of the target may refuse in the form drawn.
+ */
+export function drawnFieldsOf(
+  records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): Array<{ name: string; kind: ForgeContactPointKind }> {
+  const found = new Map<string, { name: string; kind: ForgeContactPointKind }>();
+  for (const record of records) {
+    for (const [name, value] of Object.entries(record)) {
+      if (found.has(name)) continue;
+      const point = drawnContactPointOf(value);
+      if (point) found.set(name, { name, kind: point.kind });
+    }
+  }
+  return [...found.values()];
+}
+
+/**
+ * A line per rule whose formula reads one of `fields`, the addresses and
+ * numbers a run writes unreachable: its name, what it reads, and what the run
+ * does if it refuses them. Read off the formulas, never evaluated.
+ */
+export function unreachableRuleLines(
+  rules: ReadonlyArray<{ readonly name: string; readonly reads?: readonly string[] }>,
+  fields: ReadonlyArray<{ readonly name: string; readonly kind: ForgeContactPointKind }>,
+): string[] {
+  return rules.flatMap((rule) => {
+    const read = contactPointsReadBy(rule.reads, fields);
+    return read.length > 0 ? [`validation rule ${rule.name} ${contactPointRuleWords(read)}`] : [];
+  });
+}
+
+/**
  * What a line says of a rule that reads fields the run makes unreachable, and
  * what the run does if the rule refuses them: tried again under other forms,
- * as unreachable, then written without the field. Empty when it reads none.
+ * as unreachable, then written without the field. Empty when it reads none. A
+ * field of no kind named is said with the forms of both.
  */
-export function contactPointRuleWords(read: readonly ForgeContactPointRead[]): string {
+export function contactPointRuleWords(
+  read: ReadonlyArray<Pick<ForgeContactPointRead, 'field'> & { kind?: ForgeContactPointKind }>,
+): string {
   if (read.length === 0) return '';
   const kinds = new Set(read.map((r) => r.kind));
+  const unknown = kinds.has(undefined);
   const forms = [
-    ...(kinds.has('email') ? ['an address once under .test'] : []),
-    ...(kinds.has('phone')
+    ...(kinds.has('email') || unknown ? ['an address once under .test'] : []),
+    ...(kinds.has('phone') || unknown
       ? [`a phone number in up to ${PHONE_FORMS} other layouts of the same fictional number`]
       : []),
   ].join(', ');

@@ -114,8 +114,20 @@ describe('contactPointsAudit', () => {
         ],
         values: 4,
         refusedForms: [
-          { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 2, withoutField: 0 },
-          { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 1, withoutField: 1 },
+          {
+            objectApiName: 'Contact',
+            field: 'Email',
+            kind: 'email',
+            otherForm: 2,
+            withoutField: 0,
+          },
+          {
+            objectApiName: 'Contact',
+            field: 'Phone',
+            kind: 'phone',
+            otherForm: 1,
+            withoutField: 1,
+          },
         ],
       }),
     ).toEqual({

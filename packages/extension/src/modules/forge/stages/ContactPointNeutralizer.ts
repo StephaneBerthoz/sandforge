@@ -57,7 +57,11 @@ import type {
 import { contactPointOf } from '../../../core/precheck/PIIDetector.js';
 import { DeterministicPseudonymizer } from '../../frozendataset/DeterministicPseudonymizer.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
-import { NEUTRALIZED_ADDRESS, type FormOutcome, type UnreachableField } from './contactPointForms.js';
+import {
+  NEUTRALIZED_ADDRESS,
+  type FormOutcome,
+  type UnreachableField,
+} from './contactPointForms.js';
 
 /** The most characters an email field takes: 80, whatever the object. */
 export const EMAIL_FIELD_LENGTH = 80;
