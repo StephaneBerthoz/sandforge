@@ -467,10 +467,7 @@ const HEX_ALLOWLIST: Readonly<Record<string, string>> = {
  * The files that may still write the old description shade, #868686, each
  * with why. Taken off as soon as the file no longer writes it.
  */
-const OLD_SHADE_LEFT: Readonly<Record<string, string>> = {
-  'pages/Welcome/WhatsNewPage.tsx':
-    'the notes of each release, whose four fallbacks go with the notes of the next one',
-};
+const OLD_SHADE_LEFT: Readonly<Record<string, string>> = {};
 
 /** The product's own TypeScript: no tests, no test infrastructure under `testing/`. */
 function productionSources(): string[] {

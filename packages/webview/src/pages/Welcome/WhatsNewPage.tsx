@@ -45,7 +45,7 @@ const CATEGORY_ICONS: Record<FeatureCategory, React.ReactNode> = {
     >
       <path
         d="M14.5 2.5l3 3-2 2-1.5-1.5-4 4 1.5 1.5-2 2-3-3 2-2 1.5 1.5 4-4-1.5-1.5 2-2z"
-        fill="var(--sf-text-secondary, #868686)"
+        fill="var(--sf-text-secondary)"
       />
     </svg>
   ),
@@ -1508,7 +1508,7 @@ export const WhatsNewPage: React.FC<WhatsNewPageProps> = ({ version, onDismiss }
       <h1 className="text-2xl font-bold mb-2" style={{ color: 'var(--sf-text-link)' }}>
         {t('onboarding.whatsNewTitle')}
       </h1>
-      <p className="text-sm mb-6" style={{ color: 'var(--sf-text-secondary, #868686)' }}>
+      <p className="text-sm mb-6" style={{ color: 'var(--sf-text-secondary)' }}>
         SandForge v{version}
         {releases.length > 1 && (
           <>
@@ -1532,7 +1532,7 @@ export const WhatsNewPage: React.FC<WhatsNewPageProps> = ({ version, onDismiss }
               <h2
                 id={`release-${release.version}-title`}
                 className="text-xs font-semibold uppercase tracking-wide"
-                style={{ color: 'var(--sf-text-secondary, #868686)' }}
+                style={{ color: 'var(--sf-text-secondary)' }}
               >
                 {release.version}
               </h2>
@@ -1552,10 +1552,7 @@ export const WhatsNewPage: React.FC<WhatsNewPageProps> = ({ version, onDismiss }
                   <h3 className="text-sm font-semibold" style={{ color: 'var(--sf-text-primary)' }}>
                     {t(feature.titleKey)}
                   </h3>
-                  <p
-                    className="text-xs mt-0.5"
-                    style={{ color: 'var(--sf-text-secondary, #868686)' }}
-                  >
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--sf-text-secondary)' }}>
                     {t(feature.descKey)}
                   </p>
                   {feature.navigateTo && (
