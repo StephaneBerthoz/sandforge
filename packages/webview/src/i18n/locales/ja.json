@@ -7858,6 +7858,7 @@
       "readingAgain": "{{org}} を再度読み取っています…",
       "toDelete_other": "削除 {{formatted}} 件",
       "toDeleteHint": "チェックポイント以降に作成されたもの",
+      "keptForOutside_other": "この巻き戻しで削除するはずの {{formatted}} 件のレコードを残します。チェックしたオブジェクト以外のその後に作成されたレコードが、それらまたはそれらが保持するレコードに依存しており、削除するとそれらも削除されるためです。それらのレコードと一緒に削除するには「{{box}}」をチェックしてください。",
       "toGiveBack_other": "値を戻す {{formatted}} 件",
       "toGiveBackHint": "その後に変更されたもの",
       "toBringBack_other": "復元 {{formatted}} 件",

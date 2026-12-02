@@ -8359,6 +8359,8 @@
       "toDelete_one": "{{formatted}} a excluir",
       "toDelete_other": "{{formatted}} a excluir",
       "toDeleteHint": "criados desde o ponto de verificação",
+      "keptForOutside_one": "{{formatted}} registro mantido do que este retrocesso excluiria: dele, ou do que ele contém, dependem registros criados desde então fora dos objetos marcados, que sua exclusão levaria junto; marque “{{box}}” para excluí-lo junto com esses registros.",
+      "keptForOutside_other": "{{formatted}} registros mantidos do que este retrocesso excluiria: deles, ou do que eles contêm, dependem registros criados desde então fora dos objetos marcados, que sua exclusão levaria junto; marque “{{box}}” para excluí-los junto com esses registros.",
       "toGiveBack_one": "{{formatted}} com valores a devolver",
       "toGiveBack_other": "{{formatted}} com valores a devolver",
       "toGiveBackHint": "alterados desde então",

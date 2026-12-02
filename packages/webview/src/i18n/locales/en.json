@@ -8359,6 +8359,8 @@
       "toDelete_one": "{{formatted}} to delete",
       "toDelete_other": "{{formatted}} to delete",
       "toDeleteHint": "created since the checkpoint",
+      "keptForOutside_one": "{{formatted}} record kept of what this rewind would delete: records made since outside the objects ticked hang from it, or from what it holds, which its deletion would take along — tick “{{box}}” to delete it, those records with it.",
+      "keptForOutside_other": "{{formatted}} records kept of what this rewind would delete: records made since outside the objects ticked hang from them, or from what they hold, which their deletion would take along — tick “{{box}}” to delete them, those records with them.",
       "toGiveBack_one": "{{formatted}} to restore values",
       "toGiveBack_other": "{{formatted}} to restore values",
       "toGiveBackHint": "changed since",

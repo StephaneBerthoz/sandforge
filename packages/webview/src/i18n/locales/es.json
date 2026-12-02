@@ -8359,6 +8359,8 @@
       "toDelete_one": "{{formatted}} por eliminar",
       "toDelete_other": "{{formatted}} por eliminar",
       "toDeleteHint": "creados desde el punto de control",
+      "keptForOutside_one": "{{formatted}} registro se mantiene de lo que este retroceso eliminaría: de él, o de lo que contiene, dependen registros creados desde entonces fuera de los objetos marcados, que su eliminación se llevaría; marque “{{box}}” para eliminarlo junto con esos registros.",
+      "keptForOutside_other": "{{formatted}} registros se mantienen de lo que este retroceso eliminaría: de ellos, o de lo que contienen, dependen registros creados desde entonces fuera de los objetos marcados, que su eliminación se llevaría; marque “{{box}}” para eliminarlos junto con esos registros.",
       "toGiveBack_one": "{{formatted}} con valores por devolver",
       "toGiveBack_other": "{{formatted}} con valores por devolver",
       "toGiveBackHint": "modificados desde entonces",

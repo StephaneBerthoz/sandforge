@@ -8359,6 +8359,8 @@
       "toDelete_one": "{{formatted}} zu löschen",
       "toDelete_other": "{{formatted}} zu löschen",
       "toDeleteHint": "seit dem Prüfpunkt erstellt",
+      "keptForOutside_one": "{{formatted}} Datensatz von dem behalten, was dieses Zurücksetzen löschen würde: seitdem erstellte Datensätze außerhalb der angehakten Objekte hängen an ihm oder an dem, was er hält, und seine Löschung würde sie mitnehmen – haken Sie „{{box}}“ an, um ihn mit diesen Datensätzen zu löschen.",
+      "keptForOutside_other": "{{formatted}} Datensätze von dem behalten, was dieses Zurücksetzen löschen würde: seitdem erstellte Datensätze außerhalb der angehakten Objekte hängen an ihnen oder an dem, was sie halten, und ihre Löschung würde sie mitnehmen – haken Sie „{{box}}“ an, um sie mit diesen Datensätzen zu löschen.",
       "toGiveBack_one": "{{formatted}} erhält seine Werte zurück",
       "toGiveBack_other": "{{formatted}} erhalten ihre Werte zurück",
       "toGiveBackHint": "seitdem geändert",

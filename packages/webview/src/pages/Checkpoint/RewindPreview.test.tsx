@@ -2338,6 +2338,48 @@ describe('RewindPreview, limited to some objects', () => {
     );
   });
 
+  it('says under its numbers what the rewind of the objects ticked keeps for what hangs outside them, and the box that deletes it, until that box is ticked', () => {
+    // Read on a client's org: a rewind of a run's objects led with "0 to
+    // delete", a feed item its automation made holding the contact, and that
+    // the account; what it kept, and the way out, were said further down alone.
+    renderPreview();
+    answerPreview(threeObjects());
+    pick('Contact');
+    pick('Case');
+    settle();
+    answerPlan({
+      objects: ['Account'],
+      acts: [
+        {
+          objectApiName: 'Account',
+          picked: true,
+          toDelete: 0,
+          toGiveBack: 1,
+          toBringBack: 2,
+          toRecreate: 0,
+        },
+      ],
+      left: [
+        { objectApiName: 'Account', reason: 'outsideNotAccepted', count: 1 },
+        { objectApiName: 'Account', reason: 'holdsLeft', count: 2 },
+        { objectApiName: 'Account', reason: 'needsUnpickedParent', count: 4 },
+      ],
+      needs: [],
+      undoCannot: [],
+    });
+
+    expect(screen.getByTestId('checkpoint-preview-number-delete').textContent).toBe('0 to delete');
+    expect(screen.getByTestId('checkpoint-preview-kept-for-outside').textContent).toBe(
+      '3 records kept of what this rewind would delete: records made since outside the objects ' +
+        'ticked hang from them, or from what they hold, which their deletion would take along — ' +
+        'tick “Allow deletions that cascade to child records of the objects not ticked” to ' +
+        'delete them, those records with them.',
+    );
+
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-outside-unpicked'));
+    expect(screen.queryByTestId('checkpoint-preview-kept-for-outside')).toBeNull();
+  });
+
   it('says nothing of the links between files and records of a rewind that leaves the files out, never that the checkpoint holds none', () => {
     renderPreview(readyCheckpoint({ files: { documents: 3, links: 4, anchored: 3 } }));
     answerPreview({ diff: filesDiff() });

@@ -8359,6 +8359,8 @@
       "toDelete_one": "{{formatted}} à supprimer",
       "toDelete_other": "{{formatted}} à supprimer",
       "toDeleteHint": "créés depuis le point de contrôle",
+      "keptForOutside_one": "{{formatted}} enregistrement gardé sur ce que ce retour arrière supprimerait : des enregistrements créés depuis, hors des objets cochés, en dépendent, ou dépendent de ce qu'il porte, et sa suppression les emporterait. Cochez « {{box}} » pour le supprimer, ces enregistrements avec lui.",
+      "keptForOutside_other": "{{formatted}} enregistrements gardés sur ce que ce retour arrière supprimerait : des enregistrements créés depuis, hors des objets cochés, en dépendent, ou dépendent de ce qu'ils portent, et leur suppression les emporterait. Cochez « {{box}} » pour les supprimer, ces enregistrements avec eux.",
       "toGiveBack_one": "{{formatted}} retrouvera ses valeurs",
       "toGiveBack_other": "{{formatted}} retrouveront leurs valeurs",
       "toGiveBackHint": "modifiés depuis",

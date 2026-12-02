@@ -7544,6 +7544,62 @@ for (const theme of SCANNED_THEMES) {
       expect(shortfalls, shortfalls.join('\n')).toEqual([]);
     });
 
+    test('Checkpoint preview of a rewind limited to some objects that keeps records for what hangs outside them: what it keeps, under its numbers', async ({
+      page,
+    }) => {
+      const checkpoint = readyCheckpoint({ checkpointId: 'ck-axe-kept' });
+      await openPanel(bridge, page, 'checkpoint', theme);
+      await bridge.seedOrgs(MOCK_ORGS);
+      await bridge.waitForMessage('checkpoint:list', { timeout: 10_000 });
+      await answerAll(page, 'checkpoint:list', 'checkpoint:list:response', {
+        checkpoints: [listEntry(checkpoint)],
+      });
+      await page.getByTestId('checkpoint-rewind-ck-axe-kept').click();
+      await bridge.waitForMessage('checkpoint:preview', { timeout: 10_000 });
+      await answerAll(page, 'checkpoint:preview', 'checkpoint:preview:response', {
+        ...plainPreview('ck-axe-kept', 'pv-axe-kept'),
+      });
+      await page.getByRole('checkbox', { name: 'Rewind Account' }).uncheck();
+      await bridge.waitForMessage('checkpoint:plan-selection', { timeout: 10_000 });
+      // The contacts alone: a feed item made since under one holds it.
+      await answerAll(page, 'checkpoint:plan-selection', 'checkpoint:plan-selection:response', {
+        checkpointId: 'ck-axe-kept',
+        previewId: 'pv-axe-kept',
+        plan: {
+          objects: ['Contact'],
+          acts: [
+            {
+              objectApiName: 'Contact',
+              picked: true,
+              toDelete: 0,
+              toGiveBack: 2,
+              toBringBack: 0,
+              toRecreate: 0,
+            },
+          ],
+          left: [{ objectApiName: 'Contact', reason: 'outsideNotAccepted', count: 1 }],
+          needs: [],
+          undoCannot: [],
+        },
+      });
+      await expect(page.getByTestId('checkpoint-preview-kept-for-outside')).toContainText(
+        '1 record kept of what this rewind would delete',
+      );
+
+      const results = await checkAccessibility(page);
+      expectNoViolations(results);
+      expect(
+        await contrastMeasuredIn(
+          page,
+          results,
+          '[data-testid="checkpoint-preview-kept-for-outside"]',
+        ),
+        'axe measured no text of what the rewind keeps',
+      ).toBeGreaterThan(0);
+      const shortfalls = await themeContrastShortfalls(page, vscodeTheme(theme));
+      expect(shortfalls, shortfalls.join('\n')).toEqual([]);
+    });
+
     test('Checkpoint preview holding Rewind: the boxes it waits for said under it, each a link to its box', async ({
       page,
     }) => {
