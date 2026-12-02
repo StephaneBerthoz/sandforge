@@ -62,9 +62,6 @@ const PHONE_IN_TEXT = /\+?(?<!\d)\d(?:[\s.()/-]{0,2}\d){6,}/g;
 /** A value made of a number alone. */
 const NUMBER_ONLY = /^[\d\s.()/+-]+$/;
 
-/** The forms of an address tried after the first: one. */
-export const EMAIL_FORMS = 1;
-
 /** The forms of a phone number tried after the first: three at most. */
 export const PHONE_FORMS = 3;
 
