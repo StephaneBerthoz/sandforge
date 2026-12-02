@@ -427,6 +427,51 @@ describe('BackgroundOperationRegistry', () => {
     });
   });
 
+  describe('onSettled', () => {
+    it('tells once the promise of an operation settles, completed, failed or aborted before it', async () => {
+      // Aborted, an operation runs on to its next call: its run is over when
+      // its promise settles, not when Cancel is pressed.
+      const settled = vi.fn();
+      registry.onSettled(settled);
+      let finish: () => void = () => undefined;
+      registry.register(
+        'op-aborted',
+        'seed',
+        'Seed',
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+        new AbortController(),
+      );
+      registry.register('op-done', 'sync', 'Sync', Promise.resolve(), new AbortController());
+      registry.register(
+        'op-failed',
+        'forge',
+        'Forge',
+        Promise.reject(new Error('refused')),
+        new AbortController(),
+      );
+
+      registry.abort('op-aborted');
+      await vi.waitFor(() => expect(settled).toHaveBeenCalledTimes(2));
+      expect(settled.mock.calls.map(([id]) => id).sort()).toEqual(['op-done', 'op-failed']);
+
+      finish();
+      await vi.waitFor(() => expect(settled).toHaveBeenCalledTimes(3));
+      expect(settled).toHaveBeenLastCalledWith('op-aborted');
+    });
+
+    it('returns a function that stops telling', async () => {
+      const settled = vi.fn();
+      registry.onSettled(settled)();
+      registry.register('op-1', 'sync', 'Sync', Promise.resolve(), new AbortController());
+      await vi.waitFor(() => expect(registry.get('op-1')?.status).toBe('completed'));
+      await Promise.resolve();
+
+      expect(settled).not.toHaveBeenCalled();
+    });
+  });
+
   describe('dispose', () => {
     it('should clear all operations and listeners', () => {
       const listener = vi.fn();

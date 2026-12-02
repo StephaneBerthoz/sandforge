@@ -23,7 +23,8 @@
  * into the same org at once did not see each other: the second's gate read
  * room the first was about to take, the first noting nothing until it ended.
  * A run still writing is taken off by what it was let through to write less
- * what the org has counted since it began, for as long as its process runs.
+ * what the org has counted since it began, for as long as its process runs,
+ * or until whatever ran it is over ({@link noteStorageEnded}).
  */
 
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -121,6 +122,7 @@ const noteSchema = z.union([
     at: z.string(),
     wrote: z.record(z.string(), z.number()),
     run: runKeySchema.optional(),
+    mb: z.number().positive().optional(),
   }),
   z.object({
     at: z.string(),
@@ -138,6 +140,12 @@ interface Wrote {
   at: number;
   wrote: Readonly<Record<string, number>>;
   run?: string;
+  /**
+   * What it is taken for having written, in MB, where its objects are not
+   * known: of a run whose end was noted for it ({@link noteStorageEnded}),
+   * what its gate let it through to write.
+   */
+  mb?: number;
 }
 interface Begun {
   at: number;
@@ -173,7 +181,12 @@ function notesOf(file: string): Note[] {
       'saidMB' in data
         ? { at: time, saidMB: data.saidMB }
         : 'wrote' in data
-          ? { at: time, wrote: data.wrote, ...(data.run !== undefined ? { run: data.run } : {}) }
+          ? {
+              at: time,
+              wrote: data.wrote,
+              ...(data.run !== undefined ? { run: data.run } : {}),
+              ...(data.mb !== undefined ? { mb: data.mb } : {}),
+            }
           : { at: time, begunMB: data.begunMB, run: data.run, pid: data.pid, host: data.host },
     );
   }
@@ -267,6 +280,47 @@ export function noteStorageWritten(
   append(orgId, { at, wrote, ...(keyed !== undefined ? { run: keyed } : {}) }, options);
 }
 
+/**
+ * Note the end of a run noted as begun ({@link noteStorageBegun}) whose own
+ * end was never noted, once whatever ran it is over: taken for having written
+ * what its gate let it through to write, the gates of the org take it off as
+ * a run that ended, less what the org counted since, and no longer as still
+ * writing. A run of the panel whose path never noted its end stayed "still
+ * writing" for a day: its process, the window's, ran on. Nothing for a run
+ * not begun under `run`, or whose end is noted; a run that notes its own end
+ * after this one is read by its own ({@link uncountedWritesOf}).
+ */
+export function noteStorageEnded(
+  orgId: string,
+  run: string,
+  options: StorageWrittenOptions = {},
+): void {
+  const file = fileOf(orgId, options);
+  if (!file) return;
+  const notes = notesOf(file);
+  if (notes.some((note) => 'wrote' in note && note.run === run)) return;
+  const begun = notes.find((note): note is Begun => 'begunMB' in note && note.run === run);
+  if (!begun) return;
+  const at = (options.now ?? new Date()).toISOString();
+  append(orgId, { at, wrote: {}, run, mb: begun.begunMB }, options);
+}
+
+/**
+ * `notes` less the ends noted for a run ({@link noteStorageEnded}) that the
+ * run noted its own end beside: what it wrote, by object, is what it wrote.
+ */
+function ownEndsFirst(notes: readonly Note[]): Note[] {
+  const own = new Set(
+    notes.flatMap((note) =>
+      'wrote' in note && note.run !== undefined && note.mb === undefined ? [note.run] : [],
+    ),
+  );
+  return notes.filter(
+    (note) =>
+      !('wrote' in note && note.mb !== undefined && note.run !== undefined && own.has(note.run)),
+  );
+}
+
 /** Whether an org's file holds what `run` began with, its end not noted yet. */
 function begunUnder(
   orgId: string,
@@ -337,7 +391,7 @@ export function uncountedWritesOf(
   const file = fileOf(orgId, options);
   if (!file) return undefined;
   const now = (options.now ?? new Date()).getTime();
-  const notes = notesOf(file);
+  const notes = ownEndsFirst(notesOf(file));
   const window = UNCOUNTED_WINDOW_MINUTES * MINUTE_MS;
   const open = stillWriting(notes, now, options.alive ?? processRuns);
   // Back to the first run still writing: what ended since it began explains
@@ -350,7 +404,7 @@ export function uncountedWritesOf(
     Object.entries(note.wrote).reduce(
       (sum, [objectApiName, rows]) =>
         sum + Math.sign(rows) * bytesOf(objectApiName, Math.abs(rows)),
-      0,
+      (note.mb ?? 0) * BYTES_PER_MB,
     );
   const writes = notes.filter(isWrite).map((note) => ({ at: note.at, bytes: sized(note) }));
   if (writes.length === 0 && open.length === 0) return undefined;

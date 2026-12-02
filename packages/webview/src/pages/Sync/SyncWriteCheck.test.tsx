@@ -377,6 +377,36 @@ describe('SyncWriteCheckCard', () => {
     );
   });
 
+  it('says what the gate took off what the target says it has left before it judged the records', () => {
+    // The gate judged 3 MB of records against 5 MB said left as near, once
+    // it had taken off what a run from this machine was still writing and
+    // the half MB of the rounding: the card said 5 MB left and nothing of it.
+    render(
+      <SyncWriteCheckCard
+        check={{
+          ...PAST_EMAILS,
+          emails: [],
+          storage: {
+            verdict: 'near',
+            estimateMB: 3,
+            maxMB: 5,
+            remainingMB: 5,
+            uncountedWrites: { mb: 1.2, runs: 1, minutes: 2, writing: 1 },
+            roundingMB: 0.5,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-write-check-storage').textContent).toBe(
+      'Data storage: about 3 MB, more than 80% of the 5 MB the target org has left out of 5 MB. ' +
+        'Of what the org says it has left, about 1.2 MB is taken by what runs from this machine ' +
+        'wrote to it in the last 10 minutes, or are still writing, which Salesforce has not ' +
+        'counted yet. Salesforce says what is left rounded to the MB: up to 0.5 MB of it may be ' +
+        'taken already.',
+    );
+  });
+
   it('says a run past the storage is refused before it writes anything', () => {
     render(
       <SyncWriteCheckCard

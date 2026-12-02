@@ -100,7 +100,7 @@ import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
-import { emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import {
   NO_APEX_IN_PRODUCTION,
   readEmailDeliverability,
@@ -162,6 +162,7 @@ import type { TargetAutomationReader } from '../../modules/forge/TargetAutomatio
 import { liveAnswer, type WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 import {
   DEFAULT_CONFIRM_ABOVE_RECORDS,
+  limitsOfOrg,
   readApiBudget,
   readDataStorage,
   readEmailLimits,
@@ -602,9 +603,12 @@ export class SyncOpsHandler implements DomainHandler {
     });
     return syncWriteGate(
       {
+        // Read for the target by its id, as Forge's, Seed's and Autopilot's
+        // gates read it: less what runs from this machine wrote to it that it
+        // has not counted yet, what it says noted for the gates after it.
         readStorage: () =>
           new TimeoutManager(LIMITS_TIMEOUT_MS).withTimeout('sync:limits', () =>
-            readDataStorage(targetConn),
+            readDataStorage(limitsOfOrg(targetConn, config.targetOrgId)),
           ),
         readApiBudget: () =>
           new TimeoutManager(LIMITS_TIMEOUT_MS).withTimeout('sync:limits', () =>
@@ -2642,12 +2646,23 @@ export class SyncOpsHandler implements DomainHandler {
     let wrote = false;
     /** What became of its emails at its gate: what its audit entry says of them. */
     let emails: RunEmailsSaid | undefined;
-    /** The run's gate, its answer on the emails kept as it answers. */
+    /**
+     * The run's gate, its answer on the emails kept as it answers. Let
+     * through, what it is about to write is noted for a gate of the same
+     * target to take off until its entry ends it: a seed or a clone started
+     * while a sync wrote read room the sync was taking.
+     */
     const emailsKeptBy = (gate: SyncWriteGate): SyncWriteGate => ({
       measure: (counted) => gate.measure(counted),
       hold: async (counted) => {
         const held = await gate.hold(counted);
         emails = held.answer.emails;
+        if (held.answer.go) {
+          noteRunBegun(
+            { action: 'sync_execute', orgId: config.targetOrgId, operationId },
+            held.check.storage.estimateMB,
+          );
+        }
         return held;
       },
     });

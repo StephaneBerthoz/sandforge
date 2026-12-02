@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/Button';
 import { useAppStore } from '../../stores/useAppStore';
 import { formatNumber } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
+import { storageCountedWords } from '../../utils/storageCounted';
 
 /** Megabytes as the run says them: rounded up, two decimals under 10 MB. */
 function megabytes(value: number): string {
@@ -69,9 +70,15 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
       remaining: formatNumber(storage.remainingMB ?? 0),
       max: formatNumber(storage.maxMB ?? 0),
     };
-    if (storage.verdict === 'exceeds') return t('sync.writeCheck.storage.exceeds', figures);
-    if (storage.verdict === 'near') return t('sync.writeCheck.storage.near', figures);
-    return t('sync.writeCheck.storage.fits', figures);
+    // What the gate took off what the target says before it judged the
+    // records: what runs from this machine wrote to it that it has not
+    // counted yet, and the half MB of the rounding when it alone decided.
+    const counted = storageCountedWords(storage, (key, options) => t(key, options), megabytes);
+    if (storage.verdict === 'exceeds') {
+      return t('sync.writeCheck.storage.exceeds', figures) + counted;
+    }
+    if (storage.verdict === 'near') return t('sync.writeCheck.storage.near', figures) + counted;
+    return t('sync.writeCheck.storage.fits', figures) + counted;
   };
 
   return (

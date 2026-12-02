@@ -3,7 +3,8 @@
  * the Sync page, a re-run and a schedule start one — through the real
  * orchestrator, writer and gate, against two mocked connections: a source of
  * contacts and a Developer Edition whose contact flow sends two emails a
- * record, with fifteen single emails a day.
+ * record, with fifteen single emails a day. And what a run notes for the
+ * storage gates of its target, by the target's own id.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type {
@@ -26,6 +27,11 @@ import type { SyncOrchestratorDeps } from '../../modules/sync/SyncOrchestrator.j
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { clearDescribeCache } from '../../core/connection/describeCache.js';
 import { answeringDeliverability, type DeliverabilityLevel } from '../../test/deliverabilityOrg.js';
+import {
+  noteStorageBegun,
+  noteStorageSaid,
+  uncountedWritesOf,
+} from '../../modules/forge/storageWritten.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -696,5 +702,82 @@ describe('a Sync run whose target delivers the emails of what still runs', () =>
       deliverability: { reading: { level: 'all' } },
     });
     expect(asked.questions).toEqual([]);
+  });
+});
+
+describe('a Sync run from the page, for the storage gates of its target', () => {
+  /** The target by its own id, as the window's orgs are keyed. */
+  const ORG_ID = '00D000000000002AAA';
+  /** 2 KB a contact, as the gate sizes it. */
+  const bytesOf = (_object: string, rows: number): number => rows * 2 * 1024;
+  let deps: HandlerDeps;
+  let handler: SyncOpsHandler;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearDescribeCache();
+    deps = createDeps({ questions: [], answer: true });
+    vi.mocked(deps.orgManager.getOrg).mockImplementation(((orgId: string) =>
+      orgId === ORG_ID
+        ? { orgType: 'Sandbox', alias: 'TRAP' }
+        : { orgType: 'Sandbox', alias: 'SOURCE' }) as never);
+    handler = new SyncOpsHandler(deps);
+    handler.setTargetAutomation({
+      read: async () => ({ ...WELCOME_FLOW, objects: [] }),
+    });
+    handler.setHistoryLogger({ logExecution: vi.fn() } as never);
+  });
+
+  /** {@link mockOrgs}, its target reached by its own id. */
+  const orgsById = (contacts: number, remainingMB = 4) => {
+    const orgs = mockOrgs(contacts, remainingMB);
+    const answer = vi.mocked(getJsforceConnection).getMockImplementation();
+    vi.mocked(getJsforceConnection).mockImplementation(async (orgId, ...rest) =>
+      answer ? answer(orgId === ORG_ID ? 'tgt-org' : orgId, ...rest) : (undefined as never),
+    );
+    return orgs;
+  };
+  const byId = (): SyncConfig => ({ ...config(), targetOrgId: ORG_ID });
+
+  it('notes, as its gate lets it through, what it is about to write, and its end closes it', async () => {
+    // A sync from the page noted its end and never its start: a seed or a
+    // clone started while it wrote read room it was taking.
+    const { create } = orgsById(5);
+    let whileWriting: ReturnType<typeof uncountedWritesOf>;
+    create.mockImplementation(async (batch: unknown[]) => {
+      whileWriting ??= uncountedWritesOf(ORG_ID, 4, bytesOf);
+      return batch.map((_, n) => ({ id: fakeId('003', 900 + n), success: true, errors: [] }));
+    });
+
+    await send(handler, 'sync:execute', 'run-noted', { config: byId() });
+
+    expect(create).toHaveBeenCalled();
+    expect(whileWriting).toMatchObject({ runs: 1, writing: 1 });
+    expect(whileWriting?.mb).toBeCloseTo((5 * 2) / 1024, 6);
+    expect(uncountedWritesOf(ORG_ID, 4, bytesOf)).toEqual({
+      mb: (5 * 2) / 1024,
+      runs: 1,
+      minutes: 1,
+    });
+  });
+
+  it('takes off, at its gate, what a run from this machine is still writing to the same target', async () => {
+    // 4 MB said left, 3 of them taken by a seed still writing, and half a MB
+    // kept off for the rounding of the 4: 300 contacts no longer fit, and the
+    // refusal says why.
+    const { create } = orgsById(300);
+    noteStorageSaid(ORG_ID, 4);
+    noteStorageBegun(ORG_ID, 'a-seed-still-writing', 3);
+
+    await send(handler, 'sync:execute', 'run-taken-off', { config: byId() });
+
+    const [error] = posted(deps, 'sync:error');
+    expect(error.payload).toMatchObject({ code: 'SYNC_STORAGE_EXCEEDED' });
+    expect(String(error.payload.message)).toContain(
+      'TRAP has 4 MB left of 5 MB (about 3 MB of it taken by what a run from this machine is ' +
+        'still writing to TRAP, begun 1 minute(s) ago, which Salesforce has not counted yet; up ' +
+        'to 0.5 MB of it may be taken already: Salesforce says it to the MB)',
+    );
+    expect(create).not.toHaveBeenCalled();
   });
 });

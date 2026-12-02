@@ -57,6 +57,8 @@ export type OperationEventListener = (
 export class BackgroundOperationRegistry {
   private operations = new Map<string, RegisteredOperation>();
   private listeners = new Set<OperationEventListener>();
+  /** Told the id of an operation once its promise settles ({@link onSettled}). */
+  private settledListeners = new Set<(operationId: string) => void>();
   private maxCompleted = 50;
   /** The runs asked for and not registered yet, by the id they will run under. */
   private pendingStarts = new Map<string, AbortController>();
@@ -115,6 +117,9 @@ export class BackgroundOperationRegistry {
       })
       .catch((error: unknown) => {
         this.markFailed(operationId, error);
+      })
+      .finally(() => {
+        for (const listener of this.settledListeners) listener(operationId);
       });
 
     return operation;
@@ -269,6 +274,23 @@ export class BackgroundOperationRegistry {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+
+  /**
+   * Be told the id of an operation once its promise settles, however it was
+   * marked: an aborted one too, which runs on to its next call after Cancel
+   * and whose `aborted` event comes before its run is over. Kept through
+   * {@link dispose}: a run aborted as the window closes is over once its
+   * promise settles.
+   *
+   * @param listener - Called with the operation's id.
+   * @returns Unsubscribe function
+   */
+  onSettled(listener: (operationId: string) => void): () => void {
+    this.settledListeners.add(listener);
+    return () => {
+      this.settledListeners.delete(listener);
     };
   }
 

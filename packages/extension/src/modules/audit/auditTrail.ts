@@ -21,7 +21,12 @@ import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { Services } from '../../services.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { buildLineageGraph, LineageStore } from './lineage.js';
-import { noteStorageBegun, noteStorageWritten, writtenOfCounts } from '../forge/storageWritten.js';
+import {
+  noteStorageBegun,
+  noteStorageEnded,
+  noteStorageWritten,
+  writtenOfCounts,
+} from '../forge/storageWritten.js';
 
 /** Entries kept; the oldest are dropped past it. */
 export { AUDIT_TRAIL_LIMIT };
@@ -300,13 +305,38 @@ export function noteRunWritten(
     now,
     ...(run.operationId !== undefined ? { run: run.operationId } : {}),
   });
+  if (run.operationId !== undefined) begunHere.delete(run.operationId);
+}
+
+/**
+ * The runs this process noted as begun ({@link noteRunBegun}) and not yet as
+ * ended ({@link noteRunWritten}), by operation: the org each writes to.
+ */
+const begunHere = new Map<string, string>();
+
+/**
+ * End a run this process noted as begun, once its operation is over, when
+ * nothing noted its end: taken for having written what its gate let it
+ * through to write (`noteStorageEnded`), the storage gates of its org no
+ * longer take it off as still writing. A run of the panel whose path never
+ * recorded it stayed so for a day: its process, the window's, ran on.
+ * Nothing for a run whose end was noted. Never throws.
+ *
+ * @param now - When its operation ended (injected by tests).
+ */
+export function endRunBegun(operationId: string, now: Date = new Date()): void {
+  const orgId = begunHere.get(operationId);
+  if (orgId === undefined) return;
+  begunHere.delete(operationId);
+  noteStorageEnded(orgId, operationId, { now });
 }
 
 /**
  * Note, as a gate lets a run through and before its first write, what the
  * run is about to write to its org, in MB, under its operation: until its end
- * is noted ({@link noteRunWritten}) or its process is gone, the storage gates
- * of that org take it off what `/limits` says. Two runs into one org at once
+ * is noted ({@link noteRunWritten}), its operation is over
+ * ({@link endRunBegun}) or its process is gone, the storage gates of that org
+ * take it off what `/limits` says. Two runs into one org at once
  * did not see each other: the second read room the first was about to take.
  * Never throws.
  */
@@ -317,6 +347,7 @@ export function noteRunBegun(
 ): void {
   if (!RECORD_WRITES.has(run.action)) return;
   noteStorageBegun(run.orgId, run.operationId, estimateMB, { now });
+  begunHere.set(run.operationId, run.orgId);
 }
 
 /**

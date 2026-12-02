@@ -31,6 +31,7 @@ import {
 } from '@sandforge/shared';
 import { formatMB } from '../modules/forge/ForgeRunGate';
 import { UNCOUNTED_WINDOW_MINUTES } from '../modules/forge/storageWritten';
+import { endRunBegun } from '../modules/audit/auditTrail';
 import { uiLocaleOf } from '../core/i18n/catalogueText';
 import type { ConfigStore } from '../core/storage/ConfigStore';
 import type { WebviewStateSync } from '../bridge/WebviewStateSync';
@@ -726,6 +727,18 @@ function limitsLines(question: WriteConfirmation): string[] {
           question.org,
           formatMB(storage.uncountedWrites.mb),
           UNCOUNTED_WINDOW_MINUTES,
+        ),
+      );
+    }
+    // The half MB the gate kept off for the rounding of `/limits`, when it
+    // alone made the rows near: 3.7 MB of 5 MB said left read as 74 % beside
+    // "more than 80% of what is left".
+    if (storage.roundingMB !== undefined) {
+      lines.push(
+        vscode.l10n.t(
+          '{0} says what it has left rounded to the MB: up to {1} MB of it may be taken already, and it is taken off what is left.',
+          question.org,
+          formatMB(storage.roundingMB),
         ),
       );
     }
@@ -2212,6 +2225,10 @@ export function createBackgroundComposition(
   const offlineManager = new OfflineManager(configStore);
   const piiDetector = new PIIDetector();
   const backgroundRegistry = new BackgroundOperationRegistry();
+  // A run whose path noted its start for the storage gates of its org and
+  // never its end ends with its operation, taken for what its gate let it
+  // through: its process the window's, it stayed "still writing" for a day.
+  backgroundRegistry.onSettled((operationId) => endRunBegun(operationId));
 
   return { performanceTracker, productionGuard, offlineManager, piiDetector, backgroundRegistry };
 }

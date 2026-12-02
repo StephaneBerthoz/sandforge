@@ -224,12 +224,15 @@ import {
   deliverabilityLineOf,
   emailsOfLimit,
   formatMB,
+  limitsOfOrg,
   readApiBudget,
   readDataStorage,
   readEmailLimits,
   removalStepsAutomationLines,
   removalStepsAutomationRefusal,
+  storageCountedWords,
 } from '../src/modules/forge/ForgeRunGate.js';
+import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
 import {
   NO_APEX_IN_PRODUCTION,
@@ -1342,6 +1345,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string): string[]
   } else if (storage.remainingMB !== undefined && storage.maxMB !== undefined) {
     lines.push(
       `  data storage of ${target}: ${storage.remainingMB} MB left of ${storage.maxMB} MB` +
+        storageCountedWords(storage, target) +
         (storage.verdict === 'exceeds'
           ? ': the records do not fit'
           : storage.verdict === 'near'
@@ -2364,9 +2368,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Held, before its first write, to what the target has left of its data
   // storage and of its daily emails, as a clone is: refused past either, with
   // nothing written. Sync wrote until the target refused its records one by
-  // one; a dry run says what the run would meet.
+  // one; a dry run says what the run would meet. What it has left is read for
+  // the target by its own id, as a seed's and a clone's gates read it: less
+  // what runs from this machine wrote to it that it has not counted yet, what
+  // it says noted for the gates after it (`storageWritten`).
+  const storageOrgId = typed?.id ?? targetSession.orgId;
   const measures: SyncWriteMeasures = {
-    readStorage: () => readDataStorage(targetConn),
+    readStorage: () => readDataStorage(limitsOfOrg(targetConn, storageOrgId)),
     readApiBudget: () => readApiBudget(targetConn),
     readAutomation: readTargetAutomation,
     readLimits: () => readEmailLimits(targetConn),
@@ -2572,14 +2580,52 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     (args.dryRun && args.muteAutomation
       ? gateOver(readingTheDryRunMute, () => dryRunPlanned?.plan)
       : gateOver(measures.readAutomation));
-  // The run's file named as its gate lets it write, never before.
+  // The run's file named as its gate lets it write, never before. Let
+  // through, what it is about to write is noted for a gate of the same target
+  // to take off until its end is noted: a seed or a clone started while a
+  // sync wrote read room the sync was taking.
   const writeGate: SyncWriteGate = {
     measure: (counted) => heldGate.measure(counted),
     hold: async (counted) => {
       const held = await heldGate.hold(counted);
-      if (held.answer.go) sayRunFile();
+      if (held.answer.go) {
+        sayRunFile();
+        if (!args.dryRun && storageOrgId !== undefined) {
+          noteRunBegun(
+            { action: 'sync_execute', orgId: storageOrgId, operationId: runId },
+            held.check.storage.estimateMB,
+          );
+        }
+      }
       return held;
     },
+  };
+  /** Whether what the run wrote was noted for the storage gates of its target. */
+  let writtenNoted = false;
+  /**
+   * Note, once, as the run ends however it ends, what it created less what it
+   * deleted, under its id: the next storage gate of the target takes it off
+   * until Salesforce has counted it, and no longer as still writing. A sync
+   * from the command line noted nothing, even at its end.
+   */
+  const noteWritten = (): void => {
+    if (writtenNoted || storageOrgId === undefined) return;
+    writtenNoted = true;
+    noteRunWritten({
+      action: 'sync_execute',
+      orgId: storageOrgId,
+      operationId: runId,
+      objects: [
+        ...kept.created().map(({ objectApiName, ids }) => ({
+          ...emptyCounts(objectApiName),
+          created: ids.length,
+        })),
+        ...kept.deletions().map(({ objectApiName, ids }) => ({
+          ...emptyCounts(objectApiName),
+          deleted: ids.length,
+        })),
+      ],
+    });
   };
   /** What the run muted of the target's automation, once it ended. */
   let mutedAutomation: MutedAutomation | undefined;
@@ -2879,6 +2925,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     await settleCheckpoint();
     if (!(err instanceof SyncRunRefused)) {
       await runFile?.end(ending);
+      noteWritten();
       if (runFilePath !== undefined && existsSync(runFilePath)) {
         process.stderr.write(
           `the run stopped on an error; what it created is kept in ${runFilePath}, and ` +
@@ -2887,6 +2934,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       }
       throw err;
     }
+    noteWritten();
     // Stopped while it took the checkpoint first, it ends as a stopped run ends.
     const stopped = err.code === RUN_CANCELLED;
     const also = stopped ? [] : alsoRefusedAtGate;
@@ -2920,6 +2968,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     releaseStop();
   }
   await runFile?.end(ending);
+  noteWritten();
   overwrites?.close();
   const unkept = await runFile?.flush();
   if (unkept !== undefined) {

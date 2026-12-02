@@ -1875,15 +1875,20 @@ export function storageCheckOf(
  * What a gate counted off what the target says it has left, when it changed
  * its verdict or was there to count: what runs from this machine wrote to it
  * that it has not counted yet, and the half MB of its rounding when that
- * alone refused the records — said once what they take is no more than what
- * the target says. The words go inside a refusal's "has N MB left of M MB";
- * the figures, to the page that says it in its own words.
+ * alone refused the records, or alone made them more than
+ * {@link STORAGE_NEAR_SHARE} of what is left — said once what they take is
+ * no more than what the target says, or than that share of it. The words go
+ * inside a refusal's "has N MB left of M MB"; the figures, to the page that
+ * says it in its own words. Unsaid, 3.7 MB of rows against 5 MB said left
+ * was asked about as more than 80 % of what is left.
  */
 export function storageCountedOf(check: StorageCheck): StorageCounted {
   if (check.verdict === 'unread') return {};
   const uncountedMB = check.uncountedWrites?.mb ?? 0;
+  const unrounded = check.remainingMB - uncountedMB;
   const roundingDecided =
-    check.verdict === 'exceeds' && check.estimateMB <= check.remainingMB - uncountedMB;
+    (check.verdict === 'exceeds' && check.estimateMB <= unrounded) ||
+    (check.verdict === 'near' && check.estimateMB <= STORAGE_NEAR_SHARE * unrounded);
   return {
     ...(check.uncountedWrites ? { uncountedWrites: check.uncountedWrites } : {}),
     ...(roundingDecided ? { roundingMB: STORAGE_ROUNDING_MARGIN_MB } : {}),
@@ -3586,19 +3591,22 @@ export function deliverabilityAfterLeaseStop(input: {
 /**
  * The storage of a check, as the confirmation says it: with what runs from
  * this machine wrote that the target has not counted yet, which the verdict
- * took off. Without it, a question near what the target has left said "5 MB
- * left" of rows that took 3, and "more than 80% of what is left".
+ * took off, and the half MB of the rounding when it alone made the rows near
+ * what is left ({@link storageCountedOf}). Without them, a question near what
+ * the target has left said "5 MB left" of rows that took 3, and "more than
+ * 80% of what is left".
  */
 export function confirmationStorageOf(check: StorageCheck): WriteConfirmationStorage {
-  return check.verdict === 'unread'
-    ? { estimateMB: check.estimateMB, unread: check.unread }
-    : {
-        estimateMB: check.estimateMB,
-        maxMB: check.maxMB,
-        remainingMB: check.remainingMB,
-        near: check.verdict === 'near',
-        ...(check.uncountedWrites ? { uncountedWrites: check.uncountedWrites } : {}),
-      };
+  if (check.verdict === 'unread') return { estimateMB: check.estimateMB, unread: check.unread };
+  const { roundingMB } = storageCountedOf(check);
+  return {
+    estimateMB: check.estimateMB,
+    maxMB: check.maxMB,
+    remainingMB: check.remainingMB,
+    near: check.verdict === 'near',
+    ...(check.uncountedWrites ? { uncountedWrites: check.uncountedWrites } : {}),
+    ...(roundingMB !== undefined ? { roundingMB } : {}),
+  };
 }
 
 /**

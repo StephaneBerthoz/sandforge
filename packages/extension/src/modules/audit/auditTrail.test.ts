@@ -7,6 +7,7 @@ import {
   AuditTrailStore,
   auditUserKey,
   emptyCounts,
+  endRunBegun,
   noteRunBegun,
   recordWriteRun,
 } from './auditTrail.js';
@@ -429,6 +430,27 @@ describe('recordWriteRun', () => {
     // Failed before it wrote: its entry ends it, nothing left to take off.
     recordWriteRun(deps, run({ orgId: org, operationId: 'op-a', outcome: 'failure', objects: [] }));
     expect(records(org)).toBeUndefined();
+  });
+
+  it('ends, once its operation is over, a run this window noted as begun and never as ended, taken for what it was let through', () => {
+    // A run of the panel whose path never recorded it stayed "still writing"
+    // for a day: its process, the window's, ran on.
+    const org = '00D000000000007AAA';
+    const records = (orgId: string) =>
+      uncountedWritesOf(orgId, 50, (_object, rows) => rows * 1024 * 1024);
+    const deps = makeDeps();
+
+    noteRunBegun({ action: 'seed_execute', orgId: org, operationId: 'op-lost' }, 4);
+    endRunBegun('op-lost');
+    expect(records(org)).toEqual({ mb: 4, runs: 1, minutes: 1 });
+
+    // A run whose entry ended it is left as its entry says: 3 MB written.
+    noteRunBegun({ action: 'seed_execute', orgId: org, operationId: 'op-kept' }, 9);
+    recordWriteRun(deps, run({ orgId: org, operationId: 'op-kept' }));
+    endRunBegun('op-kept');
+    // Nor is an operation that noted nothing touched.
+    endRunBegun('op-never-begun');
+    expect(records(org)).toEqual({ mb: 7, runs: 2, minutes: 1 });
   });
 
   it('logs a store that cannot be written instead of failing the run it records', () => {

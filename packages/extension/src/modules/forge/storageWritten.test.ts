@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import {
   UNCOUNTED_WINDOW_MINUTES,
   noteStorageBegun,
+  noteStorageEnded,
   noteStorageSaid,
   noteStorageWritten,
   storageWrittenDirOf,
@@ -335,6 +336,53 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       expect(
         uncountedWritesOf(ORG, 500, bytesOf, { dir, now: at(31), alive: alive(true) }),
       ).toMatchObject({ mb: 30, writing: 1 });
+    });
+
+    it('takes a run whose end was never noted, once whatever ran it is over, for having written what it was let through', () => {
+      // A run of the panel whose end its path never noted stayed "still
+      // writing" for a day: its process, the window's, ran on.
+      noteStorageSaid(ORG, 5, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-a', 2, { dir, now: at(0) });
+      noteStorageEnded(ORG, 'run-a', { dir, now: at(3) });
+
+      expect(uncountedWritesOf(ORG, 5, bytesOf, { dir, now: at(4), alive: alive(true) })).toEqual({
+        mb: 2,
+        runs: 1,
+        minutes: 1,
+      });
+      // Gone with the window, as any run that ended is, and once the org counted it.
+      expect(
+        uncountedWritesOf(ORG, 5, bytesOf, { dir, now: at(14), alive: alive(true) }),
+      ).toBeUndefined();
+      expect(
+        uncountedWritesOf(ORG, 3, bytesOf, { dir, now: at(4), alive: alive(true) }),
+      ).toBeUndefined();
+    });
+
+    it('reads a run by its own end once it notes it after the end noted for it', () => {
+      noteStorageSaid(ORG, 5, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-a', 2, { dir, now: at(0) });
+      noteStorageEnded(ORG, 'run-a', { dir, now: at(3) });
+      noteStorageWritten(ORG, { Contact: RECORDS_PER_MB }, { dir, now: at(4), run: 'run-a' });
+
+      expect(uncountedWritesOf(ORG, 5, bytesOf, { dir, now: at(5), alive: alive(true) })).toEqual({
+        mb: 1,
+        runs: 1,
+        minutes: 1,
+      });
+    });
+
+    it('notes no end for a run that noted its own, nor for one never begun', () => {
+      noteStorageSaid(ORG, 5, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-a', 2, { dir, now: at(0) });
+      noteStorageWritten(ORG, {}, { dir, now: at(1), run: 'run-a' });
+      const file = join(dir, `${ORG.slice(0, 15)}.ndjson`);
+      const before = readFileSync(file, 'utf8');
+
+      noteStorageEnded(ORG, 'run-a', { dir, now: at(2) });
+      noteStorageEnded(ORG, 'run-never-begun', { dir, now: at(2) });
+
+      expect(readFileSync(file, 'utf8')).toBe(before);
     });
 
     it('keeps no note of what a run began with nothing to write', () => {

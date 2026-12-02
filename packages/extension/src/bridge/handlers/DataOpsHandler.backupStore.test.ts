@@ -12,6 +12,7 @@ import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperati
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 
 // What the org runs as a masking or a restore writes its records: nothing,
 // as an org without flows or triggers on them answers. The gate reads it
@@ -943,6 +944,44 @@ describe('DataOpsHandler backup record storage', () => {
         totalRestored: 450,
       });
       expect(postedOf(deps, 'notification')).toHaveLength(0);
+    });
+
+    it('notes what it brings back from the recycle bin for the storage gates of its org, as it brings it back', async () => {
+      // Back from the bin, a record takes data storage again: the restore's
+      // entry counts what it wrote over, and a gate of the org started while
+      // it wrote, or minutes after, read room the records had taken back.
+      const ORG_ID = '00D000000000002AAA';
+      const bytesOf = (_object: string, rows: number): number => rows * 2 * 1024;
+      const { handler, config, files } = createHarness();
+      await files.store.begin('bk-bin', 'Contact');
+      await files.store.append('bk-bin', 'Contact', contactsOf(450));
+      keepMeta(
+        config,
+        'bk-bin',
+        [{ objectApiName: 'Contact', recordCount: 450, orgCount: 450, truncated: false }],
+        { orgId: ORG_ID },
+      );
+      const { upsert } = restoringOrg(['003-7', '003-9']);
+      let whileWriting: ReturnType<typeof uncountedWritesOf>;
+      const answer = upsert.getMockImplementation();
+      upsert.mockImplementation(async (batch: Array<Record<string, unknown>>) => {
+        whileWriting ??= uncountedWritesOf(ORG_ID, 100, bytesOf);
+        return answer ? answer(batch) : [];
+      });
+
+      await handler.handle(
+        inboundRequest({
+          id: 'rb-bk-bin',
+          type: 'dataops:rollback',
+          timestamp: Date.now(),
+          payload: { orgId: ORG_ID, operationId: 'bk-bin' },
+        } as BaseMessage),
+      );
+
+      const brought = { mb: (2 * 2) / 1024, runs: 1, minutes: 1 };
+      expect(whileWriting).toEqual(brought);
+      // What it wrote over takes nothing more: the two records alone.
+      expect(uncountedWritesOf(ORG_ID, 100, bytesOf)).toEqual(brought);
     });
 
     it('restores a backup file written as one array, as backups were before', async () => {

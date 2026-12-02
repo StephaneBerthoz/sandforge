@@ -63,6 +63,8 @@ import type {
 import { RELATED_RECORDS_ALSO_WRITTEN } from '../core/precheck/ProductionGuard';
 import { OfflineManager } from '../core/connection/OfflineManager';
 import { BackgroundOperationRegistry } from '../core/engine/BackgroundOperationRegistry';
+import { noteRunBegun } from '../modules/audit/auditTrail';
+import { uncountedWritesOf } from '../modules/forge/storageWritten';
 import type { ConfigStore } from '../core/storage/ConfigStore';
 import type { ExtensionHandlers } from '../bridge/ExtensionHandlers';
 import type { WebviewStateSync } from '../bridge/WebviewStateSync';
@@ -195,6 +197,28 @@ describe('production confirmation modal (localized)', () => {
   beforeEach(() => {
     vi.mocked(vscode.window.showWarningMessage).mockReset();
     l10nBundle.current = {};
+  });
+
+  it('ends, once its operation settles, a run noted as begun whose end its path never noted', async () => {
+    // Its process the window's, such a run stayed "still writing" for a day,
+    // taken off every storage gate of its org.
+    const org = '00D000000000006AAA';
+    const { backgroundRegistry } = createBackgroundComposition({
+      configStore: createMockConfigStore(),
+    });
+    noteRunBegun({ action: 'seed_execute', orgId: org, operationId: 'op-unended' }, 2);
+    const writing = () => uncountedWritesOf(org, 50, (_object, rows) => rows * 2 * 1024);
+    expect(writing()).toMatchObject({ writing: 1 });
+
+    backgroundRegistry.register(
+      'op-unended',
+      'seed',
+      'Seed',
+      Promise.resolve(),
+      new AbortController(),
+    );
+
+    await vi.waitFor(() => expect(writing()).toEqual({ mb: 2, runs: 1, minutes: 1 }));
   });
 
   it('accepts the confirmation when the action label is translated', async () => {
@@ -1571,6 +1595,34 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     ) as Record<string, string>;
     expect(runQuestionDetail(question)).toContain(
       "Sur ce que DEV dit lui rester, environ 1.2 Mo sont pris par ce que des exécutions lancées depuis cette machine y ont écrit ces 10 dernières minutes, ou y écrivent encore, et que Salesforce n'a pas encore compté : c'est retiré de ce qui reste.",
+    );
+  });
+
+  it('says, near what is left, the half MB of the rounding when it alone made the rows near it', () => {
+    // 3.7 MB against 5 MB said left is 74 %: asked as more than 80 % of what
+    // is left, with nothing of the half MB the gate kept off for the rounding.
+    const question = {
+      ...write,
+      storage: { estimateMB: 3.7, maxMB: 5, remainingMB: 5, near: true, roundingMB: 0.5 },
+    };
+    const lines = runQuestionDetail(question).split('\n');
+
+    const said = lines.indexOf(
+      'They take about 3.7 MB of data storage; DEV has 5 MB left of 5 MB.',
+    );
+    expect(lines.slice(said, said + 3)).toEqual([
+      'They take about 3.7 MB of data storage; DEV has 5 MB left of 5 MB.',
+      'DEV says what it has left rounded to the MB: up to 0.5 MB of it may be taken already, and it is taken off what is left.',
+      'That is more than 80% of what is left. Salesforce counts storage a while after a load, so less may be left than it says.',
+    ]);
+    expect(
+      runQuestionDetail({ ...write, storage: { ...question.storage, roundingMB: undefined } }),
+    ).not.toContain('rounded to the MB');
+    l10nBundle.current = JSON.parse(
+      readFileSync(join(__dirname, '..', '..', 'l10n', 'bundle.l10n.fr.json'), 'utf8'),
+    ) as Record<string, string>;
+    expect(runQuestionDetail(question)).toContain(
+      "DEV donne ce qui lui reste arrondi au Mo : jusqu'à 0.5 Mo peuvent déjà en être pris, et c'est retiré de ce qui reste.",
     );
   });
 

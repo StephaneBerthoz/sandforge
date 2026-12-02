@@ -7,6 +7,7 @@ import type {
   PriceCurrencySettled,
   RecordTypeGiven,
   SentAgainForALock,
+  UncountedWrites,
 } from './common.types.js';
 import type {
   ForgeContactPointsReport,
@@ -956,6 +957,17 @@ export interface SyncWriteCheck {
     remainingMB?: number;
     /** Why the target did not say what it has left. */
     unread?: string;
+    /**
+     * Of `remainingMB`, what runs from this machine wrote to the target, or
+     * are still writing, that it has not counted yet: taken off as the
+     * verdict was given. Absent when nothing is.
+     */
+    uncountedWrites?: UncountedWrites;
+    /**
+     * The half MB the rounding of `/limits` may hide, kept off what is left,
+     * when it alone refused the records or made them near what is left.
+     */
+    roundingMB?: number;
   };
   /** Per daily email limit the target's automation sends against as the records go in. */
   emails: Array<{

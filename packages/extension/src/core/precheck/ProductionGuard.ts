@@ -220,6 +220,12 @@ export type WriteConfirmationStorage =
        * verdict was given, and said by the question. Absent when nothing is.
        */
       uncountedWrites?: UncountedWrites;
+      /**
+       * The half MB the rounding of `/limits` may hide, kept off what is
+       * left, when it alone made the rows take more than 80 % of it: said by
+       * the question. Absent otherwise.
+       */
+      roundingMB?: number;
     }
   | { estimateMB: number; unread: string };
 

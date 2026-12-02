@@ -932,6 +932,9 @@ export async function measureSyncWrite(
               estimateMB: storage.estimateMB,
               maxMB: storage.maxMB,
               remainingMB: storage.remainingMB,
+              // What the gate took off what the target says before it judged
+              // the records, for the page and the command line to say beside it.
+              ...storageCountedOf(storage),
             },
     emails: emails.map((email) => ({
       limit: email.limit,
