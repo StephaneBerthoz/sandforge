@@ -1,8 +1,12 @@
 import type { ErrorClassification } from '../types/errors.types.js';
+import { LOCK_MET_BY_A_TRIGGER } from '../utils/error-hints.js';
+
+/** A record another transaction held past the platform's wait: sent again once it lets go. */
+const LOCK: ErrorClassification = { retryable: true, delay: 2_000, strategy: 'exponential' };
 
 /** Classification map for Salesforce API error codes */
 export const SF_ERROR_CLASSIFICATIONS: Record<string, ErrorClassification> = {
-  UNABLE_TO_LOCK_ROW: { retryable: true, delay: 2_000, strategy: 'exponential' },
+  UNABLE_TO_LOCK_ROW: LOCK,
   REQUEST_RUNNING_TOO_LONG: { retryable: true, delay: 5_000, strategy: 'exponential' },
   SERVER_UNAVAILABLE: { retryable: true, delay: 10_000, strategy: 'exponential' },
   INVALID_SESSION_ID: { retryable: true, delay: 0, strategy: 'reauth_then_retry' },
@@ -24,7 +28,21 @@ export const SF_ERROR_CLASSIFICATIONS: Record<string, ErrorClassification> = {
   INVALID_FIELD_FOR_INSERT_UPDATE: { retryable: false, category: 'schema' },
 };
 
-/** Get error classification by Salesforce error code */
-export function getErrorClassification(errorCode: string): ErrorClassification {
+/**
+ * Get error classification by Salesforce error code, and by its message where
+ * the message says more than the code. A trigger refused for the lock its own
+ * update met (`LOCK_MET_BY_A_TRIGGER`) is that lock under another code: the
+ * trigger threw, the platform wrote none of the rows it ran for, and the
+ * hint under it already spoke of a lock, while the code read alone kept it a
+ * trigger to fix, never sent again.
+ */
+export function getErrorClassification(errorCode: string, message?: string): ErrorClassification {
+  if (
+    errorCode === 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY' &&
+    message !== undefined &&
+    LOCK_MET_BY_A_TRIGGER.test(message)
+  ) {
+    return LOCK;
+  }
   return SF_ERROR_CLASSIFICATIONS[errorCode] ?? { retryable: false, category: 'unknown' };
 }
