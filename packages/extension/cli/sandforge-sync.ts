@@ -107,8 +107,12 @@ import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.j
 import { fileConfigStore } from './fileConfigStore.js';
 import type { OperationOutcome } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
-import { removalStatusWithSweep } from '../src/modules/forge/removalOutcome.js';
+import {
+  removalAuditObjects,
+  removalStatusWithSweep,
+} from '../src/modules/forge/removalOutcome.js';
 import { removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
+import { withRestoreAudit } from '../src/modules/sync/SyncRunRestore.js';
 import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
@@ -4367,6 +4371,19 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // A set the org refused to delete leaves the removal partial, as a record
   // of the run it refused does, and is named with the org's answer.
   const status = removalStatusWithSweep(statusWithSetsTaken(outcome.result.status, emptied), sweep);
+  // What it deleted, and what it brought back from the recycle bin, against
+  // what the run wrote, for the next storage gate of the org, as a seed's
+  // removal and the panel's note it: run for real, the gates took off the
+  // 0.37 MB a sync wrote for ten minutes after its records were gone.
+  noteRunWritten({
+    action: 'cleanup_delete',
+    orgId: org.id,
+    objects: withRestoreAudit(
+      removalAuditObjects(outcome.result.objects),
+      outcome.result.restored ?? [],
+      outcome.result.undeleted ?? [],
+    ),
+  });
   if (args.json) for (const line of setsRefusedLines(emptied, args.target)) say(line);
   const objects = emptied.object
     ? [...outcome.result.objects, emptied.object]

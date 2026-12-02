@@ -15,6 +15,11 @@ import type { Connection } from 'jsforce';
 import type { ForgeTargetAutomation, MutedAutomation } from '@sandforge/shared';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
+import {
+  noteStorageSaid,
+  noteStorageWritten,
+  uncountedWritesOf,
+} from '../src/modules/forge/storageWritten.js';
 import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 
 vi.mock('../src/logger.js', () => ({
@@ -473,6 +478,20 @@ describe('sandforge-sync --remove', () => {
     await main(argv('--remove', file, '--target', 'TGT', '--json'));
     expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success', planned: 0 } });
     expect(makeConn).not.toHaveBeenCalled();
+  });
+
+  it("notes what it deleted for the storage gates of the org, as a seed's removal notes it", async () => {
+    // The gates went on taking off what the run wrote for ten minutes after
+    // its records were gone: run for real, 0.37 MB of accounts removed.
+    const bytesOf = (_object: string, rows: number): number => rows * 2 * 1024;
+    noteStorageSaid(ORG_ID, 100);
+    noteStorageWritten(ORG_ID, { Account: 2, Contact: 1 }, { run: 'sandforge-sync-1' });
+    expect(uncountedWritesOf(ORG_ID, 100, bytesOf)).toMatchObject({ mb: (3 * 2) / 1024 });
+
+    await main(argv('--remove', file, '--target', 'TGT', '--json'));
+
+    expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success', planned: 3 } });
+    expect(uncountedWritesOf(ORG_ID, 100, bytesOf)).toBeUndefined();
   });
 
   // What the removal left names the run's records and the org: written under
