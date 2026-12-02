@@ -106,7 +106,8 @@ import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
 import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
 import { gapLines, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
 
-const HELP = `sandforge dataops — mask an org's records, and put them back, without the editor.
+const HELP = `sandforge dataops — mask an org's records and put them back, verify a masking, list
+templates, without the editor.
 
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
@@ -124,7 +125,8 @@ Usage:
     [--export <id> [--out <file>]] [--store <dir>] [--json]
 
 Required:
-  anonymize              the command; or verify, which reads a masking again (below)
+  anonymize              the command; or verify, which reads a masking again, or
+                         templates, which lists the templates (both below)
   --org <alias>          sf CLI alias of the org
   --template <id>        a template that ships (tpl-gdpr-standard, tpl-ccpa-california,
                          tpl-hipaa-health, tpl-sandbox-scrub, tpl-gdpr-complete) or one

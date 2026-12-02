@@ -562,6 +562,19 @@ describe('sandforge-dataops', () => {
       );
     });
 
+    it('names its three commands from its first lines, and the flags that delete the history and verify', () => {
+      expect(refuse('--help').code).toBe(0);
+      const [title = '', rest = ''] = stdout.split('\nUsage:');
+      expect(title.replace(/\s+/g, ' ').trim()).toBe(
+        "sandforge dataops — mask an org's records and put them back, verify a masking, list " +
+          'templates, without the editor.',
+      );
+      const required = /\n {2}anonymize +(.+\n(?: {20,}.+\n)*)/.exec(rest)?.[1] ?? '';
+      expect(required.replace(/\s+/g, ' ')).toMatch(/^the command; or verify, .*, or templates, /);
+      expect(stdout).toContain('--purge-history');
+      expect(stdout).toContain('--verify');
+    });
+
     it('names in its help every template that ships and every method a rules file may give', () => {
       expect(refuse('--help').code).toBe(0);
       const help = stdout.replace(/\s+/g, ' ');

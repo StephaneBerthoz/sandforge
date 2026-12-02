@@ -110,6 +110,13 @@ describe('sandforge, the scripts of this folder under one command', () => {
     expect(help).toContain('claude mcp add sandforge -- npx -y sandforge mcp');
   });
 
+  it('names what dataops does past masking: its verify and its templates', () => {
+    // It said "mask an org's records, and put them back", where the command
+    // verified a masking and listed its templates too.
+    expect(TOOLS.dataops).toMatch(/\bverify\b/);
+    expect(TOOLS.dataops).toMatch(/\btemplates\b/);
+  });
+
   it('says the version of the package the folder belongs to', () => {
     const manifest = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8')) as {
       version: string;
