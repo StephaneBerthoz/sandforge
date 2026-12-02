@@ -5,6 +5,44 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.86.0] - 2026-12-02
+
+Masking covers what the org really holds — its classification, free text and field history — proven after the run; a copy names the target's rules before it writes.
+
+### Added
+
+- **Anonymization**: the setting `sandforge.anonymization.mode` asks once, at the first run, whether to anonymize every personal field by default.
+- **Anonymization**: Personal data, an erasure in place, Forge and Autopilot treat the fields the org classifies in Setup as personal.
+- **DataOps**: the Redact method replaces emails, phones, IBANs, card and social security numbers inside a text and keeps the rest.
+- **DataOps**: the GDPR Complete template masks what GDPR Standard leaves: other phones, birthdates, case requesters, redacted descriptions.
+- **DataOps**: Masking names the personal fields a template leaves, draws a template from the org, and exports or imports templates.
+- **DataOps**: the Every personal field (automatic) template masks each personal field of the objects, its rules drawn from the org.
+- **DataOps**: masking and erasing in place say what field history keeps of what they overwrite, and can delete it for good.
+- **DataOps**: Verify the masking reads the masked records again and names each value left; its attestation holds no value nor record Id.
+- **Autopilot**: Review and `--plan-only` name the target's validation rules that may refuse the inserts, and what lifts each for the run's user.
+- **Automation**: an Anonymize step can delete the field history of what it masks and verify the masking, failing on a value left.
+- **Command line and MCP**: `sandforge dataops verify` and `templates`, `anonymize --verify` and `--purge-history`, `--anonymize-everything`, `compare --read-budget`.
+
+### Changed
+
+- **Sync, Seed, Forge, Autopilot**: an email or phone a format rule of the target refuses goes again under `.test` or another fictional layout, then without the field.
+- **Sync, Seed**: with every personal field anonymized by default, their review says they copy personal data as the source holds it.
+- **DataOps**: `sandforge dataops anonymize --rules --dry-run` saves nothing; it says the name a run would save the rules under.
+- **Forge**: the panel parses 112 kB less before it paints.
+
+### Fixed
+
+- **Forge**: a clone mutes and checkpoints only what its rows write, ends a success when nothing is lost, and asks first near the target's API limit.
+- **Autopilot**: a run writes no more records than its cap, asks first near either org's API limit, and names the rule that refused a record.
+- **Sync, Seed**: a removal whose duplicate set the org refuses ends partial; `sync --remove` frees the storage it took; partitions end at 100 %.
+- **Checkpoint**: a rewind takes a contact's relations with it, sets an activated order back to Draft, and its estimate follows what it sends.
+- **Frozen Dataset**: a load stopped before its first write writes nothing, and one stopped later says what it wrote per object.
+- **Compare**: with no category it runs its other comparisons; a stopped run says what it sent; a deployment left running is audited.
+- **Storage gates**: a sync, a restore or a load notes what it writes, and person accounts weigh what their gate weighed.
+- **DataOps**: an IBAN needs a valid country, length and check digits, a card number must pass Luhn, and Fake writes a real address on a lead.
+- **Command line**: a run stopped by a signal or by the MCP server says what stopped it, and the paths it prints to type are quoted.
+- **Local files**: the files that name a run's records, a Sync's links and the command line's Frozen loads are readable by your user alone.
+
 ## [1.85.0] - 2026-11-20
 
 Rewinds and removals count what goes with what they delete; storage gates see a run still writing; a lock a trigger met is explained as a lock.
