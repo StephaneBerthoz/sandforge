@@ -54,6 +54,13 @@ on:
         description: 'Optional mutate glob override (e.g., packages/shared/src/utils/*.ts)'
         required: false
         default: ''
+      # A run with this ticked tests every mutant, as a run with no incremental
+      # cache does, and leaves the caches as they are: it measures a cold run.
+      force:
+        description: 'Test every mutant, as with no incremental cache (measures a cold run)'
+        required: false
+        type: boolean
+        default: false
 
 # A newer push to a pull request cancels the run it replaces. Every other run
 # (a master push, the nightly, a dispatch) is a group of its own: a group keeps
@@ -77,11 +84,20 @@ jobs:
     # most of what it mutates. On a runner, cache restored, the extension's
     # leg took up to 30 minutes (an initial test run of 12 min 7 s, then 17 min
     # 32 s of mutants, on 20 November), and the thirty minutes this limit gave
-    # it until 19 November cut one at 399 mutants of 413. So the limit holds
-    # the twenty minutes its config gives the initial test run and half again
-    # the longest mutation phase seen. It is there to stop a hung test runner,
-    # not to budget the run.
-    timeout-minutes: 60
+    # it until 19 November cut one at 399 mutants of 413.
+    #
+    # A run that tests every mutant, a lost cache's or a dispatch with force,
+    # needs more: none of the two hundred runs since 16 October was one, the
+    # widest tested 830 mutants of 1 544 in 17 minutes, and the config held
+    # 1 718 on 2 December. Priced so, each mutant 40 % dearer as the initial
+    # test run is longer since, such a run takes about an hour: 12 minutes of
+    # initial test run, 49 of mutants. Cut at an hour, it would write no
+    # incremental report and save no cache, and every run after it would
+    # start from nothing and be cut in turn. So the limit holds the
+    # twenty minutes its config gives the initial test run and half again that
+    # mutation phase. It is there to stop a hung test runner, not to budget
+    # the run.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -136,17 +152,22 @@ jobs:
         # The dispatch glob reaches the script through env, never pasted into
         # it: `${{ }}` is substituted before bash parses the line, so a glob
         # holding quotes would run as shell code. A glob outside this leg's
-        # scope leaves it nothing to mutate; the leg says so and stops.
+        # scope leaves it nothing to mutate; the leg says so and stops. The
+        # force box comes the same way, and adds `--force`: Stryker tests every
+        # mutant again whatever the restored report holds, and writes a new one.
         env:
           CI: true
           CONFIG: ${{ matrix.config }}
           SCOPE: ${{ matrix.scope }}
           MUTATE_GLOB: ${{ github.event.inputs.mutate_glob }}
+          FORCE: ${{ github.event.inputs.force }}
         run: |
+          force=()
+          if [ "$FORCE" = true ]; then force=(--force); fi
           if [ -z "$MUTATE_GLOB" ]; then
-            pnpm exec stryker run "$CONFIG"
+            pnpm exec stryker run "$CONFIG" "${force[@]}"
           elif [[ "$MUTATE_GLOB" == "$SCOPE"/* ]]; then
-            pnpm exec stryker run "$CONFIG" --mutate "$MUTATE_GLOB"
+            pnpm exec stryker run "$CONFIG" --mutate "$MUTATE_GLOB" "${force[@]}"
           else
             echo "::notice::$MUTATE_GLOB is outside $SCOPE: nothing to mutate in this leg"
             echo "skipped=true" >> "$GITHUB_OUTPUT"
