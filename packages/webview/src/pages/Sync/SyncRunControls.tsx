@@ -26,8 +26,10 @@ export interface SyncRunControlsProps {
  */
 export const SyncRunControls: React.FC<SyncRunControlsProps> = ({ operationId, kind }) => {
   const { t } = useTranslation();
-  const { paused, cancelRequested, pending, pause, resume, cancel } =
-    useSyncRunControls(operationId);
+  const { paused, cancelRequested, pending, pause, resume, cancel } = useSyncRunControls(
+    operationId,
+    kind,
+  );
   const [confirming, setConfirming] = useState(false);
 
   if (!operationId) return null;

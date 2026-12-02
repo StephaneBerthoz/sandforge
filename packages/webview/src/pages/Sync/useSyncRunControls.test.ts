@@ -60,7 +60,7 @@ describe('useSyncRunControls', () => {
   });
 
   it('cancels on the channel Live Operations cancels on, naming its own run', () => {
-    const { result } = renderHook(() => useSyncRunControls('wv-run-1'));
+    const { result } = renderHook(() => useSyncRunControls('wv-run-1', 'run'));
 
     act(() => result.current.cancel());
 
@@ -69,7 +69,7 @@ describe('useSyncRunControls', () => {
   });
 
   it('says so when the extension refuses the cancel, and offers it again', () => {
-    const { result } = renderHook(() => useSyncRunControls('wv-run-1'));
+    const { result } = renderHook(() => useSyncRunControls('wv-run-1', 'run'));
 
     act(() => result.current.cancel());
     answer('execution:abort:response', sent('execution:abort'), {
@@ -79,12 +79,36 @@ describe('useSyncRunControls', () => {
 
     expect(result.current.cancelRequested).toBe(false);
     expect(notified.calls).toEqual([
-      expect.objectContaining({ level: 'warning', title: 'Could not cancel the run' }),
+      expect.objectContaining({
+        level: 'warning',
+        title: 'Could not stop the run',
+        message: 'The run is no longer in progress, or it was not started from this window.',
+      }),
+    ]);
+  });
+
+  // The same refusal said "Could not cancel the run" under Stop the run, and
+  // named a run under Cancel simulation: each says it in its button's words.
+  it('says a simulation could not be cancelled in the words of its own button', () => {
+    const { result } = renderHook(() => useSyncRunControls('wv-dry-1', 'simulation'));
+
+    act(() => result.current.cancel());
+    answer('execution:abort:response', sent('execution:abort'), {
+      success: false,
+      error: 'Operation already finished',
+    });
+
+    expect(notified.calls).toEqual([
+      expect.objectContaining({
+        level: 'warning',
+        title: 'Could not cancel the simulation',
+        message: 'The simulation is no longer in progress, or it was not started from this window.',
+      }),
     ]);
   });
 
   it('is paused only once the extension says the run is held, and resumed the same way', () => {
-    const { result } = renderHook(() => useSyncRunControls('wv-run-1'));
+    const { result } = renderHook(() => useSyncRunControls('wv-run-1', 'run'));
 
     act(() => result.current.pause());
     expect(sent('sync:pause').payload).toEqual({ operationId: 'wv-run-1' });
@@ -109,7 +133,7 @@ describe('useSyncRunControls', () => {
   });
 
   it('says a pause was refused for a run that is no longer there, and stays unpaused', () => {
-    const { result } = renderHook(() => useSyncRunControls('wv-run-1'));
+    const { result } = renderHook(() => useSyncRunControls('wv-run-1', 'run'));
 
     act(() => result.current.pause());
     answer('sync:pause:response', sent('sync:pause'), {
@@ -126,7 +150,7 @@ describe('useSyncRunControls', () => {
   });
 
   it('starts another run as nothing has been asked of it', () => {
-    const { result, rerender } = renderHook(({ id }) => useSyncRunControls(id), {
+    const { result, rerender } = renderHook(({ id }) => useSyncRunControls(id, 'run'), {
       initialProps: { id: 'wv-run-1' as string | null },
     });
     act(() => result.current.pause());
@@ -143,7 +167,7 @@ describe('useSyncRunControls', () => {
   });
 
   it('sends nothing when there is no run to name', () => {
-    const { result } = renderHook(() => useSyncRunControls(null));
+    const { result } = renderHook(() => useSyncRunControls(null, 'run'));
 
     act(() => {
       result.current.pause();

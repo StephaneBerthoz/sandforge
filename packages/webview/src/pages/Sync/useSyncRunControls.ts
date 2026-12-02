@@ -27,9 +27,14 @@ export interface SyncRunControls {
  * Cancel goes out on `execution:abort`, the channel Live Operations' Cancel
  * uses, so it means the same: the run stops before its next object or batch,
  * and what it wrote stays in the org. A run the extension cannot find, or one
- * already over, is refused, and the refusal is said rather than swallowed.
+ * already over, is refused, and the refusal is said rather than swallowed, in
+ * the words of the button pressed: a run could not be stopped, as every module
+ * says under Stop the run, and a simulation could not be cancelled.
  */
-export function useSyncRunControls(operationId: string | null): SyncRunControls {
+export function useSyncRunControls(
+  operationId: string | null,
+  kind: 'run' | 'simulation',
+): SyncRunControls {
   const { t } = useTranslation();
   const addNotification = useNotificationStore((s) => s.addNotification);
   const abortMutation = useBridgeMutation<ExecutionAbortResponse['payload']>('execution:abort', {
@@ -62,11 +67,14 @@ export function useSyncRunControls(operationId: string | null): SyncRunControls 
       addNotification({
         level: 'warning',
         category: 'sync',
-        title: t('sync.runControls.cancelRefused'),
-        message: t('sync.runControls.cancelRefusedDetail'),
+        title: kind === 'run' ? t('common.runCancelRefused') : t('sync.runControls.cancelRefused'),
+        message:
+          kind === 'run'
+            ? t('common.runCancelRefusedDetail')
+            : t('sync.runControls.cancelRefusedDetail'),
       });
     }
-  }, [abortReply, abortError, addNotification, t]);
+  }, [abortReply, abortError, addNotification, kind, t]);
 
   // A pause or a resume answers with whether the run is now held; a refusal
   // says the run is no longer there to hold.

@@ -353,6 +353,36 @@ describe('a language names one thing with one word', () => {
     }
   });
 
+  /* Sync's one refusal served Stop the run and Cancel simulation alike, and
+     said "Could not cancel the run" under both. A run stopped says it as
+     every module does (common.runCancelRefused, above); a simulation, with
+     the words of the button that cancels it. */
+  it('says a simulation could not be cancelled with the words of the button that cancels it', () => {
+    const words: Record<string, { cancel: RegExp; simulation: RegExp; run: RegExp }> = {
+      en: { cancel: /\bcancel/i, simulation: /simulation/i, run: /\brun\b/i },
+      fr: { cancel: /annuler/i, simulation: /simulation/i, run: /exécution/i },
+      de: { cancel: /abbrechen|abgebrochen/i, simulation: /simulation/i, run: /\blauf\b/i },
+      es: { cancel: /cancelar/i, simulation: /simulación/i, run: /ejecución/i },
+      'pt-BR': { cancel: /cancelar/i, simulation: /simulação/i, run: /execução/i },
+      ja: { cancel: /キャンセル/, simulation: /シミュレーション/, run: /実行/ },
+    };
+    for (const locale of ['en', ...NON_EN]) {
+      const catalogue = load(locale);
+      const { cancel, simulation, run } = words[locale];
+      expect(lookup(catalogue, 'sync.runControls.cancelSimulation'), locale).toMatch(cancel);
+      expect(lookup(catalogue, 'sync.runControls.cancelSimulation'), locale).toMatch(simulation);
+      for (const key of [
+        'sync.runControls.cancelRefused',
+        'sync.runControls.cancelRefusedDetail',
+      ]) {
+        const value = lookup(catalogue, key) as string;
+        expect(value, `${locale} ${key}`).toMatch(simulation);
+        expect(value, `${locale} ${key}`).not.toMatch(run);
+      }
+      expect(lookup(catalogue, 'sync.runControls.cancelRefused'), locale).toMatch(cancel);
+    }
+  });
+
   /* The panels were masculine, and the Marketplace listing and the walkthrough
      a newcomer reads first said "una sandbox", "tu primera sandbox", "Las
      sandboxes". */

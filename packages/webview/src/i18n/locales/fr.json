@@ -1749,8 +1749,8 @@
       "pausedNote": "En pause : plus rien n'est écrit jusqu'à la reprise. Un lot déjà envoyé, ou un job Bulk API déjà en cours, se termine d'abord.",
       "stopping": "Arrêt en cours : l'exécution s'arrête avant son prochain objet ou lot, et ce qu'elle a écrit reste dans l'org cible.",
       "cancelConfirm": "Arrêter la synchronisation en cours ? Elle s'arrête avant son prochain objet ou lot, et les enregistrements déjà écrits restent dans l'org cible.",
-      "cancelRefused": "Impossible d'annuler l'exécution",
-      "cancelRefusedDetail": "L'exécution n'est plus en cours, ou elle n'a pas été lancée depuis cette fenêtre."
+      "cancelRefused": "Impossible d'annuler la simulation",
+      "cancelRefusedDetail": "La simulation n'est plus en cours, ou elle n'a pas été lancée depuis cette fenêtre."
     },
     "strategyNotice": {
       "manualReplaced": "Ce brouillon demandait une revue manuelle des conflits, qu'une synchronisation n'offre pas : chacune de ses exécutions a écrit les valeurs de la source. Il garde désormais les valeurs de l'org cible partout où les deux orgs diffèrent. Faites un autre choix si les valeurs de la source doivent être écrites."

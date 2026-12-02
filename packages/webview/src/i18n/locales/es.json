@@ -1749,8 +1749,8 @@
       "pausedNote": "En pausa: no se escribe nada más hasta reanudar. Un lote ya enviado, o un trabajo de Bulk API ya en curso, termina primero.",
       "stopping": "Deteniendo: la ejecución termina antes de su siguiente objeto o lote, y lo que escribió permanece en la org de destino.",
       "cancelConfirm": "¿Detener la sincronización en curso? Termina antes de su siguiente objeto o lote, y los registros ya escritos permanecen en la org de destino.",
-      "cancelRefused": "No se pudo cancelar la ejecución",
-      "cancelRefusedDetail": "La ejecución ya no está en curso o no se inició desde esta ventana."
+      "cancelRefused": "No se pudo cancelar la simulación",
+      "cancelRefusedDetail": "La simulación ya no está en curso o no se inició desde esta ventana."
     },
     "strategyNotice": {
       "manualReplaced": "Este borrador pedía una revisión manual de conflictos, que una sincronización no ofrece: cada una de sus ejecuciones escribió los valores del origen. Ahora conserva los valores de la org de destino dondequiera que las dos orgs difieran. Elija otra opción si se deben escribir los valores del origen."
