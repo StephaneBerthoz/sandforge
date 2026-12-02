@@ -42,6 +42,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { SampleSourceOrg } from '../../test/sampleSourceOrg.js';
+import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -888,6 +889,35 @@ describe('forge:execute of a sample of the whole org', () => {
       expect(message).toMatch(/Which roots/);
       expect(rowsWritten()).toBe(0);
     });
+
+    /*
+     * A draw refused stops the run at its gate: listed stopped in the recent
+     * operations and in Live Operations, never failed under the command line's
+     * words, and never handed to the fix suggestion, which has nothing to add
+     * to a refusal SandForge wrote.
+     */
+    it.each([
+      ['a condition the source cannot read', drawn({ rootWhere: { Account: "Nope__c = 'x'" } })],
+      ['a filter of an object with no root', drawn({ rootWhere: { Contact: "LastName = 'C1'" } })],
+    ])(
+      'lists a run whose draw was refused for %s stopped, its flags said nowhere',
+      async (_what, config) => {
+        const tracker = new LiveOperationTracker();
+        handler.setLiveOperationTracker(tracker);
+
+        await simulate(config);
+
+        expect(lastError()).toMatchObject({ code: 'SAMPLE_DRAW_INVALID' });
+        expect(posted('operation:failed')).toEqual([]);
+        expect(posted('operation:completed').at(-1)?.payload).toMatchObject({
+          result: { aborted: true },
+        });
+        const [listed] = tracker.getAll();
+        expect(listed?.status).toBe('cancelled');
+        expect(listed?.error ?? '').not.toMatch(/--[a-z]/);
+        tracker.dispose();
+      },
+    );
 
     it('draws its own when the simulation drew among other roots, and says why', async () => {
       await simulate(drawn({ window: { field: 'CreatedDate', lastDays: 30 } }));
