@@ -221,10 +221,11 @@
                     "shuffle",
                     "preserve_format",
                     "constant",
-                    "truncate"
+                    "truncate",
+                    "redact"
                   ],
-                  "markdownDescription": "How the field is masked: `fake` writes a made-up value, an email under `example.invalid`; `mask` writes `*` over its characters but the last `maskKeepLast`; `hash` writes a pseudonym, the same value giving the same pseudonym across the run; `nullify` empties it; `shuffle` reorders its characters; `preserve_format` writes `x` for each letter and `0` for each digit; `constant` writes `constantValue`; `truncate` keeps `truncateLength` characters. No rule carries a salt: the run draws its own key.",
-                  "description": "How the field is masked: `fake` writes a made-up value, an email under `example.invalid`; `mask` writes `*` over its characters but the last `maskKeepLast`; `hash` writes a pseudonym, the same value giving the same pseudonym across the run; `nullify` empties it; `shuffle` reorders its characters; `preserve_format` writes `x` for each letter and `0` for each digit; `constant` writes `constantValue`; `truncate` keeps `truncateLength` characters. No rule carries a salt: the run draws its own key."
+                  "markdownDescription": "How the field is masked: `fake` writes a made-up value, an email under `example.invalid`; `mask` writes `*` over its characters but the last `maskKeepLast`; `hash` writes a pseudonym, the same value giving the same pseudonym across the run; `nullify` empties it; `shuffle` reorders its characters; `preserve_format` writes `x` for each letter and `0` for each digit; `constant` writes `constantValue`; `truncate` keeps `truncateLength` characters; `redact` replaces the emails, phones, IBANs, card, social security and account numbers a text holds, and the values the run masks in the record’s other fields, and keeps the rest of the text. No rule carries a salt: the run draws its own key.",
+                  "description": "How the field is masked: `fake` writes a made-up value, an email under `example.invalid`; `mask` writes `*` over its characters but the last `maskKeepLast`; `hash` writes a pseudonym, the same value giving the same pseudonym across the run; `nullify` empties it; `shuffle` reorders its characters; `preserve_format` writes `x` for each letter and `0` for each digit; `constant` writes `constantValue`; `truncate` keeps `truncateLength` characters; `redact` replaces the emails, phones, IBANs, card, social security and account numbers a text holds, and the values the run masks in the record’s other fields, and keeps the rest of the text. No rule carries a salt: the run draws its own key."
                 },
                 "config": {
                   "type": "object",
@@ -1221,8 +1222,8 @@
                       "template": {
                         "type": "string",
                         "pattern": "^tpl-[a-z0-9-]{1,60}$",
-                        "markdownDescription": "The id of a DataOps template that ships: `tpl-gdpr-standard`, `tpl-ccpa-california`, `tpl-hipaa-health` or `tpl-sandbox-scrub`.",
-                        "description": "The id of a DataOps template that ships: `tpl-gdpr-standard`, `tpl-ccpa-california`, `tpl-hipaa-health` or `tpl-sandbox-scrub`."
+                        "markdownDescription": "The id of a DataOps template that ships: `tpl-gdpr-standard`, `tpl-ccpa-california`, `tpl-hipaa-health`, `tpl-sandbox-scrub` or `tpl-gdpr-complete`.",
+                        "description": "The id of a DataOps template that ships: `tpl-gdpr-standard`, `tpl-ccpa-california`, `tpl-hipaa-health`, `tpl-sandbox-scrub` or `tpl-gdpr-complete`."
                       }
                     },
                     "required": ["template"],

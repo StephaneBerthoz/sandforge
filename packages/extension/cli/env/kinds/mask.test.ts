@@ -123,6 +123,33 @@ describe('the masking sets of a file', () => {
   });
 });
 
+describe('a masking set that redacts', () => {
+  it('takes a rule that redacts a description, as the panel saves one', () => {
+    const rules = [{ fieldPattern: 'Contact.Description', ruleType: 'redact' as const }];
+
+    expect(maskingSetsOf({ notes: { rules } })).toEqual({
+      sets: { notes: { name: 'notes', rules } },
+    });
+  });
+
+  it('takes every rule of GDPR Complete, its redactions included', () => {
+    const converted = maskRunOfResource(
+      'cases',
+      { kind: 'mask', rules: { template: 'tpl-gdpr-complete' }, object: 'Case' },
+      SETS,
+    );
+    if ('refusals' in converted) throw new Error(converted.refusals.map((r) => r.message).join());
+
+    expect(converted.run.rules.rules).toEqual(
+      expect.arrayContaining([
+        { fieldPattern: 'Contact.Description', ruleType: 'redact' },
+        { fieldPattern: 'Case.Description', ruleType: 'redact' },
+      ]),
+    );
+    expect(converted.run.rules.rules).toHaveLength(32);
+  });
+});
+
 describe('a mask resource, converted', () => {
   it('takes the rules of the set it names, or of a template that ships, with what it masks', () => {
     expect(runOf().run).toEqual({

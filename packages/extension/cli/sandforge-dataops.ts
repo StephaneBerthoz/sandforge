@@ -105,10 +105,14 @@ Required:
   anonymize              the command
   --org <alias>          sf CLI alias of the org
   --template <id>        a template that ships (tpl-gdpr-standard, tpl-ccpa-california,
-                         tpl-hipaa-health, tpl-sandbox-scrub) or one saved in the store
+                         tpl-hipaa-health, tpl-sandbox-scrub, tpl-gdpr-complete) or one
+                         saved in the store
   --rules <file>         or a JSON file of rules, saved in the store as a template:
                          {"name": "...", "rules": [{"fieldPattern": "Contact.Email",
-                         "ruleType": "hash"}]} — a rule as the panel's editor saves it
+                         "ruleType": "hash"}]} — a rule as the panel's editor saves it,
+                         its ruleType fake, mask, hash, nullify, shuffle,
+                         preserve_format, constant, truncate or redact: redact
+                         replaces the personal data a text holds and keeps the rest
 
 Options:
   --object <ApiName>     the object to mask, one per run; without it, every object

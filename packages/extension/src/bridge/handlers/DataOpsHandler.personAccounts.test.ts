@@ -71,6 +71,13 @@ const DESCRIBED: FakeField[] = [
     updateable: true,
     nillable: true,
   },
+  {
+    name: 'Description',
+    label: 'Account Description',
+    type: 'textarea',
+    updateable: true,
+    nillable: true,
+  },
   ...(
     [
       ['FirstName', 'First Name', 'string'],
@@ -84,6 +91,12 @@ const DESCRIBED: FakeField[] = [
       ['PersonMailingCity', 'Mailing City', 'string'],
       ['PersonMailingState', 'Mailing State/Province', 'string'],
       ['PersonMailingPostalCode', 'Mailing Zip/Postal Code', 'string'],
+      ['PersonOtherPhone', 'Other Phone', 'phone'],
+      ['PersonOtherStreet', 'Other Street', 'textarea'],
+      ['PersonOtherCity', 'Other City', 'string'],
+      ['PersonOtherPostalCode', 'Other Zip/Postal Code', 'string'],
+      ['PersonAssistantName', 'Assistant', 'string'],
+      ['PersonAssistantPhone', 'Asst. Phone', 'phone'],
     ] as const
   ).map(([name, label, type]): FakeField => ({
     name,
@@ -97,6 +110,16 @@ const DESCRIBED: FakeField[] = [
 
 /** The fields only a person account holds. */
 const PERSON_FIELDS = DESCRIBED.filter((f) => f.personOnly).map((f) => f.name);
+
+/** A person account's other address and assistant: GDPR Complete names them on Contact, GDPR Standard does not. */
+const OTHER_ADDRESS_AND_ASSISTANT = [
+  'PersonOtherPhone',
+  'PersonOtherStreet',
+  'PersonOtherCity',
+  'PersonOtherPostalCode',
+  'PersonAssistantName',
+  'PersonAssistantPhone',
+];
 
 /** A business account and a person account, as the org holds them. */
 function accounts(): Array<Record<string, unknown>> {
@@ -128,6 +151,12 @@ function accounts(): Array<Record<string, unknown>> {
       PersonMailingCity: 'Portwick',
       PersonMailingState: 'ME',
       PersonMailingPostalCode: '04101-2231',
+      PersonOtherPhone: '(555) 010-2468',
+      PersonOtherStreet: '3 Quay Lane',
+      PersonOtherCity: 'Saltmere',
+      PersonOtherPostalCode: '04102',
+      PersonAssistantName: 'Perpetua Vane',
+      PersonAssistantPhone: '(555) 010-1357',
     },
   ];
 }
@@ -328,8 +357,11 @@ describe('DataOps masking of the accounts of an org with person accounts', () =>
     });
 
     const [business, person] = rows;
-    // The template masks no contact's state, nor a person account's.
-    for (const field of PERSON_FIELDS.filter((f) => f !== 'PersonMailingState')) {
+    // The template masks no contact's state, nor a person account's; nor
+    // their other address and assistant, which GDPR Complete masks.
+    for (const field of PERSON_FIELDS.filter(
+      (f) => f !== 'PersonMailingState' && !OTHER_ADDRESS_AND_ASSISTANT.includes(f),
+    )) {
       expect(person[field], field).not.toEqual(before[1][field]);
     }
     expect(person.PersonMailingState).toBe(before[1].PersonMailingState);
@@ -337,6 +369,28 @@ describe('DataOps masking of the accounts of an org with person accounts', () =>
     expect(person.Name).toBe('Ottoline Quenneville');
     expect(business).toMatchObject({ Name: 'Birchwood Dental', Phone: '**************' });
     expect(business.BillingStreet).not.toBe('1 Birch Lane');
+  });
+
+  it("masks a person account's other address and assistant too with GDPR Complete, from its Contact rules", async () => {
+    const rows = accounts();
+    const before = accounts();
+    const { update } = orgOf(rows);
+
+    await send('dataops:anonymize', {
+      orgId: 'org-1',
+      templateId: 'tpl-gdpr-complete',
+      objects: ['Account'],
+    });
+
+    const [, person] = rows;
+    for (const field of PERSON_FIELDS.filter((f) => f !== 'PersonMailingState')) {
+      expect(person[field], field).not.toEqual(before[1][field]);
+    }
+    expect(person.PersonAssistantName).toBeNull();
+    // A contact's description has no field on a person account: nothing is
+    // written into the account's own.
+    const sent = update.mock.calls.flatMap(([batch]) => batch);
+    expect(sent.some((s) => 'Description' in s || 'PersonDescription' in s)).toBe(false);
   });
 
   it('masks an object asked for in another case than the template names it by the rules of its own too', async () => {

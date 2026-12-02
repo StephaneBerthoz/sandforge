@@ -54,8 +54,8 @@ and **Delete**:
 
 - The objects follow the templates: a backup reads the objects the template
   picked on the Masking tab masks or, with none picked, every object a
-  listed template masks -- Contact, Lead, Account and Opportunity for the
-  templates that ship -- as a masking run of them plans them in the org:
+  listed template masks -- Contact, Lead, Account, Opportunity and Case for
+  the templates that ship -- as a masking run of them plans them in the org:
   Account too for a template that masks contacts, in an org with person
   accounts. Create backup names them before the click. Each is
   read whole, every field, page after page -- 2,000 records a page on a
@@ -247,7 +247,8 @@ mask:
   template names. It writes those fields where they hold a value, and nothing
   else of the record: an empty field stays empty rather than being given a
   made-up value, and a record none of whose named fields holds anything is not
-  written at all
+  written at all. A text Redact found nothing to replace in is not written
+  either
 - **Keep the values first.** Apply's confirmation offers **Keep the values
   first, so Restore can put them back**, ticked unless you untick it, as the
   command line always does: before its first write, the run takes a backup of
@@ -347,7 +348,55 @@ mask:
   checkpoint keeps how many times each was given, and no value of any record
   -- so it gives none of them again, nor any of their addresses, until names
   run out. A run stopped before checkpoints kept them is resumed as before,
-  and may give again a name that run gave; the output log says so
+  and may give again a name that run gave; the output log says so. A lead's
+  street, city and postal code made up by Fake are a street, a city and a
+  postal code, as a contact's mailing address is
+- **GDPR Complete.** GDPR Standard masks a contact's and a lead's names,
+  email, phone and mailing address, and an account's billing street and
+  phone. GDPR Complete masks the same, the same way, and every other standard
+  field that holds a person's data: a contact's mobile, home, other and
+  assistant phones (the last four digits kept, as for its phone), birthdate
+  and assistant's name (emptied), other address; a lead's mobile phone, city
+  and postal code; the name, email and phone a web form or an email gave a
+  case (`SuppliedName` emptied, `SuppliedEmail` made up, `SuppliedPhone`
+  masked); and the descriptions of contacts, leads and cases, redacted (see
+  below). On a person account, its Contact rules mask the person's own
+  `PersonMobilePhone`, `PersonBirthdate`, `PersonOtherStreet`,
+  `PersonAssistantName` and the others. It is a template of its own rather
+  than more rules in GDPR Standard and CCPA California: a run masks every
+  field its template names or nothing, and a field more in a template that
+  ships would refuse, `MASKING_FIELDS_UNSEEN`, every run of it that passed for
+  a user from whom field-level security hides that field. Cases bring
+  refusals of their own besides: a closed case an org's validation rule lets
+  nobody edit is refused, with what the org said, and a user with no access
+  to cases cannot run it. **Create Template** starts from its rules to leave
+  out what your org refuses
+- **Redact, in a text.** Redact is for free text -- a description, a
+  comment -- whose value is not personal as a whole: it replaces the personal
+  data the text holds and keeps the rest of it. It replaces what the personal
+  data detector's content patterns find: an email address becomes one at
+  `example.invalid`; a phone number one of the range kept for fiction,
+  `+33 6 39 98 XX XX`, the range the rest of SandForge writes; an IBAN, a card
+  number, a social security number (the French NIR as well as the US one) and
+  a number written after "account", "acct", "compte" or "RIB" become
+  `[IBAN]`, `[CARD NUMBER]`, `[SSN]` and `[ACCOUNT NUMBER]`. It replaces too
+  the values the same run masks in the record's other fields that name the
+  person -- the names, emails, phones and addresses -- with what the run
+  writes there, so that "Call Jean at jean@example.org" names the record's
+  made-up person and address; where the run empties the field, the value
+  becomes `[REDACTED]`. A name is found as a whole word, whatever its case; a
+  phone by its last eight digits, whatever its layout. Under one key, the same
+  address or number gets the same replacement wherever it appears in the run,
+  and another in the next window, as Fake and Hash. The markup of a rich text
+  stays as it is, and the values of its attributes are redacted as its text
+  is -- a `mailto:` link, an image's alternative text. A date, a span of
+  years, an amount, eight or nine digits run together (a case or an order
+  number), and the digits of a link are left alone. What it does not
+  recognize stays: the name of someone the record does not hold, a street
+  written out in the text. A text grows when an address or a number is
+  replaced by a longer one, and a field shorter than the text then refuses
+  the record, with what the org said. For a field that is personal as a
+  whole, pick Fake, Hash or Nullify
 - **Person accounts.** On the accounts of an org with person accounts, a
   template masks a person account's own fields as it masks a contact's: each
   of its Contact rules applies to the field the person account holds it in
@@ -388,7 +437,8 @@ mask:
   the template on screen, or on none: change a rule's field or method, add or
   remove rules, name the set and save it. A rule names its field as
   `Object.Field`, one rule per field, and uses any of the methods: Fake, Mask,
-  Hash, Nullify, Shuffle, Preserve Format, Constant or Truncate. Constant
+  Hash, Nullify, Shuffle, Preserve Format, Constant, Truncate or Redact, which
+  says beside it what it replaces in a text. Constant
   asks for the value it writes, Truncate for how many characters it keeps
   (1 to 255) and from which end, and the template cannot be saved while one
   is missing; a rule it starts from keeps its own -- the placeholder URL of

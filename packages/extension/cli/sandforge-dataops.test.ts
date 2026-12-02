@@ -42,8 +42,11 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 
 const validateConnection = vi.hoisted(() => vi.fn());
 
+import { SAVED_TEMPLATE_METHODS } from '@sandforge/shared';
+
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
 import {
   dryRunLines,
   runWouldBeRefused,
@@ -557,6 +560,34 @@ describe('sandforge-dataops', () => {
       expect(stdout).toContain(
         'pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize',
       );
+    });
+
+    it('names in its help every template that ships and every method a rules file may give', () => {
+      expect(refuse('--help').code).toBe(0);
+      const help = stdout.replace(/\s+/g, ' ');
+      for (const template of ANONYMIZATION_TEMPLATES) expect(help).toContain(template.id);
+      for (const method of SAVED_TEMPLATE_METHODS) expect(help).toContain(method);
+      expect(help).toContain('redact replaces the personal data a text holds');
+    });
+
+    it('reads a rules file that redacts a description', () => {
+      const file = join(store, 'redact.json');
+      writeFileSync(
+        file,
+        JSON.stringify({
+          name: 'Descriptions',
+          rules: [{ fieldPattern: 'Contact.Description', ruleType: 'redact' }],
+        }),
+      );
+
+      const args = parseArgs(
+        argv('anonymize', '--org', 'O', '--object', 'Contact', '--rules', file),
+      );
+
+      expect(args.rules).toEqual({
+        name: 'Descriptions',
+        rules: [{ fieldPattern: 'Contact.Description', ruleType: 'redact' }],
+      });
     });
   });
 

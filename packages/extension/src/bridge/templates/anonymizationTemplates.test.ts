@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { TEMPLATE_FIELD_PATTERN } from '@sandforge/shared';
+import { TEMPLATE_FIELD_PATTERN, savedTemplateRuleSchema } from '@sandforge/shared';
 import type { AnonymizationTemplateRule } from '@sandforge/shared';
 
+import { personAccountFieldOf } from '../../modules/dataops/personAccountMasking.js';
 import { ANONYMIZATION_TEMPLATES } from './anonymizationTemplates.js';
 
 /** The methods the DataOps masking engine applies; any other name is left as it is. */
@@ -14,7 +15,138 @@ const ENGINE_METHODS = [
   'truncate',
   'constant',
   'preserve_format',
+  'redact',
 ];
+
+/** The fields a template that ships names, as `Object.Field`. */
+function fieldsOf(id: string): string[] {
+  return (ANONYMIZATION_TEMPLATES.find((t) => t.id === id)?.rules ?? []).map(
+    (rule) => rule.fieldPattern,
+  );
+}
+
+/**
+ * The standard fields that hold a contact's, a lead's or a case's personal
+ * data: their phones, birthdate, other address, assistant, the requester a
+ * web form gave a case, and the free text of their description. GDPR
+ * Standard names none of them, and leaves them in clear.
+ */
+const PERSONAL_FIELDS_GDPR_STANDARD_LEAVES = [
+  'Contact.MobilePhone',
+  'Contact.HomePhone',
+  'Contact.OtherPhone',
+  'Contact.Birthdate',
+  'Contact.OtherStreet',
+  'Contact.OtherCity',
+  'Contact.OtherPostalCode',
+  'Contact.AssistantName',
+  'Contact.AssistantPhone',
+  'Contact.Description',
+  'Lead.MobilePhone',
+  'Lead.City',
+  'Lead.PostalCode',
+  'Lead.Description',
+  'Case.SuppliedName',
+  'Case.SuppliedEmail',
+  'Case.SuppliedPhone',
+  'Case.Description',
+];
+
+/** The fields GDPR Standard and CCPA California named when they shipped, unchanged since. */
+const SHIPPED_FIELDS: Record<string, string[]> = {
+  'tpl-gdpr-standard': [
+    'Contact.FirstName',
+    'Contact.LastName',
+    'Contact.Email',
+    'Contact.Phone',
+    'Contact.MailingStreet',
+    'Contact.MailingCity',
+    'Contact.MailingPostalCode',
+    'Lead.FirstName',
+    'Lead.LastName',
+    'Lead.Email',
+    'Lead.Phone',
+    'Lead.Street',
+    'Account.BillingStreet',
+    'Account.Phone',
+  ],
+  'tpl-ccpa-california': [
+    'Contact.FirstName',
+    'Contact.LastName',
+    'Contact.Email',
+    'Contact.Phone',
+    'Contact.MailingStreet',
+    'Contact.MailingCity',
+    'Contact.MailingPostalCode',
+    'Contact.Birthdate',
+    'Lead.Email',
+    'Lead.Phone',
+  ],
+};
+
+/** The person account fields that hold, on an account, what those Contact fields hold. */
+const PERSON_ACCOUNT_FIELDS = new Set([
+  'PersonMobilePhone',
+  'PersonHomePhone',
+  'PersonOtherPhone',
+  'PersonBirthdate',
+  'PersonOtherStreet',
+  'PersonOtherCity',
+  'PersonOtherPostalCode',
+  'PersonAssistantName',
+  'PersonAssistantPhone',
+]);
+
+describe('what the templates that ship cover', () => {
+  it('masks in GDPR Complete every personal field GDPR Standard leaves, the descriptions redacted', () => {
+    const rules = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-gdpr-complete')?.rules ?? [];
+
+    expect(fieldsOf('tpl-gdpr-complete')).toEqual(
+      expect.arrayContaining(PERSONAL_FIELDS_GDPR_STANDARD_LEAVES),
+    );
+    for (const field of ['Contact.Description', 'Lead.Description', 'Case.Description']) {
+      expect(rules.find((r) => r.fieldPattern === field)?.ruleType, field).toBe('redact');
+    }
+  });
+
+  it('masks in GDPR Complete every field GDPR Standard masks, the same way', () => {
+    const standard = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-gdpr-standard')?.rules;
+    const complete = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-gdpr-complete')?.rules;
+
+    expect(complete).toEqual(expect.arrayContaining([...(standard ?? [])]));
+  });
+
+  it.each(Object.entries(SHIPPED_FIELDS))(
+    'keeps %s to the fields it named: a run of it that passed is not refused over a field it never named',
+    (id, fields) => {
+      // A describe lists only what the connected user may read: a template
+      // naming one more field refuses, `MASKING_FIELDS_UNSEEN`, every run of
+      // a user from whom field-level security hides it.
+      expect(fieldsOf(id)).toEqual(fields);
+    },
+  );
+
+  it('gives each Contact field of GDPR Complete the person account field that holds it on an account', () => {
+    const derived = PERSONAL_FIELDS_GDPR_STANDARD_LEAVES.filter((f) => f.startsWith('Contact.'))
+      .map((f) => personAccountFieldOf(f.split('.')[1]))
+      .filter((field): field is string => field !== undefined && field !== 'PersonDescription');
+    expect(new Set(derived)).toEqual(PERSON_ACCOUNT_FIELDS);
+  });
+
+  it.each(ANONYMIZATION_TEMPLATES.map((t) => [t.name, t] as const))(
+    'saves %s as the editor saves a template, every rule as it is',
+    (_name, template) => {
+      for (const rule of template.rules) {
+        const { fieldPattern, ruleType } = rule;
+        const config = 'config' in rule ? rule.config : undefined;
+        expect(
+          savedTemplateRuleSchema.safeParse({ fieldPattern, ruleType, config }).success,
+          fieldPattern,
+        ).toBe(true);
+      }
+    },
+  );
+});
 
 /** Every rule of every template that ships, named by template and field. */
 const RULES: Array<[string, AnonymizationTemplateRule]> = ANONYMIZATION_TEMPLATES.flatMap(

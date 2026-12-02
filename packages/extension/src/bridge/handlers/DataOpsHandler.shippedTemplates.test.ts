@@ -87,6 +87,16 @@ const DESCRIBED: Record<string, FakeField[]> = {
     { name: 'MailingState', type: 'string', length: 80, updateable: true, nillable: true },
     { name: 'MailingPostalCode', type: 'string', length: 20, updateable: true, nillable: true },
     { name: 'MailingAddress', type: 'address', updateable: false, nillable: true },
+    { name: 'MobilePhone', type: 'phone', length: 40, updateable: true, nillable: true },
+    { name: 'HomePhone', type: 'phone', length: 40, updateable: true, nillable: true },
+    { name: 'OtherPhone', type: 'phone', length: 40, updateable: true, nillable: true },
+    { name: 'OtherStreet', type: 'textarea', length: 255, updateable: true, nillable: true },
+    { name: 'OtherCity', type: 'string', length: 40, updateable: true, nillable: true },
+    { name: 'OtherPostalCode', type: 'string', length: 20, updateable: true, nillable: true },
+    { name: 'OtherAddress', type: 'address', updateable: false, nillable: true },
+    { name: 'AssistantName', type: 'string', length: 40, updateable: true, nillable: true },
+    { name: 'AssistantPhone', type: 'phone', length: 40, updateable: true, nillable: true },
+    { name: 'Description', type: 'textarea', length: 32000, updateable: true, nillable: true },
   ],
   Lead: [
     ...SYSTEM_FIELDS,
@@ -96,6 +106,10 @@ const DESCRIBED: Record<string, FakeField[]> = {
     { name: 'Email', type: 'email', length: 80, updateable: true, nillable: true },
     { name: 'Phone', type: 'phone', length: 40, updateable: true, nillable: true },
     { name: 'Street', type: 'textarea', length: 255, updateable: true, nillable: true },
+    { name: 'City', type: 'string', length: 40, updateable: true, nillable: true },
+    { name: 'PostalCode', type: 'string', length: 20, updateable: true, nillable: true },
+    { name: 'MobilePhone', type: 'phone', length: 40, updateable: true, nillable: true },
+    { name: 'Description', type: 'textarea', length: 32000, updateable: true, nillable: true },
     { name: 'Company', type: 'string', length: 255, updateable: true, nillable: false },
     { name: 'Address', type: 'address', updateable: false, nillable: true },
     { name: 'IsConverted', type: 'boolean', updateable: false, nillable: false },
@@ -107,6 +121,14 @@ const DESCRIBED: Record<string, FakeField[]> = {
     { name: 'Website', type: 'url', length: 255, updateable: true, nillable: true },
     { name: 'BillingStreet', type: 'textarea', length: 255, updateable: true, nillable: true },
     { name: 'BillingAddress', type: 'address', updateable: false, nillable: true },
+  ],
+  Case: [
+    ...SYSTEM_FIELDS,
+    { name: 'CaseNumber', type: 'string', length: 30, updateable: false, nillable: false },
+    { name: 'SuppliedName', type: 'string', length: 80, updateable: true, nillable: true },
+    { name: 'SuppliedEmail', type: 'email', length: 80, updateable: true, nillable: true },
+    { name: 'SuppliedPhone', type: 'string', length: 40, updateable: true, nillable: true },
+    { name: 'Description', type: 'textarea', length: 32000, updateable: true, nillable: true },
   ],
   Opportunity: [
     ...SYSTEM_FIELDS,
@@ -151,6 +173,18 @@ function seedRecords(): Record<string, Array<Record<string, unknown>>> {
         MailingState: 'ME',
         MailingPostalCode: '04101-2231',
         MailingAddress: street,
+        MobilePhone: '+1 207 555 0175',
+        HomePhone: '(207) 555-0142',
+        OtherPhone: null,
+        OtherStreet: '3 Quay Lane',
+        OtherCity: 'Saltmere',
+        OtherPostalCode: '04102',
+        OtherAddress: { street: '3 Quay Lane', city: 'Saltmere', postalCode: '04102' },
+        AssistantName: 'Perpetua Vane',
+        AssistantPhone: '(207) 555-0199',
+        Description:
+          'Met Ottoline Quenneville at the fair; write to ottoline.q@mail.test or call ' +
+          '(555) 010-4477. Wants the premium plan.',
       },
       {
         ...system('Contact', '003000000000002AAA'),
@@ -165,6 +199,16 @@ function seedRecords(): Record<string, Array<Record<string, unknown>>> {
         MailingState: null,
         MailingPostalCode: '90210',
         MailingAddress: { postalCode: '90210' },
+        MobilePhone: null,
+        HomePhone: null,
+        OtherPhone: null,
+        OtherStreet: null,
+        OtherCity: null,
+        OtherPostalCode: null,
+        OtherAddress: null,
+        AssistantName: null,
+        AssistantPhone: null,
+        Description: 'Prefers the quarterly review in person.',
       },
     ],
     Lead: [
@@ -176,6 +220,10 @@ function seedRecords(): Record<string, Array<Record<string, unknown>>> {
         Email: 'ottoline.q@mail.test',
         Phone: '(555) 010-4477',
         Street: '12 Harbour Row',
+        City: 'Portwick',
+        PostalCode: '04101-2231',
+        MobilePhone: '+1 207 555 0175',
+        Description: 'Asked for a demo; reach her at ottoline.q@mail.test.',
         Company: 'Birchwood Dental',
         Address: street,
         IsConverted: false,
@@ -197,6 +245,18 @@ function seedRecords(): Record<string, Array<Record<string, unknown>>> {
         Website: null,
         BillingStreet: null,
         BillingAddress: null,
+      },
+    ],
+    Case: [
+      {
+        ...system('Case', '500000000000001AAA'),
+        CaseNumber: '00001001',
+        SuppliedName: 'Ottoline Quenneville',
+        SuppliedEmail: 'ottoline.q@mail.test',
+        SuppliedPhone: '(555) 010-4477',
+        Description:
+          'Ottoline Quenneville cannot log in. Card 4111 1111 1111 1111 was charged twice; ' +
+          'see case 00000998.',
       },
     ],
     Opportunity: [
@@ -373,7 +433,10 @@ describe('DataOps masking with the templates that ship', () => {
       expect(errors()).toEqual([]);
       expect(response).toMatchObject({ status: 'success', recordsFailed: 0, errors: [] });
       // Every value a rule of the template addresses is gone from the org.
+      // Redact keeps the text around what it replaces: what it writes is
+      // checked on its own, below.
       for (const rule of shipped(templateId).rules) {
+        if (rule.ruleType === 'redact') continue;
         const [objectApiName, field] = rule.fieldPattern.split('.');
         before[objectApiName].forEach((original, index) => {
           if (original[field] === null) return;
@@ -496,5 +559,72 @@ describe('DataOps masking with the templates that ship', () => {
         { objectApiName: 'Account', updated: 1, failed: 0 },
       ],
     });
+  });
+
+  /** A row of a preview, as the page reads it. */
+  interface PreviewRow {
+    id: string;
+    after: Record<string, unknown>;
+  }
+
+  /** Preview a template the way the page does, and what it showed. */
+  async function preview(
+    templateId: string,
+    handler: DataOpsHandler,
+  ): Promise<Array<{ objectApiName: string; rows: PreviewRow[] }>> {
+    requests += 1;
+    await handler.handle(
+      inboundRequest({
+        id: `preview-${requests}`,
+        type: 'dataops:anonymize:preview',
+        timestamp: Date.now(),
+        payload: { orgId: 'org-1', templateId },
+      } as BaseMessage),
+    );
+    const shown = posted()
+      .filter((m) => m.type === 'dataops:anonymize:preview:response')
+      .at(-1)?.payload;
+    return (shown?.objects ?? []) as Array<{ objectApiName: string; rows: PreviewRow[] }>;
+  }
+
+  it('redacts a contact’s description in Preview as Apply writes it: its name, email and phone replaced, the rest kept', async () => {
+    const handler = new DataOpsHandler(deps);
+    const shown = await preview('tpl-gdpr-complete', handler);
+    await apply('tpl-gdpr-complete', handler);
+
+    const [contact] = org.records.Contact;
+    expect(contact.Description).toBe(
+      `Met ${String(contact.FirstName)} ${String(contact.LastName)} at the fair; write to ` +
+        `${String(contact.Email)} or call ${String(contact.Phone)}. Wants the premium plan.`,
+    );
+    const row = shown
+      .find((o) => o.objectApiName === 'Contact')
+      ?.rows.find((r) => r.id === contact.Id);
+    expect(row?.after.Description).toBe(contact.Description);
+    const [lead] = org.records.Lead;
+    expect(lead.Description).toBe(`Asked for a demo; reach her at ${String(lead.Email)}.`);
+  });
+
+  it('writes no description that holds nothing to redact', async () => {
+    await apply('tpl-gdpr-complete');
+
+    const second = org.sent.find((s) => s.payload.Id === '003000000000002AAA');
+    // The contact is written for its names, and its description is left alone.
+    expect(second?.payload).toHaveProperty('LastName');
+    expect(second?.payload).not.toHaveProperty('Description');
+    expect(org.records.Contact[1].Description).toBe('Prefers the quarterly review in person.');
+  });
+
+  it('masks the requester of a case, and what its description says of them, with GDPR Complete', async () => {
+    const response = await apply('tpl-gdpr-complete');
+
+    expect(response).toMatchObject({ status: 'success', recordsFailed: 0 });
+    const [supportCase] = org.records.Case;
+    expect(supportCase).toMatchObject({ SuppliedName: null, SuppliedPhone: '**********4477' });
+    expect(supportCase.SuppliedEmail).toMatch(/^fake-[0-9a-f]{8}@example\.invalid$/);
+    // A case number is not a phone: it stays, with the rest of the text.
+    expect(supportCase.Description).toBe(
+      '[REDACTED] cannot log in. Card [CARD NUMBER] was charged twice; see case 00000998.',
+    );
   });
 });
