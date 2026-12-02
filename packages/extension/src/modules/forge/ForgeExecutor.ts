@@ -16064,12 +16064,22 @@ export class ForgeExecutor {
    * refused none ended partial: two objects discovery reached, the target
    * had not, and the run held no record of. A describe of it that fails
    * leaves it skipped whole: whether the run held records of it is unknown.
+   *
+   * One the scope reaches is counted in the source under what the run read,
+   * through the statements its read would have sent, a `SELECT COUNT()` of
+   * each: none, it is skipped as out of the scope; some, skipped whole with
+   * how many. Taken skipped whole unread, a clone of an account into a
+   * client's sandbox that wrote its records and was refused none ended
+   * partial: five objects the graph reached under the account, the target
+   * had not, and the source held none of under it. A count the source
+   * refuses, or a source that counts nothing, leaves it skipped whole.
    */
   private async reportNotInTargetOfTheScope(state: ExecutionState): Promise<void> {
     for (const node of state.notInTargetPutOff?.splice(0) ?? []) {
       const fieldInfos = await this.deps
         .describeFields(state.sourceOrgId, node.objectApiName)
         .catch((): undefined => undefined);
+      const filter = this.filterOf(state, node.objectApiName);
       const query =
         fieldInfos &&
         buildNodeQuery({
@@ -16083,9 +16093,26 @@ export class ForgeExecutor {
           rootRecordIds: state.roots?.ids,
           readObjects: state.readObjects,
           catalog: CATALOG_OBJECTS,
+          ...(filter ? { extraWhere: filter } : {}),
         });
       if (query?.kind !== 'skip' || query.reason !== UNSCOPED_NO_PARENT_REASON) {
-        this.reportNotInTarget(node, state);
+        const held =
+          query?.kind === 'query'
+            ? await this.countedInScope(state, node.objectApiName, query.statements)
+            : undefined;
+        if (held?.count !== 0) {
+          this.reportNotInTarget(node, state, held);
+          continue;
+        }
+        state.skippedCount++;
+        state.onProgress({
+          objectName: node.objectApiName,
+          status: 'skipped',
+          progress: 100,
+          message:
+            `Skipped ${node.objectApiName} (not in the target org; the source holds none of ` +
+            'its records under what the run read)',
+        });
         continue;
       }
       state.skippedCount++;
@@ -16101,6 +16128,40 @@ export class ForgeExecutor {
   }
 
   /**
+   * How many records of `objectApiName` the source holds under what the run
+   * read, from the statements its read would send, each counted (`SELECT
+   * COUNT()`): the largest count, `exact` when there is one statement — two
+   * may select the same row, by its id and under its parent. Undefined when
+   * the source counts nothing, a statement cannot be counted, or a count is
+   * refused: unknown.
+   */
+  private async countedInScope(
+    state: ExecutionState,
+    objectApiName: string,
+    statements: readonly string[],
+  ): Promise<{ count: number; exact: boolean } | undefined> {
+    const countRecords = this.deps.countRecords;
+    if (!countRecords || statements.length === 0) return undefined;
+    let count = 0;
+    for (const statement of statements) {
+      const from = statement.indexOf(' FROM ');
+      const rest = statement.slice(from).replace(/ LIMIT \d+$/, '');
+      if (!statement.startsWith('SELECT ') || from < 0 || !rest.startsWith(` FROM ${objectApiName}`)) {
+        return undefined;
+      }
+      try {
+        count = Math.max(count, await countRecords(state.sourceOrgId, `SELECT COUNT()${rest}`));
+      } catch (err) {
+        logger.warn(
+          `[forge] the records of ${objectApiName}, which the target does not have, could not be counted under what the run read: ${extractErrorMessage(err)}`,
+        );
+        return undefined;
+      }
+    }
+    return { count, exact: statements.length === 1 };
+  }
+
+  /**
    * Say, once, that a node the target does not have was skipped whole: no
    * record of it can be written there. Not read, so how many records the
    * clone holds of it is not known, and the error counts none — as an object
@@ -16109,9 +16170,20 @@ export class ForgeExecutor {
    * Told by the describe's `NOT_FOUND` (`isNotFound`), which an object the
    * user the run writes as cannot see answers too. A describe that failed
    * otherwise says nothing of the object, which is attempted all the same.
+   *
+   * @param held - Of a clone from records, the records the source holds of it
+   *   under what the run read, counted ({@link countedInScope}): said.
    */
-  private reportNotInTarget(node: ForgeGraphNode, state: ExecutionState): void {
+  private reportNotInTarget(
+    node: ForgeGraphNode,
+    state: ExecutionState,
+    held?: { count: number; exact: boolean },
+  ): void {
     state.skippedCount++;
+    const counted = held
+      ? `; the source holds ${held.exact ? '' : 'at least '}${held.count} of them under what ` +
+        'the run read'
+      : '';
     state.errors.push({
       objectApiName: node.objectApiName,
       stage: 'scope',
@@ -16123,7 +16195,7 @@ export class ForgeExecutor {
           recordSummary: '(node-level skip)',
           messages: [
             'Object is not in the target org, or the user the run writes as cannot see it: ' +
-              'none of its records can be written there',
+              `none of its records can be written there${counted}`,
           ],
         },
       ],

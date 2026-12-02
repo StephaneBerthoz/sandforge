@@ -85,8 +85,12 @@ ForgeOrchestrator.execute(graph, config)
        │    the clone holds records of it — an object skipped whole, which the
        │    audit entry names, its count unknown. An object the target does
        │    not have (its describe answers `NOT_FOUND`, as it does for one the
-       │    user the run writes as cannot see) is not read at all: skipped
-       │    whole, said once as not in the target org, its count unknown. A
+       │    user the run writes as cannot see) is not read at all: once every
+       │    row is read, its records under what the run read are counted in
+       │    the source (`SELECT COUNT()` of the statements its read would
+       │    send); none, it is only skipped, the run losing nothing; some, or
+       │    a count refused, skipped whole, said once as not in the target
+       │    org, with the count when there is one. A
        │    check that failed otherwise is reported for that object, which is
        │    still attempted. Reference data is matched by name, never
        │    inserted, so it is not asked about.
@@ -783,9 +787,13 @@ excluded from this run`). Skipped before its read, as a run of whole tables
 skips it, it counts none: the run never learned how many rows it held. An
 object the target takes no insert of, whose records the clone holds, is flagged
 the same way and counts none either, one row having been read to know; so is an
-object the target does not have, which is not read at all (`Skipped X (not in
-the target org)`), the run ending partial or failed as for any object skipped
-whole. The run's audit entry names such an object either way, marked skipped —
+object the target does not have, which is not read at all, when the source
+holds records of it under what the run read, or would not count them
+(`Skipped X (not in the target org)`, its message saying how many it counted),
+the run ending partial or failed as for any object skipped whole. One the
+source holds none of there is only skipped (`Skipped X (not in the target org;
+the source holds none of its records under what the run read)`), and the run
+lost nothing of it. The run's audit entry names such an object either way, marked skipped —
 `counted`, or `uncounted` when the run never learned its rows — and the Audit
 Trail page says it was skipped, and that its record count is unknown when it
 is. An object read with no row left to write lost nothing, and is only skipped.
