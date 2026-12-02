@@ -239,6 +239,8 @@ describe("sandforge-autopilot — the target's validation rules", () => {
           field: 'Phone',
           liftedBy: ['Edit_Partners_Only'],
           held: ['Edit_Partners_Only'],
+          // Its formula reads the phone, which the run writes unreachable.
+          readsUnreachable: ['Phone'],
         },
         {
           objectApiName: 'Contact',
@@ -246,11 +248,17 @@ describe("sandforge-autopilot — the target's validation rules", () => {
           message: 'Email Format.',
           field: 'Email',
           liftedBy: ['Contact_Bypass_Rules'],
+          readsUnreachable: ['Email'],
         },
       ],
       onChangeOnly: [{ objectApiName: 'Account', names: ['Locked_Once_Sent'] }],
     });
     const lines = err.join('');
+    expect(lines).toContain(
+      '      reads Email, which the run writes unreachable: refused, a row goes again with ' +
+        'another unreachable form — an address once under .test, a phone number in up to 3 ' +
+        'other layouts of the same fictional number — then without the field\n',
+    );
     expect(lines).toContain(
       'validation rules: those of TGT that may refuse these inserts, read from its metadata; ' +
         'the plan does not evaluate them, the org does as each record goes in',

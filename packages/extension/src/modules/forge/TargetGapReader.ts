@@ -498,7 +498,7 @@ export interface ActiveValidationRule {
    * The fields of the record the rule's formula reads (`fieldsReadBy`), read
    * off its words and never evaluated: what tells a rule that may refuse an
    * address or a number a run makes unreachable. Absent when the formula was
-   * not read.
+   * not read, or reads no field of the record.
    */
   reads?: string[];
 }
@@ -589,7 +589,7 @@ async function markChangeOnlyRules(
             if (holdsOnlyOnChange(formula)) rule.onChangeOnly = true;
             if (options.liftedBy) rule.liftedBy = bypassesOf(formula).permissions;
             const reads = fieldsReadBy(formula);
-            if (reads) rule.reads = reads;
+            if (reads && reads.length > 0) rule.reads = reads;
           },
           // Unread, the rule stays one that may refuse an insert.
           refused: () => undefined,
@@ -1030,7 +1030,7 @@ export class TargetGapReader {
       rule.formula = 'read';
       Object.assign(rule, bypassesOf(formula));
       const reads = fieldsReadBy(formula);
-      if (reads) rule.reads = reads;
+      if (reads && reads.length > 0) rule.reads = reads;
       // The definition names the field by its API name, where the rule's row
       // gives its label in the org's language: on a French org, "Adresse
       // e-mail" for Email, which matched no field, and the rule offered no

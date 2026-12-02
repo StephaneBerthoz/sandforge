@@ -221,7 +221,7 @@ describe('ForgeAnonymizer', () => {
     it('anonymizes each field with the method of its category, the default where none is given', () => {
       const [row] = anonymizer.anonymize({
         objectApiName: 'Contact',
-        records: [{ Email: 'one@source.test', Phone: '0102030405', LastName: 'Source' }],
+        records: [{ Email: 'one@source.com', Phone: '0102030405', LastName: 'Source' }],
         sourceIds: ['003000000000001'],
         fields: [
           { name: 'Email', type: 'email' },
@@ -243,41 +243,41 @@ describe('ForgeAnonymizer', () => {
     it('writes a persona’s address under example.invalid, and keeps another domain under .invalid', () => {
       const [persona] = anonymizer.anonymize({
         objectApiName: 'Contact',
-        records: [{ Email: 'one@source.test' }],
+        records: [{ Email: 'one@source.com' }],
         sourceIds: ['003000000000001'],
         fields: [{ name: 'Email', type: 'email' }],
         methods: { email: 'fake' },
       });
       const [generalized] = anonymizer.anonymize({
         objectApiName: 'Contact',
-        records: [{ Email: 'one@source.test' }],
+        records: [{ Email: 'one@source.com' }],
         sourceIds: ['003000000000001'],
         fields: [{ name: 'Email', type: 'email' }],
         methods: { email: 'generalize' },
       });
 
       expect(String(persona['Email'])).toMatch(/^[a-z]+\.[a-z]+\.[0-9a-f]{4}@example\.invalid$/);
-      expect(generalized['Email']).toBe('***@source.test.invalid');
+      expect(generalized['Email']).toBe('***@source.com.invalid');
     });
 
     it('puts every address a method left in a text field of the category under .invalid', () => {
       const [generalized] = anonymizer.anonymize({
         objectApiName: 'Contact',
-        records: [{ Backup_Email__c: 'Ops <ops@source.test>' }],
+        records: [{ Backup_Email__c: 'Ops <ops@source.com>' }],
         sourceIds: ['003000000000001'],
         fields: [{ name: 'Backup_Email__c', type: 'string', length: 255 }],
         methods: { email: 'generalize' },
       });
       const [faked] = anonymizer.anonymize({
         objectApiName: 'Contact',
-        records: [{ Backup_Email__c: 'ops@source.test' }],
+        records: [{ Backup_Email__c: 'ops@source.com' }],
         sourceIds: ['003000000000001'],
         fields: [{ name: 'Backup_Email__c', type: 'string', length: 255 }],
         methods: { email: 'fake' },
       });
 
       // `generalize` keeps what follows the `@`: the domain, delivered nowhere now.
-      expect(generalized['Backup_Email__c']).toBe('***@source.test.invalid>');
+      expect(generalized['Backup_Email__c']).toBe('***@source.com.invalid>');
       // A token is no address: left as the method wrote it.
       expect(String(faked['Backup_Email__c'])).toMatch(/^fake_[0-9a-f]{8}$/);
     });
@@ -331,7 +331,7 @@ describe('ForgeAnonymizer', () => {
       const rows = anonymizer.anonymize({
         objectApiName: 'Account',
         records: [
-          { PersonEmail: 'one@source.test', Backup_Email__c: 'b@source.test', Other__c: 'x' },
+          { PersonEmail: 'one@source.com', Backup_Email__c: 'b@source.com', Other__c: 'x' },
         ],
         sourceIds: ['001000000000001'],
         fields: [
@@ -349,7 +349,7 @@ describe('ForgeAnonymizer', () => {
 
       const [redacted] = anonymizer.anonymize({
         objectApiName: 'Account',
-        records: [{ PersonEmail: 'one@source.test' }],
+        records: [{ PersonEmail: 'one@source.com' }],
         sourceIds: ['001000000000001'],
         fields: [{ name: 'PersonEmail', type: 'email' }],
         methods: { email: 'fake' },
@@ -364,7 +364,7 @@ describe('ForgeAnonymizer', () => {
     it('leaves an email field empty when the method empties it', () => {
       const [row] = anonymizer.anonymize({
         objectApiName: 'Contact',
-        records: [{ Email: 'one@source.test' }],
+        records: [{ Email: 'one@source.com' }],
         sourceIds: ['003000000000001'],
         fields: [{ name: 'Email', type: 'email' }],
         methods: { email: 'nullify' },
