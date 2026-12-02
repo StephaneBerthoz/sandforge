@@ -103,6 +103,31 @@ describe('contactPointsAudit', () => {
     });
     expect(contactPointsAudit(undefined)).toEqual({});
   });
+
+  it('counts the rows a rule of the target refused under the first form, written under another or without the field', () => {
+    expect(
+      contactPointsAudit({
+        neutralized: true,
+        fields: [
+          { objectApiName: 'Contact', field: 'Email', kind: 'email', values: 2 },
+          { objectApiName: 'Contact', field: 'Phone', kind: 'phone', values: 2 },
+        ],
+        values: 4,
+        refusedForms: [
+          { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 2, withoutField: 0 },
+          { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 1, withoutField: 1 },
+        ],
+      }),
+    ).toEqual({
+      details: {
+        contactPoints: 'neutralized',
+        contactPointFields: 2,
+        contactPointValues: 4,
+        contactPointOtherForm: 3,
+        contactPointWithoutField: 1,
+      },
+    });
+  });
 });
 
 describe('cancelledRunOutcome', () => {

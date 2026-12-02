@@ -12,6 +12,7 @@ import type {
   ComplianceProfile,
   AutopilotAnonymizationRule,
   AutopilotStopLeftover,
+  ForgeContactPointsReport,
 } from '@sandforge/shared';
 import { FORGE_MAX_RECORDS_PER_OBJECT_BOUND, guardTierOf, orgDisplayName } from '@sandforge/shared';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
@@ -110,7 +111,7 @@ import {
   type RunCheckpointRequest,
   type RunCheckpointTaken,
 } from '@sandforge/shared';
-import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
+import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
@@ -1354,6 +1355,7 @@ export class AutopilotHandler implements DomainHandler {
     let writing = false;
     const recordRun = (
       outcome: 'success' | 'partial' | 'failure' | 'stopped' | 'cancelled',
+      contactPoints?: ForgeContactPointsReport,
     ): void => {
       if (recorded) return;
       recorded = true;
@@ -1372,8 +1374,12 @@ export class AutopilotHandler implements DomainHandler {
         ...(mutedAutomation ? { muted: auditMutedOf(mutedAutomation) } : {}),
         ...(checkpoint?.state === 'taken' ? { checkpointId: checkpoint.checkpointId } : {}),
         ...(auditFit ? { fit: auditFit } : {}),
-        // Whether the target delivered the emails of what still ran.
-        details: runEmailsDetailsOf(gate.emails),
+        // Whether the target delivered the emails of what still ran, and what
+        // became of the emails and phone numbers it wrote, counted.
+        details: {
+          ...runEmailsDetailsOf(gate.emails),
+          ...contactPointsAudit(contactPoints).details,
+        },
       });
     };
     try {
@@ -1718,6 +1724,7 @@ export class AutopilotHandler implements DomainHandler {
             ? 'cancelled'
             : 'stopped'
           : status,
+        result.contactPoints,
       );
 
       const response = buildResponse(this.deps, msg, 'autopilot:completed', {

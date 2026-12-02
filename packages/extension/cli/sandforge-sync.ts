@@ -98,6 +98,7 @@ import { toSaveOutcomes } from '../src/core/common/existingRecordMatch.js';
 import { readColumnsApart } from '../src/core/common/wideRead.js';
 import { ProductionGuard } from '../src/core/precheck/ProductionGuard.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
+import { refusedFormsLines } from '../src/modules/forge/stages/contactPointForms.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { OperationOutcome } from '../src/modules/sync/DataSync.js';
@@ -1783,6 +1784,7 @@ export function contactPointLines(report: ForgeContactPointsReport | undefined):
             'fictional numbers were all given to other numbers of the run',
         ]
       : []),
+    ...refusedFormsLines(report).map((line) => `  ${line}`),
   ];
 }
 

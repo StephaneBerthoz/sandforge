@@ -338,6 +338,7 @@ import {
   forgeAuditObjects,
   forgeCarried,
 } from '../src/modules/forge/forgeAudit.js';
+import { refusedFormsLines } from '../src/modules/forge/stages/contactPointForms.js';
 import { ForgeRunAudit } from '../src/modules/forge/forgeRunAudit.js';
 import { finishedRunStatus, type ForgeRunStatus } from '../src/modules/forge/runResult.js';
 import {
@@ -5025,6 +5026,7 @@ export function contactPointLines(report: ForgeContactPointsReport, dryRun: bool
             '10 000 fictional numbers were all given to other numbers of the run',
         ]
       : []),
+    ...refusedFormsLines(report).map((line) => `  ${line}`),
   ];
 }
 

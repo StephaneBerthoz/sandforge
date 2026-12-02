@@ -7304,7 +7304,12 @@
       "keep": "E-Mails und Telefonnummern unverändert lassen",
       "keepWarning": "E-Mails und Telefonnummern werden so geschrieben, wie die Quelle sie enthält: Flows, Trigger und E-Mail-Benachrichtigungen der Ziel-Org können dann echten Personen E-Mails oder SMS senden.",
       "keepHint": "Aus: Der Klon schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt.",
-      "neutralizedUnlessKept": "E-Mails und Telefonnummern werden neutralisiert (.invalid, fiktive Nummern), es sei denn, Sie aktivieren „E-Mails und Telefonnummern unverändert lassen“."
+      "neutralizedUnlessKept": "E-Mails und Telefonnummern werden neutralisiert (.invalid, fiktive Nummern), es sei denn, Sie aktivieren „E-Mails und Telefonnummern unverändert lassen“.",
+      "refusedForms": "Eine Validierungsregel der Ziel-Org hat die erste Form einiger davon abgelehnt. Diese Datensätze wurden erneut in einer anderen Form geschrieben, die niemanden erreicht — eine Adresse unter .test, eine Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer — oder ohne das Feld, nachdem jede Form abgelehnt wurde:",
+      "refusedOtherForm_one": "{{count}} Datensatz in einer anderen Form",
+      "refusedOtherForm_other": "{{count}} Datensätze in einer anderen Form",
+      "refusedWithoutField_one": "{{count}} Datensatz ohne das Feld",
+      "refusedWithoutField_other": "{{count}} Datensätze ohne das Feld"
     },
     "encryptedLeftOut": "{{fields}}: verschlüsselte Felder, die der Benutzer, mit dem SandForge die Quell-Org liest, ohne die Berechtigung View Encrypted Data maskiert sieht. Aus jedem geschriebenen Datensatz weggelassen, statt maskiert kopiert.",
     "writtenWithoutFields": {

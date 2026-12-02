@@ -28,7 +28,11 @@
  * another form of: the row takes the path it took before.
  */
 
-import type { ForgeContactPointKind, ForgeContactPointRead } from '@sandforge/shared';
+import type {
+  ForgeContactPointKind,
+  ForgeContactPointRead,
+  ForgeContactPointsReport,
+} from '@sandforge/shared';
 import type { FieldToLeaveOut } from '../../../core/common/refusedFields.js';
 import { LOCALE_DATA, isReservedEmailDomain } from '../../seed/LocaleData.js';
 
@@ -310,6 +314,33 @@ export function formsOutcome(
     if (point) outcome.push({ field, kind: point.kind, how: 'withoutField' });
   }
   return outcome;
+}
+
+/** What the other form of a field is, as a line says it. */
+function otherFormWords(kind: ForgeContactPointKind): string {
+  return kind === 'email' ? 'under .test' : 'in another layout of the same fictional number';
+}
+
+/**
+ * The lines a command prints, under what it neutralized, of the rows a
+ * validation rule of the target refused under the first form: field by field,
+ * how many went in under another form that reaches no one, and how many
+ * without the field. Nothing when the target refused none.
+ */
+export function refusedFormsLines(
+  report: Pick<ForgeContactPointsReport, 'refusedForms'> | undefined,
+): string[] {
+  const refused = report?.refusedForms ?? [];
+  if (refused.length === 0) return [];
+  return [
+    'refused under the first form by a validation rule of the target, written under another ' +
+      'that reaches no one, or without the field once every form was refused:',
+    ...refused.map(
+      ({ objectApiName, field, kind, otherForm, withoutField }) =>
+        `  ${objectApiName}.${field}  ${otherForm} ${otherFormWords(kind)}, ` +
+        `${withoutField} without it`,
+    ),
+  ];
 }
 
 /**

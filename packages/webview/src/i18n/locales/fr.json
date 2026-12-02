@@ -7304,7 +7304,12 @@
       "keep": "Conserver les e-mails et les numéros de téléphone tels quels",
       "keepWarning": "Les e-mails et les numéros de téléphone seront écrits tels que la source les contient : les Flows, les triggers et les alertes e-mail de l'org cible pourront alors écrire ou envoyer des SMS à de vraies personnes.",
       "keepHint": "Désactivé, le clone écrit chaque adresse e-mail sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur envoie n'atteint personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte.",
-      "neutralizedUnlessKept": "Les e-mails et les numéros de téléphone sont neutralisés (.invalid, numéros fictifs), sauf si vous cochez Conserver les e-mails et les numéros de téléphone tels quels."
+      "neutralizedUnlessKept": "Les e-mails et les numéros de téléphone sont neutralisés (.invalid, numéros fictifs), sauf si vous cochez Conserver les e-mails et les numéros de téléphone tels quels.",
+      "refusedForms": "Une règle de validation de l'org cible a refusé la première forme de certaines d'entre elles. Ces enregistrements sont repartis sous une autre forme qui n'atteint personne — une adresse sous .test, un numéro de téléphone dans une autre écriture du même numéro fictif — ou sans le champ une fois chaque forme refusée :",
+      "refusedOtherForm_one": "{{count}} enregistrement sous une autre forme",
+      "refusedOtherForm_other": "{{count}} enregistrements sous une autre forme",
+      "refusedWithoutField_one": "{{count}} enregistrement sans le champ",
+      "refusedWithoutField_other": "{{count}} enregistrements sans le champ"
     },
     "encryptedLeftOut": "{{fields}} : champs chiffrés que l'utilisateur avec lequel SandForge lit l'org source voit masqués, faute de l'autorisation View Encrypted Data. Laissés hors de chaque enregistrement écrit, plutôt que copiés masqués.",
     "writtenWithoutFields": {

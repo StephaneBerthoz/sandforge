@@ -210,6 +210,23 @@ describe('what a run prints of an object', () => {
     expect(contactPointLines(undefined)).toEqual([]);
   });
 
+  it('prints the rows a format rule of the target refused under .invalid, written under .test or without the field', () => {
+    const lines = contactPointLines({
+      neutralized: true,
+      fields: [{ objectApiName: 'Contact', field: 'Email', kind: 'email', values: 1 }],
+      values: 1,
+      refusedForms: [
+        { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+      ],
+    });
+
+    expect(lines.slice(-2)).toEqual([
+      '  refused under the first form by a validation rule of the target, written under another ' +
+        'that reaches no one, or without the field once every form was refused:',
+      '    Contact.Email  1 under .test, 0 without it',
+    ]);
+  });
+
   it('prints every row it sent in another currency, apart from its refusals', () => {
     expect(
       objectCurrencyLines([

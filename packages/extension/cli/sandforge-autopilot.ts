@@ -60,6 +60,7 @@ import {
 import type { AutopilotConnection } from '../src/modules/autopilot/SchemaScanner.js';
 import { DependencyGraphBuilder } from '../src/modules/autopilot/DependencyGraphBuilder.js';
 import { ComplianceEngine } from '../src/modules/autopilot/ComplianceEngine.js';
+import { refusedFormsLines } from '../src/modules/forge/stages/contactPointForms.js';
 import { SmartAnonymizer } from '../src/modules/autopilot/SmartAnonymizer.js';
 import { ExecutionPlanGenerator } from '../src/modules/autopilot/ExecutionPlanGenerator.js';
 import { RecordIdRemapper } from '../src/modules/autopilot/RecordIdRemapper.js';
@@ -1378,6 +1379,7 @@ export function contactPointLines(result: Pick<ExecutionResult, 'contactPoints'>
   return [
     `emails and phone numbers: ${report.values} neutralized (${fields}) -- addresses under ` +
       '.invalid, numbers fictional',
+    ...refusedFormsLines(report).map((line) => `  ${line}`),
   ];
 }
 

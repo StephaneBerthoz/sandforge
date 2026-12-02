@@ -63,7 +63,7 @@ import {
 } from './HandlerTypes.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
-import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
+import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import type { SyncExecutionLogger } from '../../modules/sync/SyncExecutionLogger.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
@@ -1136,9 +1136,14 @@ export class SyncOpsHandler implements DomainHandler {
       guard: guardDecision,
       objects,
       source: { origin: 'org', orgId: config.sourceOrgId },
-      // What started it: the page, a re-run, a schedule or a pipeline; and
-      // whether the target delivered the emails of what still ran.
-      details: { triggeredBy, ...runEmailsDetailsOf(emails) },
+      // What started it: the page, a re-run, a schedule or a pipeline;
+      // whether the target delivered the emails of what still ran; and what
+      // became of the emails and phone numbers it wrote, counted.
+      details: {
+        triggeredBy,
+        ...runEmailsDetailsOf(emails),
+        ...contactPointsAudit(result.contactPoints).details,
+      },
       ...(result.mutedAutomation ? { muted: auditMutedOf(result.mutedAutomation) } : {}),
       // The checkpoint it took first and kept: what a rewind to before it goes to.
       ...(result.checkpoint?.state === 'taken'

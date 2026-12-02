@@ -9,6 +9,7 @@ import {
   formsOutcome,
   nextForms,
   otherFormsOf,
+  refusedFormsLines,
   type FormsTried,
   type UnreachableField,
 } from './contactPointForms.js';
@@ -247,6 +248,26 @@ describe('contactPointsReadBy and contactPointRuleWords', () => {
         'unreachable form — an address once under .test — then without the field',
     );
     expect(contactPointRuleWords([])).toBe('');
+  });
+});
+
+describe('refusedFormsLines', () => {
+  it('says, field by field, the rows written under another form and those written without the field', () => {
+    expect(
+      refusedFormsLines({
+        refusedForms: [
+          { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+          { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 2, withoutField: 1 },
+        ],
+      }),
+    ).toEqual([
+      'refused under the first form by a validation rule of the target, written under another ' +
+        'that reaches no one, or without the field once every form was refused:',
+      '  Contact.Email  1 under .test, 0 without it',
+      '  Contact.Phone  2 in another layout of the same fictional number, 1 without it',
+    ]);
+    expect(refusedFormsLines({})).toEqual([]);
+    expect(refusedFormsLines(undefined)).toEqual([]);
   });
 });
 

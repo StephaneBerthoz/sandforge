@@ -7304,7 +7304,12 @@
       "keep": "Mantener los correos y los números de teléfono tal como están",
       "keepWarning": "Los correos y los números de teléfono se escribirán tal como los tiene el origen: los Flows, los triggers y las alertas por correo de la org de destino podrán entonces enviar correos o SMS a personas reales.",
       "keepHint": "Desactivado, el clon escribe cada dirección de correo bajo .invalid y cada número de teléfono como uno ficticio, de modo que lo que la automatización de la org de destino les envía no llega a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta.",
-      "neutralizedUnlessKept": "Los correos y los números de teléfono se neutralizan (.invalid, números ficticios) salvo que marque Mantener los correos y los números de teléfono tal como están."
+      "neutralizedUnlessKept": "Los correos y los números de teléfono se neutralizan (.invalid, números ficticios) salvo que marque Mantener los correos y los números de teléfono tal como están.",
+      "refusedForms": "Una regla de validación de la org de destino rechazó la primera forma de algunos de ellos. Esos registros se escribieron de nuevo con otra forma que no llega a nadie — una dirección bajo .test, un número de teléfono con otra escritura del mismo número ficticio — o sin el campo una vez rechazadas todas las formas:",
+      "refusedOtherForm_one": "{{count}} registro con otra forma",
+      "refusedOtherForm_other": "{{count}} registros con otra forma",
+      "refusedWithoutField_one": "{{count}} registro sin el campo",
+      "refusedWithoutField_other": "{{count}} registros sin el campo"
     },
     "encryptedLeftOut": "{{fields}}: campos cifrados que el usuario con el que SandForge lee la org de origen ve enmascarados, al no tener el permiso View Encrypted Data. Se dejan fuera de cada registro escrito, en lugar de copiarse enmascarados.",
     "writtenWithoutFields": {

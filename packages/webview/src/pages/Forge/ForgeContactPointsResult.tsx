@@ -81,6 +81,28 @@ export const ForgeContactPointsResult: React.FC<ForgeContactPointsResultProps> =
               {t('runResults.contactPoints.numbersExhausted', { count: report.numbersExhausted })}
             </p>
           )}
+          {report.refusedForms && report.refusedForms.length > 0 && (
+            // A rule of the target that refuses .invalid, or a phone's
+            // layout: what went in under another form, or without the field,
+            // which the sentence above would otherwise hide.
+            <div className="mt-1" data-testid="forge-results-contact-points-refused">
+              <p>{t('runResults.contactPoints.refusedForms')}</p>
+              <ul className="mt-0.5 space-y-0.5">
+                {report.refusedForms.map(({ objectApiName, field, otherForm, withoutField }) => (
+                  <li
+                    key={`${objectApiName}.${field}`}
+                    data-testid="forge-results-contact-points-refused-row"
+                  >
+                    <span className="font-mono text-text-primary">{`${objectApiName}.${field}`}</span>
+                    {` — ${t('runResults.contactPoints.refusedOtherForm', { count: otherForm })}, ${t(
+                      'runResults.contactPoints.refusedWithoutField',
+                      { count: withoutField },
+                    )}`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
     </section>

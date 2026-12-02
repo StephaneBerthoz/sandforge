@@ -1945,6 +1945,32 @@ describe('sandforge-clone contact points', () => {
     );
   });
 
+  it('says the rows a format rule of the target refused under the first form, written under another or without the field', () => {
+    const lines = contactPointLines(
+      {
+        neutralized: true,
+        fields: [{ objectApiName: 'Contact', field: 'Phone', kind: 'phone' as const, values: 3 }],
+        values: 3,
+        refusedForms: [
+          {
+            objectApiName: 'Contact',
+            field: 'Phone',
+            kind: 'phone' as const,
+            otherForm: 2,
+            withoutField: 1,
+          },
+        ],
+      },
+      false,
+    );
+
+    expect(lines.slice(-2)).toEqual([
+      '  refused under the first form by a validation rule of the target, written under another ' +
+        'that reaches no one, or without the field once every form was refused:',
+      '    Contact.Phone  2 in another layout of the same fictional number, 1 without it',
+    ]);
+  });
+
   it('says the records went with their own addresses and numbers under --keep-contact-points', () => {
     expect(contactPointLines({ neutralized: false, fields: [], values: 0 }, false)).toEqual([
       "contact points: written as read (--keep-contact-points): the target's flows and email " +
