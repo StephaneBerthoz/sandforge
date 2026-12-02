@@ -2779,7 +2779,10 @@
       "objectUnread": "{{object}} not read: {{message}}",
       "classificationRefused": "{{object}}: how the org classifies its fields was not read ({{message}}); the detector alone named them.",
       "classifiedObjects": "Classified by the org: {{objects}}, masked too, as the org classifies at least one of their fields.",
-      "classifiedObjectsUnread": "The objects where the org classifies a field could not be searched ({{message}}): only the objects the other templates mask are masked."
+      "classifiedObjectsUnread": "The objects where the org classifies a field could not be searched ({{message}}): only the objects the other templates mask are masked.",
+      "classifiedHidden": "Classified by the org, nothing it can mask: {{objects}}. Their classified fields are hidden from you: give the connected user Read and Edit access to them (field-level security, in a permission set) to have them masked.",
+      "classifiedUnwritable": "Classified by the org, nothing it can mask: {{objects}}. No run may write their personal fields.",
+      "classifiedNotRead": "Classified by the org, nothing it can mask: {{objects}}. The org would not read them."
     }
   },
   "automation": {

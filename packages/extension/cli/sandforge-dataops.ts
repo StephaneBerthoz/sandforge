@@ -1055,6 +1055,22 @@ export function automaticPlanLines(plan: AutomaticMaskingPlan | undefined): stri
       `    classified by the org, masked beside the others: ${(plan.classifiedObjects ?? []).join(', ')}`,
     );
   }
+  // An object the org classifies that no rule masks is said so, with why.
+  const unmasked = plan.classifiedObjectsUnmasked ?? [];
+  for (const [reason, why] of [
+    [
+      'hidden',
+      'its classified fields are hidden from you; give the connected user Read and Edit access ' +
+        'to them (field-level security, in a permission set)',
+    ],
+    ['unwritable', 'no run may write its personal fields'],
+    ['unread', 'the org would not read it'],
+  ] as const) {
+    const objects = unmasked.filter((o) => o.reason === reason).map((o) => o.objectApiName);
+    if (objects.length > 0) {
+      lines.push(`    classified by the org, nothing it can mask: ${objects.join(', ')}: ${why}`);
+    }
+  }
   if (plan.classifiedObjectsUnread !== undefined) {
     lines.push(
       `    the objects the org classifies a field of could not be searched ` +

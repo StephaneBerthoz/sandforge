@@ -2077,6 +2077,30 @@ describe('automaticPlanLines', () => {
     expect(automaticPlanLines(undefined)).toEqual([]);
   });
 
+  it('says an object the org classifies with no rule masked in nothing, and why, never masked beside the others', () => {
+    const base = {
+      objects: ['Contact', 'W64_Gate__c'],
+      defaultObjects: true,
+      rules: [{ fieldPattern: 'Contact.LastName', ruleType: 'fake' }],
+      hidden: [{ objectApiName: 'W64_Gate__c', fieldApiName: 'W64_Secret__c' }],
+      unwritable: [],
+      unread: [],
+      classificationRefused: [],
+      toolingRequests: 3,
+    };
+    const said = automaticPlanLines({
+      ...base,
+      classifiedObjectsUnmasked: [{ objectApiName: 'W64_Gate__c', reason: 'hidden' }],
+    }).join('\n');
+
+    expect(said).not.toContain('masked beside the others');
+    expect(said).toContain(
+      'classified by the org, nothing it can mask: W64_Gate__c: its classified fields are hidden ' +
+        'from you; give the connected user Read and Edit access to them (field-level security, ' +
+        'in a permission set)',
+    );
+  });
+
   it('says which objects come from the org classifying a field of them, and a search it could not make', () => {
     const base = {
       objects: ['Contact', 'Patient__c'],

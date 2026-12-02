@@ -28,10 +28,20 @@ export interface AutomaticMaskingPlan {
   classificationRefused: Array<{ objectApiName: string; message: string }>;
   /**
    * With no object named: the objects added because the org classifies at
-   * least one of their fields, beside those the templates that ship mask.
-   * Absent when none was added.
+   * least one of their fields, beside those the templates that ship mask, and
+   * that the rules mask a field of. Absent when none was added.
    */
   classifiedObjects?: string[];
+  /**
+   * With no object named: the objects added because the org classifies a
+   * field of them that no rule masks, and why — their classified fields are
+   * hidden from the connected user, no run may write their personal fields,
+   * or the org would not read them. Absent when there is none.
+   */
+  classifiedObjectsUnmasked?: Array<{
+    objectApiName: string;
+    reason: 'hidden' | 'unwritable' | 'unread';
+  }>;
   /**
    * With no object named: why the objects the org classifies a field of could
    * not be searched; the run masks the shipped objects alone.

@@ -166,7 +166,35 @@ export async function planAutomaticTemplate(
     }
   }
   plan.rules = rules.map((r) => ({ fieldPattern: r.fieldPattern, ruleType: r.ruleType }));
+  sortClassifiedObjects(plan);
   return { template: withAutomaticRules(rules), plan };
+}
+
+/**
+ * The objects added for the org's classification, said masked only when a
+ * rule masks a field of them. Read live, an object whose one classified field
+ * field-level security hid was said "masked beside the others", no rule
+ * touching it, the line after it naming that field hidden, not masked.
+ */
+function sortClassifiedObjects(plan: AutomaticMaskingPlan): void {
+  const added = plan.classifiedObjects ?? [];
+  if (added.length === 0) return;
+  const ruled = new Set(plan.rules.map((r) => r.fieldPattern.split('.')[0]?.toLowerCase()));
+  const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+  const masked = added.filter((o) => ruled.has(o.toLowerCase()));
+  const unmasked = added
+    .filter((o) => !ruled.has(o.toLowerCase()))
+    .map((objectApiName) => ({
+      objectApiName,
+      reason: plan.unread.some((u) => same(u.objectApiName, objectApiName))
+        ? ('unread' as const)
+        : plan.hidden.some((h) => same(h.objectApiName, objectApiName))
+          ? ('hidden' as const)
+          : ('unwritable' as const),
+    }));
+  if (masked.length > 0) plan.classifiedObjects = masked;
+  else delete plan.classifiedObjects;
+  if (unmasked.length > 0) plan.classifiedObjectsUnmasked = unmasked;
 }
 
 /** The objects the automatic template masks when a run names none, and where each comes from. */

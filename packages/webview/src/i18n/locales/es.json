@@ -2779,7 +2779,10 @@
       "objectUnread": "{{object}} no leído: {{message}}",
       "classificationRefused": "{{object}}: no se leyó cómo la org clasifica sus campos ({{message}}); solo el detector los nombró.",
       "classifiedObjects": "Clasificados por la org: {{objects}}, enmascarados también, porque la org clasifica al menos uno de sus campos.",
-      "classifiedObjectsUnread": "No se pudieron buscar los objetos donde la org clasifica un campo ({{message}}): solo se enmascaran los objetos que enmascaran las otras plantillas."
+      "classifiedObjectsUnread": "No se pudieron buscar los objetos donde la org clasifica un campo ({{message}}): solo se enmascaran los objetos que enmascaran las otras plantillas.",
+      "classifiedHidden": "Clasificados por la org, nada que pueda enmascarar: {{objects}}. Sus campos clasificados le están ocultos: dé al usuario conectado acceso de lectura y edición a ellos (seguridad a nivel de campo, en un conjunto de permisos) para que se enmascaren.",
+      "classifiedUnwritable": "Clasificados por la org, nada que pueda enmascarar: {{objects}}. Ninguna ejecución puede escribir sus campos personales.",
+      "classifiedNotRead": "Clasificados por la org, nada que pueda enmascarar: {{objects}}. La org no dejó leerlos."
     }
   },
   "automation": {

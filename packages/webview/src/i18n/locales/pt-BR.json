@@ -2779,7 +2779,10 @@
       "objectUnread": "{{object}} não lido: {{message}}",
       "classificationRefused": "{{object}}: não foi lido como a org classifica seus campos ({{message}}); só o detector os apontou.",
       "classifiedObjects": "Classificados pela org: {{objects}}, mascarados também, pois a org classifica ao menos um de seus campos.",
-      "classifiedObjectsUnread": "Não foi possível buscar os objetos onde a org classifica um campo ({{message}}): só os objetos que os outros modelos mascaram são mascarados."
+      "classifiedObjectsUnread": "Não foi possível buscar os objetos onde a org classifica um campo ({{message}}): só os objetos que os outros modelos mascaram são mascarados.",
+      "classifiedHidden": "Classificados pela org, nada que possa mascarar: {{objects}}. Seus campos classificados estão ocultos para você: dê ao usuário conectado acesso de leitura e edição a eles (segurança em nível de campo, em um conjunto de permissões) para que sejam mascarados.",
+      "classifiedUnwritable": "Classificados pela org, nada que possa mascarar: {{objects}}. Nenhuma execução pode escrever seus campos pessoais.",
+      "classifiedNotRead": "Classificados pela org, nada que possa mascarar: {{objects}}. A org não deixou lê-los."
     }
   },
   "automation": {

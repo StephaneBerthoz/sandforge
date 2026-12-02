@@ -470,7 +470,12 @@ mask:
   by the org": they are found by a read of `FieldDefinition` by `IN` lists of
   objects, two statements (compliance groups, sensitivity levels) for up to
   200 objects, and a refused read is said, the other objects masked all the
-  same. The Backups tab backs up those objects too. The command line's
+  same. Such an object is said masked only when a rule masks a field of it:
+  one whose classified fields field-level security hides from you is said
+  "classified by the org, nothing it can mask", with the access to give
+  (Read and Edit on those fields, in a permission set), and so is one whose
+  personal fields no run may write, or that the org would not read. The
+  Backups tab backs up those objects too. The command line's
   `--object` names another. The rules Preview showed are those Apply masks with; a run that
   ends forgets them, and the next one reads the org again. A run that stops
   keeps its rules with where it stopped: a resume, or a new run on the same

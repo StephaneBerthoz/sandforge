@@ -2779,7 +2779,10 @@
       "objectUnread": "{{object}} non lu : {{message}}",
       "classificationRefused": "{{object}} : la classification de ses champs par l’org n’a pas été lue ({{message}}) ; le détecteur seul les a nommés.",
       "classifiedObjects": "Classés par l’org : {{objects}}, masqués aussi, car l’org classe au moins un de leurs champs.",
-      "classifiedObjectsUnread": "Les objets où l’org classe un champ n’ont pas pu être cherchés ({{message}}) : seuls les objets que masquent les autres modèles sont masqués."
+      "classifiedObjectsUnread": "Les objets où l’org classe un champ n’ont pas pu être cherchés ({{message}}) : seuls les objets que masquent les autres modèles sont masqués.",
+      "classifiedHidden": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. Leurs champs classés vous sont cachés : donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations) pour qu'ils soient masqués.",
+      "classifiedUnwritable": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. Aucun run ne peut écrire leurs champs personnels.",
+      "classifiedNotRead": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. L'org ne les a pas laissés lire."
     }
   },
   "automation": {

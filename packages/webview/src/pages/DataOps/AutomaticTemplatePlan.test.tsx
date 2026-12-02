@@ -59,6 +59,23 @@ describe('AutomaticTemplatePlan', () => {
     expect(screen.getByText(/--object/)).toBeTruthy();
   });
 
+  it('says an object the org classifies with no rule masked in nothing, with the access to give', () => {
+    render(
+      <AutomaticTemplatePlan
+        plan={{
+          ...PLAN,
+          classifiedObjectsUnmasked: [{ objectApiName: 'W64_Gate__c', reason: 'hidden' }],
+        }}
+      />,
+    );
+    expect(screen.queryByTestId('automatic-plan-classified-objects')).toBeNull();
+    expect(screen.getByTestId('automatic-plan-classified-unmasked').textContent).toBe(
+      'Classified by the org, nothing it can mask: W64_Gate__c. Their classified fields are ' +
+        'hidden from you: give the connected user Read and Edit access to them (field-level ' +
+        'security, in a permission set) to have them masked.',
+    );
+  });
+
   it('says the rules of a resumed run are those it started with', () => {
     render(<AutomaticTemplatePlan plan={{ ...PLAN, defaultObjects: false, frozen: true }} />);
     expect(screen.getByTestId('automatic-plan-rules').textContent).toContain(

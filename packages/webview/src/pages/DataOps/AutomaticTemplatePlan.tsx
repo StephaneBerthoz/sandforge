@@ -11,6 +11,13 @@ export interface AutomaticTemplatePlanProps {
   plan: AutomaticMaskingPlan | undefined;
 }
 
+/** What an object the org classifies and no rule masks is said for, by why. */
+const UNMASKED_SAID = {
+  hidden: 'dataops.automatic.classifiedHidden',
+  unwritable: 'dataops.automatic.classifiedUnwritable',
+  unread: 'dataops.automatic.classifiedNotRead',
+} as const;
+
 /** Fields of the plan, as `Object.Field`. */
 function fieldsOf(fields: ReadonlyArray<{ objectApiName: string; fieldApiName: string }>): string {
   return fields.map((f) => `${f.objectApiName}.${f.fieldApiName}`).join(', ');
@@ -51,6 +58,25 @@ export const AutomaticTemplatePlan: React.FC<AutomaticTemplatePlanProps> = ({ pl
           })}
         </span>
       )}
+      {/* An object the org classifies that no rule masks: never said masked, and why. */}
+      {(['hidden', 'unwritable', 'unread'] as const).map((reason) => {
+        const objects = (plan.classifiedObjectsUnmasked ?? [])
+          .filter((o) => o.reason === reason)
+          .map((o) => o.objectApiName);
+        return objects.length > 0 ? (
+          <span
+            key={`unmasked-${reason}`}
+            className="text-status-warning"
+            data-testid={
+              reason === 'hidden'
+                ? 'automatic-plan-classified-unmasked'
+                : `automatic-plan-classified-unmasked-${reason}`
+            }
+          >
+            {t(UNMASKED_SAID[reason], { objects: objects.join(', ') })}
+          </span>
+        ) : null;
+      })}
       {plan.classifiedObjectsUnread !== undefined && (
         <span className="text-status-warning" data-testid="automatic-plan-classified-unread">
           {t('dataops.automatic.classifiedObjectsUnread', {

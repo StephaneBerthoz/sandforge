@@ -2779,7 +2779,10 @@
       "objectUnread": "{{object}} nicht gelesen: {{message}}",
       "classificationRefused": "{{object}}: Wie die Org seine Felder klassifiziert, wurde nicht gelesen ({{message}}); nur der Detektor hat sie benannt.",
       "classifiedObjects": "Von der Org klassifiziert: {{objects}}, ebenfalls maskiert, da die Org mindestens eines ihrer Felder klassifiziert.",
-      "classifiedObjectsUnread": "Die Objekte, in denen die Org ein Feld klassifiziert, konnten nicht gesucht werden ({{message}}): Nur die Objekte, die die anderen Vorlagen maskieren, werden maskiert."
+      "classifiedObjectsUnread": "Die Objekte, in denen die Org ein Feld klassifiziert, konnten nicht gesucht werden ({{message}}): Nur die Objekte, die die anderen Vorlagen maskieren, werden maskiert.",
+      "classifiedHidden": "Von der Org klassifiziert, nichts, was sie maskieren kann: {{objects}}. Ihre klassifizierten Felder sind für Sie verborgen: Geben Sie dem verbundenen Benutzer Lese- und Bearbeitungszugriff darauf (Sicherheit auf Feldebene, in einem Berechtigungssatz), damit sie maskiert werden.",
+      "classifiedUnwritable": "Von der Org klassifiziert, nichts, was sie maskieren kann: {{objects}}. Kein Lauf darf ihre personenbezogenen Felder schreiben.",
+      "classifiedNotRead": "Von der Org klassifiziert, nichts, was sie maskieren kann: {{objects}}. Die Org ließ sie nicht lesen."
     }
   },
   "automation": {
