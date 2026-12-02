@@ -2094,10 +2094,13 @@ describe('sandforge-clone target automation', () => {
         const summary = JSON.parse(stdout) as {
           mutePlan: { assign: unknown[]; silenced: Array<{ objectApiName: string }> };
           mutedAutomation: { state: string };
+          mutePlannedAgain?: { notAssigned: string[]; noLongerLifts: unknown[] };
         };
         expect(summary.mutePlan.assign).toEqual([]);
         expect(summary.mutePlan.silenced).toEqual([]);
         expect(summary.mutedAutomation.state).toBe('nothing');
+        // What the plan made again no longer does, each by name.
+        expect(summary.mutePlannedAgain).toEqual({ notAssigned: ['Data_Load'], noLongerLifts: [] });
         expect(asked[0].running.firing.map((entry) => entry.name)).toEqual(['Contact welcome']);
         expect(perms.assignments()).toEqual([]);
         expect(events).toEqual(['scope']);

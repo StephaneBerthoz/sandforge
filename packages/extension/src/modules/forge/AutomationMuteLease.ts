@@ -51,6 +51,7 @@ import {
   type ForgeAutomationWrite,
   type ForgeTargetAutomation,
   type MutedAutomation,
+  type MutedAutomationAlsoLifted,
   type MutePlan,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -1584,33 +1585,118 @@ function liftedKey(entry: { objectApiName: string; kind: string; name: string })
   return `${entry.objectApiName}\n${entry.kind}\n${entry.name}`;
 }
 
+/** What a mute planned again once the rows are read no longer does ({@link mutePlannedAgainOf}). */
+export interface MutePlannedAgain {
+  /** The permission sets the first plan assigned and this one does not, by API name. */
+  notAssigned: string[];
+  /**
+   * What those sets lifted beside, of the objects the rows write, that no set
+   * still assigned lifts: what may now refuse a row, or run as it goes in.
+   */
+  noLongerLifts: MutedAutomationAlsoLifted[];
+}
+
+/** The writes a run's rows may make of an object, as {@link mutePlannedAgainOf} asks each. */
+const ROW_WRITES: readonly ForgeAutomationWrite[] = ['insert', 'update', 'delete', 'undelete'];
+
 /**
- * What a run says of its mute once its rows are read and it is planned again
- * for what they write ({@link narrowedRunMute}): the sets it no longer
- * assigns, what they no longer lift beside, and, when none is left, that the
- * run goes on as without the option. Nothing when the sets stay the same: the
- * lines said before the rows were read hold.
+ * What a mute planned again for the writes the rows make ({@link
+ * narrowedRunMute}) no longer does: the sets it no longer assigns, and what
+ * those sets lifted beside on the objects the rows write. A set still
+ * assigned lifts every permission it grants, whatever objects its plan was
+ * made for: what it lifts is lifted still. What lifted an object the rows
+ * write nothing of concerns no row. Run for real into a client's sandbox,
+ * every lift the first plan named of an object without a row was said no
+ * longer lifted — some 160, 126 of them by the set that stayed assigned.
+ * Undefined when the sets stay the same.
  *
  * @param before - The plan made before the rows were read.
  * @param after - The mute planned again.
+ * @param writes - The writes the rows make (`writesOfTheRows`).
  */
-export function narrowedMuteLines(before: MutePlan | undefined, after: RunMute): string[] {
-  if (!before || !after.plan) return [];
+export function mutePlannedAgainOf(
+  before: MutePlan | undefined,
+  after: RunMute,
+  writes: (objectApiName: string, write: ForgeAutomationWrite) => boolean,
+): MutePlannedAgain | undefined {
+  if (!before || !after.plan) return undefined;
   const kept = new Set(after.plan.assign.map((set) => set.permissionSet));
-  const dropped = before.assign.map((set) => set.permissionSet).filter((set) => !kept.has(set));
-  if (dropped.length === 0) return [];
-  const one = dropped.length === 1;
+  const notAssigned = before.assign.map((set) => set.permissionSet).filter((set) => !kept.has(set));
+  if (notAssigned.length === 0) return undefined;
+  const gone = new Set(notAssigned);
   const lifted = new Set((after.plan.alsoLifts ?? []).map(liftedKey));
-  return [
-    `mute: planned again for the objects the rows write: ${dropped.join(', ')} ` +
+  return {
+    notAssigned,
+    noLongerLifts: (before.alsoLifts ?? []).filter(
+      (entry) =>
+        gone.has(entry.permissionSet) &&
+        !lifted.has(liftedKey(entry)) &&
+        ROW_WRITES.some((write) => writes(entry.objectApiName, write)),
+    ),
+  };
+}
+
+/** The most lifts named one a line; past it, they are counted by object, kind and set. */
+const LIFTS_NAMED = 5;
+
+/** What is no longer lifted, by its kind, counted. */
+const LIFTED_KIND_WORDS: Readonly<Record<MutedAutomationAlsoLifted['kind'], string>> = {
+  validationRule: 'validation rule(s)',
+  flow: 'flow(s)',
+  process: 'process(es)',
+  workflowRule: 'workflow rule(s)',
+};
+
+/**
+ * What a run says of its mute once its rows are read and it is planned again
+ * for what they write ({@link mutePlannedAgainOf}): the sets it no longer
+ * assigns, what they no longer lift beside — named one a line up to a few,
+ * counted by object, kind and set past them; a summary's `mutePlannedAgain`
+ * names each —, and, when no set is left, that the run goes on as without the
+ * option. Nothing when the sets stay the same: the lines said before the rows
+ * were read hold.
+ *
+ * @param before - The plan made before the rows were read.
+ * @param after - The mute planned again.
+ * @param writes - The writes the rows make (`writesOfTheRows`).
+ */
+export function narrowedMuteLines(
+  before: MutePlan | undefined,
+  after: RunMute,
+  writes: (objectApiName: string, write: ForgeAutomationWrite) => boolean,
+): string[] {
+  const again = mutePlannedAgainOf(before, after, writes);
+  if (!again) return [];
+  const { notAssigned, noLongerLifts } = again;
+  const one = notAssigned.length === 1;
+  const lines = [
+    `mute: planned again for the objects the rows write: ${notAssigned.join(', ')} ` +
       `${one ? 'is' : 'are'} not assigned, what ${one ? 'it silences' : 'they silence'} being ` +
       'on objects they write nothing of' +
-      (kept.size === 0
+      ((after.plan?.assign.length ?? 0) === 0
         ? '; nothing is left to mute, and the run goes on as without the option'
         : ''),
-    ...(before.alsoLifts ?? [])
-      .filter((entry) => !lifted.has(liftedKey(entry)))
-      .map((entry) => `  no longer lifts: ${alsoLiftedWords(entry)}`),
+  ];
+  if (noLongerLifts.length <= LIFTS_NAMED) {
+    return [
+      ...lines,
+      ...noLongerLifts.map((entry) => `  no longer lifts: ${alsoLiftedWords(entry)}`),
+    ];
+  }
+  const counted = new Map<string, { entry: MutedAutomationAlsoLifted; count: number }>();
+  for (const entry of noLongerLifts) {
+    const key = `${entry.objectApiName}\n${entry.kind}\n${entry.permissionSet}`;
+    const group = counted.get(key);
+    if (group) group.count++;
+    else counted.set(key, { entry, count: 1 });
+  }
+  return [
+    ...lines,
+    ...[...counted.values()].map(
+      ({ entry, count }) =>
+        `  no longer lifts: ${count} ${LIFTED_KIND_WORDS[entry.kind]} on ${entry.objectApiName} ` +
+        `(in ${entry.permissionSet})`,
+    ),
   ];
 }
 

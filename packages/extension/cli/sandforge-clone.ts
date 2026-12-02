@@ -452,10 +452,12 @@ import {
   muteLeaseRequests,
   muteLines,
   muteOrgOf,
+  mutePlannedAgainOf,
   narrowedMuteLines,
   narrowedRunMute,
   planMute,
   type HeldMute,
+  type MutePlannedAgain,
   type RunMute,
 } from '../src/modules/forge/AutomationMuteLease.js';
 import { writesOfTheRows, type RunWrites } from '../src/modules/forge/writesOfTheRows.js';
@@ -13108,6 +13110,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     : undefined;
   /** The writes the run makes once its rows are read: the graph's until then. */
   let rowWrites: RunWrites = runWrites;
+  /**
+   * What the mute planned again for the rows no longer does — the sets it no
+   * longer assigns, what they no longer lift on the objects the rows write —,
+   * given with --json under `mutePlannedAgain`, each by name: the lines count
+   * them past a few.
+   */
+  let mutePlannedAgain: MutePlannedAgain | undefined;
   say('');
   for (const line of gapLines(targetGaps, args.target, {
     decisions: gapDecisions,
@@ -13773,7 +13782,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       const before = mute.plan;
       mute = narrowedRunMute(mute, rowWrites);
       if (muteAutomation) liftedByMute = mute.plan?.alsoLifts;
-      lines.push(...narrowedMuteLines(before, mute).map((line) => `  ${line}`));
+      mutePlannedAgain = mutePlannedAgainOf(before, mute, rowWrites) ?? mutePlannedAgain;
+      lines.push(...narrowedMuteLines(before, mute, rowWrites).map((line) => `  ${line}`));
     }
     return {
       running: { firing: stillRunningOf(mute?.automation ?? gated, undefined, rowWrites).firing },
@@ -14385,6 +14395,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // ran, what they lifted beside, and whether they were taken back. Of a
     // dry run, what a real one would do, and the plan it is made from.
     ...(mutedAutomation ? { mutedAutomation } : args.dryRun ? dryRunMuteOf(mute) : {}),
+    // What the mute planned again once the rows were read no longer assigns
+    // and lifts, each by name.
+    ...(mutePlannedAgain ? { mutePlannedAgain } : {}),
     // Its API requests: what the gate priced, and what each org was sent.
     ...apiRequestsDocument(),
     // What may refuse a removal of the run's records, per object: the flows
@@ -14461,6 +14474,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         ? { ...targetAutomation, deliverability: emails.ofRun.read.reading }
         : targetAutomation,
       ...dryRunMuteOf(mute),
+      ...(mutePlannedAgain ? { mutePlannedAgain } : {}),
       removalRisks,
       targetGaps: gapsWithAnswers(targetGaps, gapDecisions),
       wholeOrg: {

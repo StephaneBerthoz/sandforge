@@ -31,6 +31,7 @@ import {
   muteOrgOf,
   mutePartOf,
   mutedOfError,
+  mutePlannedAgainOf,
   narrowedMuteLines,
   narrowedRunMute,
   planMute,
@@ -1731,6 +1732,9 @@ const orderFormBesideAccount: ForgeTargetAutomation = {
 const accountsAlone = (objectApiName: string, write: string): boolean =>
   objectApiName === 'Account' && write === 'insert';
 
+/** What the graph of a clone that writes nothing a second time says it writes: every insert. */
+const inserts = (_objectApiName: string, write: string): boolean => write === 'insert';
+
 describe('a mute planned again once the rows are read', () => {
   it('assigns only the sets of what the rows write: none for a flow of an object they hold none of, nor what that set lifts beside', async () => {
     const org = orgWith();
@@ -1796,30 +1800,126 @@ describe('a mute planned again once the rows are read', () => {
       asProcess(100),
     );
 
-    expect(narrowedMuteLines(mute.plan, narrowedRunMute(mute, accountsAlone))).toEqual([
+    expect(
+      narrowedMuteLines(mute.plan, narrowedRunMute(mute, accountsAlone), accountsAlone),
+    ).toEqual([
       'mute: planned again for the objects the rows write: PS_BypassVR is not assigned, what ' +
         'it silences being on objects they write nothing of',
       '  no longer lifts: validation rule "Phone_Required" on Account (Bypass_VR, in PS_BypassVR)',
       '  no longer lifts: validation rule "Region_Locked" on Account (Bypass_VR, in PS_BypassVR)',
     ]);
+    // Rows that write nothing: the rules of objects they do not write are
+    // no row's concern.
     expect(
       narrowedMuteLines(
         mute.plan,
         narrowedRunMute(mute, () => false),
+        () => false,
       ),
     ).toEqual([
       'mute: planned again for the objects the rows write: PS_BypassVR, PS_BypassFlow are not ' +
         'assigned, what they silence being on objects they write nothing of; nothing is left ' +
         'to mute, and the run goes on as without the option',
-      '  no longer lifts: validation rule "Phone_Required" on Account (Bypass_VR, in PS_BypassVR)',
-      '  no longer lifts: validation rule "Region_Locked" on Account (Bypass_VR, in PS_BypassVR)',
     ]);
     expect(
       narrowedMuteLines(
         mute.plan,
         narrowedRunMute(mute, () => true),
+        () => true,
       ),
     ).toEqual([]);
+  });
+
+  /**
+   * Beside the order form's flow, a flow of order forms that starts on an
+   * update, which the set kept for Account lifts, and a rule of order forms the
+   * set that goes lifted. Run for real into a client's sandbox, the line named
+   * some 160 automations no longer lifted, 126 of them lifted by the set that
+   * stayed assigned.
+   */
+  const keptAndGone: ForgeTargetAutomation = {
+    ...orderFormBesideAccount,
+    objects: [
+      {
+        objectApiName: 'Order_Form__c',
+        flows: [
+          bypassed('Bypass_VR', 'Order form sync'),
+          { ...bypassed('Account_BypassFlow', 'Order form audit'), startsOn: 'update' },
+        ],
+        triggers: [],
+      },
+      {
+        objectApiName: 'Account',
+        flows: [bypassed('Account_BypassFlow', 'Account welcome')],
+        triggers: [],
+      },
+    ],
+    validationRuleBypasses: [
+      { objectApiName: 'Account', name: 'Phone_Required', permissions: ['Bypass_VR'] },
+      { objectApiName: 'Order_Form__c', name: 'Form_Complete', permissions: ['Bypass_VR'] },
+    ],
+  };
+
+  it('names as no longer lifted only what the sets no longer assigned lifted on objects the rows write: never what a set still assigned lifts', async () => {
+    const mute = await muteForRun(async () => muteOrgOf(orgWith().connection), keptAndGone, {
+      ...asProcess(100),
+      writes: inserts,
+    });
+    expect(mute.plan?.alsoLifts?.map((entry) => [entry.name, entry.permissionSet])).toEqual([
+      ['Order form audit', 'PS_BypassFlow'],
+      ['Phone_Required', 'PS_BypassVR'],
+      ['Form_Complete', 'PS_BypassVR'],
+    ]);
+    const narrowed = narrowedRunMute(mute, accountsAlone);
+
+    expect(narrowedMuteLines(mute.plan, narrowed, accountsAlone)).toEqual([
+      'mute: planned again for the objects the rows write: PS_BypassVR is not assigned, what ' +
+        'it silences being on objects they write nothing of',
+      '  no longer lifts: validation rule "Phone_Required" on Account (Bypass_VR, in PS_BypassVR)',
+    ]);
+    expect(mutePlannedAgainOf(mute.plan, narrowed, accountsAlone)).toEqual({
+      notAssigned: ['PS_BypassVR'],
+      noLongerLifts: [
+        {
+          objectApiName: 'Account',
+          kind: 'validationRule',
+          name: 'Phone_Required',
+          permission: 'Bypass_VR',
+          permissionSet: 'PS_BypassVR',
+        },
+      ],
+    });
+    // Nothing planned again, nothing to say.
+    expect(
+      mutePlannedAgainOf(
+        mute.plan,
+        narrowedRunMute(mute, () => true),
+        () => true,
+      ),
+    ).toBe(undefined);
+  });
+
+  it('counts by object, kind and set past a few, and keeps each by name for the summary', async () => {
+    const rules = Array.from({ length: 7 }, (_, at) => ({
+      objectApiName: 'Account',
+      name: `Account_Rule_${at + 1}`,
+      permissions: ['Bypass_VR'],
+    }));
+    const mute = await muteForRun(
+      async () => muteOrgOf(orgWith().connection),
+      { ...keptAndGone, validationRuleBypasses: rules },
+      { ...asProcess(100), writes: inserts },
+    );
+    const narrowed = narrowedRunMute(mute, accountsAlone);
+
+    expect(narrowedMuteLines(mute.plan, narrowed, accountsAlone)).toEqual([
+      'mute: planned again for the objects the rows write: PS_BypassVR is not assigned, what ' +
+        'it silences being on objects they write nothing of',
+      '  no longer lifts: 7 validation rule(s) on Account (in PS_BypassVR)',
+    ]);
+    expect(
+      mutePlannedAgainOf(mute.plan, narrowed, accountsAlone)?.noLongerLifts.map((e) => e.name),
+    ).toEqual(rules.map((rule) => rule.name));
   });
 });
 
