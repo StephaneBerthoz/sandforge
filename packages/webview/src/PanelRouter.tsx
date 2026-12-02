@@ -135,6 +135,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
   seed: page(() => import('./pages/Seed/SeedPage'), 'SeedPage', [
     // What the clone's refusal of an object the target lacks copies for its admin.
     'adminCopy',
+    // Said before a clone from an org writes, when every personal field is to be anonymized.
+    'anonymizationMode',
     'automationMute',
     'checkpointNotes',
     'emptyState',
@@ -151,6 +153,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'seed',
   ]),
   sync: page(() => import('./pages/Sync/SyncPage'), 'SyncPage', [
+    // Said on Review, when every personal field is to be anonymized.
+    'anonymizationMode',
     'automationMute',
     'checkpointNotes',
     'emptyState',
