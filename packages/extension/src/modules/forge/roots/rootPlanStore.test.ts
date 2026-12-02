@@ -184,4 +184,21 @@ describe('the roots a dry run keeps', () => {
       expect(readdirSync(rootsDirOf(root))).toHaveLength(3);
     },
   );
+
+  it('tell of each plan swept the setup it was kept for, how many roots it held and when they were read', async () => {
+    const root = storage();
+    const readAt = new Date(NOW.getTime() - ROOT_PLAN_MAX_AGE_MS).toISOString();
+    await keepRootPlan(dryRunRootPlanPathOf(root, 'c'.repeat(64)), toKeep());
+    await keepRootPlan(dryRunRootPlanPathOf(root, 'd'.repeat(64)), toKeep({ readAt }));
+    const half = join(rootsDirOf(root), 'x.json.1-ab.tmp');
+    writeFileSync(half, '{');
+    const old = new Date(NOW.getTime() - 2 * ROOT_PLAN_MAX_AGE_MS);
+    utimesSync(half, old, old);
+
+    const swept: Array<[string, { roots: number; readAt: string }]> = [];
+    expect(await sweepRootPlans(root, NOW, (setup, held) => swept.push([setup, held]))).toBe(2);
+
+    // Its three ids, each once; the half-written file held no plan to tell of.
+    expect(swept).toEqual([['d'.repeat(64), { roots: 3, readAt }]]);
+  });
 });

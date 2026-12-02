@@ -7492,6 +7492,10 @@ export class ForgeExecutor {
         };
       }
       readAgain = { roots: plan.ids.length, readAt: plan.readAt };
+    } else if (asked.planPastItsDay !== undefined && asked.query !== undefined) {
+      // Swept past its day before the run looked for it: read again all the
+      // same, and said as of a plan handed past its day.
+      readAgain = { ...asked.planPastItsDay };
     }
     let ids: string[];
     let from: ForgeRootsFrom;

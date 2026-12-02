@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -466,7 +466,77 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       await execute(recordsConfig());
 
       expect(lastResult().roots).toMatchObject({ from: 'query', read: 2, written: 2 });
+      expect(lastResult().roots?.readAgain).toBeUndefined();
       expect(keptPlans()).toEqual([]);
+    });
+
+    /** The plan the last Simulate kept, made as old as `days`. */
+    function ageThePlan(days: number): string {
+      const file = path.join(rootsDirOf(storage), keptPlans()[0] ?? '');
+      const plan = JSON.parse(readFileSync(file, 'utf8')) as { readAt: string };
+      const readAt = new Date(Date.now() - days * 24 * 60 * 60_000).toISOString();
+      writeFileSync(file, `${JSON.stringify({ ...plan, readAt })}\n`);
+      return readAt;
+    }
+
+    /*
+     * Past a day, the records its query chose may be others: the run reads it
+     * again and says what the simulation held. The run swept the plans past
+     * their day before it looked for its own, and read the query again
+     * saying nothing.
+     */
+    it('reads the query again past a day, and says what the simulation held, its plan gone after', async () => {
+      await simulate();
+      const readAt = ageThePlan(2);
+      org.add('Account', { Id: account(9), Name: 'A9', Industry: 'Energy', ParentId: null });
+
+      await execute(recordsConfig());
+
+      expect(lastResult().roots).toMatchObject({
+        from: 'query',
+        read: 3,
+        readAgain: { roots: 2, readAt },
+      });
+      expect(keptPlans()).toEqual([]);
+    });
+
+    it('says it too in a window whose opening swept the plan past its day', async () => {
+      await simulate();
+      const readAt = ageThePlan(2);
+      // The first SandForge view of a window opens: the plans past their day go.
+      await handler.sweepSimulationPlans();
+      expect(keptPlans()).toEqual([]);
+
+      await execute(recordsConfig());
+
+      expect(lastResult().roots).toMatchObject({
+        from: 'query',
+        read: 2,
+        readAgain: { roots: 2, readAt },
+      });
+    });
+
+    it('writes the roots of a simulation run again since, saying nothing of the one swept', async () => {
+      await simulate();
+      ageThePlan(2);
+      await handler.sweepSimulationPlans();
+
+      await simulate();
+      await execute(recordsConfig());
+
+      expect(lastResult().roots).toMatchObject({ from: 'plan', written: 2 });
+      expect(lastResult().roots?.readAgain).toBeUndefined();
+    });
+
+    it('says nothing of a plan past its day of another setup', async () => {
+      await simulate();
+      ageThePlan(2);
+      await handler.sweepSimulationPlans();
+
+      await execute(recordsConfig(ENERGY, { maxRoots: 5 }));
+
+      expect(lastResult().roots).toMatchObject({ from: 'query' });
+      expect(lastResult().roots?.readAgain).toBeUndefined();
     });
 
     it('holds the run to the most roots sandforge.forge.maxRoots says, when the page named none', async () => {

@@ -344,6 +344,7 @@ import {
   openRootPlan,
   sweepRootPlans,
   type RootPlan,
+  type RootPlanSwept,
 } from '../../modules/forge/roots/rootPlanStore.js';
 import { ownerMapRefusalOf } from '../../modules/forge/ownerMapRefusal.js';
 import {
@@ -2157,6 +2158,13 @@ export class ForgeHandler implements DomainHandler {
    * opened since, nothing else is known of that simulation.
    */
   private readonly samplePlansSwept = new Set<string>();
+  /**
+   * The setups whose simulation's roots a sweep removed, a day old or more,
+   * as the panels opened or a run started, with what they held: a run of
+   * one finds no roots kept, reads its query again and says what the
+   * simulation held (`readAgain`) rather than nothing. Its ids are not kept.
+   */
+  private readonly rootPlansSwept = new Map<string, RootPlanSwept>();
   /** The runs whose records are being verified, by `forgeId`: one verification at a time each. */
   private readonly verifying = new Set<string>();
 
@@ -5520,7 +5528,14 @@ export class ForgeHandler implements DomainHandler {
     const storagePath = this.runJournal?.storagePath;
     if (storagePath === undefined) return;
     await this.sweepSamplePlansOf(storagePath, now);
-    await sweepRootPlans(storagePath, now).catch((err: unknown) => {
+    await this.sweepRootPlansOf(storagePath, now);
+  }
+
+  /** Remove the simulations' roots a day old or more, each setup whose roots went noted with what they held. */
+  private async sweepRootPlansOf(storagePath: string, now: Date): Promise<void> {
+    await sweepRootPlans(storagePath, now, (setup, held) =>
+      this.rootPlansSwept.set(setup, held),
+    ).catch((err: unknown) => {
       logger.warn(
         `Forge roots: the roots of past simulations were not swept (${extractErrorMessage(err)})`,
       );
@@ -9902,8 +9917,10 @@ export class ForgeHandler implements DomainHandler {
    *   last read for that setup, kept a day;
    * - a run of the same setup takes them up and writes those ids rather
    *   than read its query again — a record made in between is not written,
-   *   one deleted is said gone. One more than a day old is handed all the
-   *   same: the run reads its query again and says it (`readAgain`);
+   *   one deleted is said gone. One more than a day old is swept as the
+   *   run starts, or was as the panels opened: what it held is handed in
+   *   its place (`planPastItsDay`), the run reads its query again and says
+   *   it (`readAgain`);
    * - a run that resumes another reads its roots from its journal, and is
    *   handed no plan;
    * - a retry writes the roots of the run it retries (`runToRetry`), whatever
@@ -9957,11 +9974,7 @@ export class ForgeHandler implements DomainHandler {
     const storagePath = this.runJournal?.storagePath;
     if (storagePath === undefined || run.resumes) return handed;
     const now = new Date();
-    await sweepRootPlans(storagePath, now).catch((err: unknown) => {
-      logger.warn(
-        `Forge roots: the roots of past simulations were not swept (${extractErrorMessage(err)})`,
-      );
-    });
+    await this.sweepRootPlansOf(storagePath, now);
     const fingerprint = this.setupFingerprintOf(
       run.graph,
       config,
@@ -9987,6 +10000,15 @@ export class ForgeHandler implements DomainHandler {
         logger.warn(`Forge roots: the simulation's roots no longer read whole (${err.message})`);
       }
     }
-    return { ...handed, fingerprint, ...(plan ? { plan } : {}) };
+    // Swept past its day — just now, or as the panels opened —, what the
+    // simulation held is handed in its place, for the run to say it as it
+    // reads its query again: it read the query again saying nothing. Roots
+    // a simulation kept since are written in their place.
+    const pastItsDay = plan ? undefined : this.rootPlansSwept.get(fingerprint);
+    return {
+      ...handed,
+      fingerprint,
+      ...(plan ? { plan } : pastItsDay ? { planPastItsDay: pastItsDay } : {}),
+    };
   }
 }
