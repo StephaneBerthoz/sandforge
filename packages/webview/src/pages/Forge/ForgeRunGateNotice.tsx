@@ -259,12 +259,22 @@ export function gateStopSentence(
   );
   // What the gate took off what the target says, said after a refusal for
   // its storage: 3 MB refused with 5 MB left reads as a mistake otherwise.
-  return stop.code === 'STORAGE_EXCEEDED'
-    ? `${said}${storageCountedWords(
-        stop.storage,
-        (key, options) => t(key, options),
-        (mb) => mb.toLocaleString(locale),
-      )}`
+  if (stop.code === 'STORAGE_EXCEEDED') {
+    return `${said}${storageCountedWords(
+      stop.storage,
+      (key, options) => t(key, options),
+      (mb) => mb.toLocaleString(locale),
+    )}`;
+  }
+  // The writer sends again on their own the rows the target refuses for a
+  // record lock, which the gate cannot count before the write: said after a
+  // refusal for the target's requests, as the host's refusal says it. Never
+  // of the source's reads, of the Bulk API batches or of a sample's drawing,
+  // which no send again takes.
+  return stop.code === 'API_BUDGET_EXCEEDED' &&
+    stop.api?.org !== 'source' &&
+    stop.api?.kind !== 'bulkBatches'
+    ? `${said} ${t('forgeRun.gate.lockResends')}`
     : said;
 }
 

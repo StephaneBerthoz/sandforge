@@ -7,7 +7,7 @@ import { useForgeStore } from '../../stores/useForgeStore';
 import type { ForgeConfig, ForgeRunGateStop } from '@sandforge/shared';
 import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { useForgeRunGateStore } from './runGate';
-import { ForgeRunGateNotice } from './ForgeRunGateNotice';
+import { ForgeRunGateNotice, gateStopSentence } from './ForgeRunGateNotice';
 
 const opened = vi.hoisted(() => [] as unknown[]);
 vi.mock('../../bridge/sendBridgeMessage', () => ({
@@ -138,7 +138,7 @@ describe('ForgeRunGateNotice', () => {
     ],
     [
       'API_BUDGET_EXCEEDED' as const,
-      'The run was refused before it wrote anything: it takes more API requests than the target org has left today, and would have stopped part way through. Run it once the org has requests to spare — the daily limit is counted over the last 24 hours — or write fewer records: leave objects out or lower Records per object on Review.',
+      'The run was refused before it wrote anything: it takes more API requests than the target org has left today, and would have stopped part way through. Run it once the org has requests to spare — the daily limit is counted over the last 24 hours — or write fewer records: leave objects out or lower Records per object on Review. On top of those requests, rows the target org refuses for a record lock go again on their own, up to 3 times each: up to 3 more requests for every 200 of them, which no estimate made before the write can count.',
     ],
   ])('alerts that the run was refused at its write gate (%s)', (code, text) => {
     act(() => useForgeRunGateStore.getState().setStop({ code }));
@@ -221,7 +221,7 @@ describe('ForgeRunGateNotice', () => {
           code: 'API_BUDGET_EXCEEDED',
           api: { kind: 'requests', org: 'target', estimate: 60_000, remaining: 5_000 },
         },
-        'The run was refused before it wrote anything: it would take about 60,000 API requests of the target org, which has 5,000 left today. Run it once the org has more to spare, leave objects out on Review or narrow them with a filter in Review → Controls, or copy a sample of the org that fits the target (Records per object: A sample that fits the target).',
+        'The run was refused before it wrote anything: it would take about 60,000 API requests of the target org, which has 5,000 left today. Run it once the org has more to spare, leave objects out on Review or narrow them with a filter in Review → Controls, or copy a sample of the org that fits the target (Records per object: A sample that fits the target). On top of those requests, rows the target org refuses for a record lock go again on their own, up to 3 times each: up to 3 more requests for every 200 of them, which no estimate made before the write can count.',
       ],
       [
         "its jobs past the target's Bulk API batches",
@@ -634,6 +634,89 @@ describe('ForgeRunGateNotice', () => {
       const reason = screen.getByTestId('forge-run-gate-reason').textContent;
       expect(reason).toContain('more API requests than the target org has left today');
       expect(reason).not.toContain('checkpoint');
+    });
+
+    /*
+     * The writer sends again on their own the rows the target refuses for a
+     * record lock, which no estimate counts before the write: the host's
+     * refusal says so, and the panel said only its own words.
+     */
+    const LOCKS =
+      'On top of those requests, rows the target org refuses for a record lock go again on their own, up to 3 times each: up to 3 more requests for every 200 of them, which no estimate made before the write can count.';
+    const t = i18n.t.bind(i18n);
+
+    it.each([
+      [
+        'a run past them',
+        { code: 'API_BUDGET_EXCEEDED' },
+        { checkpointAsked: false, wholeOrg: false },
+      ],
+      [
+        'a run past them with its checkpoint',
+        { code: 'API_BUDGET_EXCEEDED' },
+        { checkpointAsked: true, wholeOrg: false },
+      ],
+      [
+        'a clone of the whole org past them',
+        {
+          code: 'API_BUDGET_EXCEEDED',
+          api: { kind: 'requests', org: 'target', estimate: 60_000, remaining: 5_000 },
+        },
+        { checkpointAsked: false, wholeOrg: true },
+      ],
+      [
+        'a sample of the whole org past them',
+        {
+          code: 'API_BUDGET_EXCEEDED',
+          api: { kind: 'requests', org: 'target', estimate: 6_000, remaining: 5_000 },
+        },
+        { checkpointAsked: false, wholeOrg: true, sampled: true },
+      ],
+    ])('adds the sends again for a record lock, of %s', (_what, stop, run) => {
+      const said = gateStopSentence(t, stop as ForgeRunGateStop, run);
+      expect(said.endsWith(` ${LOCKS}`)).toBe(true);
+    });
+
+    it.each([
+      [
+        "the source's requests",
+        { kind: 'requests', org: 'source', estimate: 120_000, remaining: 4_000 },
+      ],
+      [
+        "the target's Bulk API batches",
+        { kind: 'bulkBatches', org: 'target', estimate: 16_000, remaining: 2_000 },
+      ],
+      [
+        "a sample's drawing",
+        {
+          kind: 'requests',
+          org: 'source',
+          estimate: 9_000,
+          remaining: 14_000,
+          drawing: { share: 0.5, draw: 'uniform' },
+        },
+      ],
+    ])(
+      'says nothing of a record lock of a refusal for %s, which no send again takes',
+      (_what, api) => {
+        const said = gateStopSentence(t, { code: 'API_BUDGET_EXCEEDED', api } as ForgeRunGateStop, {
+          checkpointAsked: false,
+          wholeOrg: true,
+        });
+        expect(said).not.toContain('record lock');
+      },
+    );
+
+    it('says the sends again for a record lock in the panel’s language', () => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      const said = gateStopSentence(
+        i18n.getFixedT('fr'),
+        { code: 'API_BUDGET_EXCEEDED' },
+        { checkpointAsked: false, wholeOrg: false },
+      );
+      expect(said).toContain(
+        "En plus de ces requêtes, les lignes que l'org cible refuse pour un verrou d'enregistrement repartent seules",
+      );
     });
   });
 
