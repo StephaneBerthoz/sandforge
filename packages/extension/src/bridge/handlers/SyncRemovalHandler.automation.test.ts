@@ -127,6 +127,11 @@ describe('what the target runs as the removal of a Sync run takes it back', () =
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    // The target, reached, whose duplicate rules reported none of the run's
+    // records: a test that reads sets says so.
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      query: async () => ({ totalSize: 0, done: true, records: [] }),
+    } as never);
     storage = mkdtempSync(join(tmpdir(), 'sandforge-sync-automation-'));
     store = new ConfigStore(new InMemoryConfigStoreBackend());
     store.initialize();
@@ -323,27 +328,65 @@ describe('what the target runs as the removal of a Sync run takes it back', () =
     ).toEqual(['delete DuplicateRecordSet SetAudit before']);
   });
 
-  it('names no set of a run whose file names no user when no item names its records, or they cannot be read', async () => {
+  it('names no set of a run whose file names no user when no item names its records', async () => {
     vi.mocked(getJsforceConnection).mockResolvedValueOnce({
       query: async () => ({ totalSize: 0, done: true, records: [] }),
     } as never);
-    vi.mocked(getJsforceConnection).mockRejectedValueOnce(new Error('The org is not connected.'));
     handler.setTargetAutomation({
       read: vi.fn(async () => ({ objectsRead: [], objects: [], unread: [] }) as never),
     });
 
     await handler.handle(buildMsg('sync:remove:automation', { runId: 'run-all' }));
-    await handler.handle(buildMsg('sync:remove:automation', { runId: 'run-all' }));
 
     expect(errors()).toEqual([]);
-    const answers = posted<BaseMessage & { payload: AutomationAnswer }>(
-      'sync:remove:automation:response',
-    ).map((m) => m.payload.steps.delete);
-    expect(answers).toEqual([
-      ['Order', 'Account'],
-      ['Order', 'Account'],
-    ]);
+    expect(answer()?.steps.delete).toEqual(['Order', 'Account']);
   });
+
+  it.each([
+    [
+      'the org cannot be reached for them',
+      () => Promise.reject(new Error('The org is not connected.')),
+    ],
+    [
+      'the org refuses the read of their items',
+      () =>
+        Promise.resolve({
+          query: async () => {
+            throw new Error('INVALID_TYPE: sObject type DuplicateRecordItem is not supported.');
+          },
+        }),
+    ],
+  ])(
+    'names what fires on the duplicate record sets of a run whose file names no user when %s, as its removal reads them again and may delete them',
+    async (_case, connection) => {
+      // Unread, the sets were taken for none: the removal read them again
+      // before its deletes and took those left empty, and what fires on them
+      // was never listed before the org's name was typed.
+      vi.mocked(getJsforceConnection).mockImplementationOnce(connection as never);
+      const reader = new TargetAutomationReader({
+        query: async () => ({ records: [], requests: 1 }),
+        toolingQuery: async (_orgId, soql) => ({
+          records:
+            soql === TRIGGERS_SOQL
+              ? [triggerRow('DuplicateRecordSet', 'SetAudit', ['UsageBeforeDelete'])]
+              : [],
+          requests: 1,
+        }),
+      });
+      handler.setTargetAutomation(reader);
+
+      await handler.handle(buildMsg('sync:remove:automation', { runId: 'run-all' }));
+
+      expect(errors()).toEqual([]);
+      const steps = answer()!.steps;
+      expect(steps.delete).toEqual(['Order', 'Account', 'DuplicateRecordSet']);
+      expect(
+        firedOnRemovalStepsOf(answer()!.automation, steps).map(
+          (f) => `${f.step} ${f.objectApiName} ${f.name} ${f.when}`,
+        ),
+      ).toEqual(['delete DuplicateRecordSet SetAudit before']);
+    },
+  );
 
   it('reads the objects of every step once, asking for the triggers of an undelete', async () => {
     const read = vi.fn(

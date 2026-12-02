@@ -94,6 +94,7 @@ import {
   seedSweepInput,
   type DuplicateSetsOfRemoval,
 } from '../../modules/seed/seedRunSweep.js';
+import { DUPLICATE_SET_OBJECT } from '../../modules/forge/duplicateRecordSets.js';
 import {
   listSweep,
   sweepAuditDetails,
@@ -435,8 +436,11 @@ export class SyncRemovalHandler implements DomainHandler {
    * removal reads them before its first delete: of a run that kept no user,
    * read on the run's objects alone, a trigger on the sets the removal then
    * deleted went unlisted. None asked of a run that kept its user, whose
-   * removal takes its sets itself and names them already; none said of an
-   * org that cannot be reached now, whose removal reads them again.
+   * removal takes its sets itself and names them already. Of an org that
+   * cannot be reached for them now, or that refuses the read of their items,
+   * the sets' object is read as one the removal deletes: it reads them again
+   * before its deletes and may find some, and taken for none here, what
+   * fires on them was never listed.
    */
   private async setsOfConfirmation(
     run: SyncRunKept,
@@ -444,15 +448,20 @@ export class SyncRemovalHandler implements DomainHandler {
     if (run.runUserId !== undefined || run.created.every(({ ids }) => ids.length === 0)) {
       return { objects: [] };
     }
+    const unread = { objects: [DUPLICATE_SET_OBJECT] };
     try {
       const conn = await getJsforceConnection(
         run.targetOrgId,
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      return await duplicateSetsOfRemoval(removalOrg(conn, 'sync:remove:automation'), run.created);
+      const sets = await duplicateSetsOfRemoval(
+        removalOrg(conn, 'sync:remove:automation'),
+        run.created,
+      );
+      return sets.unread !== undefined ? unread : sets;
     } catch {
-      return { objects: [] };
+      return unread;
     }
   }
 

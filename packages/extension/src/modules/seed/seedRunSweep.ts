@@ -109,6 +109,12 @@ export interface DuplicateSetsOfRemoval {
    * none of a run it read none of, or could not read.
    */
   objects: readonly string[];
+  /**
+   * Why the sets could not be read, when they could not: none is taken then,
+   * and `objects` is empty, but a read of them later — the removal's own,
+   * after a confirmation's — may find some.
+   */
+  unread?: string;
   /** Take the sets the removal's deletes left empty, but those it took itself (`taken`). */
   take: (taken?: readonly string[]) => Promise<EmptyDuplicateSets>;
 }
@@ -163,7 +169,7 @@ export async function duplicateSetsOfRemoval(
       }
     }
   } catch (err: unknown) {
-    return { objects: [], take: async () => unread(err) };
+    return { objects: [], unread: extractErrorMessage(err), take: async () => unread(err) };
   }
   return {
     objects: sets.size > 0 ? [DUPLICATE_SET_OBJECT] : [],

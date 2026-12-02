@@ -102,6 +102,8 @@ describe('duplicateSetsOfRemoval', () => {
     const sets = await duplicateSetsOfRemoval(org, [{ objectApiName: 'Contact', ids: [CONTACT] }]);
 
     expect(sets.objects).toEqual([]);
+    // Said as unread, not as none: a confirmation reads them as some.
+    expect(sets.unread).toContain('INVALID_TYPE');
     expect((await sets.take()).note).toContain('INVALID_TYPE');
   });
 
@@ -118,6 +120,7 @@ describe('duplicateSetsOfRemoval', () => {
 
     expect(read.objects).toEqual(['DuplicateRecordSet']);
     expect(none.objects).toEqual([]);
+    expect([read.unread, none.unread]).toEqual([undefined, undefined]);
   });
 });
 
