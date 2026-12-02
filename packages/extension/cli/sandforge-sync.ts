@@ -2326,10 +2326,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let checkpointInfo: RunCheckpointInfo | undefined;
 
   // Of a bidirectional configuration, what the target holds of each object
-  // the run reads whole there, counted as the panel counts it.
-  const countTarget = wholeTargetCount(
-    config,
-    async (soql) => (await targetConn.query(soql)).totalSize,
+  // the run reads whole there, counted as the panel counts it: under the
+  // bound the read keeps to (`--max-records-per-object`). Counted past it, a
+  // target of 12,000 records read to 2,000 was priced at all of them.
+  const countTarget = wholeTargetCount(config, async (soql) =>
+    Math.min((await targetConn.query(soql)).totalSize, args.maxRecordsPerObject),
   );
   // What the target runs on the objects the run writes, said once, as its
   // gate first reads it, before anything is written — on a dry run too, as a

@@ -419,6 +419,24 @@ describe('sandforge-sync --json, its API requests', () => {
       expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
     });
 
+    it('prices the whole read of the target at the bound it reads to, --max-records-per-object', async () => {
+      // The read stops at the bound; its count at the gate did not, and a
+      // target of 12,000 accounts read to 2,000 was priced at all twelve
+      // pages, as if nothing bounded it.
+      const estimateOf = async (held: number): Promise<number | undefined> => {
+        orgs({ held });
+        out.length = 0;
+        await main([...bothWays(), '--max-records-per-object', '2000', '--dry-run', '--json']);
+        return (JSON.parse(out.join('')) as { apiRequests: { estimate?: number } }).apiRequests
+          .estimate;
+      };
+
+      const bounded = await estimateOf(12_000);
+
+      expect(bounded).toBeDefined();
+      expect(bounded).toBe(await estimateOf(2_000));
+    });
+
     it('prices the whole read of an object too wide for one statement in its column groups: never fewer than it sends', async () => {
       const real = orgs({ held: 5_000, wide: 600 });
       out.length = 0;
