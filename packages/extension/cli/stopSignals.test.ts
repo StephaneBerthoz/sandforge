@@ -208,6 +208,57 @@ describe('the IPC channel a parent stops a run through', () => {
     expect(process.listenerCount('message')).toBe(before);
     release();
   });
+
+  /** What a run says ends it at once, as each stop it hears is heard. */
+  function wordsOfStops(): { said: string[]; release: () => void } {
+    const said: string[] = [];
+    const release = onStopSignal((signal) => said.push(secondStopWords(signal)));
+    return { said, release };
+  }
+
+  it('says, stopped by the message, that the command that started it stopped it, and names no Ctrl-C', () => {
+    // The MCP server's run_stop: no one is at a terminal to press Ctrl-C.
+    vi.stubEnv(STOP_CHANNEL_VARIABLE, 'ipc');
+    withChannel();
+    const { said, release } = wordsOfStops();
+
+    process.emit('message', STOP_MESSAGE, undefined);
+    release();
+
+    expect(said).toEqual(['stopped by the command that started it']);
+  });
+
+  it('keeps the words of a Ctrl-C that came first from the console it shares with that command', () => {
+    vi.stubEnv(STOP_CHANNEL_VARIABLE, 'ipc');
+    withChannel();
+    const { said, release } = wordsOfStops();
+
+    process.emit('SIGINT');
+    release();
+
+    expect(said).toEqual(['Ctrl-C again ends it at once']);
+  });
+
+  it('takes a signal for the command that started it, alone in a process group no terminal reaches', () => {
+    vi.stubEnv(STOP_CHANNEL_VARIABLE, 'signal');
+    const stop = vi.fn();
+    const { said, release } = wordsOfStops();
+    const own = onStopSignal(stop);
+
+    process.emit('SIGINT');
+    own();
+    release();
+
+    expect(said).toEqual(['stopped by the command that started it']);
+    // Its exit code stays a Ctrl-C's, as the runner reads it.
+    expect(stop).toHaveBeenCalledWith('SIGINT');
+
+    vi.unstubAllEnvs();
+    const after = wordsOfStops();
+    process.emit('SIGTERM');
+    after.release();
+    expect(after.said).toEqual(['a second signal ends it at once']);
+  });
 });
 
 // Windows has no signals: a process asked to SIGINT ends at once.

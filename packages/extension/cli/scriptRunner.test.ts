@@ -76,6 +76,19 @@ describe('a script in a process of its own', () => {
     STARTS_WITHIN,
   );
 
+  // Stopped by the MCP server, as a client's run_stop asks, the script said
+  // "Ctrl-C again ends it at once" to a reader no terminal stands behind.
+  it(
+    'has a script stopped through its channel say the command that started it stopped it, naming no Ctrl-C',
+    async () => {
+      const ran = await runProbe('win32', 'wait');
+
+      expect(ran.stderr).toContain('stopped by SIGINT (stopped by the command that started it)');
+      expect(ran.stderr).not.toContain('Ctrl-C');
+    },
+    STARTS_WITHIN,
+  );
+
   it(
     'lets a script started with an IPC channel end once its work is done, the channel still open',
     async () => {
@@ -93,6 +106,20 @@ describe('a script in a process of its own', () => {
       const ran = await runProbe('linux', 'wait');
 
       expect(ran.stderr).toContain('stopped by SIGINT');
+      expect(ran.code).toBe(130);
+    },
+    STARTS_WITHIN,
+  );
+
+  // Its process group its own, no terminal's Ctrl-C reaches the script: the
+  // SIGINT it hears is the runner's, and a second would not come from a key.
+  it.skipIf(process.platform === 'win32')(
+    'has a script it stops on POSIX say the command that started it stopped it, naming no Ctrl-C',
+    async () => {
+      const ran = await runProbe('linux', 'wait');
+
+      expect(ran.stderr).toContain('stopped by SIGINT (stopped by the command that started it)');
+      expect(ran.stderr).not.toContain('Ctrl-C');
       expect(ran.code).toBe(130);
     },
     STARTS_WITHIN,
