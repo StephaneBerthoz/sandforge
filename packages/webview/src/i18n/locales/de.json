@@ -6417,6 +6417,7 @@
       "cancelRefusedDetail": "Der Ladevorgang läuft nicht mehr, oder er wurde nicht aus diesem Fenster gestartet.",
       "sweptBeforeEnd": "Bevor der Ladevorgang endete, hatte sein Aufräumen bereits Folgendes getan:",
       "sentAgainBeforeEnd": "Bevor der Ladevorgang endete, hatte er Folgendes wegen einer Datensatzsperre erneut gesendet:",
+      "writtenBeforeEnd": "Bevor der Ladevorgang endete, hatte er Folgendes geschrieben:",
       "pilotHint": "Lädt einen Stammdatensatz und was darunter hängt, um das Laden vor dem ganzen Dataset zu erproben.",
       "reloadHint": "Löscht aus dem Ziel, was frühere Ladevorgänge dieses Datasets erstellt haben und dieser nicht wiederfindet, und lädt dann.",
       "runReload": "Neu laden",

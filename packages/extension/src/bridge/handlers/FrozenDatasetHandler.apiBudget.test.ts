@@ -25,7 +25,7 @@ import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
-import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
+import { noteStorageBegun, uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 
 vi.mock('../../logger.js', () => ({
@@ -673,6 +673,38 @@ describe('frozen:load, the daily API requests its target has left', () => {
       mb: (2 * 2048) / (1024 * 1024),
       runs: 1,
       minutes: 1,
+    });
+  });
+
+  it('takes off what another run from this machine is still writing to the target, which it has not counted yet, its preview and its gate alike', async () => {
+    // A seed, a clone, an Autopilot run and a sync each took it off; a load
+    // read the whole of what `/limits` said, and let through records the
+    // other run was about to take the room of.
+    const orgId = '00D000000000006AAA';
+    noteStorageBegun(orgId, 'sandforge-seed-other', 4.995);
+    loaderPlan.mockResolvedValue(PLAN);
+    targetWithStorage(5);
+
+    await send('frozen:load:preview', { targetOrgId: orgId });
+    await load({ targetOrgId: orgId });
+
+    expect(loaderLoad).not.toHaveBeenCalled();
+    const uncountedWrites = { mb: 4.995, runs: 1, minutes: 1, writing: 1 };
+    const preview = posted('frozen:load:preview:response')[0]?.payload.plan as
+      { storage?: Record<string, unknown> } | undefined;
+    const [error] = posted('frozen:load:error');
+    expect(error?.payload).toMatchObject({
+      code: 'FROZEN_STORAGE_EXCEEDED',
+      storage: { remainingMB: 5, maxMB: 5, uncountedWrites },
+    });
+    const message = String(error?.payload.message);
+    expect(message).toContain(
+      'and DEV has 5 MB left of 5 MB (about 5 MB of it taken by what a run from this machine ' +
+        'is still writing to DEV, begun 1 minute(s) ago, which Salesforce has not counted yet).',
+    );
+    expect(preview?.storage).toMatchObject({
+      uncountedWrites,
+      refusal: { code: 'FROZEN_STORAGE_EXCEEDED', message },
     });
   });
 

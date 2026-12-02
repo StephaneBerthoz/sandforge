@@ -14713,6 +14713,33 @@ for (const theme of STATE_THEMES) {
           { objectApiName: 'Contact', write: 'insert', rows: 12, written: 12, stillLocked: 0 },
           { objectApiName: 'Account', write: 'delete', rows: 2, written: 1, stillLocked: 1 },
         ],
+        // And what it wrote per object before it, which no report follows.
+        writtenPerObject: [
+          {
+            objectApiName: 'Account',
+            inserted: 3,
+            placeholders: 0,
+            failed: 0,
+            deleted: 1,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Opportunity',
+            inserted: 1,
+            placeholders: 0,
+            failed: 1,
+            deleted: 0,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Contact',
+            inserted: 200,
+            placeholders: 0,
+            failed: 0,
+            deleted: 0,
+            deactivated: 0,
+          },
+        ],
       });
       const lines = page.getByTestId('frozen-load-progress').locator('li');
       await expect(lines).toHaveCount(4, { timeout: 10_000 });
@@ -14723,6 +14750,9 @@ for (const theme of STATE_THEMES) {
         .waitFor({ state: 'visible', timeout: 10_000 });
       await page
         .getByTestId('frozen-load-error-sent-again-for-a-lock')
+        .waitFor({ state: 'visible', timeout: 10_000 });
+      await page
+        .getByTestId('frozen-load-error-written')
         .waitFor({ state: 'visible', timeout: 10_000 });
 
       await expectReadable(page, theme);

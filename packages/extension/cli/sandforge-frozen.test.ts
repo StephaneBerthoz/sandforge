@@ -1080,6 +1080,38 @@ describe('messageLines', () => {
     );
   });
 
+  it("says in a load's dry run what its gate took off what the target has left: what another run from this machine is still writing", () => {
+    // Read whole, the line said 5 MB left where the gate, taking the other
+    // run off, refused the load.
+    const lines = messageLines({
+      type: 'frozen:load:preview:response',
+      payload: {
+        plan: {
+          mode: { pilot: false, reload: false },
+          perObject: [],
+          excludedObjects: [],
+          removals: [],
+          placeholders: [],
+          requiredDefaults: [],
+          personContacts: 0,
+          earlierLoads: 0,
+          storage: {
+            estimateMB: 0.5,
+            remainingMB: 5,
+            maxMB: 5,
+            uncountedWrites: { mb: 4.8, runs: 1, minutes: 2, writing: 1 },
+          },
+        },
+      },
+    });
+
+    expect(lines).toContain(
+      '  data storage: about 0.5 MB of the 5 MB the target has left of 5 MB (about 4.8 MB of ' +
+        'it taken by what a run from this machine is still writing to the target, begun 2 ' +
+        'minute(s) ago, which Salesforce has not counted yet)',
+    );
+  });
+
   it("says how each record gets a default of its own, what the purge keeps, and the target's validation rules", () => {
     const lines = messageLines({
       type: 'frozen:load:preview:response',
@@ -1774,6 +1806,53 @@ describe('messageLines', () => {
       '  Order: 1 update(s) refused because the target could not lock a record their write ' +
         'needed (UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: ' +
         '0 written, 1 still refused for the lock',
+    ]);
+  });
+
+  it('says beside the error of a load a cancel or a failure stopped what it wrote per object before it', () => {
+    // No report follows such a load: what it created per object was in its
+    // message alone, and its purge's deletes as one count.
+    const lines = messageLines({
+      type: 'frozen:load:error',
+      payload: {
+        message:
+          'The load failed after it had created 3 record(s) (Account: 3) and purged 4 record(s) ' +
+          'that earlier loads created.',
+        code: 'LOAD_ERROR',
+        writtenPerObject: [
+          {
+            objectApiName: 'Account',
+            inserted: 2,
+            placeholders: 1,
+            failed: 1,
+            deleted: 0,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Opportunity',
+            inserted: 0,
+            placeholders: 0,
+            failed: 0,
+            deleted: 3,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Product2',
+            inserted: 0,
+            placeholders: 0,
+            failed: 0,
+            deleted: 0,
+            deactivated: 1,
+          },
+        ],
+      },
+    });
+
+    expect(lines.slice(1)).toEqual([
+      'before the load ended, it had written this:',
+      '  Account: 2 inserted, 1 placeholder(s) created, 1 refused by the target',
+      '  Opportunity: 3 deleted by the purge',
+      '  Product2: 1 deactivated by the purge',
     ]);
   });
 

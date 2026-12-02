@@ -6417,6 +6417,7 @@
       "cancelRefusedDetail": "A carga não está mais em andamento, ou não foi iniciada a partir desta janela.",
       "sweptBeforeEnd": "Antes de o carregamento terminar, a varredura dele já tinha feito isto:",
       "sentAgainBeforeEnd": "Antes de o carregamento terminar, ele tinha enviado isto de novo por um bloqueio de registro:",
+      "writtenBeforeEnd": "Antes de o carregamento terminar, ele tinha escrito isto:",
       "pilotHint": "Carrega um registro raiz e o que está abaixo dele, para testar a carga antes do dataset inteiro.",
       "reloadHint": "Exclui do destino o que as cargas anteriores deste dataset criaram e esta não reencontra, depois carrega.",
       "runReload": "Recarregar",

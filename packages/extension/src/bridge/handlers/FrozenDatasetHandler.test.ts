@@ -1666,6 +1666,88 @@ describe('FrozenDatasetHandler', () => {
         expect(posted(deps, 'frozen:load:error')[0].payload.sentAgainForALock).toEqual(said);
       });
 
+      it('hands the panel, with the error of a load a cancel or a failure stopped, what it wrote per object before it', async () => {
+        // No report follows such a load: what it created per object was in
+        // its English message alone, and the panel said its count.
+        const { config } = writeDataset();
+        wire(config);
+        const written = {
+          perObject: [
+            {
+              objectApiName: 'Account',
+              fromFiles: 3,
+              inserted: 2,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [{ referenceId: 'A3', errors: ['REQUIRED_FIELD_MISSING: Name'] }],
+            },
+            {
+              objectApiName: 'Contact',
+              fromFiles: 1,
+              inserted: 0,
+              reused: 1,
+              skippedDuplicates: [],
+              failed: [],
+            },
+          ],
+          placeholders: [
+            {
+              objectApiName: 'Case',
+              field: 'AccountId',
+              placeholderObjectApiName: 'Account',
+              placeholderId: '001000000000001AAA',
+              affectedRecords: 1,
+            },
+          ],
+          purge: { deleted: { Opportunity: 3 }, deactivated: { Product2: 1 }, failures: [] },
+        } as unknown as ConstructorParameters<typeof FrozenLoadCancelledError>[0];
+        const said = [
+          {
+            objectApiName: 'Account',
+            inserted: 2,
+            placeholders: 1,
+            failed: 1,
+            deleted: 0,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Opportunity',
+            inserted: 0,
+            placeholders: 0,
+            failed: 0,
+            deleted: 3,
+            deactivated: 0,
+          },
+          {
+            objectApiName: 'Product2',
+            inserted: 0,
+            placeholders: 0,
+            failed: 0,
+            deleted: 0,
+            deactivated: 1,
+          },
+        ];
+        loaderLoad.mockImplementationOnce(async () => {
+          throw new FrozenLoadCancelledError(written);
+        });
+
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        expect(posted(deps, 'frozen:load:error')[0].payload).toMatchObject({
+          code: 'LOAD_CANCELLED',
+          writtenPerObject: said,
+        });
+
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        loaderLoad.mockImplementationOnce(async () => {
+          throw new FrozenLoadFailedError(new Error('the target went away'), written);
+        });
+
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        expect(posted(deps, 'frozen:load:error')[0].payload.writtenPerObject).toEqual(said);
+      });
+
       it('hands the panel nothing sent again for a lock when nothing met it', async () => {
         const { config } = writeDataset();
         wire(config);

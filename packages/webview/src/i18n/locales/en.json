@@ -6417,6 +6417,7 @@
       "cancelRefusedDetail": "The load is no longer in progress, or it was not started from this window.",
       "sweptBeforeEnd": "Before the load ended, its sweep had already done this:",
       "sentAgainBeforeEnd": "Before the load ended, it had sent these again for a record lock:",
+      "writtenBeforeEnd": "Before the load ended, it had written this:",
       "pilotHint": "Loads one root record and what hangs under it, to try the load before the whole dataset.",
       "reloadHint": "Deletes from the target what earlier loads of this dataset created and this one does not find again, then loads.",
       "runReload": "Reload",

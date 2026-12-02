@@ -60,11 +60,14 @@ import {
 } from './beforeRunCheckpoint.js';
 import {
   datasetObjectsOf,
+  frozenInterruptedLine,
   frozenLoadWrote,
   loadPlanWrites,
   main,
   parseArgs,
 } from './sandforge-frozen.js';
+import { SasReferenceIdMappingStore } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
+import { indexedLoadsOf } from '../src/modules/frozendataset/otherSasLoads.js';
 
 /** The target, a sandbox, as its `Organization` record answers. */
 const ORG_ID = '00D000000000009AAA';
@@ -478,6 +481,71 @@ describe('sandforge-frozen load --checkpoint-first', () => {
 
     expect(events).toEqual(['scope', 'take']);
     expect(errored.join('')).toContain(CHECKPOINT_STOPPED_WORDS);
+    expect(process.exitCode).toBe(130);
+  });
+
+  it('stopped as the take ended with its checkpoint, sends no load, deletes what it took, and exits 130', async () => {
+    // A stop the take came back from whole: the load went on after it.
+    const events: string[] = [];
+    checkpointsOf(events, {
+      take: async () => {
+        process.emit('SIGINT');
+        return { taken: true, checkpoint: TAKEN };
+      },
+    });
+    loadWrites(events);
+
+    await main(load('--checkpoint-first'));
+
+    expect(events).toEqual(['scope', 'take', 'settle false']);
+    expect(errored.join('')).toContain(
+      'interrupted: the load stops after the call under way, before it writes anything',
+    );
+    expect(errored.join('')).toContain(frozenInterruptedLine('load', false));
+    expect(process.exitCode).toBe(130);
+  });
+
+  it('stopped once the load wrote, keeps it among the loads into the target and settles its checkpoint before it ends, and exits 130', async () => {
+    // It ended at once, between the load's last write and its record: the
+    // load was missing from the index another sas's sweep reads, and its
+    // checkpoint stayed open.
+    const events: string[] = [];
+    checkpointsOf(events);
+    loadWrites(events);
+    const journals = String(process.env['SANDFORGE_JOURNAL_DIR']);
+    const before = indexedLoadsOf(journals, ORG_ID).length;
+    // The stop comes as the command reads the load's mapping for its record,
+    // once the handler answered the load: the handler reads it as it writes.
+    let answered = false;
+    const handle = FrozenDatasetHandler.prototype.handle;
+    vi.spyOn(FrozenDatasetHandler.prototype, 'handle').mockImplementation(async function (
+      this: FrozenDatasetHandler,
+      ...args: Parameters<FrozenDatasetHandler['handle']>
+    ) {
+      const handled = await handle.apply(this, args);
+      if (args[0].type === 'frozen:load') answered = true;
+      return handled;
+    });
+    const recorded = SasReferenceIdMappingStore.prototype.recorded;
+    vi.spyOn(SasReferenceIdMappingStore.prototype, 'recorded').mockImplementation(async function (
+      this: SasReferenceIdMappingStore,
+    ) {
+      if (answered) process.emit('SIGINT');
+      return recorded.call(this);
+    });
+
+    await main(load('--checkpoint-first'));
+
+    expect(process.exit).not.toHaveBeenCalled();
+    expect(events).toEqual(['scope', 'take', 'write Account', 'settle true']);
+    expect(indexedLoadsOf(journals, ORG_ID)).toHaveLength(before + 1);
+    const said = errored.join('');
+    expect(said).toContain(
+      'interrupted: the load is over, and the command ends once what it wrote is recorded ' +
+        '(Ctrl-C again ends it at once)\n',
+    );
+    expect(said).toContain(frozenInterruptedLine('load', true, undefined, true));
+    expect(said).not.toContain('stopped before it was through');
     expect(process.exitCode).toBe(130);
   });
 

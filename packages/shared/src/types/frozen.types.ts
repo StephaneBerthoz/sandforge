@@ -30,7 +30,7 @@ import type {
   RunDeliverability,
 } from './forge.types.js';
 import type { SyncValidationRule } from './sync.types.js';
-import type { RecordTypeGiven, SentAgainForALock } from './common.types.js';
+import type { RecordTypeGiven, SentAgainForALock, UncountedWrites } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 
 /**
@@ -682,6 +682,26 @@ export interface FrozenSentAgainForALock extends SentAgainForALock {
   write: 'insert' | 'placeholder' | 'update' | 'delete';
 }
 
+/**
+ * Of one object, what a load a cancel or a failure stopped had written to
+ * its target before it stopped, as the error of that load carries it
+ * (`frozen:load:error`, `writtenPerObject`): no report follows such a load,
+ * and what it created per object was said in its English message alone.
+ */
+export interface FrozenWrittenBeforeStop {
+  objectApiName: string;
+  /** Records of the dataset it inserted. */
+  inserted: number;
+  /** Technical placeholders it created of this object for a required lookup. */
+  placeholders: number;
+  /** Records of the dataset the target refused. */
+  failed: number;
+  /** Records earlier loads created that its reload's purge deleted. */
+  deleted: number;
+  /** And those it deactivated, of an object the platform does not delete. */
+  deactivated: number;
+}
+
 /** Final load report — every exclusion/adjustment is listed. */
 export interface FrozenLoadReportInfo {
   /**
@@ -1101,6 +1121,12 @@ export interface FrozenLoadStorageInfo {
   maxMB: number;
   /** MB a reload's purge frees first, counted with what is left; absent for a first load. */
   freedMB?: number;
+  /**
+   * Of `remainingMB`, what runs from this machine wrote to the target, or are
+   * still writing, that it has not counted yet, taken off what is left as the
+   * gates of the other modules take it: absent when nothing is.
+   */
+  uncountedWrites?: UncountedWrites;
   /** Set when the figures are a pilot's, of its root folder alone: its refusal names no pilot. */
   pilot?: true;
   refusal?: { code: string; message: string };

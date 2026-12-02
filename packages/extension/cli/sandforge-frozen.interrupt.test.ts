@@ -36,6 +36,10 @@ const seen = vi.hoisted(() => ({
   aborted: false,
   registered: false,
   signal: 'SIGINT' as 'SIGINT' | 'SIGTERM',
+  /** A read before the load, which a stop comes during: a reload's of the loads it replaces, a dry run's. */
+  readStoppedAt: undefined as string | undefined,
+  /** Whether the load was sent. */
+  loadSent: false,
 }));
 
 // The handler's load, as the registry sees it: registered under the request's
@@ -57,7 +61,11 @@ vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
     setSaltKeeper(): void {}
     setOtherModuleRuns(): void {}
     async handle(msg: { id: string; type: string }): Promise<boolean> {
-      if (msg.type !== 'frozen:load') return true;
+      if (msg.type === seen.readStoppedAt) process.emit(seen.signal);
+      if (msg.type === 'frozen:load') seen.loadSent = true;
+      // Sent once a read was stopped, the load answers at once: it waited on
+      // a stop that had come already.
+      if (msg.type !== 'frozen:load' || seen.readStoppedAt !== undefined) return true;
       const controller = new AbortController();
       const stopped = new Promise<void>((resolve) =>
         controller.signal.addEventListener('abort', () => resolve(), { once: true }),
@@ -106,6 +114,8 @@ beforeEach(() => {
   seen.aborted = false;
   seen.registered = false;
   seen.signal = 'SIGINT';
+  seen.readStoppedAt = undefined;
+  seen.loadSent = false;
   asked.signal = undefined;
   process.exitCode = undefined;
 });
@@ -147,6 +157,52 @@ describe('sandforge-frozen stopped at its question', () => {
     expect(stoppedAtItsQuestionLine('load')).toBe(
       'interrupted at its question: the load stopped before it wrote anything',
     );
+  });
+});
+
+describe('sandforge-frozen stopped while it reads, before its question', () => {
+  it('stops a reload after the read under way, asks nothing, sends no load, says nothing was written, and exits 130', async () => {
+    // It said "the load stops after the call under way, and says what it
+    // wrote" as it read what the reload replaces, then went on to its
+    // question, or with --yes to the load itself.
+    seen.readStoppedAt = 'frozen:status';
+
+    await main(argv('load', '--config', configPath, '--target', 'TGT', '--reload', '--yes'));
+
+    expect(seen.loadSent).toBe(false);
+    const said = errors.join('');
+    expect(said).toContain(
+      'interrupted: the load stops after the call under way, before it writes anything ' +
+        '(Ctrl-C again ends it at once)\n',
+    );
+    expect(said).toContain(frozenInterruptedLine('load', false));
+    expect(said).not.toContain('says what it wrote');
+    expect(process.exitCode).toBe(130);
+    expect(process.listenerCount('SIGINT')).toBe(0);
+  });
+
+  it('says of a dry run stopped as it read that it wrote nothing, never that the sas keeps what it wrote', () => {
+    expect(frozenInterruptedLine('dry run', false)).toBe(
+      'interrupted: the dry run stopped before it was through, and wrote nothing',
+    );
+  });
+
+  it('stops a dry run the same way, its words a dry run’s, and exits 143 at a SIGTERM', async () => {
+    seen.readStoppedAt = 'frozen:load:preview';
+    seen.signal = 'SIGTERM';
+
+    await main(argv('load', '--config', configPath, '--target', 'TGT', '--dry-run'));
+
+    const said = errors.join('');
+    expect(said).toContain(
+      'interrupted: the dry run stops after the call under way, before it writes anything ' +
+        '(a second signal ends it at once)\n',
+    );
+    expect(said).toContain(
+      'interrupted: the dry run stopped before it was through, and wrote nothing\n',
+    );
+    expect(said).not.toContain('what it wrote is recorded');
+    expect(process.exitCode).toBe(143);
   });
 });
 

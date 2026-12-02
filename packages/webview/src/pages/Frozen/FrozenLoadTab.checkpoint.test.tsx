@@ -393,6 +393,63 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
       expect(within(sent).queryByText('Case')).toBeNull();
     });
 
+    it('says what a load it stopped wrote per object before it, beside its error', () => {
+      // No report follows such a load: what it created per object was in
+      // the extension's English alone, and the panel said its count.
+      render(<FrozenLoadTab onRefetchStatus={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('frozen-load-run'));
+      const load = lastSent('frozen:load');
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'err-6',
+              type: 'frozen:load:error',
+              timestamp: Date.now(),
+              correlationId: load?.id,
+              payload: {
+                message: 'The load was cancelled after it had created 3 record(s) (Account: 3).',
+                code: 'LOAD_CANCELLED',
+                written: 6,
+                writtenPerObject: [
+                  {
+                    objectApiName: 'Account',
+                    inserted: 2,
+                    placeholders: 1,
+                    failed: 1,
+                    deleted: 0,
+                    deactivated: 0,
+                  },
+                  {
+                    objectApiName: 'Opportunity',
+                    inserted: 0,
+                    placeholders: 0,
+                    failed: 0,
+                    deleted: 3,
+                    deactivated: 0,
+                  },
+                  { objectApiName: 'Case', inserted: 'two' },
+                ],
+              },
+            },
+          }),
+        );
+      });
+      const written = screen.getByTestId('frozen-load-error-written');
+      expect(written).toHaveTextContent('Before the load ended, it had written this:');
+      const account = within(written).getByText('Account').closest('tr');
+      expect(account).not.toBeNull();
+      expect(
+        within(account as HTMLElement)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent),
+      ).toEqual(['Account', '2', '1', '1', '0']);
+      expect(within(written).getByText('Opportunity')).toBeInTheDocument();
+      // Nothing deactivated: no column of it.
+      expect(within(written).queryByText('Deactivated')).toBeNull();
+      expect(within(written).queryByText('Case')).toBeNull();
+    });
+
     it('says what the mute of a load it stopped assigned and took back, beside its error', () => {
       // Run on the trap org, a reload stopped in its sweep said nothing of
       // the bypass set the org had assigned, then taken back.

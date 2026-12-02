@@ -15,6 +15,7 @@ import type {
   FrozenReloadSweepListing,
   FrozenSentAgainForALock,
   FrozenVerifyVerdict,
+  FrozenWrittenBeforeStop,
   MutedAutomation,
   RunCheckpointInfo,
 } from '@sandforge/shared';
@@ -63,6 +64,7 @@ import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLi
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { runCheckpointOf } from '../../utils/runCheckpoint';
+import { storageCountedWords } from '../../utils/storageCounted';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 
 /**
@@ -100,6 +102,41 @@ function lockResentAfterErrorOf(value: unknown): FrozenSentAgainForALock[] {
       rows > 0 &&
       typeof written === 'number' &&
       typeof stillLocked === 'number'
+    );
+  });
+}
+
+/** The counts of what a load a cancel or a failure stopped had written of an object. */
+const WRITTEN_BEFORE_STOP_COUNTS = [
+  'inserted',
+  'placeholders',
+  'failed',
+  'deleted',
+  'deactivated',
+] as const;
+
+/** The header of each of those counts, as the report names it. */
+const WRITTEN_BEFORE_STOP_HEADERS: Record<(typeof WRITTEN_BEFORE_STOP_COUNTS)[number], string> = {
+  inserted: 'frozen.report.inserted',
+  placeholders: 'frozen.report.placeholders',
+  failed: 'frozen.report.failed',
+  deleted: 'frozen.report.purge.deleted',
+  deactivated: 'frozen.report.purge.deactivated',
+};
+
+/**
+ * What a load a cancel or a failure stopped had written per object before
+ * it, as its error carries it (`writtenPerObject`): read from the host's
+ * message, each kept only when it reads as one.
+ */
+function writtenAfterErrorOf(value: unknown): FrozenWrittenBeforeStop[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is FrozenWrittenBeforeStop => {
+    if (typeof entry !== 'object' || entry === null) return false;
+    const counts = entry as Record<string, unknown>;
+    return (
+      typeof counts.objectApiName === 'string' &&
+      WRITTEN_BEFORE_STOP_COUNTS.every((count) => typeof counts[count] === 'number')
     );
   });
 }
@@ -351,6 +388,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
    * again were in the writer's log alone.
    */
   const [lockResentAfterError, setLockResentAfterError] = useState<FrozenSentAgainForALock[]>([]);
+  /**
+   * What a load a cancel or a failure stopped had written per object before
+   * it, as the error says: no report follows such a load, and what it
+   * created per object was in the extension's English alone.
+   */
+  const [writtenAfterError, setWrittenAfterError] = useState<FrozenWrittenBeforeStop[]>([]);
   const [writeEncrypted, setWriteEncrypted] = useState(false);
   // A dataset whose manifest does not say its extraction left out the
   // encrypted fields it read masked may hold their masks: its load leaves out
@@ -387,6 +430,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
         sweeps?: unknown;
         mutedAutomation?: unknown;
         sentAgainForALock?: unknown;
+        writtenPerObject?: unknown;
       };
     }
   >('frozen:load:error', (msg) => {
@@ -395,6 +439,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
       setSweepsAfterError(reloadSweepsOf(msg.payload?.sweeps));
       setMutedAfterError(mutedAfterErrorOf(msg.payload?.mutedAutomation));
       setLockResentAfterError(lockResentAfterErrorOf(msg.payload?.sentAgainForALock));
+      setWrittenAfterError(writtenAfterErrorOf(msg.payload?.writtenPerObject));
     }
   });
   const { requested: cancelRequested, cancel: cancelLoad } = useOperationCancel(loadRequestId, {
@@ -493,6 +538,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
     setSweepsAfterError([]);
     setMutedAfterError(undefined);
     setLockResentAfterError([]);
+    setWrittenAfterError([]);
     previewMutation.reset();
     loadMutation.mutate({ ...loadOptions(), ...sweepAsked });
   };
@@ -1169,6 +1215,28 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
               />
             </div>
           )}
+          {!loadReport && writtenAfterError.length > 0 && (
+            <div className="flex flex-col gap-1" data-testid="frozen-load-error-written">
+              <span className="text-xs font-medium text-text-primary">
+                {t('frozen.load.writtenBeforeEnd')}
+              </span>
+              <DataTable
+                columns={[
+                  { key: 'objectApiName', header: t('frozen.control.object'), sortable: true },
+                  // The counts something of was written, as the report's columns name them.
+                  ...WRITTEN_BEFORE_STOP_COUNTS.filter(
+                    (count) => count === 'inserted' || writtenAfterError.some((o) => o[count] > 0),
+                  ).map((count) => ({
+                    key: count,
+                    header: t(WRITTEN_BEFORE_STOP_HEADERS[count]),
+                    align: 'right' as const,
+                  })),
+                ]}
+                data={writtenAfterError.map((o) => ({ ...o }))}
+                keyExtractor={(row) => String(row.objectApiName)}
+              />
+            </div>
+          )}
           {!loadReport && lockResentAfterError.length > 0 && (
             <div
               className="flex flex-col gap-1"
@@ -1275,6 +1343,8 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     ` ${t('frozen.preview.storage.freed', {
                       freed: roundedUpMegabytes(plan.storage.freedMB),
                     })}`}
+                  {/* What the gate took off what the target says it has left, as it says it. */}
+                  {storageCountedWords(plan.storage, t, roundedUpMegabytes)}
                   {/* A pilot, held to its root folder, has no pilot for a way out. */}
                   {plan.storage.refusal &&
                     ` ${t(

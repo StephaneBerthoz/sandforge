@@ -6417,6 +6417,7 @@
       "cancelRefusedDetail": "Le chargement n'est plus en cours, ou il n'a pas été lancé depuis cette fenêtre.",
       "sweptBeforeEnd": "Avant la fin du chargement, son balayage avait déjà fait ceci :",
       "sentAgainBeforeEnd": "Avant la fin du chargement, il avait renvoyé ceci pour un verrou d'enregistrement :",
+      "writtenBeforeEnd": "Avant la fin du chargement, il avait écrit ceci :",
       "pilotHint": "Charge un enregistrement racine et ce qui en dépend, pour essayer le chargement avant tout le jeu de données.",
       "reloadHint": "Supprime de la cible ce que les chargements antérieurs de ce jeu de données ont créé et que celui-ci ne retrouve pas, puis charge.",
       "runReload": "Recharger",

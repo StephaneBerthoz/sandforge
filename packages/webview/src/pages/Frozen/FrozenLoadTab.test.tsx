@@ -544,6 +544,39 @@ describe('FrozenLoadTab', () => {
       );
     });
 
+    it('says in the preview what its gate took off what the target has left: what another run from this machine is still writing', () => {
+      // "0.5 MB, more than the 5 MB DEV-SANDBOX has left" read as a refusal
+      // made in error: the gate had taken off what the other run was writing.
+      answers['frozen:load:preview'] = {
+        data: {
+          plan: {
+            ...PLAN,
+            mode: { pilot: false, reload: false },
+            storage: {
+              estimateMB: 0.5,
+              remainingMB: 5,
+              maxMB: 5,
+              uncountedWrites: { mb: 4.8, runs: 1, minutes: 2, writing: 1 },
+              refusal: {
+                code: 'FROZEN_STORAGE_EXCEEDED',
+                message: 'The load was refused before it wrote anything…',
+              },
+            },
+          },
+        },
+      };
+      render(tab());
+
+      expect(screen.getByTestId('frozen-preview-storage').textContent).toBe(
+        'Data storage: about 0.5 MB, more than the 5 MB DEV-SANDBOX has left of its 5 MB: the ' +
+          'load would be refused. Of what the org says it has left, about 4.8 MB is taken by ' +
+          'what runs from this machine wrote to it in the last 10 minutes, or are still ' +
+          'writing, which Salesforce has not counted yet. Load a pilot first, one root folder ' +
+          'of it; or extract a smaller dataset: lower the budget in the configuration, then run ' +
+          'the selection and the extraction again; or free data storage in DEV-SANDBOX.',
+      );
+    });
+
     it('says in the preview of a pilot the data storage of its root folder, and ways out that name no pilot', () => {
       answers['frozen:load:preview'] = {
         data: {
