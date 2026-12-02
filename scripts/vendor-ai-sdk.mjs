@@ -80,6 +80,8 @@ const SCRIPT_FILE = /\.(js|mjs|cjs)$/;
 const IMPORT_SPECIFIER = /(?:\bfrom|\brequire\s*\(|\bimport\s*\(|\bimport)\s*(['"])([^'"]+)\1/g;
 /** What a bundle loads from the SDK — `import("@anthropic-ai/sdk…")` or `require(…)` — not a mere mention. */
 const SDK_LOAD = /\b(?:require|import)\s*\(\s*(['"])(@anthropic-ai\/sdk(?:\/[^'"]*)?)\1\s*\)/g;
+/** The same, keeping how: `import()` resolves the ESM entry, `require()` the CommonJS one. */
+const SDK_LOAD_HOW = /\b(require|import)\s*\(\s*(['"])(@anthropic-ai\/sdk(?:\/[^'"]*)?)\2\s*\)/g;
 
 export function pruneFilter(src) {
   const base = basename(src);
@@ -199,6 +201,39 @@ export function unresolvedImports(sources, entry) {
 /** The SDK specifiers a bundle loads, deduplicated and sorted. */
 export function sdkSpecifiers(bundle) {
   return [...new Set([...bundle.matchAll(SDK_LOAD)].map((match) => match[2]))].sort();
+}
+
+/** The files of `sources` reachable from `entries` through relative imports, entries included. */
+export function reachableFiles(sources, entries) {
+  const seen = new Set();
+  const queue = [...entries];
+  while (queue.length > 0) {
+    const file = queue.shift();
+    if (seen.has(file) || !sources.has(file)) continue;
+    seen.add(file);
+    for (const specifier of relativeSpecifiers(sources.get(file))) {
+      const target = resolveRelative(sources, file, specifier);
+      if (target) queue.push(target);
+    }
+  }
+  return seen;
+}
+
+/** What a bundle loads from the SDK and how — `import` or `require` — deduplicated and sorted. */
+export function sdkLoads(bundle) {
+  const loads = new Map();
+  for (const match of bundle.matchAll(SDK_LOAD_HOW)) loads.set(`${match[1]} ${match[3]}`, match);
+  return [...loads.keys()].sort().map((key) => {
+    const [how, specifier] = key.split(' ');
+    return { how, specifier };
+  });
+}
+
+/** The SDK files a `require()` of a specifier can land on: CommonJS alone, as Node resolves it. */
+function sdkRequireCandidates(specifier) {
+  const subpath = specifier.slice(SDK_PKG.length).replace(/^\//, '');
+  if (!subpath) return ['index.js'];
+  return [`${subpath}.js`, subpath, `${subpath}/index.js`];
 }
 
 /** The SDK files a specifier can land on: the ESM entry first, as dynamic import() resolves it. */
@@ -347,12 +382,37 @@ async function main(extensionDir) {
     }
   }
 
+  // What ships of the SDK is what the bundle loads. AnthropicAdapter's dynamic
+  // import() takes index.mjs and the .mjs it reaches; the CommonJS twin of each
+  // file, which nothing requires, was a third of the VSIX's growth past 5 MB in
+  // 1.86.0. Run on its own, with no bundle to read, the copy keeps both.
+  let unreached = [];
+  if (existsSync(bundlePath)) {
+    const entries = sdkLoads(readFileSync(bundlePath, 'utf8'))
+      .map(({ how, specifier }) =>
+        (how === 'require' ? sdkRequireCandidates(specifier) : sdkEntryCandidates(specifier)).find(
+          (candidate) => sdkSources.has(candidate),
+        ),
+      )
+      .filter((entry) => entry !== undefined);
+    if (entries.length > 0) {
+      const reached = reachableFiles(sdkSources, entries);
+      unreached = [...sdkSources.keys()].filter((file) => !reached.has(file));
+      const sdkDest = vendored.get(SDK_PKG);
+      for (const file of unreached) rmSync(join(sdkDest, ...file.split('/')));
+    }
+  }
+
   const sizes = [];
   for (const [name, dest] of vendored)
     sizes.push(`${name} (${((await dirSize(dest)) / 1024).toFixed(0)} KB)`);
   const leftOut =
     sdkDropped.length > 0 ? `, less ${sdkDropped.length} files that need an optional peer` : '';
-  console.log(`[vendor-ai-sdk] vendored ${sizes.join(' + ')}${leftOut} → ${outDir}`);
+  const unreachedNote =
+    unreached.length > 0 ? `, less ${unreached.length} files no load of the bundle reaches` : '';
+  console.log(
+    `[vendor-ai-sdk] vendored ${sizes.join(' + ')}${leftOut}${unreachedNote} → ${outDir}`,
+  );
 }
 
 // Importing this module (from its test) must not vendor anything.

@@ -307,7 +307,9 @@ test('an SDK dependency its runtime files import is vendored, with its own depen
 });
 
 test('an optional peer only the SDK helpers import stays out of the VSIX, with those helpers', () => {
-  const fixture = makeFixture({ bundle: 'const sdk=import("@anthropic-ai/sdk");\n' });
+  // No bundle: the copy then keeps both entry points, so what this prune
+  // leaves is seen apart from what no load of a bundle reaches.
+  const fixture = makeFixture();
   const run = runVendor(fixture);
   assert.equal(run.status, 0, `vendoring failed:\n${run.stderr}${run.stdout}`);
 
@@ -339,6 +341,47 @@ test('an optional peer only the SDK helpers import stays out of the VSIX, with t
   ]) {
     assert.ok(existsSync(join(sdk, kept)), `${kept} was dropped, but it imports no optional peer`);
   }
+});
+
+test('a bundle that loads the SDK by import() ships the ESM files it reaches, not their CommonJS twins', () => {
+  // 1.86.0 put the VSIX past its 5 MB: the copy carried both index.js and
+  // index.mjs with every file each reaches, and the bundle's dynamic import()
+  // only ever loads the second.
+  const fixture = makeFixture({ bundle: 'const sdk=import("@anthropic-ai/sdk");\n' });
+  const run = runVendor(fixture);
+  assert.equal(run.status, 0, `vendoring failed:\n${run.stderr}${run.stdout}`);
+
+  const sdk = join(fixture, 'dist', 'node_modules', '@anthropic-ai', 'sdk');
+  for (const kept of ['index.mjs', 'client.mjs', 'package.json'])
+    assert.ok(existsSync(join(sdk, kept)), `${kept} is what the import() loads`);
+  for (const left of ['index.js', 'client.js', 'helpers/json-schema.js', 'helpers/json-schema.mjs'])
+    assert.equal(existsSync(join(sdk, left)), false, `${left} is reached by no load of the bundle`);
+  assert.match(run.stdout, /less \d+ files? no load of the bundle reaches/);
+});
+
+test('a bundle that loads the SDK by require() keeps the CommonJS files it reaches', () => {
+  const fixture = makeFixture({ bundle: 'const sdk=require("@anthropic-ai/sdk");\n' });
+  const run = runVendor(fixture);
+  assert.equal(run.status, 0, `vendoring failed:\n${run.stderr}${run.stdout}`);
+
+  const sdk = join(fixture, 'dist', 'node_modules', '@anthropic-ai', 'sdk');
+  for (const kept of ['index.js', 'client.js'])
+    assert.ok(existsSync(join(sdk, kept)), `${kept} is what the require() loads`);
+  assert.equal(
+    existsSync(join(sdk, 'index.mjs')),
+    false,
+    'no load of the bundle reaches index.mjs',
+  );
+});
+
+test('without a bundle to read, the copy keeps both entry points and what each reaches', () => {
+  const fixture = makeFixture();
+  const run = runVendor(fixture);
+  assert.equal(run.status, 0, `vendoring failed:\n${run.stderr}${run.stdout}`);
+
+  const sdk = join(fixture, 'dist', 'node_modules', '@anthropic-ai', 'sdk');
+  for (const kept of ['index.js', 'index.mjs', 'client.js', 'client.mjs'])
+    assert.ok(existsSync(join(sdk, kept)), `${kept} stays when no bundle says what loads`);
 });
 
 test('a bundle that loads an SDK file the prune drops breaks the build', () => {

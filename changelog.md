@@ -29,6 +29,7 @@ Masking covers what the org really holds — its classification, free text and f
 - **Sync, Seed**: with every personal field anonymized by default, their review says they copy personal data as the source holds it.
 - **DataOps**: `sandforge dataops anonymize --rules --dry-run` saves nothing; it says the name a run would save the rules under.
 - **Forge**: the panel parses 112 kB less before it paints.
+- **Extension**: the package ships the AI SDK's ESM files alone, the ones its import loads, and is about 300 kB lighter.
 
 ### Fixed
 
