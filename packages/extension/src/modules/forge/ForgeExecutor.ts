@@ -321,6 +321,7 @@ import { SampleCancelled, SampleTooLarge } from './sample/sampleClosure.js';
 import type { SampleField, SampleObjectInput } from './sample/sampleLinks.js';
 import { compareIds, idKey } from './sample/sampleRank.js';
 import { runReadOf, type RunRead } from './sample/sampleReader.js';
+import { runSampleTermsOf } from './sample/sampleBudget.js';
 import { JOURNAL_LAST_WRITE_SLACK_MS } from './ForgeRunJournal.js';
 import { externalIdKey, fingerprintFields, jobRowKeys, rowFingerprint } from './ForgeInFlight.js';
 import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
@@ -2389,6 +2390,13 @@ interface ExecutionState {
    * simulation, when the deps send jobs. Absent, every write goes by REST.
    */
   readonly bulk?: BulkTransport;
+  /**
+   * Of a clone of the whole org that sends jobs and has no `bulk` — a
+   * simulation —, the objects it writes by REST whatever their number, read
+   * of the target once (`restOnlyOfTheWholeOrg`): by the cut of its sample,
+   * then by its gate.
+   */
+  restOnlyRead?: Promise<ReadonlySet<string>>;
   /** Objects whose downstream children must be skipped. */
   readonly failedObjects: Set<string>;
   /**
@@ -7754,7 +7762,31 @@ export class ForgeExecutor {
         }
       }
     }
-    const terms = await sample.budget();
+    // Cut to the objects the target's duplicate rules watch as its gate
+    // reads them, and to the reads of the source of what it writes: cut to
+    // the standard rules and to the target alone, a sample was priced
+    // otherwise than its gate priced it, and refused there.
+    const restOnly = await this.restOnlyOfTheWholeOrg(state);
+    const terms = runSampleTermsOf(await sample.budget(), {
+      ...(restOnly ? { restOnly } : {}),
+      ...(sample.sourceRequestsLeft !== undefined
+        ? {
+            source: {
+              left: sample.sourceRequestsLeft,
+              objects: nodes.map((node) => ({
+                objectApiName: node.objectApiName,
+                columns: fieldsToSelect(
+                  (described.get(node.objectApiName) ?? []).filter(
+                    (field) => !isFileContentField(field),
+                  ),
+                  config.fieldExclusions[node.objectApiName],
+                ),
+                sourceRows: node.recordCount,
+              })),
+            },
+          }
+        : {}),
+    });
     // A price in a currency the target does not hold goes as the source's
     // own in the currency it is written in: the plan takes that one in, so
     // that the run writes none beyond it.
@@ -9089,16 +9121,8 @@ export class ForgeExecutor {
   ): Promise<{ writes: WholeOrgBoundary['writes']; restOnly?: ReadonlySet<string> }> {
     const { config } = state;
     const sendsJobs = config.writeApi === 'auto' && this.deps.bulkWriteRecords !== undefined;
-    let restOnly: ReadonlySet<string> = state.bulk?.restOnly ?? new Set<string>();
-    if (sendsJobs && !state.bulk) {
-      const watched = await this.deps
-        .duplicateRuleObjects?.(state.targetOrgId)
-        .catch((): undefined => undefined);
-      restOnly = new Set([
-        ...FORGE_REST_ONLY_OBJECTS,
-        ...(watched ?? DUPLICATE_RULE_FALLBACK_OBJECTS),
-      ]);
-    }
+    const restOnly: ReadonlySet<string> =
+      (await this.restOnlyOfTheWholeOrg(state)) ?? new Set<string>();
     const window = config.stream?.writeWindow ?? config.stream?.pageSize ?? ROWS_PER_PAGE;
     const writes = objects.map(({ objectApiName, counted }) => {
       const rows = Math.max(0, counted?.rows ?? 0);
@@ -9124,6 +9148,27 @@ export class ForgeExecutor {
       return { objectApiName, rows, jobs, jobRows, restRows: rows - jobRows };
     });
     return sendsJobs ? { writes, restOnly } : { writes };
+  }
+
+  /**
+   * The objects a clone of the whole org that sends jobs writes by REST
+   * whatever their number (`WholeOrgBoundary.restOnly`): its transport's, or,
+   * of a simulation, those no job writes and those an active duplicate rule
+   * of the target watches — the standard rules' when the target will not
+   * say —, read once for the cut of its sample and its gate. Undefined for a
+   * run that sends no job.
+   */
+  private restOnlyOfTheWholeOrg(state: ExecutionState): Promise<ReadonlySet<string> | undefined> {
+    const sendsJobs = state.config.writeApi === 'auto' && this.deps.bulkWriteRecords !== undefined;
+    if (!sendsJobs) return Promise.resolve(undefined);
+    if (state.bulk) return Promise.resolve(state.bulk.restOnly);
+    state.restOnlyRead ??= (async () => {
+      const watched = await this.deps
+        .duplicateRuleObjects?.(state.targetOrgId)
+        .catch((): undefined => undefined);
+      return new Set([...FORGE_REST_ONLY_OBJECTS, ...(watched ?? DUPLICATE_RULE_FALLBACK_OBJECTS)]);
+    })();
+    return state.restOnlyRead;
   }
 
   /**

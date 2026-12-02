@@ -168,8 +168,15 @@ export interface SampleBudgetTerms {
   storageBytes?: number;
   /** What the target's automation that still runs creates under each record of an object the run inserts, in bytes. */
   automationBytes?: (objectApiName: string) => number;
-  /** The bounds on requests at the records the run writes per object: see `SampleBounds.requests`. */
-  requests?: SampleBounds['requests'];
+  /**
+   * The bounds on requests at the records the run writes per object (see
+   * `SampleBounds.requests`), told the objects a duplicate rule of the
+   * target watches, as the run read them for its gate (`restOnly`).
+   */
+  requests?: (
+    written: ReadonlyMap<string, number>,
+    restOnly?: ReadonlySet<string>,
+  ) => ReturnType<NonNullable<SampleBounds['requests']>>;
 }
 
 /** What drawing a sample is given: see {@link drawSampleOfTheOrg}. */

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
-import { sampleBudgetPreviewOf, sampleBudgetTermsOf } from './sampleBudget.js';
+import {
+  runSampleTermsOf,
+  sampleBudgetPreviewOf,
+  sampleBudgetTermsOf,
+  sampleSourceBoundOf,
+} from './sampleBudget.js';
+import { runReadOf } from './sampleReader.js';
 
 const MB = 1024 * 1024;
 
@@ -188,6 +194,62 @@ describe('sampleBudgetTermsOf', () => {
     ).toBe('targetRequests');
   });
 
+  // Cut to the standard rules' objects by REST, a sample was priced as the
+  // gate, told which objects the target's rules watch, does not price it:
+  // more requests and no batch of an object no rule watches.
+  it('prices by Bulk API jobs, as its gate does, the objects the target says no duplicate rule watches', () => {
+    const terms = sampleBudgetTermsOf({
+      storage: { maxMB: 500, remainingMB: 400 },
+      allowances: {
+        requests: { max: 1_000, remaining: 133 },
+        bulkBatches: { max: 100, remaining: 12 },
+      },
+    });
+    const written = new Map([
+      ['Account', 2_600],
+      ['Contact', 2_600],
+    ]);
+
+    // 133 left, 100 kept for the day, 2 for the deliverability: 31. By REST,
+    // 13 calls an object and 4 reads: 34. By jobs, a job an object: 32.
+    expect(terms?.requests?.(written)).toBe('targetRequests');
+    expect(terms?.requests?.(written, new Set())).toBe('targetRequests');
+    expect(
+      terms?.requests?.(
+        new Map([
+          ['Account', 2_600],
+          ['Contact', 2_400],
+        ]),
+        new Set(),
+      ),
+    ).toBeUndefined();
+    // Watched, the contacts go by REST again.
+    expect(
+      terms?.requests?.(
+        new Map([
+          ['Account', 2_600],
+          ['Contact', 2_400],
+        ]),
+        new Set(['Contact']),
+      ),
+    ).toBe('targetRequests');
+  });
+
+  it('holds the jobs of the objects no duplicate rule watches to the Bulk API batches, which REST takes none of', () => {
+    const terms = sampleBudgetTermsOf({
+      storage: { maxMB: 500, remainingMB: 400 },
+      allowances: {
+        requests: { max: 100_000, remaining: 90_000 },
+        bulkBatches: { max: 100, remaining: 10 },
+      },
+    });
+    const written = new Map([['Account', 4_000]]);
+
+    // A job of 4 000 accounts takes a batch, and none is left past the 10 kept.
+    expect(terms?.requests?.(written)).toBeUndefined();
+    expect(terms?.requests?.(written, new Set())).toBe('bulkBatches');
+  });
+
   it('holds nothing to the allowances the target would not say', () => {
     expect(
       sampleBudgetTermsOf({ storage: { maxMB: 5, remainingMB: 4.5 } })?.requests,
@@ -198,6 +260,118 @@ describe('sampleBudgetTermsOf', () => {
         allowances: { requests: { unread: 'HTTP 500' }, bulkBatches: { unread: 'HTTP 500' } },
       })?.requests,
     ).toBeUndefined();
+  });
+});
+
+describe('sampleSourceBoundOf', () => {
+  const columns = ['Id', 'Name', 'ParentId', 'SystemModstamp'];
+  const objects = [
+    { objectApiName: 'Account', columns, sourceRows: 50_000 },
+    { objectApiName: 'Contact', columns, sourceRows: 80_000 },
+  ];
+  /** What reading `rows` of each object of the plan sends the source, as the run reads it. */
+  const reads = (accounts: number, contacts: number): number =>
+    runReadOf({ objectApiName: 'Account', columns, sourceRows: 50_000, planRows: accounts })
+      .requests +
+    runReadOf({ objectApiName: 'Contact', columns, sourceRows: 80_000, planRows: contacts })
+      .requests +
+    // And what the gate counts of each object it writes besides its pages.
+    2 * 3;
+
+  // No producer gave this bound: a sample cut to the target alone could be
+  // refused at its gate for the requests reading its records sends the source.
+  it('holds the reads of the records the run writes to what the source has left, a tenth for the drawing and a tenth kept', () => {
+    const left = Math.ceil(reads(4_000, 6_000) / 0.8);
+    const bound = sampleSourceBoundOf({ left, objects });
+
+    expect(
+      bound(
+        new Map([
+          ['Account', 4_000],
+          ['Contact', 6_000],
+        ]),
+      ),
+    ).toBeUndefined();
+    expect(
+      bound(
+        new Map([
+          ['Account', 40_000],
+          ['Contact', 60_000],
+        ]),
+      ),
+    ).toBe('sourceRequests');
+  });
+
+  it('prices an object the run does not write at nothing', () => {
+    const bound = sampleSourceBoundOf({ left: 10, objects });
+
+    expect(bound(new Map([['Account', 0]]))).toBeUndefined();
+    expect(bound(new Map())).toBeUndefined();
+  });
+});
+
+describe('runSampleTermsOf', () => {
+  const columns = ['Id', 'Name'];
+  const terms = sampleBudgetTermsOf({
+    storage: { maxMB: 500, remainingMB: 400 },
+    allowances: { requests: { max: 1_000, remaining: 133 } },
+  });
+  if (!terms) throw new Error('no terms');
+  // Two small tables, a page each by their cursor.
+  const source = {
+    left: 6,
+    objects: [
+      { objectApiName: 'Case', columns, sourceRows: 1_000 },
+      { objectApiName: 'Solution', columns, sourceRows: 1_000 },
+    ],
+  };
+
+  it('cuts to the target’s requests told the objects its duplicate rules watch, then to the source’s', () => {
+    const run = runSampleTermsOf(terms, { restOnly: new Set(), source });
+
+    // The target first, priced by jobs: 31 left.
+    expect(
+      runSampleTermsOf(terms, { restOnly: new Set() }).requests?.(
+        new Map([
+          ['Account', 2_600],
+          ['Contact', 2_400],
+        ]),
+      ),
+    ).toBeUndefined();
+    expect(
+      run.requests?.(
+        new Map([
+          ['Account', 2_600],
+          ['Contact', 2_600],
+        ]),
+      ),
+    ).toBe('targetRequests');
+    // Then the source: 4 of its 6 for the records written, a page and 3
+    // reads an object.
+    expect(run.requests?.(new Map([['Case', 1_000]]))).toBeUndefined();
+    expect(
+      run.requests?.(
+        new Map([
+          ['Case', 1_000],
+          ['Solution', 1_000],
+        ]),
+      ),
+    ).toBe('sourceRequests');
+  });
+
+  it('keeps the terms as they are when neither org bounds the requests', () => {
+    const storageOnly = sampleBudgetTermsOf({ storage: { maxMB: 500, remainingMB: 400 } });
+    if (!storageOnly) throw new Error('no terms');
+
+    expect(runSampleTermsOf(storageOnly, { restOnly: new Set() })).toBe(storageOnly);
+    expect(
+      runSampleTermsOf(storageOnly, { source }).requests?.(
+        new Map([
+          ['Case', 1_000],
+          ['Solution', 1_000],
+        ]),
+      ),
+    ).toBe('sourceRequests');
   });
 });
 

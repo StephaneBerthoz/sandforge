@@ -28,6 +28,7 @@ import {
   DELIVERABILITY_READ_MOST,
   STORAGE_NEAR_SHARE,
   STORAGE_ROUNDING_MARGIN_MB,
+  WHOLE_ORG_SOURCE_READS_PER_OBJECT,
   apiBudgetCheckOf,
   countedStorageBytes,
   forgeRequestPartsOf,
@@ -39,9 +40,8 @@ import {
 } from '../ForgeRunGate.js';
 import { fitBudgetOf, type RoomPerRecord } from '../fitBudget.js';
 import type { SampleBudgetTerms } from './sampleDrawing.js';
-import type { SampleBounds } from './sampleFit.js';
 import { sampleLinksOf, type SampleObjectInput } from './sampleLinks.js';
-import { rootScanRequestsOf } from './sampleReader.js';
+import { ROWS_PER_PAGE, rootScanRequestsOf, runReadOf } from './sampleReader.js';
 import { rootsTheBudgetHolds } from './sampleRank.js';
 
 /** The objects a run matches by name in the target and never writes, as a run is set up by default. */
@@ -82,19 +82,19 @@ function allowanceLeft(
  * what each allowance leaves once a tenth of
  * the day is kept, as a fit's run requests are (`fitBudgetOf`): the requests
  * less what was sent the target before and the read of whether it delivers
- * its emails, at most (`DELIVERABILITY_READ_MOST`). Which objects a duplicate
- * rule of the target watches is not asked before the run: they go by REST,
- * as the writer takes those of the standard rules when the target will not
- * say, which prices them higher, never lower. Undefined when the target said
- * neither allowance: the gate says what it could not read.
+ * its emails, at most (`DELIVERABILITY_READ_MOST`). The objects a duplicate
+ * rule of the target watches go by REST whatever their number (`restOnly`),
+ * as the run that cuts the sample read them of the target for its gate; not
+ * given — a run that sends no job, or deps that cannot read them —, those of
+ * the standard rules, as the writer takes them when the target will not say.
+ * Undefined when the target said neither allowance: the gate says what it
+ * could not read.
  *
  * No producer gave these bounds: a sample was cut to the storage alone, and
  * a simulation offered one — every record of the org, said to fit — that its
  * gate then refused for the target's requests.
  */
-export function sampleRequestsBoundOf(
-  allowances: SampleAllowances,
-): SampleBounds['requests'] | undefined {
+export function sampleRequestsBoundOf(allowances: SampleAllowances): SampleBudgetTerms['requests'] {
   const requestsLeft = allowanceLeft(
     allowances.requests,
     Math.max(0, allowances.sentBefore ?? 0) + DELIVERABILITY_READ_MOST,
@@ -104,25 +104,99 @@ export function sampleRequestsBoundOf(
   const updated = allowances.updatedAfterInsert
     ? { updatedAfterInsert: allowances.updatedAfterInsert }
     : {};
-  return (written) => {
+  return (written, restOnly) => {
     const objects = [...written].map(([objectApiName, rows]) => ({
       objectApiName,
       rows,
       storageBytes: 0,
     }));
+    const watched = restOnly ? { restOnly } : {};
     if (
       requestsLeft !== undefined &&
-      forgeRequestPartsOf({ plan: { objects }, ...updated, bulk: {} }).run > requestsLeft
+      forgeRequestPartsOf({ plan: { objects }, ...updated, bulk: watched }).run > requestsLeft
     ) {
       return 'targetRequests';
     }
     if (
       batchesLeft !== undefined &&
-      wholeOrgCostOf({ plan: { objects }, ...updated, measures: {} }).bulkBatches > batchesLeft
+      wholeOrgCostOf({ plan: { objects }, ...updated, measures: watched }).bulkBatches > batchesLeft
     ) {
       return 'bulkBatches';
     }
     return undefined;
+  };
+}
+
+/** An object a sample may write, as the run reads its records of the source. */
+export interface SampleSourceObject {
+  objectApiName: string;
+  /** The run's select list of the object. */
+  columns: readonly string[];
+  /** The records of its table under its filter, as discovery counted them. */
+  sourceRows: number;
+}
+
+/**
+ * The bound on the source's requests a sample is cut to
+ * (`SampleBounds.requests`, `sourceRequests`): per object, the records the
+ * run writes read as the run reads an object of the plan — by its ids, or
+ * by its table's cursor, the cheaper (`runReadOf`) — and what the gate counts
+ * of each object it writes besides its pages
+ * (`WHOLE_ORG_SOURCE_READS_PER_OBJECT`), against what the source has left
+ * today (`left`) less the tenth its drawing may read and a tenth kept, as
+ * the target's day is. An object read whole is priced so too, never lower
+ * than the gate's page a 2,000 records.
+ *
+ * No producer gave this bound: a sample cut to the target alone could be
+ * refused at its gate for the source's requests (`API_BUDGET_EXCEEDED`, of
+ * the source), which Review's words for it had no cut to say.
+ */
+export function sampleSourceBoundOf(input: {
+  left: number;
+  objects: readonly SampleSourceObject[];
+}): (written: ReadonlyMap<string, number>) => 'sourceRequests' | undefined {
+  const most = Math.floor(input.left * (1 - 2 * API_BUDGET_NEAR_SHARE));
+  const byName = new Map(input.objects.map((object) => [object.objectApiName, object]));
+  return (written) => {
+    let requests = 0;
+    for (const [objectApiName, rows] of written) {
+      if (rows <= 0) continue;
+      const object = byName.get(objectApiName);
+      requests +=
+        WHOLE_ORG_SOURCE_READS_PER_OBJECT +
+        (object
+          ? runReadOf({
+              objectApiName,
+              columns: object.columns,
+              sourceRows: object.sourceRows,
+              planRows: rows,
+            }).requests
+          : Math.ceil(rows / ROWS_PER_PAGE));
+    }
+    return requests > most ? 'sourceRequests' : undefined;
+  };
+}
+
+/**
+ * The terms a run cuts its sample to, once it read what its gate prices it
+ * by: the bounds on the target's requests and batches told the objects a
+ * duplicate rule of the target watches (`restOnly`), then the bound on the
+ * source's requests ({@link sampleSourceBoundOf}) when the source said what
+ * it has left — the first broken said.
+ */
+export function runSampleTermsOf(
+  terms: SampleBudgetTerms,
+  run: {
+    restOnly?: ReadonlySet<string>;
+    source?: { left: number; objects: readonly SampleSourceObject[] };
+  },
+): SampleBudgetTerms {
+  const target = terms.requests;
+  const source = run.source ? sampleSourceBoundOf(run.source) : undefined;
+  if (!target && !source) return terms;
+  return {
+    ...terms,
+    requests: (written) => target?.(written, run.restOnly) ?? source?.(written),
   };
 }
 

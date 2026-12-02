@@ -25,6 +25,13 @@ import { forgeBulkWrite } from './forgeBulkWrite.js';
 import { SamplePlan, removeSamplePlan } from './sample/samplePlanStore.js';
 import { SampleRefusedError, type SampleBudgetTerms } from './sample/sampleDrawing.js';
 import { sampleGateErrorOf } from './ForgeRunGate.js';
+import { runSampleTermsOf, sampleRequestsBoundOf } from './sample/sampleBudget.js';
+
+// The terms the run cuts its sample to, as the module builds them, watched.
+vi.mock('./sample/sampleBudget.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sample/sampleBudget.js')>();
+  return { ...actual, runSampleTermsOf: vi.fn(actual.runSampleTermsOf) };
+});
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -604,6 +611,69 @@ describe('a clone of the whole org that copies a sample of it', () => {
         expect(message).toMatch(/--fit-floor 0/);
       }
     }
+  }, 60_000);
+
+  /*
+   * Its gate prices by Bulk API jobs the objects the target's duplicate rules
+   * do not watch, as the target says them; the cut priced them by REST, as
+   * the standard rules' objects, and kept fewer records than the gate lets
+   * through.
+   */
+  it('is cut to the target’s requests as its gate prices them, by jobs for the objects no duplicate rule of the target watches', async () => {
+    const source = sourceOf(2_600);
+    const { executor } = orgs(source);
+    const gate: ForgeWriteBoundary[] = [];
+    const keepAt = join(plansDir(), 'rules');
+    // 134 left, 100 kept for the day, 2 for the deliverability: 32. Every
+    // record by jobs, a job of each object: 32. By REST: 34.
+    const budget: SampleBudgetTerms = {
+      ...budgetOf(1_000_000),
+      requests: sampleRequestsBoundOf({ requests: { max: 1_000, remaining: 134 } }),
+    };
+
+    await executor.execute(
+      graphOf(2_600, 2_600),
+      'src',
+      'tgt',
+      () => {},
+      sampleRun(keepAt, budget, { dryRun: true, gate }),
+    );
+
+    const plan = await SamplePlan.open(keepAt, { sourceOrgId: 'src', fingerprint: 'setup1' });
+    expect(plan.countOf('Account')).toBe(2_600);
+    expect(plan.countOf('Contact')).toBe(2_600);
+    expect(gate[0]?.wholeOrg?.restOnly?.has('Account')).toBe(false);
+  }, 60_000);
+
+  it('hands the cut what the source has left and how the run reads each object it may write', async () => {
+    const { executor } = orgs(sourceOf(150));
+    const options = sampleRun(join(plansDir(), 'source'), budgetOf(1_000_000), { dryRun: true });
+    const sample = options.stream?.sample;
+    if (!sample) throw new Error('no sample');
+
+    await executor.execute(graphOf(150, 150), 'src', 'tgt', () => {}, {
+      ...options,
+      stream: { ...options.stream, sample: { ...sample, sourceRequestsLeft: 9_000 } },
+    });
+
+    expect(vi.mocked(runSampleTermsOf).mock.calls.at(-1)?.[1]).toMatchObject({
+      restOnly: expect.any(Set),
+      source: {
+        left: 9_000,
+        objects: [
+          {
+            objectApiName: 'Account',
+            columns: expect.arrayContaining(['Id', 'Name', 'ParentId']),
+            sourceRows: 150,
+          },
+          {
+            objectApiName: 'Contact',
+            columns: expect.arrayContaining(['Id', 'LastName', 'AccountId']),
+            sourceRows: 150,
+          },
+        ],
+      },
+    });
   }, 60_000);
 
   it('says what held a sample that cannot fit, and offers to take more only of a bound that can give it', async () => {
