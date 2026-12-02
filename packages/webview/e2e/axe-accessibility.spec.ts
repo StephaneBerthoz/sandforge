@@ -2701,6 +2701,33 @@ for (const theme of SCANNED_THEMES) {
         'that the run kept the emails and phone numbers as read',
         { neutralized: false, fields: [], values: 0 },
       ],
+      [
+        'the records a format rule of the target refused under the first form',
+        {
+          neutralized: true,
+          fields: [
+            { objectApiName: 'Account', field: 'Phone', kind: 'phone', values: 1 },
+            { objectApiName: 'Account', field: 'Billing_Email__c', kind: 'email', values: 1 },
+          ],
+          values: 2,
+          refusedForms: [
+            {
+              objectApiName: 'Account',
+              field: 'Billing_Email__c',
+              kind: 'email',
+              otherForm: 1,
+              withoutField: 0,
+            },
+            {
+              objectApiName: 'Account',
+              field: 'Phone',
+              kind: 'phone',
+              otherForm: 0,
+              withoutField: 1,
+            },
+          ],
+        },
+      ],
     ] as const) {
       test(`Forge results saying ${name}`, async ({ page }) => {
         await startForgeRun(bridge, page, theme, FORGE_RUN_GRAPH);
