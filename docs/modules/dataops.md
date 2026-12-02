@@ -475,10 +475,12 @@ mask:
   the first 2 characters of a postal code, the region alone; Hash for an
   identifier (a social security, passport or national number, a card, an
   IBAN, a bank account), or Mask, every character, in a field shorter than the
-  39 characters a digest takes; Nullify for a state or a country, a date, a
-  number, a picked value, a special category (a gender, a religion…), health
-  data and a long text. Nothing is saved before the editor's Save: read each
-  method, name the template and save it.
+  39 characters a digest takes; Redact for a long text, the personal data it
+  holds replaced and the rest kept; Nullify for a state or a country, a date,
+  a number, a picked value, a special category (a gender, a religion…) and
+  health data, a long text of them too, which is personal as a whole and
+  which Redact would leave. Nothing is saved before the editor's Save: read
+  each method, name the template and save it.
 - **Export and import.** **Export…**, on any template, a shipped one too,
   writes it to a JSON file through the Save dialog: `{ "name": …, "rules":
 [ … ] }`, each rule its `fieldPattern`, its `ruleType` and, for a Constant, a

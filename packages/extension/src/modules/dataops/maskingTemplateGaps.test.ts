@@ -112,6 +112,29 @@ describe('readTemplateGaps', () => {
     expect(gaps.objects.map((o) => o.objectApiName)).toEqual(['Contact', 'Lead', 'Account']);
   });
 
+  it('leaves to GDPR Complete only what no rule of it names, Case read with the others', async () => {
+    const complete = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-gdpr-complete');
+    expect(complete).toBeDefined();
+    if (!complete) return;
+
+    const gaps = await readTemplateGaps(org(), new PIIDetector(), {
+      orgId: 'org-1',
+      template: complete,
+    });
+
+    const uncovered = uncoveredOf(gaps);
+    // The mobile phone and the birthdate GDPR Standard leaves have their rule here.
+    expect(uncovered.Contact).toEqual(['Email_Copy__c']);
+    expect(uncovered.Lead).toEqual([]);
+    expect(gaps.objects.map((o) => o.objectApiName)).toEqual([
+      'Contact',
+      'Lead',
+      'Account',
+      'Case',
+    ]);
+    expect(gaps.proposed).toEqual([]);
+  });
+
   it('proposes a rule for each field it leaves that a run can write, and none for the others', async () => {
     const gaps = await readTemplateGaps(org(), new PIIDetector(), {
       orgId: 'org-1',

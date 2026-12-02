@@ -24,9 +24,13 @@
  * - an identifier (a social security, passport or national number, a card, an
  *   IBAN, a bank account): Hash, keyed with the run's key, or Mask, every
  *   character, where the digest does not fit the field;
+ * - a long text: Redact, the emails, phone numbers, identifiers and the
+ *   record's own masked names it holds replaced where they stand, the rest of
+ *   the text kept;
  * - a date, a picked value, a number, a special category (a gender, a
- *   religion…), health data, a long text: Nullify. A long text holds what no
- *   rule names, and emptying it is the only method that leaves none of it.
+ *   religion…) and health data, a long text of them too: Nullify. Redact
+ *   finds contact points and numbers in a text; a diagnosis written out is
+ *   personal as a whole, and would stay.
  */
 
 import type { SuggestedMaskingRule } from '@sandforge/shared';
@@ -160,7 +164,12 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
   const persona = PERSONA_FIELD_MAP[field.name];
   if (persona !== undefined) return { ruleType: 'fake' };
   if (ADDRESS.has(pattern)) return fakeOrMask(length);
-  if (type === 'textarea') return emptied ?? fakeOrMask(length);
+  if (type === 'textarea') {
+    // Redact replaces the emails, numbers and names a text holds: a health
+    // note or a religion written out is personal as a whole, and stays.
+    if (ATTRIBUTES.has(pattern) || HEALTH.has(pattern)) return emptied ?? fakeOrMask(length);
+    return { ruleType: 'redact' };
+  }
 
   if (
     type === 'email' ||

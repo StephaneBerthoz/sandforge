@@ -109,7 +109,10 @@ describe('runTemplates', () => {
       templates: Array<{ id: string; saved: boolean; rules: unknown[] }>;
     };
     expect(listed).toMatchObject({ tool: 'sandforge-dataops', command: 'templates' });
-    expect(listed.templates.map((t) => t.saved)).toEqual([false, false, false, false, true]);
+    expect(listed.templates.map((t) => t.saved)).toEqual([
+      ...ANONYMIZATION_TEMPLATES.map(() => false),
+      true,
+    ]);
     expect(listed.templates[0]?.rules).toHaveLength(ANONYMIZATION_TEMPLATES[0].rules.length);
   });
 

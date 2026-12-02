@@ -150,15 +150,30 @@ describe('suggestMaskingRule', () => {
     });
   });
 
-  it('empties a long text until a method writes over what it holds and keeps the rest', () => {
+  it('redacts a long text, the personal data it holds replaced and the rest kept', () => {
     expect(
       suggestMaskingRule(
         found(field('Description', 'textarea'), 'email_content', { detectedBy: 'content' }),
       ),
-    ).toEqual({ ruleType: 'nullify' });
+    ).toEqual({ ruleType: 'redact' });
+    expect(
+      suggestMaskingRule(
+        found(field('Comments__c', 'textarea', { nillable: false }), 'classification'),
+      ),
+    ).toEqual({ ruleType: 'redact' });
+  });
+
+  it('empties a long text that is personal as a whole, which redact would leave', () => {
     expect(
       suggestMaskingRule(
         found(field('Diagnosis__c', 'textarea'), 'diagnosis', { classification: 'PHI' }),
+      ),
+    ).toEqual({ ruleType: 'nullify' });
+    expect(
+      suggestMaskingRule(
+        found(field('Religious_Beliefs__c', 'textarea'), 'religion', {
+          classification: 'Confidential',
+        }),
       ),
     ).toEqual({ ruleType: 'nullify' });
   });
