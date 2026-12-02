@@ -5602,8 +5602,6 @@
         "hint": "What the target's metadata would need for these rows to go in as they are. SandForge changes none of it: copy the list for whoever administers the target org.",
         "show_one": "Show the change",
         "show_other": "Show the {{count}} changes",
-        "copy": "Copy for the target's admin",
-        "copied": "Copied",
         "heading": "Changes to make in the Setup of the target org for the records SandForge clones to go in as they are:",
         "objectRecordType": "{{object}}, record type {{name}}",
         "step": {

@@ -13,6 +13,7 @@ import type {
   MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
 import { adminChangesOf, gapAssignments, gapLiftedBy } from '@sandforge/shared';
+import { AdminCopy } from '../../components/ui/AdminCopy';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../theme';
 import { useForgeStore } from '../../stores/useForgeStore';
@@ -296,29 +297,7 @@ const AdminChanges: React.FC<{
     () => adminChangesOf(gaps.filter((gap) => !gapLiftedBy(gap, lifted))),
     [gaps, lifted],
   );
-  const [copied, setCopied] = useState(false);
-  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (resetTimer.current) clearTimeout(resetTimer.current);
-    },
-    [],
-  );
   const text = useMemo(() => adminListText(t, groups), [t, groups]);
-  const copy = useCallback(() => {
-    const clipboard: Clipboard | undefined = navigator.clipboard;
-    if (!clipboard) return;
-    void clipboard.writeText(text).then(
-      () => {
-        setCopied(true);
-        if (resetTimer.current) clearTimeout(resetTimer.current);
-        resetTimer.current = setTimeout(() => setCopied(false), 2000);
-      },
-      () => {
-        // Refused by the host: no copy is claimed that never happened.
-      },
-    );
-  }, [text]);
   if (groups.length === 0) return null;
   const count = groups.reduce((sum, group) => sum + group.changes.length, 0);
   // One line until asked for, its copy at hand: a heading, a paragraph, the
@@ -348,14 +327,7 @@ const AdminChanges: React.FC<{
           </pre>
         </div>
       </details>
-      <span className="flex items-center gap-2">
-        <Button variant="secondary" size="sm" data-testid="gaps-admin-copy" onClick={copy}>
-          {t('forgeRun.gaps.admin.copy')}
-        </Button>
-        <span role="status" data-testid="gaps-admin-copied" className="text-text-secondary">
-          {copied ? t('forgeRun.gaps.admin.copied') : ''}
-        </span>
-      </span>
+      <AdminCopy text={text} testId="gaps-admin-copy" statusTestId="gaps-admin-copied" />
     </section>
   );
 };

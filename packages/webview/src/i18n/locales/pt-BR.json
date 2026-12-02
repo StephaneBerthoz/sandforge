@@ -5602,8 +5602,6 @@
         "hint": "O que os metadados do destino precisariam permitir para que estas linhas entrem como estão. O SandForge não muda nada disso: copie a lista para quem administra a org de destino.",
         "show_one": "Mostrar a alteração",
         "show_other": "Mostrar as {{count}} alterações",
-        "copy": "Copiar para o administrador do destino",
-        "copied": "Copiado",
         "heading": "Alterações a fazer na Configuração da org de destino para que os registros que o SandForge clona entrem como estão:",
         "objectRecordType": "{{object}}, tipo de registro {{name}}",
         "step": {

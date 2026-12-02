@@ -5602,8 +5602,6 @@
         "hint": "Was die Metadaten des Ziels zulassen müssten, damit diese Zeilen so übernommen werden, wie sie sind. SandForge ändert nichts davon: Kopieren Sie die Liste für die Person, die die Ziel-Org verwaltet.",
         "show_one": "Die Änderung anzeigen",
         "show_other": "Die {{count}} Änderungen anzeigen",
-        "copy": "Für den Administrator des Ziels kopieren",
-        "copied": "Kopiert",
         "heading": "Änderungen im Setup der Ziel-Org, damit die Datensätze, die SandForge klont, so übernommen werden, wie sie sind:",
         "objectRecordType": "{{object}}, Datensatztyp {{name}}",
         "step": {

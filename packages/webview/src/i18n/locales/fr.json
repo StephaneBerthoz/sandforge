@@ -5602,8 +5602,6 @@
         "hint": "Ce que les métadonnées de la cible devraient permettre pour que ces lignes passent telles quelles. SandForge n'en change rien : copiez la liste pour la personne qui administre l'org cible.",
         "show_one": "Afficher la modification",
         "show_other": "Afficher les {{count}} modifications",
-        "copy": "Copier pour l'administrateur de la cible",
-        "copied": "Copié",
         "heading": "Modifications à faire dans la Configuration de l'org cible pour que les enregistrements que SandForge clone passent tels quels :",
         "objectRecordType": "{{object}}, type d'enregistrement {{name}}",
         "step": {
