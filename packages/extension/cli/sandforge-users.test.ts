@@ -485,6 +485,37 @@ describe('a plan, and the dry run of an apply', () => {
     );
   });
 
+  it('never says nothing to do of a plan a run would be refused for, and names the user it is refused for', async () => {
+    // A set named by its label on a scratch org: each user read "nothing to
+    // do" just above the refusal of the set the file gave it.
+    reach(acmeSetup());
+
+    expect(
+      await run(
+        'plan',
+        '--org',
+        'uat',
+        '--config',
+        configFile({
+          users: [
+            { username: 'jane.qa@acme.com', permissionSets: ['SalesConsoleUser'] },
+            { username: 'erp.integration@acme.com', active: true },
+          ],
+        }),
+      ),
+    ).toBe(1);
+    expect(stdout).toContain(
+      '  jane.qa@acme.com.uat (jane.qa@acme.com in the config): nothing planned: a run now ' +
+        'would be refused for this user (below)',
+    );
+    expect(stdout).toContain(
+      '  erp.integration@acme.com.uat (erp.integration@acme.com in the config): as the config ' +
+        'says already\n',
+    );
+    expect(stdout).toContain('a run now would be refused (USERS_PERMISSION_SET_UNKNOWN):');
+    expect(stdout).not.toContain('nothing to do');
+  });
+
   it('writes nothing on a dry run, which answers the plan and counts what an apply then sends', async () => {
     const dry = reach(acmeSetup());
     const config = configFile();

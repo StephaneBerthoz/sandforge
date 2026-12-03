@@ -636,6 +636,14 @@ function planLines(
 ): string[] {
   const alias = args.org;
   const lines = [`plan of the users of ${orgWords(answer.org)}`];
+  const refusals = answer.refusals ?? [];
+  // A refusal names a user by the username the file gave.
+  const refusedFor = (user: UsersPlanAnswer['users'][number]): boolean =>
+    refusals.some((refusal) =>
+      [user.username, user.given].some(
+        (name) => name !== undefined && name.toLowerCase() === refusal.username?.toLowerCase(),
+      ),
+    );
   for (const user of answer.users) {
     const who =
       user.given !== undefined ? `${user.username} (${user.given} in the config)` : user.username;
@@ -644,7 +652,11 @@ function planLines(
     else if (user.changes.length > 0) what = user.changes.map(changeWords).join(', ');
     else if (user.address === 'awaiting') {
       what = "its address asked back by an earlier run, awaiting its owner's click";
-    } else what = 'as the config says already: nothing to do';
+    } else if (refusedFor(user)) {
+      // What the file asks of it could not all be planned: never nothing to do.
+      what = 'nothing planned: a run now would be refused for this user (below)';
+    } else if (refusals.length > 0) what = 'as the config says already';
+    else what = 'as the config says already: nothing to do';
     lines.push(`  ${who}: ${what}`);
   }
   if (answer.licenses !== undefined) {
