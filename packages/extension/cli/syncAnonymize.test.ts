@@ -77,8 +77,8 @@ describe('syncAnonymizeLine', () => {
   it('says a run with no salt draws its own, and a configuration that turns it off', () => {
     expect(syncAnonymizeLine('everything', {}, true, undefined)).toBe(
       'anonymize: on, every personal field (--anonymize-everything); no salt given ' +
-        '(SANDFORGE_FROZEN_SALT or --salt-file): pseudonyms drawn for this run alone, the next ' +
-        'run gives the same values other ones',
+        '(SANDFORGE_FROZEN_SALT or --salt-file): pseudonyms drawn for this run alone: the next ' +
+        'run gives the same values other pseudonyms',
     );
     expect(syncAnonymizeLine('everything', { anonymize: false }, true, kept)).toBe(
       'anonymize: off, as the configuration says (anonymize: false)',

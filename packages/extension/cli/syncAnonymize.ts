@@ -92,7 +92,7 @@ export function syncAnonymizeLine(
     ? `pseudonyms keyed by the salt ${fingerprintOf(salt.salt)} (` +
       `${salt.source === 'environment' ? FROZEN_SALT_ENV_VAR : SALT_FILE_FLAG})`
     : `no salt given (${FROZEN_SALT_ENV_VAR} or ${SALT_FILE_FLAG}): pseudonyms drawn for this ` +
-      'run alone, the next run gives the same values other ones';
+      'run alone: the next run gives the same values other pseudonyms';
   return `anonymize: on, every personal field (${why}); ${keyed}`;
 }
 
