@@ -54,6 +54,7 @@ import { objectAdminText, type ObjectAdminStep } from '../../utils/objectAdminTe
 import { FrozenLoadEmails } from './FrozenLoadEmails';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
+import { FrozenAsCode } from './FrozenAsCode';
 import {
   CheckpointFirstEstimate,
   CheckpointFirstOption,
@@ -2178,6 +2179,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 orgId={loadReport.orgId}
                 wrote={loadWrote(loadReport)}
                 testId="frozen-report-checkpoint-now"
+              />
+              {/* The load again from a terminal, and as a resource of sandforge.yaml. */}
+              <FrozenAsCode
+                key={loadReport.orgId}
+                targetOrgId={loadReport.orgId}
+                testId="frozen-load-as-code"
               />
             </div>
           </CardBody>

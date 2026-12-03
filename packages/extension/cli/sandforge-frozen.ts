@@ -48,7 +48,7 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import type { Connection } from 'jsforce';
 import type {
@@ -234,7 +234,8 @@ Steps:
              what a draft proposed (needs --source)
 
 Required:
-  --config <file>        the project configuration, as the panel saves it (JSON)
+  --config <file>        the project configuration, as the Frozen panel's Export
+                         configuration… writes it (JSON)
 
 Options:
   --source <alias>       sf CLI alias of the org the dataset is read from
@@ -246,6 +247,13 @@ Options:
   --salt-file <file>     the file holding the pseudonymization salt, when
                          SANDFORGE_FROZEN_SALT is not set
   --store <file>         where the run keeps its state   (default: <sasDir>/cli-store.json)
+  --sas-dir <folder>     the sas: the folder that keeps the loads, the selection and the
+                         rules file by default, over the configuration's sasDir
+                         (default: ~/.sandforge-sas). The Frozen panel's line gives it
+                         when the panel's is another: its exported file holds none
+  --dataset <folder>     the dataset: where extract writes it and where load and verify
+                         read it, over the configuration's datasetDir (default:
+                         <sas>/dataset)
   --pilot                load one root folder only
   --reload               replace the loads before: purge what earlier loads created,
                          then load again. Refused before anything is written when a
@@ -503,6 +511,10 @@ interface CliArgs {
   storePath?: string;
   /** The file holding the salt, read when SANDFORGE_FROZEN_SALT is not set. */
   saltFile?: string;
+  /** The sas (`--sas-dir`), from the root of the disk, over the configuration's. Absent unless given. */
+  sasDir?: string;
+  /** The dataset (`--dataset`), from the root of the disk, over the configuration's. Absent unless given. */
+  datasetDir?: string;
   pilot: boolean;
   reload: boolean;
   /** With load: what the load would do, and nothing written. */
@@ -581,6 +593,8 @@ const FLAGS: CommandFlags = {
     '--author',
     '--salt-file',
     '--store',
+    '--sas-dir',
+    '--dataset',
     '--max-total',
     '--gone-first',
     ...CHECKPOINT_FIRST_FLAGS.values,
@@ -712,6 +726,10 @@ export function parseArgs(argv: string[]): CliArgs {
     process.stderr.write('--gone-first goes with load --reload --dry-run. Run with --help.\n');
     process.exit(2);
   }
+  // The folders a configuration's file leaves out, this machine's: each wins
+  // over the configuration's.
+  const sasDir = get('--sas-dir');
+  const datasetDir = get('--dataset');
   const goneFirst = get('--gone-first');
   if (args.includes('--gone-first') && goneFirst === undefined) {
     process.stderr.write('--gone-first takes the file of the ids taken back first.\n');
@@ -785,6 +803,8 @@ export function parseArgs(argv: string[]): CliArgs {
     author: get('--author'),
     storePath: get('--store'),
     saltFile: get('--salt-file'),
+    ...(sasDir !== undefined ? { sasDir: resolve(sasDir) } : {}),
+    ...(datasetDir !== undefined ? { datasetDir: resolve(datasetDir) } : {}),
     pilot: args.includes('--pilot'),
     reload: args.includes('--reload'),
     dryRun: args.includes('--dry-run'),
@@ -2805,6 +2825,10 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   const config: Record<string, unknown> = replay
     ? {}
     : (JSON.parse(readFileSync(args.configPath ?? '', 'utf8')) as Record<string, unknown>);
+  // The folders the line names win over the configuration's: the handler is
+  // given them with it, and reads, writes and keeps there.
+  if (!replay && args.sasDir !== undefined) config.sasDir = args.sasDir;
+  if (!replay && args.datasetDir !== undefined) config.datasetDir = args.datasetDir;
   const sasDir = replay
     ? replay.folder.dir
     : typeof config.sasDir === 'string'

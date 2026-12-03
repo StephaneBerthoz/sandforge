@@ -6802,6 +6802,30 @@
       "unsaved": "Modifications non enregistrées",
       "saveFirst": "Enregistrez d'abord la configuration : les exécutions lisent celle qui est enregistrée."
     },
+    "configFile": {
+      "export": "Exporter la configuration…",
+      "import": "Importer une configuration…",
+      "hint": "Exporter écrit la configuration enregistrée dans un fichier *.sandforge-frozen.json, sans les dossiers de cette machine : committez-le à côté de votre sandforge.yaml, où sandforge frozen --config et une ressource frozen le lisent. Importer remplace la configuration par celle d'un fichier.",
+      "leftOut": "Laissés hors du fichier, car ce sont des dossiers de cette machine : {{keys}}. Depuis un terminal, la commande prend ses valeurs par défaut, ou les dossiers que nomme la ligne copiée.",
+      "rulesRelative": "Le fichier de règles est nommé depuis la racine de l'espace de travail, {{path}} : lancez la commande depuis là.",
+      "rulesLeftOut": "Le fichier de règles est hors de l'espace de travail, donc le fichier l'omet : une extraction depuis un terminal lit rules.json dans le sas, et un chargement ne lit aucune règle.",
+      "missing": "Aucune configuration n'est encore enregistrée : enregistrez-la d'abord.",
+      "refused": "Le schéma de Frozen refuse la configuration enregistrée, donc aucun fichier n'a été écrit :",
+      "imported": "{{file}} importé : il a remplacé la configuration.",
+      "importKept": "Gardés de cette machine, car le fichier ne les donne pas : {{keys}}.",
+      "importRules": "Son fichier de règles est lu depuis l'espace de travail : {{path}}.",
+      "importRefused": "{{file}} n'est pas importé, et la configuration est inchangée :",
+      "wholeFile": "le fichier",
+      "importNotJson": "{{file}} n'est pas du JSON : rien n'a été importé.",
+      "importNotConfig": "{{file}} ne contient pas de configuration Frozen, car il ne donne pas de rootObject : rien n'a été importé.",
+      "importTooLarge": "{{file}} dépasse {{max}} caractères, plus que ce que contient une configuration : rien n'a été importé.",
+      "importUnreadable": "{{file}} n'a pas pu être lu : rien n'a été importé."
+    },
+    "asCode": {
+      "note": "La ligne et la ressource lisent {{file}} : exportez-le avec Exporter la configuration… dans le dossier de votre sandforge.yaml. La ressource lit le dossier du jeu de données dans SANDFORGE_FROZEN_DATASET, {{dataset}} sur cette machine, et l'épingle par sa version, {{version}}, et son empreinte.",
+      "places": "La ligne nomme des dossiers de cette machine que le fichier omet ({{flags}}) : elle s'exécute ici, et n'entre dans aucun fichier.",
+      "noTarget": "Choisissez l'org à charger dans l'onglet Charger pour obtenir la ligne qui charge le jeu de données depuis un terminal."
+    },
     "selection": {
       "title": "Choisir les enregistrements racines",
       "run": "Lancer la sélection",

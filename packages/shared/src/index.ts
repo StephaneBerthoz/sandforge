@@ -224,6 +224,7 @@ export * from './utils/sync-config-file.js';
 export * from './utils/seed-template-file.js';
 export * from './utils/forge-as-code.js';
 export * from './utils/masking-as-code.js';
+export * from './utils/frozen-as-code.js';
 export { VALIDATION_REFUSAL, ruleOfRefusal } from './utils/autopilot-validation-rules.js';
 export {
   TRANSFORM_RULE_BAD_PATTERN,

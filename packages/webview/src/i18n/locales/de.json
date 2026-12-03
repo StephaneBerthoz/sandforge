@@ -6802,6 +6802,30 @@
       "unsaved": "Nicht gespeicherte Änderungen",
       "saveFirst": "Speichern Sie zuerst die Konfiguration: Die Läufe lesen die gespeicherte."
     },
+    "configFile": {
+      "export": "Konfiguration exportieren…",
+      "import": "Konfiguration importieren…",
+      "hint": "Exportieren schreibt die gespeicherte Konfiguration als *.sandforge-frozen.json-Datei, ohne die Ordner dieses Rechners: Committen Sie sie neben Ihre sandforge.yaml, wo sandforge frozen --config und eine frozen-Ressource sie lesen. Importieren ersetzt die Konfiguration durch die einer Datei.",
+      "leftOut": "Nicht in der Datei, da Ordner dieses Rechners: {{keys}}. Im Terminal nimmt der Befehl seine Standardwerte oder die Ordner, die die kopierte Zeile nennt.",
+      "rulesRelative": "Die Regeldatei wird ab dem Stamm des Arbeitsbereichs genannt, {{path}}: Führen Sie den Befehl von dort aus.",
+      "rulesLeftOut": "Die Regeldatei liegt außerhalb des Arbeitsbereichs und fehlt daher in der Datei: Eine Extraktion im Terminal liest rules.json im Sas, und ein Laden liest keine Regeln.",
+      "missing": "Noch keine Konfiguration gespeichert: Speichern Sie sie zuerst.",
+      "refused": "Das Schema von Frozen lehnt die gespeicherte Konfiguration ab, daher wurde keine Datei geschrieben:",
+      "imported": "{{file}} importiert: Sie hat die Konfiguration ersetzt.",
+      "importKept": "Von diesem Rechner behalten, da die Datei sie nicht angibt: {{keys}}.",
+      "importRules": "Ihre Regeldatei wird aus dem Arbeitsbereich gelesen: {{path}}.",
+      "importRefused": "{{file}} wurde nicht importiert, die Konfiguration ist unverändert:",
+      "wholeFile": "die Datei",
+      "importNotJson": "{{file}} ist kein JSON: Nichts wurde importiert.",
+      "importNotConfig": "{{file}} enthält keine Frozen-Konfiguration, da sie kein rootObject angibt: Nichts wurde importiert.",
+      "importTooLarge": "{{file}} ist größer als {{max}} Zeichen, mehr als eine Konfiguration enthält: Nichts wurde importiert.",
+      "importUnreadable": "{{file}} konnte nicht gelesen werden: Nichts wurde importiert."
+    },
+    "asCode": {
+      "note": "Die Zeile und die Ressource lesen {{file}}: Exportieren Sie sie mit Konfiguration exportieren… in den Ordner Ihrer sandforge.yaml. Die Ressource liest den Ordner des Datasets aus SANDFORGE_FROZEN_DATASET, auf diesem Rechner {{dataset}}, und pinnt es über seine Version, {{version}}, und seinen Digest.",
+      "places": "Die Zeile nennt Ordner dieses Rechners, die die Datei weglässt ({{flags}}): Sie läuft hier und gehört in keine Datei.",
+      "noTarget": "Wählen Sie auf dem Tab Laden die Org, in die geladen wird, um die Zeile zu erhalten, die das Dataset im Terminal lädt."
+    },
     "selection": {
       "title": "Stammdatensätze auswählen",
       "run": "Auswahl starten",

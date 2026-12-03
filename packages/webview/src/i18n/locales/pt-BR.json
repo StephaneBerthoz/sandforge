@@ -6802,6 +6802,30 @@
       "unsaved": "Alterações não salvas",
       "saveFirst": "Salve a configuração primeiro: as execuções leem a configuração salva."
     },
+    "configFile": {
+      "export": "Exportar configuração…",
+      "import": "Importar configuração…",
+      "hint": "Exportar grava a configuração salva em um arquivo *.sandforge-frozen.json, sem as pastas desta máquina: faça commit dele ao lado do seu sandforge.yaml, onde sandforge frozen --config e um recurso frozen o leem. Importar substitui a configuração pela de um arquivo.",
+      "leftOut": "Fora do arquivo, por serem pastas desta máquina: {{keys}}. Em um terminal, o comando usa seus padrões, ou as pastas que a linha copiada nomeia.",
+      "rulesRelative": "O arquivo de regras é nomeado a partir da raiz do workspace, {{path}}: execute o comando de lá.",
+      "rulesLeftOut": "O arquivo de regras está fora do workspace, então o arquivo o omite: uma extração em um terminal lê rules.json no sas, e um carregamento não lê regras.",
+      "missing": "Nenhuma configuração salva ainda: salve-a primeiro.",
+      "refused": "O esquema do Frozen recusa a configuração salva, então nenhum arquivo foi gravado:",
+      "imported": "{{file}} importado: ele substituiu a configuração.",
+      "importKept": "Mantidas desta máquina, pois o arquivo não as informa: {{keys}}.",
+      "importRules": "O arquivo de regras dele é lido do workspace: {{path}}.",
+      "importRefused": "{{file}} não foi importado, e a configuração não mudou:",
+      "wholeFile": "o arquivo",
+      "importNotJson": "{{file}} não é JSON: nada foi importado.",
+      "importNotConfig": "{{file}} não contém uma configuração do Frozen, pois não informa rootObject: nada foi importado.",
+      "importTooLarge": "{{file}} passa de {{max}} caracteres, mais do que uma configuração contém: nada foi importado.",
+      "importUnreadable": "Não foi possível ler {{file}}: nada foi importado."
+    },
+    "asCode": {
+      "note": "A linha e o recurso leem {{file}}: exporte-o com Exportar configuração… para a pasta do seu sandforge.yaml. O recurso lê a pasta do dataset de SANDFORGE_FROZEN_DATASET, {{dataset}} nesta máquina, e o fixa pela versão, {{version}}, e pelo digest.",
+      "places": "A linha nomeia pastas desta máquina que o arquivo omite ({{flags}}): ela roda aqui, e não vai em nenhum arquivo.",
+      "noTarget": "Escolha a org onde carregar na aba Carregar para obter a linha que carrega o dataset em um terminal."
+    },
     "selection": {
       "title": "Escolher os registros raiz",
       "run": "Executar seleção",

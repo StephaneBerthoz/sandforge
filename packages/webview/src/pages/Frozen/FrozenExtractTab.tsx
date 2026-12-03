@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Play, Plus, Save, Trash2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
@@ -26,6 +26,19 @@ import { FrozenCoverageNotes } from './FrozenCoverageNotes';
 import { FrozenKeptWithoutARule } from './FrozenKeptWithoutARule';
 import { CONFIGURATION_KEYS_URL, FrozenRulesFileLine } from './FrozenRulesFileLine';
 import { FrozenRulesReview } from './FrozenRulesReview';
+import { FrozenConfigFiles } from './FrozenConfigFile';
+import { withEnglish } from '../../i18n/englishNamespaces';
+
+/*
+ * The dataset as code, under an extraction's result: fetched with its words
+ * once an extraction ends, out of the tab's first paint, which the Load tab's
+ * chunk was cut from to stay under its budget.
+ */
+const LoadedFrozenAsCode = lazy(() =>
+  withEnglish(() => import('./FrozenAsCode'), ['adminCopy', 'asCode'])().then((module) => ({
+    default: module.FrozenAsCode,
+  })),
+);
 import { orgDisplayName } from '@sandforge/shared';
 
 /** Draft row for one coverage axis. */
@@ -163,6 +176,8 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
   const lastError = useFrozenStore((s) => s.lastError);
   const pickedSource = useFrozenStore((s) => s.sourceOrgId);
   const setSourceOrgId = useFrozenStore((s) => s.setSourceOrgId);
+  // The org the Load tab loads into, for the line an extraction's result copies.
+  const loadTarget = useFrozenStore((s) => s.targetOrgId);
   /** The advanced JSON's fold: shut until opened, or until its JSON does not parse. */
   const advancedRef = useRef<HTMLDetailsElement>(null);
 
@@ -659,6 +674,16 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
               {t('frozen.config.saveFirst')}
             </p>
           )}
+          {/* The saved configuration as a file of the project, and a file as
+              the configuration: the command line and sandforge.yaml read it. */}
+          <FrozenConfigFiles
+            disabled={saveFirst}
+            heldBy={ids.saveFirst}
+            onImported={() => {
+              configQuery.refetch();
+              onRefetchStatus();
+            }}
+          />
         </CardBody>
       </Card>
 
@@ -862,6 +887,14 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
               <FrozenKeptWithoutARule
                 fields={extractMutation.data.manifest.coverage?.keptWithoutARule ?? []}
               />
+              {/* The dataset frozen as the line and the resource that load it again. */}
+              <Suspense fallback={null}>
+                <LoadedFrozenAsCode
+                  key={extractMutation.data.manifest.frozenAt}
+                  {...(loadTarget ? { targetOrgId: loadTarget } : {})}
+                  testId="frozen-extract-as-code"
+                />
+              </Suspense>
               {/* Proposed by a draft and approved by no one: the dataset holds them empty. */}
               {(extractMutation.data.manifest.coverage?.proposedKeepsCleared ?? []).length > 0 && (
                 <p

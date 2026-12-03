@@ -1532,6 +1532,15 @@ export const frozenProjectConfigPayloadSchema = z.object({
 export const frozenConfigSavePayloadSchema = z.object({
   config: frozenProjectConfigPayloadSchema,
 });
+/**
+ * A configuration's file to import: an object, which the handler holds whole
+ * to the schema above, strict, to name where the file is wrong.
+ */
+export const frozenConfigImportPayloadSchema = z.object({
+  config: z.record(z.string(), z.unknown()),
+});
+/** The org the line copied loads into; none, the resource alone. */
+export const frozenAsCodePayloadSchema = z.object({ targetOrgId: orgIdSchema.optional() });
 export const frozenSelectPayloadSchema = z.object({ sourceOrgId: orgIdSchema });
 /**
  * The fields an extraction kept in clear text without a rule, to be given a

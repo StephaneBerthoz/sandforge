@@ -8,6 +8,11 @@ import type {
 import type { ForgeSweepListing, ForgeTargetAutomation } from '../forge.types.js';
 import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
 import type {
+  FrozenAsCodeResult,
+  FrozenConfigExportResult,
+  FrozenConfigImportResult,
+} from '../../utils/frozen-as-code.js';
+import type {
   FrozenControlReport,
   FrozenLoadPlanInfo,
   FrozenLoadProgress,
@@ -42,6 +47,37 @@ export interface FrozenConfigGetRequest extends BaseMessage {
 export interface FrozenConfigSaveRequest extends BaseMessage {
   type: 'frozen:config:save';
   payload: { config: FrozenProjectConfig };
+}
+
+/**
+ * `frozen:config:export`. WebView -> Extension. The saved configuration as a
+ * file to commit, which `sandforge frozen --config` and a frozen resource
+ * read: the keys of its schema alone, the folders of this machine left out,
+ * a rules file of the workspace named from its root (no payload).
+ */
+export interface FrozenConfigExportRequest extends BaseMessage {
+  type: 'frozen:config:export';
+}
+
+/**
+ * `frozen:config:import`. WebView -> Extension. A configuration's file, saved
+ * in place of the configuration once Frozen's schema takes it whole, as the
+ * environment holds it: the file wins. The folders of this machine it does
+ * not give stay as they were.
+ */
+export interface FrozenConfigImportRequest extends BaseMessage {
+  type: 'frozen:config:import';
+  payload: { config: Record<string, unknown> };
+}
+
+/**
+ * `frozen:asCode`. WebView -> Extension. The dataset frozen on this machine as
+ * the line that loads it into `targetOrgId` as a dry run, and as the frozen
+ * resource of `sandforge.yaml` that pins it by its version and its digest.
+ */
+export interface FrozenAsCodeRequest extends BaseMessage {
+  type: 'frozen:asCode';
+  payload: { targetOrgId?: string };
 }
 
 /**
@@ -471,6 +507,24 @@ export interface FrozenConfigSaveResponse extends BaseMessage {
   payload: { success: boolean };
 }
 
+/** `frozen:config:export:response`. Extension -> WebView. The file to save, or no configuration saved. */
+export interface FrozenConfigExportResponse extends BaseMessage {
+  type: 'frozen:config:export:response';
+  payload: FrozenConfigExportResult;
+}
+
+/** `frozen:config:import:response`. Extension -> WebView. The configuration saved, or where the file is refused. */
+export interface FrozenConfigImportResponse extends BaseMessage {
+  type: 'frozen:config:import:response';
+  payload: FrozenConfigImportResult;
+}
+
+/** `frozen:asCode:response`. Extension -> WebView. The line and the resource, or what is missing. */
+export interface FrozenAsCodeResponse extends BaseMessage {
+  type: 'frozen:asCode:response';
+  payload: FrozenAsCodeResult;
+}
+
 /**
  * `frozen:select:progress`. Extension -> WebView. Each step of a selection —
  * the discovery, each combination and candidate, the final measure — as it
@@ -601,6 +655,24 @@ export interface FrozenRemoveSweepResponse extends BaseMessage {
  */
 export interface FrozenConfigSaveErrorMessage extends BaseMessage {
   type: 'frozen:config:save:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `frozen:config:import:error`. Extension -> WebView. A request that holds no
+ * configuration object, or a save that failed.
+ */
+export interface FrozenConfigImportErrorMessage extends BaseMessage {
+  type: 'frozen:config:import:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `frozen:asCode:error`. Extension -> WebView. A request that names no org id,
+ * or a dataset whose files could not be read.
+ */
+export interface FrozenAsCodeErrorMessage extends BaseMessage {
+  type: 'frozen:asCode:error';
   payload: { message: string; code: string; retryable: boolean };
 }
 

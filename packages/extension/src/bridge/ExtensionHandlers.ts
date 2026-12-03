@@ -1428,6 +1428,9 @@ export class ExtensionHandlers {
       [
         'frozen:config:get',
         'frozen:config:save',
+        'frozen:config:export',
+        'frozen:config:import',
+        'frozen:asCode',
         'frozen:select',
         'frozen:extract',
         'frozen:load',

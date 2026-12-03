@@ -6802,6 +6802,30 @@
       "unsaved": "Cambios sin guardar",
       "saveFirst": "Guarde primero la configuración: las ejecuciones leen la guardada."
     },
+    "configFile": {
+      "export": "Exportar configuración…",
+      "import": "Importar configuración…",
+      "hint": "Exportar escribe la configuración guardada en un archivo *.sandforge-frozen.json, sin las carpetas de esta máquina: haga commit de él junto a su sandforge.yaml, donde lo leen sandforge frozen --config y un recurso frozen. Importar reemplaza la configuración por la de un archivo.",
+      "leftOut": "Fuera del archivo, por ser carpetas de esta máquina: {{keys}}. Desde una terminal, el comando toma sus valores por defecto, o las carpetas que nombra la línea copiada.",
+      "rulesRelative": "El archivo de reglas se nombra desde la raíz del espacio de trabajo, {{path}}: ejecute el comando desde allí.",
+      "rulesLeftOut": "El archivo de reglas está fuera del espacio de trabajo, así que el archivo lo omite: una extracción desde una terminal lee rules.json en el sas, y una carga no lee reglas.",
+      "missing": "Aún no hay ninguna configuración guardada: guárdela primero.",
+      "refused": "El esquema de Frozen rechaza la configuración guardada, así que no se escribió ningún archivo:",
+      "imported": "{{file}} importado: reemplazó la configuración.",
+      "importKept": "Conservadas de esta máquina, ya que el archivo no las da: {{keys}}.",
+      "importRules": "Su archivo de reglas se lee desde el espacio de trabajo: {{path}}.",
+      "importRefused": "{{file}} no se importó, y la configuración no cambió:",
+      "wholeFile": "el archivo",
+      "importNotJson": "{{file}} no es JSON: no se importó nada.",
+      "importNotConfig": "{{file}} no contiene una configuración de Frozen, ya que no da rootObject: no se importó nada.",
+      "importTooLarge": "{{file}} supera los {{max}} caracteres, más de lo que contiene una configuración: no se importó nada.",
+      "importUnreadable": "No se pudo leer {{file}}: no se importó nada."
+    },
+    "asCode": {
+      "note": "La línea y el recurso leen {{file}}: expórtelo con Exportar configuración… a la carpeta de su sandforge.yaml. El recurso lee la carpeta del dataset de SANDFORGE_FROZEN_DATASET, {{dataset}} en esta máquina, y lo fija por su versión, {{version}}, y su resumen.",
+      "places": "La línea nombra carpetas de esta máquina que el archivo omite ({{flags}}): se ejecuta aquí, y no va en ningún archivo.",
+      "noTarget": "Elija la org donde cargar en la pestaña Cargar para obtener la línea que carga el dataset desde una terminal."
+    },
     "selection": {
       "title": "Elegir los registros raíz",
       "run": "Ejecutar selección",

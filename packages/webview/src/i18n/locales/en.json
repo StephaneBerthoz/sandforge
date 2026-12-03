@@ -6802,6 +6802,30 @@
       "unsaved": "Unsaved changes",
       "saveFirst": "Save the configuration first: the runs read the saved one."
     },
+    "configFile": {
+      "export": "Export configuration…",
+      "import": "Import configuration…",
+      "hint": "Export writes the saved configuration as a *.sandforge-frozen.json file, without this machine's folders: commit it beside your sandforge.yaml, where sandforge frozen --config and a frozen resource read it. Import replaces the configuration with a file's.",
+      "leftOut": "Left out of the file, as folders of this machine: {{keys}}. From a terminal, the command takes its defaults, or the folders the copied line names.",
+      "rulesRelative": "The rules file is named from the workspace's root, {{path}}: run the command from there.",
+      "rulesLeftOut": "The rules file is outside the workspace, so the file leaves it out: an extraction from a terminal reads rules.json in the sas, and a load reads no rules.",
+      "missing": "No configuration is saved yet: save it first.",
+      "refused": "Frozen's schema refuses the saved configuration, so no file was written:",
+      "imported": "{{file}} imported: it replaced the configuration.",
+      "importKept": "Kept from this machine, as the file does not give them: {{keys}}.",
+      "importRules": "Its rules file is read from the workspace: {{path}}.",
+      "importRefused": "{{file}} is not imported, and the configuration is unchanged:",
+      "wholeFile": "the file",
+      "importNotJson": "{{file}} is not JSON: nothing was imported.",
+      "importNotConfig": "{{file}} holds no Frozen configuration, as it gives no rootObject: nothing was imported.",
+      "importTooLarge": "{{file}} is larger than {{max}} characters, more than a configuration holds: nothing was imported.",
+      "importUnreadable": "{{file}} could not be read: nothing was imported."
+    },
+    "asCode": {
+      "note": "The line and the resource read {{file}}: export it with Export configuration… into the folder of your sandforge.yaml. The resource reads the dataset's folder from SANDFORGE_FROZEN_DATASET, {{dataset}} on this machine, and pins it by its version, {{version}}, and its digest.",
+      "places": "The line names folders of this machine that the file leaves out ({{flags}}): it runs here, and goes in no file.",
+      "noTarget": "Pick the org to load into on the Load tab for the line that loads the dataset from a terminal."
+    },
     "selection": {
       "title": "Choose root records",
       "run": "Run selection",

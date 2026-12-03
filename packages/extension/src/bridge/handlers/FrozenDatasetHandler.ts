@@ -177,6 +177,8 @@ import {
 import { payloadText, WritingOrgs } from './writingOrgs.js';
 import {
   validatePayload,
+  frozenAsCodePayloadSchema,
+  frozenConfigImportPayloadSchema,
   frozenConfigSavePayloadSchema,
   frozenSelectPayloadSchema,
   frozenExtractPayloadSchema,
@@ -322,6 +324,11 @@ import {
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import {
+  frozenAsCodeOf,
+  frozenConfigFileOf,
+  frozenConfigFromFile,
+} from '../../modules/frozendataset/configFile.js';
+import {
   CheckpointStoreError,
   defaultCheckpointStoreRoot,
   openCheckpointStore,
@@ -369,6 +376,9 @@ const PREVIEW_WRITER: FrozenDmlWriter = {
 const FROZEN_TYPES = new Set([
   'frozen:config:get',
   'frozen:config:save',
+  'frozen:config:export',
+  'frozen:config:import',
+  'frozen:asCode',
   'frozen:select',
   'frozen:extract',
   'frozen:load',
@@ -2035,6 +2045,15 @@ export class FrozenDatasetHandler implements DomainHandler {
       case 'frozen:config:save':
         this.handleConfigSave(msg);
         return true;
+      case 'frozen:config:export':
+        this.handleConfigExport(msg);
+        return true;
+      case 'frozen:config:import':
+        this.handleConfigImport(msg);
+        return true;
+      case 'frozen:asCode':
+        await this.handleAsCode(msg);
+        return true;
       case 'frozen:select':
         await this.handleSelect(msg);
         return true;
@@ -2113,6 +2132,80 @@ export class FrozenDatasetHandler implements DomainHandler {
       success: true,
     });
     this.deps.broker.postToWebview(response);
+  }
+
+  /** The folders of the workspace, in the editor's order: what a rules file is named from. */
+  private workspaceFolders(): string[] {
+    return this.deps.services?.getWorkspaceFolders?.() ?? [];
+  }
+
+  /** The saved configuration as a file of the project, for the page to save (`configFile.ts`). */
+  private handleConfigExport(msg: InboundRequest): void {
+    const config = this.loadConfig();
+    const answer =
+      config === null
+        ? { missing: 'config' as const }
+        : frozenConfigFileOf(config, this.workspaceFolders());
+    this.deps.broker.postToWebview(
+      buildResponse(this.deps, msg, 'frozen:config:export:response', answer),
+    );
+  }
+
+  /** A configuration's file saved in place of the configuration: the file wins (`configFile.ts`). */
+  private handleConfigImport(msg: InboundRequest): void {
+    const parsed = validatePayload(
+      frozenConfigImportPayloadSchema,
+      msg,
+      'frozen:config:import:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    const read = frozenConfigFromFile(parsed.config, this.loadConfig(), this.workspaceFolders());
+    if ('refusals' in read) {
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'frozen:config:import:response', {
+          saved: false,
+          refusals: read.refusals,
+        }),
+      );
+      return;
+    }
+    this.deps.configStore.set(CONFIG_KEY, read.config, FROZEN_CATEGORY);
+    this.deps.broker.postToWebview(
+      buildResponse(this.deps, msg, 'frozen:config:import:response', {
+        saved: true,
+        kept: read.kept,
+        ...(read.rulesFilePath !== undefined ? { rulesFilePath: read.rulesFilePath } : {}),
+      }),
+    );
+  }
+
+  /** The dataset of this machine as the line and the resource that load it again. */
+  private async handleAsCode(msg: InboundRequest): Promise<void> {
+    const parsed = validatePayload(
+      frozenAsCodePayloadSchema,
+      msg,
+      'frozen:asCode:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    const config = this.loadConfig();
+    try {
+      const target = parsed.targetOrgId
+        ? this.deps.orgManager.getOrg(parsed.targetOrgId)?.alias
+        : undefined;
+      const answer =
+        config === null
+          ? { missing: 'config' as const }
+          : await frozenAsCodeOf(config, this.resolveDatasetDir(config), target || undefined);
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'frozen:asCode:response', answer),
+      );
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, 'frozen:asCode', 'frozen:asCode:error', msg, err, {
+        code: 'DATASET_UNREADABLE',
+      });
+    }
   }
 
   // ── Paths (sas is OUTSIDE the repo by construction) ────────────────────

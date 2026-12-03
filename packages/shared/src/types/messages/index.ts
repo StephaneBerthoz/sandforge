@@ -581,6 +581,9 @@ import type {
 import type {
   FrozenConfigGetRequest,
   FrozenConfigSaveRequest,
+  FrozenConfigExportRequest,
+  FrozenConfigImportRequest,
+  FrozenAsCodeRequest,
   FrozenSelectRequest,
   FrozenExtractRequest,
   FrozenLoadRequest,
@@ -597,6 +600,9 @@ import type {
   FrozenRulesCreateRequest,
   FrozenConfigGetResponse,
   FrozenConfigSaveResponse,
+  FrozenConfigExportResponse,
+  FrozenConfigImportResponse,
+  FrozenAsCodeResponse,
   FrozenSelectResponse,
   FrozenSelectProgressMessage,
   FrozenExtractResponse,
@@ -615,6 +621,8 @@ import type {
   FrozenRulesApproveResponse,
   FrozenRulesCreateResponse,
   FrozenConfigSaveErrorMessage,
+  FrozenConfigImportErrorMessage,
+  FrozenAsCodeErrorMessage,
   FrozenSelectErrorMessage,
   FrozenExtractErrorMessage,
   FrozenLoadErrorMessage,
@@ -937,6 +945,9 @@ export type WebViewToExtensionMessage =
   // Frozen Reference Dataset
   | FrozenConfigGetRequest
   | FrozenConfigSaveRequest
+  | FrozenConfigExportRequest
+  | FrozenConfigImportRequest
+  | FrozenAsCodeRequest
   | FrozenSelectRequest
   | FrozenExtractRequest
   | FrozenLoadRequest
@@ -1289,6 +1300,9 @@ export type ExtensionToWebViewMessage =
   // Frozen Reference Dataset
   | FrozenConfigGetResponse
   | FrozenConfigSaveResponse
+  | FrozenConfigExportResponse
+  | FrozenConfigImportResponse
+  | FrozenAsCodeResponse
   | FrozenSelectResponse
   | FrozenSelectProgressMessage
   | FrozenExtractResponse
@@ -1307,6 +1321,8 @@ export type ExtensionToWebViewMessage =
   | FrozenRulesApproveResponse
   | FrozenRulesCreateResponse
   | FrozenConfigSaveErrorMessage
+  | FrozenConfigImportErrorMessage
+  | FrozenAsCodeErrorMessage
   | FrozenSelectErrorMessage
   | FrozenExtractErrorMessage
   | FrozenLoadErrorMessage
