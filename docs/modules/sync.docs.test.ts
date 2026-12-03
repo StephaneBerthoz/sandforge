@@ -544,4 +544,40 @@ describe('docs/modules/sync.md', () => {
     expect(DOC).toContain('audit trail (`sync_verify`), counts only');
     expect(DOC).toContain('It exits 0 when verified, 3 when partial, 4 when unstable');
   });
+
+  it('says the panel heads a partial verification as the command line does, the key a run matched on kept with the run, and no Verify under a run that only deleted', () => {
+    // Positive control: the panel draws the verdict the contact points leave
+    // above the records' own, the verifier reads the key from the run's file
+    // first, both runs keep it, and neither page offers Verify under a run
+    // that wrote no record.
+    expect(source('packages/webview/src/pages/Sync/SyncRunVerify.tsx')).toContain(
+      'data-testid="sync-verification-verdict"',
+    );
+    expect(SYNC_RUN_VERIFIER).toContain('run.matchFields !== undefined');
+    expect(SYNC_CLI).toContain('matchFields: syncMatchFieldsOf(config.objects)');
+    expect(SYNC_HANDLER).toContain('matchFields: syncMatchFieldsOf(config.objects)');
+    for (const page of ['SyncPage.tsx', 'SyncHistoryDetail.tsx']) {
+      expect(source(`packages/webview/src/pages/Sync/${page}`)).toContain(
+        'syncRunWroteRecords(result.created)',
+      );
+    }
+
+    expect(DOC).toContain(
+      'the panel heads it **Partial**, with why, above what the records come to',
+    );
+    expect(DOC).toContain(
+      'for a run of objects named on the command line (`--object Contact:Email_Key__c`) too',
+    );
+    expect(DOC).toContain('Verify is not offered under it');
+  });
+
+  it('lists a partial verification of a Sync run under exit 3 in the CI examples’ table of every script', () => {
+    // Positive control: the command exits 3 on a partial verification.
+    expect(SYNC_VERIFY_CLI).toContain('partial: PARTIAL_EXIT,');
+
+    const row = source('ci-examples/README.md')
+      .split('\n')
+      .find((line) => line.startsWith('| `3` '));
+    expect(row).toContain("`--verify` of the clone or of Sync, or Frozen's `verify`, is PARTIAL");
+  });
 });
