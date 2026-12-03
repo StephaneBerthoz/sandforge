@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 
 import {
   USERS_MAX,
+  USERS_MAX_PERMISSION_SET_LICENSES,
+  USERS_MAX_PERMISSION_SETS,
   usersApplyAnswerSchema,
   usersChangeSchema,
   usersConfigSchema,
@@ -42,6 +44,10 @@ const ORG = {
 };
 
 describe('the config of sandforge users', () => {
+  it('gives a user as many permission set licenses as permission sets, one per set at most', () => {
+    expect(USERS_MAX_PERMISSION_SET_LICENSES).toBe(USERS_MAX_PERMISSION_SETS);
+  });
+
   it('reads the users a users resource lists, with its defaults', () => {
     expect(usersConfigSchema.safeParse(config()).success).toBe(true);
   });

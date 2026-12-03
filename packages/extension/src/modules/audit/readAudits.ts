@@ -27,7 +27,6 @@ import { envAuditResultSchema } from '@sandforge/shared';
 import { readEmailDeliverability } from '../forge/targetDeliverability.js';
 import { AuditOrg, type AuditTransport } from './auditOrg.js';
 
-export { auditTransportOf } from './auditOrg.js';
 import {
   inventoryAgainst,
   readInventories,

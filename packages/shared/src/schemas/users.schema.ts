@@ -37,8 +37,11 @@ export const USERS_MAX_PERMISSION_SETS = 50;
 export const USERS_MAX_PERMISSION_SET_GROUPS = 20;
 /** The most groups and queues one user joins in one entry. */
 export const USERS_MAX_GROUPS = 50;
-/** The most permission set licenses one user is given in one entry: one per permission set at most. */
-export const USERS_MAX_PERMISSION_SET_LICENSES = USERS_MAX_PERMISSION_SETS;
+/**
+ * The most permission set licenses one user is given in one entry: one per
+ * permission set at most, so the same number as {@link USERS_MAX_PERMISSION_SETS}.
+ */
+export const USERS_MAX_PERMISSION_SET_LICENSES = 50;
 
 /**
  * A username, as Salesforce holds one: shaped like an email address, with no

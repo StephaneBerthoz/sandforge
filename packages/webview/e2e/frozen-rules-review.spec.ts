@@ -79,6 +79,36 @@ async function answerAll(
   }
 }
 
+/** How many requests of a type the page has posted so far. */
+async function postedCount(page: Page, requestType: string): Promise<number> {
+  return page.evaluate((type) => {
+    const posted = (window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? [];
+    return posted
+      .map((m) => ((m as Record<string, unknown>).payload ?? m) as Record<string, unknown>)
+      .filter((m) => m.type === type).length;
+  }, requestType);
+}
+
+/**
+ * Wait for the page to post one more request of a type than it had: the
+ * bridge's waitForMessage finds the first one ever posted, which a re-read
+ * must not be mistaken for.
+ */
+async function waitForAnother(page: Page, requestType: string, before: number): Promise<void> {
+  await page.waitForFunction(
+    ({ type, count }) => {
+      const posted = (window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? [];
+      return (
+        posted
+          .map((m) => ((m as Record<string, unknown>).payload ?? m) as Record<string, unknown>)
+          .filter((m) => m.type === type).length > count
+      );
+    },
+    { type: requestType, count: before },
+    { timeout: 10_000 },
+  );
+}
+
 /** The Extract tab, its configuration saved, a selection kept, the source org picked. */
 async function extractTab(page: Page): Promise<MockBridge> {
   const bridge = new MockBridge();
@@ -97,6 +127,7 @@ async function extractTab(page: Page): Promise<MockBridge> {
     sasDir: '/home/qa/.sandforge-sas',
     datasetDir: '/home/qa/.sandforge-sas/dataset',
   });
+  await bridge.waitForMessage('frozen:status', { timeout: 10_000 });
   await answerAll(page, 'frozen:status', 'frozen:status:response', {
     status: statusWith({ path: RULES_PATH, found: false }),
   });
@@ -123,6 +154,7 @@ test.describe('the Frozen rules drafted from the org, reviewed field by field', 
     const bridge = await extractTab(page);
 
     await expect(page.getByTestId('frozen-rules-draft')).toBeEnabled({ timeout: 10_000 });
+    const statusReads = await postedCount(page, 'frozen:status');
     await page.getByTestId('frozen-rules-draft').click();
     const draft = await bridge.waitForMessage('frozen:rules:draft', { timeout: 10_000 });
     expect(draft.payload).toEqual({ sourceOrgId: expect.any(String) });
@@ -139,7 +171,7 @@ test.describe('the Frozen rules drafted from the org, reviewed field by field', 
       toolingRequests: 1,
     });
     // The page reads the file again once it is written.
-    await bridge.waitForMessage('frozen:status', { timeout: 10_000 });
+    await waitForAnother(page, 'frozen:status', statusReads);
     await answerAll(page, 'frozen:status', 'frozen:status:response', {
       status: statusWith(DRAFTED_RULES),
     });
