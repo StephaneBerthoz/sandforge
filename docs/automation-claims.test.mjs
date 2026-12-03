@@ -286,8 +286,17 @@ test('no step config asks where to deliver something nothing delivers', () => {
   // the panel is the surface a user types into: a "Channel" box collects an
   // address no code reads, on a step that is refused and on the notification
   // step alike, which shows its message in VS Code and nowhere else.
+  const handled = handledStepTypes();
   for (const type of allStepTypes()) {
-    const entry = stepLibraryEntry(type);
+    // The library lists the step types a pipeline runs: a refused one has no
+    // entry there, and declares no field.
+    const entry = handled.includes(type) ? stepLibraryEntry(type) : '';
+    if (!handled.includes(type)) {
+      assert.ok(
+        !stepLibrary.includes(`type: '${type}',`),
+        `StepLibrary.ts lists the '${type}' step, which no pipeline runs`,
+      );
+    }
     const schema = entry.match(/configSchema: \{([\s\S]*?)\}\s*,?\s*$/);
     for (const [, key] of schema ? schema[1].matchAll(/(\w+):\s*\{/g) : []) {
       // A Rewind step's acceptEmails asks no address: it accepts what the org's

@@ -197,9 +197,13 @@ describe("sf's -o and --target-org, typed under sf", () => {
       ]);
     }
     for (const step of ['load', 'verify', 'remove']) {
-      expect(await handed('frozen', [step, '--config', 'f.json', '--target-org', 'DEV'])).toEqual(
-        [step, '--config', 'f.json', '--target', 'DEV'],
-      );
+      expect(await handed('frozen', [step, '--config', 'f.json', '--target-org', 'DEV'])).toEqual([
+        step,
+        '--config',
+        'f.json',
+        '--target',
+        'DEV',
+      ]);
     }
     expect(process.exitCode).toBeUndefined();
   });
