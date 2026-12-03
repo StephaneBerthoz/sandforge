@@ -480,6 +480,54 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     }
   });
 
+  it('leaves out the field the run’s file says it matched on, for a run of objects named on a command line, whose configuration it is not given', async () => {
+    // `--object Contact:Key_Email__c`: an upsert on that key, which the run
+    // writes as read; no configuration is kept of a run of the line.
+    FIELDS.Contact.push(writable('Key_Email__c', 'email'));
+    try {
+      const verification = await verify({
+        run: { matchFields: { Contact: 'Key_Email__c' } },
+        target: { [C1.t]: { Key_Email__c: 'jane@acme.com' } },
+      });
+
+      expect(verification.contactPoints).toEqual({ records: 3, reachable: 0, fields: [] });
+      expect(verification.verdict).toBe('verified');
+    } finally {
+      FIELDS.Contact.pop();
+    }
+  });
+
+  it('counts the field a configuration matches on now when the run’s file says the run matched on none of it', async () => {
+    // Its file names what the run matched on: the configuration, edited
+    // since, is not what the run wrote by.
+    FIELDS.Contact.push(writable('Key_Email__c', 'email'));
+    try {
+      const contact: SyncObjectConfig = {
+        objectApiName: 'Contact',
+        operation: 'upsert',
+        externalIdField: 'Key_Email__c',
+        fieldMappings: [],
+        transformRules: [],
+        excludedFields: [],
+        addOnFields: [],
+        batchSize: 200,
+        insertOrder: 1,
+      };
+
+      const verification = await verify(
+        { run: { matchFields: {} }, target: { [C1.t]: { Key_Email__c: 'jane@acme.com' } } },
+        { objects: [contact] },
+      );
+
+      expect(verification.contactPoints.fields).toEqual([
+        { objectApiName: 'Contact', field: 'Key_Email__c', values: 1 },
+      ]);
+      expect(verification.verdict).toBe('partial');
+    } finally {
+      FIELDS.Contact.pop();
+    }
+  });
+
   it('says why nothing was compared when the source cannot be read, and checks no lookup', async () => {
     const { target } = orgs();
 

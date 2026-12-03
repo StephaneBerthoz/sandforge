@@ -83,8 +83,10 @@ export interface SyncRunToVerify {
   run: SyncRunKept;
   /**
    * The objects of the configuration it ran: their mappings, transformations,
-   * add-ons, exclusions and the field an upsert matched on. Absent — a run of
-   * objects named on a command line — each object is written as read.
+   * add-ons, exclusions and the field an upsert matched on — the run's file
+   * says that field first (`SyncRunKept.matchFields`). Absent — a run of
+   * objects named on a command line — each object is written as read, but
+   * for the field its file says it matched on.
    */
   objects?: readonly SyncObjectConfig[];
   /**
@@ -459,9 +461,18 @@ export class SyncRunVerifier {
       // A file's copy is read back with the records; its body is no field to compare.
       if (SYNC_FILE_OBJECTS.includes(object.objectApiName)) continue;
       const objectConfig = configOf.get(object.objectApiName);
+      // The field the run matched on, as its file says it; the configuration's,
+      // for a file kept before files said it.
+      const matchField =
+        run.matchFields !== undefined
+          ? run.matchFields[object.objectApiName]
+          : objectConfig?.externalIdField;
       let fields: ObjectFields;
       try {
-        fields = await this.objectFields(object, objectConfig, sourceOrg, input.writtenWithout);
+        fields = await this.objectFields(object, objectConfig, sourceOrg, {
+          ...(input.writtenWithout ? { writtenWithout: input.writtenWithout } : {}),
+          ...(matchField !== undefined ? { matchField } : {}),
+        });
       } catch (err: unknown) {
         const reason = extractErrorMessage(err);
         contactUnchecked ??= `${object.objectApiName}: ${reason}`;
@@ -524,14 +535,14 @@ export class SyncRunVerifier {
    * from the source's under its configuration's mappings, exclusions and
    * add-ons — the target's own names where the source cannot be read —, each
    * a record it creates may set, or one it writes over; of them, those
-   * compared and those that hold a contact point, but the field an upsert
-   * matched on, which the run writes as read.
+   * compared and those that hold a contact point, but `run.matchField`, the
+   * field the run matched on, which it writes as read.
    */
   private async objectFields(
     object: ObjectWrites,
     objectConfig: SyncObjectConfig | undefined,
     source: SourceOrg | undefined,
-    writtenWithout: SyncRunToVerify['writtenWithout'],
+    run: { writtenWithout?: SyncRunToVerify['writtenWithout']; matchField?: string },
   ): Promise<ObjectFields> {
     const name = object.objectApiName;
     const target = describedFieldsSchema.parse(await this.deps.target.describe(name)).fields;
@@ -564,8 +575,8 @@ export class SyncRunVerifier {
         ),
       ).map(nameKey),
     );
-    const leftOut = new Set((writtenWithout?.[name] ?? []).map(nameKey));
-    const key = config.externalIdField ? nameKey(config.externalIdField) : undefined;
+    const leftOut = new Set((run.writtenWithout?.[name] ?? []).map(nameKey));
+    const key = run.matchField !== undefined ? nameKey(run.matchField) : undefined;
     const writes = (f: DescribedField): boolean =>
       written.has(nameKey(f.name)) &&
       !leftOut.has(nameKey(f.name)) &&

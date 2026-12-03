@@ -277,6 +277,45 @@ describe('sandforge-sync --verify', () => {
     expect(verifierCalls[0]?.input.anonymized).toEqual({ Contact: ['Email', 'LastName'] });
   });
 
+  it('hands the verifier the field each object matched on, as the summary of a run of the line says it, and as its file says it when there is one', async () => {
+    // `--object Contact:Email_Key__c`: no configuration is kept of a run of
+    // the line, and the key it wrote as read was counted reachable.
+    const created = runSummary().created as Record<string, unknown>;
+    const alone = file(
+      runSummary({ created: { ...created, matchFields: { Contact: 'Email_Key__c' } } }),
+    );
+
+    expect(await run(['--verify', alone, '--target', 'TGT'])).toBeUndefined();
+    expect(verifierCalls[0]?.input.run.matchFields).toEqual({ Contact: 'Email_Key__c' });
+
+    const runFile = join(dir, 'sync-runs', 'sandforge-sync-1.ndjson');
+    mkdirSync(join(dir, 'sync-runs'), { recursive: true });
+    writeFileSync(
+      runFile,
+      [
+        {
+          run: {
+            runId: 'sandforge-sync-1',
+            configId: 'sandforge-sync',
+            configName: 'sandforge-sync',
+            sourceOrgId: 'SRC',
+            targetOrgId: TARGET_ORG,
+            startedAt: '2026-10-01T09:59:00.000Z',
+            matchFields: { Contact: 'Key_Phone__c' },
+          },
+        },
+        { object: 'Contact', created: [fakeId('003', 1)], at: '2026-10-01T09:59:40.000Z' },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n'),
+      'utf8',
+    );
+    const withFile = file(runSummary({ created: { ...created, runFile } }), 'with-file.json');
+
+    expect(await run(['--verify', withFile, '--target', 'TGT'])).toBeUndefined();
+    expect(verifierCalls[1]?.input.run.matchFields).toEqual({ Contact: 'Key_Phone__c' });
+  });
+
   it('verifies from the run’s file, named by its id, as --remove takes it', async () => {
     mkdirSync(join(dir, 'sync-runs'), { recursive: true });
     writeFileSync(

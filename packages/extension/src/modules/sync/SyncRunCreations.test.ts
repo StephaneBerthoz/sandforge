@@ -18,6 +18,7 @@ import {
   overwrittenCount,
   readRunFile,
   settled,
+  syncMatchFieldsOf,
   syncRemovalPlan,
   syncRestorePlan,
   syncUndeletePlan,
@@ -123,6 +124,39 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
       pid: 4242,
       hostStartedAt: '2026-10-14T07:00:00.000Z',
     });
+  });
+
+  it('names in its first line the field each object’s writes matched on, which its verification does not count, and reads a run whose value does not read without it', async () => {
+    const { deps, files } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder({
+      ...start('run-1'),
+      matchFields: syncMatchFieldsOf([
+        { objectApiName: 'Contact', externalIdField: 'Email_Key__c' },
+        { objectApiName: 'Account' },
+        // No API name: left out, never written.
+        { objectApiName: 'Case', externalIdField: 'Key; DROP' },
+      ]),
+    });
+
+    recorder.note('Contact', [fakeId('003', 1)]);
+    await recorder.flush();
+
+    expect((await store.get('run-1'))?.matchFields).toEqual({ Contact: 'Email_Key__c' });
+
+    // Written otherwise by hand, the run is still read, and still removable.
+    const file = path.join(DIR, 'run-1.ndjson');
+    const [head, ...rest] = (files.get(file) ?? '').split('\n');
+    const run = (JSON.parse(head) as { run: Record<string, unknown> }).run;
+    files.set(
+      file,
+      [JSON.stringify({ run: { ...run, matchFields: { Contact: 'not a field' } } }), ...rest].join(
+        '\n',
+      ),
+    );
+    const read = await store.get('run-1');
+    expect(read?.created).toEqual([{ objectApiName: 'Contact', ids: [fakeId('003', 1)] }]);
+    expect(read?.matchFields).toBeUndefined();
   });
 
   it('reads back each object once, in the order first written, each id once, and how the run ended', async () => {

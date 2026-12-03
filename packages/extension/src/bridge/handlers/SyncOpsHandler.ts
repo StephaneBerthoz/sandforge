@@ -138,9 +138,10 @@ import {
   type SyncFileDeps,
   type SyncFileStore,
 } from '../../modules/sync/SyncFiles.js';
-import type {
-  SyncCreationRecorder,
-  SyncRunCreations,
+import {
+  syncMatchFieldsOf,
+  type SyncCreationRecorder,
+  type SyncRunCreations,
 } from '../../modules/sync/SyncRunCreations.js';
 import {
   BEFORE_RUN_DELETED_WORDS,
@@ -2689,6 +2690,9 @@ export class SyncOpsHandler implements DomainHandler {
       sourceOrgId: config.sourceOrgId,
       targetOrgId: config.targetOrgId,
       ...(targetOrganizationId ? { targetOrganizationId } : {}),
+      // The key each object matched on, written as read: its verification
+      // reads it once the configuration is neither saved nor in the history.
+      matchFields: syncMatchFieldsOf(config.objects),
     });
     // What it writes over, its values kept first in the DataOps store, as a
     // backup of the target: what its removal gives back.

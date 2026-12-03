@@ -192,7 +192,8 @@ function subjectOfSummary(path: string): VerifySubject {
   }
   let run = runOfSummary(summary, earlier);
   // The run's file, when the summary names it and it is that run's: which
-  // source record each record came from, and who the run wrote as.
+  // source record each record came from, who the run wrote as, and the key
+  // each object matched on.
   const file = summary.created?.runFile;
   if (file !== undefined && existsSync(file)) {
     try {
@@ -204,6 +205,8 @@ function subjectOfSummary(path: string): VerifySubject {
           ...(kept.runUserId ? { runUserId: kept.runUserId } : {}),
           ...(kept.firstWrittenAt ? { firstWrittenAt: kept.firstWrittenAt } : {}),
           ...(kept.lastWriteAt ? { lastWriteAt: kept.lastWriteAt } : {}),
+          // The key each object matched on, as the run's file says it.
+          ...(kept.matchFields ? { matchFields: kept.matchFields } : {}),
         };
       }
     } catch {

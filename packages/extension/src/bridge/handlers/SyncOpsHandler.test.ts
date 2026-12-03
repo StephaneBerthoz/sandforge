@@ -1967,6 +1967,22 @@ describe('SyncOpsHandler', () => {
       });
     });
 
+    it('names in the run’s file the field each object matched on, which its verification reads once the configuration is no longer saved', async () => {
+      handler.setRunCreations(creations);
+      creatingOrchestrator({});
+
+      await handler.handle(
+        inboundRequest({
+          id: 'sync-keys-1',
+          type: 'sync:execute',
+          timestamp: Date.now(),
+          payload: { config: validSyncConfig() },
+        } as BaseMessage),
+      );
+
+      expect((await creations.get('sync-keys-1'))?.matchFields).toEqual({ Account: 'Ext_Id__c' });
+    });
+
     it('keeps, under the run’s id, what a run of a configuration sent with no id created, so its removal finds it', async () => {
       // The bridge takes a configuration with no id, which the page always
       // gives and a host may not: its file was written with no configId, the

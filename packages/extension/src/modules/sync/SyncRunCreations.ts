@@ -36,7 +36,12 @@ import {
 } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as z from 'zod';
-import type { ForgeRemovalSpan, ForgeUndoMark, RunCheckpointTaken } from '@sandforge/shared';
+import type {
+  ForgeRemovalSpan,
+  ForgeUndoMark,
+  RunCheckpointTaken,
+  SyncObjectConfig,
+} from '@sandforge/shared';
 import {
   checkpointIdSchema,
   forgeRemovalPlanLeft,
@@ -259,8 +264,37 @@ const headSchema = z.object({
      * are back. Absent from a file written before files named it.
      */
     runUserId: idSchema.optional(),
+    /**
+     * Per object, the field the run's writes of it matched on, when not its
+     * id (`SyncObjectConfig.externalIdField`), by every Sync run from its
+     * configuration as it began (`syncMatchFieldsOf`), none for an object it
+     * matched by id: the field the run writes as read, its email addresses
+     * and phone numbers included, which its verification does not count as
+     * reachable. A run of objects named on the command line
+     * (`--object Contact:Email_Key__c`) keeps no configuration that would
+     * say it. Absent from a file written before, and from a Seed run's. A
+     * value that does not read is left out, never the run.
+     */
+    matchFields: z.record(objectSchema, objectSchema).optional().catch(undefined),
   }),
 });
+
+/**
+ * The field each object of a configuration matches its writes on, when not
+ * its id: what a run's file keeps of them (`SyncRunHead.matchFields`). An
+ * object or a field whose name does not read as one is left out.
+ */
+export function syncMatchFieldsOf(
+  objects: ReadonlyArray<Pick<SyncObjectConfig, 'objectApiName' | 'externalIdField'>>,
+): Record<string, string> {
+  const named = (name: string | undefined): name is string =>
+    name !== undefined && objectSchema.safeParse(name).success;
+  return Object.fromEntries(
+    objects.flatMap(({ objectApiName, externalIdField }) =>
+      named(objectApiName) && named(externalIdField) ? [[objectApiName, externalIdField]] : [],
+    ),
+  );
+}
 
 /**
  * A line per write: the records of one object, or the files, the run created,

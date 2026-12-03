@@ -138,6 +138,7 @@ import {
   readRunFile,
   SYNC_FILE_OBJECTS,
   SYNC_RUNS_DIR,
+  syncMatchFieldsOf,
   syncRemovalPlan,
   syncRestorePlan,
   syncUndeletePlan,
@@ -2361,6 +2362,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     targetOrgId: typed?.id ?? args.target,
     targetAlias: args.target,
     ...(typed ? { targetOrganizationId: typed.id } : {}),
+    // The key each object matched on, which the run writes as read: a run of
+    // the line keeps no configuration that would say it to --verify.
+    matchFields: syncMatchFieldsOf(config.objects),
   });
   // Who the run writes as, for the sweep of its removal: its file takes it
   // whenever the target says, and nothing waits for it, not even the end of
@@ -3283,6 +3287,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             ...(lastWriteAt ? { lastWriteAt } : {}),
             // Its file, which --remove takes it back from too.
             ...(keptInFile ? { runFile: keptInFile } : {}),
+            // The key each object matched on, written as read: --verify
+            // counts no address of it as one the run should have hidden.
+            matchFields: syncMatchFieldsOf(config.objects),
             objects: created,
             // What it wrote over, by id, and the backup its values went to.
             ...(overwritten.length > 0 ? { overwritten } : {}),
@@ -3527,6 +3534,11 @@ const runSummarySchema = z
         // The run's file: where the user the run wrote as is read from when
         // the summary does not say it.
         runFile: z.string().min(1).max(4096).optional(),
+        // The key each object matched on: what --verify does not count.
+        matchFields: z
+          .record(z.string().regex(API_NAME_RE), z.string().regex(API_NAME_RE))
+          .optional()
+          .catch(undefined),
         objects: z.array(
           z.object({
             objectApiName: z.string().regex(API_NAME_RE),
@@ -3617,6 +3629,7 @@ export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState)
     ...(created?.lastWrittenAt ? { lastWrittenAt: created.lastWrittenAt } : {}),
     ...(created?.firstWrittenAt ? { firstWrittenAt: created.firstWrittenAt } : {}),
     ...(created?.lastWriteAt ? { lastWriteAt: created.lastWriteAt } : {}),
+    ...(created?.matchFields ? { matchFields: created.matchFields } : {}),
     created: (created?.objects ?? []).filter((object) => object.ids.length > 0),
     ...((created?.overwritten ?? []).some((object) => object.ids.length > 0)
       ? { overwritten: (created?.overwritten ?? []).filter((object) => object.ids.length > 0) }
