@@ -282,8 +282,11 @@ function dataLines(input: HandoffInput): string[] {
       if (output?.snapshotId !== undefined) {
         parts.push(`snapshot ${code(output.snapshotId)}, taken first`);
       }
-      // A masking that failed or was stopped masked nothing to say verified.
-      if (step.status === 'applied' || step.status === 'partial') {
+      // A masking that failed or was stopped masked nothing to say verified;
+      // one applied that went through no record found none to mask.
+      if (step.status === 'applied' && masked.length === 0) {
+        parts.push('no record to mask, so nothing to verify');
+      } else if (step.status === 'applied' || step.status === 'partial') {
         parts.push(
           verifiedWords(
             step,

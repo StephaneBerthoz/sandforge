@@ -1203,18 +1203,25 @@ async function runMaskStep(
   const answer = answerOf(readMaskRun, ran.stdout, deps.say);
   const masking = answer !== undefined ? maskRunCount(answer) : undefined;
   if (masking?.refusal !== undefined) deps.say(`${resource.name}: ${masking.refusal}`);
+  const verifies = resource.kind === 'mask' && resource.run.verify === true;
   // Asked of a masking that went through, a verification that said nothing
-  // says why, in the script's last words: never taken for one verified.
+  // says why, in the script's last words: never taken for one verified. One
+  // that answered no masking has nothing to verify: it found no record to
+  // mask, ending 0, or a gate refused it after its answer, ending 1 — read as
+  // a verification that said nothing, the first ended partial on every apply
+  // and the second went on as partial, its refusal dropped.
   const verification: EnvStepVerification | undefined =
-    resource.kind === 'mask' &&
-    resource.run.verify === true &&
-    masking !== undefined &&
+    verifies &&
+    masking?.wentThrough === true &&
     masking.refusal === undefined &&
     !isStopCode(ran.code)
       ? (masking.verification ?? {
           unread: (reasonLineOf(ran.stderr) ?? 'its verification said nothing').slice(0, 4_000),
         })
       : undefined;
+  if (verifies && masking !== undefined && masking.wentThrough !== true && ran.code === DONE_EXIT) {
+    deps.say(`${resource.name}: no record to mask, so nothing to verify`);
+  }
   // Killed, it said nothing: what it masked the store's audit trail keeps.
   const wrote =
     masking !== undefined
@@ -1413,18 +1420,17 @@ async function runReplayStep(
  *
  * Asked to verify itself, it is partial too when its verification found a
  * value left or a record not read, or said nothing. The script then ends 1
- * for its verification, its run having gone through: answered with no
- * refusal, the run's own end is read from its answer.
+ * for its verification, its run having gone through: answered with a masking
+ * and no refusal, the run's own end is read from its answer. One that
+ * answered no masking was not verified, and ends by its exit code alone.
  */
 function maskEnd(
   code: number,
   masking: MaskRunCount | undefined,
   verify: { asked: boolean; found?: EnvStepVerification } = { asked: false },
 ): ReturnType<typeof runEnd> {
-  const ran =
-    verify.asked && code === FAILED_EXIT && masking !== undefined && masking.refusal === undefined
-      ? DONE_EXIT
-      : code;
+  const verified = verify.asked && masking?.wentThrough === true;
+  const ran = verified && code === FAILED_EXIT && masking?.refusal === undefined ? DONE_EXIT : code;
   const ended = runEnd(ran, undefined, undefined);
   if (ran !== DONE_EXIT && ran !== PARTIAL_EXIT) return ended;
   const shorts: string[] = [];
@@ -1435,7 +1441,7 @@ function maskEnd(
         `${left} record(s) still hold their original values: the next apply masks them again`,
     );
   }
-  const unverified = verify.asked ? maskVerifiedShort(verify.found) : undefined;
+  const unverified = verified ? maskVerifiedShort(verify.found) : undefined;
   if (unverified !== undefined) shorts.push(unverified);
   if (shorts.length > 0) {
     return { status: 'partial', counts: PARTIAL_EXIT, stops: false, short: shorts.join('; ') };

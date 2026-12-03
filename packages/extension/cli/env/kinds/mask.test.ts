@@ -476,6 +476,7 @@ describe('what the script answers', () => {
       objects: [{ object: 'Contact', masked: 2, refused: 1, notMasked: 1 }],
       snapshotId: 'cli-dataops-anonymize-1-a-snapshot',
       short: missingFieldLine('Contact', 'Nickname__c'),
+      wentThrough: true,
     });
     // A failure names its snapshot too: that is when one is wanted.
     expect(
@@ -489,8 +490,22 @@ describe('what the script answers', () => {
         ],
       }),
     ).toEqual({ objects: [], snapshotId: 'x-snapshot', refusal: 'QUERY_TIMEOUT' });
-    // Nothing under its condition: no result posted, nothing masked.
+    // Nothing under its condition: no result posted, nothing masked, nothing went through.
     expect(maskRunCount({ ...answer, posted: [] })).toEqual({ objects: [] });
+    // Refused by a gate after its answer, as the automation the org runs refuses it: the same.
+    expect(
+      maskRunCount({
+        ...answer,
+        posted: [
+          {
+            type: 'dataops:automation:response',
+            payload: {
+              refusals: [{ code: 'AUTOMATION_NOT_ACCEPTED', message: 'It runs a flow.' }],
+            },
+          },
+        ],
+      }),
+    ).toEqual({ objects: [] });
     // A run in slices names its set, which --restore takes as it takes a snapshot.
     expect(
       maskRunCount({

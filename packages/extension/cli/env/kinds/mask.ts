@@ -708,6 +708,13 @@ export interface MaskRunCount {
   short?: string;
   /** What its verification found, when it was asked one and said it: its attestation. */
   verification?: MaskVerified;
+  /**
+   * The masking itself answered: past its gates, it went through its records.
+   * A run that found none to mask, or that a gate refused after printing its
+   * answer — the automation the org runs, a field history the user may not
+   * delete —, posts no result of a masking: it has nothing to verify.
+   */
+  wentThrough?: true;
 }
 
 /** A verification that said what it found, as a step carries it. */
@@ -748,11 +755,8 @@ export function shownMaskAnswer(answer: MaskRunAnswer): MaskRunAnswer {
  * that found nothing to mask posts no result, and masked nothing.
  */
 export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
-  const result = resultSchema.safeParse(
-    postedOf(answer.posted, 'dataops:anonymize:response') ??
-      postedOf(answer.posted, 'dataops:error') ??
-      {},
-  );
+  const masked = postedOf(answer.posted, 'dataops:anonymize:response');
+  const result = resultSchema.safeParse(masked ?? postedOf(answer.posted, 'dataops:error') ?? {});
   const data = result.success ? result.data : {};
   const objects = (data.objects ?? []).map((object) => ({
     object: object.objectApiName,
@@ -773,6 +777,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     ...(error !== undefined ? { refusal: error } : {}),
     ...(missing.length > 0 ? { short: missing.join('; ') } : {}),
     ...(verification !== undefined ? { verification } : {}),
+    ...(masked !== undefined ? { wentThrough: true as const } : {}),
   };
 }
 

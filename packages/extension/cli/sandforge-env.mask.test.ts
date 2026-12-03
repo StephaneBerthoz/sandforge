@@ -36,6 +36,7 @@ import { OUTPUT_MASK_DESTROYED_WHY, OUTPUT_MASK_WHY } from './env/envOutput.js';
 import { openEnvStore } from './env/envState.js';
 import { typedWord } from './invocation.js';
 import type { CommandRunner } from './scriptRunner.js';
+import { refusedLine } from './runRefused.js';
 import { missingFieldLine } from './sandforge-dataops.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
@@ -429,6 +430,105 @@ describe('a mask resource', () => {
     expect(step?.objects[0]?.reason).toBe(
       'not verified: verify refused (BACKUP_NOT_FOUND): no snapshot of it here',
     );
+  });
+
+  it('ends applied a masking asked to verify itself whose condition selects no record: nothing masked, nothing to verify, and the next plan keeps it', async () => {
+    // The script says "Nothing to mask", answers no result and exits 0. Read
+    // as a verification that said nothing, it ended partial, exit 3, the note
+    // said it masked, and every plan after it replaced it: a pipeline on an
+    // org with nothing to mask failed on every run.
+    writeFile(file({ verify: true, where: "LastName = 'Nobody'" }, { audits: { handoff: true } }));
+
+    const applied = await apply();
+
+    expect(applied.code, applied.said).toBe(0);
+    expect(maskings()).toEqual([expect.arrayContaining(['--verify', '--yes', '--json'])]);
+    const [step] = applied.result.steps;
+    expect(step).toMatchObject({ resource: 'customers', status: 'applied', exitCode: 0 });
+    expect(step?.objects).toEqual([]);
+    expect(step?.verification).toBeUndefined();
+    expect(step?.refusal).toBeUndefined();
+    expect(applied.said).toContain('customers: no record to mask, so nothing to verify');
+    expect((await stateOf()).state?.resources['customers']?.status).toBe('applied');
+    const note = readFileSync(applied.result.handoff!.path, 'utf8');
+    expect(note).toContain('no record to mask, so nothing to verify');
+    expect(note).not.toMatch(/`customers` \(mask\):[^\n]*\bmasked, not verified/);
+
+    const again = await run(['plan', '--org', 'TGT', '--json', '--fail-on-change']);
+
+    expect(again.code, again.said).toBe(0);
+    expect(envPlanSchema.parse(again.answer).actions).toMatchObject([
+      { resource: 'customers', action: 'keep' },
+    ]);
+  });
+
+  it('fails, exit 1, and stops the apply at a masking asked to verify itself that its script refused before its first write, the refusal kept', async () => {
+    // What the org runs as the records are written over, read again at the
+    // run — none were there for the plan's dry run to read it on, or the org
+    // changed since —: the script prints its answer, then its refusal, and
+    // ends 1. Read as a run its verification failed, it ended partial, exit
+    // 3, no refusal kept, and the apply went on to the next resource.
+    writeFile({
+      ...file({ verify: true }),
+      resources: {
+        customers: { ...file({ verify: true }).resources.customers },
+        own: {
+          kind: 'mask',
+          rules: 'contact-points',
+          object: 'Contact',
+          where: "LastName = 'Own'",
+        },
+      },
+    });
+    const refusal = {
+      code: 'AUTOMATION_NOT_ACCEPTED',
+      message:
+        'TGT runs automation on the records this masking writes over: Contact: Apex trigger ' +
+        'ContactGuard (before update). Nothing was written. Add --accept-automation to mask ' +
+        'all the same.',
+    };
+    const refusing: CommandRunner = async (script, args, signal) => {
+      if (
+        script !== 'sandforge-dataops' ||
+        args.includes('--dry-run') ||
+        !args.includes('--verify')
+      )
+        return world.runner(script, args, signal);
+      return {
+        code: 1,
+        stdout: JSON.stringify({
+          tool: 'sandforge-dataops',
+          command: 'run',
+          org: 'TGT',
+          anonymizationMode: 'standard',
+          posted: [
+            {
+              type: 'dataops:automation:response',
+              payload: { act: 'masking', objects: [], lines: [], emails: [], refusals: [refusal] },
+            },
+          ],
+        }),
+        stderr: `${refusedLine(refusal)}\n`,
+      };
+    };
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner: refusing });
+
+    expect(ran.code, ran.said).toBe(1);
+    const result = envRunResultSchema.parse(ran.answer);
+    expect(result.steps).toHaveLength(1);
+    const [step] = result.steps;
+    expect(step).toMatchObject({
+      resource: 'customers',
+      status: 'failed',
+      exitCode: 1,
+      refusal: refusedLine(refusal),
+    });
+    expect(step?.verification).toBeUndefined();
+    expect((await stateOf()).state?.resources['customers']?.status).toBe('failed');
+    // The apply stopped there: the next masking was never run.
+    expect(fieldOf(own, 'Email')).toBe('own@example.com');
+    expect(fieldOf(copied[0], 'Email')).toBe('ada@example.com');
   });
 
   it('carries a masking the script refused before its first write into the step, in the words it said on stderr', async () => {
