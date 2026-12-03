@@ -565,10 +565,15 @@ export function gatedPlanAnswerOf(
 // those inactive — what a page lists for its user to tick, before a plan
 // says what a run would change.
 //
-// Only people who sign in are listed: a user whose `UserType` is not
-// `Standard` is the org's own — the automated process, a site's guest, a
-// Chatter Free user —, as Forge's owner list reads them (`orgUsers.ts`). The
-// user connected is left out: a run refuses to lock it out (`USERS_SELF`).
+// Only the org's own people who sign in are listed: `UserType` `Standard`,
+// as Forge's owner list reads them (`orgUsers.ts`). Every other type is left
+// out, and on purpose: the org's own users — the automated process, a
+// site's guest, a Chatter Free user —, and the customers and partners of an
+// Experience Cloud site (`PowerCustomerSuccess`, `PowerPartner`,
+// `CspLitePortal`, `CustomerSuccess`…). In a Partial or Full Copy sandbox
+// those are real customers and partners, not testers: handing them back
+// would make a real person's address reachable from the sandbox. The user
+// connected is left out too: a run refuses to lock it out (`USERS_SELF`).
 //
 // Reads only, through the port a run reads and writes by (`usersOrg.ts`): the
 // users under `.invalid` or inactive, then the logins frozen, then the frozen
@@ -606,7 +611,7 @@ export interface UsersToRestore {
 /** The columns read of a user. */
 const COLUMNS = 'Id, Username, Email, IsActive, Profile.Name';
 
-/** People who sign in: the org's own users have another type. */
+/** The org's own people who sign in: neither its system users nor a site's customers and partners. */
 const PEOPLE = "UserType = 'Standard'";
 
 /** Ids of an `IN` in one statement. */

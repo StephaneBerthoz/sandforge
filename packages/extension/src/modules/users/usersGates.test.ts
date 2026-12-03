@@ -546,6 +546,36 @@ describe('the users of a sandbox to hand back', () => {
     expect(read.total).toBe(3);
   });
 
+  it('leave out the customers and partners of an Experience Cloud site, real people in a copy of production', async () => {
+    const setup = acmeSetup();
+    const external = (id: string, username: string, userType: string): TestUser => ({
+      id,
+      username,
+      email: `${username}.invalid`,
+      isActive: true,
+      profileId: ACME.profiles.standard,
+      userType,
+      frozen: true,
+    });
+    const org = usersTestOrg({
+      ...setup,
+      users: [
+        ...setup.users,
+        external('005000000000011AAA', 'buyer@customer.example.uat', 'PowerCustomerSuccess'),
+        external('005000000000012AAA', 'reseller@partner.example.uat', 'PowerPartner'),
+        external('005000000000013AAA', 'member@site.example.uat', 'CspLitePortal'),
+        external('005000000000014AAA', 'client@portal.example.uat', 'CustomerSuccess'),
+      ],
+    });
+    const read = await usersToRestoreOf(usersOrgOf(org.connection));
+    expect(read.users.map((user) => user.username)).toEqual([
+      'erp.integration@acme.com.uat',
+      'jane.qa@acme.com.uat',
+      'paul.qa@acme.com.uat',
+    ]);
+    expect(read.total).toBe(3);
+  });
+
   it(`list ${USERS_MAX} at most, and count them all`, async () => {
     const setup = acmeSetup();
     const many: TestUser[] = Array.from({ length: USERS_MAX + 5 }, (_, at) => ({
