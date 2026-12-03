@@ -4323,7 +4323,7 @@
     "dataopsContent": "Data operations on the org picked at the top of the page:\n- Masking masks fields in place with a built-in template such as GDPR, CCPA or HIPAA, or one of your own from Create template; unless you untick Keep the values first, it backs up what it masks, so Restore… can put it back. Create backup, beside the template, copies the objects it masks to this machine.\n- Backups lists every backup of the org, each with Restore…, Export and Delete. Restore… asks first, naming the org and each object, and whether to write every row back; unticked, it writes only the rows changed since. A backup is no checkpoint: before a risky run on a sandbox, take a checkpoint.\n- Personal data finds the fields holding personal data, then one person's records by email, name or phone, to export, erase or delete after a review and a typed confirmation.\n- Cleanup counts stale records, empty lookups, repeated values and how often each field is filled, to export or delete after a review and a typed confirmation, 1,000 at a time.\n- Emptying deletes every record of the objects you pick, or of the whole org, once Simulate has counted what goes and you have typed the org's name.",
     "automationContent": "Visual pipeline builder:\n- Under Add a step, the page offers the step types a pipeline runs: Sync, Seed, Anonymize, Backup, Checkpoint, Rewind, Compare, Pre-Check, Condition, Delay, Approval and Notification. Sync runs a configuration saved on the Sync page, and one into an org Production Guard asks about needs an Approval step before it. Seed and Anonymize run a template of their pages, never in a production org, behind an Approval step in a sandbox marked Staging, and are never tried again. A Rewind step puts an org back to a checkpoint on this machine, at most the records it is set to, once you confirm it under its preview with the org's alias, else its name or Organization Id. Restore and Delete write to an org and run only from their own pages: a pipeline holding one of them, or a Script, Loop or Parallel step, is refused before it starts\n- A pipeline starts from the Run Pipeline button, at the times a cron expression names while VS Code is open, or when SandForge notices a refresh of a sandbox you choose\n- Execution history: status, total duration and errors of each run, what each of its steps did, and the starts a trigger missed\n- Pipeline templates on the Templates tab",
     "forgeContent": "Forge copies a record and what it relates to, from the org selected in the side panel into a sandbox, a scratch org or a Developer Edition org; it refuses any other org. IDs are remapped as records are written.\n- Before Execute Forge, on Review: Simulate checks every record here, sends nothing; Rehearse: the target tries a sample, rolled back; costs API calls.\n- Emails and phone numbers are neutralized (.invalid, fictional numbers) unless you tick Keep emails and phone numbers as they are. Anonymize PII masks names, addresses and other personal fields.\n- Save as template, on a run's results, keeps its record or query, depth, options and decisions; the Template tab runs it again, and Import a template reads one from a file.\n- Clone directly, in Other ways to start, runs discovery then the clone without stopping on the graph or Review; Production Guard judges it as any run.\n- Graph or table: up to 25 objects are drawn as a graph, more as a table, as on a panel under 560 px; Graph View / Table View or the sandforge.forge.graphView setting picks the view.\n- A record type with no active record type of the same API name on the target keeps its source Id, and the SandForge log names it.",
-    "frozenContent": "Frozen Dataset extracts a dataset from a source sandbox once and replays it after every refresh:\n- Extract: root records chosen by coverage matrix, within a volume budget\n- Rules file: Run extraction needs one, at ~/.sandforge-sas/rules.json unless the configuration moves it. Create rules file writes an empty one, which clears every field without a rule; a rule names its field as Object.Field and a generator such as email, firstName, clear or keep (approved), and Rules format lists them all\n- Pseudonymization is deterministic, keyed by SANDFORGE_FROZEN_SALT where it is set, else by the salt kept in VS Code's secret storage, which the first extraction makes if none is kept yet\n- A four-point check must pass before the dataset is written\n- Load: into a sandbox, a scratch org or a Developer Edition org, never into a production org or a sandbox marked Staging, with an optional Pilot on one root record first, and a verification pass after the load",
+    "frozenContent": "Frozen Dataset extracts a dataset from a source sandbox once and replays it after every refresh:\n- Extract: root records chosen by coverage matrix, within a volume budget\n- Rules file: Run extraction needs one, at ~/.sandforge-sas/rules.json unless the configuration moves it. Create rules file writes an empty one, which clears every field without a rule; a rule names its field as Object.Field and a generator such as email, firstName, clear or keep (approved), and Rules format lists them all; Draft rules from the org proposes one for each field from the org's classification and the fields' types: free text is redacted, and a value such as an amount or a date is proposed for keeping, cleared until approved\n- Pseudonymization is deterministic, keyed by SANDFORGE_FROZEN_SALT where it is set, else by the salt kept in VS Code's secret storage, which the first extraction makes if none is kept yet\n- A four-point check must pass before the dataset is written\n- Load: into a sandbox, a scratch org or a Developer Edition org, never into a production org or a sandbox marked Staging, with an optional Pilot on one root record first, and a verification pass after the load",
     "aiContent": "AI Assistant, with your own Anthropic key:\n- Chat; Forge's AI tab, which drafts a SOQL query from your question; custom personas, AI field rules and Draft from your own text in Seed\n- Pipeline drafts in Automation\n- A built-in table of Salesforce error codes answers the codes it knows first, on your machine, AI on or off, and sends nothing\n- Nothing is sent for a fixed list of SandForge's own messages, such as a declined production confirmation, a duplicate run, or a CRUD, FLS or Production Guard refusal, nor for any failure while no SandForge view is open\n- While AI is on, any other failed Seed, Sync, DataOps or Automation run sends its error message, with its Salesforce Ids replaced by <id>, and the suggestion comes back as a VS Code notification\n- Turn that sending off with sandforge.ai.errorResolution: the rest of the assistant keeps working\n- Monitor's anomaly scan is rule-based: it runs with AI off and no key\n- Configure your API key in Settings > AI",
     "shortcutsContent": "Ctrl+K — Command palette\nAlt+N — Reach the latest notification that stays on screen\nEscape — Close modals and dialogs\nTab — Navigate between elements\nArrow keys — Move between tabs\nEnter/Space — Activate buttons and links\nG then a letter — Open a page:",
     "faqContent": "Q: I have one empty org. Where do I start?\nA: Seed, CRM Starter: linked accounts, contacts, opportunities and cases, with no second org and no AI key.\n\nQ: Does SandForge write to a production org?\nA: Forge, Frozen Dataset loads, Checkpoints and Compare's deploy refuse a production org; deletes are refused there too; every other write there asks first, and no setting turns that off. A sandbox holding real data (full copy, UAT): open its Edit dialog on Organizations and tick Staging, and Production Guard then asks before every delete, deployment and write over 10,000 records.\n\nQ: Can I undo a sync operation?\nA: Mostly. Its removal, from its results or its history entry, deletes what it created and gives the records it updated their values from before, kept on this machine for sandforge.backup.maxAgeDays. A session of the Real-Time tab is taken back under Earlier sessions once it has stopped. Before a risky run on a sandbox, take a checkpoint (Checkpoints → Take a checkpoint): Rewind… returns the org's data to it.\n\nQ: How to fix timeout errors?\nA: Lower sandforge.seed.defaultBatchSize or sandforge.sync.defaultBatchSize and split a large run. Grappe does not make a run faster.",
@@ -4421,7 +4421,7 @@
     "frozen": {
       "step1": "On the Extract tab, fill in Root object and click Save configuration.",
       "step2": "Pick the Source org, then click Run selection: it picks the root records there.",
-      "step3": "Click Create rules file (every field without a rule is cleared), then click Run extraction.",
+      "step3": "Click Draft rules from the org, review the rules it proposes and approve the fields to keep, then click Run extraction.",
       "step4": "On the Load tab, pick the Target org (sandbox) to fill, then click Run load.",
       "step5": "Read the Post-load verification that follows the load; Verify runs it again.",
       "tip": "Simulate writes nothing, a load never goes into a production org, and Remove the records this load created deletes them."
@@ -6718,7 +6718,8 @@
       "summaryRecords_one": "{{count}} record frozen",
       "summaryRecords_other": "{{count}} records frozen",
       "summaryFiles_one": "{{count}} file",
-      "summaryFiles_other": "{{count}} files"
+      "summaryFiles_other": "{{count}} files",
+      "proposedKeepsCleared": "Cleared, a keep proposed and not approved: {{fields}}. Approve them in the rules review, then run the extraction again."
     },
     "control": {
       "check": "Check",
@@ -6984,6 +6985,52 @@
       "written": "Written to {{path}} (rules {{version}}): {{fields}} will be cleared. Run the extraction again for the dataset to clear them.",
       "alreadyRuled": "Already ruled in the file, left as declared: {{fields}}.",
       "failed": "The rules file was not written: {{reason}}"
+    },
+    "rulesReview": {
+      "draft": "Draft rules from the org",
+      "draftHint": "Proposes a rule for each field of the objects the selection reaches, from the org's classification, the personal data detector and each field's type. The rules the file holds stay as they are, and no record is read.",
+      "needsSelection": "Run the selection first: the rules are drafted for the objects it reaches.",
+      "drafted_one": "{{count}} rule drafted into {{path}} (rules {{version}}), objects read: {{objects}}; fields already ruled, left as declared: {{ruled}}.",
+      "drafted_other": "{{count}} rules drafted into {{path}} (rules {{version}}), objects read: {{objects}}; fields already ruled, left as declared: {{ruled}}.",
+      "draftedCounts": "Personal, masked by what each holds or cleared: {{personal}} · free text, redacted: {{text}} · company names: {{company}} · values proposed for keeping, cleared until approved: {{value}} · others, cleared: {{other}}",
+      "keptButPersonal": "Kept unmasked by the rules file, though the org now takes them for personal: {{fields}}. Give each another rule in the file.",
+      "unread": "Not read in full: {{objects}}. Their fields were drafted from what could be read, and none of their proposed keeps is approved from the org.",
+      "draftFailed": "The rules were not drafted: {{reason}}",
+      "pending_one": "{{count}} keep proposed waits for approval: its field is cleared until then.",
+      "pending_other": "{{count}} keeps proposed wait for approval: their fields are cleared until then.",
+      "objectSummary_one": "{{object}}: {{count}} rule",
+      "objectSummary_other": "{{object}}: {{count}} rules",
+      "objectPending": "{{count}} to approve",
+      "columns": {
+        "field": "Field",
+        "rule": "Rule",
+        "why": "Why",
+        "approval": "Approval"
+      },
+      "status": {
+        "proposed": "Proposed, cleared until approved",
+        "approved": "Approved",
+        "approvedBy": "Approved by {{by}} on {{at}}"
+      },
+      "approve_one": "Approve the {{count}} ticked field",
+      "approve_other": "Approve the {{count}} ticked fields",
+      "approveHint": "Writes approved: true with your name and the date. The org is read again first: a field it classifies or the detector names is never approved.",
+      "approved_one": "{{count}} field approved by {{by}} in {{path}} (rules {{version}}): kept unmasked from the next extraction.",
+      "approved_other": "{{count}} fields approved by {{by}} in {{path}} (rules {{version}}): kept unmasked from the next extraction.",
+      "approvedNone": "Nothing was approved: the rules file is as it was.",
+      "leftPersonal": "Left proposed, personal as the org reads them now: {{fields}}.",
+      "leftUnread": "Left proposed, the org would not say how it classifies their object: {{fields}}. Approve each in the rules file by hand once reviewed.",
+      "leftNotProposed": "Left proposed, the org no longer proposes keeping them: {{fields}}. Draft the rules again.",
+      "approveFailed": "Nothing was approved: {{reason}}",
+      "basis": {
+        "classification": "Classified by the org",
+        "detector": "Named by the detector",
+        "address": "Part of an address",
+        "company": "Company name",
+        "text": "Free text",
+        "value": "Value of its type",
+        "other": "Other"
+      }
     },
     "loadPhase": {
       "guards": "Safety checks",

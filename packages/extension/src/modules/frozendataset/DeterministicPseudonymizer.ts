@@ -19,6 +19,8 @@
 
 import { createHash, createHmac } from 'node:crypto';
 
+import { redactText, type KnownValue } from '../dataops/textRedaction.js';
+
 /** Environment variable carrying the pseudonymization salt. */
 export const FROZEN_SALT_ENV_VAR = 'SANDFORGE_FROZEN_SALT';
 
@@ -38,6 +40,7 @@ export const PSEUDONYM_GENERATORS = [
   'dateShift',
   'geoRound1',
   'kmRound10',
+  'redact',
 ] as const;
 
 /** Union of supported generator names. */
@@ -286,7 +289,33 @@ export class DeterministicPseudonymizer {
         return this.roundNumber(value, 1);
       case 'kmRound10':
         return this.roundTo(value, 10);
+      case 'redact':
+        return this.redact(value);
     }
+  }
+
+  /**
+   * Redact, the text kept and the personal data it holds replaced where it
+   * stands: DataOps' own (`redactText`), keyed with the salt, so an address
+   * or a number gets the same replacement wherever the dataset holds it, and
+   * the next dataset frozen with the salt the same again.
+   *
+   * A description, a case's subject, a comment: cleared, they took with them
+   * everything a tester reads; kept, they kept the person. A value that is no
+   * text has no text to keep, and is cleared, never kept: a number under a
+   * text's rule is no text that was reviewed.
+   *
+   * @param known - The values the record holds in its other fields, and what
+   *   the dataset holds there instead: a name the text repeats becomes the
+   *   name the record was given.
+   */
+  redact(value: unknown, known: readonly KnownValue[] = []): unknown {
+    if (value === null || value === undefined) return value;
+    if (typeof value !== 'string') return '';
+    return redactText(value, {
+      known,
+      digest: (input) => createHmac('sha256', this.salt).update(`redact|${input}`).digest('hex'),
+    });
   }
 
   /** Raw HMAC-SHA256 digest of `"<generator>|<value>"`. */

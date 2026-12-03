@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { messageLines, parseArgs } from './sandforge-frozen.js';
+
+/** A command line, as `process.argv` hands it over. */
+function argv(...args: string[]): string[] {
+  return ['node', 'sandforge-frozen.ts', ...args];
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Run a parse that is meant to be refused, and report the exit. */
+function refuse(...args: string[]): { code: number | undefined; message: string } {
+  let code: number | undefined;
+  let message = '';
+  vi.spyOn(process, 'exit').mockImplementation(((c?: number) => {
+    code = c;
+    throw new Error('exit');
+  }) as never);
+  vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+    message += chunk;
+    return true;
+  }) as never);
+  try {
+    parseArgs(argv(...args));
+  } catch {
+    // `process.exit` is stubbed to throw so the parse stops where it would.
+  }
+  return { code, message };
+}
+
+describe('sandforge frozen rules', () => {
+  it('reads the rules file alone, drafts it from the source, or approves its proposals', () => {
+    expect(parseArgs(argv('rules', '--config', 'f.json'))).toMatchObject({
+      step: 'rules',
+      draft: false,
+      approve: false,
+    });
+    expect(
+      parseArgs(argv('rules', '--config', 'f.json', '--source', 'SRC', '--draft')),
+    ).toMatchObject({ step: 'rules', draft: true, source: 'SRC' });
+    expect(
+      parseArgs(
+        argv('rules', '--config', 'f.json', '--source', 'SRC', '--approve', '--author', 'Kim'),
+      ),
+    ).toMatchObject({ step: 'rules', approve: true, author: 'Kim' });
+  });
+
+  it('refuses a draft or an approval without the source it reads, both at once, and either on another step', () => {
+    expect(refuse('rules', '--config', 'f.json', '--draft')).toEqual({
+      code: 2,
+      message: 'rules --draft reads the source org: give --source.\n',
+    });
+    expect(refuse('rules', '--config', 'f.json', '--approve').message).toBe(
+      'rules --approve reads the source org again: give --source.\n',
+    );
+    expect(
+      refuse('rules', '--config', 'f.json', '--source', 'SRC', '--draft', '--approve').message,
+    ).toContain('--draft writes the proposals and --approve approves them once reviewed');
+    expect(refuse('extract', '--config', 'f.json', '--source', 'SRC', '--draft').message).toBe(
+      '--draft goes with rules. Run with --help.\n',
+    );
+    expect(refuse('load', '--config', 'f.json', '--target', 'TGT', '--approve').message).toBe(
+      '--approve goes with rules. Run with --help.\n',
+    );
+  });
+
+  it('names after an extraction the fields it cleared for a keep proposed and not approved', () => {
+    const lines = messageLines({
+      type: 'frozen:extract:response',
+      payload: {
+        recordCount: 2,
+        datasetDir: '/sas/dataset',
+        manifest: {
+          version: '1.0.0',
+          volumetry: { measured: { Opportunity: 2 } },
+          coverage: {
+            objects: 1,
+            truncated: false,
+            maxNodes: 50,
+            unboundedObjects: [],
+            proposedKeepsCleared: ['Opportunity.Amount'],
+          },
+        },
+      },
+    });
+
+    expect(lines).toContain(
+      'cleared, a keep proposed and not approved: Opportunity.Amount — approve them with ' +
+        'rules --approve, then extract again',
+    );
+  });
+
+  it("prints a draft's and an approval's answer, and their refusals", () => {
+    const drafted = messageLines({
+      type: 'frozen:rules:draft:response',
+      payload: {
+        rulesPath: '/sas/rules.json',
+        rulesVersion: '1.0.0',
+        created: true,
+        objects: 1,
+        addedByBasis: { value: 1 },
+        proposedKeep: ['Opportunity.Amount'],
+        alreadyRuled: 0,
+        keptButPersonal: [],
+        unread: [],
+        toolingRequests: 1,
+      },
+    });
+    expect(drafted[0]).toContain('rules drafted from the org into /sas/rules.json');
+    expect(drafted).toContain(
+      '  1 value(s) — keep proposed, cleared until approved: Opportunity.Amount',
+    );
+
+    const approved = messageLines({
+      type: 'frozen:rules:approve:response',
+      payload: {
+        rulesPath: '/sas/rules.json',
+        rulesVersion: '1.1.0',
+        approvedBy: 'Kim',
+        approvedAt: '2026-12-03T10:00:00.000Z',
+        approved: ['Opportunity.Amount'],
+        personal: [],
+        unread: [],
+        notProposed: [],
+        notPending: [],
+      },
+    });
+    expect(approved[0]).toContain('1 keep(s) approved by Kim');
+
+    expect(
+      messageLines({
+        type: 'frozen:rules:draft:error',
+        payload: { message: 'No selection found', code: 'SELECTION_MISSING' },
+      }),
+    ).toEqual(['! frozen:rules:draft:error: No selection found [SELECTION_MISSING]']);
+  });
+});

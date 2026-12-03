@@ -25,6 +25,9 @@
  *            first and accepted or muted; with --preview, what it would delete,
  *            read from the target, and nothing deleted
  *   status   what the store knows so far
+ *   rules    the pseudonymization rules file by object; with --draft, draft it
+ *            from the source's classification and the fields' types; with
+ *            --approve, approve the keeps a draft proposed — no record read
  *
  * The configuration is the panel's own (`FrozenProjectConfig`, as JSON) and
  * goes in through the handler's schema. The pseudonymization salt comes from
@@ -67,6 +70,9 @@ import type {
   FrozenReloadSweepListing,
   FrozenRemovalResult,
   FrozenReplayInfo,
+  FrozenRulesApproveResult,
+  FrozenRulesDraftResult,
+  FrozenRulesFileInfo,
   FrozenReplayRequest,
   FrozenSelectProgress,
   FrozenSelectionStop,
@@ -191,6 +197,12 @@ import { loadEmailsLines } from '../src/modules/frozendataset/loadEmails.js';
 import { loadAutomationLines } from '../src/modules/frozendataset/loadAutomation.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf } from './invocation.js';
+import {
+  approveLine,
+  rulesApproveLines,
+  rulesDraftLines,
+  rulesReviewLines,
+} from './frozenRules.js';
 
 const HELP = `sandforge frozen — build and replay a Frozen Dataset, without the editor.
 
@@ -210,6 +222,11 @@ Steps:
              or --mute-automation; with --preview, say what it would delete, and delete
              nothing
   status     what the store knows so far
+  rules      the pseudonymization rules file the extraction reads: each object, each
+             rule, and the keeps a draft proposed that wait for approval, cleared
+             until then; with --draft, draft a rule for each field of the objects
+             the selection reaches (needs --source); with --approve, approve keeping
+             what a draft proposed (needs --source)
 
 Required:
   --config <file>        the project configuration, as the panel saves it (JSON)
@@ -218,7 +235,9 @@ Options:
   --source <alias>       sf CLI alias of the org the dataset is read from
   --target <alias>       sf CLI alias of the sandbox, or Developer Edition org, it is
                          loaded into
-  --author <name>        who froze the dataset, for the manifest   (default: sandforge)
+  --author <name>        who froze the dataset, for the manifest   (default: sandforge);
+                         with rules --approve, who approves (default: the name you
+                         signed in to this machine with)
   --salt-file <file>     the file holding the pseudonymization salt, when
                          SANDFORGE_FROZEN_SALT is not set
   --store <file>         where the run keeps its state   (default: <sasDir>/cli-store.json)
@@ -407,6 +426,22 @@ ${checkpointFirstHelp({
                          before its first delete — what fires as it deletes, its mute
                          or Production Guard — ("refused": {"code", "message"}), as
                          its line names it: refused (CODE): ...
+  --draft                with rules: draft the rules file from the source org — a rule
+                         for each field a load writes of the objects the selection's
+                         graph reaches, from how the org classifies it (Compliance
+                         Categorization, Data Sensitivity Level), the personal data
+                         detector and its type: a personal field masked by what it
+                         holds, free text redacted, an amount, a number, a date, a
+                         checkbox or a picklist proposed for keeping — cleared until
+                         approved. Every rule the file holds is kept as declared, and a
+                         keep of it the org now takes for personal is named. Nothing of
+                         what the records hold is read
+  --approve              with rules: approve keeping every field a draft proposed
+                         keeping that the source, read again, still takes for nothing
+                         personal — written "approved": true with who (--author) and
+                         when; never one the org classifies or the detector names, nor
+                         one of an object whose classification the org would not read,
+                         each named. Review the proposals first, with rules alone
   --help                 this text
 
 The salt that makes pseudonyms repeatable is read from SANDFORGE_FROZEN_SALT,
@@ -446,7 +481,7 @@ SIGHUP. A load is judged by its own report, which ends partial on a verification
 FAILED or PARTIAL; one UNSTABLE is said, and the verify step gives it a code.
 `;
 
-const STEPS = ['select', 'extract', 'load', 'verify', 'remove', 'status'] as const;
+const STEPS = ['select', 'extract', 'load', 'verify', 'remove', 'status', 'rules'] as const;
 type Step = (typeof STEPS)[number];
 
 /** What a step is run with, as its command line, or a replay's, settles it. */
@@ -506,6 +541,10 @@ interface CliArgs {
   goneFirst?: string;
   yes: boolean;
   json: boolean;
+  /** With rules: draft the rules file from the source org. Absent from a replay's step. */
+  draft?: boolean;
+  /** With rules: approve the keeps a draft proposed, the source read again. Absent from a replay's step. */
+  approve?: boolean;
 }
 
 /** What the line reads after its step. */
@@ -526,6 +565,8 @@ const FLAGS: CommandFlags = {
     '--preview',
     '--yes',
     '--json',
+    '--draft',
+    '--approve',
     ...CHECKPOINT_FIRST_FLAGS.switches,
   ],
   values: [
@@ -598,6 +639,27 @@ export function parseArgs(argv: string[]): CliArgs {
   }
   if ((step === 'load' || step === 'verify' || step === 'remove') && !target) {
     process.stderr.write(`${step} works on the target org: give --target.\n`);
+    process.exit(2);
+  }
+  for (const flag of ['--draft', '--approve']) {
+    if (args.includes(flag) && step !== 'rules') {
+      process.stderr.write(`${flag} goes with rules. Run with --help.\n`);
+      process.exit(2);
+    }
+  }
+  if (args.includes('--draft') && args.includes('--approve')) {
+    process.stderr.write(
+      '--draft writes the proposals and --approve approves them once reviewed: run one, ' +
+        'review the rules file, then the other. Run with --help.\n',
+    );
+    process.exit(2);
+  }
+  if (args.includes('--draft') && !source) {
+    process.stderr.write('rules --draft reads the source org: give --source.\n');
+    process.exit(2);
+  }
+  if (args.includes('--approve') && !source) {
+    process.stderr.write('rules --approve reads the source org again: give --source.\n');
     process.exit(2);
   }
   if (args.includes('--sweep') && args.includes('--sweep-list')) {
@@ -735,6 +797,8 @@ export function parseArgs(argv: string[]): CliArgs {
     ...(goneFirst !== undefined ? { goneFirst } : {}),
     yes: args.includes('--yes'),
     json: args.includes('--json'),
+    draft: args.includes('--draft'),
+    approve: args.includes('--approve'),
   };
 }
 
@@ -1682,6 +1746,7 @@ export function messageLines(
           exclusionCosts?: Array<{ objectApiName: string; note: string }>;
           requiredLeftEmpty?: string[];
           keptWithoutARule?: string[];
+          proposedKeepsCleared?: string[];
           encryptedNotKept?: string[];
         };
       };
@@ -1716,6 +1781,14 @@ export function messageLines(
           ? [
               `kept without a rule, the platform's own words: ` +
                 (m.coverage?.keptWithoutARule ?? []).join(', '),
+            ]
+          : []),
+        // Proposed by a draft, kept by no one yet: the dataset holds them empty.
+        ...((m.coverage?.proposedKeepsCleared ?? []).length > 0
+          ? [
+              'cleared, a keep proposed and not approved: ' +
+                `${(m.coverage?.proposedKeepsCleared ?? []).join(', ')} — approve them with ` +
+                'rules --approve, then extract again',
             ]
           : []),
         // Read masked, the dataset would hold the masks.
@@ -2283,6 +2356,10 @@ export function messageLines(
       return removalPreviewLines(p.preview as FrozenRemovalPreview, words);
     case 'frozen:status:response':
       return [JSON.stringify(p.status, null, 2)];
+    case 'frozen:rules:draft:response':
+      return rulesDraftLines(p as unknown as FrozenRulesDraftResult);
+    case 'frozen:rules:approve:response':
+      return rulesApproveLines(p as unknown as FrozenRulesApproveResult);
     default:
       return [];
   }
@@ -3814,8 +3891,48 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       case 'status':
         await send('frozen:status', {});
         break;
+      case 'rules':
+        await runRules();
+        break;
     }
     return 'through';
+  }
+
+  /**
+   * The rules step: the file read and listed; drafted from the source, the
+   * line that approves its proposals said after; or its proposals approved.
+   */
+  async function runRules(): Promise<void> {
+    if (args.draft) {
+      log(
+        `drafting the rules from ${args.source ?? ''}, its classification and its fields' types…`,
+      );
+      await send('frozen:rules:draft', { sourceOrgId });
+      const drafted = posted.find((m) => m.type === 'frozen:rules:draft:response')?.payload as
+        FrozenRulesDraftResult | undefined;
+      if ((drafted?.proposedKeep.length ?? 0) > 0) {
+        log(approveLine(args.configPath ?? '', args.source ?? ''));
+      }
+      return;
+    }
+    if (args.approve) {
+      log(`approving the proposed keeps, ${args.source ?? ''} read again…`);
+      await send('frozen:rules:approve', {
+        sourceOrgId,
+        ...(args.author ? { approvedBy: args.author } : {}),
+      });
+      return;
+    }
+    // Read from the file alone: the status says it, printed as the review.
+    quiet = true;
+    try {
+      await send('frozen:status', {});
+    } finally {
+      quiet = false;
+    }
+    const status = posted.find((m) => m.type === 'frozen:status:response')?.payload?.status as
+      { rules?: FrozenRulesFileInfo } | undefined;
+    for (const line of rulesReviewLines(status?.rules)) log(line);
   }
 }
 

@@ -1406,6 +1406,8 @@ export class ExtensionHandlers {
         'frozen:status',
         'frozen:rules:clear',
         'frozen:rules:create',
+        'frozen:rules:draft',
+        'frozen:rules:approve',
       ],
       this.frozenHandler,
     );

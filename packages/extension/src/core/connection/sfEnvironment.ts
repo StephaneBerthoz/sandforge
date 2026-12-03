@@ -85,7 +85,7 @@ export function describeSfVariables(hostEnv: NodeJS.ProcessEnv = process.env): s
 }
 
 /** The name the user signed in to the machine with, or '' when it cannot be read. */
-function currentUserName(): string {
+export function currentUserName(): string {
   try {
     return userInfo().username;
   } catch {

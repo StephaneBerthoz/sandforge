@@ -4323,7 +4323,7 @@
     "dataopsContent": "Operações de dados na org escolhida no topo da página:\n- Mascaramento mascara os campos diretamente na org com um modelo integrado como GDPR, CCPA ou HIPAA, ou um seu de Criar modelo; a menos que você desmarque Guardar os valores antes, faz backup do que mascara, para que Restaurar… possa devolvê-lo. Criar backup, ao lado do modelo, copia nesta máquina os objetos que ele mascara.\n- Backups lista cada backup da org, cada um com Restaurar…, Exportar e Excluir. Restaurar… pergunta antes, nomeando a org e cada objeto, e se deve gravar de volta cada linha; desmarcado, grava só as linhas que mudaram desde então. Um backup não é um ponto de verificação: antes de uma execução arriscada em uma sandbox, crie um ponto de verificação.\n- Dados pessoais encontra os campos com dados pessoais e depois os registros de uma pessoa por e-mail, nome ou telefone, para exportá-los, anonimizá-los ou excluí-los após uma revisão e uma confirmação digitada.\n- Limpeza conta registros inativos, pesquisas vazias, valores repetidos e com que frequência cada campo é preenchido, para exportá-los ou excluí-los após uma revisão e uma confirmação digitada, 1.000 por vez.\n- Esvaziamento exclui todos os registros dos objetos escolhidos, ou da org inteira, depois que Simular contou o que sai e você digitou o nome da org.",
     "automationContent": "Construtor visual de pipelines:\n- Em Adicionar uma etapa, a página oferece os tipos de etapas que um pipeline executa: Sync, Seed, Anonimização, Backup, Ponto de verificação, Retrocesso, Comparação, Pré-verificação, Condição, Atraso, Aprovação e Notificação. O Sync executa uma configuração salva na página Sync e, se grava em uma org sobre a qual o Production Guard pergunta, precisa de uma etapa Aprovação antes. Seed e Anonimização executam um modelo da própria página, nunca em uma org de produção, depois de uma etapa Aprovação em uma sandbox marcada como Staging, e nunca são tentadas de novo. Uma etapa Retrocesso devolve uma org a um ponto de verificação guardado nesta máquina, no máximo os registros definidos, depois que você a confirma abaixo da prévia com o alias da org, ou, se ela não tiver alias, o nome dela ou o ID da organização. Restauração e Exclusão gravam em uma org e só são executadas pela própria página: um pipeline que contenha uma dessas etapas, ou uma etapa Script, Loop ou Paralelo, é recusado antes de começar\n- Um pipeline começa pelo botão Executar pipeline, nos horários que uma expressão cron indica enquanto o VS Code está aberto, ou quando o SandForge detecta a atualização de uma sandbox escolhida\n- Histórico de execução: status, duração total e erros de cada execução, o que cada uma de suas etapas fez, e os inícios que um gatilho perdeu\n- Modelos de pipeline na aba Modelos",
     "forgeContent": "O Forge copia um registro e o que se relaciona com ele, da org selecionada no painel lateral para uma sandbox, uma scratch org ou uma org Developer Edition; ele recusa qualquer outra org. Os IDs são remapeados na escrita.\n- Antes de Executar Forge, na revisão: Simular verifica aqui cada registro, não envia nada; Ensaiar: o destino testa uma amostra, revertida; consome chamadas de API.\n- E-mails e números de telefone são neutralizados (.invalid, números fictícios), a menos que você marque Manter e-mails e números de telefone como estão. Anonimizar PII mascara nomes, endereços e outros campos pessoais.\n- Salvar como modelo, nos resultados de uma execução, guarda o registro ou a consulta dela, a profundidade, as opções e as decisões; a aba Modelo a executa de novo, e Importar um modelo lê um de um arquivo.\n- Clonar diretamente, em Outras formas de começar, executa a descoberta e depois a clonagem sem parar no grafo nem na revisão; o Production Guard avalia essa execução como qualquer outra.\n- Grafo ou tabela: até 25 objetos são desenhados como grafo, mais como tabela, assim como qualquer grafo em um painel com menos de 560 pixels; Visualização em grafo / Visualização em tabela, ou a configuração sandforge.forge.graphView, escolhe a visualização.\n- Um tipo de registro sem um tipo de registro ativo com o mesmo nome de API no destino mantém o Id de origem, e o log do SandForge informa isso.",
-    "frozenContent": "O Dataset congelado extrai um dataset de uma sandbox de origem uma única vez e o reproduz idêntico após cada atualização:\n- Extração: registros raiz escolhidos por matriz de cobertura, dentro de um orçamento de volume\n- Arquivo de regras: Executar extração precisa de um, em ~/.sandforge-sas/rules.json, a menos que a configuração o mova. Criar arquivo de regras grava um vazio, que esvazia cada campo sem regra; uma regra nomeia o campo como Objeto.Campo e um gerador como email, firstName, clear ou keep (aprovado), e Formato das regras lista todos\n- Pseudonimização determinística, com SANDFORGE_FROZEN_SALT onde ela está definida ou, caso contrário, com o salt guardado no armazenamento secreto do VS Code, que a primeira extração cria se ainda não houver nenhum\n- Uma verificação de quatro pontos precisa passar antes que o dataset seja gravado\n- Carga: em uma sandbox, uma scratch org ou uma org Developer Edition, nunca em uma org de produção nem em uma sandbox marcada como Staging, com um Piloto opcional em primeiro um registro raiz, e uma verificação depois da carga",
+    "frozenContent": "O Dataset congelado extrai um dataset de uma sandbox de origem uma única vez e o reproduz idêntico após cada atualização:\n- Extração: registros raiz escolhidos por matriz de cobertura, dentro de um orçamento de volume\n- Arquivo de regras: Executar extração precisa de um, em ~/.sandforge-sas/rules.json, a menos que a configuração o mova. Criar arquivo de regras grava um vazio, que esvazia cada campo sem regra; uma regra nomeia o campo como Objeto.Campo e um gerador como email, firstName, clear ou keep (aprovado), e Formato das regras lista todos; Redigir regras a partir da org propõe uma para cada campo com base na classificação da org e no tipo dos campos: o texto livre é ocultado, e um valor como um montante ou uma data é proposto para manter, vazio até a aprovação\n- Pseudonimização determinística, com SANDFORGE_FROZEN_SALT onde ela está definida ou, caso contrário, com o salt guardado no armazenamento secreto do VS Code, que a primeira extração cria se ainda não houver nenhum\n- Uma verificação de quatro pontos precisa passar antes que o dataset seja gravado\n- Carga: em uma sandbox, uma scratch org ou uma org Developer Edition, nunca em uma org de produção nem em uma sandbox marcada como Staging, com um Piloto opcional em primeiro um registro raiz, e uma verificação depois da carga",
     "aiContent": "Assistente de IA, com a sua própria chave da Anthropic:\n- O chat; a aba IA do Forge, que redige uma consulta SOQL a partir da sua pergunta; as personas personalizadas, as regras de campo de IA e Redigir a partir do seu próprio texto no Seed\n- Rascunhos de pipeline na Automação\n- Uma tabela integrada de códigos de erro do Salesforce responde primeiro aos códigos que conhece, na sua máquina, com a IA ligada ou desligada, e não envia nada\n- Nada é enviado para uma lista fixa de mensagens do próprio SandForge, como uma confirmação de produção recusada, uma execução duplicada ou uma recusa de CRUD, FLS ou do Production Guard, nem para nenhuma falha enquanto não há uma visão do SandForge aberta\n- Com a IA ativada, qualquer outra execução com falha do Seed, Sync, DataOps ou Automação envia a mensagem de erro, com os Ids do Salesforce substituídos por <id>, e a sugestão volta como uma notificação do VS Code\n- Desative esse envio com sandforge.ai.errorResolution: o restante do assistente continua funcionando\n- A varredura de anomalias do Monitor é baseada em regras: funciona com a IA desativada e sem chave\n- Configure sua chave de API em Configurações > IA",
     "shortcutsContent": "Ctrl+K — Paleta de comandos\nAlt+N — Ir para a última notificação que continua na tela\nEscape — Fechar modais e diálogos\nTab — Navegar entre elementos\nSetas — Passar de uma aba para outra\nEnter/Espaço — Ativar botões e links\nG e depois uma letra — Abrir uma página:",
     "faqContent": "P: Tenho uma única org, vazia. Por onde começo?\nR: Seed, Kit inicial de CRM: contas, contatos, oportunidades e casos vinculados, sem uma segunda org nem chave de IA.\n\nP: O SandForge grava em uma org de produção?\nR: O Forge, as cargas do Dataset congelado, os Pontos de verificação e a implantação da Comparação recusam uma org de produção; as exclusões também são recusadas ali; qualquer outra gravação ali pergunta antes, e nenhuma configuração desativa isso. Uma sandbox com dados reais (cópia completa, UAT): abra a caixa Editar Org dela na página Organizações e marque Staging, e o Production Guard passa a perguntar antes de cada exclusão, cada implantação e cada gravação de mais de 10.000 registros.\n\nP: Posso desfazer uma operação de sync?\nR: Em grande parte. A remoção dela, a partir dos resultados ou da entrada do histórico, exclui o que ela criou e devolve aos registros que ela atualizou seus valores de antes, guardados nesta máquina por sandforge.backup.maxAgeDays. Uma sessão da aba Tempo real é removida em Sessões anteriores, depois que ela para. Antes de uma execução arriscada em uma sandbox, crie um ponto de verificação (Pontos de verificação → Criar um ponto de verificação): Retroceder… devolve os dados da org a esse ponto.\n\nP: Como corrigir erros de timeout?\nR: Reduza sandforge.seed.defaultBatchSize ou sandforge.sync.defaultBatchSize e divida uma execução grande. O Grappe não deixa uma execução mais rápida.",
@@ -4421,7 +4421,7 @@
     "frozen": {
       "step1": "Na aba Extrair, informe o Objeto raiz e clique em Salvar configuração.",
       "step2": "Escolha a Org de origem e clique em Executar seleção: ela escolhe ali os registros raiz.",
-      "step3": "Clique em Criar arquivo de regras (todo campo sem regra é limpo) e depois em Executar extração.",
+      "step3": "Clique em Redigir regras a partir da org, revise as regras propostas e aprove os campos a manter, depois clique em Executar extração.",
       "step4": "Na aba Carregar, escolha a Org de destino (sandbox) a preencher e clique em Executar carga.",
       "step5": "Leia a Verificação pós-carga, que é executada após a carga; Verificar a repete.",
       "tip": "Simular não grava nada, uma carga nunca vai para uma org de produção e Remover os registros que esta carga criou os apaga."
@@ -6718,7 +6718,8 @@
       "summaryRecords_one": "{{count}} registro congelado",
       "summaryRecords_other": "{{count}} registros congelados",
       "summaryFiles_one": "{{count}} arquivo",
-      "summaryFiles_other": "{{count}} arquivos"
+      "summaryFiles_other": "{{count}} arquivos",
+      "proposedKeepsCleared": "Esvaziados, proposta de manter não aprovada: {{fields}}. Aprove-os na revisão das regras e execute a extração de novo."
     },
     "control": {
       "check": "Verificação",
@@ -6984,6 +6985,52 @@
       "written": "Gravado em {{path}} (regras {{version}}): {{fields}} serão limpos. Execute a extração novamente para que o dataset os limpe.",
       "alreadyRuled": "Já tinham regra no arquivo, mantidos como declarados: {{fields}}.",
       "failed": "O arquivo de regras não foi gravado: {{reason}}"
+    },
+    "rulesReview": {
+      "draft": "Redigir regras a partir da org",
+      "draftHint": "Propõe uma regra para cada campo dos objetos que a seleção alcança, a partir da classificação da org, do detector de dados pessoais e do tipo de cada campo. As regras do arquivo ficam como estão, e nenhum registro é lido.",
+      "needsSelection": "Execute a seleção primeiro: as regras são redigidas para os objetos que ela alcança.",
+      "drafted_one": "{{count}} regra redigida em {{path}} (regras {{version}}), objetos lidos: {{objects}}; campos já regulados, mantidos como declarados: {{ruled}}.",
+      "drafted_other": "{{count}} regras redigidas em {{path}} (regras {{version}}), objetos lidos: {{objects}}; campos já regulados, mantidos como declarados: {{ruled}}.",
+      "draftedCounts": "Pessoais, mascarados conforme o conteúdo ou esvaziados: {{personal}} · texto livre, ocultado: {{text}} · nomes de empresa: {{company}} · valores propostos para manter, esvaziados até a aprovação: {{value}} · outros, esvaziados: {{other}}",
+      "keptButPersonal": "Mantidos sem máscara pelo arquivo de regras, embora a org agora os considere pessoais: {{fields}}. Dê a cada um outra regra no arquivo.",
+      "unread": "Não lidos por completo: {{objects}}. Seus campos foram redigidos com o que pôde ser lido, e nenhuma de suas propostas de manter é aprovada a partir da org.",
+      "draftFailed": "As regras não foram redigidas: {{reason}}",
+      "pending_one": "{{count}} proposta de manter aguarda aprovação: seu campo fica vazio até lá.",
+      "pending_other": "{{count}} propostas de manter aguardam aprovação: seus campos ficam vazios até lá.",
+      "objectSummary_one": "{{object}}: {{count}} regra",
+      "objectSummary_other": "{{object}}: {{count}} regras",
+      "objectPending": "{{count}} a aprovar",
+      "columns": {
+        "field": "Campo",
+        "rule": "Regra",
+        "why": "Motivo",
+        "approval": "Aprovação"
+      },
+      "status": {
+        "proposed": "Proposta, vazia até a aprovação",
+        "approved": "Aprovada",
+        "approvedBy": "Aprovada por {{by}} em {{at}}"
+      },
+      "approve_one": "Aprovar o {{count}} campo marcado",
+      "approve_other": "Aprovar os {{count}} campos marcados",
+      "approveHint": "Grava approved: true com seu nome e a data. A org é lida de novo antes: um campo que ela classifica ou que o detector nomeia nunca é aprovado.",
+      "approved_one": "{{count}} campo aprovado por {{by}} em {{path}} (regras {{version}}): mantido sem máscara a partir da próxima extração.",
+      "approved_other": "{{count}} campos aprovados por {{by}} em {{path}} (regras {{version}}): mantidos sem máscara a partir da próxima extração.",
+      "approvedNone": "Nada foi aprovado: o arquivo de regras ficou como estava.",
+      "leftPersonal": "Mantidos como propostos, pessoais segundo a leitura atual da org: {{fields}}.",
+      "leftUnread": "Mantidos como propostos, a org não disse como classifica o objeto deles: {{fields}}. Aprove cada um à mão no arquivo de regras após revisar.",
+      "leftNotProposed": "Mantidos como propostos, a org não propõe mais mantê-los: {{fields}}. Redija as regras de novo.",
+      "approveFailed": "Nada foi aprovado: {{reason}}",
+      "basis": {
+        "classification": "Classificado pela org",
+        "detector": "Nomeado pelo detector",
+        "address": "Parte de um endereço",
+        "company": "Nome de empresa",
+        "text": "Texto livre",
+        "value": "Valor do seu tipo",
+        "other": "Outro"
+      }
     },
     "loadPhase": {
       "guards": "Verificações de segurança",

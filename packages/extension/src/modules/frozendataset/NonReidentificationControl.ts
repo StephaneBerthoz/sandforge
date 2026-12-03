@@ -7,13 +7,15 @@
  *   1. **substitution** — every non-keep original value is gone from its
  *      field AND from every other field of the same record (TRANSVERSAL
  *      leak: e.g. a license plate typed into a "brand" free-text field) —
- *      but for a kept field, and for the record type's own name the
- *      dataset carries in `RecordTypeId`;
+ *      but for a kept field and a redacted text, each holding its own
+ *      words, and for the record type's own name the dataset carries in
+ *      `RecordTypeId`;
  *   2. **clear-empty** — fields under the `clear` generator hold zero
  *      residue (present values must be `''`; absence/null are acceptable
  *      because tree exports omit null fields);
  *   3. **formats** — SIV / E.164 / email / generalized postcodes still
- *      match their expected shape;
+ *      match their expected shape, and a redacted text holds no email
+ *      address but at `example.invalid`;
  *   4. **no-residual-id** — no remaining string validates the Salesforce
  *      18-char checksum.
  *
@@ -68,6 +70,15 @@ const SIV_REGEX = /^[A-Z]{2}-\d{3}-[A-Z]{2}$/;
 const E164_REGEX = /^\+3363998\d{4}$/;
 const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid$/;
 const GENERALIZED_POSTAL_REGEX = /^\d{2}0+$/;
+/** An email address within a text, as redact finds one. */
+const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]+@([\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,})/gu;
+
+/**
+ * Generators whose value is the field's own words, which the control does not
+ * hold to their original: `keep`, approved by a person, and `redact`, the
+ * text kept with what it names of a person replaced.
+ */
+const OWN_WORDS: ReadonlySet<PseudonymGenerator> = new Set(['keep', 'redact']);
 
 /**
  * Minimum length for the transversal-leak comparison: shorter tokens
@@ -200,8 +211,9 @@ export class NonReidentificationControl {
         continue;
       }
       const generator = resolveGenerator(rules, objectApiName, field);
-      if (generator === 'keep') {
-        // Human-approved clear-text — nothing to substitute by design.
+      if (OWN_WORDS.has(generator)) {
+        // Human-approved clear-text, or a text kept with what it names of a
+        // person replaced: a text that names no one is the text it was.
         continue;
       }
       const anonymized = frozen.fields[field];
@@ -224,7 +236,7 @@ export class NonReidentificationControl {
             continue;
           }
           const otherGenerator = resolveGenerator(rules, objectApiName, otherField);
-          if (otherGenerator === 'keep') {
+          if (OWN_WORDS.has(otherGenerator)) {
             continue;
           }
           // A text field that mirrors the record type — its developer name
@@ -296,6 +308,10 @@ export class NonReidentificationControl {
       email: (v) => EMAIL_REGEX.test(v),
       postalCodeGeneralize: (anonymized, original) =>
         GENERALIZED_POSTAL_REGEX.test(anonymized) && anonymized.length === original.trim().length,
+      redact: (v) =>
+        [...v.matchAll(EMAIL_IN_TEXT)].every(
+          (found) => found[1].toLowerCase() === 'example.invalid',
+        ),
     };
 
     for (const objectData of extracted.objects) {
@@ -324,7 +340,12 @@ export class NonReidentificationControl {
               objectApiName: objectData.objectApiName,
               referenceId: sourceRecord.referenceId,
               field,
-              detail: `format not conserved for ${generator}: ${JSON.stringify(anonymized)}`,
+              // A text is not repeated: what failed in it is what the report
+              // must not carry.
+              detail:
+                generator === 'redact'
+                  ? 'an email address outside example.invalid is left in the redacted text'
+                  : `format not conserved for ${generator}: ${JSON.stringify(anonymized)}`,
             });
           }
         }

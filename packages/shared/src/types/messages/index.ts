@@ -586,6 +586,8 @@ import type {
   FrozenRemovePreviewRequest,
   FrozenStatusRequest,
   FrozenRulesClearRequest,
+  FrozenRulesDraftRequest,
+  FrozenRulesApproveRequest,
   FrozenRulesCreateRequest,
   FrozenConfigGetResponse,
   FrozenConfigSaveResponse,
@@ -603,6 +605,8 @@ import type {
   FrozenRemovePreviewResponse,
   FrozenStatusResponse,
   FrozenRulesClearResponse,
+  FrozenRulesDraftResponse,
+  FrozenRulesApproveResponse,
   FrozenRulesCreateResponse,
   FrozenConfigSaveErrorMessage,
   FrozenSelectErrorMessage,
@@ -615,6 +619,8 @@ import type {
   FrozenRemoveAutomationErrorMessage,
   FrozenRemovePreviewErrorMessage,
   FrozenRulesClearErrorMessage,
+  FrozenRulesDraftErrorMessage,
+  FrozenRulesApproveErrorMessage,
   FrozenRulesCreateErrorMessage,
 } from './frozen.messages.js';
 
@@ -933,6 +939,8 @@ export type WebViewToExtensionMessage =
   | FrozenRemovePreviewRequest
   | FrozenStatusRequest
   | FrozenRulesClearRequest
+  | FrozenRulesDraftRequest
+  | FrozenRulesApproveRequest
   | FrozenRulesCreateRequest
   // Checkpoint & Rewind
   | CheckpointListRequest
@@ -1283,6 +1291,8 @@ export type ExtensionToWebViewMessage =
   | FrozenRemovePreviewResponse
   | FrozenStatusResponse
   | FrozenRulesClearResponse
+  | FrozenRulesDraftResponse
+  | FrozenRulesApproveResponse
   | FrozenRulesCreateResponse
   | FrozenConfigSaveErrorMessage
   | FrozenSelectErrorMessage
@@ -1295,6 +1305,8 @@ export type ExtensionToWebViewMessage =
   | FrozenRemoveAutomationErrorMessage
   | FrozenRemovePreviewErrorMessage
   | FrozenRulesClearErrorMessage
+  | FrozenRulesDraftErrorMessage
+  | FrozenRulesApproveErrorMessage
   | FrozenRulesCreateErrorMessage
   // Checkpoint & Rewind
   | CheckpointListResponse

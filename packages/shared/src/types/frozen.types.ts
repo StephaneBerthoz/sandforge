@@ -377,6 +377,12 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
    */
   keptWithoutARule?: string[];
   /**
+   * The fields, as `Object.Field`, a draft of the rules proposed keeping and
+   * no one approved, which records held a value in: cleared. Absent when none
+   * is.
+   */
+  proposedKeepsCleared?: string[];
+  /**
    * The fields, as `Object.Field`, not kept: classic encrypted fields the user
    * the source was read as reads masked, lacking View Encrypted Data, which
    * the dataset would have held as their masks. Empty when none is. Absent
@@ -1419,8 +1425,107 @@ export interface FrozenRulesFileInfo {
   rulesVersion?: string;
   /** How many fields it gives a rule, when it is a valid rules file. */
   ruleCount?: number;
+  /**
+   * How many keeps a draft proposed that no one approved yet: cleared by an
+   * extraction until approved. Absent when none is.
+   */
+  pendingKeep?: number;
+  /** Its rules by object, when it is a valid rules file that holds any. */
+  review?: FrozenRulesReviewObject[];
   /** Why the file there is no valid rules file: it cannot be read, or is no JSON rules file. */
   invalid?: string;
+}
+
+/**
+ * Why a rules file drafted from the org gave a field its rule (its `basis`):
+ * the org classifies it, the personal data detector names it, it is a part
+ * of an address — the three that say a field is personal —, it holds a
+ * company's name, it is free text (redacted), a value of the schema's type
+ * (keeping it is proposed), or anything else (cleared).
+ */
+export type FrozenRuleBasis =
+  'classification' | 'detector' | 'address' | 'company' | 'text' | 'value' | 'other';
+
+/** One rule of the rules file, as its review lists it. */
+export interface FrozenRuleReviewRow {
+  /** The field's API name. */
+  field: string;
+  /** Its generator, as the file names it. */
+  generator: string;
+  /**
+   * `approved`: a keep someone approved; `proposed`: a keep a draft proposed,
+   * the field cleared until someone approves it; `ruled`: any other rule.
+   */
+  status: 'approved' | 'proposed' | 'ruled';
+  /** Why a draft gave the rule; absent from a rule written by hand. */
+  basis?: FrozenRuleBasis;
+  /** Who approved a keep, and when (ISO 8601), when it was approved from the panel or the command line. */
+  approvedBy?: string;
+  approvedAt?: string;
+}
+
+/** The rules a rules file gives the fields of one object. */
+export interface FrozenRulesReviewObject {
+  objectApiName: string;
+  /** By field, sorted. */
+  rules: FrozenRuleReviewRow[];
+}
+
+/** An object a draft could not read all of, and the org's answer. */
+export interface FrozenRulesUnreadObject {
+  objectApiName: string;
+  message: string;
+}
+
+/**
+ * What a draft of the rules drawn from the org wrote (`frozen:rules:draft`).
+ * Names and counts only: nothing of what the records hold is read.
+ */
+export interface FrozenRulesDraftResult {
+  /** The rules file written. */
+  rulesPath: string;
+  /** The version it carries now. */
+  rulesVersion: string;
+  /** Whether there was no file: it starts at 1.0.0. */
+  created: boolean;
+  /** The objects of the selection's graph the draft read. */
+  objects: number;
+  /** How many rules it added, by why it gave them. */
+  addedByBasis: Partial<Record<FrozenRuleBasis, number>>;
+  /** The fields it proposed keeping, `Object.Field`, sorted: cleared until approved. */
+  proposedKeep: string[];
+  /** How many fields the file already ruled, left as declared. */
+  alreadyRuled: number;
+  /**
+   * The fields the file keeps in clear text that the org classifies, the
+   * detector names or that are parts of an address, `Object.Field`, sorted:
+   * named, not changed.
+   */
+  keptButPersonal: string[];
+  /** The objects the org would not describe or classify: drafted from what was read. */
+  unread: FrozenRulesUnreadObject[];
+  /** Tooling requests its read of the classification sent. */
+  toolingRequests: number;
+}
+
+/** What an approval of proposed keeps wrote (`frozen:rules:approve`). */
+export interface FrozenRulesApproveResult {
+  rulesPath: string;
+  /** The version the file carries now. */
+  rulesVersion: string;
+  /** Who approved, as the file now says, and when (ISO 8601). */
+  approvedBy: string;
+  approvedAt: string;
+  /** The fields now kept, `Object.Field`, sorted. */
+  approved: string[];
+  /** Left proposed: the org now classifies them, or the detector names them. */
+  personal: string[];
+  /** Left proposed: the org would not say how it classifies their object, or describe it. */
+  unread: string[];
+  /** Left proposed: the org's reading no longer proposes keeping them. */
+  notProposed: string[];
+  /** Named, but holding no keep proposed: left as they are. */
+  notPending: string[];
 }
 
 /** Module status snapshot returned by `frozen:status`. */

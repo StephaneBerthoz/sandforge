@@ -7,6 +7,7 @@ import {
   EMPTY_RULES_FILE,
   keptWithoutARule,
   parsePseudonymRules,
+  proposedKeepsHeld,
   requiredFieldsLeftEmpty,
   resolveGenerator,
   RulesFileError,
@@ -730,5 +731,80 @@ describe('withFieldsCleared', () => {
   it('refuses a field not named Object.Field, and a file that is not a rules file', () => {
     expect(() => withFieldsCleared(onDisk, ['Status'])).toThrow(RulesFileError);
     expect(() => withFieldsCleared({ rules: {} }, ['Case.Status'])).toThrow(RulesFileError);
+  });
+});
+
+describe('a keep proposed by a draft, and one approved', () => {
+  const drafted = {
+    rulesVersion: '1.0.0',
+    rules: {
+      'Opportunity.Amount': { generator: 'clear', proposed: 'keep', basis: 'value' },
+      'Opportunity.Description': { generator: 'redact', basis: 'text' },
+      'Opportunity.CloseDate': {
+        generator: 'keep',
+        approved: true,
+        basis: 'value',
+        approvedBy: 'reviewer',
+        approvedAt: '2026-12-03T10:00:00.000Z',
+      },
+    },
+  };
+
+  it('reads a proposed keep as the clear rule it is, with why it was proposed and who approved the other', () => {
+    const rules = parsePseudonymRules(drafted);
+
+    expect(rules.rules['Opportunity.Amount']).toEqual({
+      generator: 'clear',
+      proposed: 'keep',
+      basis: 'value',
+    });
+    expect(resolveGenerator(rules, 'Opportunity', 'Amount')).toBe('clear');
+    expect(rules.rules['Opportunity.CloseDate']).toMatchObject({
+      generator: 'keep',
+      approved: true,
+      approvedBy: 'reviewer',
+      approvedAt: '2026-12-03T10:00:00.000Z',
+    });
+    expect(parsePseudonymRules(JSON.parse(serializePseudonymRules(rules)))).toEqual(rules);
+  });
+
+  it('counts the proposals still to approve in what the file holds', () => {
+    expect(rulesFileStateOf(JSON.stringify(drafted))).toEqual({
+      found: true,
+      rulesVersion: '1.0.0',
+      ruleCount: 3,
+      pendingKeep: 1,
+    });
+  });
+
+  it('drops what a hand edit made of the notes, never the rule: a proposal on another generator, an unknown basis', () => {
+    const rules = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: {
+        'Case.Subject': { generator: 'redact', proposed: 'keep', basis: 'guess' },
+        'Case.Priority': { generator: 'clear', proposed: 'shuffle' },
+      },
+    });
+
+    expect(rules.rules['Case.Subject']).toEqual({ generator: 'redact' });
+    expect(rules.rules['Case.Priority']).toEqual({ generator: 'clear' });
+  });
+
+  it('lists a proposal the dataset holds a value for, which the extraction cleared', () => {
+    const rules = parsePseudonymRules(drafted);
+    const extracted = {
+      objects: [
+        {
+          objectApiName: 'Opportunity',
+          records: [
+            { referenceId: 'Opportunity-1', sourceId: 'x', fields: { Amount: 1200, Name: 'n' } },
+            { referenceId: 'Opportunity-2', sourceId: 'y', fields: { Amount: null } },
+          ],
+        },
+      ],
+    } as unknown as ExtractedDataset;
+
+    expect(proposedKeepsHeld(extracted, rules)).toEqual(['Opportunity.Amount']);
+    expect(proposedKeepsHeld({ objects: [] }, rules)).toEqual([]);
   });
 });

@@ -440,3 +440,70 @@ describe('FrozenDatasetAnonymizer — records the platform owns, and files', () 
     expect(document?.fields.QuoteId).toBe('Quote-000001');
   });
 });
+
+describe('FrozenDatasetAnonymizer — free text under redact', () => {
+  const anonymizer = new FrozenDatasetAnonymizer();
+  const caseId = to18('500A000000rrrrR');
+  const redacting = parsePseudonymRules({
+    rulesVersion: '1.0.0',
+    rules: {
+      'Case.SuppliedName': { generator: 'lastName' },
+      'Case.SuppliedEmail': { generator: 'email' },
+      'Case.Subject': { generator: 'redact' },
+      'Case.Description': { generator: 'redact' },
+    },
+  });
+  const extracted = (): ExtractedDataset => ({
+    ...makeExtracted(),
+    objects: [
+      {
+        objectApiName: 'Case',
+        records: [
+          {
+            referenceId: 'Case-000001',
+            sourceId: caseId,
+            fields: {
+              Id: caseId,
+              SuppliedName: 'Dupontel',
+              SuppliedEmail: 'dupontel@example.com',
+              Subject: 'Renewal of the 2027 contract',
+              Description:
+                'Dupontel asked us to write to dupontel@example.com or +33 6 12 34 56 78',
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  it("keeps the text, and takes out of it the record's own values as its own fields became", () => {
+    const frozen = anonymizer.anonymize({
+      extracted: extracted(),
+      rules: redacting,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+    const fields = frozen.objects[0].records[0].fields;
+
+    expect(fields.Subject).toBe('Renewal of the 2027 contract');
+    expect(fields.Description).toBe(
+      `${String(fields.SuppliedName)} asked us to write to ${String(fields.SuppliedEmail)} or ` +
+        String(pseudonymizer.pseudonymize('redact', '+33 6 12 34 56 78')),
+    );
+    expect(JSON.stringify(frozen)).not.toContain('Dupontel');
+  });
+
+  it('passes the non-reidentification control, a text with nothing to take out included', () => {
+    const source = extracted();
+    const frozen = anonymizer.anonymize({
+      extracted: source,
+      rules: redacting,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+
+    const report = new NonReidentificationControl().run(source, frozen, redacting);
+
+    expect(report.checks.filter((c) => !c.passed)).toEqual([]);
+  });
+});

@@ -12,7 +12,9 @@
  *      replaced by the target record's `referenceId`;
  *   4. every other field goes through its rules-file generator, default
  *      `clear` — never clear-text, but for the platform's own words a load
- *      needs, such as a feed item's type (`resolveGenerator`);
+ *      needs, such as a feed item's type (`resolveGenerator`); a free text
+ *      under `redact` goes last, with what the record's own names, addresses
+ *      and numbers became (`knownValuesOf`);
  *   5. **dead-ID sweep**: any remaining string validating the Salesforce
  *      18-char checksum is emptied (the reliable discriminant — it catches
  *      RecordType IDs of other pods and IDs pasted into free-text fields).
@@ -23,8 +25,13 @@
  * target writes none, sends it as a contact of that account.
  */
 
-import { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
+import {
+  DeterministicPseudonymizer,
+  type PseudonymGenerator,
+} from './DeterministicPseudonymizer.js';
 import { isValidSalesforceId18 } from '../../core/common/salesforceId.js';
+import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import { isContactPointValue, type KnownValue } from '../dataops/textRedaction.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type {
@@ -155,6 +162,8 @@ export class FrozenDatasetAnonymizer {
     pseudonymizer: DeterministicPseudonymizer,
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
+    /** The free texts under `redact`, which go once the record's other fields are written. */
+    const redacted: string[] = [];
     for (const [field, value] of Object.entries(sourceFields)) {
       // Step 1 — the source ID is never carried over.
       if (field === 'Id') {
@@ -182,7 +191,15 @@ export class FrozenDatasetAnonymizer {
       }
       // Step 4 — rules-file generator, default clear (see resolveGenerator).
       const generator = resolveGenerator(rules, objectApiName, field);
+      if (generator === 'redact') {
+        redacted.push(field);
+        continue;
+      }
       out[field] = pseudonymizer.pseudonymize(generator, value);
+    }
+    if (redacted.length > 0) {
+      const known = knownValuesOf(objectApiName, sourceFields, out, rules);
+      for (const field of redacted) out[field] = pseudonymizer.redact(sourceFields[field], known);
     }
     // Step 5 — dead-ID sweep: any remaining checksum-valid Salesforce ID
     // is emptied (catches out-of-scope lookups and IDs in free text).
@@ -193,6 +210,48 @@ export class FrozenDatasetAnonymizer {
     }
     return out;
   }
+}
+
+/** The generators that write a value of their own in place of a name, an address or a number. */
+const NAMING_GENERATORS: ReadonlySet<PseudonymGenerator> = new Set([
+  'firstName',
+  'lastName',
+  'companyName',
+  'email',
+  'phoneE164',
+  'registrationSIV',
+  'contractNumber',
+]);
+
+/**
+ * The values of a record a free text of it may name it by, and what the
+ * dataset holds in their place: those a naming generator replaced, and a name
+ * or a contact point the rules clear. A text that repeats the record's own
+ * name then speaks of the name the record was given. A cleared value of
+ * another kind is left out: a status or a code would be taken out of every
+ * sentence that holds the word.
+ */
+function knownValuesOf(
+  objectApiName: string,
+  source: Record<string, unknown>,
+  out: Record<string, unknown>,
+  rules: PseudonymRulesFile,
+): KnownValue[] {
+  const known: KnownValue[] = [];
+  for (const [field, value] of Object.entries(source)) {
+    if (typeof value !== 'string' || value === '' || !(field in out)) continue;
+    const generator = resolveGenerator(rules, objectApiName, field);
+    const named =
+      NAMING_GENERATORS.has(generator) ||
+      (generator === 'clear' && (isPersonNameField(field) || isContactPointValue(value)));
+    if (!named) continue;
+    const written = out[field];
+    known.push({
+      original: value,
+      masked: typeof written === 'string' && written !== '' ? written : null,
+    });
+  }
+  return known;
 }
 
 /**

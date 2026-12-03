@@ -4323,7 +4323,7 @@
     "dataopsContent": "Datenoperationen in der oben auf der Seite gewählten Org:\n- Maskierung maskiert Felder direkt mit einer integrierten Vorlage wie DSGVO, CCPA oder HIPAA oder mit einer eigenen aus „Vorlage erstellen“; sofern Sie „Die Werte vorher aufbewahren“ nicht abwählen, sichert sie, was sie maskiert, damit „Wiederherstellen…“ es zurückschreiben kann. „Sicherung erstellen“ neben der Vorlage kopiert die Objekte, die sie maskiert, auf diesen Rechner.\n- Sicherungen listet jede Sicherung der Org, jede mit „Wiederherstellen…“, „Exportieren“ und „Löschen“. „Wiederherstellen…“ fragt zuerst, nennt die Org und jedes Objekt und fragt, ob jede Zeile zurückgeschrieben wird; nicht angehakt, schreibt es nur die seitdem geänderten Zeilen. Eine Sicherung ist kein Prüfpunkt: Erstellen Sie vor einem riskanten Lauf auf einer Sandbox einen Prüfpunkt.\n- Personenbezogene Daten findet die Felder mit personenbezogenen Daten, dann die Datensätze einer Person über E-Mail, Name oder Telefon, um sie nach einer Prüfung und einer eingetippten Bestätigung zu exportieren, zu anonymisieren oder zu löschen.\n- Bereinigung zählt veraltete Datensätze, leere Lookups, wiederholte Werte und wie oft jedes Feld gefüllt ist, um sie nach einer Prüfung und einer eingetippten Bestätigung zu exportieren oder zu löschen, 1.000 auf einmal.\n- Leeren löscht alle Datensätze der gewählten Objekte oder der ganzen Org, sobald „Simulieren“ gezählt hat, was verschwindet, und Sie den Namen der Org eingetippt haben.",
     "automationContent": "Visueller Pipeline-Builder:\n- Unter „Schritt hinzufügen“ bietet die Seite die Schritttypen an, die eine Pipeline ausführt: Sync, Seed, Anonymisierung, Sicherung, Prüfpunkt, Zurücksetzen, Vergleich, Vorabprüfung, Bedingung, Verzögerung, Genehmigung und Benachrichtigung. Sync führt eine auf der Sync-Seite gespeicherte Konfiguration aus, und schreibt er in eine Org, bei der Production Guard nachfragt, braucht er einen Genehmigungsschritt davor. Seed und Anonymisierung führen eine Vorlage ihrer Seite aus, nie in einer Produktions-Org, in einer als Staging markierten Sandbox nach einem Genehmigungsschritt, und werden nie wiederholt. Ein Zurücksetzen-Schritt setzt eine Org auf einen auf diesem Rechner aufbewahrten Prüfpunkt zurück, höchstens so viele Datensätze wie eingestellt, sobald Sie ihn unter seiner Vorschau mit dem Alias der Org bestätigt haben, oder, wenn sie keinen hat, mit ihrem Namen oder ihrer Organisations-ID. Wiederherstellung und Löschung schreiben in eine Org und laufen nur auf ihrer eigenen Seite: Eine Pipeline mit einem dieser Schritte oder mit einem Skript-, Schleifen- oder Parallel-Schritt wird abgelehnt, bevor sie startet\n- Eine Pipeline startet über die Schaltfläche Pipeline ausführen, zu den Zeiten, die ein Cron-Ausdruck nennt, solange VS Code geöffnet ist, oder wenn SandForge die Aktualisierung einer gewählten Sandbox bemerkt\n- Ausführungsverlauf: Status, Gesamtdauer und Fehler jeder Ausführung, was jeder ihrer Schritte getan hat, und die Starts, die ein Auslöser verpasst hat\n- Pipeline-Vorlagen auf dem Tab Vorlagen",
     "forgeContent": "Forge kopiert einen Datensatz und das, was mit ihm verbunden ist, aus der im Seitenpanel gewählten Org in eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org; jede andere Org lehnt es ab. Die IDs werden beim Schreiben neu zugeordnet.\n- Vor Forge ausführen, in der Überprüfung: Simulieren prüft hier jeden Datensatz, sendet nichts; Testlauf im Ziel: Das Ziel testet eine Stichprobe, zurückgesetzt; kostet API-Aufrufe.\n- E-Mails und Telefonnummern werden neutralisiert (.invalid, fiktive Nummern), es sei denn, Sie aktivieren „E-Mails und Telefonnummern unverändert lassen“. PII anonymisieren maskiert Namen, Adressen und andere personenbezogene Felder.\n- Als Vorlage speichern, in den Ergebnissen eines Laufs, behält seinen Datensatz oder seine Abfrage, seine Tiefe, seine Optionen und seine Entscheidungen; der Tab Vorlage führt ihn erneut aus, und Vorlage importieren liest eine aus einer Datei.\n- Direkt klonen, in Weitere Startmöglichkeiten, führt die Ermittlung und dann das Klonen aus, ohne beim Graphen oder bei der Überprüfung anzuhalten; Production Guard beurteilt diesen Lauf wie jeden anderen.\n- Graph oder Tabelle: Bis zu 25 Objekte werden als Graph gezeichnet, mehr als Tabelle, ebenso jeder Graph in einem Panel unter 560 Pixel Breite; Graph-Ansicht / Tabellenansicht oder die Einstellung sandforge.forge.graphView wählt die Ansicht.\n- Ein Datensatztyp ohne aktiven Datensatztyp mit demselben API-Namen im Ziel behält seine Quell-Id, und das SandForge-Protokoll nennt ihn.",
-    "frozenContent": "Das eingefrorene Dataset wird einmal aus einer Quell-Sandbox extrahiert und nach jeder Aktualisierung identisch erneut eingespielt:\n- Extraktion: Stammdatensätze nach Abdeckungsmatrix gewählt, innerhalb eines Volumenbudgets\n- Regeldatei: Extraktion starten braucht eine, unter ~/.sandforge-sas/rules.json, sofern die Konfiguration sie nicht verlegt. Regeldatei erstellen schreibt eine leere, die jedes Feld ohne Regel leert; eine Regel nennt ihr Feld als Objekt.Feld und einen Generator wie email, firstName, clear oder keep (freigegeben), und Regelformat listet sie alle\n- Deterministische Pseudonymisierung mit SANDFORGE_FROZEN_SALT, wo es gesetzt ist, sonst mit dem Salt aus dem geheimen Speicher von VS Code, das die erste Extraktion erstellt, wenn dort noch keines liegt\n- Eine Vier-Punkte-Prüfung muss bestanden sein, bevor das Dataset geschrieben wird\n- Laden: in eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org, nie in eine Produktions-Org oder eine als Staging markierte Sandbox, mit einem optionalen Pilot auf zuerst einem Stammdatensatz und einer Verifizierung nach dem Laden",
+    "frozenContent": "Das eingefrorene Dataset wird einmal aus einer Quell-Sandbox extrahiert und nach jeder Aktualisierung identisch erneut eingespielt:\n- Extraktion: Stammdatensätze nach Abdeckungsmatrix gewählt, innerhalb eines Volumenbudgets\n- Regeldatei: Extraktion starten braucht eine, unter ~/.sandforge-sas/rules.json, sofern die Konfiguration sie nicht verlegt. Regeldatei erstellen schreibt eine leere, die jedes Feld ohne Regel leert; eine Regel nennt ihr Feld als Objekt.Feld und einen Generator wie email, firstName, clear oder keep (freigegeben), und Regelformat listet sie alle; Regeln aus der Org entwerfen schlägt für jedes Feld eine vor, aus der Klassifizierung der Org und den Feldtypen: Freitext wird geschwärzt, und ein Wert wie ein Betrag oder ein Datum wird zum Behalten vorgeschlagen und bis zur Genehmigung geleert\n- Deterministische Pseudonymisierung mit SANDFORGE_FROZEN_SALT, wo es gesetzt ist, sonst mit dem Salt aus dem geheimen Speicher von VS Code, das die erste Extraktion erstellt, wenn dort noch keines liegt\n- Eine Vier-Punkte-Prüfung muss bestanden sein, bevor das Dataset geschrieben wird\n- Laden: in eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org, nie in eine Produktions-Org oder eine als Staging markierte Sandbox, mit einem optionalen Pilot auf zuerst einem Stammdatensatz und einer Verifizierung nach dem Laden",
     "aiContent": "Der KI-Assistent, mit Ihrem eigenen Anthropic-Schlüssel:\n- Chat; der KI-Tab von Forge, der aus Ihrer Frage eine SOQL-Abfrage entwirft; eigene Personas, KI-Feldregeln und Aus eigenem Text entwerfen in Seed\n- Pipeline-Entwürfe in der Automatisierung\n- Eine eingebaute Tabelle von Salesforce-Fehlercodes beantwortet die ihr bekannten Codes zuerst, auf Ihrem Rechner, ob die KI ein- oder ausgeschaltet ist, und sendet nichts\n- Nichts gesendet wird für eine feste Liste eigener Meldungen von SandForge, etwa eine abgelehnte Produktionsbestätigung, einen doppelten Lauf oder eine CRUD-, FLS- oder Production-Guard-Ablehnung, und für keinen Fehler ohne geöffnete SandForge-Ansicht\n- Bei eingeschalteter KI sendet jeder andere fehlgeschlagene Seed-, Sync-, DataOps- oder Automatisierungslauf seine Fehlermeldung mit durch <id> ersetzten Salesforce-IDs, und der Vorschlag kommt als VS-Code-Benachrichtigung zurück\n- Dieses Senden schalten Sie mit sandforge.ai.errorResolution ab: Der übrige Assistent arbeitet weiter\n- Der Anomalie-Scan des Monitors ist regelbasiert: Er läuft mit ausgeschalteter KI und ohne Schlüssel\n- Konfigurieren Sie Ihren API-Schlüssel in Einstellungen > KI",
     "shortcutsContent": "Strg+K — Befehlspalette\nAlt+N — Zur letzten Benachrichtigung springen, die angezeigt bleibt\nEscape — Modale und Dialoge schließen\nTab — Zwischen Elementen navigieren\nPfeiltasten — Zwischen Registerkarten wechseln\nEnter/Leertaste — Schaltflächen und Links aktivieren\nG dann ein Buchstabe — Eine Seite öffnen:",
     "faqContent": "F: Ich habe eine einzige, leere Org. Wo fange ich an?\nA: Seed, CRM-Starter: verknüpfte Accounts, Kontakte, Opportunities und Kundenvorgänge, ohne zweite Org und ohne KI-Schlüssel.\n\nF: Schreibt SandForge in eine Produktions-Org?\nA: Forge, das Laden des eingefrorenen Datasets, Prüfpunkte und das Bereitstellen des Vergleichs lehnen eine Produktions-Org ab; Löschungen werden dort ebenfalls abgelehnt; jeder andere Schreibvorgang dort fragt vorher, und keine Einstellung schaltet das ab. Eine Sandbox mit echten Daten (Full Copy, UAT): Öffnen Sie ihren Dialog „Org bearbeiten“ auf der Seite Organisationen und aktivieren Sie Staging; Production Guard fragt dann vor jedem Löschen, jeder Bereitstellung und jedem Schreiben von mehr als 10.000 Datensätzen.\n\nF: Kann ich eine Sync-Operation rückgängig machen?\nA: Weitgehend. Ihr Entfernen, aus den Ergebnissen oder dem Verlaufseintrag, löscht, was sie erstellt hat, und gibt den Datensätzen, die sie aktualisiert hat, ihre Werte von vorher zurück, auf diesem Rechner für sandforge.backup.maxAgeDays aufbewahrt. Eine Sitzung des Tabs Echtzeit wird unter „Frühere Sitzungen“ entfernt, sobald sie gestoppt ist. Erstellen Sie vor einem riskanten Lauf auf einer Sandbox einen Prüfpunkt (Prüfpunkte → Prüfpunkt erstellen): Zurücksetzen… bringt die Daten der Org dorthin zurück.\n\nF: Wie behebe ich Timeout-Fehler?\nA: Verringern Sie sandforge.seed.defaultBatchSize oder sandforge.sync.defaultBatchSize und teilen Sie einen großen Lauf auf. Grappe macht einen Lauf nicht schneller.",
@@ -4421,7 +4421,7 @@
     "frozen": {
       "step1": "Geben Sie auf dem Tab Extrahieren das Stammobjekt ein und klicken Sie auf Konfiguration speichern.",
       "step2": "Wählen Sie die Quell-Org und klicken Sie auf Auswahl starten: Die Stammdatensätze werden aus ihr gewählt.",
-      "step3": "Klicken Sie auf Regeldatei erstellen (jedes Feld ohne Regel wird geleert) und dann auf Extraktion starten.",
+      "step3": "Klicken Sie auf Regeln aus der Org entwerfen, prüfen Sie die vorgeschlagenen Regeln und genehmigen Sie die zu behaltenden Felder, dann klicken Sie auf Extraktion starten.",
       "step4": "Wählen Sie auf dem Tab Laden die zu befüllende Ziel-Org (Sandbox) und klicken Sie auf Ladevorgang starten.",
       "step5": "Lesen Sie die Prüfung nach dem Laden, die auf den Ladevorgang folgt; Prüfen führt sie noch einmal aus.",
       "tip": "Simulieren schreibt nichts, ein Ladevorgang geht nie in eine Produktions-Org, und Die von diesem Ladevorgang erstellten Datensätze entfernen löscht sie."
@@ -6718,7 +6718,8 @@
       "summaryRecords_one": "{{count}} Datensatz eingefroren",
       "summaryRecords_other": "{{count}} Datensätze eingefroren",
       "summaryFiles_one": "{{count}} Datei",
-      "summaryFiles_other": "{{count}} Dateien"
+      "summaryFiles_other": "{{count}} Dateien",
+      "proposedKeepsCleared": "Geleert, Behalten vorgeschlagen und nicht genehmigt: {{fields}}. Genehmigen Sie sie in der Regelprüfung und starten Sie die Extraktion erneut."
     },
     "control": {
       "check": "Prüfung",
@@ -6984,6 +6985,52 @@
       "written": "In {{path}} geschrieben (Regeln {{version}}): {{fields}} werden geleert. Führen Sie die Extraktion erneut aus, damit das Dataset sie leert.",
       "alreadyRuled": "In der Datei bereits geregelt, wie deklariert belassen: {{fields}}.",
       "failed": "Die Regeldatei wurde nicht geschrieben: {{reason}}"
+    },
+    "rulesReview": {
+      "draft": "Regeln aus der Org entwerfen",
+      "draftHint": "Schlägt für jedes Feld der Objekte, die die Auswahl erreicht, eine Regel vor – aus der Klassifizierung der Org, dem Detektor für personenbezogene Daten und dem Typ jedes Felds. Die Regeln der Datei bleiben, wie sie sind, und kein Datensatz wird gelesen.",
+      "needsSelection": "Führen Sie zuerst die Auswahl aus: Die Regeln werden für die Objekte entworfen, die sie erreicht.",
+      "drafted_one": "{{count}} Regel in {{path}} entworfen (Regeln {{version}}), gelesene Objekte: {{objects}}; bereits geregelte Felder, wie deklariert belassen: {{ruled}}.",
+      "drafted_other": "{{count}} Regeln in {{path}} entworfen (Regeln {{version}}), gelesene Objekte: {{objects}}; bereits geregelte Felder, wie deklariert belassen: {{ruled}}.",
+      "draftedCounts": "Personenbezogen, nach Inhalt maskiert oder geleert: {{personal}} · Freitext, geschwärzt: {{text}} · Firmennamen: {{company}} · Werte zum Behalten vorgeschlagen, bis zur Genehmigung geleert: {{value}} · Sonstige, geleert: {{other}}",
+      "keptButPersonal": "Von der Regeldatei unmaskiert behalten, obwohl die Org sie jetzt als personenbezogen einstuft: {{fields}}. Geben Sie jedem in der Datei eine andere Regel.",
+      "unread": "Nicht vollständig gelesen: {{objects}}. Ihre Felder wurden aus dem Lesbaren entworfen, und keiner ihrer Vorschläge zum Behalten wird aus der Org genehmigt.",
+      "draftFailed": "Die Regeln wurden nicht entworfen: {{reason}}",
+      "pending_one": "{{count}} Vorschlag zum Behalten wartet auf Genehmigung: Sein Feld wird bis dahin geleert.",
+      "pending_other": "{{count}} Vorschläge zum Behalten warten auf Genehmigung: Ihre Felder werden bis dahin geleert.",
+      "objectSummary_one": "{{object}}: {{count}} Regel",
+      "objectSummary_other": "{{object}}: {{count}} Regeln",
+      "objectPending": "{{count}} zu genehmigen",
+      "columns": {
+        "field": "Feld",
+        "rule": "Regel",
+        "why": "Grund",
+        "approval": "Genehmigung"
+      },
+      "status": {
+        "proposed": "Vorgeschlagen, bis zur Genehmigung geleert",
+        "approved": "Genehmigt",
+        "approvedBy": "Genehmigt von {{by}} am {{at}}"
+      },
+      "approve_one": "Das {{count}} markierte Feld genehmigen",
+      "approve_other": "Die {{count}} markierten Felder genehmigen",
+      "approveHint": "Trägt die Genehmigung mit Ihrem Namen und dem Datum in die Regeldatei ein. Die Org wird zuerst erneut gelesen: Ein Feld, das sie klassifiziert oder das der Detektor benennt, wird nie genehmigt.",
+      "approved_one": "{{count}} Feld von {{by}} in {{path}} genehmigt (Regeln {{version}}): ab der nächsten Extraktion unmaskiert behalten.",
+      "approved_other": "{{count}} Felder von {{by}} in {{path}} genehmigt (Regeln {{version}}): ab der nächsten Extraktion unmaskiert behalten.",
+      "approvedNone": "Nichts wurde genehmigt: Die Regeldatei ist unverändert.",
+      "leftPersonal": "Vorgeschlagen belassen, nach aktueller Lesart der Org personenbezogen: {{fields}}.",
+      "leftUnread": "Vorgeschlagen belassen, die Org gab nicht an, wie sie ihr Objekt klassifiziert: {{fields}}. Genehmigen Sie jedes nach Prüfung von Hand in der Regeldatei.",
+      "leftNotProposed": "Vorgeschlagen belassen, die Org schlägt nicht mehr vor, sie zu behalten: {{fields}}. Entwerfen Sie die Regeln erneut.",
+      "approveFailed": "Nichts wurde genehmigt: {{reason}}",
+      "basis": {
+        "classification": "Von der Org klassifiziert",
+        "detector": "Vom Detektor benannt",
+        "address": "Teil einer Adresse",
+        "company": "Firmenname",
+        "text": "Freitext",
+        "value": "Wert seines Typs",
+        "other": "Sonstiges"
+      }
     },
     "loadPhase": {
       "guards": "Sicherheitsprüfungen",

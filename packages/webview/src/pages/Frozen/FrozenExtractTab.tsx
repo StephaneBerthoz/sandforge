@@ -25,6 +25,7 @@ import { useFrozenMutation } from './useFrozenBridge';
 import { FrozenCoverageNotes } from './FrozenCoverageNotes';
 import { FrozenKeptWithoutARule } from './FrozenKeptWithoutARule';
 import { CONFIGURATION_KEYS_URL, FrozenRulesFileLine } from './FrozenRulesFileLine';
+import { FrozenRulesReview } from './FrozenRulesReview';
 import { orgDisplayName } from '@sandforge/shared';
 
 /** Draft row for one coverage axis. */
@@ -824,6 +825,15 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
             blockingId={ids.rulesBlocking}
             onCreated={onRefetchStatus}
           />
+          {/* A rule for each field drawn from the org, reviewed here field by
+              field: the file stays the source of truth. */}
+          <FrozenRulesReview
+            rules={status?.rules}
+            sourceOrgId={sourceOrgId}
+            selected={selection !== null && selection !== undefined}
+            heldBy={heldBy(saveFirst && ids.saveFirst, noSource && ids.pickSource)}
+            onChanged={onRefetchStatus}
+          />
           {/* Where the salt comes from and how a teammate gets it: it is made
               on the first extraction, and nothing else said so. */}
           <p className="text-xs text-text-secondary" data-testid="frozen-salt-hint">
@@ -852,6 +862,19 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
               <FrozenKeptWithoutARule
                 fields={extractMutation.data.manifest.coverage?.keptWithoutARule ?? []}
               />
+              {/* Proposed by a draft and approved by no one: the dataset holds them empty. */}
+              {(extractMutation.data.manifest.coverage?.proposedKeepsCleared ?? []).length > 0 && (
+                <p
+                  className="text-xs text-status-warning"
+                  data-testid="frozen-extract-proposed-cleared"
+                >
+                  {t('frozen.extract.proposedKeepsCleared', {
+                    fields: (
+                      extractMutation.data.manifest.coverage?.proposedKeepsCleared ?? []
+                    ).join(', '),
+                  })}
+                </p>
+              )}
               {/* Read masked, the dataset would have held the masks: not kept. */}
               {(extractMutation.data.manifest.coverage?.encryptedNotKept ?? []).length > 0 && (
                 <p className="text-xs text-status-warning" data-testid="frozen-extract-encrypted">

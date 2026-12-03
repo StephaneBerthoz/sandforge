@@ -92,6 +92,12 @@ export interface ManifestCoverage {
    */
   keptWithoutARule?: string[];
   /**
+   * The fields, as `Object.Field`, a draft of the rules proposed keeping and
+   * no one approved, which records held a value in: cleared. Absent when none
+   * is, and from manifests written before it was recorded.
+   */
+  proposedKeepsCleared?: string[];
+  /**
    * The fields, as `Object.Field`, not kept: classic encrypted fields the
    * user the source was read as reads masked, lacking View Encrypted Data,
    * which the dataset would have held as their masks. Empty when none is.
@@ -226,13 +232,16 @@ export function validateManifest(manifest: FrozenManifest): void {
       (coverage.exclusionCosts !== undefined && !Array.isArray(coverage.exclusionCosts)) ||
       (coverage.requiredLeftEmpty !== undefined && !Array.isArray(coverage.requiredLeftEmpty)) ||
       (coverage.keptWithoutARule !== undefined && !Array.isArray(coverage.keptWithoutARule)) ||
+      (coverage.proposedKeepsCleared !== undefined &&
+        !Array.isArray(coverage.proposedKeepsCleared)) ||
       (coverage.encryptedNotKept !== undefined && !Array.isArray(coverage.encryptedNotKept)))
   ) {
     throw new ManifestError(
       'coverage, when present, needs objects, truncated, maxNodes, unboundedObjects and ' +
         'filesLeftOut, and a list of what it left to the platform, of what its exclusions ' +
         'cost, of the required fields the rules leave empty, of the fields kept without ' +
-        'a rule, or of the encrypted fields not kept, if it names any',
+        'a rule, of the proposed keeps it cleared, or of the encrypted fields not kept, if it ' +
+        'names any',
     );
   }
 }

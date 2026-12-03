@@ -19,6 +19,8 @@ import type {
   FrozenReloadSweepListing,
   FrozenRemovalPreview,
   FrozenRemovalResult,
+  FrozenRulesApproveResult,
+  FrozenRulesDraftResult,
   FrozenSelectionSummary,
   FrozenStatusInfo,
   FrozenVerifyVerdict,
@@ -422,6 +424,41 @@ export interface FrozenRulesCreateResponse extends BaseMessage {
   payload: { rulesPath: string; created: boolean; opened: boolean };
 }
 
+/**
+ * `frozen:rules:draft`. WebView -> Extension. Draft a rule for each field of
+ * the objects the selection's graph reaches, from the source org's
+ * classification, the personal data detector and the fields' types, into the
+ * rules file — every rule it holds kept as declared. Nothing of what the
+ * records hold is read.
+ */
+export interface FrozenRulesDraftRequest extends BaseMessage {
+  type: 'frozen:rules:draft';
+  payload: { sourceOrgId: string };
+}
+
+/** `frozen:rules:draft:response`. Extension -> WebView. What the draft wrote. */
+export interface FrozenRulesDraftResponse extends BaseMessage {
+  type: 'frozen:rules:draft:response';
+  payload: FrozenRulesDraftResult;
+}
+
+/**
+ * `frozen:rules:approve`. WebView -> Extension. Approve keeping the fields
+ * named whose keep a draft proposed — every one when none is named — each
+ * the source org's reading, done again, still proposes keeping: never one it
+ * classifies or the detector names. Written with who and when.
+ */
+export interface FrozenRulesApproveRequest extends BaseMessage {
+  type: 'frozen:rules:approve';
+  payload: { sourceOrgId: string; fields?: string[]; approvedBy?: string };
+}
+
+/** `frozen:rules:approve:response`. Extension -> WebView. What the approval wrote. */
+export interface FrozenRulesApproveResponse extends BaseMessage {
+  type: 'frozen:rules:approve:response';
+  payload: FrozenRulesApproveResult;
+}
+
 /** `frozen:config:get:response`. Extension -> WebView. */
 export interface FrozenConfigGetResponse extends BaseMessage {
   type: 'frozen:config:get:response';
@@ -655,6 +692,28 @@ export interface FrozenRemoveSweepErrorMessage extends BaseMessage {
  */
 export interface FrozenRulesCreateErrorMessage extends BaseMessage {
   type: 'frozen:rules:create:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `frozen:rules:draft:error`. Extension -> WebView. No configuration saved
+ * (`CONFIG_MISSING`), no selection to draft for (`SELECTION_MISSING`,
+ * `SELECTION_EMPTY`), a rules file that is no rules file (`RULES_INVALID`), or
+ * a read or a write that failed (`RULES_DRAFT_ERROR`).
+ */
+export interface FrozenRulesDraftErrorMessage extends BaseMessage {
+  type: 'frozen:rules:draft:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `frozen:rules:approve:error`. Extension -> WebView. No configuration saved
+ * (`CONFIG_MISSING`), no rules file (`RULES_MISSING`), one that is no rules
+ * file (`RULES_INVALID`), or a read or a write that failed
+ * (`RULES_APPROVE_ERROR`).
+ */
+export interface FrozenRulesApproveErrorMessage extends BaseMessage {
+  type: 'frozen:rules:approve:error';
   payload: { message: string; code: string; retryable: boolean };
 }
 

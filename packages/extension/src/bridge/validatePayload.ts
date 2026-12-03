@@ -1527,6 +1527,17 @@ export const frozenSelectPayloadSchema = z.object({ sourceOrgId: orgIdSchema });
 export const frozenRulesClearPayloadSchema = z.object({
   fields: z.array(objectFieldKeySchema).min(1).max(2000),
 });
+/** A draft of the rules, from the source org the selection was read from. */
+export const frozenRulesDraftPayloadSchema = z.object({ sourceOrgId: orgIdSchema });
+/**
+ * The fields whose proposed keep to approve, `Object.Field`; none named,
+ * every one proposed. The source org reads them again first.
+ */
+export const frozenRulesApprovePayloadSchema = z.object({
+  sourceOrgId: orgIdSchema,
+  fields: z.array(objectFieldKeySchema).min(1).max(5000).optional(),
+  approvedBy: z.string().trim().min(1).max(120).optional(),
+});
 export const frozenExtractPayloadSchema = z.object({
   sourceOrgId: orgIdSchema,
   author: z.string().min(1).max(120).optional(),

@@ -185,7 +185,9 @@ import {
   frozenRemovePayloadSchema,
   frozenRemovePreviewPayloadSchema,
   frozenRemoveSweepPayloadSchema,
+  frozenRulesApprovePayloadSchema,
   frozenRulesClearPayloadSchema,
+  frozenRulesDraftPayloadSchema,
   frozenVerifyReplayPayloadSchema,
 } from '../validatePayload.js';
 import { logger } from '../../logger.js';
@@ -194,6 +196,7 @@ import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTr
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import { readOrgClassification, toolingReadOf } from '../../core/precheck/readOrgClassification.js';
+import { currentUserName } from '../../core/connection/sfEnvironment.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
@@ -261,6 +264,15 @@ import {
   readSelectionFromSas,
   requiredFieldsLeftEmpty,
   rulesFileStateOf,
+  RulesFileError,
+  approvalReadingOf,
+  draftRules,
+  pendingKeepOf,
+  proposedKeepsHeld,
+  readDraftObjects,
+  rulesReviewOf,
+  withDraftRules,
+  withKeepApproved,
   schemaStampOf,
   serializePseudonymRules,
   whyNotReused,
@@ -369,6 +381,8 @@ const FROZEN_TYPES = new Set([
   'frozen:status',
   'frozen:rules:clear',
   'frozen:rules:create',
+  'frozen:rules:draft',
+  'frozen:rules:approve',
 ]);
 
 /**
@@ -2059,6 +2073,12 @@ export class FrozenDatasetHandler implements DomainHandler {
       case 'frozen:rules:create':
         await this.handleRulesCreate(msg);
         return true;
+      case 'frozen:rules:draft':
+        await this.handleRulesDraft(msg);
+        return true;
+      case 'frozen:rules:approve':
+        await this.handleRulesApprove(msg);
+        return true;
       default:
         return false;
     }
@@ -2126,7 +2146,14 @@ export class FrozenDatasetHandler implements DomainHandler {
     } catch (err: unknown) {
       return { path: rulesPath, found: true, invalid: extractErrorMessage(err) };
     }
-    return { path: rulesPath, ...rulesFileStateOf(text) };
+    const state = rulesFileStateOf(text);
+    // Its rules by object, for their review on the page: read from the file
+    // alone, never from the org.
+    const review =
+      text !== null && 'ruleCount' in state && state.ruleCount > 0
+        ? rulesReviewOf(parsePseudonymRules(JSON.parse(text)))
+        : undefined;
+    return { path: rulesPath, ...state, ...(review ? { review } : {}) };
   }
 
   // ── Engine wiring ──────────────────────────────────────────────────────
@@ -3645,7 +3672,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const author = parsed.author ?? 'sandforge';
       const datasetVersion = config.datasetVersion ?? DEFAULT_DATASET_VERSION;
 
-      const { extracted, frozen, report, requiredLeftEmpty, keptUnruled } =
+      const { extracted, frozen, report, requiredLeftEmpty, keptUnruled, proposedCleared } =
         await new TimeoutManager(EXTRACT_TIMEOUT_MS).withTimeout(
           'frozen:extract',
           async (signal) => {
@@ -3685,6 +3712,7 @@ export class FrozenDatasetHandler implements DomainHandler {
               report,
               requiredLeftEmpty: requiredFieldsLeftEmpty(extracted, effective, schema),
               keptUnruled: keptWithoutARule(extracted, effective),
+              proposedCleared: proposedKeepsHeld(extracted, effective),
             };
           },
         );
@@ -3764,6 +3792,9 @@ export class FrozenDatasetHandler implements DomainHandler {
           ...(requiredLeftEmpty.length > 0 ? { requiredLeftEmpty } : {}),
           // What went in clear text with no rule saying so: the platform's own words.
           ...(keptUnruled.length > 0 ? { keptWithoutARule: keptUnruled } : {}),
+          // What a draft proposed keeping that no one approved: cleared, said
+          // rather than left for the dataset's empty amounts to tell.
+          ...(proposedCleared.length > 0 ? { proposedKeepsCleared: proposedCleared } : {}),
           // What the dataset does not hold, read masked: encrypted fields the
           // source's user may not view in clear. Written when it names none
           // too: a manifest without it was written before the extraction left
@@ -3923,6 +3954,217 @@ export class FrozenDatasetHandler implements DomainHandler {
     this.deps.broker.postToWebview(
       buildResponse(this.deps, msg, 'frozen:rules:create:response', { rulesPath, created, opened }),
     );
+  }
+
+  // ── frozen:rules:draft ─────────────────────────────────────────────────
+
+  /**
+   * Draft a rule for each field of the objects the selection's graph reaches
+   * into the rules file — from the source's classification, the personal data
+   * detector and the fields' types, nothing of what the records hold — every
+   * rule the file holds kept as declared (`rulesDraft`).
+   *
+   * The graph is the selection's, as the extraction finds it: the rules are
+   * for the objects it reads. The file is written whole once its new content
+   * is complete, so an interrupted write leaves the rules as they were.
+   */
+  private async handleRulesDraft(msg: InboundRequest): Promise<void> {
+    const parsed = validatePayload(
+      frozenRulesDraftPayloadSchema,
+      msg,
+      'frozen:rules:draft:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    const config = this.requireConfig(msg, 'frozen:rules:draft:error');
+    if (!config) return;
+    const refuse = (code: string, message: string): void =>
+      sendHandlerError(this.deps, msg.type, 'frozen:rules:draft:error', msg, new Error(message), {
+        code,
+      });
+    try {
+      const guard = new SasPathGuard();
+      const sasDir = guard.assertOutsideRepo(this.resolveSasDir(config));
+      if (!(await pathExists(path.join(sasDir, SELECTION_FILE_NAME)))) {
+        refuse(
+          'SELECTION_MISSING',
+          `No selection found in ${sasDir}: the rules are drafted for the objects the ` +
+            "selection's graph reaches. Run the selection first.",
+        );
+        return;
+      }
+      const selection = await readSelectionFromSas(sasDir, guard);
+      const root = selection.roots[0]?.rootRecordId;
+      if (root === undefined) {
+        refuse(
+          'SELECTION_EMPTY',
+          'The last selection kept no root, so it reaches no object to draft rules for. ' +
+            'Adjust the axes or the expected objects, then run the selection again.',
+        );
+        return;
+      }
+      const found = await this.graphOfStep({
+        step: 'extract',
+        sourceOrgId: parsed.sourceOrgId,
+        config,
+        sasDir,
+        guard,
+        rootRecordId: root,
+      });
+      const objects = withoutExcluded(found.graph, config.excludedObjects)
+        .nodes.filter((node) => node.included)
+        .map((node) => node.objectApiName);
+      const read = await this.readDraftOf(parsed.sourceOrgId, objects);
+      const draft = draftRules(read.objects, this.detector(), config.excludedFields);
+      const rulesPath = this.resolveRulesPath(config);
+      const existing = (await pathExists(rulesPath))
+        ? (JSON.parse(await fs.readFile(rulesPath, 'utf8')) as unknown)
+        : undefined;
+      const drafted = withDraftRules(existing, draft);
+      if (drafted.created || drafted.added.length > 0) {
+        await this.writeRules(rulesPath, drafted.payload);
+      }
+      const addedByBasis: Record<string, number> = {};
+      for (const key of drafted.added) {
+        const basis = draft.rules.get(key)?.basis ?? 'other';
+        addedByBasis[basis] = (addedByBasis[basis] ?? 0) + 1;
+      }
+      this.deps.log(
+        `[INFO] frozen: ${drafted.added.length} rule(s) drafted from the org into ${rulesPath} ` +
+          `(rules ${drafted.rulesVersion}), ${drafted.alreadyRuled.length} left as declared`,
+      );
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'frozen:rules:draft:response', {
+          rulesPath,
+          rulesVersion: drafted.rulesVersion,
+          created: drafted.created,
+          objects: objects.length,
+          addedByBasis,
+          proposedKeep: drafted.added.filter((key) => draft.rules.get(key)?.proposed === 'keep'),
+          alreadyRuled: drafted.alreadyRuled.length,
+          keptButPersonal: drafted.keptButPersonal,
+          unread: draft.refused,
+          toolingRequests: read.toolingRequests,
+        }),
+      );
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, msg.type, 'frozen:rules:draft:error', msg, err, {
+        code: this.rulesErrorCode(err, 'RULES_DRAFT_ERROR'),
+        extraPayload: this.errorDetailOf(err),
+      });
+    }
+  }
+
+  // ── frozen:rules:approve ───────────────────────────────────────────────
+
+  /**
+   * Approve keeping the fields named whose keep a draft proposed — every one
+   * when none is named — each the source's reading, done again now, still
+   * proposes keeping: never a field it classifies or the detector names, nor
+   * one of an object it would not say all of. Written with who and when.
+   */
+  private async handleRulesApprove(msg: InboundRequest): Promise<void> {
+    const parsed = validatePayload(
+      frozenRulesApprovePayloadSchema,
+      msg,
+      'frozen:rules:approve:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    const config = this.requireConfig(msg, 'frozen:rules:approve:error');
+    if (!config) return;
+    try {
+      const rulesPath = this.resolveRulesPath(config);
+      if (!(await pathExists(rulesPath))) {
+        throw new RulesFileMissingError(
+          rulesPath,
+          `Pseudonymization rules file not found at ${rulesPath}: nothing was approved. Draft ` +
+            'the rules from the org first.',
+        );
+      }
+      const payload = JSON.parse(await fs.readFile(rulesPath, 'utf8')) as unknown;
+      const pending = pendingKeepOf(parsePseudonymRules(payload));
+      const asked = (parsed.fields ?? pending).filter((key) => pending.includes(key));
+      const objects = [...new Set(asked.map((key) => key.slice(0, key.indexOf('.'))))];
+      // Read again now: what the org classifies may have changed since the draft.
+      const draft = draftRules(
+        (await this.readDraftOf(parsed.sourceOrgId, objects)).objects,
+        this.detector(),
+        config.excludedFields,
+      );
+      const approvedBy = parsed.approvedBy ?? (currentUserName() || 'unknown');
+      const approvedAt = new Date().toISOString();
+      const result = withKeepApproved(
+        payload,
+        parsed.fields,
+        (key) => approvalReadingOf(draft, key),
+        { by: approvedBy, at: approvedAt },
+      );
+      if (result.approved.length > 0) {
+        await this.writeRules(rulesPath, result.payload);
+        this.deps.log(
+          `[INFO] frozen: ${result.approved.length} proposed keep(s) approved by ${approvedBy} ` +
+            `in ${rulesPath} (rules ${result.rulesVersion})`,
+        );
+      }
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'frozen:rules:approve:response', {
+          rulesPath,
+          rulesVersion: result.rulesVersion,
+          approvedBy,
+          approvedAt,
+          approved: result.approved,
+          personal: result.personal,
+          unread: result.unread,
+          notProposed: result.notProposed,
+          notPending: result.notPending,
+        }),
+      );
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, msg.type, 'frozen:rules:approve:error', msg, err, {
+        code: this.rulesErrorCode(err, 'RULES_APPROVE_ERROR'),
+        extraPayload: this.errorDetailOf(err),
+      });
+    }
+  }
+
+  /** What a draft reads of the source: each object's describe, kept by the session, and its classification. */
+  private async readDraftOf(
+    sourceOrgId: string,
+    objects: readonly string[],
+  ): Promise<Awaited<ReturnType<typeof readDraftObjects>>> {
+    const conn = await getJsforceConnection(
+      sourceOrgId,
+      this.deps.orgRegistry,
+      this.deps.orgManager,
+    );
+    return readDraftObjects(
+      {
+        describe: async (objectApiName) =>
+          (await this.describeObject(sourceOrgId, objectApiName)).fields,
+        classify: (names) => readOrgClassification(toolingReadOf(conn), names),
+      },
+      objects,
+    );
+  }
+
+  /** The personal data detector the session runs. */
+  private detector(): PIIDetector {
+    return this.deps.infraServices?.piiDetector ?? new PIIDetector();
+  }
+
+  /** Write the rules file whole once its content is complete: an interrupted write leaves it as it was. */
+  private async writeRules(rulesPath: string, payload: Record<string, unknown>): Promise<void> {
+    await fs.mkdir(path.dirname(rulesPath), { recursive: true });
+    const pending = `${rulesPath}.${process.pid}.writing`;
+    await fs.writeFile(pending, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+    await fs.rename(pending, rulesPath);
+  }
+
+  /** The code of a draft's or an approval's error: a file that is no rules file has its own. */
+  private rulesErrorCode(err: unknown, fallback: string): string {
+    if (err instanceof RulesFileError || err instanceof SyntaxError) return 'RULES_INVALID';
+    return this.errorCodeFor(err, fallback);
   }
 
   /**

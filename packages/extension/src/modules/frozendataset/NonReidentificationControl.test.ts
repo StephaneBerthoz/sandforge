@@ -169,6 +169,38 @@ describe('NonReidentificationControl — one failure per check', () => {
     expect(formats.violations.some((v) => v.field === 'Plate__c')).toBe(true);
   });
 
+  it('check 3 fails a redacted text that still holds an address, without repeating the text', () => {
+    const redacting = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: {
+        'Account.Name': { generator: 'companyName' },
+        'Account.Plate__c': { generator: 'registrationSIV' },
+        'Account.Free__c': { generator: 'redact' },
+      },
+    });
+    const extracted = makeExtracted();
+    extracted.objects[0].records[0].fields.Free__c = 'write to someone@acme.example.com';
+    const frozen = (free: string) =>
+      frozenWith({
+        Name: pseudonymizer.pseudonymize('companyName', 'Acme Corp'),
+        Plate__c: pseudonymizer.pseudonymize('registrationSIV', 'AB-123-CD'),
+        Free__c: free,
+      });
+
+    const left = control.run(extracted, frozen('write to other@acme.example.com'), redacting);
+    const formats = checkByName(left, 'formats');
+    expect(formats.passed).toBe(false);
+    expect(formats.violations[0]).toMatchObject({ field: 'Free__c' });
+    expect(formats.violations[0].detail).not.toContain('acme');
+
+    const done = control.run(
+      extracted,
+      frozen(pseudonymizer.pseudonymize('redact', 'write to someone@acme.example.com') as string),
+      redacting,
+    );
+    expect(done.passed).toBe(true);
+  });
+
   it('check 4 fails on a residual checksum-valid source ID', () => {
     const idRules = parsePseudonymRules({
       rulesVersion: '1.0.0',

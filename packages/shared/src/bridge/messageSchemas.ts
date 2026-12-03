@@ -728,6 +728,10 @@ const FrozenMessages = [
   msg('frozen:rules:clear:response'),
   msg('frozen:rules:create'),
   msg('frozen:rules:create:response'),
+  msg('frozen:rules:draft'),
+  msg('frozen:rules:draft:response'),
+  msg('frozen:rules:approve'),
+  msg('frozen:rules:approve:response'),
   // Error channels for frozen config-save / select / extract / load / verify.
   msg('frozen:config:save:error'),
   msg('frozen:select:error'),
@@ -741,6 +745,8 @@ const FrozenMessages = [
   msg('frozen:remove:preview:error'),
   msg('frozen:rules:clear:error'),
   msg('frozen:rules:create:error'),
+  msg('frozen:rules:draft:error'),
+  msg('frozen:rules:approve:error'),
 ] as const;
 export const FrozenMessageSchema = z.discriminatedUnion('type', FrozenMessages);
 

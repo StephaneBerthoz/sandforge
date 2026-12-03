@@ -9,7 +9,9 @@
  *
  * The file is versioned JSON (`rulesVersion`, semver). A `keep` rule is
  * only honored when it carries `approved: true`, which a human sets after
- * explicit review: keeping a field in clear text is never automatic.
+ * explicit review: keeping a field in clear text is never automatic. A draft
+ * drawn from the org (`rulesDraft`) proposes keeping a field as a `clear`
+ * rule with `proposed: "keep"`: cleared until someone approves it.
  */
 
 import { exclusiveFieldToFill } from '@sandforge/shared';
@@ -23,6 +25,33 @@ import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { PSEUDONYM_GENERATORS, type PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import type { ExtractedDataset } from './types.js';
 
+/**
+ * Why a draft drawn from the org gave a field its rule:
+ * - `classification`: the org classifies the field (Compliance Categorization
+ *   or Data Sensitivity Level);
+ * - `detector`: the personal data detector names it, by its name, its label
+ *   or its type;
+ * - `address`: it is a part of an address;
+ * - `company`: it holds a company's name;
+ * - `text`: free text, nothing personal by its name: redacted;
+ * - `value`: an amount, a number, a date, a checkbox or a picklist, nothing
+ *   personal by its name: keeping it is proposed, for someone to approve;
+ * - `other`: anything else a load writes: cleared.
+ * The first three are personal: never kept by an approval drawn from the org.
+ */
+export const RULE_BASES = [
+  'classification',
+  'detector',
+  'address',
+  'company',
+  'text',
+  'value',
+  'other',
+] as const;
+
+/** One of {@link RULE_BASES}. */
+export type RuleBasis = (typeof RULE_BASES)[number];
+
 /** One rule entry of the rules file. */
 export interface PseudonymRuleEntry {
   /** Generator applied to the field. */
@@ -32,6 +61,17 @@ export interface PseudonymRuleEntry {
    * explicitly reviewed and approved keeping this field in clear text.
    */
   approved?: boolean;
+  /** Who approved a `keep` from the panel or the command line. */
+  approvedBy?: string;
+  /** When, ISO 8601. */
+  approvedAt?: string;
+  /**
+   * On a `clear` rule a draft wrote: keeping the field is proposed, and
+   * waits for someone to approve it. The rule is the `clear` it says.
+   */
+  proposed?: 'keep';
+  /** Why a draft drawn from the org gave the rule. */
+  basis?: RuleBasis;
   /** Optional human note (why this generator was chosen). */
   comment?: string;
 }
@@ -92,6 +132,7 @@ export class RulesFileError extends Error {
 const RULES_VERSION_REGEX = /^\d+\.\d+\.\d+$/;
 const RULE_KEY_REGEX = /^[A-Za-z][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9_]*$/;
 const GENERATOR_SET: ReadonlySet<string> = new Set(PSEUDONYM_GENERATORS);
+const BASIS_SET: ReadonlySet<string> = new Set(RULE_BASES);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -149,6 +190,21 @@ export function parsePseudonymRules(payload: unknown): PseudonymRulesFile {
     if (rawEntry.approved !== undefined) {
       entry.approved = approved;
     }
+    // The notes of a draft and of an approval say why and by whom, and decide
+    // nothing: one a hand edit left malformed, or on another generator than
+    // its own, is dropped and the rule read as it is.
+    if (generator === 'keep' && typeof rawEntry.approvedBy === 'string') {
+      entry.approvedBy = rawEntry.approvedBy;
+    }
+    if (generator === 'keep' && typeof rawEntry.approvedAt === 'string') {
+      entry.approvedAt = rawEntry.approvedAt;
+    }
+    if (generator === 'clear' && rawEntry.proposed === 'keep') {
+      entry.proposed = 'keep';
+    }
+    if (typeof rawEntry.basis === 'string' && BASIS_SET.has(rawEntry.basis)) {
+      entry.basis = rawEntry.basis as RuleBasis;
+    }
     if (typeof rawEntry.comment === 'string') {
       entry.comment = rawEntry.comment;
     }
@@ -182,8 +238,22 @@ export const EMPTY_RULES_FILE: PseudonymRulesFile = { rulesVersion: '1.0.0', rul
 /** What a rules file holds, as the panel says it: absent, valid, or why it is not. */
 export type RulesFileState =
   | { found: false }
-  | { found: true; rulesVersion: string; ruleCount: number }
+  | {
+      found: true;
+      rulesVersion: string;
+      ruleCount: number;
+      /** The keeps a draft proposed that no one approved yet: cleared until then. Absent when none is. */
+      pendingKeep?: number;
+    }
   | { found: true; invalid: string };
+
+/** The fields, as `Object.Field` and sorted, whose keep a draft proposed and no one approved yet. */
+export function pendingKeepOf(rules: Pick<PseudonymRulesFile, 'rules'>): string[] {
+  return Object.entries(rules.rules)
+    .filter(([, entry]) => entry.generator === 'clear' && entry.proposed === 'keep')
+    .map(([key]) => key)
+    .sort();
+}
 
 /**
  * What the text read where the rules file goes makes of it: `null` for no
@@ -194,10 +264,12 @@ export function rulesFileStateOf(text: string | null): RulesFileState {
   if (text === null) return { found: false };
   try {
     const parsed = parsePseudonymRules(JSON.parse(text));
+    const pending = pendingKeepOf(parsed).length;
     return {
       found: true,
       rulesVersion: parsed.rulesVersion,
       ruleCount: Object.keys(parsed.rules).length,
+      ...(pending > 0 ? { pendingKeep: pending } : {}),
     };
   } catch (err: unknown) {
     return { found: true, invalid: err instanceof Error ? err.message : String(err) };
@@ -380,6 +452,32 @@ export function keptWithoutARule(
 }
 
 /**
+ * The fields of the dataset, as `Object.Field` and sorted, a draft proposed
+ * keeping that no one approved, and that a record holds a value in: cleared
+ * by the extraction. An amount drafted for keeping and left unapproved went
+ * out empty, and nothing said why.
+ */
+export function proposedKeepsHeld(
+  extracted: Pick<ExtractedDataset, 'objects'>,
+  rules: Pick<PseudonymRulesFile, 'rules'>,
+): string[] {
+  const pending = new Set(pendingKeepOf(rules));
+  if (pending.size === 0) return [];
+  const held = new Set<string>();
+  for (const objectData of extracted.objects) {
+    for (const record of objectData.records) {
+      for (const [field, value] of Object.entries(record.fields)) {
+        const key = `${objectData.objectApiName}.${field}`;
+        if (pending.has(key) && value !== null && value !== undefined && value !== '') {
+          held.add(key);
+        }
+      }
+    }
+  }
+  return [...held].sort();
+}
+
+/**
  * The fields the source requires that the rules leave empty, as
  * `Object.Field`, sorted: createable, taking no null, given no default by the
  * platform, not a lookup, cleared by the rules, and holding a value in a record
@@ -510,8 +608,8 @@ export function withFieldsCleared(payload: unknown, fields: readonly string[]): 
   return { payload: { ...raw, rulesVersion, rules }, rulesVersion, cleared, alreadyRuled };
 }
 
-/** `1.4.2` → `1.5.0`. */
-function nextMinorVersion(version: string): string {
+/** `1.4.2` → `1.5.0`: the version of a rules file a rule was added to. */
+export function nextMinorVersion(version: string): string {
   const [major, minor] = version.split('.').map(Number);
   return `${major}.${minor + 1}.0`;
 }

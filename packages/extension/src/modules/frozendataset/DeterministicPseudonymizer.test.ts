@@ -28,6 +28,7 @@ const HMAC_DERIVED: Array<[PseudonymGenerator, unknown]> = [
   ['registrationSIV', 'AB-123-CD'],
   ['contractNumber', 'CTR-2024-AB123'],
   ['dateShift', '2024-03-15'],
+  ['redact', 'Call back on +33 6 12 34 56 78 or at jean.dupont@example.com'],
 ];
 
 describe('DeterministicPseudonymizer — salt handling', () => {
@@ -69,7 +70,8 @@ describe('DeterministicPseudonymizer — determinism of every generator', () => 
 
   it('supports all documented generator names', () => {
     expect(PSEUDONYM_GENERATORS).toContain('dateShift');
-    expect(PSEUDONYM_GENERATORS).toHaveLength(14);
+    expect(PSEUDONYM_GENERATORS).toContain('redact');
+    expect(PSEUDONYM_GENERATORS).toHaveLength(15);
   });
 
   it('null/undefined pass through for every generator', () => {
@@ -209,5 +211,46 @@ describe('DeterministicPseudonymizer — formats', () => {
   it('clear empties, keep preserves', () => {
     expect(pA.pseudonymize('clear', 'secret')).toBe('');
     expect(pA.pseudonymize('keep', 'public')).toBe('public');
+  });
+});
+
+describe('DeterministicPseudonymizer — redact', () => {
+  const text =
+    'Customer called from +33 6 12 34 56 78, wrote to jean.dupont@example.com, IBAN FR76 3000 6000 0112 3456 7890 189.';
+
+  it('replaces the contact points and identifiers a text holds, and keeps the rest of it', () => {
+    const redacted = pA.pseudonymize('redact', text) as string;
+
+    expect(redacted).not.toContain('jean.dupont@example.com');
+    expect(redacted).not.toContain('12 34 56 78');
+    expect(redacted).not.toContain('FR76');
+    expect(redacted).toMatch(
+      /^Customer called from \+3363998\d{4}, wrote to redacted-[0-9a-f]{8}@example\.invalid, IBAN \[IBAN\]\.$/,
+    );
+  });
+
+  it('writes the same replacement for the same address wherever it stands, and another with another salt', () => {
+    const one = pA.pseudonymize('redact', 'from jean.dupont@example.com') as string;
+    const two = pA.pseudonymize('redact', 'cc: jean.dupont@example.com') as string;
+
+    expect(one.slice('from '.length)).toBe(two.slice('cc: '.length));
+    expect(pB.pseudonymize('redact', 'from jean.dupont@example.com')).not.toBe(one);
+  });
+
+  it('leaves a text with nothing personal in it as it is, and clears a value that is no text', () => {
+    expect(pA.pseudonymize('redact', 'Renewal quoted for 2027, 12 seats')).toBe(
+      'Renewal quoted for 2027, 12 seats',
+    );
+    expect(pA.pseudonymize('redact', 1234567890)).toBe('');
+    expect(pA.pseudonymize('redact', true)).toBe('');
+  });
+
+  it("takes out of a text the record's own values, as what the record's own fields became", () => {
+    const redacted = pA.redact('Jeanne Dupontel asked to be called back', [
+      { original: 'Jeanne', masked: 'Camille' },
+      { original: 'Dupontel', masked: 'Fontaine' },
+    ]);
+
+    expect(redacted).toBe('Camille Fontaine asked to be called back');
   });
 });
