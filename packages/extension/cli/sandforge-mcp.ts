@@ -77,6 +77,7 @@ import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, nameOf, typedWord } from './invocation.js';
 import { journalDirOf } from './journalDir.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
+import { attestedVerificationOf } from './mcpDataopsVerify.js';
 import {
   HOLD_SECONDS_VARIABLE,
   McpRuns,
@@ -171,7 +172,9 @@ export const INSTRUCTIONS =
   `tables (${commandOf('clone')} --object <ApiName> --where <condition>), nor compares two orgs ` +
   `(${commandOf('compare')}) or takes a DataOps snapshot (${commandOf('backup')}): give the ` +
   'person the command to run in a terminal, or a sandforge.yaml resource that env_plan and ' +
-  'env_apply run.';
+  'env_apply run. dataops_verify reads a masking again by Id against the snapshot it took and ' +
+  'answers its attestation, writing nothing to the org; a mask resource given verify: true has ' +
+  'env_apply answer it under the resource.';
 
 // ─── The tools ───────────────────────────────────────────────────────────────
 
@@ -189,7 +192,8 @@ export type Script =
   | 'sandforge-checkpoint'
   | 'sandforge-empty'
   | 'sandforge-env'
-  | 'sandforge-pipeline';
+  | 'sandforge-pipeline'
+  | 'sandforge-dataops';
 
 export type { CommandRun };
 
@@ -4085,6 +4089,87 @@ export const TOOLS: readonly ServedTool[] = [
         '--json',
       ],
     }),
+  }),
+  tool({
+    name: 'dataops_verify',
+    title: 'Verify a masking',
+    description:
+      'Read again in org, by Id, the records a masking wrote over, against the values the ' +
+      'snapshot it took — or its set of slices — keeps on this machine, as sandforge dataops ' +
+      'verify --json does: per object and field the values left, and personal data found ' +
+      'elsewhere in their text fields. Answers its attestation — counts and names, never a ' +
+      'value nor a record Id — with the SHA-256 of its JSON, and its verdict: clean, left or ' +
+      'incomplete. Reads the org and writes nothing to it; the store keeps the verification ' +
+      'in its audit trail. backup: the snapshot a masking run named, or its set. store: the ' +
+      "folder it is kept in, by default sandforge dataops's own; a mask resource's is the one " +
+      'env_plan names. A masking made in the editor keeps its snapshot there: Verify the ' +
+      'masking in DataOps reads it.',
+    // Its verification goes in the audit trail of the store it reads, as
+    // an audit given save keeps the jobs it read: no tool that keeps
+    // something on this machine says it reads only.
+    readOnly: false,
+    destructive: false,
+    args: z.strictObject({
+      org: alias('The org the masking wrote to: its sf CLI alias.'),
+      backup: z
+        .string()
+        .min(1)
+        .max(200)
+        .regex(ON_A_LINE, 'one line, not starting with "-"')
+        .describe('The snapshot a masking run named, or the set of slices of a run in slices.'),
+      store: z
+        .string()
+        .min(1)
+        .max(4_096)
+        .regex(ON_A_LINE, 'one line, not starting with "-"')
+        .optional()
+        .describe(
+          "The folder the snapshot is kept in: by default sandforge dataops's own store; a mask " +
+            "resource's store is the one env_plan names.",
+        ),
+      maxRequests: z
+        .number()
+        .int()
+        .min(1)
+        .max(1_000_000)
+        .optional()
+        .describe('The most requests it reads with (default 1000).'),
+    }),
+    exits: {
+      [FAILED_EXIT]:
+        'values left, records not read again, or the verification refused: its verdict, or its ' +
+        'refusal, is said above',
+    },
+    run: (args) => ({
+      script: 'sandforge-dataops',
+      args: [
+        'verify',
+        '--org',
+        args.org,
+        '--backup',
+        args.backup,
+        ...(args.store !== undefined ? ['--store', args.store] : []),
+        ...(args.maxRequests !== undefined ? ['--max-requests', String(args.maxRequests)] : []),
+        '--json',
+      ],
+    }),
+    // The script's lines list the Ids of the records a value is left on, to
+    // open them: what the tool answers is its attestation, and lines without them.
+    settle: (_args, _prepared, { ran, parts }) => {
+      const attested = attestedVerificationOf(ran.stdout);
+      return Promise.resolve(
+        attested === undefined
+          ? parts
+          : {
+              ...parts,
+              said: [...parts.said.slice(0, 2), '', ...attested.lines],
+              structured: { ...parts.structured, answer: attested.answer },
+              answer: attested.answer,
+              // Values left are what it found, not a failure of the tool.
+              isError: false,
+            },
+      );
+    },
   }),
   tool({
     name: 'pipeline_plan',

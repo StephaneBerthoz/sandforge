@@ -9296,6 +9296,8 @@
     "reason": {
       "refreshDetected": "The refresh was noticed.",
       "ranAfterRefresh": "Done on {{alias}} after the refresh.",
+      "maskedVerified": "Masked and verified on {{alias}} after the refresh.",
+      "maskedValuesLeft": "Masked on {{alias}} after the refresh, but its verification found values left.",
       "markedDone": "Marked as done.",
       "ready": "Kept for the next refresh.",
       "toDo": "Still to do.",
@@ -9320,7 +9322,9 @@
       },
       "masking": {
         "toDo": "Opens Masking in DataOps on {{alias}}: mask what the refresh copied from production before the testers come in.",
-        "ranAfterRefresh": "A masking ran on {{alias}} after the refresh.",
+        "ranAfterRefresh": "Masked on {{alias}} after the refresh, not verified: Verify the masking, in DataOps, reads its records again by Id.",
+        "maskedVerified": "Masked and verified on {{alias}} after the refresh: every record it masked was read again, and no value is left.",
+        "maskedValuesLeft": "Masked on {{alias}} after the refresh, but its verification found values left: open Masking in DataOps to mask them again.",
         "nothingCopied": "A Developer or Developer Pro sandbox copies none of production's data: there is nothing to mask."
       },
       "replay": {

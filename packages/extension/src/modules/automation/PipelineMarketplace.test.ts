@@ -106,11 +106,16 @@ describe('PipelineMarketplace', () => {
       expect(marketplace.getById('non-existent')).toBeUndefined();
     });
 
-    it('gives the Sandbox Refresh template a masking and a seed template its steps run, the org left to choose', () => {
+    it('gives the Sandbox Refresh template a masking it verifies and a seed template its steps run, the org left to choose', () => {
       const steps = marketplace.getById('tpl-sandbox-refresh')!.steps;
       const anonymize = steps.find((step) => step.type === 'anonymize')!;
       const seed = steps.find((step) => step.type === 'seed')!;
-      expect(anonymize.config).toEqual({ templateId: 'tpl-gdpr-standard' });
+      // Verified once it ran: a value left fails the step, where a masking
+      // taken for done would hand a copy of production to the testers.
+      expect(anonymize.config).toEqual({ templateId: 'tpl-gdpr-standard', verify: true });
+      expect(
+        pipelineAnonymizeStepConfigSchema.parse({ ...anonymize.config, orgId: 'org-1' }).verify,
+      ).toBe(true);
       expect(ANONYMIZATION_TEMPLATES.some((t) => t.id === anonymize.config['templateId'])).toBe(
         true,
       );

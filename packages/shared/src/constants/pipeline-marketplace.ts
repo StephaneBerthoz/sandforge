@@ -53,11 +53,13 @@ export const BUILTIN_PIPELINE_TEMPLATES: readonly PipelineTemplate[] = [
     steps: [
       // The org of each step is asked for once installed, as a Backup's is:
       // the refreshed sandbox, which no template can name.
+      // Verified once masked, as Verify the masking reads it: a value left
+      // fails the step, rather than a copy of production handed on as masked.
       {
         name: 'Anonymize PII',
         type: 'anonymize',
-        config: { templateId: 'tpl-gdpr-standard' },
-        description: 'Mask personal data after refresh',
+        config: { templateId: 'tpl-gdpr-standard', verify: true },
+        description: 'Mask personal data after refresh, then verify no value is left',
       },
       {
         name: 'Seed Test Data',

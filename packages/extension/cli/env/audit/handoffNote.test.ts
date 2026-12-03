@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,15 +10,20 @@ import {
   type EnvAuditResult,
   type EnvOutput,
   type EnvRunResult,
+  type EnvStepResult,
   type UsersApplyAnswer,
 } from '@sandforge/shared';
 import { commandOf, typedWord } from '../../invocation.js';
 import {
+  attestationPathsOf,
   handoffNoteOf,
   handoffPathOf,
+  writeHandoffAttestations,
   writeHandoffNote,
   type HandoffInput,
 } from './handoffNote.js';
+import { attestationJson, attestationOf } from '../../../src/modules/dataops/maskingAttestation.js';
+import type { MaskingVerification } from '@sandforge/shared';
 
 const AFTER = '00Dxx0000002AbCEAU';
 const HOST = 'acme--uat.sandbox.my.salesforce.com';
@@ -365,7 +371,8 @@ describe('the handoff note', () => {
     const note = handoffNoteOf(input());
     expect(note).toContain(
       '- `customers` (mask): applied; masked Contact 118; fields `Contact.Email`, `Contact.Phone`; ' +
-        'snapshot `op-20261120-081000-c3d4`, taken first.',
+        'snapshot `op-20261120-081000-c3d4`, taken first; masked, not verified: `verify: true` ' +
+        'reads each record it masked again once it ran.',
     );
     expect(note).toContain(
       '- `test-data` (replay): applied in part; created Account 40, Contact 118; refused Contact 2; ' +
@@ -507,6 +514,200 @@ describe('the handoff note', () => {
     );
     expect(note).not.toContain('\n## Injected');
     expect(note).toContain('`Bad  name ## Injected`');
+  });
+});
+
+/** A record a verification found a value left on: never in a note nor an attestation. */
+const LEFT_ID = '003xx000004TmiQAAS';
+
+/** What `--verify` answered of the masking of `customers`, as its run's summary keeps it. */
+const VERIFICATION: MaskingVerification = {
+  verificationId: 'v-1',
+  backupId: 'op-20261120-081000-c3d4',
+  from: 'snapshot',
+  org: { name: 'uat', type: 'Sandbox' },
+  template: { name: 'contact-points' },
+  rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake' }],
+  runId: 'op-20261120-081000',
+  objects: [
+    {
+      objectApiName: 'Contact',
+      kept: 118,
+      verified: 118,
+      gone: 0,
+      notRead: 0,
+      textFields: 4,
+      fields: [
+        {
+          fieldApiName: 'Email',
+          method: 'fake',
+          compared: 118,
+          left: 1,
+          asItsRuleWrites: 0,
+          leftIds: [LEFT_ID],
+        },
+      ],
+      elsewhere: [],
+    },
+  ],
+  totals: {
+    kept: 118,
+    verified: 118,
+    valuesLeft: 1,
+    foundElsewhere: 0,
+    gone: 0,
+    notRead: 0,
+    notKept: 0,
+    historyLeft: 0,
+  },
+  reads: { requests: 4, maxRequests: 1000, stoppedAtBound: false, durationMs: 900 },
+  verdict: 'left',
+  verifiedAt: '2026-11-20T08:12:00.000Z',
+  history: null,
+};
+
+/** The fixture's apply, its masking verified as `verification` says. */
+function verifiedApply(verification: MaskingVerification | { unread: string }): EnvRunResult {
+  const run = apply();
+  return {
+    ...run,
+    steps: run.steps.map((step): EnvStepResult =>
+      step.resource !== 'customers'
+        ? step
+        : {
+            ...step,
+            verification:
+              'unread' in verification
+                ? verification
+                : {
+                    verdict: verification.verdict,
+                    sha256: attestationJson(verification).sha256,
+                    attestation: attestationOf(verification) as unknown as Record<string, unknown>,
+                  },
+          },
+    ),
+  };
+}
+
+describe('the verification of a masking, in the note', () => {
+  const NOTE = '/j/handoff/uat-after-refresh/20261120T081400000Z-00Dxx0000002AbCEAU.md';
+
+  it('says a masking the apply did not verify is masked, not verified, and what reads it again', () => {
+    const note = handoffNoteOf(input());
+    expect(note).toContain(
+      'snapshot `op-20261120-081000-c3d4`, taken first; masked, not verified: `verify: true` ' +
+        'reads each record it masked again once it ran.',
+    );
+  });
+
+  it('says a masking verified clean is masked and verified, citing its attestation beside the note and the SHA-256 of its JSON', () => {
+    const clean: MaskingVerification = {
+      ...VERIFICATION,
+      verdict: 'clean',
+      totals: { ...VERIFICATION.totals, valuesLeft: 0 },
+    };
+    const { sha256 } = attestationJson(clean);
+    const paths = attestationPathsOf(NOTE, 'customers');
+    const note = handoffNoteOf(
+      input({
+        run: verifiedApply(clean),
+        attestations: [{ resource: 'customers', ...paths, sha256 }],
+      }),
+    );
+    expect(paths).toEqual({
+      json: '/j/handoff/uat-after-refresh/20261120T081400000Z-00Dxx0000002AbCEAU.customers.attestation.json',
+      markdown:
+        '/j/handoff/uat-after-refresh/20261120T081400000Z-00Dxx0000002AbCEAU.customers.attestation.md',
+    });
+    expect(note).toContain(
+      'masked and verified: every record it masked read again, no value left; attestation ' +
+        '`20261120T081400000Z-00Dxx0000002AbCEAU.customers.attestation.md` beside this note, ' +
+        `SHA-256 of its JSON \`${sha256}\`.`,
+    );
+  });
+
+  it('says what a verification found left, and one that said nothing, never taken for verified', () => {
+    const left = handoffNoteOf(input({ run: verifiedApply(VERIFICATION) }));
+    expect(left).toContain(
+      'masked, and its verification found values left: 1 in the fields it masked, 0 elsewhere ' +
+        `in its records; its attestation's SHA-256 \`${attestationJson(VERIFICATION).sha256}\`, ` +
+        "in the apply's answer.",
+    );
+    expect(left).not.toContain(LEFT_ID);
+    const unread = handoffNoteOf(
+      input({ run: verifiedApply({ unread: 'SAID-IN-A-REFUSAL: verify refused' }) }),
+    );
+    expect(unread).toContain('masked, not verified: its verification said nothing.');
+    expect(unread).not.toContain('SAID-IN-A-REFUSAL');
+    // A masking that failed masked nothing to say verified or not.
+    const run = apply();
+    const failed = handoffNoteOf(
+      input({
+        run: {
+          ...run,
+          steps: run.steps.map((step) =>
+            step.resource === 'customers' ? { ...step, status: 'failed' as const } : step,
+          ),
+        },
+      }),
+    );
+    expect(failed).toContain('- `customers` (mask): failed;');
+    expect(failed).not.toContain('masked, not verified');
+  });
+});
+
+describe('the attestations kept beside a note', () => {
+  const made: string[] = [];
+  afterEach(() => {
+    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('are those --out writes, read from the run’s own summary: JSON and Markdown, for their owner alone, naming no record', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-handoff-'));
+    made.push(dir);
+    const path = handoffPathOf(dir, {
+      env: 'uat-after-refresh',
+      organizationId: AFTER,
+      at: '2026-11-20T08:14:00.000Z',
+    });
+    // The run's answer as the script printed it, its summary beside the state.
+    const summary = JSON.stringify({
+      tool: 'sandforge-dataops',
+      command: 'run',
+      org: 'uat',
+      posted: [],
+      verification: VERIFICATION,
+    });
+    const asked: string[] = [];
+
+    const written = await writeHandoffAttestations(path, verifiedApply(VERIFICATION), (file) => {
+      asked.push(file);
+      return Promise.resolve(summary);
+    });
+
+    expect(asked).toEqual(['runs/customers/1.summary.json']);
+    const { text, sha256 } = attestationJson(VERIFICATION);
+    expect(written).toEqual([
+      { resource: 'customers', ...attestationPathsOf(path, 'customers'), sha256 },
+    ]);
+    const json = readFileSync(written[0]!.json, 'utf8');
+    expect(json).toBe(text);
+    expect(createHash('sha256').update(json, 'utf8').digest('hex')).toBe(sha256);
+    const markdown = readFileSync(written[0]!.markdown, 'utf8');
+    expect(markdown).toContain(sha256);
+    for (const file of [written[0]!.json, written[0]!.markdown]) {
+      expect(readFileSync(file, 'utf8')).not.toContain(LEFT_ID);
+      if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
+    }
+    // A masking not verified, or whose summary does not read, has none.
+    expect(await writeHandoffAttestations(path, apply(), () => Promise.resolve(summary))).toEqual(
+      [],
+    );
+    expect(
+      await writeHandoffAttestations(path, verifiedApply(VERIFICATION), () =>
+        Promise.reject(new Error('gone')),
+      ),
+    ).toEqual([]);
   });
 });
 

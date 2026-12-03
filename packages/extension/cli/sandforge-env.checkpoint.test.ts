@@ -434,6 +434,85 @@ describe('checkpoint.after, and reset', () => {
     );
   });
 
+  describe('on a sandbox people work in', () => {
+    /** The pool file, on a sandbox it lists, with the reset settings `reset` gives. */
+    const onSandbox = (reset?: Record<string, unknown>) => {
+      worldOf({ scratch: false });
+      runner = runnerWithCheckpoints(world, {
+        locksDir,
+        users: { [COLLEAGUE]: 'Colleague' },
+        tick: () => vi.setSystemTime(Date.now() + 30_000),
+      });
+      writeFile({
+        ...file({ after: 'baseline', ...(reset !== undefined ? { reset } : {}) }),
+        targets: { kinds: ['sandbox'], sandboxes: [ORG_ID] },
+      });
+    };
+
+    it('refuses a reset nobody watches while a colleague changed records in the hour before, until --accept-people-at-work', async () => {
+      onSandbox();
+      expect((await run(line('apply', '--yes', '--accept-no-state'))).code).toBe(0);
+      const [first] = world.records('Account');
+      world.org.edit('Account', String(first?.['Id']), { Name: 'A tester’s morning' }, COLLEAGUE);
+
+      const refused = await run(line('reset', '--yes', '--json'));
+
+      expect(refused.code, refused.said).toBe(1);
+      const answer = envRewindResultSchema.parse(refused.answer) as EnvRewindResult;
+      expect(answer.held).toEqual({ refuseWhenActive: true });
+      expect(answer.refusal).toMatch(
+        /^1 person other than the user the rewind writes as changed records .+ reset refused; reset once they are done, or give --accept-people-at-work, or checkpoint\.reset\.refuseWhenActive: false in the file\. No record was written\.$/,
+      );
+      expect(world.records('Account').map((r) => r['Name'])).toContain('A tester’s morning');
+
+      const accepted = await run(line('reset', '--yes', '--json', '--accept-people-at-work'));
+      expect(accepted.code, accepted.said).toBe(0);
+      expect(world.records('Account').map((r) => r['Name'])).not.toContain('A tester’s morning');
+    });
+
+    it('says the refusal before its question on a terminal, and holds the rewind to what the question named', async () => {
+      onSandbox();
+      await run(line('apply', '--yes', '--accept-no-state'));
+      const [first] = world.records('Account');
+      world.org.edit('Account', String(first?.['Id']), { Name: 'A tester’s morning' }, COLLEAGUE);
+      const asked: string[] = [];
+
+      const refused = await run(line('reset'), {
+        ask: async (question) => {
+          asked.push(question);
+          return 'POOL';
+        },
+      });
+
+      expect(refused.code).toBe(1);
+      expect(asked).toEqual([]);
+      expect(refused.said + stdout.join('')).toContain('give --accept-people-at-work');
+      const reset = await run(line('reset', '--accept-people-at-work'), {
+        ask: async () => 'POOL',
+      });
+      expect(reset.code, reset.said).toBe(0);
+      const rewinds = world.calls.filter(
+        (call) => call.script === 'sandforge-checkpoint' && call.args[0] === 'rewind',
+      );
+      // Its preview, then the rewind, held to the one record the question named.
+      expect(rewinds.at(-1)?.args).toEqual(expect.arrayContaining(['--max-records', '1']));
+    });
+
+    it('takes checkpoint.reset from the file, said once and reviewed with it', async () => {
+      onSandbox({ refuseWhenActive: false });
+      await run(line('apply', '--yes', '--accept-no-state'));
+      const [first] = world.records('Account');
+      world.org.edit('Account', String(first?.['Id']), { Name: 'A tester’s morning' }, COLLEAGUE);
+
+      const reset = await run(line('reset', '--yes', '--json'));
+
+      expect(reset.code, reset.said).toBe(0);
+      expect((envRewindResultSchema.parse(reset.answer) as EnvRewindResult).held).toEqual({
+        refuseWhenActive: false,
+      });
+    });
+  });
+
   it('passes the acceptances the line gives to the rewind, and no other', async () => {
     await run(line('apply', '--yes'));
 

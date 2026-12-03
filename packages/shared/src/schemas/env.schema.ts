@@ -355,6 +355,9 @@ const orgRoleSchema = strictObject('an org role', { alias: aliasValueSchema });
  */
 export const ENV_CHECKPOINT_MAX_TOTAL = 1_000_000;
 
+/** The most records `checkpoint.reset.maxRecords` lets a rewind write. */
+export const ENV_RESET_MAX_RECORDS = 10_000_000;
+
 const checkpointSettingsSchema = strictObject('checkpoint', {
   /** Take a checkpoint before the first write; `destroy --rewind` returns to it. */
   before: z.boolean().optional(),
@@ -369,6 +372,31 @@ const checkpointSettingsSchema = strictObject('checkpoint', {
   maxTotal: z.number().int().positive().max(ENV_CHECKPOINT_MAX_TOTAL).optional(),
   /** Objects the checkpoints leave out, by API name: the take's `--exclude-object`. */
   excludeObjects: z.array(apiNameSchema).min(1).max(500).optional(),
+  /**
+   * What `reset` and `destroy --rewind` hold their rewind to, said once and
+   * reviewed with the file: with `--yes` in a CI step, nobody reads its
+   * preview.
+   */
+  reset: strictObject('checkpoint.reset', {
+    /**
+     * Refuse the rewind while anyone but the user it writes as changed
+     * records of the checkpoint's objects in the hour before it: the
+     * rewind's `--refuse-when-active`. On a sandbox or a Developer Edition,
+     * true unless the file says false; on a scratch org, false unless it
+     * says true.
+     */
+    refuseWhenActive: z.boolean().optional(),
+    /**
+     * The most records the rewind deletes, gives back and brings back
+     * together: the rewind's `--max-records`.
+     */
+    maxRecords: z
+      .number()
+      .int({ error: 'maxRecords is a whole number of records' })
+      .positive()
+      .max(ENV_RESET_MAX_RECORDS)
+      .optional(),
+  }).optional(),
 }).superRefine((settings, ctx) => {
   const seen = new Set<string>();
   (settings.excludeObjects ?? []).forEach((object, index) => {
@@ -1074,6 +1102,11 @@ export const envMaskResourceSchema = strictObject('a mask resource', {
     .optional(),
   /** Delete the field history of the fields it masks, for the records it masks: `--purge-history`. */
   purgeHistory: z.boolean().optional(),
+  /**
+   * Once a run ended, read again by Id the records it masked against its
+   * snapshot, as Verify does: `--verify`. A value left makes the run partial.
+   */
+  verify: z.boolean().optional(),
 }).superRefine((resource, ctx) => {
   if (resource.where !== undefined && resource.object === undefined) {
     ctx.addIssue({
@@ -2021,6 +2054,20 @@ const envStepObjectSchema = z.strictObject({
   reason: z.string().min(1).max(2_000).optional(),
 });
 
+/**
+ * What the verification of a masking run found, as its attestation says it:
+ * its verdict, the attestation — counts and names, never a value nor a
+ * record Id — and the SHA-256 of its JSON; or why it said nothing.
+ */
+const envStepVerificationSchema = z.union([
+  z.strictObject({
+    verdict: z.enum(['clean', 'left', 'incomplete']),
+    sha256: sha256Schema,
+    attestation: z.record(z.string(), z.unknown()),
+  }),
+  z.strictObject({ unread: z.string().min(1).max(4_000) }),
+]);
+
 export const envStepResultSchema = z.strictObject({
   resource: envNameSchema,
   /** The plan's action the step serves. */
@@ -2038,6 +2085,8 @@ export const envStepResultSchema = z.strictObject({
   answer: z.unknown().optional(),
   /** What refused or failed the step, in its script's own words. */
   refusal: z.string().min(1).max(4_000).optional(),
+  /** A masking run asked to verify itself (`verify: true`): what its verification found. */
+  verification: envStepVerificationSchema.optional(),
 });
 
 /** A checkpoint taken or deleted by an apply or a destroy, and how the checkpoint script ended it. */
@@ -2188,7 +2237,23 @@ export const envRunResultSchema = z.strictObject({
   /** The audits the file asks, read once the apply wrote. */
   audits: envAuditResultSchema.optional(),
   /** The handoff note the apply wrote. */
-  handoff: z.strictObject({ path: z.string().min(1).max(4_096) }).optional(),
+  handoff: z
+    .strictObject({
+      path: z.string().min(1).max(4_096),
+      /** The attestation of each masking the apply verified, kept beside the note. */
+      attestations: z
+        .array(
+          z.strictObject({
+            resource: envNameSchema,
+            json: z.string().min(1).max(4_096),
+            markdown: z.string().min(1).max(4_096),
+            sha256: sha256Schema,
+          }),
+        )
+        .max(ENV_MAX_RESOURCES)
+        .optional(),
+    })
+    .optional(),
 });
 
 /** Whether the checkpoint script offers to undo a rewind, until when and the line that does, or why not. */
@@ -2223,6 +2288,10 @@ export const envRewindResultSchema = z.strictObject({
       toBringBack: countSchema,
       lastChangedBy: z.record(z.string().min(1).max(255), countSchema),
     })
+    .optional(),
+  /** What the rewind was held to: whether people at work refuse it, and the most records it writes. */
+  held: z
+    .strictObject({ refuseWhenActive: z.boolean(), maxRecords: countSchema.optional() })
     .optional(),
   exitCode: z.number().int().min(0).max(255),
   status: z.enum(['success', 'partial', 'unstable', 'failure', 'cancelled']),

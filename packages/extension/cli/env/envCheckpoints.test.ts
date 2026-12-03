@@ -505,6 +505,7 @@ describe('a rewind, as the checkpoint script answers it', () => {
       toDelete: 1,
       toGiveBack: 2,
       toBringBack: 1,
+      toRecreate: 0,
       lastChangedBy: { Colleague: 2, '005xx000002gPLEAY': 1 },
       differs: true,
     });

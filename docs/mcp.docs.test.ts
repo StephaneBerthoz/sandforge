@@ -112,7 +112,7 @@ describe('docs/mcp.md', () => {
     const run = [...section('The tools').matchAll(/`sandforge ([a-z]+)\b/g)].map((m) => m[1]);
     // Positive control: the table names the command each tool runs.
     expect(new Set(run)).toEqual(
-      new Set(['seed', 'clone', 'sync', 'checkpoint', 'empty', 'env', 'pipeline']),
+      new Set(['seed', 'clone', 'sync', 'checkpoint', 'empty', 'env', 'dataops', 'pipeline']),
     );
     for (const tool of new Set(run)) {
       expect(

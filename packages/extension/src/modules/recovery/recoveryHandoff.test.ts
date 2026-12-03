@@ -98,6 +98,93 @@ describe('the handoff note of Back into service', () => {
     expect(note).not.toContain('last run 2, success.');
   });
 
+  it('says a masking masked and verified, with the counts its verification attests and where its attestation is', () => {
+    const at = '2026-11-18T09:30:00.000Z';
+    const note = recoveryHandoffNoteOf({
+      status: status({
+        maskedAt: at,
+        masking: {
+          at,
+          by: 'env',
+          verification: {
+            verifiedAt: '2026-11-18T09:31:00.000Z',
+            verdict: 'clean',
+            verified: 118,
+            valuesLeft: 0,
+            foundElsewhere: 0,
+            historyLeft: 0,
+            recordsGone: 1,
+            recordsNotRead: 0,
+          },
+        },
+      }),
+      org: ORG,
+      at: '2026-11-18T16:00:00.000Z',
+    });
+    expect(note).toContain(
+      '3. Masking of the data copied from production: done, masked and verified, ' +
+        "2026-11-18T09:30:00Z, by an environment's apply.",
+    );
+    expect(note).toContain(
+      '## Masking verification\n\n' +
+        "- Masking: 2026-11-18T09:30:00Z, by an environment's apply.\n" +
+        '- Verified: 2026-11-18T09:31:00Z. No value left: every record kept was read, and none ' +
+        'holds a value it held before.\n' +
+        '- Records read again: 118; values left in the fields it masked: 0; found elsewhere in ' +
+        'their text fields: 0; lines of field history still holding one: 0; gone since: 1; not ' +
+        'read: 0.\n' +
+        '- Its attestation, counts and names with no value nor record Id: beside the handoff ' +
+        'note of `sandforge env apply`, by `sandforge dataops verify --out`, or by Export ' +
+        'attestation on Verify the masking in DataOps.',
+    );
+  });
+
+  it('says a masking not verified, and one whose verification found values left', () => {
+    const at = '2026-11-18T09:30:00.000Z';
+    const unverified = recoveryHandoffNoteOf({
+      status: status({ maskedAt: at, masking: { at, by: 'editor' } }),
+      org: ORG,
+      at: '2026-11-18T16:00:00.000Z',
+    });
+    expect(unverified).toContain(
+      '3. Masking of the data copied from production: done, masked, not verified, ' +
+        '2026-11-18T09:30:00Z, in the editor.',
+    );
+    expect(unverified).toContain(
+      '## Masking verification\n\n- Masking: 2026-11-18T09:30:00Z, in the editor.\n' +
+        '- Not verified: Verify the masking in DataOps, or `sandforge dataops verify`, reads ' +
+        'its records again by Id.',
+    );
+    const left = recoveryHandoffNoteOf({
+      status: status({
+        maskedAt: at,
+        masking: {
+          at,
+          by: 'dataops',
+          verification: {
+            verifiedAt: '2026-11-18T09:31:00.000Z',
+            verdict: 'left',
+            verified: 118,
+            valuesLeft: 2,
+            foundElsewhere: 1,
+            recordsGone: 0,
+            recordsNotRead: 0,
+          },
+        },
+      }),
+      org: ORG,
+      at: '2026-11-18T16:00:00.000Z',
+    });
+    expect(left).toContain(
+      '3. Masking of the data copied from production: to do, masked, and its verification ' +
+        'found values left, by sandforge dataops.',
+    );
+    expect(left).toContain(
+      '- Records read again: 118; values left in the fields it masked: 2; found elsewhere in ' +
+        'their text fields: 1; field history not read; gone since: 0; not read: 0.',
+    );
+  });
+
   it('says what the audits read, as the command line says it', () => {
     const note = recoveryHandoffNoteOf({
       status: status(),

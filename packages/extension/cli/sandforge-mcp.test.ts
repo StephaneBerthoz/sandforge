@@ -303,7 +303,7 @@ describe('sandforge-mcp: the protocol', () => {
 });
 
 describe('sandforge-mcp: the tools', () => {
-  it('lists the twenty-five tools in one order every time, the reads read-only and what deletes or writes over destructive', async () => {
+  it('lists the twenty-six tools in one order every time, the reads read-only and what deletes or writes over destructive', async () => {
     const c = client();
     await c.initialized();
 
@@ -340,6 +340,7 @@ describe('sandforge-mcp: the tools', () => {
       'env_apply',
       'env_destroy',
       'env_audit',
+      'dataops_verify',
       'pipeline_plan',
     ]);
     const hints = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
@@ -386,6 +387,8 @@ describe('sandforge-mcp: the tools', () => {
       'run_stop',
       'checkpoint_take',
       'env_audit',
+      // A verification is kept in the audit trail of the store it read.
+      'dataops_verify',
     ]) {
       expect(hints[name], name).toEqual(
         expect.objectContaining({ readOnlyHint: false, destructiveHint: false }),
@@ -2141,6 +2144,129 @@ describe('sandforge-mcp: the environment tools', () => {
   });
 });
 
+describe('sandforge-mcp: the verification of a masking', () => {
+  const LEFT_ID = '003000000000001AAA';
+  const verification = {
+    verificationId: 'v-1',
+    backupId: 'run-1-snapshot',
+    from: 'snapshot',
+    org: { name: 'UAT', type: 'Sandbox' },
+    template: { name: 'GDPR Standard' },
+    rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake' }],
+    objects: [
+      {
+        objectApiName: 'Contact',
+        kept: 2,
+        verified: 2,
+        gone: 0,
+        notRead: 0,
+        textFields: 3,
+        fields: [
+          {
+            fieldApiName: 'Email',
+            method: 'fake',
+            compared: 2,
+            left: 1,
+            asItsRuleWrites: 0,
+            leftIds: [LEFT_ID],
+          },
+        ],
+        elsewhere: [],
+      },
+    ],
+    totals: {
+      kept: 2,
+      verified: 2,
+      valuesLeft: 1,
+      foundElsewhere: 0,
+      gone: 0,
+      notRead: 0,
+      notKept: 0,
+      historyLeft: 0,
+    },
+    reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 400 },
+    verdict: 'left',
+    verifiedAt: '2026-12-02T08:00:00.000Z',
+    history: null,
+  };
+
+  it('reads a masking again with no confirm, and answers its attestation and the lines a person reads, naming no record', async () => {
+    const { ran, run } = scripts(() => ({
+      code: 1,
+      stdout: JSON.stringify({ tool: 'sandforge-dataops', command: 'verify', verification }),
+      stderr: `    Email: 1 value(s) left of 2 compared — ${LEFT_ID}\n`,
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const result = await c.call('dataops_verify', { org: 'UAT', backup: 'run-1-snapshot' });
+    await c.call('dataops_verify', {
+      org: 'UAT',
+      backup: 'set-1',
+      store: '/j/env/00Dxx0000001gPL/uat/dataops/customers',
+      maxRequests: 50,
+    });
+    const refused = await c.call('dataops_verify', {
+      org: 'UAT',
+      backup: '--restore',
+      confirm: 'UAT',
+    });
+
+    expect(ran).toEqual([
+      {
+        script: 'sandforge-dataops',
+        args: ['verify', '--org', 'UAT', '--backup', 'run-1-snapshot', '--json'],
+      },
+      {
+        script: 'sandforge-dataops',
+        args: [
+          'verify',
+          '--org',
+          'UAT',
+          '--backup',
+          'set-1',
+          '--store',
+          '/j/env/00Dxx0000001gPL/uat/dataops/customers',
+          '--max-requests',
+          '50',
+          '--json',
+        ],
+      },
+    ]);
+    // Values left are what it found, not an error of the tool.
+    expect(result.isError).toBe(false);
+    expect(result.structuredContent).toMatchObject({
+      exitCode: 1,
+      answer: {
+        command: 'verify',
+        verdict: 'left',
+        sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+        attestation: { verdict: 'left', totals: { valuesLeft: 1 } },
+      },
+    });
+    expect(textOf(result)).toContain('    Email: 1 value(s) left of 2 compared');
+    expect(JSON.stringify(result)).not.toContain(LEFT_ID);
+    expect(refused.isError).toBe(true);
+    await c.close();
+  });
+
+  it('says a refusal of the verification as the script said it', async () => {
+    const { run } = scripts(() => ({
+      code: 1,
+      stdout: '',
+      stderr: 'verify refused (BACKUP_NOT_FOUND): no backup run-9-snapshot of UAT here\n',
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const result = await c.call('dataops_verify', { org: 'UAT', backup: 'run-9-snapshot' });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('verify refused (BACKUP_NOT_FOUND)');
+    await c.close();
+  });
+});
+
 describe('sandforge-mcp: the environment tools against the env script’s own line', () => {
   /** What the env script reads of a line, or the words it refused it with. */
   function envRead(line: readonly string[]): EnvCliArgs | string {
@@ -2476,7 +2602,7 @@ describe('sandforge-mcp over the pipes of a process of its own', () => {
     expect(lines).toHaveLength(4);
     for (const line of lines) expect(JSON.parse(line)).toMatchObject({ jsonrpc: '2.0' });
     // Its own lines, and the script's, on stderr.
-    expect(stderr).toContain('sandforge mcp: 25 tools on stdio');
+    expect(stderr).toContain('sandforge mcp: 26 tools on stdio');
     expect(stderr).toContain('No checkpoint of DEV is kept in');
   }, 60_000);
 });

@@ -402,6 +402,73 @@ describe('recoveryFactsOf', () => {
     expect(facts.maskedAt).toBe('2026-11-18T10:00:00.000Z');
   });
 
+  it('counts a masking and a frozen load an environment ran on the org now, before any window noticed the refresh, with the masking’s verification', async () => {
+    const folder = join(dir, 'journal', 'env', organizationKey(AFTER), 'uat');
+    const store = (file: string, entries: object[]) => {
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(
+        file,
+        JSON.stringify({ 'audit:trail': { value: JSON.stringify(entries), category: 'audit' } }),
+      );
+    };
+    // In CI, right after the refresh: an hour before the window noticed it.
+    store(join(folder, 'dataops', 'customers', 'snapshots.json'), [
+      {
+        id: crypto.randomUUID(),
+        action: 'anonymize_execute',
+        module: 'dataops',
+        orgId: 'UAT',
+        operationId: 'cli-run-1',
+        outcome: 'success',
+        timestamp: '2026-11-18T07:00:00.000Z',
+      },
+      {
+        id: crypto.randomUUID(),
+        action: 'masking_verify',
+        module: 'dataops',
+        orgId: 'UAT',
+        outcome: 'success',
+        timestamp: '2026-11-18T07:01:00.000Z',
+        objects: [],
+        details: { backup: 'cli-run-1-snapshot', verified: 118, valuesLeft: 0 },
+      },
+    ]);
+    store(join(folder, 'frozen', 'reference', 'cli-store.json'), [
+      {
+        id: crypto.randomUUID(),
+        action: 'frozen_load',
+        module: 'frozen',
+        orgId: 'UAT',
+        outcome: 'success',
+        timestamp: '2026-11-18T07:30:00.000Z',
+      },
+    ]);
+
+    const facts = await factsOf();
+
+    expect(facts.maskedAt).toBe('2026-11-18T07:00:00.000Z');
+    expect(facts.masking).toEqual({
+      at: '2026-11-18T07:00:00.000Z',
+      by: 'env',
+      verification: {
+        verifiedAt: '2026-11-18T07:01:00.000Z',
+        verdict: 'clean',
+        verified: 118,
+        valuesLeft: 0,
+        foundElsewhere: 0,
+        recordsGone: 0,
+        recordsNotRead: 0,
+      },
+    });
+    expect(facts.frozenLoadedAt).toBe('2026-11-18T07:30:00.000Z');
+    // Of the org it was before: none of them.
+    answeredAs = BEFORE;
+    refreshes = [];
+    const before = await factsOf();
+    expect(before.masking).toBeUndefined();
+    expect(before.frozenLoadedAt).toBeUndefined();
+  });
+
   it('picks the objects of the last masking of the sandbox, else those of the last on this machine', async () => {
     expect((await factsOf()).maskObjects).toBeUndefined();
     const trail = new AuditTrailStore(configStore);

@@ -16,8 +16,11 @@
  *   the stores the command line shares (`~/.sandforge`); **the inventories**
  *   by the sandbox's My Domain host, which survives the refresh; **the
  *   masking runs and the frozen loads** in the audit trail of the window,
- *   by entry, since the refresh was noticed — and the objects the last
- *   masking addressed, whenever it ran; **what a person acknowledged**
+ *   by entry, since the refresh was noticed, and those the command line ran
+ *   on the org now — `sandforge dataops`, an environment's mask and frozen
+ *   resources — by its Organization Id, whenever they ran
+ *   (`recoveryRuns.ts`), each masking with its verification; the objects the
+ *   last masking addressed, whenever it ran; **what a person acknowledged**
  *   under the refresh's key.
  */
 
@@ -50,6 +53,12 @@ import type { DetectedSandboxRefresh } from '../monitor/SandboxRefreshDetector.j
 import type { UsersRunRecord, UsersRunStore } from '../users/usersRunStore.js';
 import { lastHandoffOf } from './recoveryHandoff.js';
 import { refreshKeyOf } from './recoveryProgress.js';
+import {
+  commandLineFrozenLoadsOf,
+  commandLineMaskingsOf,
+  maskingsOfTrail,
+  newestMaskingOf,
+} from './recoveryRuns.js';
 import type { RecoveryFacts } from './recoveryStatus.js';
 import { readSavedTesters, recoveryTestersKey } from './recoveryUsers.js';
 
@@ -377,8 +386,25 @@ export async function recoveryFactsOf(
   const frozenManifest = await frozenManifestOf(deps.frozenDatasetDir());
   const handoffAt = now !== undefined ? await lastHandoffOf(deps.journalDir, now) : undefined;
   const usersToBringBack = now !== undefined ? deps.usersListed?.(entryId, now) : undefined;
-  const maskedAt = lastSuccessOf(deps.configStore, entryId, 'anonymize_execute', since);
-  const frozenLoadedAt = lastSuccessOf(deps.configStore, entryId, 'frozen_load', since);
+  // The window's since the refresh it noticed; the command line's of the org
+  // now by its Id, which an apply in CI right after the refresh ran on
+  // before any window noticed it.
+  const from = since !== undefined ? Date.parse(since) : Number.NEGATIVE_INFINITY;
+  const masking = newestMaskingOf(
+    maskingsOfTrail(
+      deps.configStore,
+      'editor',
+      (one) => one.orgId === entryId && Date.parse(one.timestamp) > from,
+    ),
+    now !== undefined ? await commandLineMaskingsOf(deps.journalDir, now) : [],
+  );
+  const maskedAt = masking?.at;
+  const frozenLoadedAt = [
+    lastSuccessOf(deps.configStore, entryId, 'frozen_load', since),
+    ...(now !== undefined ? await commandLineFrozenLoadsOf(deps.journalDir, now) : []),
+  ]
+    .filter((at): at is string => at !== undefined)
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
   const maskObjects = maskObjectsOf(deps.configStore, entryId);
 
   const facts: RecoveryFacts = {
@@ -422,6 +448,7 @@ export async function recoveryFactsOf(
     ...(lastRun !== undefined && takenBack(lastRun) ? { lastUsersRunTakenBack: true } : {}),
     ...(usersToBringBack !== undefined ? { usersToBringBack } : {}),
     ...(maskedAt !== undefined ? { maskedAt } : {}),
+    ...(masking !== undefined ? { masking } : {}),
     ...(maskObjects !== undefined ? { maskObjects } : {}),
     ...(frozenLoadedAt !== undefined ? { frozenLoadedAt } : {}),
     ...(frozenManifest !== undefined ? { frozenManifest } : {}),

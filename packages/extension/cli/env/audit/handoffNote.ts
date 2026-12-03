@@ -17,15 +17,20 @@
  * is left to do, what SandForge does not touch — are the extension's
  * (`src/modules/audit/handoffSections.ts`), where the panel can reach them.
  *
+ * Beside it, the attestation of each masking the apply verified, in JSON and
+ * in Markdown, as `sandforge dataops --out` writes it: counts and names,
+ * never a value nor a record Id. The note cites the SHA-256 of its JSON.
+ *
  * ```
- * <journal>/handoff/                         0700
- *   <env>/<instant>-<organizationId>.md      0600
+ * <journal>/handoff/                                          0700
+ *   <env>/<instant>-<organizationId>.md                       0600
+ *   <env>/<instant>-<organizationId>.<resource>.attestation.json|md   0600
  * ```
  */
 
 import { randomBytes } from 'node:crypto';
 import { mkdir, open, rename, rm } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
   usersApplyAnswerSchema,
   type EnvMaskingSet,
@@ -37,6 +42,10 @@ import {
   type UsersChange,
 } from '@sandforge/shared';
 import {
+  attestationJson,
+  attestationMarkdown,
+} from '../../../src/modules/dataops/maskingAttestation.js';
+import {
   code,
   handoffTitleOf,
   notTouchedLines,
@@ -46,6 +55,7 @@ import {
 } from '../../../src/modules/audit/handoffSections.js';
 import { organizationKey } from '../../../src/modules/checkpoint/OrgCheckpointStore.js';
 import { commandOf, typedWord } from '../../invocation.js';
+import { readMaskRun } from '../kinds/mask.js';
 import type { AuditOrgInput } from './auditVerb.js';
 
 /** What a folder of the notes is made with: its owner alone lists them. */
@@ -73,6 +83,16 @@ export interface HandoffInput {
   resources?: Readonly<Record<string, EnvResource>>;
   /** The file's sets of masking rules, which a mask resource names. */
   masking?: Readonly<Record<string, EnvMaskingSet>>;
+  /** The attestations kept beside the note: {@link writeHandoffAttestations}. */
+  attestations?: readonly HandoffAttestation[];
+}
+
+/** An attestation kept beside a note: the masking it is of, its two files, the SHA-256 of its JSON. */
+export interface HandoffAttestation {
+  resource: string;
+  json: string;
+  markdown: string;
+  sha256: string;
 }
 
 /** Counts by object, in words: `Account 40, Contact 120`. */
@@ -193,6 +213,35 @@ function maskedFieldsOf(input: HandoffInput, resource: string): string | undefin
   return fields.length > 0 ? fields.map(code).join(', ') : undefined;
 }
 
+/** The counts of an attestation a note says: values left in the fields masked, and elsewhere. */
+type AttestedTotals = Partial<Record<'valuesLeft' | 'foundElsewhere', number>>;
+
+/**
+ * Whether a masking was verified, in words: masked and verified, masked with
+ * values left, or masked, not verified — and where its attestation is, with
+ * the SHA-256 of its JSON. Never the words its verification said, which may
+ * quote a record.
+ */
+function verifiedWords(step: EnvStepResult, kept: HandoffAttestation | undefined): string {
+  const found = step.verification;
+  if (found === undefined) {
+    return 'masked, not verified: `verify: true` reads each record it masked again once it ran';
+  }
+  if ('unread' in found) return 'masked, not verified: its verification said nothing';
+  const totals = (found.attestation['totals'] ?? {}) as AttestedTotals;
+  const words =
+    found.verdict === 'clean'
+      ? 'masked and verified: every record it masked read again, no value left'
+      : found.verdict === 'left'
+        ? `masked, and its verification found values left: ${totals.valuesLeft ?? 0} in the ` +
+          `fields it masked, ${totals.foundElsewhere ?? 0} elsewhere in its records`
+        : 'masked, not verified whole: records it masked were not read again';
+  return kept !== undefined
+    ? `${words}; attestation ${code(basename(kept.markdown))} beside this note, SHA-256 of its ` +
+        `JSON ${code(kept.sha256)}`
+    : `${words}; its attestation's SHA-256 ${code(found.sha256)}, in the apply's answer`;
+}
+
 /** The Data section: what each resource wrote, by counts, and the starting point to reset to. */
 function dataLines(input: HandoffInput): string[] {
   const lines: string[] = ['## Data', ''];
@@ -228,6 +277,15 @@ function dataLines(input: HandoffInput): string[] {
       if (fields !== undefined) parts.push(`fields ${fields}`);
       if (output?.snapshotId !== undefined) {
         parts.push(`snapshot ${code(output.snapshotId)}, taken first`);
+      }
+      // A masking that failed or was stopped masked nothing to say verified.
+      if (step.status === 'applied' || step.status === 'partial') {
+        parts.push(
+          verifiedWords(
+            step,
+            input.attestations?.find((one) => one.resource === action.resource),
+          ),
+        );
       }
     } else {
       const created = step.objects.filter((one) => one.created > 0);
@@ -326,6 +384,52 @@ export function handoffPathOf(
     input.env,
     `${stamp}-${organizationKey(input.organizationId)}.md`,
   );
+}
+
+/** Where the attestation of a resource's masking is kept beside the note at `notePath`. */
+export function attestationPathsOf(
+  notePath: string,
+  resource: string,
+): { json: string; markdown: string } {
+  const stem = notePath.replace(/\.md$/, '');
+  return {
+    json: `${stem}.${resource}.attestation.json`,
+    markdown: `${stem}.${resource}.attestation.md`,
+  };
+}
+
+/**
+ * Write beside the note the attestation of each masking the apply verified,
+ * in JSON and in Markdown, each its owner's alone: made from the
+ * verification its run's own summary keeps — what the script answered —, so
+ * that they are, byte for byte, those `--out` writes. A summary that does
+ * not read leaves its masking without one, which the note says.
+ *
+ * @param summaryOf - A run's summary, by the path the step names it with.
+ */
+export async function writeHandoffAttestations(
+  notePath: string,
+  run: EnvRunResult,
+  summaryOf: (relativePath: string) => Promise<string>,
+): Promise<HandoffAttestation[]> {
+  const kept: HandoffAttestation[] = [];
+  for (const step of run.steps) {
+    if (step.phase !== 'run' || step.summary === undefined) continue;
+    if (step.verification === undefined || 'unread' in step.verification) continue;
+    let verification;
+    try {
+      verification = readMaskRun(await summaryOf(step.summary)).verification;
+    } catch {
+      continue;
+    }
+    if (verification === undefined) continue;
+    const { text, sha256 } = attestationJson(verification);
+    const paths = attestationPathsOf(notePath, step.resource);
+    await writeHandoffNote(paths.json, text);
+    await writeHandoffNote(paths.markdown, attestationMarkdown(verification));
+    kept.push({ resource: step.resource, ...paths, sha256 });
+  }
+  return kept;
 }
 
 /**

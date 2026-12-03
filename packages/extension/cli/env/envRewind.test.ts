@@ -13,7 +13,10 @@ import type { EnvStepDeps } from './envApply.js';
 import { readEnvFile, type EnvFileResolved } from './envFile.js';
 import type { EnvTarget } from './envGuards.js';
 import { acquireEnvLock } from './envLock.js';
+import type { RewindPreview } from './envCheckpoints.js';
 import {
+  envRewindRefusal,
+  previewEnvRewind,
   rewindEnvironment,
   rewindQuestionOf,
   rewindRefusalOf,
@@ -247,6 +250,7 @@ describe('what a reset and a destroy by rewind refuse before the org is read', (
       toDelete: 3,
       toGiveBack: 1,
       toBringBack: 0,
+      toRecreate: 0,
       lastChangedBy: { Colleague: 1, Tester: 3 },
       differs: true,
     };
@@ -387,6 +391,178 @@ describe('a rewind of the environment', () => {
     expect(outcome.exitCode).toBe(1);
     expect(outcome.result.refusal).toBe(message);
     expect(await store.read(ORG_ID, 'pool')).toEqual(state);
+  });
+
+  it('refuses on a sandbox or a Developer Edition while people are at work, and on a scratch org a job has to itself only when the file says so', async () => {
+    const state = await written();
+    const { runner, lines } = scripted({ rewind: answered(0, rewound('success')) });
+    const on = (kind: EnvTarget['kind'], over: Partial<EnvRewindInput> = {}) =>
+      rewindEnvironment(depsOf(runner), {
+        ...input('reset', state),
+        target: { ...TARGET, kind },
+        ...over,
+      });
+
+    const sandbox = await on('sandbox');
+    await on('developer');
+    const scratch = await on('scratch');
+    await on('sandbox', { acceptPeopleAtWork: true });
+
+    expect(lines.map((line) => line.includes('--refuse-when-active'))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(sandbox.result.held).toEqual({ refuseWhenActive: true });
+    expect(scratch.result.held).toEqual({ refuseWhenActive: false });
+    expect(envRewindResultSchema.safeParse(sandbox.result).success).toBe(true);
+  });
+
+  it('holds the rewind to checkpoint.reset of the file, and to the count its preview read when one was read', async () => {
+    const state = await written();
+    const { runner, lines } = scripted({ rewind: answered(0, rewound('success')) });
+    const reset = { refuseWhenActive: false, maxRecords: 500 };
+    const file = {
+      ...resolved,
+      checked: {
+        ...resolved.checked,
+        file: {
+          ...resolved.checked.file,
+          checkpoint: { ...resolved.checked.file.checkpoint, reset },
+        },
+      },
+    } as EnvFileResolved;
+    const preview: RewindPreview = {
+      checkpoint: { id: AFTER, name: 'baseline', takenAt: '2026-10-25T09:01:00.000Z' },
+      toDelete: 1,
+      toGiveBack: 2,
+      toBringBack: 1,
+      toRecreate: 0,
+      lastChangedBy: {},
+      differs: true,
+    };
+
+    const unread = await rewindEnvironment(depsOf(runner), {
+      ...input('reset', state),
+      resolved: file,
+      target: { ...TARGET, kind: 'sandbox' },
+    });
+    await rewindEnvironment(
+      depsOf(runner),
+      { ...input('reset', state), resolved: file, target: { ...TARGET, kind: 'sandbox' } },
+      preview,
+    );
+
+    expect(lines[0]).not.toContain('--refuse-when-active');
+    expect(
+      lines[0]?.slice(lines[0].indexOf('--max-records'), lines[0].indexOf('--max-records') + 2),
+    ).toEqual(['--max-records', '500']);
+    expect(
+      lines[1]?.slice(lines[1].indexOf('--max-records'), lines[1].indexOf('--max-records') + 2),
+    ).toEqual(['--max-records', '4']);
+    expect(unread.result.held).toEqual({ refuseWhenActive: false, maxRecords: 500 });
+  });
+
+  it('says a rewind refused for the people at work how many they are and the flag that lifts it, in its own words', async () => {
+    const state = await written();
+    const { runner } = scripted({
+      rewind: answered(1, {
+        refusal: {
+          code: 'PEOPLE_ACTIVE',
+          message:
+            "1 person other than the user the rewind writes as changed records of the checkpoint's " +
+            'objects in pool-1 in the hour before the rewind read it: it would take their work ' +
+            'back. Rewind refused; rewind once they are done, or without --refuse-when-active. ' +
+            'Nothing was written.',
+        },
+      }),
+    });
+
+    const outcome = await rewindEnvironment(depsOf(runner), {
+      ...input('reset', state),
+      target: { ...TARGET, kind: 'sandbox' },
+    });
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.result.refusal).toBe(
+      "1 person other than the user the rewind writes as changed records of the checkpoint's " +
+        'objects in pool-1 in the hour before the rewind read it: it would take their work back. ' +
+        'reset refused; reset once they are done, or give --accept-people-at-work, or ' +
+        'checkpoint.reset.refuseWhenActive: false in the file. Nothing was written.',
+    );
+  });
+
+  it('says a rewind past its most records in the file’s words, or as an org that changed since its preview', () => {
+    const refusal = {
+      code: 'TOO_MANY_TO_REWIND',
+      message:
+        'The rewind of pool-1 would rewind 9 records (5 to delete, 4 to give back, 0 to bring ' +
+        'back), past --max-records 4. Rewind refused; read its preview (--dry-run), then give a ' +
+        '--max-records that holds it. No record was written.',
+    };
+
+    expect(
+      envRewindRefusal('reset', refusal, { refuseWhenActive: true, maxRecords: 4 }).message,
+    ).toBe(
+      'The rewind of pool-1 would rewind 9 records (5 to delete, 4 to give back, 0 to bring ' +
+        'back), past checkpoint.reset.maxRecords, 4. reset refused; raise ' +
+        'checkpoint.reset.maxRecords in the file, or reset on a terminal, whose preview names ' +
+        'what it takes back. No record was written.',
+    );
+    expect(
+      envRewindRefusal('destroy', refusal, {
+        refuseWhenActive: false,
+        maxRecords: 4,
+        fromPreview: true,
+      }).message,
+    ).toContain(
+      'past the 4 its preview counted. destroy --rewind refused; the org changed since its ' +
+        'preview: destroy --rewind again previews it again.',
+    );
+    // Any other refusal as it came.
+    const other = { code: 'EMAILS_DELIVERED', message: 'pool-1 delivers every email.' };
+    expect(envRewindRefusal('reset', other, { refuseWhenActive: true })).toEqual(other);
+  });
+
+  it('asks its preview what a rewind held to the same bounds would be refused for, before the question', async () => {
+    const state = await written();
+    const { runner, lines } = scripted({
+      rewind: answered(0, {
+        checkpoint: { id: AFTER, name: 'baseline', takenAt: '2026-10-25T09:01:00.000Z' },
+        toDelete: 1,
+        toGiveBack: 0,
+        toBringBack: 0,
+        toRecreate: 0,
+        differs: true,
+        diff: { objects: [], userNames: {} },
+        wouldBeRefused: [
+          'refused (PEOPLE_ACTIVE): 2 people other than the user the rewind writes as changed ' +
+            "records of the checkpoint's objects in pool-1 in the hour before the rewind read it: " +
+            'it would take their work back. Rewind refused; rewind once they are done, or ' +
+            'without --refuse-when-active. Nothing was written.',
+          'refused (AUTOMATION): pool-1: what runs could not all be read.',
+        ],
+        wouldBeRefusedCodes: ['PEOPLE_ACTIVE', 'AUTOMATION'],
+      }),
+    });
+
+    const preview = await previewEnvRewind(
+      depsOf(runner),
+      { ...input('reset', state), target: { ...TARGET, kind: 'sandbox' } },
+      new AbortController().signal,
+    );
+
+    expect(lines[0]).toEqual(expect.arrayContaining(['--dry-run', '--refuse-when-active']));
+    expect(preview).toMatchObject({
+      bounded: {
+        code: 'PEOPLE_ACTIVE',
+        message: expect.stringContaining(
+          'reset refused; reset once they are done, or give --accept-people-at-work',
+        ),
+      },
+    });
+    expect(JSON.stringify(preview)).not.toContain('AUTOMATION');
   });
 
   it('refuses, rewinding nothing, while another apply of the org holds its lock, or once the state moved', async () => {

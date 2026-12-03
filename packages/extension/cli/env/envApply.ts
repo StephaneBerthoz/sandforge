@@ -19,7 +19,9 @@
  *
  * A forge run that ended is verified (`--verify`): what it created is read
  * back from the target, and its lookups checked on a sample against the
- * source. Records not there, or lookups that do not hold, make it partial;
+ * source. A masking is verified when its resource asks it (`verify: true`):
+ * the records it masked read again by Id against its snapshot, a value left
+ * or a record not read making it partial. Records not there, or lookups that do not hold, make it partial;
  * readings that never agree make it unstable, which stops the apply. A
  * frozen run is a load held to its dry run's count, in the sas the state
  * keeps for its resource, and judged by the verification the load chains
@@ -85,6 +87,7 @@ import {
   type EnvState,
   type EnvStepObject,
   type EnvStepResult,
+  type EnvStepVerification,
   type UsersChange,
 } from '@sandforge/shared';
 import type { LinkedLockOptions } from '../../src/modules/checkpoint/linkedLock.js';
@@ -158,7 +161,9 @@ import {
   maskForgottenLine,
   maskRunCount,
   maskStoreOf,
+  maskVerifiedShort,
   readMaskRun,
+  shownMaskAnswer,
   type MaskRunCount,
   type MaskStoreForgotten,
 } from './kinds/mask.js';
@@ -878,6 +883,12 @@ interface RunStepOutcome {
   tookBackEarlier?: true;
   /** A masking's: what it went through per object, and the snapshot it took first. */
   masking?: MaskRunCount;
+  /**
+   * A masking asked to verify itself: what its verification found, or why it
+   * said nothing. Absent when none was asked, or the masking itself did not
+   * go through.
+   */
+  verification?: EnvStepVerification;
   /** What refused or failed the run, as the script's `--json` answer says it. */
   answered?: string;
   /** What the script said on stderr. */
@@ -1192,6 +1203,18 @@ async function runMaskStep(
   const answer = answerOf(readMaskRun, ran.stdout, deps.say);
   const masking = answer !== undefined ? maskRunCount(answer) : undefined;
   if (masking?.refusal !== undefined) deps.say(`${resource.name}: ${masking.refusal}`);
+  // Asked of a masking that went through, a verification that said nothing
+  // says why, in the script's last words: never taken for one verified.
+  const verification: EnvStepVerification | undefined =
+    resource.kind === 'mask' &&
+    resource.run.verify === true &&
+    masking !== undefined &&
+    masking.refusal === undefined &&
+    !isStopCode(ran.code)
+      ? (masking.verification ?? {
+          unread: (reasonLineOf(ran.stderr) ?? 'its verification said nothing').slice(0, 4_000),
+        })
+      : undefined;
   // Killed, it said nothing: what it masked the store's audit trail keeps.
   const wrote =
     masking !== undefined
@@ -1212,10 +1235,13 @@ async function runMaskStep(
     state: current,
     script: line.script,
     code: ran.code,
-    ...(answer !== undefined ? { answer } : {}),
+    // Its verification as its attestation: the Ids of the records a value is
+    // left on stay in the run's summary, on this machine.
+    ...(answer !== undefined ? { answer: shownMaskAnswer(answer) } : {}),
     ...(summary !== undefined ? { summary } : {}),
     wrote,
     ...(masking !== undefined ? { masking } : {}),
+    ...(verification !== undefined ? { verification } : {}),
     ...(masking?.refusal !== undefined ? { answered: masking.refusal } : {}),
     stderr: ran.stderr,
   };
@@ -1384,22 +1410,37 @@ async function runReplayStep(
  * no value as it was; partial when it left some, refused by the org; as every
  * run ends otherwise, a field the org does not show the user among them, which
  * the script refuses before it writes.
+ *
+ * Asked to verify itself, it is partial too when its verification found a
+ * value left or a record not read, or said nothing. The script then ends 1
+ * for its verification, its run having gone through: answered with no
+ * refusal, the run's own end is read from its answer.
  */
-function maskEnd(code: number, masking: MaskRunCount | undefined): ReturnType<typeof runEnd> {
-  const ended = runEnd(code, undefined, undefined);
-  if (code !== DONE_EXIT) return ended;
+function maskEnd(
+  code: number,
+  masking: MaskRunCount | undefined,
+  verify: { asked: boolean; found?: EnvStepVerification } = { asked: false },
+): ReturnType<typeof runEnd> {
+  const ran =
+    verify.asked && code === FAILED_EXIT && masking !== undefined && masking.refusal === undefined
+      ? DONE_EXIT
+      : code;
+  const ended = runEnd(ran, undefined, undefined);
+  if (ran !== DONE_EXIT && ran !== PARTIAL_EXIT) return ended;
+  const shorts: string[] = [];
   const left = (masking?.objects ?? []).reduce((sum, object) => sum + object.notMasked, 0);
-  if (masking?.short !== undefined || left > 0) {
-    return {
-      status: 'partial',
-      counts: PARTIAL_EXIT,
-      stops: false,
-      short:
-        masking?.short ??
+  if (ran === DONE_EXIT && (masking?.short !== undefined || left > 0)) {
+    shorts.push(
+      masking?.short ??
         `${left} record(s) still hold their original values: the next apply masks them again`,
-    };
+    );
   }
-  return { status: 'applied', counts: DONE_EXIT, stops: false };
+  const unverified = verify.asked ? maskVerifiedShort(verify.found) : undefined;
+  if (unverified !== undefined) shorts.push(unverified);
+  if (shorts.length > 0) {
+    return { status: 'partial', counts: PARTIAL_EXIT, stops: false, short: shorts.join('; ') };
+  }
+  return ran === DONE_EXIT ? { status: 'applied', counts: DONE_EXIT, stops: false } : ended;
 }
 
 /** A masking's step objects: per object what it masked, what the org refused, and the snapshot it took first. */
@@ -1786,7 +1827,10 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
         const masking = outcome.masking;
         const ended =
           resource.kind === 'mask'
-            ? maskEnd(outcome.code, masking)
+            ? maskEnd(outcome.code, masking, {
+                asked: resource.run.verify === true,
+                ...(outcome.verification !== undefined ? { found: outcome.verification } : {}),
+              })
             : verifiedEnd(runEnd(outcome.code, outcome.count, outcome.planned), outcome.verified);
         const endedAt = await deps.orgNow();
         current = await deps.store.update(current, (s) =>
@@ -1826,7 +1870,13 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           }
         }
         const objects = resource.kind === 'mask' ? maskObjects(masking) : runObjects(outcome.count);
-        const refusal = stepRefusalOf(outcome.code, outcome.answered, outcome.stderr);
+        // A masking that went through ends 1 for what its verification found,
+        // which its verification says: no refusal of the run.
+        const refusal = stepRefusalOf(
+          outcome.verification !== undefined ? DONE_EXIT : outcome.code,
+          outcome.answered,
+          outcome.stderr,
+        );
         results.push({
           resource: step.resource,
           action: step.action,
@@ -1842,6 +1892,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
               : objects,
           ...(outcome.answer !== undefined ? { answer: outcome.answer } : {}),
           ...(refusal !== undefined ? { refusal } : {}),
+          ...(outcome.verification !== undefined ? { verification: outcome.verification } : {}),
         });
         if (ended.short !== undefined) deps.say(`${step.resource}: ${ended.short}`);
         if (isStopCode(outcome.code)) {

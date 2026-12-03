@@ -8671,6 +8671,8 @@
     "reason": {
       "refreshDetected": "リフレッシュを検出しました。",
       "ranAfterRefresh": "リフレッシュ後に {{alias}} で実行済みです。",
+      "maskedVerified": "リフレッシュ後に {{alias}} でマスキングし、検証済みです。",
+      "maskedValuesLeft": "リフレッシュ後に {{alias}} でマスキングしましたが、検証で残っている値が見つかりました。",
       "markedDone": "完了にしました。",
       "ready": "次のリフレッシュ用に保持しています。",
       "toDo": "まだ未完了です。",
@@ -8695,7 +8697,9 @@
       },
       "masking": {
         "toDo": "{{alias}} で DataOps のマスキングを開きます: テスターが使い始める前に、リフレッシュで本番からコピーされたデータをマスキングします。",
-        "ranAfterRefresh": "リフレッシュ後に {{alias}} でマスキングを実行しました。",
+        "ranAfterRefresh": "リフレッシュ後に {{alias}} でマスキングしましたが、検証していません: DataOps の「マスクを検証」がレコードを Id で読み直します。",
+        "maskedVerified": "リフレッシュ後に {{alias}} でマスキングし、検証済みです: マスキングしたすべてのレコードを読み直し、残っている値はありません。",
+        "maskedValuesLeft": "リフレッシュ後に {{alias}} でマスキングしましたが、検証で残っている値が見つかりました: DataOps のマスキングを開いて、もう一度マスキングしてください。",
         "nothingCopied": "Developer または Developer Pro の Sandbox には本番データがコピーされません: マスキングするものはありません。"
       },
       "replay": {

@@ -194,7 +194,8 @@ export function checkpointPreviewLine(
  * id and asked nothing: the environment asked for the alias before. Its
  * acceptances are given only when the line that runs the environment gives
  * them; it never makes records again with new Ids, which the state would no
- * longer name.
+ * longer name. Its bounds, `--refuse-when-active` and `--max-records`, are
+ * what stands in for reading its preview when nobody does.
  */
 export function checkpointRewindLine(
   input: CheckpointLineBase & {
@@ -206,6 +207,10 @@ export function checkpointRewindLine(
     acceptNoUndo: boolean;
     /** Not given, not accepted. */
     acceptUnseen?: boolean;
+    /** Refuse it while people other than its user changed records in the hour before. */
+    refuseWhenActive?: boolean;
+    /** The most records it deletes, gives back and brings back together. */
+    maxRecords?: number;
   },
 ): string[] {
   return [
@@ -218,6 +223,10 @@ export function checkpointRewindLine(
     ...(input.acceptEmails === true ? ['--accept-emails'] : []),
     ...(input.acceptNoUndo ? ['--accept-no-undo'] : []),
     ...(input.acceptUnseen === true ? ['--accept-unseen'] : []),
+    ...(input.refuseWhenActive === true ? ['--refuse-when-active'] : []),
+    ...(input.maxRecords !== undefined && input.maxRecords > 0
+      ? ['--max-records', String(input.maxRecords)]
+      : []),
     '--json',
   ];
 }
@@ -293,6 +302,9 @@ const previewAnswerSchema = z.union([
       userNames: z.record(z.string(), z.string()),
     }),
     refusal: refusalSchema.optional(),
+    // Of a dry run of a rewind: what a rewind with the same flags would be refused for.
+    wouldBeRefused: z.array(z.string()).optional(),
+    wouldBeRefusedCodes: z.array(z.string()).optional(),
   }),
   refusedAnswerSchema,
 ]);
@@ -737,11 +749,22 @@ export interface RewindPreview {
   toDelete: number;
   toGiveBack: number;
   toBringBack: number;
+  /** Records deleted since that only making them again with new Ids would bring back. */
+  toRecreate: number;
   /** By the name of each user, the records to delete or give back they last changed. */
   lastChangedBy: Record<string, number>;
   differs: boolean;
   refusal?: EnvCheckpointRefusal;
+  /**
+   * What a rewind held to the same bounds would be refused for — people at
+   * work, more records than it may write —, the first, in the checkpoint
+   * script's words: what its dry run said.
+   */
+  bounded?: EnvCheckpointRefusal;
 }
+
+/** The refusals of a rewind's bounds, which its dry run says before the question. */
+const BOUND_CODES: ReadonlySet<string> = new Set(['PEOPLE_ACTIVE', 'TOO_MANY_TO_REWIND']);
 
 /** A rewind's preview, read from its dry run, or why it said nothing. */
 export function rewindPreviewOf(run: CommandRun): RewindPreview | { refusal: string } {
@@ -756,14 +779,23 @@ export function rewindPreviewOf(run: CommandRun): RewindPreview | { refusal: str
       by[name] = (by[name] ?? 0) + n;
     }
   }
+  const codes = answer.wouldBeRefusedCodes ?? [];
+  const at = codes.findIndex((code) => BOUND_CODES.has(code));
+  const said = at >= 0 ? answer.wouldBeRefused?.[at] : undefined;
+  const bounded =
+    said !== undefined
+      ? { code: codes[at] ?? '', message: said.replace(/^refused \([A-Z_]+\): /, '') }
+      : undefined;
   return {
     checkpoint: answer.checkpoint,
     toDelete: answer.toDelete,
     toGiveBack: answer.toGiveBack,
     toBringBack: answer.toBringBack,
+    toRecreate: answer.toRecreate,
     lastChangedBy: by,
     differs: answer.differs,
     ...(answer.refusal !== undefined ? { refusal: answer.refusal } : {}),
+    ...(bounded !== undefined ? { bounded } : {}),
   };
 }
 

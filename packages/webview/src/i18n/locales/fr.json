@@ -9296,6 +9296,8 @@
     "reason": {
       "refreshDetected": "Le rafraîchissement a été repéré.",
       "ranAfterRefresh": "Fait sur {{alias}} après le rafraîchissement.",
+      "maskedVerified": "Masqué et vérifié sur {{alias}} après le rafraîchissement.",
+      "maskedValuesLeft": "Masqué sur {{alias}} après le rafraîchissement, mais sa vérification a trouvé des valeurs restantes.",
       "markedDone": "Marqué comme fait.",
       "ready": "Gardé pour le prochain rafraîchissement.",
       "toDo": "Reste à faire.",
@@ -9320,7 +9322,9 @@
       },
       "masking": {
         "toDo": "Ouvre le masquage de DataOps sur {{alias}} : masquez ce que le rafraîchissement a copié de la production avant l'arrivée des testeurs.",
-        "ranAfterRefresh": "Un masquage a tourné sur {{alias}} après le rafraîchissement.",
+        "ranAfterRefresh": "Masqué sur {{alias}} après le rafraîchissement, sans vérification : Vérifier le masquage, dans DataOps, relit ses enregistrements par Id.",
+        "maskedVerified": "Masqué et vérifié sur {{alias}} après le rafraîchissement : chaque enregistrement masqué a été relu, et aucune valeur ne reste.",
+        "maskedValuesLeft": "Masqué sur {{alias}} après le rafraîchissement, mais sa vérification a trouvé des valeurs restantes : ouvrez le masquage de DataOps pour les masquer à nouveau.",
         "nothingCopied": "Une sandbox Developer ou Developer Pro ne copie aucune donnée de la production : il n'y a rien à masquer."
       },
       "replay": {

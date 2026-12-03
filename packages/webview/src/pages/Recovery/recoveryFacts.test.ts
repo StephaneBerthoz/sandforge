@@ -114,6 +114,19 @@ describe('the line of a step', () => {
     });
   });
 
+  it('says a masking masked and verified, masked with values left, or masked and not verified', () => {
+    const status = refreshedStatus();
+    expect(lineOf('masking', 'maskedVerified', status, WORDS).key).toBe(
+      'recovery.line.masking.maskedVerified',
+    );
+    expect(lineOf('masking', 'maskedValuesLeft', status, WORDS).key).toBe(
+      'recovery.line.masking.maskedValuesLeft',
+    );
+    expect(english('recovery.line.masking.ranAfterRefresh')).toContain('not verified');
+    // A reason of the masking alone reads the reason's sentence on any other step.
+    expect(lineKeyOf('users', 'maskedVerified')).toBe('recovery.reason.maskedVerified');
+  });
+
   it('says a replay into a sandbox marked Staging asks for the org’s name, while it is to do', () => {
     expect(replayAsksName(refreshedStatus({ tier: 'staging' }))).toBe(true);
     expect(replayAsksName(refreshedStatus())).toBe(false);

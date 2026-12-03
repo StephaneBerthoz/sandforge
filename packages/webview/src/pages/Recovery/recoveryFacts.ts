@@ -69,6 +69,8 @@ export const SANDBOX_REFRESH_TEMPLATE_ID = 'tpl-sandbox-refresh';
 const REASON_LINE: Record<RecoveryReason, string> = {
   refreshDetected: 'recovery.reason.refreshDetected',
   ranAfterRefresh: 'recovery.reason.ranAfterRefresh',
+  maskedVerified: 'recovery.reason.maskedVerified',
+  maskedValuesLeft: 'recovery.reason.maskedValuesLeft',
   markedDone: 'recovery.reason.markedDone',
   ready: 'recovery.reason.ready',
   toDo: 'recovery.reason.toDo',
@@ -100,6 +102,8 @@ const STEP_LINE: Partial<Record<RecoveryStepId, Partial<Record<RecoveryReason, s
   masking: {
     toDo: 'recovery.line.masking.toDo',
     ranAfterRefresh: 'recovery.line.masking.ranAfterRefresh',
+    maskedVerified: 'recovery.line.masking.maskedVerified',
+    maskedValuesLeft: 'recovery.line.masking.maskedValuesLeft',
     nothingCopied: 'recovery.line.masking.nothingCopied',
   },
   replay: {

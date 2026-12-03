@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { EnvMaskResource, EnvResourceState, EnvState } from '@sandforge/shared';
+import type {
+  EnvMaskResource,
+  EnvResourceState,
+  EnvState,
+  MaskingVerification,
+} from '@sandforge/shared';
 import { typedWord } from '../../invocation.js';
 import { missingFieldLine, notWritableLine } from '../../sandforge-dataops.js';
 import {
@@ -26,9 +31,11 @@ import {
   maskWritten,
   readMaskDryRun,
   readMaskRun,
+  shownMaskAnswer,
   type MaskDryRunAnswer,
   type MaskRunAnswer,
 } from './mask.js';
+import { attestationJson } from '../../../src/modules/dataops/maskingAttestation.js';
 
 /*
  * The mask kind: DataOps rules held to the panel's own save, the lines of
@@ -52,6 +59,57 @@ const resource: EnvMaskResource = {
   rules: 'contact-points',
   object: 'Contact',
   where: "LastName = 'Copied'",
+};
+
+/** A record a verification found a value left on, and one it found a value elsewhere on. */
+const LEFT_ID = '003000000000001AAA';
+const ELSEWHERE_ID = '003000000000002AAA';
+
+/** What `--verify` adds to a run's answer: the verification as the panel receives it, Ids in it. */
+const VERIFICATION: MaskingVerification = {
+  verificationId: 'v-1',
+  backupId: 'run-1-snapshot',
+  from: 'snapshot',
+  org: { name: 'TGT', type: 'Sandbox' },
+  template: { name: 'contact-points' },
+  rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake' }],
+  keptAt: '2026-10-25T09:00:00.000Z',
+  runId: 'run-1',
+  objects: [
+    {
+      objectApiName: 'Contact',
+      kept: 2,
+      verified: 2,
+      gone: 0,
+      notRead: 0,
+      textFields: 3,
+      fields: [
+        {
+          fieldApiName: 'Email',
+          method: 'fake',
+          compared: 2,
+          left: 1,
+          asItsRuleWrites: 0,
+          leftIds: [LEFT_ID],
+        },
+      ],
+      elsewhere: [{ fieldApiName: 'Description', as: 'email', records: 1, ids: [ELSEWHERE_ID] }],
+    },
+  ],
+  totals: {
+    kept: 2,
+    verified: 2,
+    valuesLeft: 1,
+    foundElsewhere: 1,
+    gone: 0,
+    notRead: 0,
+    notKept: 0,
+    historyLeft: 0,
+  },
+  reads: { requests: 3, maxRequests: 1000, stoppedAtBound: false, durationMs: 1200 },
+  verdict: 'left',
+  verifiedAt: '2026-10-25T09:01:00.000Z',
+  history: null,
 };
 
 function runOf(over: Partial<EnvMaskResource> = {}) {
@@ -266,6 +324,24 @@ describe('the lines of a mask resource', () => {
     // How a run reads its records is not what it writes: the same masking, kept.
     expect(maskWritten(sliced)).toEqual(maskWritten(runOf().run));
     expect(maskApplyLine({ ...input, run: runOf().run })).not.toContain('--slices');
+  });
+
+  it('relays verify as the run’s --verify alone: a dry run masks nothing to verify, and a verification writes nothing', () => {
+    const verified = runOf({ verify: true, purgeHistory: true }).run;
+    expect(verified).toMatchObject({ verify: true, purgeHistory: true });
+    const input = { target: 'TGT', run: verified, rulesFile: '/r.json', store: '/s' };
+
+    expect(maskApplyLine(input).slice(-4)).toEqual([
+      '--purge-history',
+      '--verify',
+      '--yes',
+      '--json',
+    ]);
+    // The script refuses --verify with --dry-run: the plan's line never carries it.
+    expect(maskDryRunLine(input)).not.toContain('--verify');
+    // It reads the org once the run ended, and writes nothing: the same masking, kept.
+    expect(maskWritten(verified)).toEqual(maskWritten(runOf().run));
+    expect(maskApplyLine({ ...input, run: runOf().run })).not.toContain('--verify');
   });
 });
 
@@ -494,6 +570,49 @@ describe('what the script answers', () => {
         "packages/extension/cli/sandforge-dataops.ts anonymize and the resource's store, " +
         '--resume or --abandon',
     ]);
+  });
+
+  it('reads the verification a run asked with --verify as its attestation: its verdict and counts, no value and no record Id', () => {
+    const answer: MaskRunAnswer = readMaskRun(
+      JSON.stringify({
+        tool: 'sandforge-dataops',
+        command: 'run',
+        org: 'TGT',
+        posted: [
+          {
+            type: 'dataops:anonymize:response',
+            payload: {
+              status: 'success',
+              objects: [
+                { objectApiName: 'Contact', total: 2, processed: 2, failed: 0, notMasked: 0 },
+              ],
+              snapshot: { operationId: 'run-1-snapshot', totalRecords: 2 },
+            },
+          },
+        ],
+        verification: VERIFICATION,
+      }),
+    );
+
+    const counted = maskRunCount(answer);
+
+    const { sha256 } = attestationJson(VERIFICATION);
+    expect(counted.verification).toMatchObject({
+      verdict: 'left',
+      sha256,
+      attestation: {
+        verdict: 'left',
+        backup: { id: 'run-1-snapshot', from: 'snapshot' },
+        totals: { kept: 2, verified: 2, valuesLeft: 1 },
+      },
+    });
+    // What the step carries, and the answer it shows, name no record.
+    const shown = JSON.stringify([counted.verification, shownMaskAnswer(answer)]);
+    expect(shown).not.toContain(LEFT_ID);
+    expect(shown).not.toContain(ELSEWHERE_ID);
+    expect(shownMaskAnswer(answer)).toMatchObject({ verification: { verdict: 'left' } });
+    // A run that asked none carries none.
+    expect(maskRunCount({ ...answer, verification: undefined }).verification).toBeUndefined();
   });
 
   it('refuses to read what is not an answer of the script, naming it', () => {
@@ -860,6 +979,23 @@ describe('what the plan and the destroy say', () => {
     expect(maskNotes('customers', { alias: 'pool-1' })[0]).toContain(
       '--restore <the snapshot its run names> --store <its store>',
     );
+  });
+
+  it('says whether each run is verified once it ended, and what verify: true reads when it is not', () => {
+    const place = { alias: 'pool-1', store: '/s' };
+    const [, verified] = maskNotes('customers', place, runOf({ verify: true }).run);
+    expect(verified).toBe(
+      'each run is verified once it ended: the records it masked are read again by Id against ' +
+        'its snapshot, as Verify does, and a value left, or a record not read, makes it partial ' +
+        '(exit 3); the apply answers its attestation, which holds no value and no record Id',
+    );
+    const [, unverified] = maskNotes('customers', place, runOf().run);
+    expect(unverified).toBe(
+      'its runs are not verified: verify: true reads the records each run masked again by Id ' +
+        'against its snapshot once it ended, and makes the run partial on a value left',
+    );
+    // Without its run, the one note it always says.
+    expect(maskNotes('customers', place)).toHaveLength(1);
   });
 
   it('says masking is one-way, and the line that puts values back is the person’s own act', () => {

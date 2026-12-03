@@ -9296,6 +9296,8 @@
     "reason": {
       "refreshDetected": "Die Aktualisierung wurde bemerkt.",
       "ranAfterRefresh": "Nach der Aktualisierung auf {{alias}} erledigt.",
+      "maskedVerified": "Nach der Aktualisierung auf {{alias}} maskiert und geprüft.",
+      "maskedValuesLeft": "Nach der Aktualisierung auf {{alias}} maskiert, aber die Prüfung hat verbliebene Werte gefunden.",
       "markedDone": "Als erledigt markiert.",
       "ready": "Für die nächste Aktualisierung gesichert.",
       "toDo": "Noch offen.",
@@ -9320,7 +9322,9 @@
       },
       "masking": {
         "toDo": "Öffnet die Maskierung in DataOps auf {{alias}}: Maskieren Sie, was die Aktualisierung aus der Produktion kopiert hat, bevor die Tester kommen.",
-        "ranAfterRefresh": "Nach der Aktualisierung lief eine Maskierung auf {{alias}}.",
+        "ranAfterRefresh": "Nach der Aktualisierung auf {{alias}} maskiert, nicht geprüft: Maskierung prüfen in DataOps liest die Datensätze erneut per Id.",
+        "maskedVerified": "Nach der Aktualisierung auf {{alias}} maskiert und geprüft: Jeder maskierte Datensatz wurde erneut gelesen, und kein Wert ist übrig.",
+        "maskedValuesLeft": "Nach der Aktualisierung auf {{alias}} maskiert, aber die Prüfung hat verbliebene Werte gefunden: Öffnen Sie die Maskierung in DataOps, um sie erneut zu maskieren.",
         "nothingCopied": "Eine Developer- oder Developer-Pro-Sandbox kopiert keine Produktionsdaten: Es gibt nichts zu maskieren."
       },
       "replay": {

@@ -932,6 +932,7 @@ describe('docs/environments.md', () => {
         '--rewind',
         '--accept-no-undo',
         '--accept-unseen',
+        '--accept-people-at-work',
         '--yes',
         '--file',
         '--org',
@@ -1072,6 +1073,11 @@ describe('docs/environments.md', () => {
       ['`targets`', 'targets', file({}, { targets: { misspelt: 1 } })],
       ['`orgs.<role>`', 'an org role', file({}, { orgs: { uat: { alias: 'A', misspelt: 1 } } })],
       ['`checkpoint`', 'checkpoint', file({}, { checkpoint: { misspelt: 1 } })],
+      [
+        '`checkpoint.reset`',
+        'checkpoint.reset',
+        file({}, { checkpoint: { reset: { misspelt: 1 } } }),
+      ],
       ['`resources.<name>`', 'a seed resource', file({ misspelt: 1 })],
       ['`resources.<name>.accept`', 'accept', file({ accept: { misspelt: 1 } })],
       [

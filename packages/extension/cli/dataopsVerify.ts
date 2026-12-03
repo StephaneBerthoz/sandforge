@@ -22,6 +22,7 @@ import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './command
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { commandOf } from './invocation.js';
+import { verificationLines } from './verificationWords.js';
 import { loadOrg } from './sfSession.js';
 import { AuthProvider } from '../src/core/connection/AuthProvider.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
@@ -116,104 +117,7 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
   };
 }
 
-/** What a verdict says on the command line. */
-const VERDICT_LINES: Readonly<Record<MaskingVerification['verdict'], string>> = {
-  clean: 'No value left: every record kept was read, and none holds a value it held before.',
-  left:
-    'Values left: records still hold a value they held before the masking, in a field or in ' +
-    'their field history.',
-  incomplete:
-    'Incomplete: no value was found left, but records were not read, or no slice kept them.',
-};
-
-/** What a value found elsewhere was found as, in a line. */
-const FOUND_AS: Readonly<Record<string, string>> = {
-  email: 'email address',
-  phone: 'phone number',
-  name: 'full name',
-};
-
-/** The Ids a line shows, the first ones: the page shows them to open, the line to find. */
-function idsWords(ids: readonly string[] | undefined, count: number): string {
-  if (!ids || ids.length === 0) return '';
-  const shown = ids.slice(0, 10);
-  return ` — ${shown.join(', ')}${count > shown.length ? ', …' : ''}`;
-}
-
-/**
- * What a verification found, line by line: per object its counts, each
- * value left by field and each value found elsewhere with the Ids of their
- * first records, what was read, and the verdict last. Exported so it can be
- * tested.
- */
-export function verificationLines(verification: MaskingVerification): string[] {
-  const kept = verification.from === 'slices' ? 'set of slices' : 'snapshot';
-  const lines = [
-    `verify ${verification.backupId} (${kept}` +
-      `${verification.template ? ` of ${verification.template.name}` : ''}` +
-      `${verification.keptAt ? `, kept ${verification.keptAt}` : ''}) in ${verification.org.name}`,
-  ];
-  for (const object of verification.objects) {
-    lines.push(
-      `  ${object.objectApiName}: ${object.kept} kept, ${object.verified} verified, ` +
-        `${object.gone} gone since, ${object.notRead} not read` +
-        `${object.notReadCode ? ` (${object.notReadCode})` : ''}`,
-    );
-    for (const field of object.fields.filter((f) => f.left > 0)) {
-      lines.push(
-        `    ${field.fieldApiName}: ${field.left} value(s) left of ${field.compared} compared` +
-          idsWords(field.leftIds, field.left),
-      );
-    }
-    for (const found of object.elsewhere) {
-      lines.push(
-        `    found elsewhere: ${found.fieldApiName} (${FOUND_AS[found.as] ?? found.as}) on ` +
-          `${found.records} record(s)${idsWords(found.ids, found.records)}`,
-      );
-    }
-    if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
-      lines.push(
-        `    not compared, the org no longer shows them: ${object.fieldsUnseen.join(', ')}`,
-      );
-    }
-  }
-  for (const history of verification.history ?? []) {
-    lines.push(
-      `  field history of ${history.objectApiName}: ` +
-        (history.notTracked
-          ? 'none kept'
-          : history.unread !== undefined
-            ? `not read (${history.unread})`
-            : `${history.left ?? 0} line(s) of ${history.historyObject ?? 'its history'} ` +
-              'still hold a value of a masked field'),
-    );
-  }
-  if (verification.slices) {
-    lines.push(
-      `  slices: ${verification.slices.read} read, ${verification.slices.restored} restored ` +
-        `since, ${verification.slices.notTaken} never backed up; ` +
-        `${verification.totals.notKept} record(s) no slice kept`,
-    );
-  }
-  const { reads } = verification;
-  lines.push(
-    `  read: ${reads.requests} request(s) of at most ${reads.maxRequests}, ` +
-      `${(reads.durationMs / 1000).toFixed(1)} s` +
-      (reads.stoppedAtBound ? ' — stopped at that bound: --max-requests reads further' : ''),
-  );
-  const compared = verification.objects.reduce(
-    (sum, o) => sum + o.fields.reduce((n, f) => n + f.compared, 0),
-    0,
-  );
-  if (compared > 0 && verification.totals.valuesLeft === compared) {
-    lines.push(
-      '  Every value compared is still there: the run wrote nothing, or the backup was ' +
-        'restored since.',
-    );
-  }
-  lines.push(VERDICT_LINES[verification.verdict]);
-  return lines;
-}
+export { verificationLines };
 
 /** The exit code of a verification: 0 when nothing was left and every record was read, 1 otherwise. */
 export function verificationExitCode(verification: MaskingVerification): number {

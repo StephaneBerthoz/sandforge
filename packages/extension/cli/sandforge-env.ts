@@ -54,6 +54,7 @@
  */
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFile as readFileAsync } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -108,7 +109,12 @@ import {
   readAudits,
   type AuditOrgInput,
 } from './env/audit/auditVerb.js';
-import { handoffNoteOf, handoffPathOf, writeHandoffNote } from './env/audit/handoffNote.js';
+import {
+  handoffNoteOf,
+  handoffPathOf,
+  writeHandoffAttestations,
+  writeHandoffNote,
+} from './env/audit/handoffNote.js';
 import { destroyEnvironment } from './env/envDestroy.js';
 import {
   checkEnvFile,
@@ -329,6 +335,10 @@ destroy:
   --accept-unseen            with --rewind, for a user without View All Data and Modify All
                              Data, rewind although what it deletes takes along records of
                              objects the user is not proven to see, tasks and events among them
+  --accept-people-at-work    with --rewind, rewind although people other than its user changed
+                             records of the checkpoint's objects in the hour before: on a
+                             sandbox or a Developer Edition, refused without it (exit 1),
+                             unless the file says checkpoint.reset.refuseWhenActive: false
   --yes                      as for apply
 reset:
   --accept-automation        rewind although the org runs automation as records are written back
@@ -337,6 +347,7 @@ reset:
   --accept-no-undo           rewind although undo could not bring back some of the records it
                              deletes
   --accept-unseen            as for destroy --rewind
+  --accept-people-at-work    as for destroy --rewind
   --yes                      as for apply
 audit:
   --save                     keep the scheduled jobs read, in audits/ of the journal directory by
@@ -452,7 +463,8 @@ names that this machine does not keep (REPLAY_CHECKPOINT_NOT_FOUND), a
 checkpoint the file asks that its script refuses, a
 production source without anonymize or accept: { realData: true }, no checkpoint to reset or
 rewind to, a rewind refused for want of --accept-automation, --accept-no-undo or
---accept-unseen, a plan --plan
+--accept-unseen, a rewind refused for people at work without --accept-people-at-work
+(PEOPLE_ACTIVE) or past checkpoint.reset.maxRecords (TOO_MANY_TO_REWIND), a plan --plan
 names that no longer holds, is a day old or was refused when it was made, no state for output to
 read, a state recover of a state that reads, of another org or of a later SandForge, of a summary
 of another org or that does not read, of two runs of one rank, or of no run at all —, or nothing
@@ -529,6 +541,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--rewind',
       '--accept-no-undo',
       '--accept-unseen',
+      '--accept-people-at-work',
       '--yes',
     ],
     values: ['--file', '--org', '--alias'],
@@ -541,6 +554,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-emails',
       '--accept-no-undo',
       '--accept-unseen',
+      '--accept-people-at-work',
       '--yes',
     ],
     values: ['--file', '--org', '--alias'],
@@ -595,6 +609,8 @@ export interface CliArgs {
   rewind: boolean;
   acceptNoUndo: boolean;
   acceptUnseen: boolean;
+  /** reset and destroy --rewind: rewind although people changed records in the hour before. */
+  acceptPeopleAtWork: boolean;
   yes: boolean;
   /** plan: where to keep the plan for `apply --plan`, absolute. */
   out?: string;
@@ -774,7 +790,12 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
       );
     }
   } else if (command === 'destroy') {
-    for (const flag of ['--accept-emails', '--accept-no-undo', '--accept-unseen']) {
+    for (const flag of [
+      '--accept-emails',
+      '--accept-no-undo',
+      '--accept-unseen',
+      '--accept-people-at-work',
+    ]) {
       if (args.includes(flag)) {
         refuseLine(`${flag} goes with --rewind: a destroy by removal is no rewind.`);
       }
@@ -804,6 +825,7 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
     rewind,
     acceptNoUndo: args.includes('--accept-no-undo'),
     acceptUnseen: args.includes('--accept-unseen'),
+    acceptPeopleAtWork: args.includes('--accept-people-at-work'),
     yes: args.includes('--yes'),
     ...(out !== undefined ? { out: resolve(cwd, out) } : {}),
     outInRepository: args.includes('--out-in-repository'),
@@ -2269,6 +2291,13 @@ async function afterApply(
           ? (await outputOf(state, { store: prepared.store, journalDir: prepared.journalDir }))
               .output
           : undefined;
+      // The attestation of each masking it verified, beside the note that cites it.
+      const attestations = await writeHandoffAttestations(path, answered, (summary) =>
+        readFileAsync(
+          prepared.store.fileOf(prepared.target.organizationId, file.name, summary),
+          'utf8',
+        ),
+      );
       const note = handoffNoteOf({
         run: answered,
         org,
@@ -2278,9 +2307,15 @@ async function afterApply(
         ...(output !== undefined ? { output } : {}),
         resources: file.resources,
         ...(file.masking !== undefined ? { masking: file.masking } : {}),
+        attestations,
       });
       await writeHandoffNote(path, note);
-      answered = { ...answered, handoff: { path } };
+      answered = {
+        ...answered,
+        handoff: { path, ...(attestations.length > 0 ? { attestations } : {}) },
+      };
+      for (const one of attestations)
+        before.push(`attestation of ${one.resource}: ${one.markdown}`);
       before.push(`handoff note: ${path}`);
     } catch (err: unknown) {
       before.push(
@@ -2344,6 +2379,7 @@ async function rewindVerb(
     acceptEmails: args.acceptEmails,
     acceptNoUndo: args.acceptNoUndo,
     acceptUnseen: args.acceptUnseen,
+    acceptPeopleAtWork: args.acceptPeopleAtWork,
   };
   const refused = rewindRefusalOf(input);
   if (refused !== undefined) throw stopWith(refused);
@@ -2361,11 +2397,10 @@ async function rewindVerb(
     }
     preview = read;
     for (const line of rewindPreviewLines(verb, prepared.target.alias, read)) say(line);
-    if (read.refusal !== undefined) {
-      throw new Stop(
-        { refusal: { code: read.refusal.code, message: read.refusal.message } },
-        FAILED_EXIT,
-      );
+    // Its own refusal first, then its bounds': people at work, more than the file lets it write.
+    const first = read.refusal ?? read.bounded;
+    if (first !== undefined) {
+      throw new Stop({ refusal: { code: first.code, message: first.message } }, FAILED_EXIT);
     }
     // Nothing to write, nothing to ask: the checkpoint script asks no question of such a rewind.
     if (read.differs && !(await confirmed(args, deps, rewindQuestionOf(input, read), say))) {

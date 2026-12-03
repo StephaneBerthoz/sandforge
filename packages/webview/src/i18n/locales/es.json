@@ -9296,6 +9296,8 @@
     "reason": {
       "refreshDetected": "Se detectó la actualización.",
       "ranAfterRefresh": "Hecho en {{alias}} después de la actualización.",
+      "maskedVerified": "Enmascarado y verificado en {{alias}} después de la actualización.",
+      "maskedValuesLeft": "Enmascarado en {{alias}} después de la actualización, pero su verificación encontró valores restantes.",
       "markedDone": "Marcado como hecho.",
       "ready": "Conservado para la próxima actualización.",
       "toDo": "Pendiente todavía.",
@@ -9320,7 +9322,9 @@
       },
       "masking": {
         "toDo": "Abre el enmascaramiento de DataOps en {{alias}}: enmascare lo que la actualización copió de producción antes de que lleguen los testers.",
-        "ranAfterRefresh": "Se ejecutó un enmascaramiento en {{alias}} después de la actualización.",
+        "ranAfterRefresh": "Enmascarado en {{alias}} después de la actualización, sin verificar: Verificar el enmascaramiento, en DataOps, vuelve a leer sus registros por Id.",
+        "maskedVerified": "Enmascarado y verificado en {{alias}} después de la actualización: cada registro enmascarado se volvió a leer y no queda ningún valor.",
+        "maskedValuesLeft": "Enmascarado en {{alias}} después de la actualización, pero su verificación encontró valores restantes: abra el enmascaramiento de DataOps para enmascararlos de nuevo.",
         "nothingCopied": "Un sandbox Developer o Developer Pro no copia ningún dato de producción: no hay nada que enmascarar."
       },
       "replay": {

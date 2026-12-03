@@ -28,7 +28,9 @@
  * counts the records each object's condition selects and reads the first of
  * them masked — the plan's count, and its refresh of a masking already
  * applied: the same rules and the same records are kept —; and a run
- * (`anonymize --yes --json`). A field the rules name that the org does not
+ * (`anonymize --yes --json`), given `--verify` when the resource asks it,
+ * which reads the records it masked again by Id against its snapshot once it
+ * ended, as Verify does. A field the rules name that the org does not
  * show the user blocks the resource, in the script's own words: a run would
  * leave its values in every record. A replace is a run again, over what the
  * runs before it masked: nothing is taken back first, and the values the
@@ -59,6 +61,8 @@ import {
   type EnvResourceState,
   type EnvRun,
   type EnvState,
+  type EnvStepVerification,
+  type MaskingVerification,
 } from '@sandforge/shared';
 import { anonymizationTemplateSavePayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { ANONYMIZATION_TEMPLATES } from '../../../src/bridge/templates/anonymizationTemplates.js';
@@ -73,7 +77,9 @@ import {
   notWritableLine,
 } from '../../sandforge-dataops.js';
 import { HISTORY_NOT_DELETABLE } from '../../../src/modules/dataops/maskingHistory.js';
+import { attestationJson, attestationOf } from '../../../src/modules/dataops/maskingAttestation.js';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { isMaskingVerification } from '../../verificationWords.js';
 import { commandOf, typedWord } from '../../invocation.js';
 import {
   canonicalJson,
@@ -241,6 +247,8 @@ export function maskRunOfResource(
       // What it deletes beside the records it writes, and nothing it writes:
       // out of the fingerprint as the slices are.
       ...(resource.purgeHistory === true ? { purgeHistory: true } : {}),
+      // What it reads once it ended, and nothing it writes: out of it too.
+      ...(resource.verify === true ? { verify: true } : {}),
     },
     warnings,
   };
@@ -345,9 +353,18 @@ export function maskDryRunLine(input: MaskLine): string[] {
   return [...maskSwitches(input), '--dry-run', '--json'];
 }
 
-/** The line of a mask resource's run: a snapshot, then the masking, unasked. */
+/**
+ * The line of a mask resource's run: a snapshot, then the masking, unasked;
+ * then, asked, its verification. The script refuses `--verify` with
+ * `--dry-run`, which masks nothing to verify: it is on this line alone.
+ */
 export function maskApplyLine(input: MaskLine): string[] {
-  return [...maskSwitches(input), '--yes', '--json'];
+  return [
+    ...maskSwitches(input),
+    ...(input.run.verify === true ? ['--verify'] : []),
+    '--yes',
+    '--json',
+  ];
 }
 
 // ─── The answers ─────────────────────────────────────────────────────────────
@@ -378,8 +395,20 @@ export const maskDryRunAnswerSchema = z.object({
   purgeHistory: z.literal(true).optional(),
 });
 
-/** What `sandforge-dataops anonymize --yes --json` prints of a run. */
-export const maskRunAnswerSchema = z.object({ ...answerBase, command: z.literal('run') });
+/**
+ * What `sandforge-dataops anonymize --yes --json` prints of a run, and of its
+ * verification, kept as it came: the SHA-256 of its attestation is of the
+ * JSON its keys make in their order, as `--out` writes it.
+ */
+export const maskRunAnswerSchema = z.object({
+  ...answerBase,
+  command: z.literal('run'),
+  verification: z
+    .custom<MaskingVerification>(isMaskingVerification, {
+      error: 'not a verification of the masking',
+    })
+    .optional(),
+});
 
 export type MaskDryRunAnswer = z.infer<typeof maskDryRunAnswerSchema>;
 export type MaskRunAnswer = z.infer<typeof maskRunAnswerSchema>;
@@ -677,6 +706,39 @@ export interface MaskRunCount {
    * refused.
    */
   short?: string;
+  /** What its verification found, when it was asked one and said it: its attestation. */
+  verification?: MaskVerified;
+}
+
+/** A verification that said what it found, as a step carries it. */
+export type MaskVerified = Extract<EnvStepVerification, { verdict: string }>;
+
+/**
+ * A verification as its attestation says it: its verdict, the attestation —
+ * counts and names, never a value nor a record Id — and the SHA-256 of its
+ * JSON, as the file `--out` writes holds it.
+ */
+export function maskVerificationOf(verification: MaskingVerification): MaskVerified {
+  const { sha256 } = attestationJson(verification);
+  return {
+    verdict: verification.verdict,
+    sha256,
+    attestation: attestationOf(verification) as unknown as Record<string, unknown>,
+  };
+}
+
+/**
+ * A run's answer as an apply shows it: its verification as its attestation,
+ * which names no record. The page and the command line list the Ids of the
+ * records a value is left on, to open or mask them again; an apply's answer
+ * reaches a pipeline's logs and an agent.
+ */
+export function shownMaskAnswer(answer: MaskRunAnswer): MaskRunAnswer {
+  if (answer.verification === undefined) return answer;
+  return {
+    ...answer,
+    verification: attestationOf(answer.verification) as unknown as MaskingVerification,
+  };
 }
 
 /**
@@ -703,12 +765,51 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     missingFieldLine(m.objectApiName, m.fieldApiName),
   );
   const snapshotId = data.snapshot?.operationId ?? data.slices?.setId;
+  const verification =
+    answer.verification !== undefined ? maskVerificationOf(answer.verification) : undefined;
   return {
     objects,
     ...(snapshotId !== undefined ? { snapshotId } : {}),
     ...(error !== undefined ? { refusal: error } : {}),
     ...(missing.length > 0 ? { short: missing.join('; ') } : {}),
+    ...(verification !== undefined ? { verification } : {}),
   };
+}
+
+/** The counts of a verification's attestation a short says. */
+type AttestedTotals = Partial<
+  Record<'valuesLeft' | 'foundElsewhere' | 'historyLeft' | 'notRead' | 'notKept', number>
+>;
+
+/**
+ * Why a masking asked to verify itself is not applied whole, from what its
+ * verification found: values left in its fields, elsewhere in its records or
+ * in their field history; records it could not read; or a verification that
+ * said nothing. Undefined for one that found nothing left and read every
+ * record.
+ */
+export function maskVerifiedShort(
+  verification: EnvStepVerification | undefined,
+): string | undefined {
+  if (verification === undefined) return 'not verified: its verification said nothing';
+  if ('unread' in verification) return `not verified: ${verification.unread}`;
+  if (verification.verdict === 'clean') return undefined;
+  const totals = (verification.attestation['totals'] ?? {}) as AttestedTotals;
+  const notRead = (totals.notRead ?? 0) + (totals.notKept ?? 0);
+  const found = [
+    `${totals.valuesLeft ?? 0} value(s) left in the fields it masked`,
+    `${totals.foundElsewhere ?? 0} found elsewhere in its records`,
+    ...((totals.historyLeft ?? 0) > 0
+      ? [`${totals.historyLeft ?? 0} line(s) of field history still holding one`]
+      : []),
+    ...(notRead > 0 ? [`${notRead} record(s) not read`] : []),
+  ];
+  return (
+    `its verification found ${found.join(', ')}: ` +
+    (verification.verdict === 'left'
+      ? 'personal data is still in the org'
+      : 'not every record it masked was read again')
+  );
 }
 
 // ─── What the org holds of a masking applied ─────────────────────────────────
@@ -975,13 +1076,36 @@ function storeWords(resource: string, place: MaskPlace): string {
   return place.store ?? `${maskStoreOf(resource)} beside the state`;
 }
 
-/** What a plan says of a mask resource it runs, beside why: masking is one-way. */
-export function maskNotes(resource: string, place: MaskPlace): string[] {
+/**
+ * What a plan says of a mask resource it runs, beside why: masking is
+ * one-way; and, given its run, whether each run is verified once it ended.
+ */
+export function maskNotes(
+  resource: string,
+  place: MaskPlace,
+  run?: Pick<EnvMaskRun, 'verify'>,
+): string[] {
+  const verified =
+    run === undefined
+      ? []
+      : run.verify === true
+        ? [
+            'each run is verified once it ended: the records it masked are read again by Id ' +
+              'against its snapshot, as Verify does, and a value left, or a record not read, ' +
+              'makes it partial (exit 3); the apply answers its attestation, which holds no ' +
+              'value and no record Id',
+          ]
+        : [
+            'its runs are not verified: verify: true reads the records each run masked again ' +
+              'by Id against its snapshot once it ended, and makes the run partial on a value ' +
+              'left',
+          ];
   return [
     'masking is one-way: each run first takes a snapshot of the values it writes over, kept ' +
       `on this machine in ${storeWords(resource, place)}, and destroy never puts them back: it ` +
       'deletes the snapshots. Putting them back is your own act, before a destroy: ' +
       restoreLine(place, '<the snapshot its run names>'),
+    ...verified,
   ];
 }
 
@@ -1018,8 +1142,8 @@ export function maskReplaceWords(kept: Pick<EnvResourceState, 'runs'>): string {
 export const MASK_STATUS_WHY: Readonly<Partial<Record<EnvResourceState['status'], string>>> = {
   applying: 'its last masking was stopped part way',
   partial:
-    'its last masking left values as they were: records the org refused, or fields it does ' +
-    'not show this user',
+    'its last masking left values as they were: records the org refused, fields it does not ' +
+    'show this user, or values its verification found left',
   failed: 'its last masking failed',
   destroying: 'a deletion of its snapshots was stopped part way',
 };

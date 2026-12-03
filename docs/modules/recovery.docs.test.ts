@@ -36,6 +36,7 @@ const SCHEMA = source('packages/shared/src/schemas/recovery.schema.ts');
 const USERS_SCHEMA = source('packages/shared/src/schemas/users.schema.ts');
 const STATUS = source('packages/extension/src/modules/recovery/recoveryStatus.ts');
 const FACTS = source('packages/extension/src/modules/recovery/recoveryFacts.ts');
+const RUNS = source('packages/extension/src/modules/recovery/recoveryRuns.ts');
 const HANDOFF = source('packages/extension/src/modules/recovery/recoveryHandoff.ts');
 const RECOVERY_USERS = source('packages/extension/src/modules/recovery/recoveryUsers.ts');
 const HANDOFF_SECTIONS = source('packages/extension/src/modules/audit/handoffSections.ts');
@@ -421,16 +422,38 @@ describe('docs/modules/recovery.md', () => {
 
   it('says what the command line runs counts for the steps, and what counts from the editor alone', () => {
     // Users runs, checkpoints, replays and inventories are the stores the
-    // command lines share; maskings and loads, the window's audit trail.
-    expect(FACTS).toContain("lastSuccessOf(deps.configStore, entryId, 'anonymize_execute', since)");
+    // command lines share; maskings and loads, the window's audit trail
+    // since the refresh, and by the org's Organization Id the stores of
+    // sandforge dataops and of an environment's mask and frozen resources.
+    expect(FACTS).toContain("'editor',");
+    expect(FACTS).toContain('commandLineMaskingsOf(deps.journalDir, now)');
     expect(FACTS).toContain("lastSuccessOf(deps.configStore, entryId, 'frozen_load', since)");
+    expect(FACTS).toContain('commandLineFrozenLoadsOf(deps.journalDir, now)');
+    expect(RUNS).toContain("join(journalDir, 'backups', DATAOPS_STORE_FILE)");
+    expect(RUNS).toContain("environmentStoresOf(journalDir, key, 'dataops', DATAOPS_STORE_FILE)");
+    expect(RUNS).toContain("environmentStoresOf(journalDir, key, 'frozen', FROZEN_STORE_FILE)");
     expect(FACTS).toContain('new AuditTrailStore(configStore)');
     expect(FACTS).toContain('readInventories');
     const terminal = prose('From a terminal');
     expect(terminal).toContain(
-      'A masking and a Frozen Dataset load count when they ran in the editor.',
+      'So do a masking by `sandforge dataops` in its default store and a masking or a Frozen ' +
+        'Dataset load by a resource of `sandforge env apply`',
+    );
+    expect(terminal).toContain(
+      'A masking by `sandforge dataops --store` elsewhere, and a load by `sandforge frozen` ' +
+        'outside an environment, count only when they ran in the editor.',
     );
     expect(terminal).toContain('an inventory kept by `sandforge env audit --save` count');
+  });
+
+  it('says the masking step masked and verified, masked with values left, or masked, not verified, as the status deduces it', () => {
+    const masking = functionBody(STATUS, 'maskingStepOf');
+    expect(masking).toContain("stepOf('masking', 'done', 'maskedVerified', facts.maskedAt)");
+    expect(masking).toContain("stepOf('masking', 'todo', 'maskedValuesLeft')");
+    const step = stepLine('masking');
+    expect(step).toContain('_masked and verified_');
+    expect(step).toContain('_masked, not verified_');
+    expect(step).toContain('to do again when its verification found values left');
   });
 
   it('names commands and flags the scripts have', () => {

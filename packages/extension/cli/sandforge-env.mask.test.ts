@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   envOutputSchema,
   envPlanSchema,
@@ -241,7 +242,10 @@ describe('a mask resource', () => {
         kind: 'mask',
         action: 'create',
         objects: [{ object: 'Contact', wouldCreate: 2 }],
-        notes: [expect.stringContaining('masking is one-way')],
+        notes: [
+          expect.stringContaining('masking is one-way'),
+          expect.stringContaining('its runs are not verified'),
+        ],
       }),
     ]);
     expect(planned.actions[0]?.notes?.[0]).toContain(
@@ -299,6 +303,132 @@ describe('a mask resource', () => {
     expect(maskings()).toEqual([
       expect.arrayContaining(['--rules', '--store', await storeDirOf(), '--yes', '--json']),
     ]);
+  });
+
+  it('verifies each masking once it ran when the resource asks it: the plan says so, the step answers its attestation, no record named', async () => {
+    // Without verify, the plan says what it would read, and the line asks none.
+    expect((await plan()).plan.actions[0]?.notes?.[1]).toMatch(/^its runs are not verified/);
+    writeFile(file({ verify: true }));
+
+    const planned = await plan();
+    expect(planned.plan.actions[0]?.notes?.[1]).toMatch(/^each run is verified once it ended/);
+    const applied = await apply();
+
+    expect(applied.code, applied.said).toBe(0);
+    expect(maskings()).toEqual([expect.arrayContaining(['--verify', '--yes', '--json'])]);
+    const [step] = applied.result.steps;
+    expect(step).toMatchObject({
+      status: 'applied',
+      verification: {
+        verdict: 'clean',
+        sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+        attestation: {
+          verdict: 'clean',
+          totals: { kept: 2, verified: 2, valuesLeft: 0 },
+        },
+      },
+    });
+    // The answer an agent or a pipeline's log reads names no record.
+    const shown = JSON.stringify(applied.answer);
+    for (const id of [...copied, own]) expect(shown).not.toContain(id.slice(0, 15));
+  });
+
+  it('keeps the attestation of a masking it verified beside the handoff note, which says it masked and verified and cites its SHA-256', async () => {
+    writeFile(file({ verify: true }, { audits: { handoff: true } }));
+
+    const applied = await apply();
+
+    expect(applied.code, applied.said).toBe(0);
+    const handoff = applied.result.handoff;
+    const [kept] = handoff?.attestations ?? [];
+    expect(kept).toMatchObject({
+      resource: 'customers',
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    const json = readFileSync(kept!.json, 'utf8');
+    expect(createHash('sha256').update(json, 'utf8').digest('hex')).toBe(kept!.sha256);
+    expect(applied.result.steps[0]?.verification).toMatchObject({ sha256: kept!.sha256 });
+    expect(readFileSync(handoff!.path, 'utf8')).toContain(
+      'masked and verified: every record it masked read again, no value left; attestation ' +
+        `\`${basename(kept!.markdown)}\` beside this note, SHA-256 of its JSON \`${kept!.sha256}\`.`,
+    );
+    for (const text of [json, readFileSync(kept!.markdown, 'utf8')]) {
+      for (const id of [...copied, own]) expect(text).not.toContain(id.slice(0, 15));
+      expect(text).not.toContain('ada@example.com');
+    }
+  });
+
+  /**
+   * A runner whose masking answers as a verification that found `found`
+   * would: the run itself through, its script ending 1 for its verification.
+   */
+  const verifiedAs =
+    (found: 'left' | 'none'): CommandRunner =>
+    async (script, args, signal) => {
+      const ran = await world.runner(script, args, signal);
+      if (script !== 'sandforge-dataops' || !args.includes('--verify')) return ran;
+      const answer = JSON.parse(ran.stdout) as {
+        verification?: {
+          verdict: string;
+          totals: Record<string, number>;
+          objects: Array<{ fields: Array<Record<string, unknown>> }>;
+        };
+      };
+      if (found === 'none') {
+        delete answer.verification;
+        return {
+          code: 1,
+          stdout: JSON.stringify(answer),
+          stderr: `${ran.stderr}verify refused (BACKUP_NOT_FOUND): no snapshot of it here\n`,
+        };
+      }
+      const verification = answer.verification!;
+      verification.verdict = 'left';
+      verification.totals = { ...verification.totals, valuesLeft: 1 };
+      const field = verification.objects[0]!.fields[0]!;
+      field['left'] = 1;
+      field['leftIds'] = [copied[0]];
+      return { code: 1, stdout: JSON.stringify(answer), stderr: ran.stderr };
+    };
+
+  it('leaves partial, exit 3, a masking its verification found values left on, saying what it found and naming no record', async () => {
+    writeFile(file({ verify: true }));
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], {
+      runner: verifiedAs('left'),
+    });
+
+    expect(ran.code, ran.said).toBe(3);
+    const [step] = envRunResultSchema.parse(ran.answer).steps;
+    expect(step).toMatchObject({
+      status: 'partial',
+      exitCode: 1,
+      verification: { verdict: 'left', attestation: { totals: { valuesLeft: 1 } } },
+    });
+    expect(step?.objects[0]?.reason).toBe(
+      'its verification found 1 value(s) left in the fields it masked, 0 found elsewhere in ' +
+        'its records: personal data is still in the org',
+    );
+    expect(JSON.stringify(ran.answer)).not.toContain(copied[0]!.slice(0, 15));
+    expect((await stateOf()).state?.resources['customers']?.status).toBe('partial');
+  });
+
+  it('leaves partial a masking whose verification said nothing, never taken for one verified', async () => {
+    writeFile(file({ verify: true }));
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], {
+      runner: verifiedAs('none'),
+    });
+
+    expect(ran.code, ran.said).toBe(3);
+    const [step] = envRunResultSchema.parse(ran.answer).steps;
+    expect(step).toMatchObject({
+      status: 'partial',
+      verification: { unread: 'verify refused (BACKUP_NOT_FOUND): no snapshot of it here' },
+    });
+    expect(step?.objects[0]?.reason).toBe(
+      'not verified: verify refused (BACKUP_NOT_FOUND): no snapshot of it here',
+    );
   });
 
   it('carries a masking the script refused before its first write into the step, in the words it said on stderr', async () => {

@@ -22,6 +22,7 @@ import type {
 import type { ForgeTemplateInput } from '../schemas/forge.schema.js';
 import type { UsersEmailChoice, UsersPlanUser } from '../schemas/users.schema.js';
 import type { ForgeSampleDraw, ForgeTraversalDepth } from './forge.types.js';
+import type { MaskingVerdict } from './maskingVerification.types.js';
 import type { FieldRule, FieldRuleConfig, SeedRelation, SeedTemplate } from './seed.types.js';
 
 // ─── The file (sandforge.yaml, version 1) ───────────────────────────────────
@@ -74,6 +75,23 @@ export interface EnvCheckpointSettings {
   maxTotal?: number;
   /** Objects the checkpoints leave out, by API name: the take's `--exclude-object`. */
   excludeObjects?: string[];
+  /** What `reset` and `destroy --rewind` hold their rewind to. */
+  reset?: EnvResetSettings;
+}
+
+/**
+ * What `reset` and `destroy --rewind` hold their rewind to, reviewed with the
+ * file: with `--yes` in a CI step, nobody reads its preview.
+ */
+export interface EnvResetSettings {
+  /**
+   * Refuse the rewind while anyone but the user it writes as changed records
+   * of the checkpoint's objects in the hour before it: `--refuse-when-active`.
+   * True by default on a sandbox or a Developer Edition, false on a scratch org.
+   */
+  refuseWhenActive?: boolean;
+  /** The most records it deletes, gives back and brings back together: `--max-records`. */
+  maxRecords?: number;
 }
 
 /** Acceptances a resource carries, reviewed in the file: CI has nobody to ask. */
@@ -321,6 +339,8 @@ export interface EnvMaskResource {
   maxRequests?: number;
   /** Delete the field history of the fields it masks, for the records it masks: `--purge-history`. */
   purgeHistory?: boolean;
+  /** Once a run ended, read again by Id the records it masked against its snapshot: `--verify`. */
+  verify?: boolean;
 }
 
 /**
@@ -467,6 +487,11 @@ export interface EnvMaskRun {
   maxRequests?: number;
   /** Delete the field history of what it masks, as it goes: the script's `--purge-history`. */
   purgeHistory?: boolean;
+  /**
+   * Read again by Id, once the run ended, the records it masked against the
+   * snapshot it took: the script's `--verify`.
+   */
+  verify?: boolean;
 }
 
 /**
@@ -857,6 +882,20 @@ export interface EnvStepObject {
   reason?: string;
 }
 
+/**
+ * What the verification of a masking run found, as its attestation says it:
+ * its verdict, the attestation itself — counts and names, never a value nor
+ * a record Id — and the SHA-256 of its JSON; or why it said nothing.
+ */
+export type EnvStepVerification =
+  | {
+      verdict: MaskingVerdict;
+      /** The SHA-256 of the attestation's JSON, as its file holds it. */
+      sha256: string;
+      attestation: Record<string, unknown>;
+    }
+  | { unread: string };
+
 /** One spawned script, and how it ended. */
 export interface EnvStepResult {
   resource: string;
@@ -879,6 +918,8 @@ export interface EnvStepResult {
    * says why.
    */
   refusal?: string;
+  /** A masking run asked to verify itself (`verify: true`): what its verification found. */
+  verification?: EnvStepVerification;
 }
 
 /**
@@ -918,8 +959,14 @@ export interface EnvRunResult {
   state: { serial: number };
   /** The audits the file asks, read once the apply wrote. */
   audits?: EnvAuditResult;
-  /** The handoff note the apply wrote. */
-  handoff?: { path: string };
+  /**
+   * The handoff note the apply wrote, and beside it the attestation of each
+   * masking it verified, in JSON and in Markdown, with the SHA-256 of its JSON.
+   */
+  handoff?: {
+    path: string;
+    attestations?: Array<{ resource: string; json: string; markdown: string; sha256: string }>;
+  };
 }
 
 /** A scheduled job, as an audit names it: never by its owner's address. */
@@ -1007,6 +1054,12 @@ export interface EnvRewindResult {
     /** By the name of each user, the records to delete or give back they last changed. */
     lastChangedBy: Record<string, number>;
   };
+  /**
+   * What the rewind was held to: refused while people other than the user it
+   * writes as changed records in the hour before it, and the most records it
+   * deletes, gives back and brings back together.
+   */
+  held?: { refuseWhenActive: boolean; maxRecords?: number };
   /** The rewind's own exit code: 0, 1, 3, 4, or a stop's. */
   exitCode: number;
   status: 'success' | 'partial' | 'unstable' | 'failure' | 'cancelled';

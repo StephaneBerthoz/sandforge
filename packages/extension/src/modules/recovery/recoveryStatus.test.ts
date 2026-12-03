@@ -160,6 +160,67 @@ describe('recoveryStatusOf', () => {
     });
   });
 
+  it('says a masking masked and verified, masked with values left — to do again — or masked, not verified', () => {
+    const at = '2026-11-18T09:30:00.000Z';
+    const verification = {
+      verifiedAt: '2026-11-18T09:31:00.000Z',
+      verified: 118,
+      valuesLeft: 0,
+      foundElsewhere: 0,
+      recordsGone: 0,
+      recordsNotRead: 0,
+    };
+    const clean = {
+      maskedAt: at,
+      masking: {
+        at,
+        by: 'env' as const,
+        verification: { ...verification, verdict: 'clean' as const },
+      },
+    };
+    expect(statusOfStep(clean, 'masking')).toEqual({
+      id: 'masking',
+      status: 'done',
+      reason: 'maskedVerified',
+      at,
+    });
+    const left = {
+      maskedAt: at,
+      masking: {
+        at,
+        by: 'dataops' as const,
+        verification: { ...verification, verdict: 'left' as const, valuesLeft: 2 },
+      },
+    };
+    expect(statusOfStep(left, 'masking')).toEqual({
+      id: 'masking',
+      status: 'todo',
+      reason: 'maskedValuesLeft',
+    });
+    // Skipped by a person, it stays so.
+    expect(
+      statusOfStep({ ...left, acks: { steps: { masking: 'skipped' } } }, 'masking'),
+    ).toMatchObject({ status: 'skipped' });
+    // A verification that read part of what it masked proves nothing: not verified.
+    const incomplete = {
+      maskedAt: at,
+      masking: {
+        at,
+        by: 'editor' as const,
+        verification: { ...verification, verdict: 'incomplete' as const, recordsNotRead: 3 },
+      },
+    };
+    expect(statusOfStep(incomplete, 'masking')).toMatchObject({
+      status: 'done',
+      reason: 'ranAfterRefresh',
+    });
+    // The page and the note read where it ran and its verification, while the step applies.
+    const status = recoveryStatusOf(facts(left));
+    expect(status.masking).toEqual(left.masking);
+    expect(recoveryStatusSchema.safeParse(status).success).toBe(true);
+    expect(recoveryStatusOf(facts({ ...left, sandboxType: 'Developer' })).masking).toBeUndefined();
+  });
+
   it('replays the checkpoint of before, done once a replay of it wrote into the org now', () => {
     const checkpointBefore = {
       checkpointId: 'ck-20261117-180000-a1b2',

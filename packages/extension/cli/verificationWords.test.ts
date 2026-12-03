@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import type { MaskingVerification } from '@sandforge/shared';
+
+import { isMaskingVerification, verificationLines, withoutRecordIds } from './verificationWords.js';
+
+/*
+ * A verification read back from what a command answered, and the same with
+ * the Ids of its records left out: what reaches beyond this machine names no
+ * record. Its lines are held to the terminal's in `dataopsVerify.test.ts`.
+ */
+
+const LEFT_ID = '003000000000001AAA';
+const ELSEWHERE_ID = '003000000000002AAA';
+
+const VERIFICATION: MaskingVerification = {
+  verificationId: 'v-1',
+  backupId: 'run-1-snapshot',
+  from: 'snapshot',
+  org: { name: 'UAT' },
+  rules: [],
+  objects: [
+    {
+      objectApiName: 'Contact',
+      kept: 2,
+      verified: 2,
+      gone: 0,
+      notRead: 0,
+      textFields: 3,
+      fields: [
+        {
+          fieldApiName: 'Email',
+          compared: 2,
+          left: 1,
+          asItsRuleWrites: 0,
+          leftIds: [LEFT_ID],
+        },
+      ],
+      elsewhere: [{ fieldApiName: 'Description', as: 'email', records: 1, ids: [ELSEWHERE_ID] }],
+    },
+  ],
+  totals: {
+    kept: 2,
+    verified: 2,
+    valuesLeft: 1,
+    foundElsewhere: 1,
+    gone: 0,
+    notRead: 0,
+    notKept: 0,
+    historyLeft: 0,
+  },
+  reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 500 },
+  verdict: 'left',
+  verifiedAt: '2026-12-02T08:00:00.000Z',
+  history: null,
+};
+
+describe('a verification read back', () => {
+  it('is one a command answered, and nothing of another shape', () => {
+    expect(isMaskingVerification(VERIFICATION)).toBe(true);
+    expect(isMaskingVerification(JSON.parse(JSON.stringify(VERIFICATION)))).toBe(true);
+    expect(isMaskingVerification({ verdict: 'clean' })).toBe(false);
+    expect(isMaskingVerification({ ...VERIFICATION, verdict: 'fine' })).toBe(false);
+    expect(isMaskingVerification(undefined)).toBe(false);
+  });
+
+  it('names no record once its Ids are left out, its counts as they were', () => {
+    const stripped = withoutRecordIds(VERIFICATION);
+
+    expect(JSON.stringify(stripped)).not.toContain(LEFT_ID);
+    expect(JSON.stringify(stripped)).not.toContain(ELSEWHERE_ID);
+    expect(stripped.totals).toEqual(VERIFICATION.totals);
+    expect(stripped.objects[0]?.fields[0]).toMatchObject({ left: 1, compared: 2 });
+    // The terminal's lines name the first records; the stripped ones, none.
+    expect(verificationLines(VERIFICATION).join('\n')).toContain(LEFT_ID);
+    expect(verificationLines(stripped).join('\n')).not.toContain(LEFT_ID);
+  });
+});

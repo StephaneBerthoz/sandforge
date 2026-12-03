@@ -18,6 +18,17 @@
  * would name Ids the org no longer holds. A record the recycle bin no longer
  * gives back is left, and named by the rewind.
  *
+ * With `--yes` in a CI step nobody reads the preview, which names who last
+ * changed what: on a sandbox or a Developer Edition, a testers' org, the
+ * rewind refuses to take back the work of people who changed records of the
+ * checkpoint's objects in the hour before it (`--refuse-when-active`), as a
+ * pipeline's Rewind step does, unless `--accept-people-at-work` or the
+ * file's `checkpoint.reset.refuseWhenActive: false`. A scratch org is a
+ * job's own: it is held so only when the file says it. The rewind writes at
+ * most `checkpoint.reset.maxRecords` records, and, once its preview was read
+ * before the question, no more than that preview counted: what the org
+ * gained between the two is not taken back unread.
+ *
  * Each holds the environment lock of the org, as an apply does, so a reset
  * never runs under an apply's steps. The rewind's own exit code is the
  * command's: 0, 1 refused, 3 records still differ, 4 someone changed records
@@ -74,6 +85,84 @@ export interface EnvRewindInput {
    * without View All Data and Modify All Data is not proven to see: the line's.
    */
   acceptUnseen: boolean;
+  /**
+   * Rewind although people other than its user changed records of the
+   * checkpoint's objects in the hour before: the line's. Not given, not accepted.
+   */
+  acceptPeopleAtWork?: boolean;
+}
+
+/** What a rewind is held to: whether people at work refuse it, and the most records it writes. */
+export interface EnvRewindBounds {
+  refuseWhenActive: boolean;
+  maxRecords?: number;
+}
+
+/**
+ * What a verb's rewind is held to, before its preview is read: refused while
+ * people are at work on a sandbox or a Developer Edition unless the line or
+ * the file lifts it, on a scratch org only when the file asks it; and the
+ * file's most records.
+ */
+export function rewindBoundsOf(
+  input: Pick<EnvRewindInput, 'resolved' | 'target' | 'acceptPeopleAtWork'>,
+): EnvRewindBounds {
+  const reset = input.resolved.checked.file.checkpoint?.reset;
+  const refuseWhenActive =
+    input.acceptPeopleAtWork !== true &&
+    (reset?.refuseWhenActive ?? input.target.kind !== 'scratch');
+  return {
+    refuseWhenActive,
+    ...(reset?.maxRecords !== undefined ? { maxRecords: reset.maxRecords } : {}),
+  };
+}
+
+/** The records a rewind's preview counted it writes, all together. */
+function previewTotalOf(preview: RewindPreview): number {
+  return preview.toDelete + preview.toGiveBack + preview.toBringBack + preview.toRecreate;
+}
+
+/**
+ * A refusal of the rewind's bounds in the environment's words: the line's
+ * flag and the file's key lift it, where the checkpoint script names its own
+ * flags. Any other refusal as it came.
+ */
+export function envRewindRefusal(
+  verb: EnvRewindInput['verb'],
+  refusal: { code: string; message: string },
+  bounds: EnvRewindBounds & { fromPreview?: boolean },
+): { code: string; message: string } {
+  const name = verb === 'reset' ? 'reset' : 'destroy --rewind';
+  if (refusal.code === 'PEOPLE_ACTIVE') {
+    return {
+      ...refusal,
+      message: refusal.message.replace(
+        'Rewind refused; rewind once they are done, or without --refuse-when-active.',
+        `${name} refused; ${name} once they are done, or give --accept-people-at-work, or ` +
+          'checkpoint.reset.refuseWhenActive: false in the file.',
+      ),
+    };
+  }
+  if (refusal.code === 'TOO_MANY_TO_REWIND' && bounds.maxRecords !== undefined) {
+    return {
+      ...refusal,
+      message: refusal.message
+        .replace(
+          `past --max-records ${bounds.maxRecords}`,
+          bounds.fromPreview === true
+            ? `past the ${bounds.maxRecords} its preview counted`
+            : `past checkpoint.reset.maxRecords, ${bounds.maxRecords}`,
+        )
+        .replace(
+          'Rewind refused; read its preview (--dry-run), then give a --max-records that holds it.',
+          bounds.fromPreview === true
+            ? `${name} refused; the org changed since its preview: ${name} again previews it again.`
+            : `${name} refused; raise checkpoint.reset.maxRecords in the file, or ${name} on a ` +
+                'terminal, whose preview names what it takes back.',
+        ),
+    };
+  }
+  return refusal;
 }
 
 /** The step of the checkpoint each verb rewinds to. */
@@ -176,6 +265,7 @@ export async function previewEnvRewind(
   const to = rewindTargetOf(input.verb, input.state);
   if (to === undefined) return { refusal: 'no checkpoint to rewind to' };
   deps.say(`checkpoint ${to.checkpoint}: reading what a rewind to it would do`);
+  const bounds = rewindBoundsOf(input);
   const ran = await deps.runner(
     CHECKPOINT_SCRIPT,
     checkpointRewindLine({
@@ -187,10 +277,15 @@ export async function previewEnvRewind(
       acceptEmails: input.acceptEmails,
       acceptNoUndo: input.acceptNoUndo,
       acceptUnseen: input.acceptUnseen,
+      ...bounds,
     }),
     signal,
   );
-  return rewindPreviewOf(ran);
+  const preview = rewindPreviewOf(ran);
+  // Refused for its bounds, it is said before the question, in the file's words.
+  return 'bounded' in preview && preview.bounded !== undefined
+    ? { ...preview, bounded: envRewindRefusal(input.verb, preview.bounded, bounds) }
+    : preview;
 }
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -253,6 +348,21 @@ export async function rewindEnvironment(
   const { target, resolved, verb } = input;
   const env = resolved.checked.file.name;
   const to = rewindTargetOf(verb, input.state);
+  // Read before the question, the preview bounds the race between it and the write.
+  const planned = rewindBoundsOf(input);
+  const counted = preview !== undefined ? previewTotalOf(preview) : 0;
+  const bounds: EnvRewindBounds & { fromPreview?: boolean } =
+    counted > 0
+      ? {
+          ...planned,
+          maxRecords: Math.min(counted, planned.maxRecords ?? counted),
+          fromPreview: true,
+        }
+      : planned;
+  const held = {
+    refuseWhenActive: bounds.refuseWhenActive,
+    ...(bounds.maxRecords !== undefined ? { maxRecords: bounds.maxRecords } : {}),
+  };
   const base = {
     env,
     org: { organizationId: target.organizationId, kind: target.kind, alias: target.alias },
@@ -277,6 +387,7 @@ export async function rewindEnvironment(
           },
         }
       : {}),
+    held,
   };
   const refused = (refusal: string, serial: number): EnvRewindOutcome => ({
     result: {
@@ -345,6 +456,7 @@ export async function rewindEnvironment(
         acceptEmails: input.acceptEmails,
         acceptNoUndo: input.acceptNoUndo,
         acceptUnseen: input.acceptUnseen,
+        ...held,
       }),
       stop.signal,
     );
@@ -394,7 +506,7 @@ export async function rewindEnvironment(
           ? `${ran.refusal.message} ${verb === 'reset' ? 'reset' : 'destroy --rewind'} never ` +
             'makes records again with new Ids, which the state would no longer name: rewind with ' +
             'sandforge checkpoint itself, then apply again.'
-          : ran.refusal.message;
+          : envRewindRefusal(verb, ran.refusal, bounds).message;
     return {
       result: {
         ...base,

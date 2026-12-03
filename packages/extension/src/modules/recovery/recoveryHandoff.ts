@@ -7,7 +7,8 @@
  * It is made from the page's status and the audits the page read, and reads
  * nothing of the org. It names steps, checkpoints by their names, runs by
  * their numbers, jobs by their names and endpoints by their hosts — never a
- * value of a record, never an address. The sections no environment is needed
+ * value of a record, never an address. Of the masking step 3 counts, where
+ * it ran and what its verification attests: counts, never a record Id. The sections no environment is needed
  * for are those `sandforge env apply` writes (`audit/handoffSections.ts`).
  *
  * It is kept where the command line keeps its notes, in a folder of its own
@@ -147,6 +148,8 @@ const STEP_WORDS: Readonly<Record<RecoveryStepId, string>> = {
 const REASON_WORDS: Readonly<Record<RecoveryStep['reason'], string>> = {
   refreshDetected: 'noticed',
   ranAfterRefresh: 'ran on the sandbox since its refresh',
+  maskedVerified: 'masked and verified',
+  maskedValuesLeft: 'masked, and its verification found values left',
   markedDone: 'checked and marked done',
   ready: 'kept',
   toDo: 'to do',
@@ -169,11 +172,40 @@ const STATUS_WORDS: Readonly<Record<RecoveryStep['status'], string>> = {
   refused: 'refused',
 };
 
+/** Where a masking ran, as the note says it. */
+const MASKED_BY_WORDS: Readonly<Record<NonNullable<RecoveryStatus['masking']>['by'], string>> = {
+  editor: 'in the editor',
+  dataops: 'by sandforge dataops',
+  env: "by an environment's apply",
+};
+
+/** What a verification's verdict says, in the attestation's words. */
+const VERDICT_WORDS: Readonly<
+  Record<NonNullable<NonNullable<RecoveryStatus['masking']>['verification']>['verdict'], string>
+> = {
+  clean: 'No value left: every record kept was read, and none holds a value it held before.',
+  left:
+    'Values left: records still hold a value they held before the masking, in a field or in ' +
+    'their field history.',
+  incomplete:
+    'Incomplete: no value was found left, but records were not read, or no slice kept them.',
+};
+
+/** Why a step stands where it does, as its line says it: a masking that ran unverified says so. */
+function reasonWords(step: RecoveryStep): string {
+  return step.id === 'masking' && step.reason === 'ranAfterRefresh'
+    ? 'masked, not verified'
+    : REASON_WORDS[step.reason];
+}
+
 /** One step's line: its status, why, when, and what the status says of it beside. */
 function stepLine(step: RecoveryStep, index: number, status: RecoveryStatus): string {
   const parts = [STATUS_WORDS[step.status]];
-  if (step.status !== 'todo' && step.status !== 'skipped') parts.push(REASON_WORDS[step.reason]);
+  if (step.reason !== 'toDo' && step.reason !== 'skipped') parts.push(reasonWords(step));
   if (step.at !== undefined) parts.push(secondOf(step.at));
+  if (step.id === 'masking' && status.masking !== undefined && step.status !== 'skipped') {
+    parts.push(MASKED_BY_WORDS[status.masking.by]);
+  }
   if (step.id === 'users' && status.lastUsersRun !== undefined) {
     parts.push(
       `last run ${status.lastUsersRun.run}, ${status.lastUsersRun.status}` +
@@ -186,6 +218,39 @@ function stepLine(step: RecoveryStep, index: number, status: RecoveryStatus): st
     );
   }
   return `${index + 1}. ${STEP_WORDS[step.id]}: ${parts.join(', ')}.`;
+}
+
+/**
+ * The masking step 3 counts, and what its verification attests: counts and
+ * names, never a value nor a record Id, and where its attestation is made.
+ */
+function maskingLines(masking: NonNullable<RecoveryStatus['masking']>): string[] {
+  const lines = [
+    '## Masking verification',
+    '',
+    `- Masking: ${secondOf(masking.at)}, ${MASKED_BY_WORDS[masking.by]}.`,
+  ];
+  const found = masking.verification;
+  if (found === undefined) {
+    lines.push(
+      '- Not verified: Verify the masking in DataOps, or `sandforge dataops verify`, reads its ' +
+        'records again by Id.',
+    );
+    return lines;
+  }
+  lines.push(
+    `- Verified: ${secondOf(found.verifiedAt)}. ${VERDICT_WORDS[found.verdict]}`,
+    `- Records read again: ${found.verified}; values left in the fields it masked: ` +
+      `${found.valuesLeft}; found elsewhere in their text fields: ${found.foundElsewhere}; ` +
+      (found.historyLeft !== undefined
+        ? `lines of field history still holding one: ${found.historyLeft}`
+        : 'field history not read') +
+      `; gone since: ${found.recordsGone}; not read: ${found.recordsNotRead}.`,
+    '- Its attestation, counts and names with no value nor record Id: beside the handoff note ' +
+      'of `sandforge env apply`, by `sandforge dataops verify --out`, or by Export attestation ' +
+      'on Verify the masking in DataOps.',
+  );
+  return lines;
 }
 
 /** What the note is made of. */
@@ -227,6 +292,7 @@ export function recoveryHandoffNoteOf(input: RecoveryHandoffInput): string {
     '',
     ...status.steps.map((step, index) => stepLine(step, index, status)),
     '',
+    ...(status.masking !== undefined ? [...maskingLines(status.masking), ''] : []),
     "## Testers' starting point",
     '',
     start?.status === 'done' && start.at !== undefined

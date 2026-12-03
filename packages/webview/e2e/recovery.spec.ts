@@ -267,6 +267,41 @@ test.describe('Back into service', () => {
     await expect(page.getByTestId('dataops-page')).toBeVisible();
   });
 
+  test('says a masking whose verification found values left is to do again, Masking open to mask them', async ({
+    page,
+  }) => {
+    await openRecovery(
+      page,
+      'Dark 2026',
+      refreshedStatus(
+        {
+          masking: {
+            at: new Date(Date.now() - 3_600_000).toISOString(),
+            by: 'env',
+            verification: {
+              verifiedAt: new Date(Date.now() - 3_500_000).toISOString(),
+              verdict: 'left',
+              verified: 118,
+              valuesLeft: 2,
+              foundElsewhere: 0,
+              recordsGone: 0,
+              recordsNotRead: 0,
+            },
+          },
+        },
+        { masking: 'maskedValuesLeft' },
+      ),
+    );
+    await expect(
+      page.getByRole('heading', { name: '3. Mask the data copied from production' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('recovery-steps')).toContainText(
+      `Masked on ${RECOVERY_ORG.alias} after the refresh, but its verification found values left: open Masking in DataOps to mask them again.`,
+    );
+    await page.getByTestId('recovery-open-masking').click();
+    await expect(page.getByTestId('dataops-page')).toBeVisible();
+  });
+
   test('names the objects of the last masking Masking opens with', async ({ page }) => {
     await openRecovery(page, 'Dark 2026', finishedStatus());
     await expect(page.getByTestId('recovery-mask-objects')).toHaveText(

@@ -966,12 +966,13 @@ export function removalObjectsOf(answer: EnvRemovalAnswer | undefined): EnvRemov
  * What a plan says of a resource it runs, beside why: a forge resource whose
  * source is a production org, what is done to its real data and to its
  * contact points; a mask resource, that masking is one-way, and who puts the
- * values back, how. Nothing for a kind that does neither.
+ * values back, how, and whether each run is verified. Nothing for a kind that
+ * does neither.
  *
  * @param place - The org the environment is applied to, by its alias, and,
  *   for a mask resource, its store.
  */
 export function notesOf(resource: EnvFileResource, place: MaskPlace): string[] {
-  if (resource.kind === 'mask') return maskNotes(resource.name, place);
+  if (resource.kind === 'mask') return maskNotes(resource.name, place, resource.run);
   return resource.kind === 'forge' ? realDataNotes(resource.run, resource.source) : [];
 }

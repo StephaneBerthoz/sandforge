@@ -101,6 +101,10 @@ export const RECOVERY_REASON_STATUS = {
   refreshDetected: 'done',
   /** What the step runs ran on this org after the refresh: read from its runs. */
   ranAfterRefresh: 'done',
+  /** A masking ran on this org after the refresh, and its verification found no value left. */
+  maskedVerified: 'done',
+  /** A masking ran on this org after the refresh, and its verification found values left. */
+  maskedValuesLeft: 'todo',
   /** A person marked it done: the deliverability, the endpoints. */
   markedDone: 'done',
   /** Kept for the next refresh: the checkpoint, the inventory, the list, the pipeline. */
@@ -306,6 +310,30 @@ export const recoveryStatusSchema = z
       .strictObject({
         objects: z.array(objectApiNameSchema).min(1).max(RECOVERY_MASK_OBJECTS_MAX),
         from: z.enum(['org', 'machine']),
+      })
+      .optional(),
+    /**
+     * The masking step 3 counts: where it ran — in the editor, by `sandforge
+     * dataops`, or by an environment's mask resource — and, when one was
+     * made since, its verification's verdict and counts, as the audit trail
+     * keeps them: never a value nor a record Id.
+     */
+    masking: z
+      .strictObject({
+        at: instantSchema,
+        by: z.enum(['editor', 'dataops', 'env']),
+        verification: z
+          .strictObject({
+            verifiedAt: instantSchema,
+            verdict: z.enum(['clean', 'left', 'incomplete']),
+            verified: countSchema,
+            valuesLeft: countSchema,
+            foundElsewhere: countSchema,
+            historyLeft: countSchema.optional(),
+            recordsGone: countSchema,
+            recordsNotRead: countSchema,
+          })
+          .optional(),
       })
       .optional(),
     /** The newest handoff note of the org the sandbox is now, kept on this machine: what Open opens again. */

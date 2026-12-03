@@ -5,6 +5,11 @@
  * deliverability and the endpoints —; every other step is done when what it
  * runs has run on the org the sandbox is now.
  *
+ * A masking is done masked and verified when the verification made of it
+ * since found no value left and read every record; masked, not verified,
+ * when none was made, or one read part of it; and to do again when its
+ * verification found values left, whatever surface ran it.
+ *
  * Each step says why it stands where it does by a code the page translates,
  * in the order `sandforge env apply` takes them. A step a person skipped and
  * then ran is done; a step that does not apply to this sandbox stays so,
@@ -62,6 +67,8 @@ export interface RecoveryFacts {
   usersToBringBack?: number;
   /** When a masking run of the sandbox since the refresh ended a success, the newest. */
   maskedAt?: string;
+  /** That masking: where it ran, and the verification made of it since, when one was. */
+  masking?: NonNullable<RecoveryStatus['masking']>;
   /** The objects the last masking of the sandbox, else of this machine, addressed. */
   maskObjects?: NonNullable<RecoveryStatus['maskObjects']>;
   /** When a load of the frozen dataset into the sandbox since the refresh ended a success, the newest. */
@@ -106,6 +113,23 @@ function markedOrSkipped(id: 'deliverability' | 'endpoints', facts: RecoveryFact
   return stepOf(id, 'todo', 'toDo');
 }
 
+/**
+ * The masking step: masked and verified, masked with values left — to do
+ * again, unless a person skipped it —, or masked, not verified.
+ */
+function maskingStepOf(facts: RecoveryFacts): RecoveryStep {
+  const verdict = facts.masking?.verification?.verdict;
+  if (facts.maskedAt !== undefined && verdict === 'clean') {
+    return stepOf('masking', 'done', 'maskedVerified', facts.maskedAt);
+  }
+  if (facts.maskedAt !== undefined && verdict === 'left') {
+    return facts.acks.steps.masking === 'skipped'
+      ? stepOf('masking', 'skipped', 'skipped')
+      : stepOf('masking', 'todo', 'maskedValuesLeft');
+  }
+  return ranOrSkipped('masking', facts, facts.maskedAt);
+}
+
 /** Whether nothing of production was copied into the org: nothing to mask. */
 function nothingCopied(facts: RecoveryFacts): boolean {
   if (facts.kind !== 'sandbox') return true;
@@ -130,7 +154,7 @@ function stepsOf(facts: RecoveryFacts): RecoveryStep[] {
         ),
     nothingCopied(facts)
       ? stepOf('masking', 'notApplicable', 'nothingCopied')
-      : ranOrSkipped('masking', facts, facts.maskedAt),
+      : maskingStepOf(facts),
     facts.checkpointBefore === undefined
       ? stepOf('replay', 'notApplicable', 'noCheckpointBefore')
       : ranOrSkipped('replay', facts, facts.replayedAt),
@@ -191,6 +215,8 @@ export function recoveryStatusOf(facts: RecoveryFacts): RecoveryStatus {
     ...(facts.frozenManifest !== undefined ? { frozenManifest: facts.frozenManifest } : {}),
     ...(facts.inventoryBefore !== undefined ? { inventoryBefore: facts.inventoryBefore } : {}),
     ...(maskObjects !== undefined ? { maskObjects } : {}),
+    // Where the masking step counts ran, and its verification, while the step applies.
+    ...(facts.masking !== undefined && !nothingCopied(facts) ? { masking: facts.masking } : {}),
     // A note kept is opened again whether the step was skipped or not.
     ...(facts.handoffAt !== undefined ? { handoffNote: { writtenAt: facts.handoffAt } } : {}),
     ...(facts.acks.finishedAt !== undefined ? { finishedAt: facts.acks.finishedAt } : {}),
