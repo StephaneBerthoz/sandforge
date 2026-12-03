@@ -1042,6 +1042,34 @@ describe('previewLines', () => {
     );
   });
 
+  it('names as chosen only the fields the user left out, not those DataOps masked since, which their own line names', () => {
+    const maskedSince = {
+      fields: ['Contact.LastName', 'Contact.Email'],
+      at: '2026-11-21T08:00:00.000Z',
+    };
+    const lines = previewLines('DEV-SB', checkpoint, {
+      diff: diffOf(
+        [object({ objectApiName: 'Contact', notCompared: ['LastName', 'Email', 'Title'] })],
+        { maskedSince },
+      ),
+      estimate,
+    });
+
+    expect(lines).toContain('  not compared (you chose): Contact.Title');
+    expect(lines.find((line) => line.startsWith('  masked by DataOps'))).toMatch(
+      /: Contact\.LastName, Contact\.Email$/,
+    );
+
+    // Masked alone, nothing the user chose: no line says they chose.
+    const masked = previewLines('DEV-SB', checkpoint, {
+      diff: diffOf([object({ objectApiName: 'Contact', notCompared: ['lastname', 'Email'] })], {
+        maskedSince,
+      }),
+      estimate,
+    });
+    expect(masked.some((line) => line.includes('(you chose)'))).toBe(false);
+  });
+
   it('counts beside the three numbers the records to make again with new Ids, and says what a new Id breaks', () => {
     const lines = previewLines('DEV-SB', checkpoint, {
       diff: diffOf([object({ objectApiName: 'Contact', toRecreate: 2 })]),

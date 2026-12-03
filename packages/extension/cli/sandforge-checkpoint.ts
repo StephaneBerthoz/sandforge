@@ -2434,7 +2434,14 @@ export function previewLines(
   }
   lines.push(...previewFilesLines(orgName, diff));
   // A field gone since is not compared either, and nobody chose that: the
-  // lines below name it, with what brings it back.
+  // lines below name it, with what brings it back. Nor did anybody choose a
+  // field DataOps masked since, left masked: its own line above names it, and
+  // this one said the user had left out fields no one had named.
+  const maskedAside = new Set(
+    diff.maskedSince && diff.maskedSince.givenBack !== true
+      ? diff.maskedSince.fields.map((field) => field.toLowerCase())
+      : [],
+  );
   const notCompared = diff.objects.flatMap((o) => {
     const drift = o.schemaDrift;
     const gone = new Set([
@@ -2442,7 +2449,10 @@ export function previewLines(
       ...(drift?.hidden ?? []),
       ...(drift?.uncertain?.fields ?? []),
     ]);
-    return o.notCompared.filter((f) => !gone.has(f)).map((f) => `${o.objectApiName}.${f}`);
+    return o.notCompared
+      .filter((f) => !gone.has(f))
+      .map((f) => `${o.objectApiName}.${f}`)
+      .filter((field) => !maskedAside.has(field.toLowerCase()));
   });
   if (notCompared.length > 0) {
     lines.push(`  not compared (you chose): ${someOf(notCompared)}`);
