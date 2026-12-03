@@ -269,6 +269,8 @@ const CompareMessages = [
   msg('compare:permissions:response'),
   msg('compare:snapshots:response'),
   msg('compare:drift:response'),
+  msg('compare:data'),
+  msg('compare:data:response'),
   msg('compare:validate-deployment'),
   msg('compare:validate-deployment:response'),
   msg('compare:deploy'),

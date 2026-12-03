@@ -76,6 +76,13 @@ export interface NavigationIntent {
    */
   recordId?: string;
   /**
+   * The table Forge opens on, as a query of all its records
+   * (`SELECT Id FROM` it), between `sourceOrgId` and `targetOrgId`:
+   * Compare's Data section, for an object the source holds records of and
+   * the target none.
+   */
+  forgeTable?: string;
+  /**
    * Open Checkpoints on a take of the selected org: Home's "Take a checkpoint",
    * and "Take a checkpoint now" on the result of a run that filled an org,
    * which selects that org and names it in `targetOrgId`.

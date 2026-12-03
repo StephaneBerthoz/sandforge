@@ -6,6 +6,7 @@ import type {
   DeployTestLevel,
   MetadataComponentType,
 } from '../compare.types.js';
+import type { CompareDataComparison } from '../compareData.types.js';
 
 /** Compare messages (validated by compareExecutePayloadSchema). */
 export interface CompareExecuteRequest extends BaseMessage {
@@ -51,6 +52,22 @@ export interface CompareSnapshotsRequest extends BaseMessage {
 export interface CompareDriftRequest extends BaseMessage {
   type: 'compare:drift';
   payload: { sourceOrgId: string; targetOrgId: string };
+}
+
+/**
+ * Compare the records of two orgs: per object, the features that decide
+ * whether a record can go in, the record types the source's records use and
+ * the rows of each custom setting. Counts and names, never a value.
+ */
+export interface CompareDataRequest extends BaseMessage {
+  type: 'compare:data';
+  payload: { sourceOrgId: string; targetOrgId: string };
+}
+
+/** What the target lacks of the source's records, read now from both orgs. */
+export interface CompareDataResponse extends BaseMessage {
+  type: 'compare:data:response';
+  payload: { data: CompareDataComparison };
 }
 
 /** Diff bucket used by compare:permissions (source-only / target-only / shared entries). */

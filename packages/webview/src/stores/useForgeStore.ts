@@ -384,6 +384,17 @@ export interface ForgeWholeOrgAgain {
   targetOrgId: string | undefined;
 }
 
+/**
+ * A table another page hands Forge, for the form to open on: a query of all
+ * its records, between two orgs. Compare's Data section hands one the source
+ * holds records of and the target none.
+ */
+export interface ForgeHandedOverTable {
+  objectApiName: string;
+  sourceOrgId: string;
+  targetOrgId: string;
+}
+
 const INITIAL_STATE = {
   phase: 'input' as ForgePhase,
   config: null as ForgeConfig | null,
@@ -424,6 +435,7 @@ const INITIAL_STATE = {
   sampling: null as ForgeSamplingProgress | null,
   retrying: null as ForgeRetryOrigin | null,
   wholeOrgAgain: null as ForgeWholeOrgAgain | null,
+  handedOverTable: null as ForgeHandedOverTable | null,
 };
 
 /** Forge state machine store — state and actions. */
@@ -908,6 +920,19 @@ export interface ForgeState {
   cloneWholeOrgAgain: (orgs: ForgeWholeOrgAgain) => void;
   /** What a clone of the whole org asked for again hands the form, once: null after. */
   takeWholeOrgAgain: () => ForgeWholeOrgAgain | null;
+  /**
+   * A table handed over by another page, for the form to open on. Null once
+   * the form took it, or when none was handed over.
+   */
+  handedOverTable: ForgeHandedOverTable | null;
+  /**
+   * Go back to the input, as {@link forgeAgain} does, with no run of its own
+   * to come back to, and hand the form a query of all the records of a
+   * table, between two orgs.
+   */
+  handOverTable: (table: ForgeHandedOverTable) => void;
+  /** What a table handed over gives the form, once: null after. */
+  takeHandedOverTable: () => ForgeHandedOverTable | null;
   /** Reset the store to its initial state. */
   reset: () => void;
 }
@@ -1672,6 +1697,22 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
   takeWholeOrgAgain(): ForgeWholeOrgAgain | null {
     const handedOver = get().wholeOrgAgain;
     if (handedOver) set({ wholeOrgAgain: null });
+    return handedOver;
+  },
+
+  /*
+   * The run the store held is no longer the one the form opens on: kept, a
+   * clone of the whole org would have come back with its ALL chip over the
+   * table's query (`wholeOrgOfTheRun`).
+   */
+  handOverTable(table: ForgeHandedOverTable): void {
+    get().forgeAgain();
+    set({ config: null, wholeOrgAgain: null, handedOverTable: { ...table } });
+  },
+
+  takeHandedOverTable(): ForgeHandedOverTable | null {
+    const handedOver = get().handedOverTable;
+    if (handedOver) set({ handedOverTable: null });
     return handedOver;
   },
 

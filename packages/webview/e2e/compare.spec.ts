@@ -711,11 +711,14 @@ test.describe('Compare panel — Org overview, with no comparison run', () => {
     );
     await answerAll(page, 'compare:drift', 'compare:drift:response', DRIFT_ANSWER);
 
+    // Data waits to be asked: its counts take up to 185 requests.
     await expect(page.getByTestId('compare-overview').getByRole('heading')).toHaveText([
       'Objects',
+      'Data',
       'Permission sets & profiles',
       'Organization settings',
     ]);
+    expect(await sentTypes(page)).not.toContain('compare:data');
     expect(await sentTypes(page)).not.toContain('compare:execute');
     expect((await lastRequest(page, 'compare:drift')).payload).toEqual({
       sourceOrgId: DEV_SANDBOX.id,
@@ -899,6 +902,72 @@ test.describe('Compare panel — Org overview, with no comparison run', () => {
     await expect(page.getByTestId('settings-drift')).toHaveCount(0);
     await expect(page.getByTestId('compare-page')).not.toContainText('No drift detected');
     await expect(page.getByTestId('compare-page')).toBeVisible();
+  });
+});
+
+/** What `CompareHandler.handleData` posts: the records of both orgs, by counts and names. */
+const DATA_ANSWER = {
+  data: {
+    objects: [
+      { objectApiName: 'Invoice__c', source: 1204, target: 0, counted: true },
+      { objectApiName: 'Contact', source: 3542, target: 120, counted: false },
+    ],
+    notRecounted: 0,
+    traits: {
+      personAccounts: { source: 'on', target: 'off' },
+      multiCurrency: { source: 'on', target: 'on' },
+      stateCountryPicklists: { source: 'on', target: 'on' },
+      currenciesInactiveInTarget: ['GBP'],
+    },
+    recordTypes: [
+      { objectApiName: 'Account', recordType: 'Partner', sourceRecords: 12, inTarget: 'absent' },
+    ],
+    recordTypesUnread: [],
+    customSettings: [{ objectApiName: 'Endpoints__c', source: 3, target: 'absent' }],
+    customSettingsUncounted: 0,
+    readAt: '2026-09-10T09:07:00.000Z',
+  },
+};
+
+test.describe('Compare panel — Org overview, the data of the two orgs', () => {
+  test.beforeEach(async ({ page }) => {
+    await openComparePanel(page);
+    await expect(page.getByTestId('compare-page')).toBeVisible({ timeout: 10_000 });
+  });
+
+  test('compares the data when asked, and opens Forge on the table the target holds none of', async ({
+    page,
+  }) => {
+    await openOverview(page);
+    await expect(page.getByTestId('data-intro')).toContainText('185 requests at most');
+    await page.getByTestId('data-compare-run').click();
+    expect((await lastRequest(page, 'compare:data')).payload).toEqual({
+      sourceOrgId: DEV_SANDBOX.id,
+      targetOrgId: QA_SANDBOX.id,
+    });
+    await answerAll(page, 'compare:data', 'compare:data:response', DATA_ANSWER);
+
+    await expect(page.getByTestId('data-empty-in-target')).toHaveText(
+      'The target org holds no record of 1 object the source org holds records of.',
+    );
+    await expect(page.getByTestId('data-object-source-Contact')).toHaveText('≈3,542');
+    await expect(page.getByTestId('data-feature-personAccounts')).toContainText(
+      'Salesforce Support turns them on',
+    );
+    await expect(page.getByTestId('data-currencies')).toContainText('GBP');
+    await expect(page.getByTestId('data-record-type-Account.Partner')).toContainText(
+      'Deploy from Diff deploys it',
+    );
+    await expect(page.getByTestId('data-setting-Endpoints__c')).toContainText('Target Org absent');
+    const results = await checkAccessibility(page);
+    expect(results.violations.length, formatViolations(results.violations)).toBe(0);
+
+    await page
+      .getByRole('button', { name: 'Clone Invoice__c from the source org with Forge' })
+      .click();
+    await expect(page.getByTestId('forge-page')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('forge-input-soql')).toHaveValue('SELECT Id FROM Invoice__c');
+    await expect(page.getByTestId('forge-input-soql')).toBeVisible();
   });
 });
 

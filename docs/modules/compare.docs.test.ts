@@ -17,6 +17,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import {
+  COMPARE_DATA_BOUNDS,
+  COMPARE_DATA_MAX_REQUESTS,
+} from '../../packages/shared/src/types/compareData.types.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
@@ -90,7 +94,11 @@ function overviewSectionsFromSource(): string[] {
     resolve(REPO_ROOT, 'packages/webview/src/pages/Compare/OrgOverview.tsx'),
     'utf8',
   );
-  const drawn = [...overview.matchAll(/<(SnapshotComparison|PermissionPresence|SettingsDrift)\b/g)];
+  const drawn = [
+    ...overview.matchAll(
+      /<(SnapshotComparison|DataComparison|PermissionPresence|SettingsDrift)\b/g,
+    ),
+  ];
   return drawn.map((m) => {
     const component = readFileSync(
       resolve(REPO_ROOT, `packages/webview/src/pages/Compare/${m[1] ?? ''}.tsx`),
@@ -188,6 +196,38 @@ describe('docs/modules/compare.md', () => {
     expect(COMPARE_PAGE).toMatch(/\{!onOverview && \(\s*<>\s*<CategorySelector/);
     expect(sectionBody(DOC, english('compare.overview')).replace(/\s+/g, ' ')).toMatch(
       /none of the categories, which only a comparison reads: they wait on the other tabs, as picked/,
+    );
+  });
+
+  it('says Data reads when asked, within the bounds the code reads by, and never a value', () => {
+    // The records of two orgs: a count of each object the target holds none
+    // of, a grouping by record type, a count of each custom setting.
+    const component = readFileSync(
+      resolve(REPO_ROOT, 'packages/webview/src/pages/Compare/DataComparison.tsx'),
+      'utf8',
+    );
+    expect(component).toMatch(/skip: !asked/);
+    const data = subsectionBody(DOC, english('compare.data.title')).replace(/\s+/g, ' ');
+    expect(data).toContain('read when you click **Compare the data**, not as the tab opens');
+    expect(data).toContain(`up to ${COMPARE_DATA_MAX_REQUESTS} requests`);
+    expect(data).toContain(`the ${COMPARE_DATA_BOUNDS.recounted} with the most records`);
+    expect(data).toContain(`for the ${COMPARE_DATA_BOUNDS.groupedByRecordType} objects`);
+    expect(data).toContain(`the first ${COMPARE_DATA_BOUNDS.customSettings} by name`);
+    expect(data).toContain('never a value read from either org');
+    expect(english('compare.data.run')).toBe('Compare the data');
+    expect(english('compare.data.fill')).toBe('Clone with Forge');
+    expect(data).toContain('**Clone with Forge**');
+  });
+
+  it('turns on no feature of the target, as Data names the setting an administrator changes', () => {
+    const reader = readFileSync(
+      resolve(REPO_ROOT, 'packages/extension/src/modules/compare/DataCompare.ts'),
+      'utf8',
+    );
+    // It reads: no write, no deployment, no metadata changed to let data in.
+    expect(reader).not.toMatch(/\.(create|update|upsert|destroy|deploy)\(/);
+    expect(subsectionBody(DOC, english('compare.data.title'))).toMatch(
+      /SandForge turns none of\s+them on: an administrator of the target does/,
     );
   });
 

@@ -673,6 +673,69 @@
       "critical": "Critical risk"
     },
     "objects": "Objects",
+    "data": {
+      "title": "Data",
+      "intro": "Compares the records of the two orgs: per object, the features that decide whether a record goes in (person accounts, currencies, state and country picklists), the record types the source org's records use and the rows of each custom setting. Counts and names only, never a value, in {{max}} requests at most between the two orgs. It writes nothing.",
+      "run": "Compare the data",
+      "again": "Compare again",
+      "objectsHeld_one": "{{count}} object holds records in either org.",
+      "objectsHeld_other": "{{count}} objects hold records in either org.",
+      "noObject": "No object holds records in either org.",
+      "emptyInTarget_one": "The target org holds no record of {{count}} object the source org holds records of.",
+      "emptyInTarget_other": "The target org holds no record of {{count}} objects the source org holds records of.",
+      "columnObject": "Object",
+      "columnFill": "Fill",
+      "fill": "Clone with Forge",
+      "fillLabel": "Clone {{object}} from the source org with Forge",
+      "more_one": "+ {{count}} more object held in both",
+      "more_other": "+ {{count}} more objects held in both",
+      "approximate": "≈ the org's own figure, which may lag behind a write; the others were counted now.",
+      "notRecounted_one": "{{count}} of them was not counted again, past the bound or refused: its figures are the orgs' own.",
+      "notRecounted_other": "{{count}} of them were not counted again, past the bound or refused: their figures are the orgs' own.",
+      "features": "Features",
+      "feature": {
+        "personAccounts": "Person accounts",
+        "multiCurrency": "Multiple currencies",
+        "stateCountryPicklists": "State and country picklists"
+      },
+      "state": {
+        "on": "on",
+        "off": "off",
+        "unread": "not read"
+      },
+      "hint": {
+        "personAccounts": "The target org takes none of the source org's person accounts. Salesforce Support turns them on, for good.",
+        "multiCurrency": "A record's currency is not written in the target org: its amounts go in its one currency. Setup › Company Information turns on multiple currencies, for good.",
+        "stateCountryTarget": "The target org takes only the states and countries of its lists: a name they do not hold is refused. Setup › State and Country/Territory Picklists lists them.",
+        "stateCountrySource": "The target org keeps states and countries as text: their codes are not written. Setup › State and Country/Territory Picklists turns them on.",
+        "recordTypeAbsent": "Differences, with Record Type ticked, finds it; Deploy from Diff deploys it, validated first.",
+        "recordTypeInactive": "Setup › Object Manager › {{object}} › Record Types activates it.",
+        "customSetting": "Setup › Custom Settings › Manage fills it in the target org."
+      },
+      "currencies": "Active in the source org and not in the target org: {{codes}}. Setup › Manage Currencies activates them.",
+      "currenciesUnread": "The currencies of the two orgs could not be compared.",
+      "adminOnly": "SandForge changes none of these settings: an administrator of the target org does.",
+      "recordTypes": "Record types the source org's records use",
+      "recordTypeRecords_one": "{{count}} record of the source org",
+      "recordTypeRecords_other": "{{count}} records of the source org",
+      "recordTypesNone": "The target org holds active each record type the source org's records use.",
+      "recordTypesUnread": "The record types of the two orgs could not be read.",
+      "recordTypesNotGrouped": "Not grouped by record type, past the bound or refused: {{objects}}",
+      "inTarget": {
+        "absent": "Absent from the target",
+        "inactive": "Inactive in the target"
+      },
+      "held": {
+        "absent": "absent",
+        "empty": "none",
+        "unread": "not counted"
+      },
+      "customSettings": "Custom settings",
+      "settingsNone": "The source org holds no row of any custom setting counted.",
+      "settingsUncounted_one": "{{count}} custom setting of the source org was not counted, past the bound or refused.",
+      "settingsUncounted_other": "{{count}} custom settings of the source org were not counted, past the bound or refused.",
+      "alike": "The target org holds what the source org holds, on everything read here."
+    },
     "runNeeds": {
       "orgs": "Pick a source and a different target org",
       "categories": "Pick at least one category",
@@ -4237,7 +4300,7 @@
     "seedContent": "Under the templates, four other ways to seed:\n- Generate data: a wizard for the objects, record counts and field rules you choose (AI, Faker, static, sequence...); a lookup field is filled from the records the same run inserted earlier\n- CSV Upload: records from a CSV file, its columns mapped to fields\n- Copy records from another org: real records of the objects you pick, copied once; Forge and Autopilot copy more\n- Test data for an Agentforce agent: pick a pack or Draft from your own text, review it, Seed the scenario, then Write the test file. The packs need no AI key; a draft uses your Anthropic key. Its Knowledge articles are published; SandForge never runs the tests.\n\nWith sandforge.grappe.enabled on, a run of 10,000 records or more shows its progress in a Grappe panel of its run screen; Grappe makes no run faster.",
     "checkpointContent": "A checkpoint is the state of an org's data at a moment. Rewind then deletes what was added since, gives back what changed and brings back what was deleted, whoever did it. Its preview counts, per object, the records to Delete, Restore values and Undelete. A DataOps backup copies some objects: its Restore never deletes what was added.\n- It undoes everyone's work since the checkpoint, not only SandForge's: any user, flow or integration. Its preview says who last changed what.\n- Never on a production org: checkpoints are for sandboxes, scratch orgs and Developer Edition orgs; no setting or flag lifts the refusal.\n- Data only: fields, flows, layouts, permissions, users and setup stay as is; emails, callouts and platform events stay sent.\n- Files are not covered in full: a rewind deletes those attached since and brings back those deleted, but a new version of a file keeps its content.\n- A checkpoint holds the records' values unencrypted, personal data among them, on this machine, readable by you alone, for 30 days unless you keep it.\n- Replay into an org… recreates its records in another org after a simulation; never into a production org, into a Staging sandbox once its name is typed.",
     "syncContent": "Sync copies objects between two orgs; the History tab lists each run, and the Saved tab opens or schedules a saved configuration.\n- A saved configuration's delta run reads what changed since its last good run, and can delete what the source deleted.\n- On Fields, Auto Map pairs fields of the same API name. A transform rule changes one field in every record written; a rule with no field is refused before anything is read. Value mappings come from an imported SFDMU configuration.\n- Neutralize emails and phone numbers is on unless unticked; Copy the files of these records brings their files.\n- Real-Time tab: writes each change the source publishes (Change Data Capture); a conflict is settled by the strategy or held under Conflicts.\n- Remove what this run created, on its results or history entry, deletes what it inserted and its files, gives the records it wrote over their values from before, kept for sandforge.backup.maxAgeDays, and brings back what a delta run deleted. A stopped Real-Time session is taken back under Earlier sessions.\n- With sandforge.grappe.enabled on, a run of 10,000 records or more shows its objects in a Grappe panel on Simulate & run; Grappe makes no run faster.",
-    "compareContent": "Compare metadata between two orgs:\n- Differences: what one org holds and the other does not, or holds differently, grouped by category and risk level\n- Deploy from Diff: pick what differs, validate it in the target first, then deploy the validation to a sandbox, a scratch org or a Developer Edition org\n- Org overview, with no comparison to run, in three sections:\n- Objects: the objects of both orgs, read live when you open the tab\n- Permission sets & profiles: which ones exist on each side, by name\n- Organization settings: five Organization settings side by side (name, language, locale, time zone, fiscal year start)",
+    "compareContent": "Compare metadata between two orgs:\n- Differences: what one org holds and the other does not, or holds differently, grouped by category and risk level\n- Deploy from Diff: pick what differs, validate it in the target first, then deploy the validation to a sandbox, a scratch org or a Developer Edition org\n- Org overview, with no comparison to run, in four sections:\n- Objects: the objects of both orgs, read live when you open the tab\n- Data: on request, the records of each object in both orgs, and the features, record types and custom settings the target lacks, by counts and names\n- Permission sets & profiles: which ones exist on each side, by name\n- Organization settings: five Organization settings side by side (name, language, locale, time zone, fiscal year start)",
     "dataopsContent": "Data operations on the org picked at the top of the page:\n- Masking masks fields in place with a built-in template such as GDPR, CCPA or HIPAA, or one of your own from Create template; unless you untick Keep the values first, it backs up what it masks, so Restore… can put it back. Create backup, beside the template, copies the objects it masks to this machine.\n- Backups lists every backup of the org, each with Restore…, Export and Delete. Restore… asks first, naming the org and each object, and whether to write every row back; unticked, it writes only the rows changed since. A backup is no checkpoint: before a risky run on a sandbox, take a checkpoint.\n- Personal data finds the fields holding personal data, then one person's records by email, name or phone, to export, erase or delete after a review and a typed confirmation.\n- Cleanup counts stale records, empty lookups, repeated values and how often each field is filled, to export or delete after a review and a typed confirmation, 1,000 at a time.\n- Emptying deletes every record of the objects you pick, or of the whole org, once Simulate has counted what goes and you have typed the org's name.",
     "automationContent": "Visual pipeline builder:\n- Under Add a step, the page offers the step types a pipeline runs: Sync, Seed, Anonymize, Backup, Checkpoint, Rewind, Compare, Pre-Check, Condition, Delay, Approval and Notification. Sync runs a configuration saved on the Sync page, and one into an org Production Guard asks about needs an Approval step before it. Seed and Anonymize run a template of their pages, never in a production org, behind an Approval step in a sandbox marked Staging, and are never tried again. A Rewind step puts an org back to a checkpoint on this machine, at most the records it is set to, once you confirm it under its preview with the org's alias, else its name or Organization Id. Restore and Delete write to an org and run only from their own pages: a pipeline holding one of them, or a Script, Loop or Parallel step, is refused before it starts\n- A pipeline starts from the Run Pipeline button, at the times a cron expression names while VS Code is open, or when SandForge notices a refresh of a sandbox you choose\n- Execution history: status, total duration and errors of each run, what each of its steps did, and the starts a trigger missed\n- Pipeline templates on the Templates tab",
     "forgeContent": "Forge copies a record and what it relates to, from the org selected in the side panel into a sandbox, a scratch org or a Developer Edition org; it refuses any other org. IDs are remapped as records are written.\n- Before Execute Forge, on Review: Simulate checks every record here, sends nothing; Rehearse: the target tries a sample, rolled back; costs API calls.\n- Emails and phone numbers are neutralized (.invalid, fictional numbers) unless you tick Keep emails and phone numbers as they are. Anonymize PII masks names, addresses and other personal fields.\n- Save as template, on a run's results, keeps its record or query, depth, options and decisions; the Template tab runs it again, and Import a template reads one from a file.\n- Clone directly, in Other ways to start, runs discovery then the clone without stopping on the graph or Review; Production Guard judges it as any run.\n- Graph or table: up to 25 objects are drawn as a graph, more as a table, as on a panel under 560 px; Graph View / Table View or the sandforge.forge.graphView setting picks the view.\n- A record type with no active record type of the same API name on the target keeps its source Id, and the SandForge log names it.",

@@ -1,6 +1,6 @@
 # Compare
 
-Compare metadata, permission names, and five Organization settings between two Salesforce orgs, from a single tabbed interface, and deploy to a sandbox, a scratch org or a Developer Edition org what the source holds differently, validated first -- see [Deploy from Diff](#deploy-from-diff).
+Compare metadata, permission names, five Organization settings and the records each org holds between two Salesforce orgs, from a single tabbed interface, and deploy to a sandbox, a scratch org or a Developer Edition org what the source holds differently, validated first -- see [Deploy from Diff](#deploy-from-diff).
 
 <!-- how-to:start: written by scripts/sync-module-howto.mjs from howTo.compare in packages/webview/src/i18n/locales/en.json -->
 
@@ -121,12 +121,12 @@ offers nothing to pick, test or validate.
 
 ### Org overview
 
-The two orgs side by side, read each time the tab opens, with no comparison to
-run: it needs the two orgs alone, and none of the categories, which only a
-comparison reads: they wait on the other tabs, as picked, and the tab starts
-right under the two orgs. Until a source and a different target org are picked,
-it says so and reads nothing. Each
-section says when it read the two orgs, as a date and a time in the panel's
+The two orgs side by side, read each time the tab opens -- **Data** when asked
+-- with no comparison to run: it needs the two orgs alone, and none of the
+categories, which only a comparison reads: they wait on the other tabs, as
+picked, and the tab starts right under the two orgs. Until a source and a
+different target org are picked, it says so and reads nothing. Each section
+says when it read the two orgs, as a date and a time in the panel's
 language. A section whose answer carries nothing to show says so, rather than
 showing two orgs that match.
 
@@ -141,6 +141,52 @@ are right now:
 - Object counts per org: total, custom, standard, and queryable
 - The objects that exist on only one side, listed per org, plus the shared count
 - When the two orgs were read
+
+#### Data
+
+What the target lacks of the source's data to work with, read when you click
+**Compare the data**, not as the tab opens: its counts take up to 185 requests
+between the two orgs, where each other section takes a few. It writes nothing,
+keeps nothing between visits, and shows counts and names alone, never a value
+read from either org -- nor a record's id.
+
+- **Records per object.** Each org's own figures (`/limits/recordCount`, one
+  request each), for the objects both orgs hold that a clone of the whole org
+  writes: the org's bookkeeping, setup and logs, which lead the raw figures,
+  are left out, and so are the objects only one org holds, which **Objects**
+  lists. An org's figure equals a `SELECT COUNT()` on an org at rest, and may
+  lag behind a write: it is marked ≈. Each object the source holds records of
+  and the target none comes first, counted again in both orgs by
+  `SELECT COUNT()`, the 25 with the most records; past them, or where an org
+  refuses the count, the figures stay ≈ and the section says how many. Its
+  **Clone with Forge** opens Forge on a query of all its records
+  (`SELECT Id FROM` it), between the two orgs, for you to discover, review and
+  run as any query.
+- **Features**, from the fields of Account in each org: person accounts,
+  multiple currencies and state and country picklists, on or off, or not read
+  when an org would not describe Account. One the target lacks for the
+  source's records says what it does to them and the setting that changes it:
+  person accounts and multiple currencies on in the source and off in the
+  target, state and country picklists set differently. With several
+  currencies in both, the currencies active in the source and not in the
+  target are named, with Setup › Manage Currencies. SandForge turns none of
+  them on: an administrator of the target does.
+- **Record types the source's records use**, counted by record type
+  (`GROUP BY RecordTypeId`) in the source for the 25 objects with the most
+  records that have record types, and named by object and developer name when
+  the target lacks one -- **Differences**, with Record Type ticked, finds it
+  and **Deploy from Diff** deploys it -- or holds it inactive -- Setup ›
+  Object Manager › Record Types activates it. That a record type is missing
+  from the target is in a diff of Record Type already; that the source's
+  records use it is what only their records say.
+- **Custom settings**: the rows of each custom setting of the source, the
+  first 50 by name, and of the same custom setting in the target, by a count
+  alone. One the target lacks, or holds no row of, says that Setup › Custom
+  Settings › Manage fills it: Forge leaves custom settings out, as they are
+  configuration.
+
+When the target holds what the source holds on all of it, the section says
+so. **Compare again** reads both orgs anew, after a run filled the target.
 
 #### Permission sets & profiles
 
@@ -170,10 +216,20 @@ them that differ:
 `sandforge compare --source <alias> --target <alias>` sends the page's
 requests without the editor: the diff (`--type`, `--all-types`), the
 permission sets and profiles, the objects and the Organization settings of the
-two orgs, and a validation (`--validate <Type:Name>`), check-only. None of them
-writes to either org. With no `--op`, it sends the first four; given no
-category, it leaves the diff out, as the page runs none with nothing ticked,
-says so and sends the other three. [Command line & CI](../../ci-examples/README.md) lists
+two orgs, the data of **Data** (`--op data`), and a validation
+(`--validate <Type:Name>`), check-only. None of them writes to either org.
+With no `--op`, it sends the first four -- what the page reads as it opens,
+the data aside; given no category, it leaves the diff out, as the page runs
+none with nothing ticked, says so and sends the other three.
+
+`--op data` prints what **Data** shows, each object the target holds none of
+on its line with the command that fills it from the source, a dry run first
+(`sandforge clone --object <ApiName> --source … --target … --dry-run`), and
+each feature, currency, record type and custom setting the target lacks with
+the setting that changes it. With `--json`, `gaps` beside its answer counts
+them: `emptyObjects`, `features`, `currencies`, `recordTypes`,
+`customSettings` and their `total`. `--fail-on-drift` exits `3` when that
+total is above zero, as it does when a diff found a difference. [Command line & CI](../../ci-examples/README.md) lists
 its flags and its exit codes.
 
 The diff is signed as the page signs it: + for a component only the source
@@ -234,4 +290,5 @@ org is reached.
 - Use the Risk Score Card to quickly assess whether changes are safe to deploy
 - **Permission sets & profiles** answers "which permission sets and profiles is this org missing?", not "who can see what"
 - Open **Org overview** after each release to see whether those five Organization settings still match
+- Before a sprint, click **Compare the data** between the sandbox the team tests in and the one its data comes from: what is empty or missing there is listed, each with what fills it
 - Deploy a few components at a time: a validation of a handful says which one fails, and on which line

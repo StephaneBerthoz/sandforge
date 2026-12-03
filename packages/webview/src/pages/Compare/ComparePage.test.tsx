@@ -827,7 +827,7 @@ describe('ComparePage', () => {
       within(overview)
         .getAllByRole('heading')
         .map((heading) => heading.textContent),
-    ).toEqual(['Objects', 'Permission sets & profiles', 'Organization settings']);
+    ).toEqual(['Objects', 'Data', 'Permission sets & profiles', 'Organization settings']);
     expect(mockCompareMutate).not.toHaveBeenCalled();
     const sent = mockQueryCalls.filter((call) => !call.skip);
     expect([...new Set(sent.map((call) => call.type))].sort()).toEqual(

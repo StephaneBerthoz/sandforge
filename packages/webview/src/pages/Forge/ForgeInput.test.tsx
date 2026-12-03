@@ -124,6 +124,8 @@ vi.mock('../../stores/useForgeStore', () => {
     reset: vi.fn(),
     // No clone of the whole org asked for again from its results.
     takeWholeOrgAgain: () => null,
+    // No table handed over by Compare's Data section.
+    takeHandedOverTable: () => null,
   };
 
   const store = Object.assign(

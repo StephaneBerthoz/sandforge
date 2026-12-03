@@ -22,6 +22,7 @@ import type {
   ForgeExecutionResult,
   ForgeInputMode,
   ForgeTemplate,
+  ForgeHandedOverTable,
   ForgeWholeOrgAgain,
 } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -546,6 +547,30 @@ export function useForgeForm(): ForgeFormState {
   useEffect(() => {
     adoptWholeOrgAgain.current();
   }, [adoptWholeOrgAgain]);
+
+  /**
+   * Open on a table handed over by another page — Compare's Data section,
+   * for an object the source holds records of and the target none: the
+   * query of all its records, between the two orgs that page compared, as
+   * `sandforge clone --object` runs it. Taken from the store once and kept
+   * for the form's life, as a clone of the whole org asked for again is: the
+   * selected org is taken as the source on every pass of the effects.
+   */
+  const handedOverTable = useRef<ForgeHandedOverTable | null | undefined>(undefined);
+  const adoptHandedOverTable = useLatestRef(() => {
+    if (handedOverTable.current === undefined) {
+      handedOverTable.current = useForgeStore.getState().takeHandedOverTable();
+    }
+    const table = handedOverTable.current;
+    if (!table) return;
+    setInputMode('soql');
+    setSoqlQuery(`SELECT Id FROM ${table.objectApiName}`);
+    if (orgs.some((o) => o.id === table.sourceOrgId)) setSourceOrgIdState(table.sourceOrgId);
+    if (orgs.some((o) => o.id === table.targetOrgId)) setTargetOrgId(table.targetOrgId);
+  });
+  useEffect(() => {
+    adoptHandedOverTable.current();
+  }, [adoptHandedOverTable]);
 
   /* ---- Record preview (composed hook) ---- */
   const {

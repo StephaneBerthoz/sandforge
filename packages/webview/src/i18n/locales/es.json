@@ -673,6 +673,69 @@
       "critical": "Riesgo crítico"
     },
     "objects": "Objetos",
+    "data": {
+      "title": "Datos",
+      "intro": "Compara los registros de las dos orgs: por objeto, las funciones que deciden si un registro entra (cuentas personales, divisas, listas de selección de estados y países), los tipos de registro que usan los registros de la org origen y las filas de cada configuración personalizada. Solo recuentos y nombres, nunca un valor, en {{max}} solicitudes como máximo entre las dos orgs. No escribe nada.",
+      "run": "Comparar los datos",
+      "again": "Comparar de nuevo",
+      "objectsHeld_one": "{{count}} objeto contiene registros en alguna de las orgs.",
+      "objectsHeld_other": "{{count}} objetos contienen registros en alguna de las orgs.",
+      "noObject": "Ningún objeto contiene registros en ninguna de las orgs.",
+      "emptyInTarget_one": "La org destino no contiene ningún registro de {{count}} objeto del que la org origen contiene registros.",
+      "emptyInTarget_other": "La org destino no contiene ningún registro de {{count}} objetos de los que la org origen contiene registros.",
+      "columnObject": "Objeto",
+      "columnFill": "Llenar",
+      "fill": "Clonar con Forge",
+      "fillLabel": "Clonar {{object}} desde la org origen con Forge",
+      "more_one": "+ {{count}} objeto más presente en ambas",
+      "more_other": "+ {{count}} objetos más presentes en ambas",
+      "approximate": "≈ la cifra propia de la org, que puede ir por detrás de una escritura; los demás se acaban de contar.",
+      "notRecounted_one": "{{count}} de ellos no se volvió a contar, más allá del límite o rechazado: sus cifras son las de las orgs.",
+      "notRecounted_other": "{{count}} de ellos no se volvieron a contar, más allá del límite o rechazados: sus cifras son las de las orgs.",
+      "features": "Funciones",
+      "feature": {
+        "personAccounts": "Cuentas personales",
+        "multiCurrency": "Varias divisas",
+        "stateCountryPicklists": "Listas de selección de estados y países"
+      },
+      "state": {
+        "on": "activado",
+        "off": "desactivado",
+        "unread": "no leído"
+      },
+      "hint": {
+        "personAccounts": "La org destino no acepta ninguna de las cuentas personales de la org origen. El soporte de Salesforce las activa, para siempre.",
+        "multiCurrency": "La divisa de un registro no se escribe en la org destino: sus importes van en su única divisa. Setup › Company Information activa las divisas múltiples, para siempre.",
+        "stateCountryTarget": "La org destino solo acepta los estados y países de sus listas: un nombre que no tengan se rechaza. Setup › State and Country/Territory Picklists los enumera.",
+        "stateCountrySource": "La org destino guarda los estados y países como texto: sus códigos no se escriben. Setup › State and Country/Territory Picklists los activa.",
+        "recordTypeAbsent": "Diferencias, con Record Type marcado, lo encuentra; Desplegar desde diff lo despliega, validado primero.",
+        "recordTypeInactive": "Setup › Object Manager › {{object}} › Record Types lo activa.",
+        "customSetting": "Setup › Custom Settings › Manage la llena en la org destino."
+      },
+      "currencies": "Activas en la org origen y no en la org destino: {{codes}}. Setup › Manage Currencies las activa.",
+      "currenciesUnread": "No se pudieron comparar las divisas de las dos orgs.",
+      "adminOnly": "SandForge no cambia ninguno de estos ajustes: lo hace un administrador de la org destino.",
+      "recordTypes": "Tipos de registro que usan los registros de la org origen",
+      "recordTypeRecords_one": "{{count}} registro de la org origen",
+      "recordTypeRecords_other": "{{count}} registros de la org origen",
+      "recordTypesNone": "La org destino tiene activo cada tipo de registro que usan los registros de la org origen.",
+      "recordTypesUnread": "No se pudieron leer los tipos de registro de las dos orgs.",
+      "recordTypesNotGrouped": "No agrupados por tipo de registro, más allá del límite o rechazados: {{objects}}",
+      "inTarget": {
+        "absent": "Ausente del destino",
+        "inactive": "Inactivo en el destino"
+      },
+      "held": {
+        "absent": "ausente",
+        "empty": "ninguna",
+        "unread": "no contado"
+      },
+      "customSettings": "Configuraciones personalizadas",
+      "settingsNone": "La org origen no contiene ninguna fila de las configuraciones personalizadas contadas.",
+      "settingsUncounted_one": "{{count}} configuración personalizada de la org origen no se contó, más allá del límite o rechazada.",
+      "settingsUncounted_other": "{{count}} configuraciones personalizadas de la org origen no se contaron, más allá del límite o rechazadas.",
+      "alike": "La org destino contiene lo que contiene la org origen, en todo lo que se lee aquí."
+    },
     "runNeeds": {
       "orgs": "Elija una org de origen y una org de destino distinta",
       "categories": "Elija al menos una categoría",
@@ -4237,7 +4300,7 @@
     "seedContent": "Bajo las plantillas, otras cuatro formas de poblar una org:\n- Generar datos: un asistente para los objetos, el número de registros y las reglas de campos que elija (IA, Faker, estático, secuencia...); un campo de búsqueda se rellena con los registros que la misma ejecución insertó antes\n- Subir CSV: registros de un archivo CSV, con sus columnas asignadas a los campos\n- Copiar registros de otra org: registros reales de los objetos que elija, copiados una vez; Forge y Autopilot copian más\n- Datos de prueba para un agente de Agentforce: elija un paquete o Redactar a partir de su propio texto, revíselo, Lanzar el seed del escenario y luego Escribir el archivo de prueba. Los paquetes no necesitan clave de IA; un borrador usa su clave de Anthropic. Sus artículos de Knowledge se publican; SandForge nunca ejecuta las pruebas.\n\nCon sandforge.grappe.enabled activado, una ejecución de 10.000 registros o más muestra su progreso en un panel de Grappe de su pantalla de ejecución; Grappe no hace más rápida ninguna ejecución.",
     "checkpointContent": "Un punto de control es el estado de los datos de una org en un momento dado. Retroceder elimina después lo que se añadió desde entonces, devuelve sus valores a lo que cambió y recupera lo que se eliminó, quienquiera que lo hiciera. Su vista previa cuenta, objeto por objeto, los registros a Eliminar, a los que Devolver valores y a Recuperar. Un respaldo de DataOps es una copia de algunos objetos: su restauración nunca elimina lo que se añadió.\n- Deshace el trabajo de todos desde el punto de control, no solo las ejecuciones de SandForge: cualquier usuario, flujo o integración. La vista previa dice quién cambió qué por última vez antes de escribir nada.\n- Nunca en una org de producción: los puntos de control son para sandboxes, scratch orgs y orgs Developer Edition, y ningún ajuste ni opción levanta el rechazo.\n- Solo datos: campos, flujos, reglas de validación, formatos de página, permisos, usuarios y configuración se quedan como están, y lo que ya salió de la org (correos, callouts, eventos de plataforma) queda enviado.\n- Los archivos no se cubren del todo: retroceder elimina los archivos adjuntados desde entonces a sus registros y recupera los eliminados desde entonces, pero un archivo que recibió una nueva versión conserva su nuevo contenido.\n- Un punto de control guarda sin cifrar los valores de los registros, datos personales incluidos, en este equipo, legibles solo por usted, durante 30 días salvo que lo conserve.\n- Reproducir en una org… vuelve a crear sus registros en otra org con nuevos Id, tras una simulación; nunca en una org de producción, y en un sandbox marcado como Staging una vez escrito su nombre.",
     "syncContent": "Sync copia objetos de una org a otra, campo por campo; la pestaña Historial lista cada ejecución, y la pestaña Guardadas abre una configuración guardada o la ejecuta según una programación.\n- Una ejecución delta de una configuración guardada lee lo que cambió desde su última ejecución correcta, y puede eliminar en el destino lo que el origen eliminó.\n- En Campos, Mapeo automático empareja los campos con el mismo nombre de API. Una regla de transformación cambia un solo campo en cada registro escrito; una regla sin campo se rechaza antes de leer o guardar nada. Los mapeos de valores vienen de una configuración de SFDMU importada.\n- Neutralizar los correos y los números de teléfono está activado salvo que lo desmarque; Copiar los archivos de estos registros trae sus archivos.\n- Pestaña Tiempo real: escribe cada cambio que publica el origen (Change Data Capture) en cuanto llega; un conflicto lo decide la estrategia, o queda retenido en Conflictos, en la misma pestaña.\n- Quitar lo que creó esta ejecución, en los resultados o en la entrada del historial de la ejecución, elimina lo que insertó y sus archivos, devuelve a los registros que sobrescribió sus valores de antes, conservados durante sandforge.backup.maxAgeDays, y recupera lo que una ejecución delta eliminó. Production Guard lo rechaza en una org de producción.\n- Una sesión de Tiempo real se quita igual, en Sesiones anteriores, una vez detenida.\n- Con sandforge.grappe.enabled activado, una ejecución de 10.000 registros o más muestra cada objeto como una partición en un panel de Grappe, en Simular y ejecutar; Grappe no hace más rápida ninguna ejecución.",
-    "compareContent": "Compare metadatos entre dos orgs:\n- Diferencias: lo que una org contiene y la otra no, o contiene de otro modo, agrupado por categoría y nivel de riesgo\n- Desplegar desde diff: elija lo que difiere, valídelo primero en el destino y luego despliegue la validación en un sandbox, una scratch org o una org Developer Edition\n- Resumen de las orgs, sin ejecutar ninguna comparación, en tres secciones:\n- Objetos: los objetos de ambas orgs, leídos en vivo al abrir la pestaña\n- Conjuntos de permisos y perfiles: cuáles existen en cada lado, por nombre\n- Configuración de la organización: cinco ajustes de Organization lado a lado (nombre, idioma, configuración regional, zona horaria, inicio del año fiscal)",
+    "compareContent": "Compare metadatos entre dos orgs:\n- Diferencias: lo que una org contiene y la otra no, o contiene de otro modo, agrupado por categoría y nivel de riesgo\n- Desplegar desde diff: elija lo que difiere, valídelo primero en el destino y luego despliegue la validación en un sandbox, una scratch org o una org Developer Edition\n- Resumen de las orgs, sin ejecutar ninguna comparación, en cuatro secciones:\n- Objetos: los objetos de ambas orgs, leídos en vivo al abrir la pestaña\n- Datos: a petición, los registros de cada objeto en ambas orgs, y las funciones, tipos de registro y configuraciones personalizadas que le faltan al destino, en recuentos y nombres\n- Conjuntos de permisos y perfiles: cuáles existen en cada lado, por nombre\n- Configuración de la organización: cinco ajustes de Organization lado a lado (nombre, idioma, configuración regional, zona horaria, inicio del año fiscal)",
     "dataopsContent": "Operaciones de datos en la org elegida arriba de la página:\n- Enmascaramiento enmascara los campos in situ con una plantilla integrada como GDPR, CCPA o HIPAA, o una propia de Crear plantilla; salvo que desmarque Conservar primero los valores, respalda lo que enmascara, para que Restaurar… pueda devolverlo. Crear respaldo, junto a la plantilla, copia en este equipo los objetos que enmascara.\n- Respaldos lista cada respaldo de la org, cada uno con Restaurar…, Exportar y Eliminar. Restaurar… pregunta antes, nombrando la org y cada objeto, y si volver a escribir cada fila; sin marcar, solo escribe las filas que cambiaron desde entonces. Un respaldo no es un punto de control: antes de una ejecución arriesgada en un sandbox, cree un punto de control.\n- Datos personales encuentra los campos con datos personales y luego los registros de una persona por correo, nombre o teléfono, para exportarlos, anonimizarlos o eliminarlos tras una revisión y una confirmación escrita.\n- Limpieza cuenta registros inactivos, búsquedas vacías, valores repetidos y con qué frecuencia se rellena cada campo, para exportarlos o eliminarlos tras una revisión y una confirmación escrita, 1.000 a la vez.\n- Vaciado elimina todos los registros de los objetos que elija, o de toda la org, una vez que Simular ha contado lo que se va y ha escrito el nombre de la org.",
     "automationContent": "Constructor visual de pipelines:\n- En Añadir un paso, la página ofrece los tipos de pasos que un pipeline ejecuta: Sync, Seed, Anonimización, Respaldo, Punto de control, Retroceso, Comparación, Pre-verificación, Condición, Retraso, Aprobación y Notificación. Sync ejecuta una configuración guardada en la página Sync y, si escribe en una org por la que Production Guard pregunta, necesita un paso Aprobación antes. Seed y Anonimización ejecutan una plantilla de su página, nunca en una org de producción, tras un paso Aprobación en un sandbox marcado como Staging, y nunca se reintentan. Un paso Retroceso devuelve una org a un punto de control conservado en esta máquina, como máximo los registros indicados, una vez que lo confirma bajo su vista previa con el alias de la org, o, si no tiene alias, su nombre o su ID de organización. Restauración y Eliminación escriben en una org y solo se ejecutan desde su propia página: un pipeline que contenga uno de esos pasos, o un paso Script, Bucle o Paralelo, se rechaza antes de iniciarse\n- Un pipeline se inicia con el botón Ejecutar pipeline, en las horas que indica una expresión cron mientras VS Code está abierto, o cuando SandForge detecta la actualización de un sandbox elegido\n- Historial de ejecución: estado, duración total y errores de cada ejecución, lo que hizo cada uno de sus pasos, y los inicios que un disparador perdió\n- Plantillas de pipeline en la pestaña Plantillas",
     "forgeContent": "Forge copia un registro y lo que se relaciona con él, desde la org seleccionada en el panel lateral a un sandbox, una scratch org o una org Developer Edition; rechaza cualquier otra org. Los ID se reasignan al escribir.\n- Antes de Ejecutar Forge, en la revisión: Simular comprueba aquí cada registro, no envía nada; Ensayar: el destino prueba una muestra, revertida; consume llamadas a la API.\n- Los correos y los números de teléfono se neutralizan (.invalid, números ficticios) salvo que marque Mantener los correos y los números de teléfono tal como están. Anonimizar PII enmascara nombres, direcciones y otros campos personales.\n- Guardar como plantilla, en los resultados de una ejecución, conserva su registro o su consulta, su profundidad, sus opciones y sus decisiones; la pestaña Plantilla la vuelve a ejecutar, e Importar una plantilla lee una desde un archivo.\n- Clonar directamente, en Otras formas de empezar, ejecuta el descubrimiento y luego la clonación sin detenerse en el grafo ni en la revisión; Production Guard juzga esa ejecución como cualquier otra.\n- Grafo o tabla: hasta 25 objetos se dibujan como grafo, más como tabla, igual que cualquier grafo en un panel de menos de 560 píxeles; Vista de grafo / Vista de tabla, o el ajuste sandforge.forge.graphView, elige la vista.\n- Un tipo de registro sin un tipo de registro activo con el mismo nombre de API en el destino conserva su Id de origen, y el log de SandForge lo indica.",

@@ -8,6 +8,7 @@ import type { PermissionComparison } from './PermissionPresence';
 import { SnapshotComparison, readSnapshotComparison } from './SnapshotComparison';
 import type { OrgSnapshotComparison } from './SnapshotComparison';
 import { SettingsDrift, readSettingsDrift } from './SettingsDrift';
+import { DataComparison } from './DataComparison';
 import type { SettingsDriftReport } from './SettingsDrift';
 
 /** Props for {@link OrgOverview}. */
@@ -21,7 +22,8 @@ export interface OrgOverviewProps {
 /**
  * The two orgs side by side, read as the tab opens: the objects each
  * describes, the permission sets and profiles each holds by name, and five
- * fields of each one's Organization record.
+ * fields of each one's Organization record; and, when asked, the records
+ * each holds (`DataComparison`).
  *
  * None of the three needs a comparison: each asks the two orgs alone. They
  * were three tabs shown only once a diff had come back, and a diff of every
@@ -96,6 +98,15 @@ export const OrgOverview: React.FC<OrgOverviewProps> = ({
           data-testid="compare-snapshots-error"
         />
       )}
+
+      {/* Keyed by the pair: picking other orgs asks again before reading. */}
+      <DataComparison
+        key={`${sourceOrgId}|${targetOrgId}`}
+        sourceOrgId={sourceOrgId}
+        targetOrgId={targetOrgId}
+        sourceLabel={sourceLabel}
+        targetLabel={targetLabel}
+      />
 
       {permissionsQuery.loading ? (
         <Skeleton variant="rect" height="200px" />

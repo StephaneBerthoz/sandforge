@@ -1214,6 +1214,7 @@ export class ExtensionHandlers {
         'compare:permissions',
         'compare:snapshots',
         'compare:drift',
+        'compare:data',
         'compare:validate-deployment',
         'compare:deploy',
       ],

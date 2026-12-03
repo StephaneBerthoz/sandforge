@@ -8,7 +8,7 @@
  *
  * It sends the Compare page's requests through the extension's own
  * composition (see `panelHost.ts`) and prints what the page would receive.
- * The four comparison requests only read. The fifth validates a deployment:
+ * The comparison requests only read. A validation deploys check-only:
  * the target compiles and tests the components check-only and keeps none of
  * them. `--deploy` sends the Deploy tab's two requests in its order: the
  * validation, then, once the target's alias is typed or `--yes` given, the
@@ -33,6 +33,9 @@
 
 import { randomUUID } from 'node:crypto';
 import {
+  COMPARE_DATA_MAX_REQUESTS,
+  COMPARE_DATA_TIMEOUT_MS,
+  compareDataGaps,
   DEPLOYABLE_COMPONENT_TYPES,
   DEPLOY_TEST_LEVELS,
   DEPLOY_TEST_NAME_PATTERN,
@@ -40,6 +43,7 @@ import {
   guardTierOf,
 } from '@sandforge/shared';
 import type {
+  CompareDataComparison,
   CompareItem,
   CompareResult,
   DeploymentComponentRef,
@@ -66,6 +70,7 @@ import { NO_TERMINAL_EXIT, typed, type PromptStreams } from './prompt.js';
 import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './stopSignals.js';
 import { productionTargetRefusal } from './targetKind.js';
 import { holdOutputWhole } from './wholeOutput.js';
+import { dataFillLines, describeData } from './compareData.js';
 import type { InfraServices } from '../src/bridge/handlers/HandlerTypes.js';
 import {
   DEFAULT_READ_BUDGET,
@@ -85,12 +90,19 @@ Required:
   --target <alias>       sf CLI alias of the target org
 
 Options:
-  --op <name>            execute | permissions | snapshots | drift |
+  --op <name>            execute | permissions | snapshots | drift | data |
                          validate-deployment; repeat for more
                          (default: the first four, or validate-deployment
                          alone when --validate is given; with no --type or
                          --all-types, the last three, and a line says the
-                         diff was left out)
+                         diff was left out). data compares the records of
+                         the two orgs, as Org overview's Data section does:
+                         per object, the features that decide whether a
+                         record goes in (person accounts, currencies, state
+                         and country picklists), the record types the
+                         source's records use, the rows of each custom
+                         setting; counts and names, never a value, in
+                         ${COMPARE_DATA_MAX_REQUESTS} requests at most between the two orgs
   --type <Type>          a metadata category to diff (execute); repeat for more
   --all-types            every category the page offers, as "Select all" does
   --exclude-managed      leave out what a managed package installed (execute),
@@ -122,12 +134,17 @@ Options:
                          SANDFORGE_JOURNAL_DIR names when it is set)
   --wait <seconds>       how long to keep waiting for an answer     (default: 300)
   --fail-on-drift        exit 3 when a diff (execute) finds a component in one
-                         org only, or modified                       (default: off)
+                         org only, or modified, or when data finds what the
+                         target lacks: an object or a custom setting the
+                         source holds records of and the target none, a
+                         feature, a currency or a record type the source's
+                         records need                                (default: off)
   --json                 emit what the page would receive, every other line on
                          stderr. Its messages name a component only the source
                          holds "removed" and one only the target holds "added";
                          beside a diff's answer, "changes" lists them as
-                         onlyInSource, onlyInTarget and modified, as Type:Name
+                         onlyInSource, onlyInTarget and modified, as Type:Name;
+                         beside data's, "gaps" counts what the target lacks
   --help                 this text
 
 A comparison writes nothing to either org. A validation deploys check-only:
@@ -158,22 +175,36 @@ was refused or was not answered in time; 2 a bad command line, or --deploy
 with no terminal to type the alias on and no --yes; 3 a validation or a
 deployment came back with no success, a component error or a failed test (a
 deployment rolled back leaves nothing in the target), or --fail-on-drift and
-a diff found differences; 130, 143, 129 a run stopped by a Ctrl-C, a
-SIGTERM or a SIGHUP.
+a diff found differences, or data found what the target lacks; 130, 143,
+129 a run stopped by a Ctrl-C, a SIGTERM or a SIGHUP.
 `;
 
 /**
- * The requests `--op` sends: the page's four comparison requests, and its
- * validation. Its deployment, `compare:deploy`, goes only after a validation
- * of the same run succeeded, which `--deploy` sends first.
+ * The requests `--op` sends: the page's comparison requests — the four Org
+ * overview and Differences read as they open, and the comparison of the data
+ * its Data section reads when asked — and its validation. Its deployment,
+ * `compare:deploy`, goes only after a validation of the same run succeeded,
+ * which `--deploy` sends first.
  */
-const OPERATIONS = ['execute', 'permissions', 'snapshots', 'drift', 'validate-deployment'] as const;
+const OPERATIONS = [
+  'execute',
+  'permissions',
+  'snapshots',
+  'drift',
+  'data',
+  'validate-deployment',
+] as const;
 type Operation = (typeof OPERATIONS)[number];
 
 /** A request this tool sends: an operation, or the deployment `--deploy` sends after its validation. */
 export type Sent = Operation | 'deploy';
 
-/** What runs when no --op is given and no --validate either. */
+/**
+ * What runs when no --op is given and no --validate either: what the page
+ * reads as it opens. Not the data, which the page reads only when asked: up
+ * to {@link COMPARE_DATA_MAX_REQUESTS} requests, against the few the others
+ * send.
+ */
 const READ_OPERATIONS: readonly Operation[] = ['execute', 'permissions', 'snapshots', 'drift'];
 
 /**
@@ -789,6 +820,10 @@ export function describeAnswer(
     return lines;
   }
   if (op === 'execute') return [...lines, ...describeExecute(payload as unknown as CompareResult)];
+  if (op === 'data') {
+    const data = payload.data as CompareDataComparison | undefined;
+    return data ? [...lines, ...describeData(data)] : [...lines, '  (no comparison of the data)'];
+  }
   if (op === 'validate-deployment' || op === 'deploy') {
     const report = payload.report as DeploymentReport | undefined;
     if (!report) return [...lines, '  (no report)'];
@@ -841,8 +876,9 @@ export function describeAnswer(
  * — it failed, was refused, or nothing came back in time —; 3 when a
  * validation or a deployment came back with no success, a component error or
  * a failed test, or, with `--fail-on-drift`, when a diff found a component
- * in one org only, or modified; 0 otherwise. A diff is read, and said, whatever
- * it found.
+ * in one org only, or modified, or a comparison of the data found what the
+ * target lacks of the source's; 0 otherwise. A diff is read, and said,
+ * whatever it found.
  *
  * The run exited 0 whatever it received: a check-only deployment that failed
  * to compile, or whose tests failed, passed the pipeline it was to gate.
@@ -862,6 +898,10 @@ export function compareExitCode(
   });
   if (failedValidation) return PARTIAL_EXIT;
   const drifted = results.some(({ op, answer }) => {
+    if (op === 'data') {
+      const data = payloadOf(answer).data as CompareDataComparison | undefined;
+      return data !== undefined && compareDataGaps(data).total > 0;
+    }
     if (op !== 'execute') return false;
     const summary = (payloadOf(answer) as unknown as Partial<CompareResult>).summary;
     return summary !== undefined && summary.added + summary.removed + summary.modified > 0;
@@ -1091,6 +1131,7 @@ async function compareFromLine(run: CompareRun): Promise<void> {
     op: Operation;
     answer: PanelAnswer;
     changes?: ReturnType<typeof changesOf>;
+    gaps?: ReturnType<typeof compareDataGaps>;
   }> = [];
   const answerJson = (interrupted?: Record<string, string>): void => {
     if (!args.json) return;
@@ -1142,6 +1183,7 @@ async function compareFromLine(run: CompareRun): Promise<void> {
         payload,
         ...(op === 'execute' ? { timeoutMs: executeTimeoutMs(args.readBudget) } : {}),
         ...(op === 'validate-deployment' ? { timeoutMs: PAGE_VALIDATE_TIMEOUT_MS } : {}),
+        ...(op === 'data' ? { timeoutMs: COMPARE_DATA_TIMEOUT_MS } : {}),
       }),
       halt.signal,
     );
@@ -1168,12 +1210,20 @@ async function compareFromLine(run: CompareRun): Promise<void> {
       op === 'execute' && answer.outcome === 'answered'
         ? (answer.message?.payload as Partial<CompareResult> | undefined)
         : undefined;
+    const data =
+      op === 'data' && answer.outcome === 'answered'
+        ? ((answer.message?.payload as { data?: CompareDataComparison } | undefined)?.data ??
+          undefined)
+        : undefined;
     results.push({
       op,
       answer,
       ...(Array.isArray(diff?.diffs) ? { changes: changesOf({ diffs: diff.diffs }) } : {}),
+      ...(data !== undefined ? { gaps: compareDataGaps(data) } : {}),
     });
     for (const line of describeAnswer(op, answer)) log(line);
+    if (data !== undefined)
+      for (const line of dataFillLines(args.source, args.target, data)) log(line);
     if (op === 'validate-deployment' && validated(answer) !== undefined) {
       log(
         '  --deploy in place of each --validate deploys it: it validates it again, then deploys ' +

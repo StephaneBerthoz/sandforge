@@ -5,7 +5,7 @@ import { AnimatePresence, m } from 'framer-motion';
 import { pageTransition } from '../../motion/presets';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
-import { useAppStore } from '../../stores/useAppStore';
+import { useAppStore, type NavigationIntent } from '../../stores/useAppStore';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ForgeInput } from './ForgeInput';
 import {
@@ -49,6 +49,20 @@ function handedOverRun(recordId: string, sourceOrgId: string): ForgeConfig {
 }
 
 /**
+ * Hand the form the table Compare's Data section names, between its two
+ * orgs: the input opens on a query of all its records. Only from the input
+ * or a finished run's results: a run discovered, reviewed or under way stays
+ * on screen as it was.
+ */
+function handOverTable(intent: Omit<NavigationIntent, 'route'>): void {
+  const { forgeTable, sourceOrgId, targetOrgId } = intent;
+  if (!forgeTable || !sourceOrgId || !targetOrgId) return;
+  const forge = useForgeStore.getState();
+  if (forge.phase !== 'input' && forge.phase !== 'results') return;
+  forge.handOverTable({ objectApiName: forgeTable, sourceOrgId, targetOrgId });
+}
+
+/**
  * Forge page orchestrator.
  * Routes to the correct sub-view based on the current forge phase.
  */
@@ -79,6 +93,7 @@ export const ForgePage: React.FC = () => {
         .getState()
         .setConfig(handedOverRun(navigationIntent.recordId, navigationIntent.sourceOrgId ?? ''));
     }
+    handOverTable(navigationIntent);
     return navigationIntent;
   });
   useEffect(() => {

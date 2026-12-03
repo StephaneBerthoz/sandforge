@@ -234,6 +234,7 @@ import type {
   ComparePermissionsResponse,
   CompareSnapshotsResponse,
   CompareDriftResponse,
+  CompareDataResponse,
   CompareValidateDeploymentResponse,
   CompareDeployResponse,
   CompareErrorResponse,
@@ -242,6 +243,7 @@ import type {
   ComparePermissionsRequest,
   CompareSnapshotsRequest,
   CompareDriftRequest,
+  CompareDataRequest,
   CompareValidateDeploymentRequest,
   CompareDeployRequest,
 } from './compare.messages.js';
@@ -766,6 +768,7 @@ export type WebViewToExtensionMessage =
   | ComparePermissionsRequest
   | CompareSnapshotsRequest
   | CompareDriftRequest
+  | CompareDataRequest
   | CompareValidateDeploymentRequest
   | CompareDeployRequest
   | BackupExecuteRequest
@@ -1070,6 +1073,7 @@ export type ExtensionToWebViewMessage =
   | ComparePermissionsResponse
   | CompareSnapshotsResponse
   | CompareDriftResponse
+  | CompareDataResponse
   | CompareValidateDeploymentResponse
   | CompareDeployResponse
   | CompareErrorResponse

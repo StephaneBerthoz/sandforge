@@ -26,6 +26,7 @@ import { ABORTED_BEFORE_START, recordWriteRun } from '../../modules/audit/auditT
 import type { DeployProgress, Waiting } from '../../modules/compare/MetadataDeployer.js';
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import { readBudgetOf } from '../../modules/compare/readBudget.js';
+import { compareData, dataCompareOrgOf } from '../../modules/compare/DataCompare.js';
 
 /**
  * The types listMetadata answers only folder by folder, each with the type
@@ -46,6 +47,7 @@ const COMPARE_TYPES = new Set([
   'compare:permissions',
   'compare:snapshots',
   'compare:drift',
+  'compare:data',
   'compare:validate-deployment',
   'compare:deploy',
 ]);
@@ -99,8 +101,8 @@ function deployedComponentCounts(report: DeploymentReport): AuditObjectCounts[] 
  * Domain handler for compare-related webview-to-extension messages.
  *
  * Routes compare:* message types: the metadata diff, permission set and
- * profile presence, the object snapshot and five Organization settings,
- * between two Salesforce orgs, and the deployment of what differs, validated
+ * profile presence, the object snapshot, five Organization settings and
+ * the records each holds, between two Salesforce orgs, and the deployment of what differs, validated
  * first.
  */
 export class CompareHandler implements DomainHandler {
@@ -140,6 +142,9 @@ export class CompareHandler implements DomainHandler {
         return true;
       case 'compare:drift':
         await this.handleDrift(msg);
+        return true;
+      case 'compare:data':
+        await this.handleData(msg);
         return true;
       case 'compare:validate-deployment':
         await this.handleValidateDeployment(msg);
@@ -984,6 +989,39 @@ export class CompareHandler implements DomainHandler {
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'compare:drift', 'compare:error', msg, err);
+    }
+  }
+
+  /**
+   * Handle compare:data -- the records of both orgs compared, by counts and
+   * names alone (`DataCompare.ts`): what the target lacks of the source's
+   * data to work with. It only reads.
+   */
+  private async handleData(msg: InboundRequest): Promise<void> {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const payload = validatePayload(compareOrgsPayloadSchema, msg, 'compare:error', this.deps);
+    if (!payload) return;
+
+    try {
+      const sourceConn = await getJsforceConnection(
+        payload.sourceOrgId,
+        this.deps.orgRegistry,
+        this.deps.orgManager,
+      );
+      const targetConn = await getJsforceConnection(
+        payload.targetOrgId,
+        this.deps.orgRegistry,
+        this.deps.orgManager,
+      );
+      const data = await compareData(dataCompareOrgOf(sourceConn), dataCompareOrgOf(targetConn));
+      checkApiLimits(sourceConn.limitInfo, 'compare:data source');
+      checkApiLimits(targetConn.limitInfo, 'compare:data target');
+
+      const response = buildResponse(this.deps, msg, 'compare:data:response', { data });
+      this.deps.broker.postToWebview(response);
+      this.deps.log(`[TX] ${response.type} id=${response.id}`);
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, 'compare:data', 'compare:error', msg, err);
     }
   }
 }
