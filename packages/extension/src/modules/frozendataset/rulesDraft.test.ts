@@ -125,6 +125,75 @@ describe('draftRules', () => {
     }
   });
 
+  it("takes for personal what the whole product does by a field's name: a person's or a company's name, a custom address part, a birthdate", () => {
+    // Neither the detector nor a compound address names them, and the org
+    // classifies none: redacted, a text that names nothing it recognizes went
+    // into the dataset as the source held it, an assistant's name, a street,
+    // a city; a birthdate under another name was proposed for keeping.
+    const named = draftRules(
+      [
+        {
+          objectApiName: 'Contact',
+          fields: [
+            field('AssistantName', 'string', { label: "Assistant's Name" }),
+            field('Suffix', 'string'),
+            field('Street__c', 'string', { label: 'Street' }),
+            field('Ville__c', 'string', { label: 'Ville' }),
+            field('Adresse__c', 'textarea', { label: 'Adresse' }),
+            field('Zip__c', 'string', { label: 'Zip' }),
+            field('Date_Naissance__c', 'date', { label: 'Date de naissance' }),
+            field('Department', 'string'),
+          ],
+          classified: new Map(),
+        },
+        {
+          objectApiName: 'Account',
+          fields: [field('PersonAssistantName', 'string', { label: 'Assistant' })],
+          classified: new Map(),
+        },
+        {
+          objectApiName: 'Case',
+          fields: [field('SuppliedCompany', 'string', { label: 'Company' })],
+          classified: new Map(),
+        },
+      ],
+      detector,
+    );
+    const ruleOf = (key: string) => named.rules.get(key);
+
+    expect(ruleOf('Contact.AssistantName')).toEqual({ generator: 'lastName', basis: 'detector' });
+    expect(ruleOf('Contact.Suffix')).toEqual({ generator: 'lastName', basis: 'detector' });
+    expect(ruleOf('Account.PersonAssistantName')).toEqual({
+      generator: 'lastName',
+      basis: 'detector',
+    });
+    expect(ruleOf('Contact.Street__c')).toEqual({ generator: 'clear', basis: 'address' });
+    expect(ruleOf('Contact.Ville__c')).toEqual({ generator: 'clear', basis: 'address' });
+    expect(ruleOf('Contact.Adresse__c')).toEqual({ generator: 'clear', basis: 'address' });
+    expect(ruleOf('Contact.Zip__c')).toEqual({
+      generator: 'postalCodeGeneralize',
+      basis: 'address',
+    });
+    expect(ruleOf('Contact.Date_Naissance__c')).toEqual({
+      generator: 'dateMonthStart',
+      basis: 'detector',
+    });
+    expect(ruleOf('Case.SuppliedCompany')).toEqual({ generator: 'companyName', basis: 'company' });
+    // A short text nothing names personal is redacted, as a subject is.
+    expect(ruleOf('Contact.Department')).toEqual({ generator: 'redact', basis: 'text' });
+    expect([...named.personal].sort()).toEqual([
+      'Account.PersonAssistantName',
+      'Contact.Adresse__c',
+      'Contact.AssistantName',
+      'Contact.Date_Naissance__c',
+      'Contact.Street__c',
+      'Contact.Suffix',
+      'Contact.Ville__c',
+      'Contact.Zip__c',
+    ]);
+    expect(approvalReadingOf(named, 'Contact.Date_Naissance__c')).toBe('personal');
+  });
+
   it('leaves out the fields the configuration excludes from the extraction', () => {
     const excluded = draftRules([opportunity], detector, { Opportunity: ['Amount'] });
     expect(excluded.rules.has('Opportunity.Amount')).toBe(false);

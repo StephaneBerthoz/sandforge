@@ -15,9 +15,11 @@
  * - a field the org classifies, a part of an address, or one the personal
  *   data detector names gets the generator of what it holds — an email, a
  *   phone, a first or last name, a postal code generalized, a date kept to
- *   its month, a coordinate rounded — or is cleared;
+ *   its month, a coordinate rounded — or is cleared; so does one the whole
+ *   product takes for a person's name, an address part or a birthdate by its
+ *   name (`everythingKindOf`): an assistant's name, a suffix, a `Ville__c`;
  * - a company's name gets a made-up one;
- * - free text is redacted (`redact`);
+ * - free text is redacted (`redact`): what nothing names personal;
  * - an amount, a number, a date, a checkbox or a picklist is proposed for
  *   keeping, as a `clear` rule with `proposed: "keep"`: cleared until
  *   someone approves it;
@@ -53,6 +55,7 @@ import {
   type RuleSchemaField,
 } from './rulesFile.js';
 import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
+import { everythingKindOf, type EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
 
 /** What a draft reads of one object of the graph. */
 export interface DraftObject {
@@ -111,28 +114,36 @@ const VALUE_TYPES: ReadonlySet<string> = new Set([
   'multipicklist',
 ]);
 
-/** The fields that hold a company's name, by object. */
-const COMPANY_NAME_FIELDS: Readonly<Record<string, string>> = { Account: 'Name', Lead: 'Company' };
-
-/** Whether a field is a part of an address, or of a location: where someone is. */
-function isAddressPart(field: RuleSchemaField): boolean {
+/**
+ * Whether a field is a part of an address, or of a location: where someone
+ * is. A part of a compound address, a custom geolocation's coordinate, or a
+ * field the whole product gives to an address by its name — a `Street__c`, a
+ * `Ville__c` no compound holds, which redacted went out as the source held it.
+ */
+function isAddressPart(field: RuleSchemaField, kind: EveryPersonalFieldKind | undefined): boolean {
   return (
     (field.compoundFieldName !== undefined && /address$/i.test(field.compoundFieldName)) ||
-    /__(?:latitude|longitude)__s$/i.test(field.name)
+    /__(?:latitude|longitude)__s$/i.test(field.name) ||
+    kind === 'address'
   );
 }
 
 /**
  * The generator a personal field gets, by what it holds: one that writes a
  * value of the same shape where one exists, and `clear` for the rest.
+ *
+ * @param kind - What the whole product takes the field for by its name.
  */
-function personalGeneratorOf(field: RuleSchemaField): PseudonymGenerator {
+function personalGeneratorOf(
+  field: RuleSchemaField,
+  kind: EveryPersonalFieldKind | undefined,
+): PseudonymGenerator {
   const type = field.type.toLowerCase();
   const text = TEXT_TYPES.has(type);
   const contactPoint = contactPointOf(field.name, field.type);
   if (contactPoint === 'email') return 'email';
   if (contactPoint === 'phone') return 'phoneE164';
-  if (text && isPersonNameField(field.name)) {
+  if (text && (kind === 'person_name' || isPersonNameField(field.name))) {
     return /first/i.test(field.name) ? 'firstName' : 'lastName';
   }
   if (text && /postal_?code|zip/i.test(field.name)) return 'postalCodeGeneralize';
@@ -184,21 +195,29 @@ export function draftRules(
     for (const field of object.fields) {
       if (!loadWrites(field) || excluded.has(field.name)) continue;
       const key = `${object.objectApiName}.${field.name}`;
+      // The one rule every module reads a field's name by, as the mode
+      // `everything` does: an assistant's name, a suffix, a company a web form
+      // supplied, a city in a custom field. The detector names none of them,
+      // and a text redact recognizes nothing in goes out as the source holds it.
+      const kind = everythingKindOf(object.objectApiName, field);
       const basis: RuleBasis | undefined = object.classified.has(field.name.toLowerCase())
         ? 'classification'
-        : isAddressPart(field)
+        : isAddressPart(field, kind)
           ? 'address'
-          : named.has(field.name) || contactPointOf(field.name, field.type) !== undefined
+          : named.has(field.name) ||
+              contactPointOf(field.name, field.type) !== undefined ||
+              kind === 'person_name' ||
+              kind === 'birthdate'
             ? 'detector'
             : undefined;
       if (basis !== undefined) {
-        draft.rules.set(key, { generator: personalGeneratorOf(field), basis });
+        draft.rules.set(key, { generator: personalGeneratorOf(field, kind), basis });
         draft.personal.add(key);
         continue;
       }
       if (resolveGenerator(defaults, object.objectApiName, field.name) === 'keep') continue;
       const type = field.type.toLowerCase();
-      if (COMPANY_NAME_FIELDS[object.objectApiName] === field.name && TEXT_TYPES.has(type)) {
+      if (kind === 'company_name') {
         draft.rules.set(key, { generator: 'companyName', basis: 'company' });
       } else if (FREE_TEXT_TYPES.has(type)) {
         draft.rules.set(key, { generator: 'redact', basis: 'text' });
