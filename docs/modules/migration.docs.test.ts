@@ -78,7 +78,7 @@ describe('docs/modules/migration.md', () => {
     // objects and holds Run until it has, and Saved opens one there, as Open
     // in Sync does: no Run now sends one to the run unseen.
     expect(PAGE).toContain('{!busy && openedConfigEntries !== null && (');
-    expect(PAGE).toContain('disabled={filesNeedSave || transformsNeedField || openedUnread}');
+    expect(PAGE).toContain('filesNeedSave || filesNeedAsIs || transformsNeedField || openedUnread');
     expect(HOOK).toContain('setOpenedConfig({ id: configId, label });');
     expect(HOOK).not.toContain('handleRunSavedConfig');
 
