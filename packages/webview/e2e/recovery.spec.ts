@@ -250,7 +250,38 @@ test.describe('Back into service', () => {
   test('reads the audits, each finding with its Setup page', async ({ page }) => {
     const host = await openRecovery(page, 'Dark 2026');
     await page.getByTestId('recovery-read-endpoints').click();
-    await host.answer('recovery:audit', { orgId: RECOVERY_ORG.id, audit: auditOf() });
+    const audit = auditOf();
+    const endpoints = audit.endpoints;
+    // An outbound message copied from production, its endpoint read from its metadata.
+    await host.answer('recovery:audit', {
+      orgId: RECOVERY_ORG.id,
+      audit: {
+        ...audit,
+        ...(endpoints
+          ? {
+              endpoints: {
+                ...endpoints,
+                found: [
+                  ...endpoints.found,
+                  {
+                    source: 'outboundMessage',
+                    name: 'Contact.Notify_ERP',
+                    url: 'https://example.my.salesforce.com/ws',
+                    host: 'example.my.salesforce.com',
+                    why: 'myDomain',
+                  },
+                ],
+              },
+            }
+          : {}),
+      },
+    });
+    await expect(
+      page.getByRole('link', { name: 'Open Setup: Contact.Notify_ERP' }),
+    ).toHaveAttribute(
+      'href',
+      'https://example--dev.sandbox.my.salesforce.com/lightning/setup/WorkflowOutboundMessaging/home',
+    );
     await expect(page.getByRole('link', { name: 'Open Setup: ERP' })).toHaveAttribute(
       'href',
       'https://example--dev.sandbox.my.salesforce.com/lightning/setup/NamedCredential/home',
