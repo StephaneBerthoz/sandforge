@@ -3570,7 +3570,9 @@
       "recordsNotRead": "読み直せなかったレコード",
       "requests": "リクエスト",
       "historyLeft": "残っている項目履歴の行",
-      "anonymizeEverything": "個人に関わるすべての項目をマスク、ルールは組織から読み取り"
+      "anonymizeEverything": "個人に関わるすべての項目をマスク、ルールは組織から読み取り",
+      "organizationId": "組織 ID",
+      "resumes": "再開した実行"
     },
     "detailValue": {
       "contactPoints": {

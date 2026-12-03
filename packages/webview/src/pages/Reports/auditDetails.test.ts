@@ -64,6 +64,13 @@ describe('auditDetailLines', () => {
     ]);
   });
 
+  it('names the org a masking ran on, and the run a resume carries on', () => {
+    expect(said({ organizationId: '00Dxx0000001gPLEA2', resumes: 'run-1' })).toEqual([
+      'Organization Id: 00Dxx0000001gPLEA2',
+      'Carries on the run: run-1',
+    ]);
+  });
+
   it('keeps an unset flag readable, since a set one says its name alone', () => {
     expect(said({ sweep: false })).toEqual(['Sweep: false']);
   });

@@ -7,14 +7,16 @@
  * keeping its runs in an audit trail, read here as the window's is.
  *
  * Those of the command line are filed by the Organization Id of the org they
- * ran on — an environment's folder is the org's, a snapshot or a set of
- * slices names it —, never by the alias a CI step gave: the recommended
+ * ran on — an environment's folder is the org's, a run's own entry names it,
+ * or, of a run recorded before it did, its snapshot or its set of slices —,
+ * never by the alias a CI step gave: the recommended
  * recovery is an apply in CI right after the refresh, before any window has
  * noticed it. A masking is counted once, by the id of its run, whichever
  * store holds it.
  *
  * With each masking, the newest verification of the snapshot it took, or of
- * its set of slices, made since it ran: its verdict and counts, as its audit
+ * its set of slices, or, of a resume, of the snapshot of the run it carries
+ * on, made since it ran: its verdict and counts, as its audit
  * entry keeps them — never a value nor a record Id.
  *
  * ```
@@ -36,6 +38,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend.js';
 import { AuditTrailStore } from '../audit/auditTrail.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
+import { organizationIdsAmong, type DataChangeOrg } from '../dataops/dataChangesKept.js';
 import { BACKUP_SET_PREFIX } from '../dataops/slices/backupSet.js';
 
 /** A masking as step 3 counts it: when, where it ran, and its verification. */
@@ -84,12 +87,39 @@ function verificationOf(entry: AuditLogEntry): RecoveryVerification | undefined 
   };
 }
 
-/** What a masking run's verification reads: its snapshot, or its set of slices. */
+/**
+ * What a masking run's audit entry keeps for the way back into service, read
+ * by {@link commandLineMaskingsOf}: the Organization Id of the org it ran on,
+ * which the entry of `sandforge dataops` otherwise names by the alias of the
+ * line alone, and of a resume of whole objects, the run it carries on — the
+ * first of them, whose snapshot keeps what every resume wrote over, and
+ * which a resume's verification reads. A run is attributed by its own entry,
+ * not by its snapshot's metadata: deleting the snapshot once the
+ * verification is clean, as `dataops copies` prints, took the masking out of
+ * step 3, and a resume, which takes none, was never counted.
+ *
+ * @param org - The org's Organization Ids, as its data-change marks are kept by: the newest kept.
+ * @param resumes - Of a resume of whole objects, the run it carries on.
+ */
+export function maskingRunDetails(
+  org: DataChangeOrg,
+  resumes: string | undefined,
+): Record<string, string> {
+  const [organizationId] = organizationIdsAmong([org.refreshed, org.registered]);
+  return {
+    ...(organizationId !== undefined ? { organizationId } : {}),
+    ...(resumes !== undefined ? { resumes } : {}),
+  };
+}
+
+/** What a masking run's verification reads: its snapshot, or its set of slices, or, of a resume, the snapshot of the run it carries on. */
 function backupsOf(run: AuditLogEntry): string[] {
   const setId = run.details?.['setId'];
+  const resumes = run.details?.['resumes'];
   return [
     ...(run.operationId !== undefined ? [`${run.operationId}-snapshot`] : []),
     ...(typeof setId === 'string' ? [setId] : []),
+    ...(typeof resumes === 'string' ? [`${resumes}-snapshot`] : []),
   ];
 }
 
@@ -206,8 +236,9 @@ async function environmentStoresOf(
 
 /**
  * The maskings the command line ran on the org: `sandforge dataops` in its
- * default store, those whose snapshot or set of slices was taken of it, and
- * the mask resources of every environment applied to it. Newest first.
+ * default store, those whose entry names it — or, recorded before an entry
+ * did, whose snapshot or set of slices was taken of it —, and the mask
+ * resources of every environment applied to it. Newest first.
  */
 export async function commandLineMaskingsOf(
   journalDir: string,
@@ -218,8 +249,9 @@ export async function commandLineMaskingsOf(
   const runs: RecoveryMaskingRun[] = [];
   const own = await storeIn(join(journalDir, 'backups', DATAOPS_STORE_FILE));
   if (own !== undefined) {
-    // Its entries name the org by the alias of the line: a snapshot, or a
-    // set, names the org it was taken of.
+    // Its entries name the org by the alias of the line. A run names the org
+    // it ran on in its own entry (`maskingRunDetails`); one recorded before
+    // it did is the org's when its snapshot, or its set, was taken of it.
     const takenOf = (backup: string): boolean => {
       const meta =
         own.get<{ organizationId?: unknown }>(`backup:${backup}`) ??
@@ -227,16 +259,21 @@ export async function commandLineMaskingsOf(
       const id = meta?.organizationId;
       return typeof id === 'string' && keyOf(id) === key;
     };
-    const ofTheOrg = new Set(
-      new AuditTrailStore(own)
-        .list({ limit: AUDIT_TRAIL_LIMIT })
-        .entries.filter((one) => one.action === 'anonymize_execute' && backupsOf(one).some(takenOf))
-        .map((one) => one.operationId),
-    );
+    const ranOn = (run: AuditLogEntry): boolean => {
+      const named = run.details?.['organizationId'];
+      return typeof named === 'string' ? keyOf(named) === key : backupsOf(run).some(takenOf);
+    };
+    const theirs = new AuditTrailStore(own)
+      .list({ limit: AUDIT_TRAIL_LIMIT })
+      .entries.filter((one) => one.action === 'anonymize_execute' && ranOn(one));
+    const ofTheOrg = new Set(theirs.map((one) => one.operationId));
+    // A verification is of the org when it read what one of its runs kept,
+    // whether or not that copy is still on disk.
+    const kept = new Set(theirs.flatMap(backupsOf));
     runs.push(
       ...maskingsOfTrail(own, 'dataops', (one) =>
         one.action === 'masking_verify'
-          ? typeof one.details?.['backup'] === 'string' && takenOf(one.details['backup'])
+          ? typeof one.details?.['backup'] === 'string' && kept.has(one.details['backup'])
           : ofTheOrg.has(one.operationId),
       ),
     );

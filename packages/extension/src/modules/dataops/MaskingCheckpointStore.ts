@@ -77,7 +77,12 @@ const progressSchema = z.object({
  * checkpoint, and a resume from it is refused rather than guessed.
  */
 const checkpointSchema = z.object({
-  /** The run that stopped: the page names it when it asks to resume. */
+  /**
+   * The run that stopped — of a resume of whole objects that stopped again,
+   * the first run it carries on, whose snapshot holds what every resume
+   * wrote over: the page names it when it asks to resume, and a resume's
+   * verification reads that snapshot.
+   */
   id: z.string().min(1).max(200),
   orgId: z.string().min(1).max(200),
   templateId: z.string().min(1).max(200),

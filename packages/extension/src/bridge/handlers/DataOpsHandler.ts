@@ -169,6 +169,7 @@ import {
   keepDataChange,
   maskedFieldsOfRun,
 } from '../../modules/dataops/dataChangesKept.js';
+import { maskingRunDetails } from '../../modules/recovery/recoveryRuns.js';
 import {
   erasedListedOf,
   erasedSinceKept,
@@ -6130,6 +6131,13 @@ export class DataOpsHandler implements DomainHandler {
      */
     let snapshot: { operationId: string; totalRecords: number } | undefined;
     /**
+     * Of a resume of whole objects, the run it carries on: the first one,
+     * whose snapshot holds what every resume writes over. A checkpoint the
+     * resume leaves keeps its id, which the next resume names and whose
+     * snapshot its verification reads; the run's entry names it too.
+     */
+    let carriesOn: string | undefined;
+    /**
      * Of a run in slices, its set as its manifest keeps it, once opened or
      * resumed: each slice's snapshot, how far its masking got, what it left.
      */
@@ -6313,7 +6321,7 @@ export class DataOpsHandler implements DomainHandler {
           return false;
         }
         checkpoints.save({
-          id: operationId,
+          id: carriesOn ?? operationId,
           orgId: payload.orgId,
           templateId: payload.templateId,
           fingerprint,
@@ -6474,6 +6482,7 @@ export class DataOpsHandler implements DomainHandler {
           );
           return;
         }
+        if (resumed.setId === undefined) carriesOn = resumed.id;
       }
       // A new run of the template while its set of slices is open is refused
       // before anything is counted: the run is resumed, or the set given up.
@@ -7820,20 +7829,19 @@ export class DataOpsHandler implements DomainHandler {
         ...run,
         ...maskingAuditOutcome(tallies, status, cancelled),
         objects: maskingAuditCounts(tallies),
-        ...(sliceSet || historyEnd
-          ? {
-              details: {
-                ...(sliceSet
-                  ? {
-                      setId: sliceSet.setId,
-                      sliceSize: sliceSet.size,
-                      ...(slicesMaskedNow.length > 0 ? { slices: slicesMaskedNow.join(',') } : {}),
-                    }
-                  : {}),
-                ...historyCounts,
-              },
-            }
-          : {}),
+        details: {
+          // Which org it ran on, and the run it carries on: Back into service
+          // reads them once the snapshot is deleted, and of a resume.
+          ...maskingRunDetails(dataChangeOrgOfRegistry(this.deps, payload.orgId), carriesOn),
+          ...(sliceSet
+            ? {
+                setId: sliceSet.setId,
+                sliceSize: sliceSet.size,
+                ...(slicesMaskedNow.length > 0 ? { slices: slicesMaskedNow.join(',') } : {}),
+              }
+            : {}),
+          ...historyCounts,
+        },
       });
       const historyWords = historyEnd ? historyRunSentence(historyEnd) : '';
       if (historyWords) this.deps.log(`[INFO] dataops:anonymize ${operationId}: ${historyWords}`);

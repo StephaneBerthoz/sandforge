@@ -144,6 +144,30 @@ describe('the maskings of a trail', () => {
     expect(second?.verification).toMatchObject({ verdict: 'incomplete', recordsNotRead: 1 });
   });
 
+  it('gives a resume the verification of the snapshot the run it carries on took', () => {
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    const trail = new AuditTrailStore(store);
+    trail.append(masked('run-1', '2026-11-18T09:00:00.000Z', 'TGT', 'partial'));
+    trail.append(
+      entry({
+        action: 'anonymize_execute',
+        operationId: 'run-2',
+        orgId: 'TGT',
+        timestamp: '2026-11-18T10:00:00.000Z',
+        details: { resumes: 'run-1' },
+      } as never),
+    );
+    trail.append(verified('run-1-snapshot', '2026-11-18T10:05:00.000Z', 'success'));
+
+    expect(maskingsOfTrail(store, 'env', () => true)).toEqual([
+      expect.objectContaining({
+        runId: 'run-2',
+        verification: expect.objectContaining({ verdict: 'clean' }),
+      }),
+    ]);
+  });
+
   it('takes the newest masking, counting a run once whichever store holds it', () => {
     const a = { runId: 'run-1', at: '2026-11-18T09:00:00.000Z', by: 'editor' as const };
     const b = { runId: 'run-2', at: '2026-11-18T10:00:00.000Z', by: 'env' as const };
@@ -184,6 +208,71 @@ describe('the maskings and loads the command line ran', () => {
     expect(maskings.map((one) => [one.runId, one.by, one.verification?.verdict])).toEqual([
       ['run-3', 'dataops', undefined],
       ['run-1', 'dataops', 'clean'],
+    ]);
+  });
+
+  it('still counts a masking of sandforge dataops, with its verification, once the snapshot it took is deleted', async () => {
+    // `dataops copies` prints the line that deletes the plain copy once the
+    // verification is clean: the snapshot's metadata goes with it, the audit
+    // entries stay, and the run names the org it ran on itself.
+    writeStore(join(journal, 'backups', 'snapshots.json'), [
+      entry({
+        action: 'anonymize_execute',
+        operationId: 'run-1',
+        orgId: 'TGT',
+        timestamp: '2026-11-18T09:00:00.000Z',
+        details: { organizationId: `${NOW}AAA` },
+      } as never),
+      verified('run-1-snapshot', '2026-11-18T09:01:00.000Z', 'success'),
+      // The same alias, another org: its entry says so, whatever is left on disk.
+      entry({
+        action: 'anonymize_execute',
+        operationId: 'run-2',
+        orgId: 'TGT',
+        timestamp: '2026-11-18T10:00:00.000Z',
+        details: { organizationId: OTHER },
+      } as never),
+      verified('run-2-snapshot', '2026-11-18T10:01:00.000Z', 'success'),
+    ]);
+
+    const maskings = await commandLineMaskingsOf(journal, NOW);
+
+    expect(maskings.map((one) => [one.runId, one.by, one.verification?.verdict])).toEqual([
+      ['run-1', 'dataops', 'clean'],
+    ]);
+  });
+
+  it('counts a resume that finished a masking stopped part way, with the verification of the snapshot the stopped run took', async () => {
+    // Stopped at the org's API limit, then carried on twice with --resume: a
+    // resume takes no snapshot, and verifies the one the first run took.
+    writeStore(
+      join(journal, 'backups', 'snapshots.json'),
+      [
+        masked('run-1', '2026-11-18T09:00:00.000Z', 'TGT', 'partial'),
+        entry({
+          action: 'anonymize_execute',
+          operationId: 'run-2',
+          orgId: 'TGT',
+          timestamp: '2026-11-19T09:00:00.000Z',
+          outcome: 'partial',
+          details: { organizationId: NOW, resumes: 'run-1' },
+        } as never),
+        entry({
+          action: 'anonymize_execute',
+          operationId: 'run-3',
+          orgId: 'TGT',
+          timestamp: '2026-11-20T09:00:00.000Z',
+          details: { organizationId: NOW, resumes: 'run-1' },
+        } as never),
+        verified('run-1-snapshot', '2026-11-20T09:30:00.000Z', 'success'),
+      ],
+      { 'backup:run-1-snapshot': { operationId: 'run-1-snapshot', organizationId: NOW } },
+    );
+
+    const maskings = await commandLineMaskingsOf(journal, NOW);
+
+    expect(maskings.map((one) => [one.runId, one.at, one.verification?.verdict])).toEqual([
+      ['run-3', '2026-11-20T09:00:00.000Z', 'clean'],
     ]);
   });
 

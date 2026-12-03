@@ -3824,7 +3824,9 @@
       "recordsNotRead": "Registros no leídos",
       "requests": "Solicitudes",
       "historyLeft": "Líneas del historial de campos restantes",
-      "anonymizeEverything": "Cada campo personal enmascarado, sus reglas tomadas de la org"
+      "anonymizeEverything": "Cada campo personal enmascarado, sus reglas tomadas de la org",
+      "organizationId": "Id. de organización",
+      "resumes": "Reanuda la ejecución"
     },
     "detailValue": {
       "contactPoints": {

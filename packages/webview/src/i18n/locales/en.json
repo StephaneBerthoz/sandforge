@@ -3824,7 +3824,9 @@
       "recordsNotRead": "Records not read",
       "requests": "Requests",
       "historyLeft": "Field history lines left",
-      "anonymizeEverything": "Every personal field masked, its rules drawn from the org"
+      "anonymizeEverything": "Every personal field masked, its rules drawn from the org",
+      "organizationId": "Organization Id",
+      "resumes": "Carries on the run"
     },
     "detailValue": {
       "contactPoints": {

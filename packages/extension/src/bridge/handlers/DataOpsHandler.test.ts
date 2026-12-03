@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DataOpsHandler } from './DataOpsHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
-import type { BaseMessage } from '@sandforge/shared';
+import type { AuditLogEntry, BaseMessage } from '@sandforge/shared';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { ErrorResolver } from '../../modules/ai/ErrorResolver.js';
 import type { AIProvider } from '../../modules/ai/ErrorResolver.js';
@@ -3350,13 +3350,17 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
     orgType = 'Sandbox',
     resumeFrom?: string,
     templateId = 'tpl-gdpr-standard',
+    run: { id?: string; organizationId?: string } = {},
   ): Promise<void> {
     const { getJsforceConnection } = await import('../../core/connection/ConnectionHelper.js');
     vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
-    (deps.orgManager.getOrg as ReturnType<typeof vi.fn>).mockReturnValue({ orgType });
+    (deps.orgManager.getOrg as ReturnType<typeof vi.fn>).mockReturnValue({
+      orgType,
+      ...(run.organizationId !== undefined ? { orgId: run.organizationId } : {}),
+    });
     await handler.handle(
       inboundRequest({
-        id: 'an-pages',
+        id: run.id ?? 'an-pages',
         type: 'dataops:anonymize',
         timestamp: Date.now(),
         payload: {
@@ -3730,6 +3734,41 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
       });
       // Finished: nothing is left to resume.
       expect(checkpointOf()).toBeUndefined();
+    });
+
+    it('keeps, through every resume, the run whose snapshot holds the values, and names it and the org in each entry', async () => {
+      // A large org stopped twice at the API limit: `--resume --verify`
+      // verifies the snapshot the first run took, and step 3 of Back into
+      // service attributes each run by the Organization Id its entry keeps.
+      const organizationId = '00Dxx0000001gPLEA2';
+      const rows = contactsOf(2500);
+      const { conn } = orgOf(rows, {
+        afterBatch: (written) => {
+          if (written === 4 || written === 8) cancelTheRun();
+        },
+      });
+      await maskContacts(conn, 'Sandbox', undefined, undefined, { id: 'run-1', organizationId });
+      expect(checkpointOf()?.id).toBe('run-1');
+
+      await maskContacts(conn, 'Sandbox', 'run-1', undefined, { id: 'run-2', organizationId });
+      // Stopped again: a page that resumes still names the first run.
+      expect(checkpointOf()?.id).toBe('run-1');
+
+      await maskContacts(conn, 'Sandbox', 'run-1', undefined, { id: 'run-3', organizationId });
+      expect(unmasked(rows)).toBe(0);
+      expect(checkpointOf()).toBeUndefined();
+
+      const runs = (audited() as AuditLogEntry[]).filter(
+        (one) => one.action === 'anonymize_execute',
+      );
+      expect(runs.map((one) => [one.operationId, one.outcome, one.details])).toEqual(
+        expect.arrayContaining([
+          ['run-1', 'cancelled', { organizationId }],
+          ['run-2', 'cancelled', { organizationId, resumes: 'run-1' }],
+          ['run-3', 'success', { organizationId, resumes: 'run-1' }],
+        ]),
+      );
+      expect(runs).toHaveLength(3);
     });
 
     it('resumes after the last batch the org answered when a cancel comes between two batches', async () => {

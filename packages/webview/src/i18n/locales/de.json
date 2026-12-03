@@ -3824,7 +3824,9 @@
       "recordsNotRead": "Nicht gelesene Datensätze",
       "requests": "Anfragen",
       "historyLeft": "Übrige Zeilen des Feldverlaufs",
-      "anonymizeEverything": "Jedes personenbezogene Feld maskiert, die Regeln aus der Org gelesen"
+      "anonymizeEverything": "Jedes personenbezogene Feld maskiert, die Regeln aus der Org gelesen",
+      "organizationId": "Organisations-ID",
+      "resumes": "Setzt den Lauf fort"
     },
     "detailValue": {
       "contactPoints": {

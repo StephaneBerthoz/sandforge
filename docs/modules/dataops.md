@@ -1005,7 +1005,8 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
   verification as the panel receives it, the Ids of what is left among it
 - **`anonymize --verify`** verifies the run once it ended, against the
   snapshot it took or its set; a resume of a run of no slice, against the
-  snapshot of the run it resumes
+  snapshot of the run it resumes -- the first run, when a resume stopped
+  short in turn and was resumed again
 - **Exit codes**: `0` no value left and every record read; `1` values left,
   records not read or not kept, or the verification refused. With
   `anonymize --verify`, the run's own code stands when it is not `0`
