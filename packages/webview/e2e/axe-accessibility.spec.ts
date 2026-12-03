@@ -3399,6 +3399,91 @@ for (const theme of SCANNED_THEMES) {
       ).toBeGreaterThan(0);
     });
 
+    test('Forge results verifying the values of a run that anonymized: what is left, and its attestation', async ({
+      page,
+    }) => {
+      await startForgeRun(bridge, page, theme, FORGE_RUN_GRAPH);
+      const written = {
+        ...FORGE_REMOVABLE_RUN,
+        forgeId: 'forge-run-anonymized',
+        config: { ...FORGE_REMOVABLE_RUN.config, anonymizePII: true },
+      };
+      await answerAll(page, 'forge:execute', 'forge:execute:response', { result: written });
+      await page.waitForSelector('[data-testid="forge-results"]', { timeout: 10_000 });
+      await expect(page.getByTestId('forge-results-masking-run')).toHaveText('Verify the values');
+
+      await page.getByTestId('forge-results-masking-run').click();
+      const asked = await bridge.waitForMessage('forge:verify-masking:request', {
+        timeout: 10_000,
+      });
+      expect(asked.payload).toEqual({ forgeId: written.forgeId });
+      await expect(page.getByTestId('forge-results-masking-verifying')).toBeVisible();
+      expectNoViolations(await checkAccessibility(page));
+
+      const copy = fakeId('003', 1);
+      await answerAll(page, 'forge:verify-masking:request', 'forge:verify-masking:response', {
+        verification: {
+          verificationId: 'forge-verify-values-1',
+          backupId: written.forgeId,
+          from: 'clone',
+          org: { name: 'QA sandbox', type: 'Sandbox' },
+          source: { name: 'UAT' },
+          anonymizationMode: 'standard',
+          rules: [{ objectApiName: 'Contact', fieldApiName: 'Email' }],
+          objects: [
+            {
+              objectApiName: 'Contact',
+              kept: 2,
+              verified: 2,
+              gone: 0,
+              notRead: 0,
+              fields: [
+                {
+                  fieldApiName: 'Email',
+                  compared: 2,
+                  left: 1,
+                  asItsRuleWrites: 0,
+                  leftIds: [copy],
+                },
+              ],
+              elsewhere: [{ fieldApiName: 'Description', as: 'email', records: 1, ids: [copy] }],
+              textFields: 4,
+              reachable: [{ fieldApiName: 'MobilePhone', as: 'phone', records: 1, ids: [copy] }],
+              changedInSource: 1,
+            },
+          ],
+          totals: {
+            kept: 2,
+            verified: 2,
+            valuesLeft: 1,
+            foundElsewhere: 1,
+            gone: 0,
+            notRead: 0,
+            notKept: 0,
+            historyLeft: 0,
+            reachable: 1,
+            changedInSource: 1,
+            sourceGone: 0,
+          },
+          reads: { requests: 6, maxRequests: 1000, stoppedAtBound: false, durationMs: 900 },
+          verdict: 'left',
+          verifiedAt: '2026-09-22T10:00:00.000Z',
+          history: null,
+        },
+      });
+      await expect(page.getByTestId('masking-verify-verdict')).toContainText('Values left');
+      await expect(page.getByTestId('masking-verify-source-apart')).toBeVisible();
+      await toMiddle(page, 'masking-verify-verdict');
+      const left = await checkAccessibility(page);
+      expectNoViolations(left);
+      expect(
+        await contrastMeasuredIn(page, left, '[data-testid="masking-verify-verdict"]'),
+      ).toBeGreaterThan(0);
+      expect(
+        await contrastMeasuredIn(page, left, '[data-testid="masking-verify-source-apart"]'),
+      ).toBeGreaterThan(0);
+    });
+
     test('Forge results telling the notes of the run from its errors, each with what it means', async ({
       page,
     }) => {

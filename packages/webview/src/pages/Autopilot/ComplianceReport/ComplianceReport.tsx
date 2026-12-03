@@ -198,6 +198,10 @@ export const ComplianceReport: React.FC = () => {
           </tbody>
         </table>
       </div>
+      {/* What the counts are: the records written, nothing read back. */}
+      <p className="text-xs text-text-secondary" data-testid="compliance-written-note">
+        {t('autopilot.report.writtenNote')}
+      </p>
 
       {/* When each object finished, as the run's messages stamped it. */}
       <ComplianceTimeline entries={report.entries} />

@@ -241,6 +241,11 @@ interface AutopilotOperation {
    * or fitted, writes the same objects or some of them.
    */
   validationRules?: Promise<AutopilotPlanValidationRules>;
+  /**
+   * Per object, what the last run of the operation wrote, as its nodes
+   * settled: what the compliance report counts, the plan's counts aside.
+   */
+  written?: ReadonlyMap<string, AuditObjectCounts>;
 }
 
 /** A plan fitted to the target's storage, what it runs with and what its fit came to. */
@@ -1422,6 +1427,8 @@ export class AutopilotHandler implements DomainHandler {
     this.executingOperations.add(operation.id);
     /** Per object, what the run wrote, as each node settles. */
     const written = new Map<string, AuditObjectCounts>();
+    // The compliance report counts what this run wrote, once it asks.
+    operation.written = written;
     /** A run is recorded once, whichever way it ends. */
     let recorded = false;
     /** What the run muted of the target's automation, once it ended. */
@@ -2257,15 +2264,33 @@ export class AutopilotHandler implements DomainHandler {
       return;
     }
     try {
-      // Of a fitted plan, the records it set out to copy: those the fit kept.
+      // What the run wrote of each object, not what its plan set out to copy:
+      // the plan's counts said every record anonymized, those the target
+      // refused and those a stop never sent among them. A report asked
+      // before any run counts none.
+      const written = new Map(
+        [...(operation.written ?? new Map<string, AuditObjectCounts>())].map(([name, counts]) => [
+          name,
+          counts.created,
+        ]),
+      );
+      // The fields the scan read for personal data, every object of the plan:
+      // it was given the number of objects, under the name of the fields.
       const scanned = operation.fit?.scan ?? operation.scanResult;
+      const fieldsScanned = [...scanned.objectDescribes.values()].reduce(
+        (sum, described) => sum + described.fields.length,
+        0,
+      );
+      // The orgs by their own ids, as the audit trail names them: it said none.
+      const organizationIdOf = (orgId: string): string =>
+        this.deps.orgManager.getOrg(orgId)?.orgId ?? orgId;
       const report = this.orchestrator.generateReport(
         operation.profile,
         operation.rules,
-        scanned.recordCounts,
-        '',
-        '',
-        scanned.totalObjectsScanned,
+        written,
+        organizationIdOf(operation.sourceOrgId),
+        organizationIdOf(operation.targetOrgId),
+        fieldsScanned,
       );
       const response = buildResponse(this.deps, msg, 'autopilot:compliance-report', { report });
       this.deps.broker.postToWebview(response);

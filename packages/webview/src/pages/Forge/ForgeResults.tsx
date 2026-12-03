@@ -90,6 +90,7 @@ import {
   runFailuresOf,
   runNotesReportLines,
   sampleReportWords,
+  verificationReportLines,
   type RunFailure,
 } from './forgeResultsExport';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -716,13 +717,15 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       }
     }
 
+    // What the run anonymized, and what Verify found of its records and their values.
+    if (result) lines.push(...verificationReportLines(result));
+
     return lines.join('\n');
   }, [
     inserted,
     linked,
     linkedToOwn,
     byThePlatform,
-    result?.sample,
     skippedObjects,
     idRemaps,
     successRate,
@@ -733,6 +736,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     notes,
     existingRecords,
     writtenWithoutFields,
+    result,
   ]);
 
   /** Copy a markdown report summary to the clipboard. */

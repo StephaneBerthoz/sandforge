@@ -1,0 +1,400 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import type { Connection } from 'jsforce';
+import type { ForgeRunVerification, MaskingVerification } from '@sandforge/shared';
+
+vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
+});
+// The records' verification is tested on its own: here it finds them all.
+vi.mock('../src/modules/forge/RunVerifier.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/modules/forge/RunVerifier.js')>();
+  return {
+    ...actual,
+    verifiedOrg: (conn: { alias: string }) => ({ org: conn.alias }),
+    RunVerifier: class {
+      async verify(): Promise<ForgeRunVerification> {
+        return {
+          verdict: 'verified',
+          verifiedAt: '2026-12-02T11:00:00.000Z',
+          attempts: 2,
+          objects: [],
+        };
+      }
+    },
+  };
+});
+// The values' verification runs as it is, unless a test answers for it.
+vi.mock('../src/modules/forge/forgeMaskingVerify.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../src/modules/forge/forgeMaskingVerify.js')>();
+  return { ...actual, verifyCloneMasking: vi.fn(actual.verifyCloneMasking) };
+});
+
+import { loadOrg, makeConn } from './sfSession.js';
+import { verifyCloneMasking, type CloneOrg } from '../src/modules/forge/forgeMaskingVerify.js';
+import { valuesOfSummary, verifyValuesAndSay } from './cloneValues.js';
+import { main } from './sandforge-clone';
+
+/** Thrown in place of `process.exit` so a test can read the code it was given. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+const TARGET_ORG = '00D000000000002AAA';
+const SOURCE_ID = '003000000000001SRC';
+const COPY_ID = '003000000000001AAA';
+
+/** The summary a run that anonymized printed with `--json`: one contact created. */
+function runSummary(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    tool: 'sandforge-clone',
+    version: 1,
+    source: 'SRC',
+    target: 'TGT',
+    targetOrgId: TARGET_ORG,
+    record: SOURCE_ID,
+    dryRun: false,
+    anonymize: true,
+    anonymizationMode: 'everything',
+    anonymizedFields: { Contact: ['Email', 'LastName'] },
+    result: {
+      remapTable: { [SOURCE_ID]: COPY_ID },
+      existingSourceIds: [],
+      updatedSourceIds: [],
+      createdByObject: [{ objectApiName: 'Contact', sourceIds: [SOURCE_ID] }],
+      writtenBetween: { first: '2026-12-01T10:00:00.000Z', last: '2026-12-01T10:00:05.000Z' },
+      contactPoints: { neutralized: true, fields: [], values: 0 },
+    },
+    elapsedMs: 9_000,
+    finishedAt: '2026-12-01T10:00:06.000Z',
+    ...overrides,
+  };
+}
+
+/** A clone's values as their verification gives them. */
+function valuesFound(change: Partial<MaskingVerification> = {}): MaskingVerification {
+  return {
+    verificationId: 'v-1',
+    backupId: 'clone-summary.json',
+    from: 'clone',
+    org: { name: 'TGT', type: 'Sandbox' },
+    source: { name: 'SRC' },
+    anonymizationMode: 'everything',
+    rules: [{ objectApiName: 'Contact', fieldApiName: 'Email' }],
+    runId: 'clone-summary.json',
+    objects: [
+      {
+        objectApiName: 'Contact',
+        kept: 1,
+        verified: 1,
+        gone: 0,
+        notRead: 0,
+        fields: [
+          {
+            fieldApiName: 'Email',
+            compared: 1,
+            left: 1,
+            asItsRuleWrites: 0,
+            leftIds: [COPY_ID],
+          },
+        ],
+        elsewhere: [],
+        textFields: 4,
+      },
+    ],
+    totals: {
+      kept: 1,
+      verified: 1,
+      valuesLeft: 1,
+      foundElsewhere: 0,
+      gone: 0,
+      notRead: 0,
+      notKept: 0,
+      historyLeft: 0,
+      reachable: 0,
+    },
+    reads: { requests: 4, maxRequests: 1000, stoppedAtBound: false, durationMs: 800 },
+    verdict: 'left',
+    verifiedAt: '2026-12-02T11:00:00.000Z',
+    history: null,
+    ...change,
+  };
+}
+
+describe('valuesOfSummary', () => {
+  it('reads what the run anonymized, in which mode, and when it began', () => {
+    const read = valuesOfSummary(runSummary(), '/runs/clone-summary.json');
+
+    expect(read).toEqual({
+      values: {
+        runId: 'clone-summary.json',
+        anonymized: { Contact: ['Email', 'LastName'] },
+        mode: 'everything',
+        contactPointsNeutralized: true,
+        startedAt: new Date('2026-12-01T09:59:57.000Z'),
+      },
+    });
+  });
+
+  it.each([
+    ['a summary that does not say whether it anonymized', { anonymize: undefined }, 'does not say'],
+    ['a run that did not anonymize', { anonymize: false }, 'did not anonymize'],
+    [
+      'a summary that names no field it anonymized',
+      { anonymizedFields: undefined },
+      'anonymizedFields',
+    ],
+    ['a run that anonymized no field', { anonymizedFields: { Contact: [] } }, 'no field'],
+  ])('refuses %s, and says the records verify without --values', (_label, change, words) => {
+    const read = valuesOfSummary(runSummary(change), 'clone-summary.json');
+
+    expect(read).toHaveProperty('refusal');
+    const { refusal } = read as { refusal: string };
+    expect(refusal).toContain(words);
+    expect(refusal).toContain('Its records can still be verified without --values.');
+  });
+});
+
+describe('verifyValuesAndSay', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-clone-values-'));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** An org holding one contact, by Id. */
+  function orgOf(row: Record<string, unknown>): CloneOrg {
+    return {
+      describe: async () => ({
+        fields: [
+          { name: 'Id', type: 'id' },
+          { name: 'LastName', type: 'string' },
+          { name: 'Email', type: 'email' },
+          { name: 'Description', type: 'textarea' },
+        ],
+      }),
+      query: async (soql) => {
+        const columns = /^SELECT (.+) FROM/.exec(soql)![1]!.split(', ');
+        return {
+          totalSize: 1,
+          records: [Object.fromEntries(columns.map((c) => [c, row[c] ?? null]))],
+        };
+      },
+    };
+  }
+
+  it('says what it found and writes an attestation with no value and no record id', async () => {
+    const lines: string[] = [];
+    const out = join(dir, 'att.md');
+    const found = await verifyValuesAndSay(
+      {
+        source: {
+          org: orgOf({ Id: SOURCE_ID, LastName: 'Okafor', Email: 'p.okafor@corp-sample.example' }),
+          name: 'SRC',
+        },
+        target: {
+          org: orgOf({
+            Id: COPY_ID,
+            LastName: 'Hale',
+            Email: 'robin.hale@example.invalid',
+            Description: 'Wrote from p.okafor@corp-sample.example.',
+          }),
+          name: 'TGT',
+          type: 'Sandbox',
+        },
+      },
+      {
+        runId: 'clone-summary.json',
+        anonymized: { Contact: ['Email', 'LastName'] },
+        mode: 'standard',
+        contactPointsNeutralized: true,
+        records: [{ objectApiName: 'Contact', ids: [COPY_ID] }],
+        remapTable: { [SOURCE_ID]: COPY_ID },
+      },
+      { verificationId: 'v-1', maxRequests: 1000, out, say: (line) => lines.push(line) },
+    );
+
+    expect(found.code).toBe(1);
+    expect(lines).toContain(
+      `    found elsewhere: Description (email address) on 1 record(s) — ${COPY_ID}`,
+    );
+    expect(lines.at(-1)).toMatch(/^attestation: .*att\.md \(SHA-256 of its JSON: [0-9a-f]{64}\)$/);
+    const attestation = readFileSync(out, 'utf8');
+    expect(attestation).toContain('- Copied from: SRC');
+    for (const never of ['p.okafor@corp-sample.example', 'Okafor', 'Hale', COPY_ID.slice(0, 15)]) {
+      expect(attestation).not.toContain(never);
+    }
+  });
+});
+
+describe('sandforge clone --verify --values', () => {
+  let dir: string;
+  let printed: string[];
+  let stdout: string[];
+  let stderr: string[];
+  let unreachable: Set<string>;
+
+  /** Run the command and return the exit code it stopped on. */
+  async function run(args: string[]): Promise<number | undefined | Error> {
+    try {
+      await main(['node', 'sandforge-clone.ts', ...args]);
+      return undefined;
+    } catch (err: unknown) {
+      if (err instanceof ExitCalled) return err.code;
+      return err as Error;
+    }
+  }
+
+  function file(content: unknown): string {
+    const path = join(dir, 'clone-summary.json');
+    writeFileSync(path, JSON.stringify(content), 'utf8');
+    return path;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-clone-values-'));
+    printed = [];
+    stdout = [];
+    stderr = [];
+    unreachable = new Set();
+    vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+      throw new ExitCalled(typeof code === 'number' ? code : undefined);
+    });
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+      printed.push(String(line));
+    });
+    vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
+      stderr.push(String(line));
+    });
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr.push(String(chunk));
+      return true;
+    });
+    vi.mocked(loadOrg).mockImplementation(async (alias) => {
+      if (unreachable.has(alias))
+        throw new Error(`No authorization information found for ${alias}.`);
+      return {
+        alias,
+        username: '',
+        instanceUrl: `https://${alias.toLowerCase()}.example.com`,
+        accessToken: 'token',
+      };
+    });
+    vi.mocked(makeConn).mockImplementation(
+      (org) =>
+        ({
+          alias: org.alias,
+          query: vi.fn(async () => ({
+            totalSize: 1,
+            done: true,
+            records: [{ Id: TARGET_ORG, IsSandbox: true }],
+          })),
+        }) as unknown as Connection,
+    );
+    vi.mocked(verifyCloneMasking).mockResolvedValue(valuesFound());
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reads the copies against their source, says what it found, and exits 1 on a value left', async () => {
+    const path = file(runSummary());
+    const out = join(dir, 'att.json');
+
+    expect(await run(['--verify', path, '--target', 'TGT', '--values', '--out', out])).toBe(1);
+
+    const [orgs, clone, options] = vi.mocked(verifyCloneMasking).mock.calls[0]!;
+    expect(orgs).toEqual({ source: { org: 'SRC' }, target: { org: 'TGT' } });
+    expect(clone).toMatchObject({
+      runId: 'clone-summary.json',
+      records: [{ objectApiName: 'Contact', ids: [COPY_ID] }],
+      remapTable: { [SOURCE_ID]: COPY_ID },
+      anonymized: { Contact: ['Email', 'LastName'] },
+      mode: 'everything',
+      contactPointsNeutralized: true,
+    });
+    expect(options).toMatchObject({
+      target: { name: 'TGT', type: 'Sandbox' },
+      source: { name: 'SRC' },
+      maxRequests: 1000,
+    });
+    expect(printed).toContain(`    Email: 1 value(s) left of 1 compared — ${COPY_ID}`);
+    expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject({
+      verdict: 'left',
+      backup: { id: 'clone-summary.json', from: 'clone' },
+    });
+  });
+
+  it('exits as the records verify when the values are clean, and gives them under masking with --json', async () => {
+    vi.mocked(verifyCloneMasking).mockResolvedValue(
+      valuesFound({
+        verdict: 'clean',
+        totals: { ...valuesFound().totals, valuesLeft: 0 },
+      }),
+    );
+    const path = file(runSummary());
+
+    expect(
+      await run([
+        '--verify',
+        path,
+        '--target',
+        'TGT',
+        '--values',
+        '--max-requests',
+        '40',
+        '--json',
+      ]),
+    ).toBeUndefined();
+
+    expect(vi.mocked(verifyCloneMasking).mock.calls[0]![2]).toMatchObject({ maxRequests: 40 });
+    const document = JSON.parse(stdout.join('')) as { masking: MaskingVerification };
+    expect(document.masking).toMatchObject({ verdict: 'clean', from: 'clone' });
+  });
+
+  it('refuses --values of a run that did not anonymize before it contacts an org, exit 2', async () => {
+    const path = file(runSummary({ anonymize: false }));
+
+    expect(await run(['--verify', path, '--target', 'TGT', '--values'])).toBe(2);
+
+    expect(stderr.join('')).toContain(`--values: ${path} is of a run that did not anonymize`);
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it('refuses --out and --max-requests without --values, exit 2', async () => {
+    const path = file(runSummary());
+
+    expect(await run(['--verify', path, '--target', 'TGT', '--out', 'att.md'])).toBe(2);
+    expect(stderr.join('')).toContain('--out go with --values');
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it('exits 1 with no value compared when the org the run read from cannot be reached', async () => {
+    unreachable.add('SRC');
+    const path = file(runSummary());
+
+    expect(await run(['--verify', path, '--target', 'TGT', '--values'])).toBe(1);
+
+    expect(verifyCloneMasking).not.toHaveBeenCalled();
+    expect(stderr.join('')).toContain("--values reads each copy's source record, and the org");
+    expect(stderr.join('')).toContain('no value was compared');
+  });
+});

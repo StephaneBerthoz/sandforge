@@ -321,6 +321,62 @@ describe('DataOpsVerifyHandler', () => {
       expect(answer('dataops:anonymize:verify:open:response')).toEqual({ status: 'opened' });
     });
 
+    it('holds a clone’s verification another handler made, its attestation saved and its copies opened', async () => {
+      const verification: MaskingVerification = {
+        verificationId: 'forge-verify-values-1',
+        backupId: 'forge-run-1',
+        from: 'clone',
+        org: { name: 'UAT', type: 'Sandbox' },
+        source: { name: 'Production copy' },
+        rules: [{ objectApiName: 'Contact', fieldApiName: 'Email' }],
+        objects: [
+          {
+            objectApiName: 'Contact',
+            kept: 1,
+            verified: 1,
+            gone: 0,
+            notRead: 0,
+            fields: [{ fieldApiName: 'Email', compared: 1, left: 0, asItsRuleWrites: 0 }],
+            elsewhere: [],
+            textFields: 3,
+            reachable: [{ fieldApiName: 'Phone', as: 'phone', records: 1, ids: [ID_2] }],
+          },
+        ],
+        totals: {
+          kept: 1,
+          verified: 1,
+          valuesLeft: 0,
+          foundElsewhere: 0,
+          gone: 0,
+          notRead: 0,
+          notKept: 0,
+          historyLeft: 0,
+          reachable: 1,
+        },
+        reads: { requests: 4, maxRequests: 1000, stoppedAtBound: false, durationMs: 10 },
+        verdict: 'left',
+        verifiedAt: '2026-12-02T08:00:00.000Z',
+        history: null,
+      };
+
+      handler.keep(verification, 'UAT');
+      await send('dataops:anonymize:verify:open', {
+        verificationId: verification.verificationId,
+        recordId: ID_2,
+      });
+      await send('dataops:anonymize:verify:export', {
+        verificationId: verification.verificationId,
+        format: 'markdown',
+      });
+
+      expect(open.mock.calls.map(([url]) => url)).toEqual([
+        `https://example.my.salesforce.com/lightning/r/Contact/${ID_2}/view`,
+      ]);
+      const [, text] = save.mock.calls[0]!;
+      expect(String(text)).toContain('- Copied from: Production copy');
+      expect(String(text)).not.toContain(ID_2);
+    });
+
     it('refuses a record the verification did not list, opening nothing', async () => {
       const verificationId = await verified();
 

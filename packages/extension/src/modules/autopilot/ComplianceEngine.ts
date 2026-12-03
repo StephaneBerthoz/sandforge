@@ -1,7 +1,9 @@
 /**
  * ComplianceEngine — Maps PII detections to anonymization rules based on compliance frameworks.
  * Includes built-in rule sets for GDPR, CCPA, HIPAA, and PCI-DSS.
- * Generates tamper-evident compliance reports with SHA-256 checksums.
+ * Generates the compliance report of a run: what it was set to anonymize and
+ * the records it wrote, with the SHA-256 of its entries — a checksum anyone
+ * can compute again, which no key goes into: it does not prove who wrote it.
  */
 
 import { createHash, randomUUID } from 'node:crypto';
@@ -42,7 +44,8 @@ const ALL_METHODS: readonly AnonymizationMethod[] = [
 /**
  * Maps PII detections to anonymization rules based on compliance frameworks.
  * Includes built-in rule sets for GDPR, CCPA, HIPAA, and PCI-DSS.
- * Generates tamper-evident compliance reports.
+ * Generates the compliance report of a run, which says what it wrote and
+ * reads nothing back.
  */
 export class ComplianceEngine {
   private readonly builtInRules: Map<ComplianceFrameworkType, ComplianceRule[]>;
@@ -168,14 +171,16 @@ export class ComplianceEngine {
   }
 
   /**
-   * Generate a compliance report after execution.
-   * Includes SHA-256 checksum for tamper detection.
+   * Generate a compliance report after execution, with the SHA-256 of its
+   * entries: a checksum anyone can compute again, not a signature.
    * @param profile - The compliance profile used during execution.
    * @param rules - The anonymization rules that were applied.
-   * @param recordCounts - Map of object API name to number of records processed.
-   * @param sourceOrgId - Source Salesforce org identifier.
-   * @param targetOrgId - Target Salesforce org identifier.
-   * @param totalFieldsScanned - Total number of fields scanned for PII.
+   * @param recordCounts - Per object, the records the run wrote: each entry
+   *   of the object counts them. The plan's counts said records anonymized
+   *   that the target refused or a stop never sent.
+   * @param sourceOrgId - The source org's Organization Id.
+   * @param targetOrgId - The target org's Organization Id.
+   * @param totalFieldsScanned - The fields of the plan's objects scanned for PII.
    * @returns A complete compliance report with checksum.
    */
   generateReport(

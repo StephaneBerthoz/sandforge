@@ -2,7 +2,10 @@
  * The attestation of a masking's verification: what a person hands on to
  * show an org was masked — the org, the template and its rules, the run, the
  * backup its values were kept in, and the counts the verification found — in
- * JSON, and in Markdown carrying the SHA-256 of that JSON.
+ * JSON, and in Markdown carrying the SHA-256 of that JSON. A Forge clone's
+ * names the org it was copied from in place of a backup, and counts what a
+ * clone's verification counts besides: copies whose source is gone or changed
+ * since the run, and contact points that still reach someone.
  *
  * It holds no value read from the org and no record Id: the Ids of the
  * records with a value left are the page's, to open or mask them again, and
@@ -14,6 +17,7 @@ import { createHash } from 'node:crypto';
 import type {
   MaskingFoundAs,
   MaskingHistoryLeft,
+  MaskingReachableAs,
   MaskingVerdict,
   MaskingVerification,
   MaskingVerifiedFrom,
@@ -46,6 +50,11 @@ export interface AttestedObject {
     asItsRuleWrites: number;
   }>;
   elsewhere: Array<{ fieldApiName: string; as: MaskingFoundAs; records: number }>;
+  /** Of a clone: copies whose source changed since the run, gone from the source. */
+  changedInSource?: number;
+  sourceGone?: number;
+  /** Of a clone: contact points that still reach someone, per field. */
+  reachable?: Array<{ fieldApiName: string; as: MaskingReachableAs; records: number }>;
 }
 
 /** An attestation, as its JSON holds it. */
@@ -55,6 +64,8 @@ export interface MaskingAttestation {
   verifiedAt: string;
   verdict: MaskingVerdict;
   org: { name: string; type?: string };
+  /** Of a clone, the org it was copied from. */
+  source?: { name: string; type?: string };
   template: { id?: string; name: string } | null;
   /**
    * What the masking anonymized by default: `everything` for the automatic
@@ -81,12 +92,15 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
     verifiedAt: verification.verifiedAt,
     verdict: verification.verdict,
     org: { ...verification.org },
+    ...(verification.source ? { source: { ...verification.source } } : {}),
     template: verification.template ? { ...verification.template } : null,
-    anonymizationMode: verification.template
-      ? verification.template.id === AUTO_PERSONAL_TEMPLATE_ID
-        ? 'everything'
-        : 'standard'
-      : null,
+    anonymizationMode:
+      verification.anonymizationMode ??
+      (verification.template
+        ? verification.template.id === AUTO_PERSONAL_TEMPLATE_ID
+          ? 'everything'
+          : 'standard'
+        : null),
     rules: verification.rules.map((rule) => ({ ...rule })),
     run: verification.runId !== undefined ? { id: verification.runId } : {},
     backup: {
@@ -116,6 +130,18 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
         as: e.as,
         records: e.records,
       })),
+      ...(o.changedInSource !== undefined ? { changedInSource: o.changedInSource } : {}),
+      ...(o.sourceGone !== undefined ? { sourceGone: o.sourceGone } : {}),
+      // The fields and the counts: the Ids of the copies are the page's.
+      ...(o.reachable
+        ? {
+            reachable: o.reachable.map((r) => ({
+              fieldApiName: r.fieldApiName,
+              as: r.as,
+              records: r.records,
+            })),
+          }
+        : {}),
     })),
     ...(verification.slices ? { slices: { ...verification.slices } } : {}),
     reads: { ...verification.reads },
@@ -142,11 +168,33 @@ const VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
     'Incomplete: no value was found left, but records were not read, or no slice kept them.',
 };
 
+/**
+ * What a verdict says of a clone, its copies set against the source they were
+ * made from: in its attestation, and on the command line.
+ */
+export const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
+  clean:
+    'No value left: every copy was read and set against its source record, and none holds a ' +
+    'value of it, nor an address or a number that reaches someone.',
+  left:
+    'Values left: copies still hold a value of their source record, in an anonymized field or ' +
+    'in another text field, or an address or a number that reaches someone.',
+  incomplete:
+    'Incomplete: no value was found left, but copies were not read, their source record is ' +
+    'gone or changed since the run, or an anonymized field was not compared.',
+};
+
 /** What a value found elsewhere was found as. */
 const FOUND_AS_WORDS: Readonly<Record<MaskingFoundAs, string>> = {
   email: 'email address',
   phone: 'phone number (last 8 digits)',
   name: 'full name',
+};
+
+/** What a contact point that still reaches someone was found as. */
+const REACHABLE_AS_WORDS: Readonly<Record<MaskingReachableAs, string>> = {
+  email: 'email address',
+  phone: 'phone number',
 };
 
 /**
@@ -178,52 +226,99 @@ export function attestationMarkdown(verification: MaskingVerification): string {
   const attested = attestationOf(verification);
   const { sha256 } = attestationJson(verification);
   const { totals, reads } = attested;
+  const clone = attested.backup.from === 'clone';
+  const named = (org: { name: string; type?: string }): string =>
+    `${org.name}${org.type ? ` (${org.type})` : ''}`;
   const lines: string[] = [
     '# Masking attestation',
     '',
-    `- Org: ${attested.org.name}${attested.org.type ? ` (${attested.org.type})` : ''}`,
-    `- Template: ${attested.template?.name ?? 'not recorded'}`,
+    `- Org: ${named(attested.org)}`,
+    // A clone's copies are set against the org they were made from, which no
+    // template masked: the run and the records it read again stand there.
+    ...(clone
+      ? [
+          `- Copied from: ${attested.source ? named(attested.source) : 'not recorded'}`,
+          `- Clone run: ${attested.run.id ?? attested.backup.id}` +
+            `${attested.backup.keptAt ? `, begun ${attested.backup.keptAt}` : ''}`,
+        ]
+      : [`- Template: ${attested.template?.name ?? 'not recorded'}`]),
     `- Anonymization: ${
       attested.anonymizationMode === 'everything'
         ? 'everything, every personal field of its objects'
         : attested.anonymizationMode === 'standard'
-          ? "standard, the template's rules"
+          ? clone
+            ? 'standard, the personal fields its selection named'
+            : "standard, the template's rules"
           : 'not recorded'
     }`,
-    `- Masking run: ${attested.run.id ?? 'not recorded'}`,
-    `- Values kept in: ${attested.backup.from === 'slices' ? 'set of slices' : 'snapshot'} ` +
-      `${attested.backup.id}${attested.backup.keptAt ? `, taken ${attested.backup.keptAt}` : ''}`,
+    ...(clone
+      ? [
+          '- Values compared with: the source record of each copy, read again by Id in the org ' +
+            'copied from',
+        ]
+      : [
+          `- Masking run: ${attested.run.id ?? 'not recorded'}`,
+          `- Values kept in: ${attested.backup.from === 'slices' ? 'set of slices' : 'snapshot'} ` +
+            `${attested.backup.id}${attested.backup.keptAt ? `, taken ${attested.backup.keptAt}` : ''}`,
+        ]),
     `- Verified: ${attested.verifiedAt}, ${reads.requests} request(s) of at most ` +
       `${reads.maxRequests}, in ${Math.round(reads.durationMs / 1000)} s` +
       (reads.stoppedAtBound ? ', stopped at that bound' : ''),
-    `- Verdict: ${VERDICT_WORDS[attested.verdict]}`,
+    `- Verdict: ${(clone ? CLONE_VERDICT_WORDS : VERDICT_WORDS)[attested.verdict]}`,
     '',
     '## Counts',
     '',
-    ...table(
-      [
-        'Records kept',
-        'Verified',
-        'Values left',
-        'Found elsewhere',
-        'Gone since',
-        'Not read',
-        'Not kept',
-        'History lines left',
-      ],
-      [
-        [
-          totals.kept,
-          totals.verified,
-          totals.valuesLeft,
-          totals.foundElsewhere,
-          totals.gone,
-          totals.notRead,
-          totals.notKept,
-          attested.history ? totals.historyLeft : 'not read',
-        ],
-      ],
-    ),
+    ...(clone
+      ? table(
+          [
+            'Records copied',
+            'Verified',
+            'Values left',
+            'Found elsewhere',
+            'Gone from the copy',
+            'Not read',
+            'Gone from the source',
+            'Changed in the source',
+            'Reaching someone',
+          ],
+          [
+            [
+              totals.kept,
+              totals.verified,
+              totals.valuesLeft,
+              totals.foundElsewhere,
+              totals.gone,
+              totals.notRead,
+              totals.sourceGone ?? 0,
+              totals.changedInSource ?? 0,
+              totals.reachable ?? 0,
+            ],
+          ],
+        )
+      : table(
+          [
+            'Records kept',
+            'Verified',
+            'Values left',
+            'Found elsewhere',
+            'Gone since',
+            'Not read',
+            'Not kept',
+            'History lines left',
+          ],
+          [
+            [
+              totals.kept,
+              totals.verified,
+              totals.valuesLeft,
+              totals.foundElsewhere,
+              totals.gone,
+              totals.notRead,
+              totals.notKept,
+              attested.history ? totals.historyLeft : 'not read',
+            ],
+          ],
+        )),
     '',
   ];
   if (attested.slices) {
@@ -243,12 +338,17 @@ export function attestationMarkdown(verification: MaskingVerification): string {
     '',
   );
   for (const object of attested.objects) {
+    const notRead = `${object.notRead}${object.notReadCode ? ` (${object.notReadCode})` : ''}`;
     lines.push(
       `## ${object.objectApiName}`,
       '',
-      `Kept ${object.kept}, verified ${object.verified}, gone since ${object.gone}, not read ` +
-        `${object.notRead}${object.notReadCode ? ` (${object.notReadCode})` : ''}; ` +
-        `${object.textFields} text field(s) read for values found elsewhere.`,
+      clone
+        ? `Copied ${object.kept}, verified ${object.verified}, gone from the copy ${object.gone}, ` +
+            `not read ${notRead}, gone from the source ${object.sourceGone ?? 0}, changed in ` +
+            `the source since the run ${object.changedInSource ?? 0}; ${object.textFields} text ` +
+            'field(s) read for values found elsewhere.'
+        : `Kept ${object.kept}, verified ${object.verified}, gone since ${object.gone}, not read ` +
+            `${notRead}; ${object.textFields} text field(s) read for values found elsewhere.`,
       '',
     );
     if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
@@ -281,9 +381,26 @@ export function attestationMarkdown(verification: MaskingVerification): string {
         '',
       );
     }
+    if (object.reachable && object.reachable.length > 0) {
+      lines.push(
+        'Reaching someone:',
+        '',
+        ...table(
+          ['Field', 'Found as', 'Records'],
+          object.reachable.map((r) => [r.fieldApiName, REACHABLE_AS_WORDS[r.as], r.records]),
+        ),
+        '',
+      );
+    }
   }
   lines.push('## Field history', '');
-  if (attested.history) {
+  if (clone) {
+    lines.push(
+      'Not read: the copies were created by the run, and their field history holds only what ' +
+        'was written in this org.',
+      '',
+    );
+  } else if (attested.history) {
     lines.push(
       'Lines of field history still holding a value of a masked field, for the records verified:',
       '',

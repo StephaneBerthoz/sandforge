@@ -1,0 +1,563 @@
+/**
+ * Whether a Forge clone that anonymized left a value of its source in the
+ * target: each record the run created, read in the target, set against its
+ * source record, read again in the source by the id the run's id map keeps —
+ * the verification of a masking (`verifyMasking`), its kept values the
+ * source's own.
+ *
+ * Verify read the run's records back for their presence, their lookups and
+ * their changes, and nothing of their values; the report of an anonymized
+ * run said which fields it anonymized and nothing read them again. A value
+ * the target's automation wrote back, a long text the mode standard copied
+ * with an address in it, a field the selection left out, all stayed in the
+ * copy while the run read as anonymized. Counted per object and per field,
+ * as a masking's verification counts them:
+ * - a value left: an anonymized field of the copy that still holds the
+ *   source's value;
+ * - a value found elsewhere: an address, a number or a full name of the
+ *   source's anonymized fields in another text field of the copy;
+ * - a contact point that still reaches someone: an address under no domain
+ *   kept from resolving, a number out of the range kept for fiction, in an
+ *   email or a phone field the run anonymized — in every one when it
+ *   neutralized the contact points, as it does unless told to keep them.
+ * A source record modified after the run began is compared all the same and
+ * counted apart: what it held when it was copied may be gone. One the source
+ * no longer gives back is counted apart, never compared.
+ *
+ * Each org is read by Id, two hundred records a request, under the user's
+ * field-level security: an anonymized field the source does not show is
+ * named and left uncompared. The requests of both orgs are held to one bound,
+ * half of it for each. Nothing read is kept past its batch, and nothing of a
+ * value leaves the comparison: counts, names, and the ids of the copies, for
+ * the page to open.
+ */
+
+import type {
+  ForgeGraph,
+  ForgeRunObjectRecords,
+  MaskingReachable,
+  MaskingReachableAs,
+  MaskingVerification,
+  MaskingVerifiedObject,
+  RunAnonymizationMode,
+} from '@sandforge/shared';
+
+import { everythingKindOf } from '../dataops/everyPersonalField.js';
+import {
+  VERIFY_IDS_SHOWN,
+  VERIFY_MAX_REQUESTS,
+  codeOf,
+  readGroups,
+  verifyMasking,
+  type MaskingRuleKept,
+} from '../dataops/maskingVerification.js';
+import { isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
+import { ForgeAnonymizer } from './ForgeAnonymizer.js';
+import { knowsItsFields } from './GraphDiscoveryService.js';
+import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
+import type { SourceOrg } from './RunVerifier.js';
+import { drawnContactPointOf } from './stages/contactPointForms.js';
+
+/** What a verification of a clone's values reads of either org: its describes, its records by Id. */
+export type CloneOrg = SourceOrg;
+
+/** A clone whose values are verified, as its history entry or its summary keeps it. */
+export interface CloneToVerify {
+  /** The run, by its history entry's id or its summary's name: what the attestation names it by. */
+  runId: string;
+  /**
+   * Per object, the run's records by their ids in the target: what it
+   * created, less what its removals took.
+   */
+  records: readonly ForgeRunObjectRecords[];
+  /** Source id to target id, as the run kept it: what each copy is set against. */
+  remapTable: Readonly<Record<string, string>>;
+  /** Per object, the source fields the run anonymized. */
+  anonymized: Readonly<Record<string, readonly string[]>>;
+  /** What it anonymized: in `everything`, long texts are redacted where they stand. */
+  mode: RunAnonymizationMode;
+  /** Whether it neutralized every address and phone number, as it does unless told to keep them. */
+  contactPointsNeutralized: boolean;
+  /** Per object, a source field and the target field the run wrote it under. */
+  fieldMappings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** When the run began: a source record modified after it changed since. */
+  startedAt?: Date;
+}
+
+/** How a verification of a clone's values is run. */
+export interface CloneVerifyOptions {
+  verificationId: string;
+  /** The org the run wrote to, as the page names it. */
+  target: { name: string; type?: string };
+  /** The org it read from, as the page names it. */
+  source: { name: string; type?: string };
+  /** The most requests both orgs are sent together. Default {@link VERIFY_MAX_REQUESTS}. */
+  maxRequests?: number;
+  idsShown?: number;
+  signal?: AbortSignal;
+  now?: () => number;
+}
+
+/**
+ * The fields a run anonymized, per object, as its graph selected them: those
+ * of every node that knows its fields, included or not — a node left out of
+ * the copy still has a parent of it written as the selection says — each once.
+ */
+export function anonymizedFieldsOfGraph(
+  graph: Pick<ForgeGraph, 'nodes'>,
+): Record<string, string[]> {
+  const fields: Record<string, string[]> = {};
+  for (const node of graph.nodes) {
+    if (!knowsItsFields(node)) continue;
+    const names = [...new Set(node.anonymizeFields ?? [])];
+    if (names.length > 0) fields[node.objectApiName] = names;
+  }
+  return fields;
+}
+
+/** A record by its first fifteen characters, whichever length its id is written in. */
+function keyOf(id: string): string {
+  return id.slice(0, 15);
+}
+
+/** An object's entry of a map keyed by API name, whatever the case it is written in. */
+function ofObject<T>(map: Readonly<Record<string, T>> | undefined, object: string): T | undefined {
+  if (!map) return undefined;
+  if (object in map) return map[object];
+  const key = Object.keys(map).find((k) => k.toLowerCase() === object.toLowerCase());
+  return key === undefined ? undefined : map[key];
+}
+
+/** The fields of a describe, as far as they are read here. */
+function fieldsOf(described: unknown): Array<{ name: string; type: string }> {
+  const fields = (described as { fields?: unknown } | null)?.fields;
+  if (!Array.isArray(fields)) return [];
+  return fields.flatMap((field: unknown) => {
+    const { name, type } = (field ?? {}) as { name?: unknown; type?: unknown };
+    return typeof name === 'string' ? [{ name, type: typeof type === 'string' ? type : '' }] : [];
+  });
+}
+
+/** The parts of an address the mode `everything` empties, a list of the org's holding them. */
+const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)$/;
+
+/** An address within a text, as the run's contact point stage finds one. */
+const ADDRESS_IN_TEXT = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+
+/** Digits a number takes at the least to be dialled, as the contact point stage reads one in a text. */
+const DIALLED_DIGITS = 7;
+
+/**
+ * How the run wrote an anonymized field, for what makes a value it wrote the
+ * value it read: `redacted`, a long text the mode `everything` redacted where
+ * it stands; `number`, a field of a phone, which a value holding no number
+ * leaves as it was; `addresses`, a text of an email, which a value holding no
+ * address leaves as it was. Any other field the run wrote otherwise.
+ */
+type WrittenAs = 'redacted' | 'number' | 'addresses';
+
+/** One object of the clone as it is planned and read. */
+interface ObjectPlan {
+  objectApiName: string;
+  /** Each copy and its source record. */
+  pairs: Array<{ target: string; source?: string }>;
+  /** Source field names to read, and the target names they are compared under. */
+  columns: Array<{ source: string; target: string }>;
+  /** The anonymized fields the source does not show, by their target names. */
+  unseen: string[];
+  /** Whether the source keeps when its records were last modified, and under which field. */
+  modifiedField?: string;
+  /** Why the source refused the object, as a code. */
+  refused?: string;
+  /** The target refused a read of the object: what is left of it is not read. */
+  targetRefused?: boolean;
+  /** Target requests the last batch took: what the next one is expected to take. */
+  targetPerBatch: number;
+  changed: number;
+  sourceGone: number;
+  /** How the run wrote each field, by its target name lower-cased. */
+  writtenAs: Map<string, WrittenAs>;
+  /** The email and phone fields of the copies read for a contact point, by target name. */
+  reach: Map<string, MaskingReachableAs>;
+  reached: Map<string, MaskingReachable>;
+}
+
+/**
+ * Whether a value of an email or a phone field reaches someone: an address,
+ * or a number of seven digits or more, that is not one nobody holds — on a
+ * reserved domain, in a range kept for fiction — as the run writes it, and
+ * as a Sync run's verification reads it (`drawnContactPointOf`). A value that
+ * holds no address nor number — "ask reception" — reaches nobody.
+ */
+function reaches(as: MaskingReachableAs, value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const held = value.trim();
+  const contactPoint =
+    as === 'email' ? ADDRESS_IN_TEXT.test(held) : held.replace(/\D/g, '').length >= DIALLED_DIGITS;
+  return contactPoint && drawnContactPointOf(held) === undefined;
+}
+
+/**
+ * Verify the values of a clone that anonymized: every copy of the objects it
+ * anonymized fields of read in the target, and set against its source record,
+ * read again in the source.
+ *
+ * @returns What it found, from `clone`; never throws for what either org
+ *   refuses, which is counted as not read, under its code.
+ */
+export async function verifyCloneMasking(
+  orgs: { source: CloneOrg; target: CloneOrg },
+  clone: CloneToVerify,
+  options: CloneVerifyOptions,
+): Promise<MaskingVerification> {
+  const now = options.now ?? Date.now;
+  const started = now();
+  const max = options.maxRequests ?? VERIFY_MAX_REQUESTS;
+  const idsShown = options.idsShown ?? VERIFY_IDS_SHOWN;
+  // Half the bound for each org: the target's is the masking verification's own.
+  const sourceBound = Math.floor(max / 2);
+  const targetBound = max - sourceBound;
+  let sourceRequests = 0;
+  let targetRequests = 0;
+  let stopped = false;
+  const since =
+    clone.startedAt !== undefined ? clone.startedAt.getTime() - CLOCK_LEEWAY_MS : undefined;
+  const categories = new ForgeAnonymizer();
+
+  const sourceOf = new Map<string, string>();
+  for (const [source, target] of Object.entries(clone.remapTable)) {
+    sourceOf.set(keyOf(target), source);
+  }
+
+  const plans = new Map<string, ObjectPlan>();
+  const rules: MaskingRuleKept[] = [];
+  /** Objects none of whose anonymized fields the source shows: said, never read. */
+  const unread: MaskingVerifiedObject[] = [];
+  for (const { objectApiName, ids } of clone.records) {
+    const named = ofObject(clone.anonymized, objectApiName) ?? [];
+    if (named.length === 0 || plans.has(objectApiName)) continue;
+    const renamed = ofObject(clone.fieldMappings, objectApiName) ?? {};
+    const targetName = (field: string): string => renamed[field] ?? field;
+    const plan: ObjectPlan = {
+      objectApiName,
+      pairs: ids.map((target) => ({ target, source: sourceOf.get(keyOf(target)) })),
+      columns: [],
+      unseen: [],
+      targetPerBatch: 1,
+      changed: 0,
+      sourceGone: 0,
+      writtenAs: new Map(),
+      reach: new Map(),
+      reached: new Map(),
+    };
+    let described: Array<{ name: string; type: string }> | undefined;
+    if (sourceRequests + 1 > sourceBound) {
+      stopped = true;
+      plan.refused = 'MAX_REQUESTS';
+    } else {
+      try {
+        sourceRequests += 1;
+        described = fieldsOf(await orgs.source.describe(objectApiName));
+      } catch (err: unknown) {
+        plan.refused = codeOf(err);
+      }
+    }
+    const byName = new Map((described ?? []).map((f) => [f.name.toLowerCase(), f]));
+    for (const name of named) {
+      const field = byName.get(name.toLowerCase());
+      if (described && !field) {
+        plan.unseen.push(targetName(name));
+        continue;
+      }
+      const sourceName = field?.name ?? name;
+      const target = targetName(sourceName);
+      const type = field?.type ?? '';
+      plan.columns.push({ source: sourceName, target });
+      const kind =
+        clone.mode === 'everything'
+          ? everythingKindOf(objectApiName, { name: sourceName, type })
+          : undefined;
+      const method =
+        kind === 'free_text'
+          ? 'redact'
+          : kind === 'birthdate' || (kind === 'address' && LISTED_ADDRESS_PART.test(sourceName))
+            ? 'nullify'
+            : undefined;
+      const category = categories.categorizeField(sourceName, type);
+      if (kind === 'free_text') plan.writtenAs.set(target.toLowerCase(), 'redacted');
+      else if (category === 'phone') plan.writtenAs.set(target.toLowerCase(), 'number');
+      else if (category === 'email' && type.toLowerCase() !== 'email') {
+        plan.writtenAs.set(target.toLowerCase(), 'addresses');
+      }
+      rules.push({ objectApiName, fieldApiName: target, ...(method ? { method } : {}) });
+    }
+    plan.modifiedField = ['LastModifiedDate', 'SystemModstamp'].find((f) =>
+      byName.has(f.toLowerCase()),
+    );
+    if (plan.columns.length === 0 && plan.refused === undefined) {
+      // Nothing the source shows to compare: the object is said, and not read.
+      unread.push({
+        objectApiName,
+        kept: plan.pairs.length,
+        verified: 0,
+        gone: 0,
+        notRead: plan.pairs.length,
+        fields: [],
+        elsewhere: [],
+        textFields: 0,
+        fieldsUnseen: plan.unseen,
+      });
+      continue;
+    }
+    plans.set(objectApiName, plan);
+  }
+
+  /** The source's rows of one batch of copies, read by the source ids, or why they were not. */
+  const readSource = async (
+    plan: ObjectPlan,
+    sourceIds: string[],
+  ): Promise<Map<string, Record<string, unknown>>> => {
+    const read = new Map<string, Record<string, unknown>>();
+    const fields = [
+      ...plan.columns.map((c) => c.source),
+      ...(plan.modifiedField ? [plan.modifiedField] : []),
+    ];
+    const counted = {
+      query: (soql: string) => {
+        sourceRequests += 1;
+        return orgs.source.query(soql);
+      },
+    };
+    for (const group of readGroups([...new Set(fields)])) {
+      for (const row of await readRecordsById(counted, plan.objectApiName, group, sourceIds)) {
+        if (typeof row.Id !== 'string') continue;
+        read.set(keyOf(row.Id), { ...read.get(keyOf(row.Id)), ...row });
+      }
+    }
+    return read;
+  };
+
+  /** A copy whose source was not read: an Id the verification counts as not read. */
+  const notReadRow = (): Record<string, unknown> => ({ Id: '' });
+
+  const verification = await verifyMasking(
+    {
+      describe: async (objectApiName) => {
+        targetRequests += 1;
+        const described = await orgs.target.describe(objectApiName);
+        const plan = plans.get(objectApiName);
+        if (plan) {
+          const anonymized = new Set(plan.columns.map((c) => c.target.toLowerCase()));
+          for (const field of fieldsOf(described)) {
+            const type = field.type.toLowerCase();
+            if (type !== 'email' && type !== 'phone') continue;
+            if (clone.contactPointsNeutralized || anonymized.has(field.name.toLowerCase())) {
+              plan.reach.set(field.name, type);
+            }
+          }
+        }
+        return described;
+      },
+      query: async (soql) => {
+        targetRequests += 1;
+        const object = /\bFROM\s+(\w+)/i.exec(soql)?.[1];
+        const plan = object !== undefined ? plans.get(object) : undefined;
+        let answer: Awaited<ReturnType<CloneOrg['query']>>;
+        try {
+          answer = await orgs.target.query(soql);
+        } catch (err: unknown) {
+          if (plan) plan.targetRefused = true;
+          throw err;
+        }
+        if (plan && plan.reach.size > 0) {
+          for (const record of answer.records) {
+            const row = (record ?? {}) as Record<string, unknown>;
+            if (!isRecordId(row.Id)) continue;
+            for (const [field, as] of plan.reach) {
+              if (!(field in row)) continue;
+              if (!reaches(as, row[field])) continue;
+              const found = plan.reached.get(field) ?? { fieldApiName: field, as, records: 0 };
+              found.records += 1;
+              if ((found.ids ??= []).length < idsShown) found.ids.push(row.Id);
+              plan.reached.set(field, found);
+            }
+          }
+        }
+        return answer;
+      },
+      kept: async (_runId, objectApiName, size) => {
+        const plan = plans.get(objectApiName);
+        if (!plan) return null;
+        return {
+          async *[Symbol.asyncIterator]() {
+            for (let at = 0; at < plan.pairs.length; at += size) {
+              const batch = plan.pairs.slice(at, at + size);
+              const groups = readGroups([
+                ...plan.columns.map((c) => c.source),
+                ...(plan.modifiedField ? [plan.modifiedField] : []),
+              ]).length;
+              const pastBound =
+                sourceRequests + groups > sourceBound ||
+                targetRequests + plan.targetPerBatch > targetBound;
+              if (
+                plan.refused !== undefined ||
+                plan.targetRefused === true ||
+                options.signal?.aborted === true ||
+                pastBound
+              ) {
+                if (pastBound && plan.refused === undefined && plan.targetRefused !== true) {
+                  stopped = true;
+                }
+                yield batch.map(notReadRow);
+                continue;
+              }
+              const sourceIds = batch.flatMap((pair) =>
+                pair.source !== undefined && isRecordId(pair.source) ? [pair.source] : [],
+              );
+              let rows: Map<string, Record<string, unknown>>;
+              try {
+                rows = sourceIds.length > 0 ? await readSource(plan, sourceIds) : new Map();
+              } catch (err: unknown) {
+                plan.refused = codeOf(err);
+                yield batch.map(notReadRow);
+                continue;
+              }
+              const kept = batch.map((pair) => {
+                if (pair.source === undefined) return notReadRow();
+                const row = rows.get(keyOf(pair.source));
+                if (!row) {
+                  plan.sourceGone += 1;
+                  return notReadRow();
+                }
+                const modified = plan.modifiedField ? row[plan.modifiedField] : undefined;
+                if (
+                  since !== undefined &&
+                  typeof modified === 'string' &&
+                  Date.parse(modified) > since
+                ) {
+                  plan.changed += 1;
+                }
+                const copy: Record<string, unknown> = { Id: pair.target };
+                for (const column of plan.columns) copy[column.target] = row[column.source];
+                return copy;
+              });
+              const before = targetRequests;
+              yield kept;
+              // What the masking verification sent the target for the batch.
+              if (targetRequests > before) plan.targetPerBatch = targetRequests - before;
+            }
+          },
+        };
+      },
+    },
+    {
+      from: 'clone',
+      backupId: clone.runId,
+      rules,
+      runId: clone.runId,
+      ...(clone.startedAt !== undefined ? { keptAt: clone.startedAt.toISOString() } : {}),
+      parts: [...plans.values()].map((plan) => ({
+        objectApiName: plan.objectApiName,
+        snapshotId: clone.runId,
+        records: plan.pairs.length,
+      })),
+    },
+    {
+      verificationId: options.verificationId,
+      org: options.target,
+      maxRequests: targetBound,
+      idsShown,
+      ...(options.signal ? { signal: options.signal } : {}),
+      now,
+      asItsRuleWrites: (rule, kept) => {
+        const as = plans.get(rule.objectApiName)?.writtenAs.get(rule.fieldApiName.toLowerCase());
+        if (as === 'redacted') return true;
+        if (typeof kept !== 'string') return false;
+        if (as === 'number') return !/\d/.test(kept);
+        if (as === 'addresses') return !ADDRESS_IN_TEXT.test(kept);
+        return false;
+      },
+    },
+  );
+
+  let sourceGone = 0;
+  let changedInSource = 0;
+  let reachable = 0;
+  let unseenAdded = false;
+  const objects: MaskingVerifiedObject[] = verification.objects.map((object) => {
+    const plan = plans.get(object.objectApiName);
+    if (!plan) return object;
+    const reached = [...plan.reached.values()];
+    sourceGone += plan.sourceGone;
+    changedInSource += plan.changed;
+    reachable += reached.reduce((sum, r) => sum + r.records, 0);
+    if (plan.unseen.length > 0) unseenAdded = true;
+    const unseen = [...(object.fieldsUnseen ?? []), ...plan.unseen];
+    const code =
+      plan.refused !== undefined && plan.refused !== 'MAX_REQUESTS' ? plan.refused : undefined;
+    return {
+      ...object,
+      // A copy the source no longer gives back is counted as such, not as unread.
+      notRead: object.notRead - plan.sourceGone,
+      ...(object.notReadCode === undefined && code !== undefined ? { notReadCode: code } : {}),
+      ...(unseen.length > 0 ? { fieldsUnseen: unseen } : {}),
+      ...(plan.changed > 0 ? { changedInSource: plan.changed } : {}),
+      ...(plan.sourceGone > 0 ? { sourceGone: plan.sourceGone } : {}),
+      ...(reached.length > 0 ? { reachable: reached } : {}),
+    };
+  });
+  const apart = unread.reduce((sum, o) => sum + o.kept, 0);
+  const totals = {
+    ...verification.totals,
+    kept: verification.totals.kept + apart,
+    notRead: verification.totals.notRead - sourceGone + apart,
+    changedInSource,
+    sourceGone,
+    reachable,
+  };
+  const stoppedAtBound = verification.reads.stoppedAtBound || stopped;
+  const verdict =
+    verification.verdict === 'left' || reachable > 0
+      ? 'left'
+      : verification.verdict === 'incomplete' ||
+          stoppedAtBound ||
+          unseenAdded ||
+          unread.length > 0 ||
+          sourceGone + changedInSource + totals.notRead > 0
+        ? 'incomplete'
+        : 'clean';
+  return {
+    ...verification,
+    source: options.source,
+    anonymizationMode: clone.mode,
+    objects: [...objects, ...unread],
+    totals,
+    reads: {
+      requests: verification.reads.requests + sourceRequests,
+      maxRequests: max,
+      stoppedAtBound,
+      durationMs: Math.max(0, now() - started),
+    },
+    verdict,
+  };
+}
+
+/**
+ * What the audit trail keeps of a verification of a clone's values, from the
+ * panel or the command line: counts, never a value nor a record id.
+ */
+export function cloneMaskingAuditDetails(
+  verification: Pick<MaskingVerification, 'totals' | 'reads'>,
+): Record<string, number> {
+  const { totals } = verification;
+  return {
+    verified: totals.verified,
+    valuesLeft: totals.valuesLeft,
+    foundElsewhere: totals.foundElsewhere,
+    reachable: totals.reachable ?? 0,
+    recordsGone: totals.gone + (totals.sourceGone ?? 0),
+    recordsNotRead: totals.notRead,
+    changedInSource: totals.changedInSource ?? 0,
+    requests: verification.reads.requests,
+  };
+}

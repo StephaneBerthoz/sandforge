@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import type { ForgeExecutionError, ForgeExecutionResult } from '@sandforge/shared';
+import type {
+  ForgeExecutionError,
+  ForgeExecutionResult,
+  ForgeGraph,
+  MaskingVerification,
+} from '@sandforge/shared';
 import {
   createdTargets,
   isRunNote,
@@ -13,6 +18,7 @@ import {
   runFailuresOf,
   runNotesReportLines,
   sampleReportWords,
+  verificationReportLines,
   type ObjectResultRow,
 } from './forgeResultsExport';
 import { wholeOrgSampleResult } from './testing/wholeOrg';
@@ -700,5 +706,112 @@ describe('the roots of a clone from records with their copies, as a CSV file', (
     ).toBe('"Account","","","12 more not named",""');
     expect(rootsCsv({ roots: { ...roots, ids: undefined } })).toBeUndefined();
     expect(rootsCsv({})).toBeUndefined();
+  });
+});
+
+describe('what the run anonymized and its verifications, in the copied report', () => {
+  const graph = {
+    nodes: [
+      {
+        objectApiName: 'Contact',
+        fieldCount: 12,
+        piiFields: [],
+        anonymizeFields: ['Email', 'LastName'],
+      },
+      { objectApiName: 'Account', fieldCount: 20, piiFields: [], anonymizeFields: [] },
+    ],
+  } as unknown as ForgeGraph;
+  const values = {
+    verdict: 'left',
+    totals: {
+      kept: 5,
+      verified: 5,
+      valuesLeft: 0,
+      foundElsewhere: 5,
+      gone: 0,
+      notRead: 0,
+      notKept: 0,
+      historyLeft: 0,
+      reachable: 0,
+      sourceGone: 0,
+      changedInSource: 0,
+    },
+    objects: [
+      {
+        objectApiName: 'Contact',
+        elsewhere: [
+          { fieldApiName: 'Description', as: 'email', records: 5, ids: ['003000000000101AAA'] },
+        ],
+        fields: [],
+      },
+    ],
+  } as unknown as MaskingVerification;
+
+  it('names the fields the run anonymized per object, its mode, and both verdicts with their counts', () => {
+    const lines = verificationReportLines({
+      graph,
+      config: {
+        anonymizePII: true,
+        anonymizationMode: 'standard',
+      } as ForgeExecutionResult['config'],
+      verification: {
+        verdict: 'verified',
+        verifiedAt: '2026-12-02T10:00:00.000Z',
+        attempts: 2,
+        objects: [],
+      },
+      maskingVerification: values,
+    });
+
+    expect(lines).toEqual([
+      '',
+      '## Anonymization',
+      '',
+      'Anonymized: yes, mode standard (the personal fields its selection named).',
+      '',
+      '| Object | Fields anonymized |',
+      '|--------|-------------------|',
+      '| Contact | Email, LastName |',
+      '',
+      '## Verification',
+      '',
+      '- Records: VERIFIED (2 readings, 2026-12-02T10:00:00.000Z)',
+      '- Values: LEFT — copied 5, verified 5, values left 0, found elsewhere 5, reaching someone 0, gone from the source 0, changed in the source 0, not read 0',
+      '  - Contact.Description holds an email address of the source on 5 record(s)',
+    ]);
+    expect(lines.join('\n')).not.toContain('003000000000101AAA');
+  });
+
+  it('says a run that did not anonymize, and verifications not run yet', () => {
+    expect(
+      verificationReportLines({
+        graph,
+        config: { anonymizePII: false } as ForgeExecutionResult['config'],
+      }),
+    ).toEqual([
+      '',
+      '## Anonymization',
+      '',
+      "Anonymized: no. The records hold the source's values, emails and phone numbers neutralized unless the run kept them.",
+      '',
+      '## Verification',
+      '',
+      '- Records: not verified',
+    ]);
+    expect(
+      verificationReportLines({
+        graph,
+        config: { anonymizePII: true } as ForgeExecutionResult['config'],
+      }).at(-1),
+    ).toBe('- Values: not verified');
+  });
+
+  it('says nothing of a verification for a simulation, which wrote nothing', () => {
+    const lines = verificationReportLines({
+      graph,
+      dryRun: true,
+      config: { anonymizePII: true } as ForgeExecutionResult['config'],
+    });
+    expect(lines).not.toContain('## Verification');
   });
 });

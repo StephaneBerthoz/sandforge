@@ -5202,6 +5202,27 @@
       "changedRecord": "{{object}} {{record}}: modified {{date}}",
       "linksUncheckedRun": "Lookups not checked: {{reason}}"
     },
+    "masking": {
+      "action": "Verify the values",
+      "again": "Verify the values again",
+      "hint": "Reads each copy of the objects this run anonymized fields of, and its source record in the org it read from, and says what of the source is left: a value in an anonymized field or in another text field, an address or a number that still reaches someone. Nothing is written.",
+      "verifying": "Verifying the values: each copy is set against its source record…",
+      "verdict": {
+        "clean": "No value left: every copy was read and set against its source record, and none holds a value of it, nor an address or a number that reaches someone.",
+        "left": "Values left: copies still hold a value of their source record, in an anonymized field or in another text field, or an address or a number that reaches someone.",
+        "incomplete": "Incomplete: no value was found left, but copies were not read, their source record is gone or changed since the run, or an anonymized field was not compared."
+      },
+      "totals": "Copied: {{kept}} · Verified: {{verified}} · Gone from the copy: {{gone}} · Not read: {{notRead}} · Requests to both orgs: {{requests}} · {{seconds}} s",
+      "sourceApart": "Gone from the source: {{gone}} · Changed in the source since the run: {{changed}}. A copy whose source changed is compared with what the source holds now.",
+      "reachable_one": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} record",
+      "reachable_other": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} records",
+      "as": {
+        "email": "an email address",
+        "phone": "a phone number"
+      },
+      "allLeft": "Every value compared is still there: the run anonymized none of these fields.",
+      "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as."
+    },
     "errorsPanel": {
       "title": "Execution errors",
       "lookupsLeftEmpty_one": "{{count}} lookup the second pass left empty",
@@ -6356,7 +6377,8 @@
       "field": "Field",
       "category": "Category",
       "method": "Method",
-      "recordsAnonymized": "Records Anonymized",
+      "recordsAnonymized": "Records written",
+      "writtenNote": "Counts the records the run wrote, the field anonymized by its method on each that held a value. Nothing is read back from the target, and the SHA-256 of the exported file is a checksum anyone can compute again, not a signature.",
       "rule": "Rule Applied",
       "timeline": "When each object finished"
     },

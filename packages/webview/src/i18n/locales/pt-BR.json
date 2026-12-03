@@ -5202,6 +5202,27 @@
       "changedRecord": "{{object}} {{record}}: alterado em {{date}}",
       "linksUncheckedRun": "Campos de pesquisa não conferidos: {{reason}}"
     },
+    "masking": {
+      "action": "Verificar os valores",
+      "again": "Verificar os valores de novo",
+      "hint": "Lê cada cópia dos objetos cujos campos esta execução anonimizou, e seu registro de origem na org lida, e diz o que resta da origem: um valor em um campo anonimizado ou em outro campo de texto, um endereço ou um número que ainda alcança alguém. Nada é escrito.",
+      "verifying": "Verificando os valores: cada cópia é comparada com seu registro de origem…",
+      "verdict": {
+        "clean": "Nenhum valor restante: cada cópia foi lida e comparada com seu registro de origem, e nenhuma guarda um valor dele, nem um endereço ou um número que alcance alguém.",
+        "left": "Valores restantes: há cópias que ainda guardam um valor do seu registro de origem, em um campo anonimizado ou em outro campo de texto, ou um endereço ou um número que alcança alguém.",
+        "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há cópias que não foram lidas, seu registro de origem sumiu ou mudou desde a execução, ou um campo anonimizado não foi comparado."
+      },
+      "totals": "Copiados: {{kept}} · Verificados: {{verified}} · Sumidos da cópia: {{gone}} · Não lidos: {{notRead}} · Solicitações às duas orgs: {{requests}} · {{seconds}} s",
+      "sourceApart": "Sumidos da origem: {{gone}} · Alterados na origem desde a execução: {{changed}}. Uma cópia cuja origem mudou é comparada com o que a origem contém agora.",
+      "reachable_one": "{{object}}.{{field}} contém {{as}} que ainda alcança alguém, em {{formatted}} registro",
+      "reachable_other": "{{object}}.{{field}} contém {{as}} que ainda alcança alguém, em {{formatted}} registros",
+      "as": {
+        "email": "um endereço de e-mail",
+        "phone": "um número de telefone"
+      },
+      "allLeft": "Cada valor comparado ainda está lá: a execução não anonimizou nenhum destes campos.",
+      "unseen": "{{object}}: não comparado, a origem ou o destino não mostra {{fields}} ao usuário com o qual o SandForge se conecta."
+    },
     "errorsPanel": {
       "title": "Erros de execução",
       "lookupsLeftEmpty_one": "{{count}} vínculo que a segunda passagem deixou vazio",
@@ -6356,7 +6377,8 @@
       "field": "Campo",
       "category": "Categoria",
       "method": "Método",
-      "recordsAnonymized": "Registros anonimizados",
+      "recordsAnonymized": "Registros escritos",
+      "writtenNote": "Conta os registros que a execução escreveu, com o campo anonimizado pelo seu método em cada um que tinha um valor. Nada é relido no destino, e o SHA-256 do arquivo exportado é uma soma de verificação que qualquer um pode recalcular, não uma assinatura.",
       "rule": "Regra aplicada",
       "timeline": "Quando cada objeto terminou"
     },

@@ -75,9 +75,12 @@ const RecordIds: React.FC<RecordIdsProps> = ({ ids, count, object, org, onOpen }
  * What a verification found: its verdict, its counts, and per object each
  * masked field with a value left and each text field holding a value kept
  * elsewhere, with the Ids of their records to open or mask again. Never a
- * value: the host gives none.
+ * value: the host gives none. A Forge clone's — its copies set against the
+ * source they were made from, Forge's results ask for it — says so in its
+ * verdict and its counts, with the copies whose source is gone or changed
+ * since the run, and the contact points that still reach someone.
  */
-const VerificationResult: React.FC<{
+export const VerificationResult: React.FC<{
   found: MaskingVerification;
   onOpen: (recordId: string) => void;
 }> = ({ found, onOpen }) => {
@@ -89,6 +92,8 @@ const VerificationResult: React.FC<{
   const { totals, reads } = found;
   /** The org the records open in, as the page names it. */
   const orgName = found.org.name;
+  const clone = found.from === 'clone';
+  const sourceApart = (totals.sourceGone ?? 0) + (totals.changedInSource ?? 0);
   return (
     <div
       className="flex flex-col gap-1 text-xs text-text-primary"
@@ -100,10 +105,12 @@ const VerificationResult: React.FC<{
         data-testid="masking-verify-verdict"
         data-verdict={found.verdict}
       >
-        {t(`dataops.verify.verdict.${found.verdict}`)}
+        {clone
+          ? t(`forgeRun.masking.verdict.${found.verdict}`)
+          : t(`dataops.verify.verdict.${found.verdict}`)}
       </p>
       <p className="text-text-secondary" data-testid="masking-verify-totals">
-        {t('dataops.verify.totals', {
+        {t(clone ? 'forgeRun.masking.totals' : 'dataops.verify.totals', {
           kept: formatNumber(totals.kept),
           verified: formatNumber(totals.verified),
           gone: formatNumber(totals.gone),
@@ -112,6 +119,14 @@ const VerificationResult: React.FC<{
           seconds: formatNumber(Math.round(reads.durationMs / 100) / 10),
         })}
       </p>
+      {clone && sourceApart > 0 && (
+        <p className="text-status-warning" data-testid="masking-verify-source-apart">
+          {t('forgeRun.masking.sourceApart', {
+            gone: formatNumber(totals.sourceGone ?? 0),
+            changed: formatNumber(totals.changedInSource ?? 0),
+          })}
+        </p>
+      )}
       {reads.stoppedAtBound && (
         <p className="text-status-warning">
           {t('dataops.verify.stoppedAtBound', { max: formatNumber(reads.maxRequests) })}
@@ -128,7 +143,9 @@ const VerificationResult: React.FC<{
         </p>
       )}
       {compared > 0 && totals.valuesLeft === compared && (
-        <p className="text-text-secondary">{t('dataops.verify.allLeft')}</p>
+        <p className="text-text-secondary">
+          {t(clone ? 'forgeRun.masking.allLeft' : 'dataops.verify.allLeft')}
+        </p>
       )}
       {(found.history ?? []).map((history) => (
         <p
@@ -206,9 +223,32 @@ const VerificationResult: React.FC<{
               />
             </div>
           ))}
+          {(object.reachable ?? []).map((reaches) => (
+            <div
+              key={`${reaches.fieldApiName}-${reaches.as}`}
+              data-testid={`masking-verify-reachable-${object.objectApiName}-${reaches.fieldApiName}`}
+            >
+              <p>
+                {t('forgeRun.masking.reachable', {
+                  count: reaches.records,
+                  formatted: formatNumber(reaches.records),
+                  object: object.objectApiName,
+                  field: reaches.fieldApiName,
+                  as: t(`forgeRun.masking.as.${reaches.as}`),
+                })}
+              </p>
+              <RecordIds
+                ids={reaches.ids}
+                count={reaches.records}
+                object={object.objectApiName}
+                org={orgName}
+                onOpen={onOpen}
+              />
+            </div>
+          ))}
           {object.fieldsUnseen && object.fieldsUnseen.length > 0 && (
             <p className="text-status-warning">
-              {t('dataops.verify.unseen', {
+              {t(clone ? 'forgeRun.masking.unseen' : 'dataops.verify.unseen', {
                 object: object.objectApiName,
                 fields: object.fieldsUnseen.join(', '),
               })}
@@ -225,6 +265,69 @@ const VerificationResult: React.FC<{
         </div>
       ))}
     </div>
+  );
+};
+
+/**
+ * Save the attestation of a verification the host holds, in Markdown or in
+ * JSON, and say where it went with the SHA-256 of its JSON: Masking's result
+ * and Forge's results offer it beside what was found.
+ */
+export const AttestationExport: React.FC<{ verificationId: string }> = ({ verificationId }) => {
+  const { t } = useTranslation();
+  const exported = useBridgeMutation<ExportAnswer>('dataops:anonymize:verify:export', {
+    responseType: 'dataops:anonymize:verify:export:response',
+    errorType: 'dataops:error',
+    // The dialog waits on the person choosing where the file goes.
+    timeoutMs: 10 * 60_000,
+  });
+  const saved =
+    exported.data && exported.data.verificationId === verificationId ? exported.data : null;
+  const exportAs = (format: MaskingAttestationFormat): void => {
+    exported.mutate({ verificationId, format });
+  };
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => exportAs('markdown')}
+          disabled={exported.loading}
+          focusableWhenDisabled
+          data-testid="masking-verify-export-md"
+        >
+          {t('dataops.verify.exportMarkdown')}
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => exportAs('json')}
+          disabled={exported.loading}
+          focusableWhenDisabled
+          data-testid="masking-verify-export-json"
+        >
+          {t('dataops.verify.exportJson')}
+        </Button>
+      </div>
+      <p className="text-xs text-text-secondary">{t('dataops.verify.exportNote')}</p>
+      {saved && (
+        <p
+          role="status"
+          className="text-xs text-text-secondary break-all"
+          data-testid="masking-verify-exported"
+        >
+          {saved.saved.status === 'saved'
+            ? t('dataops.verify.exported', { path: saved.saved.path, sha256: saved.sha256 })
+            : t('dataops.verify.exportCancelled')}
+        </p>
+      )}
+      {exported.error && !exported.loading && (
+        <p role="alert" className="text-xs text-status-error">
+          {exported.error}
+        </p>
+      )}
+    </>
   );
 };
 
@@ -251,25 +354,12 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
     errorType: 'dataops:error',
     timeoutMs: VERIFY_TIMEOUT_MS,
   });
-  const exported = useBridgeMutation<ExportAnswer>('dataops:anonymize:verify:export', {
-    responseType: 'dataops:anonymize:verify:export:response',
-    errorType: 'dataops:error',
-    // The dialog waits on the person choosing where the file goes.
-    timeoutMs: 10 * 60_000,
-  });
   const opener = useBridgeMutation<OpenAnswer>('dataops:anonymize:verify:open', {
     responseType: 'dataops:anonymize:verify:open:response',
     errorType: 'dataops:error',
   });
   // An answer of another backup is not this one's.
   const found = verify.data && verify.data.backupId === backupId ? verify.data : null;
-  const saved =
-    exported.data && found && exported.data.verificationId === found.verificationId
-      ? exported.data
-      : null;
-  const exportAs = (format: MaskingAttestationFormat): void => {
-    if (found) exported.mutate({ verificationId: found.verificationId, format });
-  };
   /*
    * The page names the verification and the record; the host finds the org
    * and the object in the verification it holds, and builds the address.
@@ -287,10 +377,7 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => {
-            exported.reset();
-            verify.mutate({ orgId, backupId });
-          }}
+          onClick={() => verify.mutate({ orgId, backupId })}
           loading={verify.loading}
           focusableWhenDisabled
           aria-describedby={hintId}
@@ -319,45 +406,8 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
               {openFailure}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => exportAs('markdown')}
-              disabled={exported.loading}
-              focusableWhenDisabled
-              data-testid="masking-verify-export-md"
-            >
-              {t('dataops.verify.exportMarkdown')}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => exportAs('json')}
-              disabled={exported.loading}
-              focusableWhenDisabled
-              data-testid="masking-verify-export-json"
-            >
-              {t('dataops.verify.exportJson')}
-            </Button>
-          </div>
-          <p className="text-xs text-text-secondary">{t('dataops.verify.exportNote')}</p>
-          {saved && (
-            <p
-              role="status"
-              className="text-xs text-text-secondary break-all"
-              data-testid="masking-verify-exported"
-            >
-              {saved.saved.status === 'saved'
-                ? t('dataops.verify.exported', { path: saved.saved.path, sha256: saved.sha256 })
-                : t('dataops.verify.exportCancelled')}
-            </p>
-          )}
-          {exported.error && !exported.loading && (
-            <p role="alert" className="text-xs text-status-error">
-              {exported.error}
-            </p>
-          )}
+          {/* A verification of its own: what an earlier one saved is not said of it. */}
+          <AttestationExport key={found.verificationId} verificationId={found.verificationId} />
         </>
       )}
     </div>

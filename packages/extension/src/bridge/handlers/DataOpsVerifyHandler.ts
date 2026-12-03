@@ -248,6 +248,16 @@ export class DataOpsVerifyHandler implements DomainHandler {
     return this.held.get(verificationId);
   }
 
+  /**
+   * Hold a verification another handler made — a Forge clone's values, read
+   * against the org it was copied from — for its attestation, and its records
+   * to open in `orgId`, the org it read.
+   */
+  keep(verification: MaskingVerification, orgId: string): void {
+    this.hold(verification);
+    this.orgOf.set(verification.verificationId, orgId);
+  }
+
   private async handleExport(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const parsed = validatePayload(
@@ -413,7 +423,8 @@ export class DataOpsVerifyHandler implements DomainHandler {
 
 /**
  * A record a verification listed, with its object: among the Ids of the
- * values left in a masked field and those of the values found elsewhere,
+ * values left in a masked field, those of the values found elsewhere, and,
+ * of a clone, those of the contact points that still reach someone,
  * whichever length its Id is written in.
  */
 function listedRecord(
@@ -425,6 +436,7 @@ function listedRecord(
     const ids = [
       ...object.fields.flatMap((field) => field.leftIds ?? []),
       ...object.elsewhere.flatMap((found) => found.ids ?? []),
+      ...(object.reachable ?? []).flatMap((reaches) => reaches.ids ?? []),
     ];
     const id = ids.find((candidate) => candidate.slice(0, 15) === wanted);
     if (id) return { objectApiName: object.objectApiName, id };

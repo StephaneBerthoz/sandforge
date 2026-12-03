@@ -74,4 +74,26 @@ describe('a verification read back', () => {
     expect(verificationLines(VERIFICATION).join('\n')).toContain(LEFT_ID);
     expect(verificationLines(stripped).join('\n')).not.toContain(LEFT_ID);
   });
+
+  it('names no copy of a clone once its Ids are left out, those a contact point reaches someone on too', () => {
+    const REACHED_ID = '003000000000003AAA';
+    const clone: MaskingVerification = {
+      ...VERIFICATION,
+      from: 'clone',
+      source: { name: 'Production copy' },
+      objects: VERIFICATION.objects.map((object) => ({
+        ...object,
+        reachable: [{ fieldApiName: 'Phone', as: 'phone', records: 1, ids: [REACHED_ID] }],
+      })),
+    };
+
+    const stripped = withoutRecordIds(clone);
+
+    expect(isMaskingVerification(clone)).toBe(true);
+    expect(JSON.stringify(stripped)).not.toContain(REACHED_ID);
+    expect(stripped.objects[0]?.reachable).toEqual([
+      { fieldApiName: 'Phone', as: 'phone', records: 1 },
+    ]);
+    expect(verificationLines(clone).join('\n')).toContain(REACHED_ID);
+  });
 });

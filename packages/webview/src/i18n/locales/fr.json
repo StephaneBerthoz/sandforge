@@ -5202,6 +5202,27 @@
       "changedRecord": "{{object}} {{record}} : modifié le {{date}}",
       "linksUncheckedRun": "Champs de référence non vérifiés : {{reason}}"
     },
+    "masking": {
+      "action": "Vérifier les valeurs",
+      "again": "Vérifier les valeurs à nouveau",
+      "hint": "Relit chaque copie des objets dont cette exécution a anonymisé des champs, et son enregistrement d'origine dans l'org lue, et dit ce qui reste de la source : une valeur dans un champ anonymisé ou dans un autre champ texte, une adresse ou un numéro qui joint encore quelqu'un. Rien n'est écrit.",
+      "verifying": "Vérification des valeurs : chaque copie est comparée à son enregistrement d'origine…",
+      "verdict": {
+        "clean": "Aucune valeur restante : chaque copie a été lue et comparée à son enregistrement d'origine, et aucune n'en garde une valeur, ni une adresse ou un numéro qui joint quelqu'un.",
+        "left": "Valeurs restantes : des copies gardent une valeur de leur enregistrement d'origine, dans un champ anonymisé ou dans un autre champ texte, ou une adresse ou un numéro qui joint quelqu'un.",
+        "incomplete": "Incomplet : aucune valeur restante trouvée, mais des copies n'ont pas été lues, leur enregistrement d'origine a disparu ou changé depuis l'exécution, ou un champ anonymisé n'a pas été comparé."
+      },
+      "totals": "Copiés : {{kept}} · Vérifiés : {{verified}} · Disparus de la copie : {{gone}} · Non lus : {{notRead}} · Requêtes aux deux orgs : {{requests}} · {{seconds}} s",
+      "sourceApart": "Disparus de la source : {{gone}} · Modifiés dans la source depuis l'exécution : {{changed}}. Une copie dont la source a changé est comparée à ce que la source contient maintenant.",
+      "reachable_one": "{{object}}.{{field}} contient {{as}} qui joint encore quelqu'un, sur {{formatted}} enregistrement",
+      "reachable_other": "{{object}}.{{field}} contient {{as}} qui joint encore quelqu'un, sur {{formatted}} enregistrements",
+      "as": {
+        "email": "une adresse e-mail",
+        "phone": "un numéro de téléphone"
+      },
+      "allLeft": "Chaque valeur comparée est encore là : l'exécution n'a anonymisé aucun de ces champs.",
+      "unseen": "{{object}} : non comparé, la source ou la cible ne montre pas {{fields}} à l'utilisateur avec lequel SandForge se connecte."
+    },
     "errorsPanel": {
       "title": "Erreurs d'exécution",
       "lookupsLeftEmpty_one": "{{count}} lien laissé vide par la seconde passe",
@@ -6356,7 +6377,8 @@
       "field": "Champ",
       "category": "Catégorie",
       "method": "Méthode",
-      "recordsAnonymized": "Enregistrements anonymisés",
+      "recordsAnonymized": "Enregistrements écrits",
+      "writtenNote": "Compte les enregistrements que l'exécution a écrits, le champ anonymisé par sa méthode sur chacun qui avait une valeur. Rien n'est relu dans la cible, et le SHA-256 du fichier exporté est une somme de contrôle que chacun peut recalculer, pas une signature.",
       "rule": "Règle appliquée",
       "timeline": "Quand chaque objet s'est terminé"
     },

@@ -149,6 +149,8 @@ type NodeProgress = {
 describe('AutopilotHandler — the status each node of a run ends on', () => {
   let deps: HandlerDeps;
   let handler: AutopilotHandler;
+  /** The orchestrator's report, as the handler asks for it. */
+  const reportSpy = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -187,6 +189,8 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
     orgs?: Partial<AutopilotExecutorDeps>;
     /** The target, by its id: `tgt` unless said. */
     targetOrgId?: string;
+    /** What the scan described of each object: none unless said. */
+    describes?: Map<string, { fields: unknown[] }>;
   }): Promise<{ running: Promise<boolean>; result: () => ExecutionResult | undefined }> {
     const anonymizer = {
       anonymize: vi.fn((records: Record<string, unknown>[]) => records),
@@ -207,7 +211,7 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
     const recordCounts = new Map(Object.entries(options.rows).map(([name, l]) => [name, l.length]));
     handler.setOrchestrator({
       scanSchemas: vi.fn().mockResolvedValue({
-        objectDescribes: new Map(),
+        objectDescribes: options.describes ?? new Map(),
         recordCounts,
         totalObjectsScanned: recordCounts.size,
       }),
@@ -218,7 +222,7 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
         ended = await orchestrator.executePlan(...args);
         return ended;
       },
-      generateReport: vi.fn(),
+      generateReport: reportSpy,
       pause: () => orchestrator.pause(),
       resume: () => orchestrator.resume(),
       skip: (objectApiName: string) => orchestrator.skip(objectApiName),
@@ -760,5 +764,62 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
       uncountedWritesOf(target, 150, sized)?.mb ?? 0,
       9,
     );
+  });
+
+  describe('the compliance report of a run', () => {
+    it('counts what the run wrote of each object, and names the orgs by their ids and the fields scanned', async () => {
+      const rows = {
+        Account: [
+          { Id: 'acc1', Name: 'Acme' },
+          { Id: 'acc2', Name: 'Globex' },
+        ],
+        Contact: [{ Id: 'con1', LastName: 'Doe', AccountId: 'acc1' }],
+      };
+      const { running } = await startRun({
+        id: 'exec-report',
+        plan: planOf(['Account'], ['Contact']),
+        rows,
+        edges: [lookup('Account', 'Contact', 'AccountId')],
+        batchSize: 200,
+        query: sourceOf(rows),
+        insert: (objectApiName, records) =>
+          records.map((_, i) =>
+            objectApiName === 'Contact'
+              ? refused('REQUIRED_FIELD_MISSING', 'Required fields are missing: [Title]', ['Title'])
+              : { id: `001T0000000000${i}`, success: true, errors: [] },
+          ),
+        describes: new Map([
+          ['Account', { fields: [{}, {}, {}] }],
+          ['Contact', { fields: [{}, {}] }],
+        ]),
+      });
+      await running;
+      vi.mocked(deps.orgManager.getOrg).mockImplementation(
+        (id) =>
+          ({ id, orgId: id === 'src' ? '00D000000000001AAA' : '00D000000000002AAA' }) as never,
+      );
+
+      await handler.handle(
+        inboundRequest({
+          id: 'report',
+          type: 'autopilot:compliance-report',
+          timestamp: Date.now(),
+        } as BaseMessage),
+      );
+
+      // Two accounts written, the contact refused: never the plan's three records.
+      const [, , written, source, target, fieldsScanned] = reportSpy.mock.calls[0]!;
+      expect(written).toEqual(
+        new Map([
+          ['Account', 2],
+          ['Contact', 0],
+        ]),
+      );
+      expect([source, target, fieldsScanned]).toEqual([
+        '00D000000000001AAA',
+        '00D000000000002AAA',
+        5,
+      ]);
+    });
   });
 });

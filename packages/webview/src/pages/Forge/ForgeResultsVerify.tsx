@@ -1,4 +1,4 @@
-import React, { useId, useMemo } from 'react';
+import React, { useEffect, useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { ShieldCheck } from 'lucide-react';
@@ -14,7 +14,9 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { cn } from '../../theme';
+import { useForgeStore } from '../../stores/useForgeStore';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
+import { ForgeResultsMasking } from './ForgeResultsMasking';
 
 /**
  * How long a verification may take: every record is read back, after a pause
@@ -250,9 +252,11 @@ export interface ForgeResultsVerifyProps {
  * The verification of what the run on screen created, from its results: the
  * extension reads back from the target every record the run's history entry
  * says it created, once the target has settled, and the verdict is shown in
- * place — and kept on the entry. A simulation wrote nothing, and a run that
- * created nothing, or was kept before runs said what they created, has
- * nothing to verify: no action is offered.
+ * place — and kept on the entry, and on the results, whose report says it.
+ * A run that anonymized offers the verification of its values beside it. A
+ * simulation wrote nothing, and a run that created nothing, or was kept
+ * before runs said what they created, has nothing to verify: no action is
+ * offered.
  */
 export const ForgeResultsVerify: React.FC<ForgeResultsVerifyProps> = ({ run }) => {
   const { t } = useTranslation();
@@ -263,10 +267,21 @@ export const ForgeResultsVerify: React.FC<ForgeResultsVerifyProps> = ({ run }) =
     timeoutMs: VERIFY_TIMEOUT_MS,
   });
   const created = useMemo(() => forgeRunCreatedSome(run), [run]);
+  const answered = verify.data?.verification;
+  // The results on screen carry the verdict, as the run's entry does: the
+  // report copied from them said nothing of it.
+  useEffect(() => {
+    if (!answered) return;
+    useForgeStore.setState((state) =>
+      state.result?.forgeId === run.forgeId
+        ? { result: { ...state.result, verification: answered } }
+        : {},
+    );
+  }, [answered, run.forgeId]);
   // A run whose ids were in a journal that is gone has nothing to read back by.
   if (run.dryRun === true || !created || !run.idRemapCreated || run.journalGone) return null;
 
-  const verification = verify.data?.verification ?? run.verification;
+  const verification = answered ?? run.verification;
   return (
     <div data-testid="forge-results-verify" className="flex flex-col gap-1.5">
       <Button
@@ -303,6 +318,7 @@ export const ForgeResultsVerify: React.FC<ForgeResultsVerifyProps> = ({ run }) =
         />
       )}
       {verification && <ForgeVerificationView verification={verification} />}
+      <ForgeResultsMasking run={run} />
     </div>
   );
 };

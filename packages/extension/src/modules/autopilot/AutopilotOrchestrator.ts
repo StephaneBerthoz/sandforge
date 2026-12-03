@@ -625,11 +625,11 @@ export class AutopilotOrchestrator {
    * Step 6: Generate compliance report after execution.
    * @param profile - The compliance profile used.
    * @param rules - Anonymization rules applied.
-   * @param recordCounts - Records processed per object.
+   * @param recordCounts - Records the run wrote, per object.
    * @param sourceOrgId - Source Salesforce org ID.
    * @param targetOrgId - Target Salesforce org ID.
-   * @param totalFieldsScanned - Total fields scanned for PII.
-   * @returns A tamper-evident compliance report.
+   * @param totalFieldsScanned - Fields of the plan's objects scanned for PII.
+   * @returns The compliance report, with the SHA-256 of its entries: a checksum, not a signature.
    */
   generateReport(
     profile: ComplianceProfile,

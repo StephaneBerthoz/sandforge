@@ -1,0 +1,475 @@
+import { describe, it, expect } from 'vitest';
+
+import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
+
+import {
+  anonymizedFieldsOfGraph,
+  cloneMaskingAuditDetails,
+  verifyCloneMasking,
+  type CloneOrg,
+  type CloneToVerify,
+} from './forgeMaskingVerify.js';
+
+/** Fields of Contact as a describe gives them. */
+const CONTACT_FIELDS = [
+  { name: 'Id', type: 'id' },
+  { name: 'FirstName', type: 'string' },
+  { name: 'LastName', type: 'string' },
+  { name: 'Email', type: 'email' },
+  { name: 'Phone', type: 'phone' },
+  { name: 'Title', type: 'string' },
+  { name: 'Description', type: 'textarea' },
+  { name: 'LastModifiedDate', type: 'datetime' },
+];
+
+const SOURCE_1 = '003S00000000001AAA';
+const SOURCE_2 = '003S00000000002AAA';
+const TARGET_1 = '003T00000000001AAA';
+const TARGET_2 = '003T00000000002AAA';
+
+/** Before the run began: a source record last modified then has not changed since. */
+const BEFORE_RUN = '2026-12-01T09:00:00.000Z';
+const RUN_STARTED = new Date('2026-12-01T10:00:00.000Z');
+
+/** The two source contacts, as the source holds them. */
+function sourceRows(): Record<string, Record<string, unknown>> {
+  return {
+    [SOURCE_1]: {
+      Id: SOURCE_1,
+      FirstName: 'Jeanne',
+      LastName: 'Martinez',
+      Email: 'jeanne.martinez@corp-sample.test.org',
+      Phone: '+33 1 23 45 67 89',
+      Title: 'Buyer',
+      Description: 'Met at the fair.',
+      LastModifiedDate: BEFORE_RUN,
+    },
+    [SOURCE_2]: {
+      Id: SOURCE_2,
+      FirstName: 'Paul',
+      LastName: 'Okafor',
+      Email: 'paul.okafor@corp-sample.example',
+      Phone: '(415) 555-0199',
+      Title: 'Manager',
+      Description: null,
+      LastModifiedDate: BEFORE_RUN,
+    },
+  };
+}
+
+/** Their copies as an anonymized clone wrote them. */
+function targetRows(): Record<string, Record<string, unknown>> {
+  return {
+    [TARGET_1]: {
+      Id: TARGET_1,
+      FirstName: 'Avery',
+      LastName: 'Lane',
+      Email: 'avery.lane@example.invalid',
+      Phone: '+33 6 39 98 12 34',
+      Title: 'Analyst',
+      Description: 'Met at the fair.',
+    },
+    [TARGET_2]: {
+      Id: TARGET_2,
+      FirstName: 'Robin',
+      LastName: 'Hale',
+      Email: 'robin.hale@example.invalid',
+      Phone: '(063) 998-4321',
+      Title: null,
+      Description: null,
+    },
+  };
+}
+
+/** An org holding `rows`, read by Id, every query noted. */
+function orgOf(
+  rows: Record<string, Record<string, unknown>>,
+  options: { fields?: typeof CONTACT_FIELDS; refuse?: Error } = {},
+): CloneOrg & { soql: string[]; describes: number } {
+  const org = {
+    soql: [] as string[],
+    describes: 0,
+    describe: async (object: string) => {
+      org.describes += 1;
+      return { name: object, fields: options.fields ?? CONTACT_FIELDS };
+    },
+    query: async (statement: string) => {
+      org.soql.push(statement);
+      if (options.refuse) throw options.refuse;
+      const read = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.+)\)$/.exec(statement);
+      if (!read) throw new Error(`Not a read by Id: ${statement}`);
+      const columns = read[1]!.split(', ');
+      const ids = [...read[3]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+      const records = ids.flatMap((id) => {
+        const row = rows[id];
+        if (!row) return [];
+        return [
+          {
+            attributes: { type: read[2] },
+            ...Object.fromEntries(columns.map((c) => [c, row[c] ?? null])),
+          },
+        ];
+      });
+      return { totalSize: records.length, records };
+    },
+  };
+  return org;
+}
+
+/** A clone of the two contacts, Contact's personal fields anonymized. */
+function cloneOf(change: Partial<CloneToVerify> = {}): CloneToVerify {
+  return {
+    runId: 'forge-run-1',
+    records: [{ objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] }],
+    remapTable: { [SOURCE_1]: TARGET_1, [SOURCE_2]: TARGET_2 },
+    anonymized: { Contact: ['FirstName', 'LastName', 'Email', 'Phone', 'Title'] },
+    mode: 'standard',
+    contactPointsNeutralized: true,
+    startedAt: RUN_STARTED,
+    ...change,
+  };
+}
+
+const OPTIONS = {
+  verificationId: 'v-1',
+  target: { name: 'UAT', type: 'Sandbox' },
+  source: { name: 'Production copy', type: 'Sandbox' },
+};
+
+describe('verifyCloneMasking', () => {
+  it('verifies an anonymized clone to no value left, each copy set against its source record', async () => {
+    const source = orgOf(sourceRows());
+    const target = orgOf(targetRows());
+
+    const verified = await verifyCloneMasking({ source, target }, cloneOf(), OPTIONS);
+
+    expect(verified.verdict).toBe('clean');
+    expect(verified.from).toBe('clone');
+    expect(verified.backupId).toBe('forge-run-1');
+    expect(verified.org).toEqual({ name: 'UAT', type: 'Sandbox' });
+    expect(verified.source).toEqual({ name: 'Production copy', type: 'Sandbox' });
+    expect(verified.anonymizationMode).toBe('standard');
+    expect(verified.history).toBeNull();
+    expect(verified.objects[0]).toMatchObject({
+      objectApiName: 'Contact',
+      kept: 2,
+      verified: 2,
+      gone: 0,
+      notRead: 0,
+    });
+    expect(verified.objects[0]!.fields.map((f) => [f.fieldApiName, f.compared, f.left])).toEqual([
+      ['FirstName', 2, 0],
+      ['LastName', 2, 0],
+      ['Email', 2, 0],
+      ['Phone', 2, 0],
+      ['Title', 2, 0],
+    ]);
+    // Each org read by the source ids and the target ids alone.
+    expect(source.soql.join('\n')).toContain(SOURCE_1);
+    expect(source.soql.join('\n')).not.toContain(TARGET_1);
+    expect(target.soql.join('\n')).toContain(TARGET_1);
+    expect(target.soql.join('\n')).not.toContain(SOURCE_1);
+    // A describe and a read of each org.
+    expect(verified.reads.requests).toBe(4);
+    expect(verified.totals).toMatchObject({ kept: 2, verified: 2, valuesLeft: 0, reachable: 0 });
+  });
+
+  it('names a value of the source left in a copy, with the Id of the copy that holds it', async () => {
+    const rows = targetRows();
+    rows[TARGET_2]!.Title = 'Manager';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(rows) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    const title = verified.objects[0]!.fields.find((f) => f.fieldApiName === 'Title');
+    expect(title).toMatchObject({ left: 1, leftIds: [TARGET_2] });
+    expect(verified.verdict).toBe('left');
+  });
+
+  it('finds an address of the source in a text field the run copied as it was', async () => {
+    const rows = targetRows();
+    rows[TARGET_1]!.Description = 'Write to jeanne.martinez@corp-sample.test.org first.';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(rows) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'email', records: 1, ids: [TARGET_1] },
+    ]);
+    expect(verified.verdict).toBe('left');
+  });
+
+  it('counts a copy whose source changed since the run apart, compared all the same', async () => {
+    const rows = sourceRows();
+    rows[SOURCE_1]!.LastModifiedDate = '2026-12-02T08:00:00.000Z';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(rows), target: orgOf(targetRows()) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]).toMatchObject({ verified: 2, changedInSource: 1 });
+    expect(verified.totals.changedInSource).toBe(1);
+    expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('counts a copy the source no longer gives back apart from the records not read', async () => {
+    const rows = sourceRows();
+    delete rows[SOURCE_2];
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(rows), target: orgOf(targetRows()) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]).toMatchObject({ kept: 2, verified: 1, notRead: 0, sourceGone: 1 });
+    expect(verified.totals).toMatchObject({ notRead: 0, sourceGone: 1 });
+    expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('names an address or a number of a copy that still reaches someone, with its records', async () => {
+    const rows = targetRows();
+    rows[TARGET_1]!.Email = 'someone@mail.corp-sample.org';
+    rows[TARGET_2]!.Phone = '+1 415 820 1234';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(rows) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]!.reachable).toEqual([
+      { fieldApiName: 'Email', as: 'email', records: 1, ids: [TARGET_1] },
+      { fieldApiName: 'Phone', as: 'phone', records: 1, ids: [TARGET_2] },
+    ]);
+    expect(verified.totals.reachable).toBe(2);
+    expect(verified.verdict).toBe('left');
+  });
+
+  it('counts no contact point nobody holds, however it is written, nor a phone field with no number', async () => {
+    const rows = targetRows();
+    rows[TARGET_1]!.Email = 'avery.lane@example.com';
+    rows[TARGET_1]!.Phone = 'ask reception';
+    rows[TARGET_2]!.Email = 'robin.hale@corp-sample.test';
+    rows[TARGET_2]!.Phone = '(415) 555-0123';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(rows) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]!.reachable ?? []).toEqual([]);
+    expect(verified.totals.reachable).toBe(0);
+  });
+
+  it('leaves a contact point the run kept as read uncounted, when it anonymized none of it', async () => {
+    const rows = targetRows();
+    rows[TARGET_1]!.Email = 'someone@mail.corp-sample.org';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(rows) },
+      cloneOf({
+        anonymized: { Contact: ['FirstName', 'LastName'] },
+        contactPointsNeutralized: false,
+      }),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]!.reachable ?? []).toEqual([]);
+    expect(verified.verdict).toBe('clean');
+  });
+
+  it('names an anonymized field the source no longer shows, and leaves it uncompared', async () => {
+    const hidden = CONTACT_FIELDS.filter((f) => f.name !== 'Title');
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows(), { fields: hidden }), target: orgOf(targetRows()) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]!.fieldsUnseen).toEqual(['Title']);
+    expect(verified.objects[0]!.fields.map((f) => f.fieldApiName)).not.toContain('Title');
+    expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('counts the copies of an object whose source refused its read as not read, under its code', async () => {
+    const refused = Object.assign(new Error('INVALID_TYPE: sObject type is not supported'), {
+      errorCode: 'INVALID_TYPE',
+    });
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows(), { refuse: refused }), target: orgOf(targetRows()) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]).toMatchObject({
+      verified: 0,
+      notRead: 2,
+      notReadCode: 'INVALID_TYPE',
+    });
+    expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('counts a long text the mode everything redacted where it stands as its rule writes it', async () => {
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(targetRows()) },
+      cloneOf({
+        mode: 'everything',
+        anonymized: { Contact: ['FirstName', 'LastName', 'Email', 'Description'] },
+      }),
+      OPTIONS,
+    );
+
+    const description = verified.objects[0]!.fields.find((f) => f.fieldApiName === 'Description');
+    expect(description).toMatchObject({ method: 'redact', left: 0, asItsRuleWrites: 1 });
+    expect(verified.anonymizationMode).toBe('everything');
+    expect(verified.verdict).toBe('clean');
+  });
+
+  it('counts a phone field holding no number as its rule writes it, a number left as left', async () => {
+    const source = sourceRows();
+    source[SOURCE_1]!.Phone = 'ask reception';
+    const target = targetRows();
+    target[TARGET_1]!.Phone = 'ask reception';
+    target[TARGET_2]!.Phone = '(415) 555-0199';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source), target: orgOf(target) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    const phone = verified.objects[0]!.fields.find((f) => f.fieldApiName === 'Phone');
+    expect(phone).toMatchObject({ compared: 2, left: 1, asItsRuleWrites: 1, leftIds: [TARGET_2] });
+  });
+
+  it('reads a field the run wrote under another name by that name in the target', async () => {
+    const target = targetRows();
+    for (const row of Object.values(target)) {
+      row.Job_Title__c = row.Title;
+      delete row.Title;
+    }
+    target[TARGET_2]!.Job_Title__c = 'Manager';
+    const fields = [
+      ...CONTACT_FIELDS.filter((f) => f.name !== 'Title'),
+      { name: 'Job_Title__c', type: 'string' },
+    ];
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(target, { fields }) },
+      cloneOf({ fieldMappings: { Contact: { Title: 'Job_Title__c' } } }),
+      OPTIONS,
+    );
+
+    const title = verified.objects[0]!.fields.find((f) => f.fieldApiName === 'Job_Title__c');
+    expect(title).toMatchObject({ compared: 2, left: 1, leftIds: [TARGET_2] });
+  });
+
+  it('stops at its bound of requests, both orgs counted, and counts what it did not read', async () => {
+    const ids = Array.from({ length: 450 }, (_, at) => String(at).padStart(3, '0'));
+    const remapTable: Record<string, string> = {};
+    const source: Record<string, Record<string, unknown>> = {};
+    const target: Record<string, Record<string, unknown>> = {};
+    for (const at of ids) {
+      const from = `003S00000000${at}AAA`;
+      const to = `003T00000000${at}AAA`;
+      remapTable[from] = to;
+      source[from] = { Id: from, Title: `Title ${at}`, LastModifiedDate: BEFORE_RUN };
+      target[to] = { Id: to, Title: 'Analyst' };
+    }
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source), target: orgOf(target) },
+      cloneOf({
+        records: [{ objectApiName: 'Contact', ids: Object.values(remapTable) }],
+        remapTable,
+        anonymized: { Contact: ['Title'] },
+      }),
+      { ...OPTIONS, maxRequests: 6 },
+    );
+
+    expect(verified.reads).toMatchObject({ maxRequests: 6, stoppedAtBound: true });
+    expect(verified.reads.requests).toBeLessThanOrEqual(6);
+    expect(verified.objects[0]).toMatchObject({ kept: 450, verified: 400, notRead: 50 });
+    expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('leaves out the copies of an object the run anonymized no field of', async () => {
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(targetRows()) },
+      cloneOf({
+        records: [
+          { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
+          { objectApiName: 'Opportunity', ids: ['006T00000000001AAA'] },
+        ],
+      }),
+      OPTIONS,
+    );
+
+    expect(verified.objects.map((o) => o.objectApiName)).toEqual(['Contact']);
+  });
+});
+
+describe('anonymizedFieldsOfGraph', () => {
+  it('names the fields selected on each node that knows its fields, and nothing of the others', () => {
+    const node = (change: Partial<ForgeGraphNode>): ForgeGraphNode =>
+      ({
+        objectApiName: 'Contact',
+        included: true,
+        fieldCount: 10,
+        piiFields: [],
+        anonymizeFields: [],
+        ...change,
+      }) as ForgeGraphNode;
+    const graph = {
+      nodes: [
+        node({ objectApiName: 'Contact', anonymizeFields: ['Email', 'LastName', 'Email'] }),
+        node({ objectApiName: 'Account', included: false, anonymizeFields: ['Phone'] }),
+        node({ objectApiName: 'Case', anonymizeFields: [] }),
+        node({ objectApiName: 'Lead', fieldCount: 0, anonymizeFields: ['Email'] }),
+      ],
+    } as unknown as ForgeGraph;
+
+    expect(anonymizedFieldsOfGraph(graph)).toEqual({
+      Contact: ['Email', 'LastName'],
+      Account: ['Phone'],
+    });
+  });
+});
+
+describe('cloneMaskingAuditDetails', () => {
+  it('keeps the counts of a verification for the audit trail, never a record id', async () => {
+    const rows = targetRows();
+    rows[TARGET_2]!.Title = 'Manager';
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(rows) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    const details = cloneMaskingAuditDetails(verified);
+
+    expect(details).toEqual({
+      verified: 2,
+      valuesLeft: 1,
+      foundElsewhere: 0,
+      reachable: 0,
+      recordsGone: 0,
+      recordsNotRead: 0,
+      changedInSource: 0,
+      requests: 4,
+    });
+    expect(JSON.stringify(details)).not.toContain(TARGET_2.slice(0, 15));
+  });
+});

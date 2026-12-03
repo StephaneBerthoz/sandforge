@@ -5202,6 +5202,27 @@
       "changedRecord": "{{object}} {{record}}: geändert am {{date}}",
       "linksUncheckedRun": "Lookup-Felder nicht geprüft: {{reason}}"
     },
+    "masking": {
+      "action": "Werte prüfen",
+      "again": "Werte erneut prüfen",
+      "hint": "Liest jede Kopie der Objekte, deren Felder dieser Durchlauf anonymisiert hat, und ihren Quelldatensatz in der gelesenen Org, und sagt, was von der Quelle übrig ist: ein Wert in einem anonymisierten Feld oder in einem anderen Textfeld, eine Adresse oder eine Nummer, die noch jemanden erreicht. Es wird nichts geschrieben.",
+      "verifying": "Werte werden geprüft: Jede Kopie wird mit ihrem Quelldatensatz verglichen…",
+      "verdict": {
+        "clean": "Kein Wert übrig: Jede Kopie wurde gelesen und mit ihrem Quelldatensatz verglichen, und keine enthält einen Wert davon, noch eine Adresse oder Nummer, die jemanden erreicht.",
+        "left": "Werte übrig: Kopien enthalten noch einen Wert ihres Quelldatensatzes, in einem anonymisierten Feld oder in einem anderen Textfeld, oder eine Adresse oder Nummer, die jemanden erreicht.",
+        "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Kopien wurden nicht gelesen, ihr Quelldatensatz ist verschwunden oder seit dem Durchlauf geändert, oder ein anonymisiertes Feld wurde nicht verglichen."
+      },
+      "totals": "Kopiert: {{kept}} · Geprüft: {{verified}} · Aus der Kopie verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen an beide Orgs: {{requests}} · {{seconds}} s",
+      "sourceApart": "Aus der Quelle verschwunden: {{gone}} · Seit dem Durchlauf in der Quelle geändert: {{changed}}. Eine Kopie, deren Quelle sich geändert hat, wird mit dem verglichen, was die Quelle jetzt enthält.",
+      "reachable_one": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensatz",
+      "reachable_other": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensätzen",
+      "as": {
+        "email": "eine E-Mail-Adresse",
+        "phone": "eine Telefonnummer"
+      },
+      "allLeft": "Jeder verglichene Wert ist noch da: Der Durchlauf hat keines dieser Felder anonymisiert.",
+      "unseen": "{{object}}: nicht verglichen, die Quelle oder das Ziel zeigt {{fields}} dem Benutzer nicht, als der SandForge sich verbindet."
+    },
     "errorsPanel": {
       "title": "Ausführungsfehler",
       "lookupsLeftEmpty_one": "{{count}} Verknüpfung, die der zweite Durchlauf leer ließ",
@@ -6356,7 +6377,8 @@
       "field": "Feld",
       "category": "Kategorie",
       "method": "Methode",
-      "recordsAnonymized": "Anonymisierte Datensätze",
+      "recordsAnonymized": "Geschriebene Datensätze",
+      "writtenNote": "Zählt die Datensätze, die der Durchlauf geschrieben hat, das Feld mit seiner Methode anonymisiert in jedem, der einen Wert hatte. Im Ziel wird nichts zurückgelesen, und der SHA-256 der exportierten Datei ist eine Prüfsumme, die jeder neu berechnen kann, keine Signatur.",
       "rule": "Angewendete Regel",
       "timeline": "Wann jedes Objekt fertig war"
     },

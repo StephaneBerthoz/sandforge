@@ -218,6 +218,13 @@ export interface VerifyOptions {
   /** Stops the read between two batches: what was not read is counted so. */
   signal?: AbortSignal;
   now?: () => number;
+  /**
+   * Whether a field holds the value kept because its rule writes it so
+   * ({@link asItsRuleWrites}, the default): told by a writer whose methods
+   * write otherwise than a masking's of the same name — a Forge clone, whose
+   * redaction replaces the whole value.
+   */
+  asItsRuleWrites?: (rule: MaskingRuleKept, kept: unknown) => boolean;
 }
 
 /**
@@ -269,7 +276,7 @@ function valueOf(row: Readonly<Record<string, unknown>>, field: string): unknown
 }
 
 /** Why the org refused a read, as a code and never as its message, which can quote a value. */
-function codeOf(err: unknown): string {
+export function codeOf(err: unknown): string {
   if (typeof err === 'object' && err !== null) {
     const { errorCode, code } = err as { errorCode?: unknown; code?: unknown };
     if (typeof errorCode === 'string' && errorCode !== '') return errorCode;
@@ -289,7 +296,7 @@ function fieldsOf(described: unknown): Array<{ name: string; type: string }> {
 }
 
 /** `fields` in groups a read by Id names in one request each. */
-function readGroups(fields: readonly string[]): string[][] {
+export function readGroups(fields: readonly string[]): string[][] {
   return columnGroups(fields).flatMap((group) => {
     const parts: string[][] = [];
     for (let at = 0; at < group.length; at += FIELDS_PER_READ) {
@@ -407,6 +414,7 @@ export async function verifyMasking(
   const started = now();
   const maxRequests = options.maxRequests ?? VERIFY_MAX_REQUESTS;
   const idsShown = options.idsShown ?? VERIFY_IDS_SHOWN;
+  const writesItSo = options.asItsRuleWrites ?? asItsRuleWrites;
   let requests = 0;
   let stoppedAtBound = false;
   const counted: Pick<VerifyReads, 'query'> = {
@@ -564,7 +572,7 @@ export async function verifyMasking(
             const said = tally.fields.get(field.name)!;
             said.compared += 1;
             if (!sameValue(kept, current[field.name])) continue;
-            if (asItsRuleWrites(field.rule, kept)) {
+            if (writesItSo(field.rule, kept)) {
               said.asItsRuleWrites += 1;
               continue;
             }

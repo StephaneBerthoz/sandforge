@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { describe, it, expect } from 'vitest';
+import type { MaskingVerification } from '@sandforge/shared';
 
 import {
   MASKING_ATTESTATION_VERSION,
@@ -196,5 +197,79 @@ describe('the attestation of a masking', () => {
     expect(markdown).toContain('| Email | fake | 2 | 1 | 0 |');
     expect(markdown).toContain('| Description | email address | 1 |');
     expect(markdown).toContain('## Field history');
+  });
+});
+
+describe('the attestation of a clone', () => {
+  /** A clone's verification: its copies set against the source they were made from. */
+  async function ofAClone(): Promise<MaskingVerification> {
+    const verification = await verified();
+    // A clone masks with no template: what it anonymized is its mode.
+    const rest: MaskingVerification = { ...verification };
+    delete rest.template;
+    return {
+      ...rest,
+      from: 'clone',
+      backupId: 'forge-run-1',
+      runId: 'forge-run-1',
+      source: { name: 'Production copy', type: 'Sandbox' },
+      anonymizationMode: 'everything',
+      objects: verification.objects.map((object) => ({
+        ...object,
+        changedInSource: 1,
+        sourceGone: 1,
+        reachable: [{ fieldApiName: 'Phone', as: 'phone' as const, records: 1, ids: [ID_2] }],
+      })),
+      totals: { ...verification.totals, changedInSource: 1, sourceGone: 1, reachable: 1 },
+    };
+  }
+
+  it('names the org copied from, the run and what the clone anonymized, in its JSON', async () => {
+    const attested = attestationOf(await ofAClone());
+
+    expect(attested).toMatchObject({
+      template: null,
+      anonymizationMode: 'everything',
+      source: { name: 'Production copy', type: 'Sandbox' },
+      run: { id: 'forge-run-1' },
+      backup: { id: 'forge-run-1', from: 'clone' },
+      totals: { changedInSource: 1, sourceGone: 1, reachable: 1 },
+    });
+    expect(attested.objects[0]).toMatchObject({
+      changedInSource: 1,
+      sourceGone: 1,
+      reachable: [{ fieldApiName: 'Phone', as: 'phone', records: 1 }],
+    });
+  });
+
+  it('says in Markdown what the copies were set against, and counts what a clone counts', async () => {
+    const markdown = attestationMarkdown(await ofAClone());
+
+    expect(markdown).toContain('- Copied from: Production copy (Sandbox)');
+    expect(markdown).toContain('- Clone run: forge-run-1');
+    expect(markdown).toContain('- Anonymization: everything, every personal field of its objects');
+    expect(markdown).toContain(
+      '| Records copied | Verified | Values left | Found elsewhere | Gone from the copy | Not read | Gone from the source | Changed in the source | Reaching someone |',
+    );
+    expect(markdown).toContain('| Phone | phone number | 1 |');
+    expect(markdown).toContain(
+      'Values left: copies still hold a value of their source record, in an anonymized field ' +
+        'or in another text field, or an address or a number that reaches someone.',
+    );
+    expect(markdown).not.toContain('Values kept in');
+    expect(markdown).not.toContain('History lines left');
+  });
+
+  it('holds no value of either org and no record Id of the copies, in JSON or in Markdown', async () => {
+    const verification = await ofAClone();
+    expect(JSON.stringify(verification)).toContain(ID_2);
+
+    const { text } = attestationJson(verification);
+    const markdown = attestationMarkdown(verification);
+
+    for (const value of [...NEVER_IN_AN_ATTESTATION, ID_2.slice(0, 15)]) {
+      expect(text).not.toContain(String(value));
+      expect(markdown).not.toContain(String(value));
+    }
   });
 });

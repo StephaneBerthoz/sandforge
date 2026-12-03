@@ -391,6 +391,7 @@ import type {
   ForgeResumeRunRequest,
   ForgeOpenRecordRequest,
   ForgeVerifyRequest,
+  ForgeVerifyMaskingRequest,
   ForgeExportIdsRequest,
   ForgePlanRequest,
   ForgeClassificationRequest,
@@ -426,6 +427,8 @@ import type {
   ForgeOpenRecordErrorMessage,
   ForgeVerifyResponse,
   ForgeVerifyErrorMessage,
+  ForgeVerifyMaskingResponse,
+  ForgeVerifyMaskingErrorMessage,
   ForgeExportIdsResponse,
   ForgeExportIdsErrorMessage,
   ForgePlanResponse,
@@ -843,6 +846,7 @@ export type WebViewToExtensionMessage =
   | ForgeResumeRunRequest
   | ForgeOpenRecordRequest
   | ForgeVerifyRequest
+  | ForgeVerifyMaskingRequest
   | ForgeExportIdsRequest
   | ForgePlanRequest
   | ForgeClassificationRequest
@@ -1156,6 +1160,8 @@ export type ExtensionToWebViewMessage =
   | ForgeOpenRecordErrorMessage
   | ForgeVerifyResponse
   | ForgeVerifyErrorMessage
+  | ForgeVerifyMaskingResponse
+  | ForgeVerifyMaskingErrorMessage
   | ForgeExportIdsResponse
   | ForgeExportIdsErrorMessage
   | ForgePlanResponse

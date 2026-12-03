@@ -9,6 +9,7 @@ import type {
 } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { OrgFieldClassification } from './dataops.types.js';
+import type { MaskingVerification } from './maskingVerification.types.js';
 
 /**
  * Mode used to specify the input for a Forge operation.
@@ -2947,6 +2948,13 @@ export interface ForgeExecutionResult {
    * Absent until then, and from a simulation, which wrote nothing.
    */
   verification?: ForgeRunVerification;
+  /**
+   * The last verification of the values of the records this run created, for
+   * a run that anonymized: each copy read in the target and set against its
+   * source record, read again by Id (`MaskingVerification`, from `clone`).
+   * Absent until one ran.
+   */
+  maskingVerification?: MaskingVerification;
   /**
    * Set once a removal of the records this run created deleted some, or found
    * some gone, cancelled or not: see {@link ForgeUndoMark}.

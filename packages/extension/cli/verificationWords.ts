@@ -12,6 +12,8 @@
 import { z } from 'zod';
 import type { MaskingVerification } from '@sandforge/shared';
 
+import { CLONE_VERDICT_WORDS } from '../src/modules/dataops/maskingAttestation.js';
+
 /** What a verdict says on the command line. */
 const VERDICT_LINES: Readonly<Record<MaskingVerification['verdict'], string>> = {
   clean: 'No value left: every record kept was read, and none holds a value it held before.',
@@ -44,16 +46,28 @@ function idsWords(ids: readonly string[] | undefined, count: number): string {
  */
 export function verificationLines(verification: MaskingVerification): string[] {
   const kept = verification.from === 'slices' ? 'set of slices' : 'snapshot';
+  // A clone's copies are set against the org they were made from: its lines
+  // say so, and count what a clone counts besides.
+  const clone = verification.from === 'clone';
   const lines = [
-    `verify ${verification.backupId} (${kept}` +
-      `${verification.template ? ` of ${verification.template.name}` : ''}` +
-      `${verification.keptAt ? `, kept ${verification.keptAt}` : ''}) in ${verification.org.name}`,
+    clone
+      ? `verify the values of ${verification.backupId} (a clone of ` +
+        `${verification.source?.name ?? 'an org not recorded'}` +
+        `${verification.anonymizationMode ? `, mode ${verification.anonymizationMode}` : ''}) ` +
+        `in ${verification.org.name}`
+      : `verify ${verification.backupId} (${kept}` +
+        `${verification.template ? ` of ${verification.template.name}` : ''}` +
+        `${verification.keptAt ? `, kept ${verification.keptAt}` : ''}) in ${verification.org.name}`,
   ];
   for (const object of verification.objects) {
+    const notRead = `${object.notRead} not read${object.notReadCode ? ` (${object.notReadCode})` : ''}`;
     lines.push(
-      `  ${object.objectApiName}: ${object.kept} kept, ${object.verified} verified, ` +
-        `${object.gone} gone since, ${object.notRead} not read` +
-        `${object.notReadCode ? ` (${object.notReadCode})` : ''}`,
+      clone
+        ? `  ${object.objectApiName}: ${object.kept} copied, ${object.verified} verified, ` +
+            `${object.gone} gone from the copy, ${notRead}, ${object.sourceGone ?? 0} gone from ` +
+            `the source, ${object.changedInSource ?? 0} changed in the source since the run`
+        : `  ${object.objectApiName}: ${object.kept} kept, ${object.verified} verified, ` +
+            `${object.gone} gone since, ${notRead}`,
     );
     for (const field of object.fields.filter((f) => f.left > 0)) {
       lines.push(
@@ -65,6 +79,12 @@ export function verificationLines(verification: MaskingVerification): string[] {
       lines.push(
         `    found elsewhere: ${found.fieldApiName} (${FOUND_AS[found.as] ?? found.as}) on ` +
           `${found.records} record(s)${idsWords(found.ids, found.records)}`,
+      );
+    }
+    for (const reaches of object.reachable ?? []) {
+      lines.push(
+        `    reaches someone: ${reaches.fieldApiName} (${FOUND_AS[reaches.as] ?? reaches.as}) on ` +
+          `${reaches.records} record(s)${idsWords(reaches.ids, reaches.records)}`,
       );
     }
     if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
@@ -103,11 +123,13 @@ export function verificationLines(verification: MaskingVerification): string[] {
   );
   if (compared > 0 && verification.totals.valuesLeft === compared) {
     lines.push(
-      '  Every value compared is still there: the run wrote nothing, or the backup was ' +
-        'restored since.',
+      clone
+        ? '  Every value compared is still there: the run anonymized none of these fields.'
+        : '  Every value compared is still there: the run wrote nothing, or the backup was ' +
+            'restored since.',
     );
   }
-  lines.push(VERDICT_LINES[verification.verdict]);
+  lines.push((clone ? CLONE_VERDICT_WORDS : VERDICT_LINES)[verification.verdict]);
   return lines;
 }
 
@@ -122,7 +144,7 @@ const verificationSchema = z
   .object({
     verificationId: z.string().min(1),
     backupId: z.string().min(1),
-    from: z.enum(['snapshot', 'slices']),
+    from: z.enum(['snapshot', 'slices', 'clone']),
     org: z.object({ name: z.string() }).loose(),
     rules: z.array(z.object({}).loose()),
     objects: z.array(
@@ -149,9 +171,9 @@ export function isMaskingVerification(value: unknown): value is MaskingVerificat
 
 /**
  * A verification with the Ids of its records left out: those a value is left
- * on, and those a value was found elsewhere on. The page and the terminal
- * list them, to open or mask them again; nothing read beyond this machine
- * names a record.
+ * on, those a value was found elsewhere on, and, of a clone, those a contact
+ * point still reaches someone on. The page and the terminal list them, to
+ * open or mask them again; nothing read beyond this machine names a record.
  */
 export function withoutRecordIds(verification: MaskingVerification): MaskingVerification {
   return {
@@ -160,6 +182,9 @@ export function withoutRecordIds(verification: MaskingVerification): MaskingVeri
       ...object,
       fields: object.fields.map(({ leftIds: _leftIds, ...field }) => field),
       elsewhere: object.elsewhere.map(({ ids: _ids, ...found }) => found),
+      ...(object.reachable
+        ? { reachable: object.reachable.map(({ ids: _ids, ...reaches }) => reaches) }
+        : {}),
     })),
   };
 }

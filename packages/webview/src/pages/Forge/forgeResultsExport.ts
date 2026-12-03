@@ -610,3 +610,98 @@ export function runNotesReportLines(notes: readonly ForgeExecutionError[]): stri
   }
   return lines;
 }
+
+/** What a value of the source found in another text field of a copy was found as, in the report. */
+const FOUND_AS_REPORT: Readonly<Record<string, string>> = {
+  email: 'an email address',
+  phone: 'a phone number (its last 8 digits)',
+  name: 'a full name',
+};
+
+/**
+ * The copied report's Anonymization and Verification sections: whether the
+ * run anonymized, in which mode, the fields it anonymized per object; then
+ * what Verify found of its records, and, of a run that anonymized, of their
+ * values — counts and names, never a value nor a record id. The report said
+ * the records written and nothing of either. A simulation, which wrote
+ * nothing, has no verification.
+ */
+export function verificationReportLines(
+  result: Pick<
+    ForgeExecutionResult,
+    'graph' | 'config' | 'dryRun' | 'verification' | 'maskingVerification'
+  >,
+): string[] {
+  const anonymized = result.config?.anonymizePII === true;
+  const lines = ['', '## Anonymization', ''];
+  if (!anonymized) {
+    lines.push(
+      "Anonymized: no. The records hold the source's values, emails and phone numbers " +
+        'neutralized unless the run kept them.',
+    );
+  } else {
+    lines.push(
+      result.config?.anonymizationMode === 'everything'
+        ? 'Anonymized: yes, mode everything (every personal field of its objects).'
+        : 'Anonymized: yes, mode standard (the personal fields its selection named).',
+    );
+    // As the run reads its selection: every node that knows its fields.
+    const fields = result.graph.nodes.filter(
+      (node) =>
+        (node.fieldCount > 0 || node.piiFields.length > 0) && node.anonymizeFields.length > 0,
+    );
+    if (fields.length > 0) {
+      lines.push('', '| Object | Fields anonymized |', '|--------|-------------------|');
+      for (const node of fields) {
+        const names = [...new Set(node.anonymizeFields)].join(', ');
+        lines.push(`| ${reportCell(node.objectApiName)} | ${reportCell(names)} |`);
+      }
+    }
+  }
+  if (result.dryRun === true) return lines;
+  lines.push('', '## Verification', '');
+  const records = result.verification;
+  lines.push(
+    records
+      ? `- Records: ${records.verdict.toUpperCase()} (${String(records.attempts)} readings, ` +
+          `${records.verifiedAt})`
+      : '- Records: not verified',
+  );
+  if (!anonymized) return lines;
+  const values = result.maskingVerification;
+  if (!values) {
+    lines.push('- Values: not verified');
+    return lines;
+  }
+  const { totals } = values;
+  lines.push(
+    `- Values: ${values.verdict.toUpperCase()} — copied ${String(totals.kept)}, verified ` +
+      `${String(totals.verified)}, values left ${String(totals.valuesLeft)}, found elsewhere ` +
+      `${String(totals.foundElsewhere)}, reaching someone ${String(totals.reachable ?? 0)}, gone ` +
+      `from the source ${String(totals.sourceGone ?? 0)}, changed in the source ` +
+      `${String(totals.changedInSource ?? 0)}, not read ${String(totals.notRead)}`,
+  );
+  for (const object of values.objects) {
+    const named = (field: string): string => `${object.objectApiName}.${field}`;
+    for (const field of object.fields.filter((f) => f.left > 0)) {
+      lines.push(
+        `  - ${named(field.fieldApiName)} still holds the source's value on ` +
+          `${String(field.left)} record(s) of ${String(field.compared)} compared`,
+      );
+    }
+    for (const found of object.elsewhere) {
+      lines.push(
+        `  - ${named(found.fieldApiName)} holds ${FOUND_AS_REPORT[found.as] ?? found.as} of the ` +
+          `source on ${String(found.records)} record(s)`,
+      );
+    }
+    for (const reaches of object.reachable ?? []) {
+      const as = reaches.as === 'email' ? 'an email address' : 'a phone number';
+      lines.push(
+        `  - ${named(reaches.fieldApiName)} holds ${as} that still reaches someone on ` +
+          `${String(reaches.records)} record(s)`,
+      );
+    }
+  }
+  return lines;
+}

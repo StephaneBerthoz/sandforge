@@ -158,6 +158,14 @@ describe('ComplianceReport', () => {
     expect(screen.getByText('gdpr-email')).toBeDefined();
   });
 
+  it('says its counts are the records the run wrote, read back nowhere, and its SHA-256 no signature', () => {
+    render(<ComplianceReport />);
+    expect(screen.getByText('Records written')).toBeDefined();
+    const note = screen.getByTestId('compliance-written-note').textContent ?? '';
+    expect(note).toContain('Nothing is read back from the target');
+    expect(note).toContain('not a signature');
+  });
+
   it('should show a loading state while the report is fetched', () => {
     queryState = { ...queryState, data: null, loading: true };
     render(<ComplianceReport />);

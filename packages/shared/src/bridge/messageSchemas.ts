@@ -447,6 +447,7 @@ const AutomationMessages = [
   msg('forge:open-record'),
   // Verifies what a past run created, once the target has settled.
   msg('forge:verify:request'),
+  msg('forge:verify-masking:request'),
   // Saves the Id map of a past run whose ids are in its journal.
   msg('forge:export-ids:request'),
   msg('forge:plan:request'),
@@ -494,6 +495,8 @@ const AutomationMessages = [
   msg('forge:open-record:error'),
   msg('forge:verify:response'),
   msg('forge:verify:error'),
+  msg('forge:verify-masking:response'),
+  msg('forge:verify-masking:error'),
   msg('forge:export-ids:response'),
   msg('forge:export-ids:error'),
   msg('forge:plan:response'),

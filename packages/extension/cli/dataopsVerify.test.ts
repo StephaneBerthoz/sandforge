@@ -379,6 +379,44 @@ describe('sandforge dataops verify', () => {
       expect(lines).toContain('  field history of Case: not read (MAX_REQUESTS)');
     });
 
+    it('says of a clone its copies against the org copied from, and what still reaches someone', () => {
+      const [object] = verificationOf().objects;
+      const lines = verificationLines(
+        verificationOf({
+          from: 'clone',
+          backupId: 'summary.json',
+          runId: 'summary.json',
+          source: { name: 'SOURCE', type: 'Sandbox' },
+          anonymizationMode: 'everything',
+          objects: [
+            {
+              ...object!,
+              sourceGone: 1,
+              changedInSource: 2,
+              reachable: [
+                { fieldApiName: 'Phone', as: 'phone', records: 1, ids: ['003000000000002AAA'] },
+              ],
+            },
+          ],
+        }),
+      );
+
+      expect(lines[0]).toBe(
+        'verify the values of summary.json (a clone of SOURCE, mode everything) in ORG',
+      );
+      expect(lines).toContain(
+        '  Contact: 2 copied, 2 verified, 0 gone from the copy, 0 not read, 1 gone from the ' +
+          'source, 2 changed in the source since the run',
+      );
+      expect(lines).toContain(
+        '    reaches someone: Phone (phone number) on 1 record(s) — 003000000000002AAA',
+      );
+      expect(lines.at(-1)).toBe(
+        'Values left: copies still hold a value of their source record, in an anonymized field ' +
+          'or in another text field, or an address or a number that reaches someone.',
+      );
+    });
+
     it('ends 0 on a clean verification and 1 on values left or records not read', () => {
       expect(verificationExitCode(verificationOf({ verdict: 'clean' }))).toBe(0);
       expect(verificationExitCode(verificationOf({ verdict: 'left' }))).toBe(1);

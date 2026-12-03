@@ -34,7 +34,8 @@
  *       [--preview] [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--sweep-user <id>]
  *       [--audit <file>]
  *   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
- *     --verify <summary.json> --target <alias> [--source <alias>] [--json] [--audit <file>]
+ *     --verify <summary.json> --target <alias> [--source <alias>] [--values [--out <file>]
+ *       [--max-requests <n>]] [--json] [--audit <file>]
  *
  * Example:
  *   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
@@ -83,6 +84,10 @@ import { elapsedSince } from './elapsedSince.js';
 import { confirm } from './prompt.js';
 import { runExitCode } from './exitCodes.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
+import { maxRequestsOf, outOf } from './dataopsVerify.js';
+import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
+import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
+import { cloneMaskingAuditDetails } from '../src/modules/forge/forgeMaskingVerify.js';
 
 import type {
   EmailSender,
@@ -808,7 +813,8 @@ Usage:
       [--preview] [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--sweep-user <id>]
       [--audit <file>]
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
-    --verify <summary.json> --target <alias> [--source <alias>] [--json] [--audit <file>]
+    --verify <summary.json> --target <alias> [--source <alias>]
+      [--values [--out <file>] [--max-requests <n>]] [--json] [--audit <file>]
 
   Run from the repository root of a checkout, after pnpm install and
   pnpm build:shared.
@@ -1502,6 +1508,25 @@ Verify what a run created:
   --source <alias>       the org the run read from      (default: the summary's)
                          A lookup the clone left out with --exclude reads as
                          one left empty.
+  --values               of a run that anonymized, read the values too: each
+                         copy of an object it anonymized fields of, read in
+                         --target and set against its source record, read
+                         again in --source by Id. Names per object and field
+                         a value of the source left in an anonymized field, one
+                         found in another text field (an address, a number by
+                         its last 8 digits, a full name), and an address or a
+                         number of a copy that still reaches someone; counts
+                         apart the copies whose source is gone or changed since
+                         the run. Exits 1 when any is found, a copy was not
+                         read or a field not compared, as sandforge dataops
+                         verify does; refused, exit 2, for a run that did not
+                         anonymize or a summary that does not name what it
+                         anonymized (anonymizedFields).
+  --out <file.md|.json>  with --values, write its attestation there: counts,
+                         objects and fields, no value and no record id; the
+                         Markdown quotes the SHA-256 of the JSON
+  --max-requests <n>     with --values, the most requests both orgs are sent,
+                         half each                             (default: 1000)
   --json                 print the verification as JSON on stdout, every other
                          line on stderr; refused for an org that is not the
                          one the run wrote to, exit 1, "refused": {"code",
@@ -11416,6 +11441,12 @@ export interface VerifyArgs {
   json: boolean;
   /** The file the verification's entry in the audit trail goes to; undefined = no entry. */
   audit: string | undefined;
+  /** Read the values of a run that anonymized too (`--values`). */
+  values: boolean;
+  /** With `--values`, the file its attestation is written to. */
+  out?: string;
+  /** With `--values`, the most requests both orgs are sent. */
+  maxRequests?: number;
 }
 
 /** The flags a verification reads. */
@@ -11423,6 +11454,9 @@ const VERIFY_FLAGS: ReadonlySet<string> = new Set([
   '--verify',
   '--target',
   '--source',
+  '--values',
+  '--out',
+  '--max-requests',
   '--json',
   '--audit',
 ]);
@@ -11432,6 +11466,8 @@ const VERIFY_VALUE_FLAGS: ReadonlySet<string> = new Set([
   '--verify',
   '--target',
   '--source',
+  '--out',
+  '--max-requests',
   '--audit',
 ]);
 
@@ -11460,7 +11496,8 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
     }
     if (!VERIFY_FLAGS.has(arg)) {
       process.stderr.write(
-        `--verify takes --target, --source, --json and --audit, not "${arg}". Run with --help for usage.\n`,
+        `--verify takes --target, --source, --values, --out, --max-requests, --json and --audit, ` +
+          `not "${arg}". Run with --help for usage.\n`,
       );
       process.exit(2);
     }
@@ -11474,12 +11511,26 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
     );
     process.exit(2);
   }
+  const values = args.includes('--values');
+  const apart = ['--out', '--max-requests'].filter((flag) => args.includes(flag));
+  if (!values && apart.length > 0) {
+    process.stderr.write(
+      `${apart.join(' and ')} go with --values: they write and bound the reading of the run's ` +
+        'values. Run with --help for usage.\n',
+    );
+    process.exit(2);
+  }
+  const out = values ? outOf(get('--out')) : undefined;
+  const maxRequests = values ? maxRequestsOf(get('--max-requests')) : undefined;
   return {
     summaryPath,
     target,
     source: get('--source'),
     json: args.includes('--json'),
     audit: auditArg(args),
+    values,
+    ...(out !== undefined ? { out } : {}),
+    ...(maxRequests !== undefined ? { maxRequests } : {}),
   };
 }
 
@@ -11691,6 +11742,12 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
     process.stderr.write(`--verify ${args.summaryPath} ${read.refusal}\n`);
     process.exit(2);
   }
+  // What the run anonymized, for --values, read before any org is contacted.
+  const anonymized = args.values ? valuesOfSummary(raw, args.summaryPath) : undefined;
+  if (anonymized && 'refusal' in anonymized) {
+    process.stderr.write(`--values: ${args.summaryPath} ${anonymized.refusal}\n`);
+    process.exit(2);
+  }
   let { summary } = read;
   if (summary.targetOrgId === undefined && summary.target !== args.target) {
     process.stderr.write(
@@ -11831,6 +11888,36 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
     verdict: verification.verdict,
     details: verificationTotals(verification),
   });
+  if (!args.json) {
+    for (const line of verificationLines(verification, args.target)) console.log(line);
+  }
+  // The values of a run that anonymized, under the lines of its records:
+  // the source read again by the ids the run's id map keeps.
+  const masking = anonymized
+    ? await verifyValuesOfRun(anonymized.values, {
+        records,
+        remapTable: summary.result.remapTable,
+        source: 'unavailable' in source ? source : { org: source, name: sourceAlias },
+        target: {
+          org: verifiedOrg(conn, 'sandforge clone --verify --values'),
+          name: args.target,
+          ...(org.sandbox ? { type: 'Sandbox' } : org.edition ? { type: org.edition } : {}),
+        },
+        ...(args.out !== undefined ? { out: args.out } : {}),
+        ...(args.maxRequests !== undefined ? { maxRequests: args.maxRequests } : {}),
+        say,
+        audit: (verified) =>
+          recordCliRun(args.audit, audited, {
+            action: 'masking_verify',
+            module: 'forge',
+            operationId: verified.verificationId,
+            orgId: org.id,
+            outcome: auditOutcomeOf(verified.verdict),
+            objects: [],
+            details: { run: verified.backupId, ...cloneMaskingAuditDetails(verified) },
+          }),
+      })
+    : undefined;
 
   if (args.json) {
     process.stdout.write(
@@ -11844,6 +11931,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
           targetOrgId: org.id,
           source: sourceAlias,
           result: verification,
+          ...(masking?.verification ? { masking: masking.verification } : {}),
           elapsedMs: elapsedSince(t0),
         },
         null,
@@ -11851,10 +11939,12 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
       ) + '\n',
     );
   } else {
-    for (const line of verificationLines(verification, args.target)) console.log(line);
     console.log(`\ndone in ${elapsedSince(t0)}ms`);
   }
-  const code = VERDICT_EXIT[verification.verdict];
+  // A value left, or values not all read, is the verification's first word:
+  // `sandforge dataops verify`'s exit code; else the records' own.
+  const code =
+    masking !== undefined && masking.code !== 0 ? masking.code : VERDICT_EXIT[verification.verdict];
   if (code !== 0) process.exit(code);
 }
 

@@ -52,7 +52,11 @@ export interface ComplianceReportEntry {
   readonly piiCategory: PIICategory;
   /** Anonymization method applied */
   readonly anonymizationMethod: AnonymizationMethod;
-  /** Number of records anonymized */
+  /**
+   * Records of the object the run wrote, the field anonymized by its method
+   * on each that held a value: what the run wrote, not read back. Forge's
+   * clone reads its copies back (`sandforge clone --verify --values`).
+   */
   readonly recordsAnonymized: number;
   /** Rule that triggered the anonymization */
   readonly ruleApplied: string;
@@ -68,11 +72,11 @@ export interface ComplianceReport {
   readonly framework: ComplianceFrameworkType;
   /** Generation timestamp */
   readonly generatedAt: ISODateString;
-  /** Source org identifier */
+  /** The source org, by its Organization Id when the registry keeps it */
   readonly sourceOrgId: string;
-  /** Target org identifier */
+  /** The target org, by its Organization Id when the registry keeps it */
   readonly targetOrgId: string;
-  /** Total fields scanned for PII */
+  /** Fields of the plan's objects scanned for personal data */
   readonly totalFieldsScanned: number;
   /** PII fields detected */
   readonly piiFieldsDetected: number;
@@ -84,7 +88,11 @@ export interface ComplianceReport {
   readonly objectSummaries: ComplianceObjectSummary[];
   /** Overall compliance status */
   readonly overallStatus: 'pass' | 'partial' | 'fail';
-  /** SHA-256 checksum for tamper detection */
+  /**
+   * SHA-256 of the entries, which anyone can compute again from them: it
+   * tells a copy of the report changed by accident, never who wrote it. No
+   * key goes into it and nothing signs it.
+   */
   readonly checksumSha256: string;
 }
 

@@ -344,6 +344,29 @@ describe('verifyMasking', () => {
     expect(verified.objects[0]!.fields[0]).toMatchObject({ left: 0, asItsRuleWrites: 1 });
     expect(verified.verdict).toBe('clean');
   });
+
+  it('reads whether a rule writes a value as it was from the caller when it is told how', async () => {
+    // A writer whose method of the same name writes otherwise: its redaction
+    // replaces the whole value, where a masking's redacts the text in place.
+    const kept = [{ Id: ID_1, Title: 'Buyer', Description: 'Met at the fair.' }];
+    const rows = { [ID_1]: { Id: ID_1, Title: 'Buyer', Description: 'Met at the fair.' } };
+    const rules: MaskingRuleKept[] = [
+      { objectApiName: 'Contact', fieldApiName: 'Title', method: 'redact' },
+      { objectApiName: 'Contact', fieldApiName: 'Description' },
+    ];
+    const org = orgOf(rows, { 'run-1-snapshot': kept });
+
+    const verified = await verifyMasking(org, snapshotOf(kept, rules), {
+      ...OPTIONS,
+      asItsRuleWrites: (rule) => rule.fieldApiName === 'Description',
+    });
+
+    expect(verified.objects[0]!.fields).toEqual([
+      expect.objectContaining({ fieldApiName: 'Title', left: 1, asItsRuleWrites: 0 }),
+      expect.objectContaining({ fieldApiName: 'Description', left: 0, asItsRuleWrites: 1 }),
+    ]);
+    expect(verified.verdict).toBe('left');
+  });
 });
 
 describe('verifyMasking — the field history', () => {

@@ -340,6 +340,9 @@ export class ExtensionHandlers {
     this.aiHandler = new AIHandler(this.handlerDeps);
     this.autopilotHandler = new AutopilotHandler(this.handlerDeps);
     this.forgeHandler = new ForgeHandler(this.handlerDeps);
+    // A clone's values, once verified, are held where a masking's are: its
+    // attestation is saved and its copies opened by the same requests.
+    this.forgeHandler.setMaskingsHeld(this.verifyHandler);
     this.frozenHandler = new FrozenDatasetHandler(this.handlerDeps);
     // The salt kept in VS Code's secret storage, made on the first extraction;
     // SANDFORGE_FROZEN_SALT wins where it is set.
@@ -1365,6 +1368,7 @@ export class ExtensionHandlers {
         'forge:resume-run',
         'forge:open-record',
         'forge:verify:request',
+        'forge:verify-masking:request',
         'forge:export-ids:request',
         'forge:plan:request',
         'forge:classification:request',

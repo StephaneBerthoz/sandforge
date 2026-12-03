@@ -25,6 +25,7 @@ import type {
 import type { AnonymizationMethod } from '../common.types.js';
 import type { RunCheckpointRequest } from '../checkpoint.types.js';
 import type { ComplianceReport } from '../compliance.types.js';
+import type { MaskingVerification } from '../maskingVerification.types.js';
 import type { ForgeRunGateStop } from '../../utils/forge-run-gate.js';
 
 /** `forge:preview`. WebView -> Extension. Preview records for a single source record. */
@@ -255,6 +256,23 @@ export interface ForgeOpenRecordRequest extends BaseMessage {
  */
 export interface ForgeVerifyRequest extends BaseMessage {
   type: 'forge:verify:request';
+  payload: {
+    /** `forgeId` of the history entry. */
+    forgeId: string;
+  };
+}
+
+/**
+ * `forge:verify-masking:request`. WebView -> Extension. Verify the values of
+ * what a past run that anonymized created: each copy read in the target and
+ * set against its source record, read again in the source by Id — a value of
+ * the source left in a masked field, found in another text field, and a
+ * contact point that still reaches someone. Reads only.
+ *
+ * The request names the run, never records, as `forge:verify:request` does.
+ */
+export interface ForgeVerifyMaskingRequest extends BaseMessage {
+  type: 'forge:verify-masking:request';
   payload: {
     /** `forgeId` of the history entry. */
     forgeId: string;
@@ -708,6 +726,24 @@ export interface ForgeVerifyResponse extends BaseMessage {
 /** `forge:verify:error`. Extension -> WebView (emitted via sendHandlerError). */
 export interface ForgeVerifyErrorMessage extends BaseMessage {
   type: 'forge:verify:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `forge:verify-masking:response`. Extension -> WebView. What the
+ * verification of a run's values found; the run's history entry keeps it,
+ * and the window holds it for its attestation, which
+ * `dataops:anonymize:verify:export` saves and `dataops:anonymize:verify:open`
+ * opens the records of.
+ */
+export interface ForgeVerifyMaskingResponse extends BaseMessage {
+  type: 'forge:verify-masking:response';
+  payload: { verification: MaskingVerification };
+}
+
+/** `forge:verify-masking:error`. Extension -> WebView (emitted via sendHandlerError). */
+export interface ForgeVerifyMaskingErrorMessage extends BaseMessage {
+  type: 'forge:verify-masking:error';
   payload: { message: string; code: string; retryable: boolean };
 }
 

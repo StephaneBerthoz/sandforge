@@ -29,6 +29,7 @@ import type {
   WholeOrgSampleBudget,
   ComplianceFrameworkType,
   GuardDecision,
+  MaskingVerification,
   MutedAutomation,
   RunCheckpointEstimate,
   RunCheckpointInfo,
@@ -299,6 +300,12 @@ import {
   writtenWithoutByObject,
   type SourceOrg,
 } from '../../modules/forge/RunVerifier.js';
+import {
+  anonymizedFieldsOfGraph,
+  cloneMaskingAuditDetails,
+  verifyCloneMasking,
+} from '../../modules/forge/forgeMaskingVerify.js';
+import { auditOutcomeOf } from '../../modules/dataops/maskingVerification.js';
 import type {
   ExecutionSummary,
   ForgeProgressEvent,
@@ -621,6 +628,19 @@ const JOURNAL_GONE_MESSAGE =
 
 /** Why a run named by the page was refused: its history no longer holds it. */
 const RUN_NOT_IN_HISTORY = 'RUN_NOT_IN_HISTORY';
+
+/** The code of a verification of the values of a run that did not anonymize. */
+export const NOT_ANONYMIZED = 'NOT_ANONYMIZED';
+
+/** Whether a map of fields per object names any field. */
+function hasAny(fields: Readonly<Record<string, readonly string[]>>): boolean {
+  return Object.values(fields).some((names) => names.length > 0);
+}
+
+/** Where a verification of a run's values is held for its attestation: see `DataOpsVerifyHandler.keep`. */
+export interface MaskingsHeld {
+  keep(verification: MaskingVerification, orgId: string): void;
+}
 
 /** Why a run's records were refused a removal or a verification: one is under way. */
 const REMOVAL_RUNNING = 'REMOVAL_RUNNING';
@@ -1391,6 +1411,7 @@ const FORGE_TYPES = new Set([
   'forge:resume-run',
   'forge:open-record',
   'forge:verify:request',
+  'forge:verify-masking:request',
   'forge:export-ids:request',
   'forge:plan:request',
   'forge:classification:request',
@@ -2204,6 +2225,14 @@ export class ForgeHandler implements DomainHandler {
   private readonly rootPlansSwept = new Map<string, RootPlanSwept>();
   /** The runs whose records are being verified, by `forgeId`: one verification at a time each. */
   private readonly verifying = new Set<string>();
+  /** The runs whose values are being verified, by `forgeId`: one verification at a time each. */
+  private readonly verifyingValues = new Set<string>();
+  /**
+   * Where a verification of a run's values is held for its attestation and
+   * the records it lists: the masking verifications' own, which saves the one
+   * and opens the others (`dataops:anonymize:verify:export`, `:open`).
+   */
+  private maskingsHeld?: MaskingsHeld;
 
   /**
    * The reads of the target's automation Review asked for, by org and graph
@@ -2337,6 +2366,11 @@ export class ForgeHandler implements DomainHandler {
     this.beforeRunCheckpoints = checkpoints;
   }
 
+  /** Inject where a verification of a run's values is held for its attestation. */
+  setMaskingsHeld(held: MaskingsHeld): void {
+    this.maskingsHeld = held;
+  }
+
   /**
    * Put a run on the background registry for as long as it lasts.
    *
@@ -2451,6 +2485,9 @@ export class ForgeHandler implements DomainHandler {
         return true;
       case 'forge:verify:request':
         await this.handleVerify(msg);
+        return true;
+      case 'forge:verify-masking:request':
+        await this.handleVerifyMasking(msg);
         return true;
       case 'forge:export-ids:request':
         await this.handleExportIds(msg);
@@ -7512,46 +7549,9 @@ export class ForgeHandler implements DomainHandler {
       refuse('This run is no longer in the Forge history.', RUN_NOT_IN_HISTORY);
       return;
     }
-    if (entry.dryRun === true) {
-      refuse('A simulation wrote nothing: there is nothing of it to verify.', 'SIMULATION');
-      return;
-    }
-    const targetOrgId = entry.targetOrgId;
-    if (!entry.idRemapCreated || !entry.idRemapTable || !targetOrgId) {
-      refuse(
-        'This run was recorded before Forge kept what a run created: its records cannot be ' +
-          `verified. ${RECORDS_TAKEN_BACK_BY}`,
-        'NOT_RECORDED',
-      );
-      return;
-    }
-    // The ids of a run past the bound are read from its journal, with what
-    // the platform wrote with its records.
-    let withIds = entry;
-    if (entry.remapInJournal && forgeRunCountsLeft(entry).length > 0) {
-      const read = await this.withIdsOf(entry, true);
-      if ('gone' in read) {
-        refuse(read.gone, JOURNAL_GONE);
-        return;
-      }
-      withIds = read.entry;
-    }
-    const records = entry.remapInJournal && withIds === entry ? [] : forgeRunRecordsLeft(withIds);
-    if (records.length === 0) {
-      if (entry.undo) {
-        refuse(
-          `The records this run created were removed, on ${entry.undo.removedAt}: there is nothing of it to verify.`,
-          'ALREADY_REMOVED',
-        );
-      } else {
-        refuse('This run created no record to verify.', 'NOTHING_TO_VERIFY');
-      }
-      return;
-    }
-    if (!this.deps.orgManager.getOrg(targetOrgId)) {
-      refuse(RUN_ORG_UNREGISTERED_MESSAGE, 'ORG_NOT_FOUND');
-      return;
-    }
+    const toRead = await this.recordsToVerify(entry, refuse);
+    if (!toRead) return;
+    const { targetOrgId, withIds, records } = toRead;
     if (this.verifying.has(forgeId)) {
       refuse(
         'The records of this run are being verified already: its verdict shows under the run once it ends.',
@@ -7638,6 +7638,213 @@ export class ForgeHandler implements DomainHandler {
       });
     } finally {
       this.verifying.delete(forgeId);
+    }
+  }
+
+  /**
+   * What a verification of a past run reads, or nothing once `refuse` said
+   * why there is none: a simulation's, a run recorded before runs kept what
+   * they created, one whose journal is gone, one with nothing left to read,
+   * one whose target is no longer registered. The ids of a run past the bound
+   * are read from its journal, with what the platform wrote with its records.
+   */
+  private async recordsToVerify(
+    entry: ForgeExecutionResult,
+    refuse: (message: string, code: string) => void,
+  ): Promise<
+    | { targetOrgId: string; withIds: ForgeExecutionResult; records: ForgeRunObjectRecords[] }
+    | undefined
+  > {
+    if (entry.dryRun === true) {
+      refuse('A simulation wrote nothing: there is nothing of it to verify.', 'SIMULATION');
+      return undefined;
+    }
+    const targetOrgId = entry.targetOrgId;
+    if (!entry.idRemapCreated || !entry.idRemapTable || !targetOrgId) {
+      refuse(
+        'This run was recorded before Forge kept what a run created: its records cannot be ' +
+          `verified. ${RECORDS_TAKEN_BACK_BY}`,
+        'NOT_RECORDED',
+      );
+      return undefined;
+    }
+    let withIds = entry;
+    if (entry.remapInJournal && forgeRunCountsLeft(entry).length > 0) {
+      const read = await this.withIdsOf(entry, true);
+      if ('gone' in read) {
+        refuse(read.gone, JOURNAL_GONE);
+        return undefined;
+      }
+      withIds = read.entry;
+    }
+    const records = entry.remapInJournal && withIds === entry ? [] : forgeRunRecordsLeft(withIds);
+    if (records.length === 0) {
+      if (entry.undo) {
+        refuse(
+          `The records this run created were removed, on ${entry.undo.removedAt}: there is nothing of it to verify.`,
+          'ALREADY_REMOVED',
+        );
+      } else {
+        refuse('This run created no record to verify.', 'NOTHING_TO_VERIFY');
+      }
+      return undefined;
+    }
+    if (!this.deps.orgManager.getOrg(targetOrgId)) {
+      refuse(RUN_ORG_UNREGISTERED_MESSAGE, 'ORG_NOT_FOUND');
+      return undefined;
+    }
+    return { targetOrgId, withIds, records };
+  }
+
+  /**
+   * Verify the values of what a past run that anonymized created: each copy
+   * of an object it anonymized fields of read in the target and set against
+   * its source record, read again in the org the run read from
+   * (`verifyCloneMasking`) — a value of the source left in an anonymized
+   * field, found in another text field, and a contact point that still
+   * reaches someone.
+   *
+   * The request names the run, never records, as Verify's does, and is
+   * refused as Verify's is; besides, for a run that did not anonymize, and
+   * for one whose source org is gone from the registry. Nothing is written to
+   * either org. The verification is kept on the run's entry, held for its
+   * attestation, and recorded in the audit trail, counts only.
+   */
+  private async handleVerifyMasking(msg: InboundRequest): Promise<void> {
+    const parsed = parsePayload(verifyPayloadSchema, msg, 'forge:verify-masking:error', this.deps);
+    if (!parsed) return;
+    const { forgeId } = parsed;
+    const refuse = (message: string, code: string): void => {
+      sendHandlerError(
+        this.deps,
+        'forge:verify-masking:request',
+        'forge:verify-masking:error',
+        msg,
+        new Error(message),
+        { code },
+      );
+    };
+    const entry = this.loadHistory().find((e) => e.forgeId === forgeId);
+    if (!entry) {
+      refuse('This run is no longer in the Forge history.', RUN_NOT_IN_HISTORY);
+      return;
+    }
+    const anonymized = anonymizedFieldsOfGraph(entry.graph);
+    if (entry.dryRun !== true && (entry.config?.anonymizePII !== true || !hasAny(anonymized))) {
+      refuse(
+        "This run did not anonymize: its records hold the source's values as they are, and " +
+          'there is no masking to verify. Verify what this run wrote reads its records; a run ' +
+          'with Anonymize on in Review gives copies whose values can be verified.',
+        NOT_ANONYMIZED,
+      );
+      return;
+    }
+    const toRead = await this.recordsToVerify(entry, refuse);
+    if (!toRead) return;
+    const { targetOrgId, withIds, records } = toRead;
+    const sourceOrgId = entry.sourceOrgId;
+    if (!sourceOrgId || !this.deps.orgManager.getOrg(sourceOrgId)) {
+      refuse(
+        sourceOrgId
+          ? 'The org this run read from is no longer registered: its records are what each ' +
+              'copy is set against. Connect it again, then verify the values.'
+          : 'This run was recorded before Forge kept the org it read from: its copies cannot be ' +
+              'set against their source records.',
+        'SOURCE_UNAVAILABLE',
+      );
+      return;
+    }
+    if (this.verifyingValues.has(forgeId)) {
+      refuse(
+        'The values of this run are being verified already: what was found shows under the run once it ends.',
+        VERIFY_RUNNING,
+      );
+      return;
+    }
+    this.verifyingValues.add(forgeId);
+    const operationId = `forge-verify-values-${this.deps.nextId()}`;
+    try {
+      const [targetConn, sourceConn] = await Promise.all(
+        [targetOrgId, sourceOrgId].map((orgId) =>
+          getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager),
+        ),
+      );
+      const named = (orgId: string): { name: string; type?: string } => {
+        const org = this.deps.orgManager.getOrg(orgId);
+        return {
+          name: orgDisplayName(org, orgId),
+          ...(org?.orgType ? { type: org.orgType } : {}),
+        };
+      };
+      const config = entry.config;
+      const verification = await verifyCloneMasking(
+        {
+          source: verifiedOrg(sourceConn!, 'forge:verify-masking source'),
+          target: verifiedOrg(targetConn!, 'forge:verify-masking'),
+        },
+        {
+          runId: forgeId,
+          records,
+          remapTable: withIds.idRemapTable ?? {},
+          anonymized,
+          mode: config?.anonymizationMode ?? 'standard',
+          contactPointsNeutralized: entry.contactPoints
+            ? entry.contactPoints.neutralized
+            : config?.keepContactPoints !== true,
+          ...(config?.fieldMappings ? { fieldMappings: config.fieldMappings } : {}),
+          // Recorded as it ended: it began its duration before.
+          startedAt: new Date(Date.parse(entry.timestamp) - entry.duration),
+        },
+        {
+          verificationId: operationId,
+          target: named(targetOrgId),
+          source: named(sourceOrgId),
+        },
+      );
+      this.saveHistory(
+        this.loadHistory().map((e) =>
+          e.forgeId === forgeId ? { ...e, maskingVerification: verification } : e,
+        ),
+      );
+      this.maskingsHeld?.keep(verification, targetOrgId);
+      // Reads only, named and counted: no value and no record id goes in.
+      recordWriteRun(this.deps, {
+        action: 'masking_verify',
+        module: 'forge',
+        operationId,
+        orgId: targetOrgId,
+        outcome: auditOutcomeOf(verification.verdict),
+        objects: [],
+        details: { forgeId, ...cloneMaskingAuditDetails(verification) },
+      });
+      const response = buildResponse(this.deps, msg, 'forge:verify-masking:response', {
+        verification,
+      });
+      this.deps.broker.postToWebview(response);
+      this.deps.log(`[TX] ${response.type} id=${response.id} verdict=${verification.verdict}`);
+    } catch (err: unknown) {
+      recordWriteRun(this.deps, {
+        action: 'masking_verify',
+        module: 'forge',
+        operationId,
+        orgId: targetOrgId,
+        outcome: 'failure',
+        objects: [],
+        details: { forgeId },
+      });
+      sendHandlerError(
+        this.deps,
+        'forge:verify-masking:request',
+        'forge:verify-masking:error',
+        msg,
+        err,
+        {
+          code: 'VERIFY_ERROR',
+          retryable: true,
+        },
+      );
+    } finally {
+      this.verifyingValues.delete(forgeId);
     }
   }
 

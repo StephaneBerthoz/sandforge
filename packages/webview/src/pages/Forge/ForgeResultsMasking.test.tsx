@@ -1,0 +1,198 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import type { BaseMessage, ForgeExecutionResult, MaskingVerification } from '@sandforge/shared';
+import '../../i18n';
+
+const mockPostMessage = vi.fn();
+const stableApi = {
+  postMessage: (...args: unknown[]) => mockPostMessage(...args),
+  getState: () => undefined,
+  setState: () => undefined,
+};
+vi.mock('../../hooks/useVSCodeApi', () => ({
+  useVSCodeApi: () => stableApi,
+  getVscodeApi: () => stableApi,
+}));
+
+import { ForgeResultsMasking } from './ForgeResultsMasking';
+import { useForgeStore } from '../../stores/useForgeStore';
+
+/*
+ * The values of what a run that anonymized created, verified from its
+ * results: the run named, never its records, and what the extension found
+ * said in place, with its attestation.
+ */
+
+const COPY = '003000000000101AAA';
+
+/** The run on screen: a contact created, its personal fields anonymized. */
+const RUN: ForgeExecutionResult = {
+  forgeId: 'forge-on-screen',
+  status: 'success',
+  graph: { nodes: [], edges: [], totalRecords: 0, estimatedSizeMB: 0, estimatedDurationSeconds: 0 },
+  duration: 1000,
+  timestamp: '2026-10-01T08:00:00.000Z',
+  idRemapCount: 1,
+  createdCount: 1,
+  idRemapTable: { '003000000000001SRC': COPY },
+  idRemapCreated: [{ objectApiName: 'Contact', sourceIds: ['003000000000001SRC'] }],
+  config: {
+    inputMode: 'record',
+    depth: 'direct',
+    anonymizePII: true,
+    skipEmpty: true,
+    batchSize: 'auto',
+  },
+};
+
+/** What the verification found: an address of the source in a description, a number that reaches someone. */
+const FOUND: MaskingVerification = {
+  verificationId: 'forge-verify-values-1',
+  backupId: 'forge-on-screen',
+  from: 'clone',
+  org: { name: 'UAT', type: 'Sandbox' },
+  source: { name: 'Production copy' },
+  anonymizationMode: 'standard',
+  rules: [{ objectApiName: 'Contact', fieldApiName: 'Email' }],
+  objects: [
+    {
+      objectApiName: 'Contact',
+      kept: 1,
+      verified: 1,
+      gone: 0,
+      notRead: 0,
+      fields: [{ fieldApiName: 'Email', compared: 1, left: 0, asItsRuleWrites: 0 }],
+      elsewhere: [{ fieldApiName: 'Description', as: 'email', records: 1, ids: [COPY] }],
+      textFields: 4,
+      reachable: [{ fieldApiName: 'MobilePhone', as: 'phone', records: 1, ids: [COPY] }],
+      changedInSource: 1,
+    },
+  ],
+  totals: {
+    kept: 1,
+    verified: 1,
+    valuesLeft: 0,
+    foundElsewhere: 1,
+    gone: 0,
+    notRead: 0,
+    notKept: 0,
+    historyLeft: 0,
+    reachable: 1,
+    changedInSource: 1,
+    sourceGone: 0,
+  },
+  reads: { requests: 4, maxRequests: 1000, stoppedAtBound: false, durationMs: 1200 },
+  verdict: 'left',
+  verifiedAt: '2026-10-01T09:00:00.000Z',
+  history: null,
+};
+
+function sentAll(type: string): Array<BaseMessage & { payload: Record<string, unknown> }> {
+  return mockPostMessage.mock.calls
+    .map(
+      (call) =>
+        (call[0] as { payload: BaseMessage & { payload: Record<string, unknown> } }).payload,
+    )
+    .filter((message) => message.type === type);
+}
+
+function answer(requestType: string, type: string, payload: unknown): void {
+  const request = sentAll(requestType).pop();
+  if (!request) throw new Error(`no '${requestType}' was sent`);
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          id: `resp-${type}`,
+          type,
+          timestamp: Date.now(),
+          correlationId: request.id,
+          payload,
+        },
+      }),
+    );
+  });
+}
+
+describe('ForgeResultsMasking', () => {
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    useForgeStore.setState({ result: RUN });
+  });
+
+  it('offers nothing for a run that did not anonymize', () => {
+    const { container } = render(
+      <ForgeResultsMasking run={{ ...RUN, config: { ...RUN.config!, anonymizePII: false } }} />,
+    );
+
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('asks the extension for the run by its id, never its records, and says what it found', () => {
+    render(<ForgeResultsMasking run={RUN} />);
+
+    fireEvent.click(screen.getByTestId('forge-results-masking-run'));
+    expect(sentAll('forge:verify-masking:request').map((m) => m.payload)).toEqual([
+      { forgeId: 'forge-on-screen' },
+    ]);
+    answer('forge:verify-masking:request', 'forge:verify-masking:response', {
+      verification: FOUND,
+    });
+
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toContain(
+      'Values left: copies still hold a value of their source record',
+    );
+    expect(screen.getByTestId('masking-verify-totals').textContent).toContain(
+      'Copied: 1 · Verified: 1 · Gone from the copy: 0 · Not read: 0',
+    );
+    expect(screen.getByTestId('masking-verify-source-apart').textContent).toContain(
+      'Changed in the source since the run: 1',
+    );
+    expect(
+      screen.getByTestId('masking-verify-reachable-Contact-MobilePhone').textContent,
+    ).toContain('Contact.MobilePhone holds a phone number that still reaches someone, on 1 record');
+    expect(screen.getByTestId('forge-results-masking-run').textContent).toContain(
+      'Verify the values again',
+    );
+  });
+
+  it('keeps what it found on the results on screen, which the report says', () => {
+    render(<ForgeResultsMasking run={RUN} />);
+
+    fireEvent.click(screen.getByTestId('forge-results-masking-run'));
+    answer('forge:verify-masking:request', 'forge:verify-masking:response', {
+      verification: FOUND,
+    });
+
+    expect(useForgeStore.getState().result?.maskingVerification).toEqual(FOUND);
+  });
+
+  it('saves the attestation of what it found, and opens a copy it listed, by the verification', () => {
+    render(<ForgeResultsMasking run={{ ...RUN, maskingVerification: FOUND }} />);
+
+    fireEvent.click(screen.getByTestId('masking-verify-export-md'));
+    fireEvent.click(screen.getAllByTestId('masking-verify-open')[0]!);
+
+    expect(sentAll('dataops:anonymize:verify:export').map((m) => m.payload)).toEqual([
+      { verificationId: 'forge-verify-values-1', format: 'markdown' },
+    ]);
+    expect(sentAll('dataops:anonymize:verify:open').map((m) => m.payload)).toEqual([
+      { verificationId: 'forge-verify-values-1', recordId: COPY },
+    ]);
+  });
+
+  it('says why it was refused, with the code', () => {
+    render(<ForgeResultsMasking run={RUN} />);
+
+    fireEvent.click(screen.getByTestId('forge-results-masking-run'));
+    answer('forge:verify-masking:request', 'forge:verify-masking:error', {
+      message: 'The org this run read from is no longer registered.',
+      code: 'SOURCE_UNAVAILABLE',
+      retryable: false,
+    });
+
+    expect(screen.getByTestId('forge-results-masking-error').textContent).toContain(
+      'The org this run read from is no longer registered.',
+    );
+  });
+});

@@ -2,22 +2,32 @@
  * What a verification of a masking finds: the records a masking wrote over,
  * read again from the org and set against the values kept before it — the
  * snapshot the run took (Keep the values first), or the slices of a run in
- * slices — and what an attestation of it says.
+ * slices — and what an attestation of it says. A Forge clone that anonymized
+ * is verified the same way, its copies read in the target and set against
+ * their source records, read again in the source by Id.
  *
  * Counts, object and field names only, beside the Ids of the records that
  * still hold a value: those go to the page, which opens them, and never into
  * an attestation. No value read from the org is in any of it.
  */
 
-/** Where the kept values come from: the snapshot of one run, or a set of slices. */
-export type MaskingVerifiedFrom = 'snapshot' | 'slices';
+import type { RunAnonymizationMode } from '../utils/anonymization-mode.js';
+
+/**
+ * Where the kept values come from: the snapshot of one run, a set of slices,
+ * or, for a Forge clone, its source org, read again by the source ids the
+ * run's id map keeps.
+ */
+export type MaskingVerifiedFrom = 'snapshot' | 'slices' | 'clone';
 
 /**
  * What a verification concludes: `clean`, every record kept was read and none
  * holds a value it held before; `left`, some still hold one, in the masked
- * field, elsewhere in the record, or in the field history; `incomplete`, none
- * was found but some records were not read — gone since, past the bound,
- * refused —, the set holds records no slice kept, or the history was not read.
+ * field, elsewhere in the record, or in the field history — of a clone, or a
+ * contact point that still reaches someone; `incomplete`, none was found but
+ * some records were not read — gone since, past the bound, refused —, the set
+ * holds records no slice kept, the history was not read, or, of a clone, the
+ * source no longer gives a record back or changed it since the run.
  */
 export type MaskingVerdict = 'clean' | 'left' | 'incomplete';
 
@@ -62,6 +72,24 @@ export interface MaskingFoundElsewhere {
   ids?: string[];
 }
 
+/** What a contact point that still reaches someone was found as. */
+export type MaskingReachableAs = 'email' | 'phone';
+
+/**
+ * An email or a phone field of a clone's copies that still reaches someone:
+ * an address on a domain somebody may hold, a number of no range kept for
+ * fiction. Counted on the fields the run anonymized, and on every such field
+ * when it neutralized the contact points.
+ */
+export interface MaskingReachable {
+  fieldApiName: string;
+  as: MaskingReachableAs;
+  /** Records it was found on. */
+  records: number;
+  /** Ids of those records, the first ones: for the page, never an attestation. */
+  ids?: string[];
+}
+
 /** One object of a verification. */
 export interface MaskingVerifiedObject {
   objectApiName: string;
@@ -83,6 +111,15 @@ export interface MaskingVerifiedObject {
   textFields: number;
   /** Masked fields the org no longer shows the user: not compared. */
   fieldsUnseen?: string[];
+  /**
+   * Of a clone, its records whose source was modified after the run began:
+   * compared all the same, a value the source no longer holds is not found.
+   */
+  changedInSource?: number;
+  /** Of a clone, its records the source no longer gives back by Id: not compared. */
+  sourceGone?: number;
+  /** Of a clone, the contact points of its copies that still reach someone. */
+  reachable?: MaskingReachable[];
 }
 
 /** The counts of a verification, every object together. */
@@ -99,6 +136,12 @@ export interface MaskingVerifiedTotals {
   notKept: number;
   /** Lines of field history still holding a value of a masked field, for the records verified. */
   historyLeft: number;
+  /** Of a clone: records whose source changed since the run began. */
+  changedInSource?: number;
+  /** Of a clone: records the source no longer gives back. */
+  sourceGone?: number;
+  /** Of a clone: contact points that still reach someone, a record and a field counted once each. */
+  reachable?: number;
 }
 
 /**
@@ -151,6 +194,13 @@ export interface MaskingVerification {
   from: MaskingVerifiedFrom;
   /** The org, by the name and the type the page shows it under. */
   org: { name: string; type?: string };
+  /** Of a clone, the org it was copied from, whose records the copies are set against. */
+  source?: { name: string; type?: string };
+  /**
+   * Of a clone, what it anonymized: `everything` or `standard`. A masking
+   * says it by its template.
+   */
+  anonymizationMode?: RunAnonymizationMode;
   /** The template the masking ran with, when known. */
   template?: { id?: string; name: string };
   rules: MaskingVerifiedRule[];
