@@ -44,6 +44,11 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 });
 
 import type { Connection } from 'jsforce';
+import {
+  auditTrailFileOf,
+  auditTrailFolderOf,
+  diskAuditTrail,
+} from '../src/modules/audit/diskAuditTrail.js';
 import { EMAIL_NOT_PERMITTED } from '../src/modules/forge/targetDeliverability.js';
 import {
   ACME,
@@ -970,6 +975,67 @@ describe('a removal', () => {
     expect(org.assignments).toEqual([]);
     expect(org.memberships).toEqual([]);
     expect(stderr).toContain('removal of run 1 of the users of uat: success');
+  });
+
+  it("adds a run and its removal to this machine's audit trail, in counts, naming no user", async () => {
+    // A run and its removal from a terminal wrote to the org and left no
+    // entry: Reports, Home and sandforge audit said nothing of them.
+    reach(acmeSetup());
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const config = configFile();
+
+    await run('plan', '--org', 'uat', '--config', config);
+    expect(
+      await run('apply', '--org', 'uat', '--config', config, '--dry-run', '--accept-user-emails'),
+    ).toBe(0);
+    expect(trail()).toEqual([]);
+
+    expect(
+      await run('apply', '--org', 'uat', '--config', config, '--yes', '--accept-user-emails'),
+    ).toBe(0);
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--yes')).toBe(0);
+    // A removal refused before it reads a user writes nothing, and adds none.
+    expect(await run('remove', '--org', 'uat', '--run', '7', '--yes')).toBe(1);
+
+    expect(
+      trail().map((e) => [
+        e.action,
+        e.module,
+        e.outcome,
+        e.surface,
+        e.orgAlias,
+        e.orgId,
+        e.details,
+      ]),
+    ).toEqual([
+      [
+        'users_apply',
+        'recovery',
+        'success',
+        'cli',
+        'uat',
+        ACME.organizationId,
+        { run: 1, emailsToPeople: 1 },
+      ],
+      ['cleanup_delete', 'recovery', 'success', 'cli', 'uat', ACME.organizationId, { run: 1 }],
+    ]);
+    const [applied, removed] = trail();
+    expect(applied.objects).toEqual([
+      { objectApiName: 'User', created: 0, updated: 2, deleted: 0, failed: 0 },
+      { objectApiName: 'UserLogin', created: 0, updated: 2, deleted: 0, failed: 0 },
+      { objectApiName: 'PermissionSetAssignment', created: 2, updated: 0, deleted: 0, failed: 0 },
+      { objectApiName: 'GroupMember', created: 1, updated: 0, deleted: 0, failed: 0 },
+    ]);
+    expect(removed.objects).toEqual([
+      { objectApiName: 'User', created: 0, updated: 1, deleted: 0, failed: 0 },
+      { objectApiName: 'UserLogin', created: 0, updated: 2, deleted: 0, failed: 0 },
+      { objectApiName: 'PermissionSetAssignment', created: 0, updated: 0, deleted: 2, failed: 0 },
+      { objectApiName: 'GroupMember', created: 0, updated: 0, deleted: 1, failed: 0 },
+    ]);
+    // Counts and names of objects alone: no username, no address.
+    expect(readFileSync(auditTrailFileOf(auditTrailFolderOf()), 'utf8')).not.toMatch(
+      /acme\.com|\.invalid|@/,
+    );
   });
 
   it('says the permission set license a set needs in the plan, the run and the removal, each by name', async () => {

@@ -49,12 +49,12 @@ Options:
 Every command of sandforge that writes to an org adds its entry to this
 machine's audit trail, in audit/ of the folder SANDFORGE_JOURNAL_DIR names, or
 of .sandforge in the home directory: a seed, a sync, an Autopilot copy, a
-clone, an emptying, a Frozen Dataset load, a masking, a rewind, the steps of
-a pipeline. Each says where it was started: a command line (cli), a tool of
-sandforge mcp (mcp) or sandforge pipeline run (pipeline). An entry holds
-counts, the orgs, the outcome and the user as a hash: never a value of a
-record. The runs of the VS Code panel are kept in its own storage: Reports ->
-Audit trail lists them with these.
+clone, an emptying, a Frozen Dataset load, a masking, a rewind, a run of the
+users and its removal, the steps of a pipeline. Each says where it was
+started: a command line (cli), a tool of sandforge mcp (mcp) or sandforge
+pipeline run (pipeline). An entry holds counts, the orgs, the outcome and the
+user as a hash: never a value of a record. The runs of the VS Code panel are
+kept in its own storage: Reports -> Audit trail lists them with these.
 
 Reads the trail on disk and nothing else: no org is contacted, nothing is
 written.

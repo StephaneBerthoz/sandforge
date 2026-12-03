@@ -24,6 +24,7 @@ import {
   saveTesters,
   usersAuditObjectsOf,
   usersDoneOf,
+  usersRemovalAuditObjectsOf,
 } from './recoveryUsers.js';
 
 const ORG = '00Dxx0000001234EAA';
@@ -266,6 +267,37 @@ describe('a run of the page', () => {
       { objectApiName: 'UserLogin', created: 0, updated: 1, deleted: 0, failed: 0 },
       { objectApiName: 'PermissionSetAssignment', created: 1, updated: 0, deleted: 0, failed: 0 },
       { objectApiName: 'GroupMember', created: 0, updated: 0, deleted: 1, failed: 0 },
+    ]);
+    expect(JSON.stringify(objects)).not.toContain('jane');
+  });
+
+  it('records per object what the removal of a run put back, deleted and gave back, counts alone', () => {
+    const objects = usersRemovalAuditObjectsOf({
+      users: [
+        {
+          username: 'jane.qa@acme.test.uat',
+          userId: JANE,
+          undone: [
+            { what: 'active', from: true, to: false },
+            { what: 'profile', from: 'QA Tester', to: 'Standard Platform User' },
+            { what: 'frozen', from: false, to: true },
+            { what: 'permissionSet', name: 'QA_Tools', to: 'removed' },
+            { what: 'group', name: 'QA_Team', type: 'Regular', to: 'added' },
+          ],
+          kept: [
+            {
+              change: { what: 'permissionSetGroup', name: 'Support_Bundle', to: 'removed' },
+              why: 'the org refused it: FIELD_INTEGRITY_EXCEPTION refused',
+            },
+          ],
+        },
+      ],
+    });
+    expect(objects).toEqual([
+      { objectApiName: 'User', created: 0, updated: 1, deleted: 0, failed: 0 },
+      { objectApiName: 'UserLogin', created: 0, updated: 1, deleted: 0, failed: 0 },
+      { objectApiName: 'PermissionSetAssignment', created: 0, updated: 0, deleted: 1, failed: 0 },
+      { objectApiName: 'GroupMember', created: 1, updated: 0, deleted: 0, failed: 0 },
     ]);
     expect(JSON.stringify(objects)).not.toContain('jane');
   });

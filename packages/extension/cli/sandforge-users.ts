@@ -39,6 +39,7 @@
  * pnpm build:shared.
  */
 
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Connection } from 'jsforce';
 import {
@@ -55,8 +56,13 @@ import {
   type UsersRemoveAnswer,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import type { WriteRun } from '../src/modules/audit/auditTrail.js';
 import { automationUnreadOf } from '../src/modules/forge/ForgeRunGate.js';
 import type { DeliverabilityRead } from '../src/modules/forge/targetDeliverability.js';
+import {
+  usersAuditObjectsOf,
+  usersRemovalAuditObjectsOf,
+} from '../src/modules/recovery/recoveryUsers.js';
 import { applyUsers } from '../src/modules/users/usersApply.js';
 import {
   automationRequestsOf,
@@ -80,6 +86,7 @@ import {
   defaultUsersStoreRoot,
   type UsersRunRecord,
 } from '../src/modules/users/usersRunStore.js';
+import { auditCliRun } from './auditTrail.js';
 import { SF_ALIAS_RE, unreadArgument, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
 import { commandOf, nameOf } from './invocation.js';
@@ -482,6 +489,8 @@ interface Reached {
   organization: UsersOrgSummary;
   /** The requests sent outside the users module's port: the Organization record's. */
   typingRequests: number;
+  /** The user the command writes as, which its entry in the audit trail names by a hash. */
+  username: string;
 }
 
 /**
@@ -521,7 +530,31 @@ async function reachOrg(alias: string): Promise<Reached> {
     org: reached.org,
     organization: reached.organization,
     typingRequests: reached.typingRequests,
+    username: sfOrg.username,
   };
+}
+
+/**
+ * Add a run of the users, or its removal, to this machine's audit trail, as
+ * the Back into service page records its own: by the org's Organization Id,
+ * in counts per object and the run's number, never a username or an
+ * address. A run and a removal from a terminal wrote to the org and left no
+ * entry: Reports, Home and `sandforge audit` said nothing of them.
+ */
+function auditUsersRun(
+  reached: Pick<Reached, 'organization' | 'username'>,
+  alias: string,
+  run: Pick<WriteRun, 'action' | 'outcome' | 'objects' | 'details'>,
+): void {
+  auditCliRun(
+    {
+      ...run,
+      module: 'recovery',
+      operationId: `users-${run.action === 'users_apply' ? 'run' : 'removal'}-${randomUUID()}`,
+      orgId: reached.organization.organizationId,
+    },
+    { target: { alias, username: reached.username } },
+  );
 }
 
 /** The store of the runs, outside any repository; a store inside one stops the command, exit 1. */
@@ -855,6 +888,11 @@ async function planOrApply(args: UsersArgs, users: readonly UsersConfigUser[]): 
       signal: stop.signal,
       ...gated.options,
     });
+  } catch (err: unknown) {
+    // Failed part way, as the page records such a run: what it wrote before
+    // is in its file, and in the org.
+    auditUsersRun(reached, args.org, { action: 'users_apply', outcome: 'failure' });
+    throw err;
   } finally {
     stop.release();
   }
@@ -872,6 +910,12 @@ async function planOrApply(args: UsersArgs, users: readonly UsersConfigUser[]): 
     ...outcome.answer,
     apiRequests: sentSoFar(gated.outsideRequests),
   };
+  auditUsersRun(reached, args.org, {
+    action: 'users_apply',
+    outcome: applied.status,
+    objects: usersAuditObjectsOf(applied),
+    details: { run: applied.run, emailsToPeople: applied.emailsToPeople },
+  });
   for (const line of applyLines(applied, args.org)) say(line);
   if (args.json) printAnswer(applied);
   endWith(statusExit(applied.status, stop.stopped()));
@@ -942,6 +986,15 @@ async function remove(args: UsersArgs): Promise<void> {
     ...removed,
     apiRequests: reached.typingRequests + org.requests() + automationRequestsOf(automation),
   };
+  // A removal refused before it read a user wrote nothing, and is no run.
+  if (answer.users.length > 0) {
+    auditUsersRun(reached, args.org, {
+      action: 'cleanup_delete',
+      outcome: answer.status,
+      objects: usersRemovalAuditObjectsOf(answer),
+      details: { run: answer.run },
+    });
+  }
   for (const line of removeLines(answer, args.org)) say(line);
   if (args.json) printAnswer(answer);
   endWith(statusExit(answer.status, stop.stopped()));

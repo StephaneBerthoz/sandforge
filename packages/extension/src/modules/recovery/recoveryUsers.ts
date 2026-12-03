@@ -29,6 +29,7 @@ import {
   type UsersChange,
   type UsersConfig,
   type UsersPlanAnswer,
+  type UsersRemoveAnswer,
 } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { UserToRestore } from '../users/usersGates.js';
@@ -240,6 +241,35 @@ function objectOfChange(change: UsersChange): string {
   return 'User';
 }
 
+/** The objects a run of the users, or its removal, writes, in the order its entry lists them. */
+const USERS_AUDIT_OBJECTS = [
+  'User',
+  'UserLogin',
+  'PermissionSetAssignment',
+  'PermissionSetLicenseAssign',
+  'GroupMember',
+] as const;
+
+/** Each object of {@link USERS_AUDIT_OBJECTS} at nought, and those of them counted once filled. */
+function usersCounts(): {
+  of: (objectApiName: string) => AuditObjectCounts;
+  counted: () => AuditObjectCounts[];
+} {
+  const counts = new Map<string, AuditObjectCounts>(
+    USERS_AUDIT_OBJECTS.map((objectApiName) => [
+      objectApiName,
+      { objectApiName, created: 0, updated: 0, deleted: 0, failed: 0 },
+    ]),
+  );
+  return {
+    of: (objectApiName) => counts.get(objectApiName) as AuditObjectCounts,
+    counted: () =>
+      [...counts.values()].filter(
+        (one) => one.created + one.updated + one.deleted + one.failed > 0,
+      ),
+  };
+}
+
 /**
  * What a run did per object, as the audit trail records it: the users and
  * logins it updated, the assignments, permission set licenses and
@@ -247,20 +277,7 @@ function objectOfChange(change: UsersChange): string {
  * alone, never a username.
  */
 export function usersAuditObjectsOf(applied: UsersApplyAnswer): AuditObjectCounts[] {
-  const counts = new Map<string, AuditObjectCounts>(
-    [
-      'User',
-      'UserLogin',
-      'PermissionSetAssignment',
-      'PermissionSetLicenseAssign',
-      'GroupMember',
-    ].map((objectApiName) => [
-      objectApiName,
-      { objectApiName, created: 0, updated: 0, deleted: 0, failed: 0 },
-    ]),
-  );
-  const of = (objectApiName: string): AuditObjectCounts =>
-    counts.get(objectApiName) as AuditObjectCounts;
+  const { of, counted } = usersCounts();
   for (const user of applied.users) {
     const updated = new Set(
       user.done.filter((change) => !('name' in change)).map((change) => objectOfChange(change)),
@@ -275,9 +292,32 @@ export function usersAuditObjectsOf(applied: UsersApplyAnswer): AuditObjectCount
     }
     for (const refused of user.refused ?? []) of(objectOfChange(refused.change)).failed += 1;
   }
-  return [...counts.values()].filter(
-    (one) => one.created + one.updated + one.deleted + one.failed > 0,
-  );
+  return counted();
+}
+
+/**
+ * What the removal of a run did per object, as the audit trail records it:
+ * the users and logins it put back, the assignments, permission set licenses
+ * and memberships it deleted, and those it gave back that the run had taken.
+ * What it kept, the org's refusals among it, the removal's partial outcome
+ * says. Counts alone, never a username.
+ */
+export function usersRemovalAuditObjectsOf(
+  removed: Pick<UsersRemoveAnswer, 'users'>,
+): AuditObjectCounts[] {
+  const { of, counted } = usersCounts();
+  for (const user of removed.users) {
+    const updated = new Set(
+      user.undone.filter((change) => !('name' in change)).map((change) => objectOfChange(change)),
+    );
+    for (const objectApiName of updated) of(objectApiName).updated += 1;
+    for (const change of user.undone) {
+      if (!('name' in change)) continue;
+      if (change.to === 'removed') of(objectOfChange(change)).deleted += 1;
+      else of(objectOfChange(change)).created += 1;
+    }
+  }
+  return counted();
 }
 
 /**
