@@ -274,9 +274,17 @@ const ResultView: React.FC<{ applied: UsersApplyAnswer; alias: string }> = ({ ap
         {applied.users.map((user) => (
           <li key={user.userId} data-testid="recovery-users-result-user">
             <span className="font-semibold">{user.username}</span>:{' '}
-            {user.done.length === 0
-              ? t('recovery.users.nothingChanged')
-              : user.done.map((change) => changeWords(change, t)).join(' · ')}
+            {user.done.length > 0
+              ? user.done.map((change) => changeWords(change, t)).join(' · ')
+              : (user.alreadyGone ?? []).length === 0 && t('recovery.users.nothingChanged')}
+            {(user.alreadyGone ?? []).map((gone, index) => (
+              <span key={index} className="block">
+                {t('recovery.users.result.alreadyGone', {
+                  change: changeWords(gone, t),
+                  alias,
+                })}
+              </span>
+            ))}
             {user.address === 'awaiting' && (
               <>
                 {' '}

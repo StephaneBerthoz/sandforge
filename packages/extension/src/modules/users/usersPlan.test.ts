@@ -623,6 +623,9 @@ describe('the permission set license a permission set needs', () => {
       { what: 'permissionSet', name: 'Report_Builder', to: 'removed' },
       { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
     ]);
+    // A run adds the set, takes the other back, reads the license again once
+    // that set is gone, and takes the license back if the org did not.
+    expect(usersRunRequestsOf(dropped.plan)).toBe(4);
   });
 });
 

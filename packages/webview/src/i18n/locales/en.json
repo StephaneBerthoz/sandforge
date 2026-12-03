@@ -3642,6 +3642,8 @@
       "upserted_other": "{{count}} upserted",
       "deleted_one": "{{count}} deleted",
       "deleted_other": "{{count}} deleted",
+      "goneWithTheRun_one": "{{count}} taken back by the org with what the run deleted",
+      "goneWithTheRun_other": "{{count}} taken back by the org with what the run deleted",
       "failed_one": "{{count}} failed",
       "failed_other": "{{count}} failed",
       "notSent_one": "{{count}} not sent",
@@ -9814,7 +9816,8 @@
         "cancelled": "Run {{run}} was stopped: what it did before the stop is listed.",
         "emails_one": "Salesforce emailed {{formatted}} person the link that confirms the address.",
         "emails_other": "Salesforce emailed {{formatted}} people the link that confirms their address.",
-        "refusedChange": "{{change}}: refused ({{code}})"
+        "refusedChange": "{{change}}: refused ({{code}})",
+        "alreadyGone": "{{change}}: done already, {{alias}} no longer held it"
       },
       "save": "Save the list for the next refresh",
       "export": "Export users.json",

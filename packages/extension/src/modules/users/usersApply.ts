@@ -12,7 +12,9 @@
  *    their groups, added — a set whose license the org refused is not sent,
  *    and is named with that refusal —, then those the environment holds
  *    and the file no longer names, taken back by id, the sets before their
- *    licenses;
+ *    licenses: a license the org took back itself with the last set that
+ *    needed it is read gone and never sent, and a delete answered with a
+ *    code that may mean gone is read again before it is said gone;
  * 5. groups and queues, the same, the memberships read again right before
  *    any is added: the org answers a membership added twice with the id of
  *    the one there, as if created, and only what was not there is the run's;
@@ -59,6 +61,7 @@ import {
   type UsersPlanOptions,
   type UsersStanding,
 } from './usersPlan.js';
+import { presentOf } from './usersPresence.js';
 import { addressRestoredOf, idKey, readUsersState, type UsersOrgState } from './usersResolve.js';
 import type { UsersHeldAccess, UsersRunRecord, UsersRunStore } from './usersRunStore.js';
 
@@ -112,6 +115,8 @@ interface Working {
   standing: UsersStanding;
   done: UsersChange[];
   refused: NonNullable<UsersAppliedUser['refused']>;
+  /** What the run came to take back that the org no longer held: neither done nor refused. */
+  alreadyGone: UsersChange[];
   /** The accesses the environment holds of the user: carried, created, or not taken back yet. */
   accesses: UsersHeldAccess[];
   found: UsersFound;
@@ -134,8 +139,16 @@ function errorOf(answer: UsersSaveResult | undefined, usernames: readonly string
   };
 }
 
-/** Codes of a delete whose record is gone already. */
-const GONE = new Set(['ENTITY_IS_DELETED', 'NOT_FOUND', 'INVALID_CROSS_REFERENCE_KEY']);
+/** The code of a delete whose record is gone already. */
+const GONE = 'ENTITY_IS_DELETED';
+
+/**
+ * Codes of a delete whose record may be gone, or may be there still: the org
+ * answers the delete of a permission set license it took back itself
+ * `INVALID_CROSS_REFERENCE_KEY`, and a delete it refuses for another reason
+ * the same. Read again before the record is said gone.
+ */
+const GONE_OR_THERE = new Set(['INVALID_CROSS_REFERENCE_KEY', 'NOT_FOUND']);
 
 /** What the environment left of a thing it writes: what it wants, where it holds it, else what it found. */
 function afterOf(one: Working): UsersStanding {
@@ -191,6 +204,7 @@ function appliedOf(one: Working): UsersAppliedUser {
       permissionSetLicenseAssignments: created((a) => a.what === 'permissionSetLicense'),
     }),
     ...found,
+    ...(one.alreadyGone.length > 0 ? { alreadyGone: one.alreadyGone } : {}),
     ...(one.address !== undefined ? { address: one.address } : {}),
     ...(one.refused.length > 0 ? { refused: one.refused } : {}),
   };
@@ -222,6 +236,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
             standing: { ...one.current },
             done: [],
             refused: [],
+            alreadyGone: [],
             accesses: [
               ...one.carried,
               ...one.writes.unassign,
@@ -410,8 +425,13 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
         });
       }
       await takeBack('PermissionSetAssignment', (one) => one.planned.writes.unassign);
-      // A license is taken back once the sets that need it are.
-      await takeBack('PermissionSetLicenseAssign', (one) => one.planned.writes.unassignLicense);
+      // A license is taken back once the sets that need it are: the org keeps
+      // one a set still needs, and takes back itself the one the last set
+      // needed, which is read again and never sent.
+      const gone = await licensesGoneWithTheSets();
+      await takeBack('PermissionSetLicenseAssign', (one) =>
+        one.planned.writes.unassignLicense.filter((access) => !gone.has(idKey(access.id))),
+      );
     },
     // 5. Groups and queues.
     async () => {
@@ -484,7 +504,25 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
       ),
   ];
 
-  /** Delete by id the accesses the environment holds and the file no longer names. */
+  /** The change of a plan that takes `access` back. */
+  const removedOf = (one: Working, access: UsersHeldAccess): UsersChange =>
+    changeOf(
+      one.planned,
+      (c) => c.what === access.what && 'name' in c && c.name === access.name && c.to === 'removed',
+    );
+
+  /** An access the org no longer holds: held by nothing, and said gone already. */
+  const goneAlready = (one: Working, access: UsersHeldAccess): void => {
+    one.accesses = one.accesses.filter((held) => held.id !== access.id);
+    one.alreadyGone.push(removedOf(one, access));
+  };
+
+  /**
+   * Delete by id the accesses the environment holds and the file no longer
+   * names. A delete answered with a code that may mean gone is read again:
+   * gone already when the org no longer holds it; refused, and held still,
+   * when it does or the read fails.
+   */
   async function takeBack(
     object: UsersAccessObject,
     of: (one: Working) => readonly UsersHeldAccess[],
@@ -495,21 +533,56 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
       object,
       rows.map(({ access }) => access.id),
     );
+    const unsure: Array<{ one: Working; access: UsersHeldAccess; answer: UsersSaveResult }> = [];
     rows.forEach(({ one, access }, at) => {
       const answer = answers[at];
-      const change = changeOf(
-        one.planned,
-        (c) =>
-          c.what === access.what && 'name' in c && c.name === access.name && c.to === 'removed',
-      );
-      const gone = answer?.errors.some((error) => GONE.has(error.code)) === true;
-      if (answer?.success === true || gone) {
+      if (answer?.success === true) {
         one.accesses = one.accesses.filter((held) => held.id !== access.id);
-        if (answer?.success === true) one.done.push(change);
+        one.done.push(removedOf(one, access));
+      } else if (answer?.errors.some((error) => error.code === GONE) === true) {
+        goneAlready(one, access);
+      } else if (answer?.errors.some((error) => GONE_OR_THERE.has(error.code)) === true) {
+        unsure.push({ one, access, answer });
       } else {
-        one.refused.push({ change, ...errorOf(answer, usernames) });
+        one.refused.push({ change: removedOf(one, access), ...errorOf(answer, usernames) });
       }
     });
+    if (unsure.length === 0) return;
+    const still = await presentOf(
+      org,
+      object,
+      unsure.map(({ access }) => access.id),
+    ).catch(() => undefined);
+    for (const { one, access, answer } of unsure) {
+      if (still !== undefined && !still.has(idKey(access.id))) goneAlready(one, access);
+      else one.refused.push({ change: removedOf(one, access), ...errorOf(answer, usernames) });
+    }
+  }
+
+  /**
+   * The permission set licenses the org took back with the sets that needed
+   * them, read again once the sets are gone: each said gone already, and
+   * never sent. Their ids, by their first 15 characters; none when the read
+   * fails, each then sent as it would have been.
+   */
+  async function licensesGoneWithTheSets(): Promise<Set<string>> {
+    const rows = working.flatMap((one) =>
+      one.planned.writes.unassignLicense.map((access) => ({ one, access })),
+    );
+    const gone = new Set<string>();
+    if (rows.length === 0) return gone;
+    const still = await presentOf(
+      org,
+      'PermissionSetLicenseAssign',
+      rows.map(({ access }) => access.id),
+    ).catch(() => undefined);
+    if (still === undefined) return gone;
+    for (const { one, access } of rows) {
+      if (still.has(idKey(access.id))) continue;
+      gone.add(idKey(access.id));
+      goneAlready(one, access);
+    }
+    return gone;
   }
 
   let status: UsersRunRecord['status'] = 'success';

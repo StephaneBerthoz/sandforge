@@ -3642,6 +3642,8 @@
       "upserted_other": "{{count}} gravados por upsert",
       "deleted_one": "{{count}} excluído",
       "deleted_other": "{{count}} excluídos",
+      "goneWithTheRun_one": "{{count}} retirado pela org com o que a execução excluiu",
+      "goneWithTheRun_other": "{{count}} retirados pela org com o que a execução excluiu",
       "failed_one": "{{count}} com falha",
       "failed_other": "{{count}} com falha",
       "notSent_one": "{{count}} não enviado",
@@ -9814,7 +9816,8 @@
         "cancelled": "A execução {{run}} foi parada: o que ela fez antes da parada está listado.",
         "emails_one": "A Salesforce enviou a {{formatted}} pessoa o link que confirma o endereço.",
         "emails_other": "A Salesforce enviou a {{formatted}} pessoas o link que confirma o endereço delas.",
-        "refusedChange": "{{change}}: recusado ({{code}})"
+        "refusedChange": "{{change}}: recusado ({{code}})",
+        "alreadyGone": "{{change}}: já feito, {{alias}} não o tinha mais"
       },
       "save": "Salvar a lista para a próxima atualização",
       "export": "Exportar users.json",

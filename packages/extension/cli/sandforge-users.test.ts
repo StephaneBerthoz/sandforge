@@ -844,6 +844,36 @@ describe('a run', () => {
     expect(json['run']).toBe(2);
   });
 
+  it('says an assignment someone took back before the run came to it gone already, never taken back by the run', async () => {
+    const late: { org?: UsersTestOrg } = {};
+    const { org } = reach(
+      acmeSetup({
+        refuse: ({ kind, object }) => {
+          if (kind !== 'destroy' || object !== 'PermissionSetAssignment') return undefined;
+          late.org?.assignments.splice(0);
+          return { code: 'NOT_FOUND', message: 'entity not found' };
+        },
+      }),
+    );
+    late.org = org;
+    const first = configFile({
+      users: [{ username: 'erp.integration@acme.com', permissionSets: ['QA_Tools'] }],
+    });
+    const second = configFile({
+      users: [{ username: 'erp.integration@acme.com', permissionSets: [] }],
+    });
+    expect(await run('apply', '--org', 'uat', '--config', first, '--yes')).toBe(0);
+
+    expect(await run('apply', '--org', 'uat', '--config', second, '--replaces', '1', '--yes')).toBe(
+      0,
+    );
+    expect(stdout).toContain(
+      '  erp.integration@acme.com.uat: permission set QA_Tools taken back already: the org no ' +
+        'longer held it\n',
+    );
+    expect(stdout).not.toContain('erp.integration@acme.com.uat: nothing to do');
+  });
+
   it('refuses to replace a run this machine does not keep for the org, or one replaced already, exit 1', async () => {
     const { org } = reach(acmeSetup());
 
@@ -1064,6 +1094,62 @@ describe('a removal', () => {
     expect(await run('remove', '--org', 'uat', '--run', '1', '--yes', '--json')).toBe(0);
     expect(answer()['users']).toEqual([
       { username: 'jane.qa@acme.com.uat', userId: ACME.users.jane, undone: [] },
+    ]);
+  });
+
+  it('says the license the org took back with the last set gone already, run or removal, and the audit trail counts it apart', async () => {
+    // A run that converged took the set back, then sent the delete of the
+    // license the org had taken back with it: answered
+    // INVALID_CROSS_REFERENCE_KEY, the run said nothing of it.
+    const { org } = reach(acmeLicensedSetup());
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const withSet = configFile({
+      users: [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
+    });
+    const without = configFile({ users: [{ username: 'jane.qa@acme.com', permissionSets: [] }] });
+    const gone =
+      '  jane.qa@acme.com.uat: permission set license ReportBuilderPsl taken back by the org ' +
+      'already, with the last permission set that needed it\n';
+
+    expect(await run('apply', '--org', 'uat', '--config', withSet, '--yes')).toBe(0);
+    expect(org.licenseAssignments).toHaveLength(1);
+    expect(
+      await run('apply', '--org', 'uat', '--config', without, '--replaces', '1', '--yes', '--json'),
+    ).toBe(0);
+    expect(stderr).toContain('  jane.qa@acme.com.uat: permission set Report_Builder taken back\n');
+    expect(stderr).toContain(gone);
+    const json = answer();
+    expect(usersApplyAnswerSchema.parse(json)).toEqual(json);
+    expect(json['status']).toBe('success');
+    expect((json['users'] as Array<Record<string, unknown>>)[0]?.['alreadyGone']).toEqual([
+      { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+    ]);
+    expect(org.writes.filter((w) => w.kind === 'destroy').map((w) => w.object)).toEqual([
+      'PermissionSetAssignment',
+    ]);
+
+    expect(
+      await run('apply', '--org', 'uat', '--config', withSet, '--replaces', '2', '--yes'),
+    ).toBe(0);
+    expect(await run('remove', '--org', 'uat', '--run', '3', '--yes')).toBe(0);
+    expect(stdout).toContain(gone);
+
+    const goneWithTheSet = [
+      { objectApiName: 'PermissionSetAssignment', created: 0, updated: 0, deleted: 1, failed: 0 },
+      {
+        objectApiName: 'PermissionSetLicenseAssign',
+        created: 0,
+        updated: 0,
+        deleted: 0,
+        failed: 0,
+        goneWithTheRun: 1,
+      },
+    ];
+    expect(trail().map((entry) => [entry.action, entry.details['run'], entry.objects])).toEqual([
+      ['users_apply', 1, expect.any(Array)],
+      ['users_apply', 2, goneWithTheSet],
+      ['users_apply', 3, expect.any(Array)],
+      ['cleanup_delete', 3, goneWithTheSet],
     ]);
   });
 

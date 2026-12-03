@@ -130,6 +130,8 @@ export function countsLine(entry: AuditLogEntry): string {
       ['updated', sum((o) => o.updated)],
       ['upserted', sum((o) => o.upserted)],
       ['deleted', sum((o) => o.deleted)],
+      // A permission set license Salesforce took back with the set the run deleted.
+      ['taken back by the org with them', sum((o) => o.goneWithTheRun)],
       ['failed', sum((o) => o.failed)],
     ] as const
   )

@@ -93,7 +93,10 @@ const GUARD_VARIANTS: Record<GuardDecision, BadgeVariant> = {
  * results say which refused each field, the entry only how many records went
  * without one. So do the records a stopped run wrote and left unfinished — a
  * lookup its second pass would have filled, a status it set aside — and
- * those whose lookup or status the target refused once the run set it. Of the
+ * those whose lookup or status the target refused once the run set it. The
+ * records the org took back itself with what the run deleted — a permission
+ * set license with its last set — follow the deleted, among which they are
+ * not counted. Of the
  * failed, those a call may have written before its answer was lost follow
  * them: they may be in the org all the same. What the run never sent comes
  * last —
@@ -110,6 +113,7 @@ const COUNT_COLUMNS = [
   'statusesNotGivenBack',
   'statusesNotApplied',
   'deleted',
+  'goneWithTheRun',
   'failed',
   'mayHaveBeenWritten',
   'notSent',

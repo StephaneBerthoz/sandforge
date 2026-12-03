@@ -3642,6 +3642,8 @@
       "upserted_other": "{{count}} per Upsert geschrieben",
       "deleted_one": "{{count}} gelöscht",
       "deleted_other": "{{count}} gelöscht",
+      "goneWithTheRun_one": "{{count}} von der Org mit dem vom Lauf Gelöschten zurückgenommen",
+      "goneWithTheRun_other": "{{count}} von der Org mit dem vom Lauf Gelöschten zurückgenommen",
       "failed_one": "{{count}} fehlgeschlagen",
       "failed_other": "{{count}} fehlgeschlagen",
       "notSent_one": "{{count}} nicht gesendet",
@@ -9814,7 +9816,8 @@
         "cancelled": "Lauf {{run}} wurde gestoppt: Was er vor dem Stopp getan hat, ist aufgeführt.",
         "emails_one": "Salesforce hat {{formatted}} Person den Link gesendet, der die Adresse bestätigt.",
         "emails_other": "Salesforce hat {{formatted}} Personen den Link gesendet, der ihre Adresse bestätigt.",
-        "refusedChange": "{{change}}: abgelehnt ({{code}})"
+        "refusedChange": "{{change}}: abgelehnt ({{code}})",
+        "alreadyGone": "{{change}}: bereits erledigt, {{alias}} hatte es nicht mehr"
       },
       "save": "Liste für die nächste Aktualisierung speichern",
       "export": "users.json exportieren",

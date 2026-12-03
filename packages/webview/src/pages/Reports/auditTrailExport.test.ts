@@ -111,6 +111,31 @@ describe('auditTrailCsv', () => {
     });
   });
 
+  it('names the licenses the org took back with the sets a run deleted apart from its deletes', () => {
+    const usersRun: AuditLogEntry = {
+      ...forgeRun,
+      action: 'users_apply',
+      module: 'recovery',
+      objects: [
+        { objectApiName: 'PermissionSetAssignment', created: 0, updated: 0, deleted: 1, failed: 0 },
+        {
+          objectApiName: 'PermissionSetLicenseAssign',
+          created: 0,
+          updated: 0,
+          deleted: 0,
+          failed: 0,
+          goneWithTheRun: 1,
+        },
+      ],
+    };
+    const [header, line] = auditTrailCsv([usersRun]).split('\n');
+    const byColumn = Object.fromEntries(cells(header).map((name, i) => [name, cells(line)[i]]));
+
+    expect(byColumn['Objects']).toBe(
+      'PermissionSetAssignment deleted=1; PermissionSetLicenseAssign goneWithTheRun=1',
+    );
+  });
+
   it('names the records a stopped run left with a lookup empty or as drafts among an object’s counts', () => {
     const stopped: AuditLogEntry = {
       ...forgeRun,

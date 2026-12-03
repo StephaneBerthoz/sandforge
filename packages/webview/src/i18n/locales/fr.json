@@ -3642,6 +3642,8 @@
       "upserted_other": "{{count}} écrits par upsert",
       "deleted_one": "{{count}} supprimé",
       "deleted_other": "{{count}} supprimés",
+      "goneWithTheRun_one": "{{count}} repris par l'org avec ce que l'exécution a supprimé",
+      "goneWithTheRun_other": "{{count}} repris par l'org avec ce que l'exécution a supprimé",
       "failed_one": "{{count}} en échec",
       "failed_other": "{{count}} en échec",
       "notSent_one": "{{count}} non envoyé",
@@ -9814,7 +9816,8 @@
         "cancelled": "L'exécution {{run}} a été arrêtée : ce qu'elle a fait avant l'arrêt est listé.",
         "emails_one": "Salesforce a envoyé à {{formatted}} personne le lien qui confirme l'adresse.",
         "emails_other": "Salesforce a envoyé à {{formatted}} personnes le lien qui confirme leur adresse.",
-        "refusedChange": "{{change}} : refusé ({{code}})"
+        "refusedChange": "{{change}} : refusé ({{code}})",
+        "alreadyGone": "{{change}} : déjà fait, {{alias}} ne l'avait plus"
       },
       "save": "Enregistrer la liste pour le prochain rafraîchissement",
       "export": "Exporter users.json",

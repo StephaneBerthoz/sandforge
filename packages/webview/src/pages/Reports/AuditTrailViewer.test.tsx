@@ -227,6 +227,46 @@ describe('AuditTrailViewer', () => {
     );
   });
 
+  it('counts apart from the deleted a license the org took back with the set a run took back', () => {
+    // The run deleted the set; Salesforce took the license back with it. The
+    // entry listed the license's object with nothing to say of it.
+    const usersRun: AuditLogEntry = {
+      id: 'aud-users',
+      action: 'users_apply',
+      module: 'recovery',
+      orgId: '00D000000000001AAA',
+      outcome: 'success',
+      objects: [
+        {
+          objectApiName: 'PermissionSetAssignment',
+          created: 0,
+          updated: 0,
+          deleted: 1,
+          failed: 0,
+        },
+        {
+          objectApiName: 'PermissionSetLicenseAssign',
+          created: 0,
+          updated: 0,
+          deleted: 0,
+          failed: 0,
+          goneWithTheRun: 1,
+        },
+      ],
+      details: {},
+      timestamp: '2026-12-03T08:00:00.000Z',
+    };
+    render(<AuditTrailViewer entries={[usersRun]} />);
+
+    const lines = [...screen.getByTestId('audit-aud-users').querySelectorAll('li')].map(
+      (li) => li.textContent,
+    );
+    expect(lines).toEqual([
+      'PermissionSetAssignment 1 deleted',
+      'PermissionSetLicenseAssign 1 taken back by the org with what the run deleted',
+    ]);
+  });
+
   it('counts apart, after what was written, the records written without a field the target refused', () => {
     const clone: AuditLogEntry = {
       ...forgeRun,

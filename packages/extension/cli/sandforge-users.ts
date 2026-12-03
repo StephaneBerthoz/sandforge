@@ -727,6 +727,17 @@ function planLines(
   return lines;
 }
 
+/**
+ * What a run or a removal came to take back and found gone already. Salesforce
+ * takes a permission set license back with the last set that needs it; any
+ * other access, someone took back before the run came to it.
+ */
+function goneWords(change: UsersChange): string {
+  return change.what === 'permissionSetLicense'
+    ? `${changeWords(change)} by the org already, with the last permission set that needed it`
+    : `${changeWords(change)} already: the org no longer held it`;
+}
+
 /** The lines of a run. */
 function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
   const lines = [`run ${answer.run} of the users of ${orgWords(answer.org)}: ${answer.status}`];
@@ -739,12 +750,17 @@ function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
     if (user.address === 'restored' && user.done.some((change) => change.what === 'email')) {
       lines.push(`  ${user.username}: address restored`);
     }
+    for (const gone of user.alreadyGone ?? []) lines.push(`  ${user.username}: ${goneWords(gone)}`);
     for (const refused of user.refused ?? []) {
       lines.push(
         `  ${user.username}: refused ${changeWords(refused.change)}: ${refused.code} ${refused.message}`,
       );
     }
-    if (user.done.length === 0 && (user.refused ?? []).length === 0) {
+    if (
+      user.done.length === 0 &&
+      (user.refused ?? []).length === 0 &&
+      (user.alreadyGone ?? []).length === 0
+    ) {
       lines.push(`  ${user.username}: nothing to do`);
     }
   }
@@ -762,13 +778,7 @@ function removeLines(answer: UsersRemoveAnswer, alias: string): string[] {
     lines.push(
       `  ${user.username}: ${user.undone.length > 0 ? user.undone.map(changeWords).join(', ') : 'nothing put back'}`,
     );
-    // Salesforce takes a license back with the last set that needs it.
-    for (const gone of user.alreadyGone ?? []) {
-      lines.push(
-        `  ${user.username}: ${changeWords(gone)} by the org already, with the last permission ` +
-          'set that needed it',
-      );
-    }
+    for (const gone of user.alreadyGone ?? []) lines.push(`  ${user.username}: ${goneWords(gone)}`);
     for (const kept of user.kept ?? []) {
       lines.push(`  ${user.username}: kept ${changeWords(kept.change)}: ${kept.why}`);
     }

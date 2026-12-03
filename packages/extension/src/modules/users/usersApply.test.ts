@@ -557,3 +557,204 @@ describe('a run that replaces another', () => {
     expect(two.record.users.map((user) => user.applied.username)).toEqual(['jane.qa@acme.com.uat']);
   });
 });
+
+describe('what the run takes back that the org no longer holds', () => {
+  const REPORTS: UsersConfigUser[] = [
+    { username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] },
+  ];
+  const NONE: UsersConfigUser[] = [{ username: 'jane.qa@acme.com', permissionSets: [] }];
+
+  /** A first run on `org` that set jane up with `users`, kept in a store, and its record. */
+  async function firstRun(org: UsersTestOrg, users: UsersConfigUser[]) {
+    const store = storeOf();
+    const one = await runOf(org, { users }, store).outcome;
+    if (one.kind !== 'applied') throw new Error('refused');
+    const previous = await store.read(ACME.organizationId, 1);
+    if (!previous) throw new Error('no run kept');
+    org.writes.splice(0);
+    return { store, previous, applied: one.answer };
+  }
+
+  it('says the license the org took back with the last set that needed it gone already, and sends no delete of it', async () => {
+    const org = usersTestOrg(acmeLicensedSetup());
+    const { store, previous } = await firstRun(org, REPORTS);
+    expect(org.licenseAssignments).toHaveLength(1);
+
+    const two = await runOf(org, { users: NONE, previous }, store).outcome;
+    if (two.kind !== 'applied') throw new Error('refused');
+
+    // As a scratch org did (03/12): the org took the license back with the
+    // set, the delete the run sent for it was answered
+    // INVALID_CROSS_REFERENCE_KEY, and the run said nothing of it.
+    expect(org.writes.map((write) => [write.kind, write.object])).toEqual([
+      ['destroy', 'PermissionSetAssignment'],
+    ]);
+    expect(org.licenseAssignments).toEqual([]);
+    expect(two.answer.status).toBe('success');
+    expect(usersApplyAnswerSchema.parse(two.answer)).toEqual(two.answer);
+    expect(two.answer.users[0]?.done).toEqual([
+      { what: 'permissionSet', name: 'Report_Builder', to: 'removed' },
+    ]);
+    expect(two.answer.users[0]?.alreadyGone).toEqual([
+      { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+    ]);
+    expect(two.record.users[0]?.applied.alreadyGone).toEqual(two.answer.users[0]?.alreadyGone);
+    expect(two.record.users.flatMap((user) => user.accesses)).toEqual([]);
+  });
+
+  it('takes a license whose delete is answered INVALID_CROSS_REFERENCE_KEY for gone only once a read says it is, else keeps it, refused', async () => {
+    for (const still of [false, true]) {
+      const org = usersTestOrg(acmeLicensedSetup());
+      const { store, previous, applied } = await firstRun(org, REPORTS);
+      const seat = applied.users[0]?.created.permissionSetLicenseAssignments?.[0];
+      if (!seat) throw new Error('no license assigned');
+      // The org's own take-back not seen yet as the licenses are read once the
+      // sets are gone, then seen gone, or still seen there, as the refused
+      // delete is read again.
+      const real = usersOrgOf(org.connection);
+      let reads = 0;
+      const racing = {
+        ...real,
+        query: async (soql: string) => {
+          const rows = await real.query(soql);
+          if (!/^SELECT Id FROM PermissionSetLicenseAssign WHERE/.test(soql)) return rows;
+          reads += 1;
+          return reads === 1 || (reads === 2 && still) ? [{ Id: seat }] : rows;
+        },
+      };
+
+      const two = await applyUsers({
+        org: racing,
+        organization: ORG,
+        users: NONE,
+        previous,
+        store,
+        now: () => NOW,
+      });
+      if (two.kind !== 'applied') throw new Error('refused');
+
+      expect(org.writes.map((write) => write.object)).toEqual([
+        'PermissionSetAssignment',
+        'PermissionSetLicenseAssign',
+      ]);
+      expect(reads).toBe(2);
+      const removed = { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' };
+      if (still) {
+        expect(two.answer.status).toBe('partial');
+        expect(two.answer.users[0]?.alreadyGone).toBeUndefined();
+        expect(two.answer.users[0]?.refused).toEqual([
+          {
+            change: removed,
+            code: 'INVALID_CROSS_REFERENCE_KEY',
+            message: 'invalid cross reference id',
+          },
+        ]);
+        // Held still, as far as the run can tell: a removal takes it back.
+        expect(two.record.users[0]?.accesses).toEqual([
+          { id: seat, what: 'permissionSetLicense', name: 'ReportBuilderPsl' },
+        ]);
+      } else {
+        expect(two.answer.status).toBe('success');
+        expect(two.answer.users[0]?.alreadyGone).toEqual([removed]);
+        expect(two.answer.users[0]?.refused).toBeUndefined();
+        expect(two.record.users[0]?.accesses).toEqual([]);
+      }
+    }
+  });
+
+  it('says an assignment whose delete the org answers ENTITY_IS_DELETED gone already, reading nothing again', async () => {
+    const late: { org?: UsersTestOrg } = {};
+    const org = usersTestOrg(
+      acmeSetup({
+        refuse: ({ kind, object }) => {
+          // Deleted by someone else between the plan's read and the delete.
+          if (kind === 'destroy' && object === 'PermissionSetAssignment') {
+            late.org?.assignments.splice(0);
+          }
+          return undefined;
+        },
+      }),
+    );
+    late.org = org;
+    const { store, previous } = await firstRun(org, [
+      { username: 'jane.qa@acme.com', permissionSets: ['QA_Tools'] },
+    ]);
+    org.queries.splice(0);
+
+    const two = await runOf(org, { users: NONE, previous }, store).outcome;
+    if (two.kind !== 'applied') throw new Error('refused');
+
+    expect(two.answer.status).toBe('success');
+    expect(two.answer.users[0]?.done).toEqual([]);
+    expect(two.answer.users[0]?.alreadyGone).toEqual([
+      { what: 'permissionSet', name: 'QA_Tools', to: 'removed' },
+    ]);
+    expect(two.record.users[0]?.accesses).toEqual([]);
+    expect(
+      org.queries.filter((soql) => /^SELECT Id FROM PermissionSetAssignment/.test(soql)),
+    ).toEqual([]);
+  });
+
+  it('keeps an assignment whose delete is answered INVALID_CROSS_REFERENCE_KEY or NOT_FOUND unless a read says it gone, the run partial', async () => {
+    const removed = { what: 'permissionSet', name: 'QA_Tools', to: 'removed' };
+    for (const [code, there] of [
+      ['INVALID_CROSS_REFERENCE_KEY', 'held'],
+      ['NOT_FOUND', 'held'],
+      ['INVALID_CROSS_REFERENCE_KEY', 'unread'],
+      ['NOT_FOUND', 'gone'],
+    ] as const) {
+      const late: { org?: UsersTestOrg } = {};
+      const org = usersTestOrg(
+        acmeSetup({
+          refuse: ({ kind, object }) => {
+            if (kind !== 'destroy' || object !== 'PermissionSetAssignment') return undefined;
+            // Deleted by someone else between the plan's read and the delete.
+            if (there === 'gone') late.org?.assignments.splice(0);
+            return { code, message: 'invalid cross reference id' };
+          },
+        }),
+      );
+      late.org = org;
+      const { store, previous, applied } = await firstRun(org, [
+        { username: 'jane.qa@acme.com', permissionSets: ['QA_Tools'] },
+      ]);
+      const assignment = applied.users[0]?.created.permissionSetAssignments[0];
+      if (!assignment) throw new Error('nothing assigned');
+      const real = usersOrgOf(org.connection);
+      const port = {
+        ...real,
+        query: async (soql: string) => {
+          if (there === 'unread' && /^SELECT Id FROM PermissionSetAssignment WHERE/.test(soql)) {
+            throw new Error('the read was refused');
+          }
+          return real.query(soql);
+        },
+      };
+
+      const two = await applyUsers({
+        org: port,
+        organization: ORG,
+        users: NONE,
+        previous,
+        store,
+        now: () => NOW,
+      });
+      if (two.kind !== 'applied') throw new Error('refused');
+
+      if (there === 'gone') {
+        expect(two.answer.status).toBe('success');
+        expect(two.answer.users[0]?.alreadyGone).toEqual([removed]);
+        expect(two.record.users[0]?.accesses).toEqual([]);
+      } else {
+        expect(two.answer.status).toBe('partial');
+        expect(two.answer.users[0]?.alreadyGone).toBeUndefined();
+        expect(two.answer.users[0]?.refused).toEqual([
+          { change: removed, code, message: 'invalid cross reference id' },
+        ]);
+        expect(two.record.users[0]?.accesses).toEqual([
+          { id: assignment, what: 'permissionSet', name: 'QA_Tools' },
+        ]);
+      }
+    }
+  });
+});

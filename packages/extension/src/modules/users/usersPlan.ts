@@ -898,7 +898,8 @@ function callsOf(rows: number): number {
 
 /**
  * The requests a run of `plan` sends after its reads: each step's
- * collections, the read of the memberships right before any is added, and
+ * collections, the read of the memberships right before any is added, that
+ * of the permission set licenses to take back once their sets are gone, and
  * the read of the users, their logins and the permission set licenses
  * assigned, once written.
  */
@@ -923,7 +924,8 @@ export function usersRunRequestsOf(plan: UsersPlan): number {
     callsOf(sum((one) => one.writes.assignLicense.length)) +
     callsOf(sum((one) => one.writes.assign.length)) +
     callsOf(sum((one) => one.writes.unassign.length)) +
-    callsOf(sum((one) => one.writes.unassignLicense.length)) +
+    // The licenses read again once the sets are gone, then those still held taken back.
+    2 * callsOf(sum((one) => one.writes.unassignLicense.length)) +
     callsOf(joining) +
     callsOf(sum((one) => one.writes.join.length)) +
     callsOf(sum((one) => one.writes.leave.length)) +

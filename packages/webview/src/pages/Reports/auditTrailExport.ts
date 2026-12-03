@@ -23,6 +23,7 @@ const COUNT_COLUMNS = [
   'statusesNotGivenBack',
   'statusesNotApplied',
   'deleted',
+  'goneWithTheRun',
   'failed',
   'mayHaveBeenWritten',
   'notSent',

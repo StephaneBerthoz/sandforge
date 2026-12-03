@@ -211,8 +211,8 @@ export function changingUsersOf(plan: UsersPlanAnswer): number {
 }
 
 /**
- * The users of a run whose every change the org took or refused, as the run
- * file written after a step holds them.
+ * The users of a run whose every change the org took, refused, or had made
+ * already, as the run file written after a step holds them.
  */
 export function usersDoneOf(record: UsersRunRecord, plan: UsersPlanAnswer): number {
   const changes = new Map(
@@ -224,7 +224,10 @@ export function usersDoneOf(record: UsersRunRecord, plan: UsersPlanAnswer): numb
   for (const user of record.users) {
     const planned = changes.get(usernameKey(user.applied.username));
     if (planned === undefined) continue;
-    const met = user.applied.done.length + (user.applied.refused?.length ?? 0);
+    const met =
+      user.applied.done.length +
+      (user.applied.refused?.length ?? 0) +
+      (user.applied.alreadyGone?.length ?? 0);
     if (met >= planned) done += 1;
   }
   return done;
@@ -265,16 +268,36 @@ function usersCounts(): {
     of: (objectApiName) => counts.get(objectApiName) as AuditObjectCounts,
     counted: () =>
       [...counts.values()].filter(
-        (one) => one.created + one.updated + one.deleted + one.failed > 0,
+        (one) =>
+          one.created + one.updated + one.deleted + one.failed + (one.goneWithTheRun ?? 0) > 0,
       ),
   };
 }
 
 /**
+ * Count, of what a run or its removal found gone already, the permission set
+ * licenses: each was held before it, it came to take each back once the sets
+ * were gone, and the org had taken it back itself with the last set that
+ * needed it — the run's doing, never its delete. What else it found gone,
+ * someone took back before it came: not counted.
+ */
+function countGoneWithTheRun(
+  of: (objectApiName: string) => AuditObjectCounts,
+  alreadyGone: readonly UsersChange[] | undefined,
+): void {
+  for (const change of alreadyGone ?? []) {
+    if (change.what !== 'permissionSetLicense') continue;
+    const counts = of(objectOfChange(change));
+    counts.goneWithTheRun = (counts.goneWithTheRun ?? 0) + 1;
+  }
+}
+
+/**
  * What a run did per object, as the audit trail records it: the users and
  * logins it updated, the assignments, permission set licenses and
- * memberships it created and took back, and what the org refused. Counts
- * alone, never a username.
+ * memberships it created and took back, the licenses the org took back with
+ * the sets it took back, and what the org refused. Counts alone, never a
+ * username.
  */
 export function usersAuditObjectsOf(applied: UsersApplyAnswer): AuditObjectCounts[] {
   const { of, counted } = usersCounts();
@@ -290,6 +313,7 @@ export function usersAuditObjectsOf(applied: UsersApplyAnswer): AuditObjectCount
     for (const change of user.done) {
       if ('name' in change && change.to === 'removed') of(objectOfChange(change)).deleted += 1;
     }
+    countGoneWithTheRun(of, user.alreadyGone);
     for (const refused of user.refused ?? []) of(objectOfChange(refused.change)).failed += 1;
   }
   return counted();
@@ -298,9 +322,10 @@ export function usersAuditObjectsOf(applied: UsersApplyAnswer): AuditObjectCount
 /**
  * What the removal of a run did per object, as the audit trail records it:
  * the users and logins it put back, the assignments, permission set licenses
- * and memberships it deleted, and those it gave back that the run had taken.
- * What it kept, the org's refusals among it, the removal's partial outcome
- * says. Counts alone, never a username.
+ * and memberships it deleted, those it gave back that the run had taken, and
+ * the licenses the org took back with the sets it deleted. What it kept, the
+ * org's refusals among it, the removal's partial outcome says. Counts alone,
+ * never a username.
  */
 export function usersRemovalAuditObjectsOf(
   removed: Pick<UsersRemoveAnswer, 'users'>,
@@ -316,6 +341,7 @@ export function usersRemovalAuditObjectsOf(
       if (change.to === 'removed') of(objectOfChange(change)).deleted += 1;
       else of(objectOfChange(change)).created += 1;
     }
+    countGoneWithTheRun(of, user.alreadyGone);
   }
   return counted();
 }

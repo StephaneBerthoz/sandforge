@@ -88,6 +88,8 @@ const USERS: UsersApplyAnswer = {
       before: { isActive: false, isFrozen: false, profileId: '00exx0000001AAAAAA' },
       done: [{ what: 'profile', from: 'Standard User', to: 'QA Tester' }],
       created: { permissionSetAssignments: [], groupMembers: [] },
+      // Taken back by the org with the last set that needed it.
+      alreadyGone: [{ what: 'permissionSetLicense', name: 'ConsolePsl', to: 'removed' }],
       refused: [
         {
           change: { what: 'active', from: false, to: true },
@@ -354,7 +356,8 @@ describe('the handoff note', () => {
         'license `ReportBuilderPsl`; permission set `QA_Tools`; public group `QA_Team`.',
     );
     expect(note).toContain(
-      '- `paul.qa@acme.com.uat`: profile `QA Tester`; activated refused (LICENSE_LIMIT_EXCEEDED).',
+      '- `paul.qa@acme.com.uat`: profile `QA Tester`; permission set license taken off: ' +
+        '`ConsolePsl` (gone already); activated refused (LICENSE_LIMIT_EXCEEDED).',
     );
     expect(note).toContain('- `erp.integration@acme.com.uat`: as the file says already.');
     expect(note).toContain(

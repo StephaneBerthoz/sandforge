@@ -3405,6 +3405,7 @@
       "updated_other": "{{count}}件更新",
       "upserted_other": "{{count}}件を upsert で書き込み",
       "deleted_other": "{{count}}件削除",
+      "goneWithTheRun_other": "{{count}}件は実行が削除したものと共に組織が取り消し",
       "failed_other": "{{count}}件失敗",
       "notSent_other": "{{count}}件未送信",
       "writtenWithoutFields_other": "{{count}}件をターゲットが拒否した項目なしで書き込み",
@@ -9140,7 +9141,8 @@
         "failure": "実行 {{run}} は何も書き込む前に拒否されました。",
         "cancelled": "実行 {{run}} は停止されました: 停止前に行った内容を一覧表示しています。",
         "emails_other": "Salesforce は {{formatted}} 人に、アドレスを確認するリンクをメールで送りました。",
-        "refusedChange": "{{change}}: 拒否 ({{code}})"
+        "refusedChange": "{{change}}: 拒否 ({{code}})",
+        "alreadyGone": "{{change}}: 実施済み（{{alias}} にはすでにありませんでした）"
       },
       "save": "次のリフレッシュ用にリストを保存",
       "export": "users.json をエクスポート",

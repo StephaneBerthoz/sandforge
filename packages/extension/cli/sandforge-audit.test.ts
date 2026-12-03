@@ -105,6 +105,33 @@ describe('runLine', () => {
     expect(countsLine(entry({ objects: [] }))).toBe('nothing written');
   });
 
+  it('says the records the org took back with what the run deleted apart from the deleted', () => {
+    expect(
+      countsLine(
+        entry({
+          action: 'users_apply',
+          objects: [
+            {
+              objectApiName: 'PermissionSetAssignment',
+              created: 0,
+              updated: 0,
+              deleted: 1,
+              failed: 0,
+            },
+            {
+              objectApiName: 'PermissionSetLicenseAssign',
+              created: 0,
+              updated: 0,
+              deleted: 0,
+              failed: 0,
+              goneWithTheRun: 1,
+            },
+          ],
+        }),
+      ),
+    ).toBe('1 deleted · 1 taken back by the org with them, 2 object(s)');
+  });
+
   it('names the code a run was stopped under', () => {
     expect(
       runLine({

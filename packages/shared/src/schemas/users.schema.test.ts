@@ -289,6 +289,22 @@ describe('what an apply of sandforge users answers, and its removal', () => {
     ]);
   });
 
+  it('reads what the run came to take back that the org no longer held, as changes apart from those it made', () => {
+    const user = applied.users[0];
+    const gone = { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' };
+    const parsed = usersApplyAnswerSchema.parse({
+      ...applied,
+      users: [{ ...user, alreadyGone: [gone] }],
+    });
+    expect(parsed.users[0]?.alreadyGone).toEqual([gone]);
+    expect(
+      usersApplyAnswerSchema.safeParse({
+        ...applied,
+        users: [{ ...user, alreadyGone: [{ what: 'permissionSetLicense', name: 'X' }] }],
+      }).success,
+    ).toBe(false);
+  });
+
   it('reads the permission set license a set needed, by its DeveloperName and its own ids, never a created one found too', () => {
     const user = applied.users[0];
     const licensed = (created: string[], found: string[] = []) => ({

@@ -176,10 +176,12 @@ function accessLines(input: HandoffInput): string[] {
     }
     for (const user of users) {
       const done = user.done.map(changeWords);
+      // What the org no longer held when the run came to take it back.
+      const gone = (user.alreadyGone ?? []).map((one) => `${changeWords(one)} (gone already)`);
       const refused = (user.refused ?? []).map(
         (one) => `${changeWords(one.change)} refused (${one.code})`,
       );
-      const words = [...done, ...refused];
+      const words = [...done, ...gone, ...refused];
       lines.push(
         `- ${code(user.username)}: ${words.length > 0 ? words.join('; ') : 'as the file says already'}.`,
       );

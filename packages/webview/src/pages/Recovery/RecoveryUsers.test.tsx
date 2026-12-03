@@ -208,6 +208,37 @@ describe('RecoveryUsers', () => {
     expect(screen.getByTestId('recovery-users-apply')).toBeDisabled();
   });
 
+  it('says what the run came to take back and found gone already, never that nothing changed', () => {
+    open();
+    simulateAna();
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    fireEvent.click(screen.getByTestId('recovery-users-apply'));
+    const ana = appliedAna().users[0];
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna({
+          emailsToPeople: 0,
+          users: [
+            {
+              ...ana,
+              done: [],
+              alreadyGone: [
+                { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+
+    const user = screen.getByTestId('recovery-users-result-user');
+    expect(user).toHaveTextContent(
+      'permission set license ReportBuilderPsl taken back: done already, UAT no longer held it',
+    );
+    expect(user).not.toHaveTextContent('nothing changed');
+  });
+
   it('says the permission set license a set needs, given before it, and its seats apart from the user licenses', () => {
     open();
     simulateAna(

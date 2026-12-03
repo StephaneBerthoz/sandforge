@@ -493,6 +493,14 @@ export const usersAppliedUserSchema = z
     created: usersAccessIdsSchema,
     /** What the read before the write found there already: never taken back. */
     found: usersAccessIdsSchema.optional(),
+    /**
+     * What the environment held and the run came to take back that the org
+     * no longer held, a read of it again saying it gone: above all a
+     * permission set license, which Salesforce takes back itself with the
+     * last permission set that needs it. Neither written nor refused. Absent
+     * when there is none.
+     */
+    alreadyGone: z.array(usersChangeSchema).max(USERS_MAX_CHANGES).optional(),
     address: usersAddressSchema.optional(),
     /** What the org refused of the user, in its code and its words: the run is partial. */
     refused: z

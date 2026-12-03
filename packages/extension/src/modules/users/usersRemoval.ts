@@ -43,6 +43,7 @@ import {
   type UsersOrgError,
 } from './usersOrg.js';
 import { noRightRefusal, type UsersOrgSummary, type UsersStanding } from './usersPlan.js';
+import { presentOf } from './usersPresence.js';
 import { idKey, manageUsersOf } from './usersResolve.js';
 import type {
   UsersHeldAccess,
@@ -238,16 +239,6 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       if (standing) standing.isFrozen = row['IsFrozen'] === true;
     }
   }
-  /** The ids of `object` among `list` the org holds, by their first 15 characters. */
-  const presentOf = async (object: UsersAccessObject, list: readonly string[]) => {
-    const there = new Set<string>();
-    for (const part of inChunks(list, 200)) {
-      for (const row of await org.query(`SELECT Id FROM ${object} WHERE Id IN ${soqlList(part)}`)) {
-        there.add(idKey(String(row['Id'])));
-      }
-    }
-    return there;
-  };
   const present = new Set<string>();
   const ids = (object: UsersAccessObject) =>
     held.flatMap((user) =>
@@ -268,7 +259,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     'GroupMember',
     'PermissionSetLicenseAssign',
   ] as const) {
-    for (const id of await presentOf(object, ids(object))) present.add(id);
+    for (const id of await presentOf(org, object, ids(object))) present.add(id);
   }
   const profileIds = held
     .flatMap((user) =>
@@ -350,6 +341,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     });
     if (unsure.length === 0) return;
     const still = await presentOf(
+      org,
       object,
       unsure.map(({ access }) => access.id),
     ).catch(() => undefined);
@@ -367,7 +359,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   const licensesGoneWithTheSets = async () => {
     const list = removing.flatMap((one) => one.undo.unassignLicense.map((access) => access.id));
     if (list.length === 0) return;
-    const still = await presentOf('PermissionSetLicenseAssign', list).catch(() => undefined);
+    const still = await presentOf(org, 'PermissionSetLicenseAssign', list).catch(() => undefined);
     if (still === undefined) return;
     for (const one of removing) {
       for (const access of one.undo.unassignLicense) {

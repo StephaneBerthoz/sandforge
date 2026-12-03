@@ -126,6 +126,15 @@ export interface AuditObjectCounts {
    */
   upserted?: number;
   /**
+   * Records the run never deleted that the org took back itself because of
+   * what the run deleted: a permission set license, which Salesforce takes
+   * back with the last permission set that needs it, held before the run
+   * and no longer once the run took its sets back. Not among the deleted,
+   * which counts the run's own deletes; one someone took back before the run
+   * is not counted. Absent when there are none.
+   */
+  goneWithTheRun?: number;
+  /**
    * Of the records written, those the target refused on fields it named — a
    * validation rule, or a restricted picklist refusing their value — and that
    * went in once those fields were left out, or, for a Frozen load whose

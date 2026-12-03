@@ -233,6 +233,28 @@ describe('a run of the page', () => {
       },
     };
     expect(usersDoneOf(record(1, [refused]), plan())).toBe(1);
+    // A license the org took back with its set, the run finding it gone, is met too.
+    const license = {
+      what: 'permissionSetLicense' as const,
+      name: 'ReportBuilderPsl',
+      to: 'removed' as const,
+    };
+    const takingBack = plan({
+      users: [
+        {
+          username: 'jane.qa@acme.test.uat',
+          userId: JANE,
+          changes: [
+            { what: 'active', from: false, to: true },
+            { what: 'frozen', from: true, to: false },
+            license,
+          ],
+        },
+      ],
+    });
+    expect(usersDoneOf(record(1, [one]), takingBack)).toBe(0);
+    const gone = { ...one, applied: { ...one.applied, alreadyGone: [license] } };
+    expect(usersDoneOf(record(1, [gone]), takingBack)).toBe(1);
   });
 
   it('records per object what a run did, counts alone', () => {
@@ -333,6 +355,63 @@ describe('a run of the page', () => {
         updated: 0,
         deleted: 1,
         failed: 0,
+      },
+    ]);
+  });
+
+  it('counts a license the org took back with the set a run took back apart from what the run deleted', () => {
+    const objects = usersAuditObjectsOf({
+      org: plan().org,
+      run: 4,
+      status: 'success',
+      users: [
+        {
+          ...held('jane.qa@acme.test.uat', JANE).applied,
+          done: [{ what: 'permissionSet', name: 'Report_Builder', to: 'removed' }],
+          created: { permissionSetAssignments: [], groupMembers: [] },
+          // The set someone else took back before the run: not the run's doing.
+          alreadyGone: [
+            { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+            { what: 'permissionSet', name: 'QA_Tools', to: 'removed' },
+          ],
+        },
+      ],
+      emailsToPeople: 0,
+      apiRequests: 3,
+    });
+    expect(objects).toEqual([
+      { objectApiName: 'PermissionSetAssignment', created: 0, updated: 0, deleted: 1, failed: 0 },
+      {
+        objectApiName: 'PermissionSetLicenseAssign',
+        created: 0,
+        updated: 0,
+        deleted: 0,
+        failed: 0,
+        goneWithTheRun: 1,
+      },
+    ]);
+  });
+
+  it('counts the license the removal of a run found taken back with its set apart from what it deleted', () => {
+    const objects = usersRemovalAuditObjectsOf({
+      users: [
+        {
+          username: 'jane.qa@acme.test.uat',
+          userId: JANE,
+          undone: [{ what: 'permissionSet', name: 'Report_Builder', to: 'removed' }],
+          alreadyGone: [{ what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' }],
+        },
+      ],
+    });
+    expect(objects).toEqual([
+      { objectApiName: 'PermissionSetAssignment', created: 0, updated: 0, deleted: 1, failed: 0 },
+      {
+        objectApiName: 'PermissionSetLicenseAssign',
+        created: 0,
+        updated: 0,
+        deleted: 0,
+        failed: 0,
+        goneWithTheRun: 1,
       },
     ]);
   });
