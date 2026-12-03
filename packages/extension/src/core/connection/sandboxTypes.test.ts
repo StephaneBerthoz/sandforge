@@ -22,7 +22,7 @@ function org(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
     authMethod: 'sfdx_import',
     safetyTier: OrgSafetyTier.MEDIUM,
     appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '62.0', edition: 'Enterprise Edition', features: [] },
+    metadata: { apiVersion: '62.0', edition: 'Enterprise Edition' },
     status: 'connected',
     lastConnected: '2026-12-01T08:00:00.000Z',
     tags: [],
@@ -202,7 +202,7 @@ describe('sandboxTypesThrough', () => {
     const developer = org({
       id: 'entry-de',
       orgType: 'Production',
-      metadata: { apiVersion: '62.0', edition: 'Developer Edition', features: [] },
+      metadata: { apiVersion: '62.0', edition: 'Developer Edition' },
     });
     const deps = registryOf([scratch, developer, PRODUCTION]);
     const connections = [scratch, developer, PRODUCTION].map((each) => ({

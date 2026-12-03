@@ -302,7 +302,7 @@ describe('HomePage', () => {
     useOrgStore.setState({
       orgs: [
         createMockOrg({
-          metadata: { apiVersion: '59.0', edition: 'Enterprise Edition', features: [] },
+          metadata: { apiVersion: '59.0', edition: 'Enterprise Edition' },
           sandboxType: 'Full',
           sandboxTypeFrom: 'storage',
         }),

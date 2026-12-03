@@ -338,7 +338,7 @@ describe('after the first org is connected', () => {
       id: 'org-uat',
       alias: 'uat',
       orgType: 'Sandbox',
-      metadata: { apiVersion: '62.0', edition: 'Enterprise Edition', features: [] },
+      metadata: { apiVersion: '62.0', edition: 'Enterprise Edition' },
     };
     const { rerender } = render(<OrgManagerPage />);
     connectFirstOrg(rerender, uat);
