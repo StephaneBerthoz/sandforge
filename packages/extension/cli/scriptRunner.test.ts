@@ -190,6 +190,35 @@ describe('what one run is told beside its line', () => {
   );
 });
 
+describe('what a runner relays of a script’s lines', () => {
+  it(
+    'relays them a whole line at a time through the run’s relay, then the runner’s, and keeps them as said for the answer',
+    async () => {
+      let relayed = '';
+      vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+        relayed += String(chunk);
+        return true;
+      }) as typeof process.stderr.write);
+      const run = spawnRunner({
+        platform: process.platform,
+        scriptPath: () => PROBE,
+        relayLine: (line) => line.toUpperCase(),
+      });
+
+      const ran = await run(
+        'sandforge-checkpoint',
+        ['say', 'a first line cut in two', 'refused in its own words', 'the last'],
+        new AbortController().signal,
+        { relayLine: (line) => (line.startsWith('refused') ? undefined : line) },
+      );
+
+      expect(relayed).toBe('A FIRST LINE CUT IN TWO\nTHE LAST\n');
+      expect(ran.stderr).toBe('a first line cut in two\nrefused in its own words\nthe last\n');
+    },
+    STARTS_WITHIN,
+  );
+});
+
 describe('the scripts a runner starts', () => {
   /** Every script the runner may be asked for: the type refuses a name missing here. */
   const RUNNABLE: Record<RunnableScript, true> = {

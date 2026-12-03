@@ -122,6 +122,27 @@ function previewTotalOf(preview: RewindPreview): number {
   return preview.toDelete + preview.toGiveBack + preview.toBringBack + preview.toRecreate;
 }
 
+/** How the checkpoint script ends a rewind refused for the people at work, by its own flag. */
+const PEOPLE_ACTIVE_WORDS =
+  'Rewind refused; rewind once they are done, or without --refuse-when-active.';
+
+/** How it ends one refused past its --max-records. */
+const TOO_MANY_WORDS =
+  'Rewind refused; read its preview (--dry-run), then give a --max-records that holds it.';
+
+/**
+ * A line the checkpoint script says as the rewind or its preview runs,
+ * relayed: held back when it refuses the rewind for its bounds in the
+ * script's words, which this command says itself in the environment's
+ * (`envRewindRefusal`); every other line as it came. Relayed, a reset
+ * refused for the people at work said first "or without
+ * --refuse-when-active", a flag `sandforge env` does not take, then the same
+ * refusal again in its own words.
+ */
+export function rewindRelayLine(line: string): string | undefined {
+  return line.includes(PEOPLE_ACTIVE_WORDS) || line.includes(TOO_MANY_WORDS) ? undefined : line;
+}
+
 /**
  * A refusal of the rewind's bounds in the environment's words: the line's
  * flag and the file's key lift it, where the checkpoint script names its own
@@ -137,7 +158,7 @@ export function envRewindRefusal(
     return {
       ...refusal,
       message: refusal.message.replace(
-        'Rewind refused; rewind once they are done, or without --refuse-when-active.',
+        PEOPLE_ACTIVE_WORDS,
         `${name} refused; ${name} once they are done, or give --accept-people-at-work, or ` +
           'checkpoint.reset.refuseWhenActive: false in the file.',
       ),
@@ -154,7 +175,7 @@ export function envRewindRefusal(
             : `past checkpoint.reset.maxRecords, ${bounds.maxRecords}`,
         )
         .replace(
-          'Rewind refused; read its preview (--dry-run), then give a --max-records that holds it.',
+          TOO_MANY_WORDS,
           bounds.fromPreview === true
             ? `${name} refused; the org changed since its preview: ${name} again previews it again.`
             : `${name} refused; raise checkpoint.reset.maxRecords in the file, or ${name} on a ` +
@@ -280,6 +301,7 @@ export async function previewEnvRewind(
       ...bounds,
     }),
     signal,
+    { relayLine: rewindRelayLine },
   );
   const preview = rewindPreviewOf(ran);
   // Refused for its bounds, it is said before the question, in the file's words.
@@ -459,6 +481,7 @@ export async function rewindEnvironment(
         ...held,
       }),
       stop.signal,
+      { relayLine: rewindRelayLine },
     );
     const ran = rewindRanOf(run);
     const exitCode = stoppedBy !== undefined ? stopExitCode(stoppedBy) : ran.exitCode;

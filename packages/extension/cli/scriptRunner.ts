@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { ANONYMIZATION_ENV } from '@sandforge/shared';
 import { FAILED_EXIT } from './exitCodes.js';
+import { bothRelays, lineRelay, type RelayLine } from './relayedLines.js';
 import { STOP_CHANNEL_VARIABLE, STOP_MESSAGE, STOP_SIGNALS, stopExitCode } from './stopSignals.js';
 
 /**
@@ -56,6 +57,12 @@ export interface RunOptions {
    * a run that goes on past its call follows its lines by it.
    */
   onStderr?: (text: string) => void;
+  /**
+   * What this run's lines are relayed as, before the runner's own
+   * ({@link SpawnOptions.relayLine}): a line the command says itself in its
+   * own words held back. Kept as said for the answer all the same.
+   */
+  relayLine?: RelayLine;
 }
 
 /**
@@ -99,6 +106,12 @@ export interface SpawnOptions {
   scriptPath?: (script: RunnableScript) => string;
   /** The command whose output relays the script's lines ({@link RELAYED_BY_VARIABLE}). */
   relayedBy?: string;
+  /**
+   * What every script's lines are relayed as, a whole line at a time
+   * (`relayedLines.ts`); as they come, a piece at a time, without it. Kept as
+   * said for the answer all the same.
+   */
+  relayLine?: RelayLine;
 }
 
 /**
@@ -147,10 +160,22 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
       const err: Buffer[] = [];
       // Whole characters only: a chunk may end inside one.
       const said = run.onStderr !== undefined ? new StringDecoder('utf8') : undefined;
+      const relayLines =
+        run.relayLine !== undefined && options.relayLine !== undefined
+          ? bothRelays(run.relayLine, options.relayLine)
+          : (run.relayLine ?? options.relayLine);
+      const relayed =
+        relayLines !== undefined
+          ? {
+              text: new StringDecoder('utf8'),
+              lines: lineRelay((text) => process.stderr.write(text), relayLines),
+            }
+          : undefined;
       child.stdout?.on('data', (chunk: Buffer) => out.push(chunk));
       child.stderr?.on('data', (chunk: Buffer) => {
         err.push(chunk);
-        process.stderr.write(chunk);
+        if (relayed !== undefined) relayed.lines.write(relayed.text.write(chunk));
+        else process.stderr.write(chunk);
         const text = said?.write(chunk);
         if (text) run.onStderr?.(text);
       });
@@ -171,6 +196,10 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
       });
       child.on('close', (code, ended) => {
         signal.removeEventListener('abort', stop);
+        if (relayed !== undefined) {
+          relayed.lines.write(relayed.text.end());
+          relayed.lines.end();
+        }
         const rest = said?.end();
         if (rest) run.onStderr?.(rest);
         const bySignal = STOP_SIGNALS.find((each) => each === ended);

@@ -493,6 +493,55 @@ describe('a rewind of the environment', () => {
     );
   });
 
+  it('relays none of the lines its rewind and its preview refuse in the checkpoint script’s words, which it says itself in its own, and every other line as it comes', async () => {
+    // Relayed, a reset refused for people at work said "or without
+    // --refuse-when-active", a flag sandforge env does not take, then its
+    // own line in the environment's words.
+    const state = await written();
+    const told: Array<((line: string) => string | undefined) | undefined> = [];
+    const runner: CommandRunner = async (_script, args, _signal, options) => {
+      told.push(options?.relayLine);
+      return args.includes('--dry-run')
+        ? answered(0, {
+            checkpoint: { id: AFTER, name: 'baseline', takenAt: '2026-10-25T09:01:00.000Z' },
+            toDelete: 1,
+            toGiveBack: 0,
+            toBringBack: 0,
+            toRecreate: 0,
+            differs: true,
+            diff: { objects: [], userNames: {} },
+          })
+        : answered(0, rewound('success'));
+    };
+    const reset = { ...input('reset', state), target: { ...TARGET, kind: 'sandbox' as const } };
+
+    await previewEnvRewind(depsOf(runner), reset, new AbortController().signal);
+    await rewindEnvironment(depsOf(runner), reset);
+
+    expect(told).toHaveLength(2);
+    for (const relay of told) {
+      expect(relay).toBeDefined();
+      expect(
+        relay?.(
+          '1 person other than the user the rewind writes as changed records of the ' +
+            "checkpoint's objects in pool-1 in the hour before the rewind read it: it would " +
+            'take their work back. Rewind refused; rewind once they are done, or without ' +
+            '--refuse-when-active. No record was written.',
+        ),
+      ).toBeUndefined();
+      expect(
+        relay?.(
+          '  a rewind now would be refused (TOO_MANY_TO_REWIND): The rewind of pool-1 would ' +
+            'rewind 9 records, past --max-records 4. Rewind refused; read its preview ' +
+            '(--dry-run), then give a --max-records that holds it. No record was written.',
+        ),
+      ).toBeUndefined();
+      expect(relay?.('  0 to delete · 2 to give back · 0 to bring back')).toBe(
+        '  0 to delete · 2 to give back · 0 to bring back',
+      );
+    }
+  });
+
   it('says a rewind past its most records in the file’s words, or as an org that changed since its preview', () => {
     const refusal = {
       code: 'TOO_MANY_TO_REWIND',

@@ -83,6 +83,7 @@ import {
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
 import { typed } from './prompt.js';
+import { withoutRecordIds } from './relayedLines.js';
 import {
   RELAYED_BY_VARIABLE,
   spawnRunner,
@@ -659,14 +660,21 @@ export function envRelayOf(command: Command, outer: string | undefined): string 
  * How an environment runs its steps: each script in a process of its own,
  * told that its lines are relayed by this command ({@link envRelayOf}),
  * whose reader cannot give it the options a script's own advice names.
- * Exported so it can be tested.
+ * Their lines are relayed with a count in place of each record Id
+ * (`withoutRecordIds`): what this command says ends in the log of a CI job,
+ * which others read, and holds no record Id, as its note and its attestation
+ * hold none. Exported so it can be tested.
  */
 export function envStepRunner(
-  options: Omit<SpawnOptions, 'relayedBy'> = {},
+  options: Omit<SpawnOptions, 'relayedBy' | 'relayLine'> = {},
   command: Command = 'destroy',
 ): CommandRunner {
   const outer = process.env[RELAYED_BY_VARIABLE]?.trim();
-  return spawnRunner({ ...options, relayedBy: envRelayOf(command, outer) });
+  return spawnRunner({
+    ...options,
+    relayedBy: envRelayOf(command, outer),
+    relayLine: withoutRecordIds,
+  });
 }
 
 /**
@@ -679,11 +687,11 @@ export function envStepRunner(
  * Exported so it can be tested.
  */
 export function relayedRunner(runner: CommandRunner, relayedBy: string): CommandRunner {
-  return async (script, args, signal) => {
+  return async (script, args, signal, options) => {
     const before = process.env[RELAYED_BY_VARIABLE];
     process.env[RELAYED_BY_VARIABLE] = relayedBy;
     try {
-      return await runner(script, args, signal);
+      return await runner(script, args, signal, options);
     } finally {
       if (before === undefined) delete process.env[RELAYED_BY_VARIABLE];
       else process.env[RELAYED_BY_VARIABLE] = before;

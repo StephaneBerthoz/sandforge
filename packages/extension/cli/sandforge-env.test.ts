@@ -528,6 +528,43 @@ describe('destroy --sweep', () => {
     }
   }, 120_000);
 
+  it('relays the lines of each script it runs with a count in place of each record Id, as its note and its attestation hold none', async () => {
+    // An apply relayed the dry run's preview of a masking, five contact Ids
+    // in it, into a CI job's log.
+    const inherited = process.execArgv;
+    process.execArgv = ['--import', 'tsx'];
+    let relayed = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+      relayed += String(chunk);
+      return true;
+    }) as typeof process.stderr.write);
+    try {
+      const run = envStepRunner({
+        scriptPath: () => join(__dirname, 'testing', 'stopProbe.ts'),
+      });
+      const ran = await run(
+        'sandforge-dataops',
+        [
+          'say',
+          '      003xx0000000001AAA: FirstName "Nico", Email (empty)',
+          'refused: 003xx0000000002, 003xx0000000003AAB; 003xx0000000004',
+          'Contact.HasOptedOutOfEmail, Contact.OtherPostalCode, Contact.EmailBouncedReason kept',
+        ],
+        new AbortController().signal,
+      );
+
+      expect(ran.code).toBe(0);
+      expect(relayed).toBe(
+        '      [1 record Id]: FirstName "Nico", Email (empty)\n' +
+          'refused: [3 record Ids]\n' +
+          'Contact.HasOptedOutOfEmail, Contact.OtherPostalCode, Contact.EmailBouncedReason kept\n',
+      );
+    } finally {
+      process.execArgv = inherited;
+      vi.restoreAllMocks();
+    }
+  }, 120_000);
+
   it('tells each script it runs, when the MCP server relays this command, that the server’s reader reads its lines through this command', async () => {
     // Relayed by env_destroy, which takes no sweep, a removal told this
     // command relayed it said "--sweep takes them first": a flag of this

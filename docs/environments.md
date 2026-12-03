@@ -16,7 +16,7 @@ From the root of a checkout of this repository, once `pnpm install` and `pnpm bu
 alias sandforge='pnpm exec tsx packages/extension/cli/sandforge.ts'
 ```
 
-The script runs from the checkout, so `--file` names your project's file; without it, `sandforge.yaml` of the folder it runs in is read. The sessions below run from `/home/dev/sandforge`, a checkout beside the project `/home/dev/case-flow`, against `pool-1`, a scratch org. Each script it runs says its own lines too, on stderr, as they come -- its dry run, what the org runs as records go in, the run file it keeps --: they are left out here, and what is shown is what `sandforge env` itself says. With `--json`, the answer alone goes to stdout and every other line to stderr.
+The script runs from the checkout, so `--file` names your project's file; without it, `sandforge.yaml` of the folder it runs in is read. The sessions below run from `/home/dev/sandforge`, a checkout beside the project `/home/dev/case-flow`, against `pool-1`, a scratch org. Each script it runs says its own lines too, on stderr, a line at a time -- its dry run, what the org runs as records go in, the run file it keeps --: they are left out here, and what is shown is what `sandforge env` itself says. They go into a CI job's log, which others read: a record Id in them is relayed as a count, `[1 record Id]`, `[5 record Ids]`, as the note and the attestations hold none; a rewind refused for its bounds in the checkpoint script's own flags is not relayed, `sandforge env` saying it in its own words. With `--json`, the answer alone goes to stdout and every other line to stderr.
 
 ## The file
 

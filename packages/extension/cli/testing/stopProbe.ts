@@ -5,7 +5,8 @@
  * relays its lines when one does, and ends, its stop signals still heard;
  * `wait` says so on stderr and waits until it is stopped, says what stopped
  * it in the words a command says it in, then leaves as a run stopped by that
- * signal leaves.
+ * signal leaves; `say` says each of its arguments on stderr, a line each, in
+ * two pieces cut inside its first line, as a long line comes in two chunks.
  */
 import { ANONYMIZATION_ENV } from '@sandforge/shared';
 import { RELAYED_BY_VARIABLE } from '../scriptRunner.js';
@@ -23,6 +24,11 @@ if (mode === 'exit') {
       anonymization: process.env[ANONYMIZATION_ENV] ?? null,
     })}\n`,
   );
+} else if (mode === 'say') {
+  const text = rest.map((line) => `${line}\n`).join('');
+  const cut = Math.floor((rest[0]?.length ?? 0) / 2);
+  process.stderr.write(text.slice(0, cut));
+  setTimeout(() => process.stderr.write(text.slice(cut)), 50);
 } else {
   const waiting = setInterval(() => undefined, 1_000);
   onStopSignal((signal) => {
