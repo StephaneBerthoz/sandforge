@@ -64,6 +64,7 @@ import { SyncPricebookLine } from './SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
 import { SyncFilesLine, SyncFilesSummary } from './SyncFilesLine';
 import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
+import { syncRunWroteRecords } from './syncRunWrote';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { handleTabListKeyDown } from '../../components/ui/tabListKeys';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
@@ -1400,8 +1401,9 @@ export const SyncPage: React.FC = () => {
                     {result.created && (
                       <SyncRunRemoval runId={result.created.runId} testId="sync-result-removal" />
                     )}
-                    {/* What the run wrote, read back from the target once asked. */}
-                    {result.created && (
+                    {/* What the run wrote, read back from the target once asked:
+                        nothing of a run that only deleted. */}
+                    {result.created && syncRunWroteRecords(result.created) && (
                       <SyncRunVerify runId={result.created.runId} testId="sync-result-verify" />
                     )}
                     {/* Under the removal, which takes back what the run wrote

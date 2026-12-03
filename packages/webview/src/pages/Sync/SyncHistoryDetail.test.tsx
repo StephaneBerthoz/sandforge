@@ -242,6 +242,36 @@ describe('SyncHistoryDetail', () => {
     );
   });
 
+  it('offers no verification of a run that only deleted what the source had deleted: it wrote nothing to read back', async () => {
+    // Offered, Verify could only answer that there was nothing to verify:
+    // it said a removal had taken the run back, though none had run.
+    const entry = makeMockEntry();
+    entry.result.created = {
+      runId: 'run-1',
+      objects: [{ objectApiName: 'Account', count: 90 }],
+      files: 0,
+      deleted: 3,
+    };
+    useSyncHistoryStore.setState({ selectedEntry: entry });
+    render(<SyncHistoryDetail />);
+    // Its part loaded once, it would be drawn at once for the next run.
+    expect(await screen.findByTestId('history-verify')).toBeDefined();
+
+    act(() => {
+      useSyncHistoryStore.setState({
+        selectedEntry: {
+          ...entry,
+          result: {
+            ...entry.result,
+            created: { runId: 'run-deletes', objects: [], files: 0, deleted: 3 },
+          },
+        },
+      });
+    });
+
+    expect(screen.queryByTestId('history-verify')).toBeNull();
+  });
+
   it('should render nothing when no entry is selected', () => {
     const { container } = render(<SyncHistoryDetail />);
     expect(container.innerHTML).toBe('');

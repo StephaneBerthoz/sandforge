@@ -290,6 +290,32 @@ describe('SyncVerifyHandler — sync:verify', () => {
     expect(errors()[0]?.payload.code).toBe('NOTHING_TO_VERIFY');
   });
 
+  it('says of a run that only deleted what the source had deleted that it wrote no record, never that a removal took it back', async () => {
+    // A delta run with nothing else to carry: told that a removal had taken
+    // back everything it wrote, though none had ever run.
+    const recorder = creations.recorder({
+      runId: 'run-deletes',
+      configId: 'cfg-1',
+      configName: 'Contacts',
+      sourceOrgId: SOURCE,
+      targetOrgId: TARGET,
+    });
+    recorder.deleted?.('Contact', [fakeId('003', 7), fakeId('003', 8), fakeId('003', 9)]);
+    await recorder.end({ status: 'success' });
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-deletes' }));
+
+    expect(errors()[0]?.payload).toMatchObject({
+      code: 'NOTHING_TO_VERIFY',
+      message:
+        'The run created and wrote over no record: it deleted 3 record(s) as the source had ' +
+        'deleted them, which its removal brings back from the recycle bin. There is nothing of ' +
+        'it to verify.',
+    });
+    expect(errors()[0]?.payload.message).not.toContain('removal took');
+    expect(verifierCalls).toHaveLength(0);
+  });
+
   it('says a verification that failed, retryable, and records it as failed', async () => {
     verifierAnswer = undefined as unknown as SyncRunVerification;
     vi.spyOn(SyncConfigStore.prototype, 'load').mockImplementation(() => {
