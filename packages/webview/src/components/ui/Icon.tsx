@@ -57,7 +57,6 @@ import {
   Snowflake,
   Sprout,
   Trash2,
-  TriangleAlert,
   Trophy,
   Undo2,
   Workflow,
@@ -146,7 +145,6 @@ const ICONS = {
   trash: Trash2,
   trophy: Trophy,
   verified: BadgeCheck,
-  warning: TriangleAlert,
   // Not `tools`, the codicon's name: shipped code holds no member of that
   // name, which is how a request hands the model tools (docs/product-claims).
   wrench: Wrench,

@@ -220,6 +220,18 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'that writes: `reset` returns the org to it between two test suites, and `plan` compares ' +
     'the whole org with it. A name is lower-case letters, digits and dashes. `false`, as ' +
     'leaving it out, takes none.',
+  'checkpoint.reset':
+    'What `reset` and `destroy --rewind` hold their rewind to, said once and reviewed with ' +
+    'the file: `refuseWhenActive` and `maxRecords`.',
+  'checkpoint.reset.refuseWhenActive':
+    '`true`: the rewind is refused, nothing written, while people other than its user changed ' +
+    'records of the checkpoint’s objects in the hour before (`PEOPLE_ACTIVE`). The default ' +
+    'on a sandbox or a Developer Edition, `false` on a scratch org; `--accept-people-at-work` ' +
+    'lifts it for one run.',
+  'checkpoint.reset.maxRecords':
+    'The most records the rewind deletes, gives back and brings back together, 1 to ' +
+    '{maximum}: `--max-records`. A rewind that would write more is refused ' +
+    '(`TOO_MANY_TO_REWIND`). None by default.',
   'checkpoint.ignoreFields':
     'Fields the checkpoints neither compare nor write back, each once and named with its ' +
     'object, as `Case.Last_Touched__c`: what your automation sets on every save. {maxItems} ' +
@@ -703,6 +715,11 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'It stops between two slices before the next would send more, the resource left ' +
     'partial; the set stays open in the resource’s store, and the next apply is refused ' +
     'until `sandforge dataops anonymize --resume` or `--abandon`, with that store, ends it.',
+  'resources.<name>{mask}.verify':
+    '`true` reads each run’s records again by Id once it wrote them, as Verify does: ' +
+    '`--verify`. A value left, a record not read back or a verification that said nothing ' +
+    'makes the resource partial; the answer and the handoff note carry its attestation, ' +
+    'which holds no value and no record Id.',
   'resources.<name>{mask}.purgeHistory':
     '`true` deletes, for good, the lines of field history of the fields it masks, for the ' +
     'records it masks, after each page it writes: `--purge-history`. A masking of a tracked ' +

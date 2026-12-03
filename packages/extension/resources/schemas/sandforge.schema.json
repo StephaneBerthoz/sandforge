@@ -184,6 +184,26 @@
           },
           "markdownDescription": "Objects the checkpoints leave out, by API name, each once, as `Task`: what a take past `maxTotal` can do without. A rewind does not touch them. 500 at most; none by default.",
           "description": "Objects the checkpoints leave out, by API name, each once, as `Task`: what a take past `maxTotal` can do without. A rewind does not touch them. 500 at most; none by default."
+        },
+        "reset": {
+          "type": "object",
+          "properties": {
+            "refuseWhenActive": {
+              "type": "boolean",
+              "markdownDescription": "`true`: the rewind is refused, nothing written, while people other than its user changed records of the checkpoint’s objects in the hour before (`PEOPLE_ACTIVE`). The default on a sandbox or a Developer Edition, `false` on a scratch org; `--accept-people-at-work` lifts it for one run.",
+              "description": "`true`: the rewind is refused, nothing written, while people other than its user changed records of the checkpoint’s objects in the hour before (`PEOPLE_ACTIVE`). The default on a sandbox or a Developer Edition, `false` on a scratch org; `--accept-people-at-work` lifts it for one run."
+            },
+            "maxRecords": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 10000000,
+              "markdownDescription": "The most records the rewind deletes, gives back and brings back together, 1 to 10,000,000: `--max-records`. A rewind that would write more is refused (`TOO_MANY_TO_REWIND`). None by default.",
+              "description": "The most records the rewind deletes, gives back and brings back together, 1 to 10,000,000: `--max-records`. A rewind that would write more is refused (`TOO_MANY_TO_REWIND`). None by default."
+            }
+          },
+          "additionalProperties": false,
+          "markdownDescription": "What `reset` and `destroy --rewind` hold their rewind to, said once and reviewed with the file: `refuseWhenActive` and `maxRecords`.",
+          "description": "What `reset` and `destroy --rewind` hold their rewind to, said once and reviewed with the file: `refuseWhenActive` and `maxRecords`."
         }
       },
       "additionalProperties": false,
@@ -1270,6 +1290,11 @@
                 "type": "boolean",
                 "markdownDescription": "`true` deletes, for good, the lines of field history of the fields it masks, for the records it masks, after each page it writes: `--purge-history`. A masking of a tracked field writes its original value into the history. The plan says what the history keeps; where the user may not delete it — the org’s Enable Delete from Field History off, or no Delete From Field History permission —, the plan blocks the resource (`HISTORY_NOT_DELETABLE`). Turning it on or off replaces nothing applied.",
                 "description": "`true` deletes, for good, the lines of field history of the fields it masks, for the records it masks, after each page it writes: `--purge-history`. A masking of a tracked field writes its original value into the history. The plan says what the history keeps; where the user may not delete it — the org’s Enable Delete from Field History off, or no Delete From Field History permission —, the plan blocks the resource (`HISTORY_NOT_DELETABLE`). Turning it on or off replaces nothing applied."
+              },
+              "verify": {
+                "type": "boolean",
+                "markdownDescription": "`true` reads each run’s records again by Id once it wrote them, as Verify does: `--verify`. A value left, a record not read back or a verification that said nothing makes the resource partial; the answer and the handoff note carry its attestation, which holds no value and no record Id.",
+                "description": "`true` reads each run’s records again by Id once it wrote them, as Verify does: `--verify`. A value left, a record not read back or a verification that said nothing makes the resource partial; the answer and the handoff note carry its attestation, which holds no value and no record Id."
               }
             },
             "required": ["kind", "rules"],

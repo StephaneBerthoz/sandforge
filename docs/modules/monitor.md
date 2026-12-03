@@ -7,7 +7,7 @@ Track your Salesforce org health, read when the dashboard opens, on each refresh
 ## How to
 
 1. If the page shows Select an org to monitor, click the org you want to watch.
-2. Read the Health Score, then the Org Health Check panel below it for the four signals the score averages.
+2. Read the Health Score, then the Org Health Check panel below: the four signals it averages.
 3. In Recent Apex Jobs, click Failed to keep only the failed jobs, grouped by Apex class.
 4. Click the arrow beside Governor Limits to list every limit, the most used first.
 5. Click the clock button, Auto-refresh, to read the org again every 30 seconds.

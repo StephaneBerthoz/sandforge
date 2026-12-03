@@ -117,6 +117,7 @@ beforeEach(() => {
     review: idle(),
     erase: idle(),
     'backup:delete': idle(),
+    'checkpoint:delete': idle(),
     'dataops:automation': { ...idle(), data: NOTHING_FIRES },
   };
 });

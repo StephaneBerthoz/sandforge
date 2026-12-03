@@ -82,7 +82,7 @@ describe('KPICard', () => {
   });
 
   it('should pass variant to ProgressBar', () => {
-    render(<KPICard icon="warning" label="Warnings" value={3} progress={75} variant="warning" />);
+    render(<KPICard icon="info" label="Warnings" value={3} progress={75} variant="warning" />);
     const progressbar = screen.getByRole('progressbar');
     expect(progressbar).toBeDefined();
   });
