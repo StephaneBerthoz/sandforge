@@ -2761,7 +2761,14 @@ describe('the pages that send a reader to docs/environments.md', () => {
       expect(apply).toContain(flag);
     }
     // The refresh is proven by the state of before: never accepted blind.
-    expect(jobs).not.toMatch(/^[^#\n]*--accept-no-state/m);
+    // The first one, which no state of before proves, is accepted by the
+    // dispatch a person sends for it, and by nothing else.
+    expect((jobs.match(/^[^#\n]*--accept-no-state.*$/gm) ?? []).map((line) => line.trim())).toEqual(
+      ['[ "$ACCEPT_NO_STATE" = "true" ] && NO_STATE_FLAG="--accept-no-state"'],
+    );
+    expect(jobs).toContain(
+      "ACCEPT_NO_STATE: ${{ github.event.client_payload.accept_no_state || 'false' }}",
+    );
     expect(apply).not.toContain('--accept-no-state');
 
     // Both from the release the workflow names once, the state outside the
