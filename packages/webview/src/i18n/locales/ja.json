@@ -1982,7 +1982,9 @@
     "contactPointsNone_other": "読み取った {{formatted}} 件のレコードに、誰かに届くメールアドレスや電話番号はありません。",
     "contactPointsReachable_other": "誰かに届くメールアドレスまたは電話番号が {{formatted}} 件あります。実行はこれらを届かない形で書き込むべきでした:",
     "contactPointsKept_other": "誰かに届くメールアドレスまたは電話番号が {{formatted}} 件あり、実行の設定どおりソースのまま保持されています:",
-    "contactPointsUnchecked": "連絡先をすべて読み取れませんでした: {{reason}}"
+    "contactPointsUnchecked": "連絡先をすべて読み取れませんでした: {{reason}}",
+    "verdictPartialReachable": "一部のみ: 読み直したすべてのレコードが存在し、確認したすべての参照項目は保たれていますが、実行が届かない形で書き込むべきだった項目に、誰かに届くメールアドレスまたは電話番号があります (以下のとおり)。",
+    "verdictPartialUnchecked": "一部のみ: 読み直したすべてのレコードが存在し、確認したすべての参照項目は保たれていますが、メールアドレスと電話番号をすべて読み取れませんでした。届かないことは証明されていません。"
   },
   "migration": {
     "title": "SFDMU インポート",

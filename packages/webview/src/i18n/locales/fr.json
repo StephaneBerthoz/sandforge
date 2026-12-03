@@ -2140,7 +2140,9 @@
     "contactPointsReachable_other": "{{formatted}} adresses e-mail ou numéros de téléphone qui joignent quelqu'un, que l'exécution aurait dû rendre injoignables :",
     "contactPointsKept_one": "{{formatted}} adresse e-mail ou numéro de téléphone qui joint quelqu'un, gardé tel que la source le tient, comme l'exécution en avait reçu la consigne :",
     "contactPointsKept_other": "{{formatted}} adresses e-mail ou numéros de téléphone qui joignent quelqu'un, gardés tels que la source les tient, comme l'exécution en avait reçu la consigne :",
-    "contactPointsUnchecked": "Points de contact pas tous lus : {{reason}}"
+    "contactPointsUnchecked": "Points de contact pas tous lus : {{reason}}",
+    "verdictPartialReachable": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié tient, mais des adresses e-mail ou des numéros de téléphone qui joignent quelqu'un sont dans des champs que l'exécution aurait dû rendre injoignables, comme indiqué ci-dessous.",
+    "verdictPartialUnchecked": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié tient, mais les adresses e-mail et les numéros de téléphone n'ont pas tous été lus : rien ne prouve qu'ils sont injoignables."
   },
   "migration": {
     "title": "Import SFDMU",

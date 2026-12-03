@@ -114,16 +114,62 @@ describe('SyncRunVerify', () => {
     );
   });
 
-  it('says what the records come to as Forge says it, then what Sync adds, and offers to verify again', () => {
+  it('heads a verification its contact points leave partial with that verdict, as the command line and the audit trail say it, then the records as Forge says them, and offers to verify again', () => {
+    // Headed only by the records' green Verified, the panel said otherwise
+    // than `sandforge sync --verify`, which exits 3, and the audit trail.
     render(<SyncRunVerify runId="run-1" />);
     fireEvent.click(screen.getByTestId('sync-verify-run'));
     answer('sync:verify', 'sync:verify:response', { verification: FOUND });
 
+    const verdict = screen.getByTestId('sync-verification-verdict');
+    expect(verdict.textContent).toBe(
+      'Partial: every record read back is there and every lookup checked holds, but email ' +
+        'addresses or phone numbers someone can be reached at are in fields the run should have ' +
+        'written unreachable, as listed below.',
+    );
+    expect(verdict.className).toContain('text-status-warning');
+    expect(
+      verdict.compareDocumentPosition(screen.getByTestId('forge-verification-verdict')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.getByTestId('forge-verification-verdict').textContent).toContain('Verified');
     expect(screen.getByTestId('sync-verification-contact-points').className).toContain(
       'text-status-warning',
     );
     expect(screen.getByTestId('sync-verify-run').textContent).toBe('Verify again');
+  });
+
+  it('heads one whose contact points could not all be read as partial, saying so, and adds no verdict to one Forge’s already says', () => {
+    const { unmount } = render(<SyncRunVerify runId="run-1" />);
+    fireEvent.click(screen.getByTestId('sync-verify-run'));
+    answer('sync:verify', 'sync:verify:response', {
+      verification: {
+        ...FOUND,
+        contactPoints: {
+          records: 3,
+          reachable: 0,
+          fields: [],
+          unchecked: 'Contact: INVALID_FIELD',
+        },
+      },
+    });
+    expect(screen.getByTestId('sync-verification-verdict').textContent).toBe(
+      'Partial: every record read back is there and every lookup checked holds, but the email ' +
+        'addresses and phone numbers were not all read: they are not proven unreachable.',
+    );
+    unmount();
+
+    render(<SyncRunVerify runId="run-2" />);
+    fireEvent.click(screen.getByTestId('sync-verify-run'));
+    answer('sync:verify', 'sync:verify:response', {
+      verification: {
+        ...FOUND,
+        verdict: 'verified',
+        contactPoints: { records: 3, reachable: 0, fields: [] },
+      },
+    });
+    expect(screen.getByTestId('forge-verification-verdict').textContent).toContain('Verified');
+    expect(screen.queryByTestId('sync-verification-verdict')).toBeNull();
   });
 
   it('says why the extension refused or failed', () => {

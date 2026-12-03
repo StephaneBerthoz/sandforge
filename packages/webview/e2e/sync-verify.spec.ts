@@ -7,8 +7,8 @@ import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
 
 /**
  * What a user reads of a Sync run's verification, on its history entry: the
- * button and what it does, then, once the extension answered, what the
- * records come to in Forge's words, what the run wrote, the field the target
+ * button and what it does, then, once the extension answered, the verdict
+ * its address leaves partial, what the records come to in Forge's words, what the run wrote, the field the target
  * rewrote on the sample, and the address someone can be reached at, in the
  * warning colour. Scanned with axe under VS Code's default themes and the two
  * they replaced, painted as the host paints a webview.
@@ -181,6 +181,11 @@ for (const theme of THEMES) {
         );
       }
 
+      // Partial, as the command line and the audit trail say it, its address
+      // the reason; then what the records come to, as Forge says it.
+      await expect(card.getByTestId('sync-verification-verdict')).toContainText(
+        'Partial: every record read back is there',
+      );
       await expect(card.getByTestId('forge-verification-verdict')).toContainText('Verified');
       await expect(card.getByTestId('sync-verification-writes')).toHaveText(
         'Contact · 2 created · 1 written over',

@@ -2140,7 +2140,9 @@
     "contactPointsReachable_other": "{{formatted}} endereços de e-mail ou números de telefone pelos quais alguém pode ser contatado, que a execução deveria ter escrito inalcançáveis:",
     "contactPointsKept_one": "{{formatted}} endereço de e-mail ou número de telefone pelo qual alguém pode ser contatado, mantido como a origem o tem, conforme a configuração da execução:",
     "contactPointsKept_other": "{{formatted}} endereços de e-mail ou números de telefone pelos quais alguém pode ser contatado, mantidos como a origem os tem, conforme a configuração da execução:",
-    "contactPointsUnchecked": "Nem todos os pontos de contato foram lidos: {{reason}}"
+    "contactPointsUnchecked": "Nem todos os pontos de contato foram lidos: {{reason}}",
+    "verdictPartialReachable": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas há endereços de e-mail ou números de telefone pelos quais alguém pode ser contatado em campos que a execução deveria ter escrito inalcançáveis, como listado abaixo.",
+    "verdictPartialUnchecked": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas nem todos os endereços de e-mail e números de telefone foram lidos: não está provado que sejam inalcançáveis."
   },
   "migration": {
     "title": "Importação SFDMU",

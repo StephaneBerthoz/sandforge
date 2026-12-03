@@ -152,6 +152,21 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
   );
 };
 
+/**
+ * The words of the verdict of a verification its contact points leave short
+ * of what its records come to — an address someone can be reached at that
+ * the run should have hidden, or contact points not all read —, as the
+ * command line heads it and the audit trail keeps it; none when the records'
+ * verdict is the verification's.
+ */
+function contactPointsVerdictKey(verification: SyncRunVerification): string | undefined {
+  if (verification.verdict === verification.recordsVerdict) return undefined;
+  const points = verification.contactPoints;
+  return points.reachable > 0 && points.kept !== true
+    ? 'syncVerify.verdictPartialReachable'
+    : 'syncVerify.verdictPartialUnchecked';
+}
+
 /** Props for {@link SyncRunVerify}. */
 export interface SyncRunVerifyProps {
   /** The run, by the id what it wrote is kept under (`SyncRunCreated.runId`). */
@@ -165,7 +180,10 @@ export interface SyncRunVerifyProps {
  * history entry: the extension reads back from the target what the run's
  * file says it created and wrote over, once the target has settled, and the
  * verdict is shown in place. The records come to Forge's verdict, as Forge
- * says it; what Sync adds is said under it.
+ * says it; what Sync adds is said under it. A verification its contact
+ * points leave partial is headed with that verdict first: headed by the
+ * records' green Verified alone, the panel said otherwise than the command
+ * line, which exits 3, and the audit trail.
  */
 export const SyncRunVerify: React.FC<SyncRunVerifyProps> = ({ runId, testId }) => {
   const { t } = useTranslation();
@@ -176,6 +194,7 @@ export const SyncRunVerify: React.FC<SyncRunVerifyProps> = ({ runId, testId }) =
     timeoutMs: VERIFY_TIMEOUT_MS,
   });
   const verification = verify.data?.verification;
+  const overall = verification ? contactPointsVerdictKey(verification) : undefined;
   return (
     <div data-testid={testId ?? 'sync-verify'} className="flex flex-col gap-1.5">
       <Button
@@ -208,6 +227,14 @@ export const SyncRunVerify: React.FC<SyncRunVerifyProps> = ({ runId, testId }) =
       )}
       {verification && (
         <>
+          {overall !== undefined && (
+            <p
+              data-testid="sync-verification-verdict"
+              className="text-[11px] font-semibold text-status-warning"
+            >
+              {t(overall)}
+            </p>
+          )}
           <ForgeVerificationView
             verification={{ ...verification, verdict: verification.recordsVerdict }}
           />

@@ -2140,7 +2140,9 @@
     "contactPointsReachable_other": "{{formatted}} E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist und die der Durchlauf unerreichbar hätte schreiben sollen:",
     "contactPointsKept_one": "{{formatted}} E-Mail-Adresse oder Telefonnummer, unter der jemand erreichbar ist, so behalten, wie die Quelle sie hält, wie für den Durchlauf eingestellt:",
     "contactPointsKept_other": "{{formatted}} E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist, so behalten, wie die Quelle sie hält, wie für den Durchlauf eingestellt:",
-    "contactPointsUnchecked": "Kontaktpunkte nicht alle gelesen: {{reason}}"
+    "contactPointsUnchecked": "Kontaktpunkte nicht alle gelesen: {{reason}}",
+    "verdictPartialReachable": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Lookup-Feld hält, aber in Feldern, die der Durchlauf unerreichbar hätte schreiben sollen, stehen E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist, wie unten aufgeführt.",
+    "verdictPartialUnchecked": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Lookup-Feld hält, aber die E-Mail-Adressen und Telefonnummern wurden nicht alle gelesen: Dass sie unerreichbar sind, ist nicht belegt."
   },
   "migration": {
     "title": "SFDMU-Import",

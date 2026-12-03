@@ -2140,7 +2140,9 @@
     "contactPointsReachable_other": "{{formatted}} email addresses or phone numbers someone can be reached at, which the run should have written unreachable:",
     "contactPointsKept_one": "{{formatted}} email address or phone number someone can be reached at, kept as the source holds it, as the run was set to:",
     "contactPointsKept_other": "{{formatted}} email addresses or phone numbers someone can be reached at, kept as the source holds them, as the run was set to:",
-    "contactPointsUnchecked": "Contact points not all read: {{reason}}"
+    "contactPointsUnchecked": "Contact points not all read: {{reason}}",
+    "verdictPartialReachable": "Partial: every record read back is there and every lookup checked holds, but email addresses or phone numbers someone can be reached at are in fields the run should have written unreachable, as listed below.",
+    "verdictPartialUnchecked": "Partial: every record read back is there and every lookup checked holds, but the email addresses and phone numbers were not all read: they are not proven unreachable."
   },
   "migration": {
     "title": "SFDMU Import",
