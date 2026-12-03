@@ -1209,8 +1209,14 @@ describe('DataOpsHandler backup record storage', () => {
          * clock in step with this machine's.
          */
         function orgSinceTheRun(rows: Record<string, string>, deletedIds: string[] = []) {
+          // What the org holds of each name, the restore's writes included:
+          // a restore reads again what it wrote.
+          const names = new Map(Object.keys(rows).map((id) => [id, 'Written by the run']));
           const upsert = vi.fn(async (batch: Array<Record<string, unknown>>) =>
-            batch.map((r) => ({ success: true, id: r.Id })),
+            batch.map((r) => {
+              names.set(String(r.Id), String(r.Name));
+              return { success: true, id: r.Id };
+            }),
           );
           const undelete = vi.fn(async (ids: string[]) => ids.map((id) => ({ id, success: true })));
           const query = vi.fn(async (soql: string) => {
@@ -1223,7 +1229,7 @@ describe('DataOpsHandler backup record storage', () => {
               .filter(([id]) => named(id))
               .map(([Id, LastModifiedDate]) => ({
                 Id,
-                Name: 'Written by the run',
+                Name: names.get(Id),
                 LastModifiedDate,
               }));
             return { records, totalSize: records.length, done: true };
