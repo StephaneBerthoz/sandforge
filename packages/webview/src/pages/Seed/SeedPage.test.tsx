@@ -1009,6 +1009,55 @@ describe('SeedPage', () => {
     expect(useAppStore.getState().navigationIntent).toBeNull();
   });
 
+  describe('the launcher’s row for an Agentforce agent’s test data, on a page already up', () => {
+    // The panel kept alive, the row's ask reaches the page once drawn: it
+    // was left in the store, and the page stayed where it was.
+    const ask = () =>
+      act(() => {
+        useAppStore.getState().navigate('seed', { seedSection: 'scenario' });
+      });
+
+    beforeEach(() => {
+      useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
+      useAppStore.setState({ navigationIntent: null });
+    });
+
+    it('takes the keyboard and the view to the heading of its test data, from the gallery', async () => {
+      render(<SeedPage />);
+      screen.getByTestId('seed-open-forge').focus();
+
+      ask();
+
+      const heading = screen.getByRole('heading', { name: 'Test data for an Agentforce agent' });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(useAppStore.getState().navigationIntent).toBeNull();
+    });
+
+    it('leaves the wizard for it, as the wizard’s Back does, the wizard kept', async () => {
+      render(<SeedPage />);
+      fireEvent.click(screen.getByTestId('mode-card-generate'));
+      fireEvent.change(screen.getByTestId('org-selector'), { target: { value: 'org-2' } });
+
+      ask();
+
+      const heading = screen.getByRole('heading', { name: 'Test data for an Agentforce agent' });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      fireEvent.click(screen.getByTestId('mode-card-generate'));
+      expect((screen.getByTestId('org-selector') as HTMLSelectElement).value).toBe('org-2');
+    });
+
+    it('keeps a CSV import where it is, which leaving would drop, and forgets the ask', () => {
+      render(<SeedPage />);
+      fireEvent.click(screen.getByTestId('mode-card-csv'));
+
+      ask();
+
+      expect(screen.getByTestId('csv-upload-wizard')).toBeDefined();
+      expect(screen.queryByTestId('template-gallery')).toBeNull();
+      expect(useAppStore.getState().navigationIntent).toBeNull();
+    });
+  });
+
   it('leaves the keyboard where it is when no part of the page was named', () => {
     useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
     useAppStore.setState({ navigationIntent: { route: 'seed', seedMode: 'quick-seed' } });

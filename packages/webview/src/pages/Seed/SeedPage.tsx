@@ -226,8 +226,29 @@ export const SeedPage: React.FC = () => {
    */
   const pendingIntent = useAppStore((s) => s.navigationIntent);
   const quickSeedIdle = quickSeed.phase === 'idle';
+  /**
+   * How many times the launcher's row asked for the test data for an
+   * Agentforce agent once the page was up: each ask takes the keyboard and the
+   * view to its heading again.
+   */
+  const [scenariosAsked, setScenariosAsked] = useState(0);
   useEffect(() => {
     if (pendingIntent === intent || pendingIntent?.route !== 'seed') return;
+    /*
+     * The row on a Seed panel already open: its ask reached the page and was
+     * left in the store, the page where it was. It is taken from the start,
+     * and from the wizard, which stays mounted, as the wizard's Back leaves
+     * it. A CSV import or a clone, which leaving drops, a template's run, a
+     * scenario and a fill being read keep their place.
+     */
+    if (pendingIntent.seedSection === 'scenario') {
+      clearNavigationIntent();
+      if (seedMode === 'csv' || seedMode === 'clone') return;
+      if (!quickSeedIdle || scenario !== null || !fillLanded) return;
+      setSeedMode('start');
+      setScenariosAsked((asked) => asked + 1);
+      return;
+    }
     if (pendingIntent.seedMode !== 'fill' || !pendingIntent.targetOrgId) return;
     clearNavigationIntent();
     if (seedMode !== 'start' || !quickSeedIdle || scenario !== null || generateOpened) return;
@@ -241,6 +262,7 @@ export const SeedPage: React.FC = () => {
     quickSeedIdle,
     scenario,
     generateOpened,
+    fillLanded,
   ]);
   /*
    * Back from a scenario, the gallery is drawn in its place and the button
@@ -251,13 +273,18 @@ export const SeedPage: React.FC = () => {
   /*
    * Opened from the launcher's row under Fill an org, the page lands on its
    * test data for an Agentforce agent, under the gallery: the keyboard and the
-   * view go to its heading once drawn.
+   * view go to its heading once drawn. Asked again once the page is up, the
+   * control the page last gave the keyboard to gives it up: the row asked.
    */
   useEffect(() => {
     const page = pageRef.current;
-    if (intent?.seedSection !== 'scenario' || !page) return undefined;
+    if ((intent?.seedSection !== 'scenario' && scenariosAsked === 0) || !page) return undefined;
+    const focused = document.activeElement;
+    if (scenariosAsked > 0 && focused instanceof HTMLElement && page.contains(focused)) {
+      focused.blur();
+    }
     return focusWhenDrawn(page, () => page.querySelector<HTMLElement>('#seed-scenarios-title'));
-  }, [intent]);
+  }, [intent, scenariosAsked]);
   useEffect(() => {
     const before = scenarioShown.current;
     scenarioShown.current = scenario;
