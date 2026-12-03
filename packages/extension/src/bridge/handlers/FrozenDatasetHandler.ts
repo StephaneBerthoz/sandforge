@@ -55,6 +55,7 @@ import type {
 } from '@sandforge/shared';
 import {
   AUDIT_TRAIL_LIMIT,
+  aliasWordOf,
   auditMutedOf,
   guardTierOf,
   removalStepsWithSweep,
@@ -2191,9 +2192,12 @@ export class FrozenDatasetHandler implements DomainHandler {
     if (!parsed) return;
     const config = this.loadConfig();
     try {
-      const target = parsed.targetOrgId
-        ? this.deps.orgManager.getOrg(parsed.targetOrgId)?.alias
+      // An org with no alias of its own is `<alias>` on the line, which the
+      // page says how to give it: never the username the registry keeps.
+      const targetOrg = parsed.targetOrgId
+        ? this.deps.orgManager.getOrg(parsed.targetOrgId)
         : undefined;
+      const target = targetOrg ? aliasWordOf(targetOrg) : undefined;
       const answer =
         config === null
           ? { missing: 'config' as const }

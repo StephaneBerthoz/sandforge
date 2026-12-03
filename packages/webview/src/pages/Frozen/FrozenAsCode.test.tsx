@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
+import type { SalesforceOrg } from '@sandforge/shared';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { FrozenAsCode } from './FrozenAsCode';
 
 interface QueryState {
@@ -44,6 +46,7 @@ function answered(data: unknown): QueryState {
 }
 
 beforeEach(() => {
+  useOrgStore.setState({ orgs: [] });
   asked.length = 0;
   exportMutation.mutate.mockReset();
   query = answered({
@@ -76,6 +79,31 @@ describe('FrozenAsCode', () => {
     expect(note).toContain('SANDFORGE_FROZEN_DATASET');
     expect(note).toContain('/home/me/.sandforge-sas/dataset');
     expect(note).not.toContain('--sas-dir');
+  });
+
+  it('says how to give an alias to an org to load into that has none of its own, named as the page names it', () => {
+    useOrgStore.setState({
+      orgs: [
+        {
+          id: '00D000000000002AAA',
+          alias: 'someone@example.com',
+          username: 'someone@example.com',
+          organizationName: 'Example Workspace',
+          tags: [],
+        } as unknown as SalesforceOrg,
+      ],
+    });
+    query = answered({
+      ...(query.data as Record<string, unknown>),
+      line: 'npx sandforge frozen load --dry-run --config case.sandforge-frozen.json --target "<alias>"',
+    });
+    const { container } = render(
+      <FrozenAsCode targetOrgId="00D000000000002AAA" testId="frozen-load-as-code" />,
+    );
+    const note = screen.getByTestId('frozen-load-as-code-code-no-alias').textContent ?? '';
+    expect(note).toContain('Example Workspace');
+    expect(note).toContain('sf alias set <alias>=<username>');
+    expect(container.textContent).not.toContain('someone@example.com');
   });
 
   it('says the line names folders of this machine when the panel keeps its own elsewhere', () => {

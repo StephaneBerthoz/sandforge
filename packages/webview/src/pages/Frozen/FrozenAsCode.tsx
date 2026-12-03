@@ -1,7 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { ALIAS_PLACEHOLDER, aliasWordOf, orgDisplayName } from '@sandforge/shared';
 import type { FrozenAsCodeResult, FrozenMachineKey } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { AdminCopy } from '../../components/ui/AdminCopy';
 import { AsCodeCopy } from '../../components/ui/AsCodeCopy';
 import { Button } from '../../components/ui/Button';
@@ -41,6 +43,10 @@ export const FrozenAsCode: React.FC<FrozenAsCodeProps> = ({ targetOrgId, testId 
     { errorType: 'frozen:asCode:error' },
   );
   const exporting = useFrozenConfigExport();
+  // The host names an org with no alias of its own `<alias>` on the line.
+  const target = useOrgStore((s) => s.orgs.find((org) => org.id === targetOrgId));
+  const unaliased =
+    target && aliasWordOf(target) === ALIAS_PLACEHOLDER ? [orgDisplayName(target)] : [];
   if (query.error) {
     return (
       <p role="alert" className="text-xs text-status-error" data-testid={`${testId}-error`}>
@@ -79,7 +85,13 @@ export const FrozenAsCode: React.FC<FrozenAsCodeProps> = ({ targetOrgId, testId 
       </div>
       <FrozenConfigExportNote answer={exporting.answer} testId={`${testId}-export`} />
       {code.line !== undefined ? (
-        <AsCodeCopy line={code.line} yaml={code.yaml} testId={`${testId}-code`} note={note} />
+        <AsCodeCopy
+          line={code.line}
+          yaml={code.yaml}
+          testId={`${testId}-code`}
+          note={note}
+          unaliased={unaliased}
+        />
       ) : (
         <div className="flex flex-col gap-1 text-xs">
           <div>

@@ -38,7 +38,7 @@ function buildMsg(type: string, payload?: unknown): InboundRequest {
 function depsOf(
   config: FrozenProjectConfig | null,
   folders: string[] = [],
-  orgs: Record<string, { alias: string }> = {},
+  orgs: Record<string, { alias: string; username?: string }> = {},
 ): HandlerDeps & { store: Map<string, unknown> } {
   let idCounter = 0;
   const store = new Map<string, unknown>(config ? [['frozen:config', config]] : []);
@@ -306,6 +306,23 @@ describe('frozen:asCode', () => {
       'npx sandforge frozen load --dry-run --config case.sandforge-frozen.json --target dev-1 ' +
         `--dataset ${datasetDir}`,
     );
+  });
+
+  it('names an org to load into with no alias of its own <alias> on the line, never its username', async () => {
+    // The registry keeps the username as the alias of an org the CLI holds
+    // with none: the line, copied to a team or a CI job, carried the login.
+    const sas = path.join(os.homedir(), '.sandforge-sas');
+    const datasetDir = tempDir('dataset');
+    freeze(datasetDir);
+    const deps = depsOf(savedConfig({ sasDir: sas, datasetDir }), [], {
+      '00D000000000002AAA': { alias: 'someone@example.com', username: 'someone@example.com' },
+    });
+
+    await send(deps, 'frozen:asCode', { targetOrgId: '00D000000000002AAA' });
+
+    const line = String(answer(deps, 'frozen:asCode:response')?.['line']);
+    expect(line).toContain('--target "<alias>"');
+    expect(line).not.toContain('someone@example.com');
   });
 
   it('gives the resource without a line when no org to load into is named', async () => {
