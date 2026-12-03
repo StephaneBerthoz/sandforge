@@ -615,7 +615,7 @@ state: none on this machine
            erp.integration@acme.com.uat: frozen
            Salesforce sends 2 emails to people: the confirmation of each address asked back (jane.qa@acme.com.uat, paul.qa@acme.com.uat), system emails, which leave under System email only too
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 44, 14000 left
+API requests: about 45, 14000 left
 data storage: about 0 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 warning: uat: listed by its My Domain
@@ -638,7 +638,7 @@ state: none on this machine
            erp.integration@acme.com.uat: frozen
            Salesforce sends 2 emails to people: the confirmation of each address asked back (jane.qa@acme.com.uat, paul.qa@acme.com.uat), system emails, which leave under System email only too
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 44, 14000 left
+API requests: about 45, 14000 left
 data storage: about 0 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 warning: this machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
@@ -667,7 +667,7 @@ state: none on this machine
            erp.integration@acme.com.uat: frozen
            Salesforce sends 2 emails to people: the confirmation of each address asked back (jane.qa@acme.com.uat, paul.qa@acme.com.uat), system emails, which leave under System email only too
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 44, 14000 left
+API requests: about 45, 14000 left
 data storage: about 0 MB, 5 MB left
 emails to people: 2, accepted by the line (--accept-user-emails)
 warning: this machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
@@ -1428,7 +1428,7 @@ state: none for this Organization Id; uat was refreshed since the last apply, wh
   create   test-data  Account 2 to write; Contact 2 to write
            not applied to this org yet
 totals: 3 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 80, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
+API requests: about 81, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
 data storage: about 0.01 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 checkpoint once applied: 'uat-baseline', about 11 records, 19 API requests, 6 s, 0.01 MB on this machine
@@ -1461,7 +1461,7 @@ state: none for this Organization Id; uat was refreshed since the last apply, wh
   create   test-data  Account 2 to write; Contact 2 to write
            not applied to this org yet
 totals: 3 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 80, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
+API requests: about 81, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
 data storage: about 0.01 MB, 5 MB left
 emails to people: 2, accepted by the line (--accept-user-emails)
 checkpoint once applied: 'uat-baseline', about 11 records, 19 API requests, 6 s, 0.01 MB on this machine
