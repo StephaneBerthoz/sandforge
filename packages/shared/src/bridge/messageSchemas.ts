@@ -112,6 +112,8 @@ const SeedMessages = [
   msg('seed:template:load:response'),
   msg('seed:template:list:response'),
   msg('seed:template:delete:response'),
+  msg('seed:template:import'),
+  msg('seed:template:import:response'),
   msg('seed:csv:execute'),
   msg('seed:csv:execute:response'),
   msg('seed:csv:validate'),
@@ -631,6 +633,8 @@ const SettingsMessages = [
   msg('config:categories:response'),
   msg('config:validate'),
   msg('config:validate:response'),
+  msg('config:env-files'),
+  msg('config:env-files:response'),
   // Bridge control messages (emitted by the MessageBroker itself)
   msg('reports:list'),
   msg('reports:list:response'),

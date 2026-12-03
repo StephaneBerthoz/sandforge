@@ -480,6 +480,9 @@ describe('the saved configurations and "Run full next time"', () => {
           mode: 'delta',
           propagateDeletes: true,
           watermarks: 1,
+          // The orgs it runs between, which the Saved tab's command line names by alias.
+          sourceOrgId: deltaConfig().sourceOrgId,
+          targetOrgId: deltaConfig().targetOrgId,
         }),
         expect.objectContaining({
           id: 'cfg-full',

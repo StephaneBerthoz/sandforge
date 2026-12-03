@@ -123,6 +123,16 @@ export interface SyncSchedulePanelProps {
   onOpenConfig?: (configId: string, label: string) => void;
   /** Open SFDMU Import, which turns an SFDMU export.json into a saved configuration. */
   onImportSfdmu?: () => void;
+  /**
+   * What each saved configuration offers beside Open: the Sync page's Export…
+   * and its command line (`SyncConfigFiles`).
+   */
+  renderConfigFile?: (config: SavedConfigRow, disabled: boolean) => React.ReactNode;
+  /** What the saved configurations offer to bring a file in: the Sync page's Import…. */
+  renderConfigImport?: (
+    saved: ReadonlyArray<{ id: string; name: string }>,
+    disabled: boolean,
+  ) => React.ReactNode;
   /** A run or a simulation is under way on the page: nothing else is started. */
   runDisabled?: boolean;
   /**
@@ -135,12 +145,15 @@ export interface SyncSchedulePanelProps {
 }
 
 /** A saved configuration as the Saved tab lists it. */
-interface SavedConfigRow {
+export interface SavedConfigRow {
   id: string;
   name: string;
   mode?: SyncConfigSummary['mode'];
   propagateDeletes?: boolean;
   watermarks?: number;
+  /** The orgs it runs between, which its command line names by alias. */
+  sourceOrgId?: string;
+  targetOrgId?: string;
 }
 
 /**
@@ -160,6 +173,8 @@ const SavedConfigs: React.FC<{
   schedulesOf: (configId: string) => number;
   onOpen: (configId: string, label: string) => void;
   onImportSfdmu: (() => void) | undefined;
+  renderConfigFile: SyncSchedulePanelProps['renderConfigFile'];
+  renderConfigImport: SyncSchedulePanelProps['renderConfigImport'];
   disabled: boolean;
   onResetDelta: (configId: string, label: string) => void;
   /** The configuration whose watermarks were just cleared, by name. */
@@ -175,6 +190,8 @@ const SavedConfigs: React.FC<{
   schedulesOf,
   onOpen,
   onImportSfdmu,
+  renderConfigFile,
+  renderConfigImport,
   disabled,
   onResetDelta,
   resetDone,
@@ -222,7 +239,9 @@ const SavedConfigs: React.FC<{
                     </Badge>
                   )}
                 </span>
-                <span className="flex items-center gap-1">
+                <span className="flex flex-wrap items-center gap-1">
+                  {/* As a file of the project, and the line that runs it. */}
+                  {renderConfigFile?.(config, disabled)}
                   {config.mode === 'delta' && (config.watermarks ?? 0) > 0 && (
                     <Button
                       variant="ghost"
@@ -323,6 +342,9 @@ const SavedConfigs: React.FC<{
           {deleteError}
         </p>
       )}
+      {/* A configuration's file, exported here or by a teammate, saved
+          between two orgs of this machine. */}
+      {renderConfigImport?.(configs, disabled)}
       {/* An SFDMU export becomes a saved configuration on SFDMU Import, and
           is listed here once saved: the way there, from where it lands. */}
       {onImportSfdmu && (
@@ -410,6 +432,8 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
   layout: Layout = ScheduleCards,
   onOpenConfig,
   onImportSfdmu,
+  renderConfigFile,
+  renderConfigImport,
   runDisabled = false,
   createAction,
 }) => {
@@ -465,6 +489,8 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
         mode: c.mode,
         propagateDeletes: c.propagateDeletes,
         watermarks: c.watermarks,
+        sourceOrgId: c.sourceOrgId,
+        targetOrgId: c.targetOrgId,
       })),
     [configsQuery.data],
   );
@@ -664,6 +690,8 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
       schedulesOf={(configId) => schedules.filter((s) => s.configId === configId).length}
       onOpen={onOpenConfig}
       onImportSfdmu={onImportSfdmu}
+      renderConfigFile={renderConfigFile}
+      renderConfigImport={renderConfigImport}
       disabled={runDisabled || resetDelta.loading || deleteConfig.loading}
       onResetDelta={handleResetDelta}
       resetDone={resetAnswer?.success && !resetDelta.loading ? resetAsked : null}

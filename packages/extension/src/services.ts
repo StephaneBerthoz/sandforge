@@ -93,6 +93,13 @@ export interface CoreServices {
    */
   getWorkspaceFolders?: () => string[];
   /**
+   * The files of the open workspace that `include` matches and `exclude`
+   * does not, `maxResults` at most, each by its path from its own workspace
+   * folder: VS Code's search, which keeps to the user's `files.exclude`.
+   * Optional for the same test reason; absent, no file is found.
+   */
+  findWorkspaceFiles?: (include: string, exclude: string, maxResults: number) => Promise<string[]>;
+  /**
    * Show a notification in the VS Code window, outside any panel, and return
    * without waiting for it to be read: what a pipeline's Notification step
    * does. Optional for the same test reason; where it is absent, a
@@ -290,6 +297,10 @@ export function createServices(
         .update(key, value, vscode.ConfigurationTarget.Global),
     getWorkspaceFolders: (): string[] =>
       vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ?? [],
+    findWorkspaceFiles: async (include, exclude, maxResults) =>
+      (await vscode.workspace.findFiles(include, exclude, maxResults)).map((uri) =>
+        vscode.workspace.asRelativePath(uri, false),
+      ),
     showNotification: (message: string): void => {
       void vscode.window.showInformationMessage(message);
     },

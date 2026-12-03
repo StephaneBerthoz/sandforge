@@ -1,0 +1,96 @@
+import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { forgeAsCode } from '@sandforge/shared';
+import { useForgeStore } from '../../stores/useForgeStore';
+import { useOrgStore } from '../../stores/useOrgStore';
+import { useFileSave } from '../../hooks/useFileSave';
+import { AsCodeCopy } from '../../components/ui/AsCodeCopy';
+import { Button } from '../../components/ui/Button';
+import { clonesWholeOrg, templateFromRun } from './forgeRunConfig';
+import { templateFileContent, templateFileName } from './forgeTemplateFile';
+
+/**
+ * A clone as code, on its results: Export template…, the line that clones it
+ * again from a terminal, and the forge resource of `sandforge.yaml` it is.
+ *
+ * What the run decided beyond what it cloned from — the decisions taken on its
+ * gaps, what it left out, its filters, mappings, depth, caps and anonymization
+ * down to the fields — goes in its template, the one Save as template keeps:
+ * the line (`--template`) and the resource (`template: { file, id }`) read it
+ * from the file Export writes. A clone of the whole org takes no template, and
+ * its line and resource say all it does themselves.
+ */
+export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCount }) => {
+  const { t } = useTranslation();
+  const config = useForgeStore((s) => s.config);
+  const graph = useForgeStore((s) => s.graph);
+  const anonymizationRules = useForgeStore((s) => s.anonymizationRules);
+  const anonymizationPresetId = useForgeStore((s) => s.anonymizationPresetId);
+  const fileCopy = useForgeStore((s) => s.fileCopy);
+  const orgs = useOrgStore((s) => s.orgs);
+  const { save, saving } = useFileSave();
+
+  const root = graph?.nodes[0]?.objectApiName ?? 'Forge';
+  // One template per results shown: the id the resource names is the one the
+  // file Export writes holds.
+  const template = useMemo(
+    () =>
+      config && !clonesWholeOrg(config)
+        ? templateFromRun({
+            id: `tpl-${Date.now()}`,
+            name: `${root} clone`,
+            description: '',
+            config,
+            anonymizationRules,
+            anonymizationPresetId,
+            objectCount: (graph?.nodes ?? []).filter((node) => node.included).length,
+            recordCount,
+            savedAt: new Date().toISOString(),
+            graph,
+            fileCopy,
+          })
+        : null,
+    [config, graph, anonymizationRules, anonymizationPresetId, fileCopy, recordCount, root],
+  );
+  if (!config) return null;
+  const alias = (orgId: string) => orgs.find((org) => org.id === orgId)?.alias;
+  const source = alias(config.sourceOrgId);
+  const target = alias(config.targetOrgId);
+  if (source === undefined || target === undefined) return null;
+  const fileName = template ? templateFileName(template) : '';
+  const code = forgeAsCode({
+    config,
+    template: { fileName, id: template?.id ?? '' },
+    source,
+    target,
+    name: root,
+  });
+  if (!code) return null;
+  return (
+    <div className="flex flex-col gap-2" data-testid="forge-result-as-code">
+      {template && (
+        <div>
+          <Button
+            variant="secondary"
+            size="md"
+            disabled={saving}
+            onClick={() => save(fileName, templateFileContent(template), ['json'])}
+            data-testid="forge-export-run-template"
+          >
+            {t('forgeRun.asCode.exportTemplate')}
+          </Button>
+        </div>
+      )}
+      <AsCodeCopy
+        line={code.line}
+        yaml={code.yaml}
+        testId="forge-result-code"
+        note={
+          code.readsTemplate
+            ? t('forgeRun.asCode.templateNote', { file: fileName })
+            : t('forgeRun.asCode.wholeOrgNote')
+        }
+      />
+    </div>
+  );
+};

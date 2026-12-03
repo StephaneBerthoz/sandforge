@@ -36,6 +36,7 @@ import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromO
 import { TemplateGaps } from './TemplateGaps';
 import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
 import { TemplateExportButton, TemplateImportButton } from './TemplateFileButtons';
+import { MaskingAsCode } from './MaskingAsCode';
 
 /** AnonymizePanel component props. */
 export interface AnonymizePanelProps {
@@ -1058,6 +1059,10 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                   ) : (
                     <MaskingVerify key={verifyFrom} orgId={orgId} backupId={verifyFrom} />
                   ))}
+                {/* The run as a line to run again, and a resource of sandforge.yaml. */}
+                {verifyFrom !== undefined && !isApplying && orgId && (
+                  <MaskingAsCode template={selectedTemplate} orgId={orgId} />
+                )}
               </div>
             </CardBody>
           </Card>

@@ -28,6 +28,8 @@ function page<K extends string>(
 /** Map of module IDs to their page components. */
 const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
   home: page(() => import('./pages/Home/HomePage'), 'HomePage', [
+    // The copy of the line that plans the workspace's sandforge.yaml.
+    'adminCopy',
     'errors',
     'home',
     'moduleSummary',
@@ -138,6 +140,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'adminCopy',
     // Said before a clone from an org writes, when every personal field is to be anonymized.
     'anonymizationMode',
+    // A run's line and resource of sandforge.yaml, copied on its results.
+    'asCode',
     'automationMute',
     'checkpointNotes',
     'emptyState',
@@ -156,8 +160,11 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'seed',
   ]),
   sync: page(() => import('./pages/Sync/SyncPage'), 'SyncPage', [
+    // A saved configuration's command line, copied on Saved.
+    'adminCopy',
     // Said on Review, when every personal field is to be anonymized.
     'anonymizationMode',
+    'asCode',
     'automationMute',
     'checkpointNotes',
     'emptyState',

@@ -339,11 +339,25 @@
                 "description": "Acceptances reviewed in the file, the flags a command line would be given: a pipeline has nobody to ask. None by default."
               },
               "template": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200,
-                "markdownDescription": "The id of one of Seed’s built-in templates, those of its gallery: `prebuilt-crm-starter`, `prebuilt-leads-activities-starter`, `prebuilt-minimal-demo`, `prebuilt-service-cloud-starter` or `prebuilt-sales-cloud-starter`. It goes without `objects` and `relations`: the template brings its own. Its content, not its id, is what the state compares: a SandForge whose template changed replaces what the old one wrote.",
-                "description": "The id of one of Seed’s built-in templates, those of its gallery: `prebuilt-crm-starter`, `prebuilt-leads-activities-starter`, `prebuilt-minimal-demo`, `prebuilt-service-cloud-starter` or `prebuilt-sales-cloud-starter`. It goes without `objects` and `relations`: the template brings its own. Its content, not its id, is what the state compares: a SandForge whose template changed replaces what the old one wrote."
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "markdownDescription": "A template’s file, `*.sandforge-seed.json`, from the folder of the file: never absolute, and never up out of that folder with `..`. Read and checked as `sandforge seed --template-file` reads one, before any org is reached.",
+                        "description": "A template’s file, `*.sandforge-seed.json`, from the folder of the file: never absolute, and never up out of that folder with `..`. Read and checked as `sandforge seed --template-file` reads one, before any org is reached."
+                      }
+                    },
+                    "required": ["file"],
+                    "additionalProperties": false
+                  }
+                ],
+                "markdownDescription": "The id of one of Seed’s built-in templates, those of its gallery: `prebuilt-crm-starter`, `prebuilt-leads-activities-starter`, `prebuilt-minimal-demo`, `prebuilt-service-cloud-starter` or `prebuilt-sales-cloud-starter`; or `{ file }`, a template’s file of the project, as the Seed panel’s Export writes one. It goes without `objects` and `relations`: the template brings its own. Its content, not its id or its file’s name, is what the state compares: a template that changed replaces what the old one wrote.",
+                "description": "The id of one of Seed’s built-in templates, those of its gallery: `prebuilt-crm-starter`, `prebuilt-leads-activities-starter`, `prebuilt-minimal-demo`, `prebuilt-service-cloud-starter` or `prebuilt-sales-cloud-starter`; or `{ file }`, a template’s file of the project, as the Seed panel’s Export writes one. It goes without `objects` and `relations`: the template brings its own. Its content, not its id or its file’s name, is what the state compares: a template that changed replaces what the old one wrote."
               },
               "objects": {
                 "minItems": 1,
@@ -1097,6 +1111,12 @@
                 "type": "boolean",
                 "markdownDescription": "`true`: emails and phone numbers are written as read. Without it, `false` by default, the clone neutralizes them before writing, emails under `.invalid` and phone numbers in a fictional range, whatever the source.",
                 "description": "`true`: emails and phone numbers are written as read. Without it, `false` by default, the clone neutralizes them before writing, emails under `.invalid` and phone numbers in a fictional range, whatever the source."
+              },
+              "owners": {
+                "type": "string",
+                "enum": ["same", "me"],
+                "markdownDescription": "Whose the records go in as, as `sandforge clone --owners`: `same`, each record keeping its owner where the target holds the same active user or queue, else the user connected; `me`, the user connected.",
+                "description": "Whose the records go in as, as `sandforge clone --owners`: `same`, each record keeping its owner where the target holds the same active user or queue, else the user connected; `me`, the user connected."
               },
               "maxTotal": {
                 "type": "integer",

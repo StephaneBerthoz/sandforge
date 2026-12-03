@@ -210,18 +210,20 @@ describe('a seed resource’s lines', () => {
         },
       ],
     };
-    const plain = seedRunOfResource('pool', 'accounts', resource, new Date(0));
+    const plain = seedRunOfResource('pool', 'accounts', resource, new Date(0), tmpdir());
     const shared = seedRunOfResource(
       'pool',
       'accounts',
       { ...resource, fit: 'share' },
       new Date(0),
+      tmpdir(),
     );
     const within = seedRunOfResource(
       'pool',
       'accounts',
       { ...resource, fit: { withinMB: 20 } },
       new Date(0),
+      tmpdir(),
     );
     if (!('run' in plain) || !('run' in shared) || !('run' in within)) {
       throw new Error(JSON.stringify([plain, shared, within].filter((each) => !('run' in each))));

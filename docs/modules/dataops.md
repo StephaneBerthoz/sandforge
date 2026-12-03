@@ -581,6 +581,16 @@ mask:
   templates `--template` names, those that ship and then those of the store,
   and `templates --export <id> --out <file>` writes one, on stdout without
   `--out`; `--json` on both. It reads no org.
+- **The masking as code.** Under a run's result, the line that masks the org
+  again from a terminal, a dry run first, is shown and copied with **Copy the
+  command line**: `npx sandforge dataops anonymize --dry-run --org <alias>
+--template <id>` for a template that ships, `--rules <name>.masking.json`
+  for one of yours, which **Export…** writes, `--anonymize-everything` for
+  Every personal field. **Copy as a sandforge.yaml resource** copies the mask
+  resource it is: a template that ships by its id, one of yours as a set of
+  the file's `masking:` holding its rules, no salt among them. Every personal
+  field has no resource: a mask resource does not take it. Both go to the
+  clipboard: SandForge never writes your `sandforge.yaml`.
 - **Reproducibility.** No template carries a salt, neither those that ship
   nor those you save: a salt written into a template is readable by anyone
   who has the template. Every rule, a hash included, draws from a key the

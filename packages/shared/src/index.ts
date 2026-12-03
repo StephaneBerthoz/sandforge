@@ -218,6 +218,12 @@ export * from './utils/persona-field-rules.js';
 export * from './utils/seed-relations.js';
 export * from './utils/account-kinds.js';
 export * from './utils/masking-template-file.js';
+export * from './utils/yaml-text.js';
+export * from './utils/command-line.js';
+export * from './utils/sync-config-file.js';
+export * from './utils/seed-template-file.js';
+export * from './utils/forge-as-code.js';
+export * from './utils/masking-as-code.js';
 export { VALIDATION_REFUSAL, ruleOfRefusal } from './utils/autopilot-validation-rules.js';
 export {
   TRANSFORM_RULE_BAD_PATTERN,

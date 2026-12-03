@@ -11,16 +11,16 @@
  * `specs/<Agent>-testSpec.yaml`, and never over a file that is there unless
  * the user says to: a spec the user edited by hand is theirs.
  *
- * The YAML is written here, not by a library: the shape is fixed — maps,
- * lists, texts — and every text is written double-quoted, as JSON writes a
- * string, which YAML reads as the same string whatever it holds, a colon, a
- * `#`, a quote or a line break. The CLI reads the file with the `yaml`
- * package; the tests read it back with the same one.
+ * The YAML is written by `yamlOf`, not by a library: the shape is fixed —
+ * maps, lists, texts — and every text is written double-quoted, as JSON
+ * writes a string, which YAML reads as the same string whatever it holds, a
+ * colon, a `#`, a quote or a line break. The CLI reads the file with the
+ * `yaml` package; the tests read it back with the same one.
  */
 
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
-import { agentTestSpecFor } from '@sandforge/shared';
+import { agentTestSpecFor, commandLineOf, yamlOf } from '@sandforge/shared';
 import type {
   AgentCatalog,
   AgentTestRunner,
@@ -126,8 +126,8 @@ export function agentTestCommands(options: {
     options.alias,
   ];
   return {
-    create: { argv: create, line: commandLine(create) },
-    run: { argv: run, line: commandLine(run) },
+    create: { argv: create, line: commandLineOf(create) },
+    run: { argv: run, line: commandLineOf(run) },
   };
 }
 
@@ -279,103 +279,7 @@ export async function writeScenarioTestSpec(
   return { ...written, leftOut: tests.leftOut, sidecar: withAgentChoice(input.sidecar, choice) };
 }
 
-// ---------------------------------------------------------------------------
-// YAML
-// ---------------------------------------------------------------------------
-
-/**
- * A value as a YAML document: maps and lists in block style, two spaces a
- * level, every text double-quoted. `undefined` is left out, as JSON leaves it.
- */
-export function yamlOf(value: Readonly<Record<string, unknown>>): string {
-  return `${mapLines(value, 0).join('\n')}\n`;
-}
-
-/** The lines of a map's entries at `indent`. */
-function mapLines(map: Readonly<Record<string, unknown>>, indent: number): string[] {
-  const pad = ' '.repeat(indent);
-  const lines: string[] = [];
-  for (const [key, value] of Object.entries(map)) {
-    if (value === undefined) continue;
-    const head = `${pad}${yamlKey(key)}:`;
-    if (Array.isArray(value)) {
-      if (value.length === 0) lines.push(`${head} []`);
-      else lines.push(head, ...listLines(value, indent + 2));
-    } else if (isMap(value)) {
-      if (Object.values(value).every((v) => v === undefined)) lines.push(`${head} {}`);
-      else lines.push(head, ...mapLines(value, indent + 2));
-    } else {
-      lines.push(`${head} ${yamlScalar(value)}`);
-    }
-  }
-  return lines;
-}
-
-/** The lines of a list's items at `indent`, each a `- ` and the item, a map's first entry on its line. */
-function listLines(list: readonly unknown[], indent: number): string[] {
-  const pad = ' '.repeat(indent);
-  const lines: string[] = [];
-  for (const item of list) {
-    const nested = Array.isArray(item)
-      ? item.length === 0
-        ? undefined
-        : listLines(item, indent + 2)
-      : isMap(item) && Object.values(item).some((v) => v !== undefined)
-        ? mapLines(item, indent + 2)
-        : undefined;
-    if (nested === undefined) {
-      lines.push(`${pad}- ${Array.isArray(item) ? '[]' : isMap(item) ? '{}' : yamlScalar(item)}`);
-      continue;
-    }
-    lines.push(`${pad}- ${nested[0].slice(indent + 2)}`, ...nested.slice(1));
-  }
-  return lines;
-}
-
-function isMap(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** A key as YAML writes it: as it is when it is a word, else double-quoted. */
-function yamlKey(key: string): string {
-  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? key : yamlString(key);
-}
-
-/** A scalar: a text double-quoted, a number or a flag as it is, nothing as `null`. */
-function yamlScalar(value: unknown): string {
-  if (typeof value === 'string') return yamlString(value);
-  if (typeof value === 'boolean') return String(value);
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  if (value === null) return 'null';
-  throw new TypeError(`No YAML scalar for ${typeof value}`);
-}
-
-/**
- * A text double-quoted. JSON's escapes are YAML's; what JSON leaves as it is
- * and YAML does not print — DEL, the C1 controls, the line and paragraph
- * separators, the byte-order mark, the two non-characters — is escaped too,
- * so that no reader takes one for a line break or drops it.
- */
-function yamlString(text: string): string {
-  return JSON.stringify(text).replace(
-    /[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g,
-    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-}
-
 /** A name as it goes into a file name: letters, digits, `_` and `-`, the rest as `_`. */
 function fileSegment(name: string): string {
   return name.replace(/[^A-Za-z0-9_-]/g, '_');
-}
-
-/**
- * A command's words as one line to copy: a word with anything but letters,
- * digits and `_./:@=+,-` double-quoted, its quotes and backslashes escaped.
- */
-function commandLine(argv: readonly string[]): string {
-  return argv
-    .map((word) =>
-      /^[A-Za-z0-9_./:@=+,-]+$/.test(word) ? word : `"${word.replace(/(["\\])/g, '\\$1')}"`,
-    )
-    .join(' ');
 }

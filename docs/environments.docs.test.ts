@@ -1099,6 +1099,11 @@ describe('docs/environments.md', () => {
       ['`resources.<name>`', 'a seed resource', file({ misspelt: 1 })],
       ['`resources.<name>.accept`', 'accept', file({ accept: { misspelt: 1 } })],
       [
+        '`resources.<name>.template`, `kind: seed`',
+        'a template’s file',
+        file({ objects: undefined, template: { file: 't.sandforge-seed.json', misspelt: 1 } }),
+      ],
+      [
         '`resources.<name>.objects[]`',
         'an object of a seed resource',
         file({ objects: [{ ...object, misspelt: 1 }] }),
@@ -1530,7 +1535,7 @@ describe('docs/environments.md', () => {
       ],
       [
         SCHEMA,
-        'A seed resource names a built-in template or its objects, not both',
+        'A seed resource names a template or its objects, not both',
         'or `objects` and `relations` of its own, not both',
       ],
       [SEED_KIND, 'or leave locale out to draw in the org’s own', "the org's own without it"],

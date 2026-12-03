@@ -14,6 +14,8 @@ export interface AdminCopyProps {
   labelKey?: string;
   /** What the words of the button are given, such as how many objects the list names. */
   labelValues?: Record<string, string | number>;
+  /** The word said once copied; absent, the admin list's, `adminCopy.copied`. */
+  copiedKey?: string;
 }
 
 /**
@@ -33,6 +35,7 @@ export const AdminCopy: React.FC<AdminCopyProps> = ({
   statusTestId = `${testId}-copied`,
   labelKey = 'adminCopy.copy',
   labelValues,
+  copiedKey = 'adminCopy.copied',
 }) => {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -63,7 +66,7 @@ export const AdminCopy: React.FC<AdminCopyProps> = ({
         {t(labelKey, labelValues)}
       </Button>
       <span role="status" data-testid={statusTestId} className="text-text-secondary">
-        {copied ? t('adminCopy.copied') : ''}
+        {copied ? t(copiedKey) : ''}
       </span>
     </span>
   );

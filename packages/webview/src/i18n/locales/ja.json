@@ -828,7 +828,17 @@
       "useThis": "これを使う",
       "templateMissing": "この保存済みテンプレートはもう存在しません。",
       "recommended": "ここから開始",
-      "useThisNamed": "これを使う：{{name}}"
+      "useThisNamed": "これを使う：{{name}}",
+      "export": "エクスポート…",
+      "exportNamed": "{{name}} をファイルにエクスポート",
+      "import": "インポート…",
+      "imported": "{{name}} をファイルからテンプレートに保存しました。",
+      "importReplaced": "{{name}} をファイルで置き換えました。保存済みのテンプレートが同じ ID を持っていました。",
+      "importRefused": "ファイルは保存されませんでした。シードの実行がこれを拒否します。",
+      "importNotJson": "{{name}} は JSON ではありません。何も保存されませんでした。",
+      "importNotTemplate": "{{name}} にはオブジェクトを持つシードテンプレートがありません。何も保存されませんでした。",
+      "importTooLarge": "{{name}} は {{max}} 文字を超えており、シードテンプレートの大きさを超えています。何も保存されませんでした。",
+      "importUnreadable": "{{name}} を読み取れませんでした。何も保存されませんでした。"
     },
     "quickSeed": {
       "title": "クイック Seed",
@@ -1081,7 +1091,10 @@
       "writtenByThePlatformRefused": "残りはプラットフォームが書き込んだままです。ターゲットの文言:",
       "openRecord": "{{org}} で最初に作成したレコード（{{object}}）を開く",
       "notRun": "まだ何も書き込んでいません。「Seed を開始」で Seed を開始します。",
-      "title": "結果"
+      "title": "結果",
+      "exportTemplate": "テンプレートをエクスポート…",
+      "asCodeFileLine": "この行はテンプレートのファイル {{file}} を読みます。テンプレートをエクスポート… で、行を実行するフォルダーに書き出してください。",
+      "asCodeFileBoth": "この行とリソースはテンプレートのファイル {{file}} を読みます。テンプレートをエクスポート… で、sandforge.yaml のフォルダーに書き出してください。"
     },
     "sampleRecordCount_other": "{{count}}件のサンプルレコード",
     "failedRecordCount_other": "{{count}}件失敗",
@@ -1866,7 +1879,20 @@
       "reading": "保存した設定を読み取っています。実行前に各オブジェクトの処理を表示します…",
       "resetDelta": "次回は全件実行",
       "resetDeltaNamed": "{{name}} を次回は全件実行",
-      "resetDone": "{{name}} の次回の実行はすべてを読み取ります。"
+      "resetDone": "{{name}} の次回の実行はすべてを読み取ります。",
+      "export": "エクスポート…",
+      "exportNamed": "{{name}} をファイルにエクスポート",
+      "import": "インポート…",
+      "fileHint": "エクスポート… は構成をプロジェクトのファイル *.sandforge-sync.json として書き出します。組織は source と target として書かれ、sandforge sync --config-file でターミナルから実行できます。インポート… はそのようなファイルを、選んだ 2 つの組織の間の構成としてここに保存します。",
+      "importOrgs": "{{file}} には構成 {{name}} が含まれています。このマシンで実行する 2 つの組織を選んでください:",
+      "importSave": "構成を保存",
+      "imported": "{{name}} をファイルから保存しました。",
+      "importReplaced": "{{name}} をファイルで置き換えました。保存済みの構成が同じ ID を持っていました。",
+      "importNameTaken": "別の保存済み構成がこの名前を使っています。ファイルは保存されませんでした。",
+      "importNotJson": "{{name}} は JSON ではありません。何も保存されませんでした。",
+      "importNotConfig": "{{name}} には名前とオブジェクトを持つ Sync 構成がありません。何も保存されませんでした。",
+      "importTooLarge": "{{name}} は {{max}} 文字を超えており、Sync 構成の大きさを超えています。何も保存されませんでした。",
+      "importUnreadable": "{{name}} を読み取れませんでした。何も保存されませんでした。"
     },
     "schedules": {
       "builderTitle": "スケジュールビルダー",
@@ -2697,6 +2723,10 @@
       "classifiedHidden": "組織が分類しているが、マスクできるものがありません: {{objects}}。分類された項目はあなたには非表示です: マスクするには、接続ユーザーにそれらの項目の参照と編集のアクセス権 (権限セットの項目レベルセキュリティ) を付与してください。",
       "classifiedUnwritable": "組織が分類しているが、マスクできるものがありません: {{objects}}。どの実行もその個人に関わる項目に書き込めません。",
       "classifiedNotRead": "組織が分類しているが、マスクできるものがありません: {{objects}}。組織が読み取りを許可しませんでした。"
+    },
+    "asCode": {
+      "rulesFileNote": "この行はテンプレートのルールを {{file}} から読みます。テンプレートの横の エクスポート… で書き出してください。リソースはルールをファイルの masking のセットとして持ち、ソルトは含みません。",
+      "automaticNote": "すべての個人項目は実行のたびに組織からルールを引き出します。行は --anonymize-everything でこれを指定し、sandforge.yaml のリソースはこれを受け付けません。"
     }
   },
   "automation": {
@@ -4346,6 +4376,13 @@
         "endpoints": "まだ本番組織を指すエンドポイント",
         "handoff": "引き継ぎメモ"
       }
+    },
+    "envFile": {
+      "title": "sandforge.yaml",
+      "plan": "このワークスペースは {{file}} でテストデータを宣言しています。{{org}} で計画してください。計画は組織を読み取るだけで、何も書き込みません。",
+      "validate": "このワークスペースは {{file}} でテストデータを宣言しています。組織に接続せずに確認できます:",
+      "copy": "コマンドラインをコピー",
+      "copied": "コピーしました"
     }
   },
   "commandPalette": {
@@ -5904,6 +5941,11 @@
         "named": "クローンのレコードが参照するもの {{rows}} 件",
         "readUnder": "{{objects}} の下で読み取り: ID で読み取った親はほかの子も連れてきます (1 件のレコードのクローンと同じです)。"
       }
+    },
+    "asCode": {
+      "exportTemplate": "テンプレートをエクスポート…",
+      "templateNote": "この行とリソースは、実行の判断・除外・フィルター・マッピング・匿名化を保持する実行のテンプレート {{file}} を読みます。テンプレートをエクスポート… で sandforge.yaml のフォルダーに書き出してください。リソースはソース組織をロールで指定し、そのエイリアスは SANDFORGE_SOURCE_ALIAS から読みます。",
+      "wholeOrgNote": "組織全体のクローンはテンプレートを使いません。行とリソースがその内容をすべて表します。リソースはソース組織をロールで指定し、そのエイリアスは SANDFORGE_SOURCE_ALIAS から読みます。"
     }
   },
   "autopilot": {
@@ -7391,7 +7433,8 @@
       "syncMappings": "Sync マッピング",
       "forgePlans": "Forge テンプレート",
       "pipelines": "パイプライン",
-      "anonymizationTemplates": "匿名化テンプレート"
+      "anonymizationTemplates": "匿名化テンプレート",
+      "seedTemplates": "シードテンプレート"
     },
     "profiles": {
       "title": "構成を共有",
@@ -9488,6 +9531,12 @@
       "broughtBack_other": "{{formatted}} 件のレコードを戻しました",
       "refused": "{{formatted}} 件が拒否"
     }
+  },
+  "asCode": {
+    "copyLine": "コマンドラインをコピー",
+    "copyYaml": "sandforge.yaml のリソースとしてコピー",
+    "copied": "コピーしました",
+    "hint": "この行はドライランで始まります。--dry-run を外すまで何も書き込みません。リソースは sandforge.yaml の resources: の下に置きます。SandForge がこのファイルを書き込むことはありません。"
   },
   "adminCopy": {
     "copy": "ターゲット組織の管理者向けにコピー",

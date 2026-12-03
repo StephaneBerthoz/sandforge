@@ -414,6 +414,21 @@ const checkpointSettingsSchema = strictObject('checkpoint', {
 // ─── The file: the seed kind ─────────────────────────────────────────────────
 
 /**
+ * A path the file names, from the folder it is in: never absolute, never up
+ * out of that folder, so the file reads the same in every checkout of the
+ * repository and names nothing outside it.
+ */
+const relativePathSchema = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine(
+    (path) =>
+      !/^(?:[\\/]|[A-Za-z]:)/.test(path) && !path.split(/[\\/]/).some((part) => part === '..'),
+    { error: 'A path is written from the folder of the file, never absolute and never up with ..' },
+  );
+
+/**
  * The most objects one seed resource writes: the bound `seed:execute` holds a
  * template to.
  */
@@ -568,8 +583,16 @@ const seedFitSchema = z.union(
 export const envSeedResourceSchema = strictObject('a seed resource', {
   kind: z.literal('seed'),
   ...commonResourceShape,
-  /** A built-in template's id. */
-  template: z.string().min(1).max(200).optional(),
+  /**
+   * A built-in template's id, or a template's file of the project, from the
+   * folder of the file, as the Seed panel exports one.
+   */
+  template: z
+    .union([
+      z.string().min(1).max(200),
+      strictObject('a template’s file', { file: relativePathSchema }),
+    ])
+    .optional(),
   objects: z.array(seedObjectFileSchema).min(1).max(ENV_SEED_MAX_OBJECTS).optional(),
   relations: z.array(seedRelationFileSchema).max(100).optional(),
   locale: z
@@ -595,22 +618,22 @@ export const envSeedResourceSchema = strictObject('a seed resource', {
       code: 'custom',
       path: [],
       message:
-        'A seed resource names a built-in template (template) or the objects it writes ' +
-        '(objects): give one',
+        'A seed resource names a template (template: a built-in one, or { file }) or the ' +
+        'objects it writes (objects): give one',
     });
   }
   if (resource.template !== undefined && resource.objects !== undefined) {
     ctx.addIssue({
       code: 'custom',
       path: ['objects'],
-      message: 'A seed resource names a built-in template or its objects, not both: keep one',
+      message: 'A seed resource names a template or its objects, not both: keep one',
     });
   }
   if (resource.template !== undefined && resource.relations !== undefined) {
     ctx.addIssue({
       code: 'custom',
       path: ['relations'],
-      message: 'Relations go with objects: a built-in template brings its own',
+      message: 'Relations go with objects: a template brings its own',
     });
   }
   const seen = new Set<string>();
@@ -648,21 +671,6 @@ const whereClauseSchema = z
     error:
       'A condition holds no comment marker (--, /*, */), ends with no ; and does not start with -',
   });
-
-/**
- * A path the file names, from the folder it is in: never absolute, never up
- * out of that folder, so the file reads the same in every checkout of the
- * repository and names nothing outside it.
- */
-const relativePathSchema = z
-  .string()
-  .min(1)
-  .max(500)
-  .refine(
-    (path) =>
-      !/^(?:[\\/]|[A-Za-z]:)/.test(path) && !path.split(/[\\/]/).some((part) => part === '..'),
-    { error: 'A path is written from the folder of the file, never absolute and never up with ..' },
-  );
 
 /** A bound of a window, as the file writes it: a date, or an instant in UTC to the second. */
 const windowBoundSchema = z

@@ -27,9 +27,12 @@
  * would apply over it.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
 import {
   PREBUILT_SEED_TEMPLATES,
+  readSeedTemplateFile,
   SEED_RELATION_LIMITS,
   seedDependencies,
   type EnvDocumentPath,
@@ -80,8 +83,9 @@ export function seedRunOfResource(
   name: string,
   resource: EnvSeedResource,
   now: Date,
+  folder: string,
 ): { run: EnvSeedRun; warnings: EnvFileRefusal[] } | { refusals: EnvFileRefusal[] } {
-  const converted = seedRunOf(env, name, resource, now);
+  const converted = seedRunOf(env, name, resource, now, folder);
   if ('refusal' in converted) return { refusals: [converted.refusal] };
   const checked = checkSeedRun(name, resource, converted.run);
   if (checked.refusals.length > 0) return { refusals: checked.refusals };
@@ -89,15 +93,69 @@ export function seedRunOfResource(
 }
 
 /**
- * What a seed resource runs: its built-in template's content, or its objects
- * and relations as a template, in list order, each object's rules as the
- * panel saves them.
+ * The template a resource's `template: { file }` names, read from the folder
+ * of the file and checked by the schema `seed:execute` and `--template-file`
+ * check a template with, or why it cannot be: the file the Seed panel's
+ * Export writes, or one written by hand.
+ */
+function templateFileOf(
+  name: string,
+  file: string,
+  folder: string,
+): { template: SeedTemplatePayload } | { refusal: EnvFileRefusal } {
+  const at: EnvDocumentPath = ['resources', name, 'template', 'file'];
+  let text: string;
+  try {
+    text = readFileSync(join(folder, file), 'utf8');
+  } catch (err: unknown) {
+    return {
+      refusal: refusalAt(
+        at,
+        `${file} cannot be read: ${err instanceof Error ? err.message : String(err)}`,
+      ),
+    };
+  }
+  const read = readSeedTemplateFile(text);
+  if (!read.ok) {
+    return {
+      refusal: refusalAt(
+        at,
+        read.reason === 'too_large'
+          ? `${file} is too large to be a seed template`
+          : read.reason === 'not_json'
+            ? `${file} is not JSON`
+            : `${file} is not a seed template: it holds no objects`,
+      ),
+    };
+  }
+  const checked = seedTemplatePayloadSchema.safeParse(read.template);
+  if (!checked.success) {
+    const [issue] = checked.error.issues;
+    return {
+      refusal: refusalAt(
+        at,
+        `the template of ${file} is refused by Seed's template schema at ` +
+          `${issue?.path.map(String).join('.') || 'its top'}: ${issue?.message ?? ''}`,
+      ),
+    };
+  }
+  return { template: checked.data };
+}
+
+/** A template as `seedTemplatePayloadSchema` reads one. */
+type SeedTemplatePayload = z.output<typeof seedTemplatePayloadSchema>;
+
+/**
+ * What a seed resource runs: its built-in template's content, the template
+ * its file holds, or its objects and relations as a template, in list order,
+ * each object's rules as the panel saves them.
  */
 function seedRunOf(
   env: string,
   name: string,
   resource: EnvSeedResource,
   now: Date,
+  folder: string,
 ): { run: EnvSeedRun } | { refusal: EnvFileRefusal } {
   const at = now.toISOString();
   const named = {
@@ -111,7 +169,22 @@ function seedRunOf(
   };
   let template: SeedTemplate;
   const draws: EnvSeedDraw[] = [];
-  if (resource.template !== undefined) {
+  if (typeof resource.template === 'object') {
+    const read = templateFileOf(name, resource.template.file, folder);
+    if ('refusal' in read) return read;
+    const { objects, relations, strategy, aiPersona } = read.template;
+    template = {
+      ...named,
+      strategy,
+      objects: objects.map((object) => ({
+        ...object,
+        // The panel's default, which `seedObjectConfigSchema` gives a saved object.
+        batchSize: object.batchSize ?? 200,
+      })) as SeedTemplate['objects'],
+      ...(relations !== undefined ? { relations: relations as SeedRelation[] } : {}),
+      ...(aiPersona !== undefined ? { aiPersona } : {}),
+    };
+  } else if (resource.template !== undefined) {
     const builtIn = PREBUILT_SEED_TEMPLATES.find((t) => t.id === resource.template);
     if (builtIn === undefined) {
       return {
@@ -386,6 +459,9 @@ export function seedWritten(run: EnvSeedRun): Record<string, unknown> {
       fieldRules: object.fieldRules,
       excludedFields: object.excludedFields,
       insertOrder: object.insertOrder,
+      // The rows of a template's file, written as they are: only where it
+      // holds some, so a resource with none keeps the fingerprint it had.
+      ...(object.rows !== undefined ? { rows: object.rows } : {}),
     })),
     relations: template.relations ?? [],
     locale: run.locale ?? null,

@@ -468,6 +468,29 @@ export interface SeedTemplateDeleteResponse extends BaseMessage {
   payload: { success: boolean };
 }
 
+/**
+ * Import…: a template's file, as the gallery's Export writes it, read and
+ * checked by the host with the schema `sandforge seed --template-file` reads
+ * a file with, then saved among the user's templates. A file whose id a saved
+ * template has replaces it: the file wins.
+ */
+export interface SeedTemplateImportRequest extends BaseMessage {
+  type: 'seed:template:import';
+  payload: { fileName: string; content: string };
+}
+
+/**
+ * What an import did: the template saved, by its id and name, and whether it
+ * replaced the saved template of the same id; or why the file was refused,
+ * the first issues the schema found, each with where it is.
+ */
+export interface SeedTemplateImportResponse extends BaseMessage {
+  type: 'seed:template:import:response';
+  payload:
+    | { success: true; id: string; name: string; replaced: boolean }
+    | { success: false; issues: string[] };
+}
+
 // ── CSV Import messages ─────────────────────────────────────────────────────
 
 /** Request to execute a CSV import into Salesforce. */

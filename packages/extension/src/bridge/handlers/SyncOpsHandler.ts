@@ -1039,6 +1039,8 @@ export class SyncOpsHandler implements DomainHandler {
           mode: c.mode,
           propagateDeletes: c.propagateDeletes === true,
           watermarks: delta.kind === 'stored' ? delta.state.entries.length : 0,
+          sourceOrgId: c.sourceOrgId,
+          targetOrgId: c.targetOrgId,
         };
       });
       const response = buildResponse(this.deps, msg, 'sync:config:list:response', {

@@ -29,6 +29,7 @@ const CONFIG_CATEGORIES = [
   { key: 'forgePlans', labelKey: 'config.categories.forgePlans' },
   { key: 'pipelines', labelKey: 'config.categories.pipelines' },
   { key: 'anonymizationTemplates', labelKey: 'config.categories.anonymizationTemplates' },
+  { key: 'seedTemplates', labelKey: 'config.categories.seedTemplates' },
 ] as const;
 
 type CategoryKey = (typeof CONFIG_CATEGORIES)[number]['key'];

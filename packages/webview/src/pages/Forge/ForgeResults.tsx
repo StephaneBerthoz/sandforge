@@ -61,6 +61,7 @@ import {
   uiLocale,
 } from '../../utils/formatters';
 import { ForgeSaveTemplate } from './ForgeSaveTemplate';
+import { ForgeResultAsCode } from './ForgeResultAsCode';
 import { ForgeDecisionsResult } from './ForgeDecisionsResult';
 import { ForgeFilesResult } from './ForgeFilesResult';
 import { ForgePicklistsResult } from './ForgePicklistsResult';
@@ -1971,6 +1972,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
         size="md"
         recordCount={plannedRecords}
       />
+      {/* The run as a file, a line and a resource of sandforge.yaml. */}
+      <ForgeResultAsCode recordCount={plannedRecords} />
     </div>
   );
 };

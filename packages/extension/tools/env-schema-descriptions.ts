@@ -305,10 +305,15 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'resources.<name>{seed}.accept': ACCEPT,
   'resources.<name>{seed}.accept.automation': ACCEPT_AUTOMATION_REMOVAL,
   'resources.<name>{seed}.template':
-    `The id of one of Seed’s built-in templates, those of its gallery: ${either(SEED_TEMPLATES)}. ` +
+    `The id of one of Seed’s built-in templates, those of its gallery: ${either(SEED_TEMPLATES)}; ` +
+    'or `{ file }`, a template’s file of the project, as the Seed panel’s Export writes one. ' +
     'It goes without `objects` and `relations`: the template brings its own. Its content, not ' +
-    'its id, is what the state compares: a SandForge whose template changed replaces what ' +
-    'the old one wrote.',
+    'its id or its file’s name, is what the state compares: a template that changed replaces ' +
+    'what the old one wrote.',
+  'resources.<name>{seed}.template{object}.file':
+    'A template’s file, `*.sandforge-seed.json`, from the folder of the file: never absolute, ' +
+    'and never up out of that folder with `..`. Read and checked as `sandforge seed ' +
+    '--template-file` reads one, before any org is reached.',
   'resources.<name>{seed}.objects':
     'The objects it writes, in this order, each listed once with its count: 1 to {maxItems}. ' +
     'A resource names its `objects` or a built-in `template`, not both.',
@@ -630,6 +635,10 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     '`true`: emails and phone numbers are written as read. Without it, `false` by default, ' +
     'the clone neutralizes them before writing, emails under `.invalid` and phone numbers in ' +
     'a fictional range, whatever the source.',
+  'resources.<name>{forge}.owners':
+    'Whose the records go in as, as `sandforge clone --owners`: `same`, each record keeping ' +
+    'its owner where the target holds the same active user or queue, else the user connected; ' +
+    '`me`, the user connected.',
   'resources.<name>{forge}.maxTotal':
     `The most records a run of it may write, 1 to {maximum}; \`${figure(FORGE_DEFAULT_MAX_TOTAL)}\` ` +
     'by default. The plan’s dry run is held to it, and each run to its plan’s count below ' +

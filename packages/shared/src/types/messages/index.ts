@@ -110,6 +110,8 @@ import type {
   SeedTemplateLoadResponse,
   SeedTemplateListResponse,
   SeedTemplateDeleteResponse,
+  SeedTemplateImportRequest,
+  SeedTemplateImportResponse,
   SeedCsvExecuteRequest,
   SeedCsvValidateRequest,
   SeedCsvValidateResponse,
@@ -522,6 +524,8 @@ import type {
   ConfigImportResponse,
   ConfigCategoriesRequest,
   ConfigCategoriesResponse,
+  ConfigEnvFilesRequest,
+  ConfigEnvFilesResponse,
   ConfigValidateRequest,
   ConfigValidateResponse,
   StateSyncMessage,
@@ -721,6 +725,7 @@ export type WebViewToExtensionMessage =
   | SeedTemplateLoadRequest
   | SeedTemplateListRequest
   | SeedTemplateDeleteRequest
+  | SeedTemplateImportRequest
   | SeedCsvExecuteRequest
   | SeedCsvValidateRequest
   | SeedCloneExecuteRequest
@@ -902,6 +907,7 @@ export type WebViewToExtensionMessage =
   | ConfigExportRequest
   | ConfigImportRequest
   | ConfigCategoriesRequest
+  | ConfigEnvFilesRequest
   | ConfigValidateRequest
   // i18n (lazy locale loading)
   | I18nLocaleRequest
@@ -1004,6 +1010,7 @@ export type ExtensionToWebViewMessage =
   | SeedTemplateLoadResponse
   | SeedTemplateListResponse
   | SeedTemplateDeleteResponse
+  | SeedTemplateImportResponse
   | SeedCsvValidateResponse
   | SeedCsvExecuteResponse
   | SeedCsvErrorResponse
@@ -1241,6 +1248,7 @@ export type ExtensionToWebViewMessage =
   | ConfigExportResponse
   | ConfigImportResponse
   | ConfigCategoriesResponse
+  | ConfigEnvFilesResponse
   | ConfigValidateResponse
   | I18nLocaleResponse
   | StateSyncMessage

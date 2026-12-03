@@ -48,6 +48,7 @@ import {
   TRANSFORM_RULE_BAD_PATTERN,
   unreadablePatternRefusal,
   unreadablePatternRules,
+  SEED_TEMPLATE_FILE_MAX_CHARS,
 } from '@sandforge/shared';
 import type {
   CheckpointScopeMode,
@@ -763,6 +764,16 @@ export const seedDescribeObjectPayloadSchema = z.object({
 export const seedTemplateIdPayloadSchema = z.object({ id: opaqueIdSchema });
 export const seedTemplateSavePayloadSchema = z.object({
   template: z.record(z.string(), z.unknown()),
+});
+/**
+ * `seed:template:import` — a template's file as the gallery's Import read it:
+ * its name, and its text, bounded as a template's file is. The template it
+ * holds is checked by the handler, with `seedTemplatePayloadSchema`, and its
+ * refusal answered for the page to word.
+ */
+export const seedTemplateImportPayloadSchema = z.object({
+  fileName: z.string().max(500),
+  content: z.string().max(SEED_TEMPLATE_FILE_MAX_CHARS),
 });
 export const seedCreatePersonaPayloadSchema = z.object({
   // Empty descriptions stay legal here: the handler answers with a graceful
@@ -2171,6 +2182,7 @@ export const configCategorySchema = z.enum([
   'forgePlans',
   'pipelines',
   'anonymizationTemplates',
+  'seedTemplates',
 ]);
 
 export const configExportPayloadSchema = z.object({

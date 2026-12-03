@@ -167,7 +167,9 @@ export interface TelemetryToggleResponse extends BaseMessage {
 export interface ConfigExportRequest extends BaseMessage {
   type: 'config:export';
   payload: {
-    categories: Array<'syncMappings' | 'forgePlans' | 'pipelines' | 'anonymizationTemplates'>;
+    categories: Array<
+      'syncMappings' | 'forgePlans' | 'pipelines' | 'anonymizationTemplates' | 'seedTemplates'
+    >;
   };
 }
 
@@ -234,6 +236,21 @@ export interface ConfigValidateResponse extends BaseMessage {
     categories?: string[];
     error?: string;
   };
+}
+
+/**
+ * The `sandforge.yaml` files of the open workspace: what Home's tile reads to
+ * offer the line that plans one. Read from the workspace's files, never from
+ * an org; nothing of the file but its path is read.
+ */
+export interface ConfigEnvFilesRequest extends BaseMessage {
+  type: 'config:env-files';
+}
+
+/** The files found, each by its path from its workspace folder; none with no folder open. */
+export interface ConfigEnvFilesResponse extends BaseMessage {
+  type: 'config:env-files:response';
+  payload: { files: string[] };
 }
 
 // ─── State Synchronization Messages ─────────────────────────────────────────

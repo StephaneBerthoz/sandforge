@@ -57,6 +57,35 @@ describe('ConfigHandler', () => {
     expect(await handler.handle(msg)).toBe(false);
   });
 
+  describe('config:env-files', () => {
+    /** What the handler answers, the workspace's search given or not. */
+    async function envFiles(
+      find?: (include: string, exclude: string, max: number) => Promise<string[]>,
+    ): Promise<{ files: string[] }> {
+      const withSearch = new ConfigHandler({
+        ...deps,
+        ...(find ? { services: { findWorkspaceFiles: find } as HandlerDeps['services'] } : {}),
+      });
+      await withSearch.handle(
+        inboundRequest({ id: 'env-1', type: 'config:env-files', timestamp: Date.now() }),
+      );
+      const post = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
+      const answer = post.mock.calls.at(-1)?.[0] as BaseMessage & { payload: { files: string[] } };
+      expect(answer.type).toBe('config:env-files:response');
+      return answer.payload;
+    }
+
+    it('names the sandforge.yaml files of the workspace, outside the installed packages', async () => {
+      const find = vi.fn(async () => ['tests/sandforge.yaml', 'sandforge.yaml']);
+      expect(await envFiles(find)).toEqual({ files: ['sandforge.yaml', 'tests/sandforge.yaml'] });
+      expect(find).toHaveBeenCalledWith('**/sandforge.yaml', '**/node_modules/**', 5);
+    });
+
+    it('names none where the window has no workspace to search', async () => {
+      expect(await envFiles()).toEqual({ files: [] });
+    });
+  });
+
   it('handles config:export', async () => {
     store.set('sync:config:map-1', { source: 'Account' }, 'syncConfigs');
 

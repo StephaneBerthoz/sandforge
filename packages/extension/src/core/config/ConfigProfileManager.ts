@@ -2,8 +2,8 @@
  * Manages export and import of SandForge configuration profiles.
  *
  * A configuration profile is a JSON bundle containing sync mappings,
- * forge plans, pipeline definitions and anonymization templates. Profiles
- * can be shared between team members.
+ * forge plans, pipeline definitions, anonymization templates and Seed
+ * templates. Profiles can be shared between team members.
  */
 
 import * as z from 'zod';
@@ -18,7 +18,8 @@ import {
 } from './importedForgeTemplates.js';
 
 /** Categories of configuration that can be exported/imported. */
-export type ConfigCategory = 'syncMappings' | 'forgePlans' | 'pipelines' | 'anonymizationTemplates';
+export type ConfigCategory =
+  'syncMappings' | 'forgePlans' | 'pipelines' | 'anonymizationTemplates' | 'seedTemplates';
 
 /**
  * A category profiles listed up to 1.36, which none carries any more.
@@ -41,7 +42,14 @@ export const ConfigProfileSchema = z.object({
   exportedAt: z.string(),
   exportedBy: z.string().optional(),
   categories: z.array(
-    z.enum(['syncMappings', 'forgePlans', 'pipelines', 'anonymizationTemplates', RETIRED_CATEGORY]),
+    z.enum([
+      'syncMappings',
+      'forgePlans',
+      'pipelines',
+      'anonymizationTemplates',
+      'seedTemplates',
+      RETIRED_CATEGORY,
+    ]),
   ),
   data: z.record(z.string(), z.unknown()),
 });
@@ -99,6 +107,9 @@ const CATEGORY_PREFIXES: Record<ConfigCategory, string> = {
   forgePlans: 'forge:templates',
   pipelines: 'pipeline:saved:',
   anonymizationTemplates: 'anonymization:',
+  // The templates the Seed gallery lists as the user's, one entry each
+  // (`SeedTemplateStore`): a pipeline's Seed step names one by its id.
+  seedTemplates: 'seed:template:',
 };
 
 /**
@@ -112,6 +123,7 @@ const STORE_CATEGORIES: Record<ConfigCategory, string> = {
   forgePlans: 'forge',
   pipelines: 'pipelines',
   anonymizationTemplates: 'anonymizationTemplates',
+  seedTemplates: 'seedTemplates',
 };
 
 /**

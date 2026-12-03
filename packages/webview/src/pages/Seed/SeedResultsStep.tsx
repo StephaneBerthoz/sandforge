@@ -19,6 +19,7 @@ import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import type { ObjectLabels } from '../../utils/objectLabels';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
+import { SeedResultAsCode } from './SeedTemplateFiles';
 
 const RESULTS_STATUS_VARIANT: Record<string, BadgeVariant> = {
   success: 'success',
@@ -310,6 +311,9 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
               </span>
             )}
           </div>
+
+          {/* The run as a file of the project, a line and a resource of sandforge.yaml. */}
+          {template && <SeedResultAsCode template={template} orgName={orgName} />}
 
           {/* The org as the run filled it, kept before the testers start. */}
           <TakeCheckpointNow

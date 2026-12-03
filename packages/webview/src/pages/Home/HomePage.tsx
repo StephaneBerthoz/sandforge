@@ -35,6 +35,7 @@ import { SmartActionCard } from './SmartActionCard';
 import { CheckpointTile } from './CheckpointTile';
 import { OrgHealthCard } from './OrgHealthCard';
 import { AllModulesTile } from './AllModulesTile';
+import { EnvFileTile } from './EnvFileTile';
 
 /** Payload from org:list bridge query. */
 interface OrgListPayload {
@@ -575,6 +576,9 @@ export const HomePage: React.FC = () => {
 
         {/* Checkpoints of the selected org: none on a production org. */}
         <CheckpointTile org={connectedOrgs.find((org) => org.id === selectedOrgId)} />
+
+        {/* The workspace's sandforge.yaml, planned on the selected org. */}
+        <EnvFileTile org={connectedOrgs.find((org) => org.id === selectedOrgId)} />
       </BentoGrid>
 
       <AllModulesTile

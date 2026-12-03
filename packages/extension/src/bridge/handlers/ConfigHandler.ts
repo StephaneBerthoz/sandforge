@@ -19,7 +19,17 @@ const CONFIG_TYPES = new Set([
   'config:import',
   'config:categories',
   'config:validate',
+  'config:env-files',
 ]);
+
+/** What Home looks for in the workspace: a `sandforge.yaml` anywhere in it. */
+const ENV_FILE_GLOB = '**/sandforge.yaml';
+
+/** Where no project keeps its own: the packages a build installs. */
+const ENV_FILE_EXCLUDE = '**/node_modules/**';
+
+/** How many files Home names at most: one is all its line plans. */
+const ENV_FILES_LISTED = 5;
 
 /**
  * The workspace this window keeps its Forge templates in: its first folder,
@@ -74,8 +84,29 @@ export class ConfigHandler implements DomainHandler {
       case 'config:validate':
         this.handleValidate(msg);
         return true;
+      case 'config:env-files':
+        await this.handleEnvFiles(msg);
+        return true;
       default:
         return false;
+    }
+  }
+
+  /**
+   * The workspace's `sandforge.yaml` files, by their paths: Home offers the
+   * line that plans one. The extension never reads or writes the file: a
+   * team's file is edited by its team, and checked by `sandforge env`.
+   */
+  private async handleEnvFiles(msg: InboundRequest): Promise<void> {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    try {
+      const find = this.deps.services?.findWorkspaceFiles;
+      const files = find ? await find(ENV_FILE_GLOB, ENV_FILE_EXCLUDE, ENV_FILES_LISTED) : [];
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'config:env-files:response', { files: [...files].sort() }),
+      );
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, 'config:env-files', 'config:error', msg, err);
     }
   }
 

@@ -47,6 +47,19 @@ describe('AdminCopy', () => {
     expect(screen.queryByTestId('gaps-admin-copy-copied')).toBeNull();
   });
 
+  it('says it copied in the words it is given for that', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    render(
+      <AdminCopy text="x" testId="env" labelKey="home.envFile.copy" copiedKey="asCode.copied" />,
+    );
+
+    expect(screen.getByTestId('env').textContent).toBe('Copy the command line');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('env'));
+    });
+    expect(screen.getByTestId('env-copied').textContent).toBe('Copied');
+  });
+
   it('says the words it is given', () => {
     render(<AdminCopy text="x" testId="admin-copy" labelKey="forgeRun.review.leftOutAdmin.copy" />);
 

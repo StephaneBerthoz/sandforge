@@ -25,6 +25,7 @@ import {
 import { commandOf, typedWord } from './invocation.js';
 import { parseArgs as parseCloneArgs } from './sandforge-clone.js';
 import type { RecordTypeGiven } from '@sandforge/shared';
+import { syncConfigFileText } from '@sandforge/shared';
 import { gateSyncWrite, measureSyncWrite } from '../src/modules/sync/SyncRunGate.js';
 
 describe('what a run prints of an object', () => {
@@ -534,6 +535,23 @@ describe('a saved configuration on the command line', () => {
     const silent = readSavedConfig(JSON.stringify(saved()), orgs);
     if (!('config' in silent)) throw new Error(silent.refusal);
     expect(silent.config).not.toHaveProperty('anonymize');
+  });
+
+  it('runs the file the Saved tab exports as it is, its orgs written as roles', () => {
+    const read = readSavedConfig(syncConfigFileText(saved({ anonymize: false })), {
+      source: 'S',
+      target: 'T',
+    });
+    if (!('config' in read)) throw new Error(read.refusal);
+    expect(read.config).toMatchObject({
+      id: 'cfg-accounts',
+      sourceOrgId: 'S',
+      targetOrgId: 'T',
+      mode: 'delta',
+      files: { maxFileSizeMB: 10, maxRunMB: 100 },
+      // The configuration's own choice, which the file keeps.
+      anonymize: false,
+    });
   });
 
   it('refuses what the panel refuses, and a configuration with no id to keep it under', () => {

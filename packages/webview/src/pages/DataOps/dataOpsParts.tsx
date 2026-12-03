@@ -41,7 +41,8 @@ const LoadedEmptyPanel = lazy(() =>
 );
 
 const LoadedAnonymizePanel = lazy(() =>
-  withEnglish(() => import('./AnonymizePanel'), [])().then((module) => ({
+  // A masking's line and resource of sandforge.yaml, copied under its run.
+  withEnglish(() => import('./AnonymizePanel'), ['adminCopy', 'asCode'])().then((module) => ({
     default: module.AnonymizePanel,
   })),
 );

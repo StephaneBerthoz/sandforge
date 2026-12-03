@@ -1096,6 +1096,7 @@ export class ExtensionHandlers {
         'seed:template:load',
         'seed:template:list',
         'seed:template:delete',
+        'seed:template:import',
         'seed:list-personas',
         'seed:create-persona',
         // Agentforce test data: a scenario pack's seed and its agent's test file.
@@ -1462,7 +1463,13 @@ export class ExtensionHandlers {
 
     // Config profiles
     route(
-      ['config:export', 'config:import', 'config:categories', 'config:validate'],
+      [
+        'config:export',
+        'config:import',
+        'config:categories',
+        'config:validate',
+        'config:env-files',
+      ],
       this.configHandler,
     );
 

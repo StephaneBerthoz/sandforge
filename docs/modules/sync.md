@@ -213,6 +213,24 @@ Before execution, the Review step shows:
   configuration and SandForge's ids of its two orgs, which a sandbox refresh
   does not change: after a refresh of the target, it is what makes the next run
   read everything again.
+- **Export…**, beside each saved configuration, writes it through the Save
+  dialog as a file of your project, `<name>.sandforge-sync.json`: the
+  configuration as a run checks it, its two orgs written as their roles,
+  `source` and `target`, never the ids this machine gave them, and without the
+  dates it was saved at or any salt; its own choice to anonymize or not is
+  kept. **Copy the command line** copies the line that runs that file from a
+  terminal, a dry run first, between the two orgs by their aliases:
+  `npx sandforge sync --dry-run --source <alias> --target <alias> --config-file
+<name>.sandforge-sync.json --store .sandforge/sync`, the store keeping its
+  watermarks and the files it copied between runs, as the panel keeps them.
+  Take `--dry-run` off to write. **Import…**, under the list, reads such a file,
+  exported here or by a teammate, asks the two orgs it runs between on this
+  machine, whatever orgs the file names, and saves it among the saved
+  configurations, checked as a save is: a file that is not JSON, that holds no
+  configuration, or that a run would refuse is refused, with where, and
+  nothing is saved. A name another saved configuration has is numbered; a file
+  whose id a saved configuration has replaces it, as the command line takes the
+  file as it is: the file wins. Neither reaches an org.
 - **Open SFDMU Import**, on the tab, opens the page that turns an SFDMU
   export.json into a saved configuration, listed here once saved.
 - A run's results end on **New sync**, which goes back to the first step

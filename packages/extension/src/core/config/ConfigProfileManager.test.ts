@@ -5,6 +5,7 @@ import { importedTemplatesFor } from './importedForgeTemplates.js';
 import { ConfigStore } from '../storage/ConfigStore.js';
 import type { ConfigStoreBackend, ConfigEntry } from '../storage/ConfigStoreBackend';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
+import { SeedTemplateStore } from '../../modules/seed/SeedTemplateStore.js';
 import { RewindGrants } from '../../modules/automation/RewindGrants.js';
 import type { ForgeTemplate, SyncConfig } from '@sandforge/shared';
 
@@ -568,7 +569,7 @@ describe('ConfigProfileManager', () => {
       store.set('pipeline:history:run-1', { d: 4 }, 'pipeline-history');
 
       const categories = await manager.listCategories();
-      expect(categories).toHaveLength(4);
+      expect(categories).toHaveLength(5);
 
       const syncCat = categories.find((c) => c.category === 'syncMappings');
       expect(syncCat?.entryCount).toBe(2);
@@ -585,6 +586,43 @@ describe('ConfigProfileManager', () => {
         'forgePlans',
         'pipelines',
         'anonymizationTemplates',
+        'seedTemplates',
+      ]);
+    });
+  });
+
+  describe('seedTemplates', () => {
+    it('carries the Seed templates the gallery lists as the user’s, back where the gallery reads them', async () => {
+      const seedStore = new SeedTemplateStore(store);
+      seedStore.save({
+        id: 'seed-1',
+        name: 'Accounts and contacts',
+        description: '',
+        version: 1,
+        strategy: 'faker',
+        objects: [
+          {
+            objectApiName: 'Account',
+            recordCount: 3,
+            fieldRules: [],
+            excludedFields: [],
+            insertOrder: 0,
+            batchSize: 200,
+          },
+        ],
+        tags: [],
+        createdAt: '2026-12-01T10:00:00.000Z',
+        updatedAt: '2026-12-01T10:00:00.000Z',
+      });
+      const exported = await manager.exportProfile(['seedTemplates']);
+      expect(exported.entriesExported).toBe(1);
+
+      const otherStore = new ConfigStore(new InMemoryBackend());
+      const other = new ConfigProfileManager(otherStore);
+      const imported = await other.importProfile(exported.json!);
+      expect(imported).toMatchObject({ success: true, entriesImported: 1 });
+      expect(new SeedTemplateStore(otherStore).list().map((t) => t.name)).toEqual([
+        'Accounts and contacts',
       ]);
     });
   });

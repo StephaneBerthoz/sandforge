@@ -158,12 +158,12 @@ describe('the file', () => {
 
   it('holds a seed resource to a built-in template or its objects, one of them', () => {
     expect(refusalsOf(exampleWith(['resources', 'x'], { kind: 'seed' }))).toEqual([
-      'resources.x: A seed resource names a built-in template (template) or the objects it writes (objects): give one',
+      'resources.x: A seed resource names a template (template: a built-in one, or { file }) or the objects it writes (objects): give one',
     ]);
     expect(
       refusalsOf(exampleWith(['resources', 'accounts', 'template'], 'prebuilt-minimal-demo')),
     ).toEqual([
-      'resources.accounts.objects: A seed resource names a built-in template or its objects, not both: keep one',
+      'resources.accounts.objects: A seed resource names a template or its objects, not both: keep one',
     ]);
     expect(
       refusalsOf(
@@ -173,9 +173,7 @@ describe('the file', () => {
           relations: [],
         }),
       ),
-    ).toEqual([
-      'resources.x.relations: Relations go with objects: a built-in template brings its own',
-    ]);
+    ).toEqual(['resources.x.relations: Relations go with objects: a template brings its own']);
   });
 
   it('refuses an object listed twice in one resource, whose count would be ambiguous', () => {

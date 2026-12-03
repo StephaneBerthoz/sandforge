@@ -229,7 +229,7 @@ export function convertResource(
 ): { run: EnvKindRun; warnings: EnvFileRefusal[] } | { refusals: EnvFileRefusal[] } {
   switch (resource.kind) {
     case 'seed': {
-      const converted = seedRunOfResource(env, name, resource, now);
+      const converted = seedRunOfResource(env, name, resource, now, folder);
       if ('refusals' in converted) return converted;
       return { run: { kind: 'seed', ...converted.run }, warnings: converted.warnings };
     }

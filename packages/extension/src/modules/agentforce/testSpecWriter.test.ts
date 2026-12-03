@@ -18,6 +18,7 @@ import {
   testingCenterTestSpecSchema,
   toAgentforceStudioSpec,
   toTestingCenterSpec,
+  yamlOf,
 } from '@sandforge/shared';
 import type { AgentCatalog, AgentTestChoice, AgentTestSpecModel } from '@sandforge/shared';
 import { compileScenario } from '../seed/scenario/compileScenario';
@@ -30,7 +31,6 @@ import {
   nodeAgentTestSpecFiles,
   writeAgentTestSpec,
   writeScenarioTestSpec,
-  yamlOf,
   type AgentTestSpecFiles,
 } from './testSpecWriter';
 

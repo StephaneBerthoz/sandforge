@@ -250,6 +250,10 @@ export interface SyncConfigSummary {
   propagateDeletes?: boolean;
   /** How many of its objects hold a watermark: what "Run full next time" clears. */
   watermarks?: number;
+  /** The org it reads from, by its id in the registry: what its command line names by alias. */
+  sourceOrgId?: string;
+  /** The org it writes to, by its id in the registry. */
+  targetOrgId?: string;
 }
 
 /** Response for sync config list. */

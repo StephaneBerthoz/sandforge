@@ -889,7 +889,17 @@
       "useThis": "Utiliser",
       "templateMissing": "Ce modèle enregistré n'existe plus.",
       "recommended": "Commencez ici",
-      "useThisNamed": "Utiliser : {{name}}"
+      "useThisNamed": "Utiliser : {{name}}",
+      "export": "Exporter…",
+      "exportNamed": "Exporter {{name}} dans un fichier",
+      "import": "Importer…",
+      "imported": "{{name}} enregistré parmi vos modèles depuis le fichier.",
+      "importReplaced": "{{name}} remplacé par le fichier : un modèle enregistré avait son id.",
+      "importRefused": "Le fichier n'a pas été enregistré : un seed le refuserait.",
+      "importNotJson": "{{name}} n'est pas du JSON : rien n'a été enregistré.",
+      "importNotTemplate": "{{name}} ne contient aucun modèle de seed, avec des objets : rien n'a été enregistré.",
+      "importTooLarge": "{{name}} dépasse {{max}} caractères, plus que ce que contient un modèle de seed : rien n'a été enregistré.",
+      "importUnreadable": "{{name}} n'a pas pu être lu : rien n'a été enregistré."
     },
     "quickSeed": {
       "title": "Seed rapide",
@@ -1155,7 +1165,10 @@
       "writtenByThePlatformRefused": "Les autres restent tels que la plateforme les a écrits. Les mots de la cible :",
       "openRecord": "Ouvrir le premier enregistrement créé ({{object}}) dans {{org}}",
       "notRun": "Rien n'a encore été écrit : Lancer le seed démarre l'exécution.",
-      "title": "Résultats"
+      "title": "Résultats",
+      "exportTemplate": "Exporter le modèle…",
+      "asCodeFileLine": "La ligne lit le fichier du modèle, {{file}} : exportez-le avec Exporter le modèle… dans le dossier d'où vous lancez la ligne.",
+      "asCodeFileBoth": "La ligne et la ressource lisent le fichier du modèle, {{file}} : exportez-le avec Exporter le modèle… dans le dossier de votre sandforge.yaml."
     },
     "sampleRecordCount_one": "{{count}} enregistrement d'exemple",
     "sampleRecordCount_other": "{{count}} enregistrements d'exemple",
@@ -2011,7 +2024,20 @@
       "reading": "Lecture de la configuration enregistrée, pour dire ce que fait chacun de ses objets avant son exécution…",
       "resetDelta": "Tout relire la prochaine fois",
       "resetDeltaNamed": "Tout relire la prochaine fois pour {{name}}",
-      "resetDone": "La prochaine exécution de {{name}} lit tout."
+      "resetDone": "La prochaine exécution de {{name}} lit tout.",
+      "export": "Exporter…",
+      "exportNamed": "Exporter {{name}} dans un fichier",
+      "import": "Importer…",
+      "fileHint": "Exporter… écrit une configuration comme un fichier de votre projet, *.sandforge-sync.json, ses orgs écrites comme source et target, que sandforge sync --config-file exécute depuis un terminal. Importer… enregistre un tel fichier ici, entre deux orgs que vous choisissez.",
+      "importOrgs": "{{file}} contient la configuration {{name}}. Choisissez les deux orgs entre lesquelles elle tourne sur cette machine :",
+      "importSave": "Enregistrer la configuration",
+      "imported": "{{name}} enregistrée depuis le fichier.",
+      "importReplaced": "{{name}} remplacée par le fichier : une configuration enregistrée avait son id.",
+      "importNameTaken": "Une autre configuration enregistrée porte ce nom : le fichier n'a pas été enregistré.",
+      "importNotJson": "{{name}} n'est pas du JSON : rien n'a été enregistré.",
+      "importNotConfig": "{{name}} ne contient aucune configuration Sync, avec un nom et des objets : rien n'a été enregistré.",
+      "importTooLarge": "{{name}} dépasse {{max}} caractères, plus que ce que contient une configuration Sync : rien n'a été enregistré.",
+      "importUnreadable": "{{name}} n'a pas pu être lu : rien n'a été enregistré."
     },
     "schedules": {
       "builderTitle": "Générateur de planification",
@@ -2923,6 +2949,10 @@
       "classifiedHidden": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. Leurs champs classés vous sont cachés : donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations) pour qu'ils soient masqués.",
       "classifiedUnwritable": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. Aucun run ne peut écrire leurs champs personnels.",
       "classifiedNotRead": "Classés par l'org, rien qu'il puisse masquer : {{objects}}. L'org ne les a pas laissés lire."
+    },
+    "asCode": {
+      "rulesFileNote": "La ligne lit les règles du modèle dans {{file}} : écrivez-le avec Exporter… à côté du modèle. La ressource porte les règles comme un jeu du masking du fichier, sans aucun sel.",
+      "automaticNote": "Tout champ personnel tire ses règles de l'org à chaque run : la ligne le demande avec --anonymize-everything, et une ressource de sandforge.yaml ne le prend pas."
     }
   },
   "automation": {
@@ -4604,6 +4634,13 @@
         "endpoints": "Points d'accès qui nomment encore la production",
         "handoff": "Note de passation"
       }
+    },
+    "envFile": {
+      "title": "sandforge.yaml",
+      "plan": "Cet espace de travail déclare ses données de test dans {{file}}. Planifiez-le sur {{org}} : le plan lit l'org et n'écrit rien.",
+      "validate": "Cet espace de travail déclare ses données de test dans {{file}}. Vérifiez-le sans atteindre aucune org :",
+      "copy": "Copier la ligne de commande",
+      "copied": "Copié"
     }
   },
   "commandPalette": {
@@ -6285,6 +6322,11 @@
         "named": "{{rows}} nommés par les enregistrements du clonage",
         "readUnder": "Lu sous {{objects}} : un parent lu par id amène ses autres enfants, comme le clonage d’un enregistrement."
       }
+    },
+    "asCode": {
+      "exportTemplate": "Exporter le modèle…",
+      "templateNote": "La ligne et la ressource lisent le modèle du run, {{file}}, qui garde ses décisions, exclusions, filtres, correspondances et son anonymisation : exportez-le avec Exporter le modèle… dans le dossier de votre sandforge.yaml. La ressource nomme l'org source par son rôle, son alias lu dans SANDFORGE_SOURCE_ALIAS.",
+      "wholeOrgNote": "Un clone de toute l'org ne prend aucun modèle : la ligne et la ressource disent tout ce qu'il fait. La ressource nomme l'org source par son rôle, son alias lu dans SANDFORGE_SOURCE_ALIAS."
     }
   },
   "autopilot": {
@@ -7935,7 +7977,8 @@
       "syncMappings": "Mappings Sync",
       "forgePlans": "Modèles Forge",
       "pipelines": "Pipelines",
-      "anonymizationTemplates": "Modèles d'anonymisation"
+      "anonymizationTemplates": "Modèles d'anonymisation",
+      "seedTemplates": "Modèles de seed"
     },
     "profiles": {
       "title": "Partager la configuration",
@@ -10183,6 +10226,12 @@
       "broughtBack_other": "{{formatted}} enregistrements rendus",
       "refused": "{{formatted}} refusés"
     }
+  },
+  "asCode": {
+    "copyLine": "Copier la ligne de commande",
+    "copyYaml": "Copier comme ressource sandforge.yaml",
+    "copied": "Copié",
+    "hint": "La ligne commence en simulation : elle n'écrit rien tant que vous n'avez pas retiré --dry-run. La ressource va sous resources: de votre sandforge.yaml ; SandForge n'écrit jamais ce fichier."
   },
   "adminCopy": {
     "copy": "Copier pour l'administrateur de la cible",

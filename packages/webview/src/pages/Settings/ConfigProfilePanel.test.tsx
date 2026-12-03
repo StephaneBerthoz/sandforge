@@ -63,7 +63,14 @@ describe('ConfigProfilePanel', () => {
     fireEvent.click(screen.getByTestId('export-btn'));
 
     expect(mutations.get('config:export')).toHaveBeenCalledWith({
-      categories: ['syncMappings', 'forgePlans', 'pipelines', 'anonymizationTemplates'],
+      categories: [
+        'syncMappings',
+        'forgePlans',
+        'pipelines',
+        'anonymizationTemplates',
+        // The user's Seed templates, which a pipeline's Seed step names by id.
+        'seedTemplates',
+      ],
     });
   });
 

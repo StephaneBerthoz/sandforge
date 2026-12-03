@@ -11,6 +11,8 @@ export interface TemplateCardProps {
   item: TemplateGalleryItem;
   /** Callback when user clicks "Use This". */
   onUseThis: (item: TemplateGalleryItem) => void;
+  /** Export…: the template as a file of the project, under the name the card shows. */
+  onExport?: (item: TemplateGalleryItem, shownAs: { name: string; description: string }) => void;
 }
 
 /**
@@ -20,7 +22,7 @@ export interface TemplateCardProps {
 const BUILT_IN_TAG = 'prebuilt';
 
 /** Renders a single seed template as a card in the gallery grid. */
-export const TemplateCard: React.FC<TemplateCardProps> = ({ item, onUseThis }) => {
+export const TemplateCard: React.FC<TemplateCardProps> = ({ item, onUseThis, onExport }) => {
   const { t } = useTranslation();
 
   const displayName = item.isPrebuilt ? t(item.name) : item.name;
@@ -62,15 +64,30 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({ item, onUseThis }) =
 
           {/* Named after its template: every card's button read "Use This",
               and a screen reader's list of buttons could not tell them apart. */}
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => onUseThis(item)}
-            aria-label={t('seed.gallery.useThisNamed', { name: displayName })}
-            data-testid="btn-use-template"
-          >
-            {t('seed.gallery.useThis')}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => onUseThis(item)}
+              aria-label={t('seed.gallery.useThisNamed', { name: displayName })}
+              data-testid="btn-use-template"
+            >
+              {t('seed.gallery.useThis')}
+            </Button>
+            {onExport && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  onExport(item, { name: displayName, description: displayDescription })
+                }
+                aria-label={t('seed.gallery.exportNamed', { name: displayName })}
+                data-testid="btn-export-template"
+              >
+                {t('seed.gallery.export')}
+              </Button>
+            )}
+          </div>
         </div>
       </CardBody>
     </Card>

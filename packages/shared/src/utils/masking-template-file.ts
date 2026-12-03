@@ -15,6 +15,7 @@ import {
   type SavedTemplateRuleConfig,
 } from '../constants/saved-anonymization-templates.js';
 import type { PiiInventoryResult } from '../types/dataops.types.js';
+import { fileNameOf } from './command-line.js';
 import type {
   MaskingTemplateFile,
   MaskingTemplateFileRule,
@@ -91,17 +92,7 @@ export function maskingTemplateFileText(template: {
  * words, accents folded, `.masking.json` after it.
  */
 export function maskingTemplateFileName(name: string): string {
-  const words = name
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    // Every run is one dash by now: a dash at either end is a single one.
-    .replace(/^-/, '')
-    .replace(/-$/, '')
-    .slice(0, 60)
-    .replace(/-$/, '');
-  return `${words || 'template'}.masking.json`;
+  return fileNameOf(name, '.masking.json', 'template');
 }
 
 /** The rules an inventory gives a template, and what it gives none. */

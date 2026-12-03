@@ -889,7 +889,17 @@
       "useThis": "Use this",
       "templateMissing": "This saved template no longer exists.",
       "recommended": "Start here",
-      "useThisNamed": "Use this: {{name}}"
+      "useThisNamed": "Use this: {{name}}",
+      "export": "Export…",
+      "exportNamed": "Export {{name}} as a file",
+      "import": "Import…",
+      "imported": "{{name}} saved among your templates from the file.",
+      "importReplaced": "{{name}} replaced by the file: a saved template had its id.",
+      "importRefused": "The file was not saved: a seed run would refuse it.",
+      "importNotJson": "{{name}} is not JSON: nothing was saved.",
+      "importNotTemplate": "{{name}} holds no seed template, with objects: nothing was saved.",
+      "importTooLarge": "{{name}} is larger than {{max}} characters, more than a seed template holds: nothing was saved.",
+      "importUnreadable": "{{name}} could not be read: nothing was saved."
     },
     "quickSeed": {
       "title": "Quick Seed",
@@ -1155,7 +1165,10 @@
       "writtenByThePlatformRefused": "The others stay as the platform wrote them. The target's words:",
       "openRecord": "Open a created {{object}} in {{org}}",
       "notRun": "Nothing has been written yet: Start seeding starts the seed.",
-      "title": "Results"
+      "title": "Results",
+      "exportTemplate": "Export template…",
+      "asCodeFileLine": "The line reads the template's file, {{file}}: export it with Export template… into the folder you run the line from.",
+      "asCodeFileBoth": "The line and the resource read the template's file, {{file}}: export it with Export template… into the folder of your sandforge.yaml."
     },
     "sampleRecordCount_one": "{{count}} sample record",
     "sampleRecordCount_other": "{{count}} sample records",
@@ -2011,7 +2024,20 @@
       "reading": "Reading the saved configuration, to say what each of its objects does before it runs…",
       "resetDelta": "Run full next time",
       "resetDeltaNamed": "Run {{name}} in full next time",
-      "resetDone": "The next run of {{name}} reads everything."
+      "resetDone": "The next run of {{name}} reads everything.",
+      "export": "Export…",
+      "exportNamed": "Export {{name}} as a file",
+      "import": "Import…",
+      "fileHint": "Export… writes a configuration as a file of your project, *.sandforge-sync.json, its orgs written as source and target, which sandforge sync --config-file runs from a terminal. Import… saves such a file here, between two orgs you pick.",
+      "importOrgs": "{{file}} holds the configuration {{name}}. Pick the two orgs it runs between on this machine:",
+      "importSave": "Save configuration",
+      "imported": "{{name}} saved from the file.",
+      "importReplaced": "{{name}} replaced by the file: a saved configuration had its id.",
+      "importNameTaken": "Another saved configuration has this name: the file was not saved.",
+      "importNotJson": "{{name}} is not JSON: nothing was saved.",
+      "importNotConfig": "{{name}} holds no Sync configuration, with a name and objects: nothing was saved.",
+      "importTooLarge": "{{name}} is larger than {{max}} characters, more than a Sync configuration holds: nothing was saved.",
+      "importUnreadable": "{{name}} could not be read: nothing was saved."
     },
     "schedules": {
       "name": "Name",
@@ -2923,6 +2949,10 @@
       "classifiedHidden": "Classified by the org, nothing it can mask: {{objects}}. Their classified fields are hidden from you: give the connected user Read and Edit access to them (field-level security, in a permission set) to have them masked.",
       "classifiedUnwritable": "Classified by the org, nothing it can mask: {{objects}}. No run may write their personal fields.",
       "classifiedNotRead": "Classified by the org, nothing it can mask: {{objects}}. The org would not read them."
+    },
+    "asCode": {
+      "rulesFileNote": "The line reads the template's rules from {{file}}: write it with Export… beside the template. The resource carries the rules as a set of the file's masking, without any salt.",
+      "automaticNote": "Every personal field draws its rules from the org at each run: the line asks for it with --anonymize-everything, and a resource of sandforge.yaml does not take it."
     }
   },
   "automation": {
@@ -4604,6 +4634,13 @@
         "endpoints": "Endpoints that still name production",
         "handoff": "Handoff note"
       }
+    },
+    "envFile": {
+      "title": "sandforge.yaml",
+      "plan": "This workspace declares its test data in {{file}}. Plan it on {{org}}: the plan reads the org and writes nothing.",
+      "validate": "This workspace declares its test data in {{file}}. Check it without reaching any org:",
+      "copy": "Copy the command line",
+      "copied": "Copied"
     }
   },
   "commandPalette": {
@@ -6285,6 +6322,11 @@
         "named": "{{rows}} named by the clone’s records",
         "readUnder": "Read under {{objects}}: a parent read by id brings its other children, as the clone of one record does."
       }
+    },
+    "asCode": {
+      "exportTemplate": "Export template…",
+      "templateNote": "The line and the resource read the run's template, {{file}}, which holds its decisions, exclusions, filters, mappings and anonymization: export it with Export template… into the folder of your sandforge.yaml. The resource names the source org by its role, its alias read from SANDFORGE_SOURCE_ALIAS.",
+      "wholeOrgNote": "A clone of the whole org takes no template: the line and the resource say all it does. The resource names the source org by its role, its alias read from SANDFORGE_SOURCE_ALIAS."
     }
   },
   "autopilot": {
@@ -7935,7 +7977,8 @@
       "syncMappings": "Sync mappings",
       "forgePlans": "Forge templates",
       "pipelines": "Pipelines",
-      "anonymizationTemplates": "Anonymization templates"
+      "anonymizationTemplates": "Anonymization templates",
+      "seedTemplates": "Seed templates"
     },
     "profiles": {
       "title": "Share setup",
@@ -10183,6 +10226,12 @@
       "broughtBack_other": "{{formatted}} records brought back",
       "refused": "{{formatted}} refused"
     }
+  },
+  "asCode": {
+    "copyLine": "Copy the command line",
+    "copyYaml": "Copy as a sandforge.yaml resource",
+    "copied": "Copied",
+    "hint": "The line starts as a dry run: it writes nothing until you remove --dry-run. The resource goes under resources: in your sandforge.yaml; SandForge never writes that file."
   },
   "adminCopy": {
     "copy": "Copy for the target's admin",

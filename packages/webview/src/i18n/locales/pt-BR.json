@@ -889,7 +889,17 @@
       "useThis": "Usar este",
       "templateMissing": "Este modelo salvo não existe mais.",
       "recommended": "Comece aqui",
-      "useThisNamed": "Usar este: {{name}}"
+      "useThisNamed": "Usar este: {{name}}",
+      "export": "Exportar…",
+      "exportNamed": "Exportar {{name}} para um arquivo",
+      "import": "Importar…",
+      "imported": "{{name}} salvo entre seus modelos a partir do arquivo.",
+      "importReplaced": "{{name}} substituído pelo arquivo: um modelo salvo tinha o id dele.",
+      "importRefused": "O arquivo não foi salvo: uma execução de seed o recusaria.",
+      "importNotJson": "{{name}} não é JSON: nada foi salvo.",
+      "importNotTemplate": "{{name}} não contém nenhum modelo de seed, com objetos: nada foi salvo.",
+      "importTooLarge": "{{name}} passa de {{max}} caracteres, mais do que um modelo de seed contém: nada foi salvo.",
+      "importUnreadable": "Não foi possível ler {{name}}: nada foi salvo."
     },
     "quickSeed": {
       "title": "Seed rápido",
@@ -1155,7 +1165,10 @@
       "writtenByThePlatformRefused": "Os demais ficam como a plataforma os gravou. As palavras do destino:",
       "openRecord": "Abrir o primeiro registro criado ({{object}}) em {{org}}",
       "notRun": "Nada foi gravado ainda: Iniciar Seed inicia o seed.",
-      "title": "Resultados"
+      "title": "Resultados",
+      "exportTemplate": "Exportar modelo…",
+      "asCodeFileLine": "A linha lê o arquivo do modelo, {{file}}: exporte-o com Exportar modelo… para a pasta de onde você executa a linha.",
+      "asCodeFileBoth": "A linha e o recurso leem o arquivo do modelo, {{file}}: exporte-o com Exportar modelo… para a pasta do seu sandforge.yaml."
     },
     "sampleRecordCount_one": "{{count}} registro de amostra",
     "sampleRecordCount_other": "{{count}} registros de amostra",
@@ -2011,7 +2024,20 @@
       "reading": "Lendo a configuração salva, para dizer o que cada um de seus objetos faz antes de executá-la…",
       "resetDelta": "Executar completo na próxima vez",
       "resetDeltaNamed": "Executar {{name}} completo na próxima vez",
-      "resetDone": "A próxima execução de {{name}} lê tudo."
+      "resetDone": "A próxima execução de {{name}} lê tudo.",
+      "export": "Exportar…",
+      "exportNamed": "Exportar {{name}} para um arquivo",
+      "import": "Importar…",
+      "fileHint": "Exportar… grava uma configuração como um arquivo do seu projeto, *.sandforge-sync.json, com as orgs gravadas como source e target, que o sandforge sync --config-file executa em um terminal. Importar… salva aqui um arquivo assim, entre duas orgs que você escolhe.",
+      "importOrgs": "{{file}} contém a configuração {{name}}. Escolha as duas orgs entre as quais ela roda nesta máquina:",
+      "importSave": "Salvar configuração",
+      "imported": "{{name}} salva a partir do arquivo.",
+      "importReplaced": "{{name}} substituída pelo arquivo: uma configuração salva tinha o id dela.",
+      "importNameTaken": "Outra configuração salva tem este nome: o arquivo não foi salvo.",
+      "importNotJson": "{{name}} não é JSON: nada foi salvo.",
+      "importNotConfig": "{{name}} não contém nenhuma configuração do Sync, com um nome e objetos: nada foi salvo.",
+      "importTooLarge": "{{name}} passa de {{max}} caracteres, mais do que uma configuração do Sync contém: nada foi salvo.",
+      "importUnreadable": "Não foi possível ler {{name}}: nada foi salvo."
     },
     "schedules": {
       "builderTitle": "Construtor de agendamento",
@@ -2923,6 +2949,10 @@
       "classifiedHidden": "Classificados pela org, nada que possa mascarar: {{objects}}. Seus campos classificados estão ocultos para você: dê ao usuário conectado acesso de leitura e edição a eles (segurança em nível de campo, em um conjunto de permissões) para que sejam mascarados.",
       "classifiedUnwritable": "Classificados pela org, nada que possa mascarar: {{objects}}. Nenhuma execução pode escrever seus campos pessoais.",
       "classifiedNotRead": "Classificados pela org, nada que possa mascarar: {{objects}}. A org não deixou lê-los."
+    },
+    "asCode": {
+      "rulesFileNote": "A linha lê as regras do modelo em {{file}}: grave-o com Exportar… ao lado do modelo. O recurso leva as regras como um conjunto do masking do arquivo, sem nenhum sal.",
+      "automaticNote": "Todo campo pessoal tira suas regras da org a cada execução: a linha o pede com --anonymize-everything, e um recurso do sandforge.yaml não o aceita."
     }
   },
   "automation": {
@@ -4604,6 +4634,13 @@
         "endpoints": "Endpoints que ainda apontam para a produção",
         "handoff": "Nota de passagem"
       }
+    },
+    "envFile": {
+      "title": "sandforge.yaml",
+      "plan": "Este workspace declara seus dados de teste em {{file}}. Planeje-o em {{org}}: o plano lê a org e não grava nada.",
+      "validate": "Este workspace declara seus dados de teste em {{file}}. Verifique-o sem alcançar nenhuma org:",
+      "copy": "Copiar a linha de comando",
+      "copied": "Copiado"
     }
   },
   "commandPalette": {
@@ -6285,6 +6322,11 @@
         "named": "{{rows}} nomeados pelos registros da clonagem",
         "readUnder": "Lido sob {{objects}}: um pai lido por id traz seus outros filhos, como na clonagem de um registro."
       }
+    },
+    "asCode": {
+      "exportTemplate": "Exportar modelo…",
+      "templateNote": "A linha e o recurso leem o modelo da execução, {{file}}, com suas decisões, exclusões, filtros, mapeamentos e anonimização: exporte-o com Exportar modelo… para a pasta do seu sandforge.yaml. O recurso nomeia a org de origem pelo papel, com o alias lido de SANDFORGE_SOURCE_ALIAS.",
+      "wholeOrgNote": "Um clone da org inteira não usa modelo: a linha e o recurso dizem tudo o que ele faz. O recurso nomeia a org de origem pelo papel, com o alias lido de SANDFORGE_SOURCE_ALIAS."
     }
   },
   "autopilot": {
@@ -7935,7 +7977,8 @@
       "syncMappings": "Mapeamentos de Sync",
       "forgePlans": "Modelos do Forge",
       "pipelines": "Pipelines",
-      "anonymizationTemplates": "Modelos de anonimização"
+      "anonymizationTemplates": "Modelos de anonimização",
+      "seedTemplates": "Modelos de seed"
     },
     "profiles": {
       "title": "Compartilhar a configuração",
@@ -10183,6 +10226,12 @@
       "broughtBack_other": "{{formatted}} registros trazidos de volta",
       "refused": "{{formatted}} recusados"
     }
+  },
+  "asCode": {
+    "copyLine": "Copiar a linha de comando",
+    "copyYaml": "Copiar como recurso do sandforge.yaml",
+    "copied": "Copiado",
+    "hint": "A linha começa como simulação: não grava nada até você remover --dry-run. O recurso vai em resources: do seu sandforge.yaml; o SandForge nunca grava esse arquivo."
   },
   "adminCopy": {
     "copy": "Copiar para o administrador do destino",

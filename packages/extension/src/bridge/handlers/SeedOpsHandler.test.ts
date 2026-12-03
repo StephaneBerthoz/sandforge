@@ -4,8 +4,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SeedOpsHandler } from './SeedOpsHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
-import type { BaseMessage, DescribedSeedField, SeedExecutionResult } from '@sandforge/shared';
-import { DEFAULT_ROBUSTNESS_CONFIG, describedFieldRule } from '@sandforge/shared';
+import type {
+  BaseMessage,
+  DescribedSeedField,
+  SeedExecutionResult,
+  SeedTemplate,
+} from '@sandforge/shared';
+import {
+  DEFAULT_ROBUSTNESS_CONFIG,
+  describedFieldRule,
+  seedTemplateFileText,
+} from '@sandforge/shared';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { ChunkedBulkExecutor } from '../../core/engine/ChunkedBulkExecutor.js';
@@ -1490,6 +1499,99 @@ describe('SeedOpsHandler', () => {
       };
       expect(response.type).toBe('seed:template:delete:response');
       expect(response.payload.success).toBe(false);
+    });
+  });
+
+  describe('seed:template:import', () => {
+    /** Import a file's text, and what the host answered. */
+    async function importing(content: string): Promise<{
+      answer: Record<string, unknown>;
+      saved: () => Promise<Array<{ id: string; name: string; objectCount: number }>>;
+    }> {
+      const post = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
+      post.mockClear();
+      await handler.handle(
+        inboundRequest({
+          id: 'req-import',
+          type: 'seed:template:import',
+          timestamp: Date.now(),
+          payload: { fileName: 'accounts.sandforge-seed.json', content },
+        } as BaseMessage),
+      );
+      const answer = (post.mock.calls[0]?.[0] as BaseMessage & { payload: Record<string, unknown> })
+        .payload;
+      const saved = async () => {
+        post.mockClear();
+        await handler.handle(
+          inboundRequest({ id: 'req-list', type: 'seed:template:list', timestamp: Date.now() }),
+        );
+        return (
+          post.mock.calls[0]?.[0] as BaseMessage & {
+            payload: { templates: Array<{ id: string; name: string; objectCount: number }> };
+          }
+        ).payload.templates;
+      };
+      return { answer, saved };
+    }
+
+    it('saves the template a file holds among the gallery’s, as Export wrote it', async () => {
+      const { answer, saved } = await importing(
+        seedTemplateFileText(validSeedTemplate() as unknown as SeedTemplate),
+      );
+      expect(answer).toEqual({
+        success: true,
+        id: expect.any(String),
+        name: 'seed-from-ui',
+        replaced: false,
+      });
+      expect(await saved()).toEqual([
+        expect.objectContaining({ name: 'seed-from-ui', objectCount: 1 }),
+      ]);
+    });
+
+    it('replaces the saved template of the same id: the file wins', async () => {
+      const first = await importing(
+        seedTemplateFileText(validSeedTemplate() as unknown as SeedTemplate),
+      );
+      const id = first.answer['id'] as string;
+      const again = await importing(
+        seedTemplateFileText({
+          ...validSeedTemplate(),
+          id,
+          name: 'renamed in the file',
+        } as unknown as SeedTemplate),
+      );
+      expect(again.answer).toEqual({
+        success: true,
+        id,
+        name: 'renamed in the file',
+        replaced: true,
+      });
+      expect(await again.saved()).toEqual([
+        expect.objectContaining({ id, name: 'renamed in the file' }),
+      ]);
+    });
+
+    it('refuses a file a seed run would refuse, saying where, and saves nothing', async () => {
+      const template = validSeedTemplate();
+      (template.objects as Array<Record<string, unknown>>)[0]!.objectApiName = "Account' OR '1'='1";
+      const { answer, saved } = await importing(JSON.stringify(template));
+      expect(answer).toEqual({
+        success: false,
+        issues: [expect.stringMatching(/^objects\.0\.objectApiName: /)],
+      });
+      expect(await saved()).toEqual([]);
+    });
+
+    it('refuses a file that is not JSON, or holds no objects', async () => {
+      expect((await importing('{')).answer).toEqual({
+        success: false,
+        issues: ['the file is not JSON'],
+      });
+      expect((await importing('{"name":"x"}')).answer).toEqual({
+        success: false,
+        issues: ['the file holds no objects: it is not a seed template'],
+      });
     });
   });
 

@@ -12,6 +12,7 @@ import type {
   ScenarioCompileOptions,
   ScenarioPack,
   SeedTemplate,
+  SeedTemplateImportResponse,
   PersonaMsg,
   SeedExecutionResult,
   SeedExecuteRequest,
@@ -28,6 +29,7 @@ import {
   type ForgeTargetAutomation,
   type MutedAutomation,
   orgDisplayName,
+  readSeedTemplateFile,
 } from '@sandforge/shared';
 import {
   isMuteRefusedError,
@@ -86,6 +88,7 @@ import {
   seedDescribeObjectPayloadSchema,
   seedTemplateIdPayloadSchema,
   seedTemplateSavePayloadSchema,
+  seedTemplateImportPayloadSchema,
   seedCreatePersonaPayloadSchema,
   seedAutomationPayloadSchema,
   seedTemplatePayloadSchema,
@@ -572,6 +575,16 @@ function buildOfflineReplayHint(
  */
 const MAX_RESULT_ENTRIES_PER_OBJECT = 1_000;
 
+/** The issues of a refused template file said at most, the first ones. */
+const IMPORT_ISSUES_SAID = 10;
+
+/** Why a file was not read as a template, before its schema is. */
+const SEED_FILE_UNREAD = {
+  too_large: 'the file is larger than a seed template is',
+  not_json: 'the file is not JSON',
+  not_template: 'the file holds no objects: it is not a seed template',
+} as const;
+
 /** The result as it is posted to the webview, with its per-object lists capped. */
 function capResultForBridge(result: SeedExecutionResult): SeedExecutionResult {
   if (!Array.isArray(result.objectResults)) return result;
@@ -617,6 +630,7 @@ const SEED_TYPES = new Set([
   'seed:template:load',
   'seed:template:list',
   'seed:template:delete',
+  'seed:template:import',
   'seed:list-personas',
   'seed:create-persona',
   'seed:scenario:packs',
@@ -896,6 +910,9 @@ export class SeedOpsHandler implements DomainHandler {
         return true;
       case 'seed:template:delete':
         await this.handleTemplateDelete(msg);
+        return true;
+      case 'seed:template:import':
+        this.handleTemplateImport(msg);
         return true;
       case 'seed:list-personas':
         await this.handleListPersonas(msg);
@@ -1260,6 +1277,63 @@ export class SeedOpsHandler implements DomainHandler {
       }
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'seed:template:save', 'seed:error', msg, err);
+    }
+  }
+
+  /**
+   * Import…: a template's file, read with `readSeedTemplateFile` and checked
+   * by `seedTemplatePayloadSchema`, the schema `seed:execute` and `sandforge
+   * seed --template-file` check a template with, so the gallery lists no
+   * template a run would refuse. A file whose id a saved template has
+   * replaces it, as a run of the command line takes the file as it is; any
+   * other is saved as a new one. A refusal says the first issues, each with
+   * where it is, and saves nothing.
+   */
+  private handleTemplateImport(msg: InboundRequest): void {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const parsed = validatePayload(seedTemplateImportPayloadSchema, msg, 'seed:error', this.deps);
+    if (!parsed) return;
+    const answer = (payload: SeedTemplateImportResponse['payload']): void => {
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'seed:template:import:response', payload),
+      );
+    };
+    try {
+      const read = readSeedTemplateFile(parsed.content);
+      if (!read.ok) {
+        answer({ success: false, issues: [SEED_FILE_UNREAD[read.reason]] });
+        return;
+      }
+      const checked = seedTemplatePayloadSchema.safeParse(read.template);
+      if (!checked.success) {
+        answer({
+          success: false,
+          issues: checked.error.issues
+            .slice(0, IMPORT_ISSUES_SAID)
+            .map((issue) => `${issue.path.join('.') || 'the template'}: ${issue.message}`),
+        });
+        return;
+      }
+      const given = checked.data as unknown as SeedTemplate;
+      const id = typeof given.id === 'string' && given.id !== '' ? given.id : undefined;
+      const replaced = id !== undefined && this.templateManager.get(id) !== undefined;
+      const template = {
+        ...given,
+        version: typeof given.version === 'number' ? given.version : 1,
+        objects: checked.data.objects.map((object) => ({
+          ...object,
+          batchSize: object.batchSize ?? 200,
+        })),
+      } as SeedTemplate;
+      const saved = replaced
+        ? this.templateManager.update(id, template)
+        : this.templateManager.create(template);
+      this.deps.log(
+        `[TX] seed:template:import:response ${replaced ? 'replaced' : 'saved'} ${saved.id}`,
+      );
+      answer({ success: true, id: saved.id, name: saved.name, replaced });
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, 'seed:template:import', 'seed:error', msg, err);
     }
   }
 

@@ -53,6 +53,8 @@ const loadResults = loadOnce(() =>
   withEnglish(
     () => import('./ForgeResults'),
     [
+      'adminCopy',
+      'asCode',
       'automationMute',
       'checkpointNotes',
       'dataops',

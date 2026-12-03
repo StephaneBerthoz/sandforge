@@ -6,6 +6,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { useTemplateGallery } from './useTemplateGallery';
 import type { TemplateGalleryItem } from './useTemplateGallery';
 import { TemplateCard } from './TemplateCard';
+import { SeedTemplateImport, useSeedTemplateExport } from './SeedTemplateFiles';
 
 /** Props for the TemplateGallery component. */
 export interface TemplateGalleryProps {
@@ -32,7 +33,18 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
   onOpenSettled,
 }) => {
   const { t } = useTranslation();
-  const { items, loading, listed, error, loadFullTemplate } = useTemplateGallery();
+  const { items, loading, listed, error, loadFullTemplate, refresh } = useTemplateGallery();
+  const { exportTemplate } = useSeedTemplateExport();
+
+  /** Export…: the template loaded whole, under the name its card shows. */
+  const handleExport = useCallback(
+    async (item: TemplateGalleryItem, shownAs: { name: string; description: string }) => {
+      const template = await loadFullTemplate(item.id);
+      if (!template) return;
+      exportTemplate(item.isPrebuilt ? { ...template, ...shownAs } : template);
+    },
+    [loadFullTemplate, exportTemplate],
+  );
 
   const handleUseThis = useCallback(
     async (item: TemplateGalleryItem) => {
@@ -69,11 +81,15 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
 
   return (
     <div className="flex flex-col gap-(--sf-space-3)" data-testid="template-gallery">
-      <div>
-        <h2 className="text-sm font-semibold text-(--sf-text-primary)">
-          {t('seed.gallery.title')}
-        </h2>
-        <p className="text-xs text-(--sf-text-secondary) mt-0.5">{t('seed.gallery.subtitle')}</p>
+      <div className="flex flex-wrap items-start justify-between gap-(--sf-space-2)">
+        <div>
+          <h2 className="text-sm font-semibold text-(--sf-text-primary)">
+            {t('seed.gallery.title')}
+          </h2>
+          <p className="text-xs text-(--sf-text-secondary) mt-0.5">{t('seed.gallery.subtitle')}</p>
+        </div>
+        {/* A template's file, exported here or by a teammate, among the user's. */}
+        <SeedTemplateImport onImported={refresh} />
       </div>
 
       {shownError && (
@@ -86,7 +102,12 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
           had just handed the keyboard to went with it. */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {items.map((item) => (
-          <TemplateCard key={item.id} item={item} onUseThis={handleUseThis} />
+          <TemplateCard
+            key={item.id}
+            item={item}
+            onUseThis={handleUseThis}
+            onExport={(each, shownAs) => void handleExport(each, shownAs)}
+          />
         ))}
         {loading && (
           <div data-testid="gallery-skeleton">

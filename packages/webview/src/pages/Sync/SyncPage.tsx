@@ -76,6 +76,7 @@ import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { SyncConfigFileActions, SyncConfigImport } from './SyncConfigFiles';
 
 /** Tab options for the Sync page. `schedules` is the Saved tab, by the id it always had. */
 type SyncTab = 'sync' | 'history' | 'schedules' | 'realtime';
@@ -501,6 +502,12 @@ export const SyncPage: React.FC = () => {
                   handleOpenSavedConfig(configId, label);
                 }}
                 onImportSfdmu={() => navigate('migration')}
+                renderConfigFile={(config, disabled) => (
+                  <SyncConfigFileActions config={config} disabled={disabled} />
+                )}
+                renderConfigImport={(saved, disabled) => (
+                  <SyncConfigImport saved={saved} disabled={disabled} />
+                )}
                 runDisabled={busy}
               />
             </Suspense>

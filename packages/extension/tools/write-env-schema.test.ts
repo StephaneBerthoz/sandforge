@@ -584,7 +584,7 @@ describe('a sandforge.yaml, checked as the editor checks it', () => {
 
     expect(holdsTo(shipped, neither)).toEqual([]);
     expect(envFileSchema.safeParse(neither).error?.issues.map((issue) => issue.message)).toEqual([
-      'A seed resource names a built-in template (template) or the objects it writes (objects): give one',
+      'A seed resource names a template (template: a built-in one, or { file }) or the objects it writes (objects): give one',
     ]);
   });
 });

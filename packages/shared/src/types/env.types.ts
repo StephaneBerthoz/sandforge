@@ -169,8 +169,11 @@ export interface EnvSeedResource {
   kind: 'seed';
   dependsOn?: string[];
   accept?: EnvAccept;
-  /** A built-in template's id. */
-  template?: string;
+  /**
+   * A built-in template's id, or a template's file of the project, from the
+   * folder of the file, as the Seed panel exports one.
+   */
+  template?: string | { file: string };
   objects?: EnvSeedObject[];
   relations?: EnvSeedRelation[];
   /** The locale the names, addresses and phone numbers are drawn in, as `fr_FR`. */
