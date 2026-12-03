@@ -196,6 +196,13 @@ export interface AuditObjectCounts {
    * run that lost it read as one that never met it. Absent otherwise.
    */
   skipped?: 'counted' | 'uncounted';
+  /**
+   * Of a Sync object matched on fields (`SyncObjectConfig.matchKey`): the
+   * target fields its records were found by, names alone. The records found
+   * are among the updated, those found by none among the created. Absent
+   * for any other object.
+   */
+  matchedOn?: string[];
 }
 
 /** Report definition */

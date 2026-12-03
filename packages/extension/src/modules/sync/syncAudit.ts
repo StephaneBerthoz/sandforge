@@ -27,6 +27,9 @@ export function syncAuditObjects(results: readonly SyncObjectResult[]): AuditObj
       ...emptyCounts(result.objectApiName),
       failed: result.failed + (result.delta?.deleteFailed ?? 0),
       deleted: result.delta?.deleted ?? 0,
+      // The fields an object matched on fields found its records by: the
+      // records found are its updated, those found by none its created.
+      ...(result.matchKey ? { matchedOn: [...result.matchKey.fields] } : {}),
     };
     switch (result.operation) {
       case 'insert':

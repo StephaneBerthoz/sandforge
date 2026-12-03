@@ -618,6 +618,92 @@ describe('a saved configuration on the command line', () => {
   });
 });
 
+describe('--match', () => {
+  const PRODUCTS = ['--source', 'SRC', '--target', 'TGT', '--object', 'Product2'];
+
+  it('matches an object on fields, an upsert unless --operation update says otherwise', () => {
+    const upsert = buildConfig(parseArgs(argv(...PRODUCTS, '--match', 'Product2=ProductCode')));
+    expect(upsert.objects[0]).toMatchObject({
+      objectApiName: 'Product2',
+      operation: 'upsert',
+      matchKey: ['ProductCode'],
+    });
+    expect(upsert.objects[0].externalIdField).toBeUndefined();
+
+    const update = buildConfig(
+      parseArgs(argv(...PRODUCTS, '--operation', 'update', '--match', 'Product2=ProductCode,Family')),
+    );
+    expect(update.objects[0]).toMatchObject({
+      operation: 'update',
+      matchKey: ['ProductCode', 'Family'],
+    });
+  });
+
+  it('leaves the other objects of the line as they were', () => {
+    const config = buildConfig(
+      parseArgs(argv(...PRODUCTS, '--object', 'Account', '--match', 'Product2=ProductCode')),
+    );
+    expect(config.objects[1]).toMatchObject({ objectApiName: 'Account', operation: 'insert' });
+    expect(config.objects[1]).not.toHaveProperty('matchKey');
+  });
+
+  it('refuses, exit 2, an object given with an External ID and with fields to match on', () => {
+    const { code, message } = refuse(
+      '--source',
+      'SRC',
+      '--target',
+      'TGT',
+      '--object',
+      'Product2:ProductCode',
+      '--match',
+      'Product2=ProductCode',
+    );
+    expect(code).toBe(2);
+    expect(message).toContain('not both');
+  });
+
+  it('refuses, exit 2, an object not given with --object, and a key of Id', () => {
+    expect(refuse(...PRODUCTS, '--match', 'Account=Name')).toMatchObject({ code: 2 });
+    expect(refuse(...PRODUCTS, '--match', 'Product2=Id').message).toContain(
+      'cannot be matched on Id',
+    );
+  });
+
+  it('is carried by the configuration file, and refused beside it', () => {
+    const { code, message } = refuse(
+      '--config-file',
+      'catalog.sync.json',
+      '--store',
+      'store',
+      '--source',
+      'SRC',
+      '--target',
+      'TGT',
+      '--match',
+      'Product2=ProductCode',
+    );
+    expect(code).toBe(2);
+    expect(message).toContain('--match');
+  });
+
+  it('is in the help, with the line a dry run and a run print', () => {
+    let help = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+      help += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('exit');
+    }) as never);
+    try {
+      parseArgs(argv('--help'));
+    } catch {
+      // The help exits.
+    }
+    expect(help).toContain('--match <Object>=<Field>[,<Field>...]');
+  });
+});
+
 describe('buildConfig', () => {
   it('neutralizes emails and phone numbers unless --keep-contact-points is given', () => {
     // Absent, the run neutralizes them, as the panel's run does.

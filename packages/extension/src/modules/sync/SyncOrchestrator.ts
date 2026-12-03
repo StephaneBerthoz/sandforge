@@ -1077,6 +1077,7 @@ function countedWriteOf(
       batchSize: objectConfig.batchSize,
       ...(key ? { overwriteKey: key } : {}),
       ...(passes ? { lookupPasses: passes } : {}),
+      ...(syncMatchKeyOf(objectConfig) ? { matchKeyed: true as const } : {}),
     };
   });
   // An object the target will take no record of is counted apart: its rows

@@ -225,6 +225,7 @@ import {
   readCutRemedy,
 } from '../src/modules/sync/syncReadCap.js';
 import { commandOf, typedWord } from './invocation.js';
+import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import {
   toolingQueriesOver,
   toolingValidationRules,
@@ -357,6 +358,19 @@ Required:
                          turns that object's operation into an upsert.
 
 Options:
+  --match <Object>=<Field>[,<Field>...]
+                         find the target's records of an object given with
+                         --object by one to three of its fields, when the
+                         orgs share no ids and the target has no External ID
+                         (repeatable, one per object): the target is read by
+                         them before the write, a record found is updated,
+                         one found by none is created, unless --operation
+                         update, which creates none; a key two target
+                         records or two rows hold is refused, and the fields
+                         are written as read. The run and the dry run print
+                         "matched on ..." per object, and --json gives
+                         matchKey under each object. Not with
+                         --object <Object>:<Field>
   --operation <op>       insert | upsert | update       (default: insert)
                          Per-object ":<Field>" wins over this.
   --where <obj=clause>   SOQL WHERE for one object (repeatable)
@@ -668,6 +682,8 @@ SIGHUP: its file keeps what it created.
 interface ObjectSpec {
   objectApiName: string;
   externalIdField?: string;
+  /** The fields it is matched on in the target (`--match`). */
+  matchKey?: string[];
 }
 
 /** Everything the command line settled. */
@@ -731,6 +747,7 @@ interface CliArgs {
 /** The flags whose settings a saved configuration carries itself. */
 const CONFIG_FILE_SETTINGS: readonly string[] = [
   '--object',
+  MATCH_FLAG,
   '--where',
   '--operation',
   '--batch-size',
@@ -773,6 +790,7 @@ const RUN_FLAGS: CommandFlags = {
     '--source',
     '--target',
     '--object',
+    MATCH_FLAG,
     '--operation',
     '--where',
     '--batch-size',
@@ -942,6 +960,16 @@ export function parseArgs(
     process.stderr.write(`--operation takes insert, upsert or update, not "${operationRaw}".\n`);
     process.exit(2);
   }
+  // The fields an object is matched on in the target: see `matchKeysOfLine`.
+  const matched = matchKeysOfLine(collect(MATCH_FLAG), objects, operationRaw);
+  if ('refusal' in matched) {
+    process.stderr.write(`${matched.refusal}\n`);
+    process.exit(2);
+  }
+  for (const spec of objects) {
+    const key = matched.keys.get(spec.objectApiName);
+    if (key) spec.matchKey = key;
+  }
 
   const where: Record<string, string> = {};
   for (const pair of collect('--where')) {
@@ -1065,9 +1093,17 @@ export function buildConfig(args: CliArgs): SyncConfig {
   const objects: SyncObjectConfig[] = args.objects.map((spec, index) => ({
     objectApiName: spec.objectApiName,
     externalIdField: spec.externalIdField,
+    ...(spec.matchKey ? { matchKey: spec.matchKey } : {}),
     // An external Id is only useful as a match key, so naming one chooses the
-    // operation with it rather than leaving the two to disagree.
-    operation: spec.externalIdField ? 'upsert' : args.operation,
+    // operation with it rather than leaving the two to disagree; so do fields
+    // to match on, an update kept.
+    operation: spec.externalIdField
+      ? 'upsert'
+      : spec.matchKey
+        ? args.operation === 'update'
+          ? 'update'
+          : 'upsert'
+        : args.operation,
     fieldMappings: [],
     transformRules: [],
     excludedFields: [],
@@ -1446,6 +1482,7 @@ const UNWRITABLE_WORDS: Readonly<
   notUpdateable: 'the user the run writes as may not edit its records',
   unread: 'it did not describe the object',
   notAKey: 'its upsert matches on a field that is neither an External ID nor an idLookup field',
+  notAMatchKey: 'it is matched on a field it cannot find a record by as the run writes it',
 };
 
 /**
@@ -1757,6 +1794,7 @@ export function simulationLines(
     if (o.alreadyLinked !== undefined) {
       lines.push(`      ${alreadyLinkedWords(o.alreadyLinked)}`);
     }
+    if (o.matchKey) lines.push(`      ${matchKeyLine(o.matchKey)}`);
     if ((o.encryptedLeftOut ?? []).length > 0) {
       lines.push(`      ${encryptedLeftOutLine(o.encryptedLeftOut ?? [])}`);
     }
@@ -1888,9 +1926,11 @@ export function objectWrittenLines(
     | 'lookupsSetAfter'
     | 'writtenWithoutFields'
     | 'encryptedLeftOut'
+    | 'matchKey'
   >,
 ): string[] {
   const lines: string[] = [];
+  if (result.matchKey) lines.push(matchKeyLine(result.matchKey));
   if ((result.encryptedLeftOut ?? []).length > 0) {
     lines.push(encryptedLeftOutLine(result.encryptedLeftOut ?? []));
   }

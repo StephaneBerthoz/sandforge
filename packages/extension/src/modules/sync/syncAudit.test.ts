@@ -30,6 +30,36 @@ describe('syncAuditObjects', () => {
     ]);
   });
 
+  it('names the fields an object matched on fields found its records by, and no value', () => {
+    const [counted] = syncAuditObjects([
+      result({
+        objectApiName: 'Product2',
+        operation: 'upsert',
+        success: 5,
+        failed: 3,
+        upsertSplit: { created: 1, updated: 4 },
+        matchKey: {
+          fields: ['ProductCode'],
+          found: 4,
+          notFound: 1,
+          ambiguous: 1,
+          repeated: 2,
+          empty: 0,
+          keptAsRead: [],
+        },
+      }),
+    ]);
+
+    expect(counted).toEqual({
+      objectApiName: 'Product2',
+      created: 1,
+      updated: 4,
+      deleted: 0,
+      failed: 3,
+      matchedOn: ['ProductCode'],
+    });
+  });
+
   it('splits an upsert as the org said, and counts apart what it said neither of', () => {
     expect(
       syncAuditObjects([

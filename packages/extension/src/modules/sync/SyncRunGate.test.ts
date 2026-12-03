@@ -517,6 +517,28 @@ describe('the API requests of a run, priced as its writer sends them', () => {
 describe('what a run sends its target from its gate on, beside its writes', () => {
   const ID = { characters: 20, wide: false };
 
+  it('prices the reads of the key of an object matched on fields, a statement for 200 rows', () => {
+    const keyed = (rows: number) => [
+      {
+        objectApiName: 'Product2',
+        operation: 'upsert' as const,
+        rows,
+        overwriteKey: ID,
+        matchKeyed: true as const,
+      },
+    ];
+    const unkeyed = (rows: number) => [{ ...keyed(rows)[0], matchKeyed: undefined }];
+
+    expect(
+      syncRequestsPastTheGate({ objects: keyed(201) }, {}) -
+        syncRequestsPastTheGate({ objects: unkeyed(201) }, {}),
+    ).toBe(2);
+    expect(
+      syncRequestsPastTheGate({ objects: keyed(200) }, {}) -
+        syncRequestsPastTheGate({ objects: unkeyed(200) }, {}),
+    ).toBe(1);
+  });
+
   it('prices, before each call that writes over records, the reads of what it writes over, by its key', () => {
     // 600 accounts updated by id: one Bulk API job, read in four statements
     // of 181 before it; the rows a duplicate rule may have refused in it sent

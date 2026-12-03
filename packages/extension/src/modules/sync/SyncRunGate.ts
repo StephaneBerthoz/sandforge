@@ -143,7 +143,16 @@ export interface SyncCountedObject {
    * written (`settleCycle`). Absent when its write carries no such lookup.
    */
   lookupPasses?: { within?: number; cycle?: number };
+  /**
+   * Set on an object matched on fields (`SyncObjectConfig.matchKey`): the run
+   * reads the target for the key of its rows before it writes them, a
+   * statement for two hundred values of its first field at most.
+   */
+  matchKeyed?: true;
 }
+
+/** Most values of a key's first field one read of the target names (`keyBatches`). */
+const MATCH_KEY_VALUES_PER_READ = 200;
 
 /** An object of a run the target will take no record of as the run writes it, and why. */
 export interface SyncUnwritableObject extends SyncCountedObject {
@@ -418,7 +427,10 @@ function writeCallsOf(
  *   statement, and updated with the fields the run's rows hold, calls of the
  *   object's batch size, each read first as any update;
  * - once the mute's lease assigned a permission set, a describe of each
- *   object whose record types the run reads again (`describedAgain`).
+ *   object whose record types the run reads again (`describedAgain`);
+ * - of each object matched on fields, the reads of its key before its write
+ *   (`resolveMatchKeys`), a statement for two hundred rows at most, which
+ *   keys long enough to be cut at four thousand characters exceed.
  *
  * Counted nowhere, they were sent past the price the run was held to: a
  * run updating 600 accounts priced at its three calls sent four reads more;
@@ -452,6 +464,8 @@ export function syncRequestsPastTheGate(
     if (object.rows <= 0 || object.operation === 'delete') continue;
     // The rows refused sent again, a call a pass at the least.
     requests += SENT_AGAIN_FLOOR.length;
+    // The reads of the key of an object matched on fields, before its write.
+    if (object.matchKeyed) requests += Math.ceil(object.rows / MATCH_KEY_VALUES_PER_READ);
     // The lookups set once the rows are in, by updates of the rows that
     // hold them through the same writer: those within the write, then those
     // of the cycle, whose lookups at records as read go apart.
