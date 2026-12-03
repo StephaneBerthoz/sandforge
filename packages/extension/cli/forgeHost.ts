@@ -38,6 +38,7 @@ import { join } from 'node:path';
 import { createPanelHost } from './panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring } from './panelHost.js';
 import type { PIIDetector } from '../src/core/precheck/PIIDetector.js';
+import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
 
 /** A question the editor would put in a modal, as this host is asked it. */
 export interface HostQuestion {
@@ -221,6 +222,18 @@ export async function createForgeHost(options: ForgeHostOptions): Promise<ForgeH
       });
       wiring.handlers.setInfraServices(infra);
       wiring.handlers.setBackgroundRegistry(infra.backgroundRegistry);
+      // What each Seed run created, kept under the extension's storage as
+      // the extension keeps it (`extension.ts`): without it, a CSV import
+      // through the host answered no runId, and the History's removal of
+      // the panel's seeds listed none.
+      wiring.handlers.setSeedRunCreations(
+        nodeSeedRunCreations(storagePath, (run) =>
+          log(
+            `  the record of the Seed run ${run.runId}, started ${run.startedAt}, was dropped ` +
+              'to keep the runs kept on this machine within their bound',
+          ),
+        ),
+      );
       built.wiring = { ...wiring, piiDetector: infra.piiDetector };
     },
   });

@@ -15,6 +15,7 @@ vi.mock(
 );
 
 import { createForgeHost, goOn, hostVscode, type HostQuestion } from './forgeHost.js';
+import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
 
 describe('hostVscode', () => {
   it('asks the caller what a modal asks, and logs the rest', async () => {
@@ -97,6 +98,33 @@ describe('createForgeHost', () => {
       });
       expect(removal.outcome).toBe('failed');
       expect(removal.message?.payload).toMatchObject({ code: 'RUN_NOT_IN_HISTORY' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the Seed runs where the extension keeps them, under its storage: a run kept there is listed for its removal', async () => {
+    // Without the store, a CSV import through the host answered no runId,
+    // and seed:removal:list answered no run: a gate of the panel's History
+    // could not take one back.
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-forge-host-seed-'));
+    try {
+      const host = await createForgeHost({ storeDir: dir, log: () => undefined, waitMs: 5_000 });
+      await nodeSeedRunCreations(host.storagePath).record({
+        runId: 'run-csv',
+        targetOrgId: '00D000000000008AAA',
+        startedAt: new Date(Date.now() - 2 * 60_000).toISOString(),
+        finishedAt: new Date(Date.now() - 60_000).toISOString(),
+        status: 'success',
+        objectResults: [{ objectApiName: 'Contact', createdIds: ['003000000000001AAA'] }],
+      });
+
+      const listed = await host.request({ type: 'seed:removal:list' });
+
+      expect(listed.outcome).toBe('answered');
+      expect(listed.message?.payload).toMatchObject({
+        runs: [{ runId: 'run-csv', created: 1 }],
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
