@@ -189,6 +189,15 @@ What a restore does, in order:
   of it; a batch whose values cannot be read is written whole. **Write every
   row of the backup back** in the restore's question, or `--rewrite-all` with
   `sandforge backup --restore`, upserts every row, the unchanged ones included
+- Reads again, by `Id` and with the fields it wrote, each batch of rows the
+  org said it saved: a before-save Flow, an Apex trigger or a workflow field
+  update answers success and holds another value. A row the org holds
+  otherwise is not counted as restored: the result names it per object with
+  the fields that differ, never a value, says the likely cause, and the
+  restore is partial -- `notHeld` in the answer and in `--json`, exit code 3
+  with `sandforge backup --restore` and `sandforge dataops anonymize --restore`. A batch
+  that cannot be read again is said in the log, its rows not proven. One
+  request more per batch of 200
 - Reports progress per object, reading the backup 200 records at a time:
   backups taken before records went one to a line, and those kept in extension
   state before files, are read as they were written

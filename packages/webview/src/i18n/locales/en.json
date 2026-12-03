@@ -2176,6 +2176,7 @@
     "restoreSyncNote": "Kept by a Sync run: the values the records it wrote over held before it. Removing that run in Sync puts them back too.",
     "restoreIncludeChanged": "Also restore the records changed or deleted since the run",
     "restoreKeptChanged": "Left as they are, changed or deleted since the Sync run: {{objects}}. To put them back too, tick “Also restore the records changed or deleted since the run” and restore again.",
+    "restoreNotHeld": "Written back, but the org holds other values once read again: its automation (a before-save Flow, an Apex trigger, a workflow field update) set them again. Not counted as restored: {{objects}}.",
     "restoreRunNotKept": "The Sync run this backup belongs to is no longer kept on this machine, so when it last wrote is unknown: every record reads as changed since it.",
     "selectTemplate": "Select a template",
     "noTemplates": "No templates available",

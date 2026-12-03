@@ -88,23 +88,10 @@ export async function rowsToRestore(
   objectApiName: string,
   rows: ReadonlyArray<Record<string, unknown>>,
 ): Promise<RowsToRestore> {
-  const ids = rows.map((row) => row.Id).filter(isRecordId);
-  const fields = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter(
-    (field) => field.toLowerCase() !== 'id',
-  );
-  if (ids.length === 0 || fields.length === 0) return { write: [...rows], unchanged: 0 };
-
-  const now = new Map<string, Record<string, unknown>>();
-  try {
-    for (const group of columnGroups(fields)) {
-      for (const row of await readRecordsById(conn, objectApiName, group, ids)) {
-        if (typeof row.Id !== 'string') continue;
-        now.set(keyOf(row.Id), { ...now.get(keyOf(row.Id)), ...row });
-      }
-    }
-  } catch (err: unknown) {
-    return { write: [...rows], unchanged: 0, unread: extractErrorMessage(err) };
-  }
+  const read = await heldNow(conn, objectApiName, rows);
+  if (read === undefined) return { write: [...rows], unchanged: 0 };
+  if ('unread' in read) return { write: [...rows], unchanged: 0, unread: read.unread };
+  const now = read.now;
 
   const write = rows.filter((row) => {
     const held = isRecordId(row.Id) ? now.get(keyOf(row.Id)) : undefined;
@@ -114,6 +101,137 @@ export async function rowsToRestore(
     );
   });
   return { write, unchanged: rows.length - write.length };
+}
+
+/**
+ * What the org holds now of the records of `rows`, by their first fifteen
+ * characters, read by Id with the fields the rows name — a few columns at a
+ * time for a wide object; undefined when the rows name no record or no
+ * field, and why when the read failed.
+ */
+async function heldNow(
+  conn: Pick<OrgSession, 'query'>,
+  objectApiName: string,
+  rows: ReadonlyArray<Record<string, unknown>>,
+): Promise<{ now: Map<string, Record<string, unknown>> } | { unread: string } | undefined> {
+  const ids = rows.map((row) => row.Id).filter(isRecordId);
+  const fields = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter(
+    (field) => field.toLowerCase() !== 'id',
+  );
+  if (ids.length === 0 || fields.length === 0) return undefined;
+  const now = new Map<string, Record<string, unknown>>();
+  try {
+    for (const group of columnGroups(fields)) {
+      for (const row of await readRecordsById(conn, objectApiName, group, ids)) {
+        if (typeof row.Id !== 'string') continue;
+        now.set(keyOf(row.Id), { ...now.get(keyOf(row.Id)), ...row });
+      }
+    }
+  } catch (err: unknown) {
+    return { unread: extractErrorMessage(err) };
+  }
+  return { now };
+}
+
+/** What the org holds of the rows a restore wrote, read again once it answered. */
+export interface HeldAfterWrite {
+  /** Rows the org said it saved and holds otherwise now. */
+  notHeld: number;
+  /** Of those, per field, how many it holds otherwise: names alone, never a value. */
+  fields: Record<string, number>;
+  /** Why the org could not be read again, when it could not: nothing is proven held then. */
+  unread?: string;
+}
+
+/**
+ * Of the rows a restore wrote and the org said it saved, those it holds
+ * otherwise now, read again by Id as {@link rowsToRestore} reads before the
+ * write. The org answers success for a row a before-save flow, a trigger or
+ * a workflow field update then changes: counted as restored, the value of
+ * the backup was not what the org held, and nothing said so. A row the read
+ * does not find, or whose field it does not answer, is not proven otherwise.
+ *
+ * @param rows - The rows written, as the restore sent them: `Id` and the fields it wrote.
+ */
+export async function heldAfterWrite(
+  conn: Pick<OrgSession, 'query'>,
+  objectApiName: string,
+  rows: ReadonlyArray<Record<string, unknown>>,
+): Promise<HeldAfterWrite> {
+  const read = await heldNow(conn, objectApiName, rows);
+  if (read === undefined) return { notHeld: 0, fields: {} };
+  if ('unread' in read) return { notHeld: 0, fields: {}, unread: read.unread };
+  const fields: Record<string, number> = {};
+  let notHeld = 0;
+  for (const row of rows) {
+    const held = isRecordId(row.Id) ? read.now.get(keyOf(row.Id)) : undefined;
+    if (!held) continue;
+    const otherwise = Object.keys(row).filter(
+      (field) =>
+        field.toLowerCase() !== 'id' && field in held && !sameValue(row[field], held[field]),
+    );
+    if (otherwise.length === 0) continue;
+    notHeld++;
+    for (const field of otherwise) fields[field] = (fields[field] ?? 0) + 1;
+  }
+  return { notHeld, fields };
+}
+
+/** What a restore's answer says of the rows the org holds otherwise after the write, per object. */
+export interface NotHeldAnswer {
+  total: number;
+  objects: Array<{ objectApiName: string; count: number; fields: string[] }>;
+}
+
+/**
+ * The rows a restore wrote that the org holds otherwise once read again, per
+ * object and field, as its answer and its sentence say them: names and
+ * counts, never a value nor an Id.
+ */
+export class NotHeldTally {
+  private readonly of = new Map<string, { count: number; fields: Set<string> }>();
+
+  /** Count what a read after one write found of `objectApiName`. */
+  add(objectApiName: string, held: Pick<HeldAfterWrite, 'notHeld' | 'fields'>): void {
+    if (held.notHeld === 0) return;
+    const object = this.of.get(objectApiName) ?? { count: 0, fields: new Set<string>() };
+    object.count += held.notHeld;
+    for (const field of Object.keys(held.fields)) object.fields.add(field);
+    this.of.set(objectApiName, object);
+  }
+
+  total(): number {
+    let total = 0;
+    for (const { count } of this.of.values()) total += count;
+    return total;
+  }
+
+  /** What the answer carries; undefined when the org held every row as written. */
+  answer(): NotHeldAnswer | undefined {
+    if (this.of.size === 0) return undefined;
+    return {
+      total: this.total(),
+      objects: [...this.of].map(([objectApiName, { count, fields }]) => ({
+        objectApiName,
+        count,
+        fields: [...fields].sort(),
+      })),
+    };
+  }
+
+  /** What the restore's message adds, `; …`; empty when the org held every row as written. */
+  sentence(): string {
+    const answer = this.answer();
+    if (!answer) return '';
+    const objects = answer.objects
+      .map((o) => `${o.objectApiName} ${o.count} (${o.fields.join(', ')})`)
+      .join(', ');
+    return (
+      `; ${answer.total} written back that the org holds otherwise after the write — its ` +
+      'automation (a before-save Flow, an Apex trigger, a workflow field update) set them again: ' +
+      objects
+    );
+  }
 }
 
 /** What reading the records of a Sync run's backup in the org needs: a query, the recycle bin's included. */

@@ -2176,6 +2176,7 @@
     "restoreSyncNote": "Von einem Sync-Lauf aufbewahrt: die Werte, die die von ihm überschriebenen Datensätze vor ihm hatten. Diesen Lauf in Sync zu entfernen, stellt sie ebenfalls wieder her.",
     "restoreIncludeChanged": "Auch die seit dem Lauf geänderten oder gelöschten Datensätze wiederherstellen",
     "restoreKeptChanged": "Unverändert gelassen, seit dem Sync-Lauf geändert oder gelöscht: {{objects}}. Um auch sie wiederherzustellen, „Auch die seit dem Lauf geänderten oder gelöschten Datensätze wiederherstellen“ anhaken und erneut wiederherstellen.",
+    "restoreNotHeld": "Zurückgeschrieben, aber die Org enthält beim erneuten Lesen andere Werte: Ihre Automatisierung (ein Before-Save-Flow, ein Apex-Trigger, eine Workflow-Feldaktualisierung) hat sie wieder gesetzt. Nicht als wiederhergestellt gezählt: {{objects}}.",
     "restoreRunNotKept": "Der Sync-Lauf, zu dem diese Sicherung gehört, wird auf diesem Rechner nicht mehr aufbewahrt: Wann er zuletzt geschrieben hat, ist unbekannt, daher gilt jeder Datensatz als seitdem geändert.",
     "selectTemplate": "Vorlage auswählen",
     "noTemplates": "Keine Vorlagen verfügbar",

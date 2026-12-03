@@ -2176,6 +2176,7 @@
     "restoreSyncNote": "Guardado por una ejecución de Sync: los valores que tenían antes de ella los registros que sobrescribió. Quitar esa ejecución en Sync también los devuelve.",
     "restoreIncludeChanged": "Restaurar también los registros modificados o eliminados desde la ejecución",
     "restoreKeptChanged": "Sin tocar, modificados o eliminados desde la ejecución de Sync: {{objects}}. También se devuelven al restaurar de nuevo con «Restaurar también los registros modificados o eliminados desde la ejecución» marcado.",
+    "restoreNotHeld": "Reescritos, pero la org guarda otros valores al volver a leerlos: su automatización (un Flow antes de guardar, un desencadenador de Apex, una actualización de campo de flujo de trabajo) los volvió a poner. No se cuentan como restaurados: {{objects}}.",
     "restoreRunNotKept": "La ejecución de Sync a la que pertenece este respaldo ya no se conserva en esta máquina: no se sabe cuándo escribió por última vez, así que cada registro cuenta como modificado desde entonces.",
     "selectTemplate": "Seleccionar una plantilla",
     "noTemplates": "No hay plantillas disponibles",

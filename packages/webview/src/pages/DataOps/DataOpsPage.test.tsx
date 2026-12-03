@@ -1845,6 +1845,25 @@ describe('DataOpsPage', () => {
       });
     });
 
+    it('names what the org held otherwise once the restore read it again, from its answer', () => {
+      mockRollbackMutationState = {
+        ...mockRollbackMutationState,
+        data: {
+          status: 'partial',
+          totalRestored: 2,
+          totalFailed: 0,
+          totalUnchanged: 0,
+          notHeld: {
+            total: 1,
+            objects: [{ objectApiName: 'Contact', count: 1, fields: ['Title'] }],
+          },
+        },
+      };
+      selectBackup();
+
+      expect(screen.getByTestId('restore-not-held').textContent).toContain('Contact 1 (Title)');
+    });
+
     it('says what the restore wrote and what it found unchanged, from its answer', () => {
       mockRollbackMutationState = {
         ...mockRollbackMutationState,

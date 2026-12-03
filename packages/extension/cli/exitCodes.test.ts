@@ -28,6 +28,15 @@ describe('the exit codes of the command lines', () => {
         keptChanged: { total: 4, objects: [] },
       }),
     ).toBe(3);
+    // Written back, and held otherwise once read again: the org's automation
+    // set them again, whatever the status says.
+    expect(
+      restoreExitCode({
+        status: 'success',
+        totalFailed: 0,
+        notHeld: { total: 1, objects: [] },
+      }),
+    ).toBe(3);
   });
 
   it('takes the worst of the codes a step came to: a failure, then an unstable verdict, then a partial one', () => {

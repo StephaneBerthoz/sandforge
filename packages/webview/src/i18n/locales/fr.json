@@ -2176,6 +2176,7 @@
     "restoreSyncNote": "Gardée par une exécution Sync : les valeurs qu'avaient avant elle les enregistrements qu'elle a écrasés. Retirer cette exécution dans Sync les remet aussi.",
     "restoreIncludeChanged": "Restaurer aussi les enregistrements modifiés ou supprimés depuis l'exécution",
     "restoreKeptChanged": "Laissés tels quels, modifiés ou supprimés depuis l'exécution Sync : {{objects}}. Pour les remettre aussi, cochez « Restaurer aussi les enregistrements modifiés ou supprimés depuis l'exécution » et restaurez à nouveau.",
+    "restoreNotHeld": "Réécrits, mais l'org contient d'autres valeurs à la relecture : son automatisation (un Flow avant enregistrement, un déclencheur Apex, une mise à jour de champ de workflow) les a remises. Non comptés comme restaurés : {{objects}}.",
     "restoreRunNotKept": "L'exécution Sync à laquelle appartient cette sauvegarde n'est plus gardée sur cette machine : on ne sait pas quand elle a écrit pour la dernière fois, et chaque enregistrement compte comme modifié depuis.",
     "selectTemplate": "Sélectionner un modèle",
     "noTemplates": "Aucun modèle disponible",

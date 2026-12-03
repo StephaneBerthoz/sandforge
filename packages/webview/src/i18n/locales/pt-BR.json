@@ -2176,6 +2176,7 @@
     "restoreSyncNote": "Guardado por uma execução do Sync: os valores que os registros que ela sobrescreveu tinham antes dela. Remover essa execução no Sync também os devolve.",
     "restoreIncludeChanged": "Restaurar também os registros alterados ou excluídos desde a execução",
     "restoreKeptChanged": "Deixados como estão, alterados ou excluídos desde a execução do Sync: {{objects}}. Eles também voltam ao restaurar de novo com “Restaurar também os registros alterados ou excluídos desde a execução” marcado.",
+    "restoreNotHeld": "Regravados, mas a org guarda outros valores ao ler de novo: a automação dela (um Flow antes de salvar, um gatilho Apex, uma atualização de campo de fluxo de trabalho) os definiu de novo. Não contados como restaurados: {{objects}}.",
     "restoreRunNotKept": "A execução do Sync à qual este backup pertence não é mais guardada nesta máquina: não se sabe quando ela gravou pela última vez, então cada registro conta como alterado desde então.",
     "selectTemplate": "Selecionar um modelo",
     "noTemplates": "Nenhum modelo disponível",

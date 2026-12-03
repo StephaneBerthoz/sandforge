@@ -40,6 +40,11 @@ export interface RestoreCounts {
     runNotKept?: boolean;
   };
   /**
+   * Rows written back that the org holds otherwise once read again — its
+   * automation set them again —, per object, with the fields that differ.
+   */
+  notHeld?: ReadonlyArray<{ objectApiName: string; count: number; fields: readonly string[] }>;
+  /**
    * Of a set of slices, the slices written back, and those restored before,
    * which the restore did not read again.
    */
@@ -512,6 +517,18 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           {t('dataops.restoreKeptChanged', {
             objects: lastRestore.keptChanged.objects
               .map((o) => `${o.objectApiName} ${formatNumber(o.count)}`)
+              .join(', '),
+          })}
+        </p>
+      )}
+
+      {/* What the org's automation set again as the restore wrote it: read
+          again by Id, named by object and field, never counted as restored. */}
+      {lastRestore?.notHeld && !isRestoring && (
+        <p className="text-xs text-text-secondary" role="status" data-testid="restore-not-held">
+          {t('dataops.restoreNotHeld', {
+            objects: lastRestore.notHeld
+              .map((o) => `${o.objectApiName} ${formatNumber(o.count)} (${o.fields.join(', ')})`)
               .join(', '),
           })}
         </p>

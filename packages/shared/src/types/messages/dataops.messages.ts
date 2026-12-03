@@ -733,6 +733,17 @@ export interface DataOpsRollbackResponse extends BaseMessage {
       runNotKept?: true;
     };
     /**
+     * Rows the restore wrote and the org said it saved that it holds
+     * otherwise once read again by Id — a before-save Flow, an Apex trigger or
+     * a workflow field update set them again —, per object, with the fields
+     * that differ: names and counts, never a value. Not counted in
+     * `totalRestored`; the restore is partial. Absent when it held every row.
+     */
+    notHeld?: {
+      total: number;
+      objects: Array<{ objectApiName: string; count: number; fields: string[] }>;
+    };
+    /**
      * The backup held only part of some object — it stopped at the cap, its
      * read failed, or its file is no longer all there — and the restore left
      * the rest of that object as it is; `message` names each one.

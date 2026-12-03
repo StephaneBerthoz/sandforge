@@ -112,7 +112,9 @@ import { resolveOrgTier, getQueryLimits } from '../../core/common/queryLimits.js
 import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import type { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import {
+  NotHeldTally,
   changedSinceRun,
+  heldAfterWrite,
   mergedById,
   rowsToRestore,
   withoutRecords,
@@ -4461,6 +4463,8 @@ export class DataOpsHandler implements DomainHandler {
       let totalFailed = 0;
       /** Rows the org already held as the backup does, which the restore did not write. */
       let totalUnchanged = 0;
+      /** Rows it wrote that the org holds otherwise once read again: its automation set them. */
+      const notHeld = new NotHeldTally();
       const restoreErrors: Array<{ objectApiName: string; message: string }> = [];
       /** Per object, the rows read of the backup: fewer than it lists are said. */
       const rowsRead = new Map<string, number>();
@@ -4592,6 +4596,8 @@ export class DataOpsHandler implements DomainHandler {
         let successCount = 0;
         let failureCount = 0;
         let unchangedCount = 0;
+        /** Of the rows the org said it saved, those it holds otherwise once read again. */
+        let notHeldCount = 0;
         let read = 0;
         for await (const batch of batches) {
           // Stopped between two batches, as a masking run stops between two
@@ -4679,6 +4685,21 @@ export class DataOpsHandler implements DomainHandler {
             failureCount++;
             collectDmlError(restoreErrors, safeObj, r.errors);
           }
+          // Read again, by Id, what the org said it saved: a before-save Flow,
+          // a trigger or a field update answers success and holds another value.
+          const after = await heldAfterWrite(
+            { query: async (soql) => conn.query<Record<string, unknown>>(soql) },
+            safeObj,
+            arr.flatMap((r, at) => (r.success && toWrite[at] ? [toWrite[at]] : [])),
+          );
+          if (after.unread !== undefined) {
+            this.deps.log(
+              `[WARN] Rollback on ${safeObj}: what was written could not be read again, so ` +
+                `it is not proven held — ${after.unread}`,
+            );
+          }
+          notHeld.add(safeObj, after);
+          notHeldCount += after.notHeld;
         }
         checkApiLimits(conn.limitInfo, `dataops:rollback upsert ${safeObj}`);
         // The lines read, as the backup counts them, merged or not; a set's
@@ -4687,7 +4708,7 @@ export class DataOpsHandler implements DomainHandler {
           obj.objectApiName,
           (rowsRead.get(obj.objectApiName) ?? 0) + (merged && !cancelled ? merged.lines() : read),
         );
-        totalRestored += successCount;
+        totalRestored += successCount - notHeldCount;
         totalFailed += failureCount;
         totalUnchanged += unchangedCount;
         // An upsert on the record's own Id writes over a record that exists —
@@ -4704,7 +4725,7 @@ export class DataOpsHandler implements DomainHandler {
           sliceResults.push({
             index: obj.slice.index,
             objectApiName: safeObj,
-            restored: successCount,
+            restored: successCount - notHeldCount,
             failed: failureCount,
             unchanged: unchangedCount,
           });
@@ -4729,11 +4750,13 @@ export class DataOpsHandler implements DomainHandler {
       }
 
       const totalKeptChanged = keptChanged.reduce((sum, object) => sum + object.count, 0);
-      const ran = dmlStatus(totalRestored, totalFailed);
+      const ran = dmlStatus(totalRestored + notHeld.total(), totalFailed);
       // Records left holding the run's values make a restore partial, as they
-      // make the run's removal in Sync.
+      // make the run's removal in Sync; so do rows the org's automation set
+      // again as they were written.
       const status =
-        (cancelled && totalFailed === 0) || (totalKeptChanged > 0 && ran === 'success')
+        (cancelled && totalFailed === 0) ||
+        ((totalKeptChanged > 0 || notHeld.total() > 0) && ran === 'success')
           ? 'partial'
           : ran;
       if (run) {
@@ -4793,11 +4816,12 @@ export class DataOpsHandler implements DomainHandler {
             'still hold the values they had, and the same restore puts them back'
           : totalFailed > 0
             ? `Rollback ${status}: ${totalRestored} restored, ${totalFailed} rejected by the org`
-            : // Records held back, changed since the Sync run: partial, as its
-              // status says, and not completed.
-              totalKeptChanged > 0
+            : // Records held back, changed since the Sync run, or set again by
+              // the org's automation: partial, as its status says, and not completed.
+              totalKeptChanged > 0 || notHeld.total() > 0
               ? `Rollback partial: ${totalRestored} records restored`
               : `Rollback completed: ${totalRestored} records restored`) +
+        notHeld.sentence() +
         (totalUnchanged > 0
           ? `; ${totalUnchanged} already held the backup's values and were not written`
           : '') +
@@ -4841,6 +4865,7 @@ export class DataOpsHandler implements DomainHandler {
               },
             }
           : {}),
+        ...(notHeld.answer() ? { notHeld: notHeld.answer() } : {}),
         errors: restoreErrors,
         ...(shortfall !== '' ? { partial: true } : {}),
         ...(cancelled ? { cancelled: true } : {}),
@@ -4858,6 +4883,7 @@ export class DataOpsHandler implements DomainHandler {
         shortfall !== '' ||
         cancelled ||
         totalKeptChanged > 0 ||
+        notHeld.total() > 0 ||
         duplicatesLeft(duplicates)
       ) {
         sendNotification(

@@ -138,6 +138,36 @@ function keptChangedOf(value: unknown): RestoreCounts['keptChanged'] {
 }
 
 /**
+ * What a restore wrote back that the org holds otherwise once read again, as
+ * its answer says it (`DataOpsRollbackResponse.notHeld`); undefined when it
+ * held every row, or the answer does not say it in that shape.
+ */
+function notHeldOf(value: unknown): RestoreCounts['notHeld'] {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { objects } = value as { objects?: unknown };
+  if (!Array.isArray(objects)) return undefined;
+  const counted = objects.flatMap((object: unknown) => {
+    const { objectApiName, count, fields } = (object ?? {}) as {
+      objectApiName?: unknown;
+      count?: unknown;
+      fields?: unknown;
+    };
+    return typeof objectApiName === 'string' && typeof count === 'number' && count > 0
+      ? [
+          {
+            objectApiName,
+            count,
+            fields: Array.isArray(fields)
+              ? fields.filter((f): f is string => typeof f === 'string')
+              : [],
+          },
+        ]
+      : [];
+  });
+  return counted.length > 0 ? counted : undefined;
+}
+
+/**
  * Of a restore of a set of slices, the slices it wrote back and those it
  * did not read again, restored before, as its answer lists them; undefined
  * for a restore of no set.
@@ -730,6 +760,7 @@ export const DataOpsPage: React.FC = () => {
   /** What the last restore wrote, left alone and had refused, from its answer. */
   const restored = rollbackMutation.data;
   const keptChanged = keptChangedOf(restored?.keptChanged);
+  const notHeld = notHeldOf(restored?.notHeld);
   const restoredSlices = restoredSlicesOf(restored?.slices);
   const lastRestore =
     restored && typeof restored.totalRestored === 'number'
@@ -738,6 +769,7 @@ export const DataOpsPage: React.FC = () => {
           unchanged: typeof restored.totalUnchanged === 'number' ? restored.totalUnchanged : 0,
           failed: typeof restored.totalFailed === 'number' ? restored.totalFailed : 0,
           ...(keptChanged ? { keptChanged } : {}),
+          ...(notHeld ? { notHeld } : {}),
           ...(restoredSlices ? { slices: restoredSlices } : {}),
         }
       : undefined;

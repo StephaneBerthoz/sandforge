@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  NotHeldTally,
   changedSinceRun,
+  heldAfterWrite,
   mergedById,
   rowsToRestore,
   sameValue,
@@ -116,6 +118,85 @@ describe('rowsToRestore', () => {
 
     expect(outcome).toEqual({ write: [{ LastName: 'No id' }], unchanged: 0 });
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe('heldAfterWrite', () => {
+  it('reads again by Id the rows the org said it saved, and names by field those it holds otherwise, without a value', async () => {
+    // A before-save flow set every title back: the org answered success.
+    const org = orgHolding([
+      { Id: contactId(1), Title: 'Set by the flow', LastName: 'One' },
+      { Id: contactId(2), Title: 'Set by the flow', LastName: 'Two' },
+      { Id: contactId(3), Title: 'Buyer', LastName: 'Three' },
+    ]);
+
+    const held = await heldAfterWrite(org, 'Contact', [
+      { Id: contactId(1), Title: 'Buyer', LastName: 'One' },
+      { Id: contactId(2), Title: 'Owner', LastName: 'Second' },
+      { Id: contactId(3), Title: 'Buyer', LastName: 'Three' },
+    ]);
+
+    expect(held).toEqual({ notHeld: 2, fields: { LastName: 1, Title: 2 } });
+    expect(org.sent).toHaveLength(1);
+    expect(JSON.stringify(held)).not.toContain('Buyer');
+  });
+
+  it('holds as written a row the read again does not find, or whose field it does not answer', async () => {
+    // An answer that names the record but not the field, as no org gives it.
+    const org = {
+      query: vi.fn().mockResolvedValue({ totalSize: 1, records: [{ Id: contactId(1) }] }),
+    };
+
+    const held = await heldAfterWrite(org, 'Contact', [
+      { Id: contactId(1), Title: 'Buyer' },
+      { Id: contactId(2), Title: 'Buyer' },
+    ]);
+
+    expect(held).toEqual({ notHeld: 0, fields: {} });
+  });
+
+  it('says why it could not read the org again, and proves nothing held then', async () => {
+    const held = await heldAfterWrite(
+      { query: vi.fn().mockRejectedValue(new Error('REQUEST_LIMIT_EXCEEDED')) },
+      'Contact',
+      [{ Id: contactId(1), Title: 'Buyer' }],
+    );
+
+    expect(held).toEqual({ notHeld: 0, fields: {}, unread: 'REQUEST_LIMIT_EXCEEDED' });
+  });
+
+  it('reads nothing of no row', async () => {
+    const org = orgHolding([]);
+    await expect(heldAfterWrite(org, 'Contact', [])).resolves.toEqual({ notHeld: 0, fields: {} });
+    expect(org.sent).toEqual([]);
+  });
+});
+
+describe('NotHeldTally', () => {
+  it('adds up, per object, the rows held otherwise and the fields, and says them with the likely cause', () => {
+    const tally = new NotHeldTally();
+    tally.add('Contact', { notHeld: 2, fields: { Title: 2 } });
+    tally.add('Account', { notHeld: 0, fields: {} });
+    tally.add('Contact', { notHeld: 1, fields: { Department: 1, Title: 1 } });
+
+    expect(tally.total()).toBe(3);
+    expect(tally.answer()).toEqual({
+      total: 3,
+      objects: [{ objectApiName: 'Contact', count: 3, fields: ['Department', 'Title'] }],
+    });
+    expect(tally.sentence()).toBe(
+      '; 3 written back that the org holds otherwise after the write — its automation (a ' +
+        'before-save Flow, an Apex trigger, a workflow field update) set them again: Contact 3 ' +
+        '(Department, Title)',
+    );
+  });
+
+  it('says nothing, and answers nothing, when the org held every row as written', () => {
+    const tally = new NotHeldTally();
+    tally.add('Contact', { notHeld: 0, fields: {} });
+
+    expect(tally.answer()).toBeUndefined();
+    expect(tally.sentence()).toBe('');
   });
 });
 

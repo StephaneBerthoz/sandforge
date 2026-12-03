@@ -1761,6 +1761,49 @@ describe('DataOpsHandler', () => {
         expect(rollbackPayload()?.totalFailed).toBe(0);
         expect(posted().filter((m) => m.type === 'notification')).toHaveLength(0);
       });
+
+      it('reads again what the org said it saved, and calls partial, by object and field, what its automation set otherwise', async () => {
+        // A before-save flow forces the name of one account: the org answers
+        // success for the three, and holds that one otherwise after the write.
+        const names = new Map(threeRecords.map((r) => [r.Id, 'Changed since']));
+        const upsert = vi.fn(async (rows: Array<{ Id: string; Name: string }>) =>
+          rows.map((row) => {
+            names.set(row.Id, row.Id.endsWith('2') ? 'Forced by the flow' : row.Name);
+            return { success: true, id: row.Id };
+          }),
+        );
+        const query = vi.fn(async (soql: string) => {
+          if (soql.includes('IsDeleted = true')) return { totalSize: 0, records: [] };
+          const records = [...names].map(([Id, Name]) => ({ Id, Name }));
+          return { totalSize: records.length, records };
+        });
+        const { getJsforceConnection } = await import('../../core/connection/ConnectionHelper.js');
+        vi.mocked(getJsforceConnection).mockResolvedValue({
+          describe: vi.fn().mockResolvedValue(accountDescribe),
+          sobject: vi.fn(() => ({ upsert })),
+          query,
+          soap: { undelete: vi.fn().mockResolvedValue([]) },
+        } as never);
+        deps.configStore = configStoreWithBackup('org-1', threeRecords);
+
+        await handler.handle(rollbackMsg('org-1'));
+
+        expect(rollbackPayload()).toMatchObject({
+          status: 'partial',
+          totalRestored: 2,
+          totalFailed: 0,
+          notHeld: {
+            total: 1,
+            objects: [{ objectApiName: 'Account', count: 1, fields: ['Name'] }],
+          },
+        });
+        expect(rollbackPayload()?.message).toContain(
+          '1 written back that the org holds otherwise after the write',
+        );
+        expect(JSON.stringify(rollbackPayload())).not.toContain('Forced by the flow');
+        const notes = posted().filter((m) => m.type === 'notification');
+        expect(notes).toHaveLength(1);
+      });
     });
 
     describe('audit trail', () => {

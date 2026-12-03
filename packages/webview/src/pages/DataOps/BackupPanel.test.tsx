@@ -702,6 +702,24 @@ describe('BackupPanel', () => {
       );
     });
 
+    it('names by object and field what the org’s automation set again as the restore wrote it', () => {
+      render(
+        <BackupPanel
+          backups={[kept]}
+          lastRestore={{
+            written: 2,
+            unchanged: 0,
+            failed: 0,
+            notHeld: [{ objectApiName: 'Contact', count: 1200, fields: ['Department', 'Title'] }],
+          }}
+        />,
+      );
+
+      expect(screen.getByTestId('restore-not-held').textContent).toBe(
+        en.dataops.restoreNotHeld.replace('{{objects}}', 'Contact 1,200 (Department, Title)'),
+      );
+    });
+
     it('says why every record read as changed since a run no longer kept', () => {
       render(
         <BackupPanel
