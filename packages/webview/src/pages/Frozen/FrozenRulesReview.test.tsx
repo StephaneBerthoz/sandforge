@@ -13,7 +13,10 @@ import { FrozenRulesReview } from './FrozenRulesReview';
 /** What each mutation answers, by its request, set by each test; `mutate` records what it is sent. */
 const mutations = vi.hoisted(() => ({
   mutate: vi.fn(),
-  state: {} as Record<string, Pick<BridgeMutationState<unknown>, 'data' | 'loading' | 'error'>>,
+  state: {} as Record<
+    string,
+    Partial<Pick<BridgeMutationState<unknown>, 'data' | 'loading' | 'error'>>
+  >,
 }));
 
 vi.mock('../../hooks/useBridgeMutation', () => ({
