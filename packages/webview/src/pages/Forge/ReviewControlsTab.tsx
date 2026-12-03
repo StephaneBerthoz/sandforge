@@ -14,9 +14,11 @@ import {
   withFieldRename,
   withObjectFilter,
   withOwnerMapping,
+  withOwners,
   withRecordCap,
 } from '../../utils/forgeRunControls';
 import { clonesWholeOrg } from './forgeRunConfig';
+import { ReviewOwnersChoice } from './ReviewOwnersChoice';
 import { RECORD_LIMIT_PRESETS } from './useForgeForm';
 import { uiLocale } from '../../utils/formatters';
 
@@ -542,6 +544,10 @@ const RunControls: React.FC<ControlProps> = ({ config, apply }) => {
           </select>
         </div>
       )}
+      <ReviewOwnersChoice
+        config={config}
+        onChoose={(owners) => apply(withOwners(config, owners), 'owners')}
+      />
       <OwnerMappings config={config} apply={apply} idPrefix={id} />
     </section>
   );

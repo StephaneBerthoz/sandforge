@@ -67,6 +67,7 @@ import { ForgePicklistsResult } from './ForgePicklistsResult';
 import { ForgeCurrenciesResult } from './ForgeCurrenciesResult';
 import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLine';
 import { ForgeContactPointsResult } from './ForgeContactPointsResult';
+import { ForgeOwnersResult } from './ForgeOwnersResult';
 import { estimatedApiCallsOf } from './forgeApiCalls';
 import { ForgeResultsRemoval } from './ForgeResultsRemoval';
 import { ForgeResultsVerify } from './ForgeResultsVerify';
@@ -1594,6 +1595,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       {result?.contactPoints && (
         <ForgeContactPointsResult report={result.contactPoints} simulation={simulation} />
       )}
+
+      {/* Whose the records went in as: kept, or given to the user the run
+          wrote as, with why. */}
+      {result?.owners && <ForgeOwnersResult report={result.owners} simulation={simulation} />}
 
       {/* The decisions taken on Review the run applied, each with the rows it
           changed: a simulation applies them as a real run does. */}

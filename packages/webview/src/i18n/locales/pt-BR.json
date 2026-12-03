@@ -5990,6 +5990,14 @@
         "label": "Registros de cada objeto, no máximo",
         "none": "Sem limite: todos os registros do escopo"
       },
+      "ownersChoice": {
+        "legend": "Proprietários não atribuídos abaixo",
+        "same": "Manter o mesmo usuário ou a mesma fila que a org de destino tem",
+        "me": "Dar os registros ao usuário com que a execução escreve",
+        "default": "(padrão)",
+        "hintRecords": "O mesmo usuário é procurado pelo ID e depois pelo nome de usuário sem o nome do sandbox; uma fila pelo nome, se ela aceitar o objeto. Um membro da equipe e qualquer outra referência a um usuário vão para o mesmo usuário. Um registro sem correspondência vai para o usuário com que a execução escreve, e os resultados dizem por quê.",
+        "hintTables": "Uma clonagem de tabelas inteiras ou da org inteira mantém um proprietário pelo ID quando a org de destino tem esse usuário ativo. Caso contrário, o registro vai para o usuário com que a execução escreve, e os resultados dizem por quê."
+      },
       "owners": {
         "legend": "Proprietários atribuídos a usuários do destino",
         "hint": "Os registros de um usuário de origem vão para o usuário do destino escolhido pelo nome; a execução guarda os dois IDs.",
@@ -6007,7 +6015,8 @@
         "objectSoqlFilters": "Não mantido: a execução aceita no máximo 50 filtros, cada um uma cláusula WHERE aceita.",
         "maxRecordsPerObject": "Não mantido: um limite é um número inteiro de 1 a 1.000.000.",
         "ownerMappings": "Não mantido: o ID de um usuário tem 15 ou 18 letras e dígitos, e a execução aceita no máximo 200 proprietários.",
-        "fieldMappings": "Não mantido: a execução renomeia no máximo 200 campos de um objeto, em no máximo 50 objetos."
+        "fieldMappings": "Não mantido: a execução renomeia no máximo 200 campos de um objeto, em no máximo 50 objetos.",
+        "owners": "Não mantido: os registros vão para o mesmo usuário ou a mesma fila, ou para o usuário com que a execução escreve."
       },
       "beforeWritingTitle": "Antes de gravar"
     },
@@ -7716,6 +7725,30 @@
       "refusedOtherForm_other": "{{count}} registros em outra forma",
       "refusedWithoutField_one": "{{count}} registro sem o campo",
       "refusedWithoutField_other": "{{count}} registros sem o campo"
+    },
+    "owners": {
+      "title": "Proprietários",
+      "kept_one": "{{count}} registro manteve o proprietário.",
+      "kept_other": "{{count}} registros mantiveram o proprietário.",
+      "keptSimulated_one": "{{count}} registro manteria o proprietário.",
+      "keptSimulated_other": "{{count}} registros manteriam o proprietário.",
+      "byUsername_one": "Deles, {{count}} foi encontrado pelo nome de usuário.",
+      "byUsername_other": "Deles, {{count}} foram encontrados pelo nome de usuário.",
+      "toRunningUser_one": "{{count}} foi para o usuário com que a execução escreveu.",
+      "toRunningUser_other": "{{count}} foram para o usuário com que a execução escreveu.",
+      "toRunningUserSimulated_one": "{{count}} iria para o usuário com que a execução escreve.",
+      "toRunningUserSimulated_other": "{{count}} iriam para o usuário com que a execução escreve.",
+      "reasons": {
+        "notInTarget_one": "{{count}} registro: a org de destino não tem esse usuário.",
+        "notInTarget_other": "{{count}} registros: a org de destino não tem esse usuário.",
+        "inactive_one": "{{count}} registro: a org de destino tem o usuário inativo, ou não como usuário padrão.",
+        "inactive_other": "{{count}} registros: a org de destino tem o usuário inativo, ou não como usuário padrão.",
+        "queueMissing_one": "{{count}} registro: a org de destino não tem nenhuma fila com esse nome que aceite o objeto.",
+        "queueMissing_other": "{{count}} registros: a org de destino não tem nenhuma fila com esse nome que aceite o objeto."
+      },
+      "userLookups": "Outras referências a um usuário: {{kept}} mantidas para o mesmo usuário, {{leftEmpty}} deixadas vazias.",
+      "choiceSame": "A execução manteve o mesmo usuário ou a mesma fila que a org de destino tem; um registro sem correspondência foi para o usuário com que ela escreve.",
+      "choiceMe": "A execução deu os registros ao usuário com que ela escreve. Escolha Manter o mesmo usuário ou a mesma fila em Review → Controles para manter os proprietários."
     },
     "encryptedLeftOut": "{{fields}}: campos criptografados que o usuário com que o SandForge lê a org de origem vê mascarados, por não ter a permissão View Encrypted Data. Deixados de fora de cada registro gravado, em vez de copiados mascarados.",
     "writtenWithoutFields": {

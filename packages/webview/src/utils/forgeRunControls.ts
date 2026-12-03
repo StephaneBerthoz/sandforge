@@ -9,7 +9,7 @@
  * template and a past run carry it, and the controls read it back from there.
  * A config that holds none of a kind says nothing of it.
  */
-import type { ForgeConfig, ForgeGraph } from '@sandforge/shared';
+import type { ForgeConfig, ForgeGraph, ForgeOwnersChoice } from '@sandforge/shared';
 import { forgeConfigSchema } from '@sandforge/shared';
 
 /** The parts of a config the controls write, each checked by the schema the run is checked by. */
@@ -18,6 +18,7 @@ export type ForgeControlKey =
   | 'objectSoqlFilters'
   | 'maxRecordsPerObject'
   | 'ownerMappings'
+  | 'owners'
   | 'fieldMappings';
 
 /**
@@ -81,6 +82,11 @@ export function withOwnerMapping(
   if (targetId !== null) owners[sourceId] = targetId;
   else delete owners[sourceId];
   return withMap(config, 'ownerMappings', owners);
+}
+
+/** `config` with its records going in as `owners` past the owners mapped. */
+export function withOwners(config: ForgeConfig, owners: ForgeOwnersChoice): ForgeConfig {
+  return { ...config, owners };
 }
 
 /** `config` with `object`'s field `from` written under `to`, or under its own name again (null). */

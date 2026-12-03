@@ -289,6 +289,17 @@ describe('ReviewControlsTab', () => {
     expect(config()).not.toHaveProperty('ownerMappings');
   });
 
+  it('keeps with the run whose the records go in as, the default of a clone of a record checked until chosen', () => {
+    expect((screen.getByTestId('controls-owners-me') as HTMLInputElement).checked).toBe(true);
+    expect(config()).not.toHaveProperty('owners');
+
+    fireEvent.click(screen.getByTestId('controls-owners-same'));
+
+    expect(config().owners).toBe('same');
+    expect((screen.getByTestId('controls-owners-same') as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByTestId('controls-said').textContent).toBe('Kept with the run.');
+  });
+
   it('refuses an owner whose id is none, and writes nothing', () => {
     fireEvent.change(screen.getByTestId('controls-owner-source'), {
       target: { value: 'not an id' },

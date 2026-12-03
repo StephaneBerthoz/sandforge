@@ -7,6 +7,7 @@ import {
   withFieldRename,
   withObjectFilter,
   withOwnerMapping,
+  withOwners,
   withRecordCap,
 } from './forgeRunControls';
 
@@ -45,6 +46,14 @@ describe('the controls, written and taken back', () => {
 
     expect(mapped.ownerMappings).toEqual({ [OWNER]: NEW_OWNER });
     expect(withOwnerMapping(mapped, OWNER, null)).toEqual(CONFIG);
+  });
+
+  it('keeps whose the records go in as, and the schema takes either choice', () => {
+    const same = withOwners(CONFIG, 'same');
+
+    expect(same.owners).toBe('same');
+    expect(withOwners(same, 'me').owners).toBe('me');
+    expect(controlRefused(same, 'owners')).toBe(false);
   });
 
   it('writes a field under another name, and under its own again', () => {

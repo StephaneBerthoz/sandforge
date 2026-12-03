@@ -311,6 +311,14 @@ describe('carriedChoices', () => {
     expect(carriedChoices(RECORD_RUN)).not.toHaveProperty('applyAssignmentRules');
   });
 
+  it('keeps whose the records go in as, set on Review, through the next Discover', () => {
+    const chosen = carriedChoices({ ...RECORD_RUN, owners: 'same' });
+
+    expect(chosen.owners).toBe('same');
+    expect(withCarried({ ...RECORD_RUN }, chosen).owners).toBe('same');
+    expect(carriedChoices(RECORD_RUN)).not.toHaveProperty('owners');
+  });
+
   it('leaves the filter of a query’s root to the query, and carries those of other objects', () => {
     const soqlRun = {
       ...RECORD_RUN,

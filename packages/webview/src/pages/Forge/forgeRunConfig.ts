@@ -104,6 +104,7 @@ export function withoutOrgs(config: ForgeConfig): StoredForgeConfig {
 const CARRIED_KEYS = [
   'fieldExclusions',
   'ownerMappings',
+  'owners',
   'fieldMappings',
   'objectSoqlFilters',
   'picklistValueMappings',

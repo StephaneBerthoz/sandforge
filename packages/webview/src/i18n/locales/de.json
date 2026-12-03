@@ -5990,6 +5990,14 @@
         "label": "Datensätze je Objekt, höchstens",
         "none": "Keine Grenze: alle Datensätze im Umfang"
       },
+      "ownersChoice": {
+        "legend": "Besitzer, die unten nicht zugewiesen sind",
+        "same": "Denselben Benutzer oder dieselbe Queue der Ziel-Org behalten",
+        "me": "Die Datensätze dem Benutzer geben, als der der Lauf schreibt",
+        "default": "(Standard)",
+        "hintRecords": "Derselbe Benutzer wird über die ID gesucht, dann über den Benutzernamen ohne den Sandbox-Namen; eine Queue über ihren Namen, wenn sie das Objekt annimmt. Ein Teammitglied und jede andere Referenz auf einen Benutzer gehen an denselben Benutzer. Ein Datensatz ohne Treffer geht an den Benutzer, als der der Lauf schreibt, und die Ergebnisse sagen, warum.",
+        "hintTables": "Ein Klon ganzer Tabellen oder der ganzen Org behält einen Besitzer unter seiner ID, wenn die Ziel-Org diesen Benutzer aktiv hat. Sonst geht der Datensatz an den Benutzer, als der der Lauf schreibt, und die Ergebnisse sagen, warum."
+      },
       "owners": {
         "legend": "Besitzer, die Benutzern des Ziels zugewiesen werden",
         "hint": "Die Datensätze eines Quellbenutzers gehen an den nach Namen gewählten Benutzer des Ziels; der Lauf behält beide IDs.",
@@ -6007,7 +6015,8 @@
         "objectSoqlFilters": "Nicht gespeichert: der Lauf nimmt höchstens 50 Filter, jeder eine WHERE-Klausel, die er akzeptiert.",
         "maxRecordsPerObject": "Nicht gespeichert: eine Grenze ist eine ganze Zahl von 1 bis 1.000.000.",
         "ownerMappings": "Nicht gespeichert: die ID eines Benutzers hat 15 oder 18 Buchstaben und Ziffern, und der Lauf nimmt höchstens 200 Besitzer.",
-        "fieldMappings": "Nicht gespeichert: der Lauf benennt höchstens 200 Felder eines Objekts um, auf höchstens 50 Objekten."
+        "fieldMappings": "Nicht gespeichert: der Lauf benennt höchstens 200 Felder eines Objekts um, auf höchstens 50 Objekten.",
+        "owners": "Nicht gespeichert: Die Datensätze gehen an denselben Benutzer oder dieselbe Queue oder an den Benutzer, als der der Lauf schreibt."
       },
       "beforeWritingTitle": "Vor dem Schreiben"
     },
@@ -7716,6 +7725,30 @@
       "refusedOtherForm_other": "{{count}} Datensätze in einer anderen Form",
       "refusedWithoutField_one": "{{count}} Datensatz ohne das Feld",
       "refusedWithoutField_other": "{{count}} Datensätze ohne das Feld"
+    },
+    "owners": {
+      "title": "Besitzer",
+      "kept_one": "{{count}} Datensatz hat seinen Besitzer behalten.",
+      "kept_other": "{{count}} Datensätze haben ihren Besitzer behalten.",
+      "keptSimulated_one": "{{count}} Datensatz würde seinen Besitzer behalten.",
+      "keptSimulated_other": "{{count}} Datensätze würden ihren Besitzer behalten.",
+      "byUsername_one": "Davon wurde {{count}} über den Benutzernamen gefunden.",
+      "byUsername_other": "Davon wurden {{count}} über den Benutzernamen gefunden.",
+      "toRunningUser_one": "{{count}} ging an den Benutzer, als der der Lauf schrieb.",
+      "toRunningUser_other": "{{count}} gingen an den Benutzer, als der der Lauf schrieb.",
+      "toRunningUserSimulated_one": "{{count}} würde an den Benutzer gehen, als der der Lauf schreibt.",
+      "toRunningUserSimulated_other": "{{count}} würden an den Benutzer gehen, als der der Lauf schreibt.",
+      "reasons": {
+        "notInTarget_one": "{{count}} Datensatz: Die Ziel-Org hat keinen solchen Benutzer.",
+        "notInTarget_other": "{{count}} Datensätze: Die Ziel-Org hat keinen solchen Benutzer.",
+        "inactive_one": "{{count}} Datensatz: Die Ziel-Org hat den Benutzer inaktiv oder nicht als Standardbenutzer.",
+        "inactive_other": "{{count}} Datensätze: Die Ziel-Org hat den Benutzer inaktiv oder nicht als Standardbenutzer.",
+        "queueMissing_one": "{{count}} Datensatz: Die Ziel-Org hat keine Queue dieses Namens, die das Objekt annimmt.",
+        "queueMissing_other": "{{count}} Datensätze: Die Ziel-Org hat keine Queue dieses Namens, die das Objekt annimmt."
+      },
+      "userLookups": "Andere Referenzen auf einen Benutzer: {{kept}} für denselben Benutzer behalten, {{leftEmpty}} leer gelassen.",
+      "choiceSame": "Der Lauf hat denselben Benutzer oder dieselbe Queue der Ziel-Org behalten; ein Datensatz ohne Treffer ging an den Benutzer, als der er schreibt.",
+      "choiceMe": "Der Lauf hat die Datensätze dem Benutzer gegeben, als der er schreibt. Wählen Sie unter Review → Steuerung „Denselben Benutzer oder dieselbe Queue der Ziel-Org behalten“, um ihre Besitzer zu behalten."
     },
     "encryptedLeftOut": "{{fields}}: verschlüsselte Felder, die der Benutzer, mit dem SandForge die Quell-Org liest, ohne die Berechtigung View Encrypted Data maskiert sieht. Aus jedem geschriebenen Datensatz weggelassen, statt maskiert kopiert.",
     "writtenWithoutFields": {

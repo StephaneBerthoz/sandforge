@@ -5990,6 +5990,14 @@
         "label": "Records of each object, at most",
         "none": "No cap: every record in scope"
       },
+      "ownersChoice": {
+        "legend": "Owners not mapped below",
+        "same": "Keep the same user or queue the target org holds",
+        "me": "Give the records to the user the run writes as",
+        "default": "(default)",
+        "hintRecords": "The same user is found by id, then by username without the sandbox name; a queue by its name, if it takes the object. A team member and any other lookup at a user go for the same user. A record without one goes to the user the run writes as, and the results say why.",
+        "hintTables": "A clone of whole tables or of the whole org keeps an owner under its id when the target org holds that user active. Otherwise the record goes to the user the run writes as, and the results say why."
+      },
       "owners": {
         "legend": "Owners given to the target's users",
         "hint": "The records a source user owns go to the target's user picked by name; the run keeps both ids.",
@@ -6007,7 +6015,8 @@
         "objectSoqlFilters": "Not kept: the run takes 50 filters at most, each a WHERE clause it accepts.",
         "maxRecordsPerObject": "Not kept: a cap is a whole number from 1 to 1,000,000.",
         "ownerMappings": "Not kept: a user's id has 15 or 18 letters and digits, and the run takes 200 owners at most.",
-        "fieldMappings": "Not kept: the run renames 200 fields of an object at most, on 50 objects at most."
+        "fieldMappings": "Not kept: the run renames 200 fields of an object at most, on 50 objects at most.",
+        "owners": "Not kept: whose the records go in as is the same user or queue, or the user the run writes as."
       },
       "beforeWritingTitle": "Before writing"
     },
@@ -7716,6 +7725,30 @@
       "refusedOtherForm_other": "{{count}} records under another form",
       "refusedWithoutField_one": "{{count}} record without the field",
       "refusedWithoutField_other": "{{count}} records without the field"
+    },
+    "owners": {
+      "title": "Owners",
+      "kept_one": "{{count}} record kept its owner.",
+      "kept_other": "{{count}} records kept their owner.",
+      "keptSimulated_one": "{{count}} record would keep its owner.",
+      "keptSimulated_other": "{{count}} records would keep their owner.",
+      "byUsername_one": "{{count}} of them was found by username.",
+      "byUsername_other": "{{count}} of them were found by username.",
+      "toRunningUser_one": "{{count}} went to the user the run wrote as.",
+      "toRunningUser_other": "{{count}} went to the user the run wrote as.",
+      "toRunningUserSimulated_one": "{{count}} would go to the user the run writes as.",
+      "toRunningUserSimulated_other": "{{count}} would go to the user the run writes as.",
+      "reasons": {
+        "notInTarget_one": "{{count}} record: the target org holds no such user.",
+        "notInTarget_other": "{{count}} records: the target org holds no such user.",
+        "inactive_one": "{{count}} record: the target org holds the user inactive, or not as a standard user.",
+        "inactive_other": "{{count}} records: the target org holds the user inactive, or not as a standard user.",
+        "queueMissing_one": "{{count}} record: the target org holds no queue of that name that takes the object.",
+        "queueMissing_other": "{{count}} records: the target org holds no queue of that name that takes the object."
+      },
+      "userLookups": "Other lookups at a user: {{kept}} kept for the same user, {{leftEmpty}} left empty.",
+      "choiceSame": "The run kept the same user or queue the target org holds; a record without one went to the user it writes as.",
+      "choiceMe": "The run gave the records the user it writes as. Choose Keep the same user or queue the target org holds on Review → Controls to keep their owners."
     },
     "encryptedLeftOut": "{{fields}}: encrypted fields the user SandForge reads the source org as sees masked, lacking View Encrypted Data. Left out of every record written, rather than copied as masks.",
     "writtenWithoutFields": {

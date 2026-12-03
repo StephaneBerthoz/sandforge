@@ -5990,6 +5990,14 @@
         "label": "Enregistrements de chaque objet, au plus",
         "none": "Aucune limite : tous les enregistrements de la portée"
       },
+      "ownersChoice": {
+        "legend": "Propriétaires non attribués ci-dessous",
+        "same": "Garder le même utilisateur ou la même file que l'org cible contient",
+        "me": "Donner les enregistrements à l'utilisateur sous lequel l'exécution écrit",
+        "default": "(par défaut)",
+        "hintRecords": "Le même utilisateur est cherché par son identifiant, puis par son nom d'utilisateur sans le nom de la sandbox ; une file par son nom, si elle prend l’objet. Un membre d'équipe et toute autre référence à un utilisateur vont au même utilisateur. Un enregistrement sans correspondance va à l'utilisateur sous lequel l'exécution écrit, et les résultats disent pourquoi.",
+        "hintTables": "Un clone de tables entières ou de toute l'org garde un propriétaire sous son identifiant quand l'org cible contient cet utilisateur actif. Sinon l'enregistrement va à l'utilisateur sous lequel l'exécution écrit, et les résultats disent pourquoi."
+      },
       "owners": {
         "legend": "Propriétaires confiés aux utilisateurs de la cible",
         "hint": "Les enregistrements d'un utilisateur source vont à l'utilisateur de la cible choisi par son nom ; l'exécution garde les deux identifiants.",
@@ -6007,7 +6015,8 @@
         "objectSoqlFilters": "Non gardé : l'exécution prend 50 filtres au plus, chacun une clause WHERE qu'elle accepte.",
         "maxRecordsPerObject": "Non gardé : une limite est un nombre entier de 1 à 1 000 000.",
         "ownerMappings": "Non gardé : l'identifiant d'un utilisateur a 15 ou 18 lettres et chiffres, et l'exécution prend 200 propriétaires au plus.",
-        "fieldMappings": "Non gardé : l'exécution renomme 200 champs d'un objet au plus, sur 50 objets au plus."
+        "fieldMappings": "Non gardé : l'exécution renomme 200 champs d'un objet au plus, sur 50 objets au plus.",
+        "owners": "Non gardé : les enregistrements vont au même utilisateur ou à la même file, ou à l'utilisateur sous lequel l'exécution écrit."
       },
       "beforeWritingTitle": "Avant d'écrire"
     },
@@ -7716,6 +7725,30 @@
       "refusedOtherForm_other": "{{count}} enregistrements sous une autre forme",
       "refusedWithoutField_one": "{{count}} enregistrement sans le champ",
       "refusedWithoutField_other": "{{count}} enregistrements sans le champ"
+    },
+    "owners": {
+      "title": "Propriétaires",
+      "kept_one": "{{count}} enregistrement a gardé son propriétaire.",
+      "kept_other": "{{count}} enregistrements ont gardé leur propriétaire.",
+      "keptSimulated_one": "{{count}} enregistrement garderait son propriétaire.",
+      "keptSimulated_other": "{{count}} enregistrements garderaient leur propriétaire.",
+      "byUsername_one": "Dont {{count}} retrouvé par son nom d'utilisateur.",
+      "byUsername_other": "Dont {{count}} retrouvés par leur nom d'utilisateur.",
+      "toRunningUser_one": "{{count}} est allé à l'utilisateur sous lequel l'exécution a écrit.",
+      "toRunningUser_other": "{{count}} sont allés à l'utilisateur sous lequel l'exécution a écrit.",
+      "toRunningUserSimulated_one": "{{count}} irait à l'utilisateur sous lequel l'exécution écrit.",
+      "toRunningUserSimulated_other": "{{count}} iraient à l'utilisateur sous lequel l'exécution écrit.",
+      "reasons": {
+        "notInTarget_one": "{{count}} enregistrement : l'org cible ne contient pas cet utilisateur.",
+        "notInTarget_other": "{{count}} enregistrements : l'org cible ne contient pas cet utilisateur.",
+        "inactive_one": "{{count}} enregistrement : l'org cible contient l'utilisateur inactif, ou pas comme utilisateur standard.",
+        "inactive_other": "{{count}} enregistrements : l'org cible contient l'utilisateur inactif, ou pas comme utilisateur standard.",
+        "queueMissing_one": "{{count}} enregistrement : l'org cible ne contient aucune file de ce nom qui prenne l'objet.",
+        "queueMissing_other": "{{count}} enregistrements : l'org cible ne contient aucune file de ce nom qui prenne l'objet."
+      },
+      "userLookups": "Autres références à un utilisateur : {{kept}} gardées pour le même utilisateur, {{leftEmpty}} laissées vides.",
+      "choiceSame": "L'exécution a gardé le même utilisateur ou la même file que l'org cible contient ; un enregistrement sans correspondance est allé à l'utilisateur sous lequel elle écrit.",
+      "choiceMe": "L'exécution a donné les enregistrements à l'utilisateur sous lequel elle écrit. Choisissez Garder le même utilisateur ou la même file dans Review → Contrôles pour garder leurs propriétaires."
     },
     "encryptedLeftOut": "{{fields}} : champs chiffrés que l'utilisateur avec lequel SandForge lit l'org source voit masqués, faute de l'autorisation View Encrypted Data. Laissés hors de chaque enregistrement écrit, plutôt que copiés masqués.",
     "writtenWithoutFields": {

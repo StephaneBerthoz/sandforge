@@ -3047,6 +3047,28 @@ describe('ForgeResults', () => {
     expect(screen.queryByTestId('forge-results-contact-points')).toBeNull();
   });
 
+  it('says whose the records went in as, and nothing for a run that reported no owner', () => {
+    mockResult = Object.assign(makeMockResult(), {
+      owners: {
+        choice: 'same' as const,
+        kept: 2,
+        byUsername: 0,
+        toRunningUser: 1,
+        reasons: { notInTarget: 1, inactive: 0, queueMissing: 0 },
+      },
+    });
+    const { unmount } = render(<ForgeResults />);
+
+    expect(screen.getByTestId('forge-results-owners-summary').textContent).toBe(
+      '2 records kept their owner. 1 went to the user the run wrote as.',
+    );
+    unmount();
+
+    mockResult = makeMockResult();
+    render(<ForgeResults />);
+    expect(screen.queryByTestId('forge-results-owners')).toBeNull();
+  });
+
   it('names the picklist values the run replaced or left out, per object and field', () => {
     mockResult = Object.assign(makeMockResult(), {
       picklistValuesChanged: [
