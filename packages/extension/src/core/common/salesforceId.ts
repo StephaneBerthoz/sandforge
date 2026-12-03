@@ -83,3 +83,40 @@ export function isSalesforceId(value: string): boolean {
   }
   return isValidSalesforceId18(value);
 }
+
+/**
+ * A record id standing in a text: fifteen or eighteen letters and digits, a
+ * digit among them, no letter or digit on either side — a link's slashes and
+ * a sentence's spaces and commas end one. A run a `__` suffix follows is a
+ * segment of a custom API name (`Q_Region2024Budge__c`), and none.
+ */
+const ID_IN_TEXT =
+  /(?<![A-Za-z0-9])(?=[A-Za-z]*\d)[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?(?![A-Za-z0-9])(?!\w*__)/g;
+
+/**
+ * Whether a run of that shape is an id: one of eighteen characters whose
+ * checksum holds, or one of fifteen, which carries none to tell.
+ */
+function isIdInText(found: string): boolean {
+  return found.length === 15 || isValidSalesforceId18(found);
+}
+
+/**
+ * A text with each record id it holds replaced where it stands: "duplicate
+ * of 500…", a record's link. The checksum tells an id of eighteen characters
+ * from a code of the same length; one of fifteen has none, and a run of
+ * fifteen letters and digits with a digit in it is taken for one.
+ *
+ * @returns The text itself when it holds none.
+ */
+export function withRecordIdsReplaced(text: string, token: string): string {
+  return text.replace(ID_IN_TEXT, (found) => (isIdInText(found) ? token : found));
+}
+
+/** Whether a text holds a record id, as {@link withRecordIdsReplaced} finds one. */
+export function holdsRecordId(text: string): boolean {
+  for (const found of text.matchAll(ID_IN_TEXT)) {
+    if (isIdInText(found[0])) return true;
+  }
+  return false;
+}

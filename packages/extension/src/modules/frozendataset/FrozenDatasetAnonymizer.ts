@@ -17,7 +17,9 @@
  *      and numbers became (`knownValuesOf`);
  *   5. **dead-ID sweep**: any remaining string validating the Salesforce
  *      18-char checksum is emptied (the reliable discriminant — it catches
- *      RecordType IDs of other pods and IDs pasted into free-text fields).
+ *      RecordType IDs of other pods and IDs pasted into free-text fields),
+ *      and a free text under `redact`, which keeps its words, has each record
+ *      id it holds replaced where it stands by `[RECORD ID]`.
  *
  * The PersonContact sidecar is emitted here: Account →
  * PersonContact `referenceId → referenceId` pairs. The load maps each contact
@@ -29,12 +31,17 @@ import {
   DeterministicPseudonymizer,
   type PseudonymGenerator,
 } from './DeterministicPseudonymizer.js';
-import { isValidSalesforceId18 } from '../../core/common/salesforceId.js';
+import { isValidSalesforceId18, withRecordIdsReplaced } from '../../core/common/salesforceId.js';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { isContactPointValue, type KnownValue } from '../dataops/textRedaction.js';
 import { isAddressPartNamed } from '../dataops/everyPersonalField.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
-import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
+import {
+  PERSONAL_BASES,
+  resolveGenerator,
+  type PseudonymRulesFile,
+  type RuleSchemaField,
+} from './rulesFile.js';
 import type {
   ExtractedDataset,
   FrozenDataset,
@@ -54,6 +61,12 @@ export interface AnonymizeOptions {
   pseudonymizer: DeterministicPseudonymizer;
   /** Semver of the dataset being produced (mirrored into the manifest). */
   datasetVersion: string;
+  /**
+   * The fields of each object as the source's describe gives them: a
+   * redacted text is held to its field's length. Absent, or a field it gives
+   * no length to, the text is left as long as redact made it.
+   */
+  schema?: ReadonlyMap<string, readonly RuleSchemaField[]>;
 }
 
 /**
@@ -110,6 +123,11 @@ export class FrozenDatasetAnonymizer {
 
     const objects: FrozenObjectData[] = [];
     for (const objectData of extracted.objects) {
+      const lengths = new Map(
+        (options.schema?.get(objectData.objectApiName) ?? [])
+          .filter((f) => f.length !== undefined && f.length > 0)
+          .map((f) => [f.name, f.length as number]),
+      );
       const records: FrozenRecord[] = objectData.records.map((record) => {
         const fields = this.anonymizeRecordFields(
           objectData.objectApiName,
@@ -118,6 +136,7 @@ export class FrozenDatasetAnonymizer {
           rtById,
           rules,
           pseudonymizer,
+          lengths,
         );
         // Its record type by name, beside the label: two of the object
         // under one label — a package's and the org's own — left a load
@@ -153,7 +172,11 @@ export class FrozenDatasetAnonymizer {
     };
   }
 
-  /** Transform one record's fields (steps 1-5 of the file header). */
+  /**
+   * Transform one record's fields (steps 1-5 of the file header).
+   *
+   * @param lengths - The most characters each text field of the object holds, by API name.
+   */
   private anonymizeRecordFields(
     objectApiName: string,
     sourceFields: Record<string, unknown>,
@@ -161,6 +184,7 @@ export class FrozenDatasetAnonymizer {
     rtById: ReadonlyMap<string, { name: string }>,
     rules: PseudonymRulesFile,
     pseudonymizer: DeterministicPseudonymizer,
+    lengths: ReadonlyMap<string, number>,
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     /** The free texts under `redact`, which go once the record's other fields are written. */
@@ -203,15 +227,43 @@ export class FrozenDatasetAnonymizer {
       for (const field of redacted) out[field] = pseudonymizer.redact(sourceFields[field], known);
     }
     // Step 5 — dead-ID sweep: any remaining checksum-valid Salesforce ID
-    // is emptied (catches out-of-scope lookups and IDs in free text).
+    // is emptied (catches out-of-scope lookups and IDs in free text). A
+    // redacted text keeps its words, and with them "duplicate of 500…" or a
+    // record's link: each id in it is replaced where it stands. Then it is
+    // held to its field's length (`withinLength`): cut before its ids were
+    // replaced, it could have kept the start of one.
     for (const [field, value] of Object.entries(out)) {
-      if (typeof value === 'string' && isValidSalesforceId18(value)) {
+      if (typeof value !== 'string') continue;
+      if (isValidSalesforceId18(value)) {
         out[field] = '';
+      } else if (redacted.includes(field)) {
+        out[field] = withinLength(
+          withRecordIdsReplaced(value, RECORD_ID_TOKEN),
+          lengths.get(field),
+        );
       }
     }
     return out;
   }
 }
+
+/**
+ * A redacted text held to its field's length, as Sync holds its own: an
+ * address redact writes is longer than a short one it replaces, and a subject
+ * near its limit was refused by the target as too long. Where the cut falls
+ * within a word, the word is left out whole: what is left of an address cut
+ * in two is no address, and one the control would take for a real one.
+ *
+ * @param length - The most characters the field holds; undefined, no bound.
+ */
+function withinLength(text: string, length: number | undefined): string {
+  if (length === undefined || text.length <= length) return text;
+  const cut = text.slice(0, length);
+  return /\s/.test(text.charAt(length)) ? cut : cut.replace(/\s*\S*$/, '');
+}
+
+/** What a record id a redacted text holds becomes: it says what stood there, and nothing of it. */
+const RECORD_ID_TOKEN = '[RECORD ID]';
 
 /** The generators that write a value of their own in place of a name, an address or a number. */
 const NAMING_GENERATORS: ReadonlySet<PseudonymGenerator> = new Set([
@@ -224,49 +276,65 @@ const NAMING_GENERATORS: ReadonlySet<PseudonymGenerator> = new Set([
   'contractNumber',
 ]);
 
-/** The fewest characters an address part is searched for in a text with: "FR" is in many a word. */
-const SHORTEST_ADDRESS_PART = 3;
+/** The fewest characters a personal value is searched for in a text with: "FR" is in many a word. */
+const SHORTEST_PERSONAL_VALUE = 3;
 
 /**
- * Whether a field is a part of the record's address: one a draft gave a rule
- * for as such (`basis: 'address'`), or one whose name says it.
+ * Whether the rules take a field of the record for personal: one a draft gave
+ * a rule for as the org classifies it, the detector names it or it is a part
+ * of an address (`PERSONAL_BASES`), one the detector names from the source's
+ * describe (`personalBySchema`), or one whose name gives it to an address.
  */
-function isAddressField(objectApiName: string, field: string, rules: PseudonymRulesFile): boolean {
-  return rules.rules[`${objectApiName}.${field}`]?.basis === 'address' || isAddressPartNamed(field);
+function isPersonalField(objectApiName: string, field: string, rules: PseudonymRulesFile): boolean {
+  const key = `${objectApiName}.${field}`;
+  const basis = rules.rules[key]?.basis;
+  return (
+    (basis !== undefined && PERSONAL_BASES.has(basis)) ||
+    rules.personalBySchema?.has(key) === true ||
+    isAddressPartNamed(field)
+  );
 }
 
 /**
  * The values of a record a free text of it may name it by, and what the
  * dataset holds in their place: those a naming generator replaced, a name or
- * a contact point the rules clear, and each part of its address the rules do
- * not keep — its street, city, postal code, state and country, one of three
- * characters or more. A text that repeats the record's own name then speaks
- * of the name the record was given; its address, of what its address
- * became: its Mailing fields cleared and generalized, a contact's
- * description kept "she lives at 3 rue des Lilas, 69003 Lyon". A cleared
- * value of another kind is left out: a status or a code would be taken out of
- * every sentence that holds the word.
+ * a contact point the rules clear, and each value of three characters or more
+ * of a field the rules take for personal and do not keep — each part of its
+ * address, its street, city, postal code, state and country, and what the org
+ * classifies or the detector names, a loyalty code, a passport number. A text
+ * that repeats the record's own name then speaks of the name the record was
+ * given; its address, of what its address became: its Mailing fields cleared
+ * and generalized, a contact's description kept "she lives at 3 rue des
+ * Lilas, 69003 Lyon"; its passport number, emptied with its field, of
+ * `[REDACTED]`. A cleared value nothing names personal is left out: a status
+ * or a code would be taken out of every sentence that holds the word.
+ *
+ * Read too by the non-reidentification control, which holds a redacted text
+ * to none of them left.
  */
-function knownValuesOf(
+export function knownValuesOf(
   objectApiName: string,
   source: Record<string, unknown>,
   out: Record<string, unknown>,
   rules: PseudonymRulesFile,
-): KnownValue[] {
-  const known: KnownValue[] = [];
+): Array<KnownValue & { field: string }> {
+  const known: Array<KnownValue & { field: string }> = [];
   for (const [field, value] of Object.entries(source)) {
     if (typeof value !== 'string' || value === '' || !(field in out)) continue;
     const generator = resolveGenerator(rules, objectApiName, field);
+    // A kept field holds its own words, and a redacted text is no value of
+    // the record's: what it held is what redact looks for.
+    if (generator === 'keep' || generator === 'redact') continue;
     const named =
       NAMING_GENERATORS.has(generator) ||
       (generator === 'clear' && (isPersonNameField(field) || isContactPointValue(value)));
-    const addressed =
-      generator !== 'keep' &&
-      value.trim().length >= SHORTEST_ADDRESS_PART &&
-      isAddressField(objectApiName, field, rules);
-    if (!named && !addressed) continue;
+    const personal =
+      value.trim().length >= SHORTEST_PERSONAL_VALUE &&
+      isPersonalField(objectApiName, field, rules);
+    if (!named && !personal) continue;
     const written = out[field];
     known.push({
+      field,
       original: value,
       masked: typeof written === 'string' && written !== '' ? written : null,
     });

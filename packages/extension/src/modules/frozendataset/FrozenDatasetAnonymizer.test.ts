@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { FrozenDatasetAnonymizer } from './FrozenDatasetAnonymizer.js';
 import { NonReidentificationControl } from './NonReidentificationControl.js';
-import { parsePseudonymRules } from './rulesFile.js';
+import { parsePseudonymRules, type RuleSchemaField } from './rulesFile.js';
 import { to18 } from '../../core/common/salesforceId.js';
 import type { ExtractedDataset } from './types.js';
 
@@ -548,6 +548,113 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
       'She lives at [REDACTED], 69000 [REDACTED], [REDACTED], [REDACTED] (FR), and works in ' +
         'Field sales.',
     );
+  });
+
+  it('takes out of the text the values of the fields the org classifies or the detector names, each as its field became', () => {
+    // A loyalty code the org classifies and a passport number the detector
+    // names, both cleared, and repeated by the description: the code is no
+    // name, email or phone, and its shape is none redact recognizes.
+    const contactId = to18('003A000000yyyyY');
+    const source: ExtractedDataset = {
+      ...makeExtracted(),
+      objects: [
+        {
+          objectApiName: 'Contact',
+          records: [
+            {
+              referenceId: 'Contact-000001',
+              sourceId: contactId,
+              fields: {
+                Id: contactId,
+                Loyalty_Code__c: 'LOY-884512',
+                Passport__c: '12AB34567',
+                Religion__c: 'Pastafarian',
+                Badge__c: 'B7',
+                Department: 'Field sales',
+                Description:
+                  'Loyalty LOY-884512, passport 12AB34567 checked, Pastafarian, badge B7, ' +
+                  'Field sales.',
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const classified = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: {
+        'Contact.Loyalty_Code__c': { generator: 'clear', basis: 'classification' },
+        'Contact.Passport__c': { generator: 'clear', basis: 'detector' },
+        'Contact.Badge__c': { generator: 'clear', basis: 'classification' },
+        'Contact.Department': { generator: 'clear' },
+        'Contact.Description': { generator: 'redact' },
+      },
+    });
+    // A field with no rule that the detector names from the describe.
+    const rulesNow = { ...classified, personalBySchema: new Set(['Contact.Religion__c']) };
+    const frozen = anonymizer.anonymize({
+      extracted: source,
+      rules: rulesNow,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+
+    expect(frozen.objects[0].records[0].fields.Description).toBe(
+      'Loyalty [REDACTED], passport [REDACTED] checked, [REDACTED], badge B7, Field sales.',
+    );
+  });
+
+  it('replaces each record id a redacted text holds, in either form, where it stands, and the control passes it', () => {
+    // "Duplicate of …", a record's link: redact keeps the text, and an id in
+    // it is no number, email or name it recognizes.
+    const caseLink = to18('500A000000ddddD');
+    const accountId = '001A000000kkkkK';
+    const source = extracted();
+    source.objects[0].records[0].fields.Description = `Duplicate of ${caseLink}, account https://example.invalid/lightning/r/Account/${accountId}/view`;
+    const frozen = anonymizer.anonymize({
+      extracted: source,
+      rules: redacting,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+
+    expect(frozen.objects[0].records[0].fields.Description).toBe(
+      'Duplicate of [RECORD ID], account https://example.invalid/lightning/r/Account/[RECORD ID]/view',
+    );
+    expect(new NonReidentificationControl().run(source, frozen, redacting).passed).toBe(true);
+  });
+
+  it("holds a redacted text to its field's length, as the source's describe gives it, a word cut in two left out whole", () => {
+    // A subject near its limit naming a short address: the address redact
+    // writes is longer, and the target refused the case as too long.
+    const source = extracted();
+    source.objects[0].records[0].fields.Subject = `Call back ${'x'.repeat(20)} jo@ab.fr`;
+    const anonymize = (schema?: ReadonlyMap<string, RuleSchemaField[]>) =>
+      anonymizer.anonymize({
+        extracted: source,
+        rules: redacting,
+        pseudonymizer,
+        datasetVersion: '1.0.0',
+        ...(schema !== undefined ? { schema } : {}),
+      });
+    const bySchema = (length: number) =>
+      new Map([['Case', [{ name: 'Subject', type: 'string', length }]]]);
+
+    const unbounded = anonymize().objects[0].records[0].fields;
+    const bounded = anonymize(bySchema(40));
+    const fields = bounded.objects[0].records[0].fields;
+
+    expect(String(unbounded.Subject).length).toBeGreaterThan(40);
+    // What is left of an address cut in two would be no address at all, and
+    // one the control takes for a real one.
+    expect(fields.Subject).toBe(`Call back ${'x'.repeat(20)}`);
+    expect(new NonReidentificationControl().run(source, bounded, redacting).passed).toBe(true);
+    // A cut between two words keeps the first whole.
+    expect(anonymize(bySchema(30)).objects[0].records[0].fields.Subject).toBe(
+      `Call back ${'x'.repeat(20)}`,
+    );
+    // A field the describe gives no length to is left as long as redact made it.
+    expect(fields.Description).toBe(unbounded.Description);
   });
 
   it('passes the non-reidentification control, a text with nothing to take out included', () => {

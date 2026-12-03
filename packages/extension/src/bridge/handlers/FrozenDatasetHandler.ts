@@ -2194,6 +2194,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             restrictedPicklist: f.restrictedPicklist === true,
             defaultedOnCreate: f.defaultedOnCreate === true,
             ...(f.compoundFieldName ? { compoundFieldName: f.compoundFieldName } : {}),
+            ...(typeof f.length === 'number' && f.length > 0 ? { length: f.length } : {}),
           })),
           childRelationships: (meta.childRelationships ?? []).map((cr) => ({
             childSObject: cr.childSObject,
@@ -3702,6 +3703,7 @@ export class FrozenDatasetHandler implements DomainHandler {
               rules: effective,
               pseudonymizer,
               datasetVersion,
+              schema,
             });
             const report = new NonReidentificationControl().run(extracted, frozen, effective, {
               author,

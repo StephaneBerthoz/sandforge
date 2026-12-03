@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { canonicalRecordId } from './existingRecordMatch.js';
 import {
   computeChecksumSuffix,
+  holdsRecordId,
   isSalesforceId,
   isValidSalesforceId18,
   to18,
+  withRecordIdsReplaced,
 } from './salesforceId.js';
 
 describe('salesforceId checksum', () => {
@@ -76,5 +78,32 @@ describe('salesforceId checksum', () => {
       expect(canonicalRecordId(body)).toBe(to18(body));
       expect(canonicalRecordId(to18(body))).toBe(to18(body));
     }
+  });
+});
+
+describe('record ids within a text', () => {
+  const id18 = to18('500A000000rrrrR');
+  const id15 = '001A000000aaaaA';
+  // Eighteen characters whose last three are not the checksum of the first fifteen.
+  const notAnId = `${id15}ZZZ`;
+  const text =
+    `Duplicate of ${id18}, see https://example.invalid/lightning/r/Account/${id15}/view; ` +
+    `code ${notAnId}, field Q_Region2024Budge__c, word ABCDEFGHIJKLMNO.`;
+
+  it('replaces each record id a text holds, in either form, links included, and leaves what only looks like one', () => {
+    const replaced = withRecordIdsReplaced(text, '[RECORD ID]');
+
+    expect(replaced).toBe(
+      'Duplicate of [RECORD ID], see https://example.invalid/lightning/r/Account/[RECORD ID]/view; ' +
+        `code ${notAnId}, field Q_Region2024Budge__c, word ABCDEFGHIJKLMNO.`,
+    );
+    expect(withRecordIdsReplaced('Nothing to see.', '[RECORD ID]')).toBe('Nothing to see.');
+  });
+
+  it('says whether a text still holds a record id, as the replacement finds one', () => {
+    expect(holdsRecordId(text)).toBe(true);
+    expect(holdsRecordId(`ref ${id15}`)).toBe(true);
+    expect(holdsRecordId(withRecordIdsReplaced(text, '[RECORD ID]'))).toBe(false);
+    expect(holdsRecordId(`code ${notAnId}, Q_Region2024Budge__c`)).toBe(false);
   });
 });

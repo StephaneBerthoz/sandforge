@@ -71,7 +71,10 @@ const OPPORTUNITY_ID = '006000000000002AAA';
  * reference code with a neutral name that an admin classified (`GDPR`, or,
  * `amountClassified`, the amount too).
  */
-function fakeOrg(classifiedAmount = false): { conn: unknown; tooling: string[]; soqls: string[] } {
+function fakeOrg(
+  classifiedAmount = false,
+  opportunity: { fields?: Record<string, unknown>; nameLength?: number } = {},
+): { conn: unknown; tooling: string[]; soqls: string[] } {
   const created = '2026-01-01T00:00:00.000Z';
   const rows: Record<string, Array<Record<string, unknown>>> = {
     Opportunity: [
@@ -84,6 +87,7 @@ function fakeOrg(classifiedAmount = false): { conn: unknown; tooling: string[]; 
         Description: 'Write to buyer@customer.example.com before the renewal',
         Reference_Code__c: 'RC-0042',
         CreatedDate: created,
+        ...opportunity.fields,
       },
     ],
     OpportunityLineItem: [
@@ -100,7 +104,12 @@ function fakeOrg(classifiedAmount = false): { conn: unknown; tooling: string[]; 
       name: 'Opportunity',
       fields: [
         { name: 'Id', type: 'id', nillable: false, createable: false },
-        { name: 'Name', type: 'string', nillable: false },
+        {
+          name: 'Name',
+          type: 'string',
+          nillable: false,
+          ...(opportunity.nameLength !== undefined ? { length: opportunity.nameLength } : {}),
+        },
         { name: 'StageName', type: 'picklist', nillable: false, restrictedPicklist: true },
         { name: 'Amount', type: 'currency', nillable: true },
         { name: 'CloseDate', type: 'date', nillable: false },
@@ -401,6 +410,41 @@ describe('FrozenDatasetHandler — rules drafted from the org', () => {
     expect(String(fields.Description)).toMatch(
       /^Write to redacted-[0-9a-f]{8}@example\.invalid before the renewal$/,
     );
+  });
+
+  it("extracts a redacted text within its field's length as the describe gives it, the classified value and the record id it repeats taken out", async () => {
+    vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
+    const real = FrozenDatasetAnonymizer.prototype.anonymize;
+    let frozen: FrozenDataset | undefined;
+    const anonymize = vi
+      .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymize')
+      .mockImplementation(function (this: FrozenDatasetAnonymizer, options) {
+        frozen = real.call(this, options);
+        return frozen;
+      });
+    onTestFinished(() => anonymize.mockRestore());
+    const { conn } = fakeOrg(false, {
+      fields: {
+        Name: 'Call jo@ab.fr',
+        Description: `Code RC-0042, duplicate of ${OPPORTUNITY_ID}`,
+      },
+      nameLength: 20,
+    });
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    await configured();
+    await handler.handle(buildMsg('frozen:rules:draft', { sourceOrgId: 'org-1' }));
+
+    await handler.handle(buildMsg('frozen:extract', { sourceOrgId: 'org-1' }));
+
+    expect(posted(deps, 'frozen:extract:error')).toEqual([]);
+    expect(posted(deps, 'frozen:control:result')[0].payload.report).toMatchObject({ passed: true });
+    const fields =
+      frozen?.objects.find((o) => o.objectApiName === 'Opportunity')?.records[0].fields ?? {};
+    // The address redact writes is longer than the one it replaces: the
+    // name, held to its twenty characters, leaves it out whole.
+    expect(fields.Name).toBe('Call');
+    expect(fields.Reference_Code__c).toBe('');
+    expect(fields.Description).toBe('Code [REDACTED], duplicate of [RECORD ID]');
   });
 
   it('approves none the org classifies since the draft, and leaves it proposed', async () => {

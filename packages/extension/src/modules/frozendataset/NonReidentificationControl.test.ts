@@ -229,6 +229,93 @@ describe('NonReidentificationControl — one failure per check', () => {
   });
 });
 
+describe('NonReidentificationControl — a redacted text', () => {
+  const redacting = parsePseudonymRules({
+    rulesVersion: '1.0.0',
+    rules: {
+      'Account.Name': { generator: 'companyName' },
+      'Account.Plate__c': { generator: 'registrationSIV' },
+      'Account.Free__c': { generator: 'redact' },
+    },
+  });
+  const withFree = (free: string): FrozenDataset =>
+    frozenWith({
+      Name: pseudonymizer.pseudonymize('companyName', 'Acme Corp'),
+      Plate__c: pseudonymizer.pseudonymize('registrationSIV', 'AB-123-CD'),
+      Free__c: free,
+    });
+
+  it("check 1 fails a value of the record's own personal fields left within a redacted text, without repeating it", () => {
+    // A loyalty code the org classifies, cleared, and the company's name: a
+    // text that repeats them holds what redact takes out, and nothing checked
+    // it.
+    const classified = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: {
+        'Account.Name': { generator: 'companyName' },
+        'Account.Plate__c': { generator: 'registrationSIV' },
+        'Account.Free__c': { generator: 'redact' },
+        'Account.Loyalty__c': { generator: 'clear', basis: 'classification' },
+      },
+    });
+    const extracted = makeExtracted();
+    Object.assign(extracted.objects[0].records[0].fields, {
+      Loyalty__c: 'LOY-884512',
+      Free__c: 'Acme Corp renewed, loyalty LOY-884512',
+    });
+    const company = pseudonymizer.pseudonymize('companyName', 'Acme Corp') as string;
+    const frozen = (free: string): FrozenDataset =>
+      frozenWith({
+        Name: company,
+        Plate__c: pseudonymizer.pseudonymize('registrationSIV', 'AB-123-CD'),
+        Loyalty__c: '',
+        Free__c: free,
+      });
+
+    const left = control.run(
+      extracted,
+      frozen(`${company} renewed, loyalty LOY-884512`),
+      classified,
+    );
+    const substitution = checkByName(left, 'substitution');
+    expect(substitution.violations).toEqual([
+      expect.objectContaining({ field: 'Free__c', referenceId: 'Account-000001' }),
+    ]);
+    expect(substitution.violations[0].detail).toContain('Loyalty__c');
+    expect(substitution.violations[0].detail).not.toContain('LOY');
+    expect(left.checks.filter((c) => !c.passed).map((c) => c.name)).toEqual(['substitution']);
+
+    const done = new FrozenDatasetAnonymizer().anonymize({
+      extracted,
+      rules: classified,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+    expect(done.objects[0].records[0].fields.Free__c).toBe(
+      `${company} renewed, loyalty [REDACTED]`,
+    );
+    expect(control.run(extracted, done, classified).passed).toBe(true);
+  });
+
+  it('check 4 fails a record id left within a redacted text, without repeating the text', () => {
+    const extracted = makeExtracted();
+    extracted.objects[0].records[0].fields.Free__c = `duplicate of ${VALID_ID}`;
+
+    const left = control.run(extracted, withFree(`duplicate of ${VALID_ID}`), redacting);
+    const noResidualId = checkByName(left, 'no-residual-id');
+    expect(noResidualId.passed).toBe(false);
+    expect(noResidualId.violations).toEqual([
+      expect.objectContaining({ field: 'Free__c', referenceId: 'Account-000001' }),
+    ]);
+    expect(noResidualId.violations[0].detail).not.toContain(VALID_ID);
+    expect(left.checks.filter((c) => !c.passed).map((c) => c.name)).toEqual(['no-residual-id']);
+
+    expect(control.run(extracted, withFree('duplicate of [RECORD ID]'), redacting).passed).toBe(
+      true,
+    );
+  });
+});
+
 describe('NonReidentificationControl — what a record keeps on purpose', () => {
   const RECORD_TYPE = to18('012A00000000001');
   const OTHER_TYPE = to18('012A00000000002');

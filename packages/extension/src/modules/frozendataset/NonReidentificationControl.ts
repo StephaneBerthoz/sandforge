@@ -9,7 +9,9 @@
  *      leak: e.g. a license plate typed into a "brand" free-text field) —
  *      but for a kept field and a redacted text, each holding its own
  *      words, and for the record type's own name the dataset carries in
- *      `RecordTypeId`;
+ *      `RecordTypeId`; and a redacted text holds none of the record's own
+ *      values redact replaces — its names, contact points, address, and
+ *      what the org classifies or the detector names (`knownValuesOf`);
  *   2. **clear-empty** — fields under the `clear` generator hold zero
  *      residue (present values must be `''`; absence/null are acceptable
  *      because tree exports omit null fields);
@@ -17,15 +19,17 @@
  *      match their expected shape, and a redacted text holds no email
  *      address but at `example.invalid`;
  *   4. **no-residual-id** — no remaining string validates the Salesforce
- *      18-char checksum.
+ *      18-char checksum, and a redacted text holds no record id within it.
  *
  * A single failure fails the whole report; the FrozenDatasetWriter
  * refuses to write anything on FAIL.
  */
 
 import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
+import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
+import { knownValuesLeftIn } from '../dataops/textRedaction.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
-import { isValidSalesforceId18 } from '../../core/common/salesforceId.js';
+import { holdsRecordId, isValidSalesforceId18 } from '../../core/common/salesforceId.js';
 import type { ExtractedDataset, ExtractedRecord, FrozenDataset, FrozenRecord } from './types.js';
 
 /** The four check names. */
@@ -167,7 +171,7 @@ export class NonReidentificationControl {
         this.checkNoResidualId(
           objectData.objectApiName,
           record,
-          referenceIds,
+          rules,
           violations['no-residual-id'],
         );
       }
@@ -254,6 +258,25 @@ export class NonReidentificationControl {
             detail: `transversal leak: original value of "${field}" found in "${otherField}"`,
           });
         }
+      }
+    }
+    // A redacted text keeps its own words, and none of the record's values
+    // redact replaces: a classified loyalty code, cleared in its field and
+    // repeated whole by the description, went into the dataset with nothing
+    // to check it.
+    let known: ReturnType<typeof knownValuesOf> | undefined;
+    for (const [field, text] of Object.entries(frozen.fields)) {
+      if (typeof text !== 'string' || text === '') continue;
+      if (resolveGenerator(rules, objectApiName, field) !== 'redact') continue;
+      known ??= knownValuesOf(objectApiName, source.fields, frozen.fields, rules);
+      for (const left of knownValuesLeftIn(text, known)) {
+        violations.push({
+          check: 'substitution',
+          objectApiName,
+          referenceId: source.referenceId,
+          field,
+          detail: `transversal leak: original value of "${left.field}" left in the redacted text "${field}"`,
+        });
       }
     }
   }
@@ -353,22 +376,37 @@ export class NonReidentificationControl {
     }
   }
 
-  /** Check 4 — no checksum-valid Salesforce ID remains anywhere. */
+  /**
+   * Check 4 — no checksum-valid Salesforce ID remains anywhere, and no record
+   * id within a redacted text, which keeps its words.
+   */
   private checkNoResidualId(
     objectApiName: string,
     record: FrozenRecord,
-    referenceIds: ReadonlySet<string>,
+    rules: PseudonymRulesFile,
     violations: ControlViolation[],
   ): void {
-    void referenceIds;
     for (const [field, value] of Object.entries(record.fields)) {
-      if (typeof value === 'string' && isValidSalesforceId18(value)) {
+      if (typeof value !== 'string') continue;
+      if (isValidSalesforceId18(value)) {
         violations.push({
           check: 'no-residual-id',
           objectApiName,
           referenceId: record.referenceId,
           field,
           detail: 'checksum-valid Salesforce ID survived the sweep',
+        });
+      } else if (
+        resolveGenerator(rules, objectApiName, field) === 'redact' &&
+        holdsRecordId(value)
+      ) {
+        violations.push({
+          check: 'no-residual-id',
+          objectApiName,
+          referenceId: record.referenceId,
+          field,
+          // The text is not repeated: the id in it is what the report must not carry.
+          detail: 'a record id is left within the redacted text',
         });
       }
     }

@@ -219,6 +219,12 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** A value found as whole words whatever their case, any spacing between them: a street on two lines. */
+function wordsPattern(original: string): RegExp {
+  const words = original.split(/\s+/).map(escapeRegExp).join('\\s+');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`, 'giu');
+}
+
 /** The record's values sorted by how each is found in a text. */
 function knownOf(values: readonly KnownValue[]): Known {
   const known: Known = { emails: new Map(), phones: new Map(), words: [] };
@@ -231,12 +237,7 @@ function knownOf(values: readonly KnownValue[]): Known {
     } else if (isPhoneValue(original)) {
       known.phones.set(phoneKey(original.replace(/\D/g, '')), replacement);
     } else {
-      // Any spacing between the words of a value — a street on two lines.
-      const words = original.split(/\s+/).map(escapeRegExp).join('\\s+');
-      known.words.push({
-        pattern: new RegExp(`(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`, 'giu'),
-        replacement,
-      });
+      known.words.push({ pattern: wordsPattern(original), replacement });
     }
   }
   return known;
@@ -282,13 +283,60 @@ function numberReplacement(
   return `${FICTION_PHONE_PREFIX}${String(pick).padStart(4, '0')}`;
 }
 
-/** Redact a text with no markup in it, or the value of an attribute. */
-function redactPlain(text: string, known: Known, digest: (input: string) => string): string {
-  if (text.trim() === '') return text;
-  const links = [...matchesOf(LINK_IN_TEXT, text)].map(({ index, found }) => [
+/** Where the links of a text stand, start and end: their digits are their own, never a phone. */
+function linksOf(text: string): Array<[number, number]> {
+  return [...matchesOf(LINK_IN_TEXT, text)].map(({ index, found }) => [
     index,
     index + found.length,
   ]);
+}
+
+/** Whether a text holds one value of the record where redact would find it. */
+function holdsValue(text: string, value: KnownValue): boolean {
+  const original = value.original.trim();
+  if (original.length < 2 || original === value.masked) return false;
+  if (EMAIL_VALUE.test(original)) {
+    const address = original.toLowerCase();
+    return [...matchesOf(EMAIL_IN_TEXT, text)].some(({ found }) => found.toLowerCase() === address);
+  }
+  if (isPhoneValue(original)) {
+    const key = phoneKey(original.replace(/\D/g, ''));
+    const links = linksOf(text);
+    return [...matchesOf(NUMBER_IN_TEXT, text)].some(({ index, found }) => {
+      const digits = found.replace(/\D/g, '');
+      return (
+        digits.length >= 8 &&
+        phoneKey(digits) === key &&
+        !links.some(([start, end]) => index >= start && index < end)
+      );
+    });
+  }
+  return wordsPattern(original).test(text);
+}
+
+/**
+ * The values of the record a redacted text still holds, as redact finds them:
+ * an email address whatever its case, a phone number in any layout but within
+ * a link, any other value as whole words. What the record's values became is
+ * set aside first: a name made up for one may hold a word of another,
+ * "Jean-Pierre" written for "Pierre".
+ *
+ * @returns The values left, as given.
+ */
+export function knownValuesLeftIn<V extends KnownValue>(text: string, values: readonly V[]): V[] {
+  let rest = text;
+  for (const value of values) {
+    if (typeof value.masked === 'string' && value.masked !== '') {
+      rest = rest.split(value.masked).join(' ');
+    }
+  }
+  return values.filter((value) => holdsValue(rest, value));
+}
+
+/** Redact a text with no markup in it, or the value of an attribute. */
+function redactPlain(text: string, known: Known, digest: (input: string) => string): string {
+  if (text.trim() === '') return text;
+  const links = linksOf(text);
   const inLink = (index: number): boolean =>
     links.some(([start, end]) => index >= start && index < end);
   const found: Found[] = [];

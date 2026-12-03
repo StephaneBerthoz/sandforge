@@ -52,6 +52,13 @@ export const RULE_BASES = [
 /** One of {@link RULE_BASES}. */
 export type RuleBasis = (typeof RULE_BASES)[number];
 
+/** The bases a draft takes a field for personal by: the first three of {@link RULE_BASES}. */
+export const PERSONAL_BASES: ReadonlySet<RuleBasis> = new Set([
+  'classification',
+  'detector',
+  'address',
+]);
+
 /** One rule entry of the rules file. */
 export interface PseudonymRuleEntry {
   /** Generator applied to the field. */
@@ -115,6 +122,8 @@ export interface RuleSchemaField {
   referenceTo?: readonly string[];
   /** The compound field — an address — the field is a part of, if any. */
   compoundFieldName?: string;
+  /** The most characters the field holds, for a text; unknown reads as no bound. */
+  length?: number;
 }
 
 /** Error thrown when a rules file fails validation. */

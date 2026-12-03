@@ -7,6 +7,7 @@ import {
   REDACTED_DETECTOR_PATTERNS,
   REDACTION_TOKENS,
   REDACTED_VALUE_TOKEN,
+  knownValuesLeftIn,
   redactText,
 } from './textRedaction.js';
 import type { KnownValue } from './textRedaction.js';
@@ -176,6 +177,33 @@ describe('redactText', () => {
     const text = 'Prefers a call in the morning. Renewal discussed.';
 
     expect(redactText(text, { known: CONTACT, digest })).toBe(text);
+  });
+});
+
+describe('knownValuesLeftIn', () => {
+  const text =
+    'Jean DUPONT wrote from Jean.Dupont@mail.test, call 06 12 34 56 78, ' +
+    'see https://example.invalid/c/33612345678.';
+
+  it('names each value of the record a text still holds, as redact finds it, and none of a text redact went through', () => {
+    expect(knownValuesLeftIn(text, CONTACT)).toEqual(CONTACT);
+    expect(knownValuesLeftIn(redactText(text, { known: CONTACT, digest }), CONTACT)).toEqual([]);
+  });
+
+  it('takes no word within another word, nor a phone within a link, for the value', () => {
+    expect(
+      knownValuesLeftIn('Jeanne Dupontel, https://example.invalid/c/33612345678', CONTACT),
+    ).toEqual([]);
+  });
+
+  it('sets aside what the values became: a name made up for one may hold a word of another', () => {
+    const values: KnownValue[] = [
+      { original: 'Paul', masked: 'Jean-Pierre' },
+      { original: 'Pierre', masked: null },
+    ];
+
+    expect(knownValuesLeftIn('Jean-Pierre [REDACTED] called', values)).toEqual([]);
+    expect(knownValuesLeftIn('Jean-Pierre Pierre called', values)).toEqual([values[1]]);
   });
 });
 

@@ -75,6 +75,11 @@ export interface FieldDescribe {
   restrictedPicklist?: boolean;
   defaultedOnCreate?: boolean;
   compoundFieldName?: string;
+  /**
+   * The most characters a text field holds: Frozen holds a redacted text to
+   * it. Optional: unknown reads as no bound.
+   */
+  length?: number;
 }
 
 /** Child relationship descriptor from the parent object describe. */
