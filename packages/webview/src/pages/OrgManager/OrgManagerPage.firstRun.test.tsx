@@ -312,7 +312,7 @@ describe('after the first org is connected', () => {
     fireEvent.click(screen.getByTestId('org-connected-next-fill'));
     expect(useAppStore.getState().currentRoute).toBe('seed');
     expect(useAppStore.getState().navigationIntent).toMatchObject({
-      seedMode: 'quick-seed',
+      seedMode: 'fill',
       targetOrgId: 'org-de',
     });
   });

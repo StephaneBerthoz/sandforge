@@ -151,14 +151,16 @@ describe('SidePanel', () => {
     expect(hero).toHaveTextContent('sidePanel.fillOrg');
 
     fireEvent.click(hero);
-    // The org is selected everywhere, so Seed opens on it.
+    // The org is selected everywhere, so Seed opens on it, asked to fill it:
+    // on its own objects that hold no record, which Seed reads, else on the
+    // gallery.
     expect(mockPostMessage).toHaveBeenCalledWith({
       type: 'sidebar:selectOrg',
       payload: { orgId: 'org-1' },
     });
     expect(mockPostMessage).toHaveBeenCalledWith({
       type: 'sidebar:navigate',
-      payload: { route: 'seed' },
+      payload: { route: 'seed', intent: { seedMode: 'fill', targetOrgId: 'org-1' } },
     });
   });
 

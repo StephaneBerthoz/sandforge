@@ -278,15 +278,20 @@ describe('HomePage', () => {
     expect(within(hero).getByRole('heading', { level: 1 }).textContent).toBe(
       'Fill DevSandbox with demo data',
     );
+    // A template and one confirmation was said of a fill that opens the
+    // wizard on the org's own empty objects.
+    expect(hero.textContent).toContain('Your own empty objects first, else a Seed template');
     expect(screen.queryByTestId('forge-hero-card')).toBeNull();
     expect(screen.queryByTestId('getting-started-card')).toBeNull();
     // The hero offers the fill: the quick action does not say it twice.
     expect(screen.queryByTestId('fill-org-btn')).toBeNull();
 
     fireEvent.click(screen.getByTestId('fill-hero-btn'));
+    // Seed reads the org's own objects, and opens its wizard on those that
+    // hold no record, else its gallery.
     expect(useAppStore.getState().navigationIntent).toEqual({
       route: 'seed',
-      seedMode: 'quick-seed',
+      seedMode: 'fill',
       targetOrgId: 'org-1',
     });
   });

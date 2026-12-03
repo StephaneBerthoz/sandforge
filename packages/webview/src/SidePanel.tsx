@@ -22,7 +22,7 @@ import {
 import { BrandMark } from './components/ui/BrandMark';
 import { MODULE_ITEMS, NAV_GROUPS, TOOL_ITEMS, isNavItemShown } from './navigation/navGroups';
 import type { NavItem } from './navigation/navGroups';
-import { afterRefreshOf, heroFor } from './navigation/heroFor';
+import { afterRefreshOf, fillIntentOf, heroFor, type FillIntent } from './navigation/heroFor';
 import type { ModuleRoute } from './stores/useAppStore';
 import { cn } from './theme';
 import { ORG_TYPE_STYLES, ORG_TYPE_STYLE_DEFAULT } from './theme/orgStyles';
@@ -617,9 +617,10 @@ export const SidePanel: React.FC = () => {
 
   /**
    * Send navigation message to extension host via vscode API. The launcher's
-   * first card also names what Organizations should start as it opens.
+   * first card also names what Organizations should start as it opens, and
+   * its hero the org Seed is to fill.
    */
-  const navigate = (route: string, intent?: { orgAction: OrgPageAction }): void => {
+  const navigate = (route: string, intent?: { orgAction: OrgPageAction } | FillIntent): void => {
     setActiveRoute(route);
     vscodeApi.postMessage({
       type: 'sidebar:navigate',
@@ -629,7 +630,7 @@ export const SidePanel: React.FC = () => {
 
   /**
    * Open a module's page on an org: select it everywhere first, so the page
-   * opens on it. Seed's gallery for the one org to fill, Back into service
+   * opens on it. Seed on the fill of the one org to fill, Back into service
    * for the sandbox refreshed.
    */
   const openOn = (orgId: string, route: ModuleRoute): void => {
@@ -637,7 +638,7 @@ export const SidePanel: React.FC = () => {
       selectOrg(orgId);
       vscodeApi.postMessage({ type: 'sidebar:selectOrg', payload: { orgId } });
     }
-    navigate(route);
+    navigate(route, route === 'seed' ? fillIntentOf(orgId) : undefined);
   };
 
   /** Open Home in an editor tab. */

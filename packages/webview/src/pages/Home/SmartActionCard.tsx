@@ -3,12 +3,13 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Sparkles, Copy, RefreshCw, HelpCircle } from 'lucide-react';
 import type {
+  OrgOwnObject,
   OrgRecordCounts,
   SmartActionObject,
   SmartActionRecommendation,
   SmartActionType,
 } from '@sandforge/shared';
-import { SAMPLE_DATA_CEILING, orgDisplayName } from '@sandforge/shared';
+import { OWN_OBJECT_COUNT_BOUND, SAMPLE_DATA_CEILING, orgDisplayName } from '@sandforge/shared';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Tooltip } from '../../components/ui/Tooltip';
@@ -70,14 +71,42 @@ function countsOf(t: TFunction, org: string, counts: OrgRecordCounts): string {
   return t(sampleOnly ? 'home.smartAction.countsUnderCeiling' : 'home.smartAction.counts', vars);
 }
 
+/** The most of the org's own objects the explanation names: the others are counted as "N more". */
+const OWN_NAMED = 10;
+
+/**
+ * The org's own objects counted, in the panel's language: "DevSandbox's own
+ * objects: Invoice__c (0), Payment__c (12), Shipment__c (50+)". The count was
+ * read up to the bound, which then means as many or more; an object not
+ * counted says so rather than show a zero.
+ */
+function ownCountsOf(t: TFunction, org: string, own: readonly OrgOwnObject[]): string {
+  const named = own.slice(0, OWN_NAMED).map(({ apiName, records }) => {
+    const count =
+      records === undefined
+        ? t('home.smartAction.ownNotCounted')
+        : records >= OWN_OBJECT_COUNT_BOUND
+          ? `${OWN_OBJECT_COUNT_BOUND}+`
+          : String(records);
+    return `${apiName} (${count})`;
+  });
+  const more = own.length - named.length;
+  const objects = [
+    ...named,
+    ...(more > 0 ? [t('home.smartAction.ownMore', { count: more })] : []),
+  ].join(', ');
+  return t('home.smartAction.ownCounts', { org, objects });
+}
+
 /**
  * Prominent recommendation card displayed above the BentoGrid on the HomePage.
  *
  * Shows the recommended action with an icon, its translated reason, a "Why?"
- * tooltip saying what was counted in each org, and the button that acts on
+ * tooltip saying what was counted in each org — the target's own objects
+ * among it, under the five standard ones — and the button that acts on
  * it. A fill reads "Fill <org> with demo data", the words the side panel,
- * Organizations and Home's Quick Actions give the same act, and opens Seed's
- * gallery at once as they do: it read "Set it up", then asked "Open Quick
+ * Organizations and Home's Quick Actions give the same act, and opens Seed on
+ * the fill at once as they do: it read "Set it up", then asked "Open Quick
  * Seed for <org>?", three names for one act that writes nothing before
  * Seed's own confirmation. A clone or a sync still asks which page opens.
  *
@@ -98,7 +127,8 @@ export const SmartActionCard: React.FC<SmartActionCardProps> = ({
   // The recommendation carries the org ids. The confirmation is read by
   // somebody who picked that org by its alias and has never seen its id, so
   // the name is resolved here and the id is only the last resort.
-  const { targetOrgId, sourceOrgId, recordCounts, sourceRecordCounts } = recommendation.details;
+  const { targetOrgId, sourceOrgId, recordCounts, sourceRecordCounts, ownObjects } =
+    recommendation.details;
   const orgs = useOrgStore((state) => state.orgs);
   const nameOf = (id: string): string => {
     const org = orgs.find((candidate) => candidate.id === id);
@@ -161,6 +191,7 @@ export const SmartActionCard: React.FC<SmartActionCardProps> = ({
 
   const why = [
     countsOf(t, targetOrgName, recordCounts),
+    ...(ownObjects && ownObjects.length > 0 ? [ownCountsOf(t, targetOrgName, ownObjects)] : []),
     ...(sourceOrgId && sourceRecordCounts
       ? [countsOf(t, nameOf(sourceOrgId), sourceRecordCounts)]
       : []),

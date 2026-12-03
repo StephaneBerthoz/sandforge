@@ -100,6 +100,7 @@ import type {
   SeedAutomationResponse,
   SeedAutomationErrorResponse,
   SeedDescribeGlobalRequest,
+  SeedOwnObjectsRequest,
   SeedDescribeObjectRequest,
   SeedTemplateSaveRequest,
   SeedTemplateLoadRequest,
@@ -127,6 +128,7 @@ import type {
   SeedCreatePersonaResponse,
   SeedExecuteResponse,
   SeedDescribeGlobalResponse,
+  SeedOwnObjectsResponse,
   SeedDescribeObjectResponse,
   SeedErrorResponse,
   SeedScenarioPacksRequest,
@@ -713,6 +715,7 @@ export type WebViewToExtensionMessage =
   | SeedOpenRecordRequest
   | SeedAutomationRequest
   | SeedDescribeGlobalRequest
+  | SeedOwnObjectsRequest
   | SeedDescribeObjectRequest
   | SeedTemplateSaveRequest
   | SeedTemplateLoadRequest
@@ -1012,6 +1015,7 @@ export type ExtensionToWebViewMessage =
   | SeedCreatePersonaResponse
   | SeedExecuteResponse
   | SeedDescribeGlobalResponse
+  | SeedOwnObjectsResponse
   | SeedDescribeObjectResponse
   | SeedErrorResponse
   | SeedScenarioPacksResponse

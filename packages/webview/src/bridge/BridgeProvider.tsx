@@ -266,11 +266,15 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
 
   // What the command that opened this panel asked its page to start: the
   // launcher's first card opens Organizations on an import from the CLI or on
-  // the browser sign-in. The page reads it from the store, whenever it mounts.
+  // the browser sign-in, and its hero opens Seed on the fill of the one org to
+  // fill. The page reads it from the store, whenever it mounts.
   useMessageListener<NavigationIntentMessage>('navigation:intent', (msg) => {
-    const { route, orgAction } = msg.payload;
+    const { route, orgAction, seedMode, targetOrgId } = msg.payload;
     if (!(ALL_ROUTES as readonly string[]).includes(route)) return;
-    useAppStore.getState().navigate(route as ModuleRoute, orgAction ? { orgAction } : {});
+    useAppStore.getState().navigate(route as ModuleRoute, {
+      ...(orgAction ? { orgAction } : {}),
+      ...(seedMode === 'fill' && targetOrgId ? { seedMode, targetOrgId } : {}),
+    });
   });
 
   // Listen for whats-new:show → display what's new overlay, from the version

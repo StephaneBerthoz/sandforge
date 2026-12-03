@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { OWN_OBJECT_COUNT_BOUND } from '@sandforge/shared';
 import '../../i18n';
 import { Step2SelectObjects } from './Step2_SelectObjects';
 import type { SeedObjectInfo } from './Step2_SelectObjects';
@@ -122,6 +123,44 @@ describe('Step2SelectObjects', () => {
       'Invoice__c',
     ]);
     expect(screen.getByTestId('seed-common-objects').textContent).toContain('Common objects');
+  });
+
+  it("pins the org's own objects under the common ones, each with the records it holds", () => {
+    render(
+      <Step2SelectObjects
+        availableObjects={[
+          ...orgObjects,
+          { apiName: 'Agency__c', label: 'Agency', recordCount: 0, dependencies: [] },
+          { apiName: 'Ledger__c', label: 'Ledger', recordCount: 0, dependencies: [] },
+        ]}
+        selectedObjects={[]}
+        onToggle={vi.fn()}
+        ownObjects={[
+          { apiName: 'Agency__c', label: 'Agency', records: OWN_OBJECT_COUNT_BOUND },
+          { apiName: 'Invoice__c', label: 'Invoice', records: 0 },
+          { apiName: 'Ledger__c', label: 'Ledger' },
+        ]}
+      />,
+    );
+
+    expect(rows()).toEqual([
+      'Account',
+      'Contact',
+      'Opportunity',
+      'Agency__c',
+      'Invoice__c',
+      'Ledger__c',
+      'AcceptedEventRelation',
+      'ActionCadence',
+    ]);
+    const own = screen.getByTestId('seed-own-objects');
+    expect(own.textContent).toContain('Your objects');
+    expect(screen.getByTestId('obj-records-Invoice__c').textContent).toBe('0 records');
+    expect(screen.getByTestId('obj-records-Agency__c').textContent).toBe(
+      `${OWN_OBJECT_COUNT_BOUND}+ records`,
+    );
+    // Not counted: no figure rather than a zero.
+    expect(screen.queryByTestId('obj-records-Ledger__c')).toBeNull();
   });
 
   it('finds an object by a part of its name', () => {

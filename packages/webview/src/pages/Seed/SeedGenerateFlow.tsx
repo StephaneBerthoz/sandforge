@@ -17,7 +17,7 @@ import { SeedConfigureStep } from './SeedConfigureStep';
 import { SeedExecuteStep } from './SeedExecuteStep';
 import { SeedResultsStep } from './SeedResultsStep';
 import { Step7Execute } from './Step7_Execute';
-import { useSeedWizardState } from './useSeedWizardState';
+import { useSeedWizardState, type SeedWizardStart } from './useSeedWizardState';
 import { PersonaGallery } from './Persona/PersonaGallery';
 import { personaName } from './Persona/personaText';
 import { refusedForEmails, useSeedAutomation } from './useSeedAutomation';
@@ -54,6 +54,11 @@ export interface SeedGenerateFlowProps {
   active: boolean;
   /** Back to the Seed page's start. */
   onBack: () => void;
+  /**
+   * The org and objects a fill opened the wizard on, its own objects that
+   * hold no record, read as it is first mounted in place of the draft kept.
+   */
+  start?: SeedWizardStart;
 }
 
 /**
@@ -62,9 +67,9 @@ export interface SeedGenerateFlowProps {
  * is first opened: the Seed page parsed it, the CSV import and the clone
  * flow before it could show its gallery.
  */
-export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBack }) => {
+export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBack, start }) => {
   const { t, i18n } = useTranslation();
-  const state = useSeedWizardState(t);
+  const state = useSeedWizardState(t, start);
   /** Tracks whether the configure step was auto-skipped (for the "Customize" banner). */
   const [configSkipped, setConfigSkipped] = useState(false);
   const prevStepRef = useRef(state.currentStep);
@@ -241,6 +246,8 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
               loadingObjects={state.loadingObjects}
               volumes={state.volumes}
               onChangeVolume={state.handleChangeVolume}
+              ownObjects={state.ownObjects}
+              filled={start}
             />
           )}
 

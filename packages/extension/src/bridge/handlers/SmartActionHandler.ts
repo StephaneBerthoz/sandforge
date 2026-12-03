@@ -4,6 +4,7 @@ import { buildResponse, sendHandlerError } from './HandlerTypes.js';
 import { validatePayload, smartActionAnalyzePayloadSchema } from '../validatePayload.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { SmartActionAnalyzer } from '../../modules/ai/SmartActionAnalyzer.js';
+import { ownObjectsOrgOf, readOrgOwnObjects } from '../../modules/seed/orgOwnObjects.js';
 
 /** Cache entry with TTL tracking. */
 interface CacheEntry {
@@ -45,6 +46,8 @@ export class SmartActionHandler implements DomainHandler {
     this.analyzer = new SmartActionAnalyzer({
       getConnection: (orgId: string) =>
         getJsforceConnection(orgId, deps.orgRegistry, deps.orgManager),
+      // The org's own objects, read as the Seed wizard pins them.
+      readOwnObjects: async (_orgId, conn) => await readOrgOwnObjects(ownObjectsOrgOf(conn)),
     });
   }
 

@@ -172,6 +172,7 @@ import {
 } from '../../modules/seed/seedAutomation.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import { seedLocaleOf } from '../../modules/seed/seedLocale.js';
+import { ownObjectsOrgOf, readOrgOwnObjects } from '../../modules/seed/orgOwnObjects.js';
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { isUncopyableObject } from '@sandforge/shared';
@@ -610,6 +611,7 @@ const SEED_TYPES = new Set([
   'seed:execute',
   'seed:automation',
   'seed:describe-global',
+  'seed:own-objects',
   'seed:describe-object',
   'seed:template:save',
   'seed:template:load',
@@ -870,6 +872,9 @@ export class SeedOpsHandler implements DomainHandler {
     switch (msg.type) {
       case 'seed:describe-global':
         await this.handleDescribeGlobal(msg);
+        return true;
+      case 'seed:own-objects':
+        await this.handleOwnObjects(msg);
         return true;
       case 'seed:describe-object':
         await this.handleDescribeObject(msg);
@@ -1461,6 +1466,38 @@ export class SeedOpsHandler implements DomainHandler {
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'seed:describe-global', 'seed:error', msg, err);
+    }
+  }
+
+  /**
+   * The org's own objects, with the records each holds (`orgOwnObjects.ts`):
+   * pinned in the wizard's list, and what a fill of the org opens the wizard
+   * on when they hold none. Bounded by the global describe's timeout, as the
+   * list of objects is.
+   */
+  private async handleOwnObjects(msg: InboundRequest): Promise<void> {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const parsed = validatePayload(seedDescribeGlobalPayloadSchema, msg, 'seed:error', this.deps);
+    if (!parsed) return;
+    const config = robustnessConfigOf(this.deps);
+    try {
+      const conn = await getJsforceConnection(
+        parsed.orgId,
+        this.deps.orgRegistry,
+        this.deps.orgManager,
+      );
+      const objects = await new TimeoutManager(config.timeouts.describeGlobal).withTimeout(
+        'own-objects',
+        () => readOrgOwnObjects(ownObjectsOrgOf(conn)),
+      );
+      const response = buildResponse(this.deps, msg, 'seed:own-objects:response', {
+        orgId: parsed.orgId,
+        objects,
+      });
+      this.deps.broker.postToWebview(response);
+      this.deps.log(`[TX] ${response.type} id=${response.id}`);
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, 'seed:own-objects', 'seed:error', msg, err);
     }
   }
 

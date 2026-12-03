@@ -22,7 +22,7 @@ export type Hero =
   | ({ kind: 'afterRefresh' } & RecoveryProgress)
   /** Rule 3: an org to reconnect. */
   | { kind: 'reconnect'; orgId: string; alias: string }
-  /** Rule 4: the one org connected, to fill with Seed. */
+  /** Rule 4: the one org connected, to fill with Seed ({@link fillIntentOf}). */
   | { kind: 'seed'; orgId: string; alias: string }
   /** Rule 5: two orgs connected or more, one to fill: Forge copies into it. */
   | { kind: 'forge' }
@@ -104,6 +104,23 @@ export function heroFor({ orgs, selectedOrgId, afterRefresh = [] }: HeroInput): 
   // sandbox still to add.
   const production = selected?.status === 'connected' ? selected : connected[0];
   return { kind: 'addSandbox', ...named(production) };
+}
+
+/** What the fill of an org asks Seed for. */
+export interface FillIntent {
+  seedMode: 'fill';
+  targetOrgId: string;
+}
+
+/**
+ * The fill of an org, as rule 4's hero and every "Fill <org> with demo data"
+ * ask it: Seed reads the org's own objects and opens its wizard on those that
+ * hold no record, else its gallery. CRM Starter filled accounts and contacts
+ * beside a developer's invoices, which stayed empty. Seed decides, not the
+ * button: the launcher cannot read the org.
+ */
+export function fillIntentOf(orgId: string): FillIntent {
+  return { seedMode: 'fill', targetOrgId: orgId };
 }
 
 /**

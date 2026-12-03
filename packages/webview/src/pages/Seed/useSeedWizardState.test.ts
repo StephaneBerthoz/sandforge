@@ -199,6 +199,17 @@ describe('useSeedWizardState', () => {
     });
   });
 
+  it("opens on the org and the objects a fill names, ticked, on the first step, in place of the draft's", () => {
+    const { result } = renderHook(() =>
+      useSeedWizardState(mockT, { orgId: 'org-1', objects: ['Agency__c', 'Invoice__c'] }),
+    );
+
+    expect(result.current.currentStep).toBe(0);
+    expect(result.current.selectedOrgId).toBe('org-1');
+    expect(result.current.selectedObjects).toEqual(['Agency__c', 'Invoice__c']);
+    expect(result.current.canGoNext).toBe(true);
+  });
+
   it('should initialize with step 0 and empty selections', () => {
     const { result } = renderHook(() => useSeedWizardState(mockT));
 

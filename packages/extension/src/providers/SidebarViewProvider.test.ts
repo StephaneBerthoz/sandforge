@@ -172,6 +172,20 @@ describe('SidebarViewProvider', () => {
     expect(executeCommand).toHaveBeenLastCalledWith('sandforge.openOrgs');
   });
 
+  it("passes the hero's fill of an org to Seed's command", () => {
+    provider.resolveWebviewView(mockWebviewView as never, {} as never, {} as never);
+
+    messageHandler!({
+      type: 'sidebar:navigate',
+      payload: { route: 'seed', intent: { seedMode: 'fill', targetOrgId: 'org-dev' } },
+    });
+
+    expect(executeCommand).toHaveBeenLastCalledWith('sandforge.openSeed', {
+      seedMode: 'fill',
+      targetOrgId: 'org-dev',
+    });
+  });
+
   it('routes home to a command of its own', () => {
     provider.resolveWebviewView(mockWebviewView as never, {} as never, {} as never);
     messageHandler!({ type: 'sidebar:navigate', payload: { route: 'home' } });

@@ -1123,6 +1123,8 @@
     },
     "objectSearch": "オブジェクトを検索",
     "commonObjects": "よく使うオブジェクト",
+    "ownObjects": "組織独自のオブジェクト",
+    "ownObjectRecordsAtLeast": "{{bound}}件以上のレコード",
     "otherObjects": "その他のすべてのオブジェクト",
     "parentSuggestion": "{{child}} のレコードは {{parent}} に関連付けられますが、この実行では {{parent}} を生成しません。",
     "addParent": "{{parent}} を追加",
@@ -1355,6 +1357,10 @@
       "seed": "この件数で Seed を開始",
       "change": "件数を変更",
       "fitted": "{{org}}のデータストレージに合わせた件数：テンプレートが指定した{{before}}件中{{after}}件、各件数の{{share}}。"
+    },
+    "fill": {
+      "reading": "{{org}} のオブジェクトを読み込んでいます…",
+      "ticked_other": "{{org}} には、まだレコードのない独自のオブジェクトが {{count}} 件あります。これらにチェックを入れています。"
     }
   },
   "sync": {
@@ -4282,8 +4288,12 @@
         "sync": "Sync"
       },
       "reasonSampleOnly": "この組織にはサンプルレコードが数件しかありません。デモデータで満たしましょう",
+      "reasonOwnEmpty": "組織独自のオブジェクトにはまだレコードがありません。デモデータで満たしましょう",
       "counts": "{{org}}：{{accounts}}、{{contacts}}、{{opportunities}}、{{cases}}、{{leads}}",
       "countsUnderCeiling": "{{org}}：{{accounts}}、{{contacts}}、{{opportunities}}、{{cases}}、{{leads}}（いずれも {{ceiling}} 件未満）",
+      "ownCounts": "{{org}} 独自のオブジェクト：{{objects}}",
+      "ownNotCounted": "未集計",
+      "ownMore_other": "ほか {{count}} 件",
       "count": {
         "Account_other": "取引先 {{count}} 件",
         "Contact_other": "取引先責任者 {{count}} 件",
@@ -4318,7 +4328,7 @@
     "openOpModule": "{{module}} を開く",
     "fillOrg": "デモデータで満たす：{{alias}}",
     "fillOrgAction": "デモデータで満たす",
-    "fillOrgDesc": "Seed テンプレートで、確認は一度だけ、AI キーは不要",
+    "fillOrgDesc": "まず組織独自の空のオブジェクト、なければ Seed テンプレート。AI キーは不要",
     "importFromCli": "Salesforce CLI からインポート",
     "loginWeb": "ブラウザでログイン",
     "orgHealth": "組織の健全性",
@@ -6205,7 +6215,7 @@
     "loadingOrgs": "組織を読み込み中…",
     "fillOrg": "デモデータで満たす：{{alias}}",
     "fillOrgAction": "デモデータで満たす",
-    "fillOrgDesc": "Seed テンプレートで、確認は一度だけ、AI キーは不要",
+    "fillOrgDesc": "まず組織独自の空のオブジェクト、なければ Seed テンプレート。AI キーは不要",
     "firstOrg": {
       "title": "最初の組織を接続",
       "desc": "Salesforce CLI に登録済みの組織を取り込むか、ブラウザでログインします。",

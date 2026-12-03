@@ -41,6 +41,7 @@ import type { OrgEditPayload } from './OrgEditDialog';
 import { DeviceCodePanel } from './DeviceCodePanel';
 import { DisconnectBackups, DisconnectCheckpoints } from './DisconnectBackups';
 import { canFill, orgToFill } from '../../utils/orgToFill';
+import { fillIntentOf } from '../../navigation/heroFor';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { useRecoveryLeads } from '../Home/useRecoveryLeads';
 
@@ -288,7 +289,7 @@ const ConnectedNextStep: React.FC<ConnectedNextStepProps> = ({
         )}
         {fill && (
           <Button
-            onClick={() => navigate('seed', { seedMode: 'quick-seed', targetOrgId: fill.id })}
+            onClick={() => navigate('seed', fillIntentOf(fill.id))}
             data-testid="org-connected-next-fill"
           >
             {t('org.connectedNext.fill', { alias: name(fill) })}

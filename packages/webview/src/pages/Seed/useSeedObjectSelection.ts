@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
+import type { OrgOwnObject } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { useOwnObjects } from './useOwnObjects';
 import { useSeedWizardStore } from '../../stores/useSeedWizardStore';
 import type { SeedObjectInfo } from './Step2_SelectObjects';
 
@@ -15,7 +17,15 @@ export interface SeedObjectSelectionState {
   handleToggleObject: (apiName: string) => void;
   /** Error from the describe-global query, if any. */
   describeError: string | undefined;
+  /**
+   * The org's own objects with the records each holds, pinned under the
+   * common ones; none while they are read, or when the org would not say.
+   */
+  ownObjects: readonly OrgOwnObject[];
 }
+
+/** None, the same array each render while nothing is read. */
+const NO_OWN_OBJECTS: readonly OrgOwnObject[] = [];
 
 /**
  * Hook managing object selection state for the Seed wizard.
@@ -39,11 +49,17 @@ export function useSeedObjectSelection(selectedOrgId: string): SeedObjectSelecti
   );
   const loadingObjects = describeGlobalQuery.loading;
 
+  // Read beside the list, which does not wait for it: the records of the
+  // org's own objects take a few calls more than their names.
+  const ownObjectsQuery = useOwnObjects(selectedOrgId);
+  const ownObjects = ownObjectsQuery.objects ?? NO_OWN_OBJECTS;
+
   return {
     availableObjects,
     loadingObjects,
     selectedObjects,
     handleToggleObject,
     describeError: describeGlobalQuery.error ?? undefined,
+    ownObjects,
   };
 }

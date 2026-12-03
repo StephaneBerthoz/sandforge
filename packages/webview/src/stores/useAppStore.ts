@@ -55,9 +55,12 @@ export interface NavigationIntent {
   route: ModuleRoute;
   /**
    * Seed mode to open on: the clone wizard, the quick-seed template gallery,
-   * or CSV Upload, where Migration sends a CSV file of records.
+   * or CSV Upload, where Migration sends a CSV file of records. `fill`, of the
+   * org `targetOrgId` names, has Seed read the org's own objects first: the
+   * wizard opens on those that hold no record, ticked, else the gallery does
+   * (`fillIntentOf`).
    */
-  seedMode?: 'clone' | 'quick-seed' | 'csv';
+  seedMode?: 'clone' | 'quick-seed' | 'csv' | 'fill';
   /** Org to read from (clone source, sync source). */
   sourceOrgId?: string;
   /** Org to write to (clone target, sync target), or the one a checkpoint is to be taken of. */

@@ -26,7 +26,7 @@ import { staggerContainer, fadeIn } from '../../motion/presets';
 import { cn } from '../../theme';
 import type { RecoveryStepId, SalesforceOrg } from '@sandforge/shared';
 import { extractRecordId } from '../../utils/recordId';
-import { heroFor } from '../../navigation/heroFor';
+import { fillIntentOf, heroFor } from '../../navigation/heroFor';
 import type { Hero } from '../../navigation/heroFor';
 import { useSmartAction } from './useSmartAction';
 import { useOrgHealthSummary } from './useOrgHealthSummary';
@@ -390,9 +390,7 @@ export const HomePage: React.FC = () => {
               <div className="mt-auto">
                 <Button
                   variant="primary"
-                  onClick={() =>
-                    navigate('seed', { seedMode: 'quick-seed', targetOrgId: hero.orgId })
-                  }
+                  onClick={() => navigate('seed', fillIntentOf(hero.orgId))}
                   data-testid="fill-hero-btn"
                 >
                   {t('home.fillOrgAction')}

@@ -1090,6 +1090,7 @@ export class ExtensionHandlers {
         'seed:execute',
         'seed:automation',
         'seed:describe-global',
+        'seed:own-objects',
         'seed:describe-object',
         'seed:template:save',
         'seed:template:load',

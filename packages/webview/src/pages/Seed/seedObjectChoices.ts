@@ -1,3 +1,4 @@
+import type { OrgOwnObject } from '@sandforge/shared';
 import type { SeedObjectInfo } from './Step2_SelectObjects';
 
 /**
@@ -75,14 +76,19 @@ export function parentSuggestions(
 }
 
 /**
- * The objects the list shows for a search, the common ones first in their
- * own order, then the others in the order the org gave them. The search reads
- * the API name and the label, whatever their case.
+ * The objects the list shows for a search: the common ones first in their
+ * own order, then the org's own objects in the order they were read
+ * (`seed:own-objects`), then the others in the order the org gave them. The
+ * search reads the API name and the label, whatever their case.
+ *
+ * The org's own objects sat among the six hundred others: a developer whose
+ * invoices CRM Starter leaves empty found them by typing their name.
  */
 export function objectsToList(
   objects: readonly SeedObjectInfo[],
   search: string,
-): { common: SeedObjectInfo[]; others: SeedObjectInfo[] } {
+  ownObjects: readonly Pick<OrgOwnObject, 'apiName'>[] = [],
+): { common: SeedObjectInfo[]; own: SeedObjectInfo[]; others: SeedObjectInfo[] } {
   const term = search.trim().toLowerCase();
   const matching = term
     ? objects.filter(
@@ -90,10 +96,13 @@ export function objectsToList(
       )
     : objects;
   const byName = new Map(matching.map((o) => [o.apiName, o]));
-  const common = COMMON_SEED_OBJECTS.flatMap((name) => {
-    const object = byName.get(name);
-    return object ? [object] : [];
-  });
-  const pinned = new Set(common.map((o) => o.apiName));
-  return { common, others: matching.filter((o) => !pinned.has(o.apiName)) };
+  const inOrder = (names: readonly string[]): SeedObjectInfo[] =>
+    names.flatMap((name) => {
+      const object = byName.get(name);
+      return object ? [object] : [];
+    });
+  const common = inOrder(COMMON_SEED_OBJECTS);
+  const own = inOrder(ownObjects.map((o) => o.apiName));
+  const pinned = new Set([...common, ...own].map((o) => o.apiName));
+  return { common, own, others: matching.filter((o) => !pinned.has(o.apiName)) };
 }

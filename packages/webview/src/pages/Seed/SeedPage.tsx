@@ -2,6 +2,7 @@ import React, { Suspense, useState, useCallback, useEffect, useRef } from 'react
 import { useTranslation } from 'react-i18next';
 import { Sparkles, Upload, Copy, ArrowLeft } from 'lucide-react';
 import type { SeedTemplate } from '@sandforge/shared';
+import { emptyOwnObjects, orgDisplayName } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import type { NavigationIntent } from '../../stores/useAppStore';
@@ -11,6 +12,8 @@ import { Card, CardBody } from '../../components/ui/Card';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { TemplateGallery } from './TemplateGallery';
 import { useQuickSeed } from './useQuickSeed';
+import { useOwnObjects } from './useOwnObjects';
+import type { SeedWizardStart } from './useSeedWizardState';
 import { focusWhenDrawn } from '../../utils/focusWhenDrawn';
 import {
   CloneWizard,
@@ -34,7 +37,9 @@ type SeedMode = 'start' | 'generate' | 'csv' | 'clone';
 /**
  * Mode a navigation opens on: the clone wizard, CSV Upload — where Migration
  * sends a CSV file of records — or the start, whose gallery a quick-seed
- * recommendation names and which every other way in opens on too.
+ * recommendation names and which every other way in opens on too. A fill
+ * starts there, reading the org, and moves to the wizard once it has read
+ * objects of the org's own that hold no record.
  */
 function modeForIntent(intent: NavigationIntent | null): SeedMode {
   if (intent?.seedMode === 'clone') return 'clone';
@@ -78,13 +83,37 @@ export const SeedPage: React.FC = () => {
     return pending?.route === 'seed' ? pending : null;
   });
   const quickSeed = useQuickSeed({
-    initialOrgId: intent?.seedMode === 'quick-seed' ? intent.targetOrgId : undefined,
+    initialOrgId:
+      intent?.seedMode === 'quick-seed' || intent?.seedMode === 'fill'
+        ? intent.targetOrgId
+        : undefined,
   });
   const clearNavigationIntent = useAppStore((s) => s.clearNavigationIntent);
   useEffect(() => {
     if (intent) clearNavigationIntent();
   }, [intent, clearNavigationIntent]);
   const [seedMode, setSeedMode] = useState<SeedMode>(() => modeForIntent(intent));
+  /*
+   * The fill of an org, as its hero asks it: the org's own objects are read
+   * first, and the wizard opens on those that hold no record, ticked; else,
+   * or when the org would not say, the gallery does. CRM Starter filled a
+   * developer's accounts and contacts, and their own objects stayed empty.
+   */
+  const fillOrgId = intent?.seedMode === 'fill' ? (intent.targetOrgId ?? '') : '';
+  const fillRead = useOwnObjects(fillOrgId);
+  /** Whether the fill landed, or none was asked: until then the page says it reads the org. */
+  const [fillLanded, setFillLanded] = useState(fillOrgId === '');
+  /** What the wizard opens on, the fill's org and objects, once one landed there. */
+  const [generateStart, setGenerateStart] = useState<SeedWizardStart | undefined>(undefined);
+  useEffect(() => {
+    if (fillLanded || !fillRead.settled) return;
+    const empty = emptyOwnObjects(fillRead.objects ?? []);
+    if (empty.length > 0) {
+      setGenerateStart({ orgId: fillOrgId, objects: empty });
+      setSeedMode('generate');
+    }
+    setFillLanded(true);
+  }, [fillLanded, fillRead.settled, fillRead.objects, fillOrgId]);
   /**
    * The template a link opens the gallery on, until its confirmation opened
    * or it was found gone: back on the gallery, it is not opened again.
@@ -243,7 +272,24 @@ export const SeedPage: React.FC = () => {
         <PageHeader title={t('seed.title')} subtitle={getPageSubtitle()} icon="database" />
       )}
 
-      {seedMode === 'start' && <ModuleHowTo module="seed" />}
+      {seedMode === 'start' && fillLanded && <ModuleHowTo module="seed" />}
+
+      {/* The fill of an org, while its own objects are read */}
+      {seedMode === 'start' && !fillLanded && (
+        <p
+          role="status"
+          aria-busy="true"
+          className="text-sm text-text-secondary"
+          data-testid="seed-fill-reading"
+        >
+          {t('seed.fill.reading', {
+            org: orgDisplayName(
+              orgs.find((org) => org.id === fillOrgId),
+              fillOrgId,
+            ),
+          })}
+        </p>
+      )}
 
       {/* Back to the start, from the CSV import or the clone */}
       {(seedMode === 'csv' || seedMode === 'clone') && !flowRunning && (
@@ -259,6 +305,7 @@ export const SeedPage: React.FC = () => {
 
       {/* ----- START: the gallery, a template's run, the other ways ----- */}
       {seedMode === 'start' &&
+        fillLanded &&
         (scenario !== null ? (
           <PartBoundary data-testid="seed-scenario-failed">
             <Suspense fallback={FLOW_LOADING}>
@@ -398,7 +445,11 @@ export const SeedPage: React.FC = () => {
       {(generateOpened || seedMode === 'generate') && (
         <PartBoundary data-testid="seed-generate-failed">
           <Suspense fallback={seedMode === 'generate' ? FLOW_LOADING : null}>
-            <SeedGenerateFlow active={seedMode === 'generate'} onBack={backToStart} />
+            <SeedGenerateFlow
+              active={seedMode === 'generate'}
+              onBack={backToStart}
+              start={generateStart}
+            />
           </Suspense>
         </PartBoundary>
       )}

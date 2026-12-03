@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Connection } from 'jsforce';
-import { SAMPLE_DATA_CEILING } from '@sandforge/shared';
+import { OWN_OBJECT_COUNT_BOUND, SAMPLE_DATA_CEILING, type OrgOwnObject } from '@sandforge/shared';
 import { SmartActionAnalyzer } from './SmartActionAnalyzer';
 import type { SmartActionAnalyzerDeps } from './SmartActionAnalyzer';
 
@@ -206,5 +206,89 @@ describe('SmartActionAnalyzer', () => {
     expect(result.action).toBe('quick-seed');
     expect(result.details.recordCounts['Opportunity']).toBe(0);
     expect(result.details.recordCounts['Case']).toBe(0);
+  });
+});
+
+describe("SmartActionAnalyzer — the org's own objects", () => {
+  const working = { Account: 80, Contact: 200, Opportunity: 60, Case: 50, Lead: 90 };
+  const sample = { Account: 13, Contact: 20, Opportunity: 31, Case: 26, Lead: 22 };
+
+  /** Deps over one org holding `counts`, whose own objects read as `own`. */
+  function depsOf(
+    counts: Record<string, number>,
+    own: OrgOwnObject[] | Error,
+  ): SmartActionAnalyzerDeps & { readOwnObjects: ReturnType<typeof vi.fn> } {
+    return {
+      getConnection: vi.fn().mockResolvedValue(createMockConnection(counts)),
+      readOwnObjects: vi.fn(async () => {
+        if (own instanceof Error) throw own;
+        return own;
+      }),
+    };
+  }
+
+  it("counts the target's own objects beside the five standard ones, and hands them to the panel", async () => {
+    const own: OrgOwnObject[] = [
+      { apiName: 'Invoice__c', label: 'Invoice', records: 0 },
+      { apiName: 'Payment__c', label: 'Payment', records: 12 },
+    ];
+    const deps = depsOf(sample, own);
+
+    const result = await new SmartActionAnalyzer(deps).analyzeOrg('dev-org');
+
+    expect(deps.readOwnObjects).toHaveBeenCalledWith('dev-org', expect.anything());
+    expect(result.details.ownObjects).toEqual(own);
+    expect(result.action).toBe('quick-seed');
+  });
+
+  it('recommends filling an org whose standard objects hold a working set and whose own objects hold none', async () => {
+    const deps = depsOf(working, [
+      { apiName: 'Invoice__c', label: 'Invoice', records: 0 },
+      { apiName: 'Payment__c', label: 'Payment', records: 12 },
+    ]);
+
+    const result = await new SmartActionAnalyzer(deps).analyzeOrg('dev-org');
+
+    expect(result.action).toBe('quick-seed');
+    expect(result.reasonKey).toBe('home.smartAction.reasonOwnEmpty');
+  });
+
+  it('recommends nothing to an org holding sample data of the standard objects and a working set of its own', async () => {
+    const deps = depsOf(sample, [
+      { apiName: 'Invoice__c', label: 'Invoice', records: OWN_OBJECT_COUNT_BOUND },
+    ]);
+
+    const result = await new SmartActionAnalyzer(deps).analyzeOrg('dev-org');
+
+    expect(result.action).toBe('none');
+  });
+
+  it('takes an object whose records were not counted for neither empty nor full', async () => {
+    const deps = depsOf(working, [{ apiName: 'Invoice__c', label: 'Invoice' }]);
+
+    const result = await new SmartActionAnalyzer(deps).analyzeOrg('dev-org');
+
+    expect(result.action).toBe('none');
+  });
+
+  it('keeps a sync between two working orgs before the fill of own objects', async () => {
+    const deps: SmartActionAnalyzerDeps = {
+      getConnection: vi.fn().mockResolvedValue(createMockConnection(working)),
+      readOwnObjects: vi.fn(async () => [{ apiName: 'Invoice__c', label: 'Invoice', records: 0 }]),
+    };
+
+    const result = await new SmartActionAnalyzer(deps).analyzeOrg('dev-org', 'uat');
+
+    expect(result.action).toBe('sync');
+  });
+
+  it('recommends from the standard objects alone when the own objects cannot be read, naming none', async () => {
+    const deps = depsOf(sample, new Error('REQUEST_LIMIT_EXCEEDED'));
+
+    const result = await new SmartActionAnalyzer(deps).analyzeOrg('dev-org');
+
+    expect(result.action).toBe('quick-seed');
+    expect(result.reasonKey).toBe('home.smartAction.reasonSampleOnly');
+    expect(result.details.ownObjects).toBeUndefined();
   });
 });

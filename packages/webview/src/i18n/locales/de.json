@@ -1204,6 +1204,8 @@
     },
     "objectSearch": "Objekte suchen",
     "commonObjects": "Häufige Objekte",
+    "ownObjects": "Ihre Objekte",
+    "ownObjectRecordsAtLeast": "{{bound}}+ Datensätze",
     "otherObjects": "Alle anderen Objekte",
     "parentSuggestion": "{{child}}-Datensätze hängen an {{parent}}, das dieser Lauf nicht befüllt.",
     "addParent": "{{parent}} hinzufügen",
@@ -1443,6 +1445,11 @@
       "seed": "Seed mit diesen Anzahlen starten",
       "change": "Anzahlen ändern",
       "fitted": "Anzahlen an den Datenspeicher von {{org}} angepasst: {{after}} der {{before}} Datensätze, die die Vorlage verlangte, {{share}} jeder Anzahl."
+    },
+    "fill": {
+      "reading": "Die Objekte von {{org}} werden gelesen…",
+      "ticked_one": "{{org}} hat {{count}} eigenes Objekt noch ohne Datensatz: Es ist angehakt.",
+      "ticked_other": "{{org}} hat {{count}} eigene Objekte noch ohne Datensatz: Sie sind angehakt."
     }
   },
   "sync": {
@@ -4533,8 +4540,13 @@
         "sync": "Sync"
       },
       "reasonSampleOnly": "Ihre Org enthält nur wenige Beispieldatensätze — füllen Sie sie mit Demodaten",
+      "reasonOwnEmpty": "Ihre eigenen Objekte enthalten noch keinen Datensatz — füllen Sie sie mit Demodaten",
       "counts": "{{org}}: {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}",
       "countsUnderCeiling": "{{org}}: {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}, jeweils weniger als {{ceiling}}",
+      "ownCounts": "Eigene Objekte von {{org}}: {{objects}}",
+      "ownNotCounted": "nicht gezählt",
+      "ownMore_one": "{{count}} weiteres",
+      "ownMore_other": "{{count}} weitere",
       "count": {
         "Account_one": "{{count}} Account",
         "Account_other": "{{count}} Accounts",
@@ -4574,7 +4586,7 @@
     "openOpModule": "{{module}} öffnen",
     "fillOrg": "Mit Demodaten füllen: {{alias}}",
     "fillOrgAction": "Mit Demodaten füllen",
-    "fillOrgDesc": "Eine Seed-Vorlage, eine Bestätigung, kein KI-Schlüssel",
+    "fillOrgDesc": "Zuerst Ihre eigenen leeren Objekte, sonst eine Seed-Vorlage; kein KI-Schlüssel",
     "importFromCli": "Aus der Salesforce CLI importieren",
     "loginWeb": "Im Browser anmelden",
     "orgHealth": "Org-Gesundheit",
@@ -6596,7 +6608,7 @@
     "loadingOrgs": "Orgs werden geladen…",
     "fillOrg": "Mit Demodaten füllen: {{alias}}",
     "fillOrgAction": "Mit Demodaten füllen",
-    "fillOrgDesc": "Eine Seed-Vorlage, eine Bestätigung, kein KI-Schlüssel",
+    "fillOrgDesc": "Zuerst Ihre eigenen leeren Objekte, sonst eine Seed-Vorlage; kein KI-Schlüssel",
     "firstOrg": {
       "title": "Verbinden Sie Ihre erste Org",
       "desc": "Übernehmen Sie die Orgs, die die Salesforce CLI bereits kennt, oder melden Sie sich im Browser an.",

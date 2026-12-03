@@ -4,6 +4,7 @@ import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { orgToFill } from '../../utils/orgToFill';
+import { fillIntentOf } from '../../navigation/heroFor';
 
 /** Payload returned by the smart-action:analyze bridge response. */
 interface SmartActionPayload {
@@ -42,9 +43,10 @@ export interface SmartActionState {
  * card then offered to seed. The source is the first other connected org.
  *
  * Confirming opens the page for that action: the clone wizard on the orgs the
- * recommendation names with its source selected, the quick-seed template
- * gallery with the named org preselected once a template is picked, or Sync
- * with both named orgs set.
+ * recommendation names with its source selected, Seed on the fill of the
+ * named org — its wizard on the org's own objects that hold no record, else
+ * the template gallery, the org preselected — or Sync with both named orgs
+ * set.
  * It does not run anything: the clone preview and the production guard still
  * come first. It used to only switch route, so the page opened blank.
  *
@@ -96,9 +98,10 @@ export function useSmartAction(): SmartActionState {
     const source = recommendation.details.sourceOrgId ?? sourceOrgId;
     switch (recommendation.action) {
       case 'quick-seed':
-        // The gallery opens on the org the confirmation named, instead of
-        // asking for it again on the next step.
-        navigate('seed', { seedMode: 'quick-seed', targetOrgId: target });
+        // The fill the hero asks for, of the org the recommendation named:
+        // Seed's wizard on its own objects that hold no record, else its
+        // gallery, the org preselected either way.
+        navigate('seed', fillIntentOf(target));
         break;
       case 'clone':
         // The wizard writes to the selected org; make it the one the

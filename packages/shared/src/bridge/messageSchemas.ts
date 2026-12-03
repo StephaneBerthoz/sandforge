@@ -77,6 +77,9 @@ const SeedMessages = [
   msg('seed:execute:response'),
   msg('seed:describe-global:response'),
   msg('seed:describe-object:response'),
+  // The org's own objects with their records, pinned in the wizard and filled first.
+  msg('seed:own-objects'),
+  msg('seed:own-objects:response'),
   // Error channel for template/describe/execute/persona failures.
   msg('seed:error'),
   // The removal of what a Seed run created, from the run's results.

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { RecoveryProgress, SalesforceOrg } from '@sandforge/shared';
 
-import { afterRefreshOf, heroFor } from './heroFor';
+import { afterRefreshOf, fillIntentOf, heroFor } from './heroFor';
 
 function org(
   overrides: Partial<SalesforceOrg> & Pick<SalesforceOrg, 'id' | 'alias'>,
@@ -229,6 +229,12 @@ describe('heroFor', () => {
         orgId: 'org-prod',
       });
     });
+  });
+});
+
+describe('fillIntentOf', () => {
+  it('asks Seed to fill the org named, which then reads its own objects, rather than naming a page of Seed', () => {
+    expect(fillIntentOf('org-uat')).toEqual({ seedMode: 'fill', targetOrgId: 'org-uat' });
   });
 });
 

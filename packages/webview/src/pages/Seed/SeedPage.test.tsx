@@ -9,7 +9,7 @@ import es from '../../i18n/locales/es.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
 import ja from '../../i18n/locales/ja.json';
 import { OrgSafetyTier, RETAIL_ORDERS_PACK } from '@sandforge/shared';
-import type { SalesforceOrg, SeedTemplate } from '@sandforge/shared';
+import type { OrgOwnObject, SalesforceOrg, SeedTemplate } from '@sandforge/shared';
 import type { QuickSeedOptions, QuickSeedState } from './useQuickSeed';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
@@ -99,10 +99,21 @@ let mockAutomationState = {
   refetch: vi.fn(),
 };
 
+/** What `seed:own-objects` answered: the org's own objects with their records. */
+let mockOwnObjectsState = {
+  data: null as { orgId: string; objects: OrgOwnObject[] } | null,
+  loading: false,
+  error: null as string | null,
+  refetch: vi.fn(),
+};
+
 vi.mock('../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: (type: string) => {
     if (type === 'seed:describe-global') {
       return mockDescribeGlobalState;
+    }
+    if (type === 'seed:own-objects') {
+      return mockOwnObjectsState;
     }
     if (type === 'seed:automation') {
       return mockAutomationState;
@@ -520,6 +531,7 @@ describe('SeedPage', () => {
       reset: mockExecuteSeedReset,
     };
     mockAutomationState = { data: null, loading: false, error: null, refetch: vi.fn() };
+    mockOwnObjectsState = { data: null, loading: false, error: null, refetch: vi.fn() };
   });
 
   it('should show empty state when no orgs', () => {
@@ -862,6 +874,84 @@ describe('SeedPage', () => {
     render(<SeedPage />);
 
     expect(screen.getByTestId('template-gallery').dataset.openTemplate).toBe('');
+  });
+
+  describe('the fill of an org, as its hero asks it', () => {
+    /** The wizard's list of objects, the org's own among them. */
+    const describedObjects = ['Account', 'Contact', 'Agency__c', 'Invoice__c', 'Payment__c'].map(
+      (apiName) => ({ apiName, label: apiName, recordCount: 0, dependencies: [] }),
+    );
+
+    beforeEach(() => {
+      useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
+      useAppStore.setState({
+        navigationIntent: { route: 'seed', seedMode: 'fill', targetOrgId: 'org-2' },
+      });
+      mockDescribeGlobalState = { ...mockDescribeGlobalState, data: { objects: describedObjects } };
+    });
+
+    it('opens the wizard on the org named, its own objects that hold no record ticked, and says why', () => {
+      mockOwnObjectsState = {
+        ...mockOwnObjectsState,
+        data: {
+          orgId: 'org-2',
+          objects: [
+            { apiName: 'Agency__c', label: 'Agency', records: 0 },
+            { apiName: 'Invoice__c', label: 'Invoice', records: 0 },
+            { apiName: 'Payment__c', label: 'Payment', records: 12 },
+          ],
+        },
+      };
+
+      render(<SeedPage />);
+
+      expect(screen.queryByTestId('template-gallery')).toBeNull();
+      expect((screen.getByTestId('org-selector') as HTMLSelectElement).value).toBe('org-2');
+      expect(screen.getByTestId('obj-Agency__c').getAttribute('aria-checked')).toBe('true');
+      expect(screen.getByTestId('obj-Invoice__c').getAttribute('aria-checked')).toBe('true');
+      expect(screen.getByTestId('obj-Payment__c').getAttribute('aria-checked')).toBe('false');
+      expect(screen.getByTestId('seed-fill-ticked').textContent).toBe(
+        'dev2 has 2 objects of its own with no record yet: they are ticked.',
+      );
+      // Nothing runs: the wizard's own steps and its confirmation come first.
+      expect(mockExecuteSeedMutate).not.toHaveBeenCalled();
+      expect(useAppStore.getState().navigationIntent).toBeNull();
+    });
+
+    it('opens the gallery on the org named when its own objects all hold records', () => {
+      mockOwnObjectsState = {
+        ...mockOwnObjectsState,
+        data: {
+          orgId: 'org-2',
+          objects: [{ apiName: 'Invoice__c', label: 'Invoice', records: 3 }],
+        },
+      };
+
+      render(<SeedPage />);
+      fireEvent.click(screen.getByTestId('mock-template-select'));
+
+      const selector = screen.getByTestId('quick-seed-org-selector') as HTMLSelectElement;
+      expect(selector.value).toBe('org-2');
+    });
+
+    it('opens the gallery when the org would not say what it holds', () => {
+      mockOwnObjectsState = { ...mockOwnObjectsState, error: 'Session expired' };
+
+      render(<SeedPage />);
+
+      expect(screen.getByTestId('template-gallery')).toBeDefined();
+      expect(screen.queryByTestId('seed-fill-reading')).toBeNull();
+    });
+
+    it('says it reads the org, and shows neither the gallery nor the wizard meanwhile', () => {
+      render(<SeedPage />);
+
+      expect(screen.getByTestId('seed-fill-reading').textContent).toBe(
+        'Reading the objects of dev2…',
+      );
+      expect(screen.queryByTestId('template-gallery')).toBeNull();
+      expect(screen.queryByTestId('org-selector')).toBeNull();
+    });
   });
 
   it('opens CSV Upload when Migration sends a CSV file of records here', () => {

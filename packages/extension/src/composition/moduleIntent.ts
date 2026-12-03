@@ -5,12 +5,16 @@ import type { NavigationIntentMessage } from '@sandforge/shared';
  * What a `sandforge.open*` command may be asked to start on the page it
  * opens. The launcher's first card, shown while no org is registered, opens
  * Organizations on an import from the Salesforce CLI or on the browser
- * sign-in. A command can be run from anywhere with any argument, so anything
- * else is refused: the page opens as it always does.
+ * sign-in. Its hero, with one org to fill connected alone, opens Seed on the
+ * fill of that org: on the org's own objects that hold no record, else on the
+ * gallery — the launcher cannot read the org, and Seed does. A command can be
+ * run from anywhere with any argument, so anything else is refused: the page
+ * opens as it always does.
  */
-export const moduleIntentSchema = z
-  .object({ orgAction: z.enum(['import-cli', 'login-web']) })
-  .strict();
+export const moduleIntentSchema = z.union([
+  z.object({ orgAction: z.enum(['import-cli', 'login-web']) }).strict(),
+  z.object({ seedMode: z.literal('fill'), targetOrgId: z.string().min(1).max(128) }).strict(),
+]);
 
 /** A start the page is asked for, as the schema lets it through. */
 export type ModuleIntent = z.infer<typeof moduleIntentSchema>;

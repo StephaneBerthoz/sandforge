@@ -44,7 +44,34 @@ describe('objectsToList', () => {
   });
 
   it('lists nothing for a search nothing matches', () => {
-    expect(objectsToList(ORG_OBJECTS, 'zzz')).toEqual({ common: [], others: [] });
+    expect(objectsToList(ORG_OBJECTS, 'zzz')).toEqual({ common: [], own: [], others: [] });
+  });
+
+  it("pins the org's own objects under the common ones, in the order read, and lists them once", () => {
+    const orgObjects = [...ORG_OBJECTS, object('Agency__c', 'Agency')];
+    const own = [
+      { apiName: 'Agency__c', label: 'Agency', records: 3 },
+      { apiName: 'Invoice__c', label: 'Invoice', records: 0 },
+    ];
+
+    const { common, own: pinned, others } = objectsToList(orgObjects, '', own);
+
+    expect(common.map((o) => o.apiName)).toEqual(['Account', 'Contact', 'Opportunity']);
+    expect(pinned.map((o) => o.apiName)).toEqual(['Agency__c', 'Invoice__c']);
+    expect(others.map((o) => o.apiName)).toEqual(['AcceptedEventRelation', 'WorkOrder']);
+  });
+
+  it('pins no own object the list of objects to seed does not hold, and finds them by the search', () => {
+    const own = [
+      { apiName: 'Invoice__c', label: 'Invoice', records: 0 },
+      { apiName: 'Gone__c', label: 'Gone', records: 0 },
+    ];
+
+    expect(objectsToList(ORG_OBJECTS, '', own).own.map((o) => o.apiName)).toEqual(['Invoice__c']);
+    expect(objectsToList(ORG_OBJECTS, 'acc', own).own).toEqual([]);
+    expect(objectsToList(ORG_OBJECTS, 'INVOI', own).own.map((o) => o.apiName)).toEqual([
+      'Invoice__c',
+    ]);
   });
 });
 

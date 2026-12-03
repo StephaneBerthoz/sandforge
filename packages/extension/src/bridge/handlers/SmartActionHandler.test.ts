@@ -4,6 +4,7 @@ import { SmartActionHandler } from './SmartActionHandler';
 import type { HandlerDeps } from './HandlerTypes';
 import type { InboundRequest } from './HandlerTypes.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper';
 
 /** An org holding a working set of every object; every other org is empty. */
 const FULL_ORG = 'org-source-full';
@@ -178,6 +179,61 @@ describe('SmartActionHandler', () => {
     });
     const handled = await handler.handle(msg);
     expect(handled).toBe(true);
+  });
+
+  it("counts the target's own objects, read as the Seed wizard reads them, into the recommendation", async () => {
+    vi.mocked(getJsforceConnection).mockImplementationOnce(
+      async () =>
+        ({
+          version: '66.0',
+          describeGlobal: vi.fn(async () => ({
+            sobjects: [
+              {
+                name: 'Invoice__c',
+                label: 'Invoice',
+                custom: true,
+                createable: true,
+                queryable: true,
+              },
+            ],
+          })),
+          // An answer that is no composite's: the reads go one call each.
+          request: vi.fn(async () => ({})),
+          query: vi.fn(async (soql: string) =>
+            soql.includes('Invoice__c') || soql.includes('Organization')
+              ? { totalSize: 0, done: true, records: [] }
+              : { totalSize: 500, done: true, records: [] },
+          ),
+          queryMore: vi.fn(),
+        }) as never,
+    );
+
+    await handler.handle(
+      inboundRequest({
+        id: 'req-own',
+        type: 'smart-action:analyze',
+        timestamp: Date.now(),
+        payload: { targetOrgId: 'org-dev-own' },
+      }),
+    );
+
+    const calls = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls;
+    const recommendation = (
+      calls.at(-1)?.[0] as {
+        payload: {
+          recommendation: {
+            action: string;
+            reasonKey: string;
+            details: { ownObjects?: unknown };
+          };
+        };
+      }
+    ).payload.recommendation;
+    expect(recommendation.details.ownObjects).toEqual([
+      { apiName: 'Invoice__c', label: 'Invoice', records: 0 },
+    ]);
+    expect(recommendation.action).toBe('quick-seed');
+    expect(recommendation.reasonKey).toBe('home.smartAction.reasonOwnEmpty');
   });
 
   describe('payload validation', () => {

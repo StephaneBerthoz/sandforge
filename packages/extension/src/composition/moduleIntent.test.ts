@@ -50,4 +50,34 @@ describe('intentMessageFor', () => {
   it('lets the browser sign-in through', () => {
     expect(moduleIntentSchema.safeParse({ orgAction: 'login-web' }).success).toBe(true);
   });
+
+  it("hands Seed the fill of the org the launcher's hero names", () => {
+    const message = intentMessageFor(
+      'seed',
+      { seedMode: 'fill', targetOrgId: '00DXX0000000001' },
+      'intent-6',
+    );
+
+    expect(message).toMatchObject({
+      type: 'navigation:intent',
+      payload: { route: 'seed', seedMode: 'fill', targetOrgId: '00DXX0000000001' },
+    });
+  });
+
+  it('refuses a fill with no org, another mode, or any other key', () => {
+    expect(intentMessageFor('seed', { seedMode: 'fill' }, 'intent-7')).toBeUndefined();
+    expect(
+      intentMessageFor('seed', { seedMode: 'csv', targetOrgId: '00DXX0000000001' }, 'intent-8'),
+    ).toBeUndefined();
+    expect(
+      intentMessageFor(
+        'seed',
+        { seedMode: 'fill', targetOrgId: '00DXX0000000001', seedObjects: ['Invoice__c'] },
+        'intent-9',
+      ),
+    ).toBeUndefined();
+    expect(
+      intentMessageFor('seed', { seedMode: 'fill', targetOrgId: '' }, 'intent-10'),
+    ).toBeUndefined();
+  });
 });

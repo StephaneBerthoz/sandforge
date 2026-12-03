@@ -1204,6 +1204,8 @@
     },
     "objectSearch": "Search objects",
     "commonObjects": "Common objects",
+    "ownObjects": "Your objects",
+    "ownObjectRecordsAtLeast": "{{bound}}+ records",
     "otherObjects": "All other objects",
     "parentSuggestion": "{{child}} records hang from {{parent}}, which this run does not seed.",
     "addParent": "Add {{parent}}",
@@ -1443,6 +1445,11 @@
       "seed": "Seed these counts",
       "change": "Change the counts",
       "fitted": "Counts fitted to the data storage of {{org}}: {{after}} of the {{before}} records the template asked for, {{share}} of every count."
+    },
+    "fill": {
+      "reading": "Reading the objects of {{org}}…",
+      "ticked_one": "{{org}} has {{count}} object of its own with no record yet: it is ticked.",
+      "ticked_other": "{{org}} has {{count}} objects of its own with no record yet: they are ticked."
     }
   },
   "sync": {
@@ -4533,8 +4540,13 @@
         "sync": "Sync"
       },
       "reasonSampleOnly": "Your org holds only a few sample records — fill it with demo data",
+      "reasonOwnEmpty": "Your own objects hold no record yet — fill them with demo data",
       "counts": "{{org}}: {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}",
       "countsUnderCeiling": "{{org}}: {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}, fewer than {{ceiling}} of each",
+      "ownCounts": "{{org}}'s own objects: {{objects}}",
+      "ownNotCounted": "not counted",
+      "ownMore_one": "{{count}} more",
+      "ownMore_other": "{{count}} more",
       "count": {
         "Account_one": "{{count}} account",
         "Account_other": "{{count}} accounts",
@@ -4574,7 +4586,7 @@
     "openOpModule": "Open {{module}}",
     "fillOrg": "Fill {{alias}} with demo data",
     "fillOrgAction": "Fill with demo data",
-    "fillOrgDesc": "A Seed template, one confirmation, no AI key",
+    "fillOrgDesc": "Your own empty objects first, else a Seed template; no AI key",
     "importFromCli": "Import from Salesforce CLI",
     "loginWeb": "Log in with your browser",
     "orgHealth": "Org health",
@@ -6596,7 +6608,7 @@
     "loadingOrgs": "Loading orgs…",
     "fillOrg": "Fill {{alias}} with demo data",
     "fillOrgAction": "Fill with demo data",
-    "fillOrgDesc": "A Seed template, one confirmation, no AI key",
+    "fillOrgDesc": "Your own empty objects first, else a Seed template; no AI key",
     "firstOrg": {
       "title": "Connect your first org",
       "desc": "Bring in the orgs the Salesforce CLI already holds, or log in with your browser.",

@@ -10,7 +10,7 @@ import fr from '../../i18n/locales/fr.json';
 import ja from '../../i18n/locales/ja.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
 import type { SalesforceOrg, SmartActionRecommendation } from '@sandforge/shared';
-import { OrgSafetyTier } from '@sandforge/shared';
+import { OWN_OBJECT_COUNT_BOUND, OrgSafetyTier } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { SmartActionCard } from './SmartActionCard';
 
@@ -276,6 +276,68 @@ describe('SmartActionCard says why from what it counted', () => {
     expect(await readWhy()).toBe(
       'Dev Sandbox: 13 accounts, 1 contact, 31 opportunities, 0 cases, 22 leads, fewer than 50 of each',
     );
+  });
+
+  it("lists the org's own objects counted, under the standard ones, and says when they hold none", async () => {
+    useOrgStore.setState({ orgs: [createOrg()] });
+    render(
+      <SmartActionCard
+        recommendation={createRecommendation({
+          reasonKey: 'home.smartAction.reasonOwnEmpty',
+          details: {
+            targetOrgId: 'org-1',
+            recordCounts: { Account: 80, Contact: 200, Opportunity: 60, Case: 50, Lead: 90 },
+            ownObjects: [
+              { apiName: 'Invoice__c', label: 'Invoice', records: 0 },
+              { apiName: 'Payment__c', label: 'Payment', records: 12 },
+              { apiName: 'Shipment__c', label: 'Shipment', records: OWN_OBJECT_COUNT_BOUND },
+              { apiName: 'Ledger__c', label: 'Ledger' },
+            ],
+          },
+        })}
+        onExecute={vi.fn()}
+        showConfirmation={false}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('smart-action-card').textContent).toContain(
+      'Your own objects hold no record yet — fill them with demo data',
+    );
+    expect((await readWhy()).split('\n')).toEqual([
+      'Dev Sandbox: 80 accounts, 200 contacts, 60 opportunities, 50 cases, 90 leads',
+      `Dev Sandbox's own objects: Invoice__c (0), Payment__c (12), Shipment__c (${OWN_OBJECT_COUNT_BOUND}+), Ledger__c (not counted)`,
+    ]);
+  });
+
+  it('lists ten of its own objects at most, and how many more', async () => {
+    useOrgStore.setState({ orgs: [createOrg()] });
+    const ownObjects = Array.from({ length: 13 }, (_, i) => ({
+      apiName: `Obj${i}__c`,
+      label: `Obj${i}`,
+      records: 0,
+    }));
+    render(
+      <SmartActionCard
+        recommendation={createRecommendation({
+          details: {
+            targetOrgId: 'org-1',
+            recordCounts: { Account: 0, Contact: 0, Opportunity: 0, Case: 0, Lead: 0 },
+            ownObjects,
+          },
+        })}
+        onExecute={vi.fn()}
+        showConfirmation={false}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const own = (await readWhy()).split('\n')[1];
+    expect(own).toContain('Obj9__c (0)');
+    expect(own).not.toContain('Obj10__c');
+    expect(own.endsWith(', 3 more')).toBe(true);
   });
 
   it('names both orgs a clone was read from, the source with the counts that make it one', async () => {

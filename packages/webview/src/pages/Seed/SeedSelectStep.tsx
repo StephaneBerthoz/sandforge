@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { SEED_MAX_RECORDS_PER_OBJECT } from '@sandforge/shared';
+import { SEED_MAX_RECORDS_PER_OBJECT, orgDisplayName } from '@sandforge/shared';
+import type { OrgOwnObject } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useSeedWizardStore } from '../../stores/useSeedWizardStore';
 import { Select } from '../../components/ui/Select';
@@ -11,6 +12,7 @@ import { orgOptionLabel } from '../../utils/orgFormatters';
 import { uiLocale } from '../../utils/formatters';
 import { Step2SelectObjects } from './Step2_SelectObjects';
 import type { SeedObjectInfo } from './Step2_SelectObjects';
+import type { SeedWizardStart } from './useSeedWizardState';
 
 /** Props for the SeedSelectStep section. */
 export interface SeedSelectStepProps {
@@ -22,6 +24,10 @@ export interface SeedSelectStepProps {
   volumes: Record<string, { count: number; batchSize: number }>;
   /** Update the record count for an object. */
   onChangeVolume: (objectApiName: string, count: number) => void;
+  /** The org's own objects with the records each holds, pinned under the common ones. */
+  ownObjects?: readonly OrgOwnObject[];
+  /** The org and objects a fill opened the wizard on: said above the list while that org is picked. */
+  filled?: SeedWizardStart;
 }
 
 /**
@@ -39,6 +45,8 @@ export const SeedSelectStep: React.FC<SeedSelectStepProps> = ({
   loadingObjects,
   volumes,
   onChangeVolume,
+  ownObjects,
+  filled,
 }) => {
   const { t } = useTranslation();
   const orgs = useOrgStore((s) => s.orgs);
@@ -75,10 +83,24 @@ export const SeedSelectStep: React.FC<SeedSelectStepProps> = ({
           </div>
         ) : (
           <>
+            {/* Why objects are ticked that nobody ticked here: the fill of the
+                org, on the objects of its own that hold no record. */}
+            {filled && filled.orgId === selectedOrgId && filled.objects.length > 0 && (
+              <p className="text-xs text-text-secondary" data-testid="seed-fill-ticked">
+                {t('seed.fill.ticked', {
+                  count: filled.objects.length,
+                  org: orgDisplayName(
+                    orgs.find((org) => org.id === filled.orgId),
+                    filled.orgId,
+                  ),
+                })}
+              </p>
+            )}
             <Step2SelectObjects
               availableObjects={availableObjects}
               selectedObjects={selectedObjects}
               onToggle={handleToggleObject}
+              ownObjects={ownObjects}
             />
 
             {/* Inline volume inputs for selected objects */}

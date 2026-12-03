@@ -72,6 +72,7 @@ export * from './types/frozen.types.js';
 export * from './types/quickSync.types.js';
 export * from './types/execution.types.js';
 export * from './types/smart-action.types.js';
+export * from './types/own-objects.types.js';
 export * from './types/checkpoint.types.js';
 export * from './types/env.types.js';
 export * from './types/scenario.types.js';

@@ -1204,6 +1204,8 @@
     },
     "objectSearch": "Buscar objetos",
     "commonObjects": "Objetos habituales",
+    "ownObjects": "Sus objetos",
+    "ownObjectRecordsAtLeast": "{{bound}}+ registros",
     "otherObjects": "Todos los demás objetos",
     "parentSuggestion": "Los registros de {{child}} dependen de {{parent}}, que esta ejecución no genera.",
     "addParent": "Añadir {{parent}}",
@@ -1443,6 +1445,11 @@
       "seed": "Iniciar Seed con estos números",
       "change": "Cambiar los números",
       "fitted": "Números ajustados al almacenamiento de datos de {{org}}: {{after}} de los {{before}} registros que pedía la plantilla, el {{share}} de cada número."
+    },
+    "fill": {
+      "reading": "Leyendo los objetos de {{org}}…",
+      "ticked_one": "{{org}} tiene {{count}} objeto propio todavía sin registros: está marcado.",
+      "ticked_other": "{{org}} tiene {{count}} objetos propios todavía sin registros: están marcados."
     }
   },
   "sync": {
@@ -4533,8 +4540,13 @@
         "sync": "Sync"
       },
       "reasonSampleOnly": "Su org solo tiene unos pocos registros de ejemplo: rellénela con datos de demostración",
+      "reasonOwnEmpty": "Sus propios objetos aún no tienen registros: rellénelos con datos de demostración",
       "counts": "{{org}}: {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}",
       "countsUnderCeiling": "{{org}}: {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}, menos de {{ceiling}} de cada uno",
+      "ownCounts": "Objetos propios de {{org}}: {{objects}}",
+      "ownNotCounted": "sin contar",
+      "ownMore_one": "{{count}} más",
+      "ownMore_other": "{{count}} más",
       "count": {
         "Account_one": "{{count}} cuenta",
         "Account_other": "{{count}} cuentas",
@@ -4574,7 +4586,7 @@
     "openOpModule": "Abrir {{module}}",
     "fillOrg": "Rellenar {{alias}} con datos de demostración",
     "fillOrgAction": "Rellenar con datos de demostración",
-    "fillOrgDesc": "Una plantilla de Seed, una confirmación, sin clave de IA",
+    "fillOrgDesc": "Primero sus propios objetos vacíos; si no, una plantilla de Seed; sin clave de IA",
     "importFromCli": "Importar desde la Salesforce CLI",
     "loginWeb": "Iniciar sesión en el navegador",
     "orgHealth": "Salud de la org",
@@ -6596,7 +6608,7 @@
     "loadingOrgs": "Cargando orgs…",
     "fillOrg": "Rellenar {{alias}} con datos de demostración",
     "fillOrgAction": "Rellenar con datos de demostración",
-    "fillOrgDesc": "Una plantilla de Seed, una confirmación, sin clave de IA",
+    "fillOrgDesc": "Primero sus propios objetos vacíos; si no, una plantilla de Seed; sin clave de IA",
     "firstOrg": {
       "title": "Conecte su primera org",
       "desc": "Importe las orgs que la Salesforce CLI ya conoce o inicie sesión desde su navegador.",

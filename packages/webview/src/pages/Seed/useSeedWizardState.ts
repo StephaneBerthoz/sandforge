@@ -6,6 +6,7 @@ import type {
   SeedTemplate,
   FieldRuleType,
   PersonaMsg,
+  OrgOwnObject,
 } from '@sandforge/shared';
 import { SEED_MAX_RECORDS_PER_OBJECT } from '@sandforge/shared';
 import { useNotificationStore } from '../../stores/useNotificationStore';
@@ -32,6 +33,15 @@ interface SeedDraftState {
   volumes: Record<string, { count: number; batchSize: number }>;
 }
 
+/**
+ * What the wizard opens on in place of the draft kept: a fill of an org whose
+ * own objects hold no record, on its first step with those objects ticked.
+ */
+export interface SeedWizardStart {
+  orgId: string;
+  objects: readonly string[];
+}
+
 /** Return type for the useSeedWizardState hook. */
 export interface SeedWizardState {
   /* Navigation */
@@ -48,6 +58,8 @@ export interface SeedWizardState {
   /* Objects */
   availableObjects: SeedObjectInfo[];
   loadingObjects: boolean;
+  /** The org's own objects with the records each holds, pinned under the common ones. */
+  ownObjects: readonly OrgOwnObject[];
   selectedObjects: string[];
   handleToggleObject: (apiName: string) => void;
 
@@ -142,7 +154,7 @@ export interface SeedWizardState {
  * is reset on mount/unmount — same lifecycle as component-local state —
  * and the persisted draft is re-applied right after the reset.
  */
-export function useSeedWizardState(t: TFunction): SeedWizardState {
+export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedWizardState {
   const addNotification = useNotificationStore((s) => s.addNotification);
 
   const defaultSeedDraft: SeedDraftState = {
@@ -153,7 +165,18 @@ export function useSeedWizardState(t: TFunction): SeedWizardState {
   };
 
   const [draft, setDraft] = useWebviewPersistedState<SeedDraftState>('seedDraft', defaultSeedDraft);
-  const initialDraft = useRef(draft);
+  // A fill asked for an org and its objects: the wizard opens on them, at its
+  // first step, rather than on the draft left by an earlier visit.
+  const initialDraft = useRef<SeedDraftState>(
+    start
+      ? {
+          currentStep: 0,
+          selectedOrgId: start.orgId,
+          selectedObjects: [...start.objects],
+          volumes: {},
+        }
+      : draft,
+  );
 
   const [currentStep, setCurrentStep] = useState(initialDraft.current.currentStep);
   const error = useSeedWizardStore((s) => s.error);

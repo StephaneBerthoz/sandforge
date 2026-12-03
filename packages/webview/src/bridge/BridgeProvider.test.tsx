@@ -675,6 +675,48 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it("opens Seed on the fill of the org the launcher's hero named", () => {
+    useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+
+    fireMessage({
+      id: 'ext-intent-fill',
+      type: 'navigation:intent',
+      timestamp: Date.now(),
+      payload: { route: 'seed', seedMode: 'fill', targetOrgId: 'org-dev' },
+    });
+
+    expect(useAppStore.getState().currentRoute).toBe('seed');
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'seed',
+      seedMode: 'fill',
+      targetOrgId: 'org-dev',
+    });
+  });
+
+  it('takes no fill that names no org', () => {
+    useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+
+    fireMessage({
+      id: 'ext-intent-fill-2',
+      type: 'navigation:intent',
+      timestamp: Date.now(),
+      payload: { route: 'seed', seedMode: 'fill' },
+    });
+
+    expect(useAppStore.getState().currentRoute).toBe('seed');
+    expect(useAppStore.getState().navigationIntent).toEqual({ route: 'seed' });
+  });
+
   it("opens What's New with the version last opened, which it lists the releases after", () => {
     useAppStore.setState({ showWhatsNew: false, whatsNewVersion: '', whatsNewSince: '' });
     render(

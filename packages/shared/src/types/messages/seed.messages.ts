@@ -16,6 +16,7 @@ import type {
   SeedFitProposal,
 } from '../seed.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
+import type { OrgOwnObject } from '../own-objects.types.js';
 import type { CloneConfig, ClonePreviewResult, CloneExecutionResult } from '../clone.types.js';
 import type {
   ForgeContactPointsReport,
@@ -78,6 +79,22 @@ export interface SeedExecuteRequest extends BaseMessage {
 export interface SeedDescribeGlobalRequest extends BaseMessage {
   type: 'seed:describe-global';
   payload: { orgId: string };
+}
+
+/**
+ * The org's own objects — custom, no managed package's — with their records
+ * counted: pinned in the wizard's list, and what a fill of the org opens the
+ * wizard on when they hold none.
+ */
+export interface SeedOwnObjectsRequest extends BaseMessage {
+  type: 'seed:own-objects';
+  payload: { orgId: string };
+}
+
+/** The answer to {@link SeedOwnObjectsRequest}, for the org it names. */
+export interface SeedOwnObjectsResponse extends BaseMessage {
+  type: 'seed:own-objects:response';
+  payload: { orgId: string; objects: OrgOwnObject[] };
 }
 
 /** Seed describe single object fields request. */

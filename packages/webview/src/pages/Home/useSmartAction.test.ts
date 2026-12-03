@@ -175,9 +175,10 @@ describe('useSmartAction', () => {
 
     expect(result.current.showConfirmation).toBe(false);
     expect(useAppStore.getState().currentRoute).toBe('seed');
+    // The fill of the org, as the hero asks it: Seed reads its own objects.
     expect(useAppStore.getState().navigationIntent).toMatchObject({
       route: 'seed',
-      seedMode: 'quick-seed',
+      seedMode: 'fill',
       targetOrgId: 'org-1',
     });
   });

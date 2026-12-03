@@ -83,7 +83,17 @@ export type OrgPageAction = 'import-cli' | 'login-web';
  */
 export interface NavigationIntentMessage extends BaseMessage {
   type: 'navigation:intent';
-  payload: { route: string; orgAction?: OrgPageAction };
+  payload: {
+    route: string;
+    orgAction?: OrgPageAction;
+    /**
+     * Seed asked to fill the org `targetOrgId` names, as the launcher's hero
+     * asks it: on the org's own objects that hold no record, else from its
+     * gallery.
+     */
+    seedMode?: 'fill';
+    targetOrgId?: string;
+  };
 }
 
 /**

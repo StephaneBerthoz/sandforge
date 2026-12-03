@@ -6,6 +6,8 @@
  * Sync, or none.
  */
 
+import type { OrgOwnObject } from './own-objects.types.js';
+
 /** Available smart action types. */
 export type SmartActionType = 'quick-seed' | 'clone' | 'sync' | 'none';
 
@@ -47,6 +49,11 @@ export interface SmartActionDetails {
   sourceRecordCounts?: OrgRecordCounts;
   /** Suggested seed template name (for quick-seed action). */
   suggestedTemplate?: string;
+  /**
+   * The target org's own objects, with their records counted: counted beside
+   * the five standard ones, and named when they hold none.
+   */
+  ownObjects?: OrgOwnObject[];
 }
 
 /**
