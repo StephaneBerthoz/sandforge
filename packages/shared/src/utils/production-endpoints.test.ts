@@ -69,6 +69,23 @@ describe('whether what a run writes may call out of the org', () => {
       automationMayCallOut(read({ objects: [], unread: [{ part: 'flows', reason: 'refused' }] })),
     ).toBe(true);
     expect(automationMayCallOut(read({ objects: [] }))).toBe(false);
+    // An Apex trigger on a change event of an object the run writes runs as well, after it.
+    expect(
+      automationMayCallOut({
+        ...read({ objects: [] }),
+        changeEvents: {
+          published: ['Contact'],
+          subscribers: [
+            {
+              objectApiName: 'Contact',
+              kind: 'trigger',
+              name: 'ContactChangeSync',
+              event: 'ContactChangeEvent',
+            },
+          ],
+        },
+      }),
+    ).toBe(true);
     expect(
       automationMayCallOut(
         read({ objects: [{ objectApiName: 'Lead', flows: [], triggers: [], duplicateRules: [] }] }),

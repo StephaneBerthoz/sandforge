@@ -3,15 +3,16 @@ import type { ForgeTargetAutomation } from '../types/forge.types.js';
 
 /**
  * Whether what a run writes fires anything that may call out of the org — a
- * flow, an Apex trigger, a process, a workflow rule — or a part of the read
- * that may hide one was refused: when neither, the integrations are neither
- * read nor said.
+ * flow, an Apex trigger, a process, a workflow rule, or a trigger or flow on
+ * the change events it publishes — or a part of the read that may hide one
+ * was refused: when neither, the integrations are neither read nor said.
  */
 export function automationMayCallOut(
-  automation: Pick<ForgeTargetAutomation, 'objects' | 'unread'>,
+  automation: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'changeEvents'>,
 ): boolean {
   return (
     automation.unread.length > 0 ||
+    (automation.changeEvents?.subscribers.length ?? 0) > 0 ||
     automation.objects.some(
       (object) =>
         object.flows.length > 0 ||
@@ -31,7 +32,7 @@ export function automationMayCallOut(
  * refused may hide what runs: then they are said.
  */
 export function productionEndpointsToSay(
-  automation: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'endpoints'>,
+  automation: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'changeEvents' | 'endpoints'>,
 ): ProductionEndpoints | undefined {
   const endpoints = automation.endpoints;
   if (endpoints === undefined) return undefined;
