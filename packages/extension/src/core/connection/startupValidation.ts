@@ -4,6 +4,7 @@ import type { OrgRegistry } from './OrgRegistry';
 import type { OrgManager } from './OrgManager';
 import { getJsforceConnection, withDeadline } from './ConnectionHelper';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { sandboxTypesThrough, type OpenedOrg } from './sandboxTypes.js';
 
 /**
  * Longest the sweep waits for one org before moving on to the next. The
@@ -20,6 +21,11 @@ export interface StartupValidationDeps {
   log: (message: string) => void;
   /** The current time; a test passes a fixed one. */
   now?: () => Date;
+  /**
+   * Reads the kind of each sandbox among the orgs the sweep connected,
+   * through the connections it opened (`sandboxTypesThrough` by default).
+   */
+  sandboxTypes?: (opened: OpenedOrg[]) => Promise<void>;
 }
 
 /**
@@ -47,6 +53,11 @@ export interface StartupValidationDeps {
  * past a deadline two checks can reach the auth store at once.
  * Never throws: one org's failure must not skip the others, and a startup
  * probe must never break activation.
+ *
+ * Once every org was checked, the kind of each sandbox connected is read
+ * through the connections the sweep opened (`sandboxTypes.ts`): what the
+ * badge, Back into service and the launcher read, and what a refresh may
+ * have changed since the window before.
  */
 export async function validateOrgsOnStartup(deps: StartupValidationDeps): Promise<void> {
   const { orgManager, orgRegistry, log } = deps;
@@ -57,6 +68,7 @@ export async function validateOrgsOnStartup(deps: StartupValidationDeps): Promis
 
   log(`[startup] Validating ${orgs.length} registered org(s) in the background…`);
   const today = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
+  const opened: OpenedOrg[] = [];
   for (const org of orgs) {
     const orgId = org.id as UUID;
     const expiredOn = expiredScratchDate(org, today);
@@ -74,7 +86,12 @@ export async function validateOrgsOnStartup(deps: StartupValidationDeps): Promis
     const deadlineMessage = `validation did not finish within ${ORG_VALIDATION_DEADLINE_MS / 1000} s`;
     const connecting = getJsforceConnection(org.id, orgRegistry, orgManager);
     try {
-      await withDeadline(connecting, ORG_VALIDATION_DEADLINE_MS, deadlineMessage);
+      const connection = await withDeadline(
+        connecting,
+        ORG_VALIDATION_DEADLINE_MS,
+        deadlineMessage,
+      );
+      opened.push({ org, connection });
       orgManager.updateStatus(orgId, 'connected');
       log(`[startup] Org "${org.alias}" connected.`);
     } catch (err: unknown) {
@@ -99,5 +116,13 @@ export async function validateOrgsOnStartup(deps: StartupValidationDeps): Promis
           .catch(() => undefined);
       }
     }
+  }
+
+  const sandboxTypes =
+    deps.sandboxTypes ?? ((each) => sandboxTypesThrough(each, { orgManager, orgRegistry, log }));
+  try {
+    await sandboxTypes(opened);
+  } catch (err: unknown) {
+    log(`[startup] Sandbox kinds not read: ${extractErrorMessage(err)}`);
   }
 }

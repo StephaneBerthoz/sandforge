@@ -291,6 +291,36 @@ describe('HomePage', () => {
     });
   });
 
+  it('leads a copy of production connected alone to Back into service, never to demo data', () => {
+    // A Full copy holding production's people was offered "Fill DevSandbox
+    // with demo data", as an empty Developer Edition org is.
+    useOrgStore.setState({
+      orgs: [
+        createMockOrg({
+          metadata: { apiVersion: '59.0', edition: 'Enterprise Edition', features: [] },
+          sandboxType: 'Full',
+          sandboxTypeFrom: 'storage',
+        }),
+      ],
+      selectedOrgId: null,
+    });
+    render(<HomePage />);
+
+    expect(screen.queryByTestId('fill-hero-card')).toBeNull();
+    const hero = screen.getByTestId('home-copy-hero');
+    expect(within(hero).getByRole('heading', { level: 1 }).textContent).toBe(
+      "DevSandbox holds production's data",
+    );
+    expect(hero.textContent).toContain(
+      'Mask it before you work in it: Back into service takes it there, step by step',
+    );
+
+    fireEvent.click(within(hero).getByRole('button', { name: 'Open Back into service' }));
+    expect(useOrgStore.getState().selectedOrgId).toBe('org-1');
+    expect(mockSendBridge).toHaveBeenCalledWith('org:select', { orgId: 'org-1' });
+    expect(useAppStore.getState().currentRoute).toBe('recovery');
+  });
+
   it('leads with Forge once two orgs are connected, one of them to fill', () => {
     connectTwoOrgs();
     render(<HomePage />);

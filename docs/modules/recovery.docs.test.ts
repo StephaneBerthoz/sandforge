@@ -392,11 +392,15 @@ describe('docs/modules/recovery.md', () => {
   it('says which kinds of org have no data of production to mask', () => {
     const copied = functionBody(STATUS, 'nothingCopied');
     expect(copied).toContain("if (facts.kind !== 'sandbox') return true;");
+    expect(copied).toContain("if (facts.tier === 'staging') return false;");
     expect(copied).toContain(
       "facts.sandboxType === 'Developer' || facts.sandboxType === 'DeveloperPro'",
     );
     expect(stepLine('masking')).toContain(
       'It does not apply to a Developer or Developer Pro sandbox, a scratch org or a Developer Edition org',
+    );
+    expect(stepLine('masking')).toContain(
+      'A sandbox you marked **Staging** holds real data whatever its kind, and its masking step stays.',
     );
   });
 

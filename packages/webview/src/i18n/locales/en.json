@@ -236,6 +236,7 @@
     "tagsHint": "Comma-separated",
     "staging": "Staging",
     "stagingHint": "A sandbox holding real data, such as a full copy or UAT: Production Guard asks before every delete, every deployment and every write of more than 10,000 records there.",
+    "sandboxTypeDeduced": "{{kind}}, deduced from its data storage: connect its production org too, and SandForge reads the kind from its list of sandboxes.",
     "tagsPlaceholder": "dev, team-a",
     "aliasPlaceholder": "my-sandbox",
     "bannerConnected": "Orgs connected: {{count}} of {{total}}",
@@ -253,6 +254,7 @@
       "titleMany_one": "{{count}} org is connected",
       "titleMany_other": "{{count}} orgs are connected",
       "fill": "Fill {{alias}} with demo data",
+      "bringBack": "Bring {{alias}} back into service",
       "clone": "Clone from another org"
     },
     "disconnectDeleteBackups_one": "Also delete this org's DataOps backup kept on this machine, which holds its records' values unencrypted",
@@ -4304,7 +4306,8 @@
     "done": "Done",
     "whatsNewSince": "Since {{version}}, the version you last opened",
     "reconnectFirst": "Reconnect {{alias}} first: its session has ended.",
-    "addSandboxFirst": "Add the sandbox to fill: Forge copies real records from {{alias}} into it."
+    "addSandboxFirst": "Add the sandbox to fill: Forge copies real records from {{alias}} into it.",
+    "copyFirst": "{{alias}} holds production's data: mask it with Back into service before you fill or test anything there."
   },
   "help": {
     "title": "Help & Resources",
@@ -6619,6 +6622,10 @@
     "addSandbox": {
       "title": "Add the sandbox to fill",
       "desc": "Forge copies real records from {{alias}} into it"
+    },
+    "copy": {
+      "title": "{{alias}} holds production's data",
+      "desc": "Mask it before you work in it: Back into service takes it there, step by step"
     }
   },
   "frozen": {

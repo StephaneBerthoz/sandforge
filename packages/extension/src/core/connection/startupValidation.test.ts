@@ -179,6 +179,40 @@ describe('validateOrgsOnStartup', () => {
     }
   });
 
+  it('reads the kind of each sandbox through the connections it opened, once every org was checked', async () => {
+    // The badge promised DEV, DEV PRO, PARTIAL or FULL, and nothing ever read
+    // which a sandbox was: it read SANDBOX for every one of them.
+    const orgs = [makeOrg('org-1', 'gone'), makeOrg('org-2', 'uat'), makeOrg('org-3', 'qa')];
+    const deps = makeDeps(orgs);
+    const uat = { tag: 'uat' };
+    const qa = { tag: 'qa' };
+    mockGetJsforceConnection
+      .mockRejectedValueOnce(new Error('ORG_AUTH_EXPIRED: The session with "gone" has expired.'))
+      .mockResolvedValueOnce(uat)
+      .mockResolvedValueOnce(qa);
+    const sandboxTypes = vi.fn().mockResolvedValue(undefined);
+
+    await validateOrgsOnStartup({ ...deps, sandboxTypes });
+
+    expect(sandboxTypes).toHaveBeenCalledTimes(1);
+    expect(sandboxTypes).toHaveBeenCalledWith([
+      { org: orgs[1], connection: uat },
+      { org: orgs[2], connection: qa },
+    ]);
+    expect(mockGetJsforceConnection).toHaveBeenCalledTimes(3);
+  });
+
+  it('still ends the sweep when reading the kinds fails', async () => {
+    const deps = makeDeps([makeOrg('org-1', 'uat')]);
+    mockGetJsforceConnection.mockResolvedValueOnce({});
+    const sandboxTypes = vi.fn().mockRejectedValue(new Error('boom'));
+
+    await expect(validateOrgsOnStartup({ ...deps, sandboxTypes })).resolves.toBeUndefined();
+
+    expect(vi.mocked(deps.orgManager.updateStatus).mock.calls).toEqual([['org-1', 'connected']]);
+    expect(deps.log).toHaveBeenCalledWith('[startup] Sandbox kinds not read: boom');
+  });
+
   describe('an answer that arrives after the deadline', () => {
     /** Deps whose OrgManager remembers the statuses the sweep sets. */
     function makeTrackingDeps(orgs: SalesforceOrg[]) {

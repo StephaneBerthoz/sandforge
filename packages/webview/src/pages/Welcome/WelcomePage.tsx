@@ -113,6 +113,7 @@ function WelcomePageView(
   const navigate = useAppStore((s) => s.navigate);
   const orgs = useOrgStore((s) => s.orgs);
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
+  const selectOrg = useOrgStore((s) => s.selectOrg);
   const fillTarget = orgToFill(orgs, selectedOrgId);
   /**
    * What the last step suggests: the rule the launcher's and Home's heroes
@@ -180,6 +181,23 @@ function WelcomePageView(
       targetOrgId: orgToFill(orgs, selectedOrgId)?.id,
     });
   }, [onComplete, navigate, orgs, selectedOrgId]);
+
+  /**
+   * Back into service on the copy of production connected alone, selected
+   * here and in the extension first: it masks the copy before anything is
+   * filled or tested there.
+   */
+  const openRecovery = useCallback(
+    (orgId: string): void => {
+      onComplete();
+      if (orgId !== selectedOrgId) {
+        selectOrg(orgId);
+        sendBridgeMessage('org:select', { orgId });
+      }
+      navigate('recovery');
+    },
+    [onComplete, navigate, selectOrg, selectedOrgId],
+  );
 
   const handleLanguageChange = useCallback(
     (code: SupportedLanguage): void => {
@@ -408,9 +426,11 @@ function WelcomePageView(
                   ? t('onboarding.reconnectFirst', { alias: hero.alias })
                   : hero.kind === 'addSandbox'
                     ? t('onboarding.addSandboxFirst', { alias: hero.alias })
-                    : t('onboarding.suggestSeedFor', {
-                        alias: hero.kind === 'seed' ? hero.alias : orgDisplayName(fillTarget),
-                      })}
+                    : hero.kind === 'copy'
+                      ? t('onboarding.copyFirst', { alias: hero.alias })
+                      : t('onboarding.suggestSeedFor', {
+                          alias: hero.kind === 'seed' ? hero.alias : orgDisplayName(fillTarget),
+                        })}
             </p>
             <div className="flex flex-wrap gap-3 justify-center mb-4">
               {(hero.kind === 'none' || hero.kind === 'firstOrg') && (
@@ -438,6 +458,15 @@ function WelcomePageView(
                   data-testid="welcome-add-sandbox-btn"
                 >
                   {t('home.loginWeb')}
+                </Button>
+              )}
+              {hero.kind === 'copy' && (
+                <Button
+                  variant="primary"
+                  onClick={() => openRecovery(hero.orgId)}
+                  data-testid="welcome-open-recovery-btn"
+                >
+                  {t('home.openOpModule', { module: t('nav.recovery') })}
                 </Button>
               )}
               {(hero.kind === 'seed' || hero.kind === 'forge' || hero.kind === 'afterRefresh') && (

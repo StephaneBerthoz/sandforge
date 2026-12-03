@@ -10,21 +10,13 @@ import type {
   RunAnonymizationMode,
   SalesforceOrg,
 } from '@sandforge/shared';
-import { guardTierOf } from '@sandforge/shared';
+import { copiesProductionData, guardTierOf } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { frozenErrorWords, megabytes, type FrozenErrorPayload } from '../Frozen/frozenErrorWords';
 
 /** Translates a key in the interface language. */
 type Translate = (key: string, options?: Record<string, unknown>) => string;
-
-/**
- * A Developer Pro sandbox's data storage, in MB: past it, a sandbox is a
- * Partial Copy or a Full one, which may hold production's records. The
- * extension's own bound (`DEVELOPER_PRO_DATA_STORAGE_MB`), which its replay
- * guard refuses by: the page says before a simulation what the guard will.
- */
-export const DEVELOPER_PRO_DATA_STORAGE_MB = 1024;
 
 /**
  * Objects whose records hold a file's content, which no checkpoint keeps: a
@@ -62,7 +54,9 @@ export function replaySourceDataOf(
   if (org.staging === true) return { kind: 'real', why: 'staging' };
   if (org.tier !== 'sandbox') return { kind: 'free' };
   if (org.dataStorageMaxMB === undefined) return { kind: 'unknown' };
-  return org.dataStorageMaxMB > DEVELOPER_PRO_DATA_STORAGE_MB
+  // The bound the extension's replay guard refuses by (`copiesProductionData`):
+  // the page says before a simulation what the guard will.
+  return copiesProductionData(org.dataStorageMaxMB)
     ? { kind: 'real', why: 'storage', mb: org.dataStorageMaxMB }
     : { kind: 'free' };
 }

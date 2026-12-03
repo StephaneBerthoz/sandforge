@@ -236,6 +236,7 @@
     "tagsHint": "Kommagetrennt",
     "staging": "Staging",
     "stagingHint": "Eine Sandbox mit echten Daten, etwa eine Vollkopie oder UAT: Production Guard fragt dort vor jedem Löschen, jedem Deployment und jedem Schreiben von mehr als 10.000 Datensätzen.",
+    "sandboxTypeDeduced": "{{kind}}, aus ihrem Datenspeicher abgeleitet: Verbinden Sie auch ihre Produktions-Org, dann liest SandForge die Art aus deren Sandbox-Liste.",
     "tagsPlaceholder": "dev, team-a",
     "aliasPlaceholder": "meine-sandbox",
     "bannerConnected": "Verbundene Orgs: {{count}} von {{total}}",
@@ -253,6 +254,7 @@
       "titleMany_one": "{{count}} Org ist verbunden",
       "titleMany_other": "{{count}} Orgs sind verbunden",
       "fill": "{{alias}} mit Demodaten füllen",
+      "bringBack": "{{alias}} wieder in Betrieb nehmen",
       "clone": "Aus einer anderen Org klonen"
     },
     "disconnectDeleteBackups_one": "Auch die auf diesem Rechner gespeicherte DataOps-Sicherung dieser Org löschen, die die Werte ihrer Datensätze im Klartext enthält",
@@ -4304,7 +4306,8 @@
     "done": "Fertig",
     "whatsNewSince": "Seit {{version}}, der zuletzt geöffneten Version",
     "reconnectFirst": "Verbinden Sie zuerst {{alias}} erneut: Die Sitzung ist abgelaufen.",
-    "addSandboxFirst": "Fügen Sie die zu befüllende Sandbox hinzu: Forge kopiert echte Datensätze aus {{alias}} hinein."
+    "addSandboxFirst": "Fügen Sie die zu befüllende Sandbox hinzu: Forge kopiert echte Datensätze aus {{alias}} hinein.",
+    "copyFirst": "{{alias}} enthält Produktionsdaten: Maskieren Sie sie mit Wieder in Betrieb, bevor Sie dort etwas befüllen oder testen."
   },
   "help": {
     "title": "Hilfe & Ressourcen",
@@ -6619,6 +6622,10 @@
     "addSandbox": {
       "title": "Die zu befüllende Sandbox hinzufügen",
       "desc": "Forge kopiert echte Datensätze aus {{alias}} hinein"
+    },
+    "copy": {
+      "title": "{{alias}} enthält Produktionsdaten",
+      "desc": "Maskieren Sie sie, bevor Sie darin arbeiten: Wieder in Betrieb führt Sie Schritt für Schritt dorthin"
     }
   },
   "frozen": {

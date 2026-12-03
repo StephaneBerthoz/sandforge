@@ -130,9 +130,14 @@ function maskingStepOf(facts: RecoveryFacts): RecoveryStep {
   return ranOrSkipped('masking', facts, facts.maskedAt);
 }
 
-/** Whether nothing of production was copied into the org: nothing to mask. */
+/**
+ * Whether nothing of production was copied into the org: nothing to mask. A
+ * sandbox marked Staging holds real data whatever its kind, read or deduced
+ * from its storage: the mark is the person's word, and the step stays.
+ */
 function nothingCopied(facts: RecoveryFacts): boolean {
   if (facts.kind !== 'sandbox') return true;
+  if (facts.tier === 'staging') return false;
   return facts.sandboxType === 'Developer' || facts.sandboxType === 'DeveloperPro';
 }
 

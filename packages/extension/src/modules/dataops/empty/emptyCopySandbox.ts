@@ -20,11 +20,9 @@
 
 import * as z from 'zod';
 import type { DataOpsEmptyRefusal, OrgType } from '@sandforge/shared';
+import { DEVELOPER_PRO_DATA_STORAGE_MB, copiesProductionData } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { NOTHING_READ } from './emptyGuard.js';
-
-/** The data storage of a Developer Pro sandbox, in MB: past it, a sandbox copies production's records. */
-export const DEVELOPER_PRO_DATA_STORAGE_MB = 1024;
 
 /** The code the whole org of a copy sandbox is refused under, on the command line. */
 export const COPY_SANDBOX = 'COPY_SANDBOX';
@@ -66,7 +64,7 @@ export async function copySandboxRefusal(
         `sandbox, which may hold real data, from a developer's. ${instead}`,
     };
   }
-  if (storage <= DEVELOPER_PRO_DATA_STORAGE_MB) return undefined;
+  if (!copiesProductionData(storage)) return undefined;
   return {
     code: COPY_SANDBOX,
     message:

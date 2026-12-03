@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  COPY_SANDBOX,
-  copySandboxRefusal,
-  DEVELOPER_PRO_DATA_STORAGE_MB,
-} from './emptyCopySandbox';
+import { DEVELOPER_PRO_DATA_STORAGE_MB } from '@sandforge/shared';
+import { COPY_SANDBOX, copySandboxRefusal } from './emptyCopySandbox';
 
 /** `/limits` as an org answers them, its data storage `max` MB. */
 function limitsOf(max: number): () => Promise<unknown> {

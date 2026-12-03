@@ -1078,6 +1078,28 @@ export const SidePanel: React.FC = () => {
           />
         ))}
 
+      {/* A copy of production connected alone: Back into service on it,
+          which masks it. It was offered demo data, as an empty org is. */}
+      {hero.kind === 'copy' &&
+        (isCompact ? (
+          <HeroCompact
+            testId="sidepanel-copy-hero-compact"
+            icon={<ListChecks className="w-4 h-4 text-hue-teal" />}
+            verb={t('nav.recovery')}
+            alias={hero.alias}
+            title={t('sidePanel.copy.title', { alias: hero.alias })}
+            onClick={() => openOn(hero.orgId, 'recovery')}
+          />
+        ) : (
+          <HeroCard
+            testId="sidepanel-copy-hero"
+            icon={<ListChecks className="w-5 h-5 text-hue-teal" />}
+            verb={t('sidePanel.copy.title', { alias: hero.alias })}
+            detail={t('sidePanel.copy.desc')}
+            onClick={() => openOn(hero.orgId, 'recovery')}
+          />
+        ))}
+
       {/* Favorite Modules (if any) */}
       {anyFavoriteListed && (
         <div className="px-3 pt-3">

@@ -167,6 +167,35 @@ describe('OrgRegistry', () => {
       expect(reloaded.getOrg('005')?.staging).toBe(true);
     });
 
+    it('keeps the kind read of a sandbox when the same org is imported or reconnected again', async () => {
+      // An import builds the org afresh, without its kind: the badge went back
+      // to SANDBOX until the kind was read again, or for good when it was not.
+      const org = createTestOrg('006');
+      await registry.saveOrg(org);
+      registry.updateOrgMetadata({ ...org, sandboxType: 'Full', sandboxTypeFrom: 'license' });
+
+      await registry.saveOrg(createTestOrg('006'));
+
+      for (const saved of [orgManager.getOrg('006'), configStore.get<SalesforceOrg>('org.006')]) {
+        expect(saved).toMatchObject({ sandboxType: 'Full', sandboxTypeFrom: 'license' });
+      }
+    });
+
+    it('takes the kind the incoming org gives, and drops one stored of an org no longer a sandbox', async () => {
+      const org = createTestOrg('007');
+      registry.updateOrgMetadata({ ...org, sandboxType: 'Full', sandboxTypeFrom: 'storage' });
+
+      await registry.saveOrg({ ...org, sandboxType: 'Developer', sandboxTypeFrom: 'license' });
+      expect(orgManager.getOrg('007')).toMatchObject({
+        sandboxType: 'Developer',
+        sandboxTypeFrom: 'license',
+      });
+
+      await registry.saveOrg({ ...org, orgType: 'Scratch' });
+      expect(orgManager.getOrg('007')?.sandboxType).toBeUndefined();
+      expect(orgManager.getOrg('007')?.sandboxTypeFrom).toBeUndefined();
+    });
+
     it('takes the colour and tags from the incoming org when the stored entry has none', async () => {
       // Entries written by older builds carry neither `appearance` nor `tags`,
       // and nothing validates the shape on the way out of storage.

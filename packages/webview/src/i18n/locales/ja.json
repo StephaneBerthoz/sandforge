@@ -225,6 +225,7 @@
     "tagsHint": "カンマ区切り",
     "staging": "ステージング",
     "stagingHint": "フルコピーや UAT など、実データを保持する Sandbox。Production Guard は、そこでのすべての削除、すべてのデプロイ、10,000 件を超えるすべての書き込みの前に確認します。",
+    "sandboxTypeDeduced": "{{kind}}（データストレージから推定）。本番組織も接続すると、SandForge はその Sandbox 一覧から種類を読み取ります。",
     "tagsPlaceholder": "dev, team-a",
     "aliasPlaceholder": "my-sandbox",
     "bannerConnected": "{{total}}件の組織のうち{{count}}件が接続済み",
@@ -241,6 +242,7 @@
       "title": "{{alias}} が接続されました",
       "titleMany_other": "{{count}} 個の組織が接続されました",
       "fill": "{{alias}} をデモデータで満たす",
+      "bringBack": "{{alias}} の運用を再開",
       "clone": "別の組織からクローン"
     },
     "disconnectDeleteBackups_other": "このマシンに保存されているこの組織の DataOps バックアップ {{count}} 件も削除する（レコードの値が平文で保存されています）",
@@ -4053,7 +4055,8 @@
     "done": "完了",
     "whatsNewSince": "前回開いたバージョン {{version}} 以降",
     "reconnectFirst": "まず {{alias}} に再接続してください。セッションが終了しました。",
-    "addSandboxFirst": "データを投入する Sandbox を追加してください。Forge が {{alias}} の実際のレコードをそこにコピーします。"
+    "addSandboxFirst": "データを投入する Sandbox を追加してください。Forge が {{alias}} の実際のレコードをそこにコピーします。",
+    "copyFirst": "{{alias}} には本番のデータがあります。何かを投入したりテストしたりする前に、運用再開でマスキングしてください。"
   },
   "help": {
     "title": "ヘルプとリソース",
@@ -6227,6 +6230,10 @@
     "addSandbox": {
       "title": "データを投入する Sandbox を追加",
       "desc": "Forge が {{alias}} の実際のレコードをそこにコピーします"
+    },
+    "copy": {
+      "title": "{{alias}} には本番のデータがあります",
+      "desc": "作業する前にマスキングしてください。運用再開が手順ごとに案内します"
     }
   },
   "frozen": {

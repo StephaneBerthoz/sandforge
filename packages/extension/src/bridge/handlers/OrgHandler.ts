@@ -40,6 +40,7 @@ import type {
 } from '../../core/connection/SfdxBridge.js';
 import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
 import { countCliOrgs } from '../../core/connection/sfCliOrgs.js';
+import { sandboxTypesOf } from '../../core/connection/sandboxTypes.js';
 import { homedir } from 'node:os';
 import type { Connection } from 'jsforce';
 
@@ -74,6 +75,11 @@ export interface OrgHandlerServices {
     accessToken: string;
     version?: string;
   }) => Promise<Pick<Connection, 'query'>>;
+  /**
+   * Reads and keeps the kind of the sandboxes among the orgs just saved
+   * (`sandboxTypesOf`); never throws.
+   */
+  readSandboxTypes?: (orgIds: readonly string[]) => Promise<void>;
 }
 
 /**
@@ -104,6 +110,7 @@ export class OrgHandler implements DomainHandler {
   private readonly deviceLogin: DeviceLogin;
   private readonly countCliOrgs: () => Promise<number>;
   private readonly connectTo: NonNullable<OrgHandlerServices['connectTo']>;
+  private readonly readSandboxTypes: NonNullable<OrgHandlerServices['readSandboxTypes']>;
 
   /**
    * Device sign-ins still waiting, by the id of the `org:connect` request that
@@ -123,6 +130,25 @@ export class OrgHandler implements DomainHandler {
     this.deviceLogin = services.deviceLogin ?? new DeviceLogin();
     this.countCliOrgs = services.countCliOrgs ?? (() => countCliOrgs(homedir()));
     this.connectTo = services.connectTo ?? ((session) => sessionConnection(session));
+    this.readSandboxTypes =
+      services.readSandboxTypes ??
+      ((orgIds) =>
+        sandboxTypesOf(orgIds, {
+          orgManager: deps.orgManager,
+          orgRegistry: deps.orgRegistry,
+          log: deps.log,
+        }));
+  }
+
+  /**
+   * Read the kind of each sandbox among the orgs just saved, after the
+   * request is answered: the badge, Back into service and the launcher read
+   * it once it is in, and a connection does not wait on it.
+   */
+  private readKindsOf(orgIds: readonly string[]): void {
+    void this.readSandboxTypes(orgIds).catch((err: unknown) => {
+      this.deps.log(`[WARN] org:sandbox-type: ${extractErrorMessage(err)}`);
+    });
   }
 
   /**
@@ -419,7 +445,8 @@ export class OrgHandler implements DomainHandler {
    * record, the import is saved as it comes.
    *
    * An org the CLI typed as production for want of an edition is asked what
-   * it is first ({@link typedImport}).
+   * it is first ({@link typedImport}). The kind of each sandbox saved is read
+   * afterwards ({@link readKindsOf}).
    *
    * @returns The id each listed org was saved under, in the CLI's order.
    */
@@ -437,6 +464,7 @@ export class OrgHandler implements DomainHandler {
       await this.deps.orgRegistry.saveOrg(target, credentials);
       savedIds.push(target.id);
     }
+    this.readKindsOf(savedIds);
     return savedIds;
   }
 
@@ -590,6 +618,7 @@ export class OrgHandler implements DomainHandler {
       );
 
       await this.deps.orgRegistry.saveOrg(org, connectionConfig);
+      this.readKindsOf([org.id]);
 
       const statusMsg = buildResponse(this.deps, msg, 'org:statusChanged', {
         orgId: org.id,

@@ -208,6 +208,7 @@ export {
 // Barrel exports — Utils
 export * from './utils/sf-utils.js';
 export * from './utils/org-kind.js';
+export * from './utils/sandbox-type.js';
 export * from './utils/org-name.js';
 export * from './utils/masking-history.js';
 export * from './utils/rewind-result.js';

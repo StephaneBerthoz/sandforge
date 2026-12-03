@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { OrgSafetyTier } from '@sandforge/shared';
-import { SandboxRefreshDetector } from './SandboxRefreshDetector';
+import { SandboxRefreshDetector, isSandboxOf, mayBeSandboxOf } from './SandboxRefreshDetector';
 import type { DetectedSandboxRefresh } from './SandboxRefreshDetector';
 import { ConfigStore } from '../../core/storage/ConfigStore';
 import { OrgManager } from '../../core/connection/OrgManager';
@@ -378,5 +378,29 @@ describe('SandboxRefreshDetector', () => {
       expect(detector.wasRefreshedTo(REGISTERED_ORG_ID, REGISTERED_ORG_ID)).toBe(false);
       expect(detector.wasRefreshedTo('not-registered', REFRESHED_ORG_ID)).toBe(false);
     });
+  });
+});
+
+describe('isSandboxOf and mayBeSandboxOf', () => {
+  it('take a sandbox for one of a production org by its My Domain, under its name or any', () => {
+    const uat = sandbox({ username: 'someone.else@acme.test' });
+    expect(isSandboxOf(production(), uat, 'uat')).toBe(true);
+    expect(isSandboxOf(production(), uat, 'qa')).toBe(false);
+    expect(mayBeSandboxOf(production(), uat)).toBe(true);
+  });
+
+  it('take it for one by its username, the production username and its name after a dot', () => {
+    const uat = sandbox({ instanceUrl: 'https://cs42.salesforce.com' });
+    expect(isSandboxOf(production(), uat, 'UAT')).toBe(true);
+    expect(mayBeSandboxOf(production(), uat)).toBe(true);
+  });
+
+  it('take no sandbox of another production org for one', () => {
+    const other = sandbox({
+      username: 'admin@other.test.uat',
+      instanceUrl: 'https://other--uat.sandbox.my.salesforce.com',
+    });
+    expect(isSandboxOf(production(), other, 'uat')).toBe(false);
+    expect(mayBeSandboxOf(production(), other)).toBe(false);
   });
 });

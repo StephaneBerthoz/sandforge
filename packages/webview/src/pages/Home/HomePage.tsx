@@ -472,6 +472,28 @@ export const HomePage: React.FC = () => {
               {connectButtons('home-add-sandbox-import-btn', 'home-add-sandbox-login-btn')}
             </div>
           )}
+          {/* A copy of production connected alone: Back into service, which
+              masks it. It was offered demo data, as an empty org is. */}
+          {hero.kind === 'copy' && (
+            <div className="flex flex-col h-full" data-testid="home-copy-hero">
+              <div className="flex items-center gap-2 mb-3">
+                <ListChecks className="w-6 h-6 shrink-0 text-hue-teal" aria-hidden="true" />
+                <h1 tabIndex={-1} className={HERO_HEADING}>
+                  {t('sidePanel.copy.title', { alias: hero.alias })}
+                </h1>
+              </div>
+              <p className="text-sm text-text-secondary mb-6">{t('sidePanel.copy.desc')}</p>
+              <div className="mt-auto">
+                <Button
+                  variant="primary"
+                  onClick={() => openRecoveryOn(hero.orgId)}
+                  data-testid="home-copy-btn"
+                >
+                  {t('home.openOpModule', { module: t('nav.recovery') })}
+                </Button>
+              </div>
+            </div>
+          )}
         </BentoTile>
 
         {/* Connected orgs: a list, not the health measure its title promised */}

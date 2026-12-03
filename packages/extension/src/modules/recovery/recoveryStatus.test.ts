@@ -152,6 +152,12 @@ describe('recoveryStatusOf', () => {
     }
     // A sandbox whose type was never read may hold production's data.
     expect(statusOfStep({ sandboxType: undefined }, 'masking')).toMatchObject({ status: 'todo' });
+    // Marked Staging, it holds real data whatever its kind: the mark, the
+    // person's word, wins over a kind read or deduced from its storage.
+    expect(statusOfStep({ tier: 'staging', sandboxType: 'Developer' }, 'masking')).toMatchObject({
+      status: 'todo',
+      reason: 'toDo',
+    });
     expect(statusOfStep({ maskedAt: '2026-11-18T09:30:00.000Z' }, 'masking')).toEqual({
       id: 'masking',
       status: 'done',

@@ -18,6 +18,7 @@ import {
   SF_CLI_MISSING_MESSAGE,
   SF_DEVICE_CODE_LIFETIME_MS,
   bannerHintOf,
+  holdsProductionCopy,
   parseSalesforceLoginUrl,
   orgDisplayName,
 } from '@sandforge/shared';
@@ -226,21 +227,31 @@ interface ConnectedNextStepProps {
   /** The org the connection brought in (an import's first). */
   justConnectedId: string;
   onDismiss: () => void;
+  /** Opens Back into service on an org, selected first. */
+  onBringBack: (org: SalesforceOrg) => void;
 }
 
 /**
  * What to do with the org just connected: fill it with demo data, or clone a
  * record into it from another org. Shown after the page's first connection.
+ * A copy of production — a Partial Copy, a Full sandbox, one marked Staging —
+ * is brought back into service instead, which masks it: its kind is read
+ * after the connection, and the card changes its offer when it comes in.
  */
-const ConnectedNextStep: React.FC<ConnectedNextStepProps> = ({ justConnectedId, onDismiss }) => {
+const ConnectedNextStep: React.FC<ConnectedNextStepProps> = ({
+  justConnectedId,
+  onDismiss,
+  onBringBack,
+}) => {
   const { t } = useTranslation();
   const orgs = useOrgStore((s) => s.orgs);
   const navigate = useAppStore((s) => s.navigate);
   const connected = orgs.filter((org) => org.status === 'connected');
   const just = connected.find((org) => org.id === justConnectedId) ?? connected[0];
   if (!just) return null;
+  const copy = holdsProductionCopy(just);
   // The org just connected when it is one to fill; an import's other orgs otherwise.
-  const fill = canFill(just) ? just : orgToFill(connected, null);
+  const fill = copy ? undefined : canFill(just) ? just : orgToFill(connected, null);
   const name = (org: SalesforceOrg): string => orgDisplayName(org);
 
   return (
@@ -270,6 +281,11 @@ const ConnectedNextStep: React.FC<ConnectedNextStepProps> = ({ justConnectedId, 
         </button>
       </div>
       <div className="flex flex-wrap gap-2">
+        {copy && (
+          <Button onClick={() => onBringBack(just)} data-testid="org-connected-next-bring-back">
+            {t('org.connectedNext.bringBack', { alias: name(just) })}
+          </Button>
+        )}
         {fill && (
           <Button
             onClick={() => navigate('seed', { seedMode: 'quick-seed', targetOrgId: fill.id })}
@@ -279,7 +295,7 @@ const ConnectedNextStep: React.FC<ConnectedNextStepProps> = ({ justConnectedId, 
           </Button>
         )}
         <Button
-          variant={fill ? 'secondary' : 'primary'}
+          variant={fill || copy ? 'secondary' : 'primary'}
           onClick={() => navigate('forge')}
           data-testid="org-connected-next-clone"
         >
@@ -1086,6 +1102,7 @@ export const OrgManagerPage: React.FC = () => {
         <ConnectedNextStep
           justConnectedId={justConnectedId}
           onDismiss={() => setJustConnectedId(null)}
+          onBringBack={handleBringBack}
         />
       )}
 

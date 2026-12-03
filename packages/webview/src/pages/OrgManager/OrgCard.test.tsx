@@ -222,6 +222,34 @@ describe('OrgCard', () => {
     expect(orgTypeLabel({ ...mockOrg, tags: [], sandboxType: undefined }, t)).toBe('SANDBOX');
   });
 
+  it('says a sandbox kind was deduced from its data storage, and how SandForge reads it for sure', () => {
+    // The storage tells a kind, it does not prove it: a Full copy of a small
+    // production org may read as a Partial Copy.
+    render(
+      <OrgCard
+        {...defaultProps}
+        org={{ ...mockOrg, tags: ['uat'], sandboxType: 'Full', sandboxTypeFrom: 'storage' }}
+      />,
+    );
+    expect(screen.getByTestId('org-type-badge-org-1').textContent).toBe('UAT');
+    expect(screen.getByTestId('org-sandbox-type-deduced-org-1').textContent).toBe(
+      'FULL, deduced from its data storage: connect its production org too, and SandForge ' +
+        'reads the kind from its list of sandboxes.',
+    );
+  });
+
+  it.each([
+    ['listed by its production org', { sandboxType: 'Full', sandboxTypeFrom: 'license' }],
+    ['of no kind read', { sandboxType: undefined, sandboxTypeFrom: undefined }],
+    [
+      'no longer a sandbox',
+      { orgType: 'Scratch', sandboxType: 'Full', sandboxTypeFrom: 'storage' },
+    ],
+  ] as const)('says nothing of a deduction for an org %s', (_label, over) => {
+    render(<OrgCard {...defaultProps} org={{ ...mockOrg, ...over }} />);
+    expect(screen.queryByTestId('org-sandbox-type-deduced-org-1')).toBeNull();
+  });
+
   it('writes the type badge in the language of the page, as the side panel does', async () => {
     // The card called the formatter without a translation function and wrote
     // FULL and PARTIAL in every language.

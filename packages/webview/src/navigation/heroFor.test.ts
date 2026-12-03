@@ -180,6 +180,33 @@ describe('heroFor', () => {
     });
   });
 
+  it('rule 4: one org connected that holds production data leads with Back into service, never with filling it', () => {
+    // A Full copy holding production's people was offered "Fill with demo
+    // data", as an empty Developer Edition org is, marked Staging or not.
+    for (const copy of [
+      { ...uat, sandboxType: 'Partial' as const },
+      { ...uat, sandboxType: 'Full' as const, sandboxTypeFrom: 'storage' as const },
+      { ...uat, staging: true },
+      { ...uat, sandboxType: 'Developer' as const, staging: true },
+    ]) {
+      expect(heroFor({ orgs: [copy], selectedOrgId: null })).toEqual({
+        kind: 'copy',
+        orgId: 'org-uat',
+        alias: 'UAT',
+      });
+    }
+    for (const empty of [
+      { ...uat, sandboxType: 'Developer' as const },
+      { ...uat, sandboxType: 'DeveloperPro' as const },
+    ]) {
+      expect(heroFor({ orgs: [empty], selectedOrgId: null })).toMatchObject({ kind: 'seed' });
+    }
+    // Two orgs connected: Forge copies into the copy as into any sandbox.
+    expect(
+      heroFor({ orgs: [prod, { ...uat, sandboxType: 'Full' }], selectedOrgId: 'org-uat' }),
+    ).toEqual({ kind: 'forge' });
+  });
+
   it('rule 5: with two orgs connected, one that may be filled, copies with Forge', () => {
     expect(heroFor({ orgs: [prod, uat], selectedOrgId: 'org-prod' })).toEqual({ kind: 'forge' });
     expect(heroFor({ orgs: [uat, qa], selectedOrgId: 'org-uat' })).toEqual({ kind: 'forge' });

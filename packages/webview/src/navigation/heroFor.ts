@@ -1,4 +1,4 @@
-import { isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
+import { holdsProductionCopy, isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
 import type { RecoveryProgress, SalesforceOrg } from '@sandforge/shared';
 import { canFill } from '../utils/orgToFill';
 
@@ -27,7 +27,13 @@ export type Hero =
   /** Rule 5: two orgs connected or more, one to fill: Forge copies into it. */
   | { kind: 'forge' }
   /** Rule 6: production orgs alone: the sandbox to fill is still to add. */
-  | { kind: 'addSandbox'; orgId: string; alias: string };
+  | { kind: 'addSandbox'; orgId: string; alias: string }
+  /**
+   * Rule 4, the one org connected holds production's data — a Partial Copy,
+   * a Full sandbox, or one marked Staging —: Back into service on it, which
+   * masks it, in place of filling it with demo data.
+   */
+  | { kind: 'copy'; orgId: string; alias: string };
 
 /** What {@link heroFor} reads. */
 export interface HeroInput {
@@ -86,6 +92,9 @@ export function heroFor({ orgs, selectedOrgId, afterRefresh = [] }: HeroInput): 
   }
 
   const fillable = connected.filter(canFill);
+  if (connected.length === 1 && holdsProductionCopy(connected[0])) {
+    return { kind: 'copy', ...named(connected[0]) };
+  }
   if (fillable.length > 0 && connected.length === 1) {
     return { kind: 'seed', ...named(fillable[0]) };
   }

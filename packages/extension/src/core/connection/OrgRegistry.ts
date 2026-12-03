@@ -88,6 +88,22 @@ function retypedDeveloperEdition(org: SalesforceOrg): SalesforceOrg {
   };
 }
 
+/**
+ * The kind read of a stored sandbox, kept when the same sandbox is saved again
+ * without one: nothing when the incoming org gives its own, or is no sandbox.
+ */
+function keptSandboxType(
+  stored: SalesforceOrg,
+  incoming: SalesforceOrg,
+): Pick<SalesforceOrg, 'sandboxType' | 'sandboxTypeFrom'> {
+  if (incoming.sandboxType !== undefined || incoming.orgType !== 'Sandbox') return {};
+  if (stored.orgType !== 'Sandbox' || stored.sandboxType === undefined) return {};
+  return {
+    sandboxType: stored.sandboxType,
+    ...(stored.sandboxTypeFrom !== undefined ? { sandboxTypeFrom: stored.sandboxTypeFrom } : {}),
+  };
+}
+
 export class OrgRegistry {
   constructor(
     private configStore: ConfigStore,
@@ -152,7 +168,8 @@ export class OrgRegistry {
    * alias, colour, icon and no tags. Saving that over a stored org used to
    * wipe what the user set in the edit dialog. When the org is already
    * stored, those four keep their stored values, and so does its Staging
-   * mark, which Production Guard reads; everything Salesforce owns
+   * mark, which Production Guard reads, and the kind read of a sandbox, which
+   * the import does not read (`sandboxTypes.ts`); everything Salesforce owns
    * (status, instance URL, type, safety tier, metadata) is taken from the
    * incoming org. The production red an org stored as a production org was
    * given goes with that type, as it does at load: retyped since, imported
@@ -183,6 +200,7 @@ export class OrgRegistry {
           },
           tags: stored.tags ?? org.tags,
           ...(stored.staging !== undefined ? { staging: stored.staging } : {}),
+          ...keptSandboxType(stored, org),
           // An import that did not read the org's name keeps the one read before.
           ...(org.organizationName === undefined && stored.organizationName !== undefined
             ? { organizationName: stored.organizationName }

@@ -34,7 +34,9 @@
  */
 
 import {
+  DEVELOPER_PRO_DATA_STORAGE_MB,
   REPLAY_MAX_RECORDS,
+  copiesProductionData,
   type CheckpointObject,
   type CheckpointOrg,
   type CheckpointReplayChoices,
@@ -43,7 +45,6 @@ import {
   type CheckpointReplayRefusalCode,
   type OrgCheckpoint,
 } from '@sandforge/shared';
-import { DEVELOPER_PRO_DATA_STORAGE_MB } from '../../dataops/empty/emptyCopySandbox.js';
 import { ATTACHMENT_OBJECT, FILE_OBJECT, FILE_VERSION_OBJECT } from '../checkpointScope.js';
 
 /** What a refusal ends on: the guard asks before anything is read of either org, or written. */
@@ -149,7 +150,7 @@ export function sourceDataOf(
   if (org.tier === 'scratch') return { kind: 'free', why: 'scratch', ...mb };
   if (org.tier === 'developer') return { kind: 'free', why: 'developer', ...mb };
   if (org.dataStorageMaxMB === undefined) return { kind: 'unknown' };
-  return org.dataStorageMaxMB > DEVELOPER_PRO_DATA_STORAGE_MB
+  return copiesProductionData(org.dataStorageMaxMB)
     ? { kind: 'real', why: 'storage', dataStorageMaxMB: org.dataStorageMaxMB }
     : { kind: 'free', why: 'developerSandbox', dataStorageMaxMB: org.dataStorageMaxMB };
 }

@@ -236,6 +236,7 @@
     "tagsHint": "Separadas por comas",
     "staging": "Staging",
     "stagingHint": "Un sandbox con datos reales, como una copia completa o UAT: Production Guard pregunta allí antes de cada eliminación, cada despliegue y cada escritura de más de 10.000 registros.",
+    "sandboxTypeDeduced": "{{kind}}, deducido de su almacenamiento de datos: conecte también su org de producción y SandForge leerá el tipo en su lista de sandboxes.",
     "tagsPlaceholder": "dev, equipo-a",
     "aliasPlaceholder": "mi-sandbox",
     "bannerConnected": "Orgs conectadas: {{count}} de {{total}}",
@@ -253,6 +254,7 @@
       "titleMany_one": "{{count}} org está conectada",
       "titleMany_other": "{{count}} orgs están conectadas",
       "fill": "Rellenar {{alias}} con datos de demostración",
+      "bringBack": "Volver a poner {{alias}} en servicio",
       "clone": "Clonar desde otra org"
     },
     "disconnectDeleteBackups_one": "Eliminar también el respaldo de DataOps de esta org guardado en este equipo, que contiene en claro los valores de sus registros",
@@ -4304,7 +4306,8 @@
     "done": "Listo",
     "whatsNewSince": "Desde la {{version}}, la última versión que abrió",
     "reconnectFirst": "Vuelva a conectar primero {{alias}}: su sesión terminó.",
-    "addSandboxFirst": "Añada el sandbox que llenar: Forge copia en él registros reales de {{alias}}."
+    "addSandboxFirst": "Añada el sandbox que llenar: Forge copia en él registros reales de {{alias}}.",
+    "copyFirst": "{{alias}} contiene datos de producción: enmascárela con Vuelta al servicio antes de rellenar o probar nada en ella."
   },
   "help": {
     "title": "Ayuda y Recursos",
@@ -6619,6 +6622,10 @@
     "addSandbox": {
       "title": "Añadir el sandbox que llenar",
       "desc": "Forge copia en él registros reales de {{alias}}"
+    },
+    "copy": {
+      "title": "{{alias}} contiene datos de producción",
+      "desc": "Enmascárela antes de trabajar en ella: Vuelta al servicio le guía paso a paso"
     }
   },
   "frozen": {

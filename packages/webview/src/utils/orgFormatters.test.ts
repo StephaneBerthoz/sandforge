@@ -9,7 +9,7 @@ import de from '../i18n/locales/de.json';
 import es from '../i18n/locales/es.json';
 import ja from '../i18n/locales/ja.json';
 import ptBR from '../i18n/locales/pt-BR.json';
-import { orgOptionLabel, orgTypeLabel } from './orgFormatters';
+import { deducedSandboxKind, orgOptionLabel, orgTypeLabel } from './orgFormatters';
 
 let instance: I18n;
 
@@ -48,6 +48,35 @@ function org(overrides: Partial<SalesforceOrg>): SalesforceOrg {
     ...overrides,
   };
 }
+
+describe('deducedSandboxKind', () => {
+  const keyOf = ((key: string) => `«${key}»`) as unknown as TFunction;
+
+  it('names the kind of a sandbox deduced from its data storage, as its badge does', () => {
+    expect(
+      deducedSandboxKind(org({ sandboxType: 'Full', sandboxTypeFrom: 'storage' }), keyOf),
+    ).toBe('«common.orgType.full»');
+    expect(
+      deducedSandboxKind(
+        org({ sandboxType: 'DeveloperPro', sandboxTypeFrom: 'storage' }),
+        instance.t,
+      ),
+    ).toBe('DEV PRO');
+  });
+
+  it('names none read from its production org, none not read, and none of an org that is no sandbox', () => {
+    expect(
+      deducedSandboxKind(org({ sandboxType: 'Full', sandboxTypeFrom: 'license' }), keyOf),
+    ).toBeUndefined();
+    expect(deducedSandboxKind(org({ sandboxTypeFrom: 'storage' }), keyOf)).toBeUndefined();
+    expect(
+      deducedSandboxKind(
+        org({ orgType: 'Production', sandboxType: 'Full', sandboxTypeFrom: 'storage' }),
+        keyOf,
+      ),
+    ).toBeUndefined();
+  });
+});
 
 describe('orgTypeLabel', () => {
   /** A translation function that shows which key it was handed. */

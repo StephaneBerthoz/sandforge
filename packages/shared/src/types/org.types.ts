@@ -14,6 +14,13 @@ export type OrgType = 'Production' | 'Sandbox' | 'Scratch' | 'Developer';
 /** Type of Salesforce sandbox */
 export type SandboxType = 'Developer' | 'DeveloperPro' | 'Partial' | 'Full';
 
+/**
+ * Where a sandbox's kind was read: `license`, the sandbox list of its
+ * production org (`SandboxInfo.LicenseType`); `storage`, deduced from its
+ * data storage, which the org card says.
+ */
+export type SandboxTypeSource = 'license' | 'storage';
+
 /** Authentication method for connecting to an org */
 export type AuthMethod = 'oauth_web' | 'oauth_device' | 'jwt' | 'usernamePassword' | 'sfdx_import';
 
@@ -50,7 +57,15 @@ export interface SalesforceOrg {
   instanceUrl: string;
   orgId: string;
   orgType: OrgType;
+  /**
+   * A sandbox's kind, read as it was connected and each time the first
+   * SandForge view of a window checks it (`core/connection/sandboxTypes.ts`);
+   * absent until then, or when neither its production org nor its data
+   * storage told it.
+   */
   sandboxType?: SandboxType;
+  /** Where {@link sandboxType} was read; set with it. */
+  sandboxTypeFrom?: SandboxTypeSource;
   authMethod: AuthMethod;
   safetyTier: OrgSafetyTier;
   appearance: OrgAppearance;

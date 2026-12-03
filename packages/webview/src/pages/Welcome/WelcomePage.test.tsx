@@ -62,8 +62,10 @@ const mockOrgState = vi.hoisted(() => ({
     orgType: string;
     alias?: string;
     username?: string;
+    sandboxType?: string;
   }>,
   selectedOrgId: null as string | null,
+  selectOrg: (() => undefined) as (orgId: string | null) => void,
 }));
 vi.mock('../../stores/useOrgStore', () => ({
   useOrgStore: (selector: (s: typeof mockOrgState) => unknown) => selector(mockOrgState),
@@ -122,6 +124,7 @@ describe('WelcomePage', () => {
     mockPersistedState.reset();
     mockOrgState.orgs = [];
     mockOrgState.selectedOrgId = null;
+    mockOrgState.selectOrg = vi.fn();
   });
 
   it('should render the welcome page', () => {
@@ -395,6 +398,26 @@ describe('WelcomePage', () => {
     expect(screen.getByTestId('welcome-add-sandbox-btn').textContent).toBe('home.loginWeb');
     expect(onComplete).toHaveBeenCalledOnce();
     expect(mockNavigate).toHaveBeenCalledWith('orgs', { orgAction: 'login-web' });
+  });
+
+  it('points a copy of production connected alone at Back into service on it, never at demo data', () => {
+    // A Full copy holding production's people was offered Seed's CRM
+    // Starter, as an empty Developer Edition org is.
+    mockOrgState.orgs = [
+      { id: 'uat', status: 'connected', orgType: 'Sandbox', alias: 'uat-org', sandboxType: 'Full' },
+    ];
+    render(<WelcomePage onComplete={onComplete} />);
+    toLastStep();
+
+    expect(screen.getByTestId('welcome-suggestion').textContent).toBe(
+      'onboarding.copyFirst(uat-org)',
+    );
+    expect(screen.queryByTestId('welcome-open-seed-btn')).toBeNull();
+    fireEvent.click(screen.getByTestId('welcome-open-recovery-btn'));
+    expect(onComplete).toHaveBeenCalledOnce();
+    expect(mockOrgState.selectOrg).toHaveBeenCalledWith('uat');
+    expect(mockSendBridgeMessage).toHaveBeenCalledWith('org:select', { orgId: 'uat' });
+    expect(mockNavigate).toHaveBeenCalledWith('recovery');
   });
 
   it('suggests filling a sandbox connected beside a selected production org, rather than Monitor', () => {

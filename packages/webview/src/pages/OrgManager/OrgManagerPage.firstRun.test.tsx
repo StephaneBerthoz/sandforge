@@ -330,6 +330,32 @@ describe('after the first org is connected', () => {
     expect(useAppStore.getState().currentRoute).toBe('forge');
   });
 
+  it('offers Back into service in place of demo data once the org is read as a copy of production', () => {
+    // The kind is read after the connection is answered: the card changes
+    // its offer when it comes in.
+    const uat: SalesforceOrg = {
+      ...devEdition,
+      id: 'org-uat',
+      alias: 'uat',
+      orgType: 'Sandbox',
+      metadata: { apiVersion: '62.0', edition: 'Enterprise Edition', features: [] },
+    };
+    const { rerender } = render(<OrgManagerPage />);
+    connectFirstOrg(rerender, uat);
+    expect(screen.getByTestId('org-connected-next-fill')).toBeDefined();
+
+    act(() =>
+      useOrgStore.setState({ orgs: [{ ...uat, sandboxType: 'Full', sandboxTypeFrom: 'license' }] }),
+    );
+
+    expect(screen.queryByTestId('org-connected-next-fill')).toBeNull();
+    const bringBack = screen.getByTestId('org-connected-next-bring-back');
+    expect(bringBack.textContent).toBe('Bring uat back into service');
+    fireEvent.click(bringBack);
+    expect(useOrgStore.getState().selectedOrgId).toBe('org-uat');
+    expect(useAppStore.getState().currentRoute).toBe('recovery');
+  });
+
   it('shows nothing of the kind when an org was connected already', () => {
     useOrgStore.setState({ orgs: [devEdition] });
     const { rerender } = render(<OrgManagerPage />);

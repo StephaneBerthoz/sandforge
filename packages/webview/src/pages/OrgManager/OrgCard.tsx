@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { orgDisplayName, type SalesforceOrg } from '@sandforge/shared';
 import { cn } from '../../theme';
 import { ORG_TYPE_STYLES, ORG_TYPE_STYLE_DEFAULT } from '../../theme/orgStyles';
-import { orgTypeLabel, scratchExpiredOn } from '../../utils/orgFormatters';
+import { deducedSandboxKind, orgTypeLabel, scratchExpiredOn } from '../../utils/orgFormatters';
 import { formatStoredDate, uiLocale } from '../../utils/formatters';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
@@ -55,6 +55,7 @@ export const OrgCard: React.FC<OrgCardProps> = ({
   const { t } = useTranslation();
   const typeStyle = ORG_TYPE_STYLES[org.orgType] ?? ORG_TYPE_STYLE_DEFAULT;
   const envLabel = orgTypeLabel(org, t);
+  const deducedKind = deducedSandboxKind(org, t);
   // A scratch org past its date is deleted: said so, with what to do, and no
   // reconnect is offered, which could never work.
   const expiredOn = scratchExpiredOn(org);
@@ -141,6 +142,17 @@ export const OrgCard: React.FC<OrgCardProps> = ({
           data-testid={`org-scratch-expired-${org.id}`}
         >
           {t('org.scratchExpired', { date: expiredDate })}
+        </p>
+      )}
+
+      {/* The storage tells a kind, it does not prove it: said so, with the
+          way SandForge reads it for sure. */}
+      {deducedKind && (
+        <p
+          className="mt-1.5 text-[11px] text-text-secondary"
+          data-testid={`org-sandbox-type-deduced-${org.id}`}
+        >
+          {t('org.sandboxTypeDeduced', { kind: deducedKind })}
         </p>
       )}
 

@@ -134,7 +134,7 @@ function myDomainOf(production: SalesforceOrg): string | undefined {
  * receives (`admin@acme.com.uat`). A match on the sandbox name alone would
  * take the `uat` of one production org for the `uat` of another.
  */
-function isSandboxOf(
+export function isSandboxOf(
   production: SalesforceOrg,
   sandbox: SalesforceOrg,
   sandboxName: string,
@@ -143,6 +143,17 @@ function isSandboxOf(
   const domain = myDomainOf(production);
   if (domain && hostOf(sandbox.instanceUrl)?.startsWith(`${domain}--${name}.`)) return true;
   return sandbox.username.toLowerCase() === `${production.username.toLowerCase()}.${name}`;
+}
+
+/**
+ * Whether `sandbox` can be a sandbox of `production` under some name, by the
+ * same two marks as {@link isSandboxOf}: what tells which production org is
+ * worth asking for its list of sandboxes.
+ */
+export function mayBeSandboxOf(production: SalesforceOrg, sandbox: SalesforceOrg): boolean {
+  const domain = myDomainOf(production);
+  if (domain && hostOf(sandbox.instanceUrl)?.startsWith(`${domain}--`)) return true;
+  return sandbox.username.toLowerCase().startsWith(`${production.username.toLowerCase()}.`);
 }
 
 /** Receives each refresh as it is noticed. */

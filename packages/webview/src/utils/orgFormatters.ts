@@ -70,6 +70,22 @@ export function orgTypeLabel(org: SalesforceOrg, t: TFunction): string {
 }
 
 /**
+ * The kind of a sandbox, as its badge names it (DEV, DEV PRO, PARTIAL, FULL),
+ * when it was deduced from its data storage rather than read from its
+ * production org's list of sandboxes; undefined otherwise, and for any org
+ * that is no sandbox.
+ *
+ * @param org - The Salesforce org.
+ * @param t - The i18n translation function.
+ */
+export function deducedSandboxKind(org: SalesforceOrg, t: TFunction): string | undefined {
+  if (registeredOrgType(org.orgType, org.metadata?.edition) !== 'Sandbox') return undefined;
+  if (org.sandboxTypeFrom !== 'storage' || org.sandboxType === undefined) return undefined;
+  const key = SANDBOX_TYPE_KEYS[org.sandboxType];
+  return key === undefined ? undefined : t(key);
+}
+
+/**
  * How an org is named in an org picker: its alias, or its username, and its
  * type as the org badges show it ({@link orgTypeLabel}).
  *

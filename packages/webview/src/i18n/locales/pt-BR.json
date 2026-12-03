@@ -236,6 +236,7 @@
     "tagsHint": "Separadas por vírgula",
     "staging": "Staging",
     "stagingHint": "Uma sandbox com dados reais, como uma cópia completa ou UAT: o Production Guard pergunta ali antes de cada exclusão, cada implantação e cada gravação de mais de 10.000 registros.",
+    "sandboxTypeDeduced": "{{kind}}, deduzido do armazenamento de dados: conecte também a org de produção, e o SandForge lê o tipo na lista de sandboxes dela.",
     "tagsPlaceholder": "dev, equipe-a",
     "aliasPlaceholder": "minha-sandbox",
     "bannerConnected": "Orgs conectadas: {{count}} de {{total}}",
@@ -253,6 +254,7 @@
       "titleMany_one": "{{count}} org está conectada",
       "titleMany_other": "{{count}} orgs estão conectadas",
       "fill": "Preencher {{alias}} com dados de demonstração",
+      "bringBack": "Colocar {{alias}} de volta em serviço",
       "clone": "Clonar de outra org"
     },
     "disconnectDeleteBackups_one": "Excluir também o backup do DataOps desta org guardado nesta máquina, que contém em claro os valores dos seus registros",
@@ -4304,7 +4306,8 @@
     "done": "Concluir",
     "whatsNewSince": "Desde a {{version}}, a última versão que você abriu",
     "reconnectFirst": "Reconecte {{alias}} primeiro: a sessão terminou.",
-    "addSandboxFirst": "Adicione a sandbox a preencher: o Forge copia nela registros reais de {{alias}}."
+    "addSandboxFirst": "Adicione a sandbox a preencher: o Forge copia nela registros reais de {{alias}}.",
+    "copyFirst": "{{alias}} contém dados de produção: mascare-a com a Volta ao serviço antes de preencher ou testar qualquer coisa nela."
   },
   "help": {
     "title": "Ajuda e Recursos",
@@ -6619,6 +6622,10 @@
     "addSandbox": {
       "title": "Adicionar a sandbox a preencher",
       "desc": "O Forge copia nela registros reais de {{alias}}"
+    },
+    "copy": {
+      "title": "{{alias}} contém dados de produção",
+      "desc": "Mascare-a antes de trabalhar nela: a Volta ao serviço leva você até lá, etapa por etapa"
     }
   },
   "frozen": {

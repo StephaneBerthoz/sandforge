@@ -236,6 +236,7 @@
     "tagsHint": "Séparés par des virgules",
     "staging": "Préproduction",
     "stagingHint": "Une sandbox qui contient des données réelles, comme une copie complète ou une recette : Production Guard y demande avant chaque suppression, chaque déploiement et chaque écriture de plus de 10 000 enregistrements.",
+    "sandboxTypeDeduced": "{{kind}}, déduit de son stockage de données : connectez aussi son org de production, et SandForge lit ce type dans sa liste de sandboxes.",
     "tagsPlaceholder": "dev, équipe-a",
     "aliasPlaceholder": "mon-sandbox",
     "bannerConnected": "Orgs connectées : {{count}} sur {{total}}",
@@ -253,6 +254,7 @@
       "titleMany_one": "{{count}} org est connectée",
       "titleMany_other": "{{count}} orgs sont connectées",
       "fill": "Remplir {{alias}} de données de démonstration",
+      "bringBack": "Remettre {{alias}} en service",
       "clone": "Cloner depuis une autre org"
     },
     "disconnectDeleteBackups_one": "Supprimer aussi la sauvegarde DataOps de cette org conservée sur cette machine, qui contient en clair les valeurs de ses enregistrements",
@@ -4304,7 +4306,8 @@
     "done": "Terminé",
     "whatsNewSince": "Depuis la {{version}}, la dernière version que vous avez ouverte",
     "reconnectFirst": "Reconnectez d'abord {{alias}} : sa session a pris fin.",
-    "addSandboxFirst": "Ajoutez la sandbox à remplir : Forge y copie des enregistrements réels de {{alias}}."
+    "addSandboxFirst": "Ajoutez la sandbox à remplir : Forge y copie des enregistrements réels de {{alias}}.",
+    "copyFirst": "{{alias}} contient des données de la production : masquez-la avec la Remise en service avant d'y remplir ou d'y tester quoi que ce soit."
   },
   "help": {
     "title": "Aide & Ressources",
@@ -6619,6 +6622,10 @@
     "addSandbox": {
       "title": "Ajouter la sandbox à remplir",
       "desc": "Forge y copie des enregistrements réels de {{alias}}"
+    },
+    "copy": {
+      "title": "{{alias}} contient des données de la production",
+      "desc": "Masquez-la avant d'y travailler : la Remise en service vous y mène, étape par étape"
     }
   },
   "frozen": {

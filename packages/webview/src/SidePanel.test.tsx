@@ -162,6 +162,27 @@ describe('SidePanel', () => {
     });
   });
 
+  it('leads a copy of production connected alone to Back into service on it, never to demo data', () => {
+    useOrgStore.setState({ selectedOrgId: null });
+    render(<SidePanel />);
+    deliverOrgs([{ ...mockOrg, sandboxType: 'Partial', sandboxTypeFrom: 'license' }]);
+
+    expect(screen.queryByTestId('sidepanel-seed-hero')).toBeNull();
+    const hero = screen.getByTestId('sidepanel-copy-hero');
+    expect(hero).toHaveTextContent('sidePanel.copy.title');
+    expect(hero).toHaveTextContent('sidePanel.copy.desc');
+
+    fireEvent.click(hero);
+    expect(mockPostMessage).toHaveBeenCalledWith({
+      type: 'sidebar:selectOrg',
+      payload: { orgId: 'org-1' },
+    });
+    expect(mockPostMessage).toHaveBeenCalledWith({
+      type: 'sidebar:navigate',
+      payload: { route: 'recovery' },
+    });
+  });
+
   it('with a production org alone, asks for the sandbox to fill rather than offering Forge, which needs one', () => {
     // Forge was offered, and could only refuse: it never writes to a
     // production org, and there was no other.
@@ -774,6 +795,15 @@ describe('SidePanel', () => {
 
       expect(screen.getByTestId('sidepanel-seed-hero-compact')).toBeInTheDocument();
       expect(screen.queryByTestId('sidepanel-seed-hero')).not.toBeInTheDocument();
+    });
+
+    it('says a copy of production connected alone on one line on a short panel', () => {
+      setViewportHeight(600);
+      render(<SidePanel />);
+      deliverOrgs([{ ...mockOrg, staging: true }]);
+
+      expect(screen.getByTestId('sidepanel-copy-hero-compact')).toHaveTextContent('nav.recovery');
+      expect(screen.queryByTestId('sidepanel-copy-hero')).not.toBeInTheDocument();
     });
 
     it('says the way back into service on one line on a short panel, and opens the page', () => {
