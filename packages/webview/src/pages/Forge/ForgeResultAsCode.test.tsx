@@ -92,12 +92,69 @@ describe('ForgeResultAsCode', () => {
     expect(yaml).toContain(`id: "${id}"`);
   });
 
-  it('offers no template for a clone of the whole org, whose line says all it does', () => {
-    useForgeStore.setState({ config: config({ inputMode: 'org', depth: 'all' }) });
+  it('offers no template for a clone of the whole org, whose line asks its anonymization', () => {
+    useForgeStore.setState({
+      config: config({ inputMode: 'org', depth: 'all', picklistValueMappings: undefined }),
+    });
     render(<ForgeResultAsCode recordCount={1} />);
     expect(screen.queryByTestId('forge-export-run-template')).toBeNull();
+    expect(screen.queryByTestId('forge-export-run-choices')).toBeNull();
     expect(screen.getByTestId('forge-result-code-text').textContent).toBe(
-      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all',
+      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all --anonymize',
+    );
+    expect(screen.getByTestId('forge-result-code-yaml')).toBeTruthy();
+    expect(screen.getByTestId('forge-result-code-hint').textContent).toContain(
+      'the line and the resource say its anonymization, each category by its default method',
+    );
+  });
+
+  it('exports the choices Review made on the whole org, the objects left out on the graph among them, and copies no resource', () => {
+    useForgeStore.setState({
+      config: config({ inputMode: 'org', depth: 'all', excludedObjects: ['Task'] }),
+      graph: {
+        ...GRAPH,
+        nodes: [
+          ...GRAPH.nodes,
+          { ...GRAPH.nodes[0], objectApiName: 'Contact', included: false, leftOutByUser: true },
+        ],
+      } as ForgeGraph,
+    });
+    render(<ForgeResultAsCode recordCount={1} />);
+    expect(screen.getByTestId('forge-result-code-text').textContent).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all ' +
+        '--config forge-choices-whole-org.json --anonymize',
+    );
+    fireEvent.click(screen.getByTestId('forge-export-run-choices'));
+    const [name, text] = save.mock.calls[0] as [string, string];
+    expect(name).toBe('forge-choices-whole-org.json');
+    expect(JSON.parse(text)).toEqual({
+      excludedObjects: ['Task', 'Contact'],
+      picklistValueMappings: [
+        { objectApiName: 'Account', fieldApiName: 'Industry', from: 'A', to: 'B' },
+      ],
+    });
+    expect(screen.queryByTestId('forge-result-code-yaml')).toBeNull();
+    const hint = screen.getByTestId('forge-result-code-hint').textContent;
+    expect(hint).toContain("The line reads the run's choices from forge-choices-whole-org.json");
+    expect(hint).toContain('so none is offered');
+  });
+
+  it('copies no resource of a whole org cloned in the mode everything, which a resource would anonymize in standard', () => {
+    useForgeStore.setState({
+      config: config({
+        inputMode: 'org',
+        depth: 'all',
+        anonymizationMode: 'everything',
+        picklistValueMappings: undefined,
+      }),
+    });
+    render(<ForgeResultAsCode recordCount={1} />);
+    expect(screen.getByTestId('forge-result-code-text').textContent).toContain(
+      '--depth all --anonymize-everything',
+    );
+    expect(screen.queryByTestId('forge-result-code-yaml')).toBeNull();
+    expect(screen.getByTestId('forge-result-code-hint').textContent).toContain(
+      'every personal field',
     );
   });
 

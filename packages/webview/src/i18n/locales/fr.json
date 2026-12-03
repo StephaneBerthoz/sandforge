@@ -6355,8 +6355,11 @@
     },
     "asCode": {
       "exportTemplate": "Exporter le modèle…",
+      "exportChoices": "Exporter les choix…",
       "templateNote": "La ligne et la ressource lisent le modèle du run, {{file}}, qui garde ses décisions, exclusions, filtres, correspondances et son anonymisation : exportez-le avec Exporter le modèle… dans le dossier de votre sandforge.yaml. La ressource nomme l'org source par son rôle, son alias lu dans SANDFORGE_SOURCE_ALIAS.",
-      "wholeOrgNote": "Un clone de toute l'org ne prend aucun modèle : la ligne et la ressource disent tout ce qu'il fait. La ressource nomme l'org source par son rôle, son alias lu dans SANDFORGE_SOURCE_ALIAS."
+      "choicesNote": "La ligne lit les choix du run dans {{file}} : les objets et champs laissés de côté, les filtres, les propriétaires et champs mis en correspondance, et les décisions prises sur ses écarts. Écrivez-le avec Exporter les choix… dans le dossier d'où vous lancez la ligne.",
+      "wholeOrgNote": "Un clone de toute l'org ne prend aucun modèle : la ligne et la ressource disent son anonymisation, chaque catégorie par sa méthode par défaut, ses e-mails et numéros de téléphone, ses propriétaires et son échantillon. La ressource nomme l'org source par son rôle, son alias lu dans SANDFORGE_SOURCE_ALIAS.",
+      "wholeOrgLineNote": "Un clone de toute l'org ne prend aucun modèle : la ligne dit son anonymisation, chaque catégorie par sa méthode par défaut, ses e-mails et numéros de téléphone, ses propriétaires et son échantillon. Une ressource forge de sandforge.yaml ne peut pas dire tout ce que ce run a fait (tout champ personnel, les choix de Review, les règles d'attribution, ou les parents, enfants, objets copiés en entier et plancher d'un échantillon) : aucune n'est proposée."
     }
   },
   "autopilot": {

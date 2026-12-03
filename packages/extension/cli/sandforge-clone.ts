@@ -525,6 +525,7 @@ import {
   sampleFingerprintOf,
 } from '../src/modules/forge/runFingerprint.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import { FORGE_CHOICES_FILE_KEYS } from '@sandforge/shared';
 import type { ForgeRehearsal } from '@sandforge/shared';
 import {
   auditMutedOf,
@@ -1347,8 +1348,10 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          user or field, and --owners the file's owners.
   --template <file.json> a template the Template tab exported: its decisions,
                          exclusions, filters and mappings, as --config takes
-                         them, and its depth, caps, anonymization, contact
-                         points and orphan parents, each unless its flag is
+                         them, and its depth, caps, anonymization — every
+                         personal field when saved from a run in that mode,
+                         as --anonymize-everything —, contact points and
+                         orphan parents, each unless its flag is
                          given. Its record is cloned when --record is not
                          given; a template of a query needs --record, or
                          --object. Not with --config.
@@ -1683,21 +1686,12 @@ const FLAG_OF_FIELD: Readonly<Record<string, string>> = {
   sample: '--fit',
 };
 
-/** The keys of a Forge config `--config` takes: what decides, leaves out, filters and maps. */
-const CONFIG_FILE_KEYS = [
-  'fieldExclusions',
-  'excludedObjects',
-  'ownerMappings',
-  'owners',
-  'objectSoqlFilters',
-  'fieldMappings',
-  'picklistValueMappings',
-  'recordTypeMappings',
-  'defaultValues',
-  'truncateFields',
-  'skippedRows',
-  'ignoredGaps',
-] as const;
+/**
+ * The keys of a Forge config `--config` takes: what decides, leaves out,
+ * filters and maps. The panel writes the choices of a clone of the whole org
+ * it copies as a line under the same keys.
+ */
+const CONFIG_FILE_KEYS = FORGE_CHOICES_FILE_KEYS;
 
 /**
  * What `--config` reads: those keys of a Forge config, checked as the schema
@@ -3434,11 +3428,16 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     );
     process.exit(2);
   }
-  // The flag, or the variable: --no-anonymize, of a clone of the whole org,
-  // still copies the personal data as the source holds it.
+  // The flag, the variable, or a template saved from a run in the mode, its
+  // switch on: the panel copies the line of such a run with the template
+  // alone, and read without its mode, it anonymized every field the mode adds
+  // as read. --no-anonymize, of a clone of the whole org, still copies the
+  // personal data as the source holds it.
+  const templateEverything =
+    template?.config.anonymizePII === true && template.config.anonymizationMode === 'everything';
   const anonymizationMode: RunAnonymizationMode =
     !has('--no-anonymize') &&
-    commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env) === 'everything'
+    (templateEverything || commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env) === 'everything')
       ? 'everything'
       : 'standard';
   const anonymize =

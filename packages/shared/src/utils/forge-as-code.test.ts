@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { envFileSchema, envForgeResourceSchema } from '../schemas/env.schema';
 import type { ForgeConfig } from '../types/forge.types';
-import { forgeAsCode, type ForgeRunToCode } from './forge-as-code';
+import {
+  FORGE_CHOICES_FILE_KEYS,
+  FORGE_WHOLE_ORG_CHOICES_FILE,
+  forgeAsCode,
+  type ForgeRunToCode,
+} from './forge-as-code';
 
 /** A run of the panel: one record and what hangs from it. */
 function config(overrides: Partial<ForgeConfig> = {}): ForgeConfig {
@@ -47,7 +52,7 @@ describe('forgeAsCode', () => {
         '--record 001000000000001AAA --template forge-template-account.json',
     );
     expect(code?.readsTemplate).toBe(true);
-    expect(code?.resource.keys).toEqual({
+    expect(code?.resource?.keys).toEqual({
       kind: 'forge',
       source: 'source',
       record: { id: '001000000000001AAA' },
@@ -73,7 +78,7 @@ describe('forgeAsCode', () => {
         '--query "SELECT Id FROM Account WHERE Industry = \'Energy\' ORDER BY Name LIMIT 20" ' +
         '--max-roots 20 --template forge-template-account.json',
     );
-    expect(code?.resource.keys['records']).toEqual({
+    expect(code?.resource?.keys['records']).toEqual({
       object: 'Account',
       where: "Industry = 'Energy'",
       orderBy: 'Name',
@@ -91,7 +96,7 @@ describe('forgeAsCode', () => {
       }),
     );
     expect(code?.line).toContain('--object Account --where "Type = \'Customer\'"');
-    expect(code?.resource.keys['tables']).toEqual([
+    expect(code?.resource?.keys['tables']).toEqual([
       { object: 'Account', where: "Type = 'Customer'" },
     ]);
   });
@@ -105,7 +110,7 @@ describe('forgeAsCode', () => {
         '--keep-contact-points',
     );
     expect(kept?.readsTemplate).toBe(false);
-    expect(kept?.resource.keys).toEqual({
+    expect(kept?.resource?.keys).toEqual({
       kind: 'forge',
       source: 'source',
       depth: 'all',
@@ -115,7 +120,158 @@ describe('forgeAsCode', () => {
       run({ inputMode: 'org', depth: 'all', anonymizationMode: 'everything' }),
     );
     expect(everything?.line).toContain('--depth all --anonymize-everything');
-    expect(everything?.resource.keys['anonymize']).toEqual({ rules: {} });
+  });
+
+  it('asks the whole org anonymized in the standard mode, which the line of a sandbox source would copy as read', () => {
+    const code = forgeAsCode(run({ inputMode: 'org', depth: 'all', anonymizePII: true }));
+    expect(code?.line).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all --anonymize',
+    );
+    expect(code?.resource?.keys['anonymize']).toEqual({ rules: {} });
+  });
+
+  it('gives a clone of the whole org in the mode everything as a line alone: a resource would anonymize in standard', () => {
+    const code = forgeAsCode(
+      run({ inputMode: 'org', depth: 'all', anonymizationMode: 'everything' }),
+    );
+    expect(code?.line).toContain('--anonymize-everything');
+    expect(code?.resource).toBeUndefined();
+    expect(code?.yaml).toBeUndefined();
+  });
+
+  it('says the mode everything of a run from a template, as the template holds it', () => {
+    const code = forgeAsCode(run({ anonymizationMode: 'everything' }));
+    expect(code?.line).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 ' +
+        '--record 001000000000001AAA --template forge-template-account.json ' +
+        '--anonymize-everything',
+    );
+    // The switch turned off in the mode: the run anonymized nothing.
+    const off = forgeAsCode(run({ anonymizePII: false, anonymizationMode: 'everything' }));
+    expect(off?.line).not.toContain('--anonymize-everything');
+  });
+
+  it('gives the whole org its sample and its owners, on the line and in the resource', () => {
+    const code = forgeAsCode(
+      run({
+        inputMode: 'org',
+        depth: 'all',
+        owners: 'me',
+        sample: {
+          withinMB: 250,
+          seed: 7,
+          draw: 'recent',
+          window: { field: 'CreatedDate', from: '2025-01-01T00:00:00Z' },
+          rootWhere: { Case: "Status = 'Open'" },
+          strata: ['RecordTypeId'],
+        },
+      }),
+    );
+    expect(code?.line).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all --anonymize ' +
+        '--owners me --fit share --fit-within 250 --fit-seed 7 --fit-draw recent ' +
+        '--fit-window created:2025-01-01T00:00:00Z.. --fit-where "Case=Status = \'Open\'" ' +
+        '--fit-strata RecordTypeId',
+    );
+    expect(code?.resource?.keys).toEqual({
+      kind: 'forge',
+      source: 'source',
+      depth: 'all',
+      anonymize: { rules: {} },
+      owners: 'me',
+      fit: {
+        withinMB: 250,
+        seed: 7,
+        draw: 'recent',
+        window: { field: 'created', from: '2025-01-01T00:00:00Z' },
+        where: { Case: "Status = 'Open'" },
+        strata: ['RecordTypeId'],
+      },
+    });
+    const share = forgeAsCode(run({ inputMode: 'org', depth: 'all', sample: {} }));
+    expect(share?.line).toContain('--fit share');
+    expect(share?.resource?.keys['fit']).toBe('share');
+  });
+
+  it('gives the line alone for a sample whose parents, children, whole objects or floor a resource cannot say', () => {
+    const code = forgeAsCode(
+      run({
+        inputMode: 'org',
+        depth: 'all',
+        sample: {
+          parents: 'required',
+          children: 'all',
+          whole: ['Product2', 'Pricebook2'],
+          floor: 0,
+          window: { field: 'LastModifiedDate', lastDays: 30 },
+        },
+      }),
+    );
+    expect(code?.line).toContain(
+      '--fit share --fit-window modified:30d --fit-parents required --fit-children all ' +
+        '--fit-whole Product2 --fit-whole Pricebook2 --fit-floor 0',
+    );
+    expect(code?.resource).toBeUndefined();
+    // Those left at their default say nothing a resource does not.
+    const defaults = forgeAsCode(
+      run({ inputMode: 'org', depth: 'all', sample: { parents: 'all', children: 100, floor: 1 } }),
+    );
+    expect(defaults?.resource?.keys['fit']).toBe('share');
+  });
+
+  it('gives the choices Review made on the whole org in the file --config reads, and no resource', () => {
+    const code = forgeAsCode(
+      run({
+        inputMode: 'org',
+        depth: 'all',
+        owners: 'same',
+        excludedObjects: ['Task', 'Event', 'Task'],
+        ownerMappings: { '005000000000001AAA': '005000000000101AAA' },
+        objectSoqlFilters: { Case: "Status = 'Open'" },
+        fieldExclusions: { Account: ['Description'], Contact: [] },
+        fieldMappings: {},
+        picklistValueMappings: [{ object: 'Case', field: 'Origin', from: 'Fax', to: 'Phone' }],
+        ignoredGaps: ['validation_rule|Contact|||Phone_Format'],
+      }),
+    );
+    expect(code?.choices?.fileName).toBe(FORGE_WHOLE_ORG_CHOICES_FILE);
+    expect(code?.line).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all ' +
+        `--config ${FORGE_WHOLE_ORG_CHOICES_FILE} --anonymize --owners same`,
+    );
+    expect(JSON.parse(code?.choices?.content ?? '')).toEqual({
+      fieldExclusions: { Account: ['Description'] },
+      excludedObjects: ['Task', 'Event'],
+      ownerMappings: { '005000000000001AAA': '005000000000101AAA' },
+      objectSoqlFilters: { Case: "Status = 'Open'" },
+      picklistValueMappings: [{ object: 'Case', field: 'Origin', from: 'Fax', to: 'Phone' }],
+      ignoredGaps: ['validation_rule|Contact|||Phone_Format'],
+    });
+    expect(code?.resource).toBeUndefined();
+    // The assignment rules applied are a flag of the line, which no resource takes.
+    const rules = forgeAsCode(run({ inputMode: 'org', depth: 'all', applyAssignmentRules: true }));
+    expect(rules?.line).toContain('--apply-assignment-rules');
+    expect(rules?.choices).toBeUndefined();
+    expect(rules?.resource).toBeUndefined();
+  });
+
+  it('names in the choices file the keys --config reads, and no other', () => {
+    expect([...FORGE_CHOICES_FILE_KEYS].sort()).toEqual(
+      [
+        'fieldExclusions',
+        'excludedObjects',
+        'ownerMappings',
+        'owners',
+        'objectSoqlFilters',
+        'fieldMappings',
+        'picklistValueMappings',
+        'recordTypeMappings',
+        'defaultValues',
+        'truncateFields',
+        'skippedRows',
+        'ignoredGaps',
+      ].sort(),
+    );
   });
 
   it('gives nothing for a run that names nothing it cloned from', () => {
@@ -138,10 +294,28 @@ describe('forgeAsCode', () => {
         queryScope: 'tables',
       }),
       run({ inputMode: 'org', depth: 'all' }),
+      run({
+        inputMode: 'org',
+        depth: 'all',
+        owners: 'me',
+        keepContactPoints: true,
+        sample: {
+          withinMB: 0.5,
+          seed: 0,
+          draw: 'oldest',
+          window: {
+            field: 'LastModifiedDate',
+            from: '2025-01-01T00:00:00Z',
+            to: '2025-07-01T00:00:00Z',
+          },
+          rootWhere: { Account: "Industry = 'Energy'" },
+          strata: ['Account.Type'],
+        },
+      }),
     ];
     for (const each of runs) {
       const code = forgeAsCode(each);
-      if (code === undefined) throw new Error('no code');
+      if (code?.resource === undefined) throw new Error('no resource');
       expect(envForgeResourceSchema.safeParse(code.resource.keys).error).toBeUndefined();
       expect(
         envFileSchema.safeParse(asFile(code.resource.keys, code.resource.name)).error,

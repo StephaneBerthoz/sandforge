@@ -6355,8 +6355,11 @@
     },
     "asCode": {
       "exportTemplate": "Vorlage exportieren…",
+      "exportChoices": "Auswahl exportieren…",
       "templateNote": "Die Zeile und die Ressource lesen die Vorlage des Laufs, {{file}}, mit seinen Entscheidungen, Ausschlüssen, Filtern, Zuordnungen und seiner Anonymisierung: Exportieren Sie sie mit Vorlage exportieren… in den Ordner Ihrer sandforge.yaml. Die Ressource nennt die Quell-Org bei ihrer Rolle, ihr Alias wird aus SANDFORGE_SOURCE_ALIAS gelesen.",
-      "wholeOrgNote": "Ein Klon der ganzen Org nimmt keine Vorlage: Zeile und Ressource sagen alles, was er tut. Die Ressource nennt die Quell-Org bei ihrer Rolle, ihr Alias wird aus SANDFORGE_SOURCE_ALIAS gelesen."
+      "choicesNote": "Die Zeile liest die Auswahl des Laufs aus {{file}}: die ausgelassenen Objekte und Felder, die Filter, die zugeordneten Inhaber und Felder und die Entscheidungen zu seinen Abweichungen. Schreiben Sie sie mit Auswahl exportieren… in den Ordner, aus dem Sie die Zeile ausführen.",
+      "wholeOrgNote": "Ein Klon der ganzen Org nimmt keine Vorlage: Zeile und Ressource nennen seine Anonymisierung, jede Kategorie mit ihrer Standardmethode, seine E-Mails und Telefonnummern, seine Inhaber und seine Stichprobe. Die Ressource nennt die Quell-Org bei ihrer Rolle, ihr Alias wird aus SANDFORGE_SOURCE_ALIAS gelesen.",
+      "wholeOrgLineNote": "Ein Klon der ganzen Org nimmt keine Vorlage: Die Zeile nennt seine Anonymisierung, jede Kategorie mit ihrer Standardmethode, seine E-Mails und Telefonnummern, seine Inhaber und seine Stichprobe. Eine forge-Ressource der sandforge.yaml kann nicht alles sagen, was dieser Lauf getan hat (jedes personenbezogene Feld, die Auswahl in Review, die Zuweisungsregeln oder Eltern, Kinder, ganz kopierte Objekte und Untergrenze einer Stichprobe), daher wird keine angeboten."
     }
   },
   "autopilot": {

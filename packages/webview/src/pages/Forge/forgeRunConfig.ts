@@ -247,9 +247,10 @@ export interface RunToSave {
 /**
  * The objects the run leaves out: those the user left out on the graph, and
  * those the config names that the graph holds no node of. A node put back in
- * is not left out, whatever the config said.
+ * is not left out, whatever the config said. What a template keeps, and the
+ * choices file of a clone of the whole org copied as code.
  */
-function excludedOn(config: ForgeConfig, graph: ForgeGraph | null | undefined): string[] {
+export function excludedOn(config: ForgeConfig, graph: ForgeGraph | null | undefined): string[] {
   if (!graph) return config.excludedObjects ?? [];
   const onGraph = new Set(graph.nodes.map((node) => node.objectApiName));
   return [

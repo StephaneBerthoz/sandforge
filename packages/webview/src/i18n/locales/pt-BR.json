@@ -6355,8 +6355,11 @@
     },
     "asCode": {
       "exportTemplate": "Exportar modelo…",
+      "exportChoices": "Exportar escolhas…",
       "templateNote": "A linha e o recurso leem o modelo da execução, {{file}}, com suas decisões, exclusões, filtros, mapeamentos e anonimização: exporte-o com Exportar modelo… para a pasta do seu sandforge.yaml. O recurso nomeia a org de origem pelo papel, com o alias lido de SANDFORGE_SOURCE_ALIAS.",
-      "wholeOrgNote": "Um clone da org inteira não usa modelo: a linha e o recurso dizem tudo o que ele faz. O recurso nomeia a org de origem pelo papel, com o alias lido de SANDFORGE_SOURCE_ALIAS."
+      "choicesNote": "A linha lê as escolhas da execução em {{file}}: os objetos e campos deixados de fora, os filtros, os proprietários e campos mapeados, e as decisões tomadas sobre suas divergências. Grave-o com Exportar escolhas… na pasta de onde você executa a linha.",
+      "wholeOrgNote": "Um clone da org inteira não usa modelo: a linha e o recurso dizem sua anonimização, cada categoria pelo método padrão, seus e-mails e números de telefone, seus proprietários e sua amostra. O recurso nomeia a org de origem pelo papel, com o alias lido de SANDFORGE_SOURCE_ALIAS.",
+      "wholeOrgLineNote": "Um clone da org inteira não usa modelo: a linha diz sua anonimização, cada categoria pelo método padrão, seus e-mails e números de telefone, seus proprietários e sua amostra. Um recurso forge do sandforge.yaml não consegue dizer tudo o que esta execução fez (todo campo pessoal, as escolhas da Review, as regras de atribuição, ou os pais, filhos, objetos copiados inteiros e mínimo de uma amostra), então nenhum é oferecido."
     }
   },
   "autopilot": {
