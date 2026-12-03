@@ -32,10 +32,43 @@ describe('the org as the audits read it', () => {
           asked.push([type, names]);
           return { fullName: 'Contact.Notify_ERP' };
         },
+        list: async (query: unknown) => {
+          asked.push(query);
+          return [];
+        },
       },
     } as unknown as Connection);
     await transport.readMetadata?.('WorkflowOutboundMessage', ['Contact.Notify_ERP']);
-    expect(asked).toEqual([['WorkflowOutboundMessage', ['Contact.Notify_ERP']]]);
+    await transport.listMetadata?.('WorkflowOutboundMessage');
+    expect(asked).toEqual([
+      ['WorkflowOutboundMessage', ['Contact.Notify_ERP']],
+      { type: 'WorkflowOutboundMessage' },
+    ]);
+  });
+
+  it('counts a listMetadata call as a request, its answer in a list, and lists nothing without the Metadata API', async () => {
+    const { transport } = fakeAuditOrg({
+      metadata: { WorkflowOutboundMessage: [{ fullName: 'Lead.A', id: '04kxx0000000001AAA' }] },
+    });
+    const org = new AuditOrg(transport);
+    expect(org.listsMetadata).toBe(true);
+    expect(await org.listMetadata('WorkflowOutboundMessage')).toEqual([
+      { fullName: 'Lead.A', id: '04kxx0000000001AAA', type: 'WorkflowOutboundMessage' },
+    ]);
+    expect(org.requests).toBe(1);
+    const one = new AuditOrg({
+      request: async () => ({}),
+      listMetadata: async () => ({ fullName: 'Lead.B', id: '04kxx0000000002AAA' }),
+    });
+    expect(await one.listMetadata('WorkflowOutboundMessage')).toEqual([
+      { fullName: 'Lead.B', id: '04kxx0000000002AAA' },
+    ]);
+    const without = new AuditOrg(fakeAuditOrg({}).transport);
+    expect(without.listsMetadata).toBe(false);
+    await expect(without.listMetadata('WorkflowOutboundMessage')).rejects.toThrow(
+      /Metadata API is not reached/,
+    );
+    expect(without.requests).toBe(0);
   });
 
   it('counts a readMetadata call as a request, and answers its records in a list, one name’s too', async () => {

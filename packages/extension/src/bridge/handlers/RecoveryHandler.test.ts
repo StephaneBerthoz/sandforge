@@ -846,13 +846,15 @@ describe('RecoveryHandler — the audits and the note', () => {
         RemoteProxy: { columns: ['SiteName', 'EndpointUrl', 'IsActive'], rows: [] },
         WorkflowOutboundMessage: {
           columns: ['Id', 'Name', 'EntityDefinitionId'],
-          rows: [{ Id: '04kxx0000000001', Name: 'Notify_ERP', EntityDefinitionId: 'Contact' }],
+          // Its Name is the label Setup shows: the listing gives its API name.
+          rows: [{ Id: '04kxx0000000001AAA', Name: 'Notify ERP', EntityDefinitionId: 'Contact' }],
         },
       },
       metadata: {
         WorkflowOutboundMessage: [
           {
             fullName: 'Contact.Notify_ERP',
+            id: '04kxx0000000001AAA',
             endpointUrl: `https://${HOST.replace(/--[a-z0-9]+\.sandbox/, '')}/ws?key=abc`,
           },
         ],
@@ -863,6 +865,7 @@ describe('RecoveryHandler — the audits and the note', () => {
     ).conn as unknown as Record<string, unknown>;
     const metadata = {
       read: (type: string, names: string[]) => audit.transport.readMetadata?.(type, names),
+      list: (query: { type: string }) => audit.transport.listMetadata?.(query.type),
     };
     vi.mocked(getJsforceConnection).mockResolvedValue({
       ...reached,

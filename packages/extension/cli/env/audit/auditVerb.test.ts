@@ -140,7 +140,8 @@ function uat(over: Partial<FakeAuditOrgInit> = {}): FakeAuditOrgInit {
       },
       WorkflowOutboundMessage: {
         columns: ['Id', 'Name', 'EntityDefinitionId'],
-        rows: [{ Id: '04kxx0000000001', Name: 'Order_To_ERP', EntityDefinitionId: 'Order' }],
+        // Its Name is the label Setup shows: the listing gives its API name.
+        rows: [{ Id: '04kxx0000000001AAA', Name: 'Order to ERP', EntityDefinitionId: 'Order' }],
       },
     },
     // Its endpoint is in its metadata alone, as production left it.
@@ -148,6 +149,7 @@ function uat(over: Partial<FakeAuditOrgInit> = {}): FakeAuditOrgInit {
       WorkflowOutboundMessage: [
         {
           fullName: 'Order.Order_To_ERP',
+          id: '04kxx0000000001AAA',
           endpointUrl: 'https://erp.acme.com/ws/orders?key=abc123',
         },
       ],
@@ -225,10 +227,10 @@ describe('what the audits cost', () => {
   it('is counted as the audits read, every request the org saw, and said in the first line', async () => {
     const { outcome, requests } = await run(uat(), journal());
     if (!('result' in outcome)) throw new Error(outcome.refusal.message);
-    expect(outcome.result.apiRequests).toBe(10);
-    expect(requests).toHaveLength(10);
+    expect(outcome.result.apiRequests).toBe(11);
+    expect(requests).toHaveLength(11);
     expect(outcome.lines[0]).toBe(
-      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 10 API requests`,
+      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 11 API requests`,
     );
   });
 });
@@ -240,7 +242,7 @@ describe('env audit the morning after a refresh', () => {
     const { outcome } = await run(uat(), dir);
     if (!('result' in outcome)) throw new Error(outcome.refusal.message);
     expect(outcome.lines).toEqual([
-      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 10 API requests`,
+      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 11 API requests`,
       'deliverability: closed — System email only or No access: what runs there emails nobody. ' +
         'Which of the two, no API says.',
       `scheduled jobs: 5 now, against the inventory saved on 2026-11-18 from ${BEFORE}, this ` +
@@ -340,7 +342,7 @@ describe('env audit the morning after a refresh', () => {
     );
     if (!('result' in outcome)) throw new Error(outcome.refusal.message);
     expect(outcome.lines[0]).toBe(
-      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 6 API requests`,
+      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 7 API requests`,
     );
     expect(outcome.result.endpoints?.productionHosts).toEqual([
       'login.salesforce.com',

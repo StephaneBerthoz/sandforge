@@ -36,18 +36,22 @@
  * among its parameters (`namedCredentialParameters`, the one of type `Url`);
  * one whose Tooling row answers no `Endpoint` is read again by `readMetadata`,
  * which answers either kind. An outbound message keeps its endpoint in its
- * metadata alone, and a sandbox keeps production's: its name and its object
- * come from Tooling `WorkflowOutboundMessage` (`Id`, `Name`,
- * `EntityDefinitionId`, which names a custom object by its id, read again
- * from `EntityDefinition`), its endpoint from `readMetadata`, as
- * `<Object>.<Name>`, ten names a call, {@link OUTBOUND_MESSAGES_READ_MOST} at
- * most. Each one whose endpoint could not be read is counted and named in
- * `unread`, with why: never taken for one that names no production host.
+ * metadata alone, and a sandbox keeps production's. Tooling
+ * `WorkflowOutboundMessage` counts the messages (`Id`, `Name`), but its
+ * `Name` is the label Setup shows, `SF Probe OM` on a scratch org for the
+ * message `Lead.SF_Probe_OM`, and it answers the API name (`FullName`) one
+ * row at a time alone: each message is named by the Metadata API's
+ * `listMetadata`, `<Object>.<Name>`, matched to its Tooling row by id, and
+ * its endpoint read by `readMetadata`, ten names a call,
+ * {@link OUTBOUND_MESSAGES_READ_MOST} at most. Each one whose endpoint could
+ * not be read is counted and named in `unread`, by its API name or else its
+ * label, with why: never taken for one that names no production host.
  * Masking, a replay, a rewind or a users apply fire these messages as they
  * write: what goes out of the sandbox is the endpoint's.
  *
- * It costs three requests, a `readMetadata` call for each ten names Tooling
- * answers no endpoint for, and one for each object the file's fields are of.
+ * It costs three requests, a listing when the org holds an outbound message,
+ * a `readMetadata` call for each ten names Tooling answers no endpoint for,
+ * and one for each object the file's fields are of.
  */
 
 import type { EnvAuditEndpoint, EnvAuditResult } from '@sandforge/shared';
@@ -210,13 +214,13 @@ const API_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 /** An outbound message's full name, `<Object>.<Name>`, as `readMetadata` reads it. */
 const OUTBOUND_FULL_NAME = /^[A-Za-z][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9_]*$/;
 
-/** A custom object's id, by which `WorkflowOutboundMessage.EntityDefinitionId` names it. */
-const CUSTOM_OBJECT_ID = /^01I[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?$/;
+/** A record's id, in 15 characters or 18, by which a Tooling row and a listing name one component. */
+const RECORD_ID = /^[0-9A-Za-z]{15}(?:[0-9A-Za-z]{3})?$/;
 
 /**
  * The requests the endpoints audit sends, at fewest and at most: three
  * queries and one an object of the file's fields; at most, besides, the
- * custom objects of the outbound messages, a `readMetadata` call a ten of
+ * listing of the outbound messages' names, a `readMetadata` call a ten of
  * them, and one a ten Named Credentials Tooling answers no endpoint for.
  */
 export function endpointsRequestsOf(fields: readonly string[] = []): {
@@ -319,10 +323,11 @@ async function readByMetadata(
 }
 
 /**
- * The outbound messages of the org, as `<Object>.<Name>`: from Tooling, the
- * custom objects named by their ids read again, {@link OUTBOUND_MESSAGES_READ_MOST}
- * at most. What could not be listed is said in `unread`; a message whose
- * object could not be named, in `notRead`.
+ * The outbound messages of the org, as `<Object>.<Name>`: counted from
+ * Tooling, {@link OUTBOUND_MESSAGES_READ_MOST} at most, each named as the
+ * Metadata API's listing names the component of its id. What could not be
+ * counted is said in `unread`; a message the listing does not name, by the
+ * label Tooling gives it, in `notRead`.
  */
 async function listOutboundMessages(
   org: AuditOrg,
@@ -332,12 +337,9 @@ async function listOutboundMessages(
   let rows: Array<Record<string, unknown>>;
   let truncated: boolean;
   try {
-    const answer = await org.query(
-      'SELECT Id, Name, EntityDefinitionId FROM WorkflowOutboundMessage',
-      {
-        tooling: true,
-      },
-    );
+    const answer = await org.query('SELECT Id, Name FROM WorkflowOutboundMessage', {
+      tooling: true,
+    });
     rows = answer.records.filter((row) => textOf(row, 'Name') !== undefined);
     truncated = answer.truncated;
   } catch (err: unknown) {
@@ -355,45 +357,38 @@ async function listOutboundMessages(
     );
     rows = rows.slice(0, OUTBOUND_MESSAGES_READ_MOST);
   }
-  const ids = [
-    ...new Set(
-      rows
-        .map((row) => textOf(row, 'EntityDefinitionId') ?? '')
-        .filter((id) => CUSTOM_OBJECT_ID.test(id))
-        .map((id) => id.slice(0, 15)),
-    ),
-  ];
-  const objectOfId = new Map<string, string>();
-  let idsUnread: string | undefined;
-  if (ids.length > 0) {
+  if (rows.length === 0) return [];
+  // Tooling's `Name` is the label, never a name `readMetadata` takes: the
+  // listing names every message of the org in one request.
+  const fullNameOf = new Map<string, string>();
+  let unlisted: string | undefined;
+  if (!org.listsMetadata) unlisted = 'the Metadata API is not reached from here';
+  else {
     try {
-      const answer = await org.query(
-        `SELECT DurableId, QualifiedApiName FROM EntityDefinition WHERE DurableId IN (${ids
-          .map((id) => `'${id}'`)
-          .join(', ')})`,
-      );
-      for (const row of answer.records) {
-        const id = textOf(row, 'DurableId');
-        const name = textOf(row, 'QualifiedApiName');
-        if (id !== undefined && name !== undefined) objectOfId.set(id.slice(0, 15), name);
+      for (const one of await org.listMetadata('WorkflowOutboundMessage')) {
+        const id = textOf(one, 'id') ?? '';
+        const fullName = textOf(one, 'fullName');
+        if (RECORD_ID.test(id) && fullName !== undefined) fullNameOf.set(id.slice(0, 15), fullName);
       }
     } catch (err: unknown) {
-      idsUnread = unreadReasonOf(err, org.timeout);
+      unlisted = `its API name could not be listed: ${unreadReasonOf(err, org.timeout)}`;
     }
   }
   const names: string[] = [];
   for (const row of rows) {
-    const name = textOf(row, 'Name') ?? '';
-    const entity = textOf(row, 'EntityDefinitionId') ?? '';
-    const object = CUSTOM_OBJECT_ID.test(entity) ? objectOfId.get(entity.slice(0, 15)) : entity;
-    const fullName = object !== undefined ? `${object}.${name}` : undefined;
-    if (fullName === undefined || !OUTBOUND_FULL_NAME.test(fullName)) {
-      notRead.add(
-        name,
-        idsUnread !== undefined && CUSTOM_OBJECT_ID.test(entity)
-          ? `the object it is of could not be named: ${idsUnread}`
-          : 'the object it is of could not be named',
-      );
+    const label = textOf(row, 'Name') ?? '';
+    if (unlisted !== undefined) {
+      notRead.add(label, unlisted);
+      continue;
+    }
+    const id = textOf(row, 'Id') ?? '';
+    const fullName = RECORD_ID.test(id) ? fullNameOf.get(id.slice(0, 15)) : undefined;
+    if (fullName === undefined) {
+      notRead.add(label, 'the Metadata API lists no outbound message of its id');
+      continue;
+    }
+    if (!OUTBOUND_FULL_NAME.test(fullName)) {
+      notRead.add(fullName, 'not a name the Metadata API reads');
       continue;
     }
     if (!names.some((one) => one.toLowerCase() === fullName.toLowerCase())) names.push(fullName);

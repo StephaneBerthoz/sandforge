@@ -14,8 +14,11 @@
  * Its Metadata API reads (`readMetadata`) answer as jsforce gives them: the
  * records of the type asked, in the order asked, one without a `fullName`
  * for a name the org does not hold, and the record alone, not in a list,
- * for one name asked. Given no `metadata`, the fake has no Metadata API, as
- * a transport that reaches none.
+ * for one name asked; never a record's `id`, which a read does not answer.
+ * Its `listMetadata` answers a file property per record of the type, its
+ * `fullName` and its `id`, the one Tooling gives the same component. Given
+ * no `metadata`, the fake has no Metadata API, as a transport that reaches
+ * none.
  *
  * The deliverability probe's line of Apex is answered as an org on All email
  * answers it, or as one on System email only or No access, its user holding
@@ -49,9 +52,12 @@ export interface FakeAuditOrgInit {
   pageSize?: number;
   /** Tables any query of which the org refuses, with the error it answers. */
   refuse?: Record<string, Error>;
-  /** The records its Metadata API reads, by type, each with its `fullName`. */
+  /**
+   * The records its Metadata API reads, by type, each with its `fullName`,
+   * and the `id` its listing gives where a test lists them.
+   */
   metadata?: Record<string, Array<Record<string, unknown>>>;
-  /** Metadata types any read of which the org refuses, with the error it answers. */
+  /** Metadata types any read or listing of which the org refuses, with the error it answers. */
   refuseMetadata?: Record<string, Error>;
 }
 
@@ -175,11 +181,25 @@ export function fakeAuditOrg(init: FakeAuditOrgInit): {
       const refused = init.refuseMetadata?.[type];
       if (refused !== undefined) throw refused;
       const held = metadata[type] ?? [];
-      const records = fullNames.map(
-        (name) =>
-          held.find((one) => typeof one['fullName'] === 'string' && one['fullName'] === name) ?? {},
-      );
+      const records = fullNames.map((name) => {
+        const found = held.find(
+          (one) => typeof one['fullName'] === 'string' && one['fullName'] === name,
+        );
+        return found === undefined
+          ? {}
+          : Object.fromEntries(Object.entries(found).filter(([key]) => key !== 'id'));
+      });
       return records.length === 1 ? records[0] : records;
+    };
+    transport.listMetadata = async (type) => {
+      requests.push(`listMetadata ${type}`);
+      const refused = init.refuseMetadata?.[type];
+      if (refused !== undefined) throw refused;
+      return (metadata[type] ?? []).map((one) => ({
+        fullName: one['fullName'],
+        id: typeof one['id'] === 'string' ? one['id'] : '',
+        type,
+      }));
     };
   }
   return { transport, requests };

@@ -291,9 +291,26 @@ describe('the endpoints audit', () => {
   });
 });
 
-/** Outbound messages copied from production, and their endpoints as readMetadata answers them. */
+/** A row of Tooling `WorkflowOutboundMessage`, and the API name its metadata knows it by. */
+interface OutboundRow {
+  Id: string;
+  Name: string;
+  EntityDefinitionId: string;
+  /**
+   * Its `<Object>.<Name>`, which Tooling answers for one row at a time alone
+   * (`FullName`, `WHERE Id = …`): no column of the table here, it only ties
+   * the row to its metadata.
+   */
+  FullName: string;
+}
+
+/**
+ * Outbound messages copied from production, and their endpoints as
+ * readMetadata answers them: Tooling's row and the listing of the Metadata
+ * API give the same component the same id.
+ */
 function withOutbound(
-  rows: Array<{ Id: string; Name: string; EntityDefinitionId: string }>,
+  rows: OutboundRow[],
   endpoints: Record<string, string>,
   over: Partial<FakeAuditOrgInit> = {},
 ): FakeAuditOrgInit {
@@ -302,43 +319,71 @@ function withOutbound(
     ...base,
     tooling: {
       ...base.tooling,
-      WorkflowOutboundMessage: { columns: ['Id', 'Name', 'EntityDefinitionId'], rows },
-    },
-    data: {
-      ...base.data,
-      EntityDefinition: {
-        columns: ['DurableId', 'QualifiedApiName'],
-        rows: [{ DurableId: '01Ixx0000000AbC', QualifiedApiName: 'Invoice__c' }],
+      WorkflowOutboundMessage: {
+        columns: ['Id', 'Name', 'EntityDefinitionId'],
+        rows: rows.map((row) => ({ ...row })),
       },
     },
     metadata: {
       ...base.metadata,
-      WorkflowOutboundMessage: Object.entries(endpoints).map(([fullName, endpointUrl]) => ({
-        fullName,
-        endpointUrl,
-        name: `${fullName} label`,
-        protected: false,
-      })),
+      WorkflowOutboundMessage: Object.entries(endpoints).map(([fullName, endpointUrl]) => {
+        const row = rows.find((one) => one.FullName === fullName);
+        return {
+          fullName,
+          ...(row !== undefined ? { id: row.Id } : {}),
+          endpointUrl,
+          name: row?.Name ?? fullName,
+          protected: false,
+        };
+      }),
     },
     ...over,
   };
 }
 
-/** A row of Tooling `WorkflowOutboundMessage`: a standard object named by its name. */
+/**
+ * A row of Tooling `WorkflowOutboundMessage` as a scratch org answered one:
+ * its `Name` is the label Setup shows, `SF Probe OM` for `SF_Probe_OM`, not
+ * the API name; a standard object is named by its name, a custom one by its
+ * id.
+ */
 const message = (
   at: number,
-  name: string,
-  object = 'Contact',
-): { Id: string; Name: string; EntityDefinitionId: string } => ({
-  Id: `04kxx0000000${String(at).padStart(3, '0')}`,
-  Name: name,
-  EntityDefinitionId: object,
+  fullName: string,
+  entity = fullName.slice(0, fullName.indexOf('.')),
+): OutboundRow => ({
+  Id: `04kxx0000000${String(at).padStart(3, '0')}AAA`,
+  Name: fullName.slice(fullName.indexOf('.') + 1).replace(/_/g, ' '),
+  EntityDefinitionId: entity,
+  FullName: fullName,
 });
 
 describe('the outbound messages the endpoints audit reads', () => {
+  it('reads one whose label is not its API name, as Setup makes them, and never its query', async () => {
+    // As the org answered it (03/12): Tooling named the message `SF Probe OM`,
+    // and the audit said it not read, "the object it is of could not be named".
+    const { endpoints } = await audit(
+      withOutbound([{ ...message(1, 'Lead.SF_Probe_OM'), Name: 'SF Probe OM' }], {
+        'Lead.SF_Probe_OM': 'https://erp.example.com/ws?key=abc',
+      }),
+      { host: 'x-dev-ed.scratch.my.salesforce.com', productionHosts: ['erp.example.com'] },
+    );
+    expect(endpoints.found.filter((one) => one.source === 'outboundMessage')).toEqual([
+      {
+        source: 'outboundMessage',
+        name: 'Lead.SF_Probe_OM',
+        url: 'https://erp.example.com/ws',
+        host: 'erp.example.com',
+        why: 'listed',
+      },
+    ]);
+    expect(endpoints.unread).toBeUndefined();
+    expect(JSON.stringify(endpoints)).not.toContain('abc');
+  });
+
   it('names one whose endpoint is a production host by its scheme, host and path, never its query', async () => {
     const { endpoints, requests } = await audit(
-      withOutbound([message(1, 'Notify_ERP'), message(2, 'Notify_Mock')], {
+      withOutbound([message(1, 'Contact.Notify_ERP'), message(2, 'Contact.Notify_Mock')], {
         'Contact.Notify_ERP': 'https://erp.example.com/ws?key=abc',
         'Contact.Notify_Mock': 'https://mock.example.org/ws',
       }),
@@ -355,35 +400,32 @@ describe('the outbound messages the endpoints audit reads', () => {
     ]);
     expect(JSON.stringify(endpoints)).not.toContain('abc');
     expect(endpoints.unread).toBeUndefined();
-    // Three queries, the Named Credential without an endpoint, then the two
-    // messages in one readMetadata.
-    expect(requests).toBe(5);
+    // Three queries, the Named Credential without an endpoint, the listing of
+    // the messages' names, then the two messages in one readMetadata.
+    expect(requests).toBe(6);
   });
 
-  it('reads ten names a readMetadata call', async () => {
-    const rows = Array.from({ length: 12 }, (_, at) => message(at, `M${at}`));
+  it('reads ten names a readMetadata call, after one listing of their names', async () => {
+    const rows = Array.from({ length: 12 }, (_, at) => message(at, `Contact.M_${at}`));
     const { transport, requests } = fakeAuditOrg(
       withOutbound(
         rows,
-        Object.fromEntries(
-          rows.map((row) => [`Contact.${row.Name}`, 'https://acme.my.salesforce.com/x']),
-        ),
+        Object.fromEntries(rows.map((row) => [row.FullName, 'https://acme.my.salesforce.com/x'])),
       ),
     );
     const endpoints = await readEndpoints(new AuditOrg(transport), { host: SANDBOX });
     expect(endpoints.found.filter((one) => one.source === 'outboundMessage')).toHaveLength(12);
-    const names = rows.map((row) => `Contact.${row.Name}`);
-    expect(
-      requests.filter((one) => one.startsWith('readMetadata WorkflowOutboundMessage')),
-    ).toEqual([
+    const names = rows.map((row) => row.FullName);
+    expect(requests.filter((one) => one.includes('WorkflowOutboundMessage')).slice(1)).toEqual([
+      'listMetadata WorkflowOutboundMessage',
       `readMetadata WorkflowOutboundMessage ${names.slice(0, 10).join(',')}`,
       `readMetadata WorkflowOutboundMessage ${names.slice(10).join(',')}`,
     ]);
   });
 
-  it('names the custom object a message is of by its id, in one request', async () => {
+  it('names a message of a custom object as the listing names it, the object’s id never read again', async () => {
     const { endpoints, requests } = await audit(
-      withOutbound([message(1, 'Send_Invoice', '01Ixx0000000AbCEAU')], {
+      withOutbound([message(1, 'Invoice__c.Send_Invoice', '01Ixx0000000AbCEAU')], {
         'Invoice__c.Send_Invoice': 'https://acme.my.salesforce.com/services/apexrest/in',
       }),
       { host: SANDBOX },
@@ -400,40 +442,44 @@ describe('the outbound messages the endpoints audit reads', () => {
     expect(requests).toBe(6);
   });
 
-  it('says not read a message readMetadata does not return, or whose object is not named', async () => {
+  it('says not read, by its label, a message the listing does not name', async () => {
     const { endpoints } = await audit(
       withOutbound(
-        [message(1, 'Gone'), message(2, 'Orphan', '01Ixx0000000ZzZEAU'), message(3, 'Notify_ERP')],
+        [
+          message(1, 'Contact.Gone'),
+          message(2, 'Orphan__c.Orphan_Message', '01Ixx0000000ZzZEAU'),
+          message(3, 'Contact.Notify_ERP'),
+        ],
         { 'Contact.Notify_ERP': 'https://erp.example.com/ws' },
       ),
       { host: SANDBOX, productionHosts: ['erp.example.com'] },
     );
     expect(endpoints.found.map((one) => one.name)).toContain('Contact.Notify_ERP');
     expect(endpoints.unread).toBe(
-      'outbound messages: 2 whose endpoint was not read — Orphan: the object it is of could not ' +
-        'be named; Contact.Gone: the Metadata API returned none of that name',
+      'outbound messages: 2 whose endpoint was not read — Gone, Orphan Message: the Metadata ' +
+        'API lists no outbound message of its id',
     );
   });
 
   it('reads 100 at most, and says how many it left', async () => {
-    const rows = Array.from({ length: 103 }, (_, at) => message(at, `M${at}`));
+    const rows = Array.from({ length: 103 }, (_, at) => message(at, `Contact.M_${at}`));
     const { endpoints, requests } = await audit(
       withOutbound(
         rows,
-        Object.fromEntries(rows.map((row) => [`Contact.${row.Name}`, 'https://mock.example.org/'])),
+        Object.fromEntries(rows.map((row) => [row.FullName, 'https://mock.example.org/'])),
       ),
       { host: SANDBOX },
     );
     expect(endpoints.unread).toBe(
       'outbound messages: 103 were there, the first 100 read: the 3 others were not',
     );
-    expect(requests).toBe(3 + 1 + 10);
+    expect(requests).toBe(3 + 1 + 1 + 10);
   });
 
-  it('says the messages not read when the Metadata API is refused, or not reached', async () => {
+  it('says the messages not read, by their labels, when the Metadata API is refused, or not reached', async () => {
     const refused = await audit(
       withOutbound(
-        [message(1, 'Notify_ERP')],
+        [message(1, 'Contact.Notify_ERP')],
         {},
         {
           refuseMetadata: {
@@ -444,23 +490,23 @@ describe('the outbound messages the endpoints audit reads', () => {
       { host: SANDBOX },
     );
     expect(refused.endpoints.unread).toBe(
-      'outbound messages: 1 whose endpoint was not read — Contact.Notify_ERP: the org refused ' +
-        'it: INSUFFICIENT_ACCESS: Modify Metadata is required.',
+      'outbound messages: 1 whose endpoint was not read — Notify ERP: its API name could not ' +
+        'be listed: the org refused it: INSUFFICIENT_ACCESS: Modify Metadata is required.',
     );
     // A transport that reaches no Metadata API.
     const unreached = await audit(
-      { ...withOutbound([message(1, 'Notify_ERP')], {}), metadata: undefined },
+      { ...withOutbound([message(1, 'Contact.Notify_ERP')], {}), metadata: undefined },
       { host: SANDBOX },
     );
     expect(unreached.endpoints.unread).toContain(
-      'outbound messages: 1 whose endpoint was not read — Contact.Notify_ERP: the Metadata API ' +
-        'is not reached from here',
+      'outbound messages: 1 whose endpoint was not read — Notify ERP: the Metadata API is not ' +
+        'reached from here',
     );
   });
 
   it('reads only the messages a run names, by their names, when it names them', async () => {
     const { transport, requests } = fakeAuditOrg(
-      withOutbound([message(1, 'Notify_ERP'), message(2, 'Other')], {
+      withOutbound([message(1, 'Contact.Notify_ERP'), message(2, 'Contact.Other')], {
         'Contact.Notify_ERP': 'https://acme.my.salesforce.com/ws',
         'Contact.Other': 'https://acme.my.salesforce.com/other',
       }),
@@ -473,7 +519,11 @@ describe('the outbound messages the endpoints audit reads', () => {
       expect.objectContaining({ name: 'Contact.Notify_ERP', host: 'acme.my.salesforce.com' }),
     ]);
     expect(
-      requests.some((one) => one.includes('WorkflowOutboundMessage') && one.includes('query')),
+      requests.some(
+        (one) =>
+          one.includes('WorkflowOutboundMessage') &&
+          (one.includes('query') || one.startsWith('listMetadata')),
+      ),
     ).toBe(false);
     const none = await readEndpoints(new AuditOrg(transport), {
       host: SANDBOX,

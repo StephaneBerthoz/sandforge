@@ -54,6 +54,27 @@ describe('the fake org of the audits', () => {
     ).rejects.toMatchObject({ errorCode: 'INVALID_TYPE' });
   });
 
+  it('lists a component by its API name and its id, and reads it without the id, as the Metadata API does', async () => {
+    const { transport: metadata, requests } = fakeAuditOrg({
+      metadata: {
+        WorkflowOutboundMessage: [
+          { fullName: 'Lead.Push_to_ERP', id: '04kxx0000000001AAA', endpointUrl: 'https://x/' },
+        ],
+      },
+    });
+    expect(await metadata.listMetadata?.('WorkflowOutboundMessage')).toEqual([
+      { fullName: 'Lead.Push_to_ERP', id: '04kxx0000000001AAA', type: 'WorkflowOutboundMessage' },
+    ]);
+    expect(await metadata.readMetadata?.('WorkflowOutboundMessage', ['Lead.Push_to_ERP'])).toEqual({
+      fullName: 'Lead.Push_to_ERP',
+      endpointUrl: 'https://x/',
+    });
+    expect(requests).toEqual([
+      'listMetadata WorkflowOutboundMessage',
+      'readMetadata WorkflowOutboundMessage Lead.Push_to_ERP',
+    ]);
+  });
+
   it('throws on a statement it cannot read rather than answer nothing', async () => {
     await expect(
       transport.request({ method: 'GET', url: q("SELECT Id FROM User WHERE Name = 'x'") }),
