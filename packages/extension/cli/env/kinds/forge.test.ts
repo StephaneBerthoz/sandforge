@@ -555,6 +555,24 @@ describe('the lines of a forge resource', () => {
     });
   });
 
+  it('gives the clone the owners the file chooses, through the template it reads, and none it does not', () => {
+    const template = join(dir, 'template.json');
+    const read = (resource: EnvForgeResource) => {
+      writeFileSync(template, JSON.stringify(converted(resource).template));
+      const line = forgeDryRunLine({
+        ...input,
+        templateFile: template,
+        tables: undefined,
+        recordId: '001000000000001AAA',
+      });
+      return parseCloneArgs(['node', 'sandforge-clone.ts', ...line]);
+    };
+
+    expect(converted({ ...tables, owners: 'same' }).template.config.owners).toBe('same');
+    expect(read({ ...tables, owners: 'same' }).owners).toBe('same');
+    expect(read(tables).owners).toBeUndefined();
+  });
+
   it('gives its removal, its preview and its verification lines they read', () => {
     const summary = join(dir, '1.summary.json');
 
@@ -967,6 +985,24 @@ describe('a forge resource of depth: all, the whole org', () => {
       keepContactPoints: true,
     });
     expect(parseCloneArgs(['node', 'sandforge-clone.ts', ...asRead])).not.toHaveProperty('sample');
+  });
+
+  it('gives a clone of the whole org --owners when the file chooses whose its records go in as', () => {
+    const config = join(dir, 'whole.json');
+    writeFileSync(config, '{}\n');
+    const wholeOrg = wholeOf({ ...whole, owners: 'me' }).wholeOrg;
+    expect(wholeOrg?.owners).toBe('me');
+    const line = forgeDryRunLine({
+      source: 'SRC',
+      target: 'TGT',
+      templateFile: config,
+      wholeOrg,
+      maxTotal: 40_000,
+      acceptAutomation: true,
+    });
+    expect(line).toContain('--owners');
+    expect(parseCloneArgs(['node', 'sandforge-clone.ts', ...line]).owners).toBe('me');
+    expect(wholeOf(whole).wholeOrg).not.toHaveProperty('owners');
   });
 
   it('gives each key of its sample the --fit-* flag of its name, none dropped, and fingerprints them', () => {

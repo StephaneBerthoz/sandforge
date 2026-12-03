@@ -473,6 +473,17 @@ describe('a forge resource', () => {
     });
   });
 
+  it('takes whose the records go in as, same or me, and refuses any other word', () => {
+    const same = envFileSchema.parse(withForge({ tables: [{ object: 'Case' }], owners: 'same' }));
+    expect(same.resources['bug-1234']).toMatchObject({ owners: 'same' });
+    expect(
+      refusalsOf(withForge({ record: { id: '500xx0000001234AAA' }, owners: 'match' })),
+    ).toEqual([
+      'resources.bug-1234.owners: owners is same, each record keeping its owner where the target ' +
+        'holds the same active user or queue, or me, the user connected',
+    ]);
+  });
+
   it('accepts real data from a production source in the file, a forge resource alone', () => {
     const accepted = envFileSchema.parse(
       withForge({ tables: [{ object: 'Case' }], accept: { realData: true, automation: true } }),

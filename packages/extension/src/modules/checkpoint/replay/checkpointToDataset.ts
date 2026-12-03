@@ -67,6 +67,19 @@ import {
   leftOutForAccountKind,
 } from '../../../core/common/platformRecords.js';
 import { canonicalRecordId } from '../../../core/common/existingRecordMatch.js';
+import {
+  ORG_USER_FIELDS,
+  QUEUES_SOQL,
+  QUEUE_OBJECTS_SOQL,
+  firstUserNamed,
+  orgQueuesOf,
+  orgUserOf,
+  sameQueueOf,
+  sameUserOf,
+  sameUsernamesOf,
+  sandboxSuffixOf,
+  type OrgQueue,
+} from '../../../core/common/sameOwners.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../../core/common/soqlValidator.js';
 import { qualifiedRecordTypeName } from '../../../core/metadata/recordTypeNames.js';
@@ -430,7 +443,7 @@ export interface ReplayTarget {
   /** By the key of a user of the checkpoint, the user of the other org under the same username. */
   usersByUsername: ReadonlyMap<string, ReplayTargetUser>;
   recordTypes: readonly ReplayTargetRecordType[];
-  queues: ReadonlyArray<{ id: string; developerName: string; sobjectTypes: readonly string[] }>;
+  queues: readonly OrgQueue[];
   /** Its active currencies; undefined for an org of one currency, whose objects have no currency field. */
   currencies?: ReadonlySet<string>;
   /** Its standard price book, when asked. */
@@ -492,22 +505,6 @@ function idList(keys: readonly string[]): string {
   return keys.map((key) => `'${sanitizeSoqlValue(key)}'`).join(', ');
 }
 
-/** A username without a sandbox's name after its domain: `ada@example.com.uat` → `ada@example.com`. */
-function withoutSandboxSuffix(username: string): string {
-  const at = username.lastIndexOf('@');
-  const dot = username.lastIndexOf('.');
-  const domain = username.slice(at + 1);
-  // A domain of one dot (`example.com`) has no suffix to take off.
-  return at >= 0 && dot > at && domain.split('.').length > 2 ? username.slice(0, dot) : username;
-}
-
-/** The sandbox's name a username ends with, `.uat`; none for another org's user. */
-function sandboxSuffixOf(username: string | undefined): string | undefined {
-  if (username === undefined) return undefined;
-  const base = withoutSandboxSuffix(username);
-  return base === username ? undefined : username.slice(base.length);
-}
-
 /**
  * Read the other org for what the survey asks: one describe per object
  * replayed, the users, record types, queues, currencies and standard price
@@ -541,21 +538,16 @@ export async function readReplayTarget(read: ReplayTargetRead): Promise<ReplayTa
   // Users: those the records name, and the owners chosen, by Id; then, with
   // the annex, the same people under their usernames.
   const usersById = new Map<string, ReplayTargetUser>();
-  const userOf = (row: Record<string, unknown>): ReplayTargetUser | undefined =>
-    typeof row.Id === 'string' && typeof row.Username === 'string'
-      ? {
-          id: eighteen(row.Id),
-          username: row.Username,
-          isActive: row.IsActive === true,
-          userType: typeof row.UserType === 'string' ? row.UserType : '',
-        }
-      : undefined;
+  const userOf = (row: Record<string, unknown>): ReplayTargetUser | undefined => {
+    const user = orgUserOf(row);
+    return user ? { ...user, id: eighteen(user.id) } : undefined;
+  };
   const askedUsers = [
     ...new Set([...survey.users, ...Object.values(source.choices.ownerMap ?? {}).map(keyOf)]),
   ].sort();
   for (const group of chunks(askedUsers, IDS_PER_READ)) {
     for (const row of await query(
-      `SELECT Id, Username, IsActive, UserType FROM User WHERE Id IN (${idList(group)})`,
+      `SELECT ${ORG_USER_FIELDS} FROM User WHERE Id IN (${idList(group)})`,
     )) {
       const user = userOf(row);
       if (user) usersById.set(keyOf(user.id), user);
@@ -569,26 +561,24 @@ export async function readReplayTarget(read: ReplayTargetRead): Promise<ReplayTa
       const key = keyOf(user.id);
       const kept = usersById.get(key);
       if (kept?.isActive === true && kept.userType === 'Standard') continue;
-      const base =
-        source.checkpoint.org.tier === 'sandbox'
-          ? withoutSandboxSuffix(user.username)
-          : user.username;
-      const names = [user.username, base, ...(suffix !== undefined ? [`${base}${suffix}`] : [])];
-      candidates.set(key, [...new Set(names.map((name) => name.toLowerCase()))]);
+      candidates.set(
+        key,
+        sameUsernamesOf(user.username, source.checkpoint.org.tier === 'sandbox', suffix),
+      );
     }
     const asked = [...new Set([...candidates.values()].flat())].sort();
     const found = new Map<string, ReplayTargetUser>();
     for (const group of chunks(asked, IDS_PER_READ)) {
       const list = group.map((name) => `'${sanitizeSoqlValue(name)}'`).join(', ');
       for (const row of await query(
-        `SELECT Id, Username, IsActive, UserType FROM User WHERE Username IN (${list})`,
+        `SELECT ${ORG_USER_FIELDS} FROM User WHERE Username IN (${list})`,
       )) {
         const user = userOf(row);
         if (user) found.set(user.username.toLowerCase(), user);
       }
     }
     for (const [key, names] of candidates) {
-      const user = names.map((name) => found.get(name)).find((each) => each !== undefined);
+      const user = firstUserNamed(names, found);
       if (user) usersByUsername.set(key, user);
     }
   }
@@ -628,20 +618,11 @@ export async function readReplayTarget(read: ReplayTargetRead): Promise<ReplayTa
     }
   }
 
-  const queues: Array<{ id: string; developerName: string; sobjectTypes: string[] }> = [];
+  const queues: OrgQueue[] = [];
   if (survey.queues.size > 0) {
-    const taken = new Map<string, string[]>();
-    for (const row of await query('SELECT QueueId, SobjectType FROM QueueSobject')) {
-      if (typeof row.QueueId !== 'string' || typeof row.SobjectType !== 'string') continue;
-      taken.set(keyOf(row.QueueId), [...(taken.get(keyOf(row.QueueId)) ?? []), row.SobjectType]);
-    }
-    for (const row of await query("SELECT Id, DeveloperName FROM Group WHERE Type = 'Queue'")) {
-      if (typeof row.Id !== 'string' || typeof row.DeveloperName !== 'string') continue;
-      queues.push({
-        id: eighteen(row.Id),
-        developerName: row.DeveloperName,
-        sobjectTypes: taken.get(keyOf(row.Id)) ?? [],
-      });
+    const queueObjects = await query(QUEUE_OBJECTS_SOQL);
+    for (const queue of orgQueuesOf(queueObjects, await query(QUEUES_SOQL))) {
+      queues.push({ ...queue, id: eighteen(queue.id) });
     }
   }
 
@@ -980,27 +961,20 @@ export async function checkpointToDataset(
 
   /** The other org's user a user of the checkpoint is: an active standard one, or why none. */
   const sameUser = (key: string): { id?: string; why?: 'notInTarget' | 'inactive' } => {
-    const byId = target.usersById.get(key);
-    if (byId?.userType === 'Standard' && byId.isActive) return { id: byId.id };
-    const byName = target.usersByUsername.get(key);
-    if (byName?.userType === 'Standard' && byName.isActive) return { id: byName.id };
-    return { why: byId !== undefined || byName !== undefined ? 'inactive' : 'notInTarget' };
+    const same = sameUserOf(target.usersById.get(key), target.usersByUsername.get(key));
+    return 'id' in same ? { id: same.id } : { why: same.why };
   };
 
   /** The other org's queue an owner of the checkpoint is: by Id, else by the annex's developer name. */
-  const queueOf = (objectApiName: string, key: string): string | undefined => {
-    const takes = (queue: ReplayTarget['queues'][number]): boolean =>
-      queue.sobjectTypes.includes(objectApiName);
-    const byId = target.queues.find((queue) => keyOf(queue.id) === key && takes(queue));
-    if (byId) return byId.id;
-    const known = annexHas(annex, 'queues')
-      ? annex.queues.find((queue) => keyOf(queue.id) === key)
-      : undefined;
-    if (known === undefined) return undefined;
-    return target.queues.find(
-      (queue) => queue.developerName === known.developerName && takes(queue),
-    )?.id;
-  };
+  const queueOf = (objectApiName: string, key: string): string | undefined =>
+    sameQueueOf(
+      target.queues,
+      objectApiName,
+      key,
+      annexHas(annex, 'queues')
+        ? annex.queues.find((queue) => keyOf(queue.id) === key)?.developerName
+        : undefined,
+    );
 
   /** The record type a record of `objectApiName` goes in as, or why it is refused. */
   const recordTypeOf = (

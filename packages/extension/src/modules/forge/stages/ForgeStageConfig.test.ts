@@ -122,6 +122,16 @@ describe('resolveStageConfig', () => {
     expect(config.referenceFallback).toBe('keep');
   });
 
+  it('gives the records of a run that does not carry ids as read to the user it writes as, and keeps the owners of one that does, unless asked', () => {
+    const scoped = { rootRecordId: '500XX00000000001AAA', rootObjectApiName: 'Case' };
+    expect(resolveStageConfig(scoped).owners).toBe('me');
+    expect(resolveStageConfig({}).owners).toBe('same');
+    expect(resolveStageConfig({ ...scoped, owners: 'same' }).owners).toBe('same');
+    expect(resolveStageConfig({ owners: 'me' }).owners).toBe('me');
+    // The default follows what the run carries, not how it was started.
+    expect(resolveStageConfig({ referenceFallback: 'nullify' }).owners).toBe('me');
+  });
+
   it('passes through opt-in knobs', () => {
     const config = resolveStageConfig({
       dryRun: true,

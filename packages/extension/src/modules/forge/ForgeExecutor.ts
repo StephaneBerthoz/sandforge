@@ -16,6 +16,8 @@ import type {
   ForgeLookupsLeftEmpty,
   ForgeNodeStatus,
   ForgeOrphanParentsCapped,
+  ForgeOwnersChoice,
+  ForgeOwnersReport,
   ForgePicklistValuesChanged,
   ForgeReadRecords,
   ForgeRemapObjectCounts,
@@ -246,6 +248,14 @@ import {
   inactiveOwnersOf,
   writesInactiveOwnersOnce,
 } from './stages/TargetHolds.js';
+import {
+  OwnersInTarget,
+  countOwners,
+  emptyOwnersTally,
+  ownersNamed,
+  ownersReportOf,
+  type OwnersTally,
+} from './ownersInTarget.js';
 import { NOTHING_WRITTEN, ownerMapRefusalOf } from './ownerMapRefusal.js';
 import {
   PRICEBOOK_ENTRY_OBJECT,
@@ -736,6 +746,21 @@ export interface ExecuteOptions {
    * applies — typically nullify in scoped mode).
    */
   ownerMappings?: Record<string, string>;
+  /**
+   * Whose the records go in as past `ownerMappings` (`ForgeConfig.owners`).
+   * `same`: of a run that does not carry ids as read (`referenceFallback:
+   * 'nullify'`), each owner the target holds as the same active user — by
+   * Id, or by username once a sandbox's name is taken off — or as a queue of
+   * the same developer name taking the object goes with the record, a team
+   * member goes for the same user, and any other lookup at a user goes for
+   * the same user or empty (`OwnersInTarget`); a run that carries ids as read
+   * keeps the owners the target holds under their Id, as it always did.
+   * `me`: every record goes to the user the run writes as. Absent, `me` for a
+   * run that does not carry ids as read, `same` for one that does: what each
+   * always did. Either way the run counts what became of the owners
+   * (`ExecutionSummary.owners`).
+   */
+  owners?: ForgeOwnersChoice;
   /**
    * Per-object SOQL WHERE-clause fragment, appended via `AND (...)` to the
    * scope-derived clause in scoped mode (record root) and used as the whole
@@ -1811,6 +1836,12 @@ export interface ExecutionSummary {
    */
   contactPoints?: ForgeContactPointsReport;
   /**
+   * Whose the records the run sent went in as (`ExecuteOptions.owners`),
+   * counted by record: kept, or given to the user the run writes as, with why.
+   * Absent when the run sent no record whose object has an owner it writes.
+   */
+  owners?: ForgeOwnersReport;
+  /**
    * When the target dated the run's writes, read from the records it created
    * once it had written them. Absent when it created nothing, or on a dry run.
    */
@@ -2503,6 +2534,14 @@ interface ExecutionState {
    * time a row names an owner it holds inactive: see `writesInactiveOwnersOnce`.
    */
   readonly writesInactiveOwners: () => Promise<boolean>;
+  /**
+   * Of a run under `owners: 'same'` that does not carry ids as read, the
+   * users and queues of the source found again in the target, learnt as each
+   * object's rows come (`OwnersInTarget`). Absent from any other run.
+   */
+  readonly sameOwners?: OwnersInTarget;
+  /** Whose the rows the run sent went in as, counted as they are cleaned: see `ExecutionSummary.owners`. */
+  readonly ownersSent: OwnersTally;
   /**
    * Per object, the rows written with the user the run writes as for owner,
    * the target holding the one they named inactive, and those owners: said
@@ -5448,6 +5487,11 @@ const EMAILS_WEIGHED = 200;
 const STANDARD_CHANGED_SINCE_THE_SAMPLE =
   'the standard price of its product, which it may not go without, changed since the sample';
 
+/** A summary's `owners`, when the run sent a record with an owner. */
+function ownersOrNothing(report: ForgeOwnersReport | undefined): { owners?: ForgeOwnersReport } {
+  return report ? { owners: report } : {};
+}
+
 /** A summary's `sample`, when the run has one. */
 function sampleResultOrNothing(result: WholeOrgSampleResult | undefined): {
   sample?: WholeOrgSampleResult;
@@ -5944,6 +5988,18 @@ export class ForgeExecutor {
       writesInactiveOwners: writesInactiveOwnersOnce((soql) =>
         this.deps.queryRecords(targetOrgId, soql),
       ),
+      // Read only when the run looks for the same owners in the target, and
+      // then as it reads its rows: in a simulation too, which reads both orgs.
+      ...(config.owners === 'same' && config.referenceFallback === 'nullify'
+        ? {
+            sameOwners: new OwnersInTarget({
+              source: (soql) => this.deps.queryRecords(sourceOrgId, soql),
+              target: (soql) => this.deps.queryRecords(targetOrgId, soql),
+              writesAs: () => this.writesAs(state),
+            }),
+          }
+        : {}),
+      ownersSent: emptyOwnersTally(),
       ownersInactive: new Map<string, OwnersInactive>(),
       lookupsOutsideTheRun: new Map<string, Map<string, LookupOutsideTheRun>>(),
       lookupsHeldBack: new Map<string, Map<string, LookupOutsideTheRun>>(),
@@ -12238,6 +12294,9 @@ export class ForgeExecutor {
       contactPoints: state.contactPoints
         ? state.contactPoints.report()
         : { neutralized: false, fields: [], values: 0 },
+      ...ownersOrNothing(
+        ownersReportOf(state.config.owners, state.ownersSent, state.sameOwners !== undefined),
+      ),
       ...(state.writtenBetween ? { writtenBetween: { ...state.writtenBetween } } : {}),
       ...(state.requestsBefore !== undefined && requestsNow !== undefined
         ? { apiCalls: requestsNow - state.requestsBefore }
@@ -15063,14 +15122,15 @@ export class ForgeExecutor {
       source: (soql) => this.deps.queryRecords(state.sourceOrgId, soql),
       target: (soql) => this.deps.queryRecords(state.targetOrgId, soql),
       targetIdOf: (sourceId) => remapper.get(sourceId),
-      mappedUser: (sourceUserId) => config.ownerMappings[sourceUserId],
+      mappedUser: (sourceUserId) => this.mappedUser(state, sourceUserId),
       ...(defaultUser !== undefined ? { defaultUser } : {}),
       written,
       ...(simulated
         ? {
             simulated: {
               ownerOf: (sourceOwnerId: string) =>
-                config.ownerMappings[sourceOwnerId] ?? (writesAs ??= simulated.idFor(USER_PREFIX)),
+                this.mappedOwner(state, OPPORTUNITY_OBJECT, sourceOwnerId) ??
+                (writesAs ??= simulated.idFor(USER_PREFIX)),
               idFor: () => simulated.idFor(keyPrefix),
             },
           }
@@ -15742,6 +15802,31 @@ export class ForgeExecutor {
     state.linkedCount++;
     countWrittenByThePlatform(state, CONTACT, 1);
     if (sample?.drawn.has(CONTACT)) state.personContactsOutsideTheSample++;
+  }
+
+  /**
+   * The target's user that stands for a source user a team member or a split
+   * names: the one an owner mapping gives, or, under `same`, the user found
+   * the same (`OwnersInTarget.userId`). Nothing when neither.
+   */
+  private mappedUser(state: ExecutionState, sourceUserId: string): string | undefined {
+    return state.config.ownerMappings[sourceUserId] ?? state.sameOwners?.userId(sourceUserId);
+  }
+
+  /**
+   * The target's owner of a record of `objectApiName` that stands for a
+   * source owner: the one an owner mapping gives, or, under `same`, the user
+   * or queue found the same (`OwnersInTarget.owner`). Nothing when neither.
+   */
+  private mappedOwner(
+    state: ExecutionState,
+    objectApiName: string,
+    sourceOwnerId: string,
+  ): string | undefined {
+    const mapped = state.config.ownerMappings[sourceOwnerId];
+    if (mapped !== undefined) return mapped;
+    const same = state.sameOwners?.owner(objectApiName, sourceOwnerId);
+    return same !== undefined && 'id' in same ? same.id : undefined;
   }
 
   /**
@@ -17793,18 +17878,24 @@ export class ForgeExecutor {
     const defaultUser = config.decisions.defaultOf(objectApiName, TEAM_USER_FIELD[objectApiName]);
     const runningUser = await this.writesAs(state);
     try {
+      // Under `same`, the members' users found the same in the target first.
+      await state.sameOwners?.learn(
+        ownersNamed(rows, [{ name: TEAM_USER_FIELD[objectApiName], referenceTo: ['User'] }]),
+      );
       const team = await opportunityTeamOf(objectApiName, rows, {
         source: (soql) => this.deps.queryRecords(state.sourceOrgId, soql),
         target: (soql) => this.deps.queryRecords(state.targetOrgId, soql),
         targetIdOf: (sourceId) => (opportunities.has(sourceId) ? sourceId : undefined),
-        mappedUser: (sourceUserId) => config.ownerMappings[sourceUserId],
+        mappedUser: (sourceUserId) => this.mappedUser(state, sourceUserId),
         ...(defaultUser !== undefined ? { defaultUser } : {}),
         written: [],
         simulated: {
           // An owner no mapping gives and the target would not name is still
           // the owner of the rows of the source's owner.
           ownerOf: (sourceOwnerId) =>
-            config.ownerMappings[sourceOwnerId] ?? runningUser ?? `${USER_PREFIX}gate`,
+            this.mappedOwner(state, OPPORTUNITY_OBJECT, sourceOwnerId) ??
+            runningUser ??
+            `${USER_PREFIX}gate`,
           idFor: () => '',
         },
       });
@@ -19294,6 +19385,10 @@ export class ForgeExecutor {
       // or are held back below with why. See `teamOfTheOpportunities`.
       const leftOutOfTheWrite = new Set(config.fieldExclusions[node.objectApiName] ?? []);
       const renames = config.fieldMappings[node.objectApiName] ?? {};
+      // Under `same`, the users and queues these rows name — their owner, a
+      // team member's user, any other lookup at a user — found the same in
+      // the target before anything decides whose a row is: see `OwnersInTarget`.
+      await state.sameOwners?.learn(ownersNamed(toWrite, fieldInfos, config.ownerMappings));
       const team = await this.teamOfTheOpportunities(
         state,
         node.objectApiName,
@@ -19615,6 +19710,18 @@ export class ForgeExecutor {
         ...(team.lookups.size > 0 ? { resolvedLookups: team.lookups } : {}),
         ...(targetLacks && targetLacks.size > 0 ? { targetLacks } : {}),
         ...(inactiveOwners ? { inactiveOwners } : {}),
+        // Whose the rows go in as past the owner mappings, and what became
+        // of each row's owner, counted below.
+        owners: {
+          choice: config.owners,
+          ...(state.sameOwners
+            ? {
+                sameOwner: (sourceId: string) =>
+                  state.sameOwners?.owner(node.objectApiName, sourceId),
+                sameUser: (sourceId: string) => state.sameOwners?.userId(sourceId),
+              }
+            : {}),
+        },
         // Of a clone of the whole org, a record the run holds back or leaves
         // aside is never written: a lookup at it goes empty. Of a sample, it
         // is outside the sample, as its plan says (`leftEmpty`).
@@ -19652,6 +19759,7 @@ export class ForgeExecutor {
         ...(currencies ? { currencies } : {}),
         ...(parentCurrencies ? { parentCurrencies } : {}),
       });
+      countOwners(state.ownersSent, cleanedRecords);
       // The picklist values and the currencies this write does not send as
       // read: said on the object's line, and counted for the run's result.
       const changed = new PicklistChangeTally();

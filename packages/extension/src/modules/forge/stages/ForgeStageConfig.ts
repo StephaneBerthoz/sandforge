@@ -132,6 +132,12 @@ export interface ForgeStageConfig {
   readonly excludedObjects: ReadonlySet<string>;
   /** Per-object owner remap (source `OwnerId` → target `OwnerId`). */
   readonly ownerMappings: Record<string, string>;
+  /**
+   * Whose the records go in as past `ownerMappings` (`ExecuteOptions.owners`):
+   * as asked, else `me` for a run that does not carry ids as read and `same`
+   * for one that does — what each always did.
+   */
+  readonly owners: 'same' | 'me';
   /** Per-object extra WHERE fragment appended to the scope-derived clause. */
   readonly objectSoqlFilters?: Record<string, string>;
   /** Per-object source→target field rename map. */
@@ -208,10 +214,15 @@ export function resolveStageConfig(options: ExecuteOptions | undefined): ForgeSt
   const roots = options?.roots;
   const rootObjectApiName = options?.rootObjectApiName ?? roots?.objectApiName;
   const isScoped = !!(rootObjectApiName && (options?.rootRecordId || roots));
+  const referenceFallback = options?.referenceFallback ?? (isScoped ? 'nullify' : 'keep');
   return {
     isScoped,
     dryRun: options?.dryRun ?? false,
-    referenceFallback: options?.referenceFallback ?? (isScoped ? 'nullify' : 'keep'),
+    referenceFallback,
+    // A run that does not carry ids as read always gave its records the user
+    // it writes as, "what seeding a sandbox wants"; one that does always kept
+    // the owners the target holds under their Id. Neither changes unasked.
+    owners: options?.owners ?? (referenceFallback === 'nullify' ? 'me' : 'same'),
     rootRecordId: options?.rootRecordId,
     rootObjectApiName,
     ...(roots && rootObjectApiName

@@ -116,7 +116,61 @@ export interface CleanedRecord {
    * with its owner, or without it for another reason.
    */
   ownerInactive?: string;
+  /**
+   * What became of the row's owner, when the write sends its object's owner:
+   * kept — as read, mapped, or found the same in the target, `byUsername`
+   * when found under its username — or left to the target, which gives it the
+   * user the run writes as, with why when that was not the run's choice
+   * (`CleanNodeRecordsInput.owners`). Absent when the row names no owner, or
+   * the write sends none: excluded, renamed, or not createable.
+   */
+  owner?: ForgeOwnerOutcome;
+  /**
+   * Of a run under `owners: 'same'` that does not carry ids as read, the
+   * other lookups at a user the payload carries for the same user of the
+   * target, and those it goes without for want of one. Absent from any other
+   * run, and from a row that names no such user.
+   */
+  userLookups?: { kept: number; leftEmpty: number };
 }
+
+/** What became of a row's owner: see {@link CleanedRecord.owner}. */
+export type ForgeOwnerOutcome =
+  'kept' | 'byUsername' | 'toRunningUser' | 'notInTarget' | 'inactive' | 'queueMissing';
+
+/**
+ * Whose the records go in as, past the owner mappings
+ * (`CleanNodeRecordsInput.owners`).
+ */
+export interface CleanerOwners {
+  /**
+   * The run's choice (`ForgeConfig.owners`): under `me`, a run that carries
+   * ids as read sends no owner either, and the target gives every record the
+   * user the run writes as.
+   */
+  readonly choice: 'same' | 'me';
+  /**
+   * Of a run under `same` that does not carry ids as read, the target's
+   * owner that stands for the source's, or why none (`OwnersInTarget.owner`):
+   * sent in its place. Absent, such a run sends no owner, as it always did.
+   */
+  readonly sameOwner?: (
+    sourceId: string,
+  ) =>
+    | { id: string; byUsername: boolean }
+    | { why: 'notInTarget' | 'inactive' | 'queueMissing' }
+    | undefined;
+  /**
+   * Of the same run, the target's user that stands for a user another lookup
+   * names (`OwnersInTarget.user`): sent in its place. Absent, such a lookup
+   * goes empty, as it always did.
+   */
+  readonly sameUser?: (sourceId: string) => string | undefined;
+}
+
+/** The key prefixes of a user's id and of a queue's. */
+const USER_KEY_PREFIX = '005';
+const QUEUE_KEY_PREFIX = '00G';
 
 /** Field sets derived from the *target* org describe (schema-drift defense). */
 export interface TargetFieldSets {
@@ -289,6 +343,13 @@ export interface CleanNodeRecordsInput {
    * mapped, whatever this says. See {@link cleanNodeRecords}.
    */
   inactiveOwners?: ReadonlySet<string>;
+  /**
+   * Whose the records go in as past `ownerMappings` (`ForgeConfig.owners`),
+   * and what became of each row's owner, said on the row
+   * (`CleanedRecord.owner`). Absent, the run goes as it always did, by
+   * `referenceFallback`, and no row says what became of its owner.
+   */
+  owners?: CleanerOwners;
   /** Field exclusions resolved for this node. */
   excludedFields: ReadonlySet<string>;
   /** Source→target field rename map resolved for this node. */
@@ -416,6 +477,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     resolvedLookups,
     targetLacks,
     inactiveOwners,
+    owners,
     excludedFields,
     fieldRename,
     creatableFields,
@@ -613,10 +675,28 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     // lookup below has to ask this rather than re-read the source value: the
     // mapping is keyed on what the remapper produced, not on what was read.
     let ownerResolved = false;
+    /** Found the same in the target under its username, a sandbox's name taken off. */
+    let ownerByUsername = false;
+    /** Why the target holds no owner that stands for the source's, under `same`. */
+    let ownerWhy: ForgeOwnerOutcome | undefined;
     if (typeof sourceOwner === 'string' && ownerMappings[sourceOwner]) {
       remapped['OwnerId'] = ownerMappings[sourceOwner];
       ownerResolved = true;
+    } else if (typeof sourceOwner === 'string' && sourceOwner !== '' && owners?.sameOwner) {
+      // A run that sends no owner as read (`same`): the target's user or
+      // queue that stands for the source's goes in its place, as a mapping
+      // would; none, the row goes without, as such a run always sent it.
+      const same = owners.sameOwner(sourceOwner);
+      if (same !== undefined && 'id' in same) {
+        remapped['OwnerId'] = same.id;
+        ownerResolved = true;
+        ownerByUsername = same.byUsername;
+      } else {
+        ownerWhy = same?.why ?? 'notInTarget';
+      }
     }
+    /** Of the other lookups at a user under `same`, those carried and those left empty. */
+    const userLookups = { kept: 0, leftEmpty: 0 };
     // Read as every stage reads it (`isPersonAccountRow`): jsforce sometimes
     // returns the flag as a boolean, sometimes as the SOAP-normalized string
     // 'true', and a strict `=== true` stripped the `__pc` fields of real person
@@ -686,7 +766,28 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
         uncopyableLookups.has(key) &&
         !(key === 'OwnerId' && ownerResolved)
       ) {
+        // Under `same`, a lookup at a user the target holds the same of goes
+        // for that user: an approver, a reviewer. None, it goes empty, as
+        // such a run always sent it.
+        const named = remapped[key];
+        if (
+          owners?.sameUser &&
+          key !== 'OwnerId' &&
+          typeof named === 'string' &&
+          named.startsWith(USER_KEY_PREFIX)
+        ) {
+          const user = owners.sameUser(named);
+          if (user !== undefined) {
+            cleaned[key] = user;
+            userLookups.kept++;
+            continue;
+          }
+          userLookups.leftEmpty++;
+        }
         if (referenceFallback !== 'keep') continue;
+        // Under `me`, the owner goes to the user the run writes as, whatever
+        // the target holds of the one read.
+        if (key === 'OwnerId' && owners?.choice === 'me') continue;
         const value = remapped[key];
         if (typeof value === 'string' && targetLacks?.has(value)) {
           lookupsNotCarried.push(key);
@@ -789,6 +890,24 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     const filled = lookupsThePlatformFills(objectApiName, cleaned);
     for (const field of filled) delete cleaned[field];
     neutralize?.(cleaned);
+    // What became of the owner, of a row whose write sends one.
+    let owner: ForgeOwnerOutcome | undefined;
+    if (
+      owners !== undefined &&
+      typeof sourceOwner === 'string' &&
+      sourceOwner !== '' &&
+      !excludedFields.has('OwnerId') &&
+      fieldRename['OwnerId'] === undefined &&
+      creatableFields.has('OwnerId') &&
+      resolved?.['OwnerId'] === undefined
+    ) {
+      if (cleaned['OwnerId'] !== undefined) owner = ownerByUsername ? 'byUsername' : 'kept';
+      else if (ownerWhy !== undefined) owner = ownerWhy;
+      else if (lookupsNotCarried.includes('OwnerId')) {
+        owner = sourceOwner.startsWith(QUEUE_KEY_PREFIX) ? 'queueMissing' : 'notInTarget';
+      } else if (ownerInactive !== undefined) owner = 'inactive';
+      else owner = 'toRunningUser';
+    }
     return {
       source: r,
       cleaned,
@@ -800,6 +919,8 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       ...(lookupsOutsideTheSample.length > 0 ? { lookupsOutsideTheSample } : {}),
       ...(lookupsHeldBack.length > 0 ? { lookupsHeldBack } : {}),
       ...(ownerInactive !== undefined ? { ownerInactive } : {}),
+      ...(owner !== undefined ? { owner } : {}),
+      ...(userLookups.kept + userLookups.leftEmpty > 0 ? { userLookups } : {}),
     };
   });
 }

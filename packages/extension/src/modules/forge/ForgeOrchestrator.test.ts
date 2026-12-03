@@ -352,6 +352,24 @@ describe('ForgeOrchestrator', () => {
       expect(optionsPassed[2]?.keepContactPoints).toBeUndefined();
     });
 
+    it('asks the executor whose the records go in as only when the config chooses, in both input modes', async () => {
+      const soql = {
+        inputMode: 'soql' as const,
+        recordId: undefined,
+        soqlQuery: 'SELECT Id FROM Account',
+      };
+
+      await orchestrator.execute(createMockGraph(), createMockConfig({ owners: 'same' }));
+      await orchestrator.execute(createMockGraph(), createMockConfig({ ...soql, owners: 'me' }));
+      await orchestrator.execute(createMockGraph(), createMockConfig());
+
+      const optionsPassed = vi.mocked(deps.executor.execute).mock.calls.map((c) => c[4]);
+      expect(optionsPassed[0]?.owners).toBe('same');
+      expect(optionsPassed[1]?.owners).toBe('me');
+      // Left out, each kind of run keeps its own default.
+      expect(optionsPassed[2]).not.toHaveProperty('owners');
+    });
+
     it('asks the executor to copy files, in bytes, only when Review asked, in both input modes', async () => {
       const files = { maxFileSizeMB: 3, acceptedAsIs: true };
 

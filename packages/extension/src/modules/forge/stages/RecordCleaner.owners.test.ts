@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import { cleanNodeRecords, type CleanNodeRecordsInput } from './RecordCleaner.js';
+import { IdRemapper } from '../IdRemapper.js';
+import type { FieldInfo } from '../ForgeExecutor.js';
+
+/*
+ * A clone of a record or of a query's records sends no owner, and the target
+ * gives each record the user the run writes as. Under `same`, the owner the
+ * target holds as the same user or queue goes with the row, and so does any
+ * other lookup at a user it holds the same of.
+ */
+const SOURCE_ADA = '005000000000001AAA';
+const SOURCE_BEN = '005000000000002AAA';
+const SOURCE_CY = '005000000000003AAA';
+const TARGET_BEN = '005000000000012AAA';
+const SOURCE_QUEUE = '00G000000000001AAA';
+const TARGET_QUEUE = '00G000000000011AAA';
+const MAPPED_TO = '005000000000009AAA';
+
+const WITH_OWNER: FieldInfo[] = [
+  { name: 'Id', queryable: true, createable: false, isReference: false },
+  { name: 'Subject', queryable: true, createable: true, isReference: false },
+  {
+    name: 'OwnerId',
+    queryable: true,
+    createable: true,
+    isReference: true,
+    referenceTo: ['Group', 'User'],
+  },
+  {
+    name: 'Approver__c',
+    queryable: true,
+    createable: true,
+    isReference: true,
+    referenceTo: ['User'],
+  },
+];
+
+/** What the target holds of the source's users and queues, as `OwnersInTarget` answers. */
+const sameOwner = (id: string) =>
+  id === SOURCE_ADA
+    ? { id: SOURCE_ADA, byUsername: false }
+    : id === SOURCE_BEN
+      ? { id: TARGET_BEN, byUsername: true }
+      : id === SOURCE_QUEUE
+        ? { id: TARGET_QUEUE, byUsername: false }
+        : { why: 'inactive' as const };
+
+function casesOf(overrides: Partial<CleanNodeRecordsInput> = {}): CleanNodeRecordsInput {
+  return {
+    objectApiName: 'Case',
+    records: [],
+    fieldInfos: WITH_OWNER,
+    remapper: new IdRemapper(),
+    referenceFallback: 'nullify',
+    ownerMappings: {},
+    excludedFields: new Set(),
+    fieldRename: {},
+    creatableFields: new Set(['Subject', 'OwnerId', 'Approver__c']),
+    picklistValuesByField: null,
+    ...overrides,
+  };
+}
+
+describe('whose the records go in as (owners)', () => {
+  it('sends under same the owner the target holds as the same user or queue, and says how it was found', () => {
+    const [byId, byUsername, queue, inactive] = cleanNodeRecords(
+      casesOf({
+        records: [
+          { Id: '500A', Subject: 'a', OwnerId: SOURCE_ADA },
+          { Id: '500B', Subject: 'b', OwnerId: SOURCE_BEN },
+          { Id: '500C', Subject: 'c', OwnerId: SOURCE_QUEUE },
+          { Id: '500D', Subject: 'd', OwnerId: SOURCE_CY },
+        ],
+        owners: { choice: 'same', sameOwner, sameUser: () => undefined },
+      }),
+    );
+
+    expect(byId.cleaned).toEqual({ Subject: 'a', OwnerId: SOURCE_ADA });
+    expect(byId.owner).toBe('kept');
+    expect(byUsername.cleaned).toEqual({ Subject: 'b', OwnerId: TARGET_BEN });
+    expect(byUsername.owner).toBe('byUsername');
+    expect(queue.cleaned).toEqual({ Subject: 'c', OwnerId: TARGET_QUEUE });
+    expect(queue.owner).toBe('kept');
+    // Left to the target, which gives it the user the run writes as.
+    expect(inactive.cleaned).toEqual({ Subject: 'd' });
+    expect(inactive.owner).toBe('inactive');
+    // No second pass owes an owner either way.
+    for (const row of [byId, byUsername, queue, inactive]) expect(row.nullifiedFks).toEqual([]);
+  });
+
+  it('gives every owner to the user the run writes as under me, as a clone of a record always did', () => {
+    const [out] = cleanNodeRecords(
+      casesOf({
+        records: [{ Id: '500A', Subject: 'a', OwnerId: SOURCE_ADA, Approver__c: SOURCE_ADA }],
+        owners: { choice: 'me' },
+      }),
+    );
+
+    expect(out.cleaned).toEqual({ Subject: 'a' });
+    expect(out.owner).toBe('toRunningUser');
+    expect(out).not.toHaveProperty('userLookups');
+  });
+
+  it('puts an owner mapping before the owner found the same', () => {
+    const [out] = cleanNodeRecords(
+      casesOf({
+        records: [{ Id: '500B', Subject: 'b', OwnerId: SOURCE_BEN }],
+        ownerMappings: { [SOURCE_BEN]: MAPPED_TO },
+        owners: { choice: 'same', sameOwner, sameUser: () => undefined },
+      }),
+    );
+
+    expect(out.cleaned).toEqual({ Subject: 'b', OwnerId: MAPPED_TO });
+    expect(out.owner).toBe('kept');
+  });
+
+  it('keeps under same a lookup at a user the target holds the same of, and counts the one it leaves empty', () => {
+    const [kept, empty] = cleanNodeRecords(
+      casesOf({
+        records: [
+          { Id: '500A', Subject: 'a', Approver__c: SOURCE_BEN },
+          { Id: '500B', Subject: 'b', Approver__c: SOURCE_CY },
+        ],
+        owners: {
+          choice: 'same',
+          sameOwner,
+          sameUser: (id) => (id === SOURCE_BEN ? TARGET_BEN : undefined),
+        },
+      }),
+    );
+
+    expect(kept.cleaned).toEqual({ Subject: 'a', Approver__c: TARGET_BEN });
+    expect(kept.userLookups).toEqual({ kept: 1, leftEmpty: 0 });
+    expect(empty.cleaned).toEqual({ Subject: 'b' });
+    expect(empty.userLookups).toEqual({ kept: 0, leftEmpty: 1 });
+    // No owner read, none counted.
+    expect(kept).not.toHaveProperty('owner');
+  });
+
+  it('drops the owner of a run of whole tables under me, never saying the target lacked it', () => {
+    const [out] = cleanNodeRecords(
+      casesOf({
+        records: [{ Id: '500A', Subject: 'a', OwnerId: SOURCE_ADA }],
+        referenceFallback: 'keep',
+        targetLacks: new Set([SOURCE_ADA]),
+        owners: { choice: 'me' },
+      }),
+    );
+
+    expect(out.cleaned).toEqual({ Subject: 'a' });
+    expect(out.owner).toBe('toRunningUser');
+    expect(out).not.toHaveProperty('lookupsNotCarried');
+  });
+
+  it('says of a run of whole tables why an owner went to the user it writes as', () => {
+    const [kept, lacking, queue, inactive] = cleanNodeRecords(
+      casesOf({
+        records: [
+          { Id: '500A', Subject: 'a', OwnerId: SOURCE_ADA },
+          { Id: '500B', Subject: 'b', OwnerId: SOURCE_BEN },
+          { Id: '500C', Subject: 'c', OwnerId: SOURCE_QUEUE },
+          { Id: '500D', Subject: 'd', OwnerId: SOURCE_CY },
+        ],
+        referenceFallback: 'keep',
+        targetLacks: new Set([SOURCE_BEN, SOURCE_QUEUE]),
+        inactiveOwners: new Set([SOURCE_CY]),
+        owners: { choice: 'same' },
+      }),
+    );
+
+    expect(kept.owner).toBe('kept');
+    expect(kept.cleaned.OwnerId).toBe(SOURCE_ADA);
+    expect(lacking.owner).toBe('notInTarget');
+    expect(queue.owner).toBe('queueMissing');
+    expect(inactive.owner).toBe('inactive');
+  });
+
+  it('counts no owner the write does not send: excluded, or not createable', () => {
+    const [excluded] = cleanNodeRecords(
+      casesOf({
+        records: [{ Id: '500A', Subject: 'a', OwnerId: SOURCE_ADA }],
+        excludedFields: new Set(['OwnerId']),
+        owners: { choice: 'same', sameOwner },
+      }),
+    );
+    const [detail] = cleanNodeRecords(
+      casesOf({
+        records: [{ Id: '500A', Subject: 'a', OwnerId: SOURCE_ADA }],
+        creatableFields: new Set(['Subject']),
+        owners: { choice: 'same', sameOwner },
+      }),
+    );
+
+    expect(excluded.cleaned).toEqual({ Subject: 'a' });
+    expect(excluded).not.toHaveProperty('owner');
+    expect(detail).not.toHaveProperty('owner');
+  });
+});

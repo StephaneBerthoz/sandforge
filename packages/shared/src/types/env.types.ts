@@ -21,7 +21,7 @@ import type {
 } from '../constants/saved-anonymization-templates.js';
 import type { ForgeTemplateInput } from '../schemas/forge.schema.js';
 import type { UsersEmailChoice, UsersPlanUser } from '../schemas/users.schema.js';
-import type { ForgeSampleDraw, ForgeTraversalDepth } from './forge.types.js';
+import type { ForgeOwnersChoice, ForgeSampleDraw, ForgeTraversalDepth } from './forge.types.js';
 import type { MaskingVerdict } from './maskingVerification.types.js';
 import type { FieldRule, FieldRuleConfig, SeedRelation, SeedTemplate } from './seed.types.js';
 
@@ -280,6 +280,12 @@ export interface EnvForgeResource {
   maxNodes?: number;
   anonymize?: EnvForgeAnonymize;
   keepContactPoints?: boolean;
+  /**
+   * `--owners`: `same`, each record keeping its owner where the target holds
+   * the same active user or queue; `me`, the user the clone writes as. Absent,
+   * the clone's own default for what it clones.
+   */
+  owners?: ForgeOwnersChoice;
   /** The most records a run of it may write. */
   maxTotal?: number;
 }
@@ -562,7 +568,13 @@ export interface EnvForgeRun {
    * it that fits the target it asks (`fit`): `--fit share`, and the
    * `--fit-*` flag of each key it gives.
    */
-  wholeOrg?: { anonymize: boolean; keepContactPoints: boolean; fit?: EnvForgeFit };
+  wholeOrg?: {
+    anonymize: boolean;
+    keepContactPoints: boolean;
+    fit?: EnvForgeFit;
+    /** `--owners`, when the file gives it. */
+    owners?: ForgeOwnersChoice;
+  };
   /** One record, by its id or by the query read at each plan; or the tables. */
   record?: EnvForgeRecord;
   /** The records a query chooses, each with what the clone of that record copies: `--query`. */

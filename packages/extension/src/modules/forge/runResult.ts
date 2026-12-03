@@ -187,6 +187,9 @@ export function forgeRunResult(
     // Whether the emails and phone numbers it wrote were neutralized, and how
     // many: the results, the history and the audit trail say so.
     ...(summary.contactPoints ? { contactPoints: summary.contactPoints } : {}),
+    // Whose the records went in as, kept or given to the user the run wrote
+    // as, with why: the results and the history say so.
+    ...(summary.owners ? { owners: summary.owners } : {}),
     // The target's own dates of the run's writes, which removing its records
     // tells a later change by.
     ...(summary.writtenBetween ? { writtenBetween: summary.writtenBetween } : {}),

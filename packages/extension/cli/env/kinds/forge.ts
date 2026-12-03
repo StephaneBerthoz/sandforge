@@ -215,6 +215,7 @@ export function forgeRunOfResource(
           ...(resource.fit !== undefined
             ? { fit: resource.fit === 'share' ? {} : structuredClone(resource.fit) }
             : {}),
+          ...(resource.owners !== undefined ? { owners: resource.owners } : {}),
         },
         ...(resource.maxTotal !== undefined ? { maxTotal: resource.maxTotal } : {}),
         acceptAutomation: resource.accept?.automation === true,
@@ -279,6 +280,8 @@ export function forgeRunOfResource(
       ...(resource.keepContactPoints !== undefined
         ? { keepContactPoints: resource.keepContactPoints }
         : {}),
+      // Over the template's own, as every key of the file is.
+      ...(resource.owners !== undefined ? { owners: resource.owners } : {}),
       ...(resource.anonymize !== undefined ? { anonymizePII: true } : {}),
     },
     ...(resource.anonymize !== undefined
@@ -670,6 +673,7 @@ function wholeOrgSwitches(
     '--skip-preflight',
     wholeOrg.anonymize ? '--anonymize' : '--no-anonymize',
     ...(wholeOrg.keepContactPoints ? ['--keep-contact-points'] : []),
+    ...(wholeOrg.owners !== undefined ? ['--owners', wholeOrg.owners] : []),
     ...(wholeOrg.fit !== undefined ? ['--fit', 'share', ...fitSwitches(wholeOrg.fit)] : []),
     ...(input.acceptAutomation ? ['--accept-automation'] : []),
   ];

@@ -183,6 +183,17 @@ export interface ForgeConfig {
    */
   ownerMappings?: Record<string, string>;
   /**
+   * Whose the records the run writes are, past those `ownerMappings` gives:
+   * `same`, each record keeping its owner where the target holds the same
+   * active user — by Id, or by username once a sandbox's name is taken off —
+   * or the same queue taking the object, and any other lookup at a user
+   * keeping its user so; `me`, the user the run writes as. Absent, a clone of
+   * a record or of a query's records gives them the user the run writes as,
+   * and a clone of whole tables or of the whole org keeps the owners the
+   * target holds under their Id: see {@link ForgeOwnersChoice}.
+   */
+  owners?: ForgeOwnersChoice;
+  /**
    * Per-object SOQL WHERE filter, wrapped in parens.
    * Example: `{ Case: "Status = 'Open' AND CreatedDate > LAST_N_DAYS:30" }`.
    * In record-scoped mode it is AND-joined to the scope clause; in the other
@@ -2408,6 +2419,51 @@ export interface ForgeContactPointRefusal {
 }
 
 /**
+ * Whose the records a run writes are (`ForgeConfig.owners`), the words of a
+ * checkpoint's replay (`--owners same|me`):
+ *
+ * - `same`: a record keeps its owner where the target holds the same active
+ *   standard user — under its Id, which two sandboxes of one production
+ *   share, or under its username once a sandbox's name is taken off — or a
+ *   queue of the same Id or developer name that takes the object; any other
+ *   lookup at a user keeps its user so. A clone of whole tables or of the
+ *   whole org carries owners under their Id alone, as it always did.
+ * - `me`: every record goes to the user the run writes as.
+ *
+ * An owner mapping (`ownerMappings`) comes first either way.
+ */
+export type ForgeOwnersChoice = 'same' | 'me';
+
+/**
+ * Whose the records a run wrote went in as (`ForgeConfig.owners`), counted
+ * by record, as a checkpoint's replay counts them: kept, or given to the user
+ * the run writes as, with why. A dry run counts what it would send. Of the
+ * records whose object has an owner the run writes; the rest is not counted.
+ */
+export interface ForgeOwnersReport {
+  /** The choice the run went by, its default when none was given. */
+  choice: ForgeOwnersChoice;
+  /** Records sent with their owner kept: the same user or queue, or the one a mapping gives. */
+  kept: number;
+  /** Of `kept`, those whose user was found under its username, a sandbox's name taken off. */
+  byUsername: number;
+  /** Records sent without their owner, which the target gives the user the run writes as. */
+  toRunningUser: number;
+  /**
+   * Of `toRunningUser`, why, when it was not the choice: the target holds no
+   * such user, holds it inactive or not as a standard user, or holds no
+   * queue of the name taking the object.
+   */
+  reasons: { notInTarget: number; inactive: number; queueMissing: number };
+  /**
+   * Of a run under `same` that does not carry ids as read, the other lookups
+   * at a user — an approver, a reviewer —: values kept for the same user, and
+   * values left empty for want of one. Absent from any other run.
+   */
+  userLookups?: { kept: number; leftEmpty: number };
+}
+
+/**
  * What a run did with the email addresses and phone numbers of the rows it
  * wrote: neutralized them, unless it was told to keep them as they are
  * (`ForgeConfig.keepContactPoints`). A dry run counts what it would neutralize.
@@ -3105,6 +3161,12 @@ export interface ForgeExecutionResult {
    * was kept, which wrote them as the source held them unless they anonymized.
    */
   contactPoints?: ForgeContactPointsReport;
+  /**
+   * Whose the records it wrote went in as, kept or given to the user it wrote
+   * as, with why (`ForgeConfig.owners`). Absent from a run that wrote no
+   * record with an owner, and from runs recorded before it was kept.
+   */
+  owners?: ForgeOwnersReport;
   /** The gaps a simulation found, row by row; set by a run with `dryRun`. */
   gaps?: ForgeGap[];
   /**

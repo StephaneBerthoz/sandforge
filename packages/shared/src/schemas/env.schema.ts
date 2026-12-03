@@ -864,6 +864,14 @@ export const envForgeResourceSchema = strictObject('a forge resource', {
   maxNodes: z.number().int().min(10).max(500).optional(),
   anonymize: forgeAnonymizeFileSchema.optional(),
   keepContactPoints: z.boolean().optional(),
+  /** `--owners`: each record keeps its owner where the target holds the same user, or goes to the user connected. */
+  owners: z
+    .enum(['same', 'me'], {
+      error:
+        'owners is same, each record keeping its owner where the target holds the same active ' +
+        'user or queue, or me, the user connected',
+    })
+    .optional(),
   /** The most records a run of it may write; each run is held to its plan's count below it. */
   maxTotal: z.number().int().positive().max(1_000_000).optional(),
 }).superRefine((resource, ctx) => {

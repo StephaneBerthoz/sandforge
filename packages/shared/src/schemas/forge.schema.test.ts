@@ -765,6 +765,17 @@ describe('forgeConfigSchema', () => {
     );
   });
 
+  it('keeps whose the records go in as, same or me, which the run reads, and refuses any other word', () => {
+    expect(forgeConfigSchema.parse({ ...createValidForgeConfig(), owners: 'same' }).owners).toBe(
+      'same',
+    );
+    // Left out, each kind of run keeps its own default: nothing is filled in for it.
+    expect(forgeConfigSchema.parse(createValidForgeConfig())).not.toHaveProperty('owners');
+    expect(() =>
+      forgeConfigSchema.parse({ ...createValidForgeConfig(), owners: 'match' }),
+    ).toThrow();
+  });
+
   it('refuses a choice about contact points that is not a yes or a no', () => {
     expect(() =>
       forgeConfigSchema.parse({ ...createValidForgeConfig(), keepContactPoints: 'yes' }),

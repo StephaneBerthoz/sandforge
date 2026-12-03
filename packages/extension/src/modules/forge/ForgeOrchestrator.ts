@@ -528,6 +528,8 @@ export function forgeExecuteOptions(
   // Only said when the user keeps them: absent, the executor neutralizes
   // every email address and phone number it writes.
   const keepContactPoints = config.keepContactPoints === true ? true : undefined;
+  // Only said when chosen: absent, each kind of run keeps its own default.
+  const owners = config.owners;
   // A clone from the records a query chose, or from records named one by
   // one: each with what the clone of that record copies. Its query's WHERE
   // chooses the roots alone, never as a filter of every read of their object
@@ -544,6 +546,7 @@ export function forgeExecuteOptions(
           fieldExclusions: config.fieldExclusions,
           excludedObjects,
           ownerMappings: config.ownerMappings,
+          ...(owners ? { owners } : {}),
           objectSoqlFilters: config.objectSoqlFilters,
           fieldMappings: config.fieldMappings,
           recordTypeMappings,
@@ -560,6 +563,7 @@ export function forgeExecuteOptions(
           config.fieldExclusions ||
           excludedObjects ||
           config.ownerMappings ||
+          owners ||
           config.objectSoqlFilters ||
           config.fieldMappings ||
           recordTypeMappings ||
@@ -580,6 +584,7 @@ export function forgeExecuteOptions(
             fieldExclusions: config.fieldExclusions,
             excludedObjects,
             ownerMappings: config.ownerMappings,
+            ...(owners ? { owners } : {}),
             objectSoqlFilters: config.objectSoqlFilters,
             fieldMappings: config.fieldMappings,
             recordTypeMappings,

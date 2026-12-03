@@ -309,6 +309,10 @@ export const forgeConfigSchema = z.object({
   // keep emails and phone numbers as they are never reached the run, nor a
   // template saved with it.
   keepContactPoints: z.boolean().optional(),
+  // Whose the records go in as past the owners mapped: `same` keeps the
+  // owner the target holds as the same user or queue, `me` gives them the
+  // user the run writes as. Absent, each kind of run keeps its own default.
+  owners: z.enum(['same', 'me']).optional(),
   // Parsing drops what the schema does not name: without it, a run asked to
   // apply the target's assignment rules reached the executor as one that
   // keeps them off.

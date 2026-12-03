@@ -383,6 +383,20 @@ describe('forgeRunResult', () => {
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('contactPoints');
   });
 
+  it('keeps whose the records went in as, for the results and the history', () => {
+    const run = { startedAt: Date.now(), status: 'success' as const };
+    const owners = {
+      choice: 'same' as const,
+      kept: 3,
+      byUsername: 1,
+      toRunningUser: 1,
+      reasons: { notInTarget: 0, inactive: 0, queueMissing: 1 },
+    };
+
+    expect(forgeRunResult(summary({ owners }), GRAPH, run).owners).toEqual(owners);
+    expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('owners');
+  });
+
   it('says which linked records go with a record the run created, only for a run that linked some', () => {
     // Read as kept, a removal's confirmation said they stayed in the org.
     const run = { startedAt: Date.now(), status: 'success' as const };

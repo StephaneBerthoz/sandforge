@@ -107,6 +107,8 @@ import type {
   ForgeGraph,
   ForgeLeftOutReason,
   ForgeOrphanParentsCapped,
+  ForgeOwnersChoice,
+  ForgeOwnersReport,
   ForgePlan,
   ForgeRemovalFilesLeft,
   ForgeRemovalLeftCount,
@@ -664,6 +666,11 @@ export interface CliArgs {
   excludedObjects: string[];
   /** Source User Id → target User Id remap for OwnerId. */
   ownerMappings: Record<string, string>;
+  /**
+   * Whose the records go in as past `--owner-map` (`--owners same|me`), the
+   * flag's or the file's; undefined = each kind of clone's own default.
+   */
+  owners?: ForgeOwnersChoice;
   /** Per-object SOQL WHERE filter: { Case: "Status = 'Open' AND CreatedDate > LAST_N_DAYS:30" }. */
   objectSoqlFilters: Record<string, string>;
   /** Per-object source→target field rename: { Account: { 'Region__c': 'Region__pc' } }. */
@@ -1299,6 +1306,19 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          A target user the target holds inactive is refused
                          before anything is read (OWNER_MAP_INACTIVE), and
                          one it holds no user of (OWNER_MAP_UNKNOWN).
+  --owners <same|me>     whose the records go in as, past --owner-map, which
+                         comes first. same: each keeps its owner where the
+                         target holds the same active user — by Id, or by
+                         username once a sandbox's name is taken off — or a
+                         queue of the same developer name that takes the
+                         object; a team member and any other lookup at a user
+                         go for the same user, or a member is held back, the
+                         lookup left empty. me: every record goes to the user
+                         the clone writes as. By default me for a clone of a
+                         record or from --query, same for whole tables and
+                         --depth all, which keep owners under their Id alone.
+                         The summary counts them: owners kept, and given to
+                         the user the clone writes as, with why.
   --filter <obj=where>   per-object SOQL WHERE filter (repeatable)
                          e.g. --filter "Case=Status = 'Open' AND CreatedDate > LAST_N_DAYS:30"
                          Lets BAs narrow a clone to a subset without changing
@@ -1316,13 +1336,14 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          recordTypeMappings, defaultValues, truncateFields,
                          skippedRows, ignoredGaps), the fields and objects
                          left out (fieldExclusions, excludedObjects), the
-                         filters (objectSoqlFilters) and the mappings
-                         (ownerMappings, fieldMappings), as a Forge config
-                         names them. Checked as the panel checks a run's
-                         config; any other key is refused. The flags above
-                         win over the file: their exclusions are added, their
-                         filters and mappings replace the file's for the same
-                         object, user or field.
+                         filters (objectSoqlFilters), the mappings
+                         (ownerMappings, fieldMappings) and whose the records
+                         go in as (owners), as a Forge config names them.
+                         Checked as the panel checks a run's config; any
+                         other key is refused. The flags above win over the
+                         file: their exclusions are added, their filters and
+                         mappings replace the file's for the same object,
+                         user or field, and --owners the file's owners.
   --template <file.json> a template the Template tab exported: its decisions,
                          exclusions, filters and mappings, as --config takes
                          them, and its depth, caps, anonymization, contact
@@ -1652,6 +1673,7 @@ const FLAG_OF_FIELD: Readonly<Record<string, string>> = {
   targetOrgId: '--target',
   fieldExclusions: '--exclude',
   ownerMappings: '--owner-map',
+  owners: '--owners',
   objectSoqlFilters: '--filter',
   fieldMappings: '--map',
   soqlQuery: '--object',
@@ -1663,6 +1685,7 @@ const CONFIG_FILE_KEYS = [
   'fieldExclusions',
   'excludedObjects',
   'ownerMappings',
+  'owners',
   'objectSoqlFilters',
   'fieldMappings',
   'picklistValueMappings',
@@ -1984,6 +2007,7 @@ export function tablesRunConfig(args: CliArgs, graph: Pick<ForgeGraph, 'nodes'>)
       : {}),
     ...(excludedObjects.length > 0 ? { excludedObjects } : {}),
     ...(Object.keys(args.ownerMappings).length > 0 ? { ownerMappings: args.ownerMappings } : {}),
+    ...(args.owners !== undefined ? { owners: args.owners } : {}),
     ...(Object.keys(args.objectSoqlFilters).length > 0
       ? { objectSoqlFilters: args.objectSoqlFilters }
       : {}),
@@ -2220,6 +2244,7 @@ export function wholeOrgRunConfig(args: CliArgs): ForgeConfig {
       : {}),
     ...(args.excludedObjects.length > 0 ? { excludedObjects: args.excludedObjects } : {}),
     ...(Object.keys(args.ownerMappings).length > 0 ? { ownerMappings: args.ownerMappings } : {}),
+    ...(args.owners !== undefined ? { owners: args.owners } : {}),
     ...(Object.keys(args.objectSoqlFilters).length > 0
       ? { objectSoqlFilters: args.objectSoqlFilters }
       : {}),
@@ -2408,6 +2433,7 @@ const CLONE_FLAGS: CommandFlags = {
     '--exclude',
     '--exclude-object',
     '--owner-map',
+    '--owners',
     '--filter',
     '--map',
     '--config',
@@ -3274,6 +3300,17 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     }
     ownerMappings[src] = tgt;
   }
+  // Whose the records go in as past the owners mapped: the flag's, else the
+  // file's, else each kind of clone's own default, the line saying nothing.
+  const ownersRaw = get('--owners') ?? fileChoices.owners;
+  if (ownersRaw !== undefined && ownersRaw !== 'same' && ownersRaw !== 'me') {
+    process.stderr.write(
+      `--owners takes same, each record keeping its owner where the target holds the same ` +
+        `active user or queue, or me, the user the clone writes as: not "${ownersRaw}".\n`,
+    );
+    process.exit(2);
+  }
+  const owners: ForgeOwnersChoice | undefined = ownersRaw;
   const objectSoqlFilters: Record<string, string> = { ...fileChoices.objectSoqlFilters };
   for (const raw of collectRepeated('--filter')) {
     const eqIdx = raw.indexOf('=');
@@ -3441,6 +3478,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     fieldExclusions,
     excludedObjects,
     ownerMappings,
+    ...(owners !== undefined ? { owners } : {}),
     objectSoqlFilters,
     fieldMappings,
     ...decisions,
@@ -3488,6 +3526,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     fieldExclusions,
     excludedObjects,
     ownerMappings,
+    ...(owners !== undefined ? { owners } : {}),
     objectSoqlFilters,
     fieldMappings,
     remapCsv: remapCsvArg(args),
@@ -3743,6 +3782,9 @@ export function cliRunSetup(
     fieldExclusions: args.fieldExclusions,
     excludedObjects: args.excludedObjects,
     ownerMappings: args.ownerMappings,
+    // Only when given: a run without it keeps the fingerprint its journals
+    // were begun with, and goes as they went.
+    ...(args.owners !== undefined ? { owners: args.owners } : {}),
     objectSoqlFilters: args.objectSoqlFilters,
     fieldMappings: args.fieldMappings,
     decisions: args.decisions ?? null,
@@ -3885,6 +3927,7 @@ const SETUP_KEY_WORDS: Readonly<Record<string, string>> = {
   fieldExclusions: '--exclude',
   fieldMappings: '--map',
   ownerMappings: '--owner-map',
+  owners: '--owners',
   applyAssignmentRules: '--apply-assignment-rules',
   sample: '--fit and its --fit-* flags',
   picklistValueMappings: 'the decisions of --config or --template',
@@ -4830,6 +4873,7 @@ export function summaryLines(
       }
     }
   }
+  if (summary.owners) lines.push('', ...ownerLines(summary.owners, dryRun));
   if (summary.contactPoints) lines.push('', ...contactPointLines(summary.contactPoints, dryRun));
   // A call whose answer never came back may have written its rows: the target
   // may hold them, and nothing the run knows reaches them.
@@ -5160,6 +5204,44 @@ export function decisionLines(applied: readonly ForgeDecisionApplied[]): string[
 }
 
 /**
+ * Whose the records went in as (`--owners`): how many kept their owner — the
+ * same user or queue, or the one `--owner-map` gives — and how many went to
+ * the user the clone writes as, with why when that was not the choice; under
+ * `same`, the other lookups at a user kept and left empty. Exported so it can
+ * be tested.
+ */
+export function ownerLines(report: ForgeOwnersReport, dryRun: boolean): string[] {
+  const { kept, byUsername, toRunningUser, reasons, userLookups } = report;
+  const why = [
+    reasons.notInTarget > 0 ? `${reasons.notInTarget} whose user the target does not hold` : '',
+    reasons.inactive > 0
+      ? `${reasons.inactive} whose user it holds inactive, or not as a standard user`
+      : '',
+    reasons.queueMissing > 0
+      ? `${reasons.queueMissing} whose queue it holds none of by that name taking the object`
+      : '',
+  ].filter(Boolean);
+  const chosen = envWords(`--owners ${report.choice}`, `owners: ${report.choice}`);
+  const other =
+    report.choice === 'me'
+      ? `; ${envWords('--owners same', 'owners: same')} keeps the owners the target holds the same of`
+      : '';
+  return [
+    `owners (${chosen}${other}): ${kept} kept` +
+      (byUsername > 0 ? ` (${byUsername} found by username)` : '') +
+      `, ${toRunningUser} to the user the clone writes as` +
+      (why.length > 0 ? ` — ${why.join('; ')}` : '') +
+      (dryRun ? ' (dry run, nothing written)' : ''),
+    ...(userLookups && userLookups.kept + userLookups.leftEmpty > 0
+      ? [
+          `  other lookups at a user: ${userLookups.kept} kept for the same user, ` +
+            `${userLookups.leftEmpty} left empty, the target holding no such active user`,
+        ]
+      : []),
+  ];
+}
+
+/**
  * What became of the email addresses and phone numbers of the records: how
  * many values of which fields were neutralized — on a dry run, would be — or
  * that they went as read under `--keep-contact-points`. Exported so it can be
@@ -5396,6 +5478,9 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     // Whether the email addresses and phone numbers were neutralized, and how
     // many values of which fields — on a dry run, would have been.
     ...(summary.contactPoints ? { contactPoints: summary.contactPoints } : {}),
+    // Whose the records went in as (--owners): kept, or given to the user the
+    // clone writes as, by reason; only when a record it sent has an owner.
+    ...(summary.owners ? { owners: summary.owners } : {}),
     // The requests the run sent to both orgs, discovery's before it aside.
     ...(summary.apiCalls !== undefined ? { apiCalls: summary.apiCalls } : {}),
     // On a dry run, what the target would refuse or change, row by row: never
@@ -7090,6 +7175,7 @@ export function executeOptions(
     // can add past the cap, and has no node to leave out.
     excludedObjects: args.excludedObjects.length > 0 ? args.excludedObjects : undefined,
     ownerMappings: Object.keys(args.ownerMappings).length > 0 ? args.ownerMappings : undefined,
+    ...(args.owners !== undefined ? { owners: args.owners } : {}),
     objectSoqlFilters:
       Object.keys(args.objectSoqlFilters).length > 0 ? args.objectSoqlFilters : undefined,
     fieldMappings: Object.keys(args.fieldMappings).length > 0 ? args.fieldMappings : undefined,
