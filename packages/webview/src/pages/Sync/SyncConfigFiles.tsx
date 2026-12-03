@@ -13,6 +13,7 @@ import type { SyncConfigLoadResponse, SyncConfigSaveResponse } from '@sandforge/
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { formatNumber } from '../../utils/formatters';
 import { AdminCopy } from '../../components/ui/AdminCopy';
@@ -42,8 +43,8 @@ function fileText(file: File): Promise<string> {
  * configuration back from the host and writes it through the Save dialog, as
  * `*.sandforge-sync.json`, its orgs as their roles; the line runs that file
  * from a terminal as a dry run, between the two orgs by their aliases, kept
- * in the project's `.sandforge/sync` between runs. Neither writes anything
- * to an org.
+ * in the project's `.sandforge/sync` between runs, in the editor's mode
+ * everything when it is set. Neither writes anything to an org.
  */
 export const SyncConfigFileActions: React.FC<{ config: SyncConfigFileRow; disabled: boolean }> = ({
   config,
@@ -69,6 +70,11 @@ export const SyncConfigFileActions: React.FC<{ config: SyncConfigFileRow; disabl
   const alias = (orgId: string | undefined) => orgs.find((org) => org.id === orgId)?.alias;
   const source = alias(config.sourceOrgId);
   const target = alias(config.targetOrgId);
+  // The mode the editor's runs go in, which the line carries: the file of a
+  // configuration that follows the mode says nothing of it.
+  const mode = useAnonymizationModeStore((st) =>
+    st.setting === 'everything' ? 'everything' : 'standard',
+  );
   return (
     <>
       <Button
@@ -84,7 +90,7 @@ export const SyncConfigFileActions: React.FC<{ config: SyncConfigFileRow; disabl
       </Button>
       {source !== undefined && target !== undefined && (
         <AdminCopy
-          text={syncConfigFileLine(fileName, source, target)}
+          text={syncConfigFileLine(fileName, source, target, mode)}
           testId={`copy-config-line-${config.id}`}
           labelKey="asCode.copyLine"
           copiedKey="asCode.copied"

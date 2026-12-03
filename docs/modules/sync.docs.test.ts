@@ -213,7 +213,17 @@ describe('docs/modules/sync.md', () => {
     expect(DOC).toContain(
       'A delta run of a saved configuration reads each object from the watermark',
     );
-    expect(DOC).toContain('less five minutes for saves committed during a read');
+    // From the earlier of the watermark and five minutes before the org's
+    // time it was read at: a calm source reads nothing again.
+    expect(SYNC_DELTA).toContain('Math.min(at, read - DELTA_OVERLAP_MS)');
+    expect(DOC).toContain(
+      'The next read starts at the earlier of the watermark and five minutes before that time, ' +
+        'for saves committed during a read',
+    );
+    expect(DOC).toContain(
+      'a run after the anonymization was turned on or off or keyed by another salt',
+    );
+    expect(SYNC_DELTA).toContain("reason: 'anonymization_changed'");
     expect(DOC).toContain('keeps its previous watermark');
     expect(DOC).toContain('Production Guard judges such a run as a delete');
     expect(DOC).toContain('no metadata is deployed');
@@ -256,7 +266,9 @@ describe('docs/modules/sync.md', () => {
       expect(SYNC_HANDLER).toContain(start);
     }
     expect(SYNC_CLI).toContain('const fieldless = fieldlessTransformRules(read.config.objects);');
-    expect(SYNC_PAGE).toContain('disabled={filesNeedSave || transformsNeedField || openedUnread}');
+    expect(SYNC_PAGE).toContain(
+      'filesNeedSave || filesNeedAsIs || transformsNeedField || openedUnread',
+    );
     expect(SYNC_PAGE_DATA).toContain(
       'transformRules: transformRulesOf(entry.objectApiName, transforms),',
     );

@@ -320,6 +320,7 @@ import {
 } from './beforeRunCheckpoint.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
+  FILES_AS_IS_FLAG,
   SALT_FILE_FLAG,
   readSyncSalt,
   syncAnonymizationJson,
@@ -380,6 +381,11 @@ Options:
   --max-run-mb <n>       with --files, the most a run copies, from 1 to 2000;
                          the files past it are left out and counted
                                                            (default: 100)
+  --files-as-is          with --files, accept that the files are copied as
+                         the source holds them, content and name: a file
+                         cannot be anonymized, and a run that anonymizes its
+                         records is refused without it, exit 1, nothing read
+                         or written                        (default: off)
   --keep-contact-points  write emails and phone numbers as read. Without
                          it, as in the panel, every address is written
                          under .invalid and every phone number as a
@@ -460,8 +466,8 @@ Run a saved configuration:
                          the same directory, and --remove too. A later run
                          points a lookup at the copy an earlier run wrote.
   --object, --where, --operation, --batch-size, --files, --max-file-mb,
-  --max-run-mb and --keep-contact-points come from the file (files,
-  keepContactPoints), and are refused with it. A legacy attachment the source changed since it was copied is
+  --max-run-mb, --files-as-is and --keep-contact-points come from the file
+  (files, files.acceptedAsIs, keepContactPoints), and are refused with it. A legacy attachment the source changed since it was copied is
   replaced, its earlier copy deleted, on a sandbox or a Developer Edition org,
   as in the panel; a production org keeps the copy.
 
@@ -687,6 +693,11 @@ interface CliArgs {
   /** With `files`: the most a run copies, in MB (`--max-run-mb`). undefined = the panel's 100. */
   maxRunMB?: number;
   /**
+   * With `files`: the files accepted as they are (`--files-as-is`), which a
+   * run that anonymizes its records is refused without: a file cannot be.
+   */
+  filesAsIs?: true;
+  /**
    * The most records of one object the run reads (`--max-records-per-object`),
    * from 1 to {@link SYNC_READ_CAP_MAX}: past it the object is read in part,
    * said on stderr and under `readCut`, and the run ends partial.
@@ -726,6 +737,7 @@ const CONFIG_FILE_SETTINGS: readonly string[] = [
   '--max-file-mb',
   '--max-run-mb',
   '--keep-contact-points',
+  FILES_AS_IS_FLAG,
 ];
 
 /** SObject API name — letter-prefixed, alphanumeric and underscore. */
@@ -747,6 +759,7 @@ const RUN_FLAGS: CommandFlags = {
   switches: [
     '--dry-run',
     '--files',
+    FILES_AS_IS_FLAG,
     '--keep-contact-points',
     '--json',
     '--fail-on-partial',
@@ -956,6 +969,10 @@ export function parseArgs(
     process.stderr.write('--max-file-mb and --max-run-mb go with --files.\n');
     process.exit(2);
   }
+  if (!has('--files') && has(FILES_AS_IS_FLAG)) {
+    process.stderr.write(`${FILES_AS_IS_FLAG} goes with --files.\n`);
+    process.exit(2);
+  }
   const maxFileMB = boundedFlag(get('--max-file-mb'), '--max-file-mb', {
     min: 1,
     max: FILE_COPY_CEILING_MB,
@@ -976,6 +993,7 @@ export function parseArgs(
     files: has('--files'),
     ...(maxFileMB !== undefined ? { maxFileMB } : {}),
     ...(maxRunMB !== undefined ? { maxRunMB } : {}),
+    ...(has(FILES_AS_IS_FLAG) ? { filesAsIs: true as const } : {}),
     maxRecordsPerObject,
     keepContactPoints: has('--keep-contact-points'),
     anonymizationMode: commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env),
@@ -1074,7 +1092,13 @@ export function buildConfig(args: CliArgs): SyncConfig {
     // The panel's defaults for a configuration that copies files, unless the
     // line gives others.
     ...(args.files
-      ? { files: { maxFileSizeMB: args.maxFileMB ?? 10, maxRunMB: args.maxRunMB ?? 100 } }
+      ? {
+          files: {
+            maxFileSizeMB: args.maxFileMB ?? 10,
+            maxRunMB: args.maxRunMB ?? 100,
+            ...(args.filesAsIs ? { acceptedAsIs: true } : {}),
+          },
+        }
       : {}),
     // Absent, the run neutralizes emails and phone numbers, as the panel's does.
     ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
@@ -2899,6 +2923,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             {
               query: async (q, options) => sourceConn.query<Record<string, unknown>>(q, options),
               queryMore: async (url) => sourceConn.queryMore<Record<string, unknown>>(url),
+              serverTime: async () => (await sourceConn.soap.getServerTimestamp()).timestamp,
             },
             {
               query: async (q) => targetConn.query<Record<string, unknown>>(q),

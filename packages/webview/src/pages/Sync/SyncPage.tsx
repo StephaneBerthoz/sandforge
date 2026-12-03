@@ -240,6 +240,8 @@ export const SyncPage: React.FC = () => {
   const anonymizeHintId = React.useId();
   const heldRecordsHintId = React.useId();
   const filesNeedSaveId = React.useId();
+  const filesAsIsWarningId = React.useId();
+  const filesNeedAsIsId = React.useId();
   const transformsNeedFieldId = React.useId();
   const openedUnreadId = React.useId();
 
@@ -280,6 +282,8 @@ export const SyncPage: React.FC = () => {
     setAnonymize,
     fileCaps,
     setFileCap,
+    filesAsIs,
+    setFilesAsIs,
     deltaBlockers,
     conflictStrategy,
     setConflictStrategy,
@@ -349,9 +353,17 @@ export const SyncPage: React.FC = () => {
    * is on screen: until it is read back, Simulate and Run wait, and say why.
    */
   const openedUnread = openedConfigLabel !== null && openedConfigEntries === null;
+  /**
+   * A file cannot be anonymized: the extension refuses a run that
+   * anonymizes its records and copies their files, the files not accepted as
+   * they are. Simulate and Run wait for the acceptance, under Files. A saved
+   * configuration opened here runs as it was saved, accepted or not.
+   */
+  const filesNeedAsIs = openedConfigLabel === null && copyFiles && anonymizes && !filesAsIs;
   const runHeldBy =
     [
       filesNeedSave && filesNeedSaveId,
+      filesNeedAsIs && filesNeedAsIsId,
       transformsNeedField && transformsNeedFieldId,
       openedUnread && openedUnreadId,
     ]
@@ -851,6 +863,28 @@ export const SyncPage: React.FC = () => {
                         </label>
                       </div>
                     )}
+                    {/* A file cannot be anonymized: with the records
+                      anonymized, its content and its name go as the source
+                      holds them, once accepted here, as Forge asks it. */}
+                    {copyFiles && anonymizes && (
+                      <div
+                        className="rounded-md border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-xs text-text-primary flex flex-col gap-1.5"
+                        data-testid="sync-files-as-is"
+                      >
+                        <p id={filesAsIsWarningId}>{t('sync.files.asIsWarning')}</p>
+                        <label className="flex items-start gap-2 font-medium cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={filesAsIs}
+                            onChange={(e) => setFilesAsIs(e.target.checked)}
+                            aria-describedby={filesAsIsWarningId}
+                            className="mt-0.5"
+                            data-testid="sync-files-as-is-accept"
+                          />
+                          <span>{t('sync.files.asIsAccept')}</span>
+                        </label>
+                      </div>
+                    )}
                   </div>
                 </section>
               </div>
@@ -953,9 +987,19 @@ export const SyncPage: React.FC = () => {
                 {/* Said before it writes: every personal field anonymized; or,
                   unticked in the mode everything, copied as held. */}
                 {anonymizes ? (
-                  <p className="text-xs text-text-primary" data-testid="sync-review-anonymized">
-                    {t('sync.anonymize.review')}
-                  </p>
+                  <>
+                    <p className="text-xs text-text-primary" data-testid="sync-review-anonymized">
+                      {t('sync.anonymize.review')}
+                    </p>
+                    {copyFiles && (
+                      <p
+                        className="text-xs text-status-warning"
+                        data-testid="sync-review-files-as-is"
+                      >
+                        {t('sync.files.asIsWarning')}
+                      </p>
+                    )}
+                  </>
                 ) : (
                   <CopiedAsHeldNotice module="sync" testId="sync-copied-as-held" />
                 )}
@@ -1136,6 +1180,31 @@ export const SyncPage: React.FC = () => {
                     </Button>
                   </div>
                 )}
+                {/* Files of anonymized records, not accepted as they are:
+                  the extension refuses the run and its simulation, so both
+                  wait for the box under Files, which is offered from here. */}
+                {!busy && filesNeedAsIs && (
+                  <div className="flex items-center gap-(--sf-space-2)">
+                    <p
+                      id={filesNeedAsIsId}
+                      className="text-xs text-status-warning"
+                      role="status"
+                      data-testid="sync-files-as-is-needed"
+                    >
+                      {t('sync.files.asIsNeeded')}
+                    </p>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setCurrentStep(SYNC_STEP.select)}
+                      aria-describedby={filesNeedAsIsId}
+                      className="shrink-0"
+                      data-testid="sync-files-as-is-open"
+                    >
+                      {t('sync.files.asIsOpen')}
+                    </Button>
+                  </div>
+                )}
                 {/* A rule that names no field would change every field of
                   every record: the extension refuses it, so Simulate and Run
                   wait for its field, which is picked on its row. */}
@@ -1205,7 +1274,9 @@ export const SyncPage: React.FC = () => {
                         variant="secondary"
                         size="sm"
                         onClick={handleSimulate}
-                        disabled={filesNeedSave || transformsNeedField || openedUnread}
+                        disabled={
+                          filesNeedSave || filesNeedAsIs || transformsNeedField || openedUnread
+                        }
                         aria-describedby={runHeldBy}
                         data-testid="sync-simulate"
                       >
@@ -1215,7 +1286,9 @@ export const SyncPage: React.FC = () => {
                         variant="primary"
                         size="sm"
                         onClick={handleExecute}
-                        disabled={filesNeedSave || transformsNeedField || openedUnread}
+                        disabled={
+                          filesNeedSave || filesNeedAsIs || transformsNeedField || openedUnread
+                        }
                         aria-describedby={runHeldBy}
                         data-testid="sync-run"
                       >

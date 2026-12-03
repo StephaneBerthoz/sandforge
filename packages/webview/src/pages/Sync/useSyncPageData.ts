@@ -205,9 +205,17 @@ export interface SyncPageData {
   /** Say it, or leave it to the mode (`undefined`). */
   setAnonymize: (value: boolean | undefined) => void;
   /** The largest file copied, and the most a run copies, in MB, as typed. */
-  fileCaps: SyncFileCopyOption;
+  fileCaps: SyncFileCaps;
   /** Set one of the two caps, kept within its bounds. */
-  setFileCap: (cap: keyof SyncFileCopyOption, megabytes: number) => void;
+  setFileCap: (cap: keyof SyncFileCaps, megabytes: number) => void;
+  /**
+   * Whether the files are accepted as they are (`SyncFileCopyOption.acceptedAsIs`):
+   * a run that anonymizes its records and copies their files is refused
+   * without it, since a file cannot be anonymized.
+   */
+  filesAsIs: boolean;
+  /** Accept the files as they are, or not. */
+  setFilesAsIs: (on: boolean) => void;
   /**
    * The objects a delta run cannot write, by API name: those written by
    * insert or delete. The run is refused for them, so the wizard does not go
@@ -460,8 +468,11 @@ const NO_UNWRITABLE: NonNullable<SyncDescribeGlobalResponse['payload']['unwritab
 /** No saved configuration read yet: one list, so the name proposed stays the same. */
 const NO_SAVED_CONFIGS: readonly SyncConfigNamed[] = [];
 
+/** The two caps of a configuration that copies files, in MB. */
+export type SyncFileCaps = Pick<SyncFileCopyOption, 'maxFileSizeMB' | 'maxRunMB'>;
+
 /** The bounds of each file cap, in MB, as the extension checks them. */
-const FILE_CAP_BOUNDS: Readonly<Record<keyof SyncFileCopyOption, number>> = {
+const FILE_CAP_BOUNDS: Readonly<Record<keyof SyncFileCaps, number>> = {
   maxFileSizeMB: FILE_COPY_CEILING_MB,
   maxRunMB: SYNC_FILES_MAX_RUN_MB,
 };
@@ -471,13 +482,13 @@ const FILE_CAP_BOUNDS: Readonly<Record<keyof SyncFileCopyOption, number>> = {
  * cap's ceiling. A box emptied while typing, or a number past the ceiling,
  * comes back within them rather than refusing the run.
  */
-export function boundedCap(cap: keyof SyncFileCopyOption, megabytes: number): number {
+export function boundedCap(cap: keyof SyncFileCaps, megabytes: number): number {
   if (!Number.isFinite(megabytes)) return 1;
   return Math.min(FILE_CAP_BOUNDS[cap], Math.max(1, Math.round(megabytes)));
 }
 
 /** The caps a draft reopens on: its own, kept within bounds, or the defaults. */
-export function fileCapsOf(saved: Partial<SyncFileCopyOption> | undefined): SyncFileCopyOption {
+export function fileCapsOf(saved: Partial<SyncFileCaps> | undefined): SyncFileCaps {
   return {
     maxFileSizeMB: boundedCap(
       'maxFileSizeMB',
@@ -624,14 +635,23 @@ export function useSyncPageData(): SyncPageData {
       ? initialDraft.current.anonymize
       : undefined,
   );
-  const [fileCaps, setFileCaps] = useState<SyncFileCopyOption>(() =>
+  const [fileCaps, setFileCaps] = useState<SyncFileCaps>(() =>
     fileCapsOf(initialDraft.current.files),
   );
-  const setFileCap = useCallback((cap: keyof SyncFileCopyOption, megabytes: number) => {
+  const setFileCap = useCallback((cap: keyof SyncFileCaps, megabytes: number) => {
     setFileCaps((prev) => ({ ...prev, [cap]: boundedCap(cap, megabytes) }));
   }, []);
-  /** What the configuration carries of the files: the caps while on, nothing while off. */
-  const files = copyFiles ? fileCaps : undefined;
+  const [filesAsIs, setFilesAsIs] = useState<boolean>(
+    initialDraft.current.files?.acceptedAsIs === true,
+  );
+  /**
+   * What the configuration carries of the files: the caps while on, and
+   * their acceptance as they are when given; nothing while off.
+   */
+  const files: SyncFileCopyOption | undefined = useMemo(
+    () => (copyFiles ? { ...fileCaps, ...(filesAsIs ? { acceptedAsIs: true } : {}) } : undefined),
+    [copyFiles, fileCaps, filesAsIs],
+  );
   // Deletions are carried by a delta run only: the bridge refuses them on a
   // full one, so leaving delta turns them off rather than leaving a switch on
   // that no run would honour.
@@ -1370,6 +1390,7 @@ export function useSyncPageData(): SyncPageData {
     setMode('full');
     setCopyFiles(false);
     setFileCaps(fileCapsOf(undefined));
+    setFilesAsIs(false);
     setKeepContactPoints(false);
     setAnonymize(undefined);
     setConflictStrategy('source_wins');
@@ -1518,6 +1539,8 @@ export function useSyncPageData(): SyncPageData {
     setAnonymize,
     fileCaps,
     setFileCap,
+    filesAsIs,
+    setFilesAsIs,
     deltaBlockers,
     conflictStrategy,
     setConflictStrategy,

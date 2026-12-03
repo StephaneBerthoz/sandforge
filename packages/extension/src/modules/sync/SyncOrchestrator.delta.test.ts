@@ -13,6 +13,7 @@ import { TransformPipeline } from './TransformPipeline';
 import { ConflictResolver } from './ConflictResolver';
 import { SyncConfigStore } from './SyncConfigStore';
 import { WriteCancelledError } from './WriteCancelledError';
+import { targetWriteFieldsOf } from './targetWriteFields';
 import type { SyncDeltaReads, SyncDeltaStore } from './SyncDelta';
 import type { ConfigStore } from '../../core/storage/ConfigStore';
 
@@ -49,6 +50,8 @@ class OrgPair {
   noModstamp = false;
   /** Set when the recycle bin read fails. */
   recycleBinFails = false;
+  /** The source's time when asked, `refused` for a source that will not say it; unset, it is never asked. */
+  serverNow?: string;
 
   stamp(id: string, at: string, changes: Partial<SourceRecord> = {}): void {
     const record = this.source.find((r) => r.Id === id);
@@ -75,6 +78,13 @@ class OrgPair {
   });
 
   deltaReads: SyncDeltaReads = {
+    serverTime: vi.fn(async () => {
+      if (this.serverNow !== undefined) this.calls.push('time');
+      if (this.serverNow === undefined || this.serverNow === 'refused') {
+        throw new Error('getServerTimestamp: refused');
+      }
+      return this.serverNow;
+    }),
     latestModstamp: vi.fn(async () => {
       this.calls.push('stamp');
       if (this.noModstamp) throw new Error('No such column SystemModstamp');
@@ -602,6 +612,144 @@ describe('SyncOrchestrator — delta runs', () => {
       expect(simulation.objects[0]).toMatchObject({
         insert: 3,
         delta: { read: 'full', reason: 'first_run', changed: 3 },
+      });
+    });
+  });
+
+  describe("anchored on the org's time the watermark was read at", () => {
+    function storedEntry() {
+      const load = store.loadDelta('cfg-delta');
+      return load.kind === 'stored' ? load.state.entries[0] : undefined;
+    }
+
+    it('reads nothing again from a source nothing changed in since, hours after its last stamp', async () => {
+      orgs.serverNow = '2026-10-13T12:00:00.000Z';
+      await orchestrator().execute(deltaConfig());
+      const upsert = vi.spyOn(orgs, 'targetByKey');
+
+      const second = await orchestrator().execute(deltaConfig());
+
+      expect(storedEntry()).toMatchObject({ readAt: '2026-10-13T12:00:00.000Z' });
+      // From the watermark itself: Initech, stamped at 09:00, is not read again.
+      expect(orgs.reads).toEqual([undefined, '2026-10-13T09:00:00Z']);
+      expect(second.objectResults[0].delta).toMatchObject({ read: 'delta', changed: 0 });
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it('still reads again what a save in flight at the read could have stamped below the watermark', async () => {
+      orgs.serverNow = '2026-10-13T09:02:00.000Z';
+      await orchestrator().execute(deltaConfig());
+
+      const second = await orchestrator().execute(deltaConfig());
+
+      expect(orgs.reads).toEqual([undefined, '2026-10-13T08:57:00Z']);
+      expect(second.objectResults[0].delta).toMatchObject({ read: 'delta', changed: 1 });
+    });
+
+    it("asks the org's time once a run, before the first watermark it takes", async () => {
+      orgs.serverNow = '2026-10-13T12:00:00.000Z';
+      const two = deltaConfig({
+        objects: [accountObject(), accountObject({ objectApiName: 'Contact', insertOrder: 1 })],
+      });
+      store.save(two);
+
+      await orchestrator().execute(two);
+
+      expect(orgs.calls).toEqual(['time', 'stamp', 'read', 'stamp', 'read']);
+    });
+
+    it('records the watermark without it when the source will not say its time, and reads from five minutes before it', async () => {
+      orgs.serverNow = 'refused';
+      const first = await orchestrator().execute(deltaConfig());
+      await orchestrator().execute(deltaConfig());
+
+      expect(first.status).toBe('success');
+      expect(storedEntry()?.readAt).toBeUndefined();
+      expect(orgs.reads).toEqual([undefined, '2026-10-13T08:55:00Z']);
+    });
+  });
+
+  describe('a configuration that starts anonymizing', () => {
+    const SALT = 'a-team-salt-of-sixteen-characters';
+    const anonymizing = {
+      anonymization: {
+        mode: 'everything' as const,
+        salt: async () => ({ salt: SALT, source: 'environment' as const }),
+      },
+      describeTargetFields: async () =>
+        targetWriteFieldsOf({
+          name: 'Account',
+          fields: [
+            { name: 'Id', type: 'id', createable: false },
+            { name: 'Name', type: 'string', createable: true, length: 255 },
+            { name: 'Ext_Id__c', type: 'string', createable: true, length: 20 },
+          ],
+        }),
+    };
+
+    it('reads whole once, says why, and writes every record anonymized, then reads from its watermark', async () => {
+      await orchestrator().execute(deltaConfig());
+      expect(orgs.targetByKey('K-1')[0].Name).toBe('Acme');
+
+      const first = await orchestrator(anonymizing).execute(deltaConfig());
+      const second = await orchestrator(anonymizing).execute(deltaConfig());
+
+      expect(first.objectResults[0].delta).toMatchObject({
+        read: 'full',
+        reason: 'anonymization_changed',
+        changed: 3,
+      });
+      // Acme, unchanged since the first run, holds its pseudonym now.
+      for (const key of ['K-1', 'K-2', 'K-3']) {
+        expect(orgs.targetByKey(key)[0].Name).not.toMatch(/^(Acme|Globex|Initech)$/);
+      }
+      expect(second.objectResults[0].delta).toMatchObject({ read: 'delta' });
+    });
+
+    it('reads whole once more when the salt changes, and when it stops anonymizing', async () => {
+      await orchestrator(anonymizing).execute(deltaConfig());
+      const other = {
+        ...anonymizing,
+        anonymization: {
+          mode: 'everything' as const,
+          salt: async () => ({ salt: 'another-salt-of-sixteen-chars', source: 'file' as const }),
+        },
+      };
+
+      const salted = await orchestrator(other).execute(deltaConfig());
+      const plain = await orchestrator().execute(deltaConfig());
+
+      expect(salted.objectResults[0].delta).toMatchObject({ reason: 'anonymization_changed' });
+      expect(plain.objectResults[0].delta).toMatchObject({ reason: 'anonymization_changed' });
+    });
+
+    it('says a delta run that found nothing changed had no row to write, not that the object holds no personal field', async () => {
+      orgs.serverNow = '2026-10-13T12:00:00.000Z';
+      await orchestrator(anonymizing).execute(deltaConfig());
+
+      const calm = await orchestrator(anonymizing).execute(deltaConfig());
+      const simulation = await orchestrator({
+        ...anonymizing,
+        findInTarget: async () => new Map(),
+      }).simulate(deltaConfig());
+
+      expect(calm.objectResults[0].delta).toMatchObject({ read: 'delta', changed: 0 });
+      expect(calm.anonymization).toMatchObject({ fields: {}, noRows: ['Account'], values: 0 });
+      expect(simulation.anonymization).toMatchObject({ fields: {}, noRows: ['Account'] });
+    });
+
+    it('is said by the simulation as the run will read it', async () => {
+      await orchestrator().execute(deltaConfig());
+
+      const simulation = await orchestrator({
+        ...anonymizing,
+        findInTarget: async () => new Map(),
+      }).simulate(deltaConfig());
+
+      expect(simulation.objects[0].delta).toMatchObject({
+        read: 'full',
+        reason: 'anonymization_changed',
+        changed: 3,
       });
     });
   });

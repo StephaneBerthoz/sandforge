@@ -154,4 +154,16 @@ describe('syncConfigFileLine', () => {
         '--config-file accounts-and-contacts.sandforge-sync.json --store .sandforge/sync',
     );
   });
+
+  it('anonymizes everything on the command line as the editor does, its mode everything', () => {
+    // The file of a configuration that follows the mode says nothing of it,
+    // and the command line runs standard: the line has to carry the mode.
+    expect(syncConfigFileLine('accounts.sandforge-sync.json', 'uat', 'dev', 'everything')).toBe(
+      'npx sandforge sync --dry-run --source uat --target dev ' +
+        '--config-file accounts.sandforge-sync.json --store .sandforge/sync --anonymize-everything',
+    );
+    expect(
+      syncConfigFileLine('accounts.sandforge-sync.json', 'uat', 'dev', 'standard'),
+    ).not.toMatch(/anonymize/);
+  });
 });

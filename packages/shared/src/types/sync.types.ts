@@ -139,6 +139,13 @@ export interface SyncAnonymizationReport {
    * fields are those the detector and the rule of the mode everything name.
    */
   classificationUnread?: ApiName[];
+  /**
+   * The objects of the run no row of which reached the anonymization: a delta
+   * read that found nothing changed, an insert whose rows earlier runs all
+   * copied, an object left out or not reached. Their fields were not looked
+   * at: an empty `fields` says nothing of whether they hold personal data.
+   */
+  noRows?: ApiName[];
 }
 
 /**
@@ -153,6 +160,13 @@ export interface SyncFileCopyOption {
    * the next run copies them.
    */
   maxRunMB: number;
+  /**
+   * The files accepted as they are: a run that anonymizes its records copies
+   * their files as the source holds them, content and name, since a file
+   * cannot be anonymized. Without it, such a run is refused before it reads
+   * anything (`fileCopyRefusal`). Absent, not accepted.
+   */
+  acceptedAsIs?: boolean;
 }
 
 /**
@@ -218,10 +232,20 @@ export interface SyncFilesStorage {
  * - `not_saved`: the configuration run is not a saved one, and a watermark is
  *   kept for a saved configuration only;
  * - `removed`: a removal took back records or files a run of it had created
- *   for the object, so the copies its watermark counted on are gone.
+ *   for the object, so the copies its watermark counted on are gone;
+ * - `anonymization_changed`: the run anonymizes and its watermark was recorded
+ *   by one that did not, or the reverse, or under another salt: the records a
+ *   delta read would pass over hold in the target what the earlier run wrote.
  */
 export type SyncFullReadReason =
-  'first_run' | 'reset' | 'scope_changed' | 'unreadable' | 'no_modstamp' | 'not_saved' | 'removed';
+  | 'first_run'
+  | 'reset'
+  | 'scope_changed'
+  | 'unreadable'
+  | 'no_modstamp'
+  | 'not_saved'
+  | 'removed'
+  | 'anonymization_changed';
 
 /**
  * How an object of a delta configuration was read and what came of it.

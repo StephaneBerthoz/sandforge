@@ -66,6 +66,30 @@ describe('SyncAnonymizedLine', () => {
     );
   });
 
+  it('says no object had a row to write, never that none holds personal data, when no row reached it', () => {
+    render(
+      <SyncAnonymizedLine
+        report={{ ...REPORT, fields: {}, values: 0, noRows: ['Contact', 'Lead'] }}
+        testId="line"
+      />,
+    );
+
+    const said = screen.getByTestId('line').textContent ?? '';
+    expect(said).toContain(
+      'No row of Contact, Lead to write: none of their fields was looked at, and nothing of them was anonymized.',
+    );
+    expect(said).not.toContain('holds personal data');
+    expect(said).not.toContain('values replaced');
+  });
+
+  it('names beside the fields anonymized the objects that had no row to write', () => {
+    render(<SyncAnonymizedLine report={{ ...REPORT, noRows: ['Account'] }} testId="line" />);
+
+    const said = screen.getByTestId('line').textContent ?? '';
+    expect(said).toContain('4 personal fields anonymized before the write');
+    expect(said).toContain('No row of Account to write');
+  });
+
   it('speaks the panel’s language', async () => {
     i18n.addResourceBundle('fr', 'translation', fr);
     await act(async () => {

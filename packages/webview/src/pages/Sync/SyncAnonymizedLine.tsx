@@ -15,10 +15,14 @@ export interface SyncAnonymizedLineProps {
 /**
  * What a Sync run anonymized before it wrote, as the results step, the
  * history detail and a simulation say it: how many personal fields of which
- * objects, the values replaced, the salt the pseudonyms are keyed by — said
- * when it was drawn for the run alone —, the field the write matched on
- * written as read, and the objects whose classification was not read. Names
- * and counts alone: no value.
+ * objects, the values replaced, the objects that had no row to write, the
+ * salt the pseudonyms are keyed by — said when it was drawn for the run
+ * alone —, the field the write matched on written as read, and the objects
+ * whose classification was not read. Names and counts alone: no value.
+ *
+ * An object no row of which reached the anonymization — a delta read that
+ * found nothing changed — had none of its fields looked at: said as such,
+ * never as "no field holds personal data".
  */
 export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
   report,
@@ -32,16 +36,29 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
   const count = objects.reduce((sum, [, fields]) => sum + fields.length, 0);
   const listed = objects.map(([object, fields]) => `${object} ${fields.length}`).join(', ');
   const fingerprint = report.saltFingerprint;
+  const noRows = report.noRows ?? [];
+  const noRowsLine =
+    noRows.length > 0 ? (
+      <p className={count === 0 ? 'text-text-primary' : 'text-text-secondary'}>
+        {t('sync.anonymize.noRows', { count: noRows.length, objects: noRows.join(', ') })}
+      </p>
+    ) : null;
   return (
     <div className="flex flex-col gap-0.5 text-xs" data-testid={testId}>
-      <p className="text-text-primary">
-        {count === 0
-          ? t('sync.anonymize.none')
-          : simulated
-            ? t('sync.anonymize.wouldFields', { count, objects: listed })
-            : t('sync.anonymize.fields', { count, objects: listed })}
-        {report.values !== undefined && ` ${t('sync.anonymize.values', { count: report.values })}`}
-      </p>
+      {count === 0 && noRowsLine ? (
+        noRowsLine
+      ) : (
+        <p className="text-text-primary">
+          {count === 0
+            ? t('sync.anonymize.none')
+            : simulated
+              ? t('sync.anonymize.wouldFields', { count, objects: listed })
+              : t('sync.anonymize.fields', { count, objects: listed })}
+          {report.values !== undefined &&
+            ` ${t('sync.anonymize.values', { count: report.values })}`}
+        </p>
+      )}
+      {count > 0 && noRowsLine}
       <p className="text-text-secondary">
         {report.saltSource === 'run'
           ? t('sync.anonymize.runSalt', { fingerprint })

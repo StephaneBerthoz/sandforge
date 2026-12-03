@@ -881,6 +881,33 @@ describe('the files options of the command line', () => {
     expect(run.message).toContain('--max-run-mb takes a whole number from 1 to 2000');
   });
 
+  it('accepts the files as they are with --files-as-is, which goes with --files alone', () => {
+    expect(buildConfig(parseArgs(argv(...MINIMAL, '--files', '--files-as-is'))).files).toEqual({
+      maxFileSizeMB: 10,
+      maxRunMB: 100,
+      acceptedAsIs: true,
+    });
+    const alone = refuse(...MINIMAL, '--files-as-is');
+    expect(alone.code).toBe(2);
+    expect(alone.message).toContain('--files-as-is goes with --files');
+  });
+
+  it('takes the acceptance of a saved configuration from its file, never from the line', () => {
+    const { code, message } = refuse(
+      '--config-file',
+      'cfg.json',
+      '--store',
+      'state',
+      '--source',
+      'SRC',
+      '--target',
+      'TGT',
+      '--files-as-is',
+    );
+    expect(code).toBe(2);
+    expect(message).toContain('--files-as-is');
+  });
+
   it('names --files, not a box of the panel, for an object that keeps its content in a file body', () => {
     const { code, message } = refuse(
       '--source',

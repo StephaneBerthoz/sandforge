@@ -12,6 +12,7 @@
  * dates it was saved, a salt — goes into a file that is handed on.
  */
 
+import { ANONYMIZE_EVERYTHING_FLAG, type RunAnonymizationMode } from './anonymization-mode.js';
 import { fileNameOf, sandforgeDryRunLine } from './command-line.js';
 
 /** What a configuration's file is named with: `accounts.sandforge-sync.json`. */
@@ -139,9 +140,23 @@ export function syncConfigFromFile(
 /**
  * The line that runs a configuration's file from a terminal, as a dry run:
  * between the two orgs by their aliases, the file as Export names it, kept
- * between runs in the project's `.sandforge` folder.
+ * between runs in the project's `.sandforge` folder — and, in the mode
+ * everything, with `--anonymize-everything`.
+ *
+ * A configuration that follows the mode keeps no `anonymize`, so that it
+ * follows it wherever it runs; and the command line runs `standard` unless
+ * told. Copied without the mode from an editor anonymizing everything, the
+ * line wrote names, addresses and birthdates as the source held them, and
+ * its dry run said nothing of it.
+ *
+ * @param mode - The editor's mode; absent, `standard`.
  */
-export function syncConfigFileLine(fileName: string, source: string, target: string): string {
+export function syncConfigFileLine(
+  fileName: string,
+  source: string,
+  target: string,
+  mode?: RunAnonymizationMode,
+): string {
   return sandforgeDryRunLine(
     ['sync'],
     [
@@ -153,6 +168,7 @@ export function syncConfigFileLine(fileName: string, source: string, target: str
       fileName,
       '--store',
       SYNC_CONFIG_STORE_DIR,
+      ...(mode === 'everything' ? [ANONYMIZE_EVERYTHING_FLAG] : []),
     ],
   );
 }

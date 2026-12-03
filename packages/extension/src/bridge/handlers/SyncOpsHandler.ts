@@ -2095,6 +2095,7 @@ export class SyncOpsHandler implements DomainHandler {
       {
         query: async (q, options) => sourceConn.query<Record<string, unknown>>(q, options),
         queryMore: async (url) => sourceConn.queryMore<Record<string, unknown>>(url),
+        serverTime: async () => (await sourceConn.soap.getServerTimestamp()).timestamp,
       },
       {
         query: async (q) => targetConn.query<Record<string, unknown>>(q),

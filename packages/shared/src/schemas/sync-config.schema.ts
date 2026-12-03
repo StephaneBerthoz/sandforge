@@ -4,11 +4,14 @@ import { SYNC_CONFLICT_STRATEGIES } from '../constants/sync-conflict-strategies.
 
 /**
  * A configuration's choice to copy the files of the records it writes: two
- * whole numbers of megabytes, the largest file no more than one call carries.
+ * whole numbers of megabytes, the largest file no more than one call carries,
+ * and whether the files are accepted as they are, for a run that anonymizes
+ * its records — named here, as parsing drops what the schema does not name.
  */
 export const syncFileCopyOptionSchema = z.object({
   maxFileSizeMB: z.number().int().min(1).max(FILE_COPY_CEILING_MB),
   maxRunMB: z.number().int().min(1).max(SYNC_FILES_MAX_RUN_MB),
+  acceptedAsIs: z.boolean().optional(),
 });
 
 /** Transform rule configuration */

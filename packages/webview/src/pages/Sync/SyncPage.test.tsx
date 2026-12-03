@@ -1400,6 +1400,74 @@ describe('SyncPage', () => {
       expect(screen.getByText(/never as a second file/)).toBeDefined();
     });
 
+    describe('files of records it anonymizes', () => {
+      const withFiles = {
+        direction: 'source_to_target',
+        mode: 'full',
+        conflictStrategy: 'source_wins',
+        sourceOrgId: 'org-1',
+        targetOrgId: 'org-2',
+        objectEntries: [upsertEntry],
+        mappingsByObject: {},
+        transforms: [],
+        anonymize: true,
+        files: { maxFileSizeMB: 10, maxRunMB: 100 },
+      };
+
+      it('holds Run and Simulate until the files are accepted as they are, says why, and offers the box', () => {
+        useOrgStore.setState({ orgs: mockOrgs });
+        draft.value = { ...withFiles, currentStep: 4 };
+        render(<SyncPage />);
+
+        const why = screen.getByTestId('sync-files-as-is-needed');
+        expect(why.textContent).toContain('accept under Options that the files are copied');
+        const run = screen.getByTestId('sync-run') as HTMLButtonElement;
+        expect(run.disabled).toBe(true);
+        expect(run.getAttribute('aria-describedby')).toContain(why.id);
+        expect(screen.getByTestId('sync-simulate').getAttribute('aria-describedby')).toContain(
+          why.id,
+        );
+
+        fireEvent.click(screen.getByTestId('sync-files-as-is-open'));
+        expect(screen.getByTestId('sync-files-as-is').textContent).toContain(
+          'its content and its name are copied as the source holds them',
+        );
+        const accept = screen.getByTestId('sync-files-as-is-accept') as HTMLInputElement;
+        expect(accept.checked).toBe(false);
+        fireEvent.click(accept);
+        expect(accept.checked).toBe(true);
+      });
+
+      it('sends the acceptance with the configuration it runs', () => {
+        useOrgStore.setState({ orgs: mockOrgs });
+        draft.value = {
+          ...withFiles,
+          currentStep: 4,
+          files: { maxFileSizeMB: 10, maxRunMB: 100, acceptedAsIs: true },
+        };
+        const { rerender } = render(<SyncPage />);
+        expect(screen.queryByTestId('sync-files-as-is-needed')).toBeNull();
+
+        fireEvent.click(screen.getByTestId('sync-files-save'));
+        const saved = (mockSaveConfigMutate.mock.calls[0][0] as { config: { id: string } }).config;
+        mockSaveConfigMutationState.data = { success: true, id: saved.id };
+        rerender(<SyncPage />);
+        fireEvent.click(screen.getByTestId('sync-run'));
+
+        expect(
+          (mockExecuteMutate.mock.calls[0][0] as { config: { files?: unknown } }).config.files,
+        ).toEqual({ maxFileSizeMB: 10, maxRunMB: 100, acceptedAsIs: true });
+      });
+
+      it('asks nothing of the files when the run does not anonymize', () => {
+        useOrgStore.setState({ orgs: mockOrgs });
+        draft.value = { ...withFiles, currentStep: 0, anonymize: undefined };
+        render(<SyncPage />);
+
+        expect(screen.queryByTestId('sync-files-as-is')).toBeNull();
+      });
+    });
+
     it('says on the results how each object was read and what it deleted', () => {
       draft.value = {
         currentStep: 5,

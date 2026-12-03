@@ -13,6 +13,7 @@ import { TransformPipeline } from './TransformPipeline';
 import { ConflictResolver } from './ConflictResolver';
 import { SyncConfigStore } from './SyncConfigStore';
 import { SyncRunFailure } from './SyncRunFailure';
+import { targetWriteFieldsOf } from './targetWriteFields';
 import type { SyncDeltaReads } from './SyncDelta';
 import type { SyncFileDeps } from './SyncFiles';
 import type { ConfigStore } from '../../core/storage/ConfigStore';
@@ -773,6 +774,60 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
 
     await expect(run).rejects.toThrow('Files are copied by a saved configuration only');
     expect(orgs.target.size).toBe(0);
+  });
+
+  describe('a run that anonymizes its records', () => {
+    const everything = { anonymization: { mode: 'everything' as const } };
+
+    it('is refused, nothing read or written, until the files are accepted as they are', async () => {
+      const run = orchestrator(everything).execute(config());
+
+      await expect(run).rejects.toBeInstanceOf(SyncRunFailure);
+      await expect(run).rejects.toThrow(/a file cannot be anonymized/);
+      await expect(run).rejects.toThrow(/turn the files off/);
+      expect(orgs.target.size).toBe(0);
+      expect(orgs.copy.remainingFileStorageMB).not.toHaveBeenCalled();
+      expect(orgs.fileQueries).toEqual([]);
+    });
+
+    it('is refused as well when the configuration asks to anonymize in the mode standard', async () => {
+      const run = orchestrator().execute(config({ anonymize: true }));
+
+      await expect(run).rejects.toThrow(/a file cannot be anonymized/);
+      expect(orgs.target.size).toBe(0);
+    });
+
+    it('is said refused by the simulation, as the run would be', async () => {
+      const simulation = await orchestrator(everything).simulate(config());
+
+      expect(simulation.error).toMatch(/a file cannot be anonymized/);
+      expect(orgs.fileQueries).toEqual([]);
+    });
+
+    it('copies the files once they are accepted as they are', async () => {
+      const result = await orchestrator({
+        ...everything,
+        describeTargetFields: async () =>
+          targetWriteFieldsOf({
+            name: 'Account',
+            fields: [
+              { name: 'Id', type: 'id', createable: false },
+              { name: 'Name', type: 'string', createable: true, length: 255 },
+              { name: 'Ext_Id__c', type: 'string', createable: true, length: 20 },
+            ],
+          }),
+      }).execute(config({ files: { maxFileSizeMB: 10, maxRunMB: 100, acceptedAsIs: true } }));
+
+      expect(result.status).toBe('success');
+      expect(orgs.copy.insertFile).toHaveBeenCalled();
+    });
+
+    it('copies them as before when the configuration does not anonymize, in the mode everything', async () => {
+      const result = await orchestrator(everything).execute(config({ anonymize: false }));
+
+      expect(result.status).toBe('success');
+      expect(orgs.copy.insertFile).toHaveBeenCalled();
+    });
   });
 
   it('reads nothing about files when the configuration does not copy them', async () => {

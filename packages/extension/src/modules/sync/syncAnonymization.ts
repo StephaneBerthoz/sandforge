@@ -378,11 +378,19 @@ export class SyncRunAnonymizer {
 
   private constructor(
     salt: string,
-    private readonly saltSource: SyncSaltSource,
+    /** Where its salt came from. */
+    readonly saltSource: SyncSaltSource,
     private readonly classification: OrgClassificationRead | undefined,
+    /** The objects the run writes, in its order: those no row of which reaches it are said. */
+    private readonly objectApiNames: readonly string[],
   ) {
     this.pseudonyms = new DeterministicPseudonymizer(salt);
     this.digest = (input) => createHmac('sha256', salt).update(`redact|${input}`).digest('hex');
+  }
+
+  /** The fingerprint of its salt (12 hex characters), the only thing of it ever said. */
+  get saltFingerprint(): string {
+    return this.pseudonyms.saltFingerprint;
   }
 
   /** The key a long text's redaction draws its replacements with: the salt's. */
@@ -401,15 +409,14 @@ export class SyncRunAnonymizer {
     // A keeper that could not keep one is said as a salt of the run's own,
     // which anonymizes all the same.
     const kept = await (deps?.salt?.() ?? Promise.resolve(undefined)).catch(() => undefined);
+    const objects = [...new Set(objectApiNames)];
     let classification: OrgClassificationRead | undefined;
     if (deps?.readClassification) {
-      classification = await deps
-        .readClassification([...new Set(objectApiNames)])
-        .catch((): undefined => undefined);
+      classification = await deps.readClassification(objects).catch((): undefined => undefined);
     }
     return kept
-      ? new SyncRunAnonymizer(kept.salt, kept.source, classification)
-      : new SyncRunAnonymizer(newFrozenSalt(), 'run', classification);
+      ? new SyncRunAnonymizer(kept.salt, kept.source, classification, objects)
+      : new SyncRunAnonymizer(newFrozenSalt(), 'run', classification, objects);
   }
 
   /**
@@ -468,8 +475,14 @@ export class SyncRunAnonymizer {
 
   /**
    * What the run anonymized, by object: the fields, the match fields written
-   * as read, the salt's fingerprint and where it came from, and the objects
-   * whose classification was not read. Names and counts alone.
+   * as read, the salt's fingerprint and where it came from, the objects
+   * whose classification was not read, and those no row of which reached it.
+   * Names and counts alone.
+   *
+   * An object's fields are chosen with its first rows: one that had none — a
+   * delta read that found nothing changed, an insert whose rows earlier runs
+   * all copied — was left out of `fields`, which every line then read as "no
+   * field of it holds personal data".
    *
    * @param ran - Whether it is a run's, which counts the values it replaced.
    */
@@ -485,6 +498,7 @@ export class SyncRunAnonymizer {
       const read = this.classification?.objects.get(objectApiName);
       if (!read || read.refused !== undefined) unread.push(objectApiName);
     }
+    const noRows = this.objectApiNames.filter((name) => !this.objects.has(name));
     return {
       fields,
       ...(Object.keys(matchedAsRead).length > 0 ? { matchedAsRead } : {}),
@@ -492,6 +506,7 @@ export class SyncRunAnonymizer {
       saltFingerprint: this.pseudonyms.saltFingerprint,
       saltSource: this.saltSource,
       ...(unread.length > 0 ? { classificationUnread: unread } : {}),
+      ...(noRows.length > 0 ? { noRows } : {}),
     };
   }
 }
@@ -506,23 +521,36 @@ const SALT_SOURCE_WORDS: Readonly<Record<SyncSaltSource, string>> = {
 
 /**
  * What a run says of its anonymization, as the command line prints it: the
- * fields per object, the match fields written as read, the salt, and the
- * objects whose classification was not read. Names and counts alone.
+ * fields per object, the objects that had no row to write, the match fields
+ * written as read, the salt, and the objects whose classification was not
+ * read. Names and counts alone.
  */
 export function syncAnonymizationLines(report: SyncAnonymizationReport): string[] {
   const objects = Object.entries(report.fields).sort(
     ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
   );
   const total = objects.reduce((sum, [, names]) => sum + names.length, 0);
+  const noRows = report.noRows ?? [];
   const lines = [
-    total === 0
-      ? 'anonymize: no field of the objects it writes holds personal data'
-      : `anonymize: ${total} personal field(s) of ${objects.length} object(s) anonymized before ` +
+    total > 0
+      ? `anonymize: ${total} personal field(s) of ${objects.length} object(s) anonymized before ` +
         `the write: ${objects.map(([object, names]) => `${object} ${names.length}`).join(', ')}` +
         (report.values !== undefined ? `; ${report.values} value(s) replaced` : '') +
-        ' (--json names each)',
-    `  pseudonyms keyed by the salt ${report.saltFingerprint} (${SALT_SOURCE_WORDS[report.saltSource]})`,
+        ' (--json names each)'
+      : noRows.length > 0
+        ? `anonymize: no row of ${noRows.join(', ')} to write: none of their fields was looked ` +
+          'at, nothing anonymized'
+        : 'anonymize: no field of the objects it writes holds personal data',
   ];
+  if (total > 0 && noRows.length > 0) {
+    lines.push(
+      `  no row of ${noRows.join(', ')} to write: none of ${noRows.length === 1 ? 'its' : 'their'} ` +
+        'fields was looked at',
+    );
+  }
+  lines.push(
+    `  pseudonyms keyed by the salt ${report.saltFingerprint} (${SALT_SOURCE_WORDS[report.saltSource]})`,
+  );
   for (const [object, field] of Object.entries(report.matchedAsRead ?? {})) {
     lines.push(
       `  ${object}.${field}: personal, written as read: the write matches the target's records on it`,

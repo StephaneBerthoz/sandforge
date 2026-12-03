@@ -19,6 +19,7 @@ import {
   SF_LIMITS,
   TRANSFORM_RULE_BAD_PATTERN,
   TRANSFORM_RULE_NO_FIELD,
+  fileCopyRefusal,
   fieldlessTransformRefusal,
   fieldlessTransformRules,
   sanitizeSoqlObjectName,
@@ -110,6 +111,7 @@ import {
   type RunCurrencies,
 } from '../../core/common/recordCurrencies.js';
 import {
+  anonymizedWithOf,
   changedSinceLiteral,
   deletionKeyOf,
   deletionNotes,
@@ -400,6 +402,16 @@ export interface SyncOrchestratorDeps {
 
 /** What {@link SyncOrchestrator.syncObject} answers for an object a cancel stopped before its write. */
 const NOT_WRITTEN: unique symbol = Symbol('not written');
+
+/**
+ * What one run of a delta configuration reads its objects from: the
+ * watermarks the store holds — `null` when none can be kept — and what the
+ * run anonymizes with (`anonymizedWithOf`), which they are read against.
+ */
+interface DeltaRun {
+  stored: SyncDeltaLoad | null;
+  anonymizedWith?: string;
+}
 
 /**
  * What the objects of one run, or of one simulation, share as it goes: what
@@ -905,6 +917,18 @@ function earlierUnreadRefusal(unread: string, inserts: readonly SyncObjectConfig
 export const SYNC_EARLIER_UNREAD = 'SYNC_EARLIER_UNREAD';
 
 /**
+ * Why a run that anonymizes its records and copies their files, the files
+ * not accepted as they are, is refused: with the three places the
+ * acceptance is given, and the other way through.
+ */
+const SYNC_FILES_AS_IS_REFUSAL =
+  'This run anonymizes its records, and a file cannot be anonymized: its content and its name ' +
+  'would be copied as the source holds them. Accept that the files are copied as they are -- ' +
+  'the box under the files option of the Sync page, files.acceptedAsIs in the ' +
+  'configuration, or --files-as-is beside --files on the command line --, or turn the files ' +
+  'off. Nothing was read or written.';
+
+/**
  * The objects whose records may be person accounts', which take storage of
  * their own size, in lower case: an SFDMU query's `from account` keeps its
  * case, and the org reads it as `Account`.
@@ -1287,7 +1311,12 @@ export class SyncOrchestrator {
     // The objects whose records created without a record type the run reads
     // back once its writes are through: none when it has no way to read.
     const readsBack = this.deps.queryTargetRows ? typed : new Set<string>();
-    const deltaLoad = this.deltaLoadOf(config);
+    // The personal data of every row anonymized before it is written, in the
+    // mode everything or as the configuration asks: see `syncAnonymization`.
+    // Made before the first read is planned: a delta object's watermark
+    // recorded under another anonymization has it read whole.
+    const anonymizer = await this.anonymizerOf(config, sortedObjects);
+    const deltaLoad = this.deltaLoadOf(config, anonymizer);
     /** The run refused before its first write, with nothing written. */
     const refuse = (message: string, code: string): SyncRunRefused =>
       new SyncRunRefused(
@@ -1462,9 +1491,6 @@ export class SyncOrchestrator {
     // The emails and phone numbers of every row made unreachable before it is
     // written, unless the configuration keeps them: see `syncContactPoints`.
     const contactPoints = contactPointsOfRun(config);
-    // The personal data of every row anonymized before it is written, in the
-    // mode everything or as the configuration asks: see `syncAnonymization`.
-    const anonymizer = await this.anonymizerOf(config, sortedObjects);
 
     // What each write wrote or linked, added to the configuration's pairs as
     // it answers: see `idMap`.
@@ -1767,6 +1793,9 @@ export class SyncOrchestrator {
     // run's share so far, only the last object got there, and the view ended
     // on "Partitions 1/N"; an object left out was not reported at all.
     let partitionIndex = 0;
+    // The org's time before the first watermark is taken, recorded with each.
+    const readAt = await this.timeBeforeTheMarks(deltaLoad);
+    const anonymizedWith = deltaLoad?.anonymizedWith;
     for (const [index, objectConfig] of sortedObjects.entries()) {
       // A pause holds the run here, between two objects; a cancel ends it.
       await this.deps.pauseGate?.whilePaused(this.deps.signal);
@@ -1834,7 +1863,8 @@ export class SyncOrchestrator {
       // taken from the source before it is — the org's own time.
       const { plan, mark } = await this.readPlan(config, objectConfig, deltaLoad);
       const read: ObjectRead = {
-        changedSince: plan?.read === 'delta' ? changedSinceLiteral(plan.since) : undefined,
+        changedSince:
+          plan?.read === 'delta' ? changedSinceLiteral(plan.since, plan.readAt) : undefined,
         rows: 0,
         cut: false,
       };
@@ -2030,6 +2060,8 @@ export class SyncOrchestrator {
             fingerprint,
             recordedAt: new Date().toISOString(),
             ...(filesSeen !== undefined ? { filesSeen } : {}),
+            ...(readAt !== undefined ? { readAt } : {}),
+            ...(anonymizedWith !== undefined ? { anonymizedWith } : {}),
           });
           return watermark;
         } catch (err: unknown) {
@@ -2259,14 +2291,43 @@ export class SyncOrchestrator {
   }
 
   /**
-   * The watermarks of a delta configuration: `undefined` for a full one,
-   * `null` when none can be kept — a configuration that is not saved, or a
-   * run given nowhere to keep them.
+   * The watermarks of a delta configuration, `undefined` for a full one —
+   * `null` when none can be kept: a configuration that is not saved, or a
+   * run given nowhere to keep them — with what the run anonymizes with, which
+   * they are read against.
+   *
+   * @param anonymizer - What anonymizes the run's rows, when it anonymizes.
    */
-  private deltaLoadOf(config: SyncConfig): SyncDeltaLoad | null | undefined {
+  private deltaLoadOf(
+    config: SyncConfig,
+    anonymizer: SyncRunAnonymizer | undefined,
+  ): DeltaRun | undefined {
     if (config.mode !== 'delta') return undefined;
-    if (!this.deps.deltaStore || !this.deps.deltaReads) return null;
-    return this.deps.deltaStore.load(config.id);
+    const anonymizedWith = anonymizedWithOf(anonymizer);
+    const run = anonymizedWith !== undefined ? { anonymizedWith } : {};
+    if (!this.deps.deltaStore || !this.deps.deltaReads) return { stored: null, ...run };
+    return { stored: this.deps.deltaStore.load(config.id), ...run };
+  }
+
+  /** How one object of a delta run is read, from what the store holds (`planObjectRead`). */
+  private planOf(
+    config: SyncConfig,
+    objectConfig: SyncObjectConfig,
+    load: DeltaRun,
+  ): ObjectReadPlan {
+    return planObjectRead(config, objectConfig, load.stored, load.anonymizedWith);
+  }
+
+  /**
+   * The source org's time, read once by a run before the first watermark it
+   * takes, recorded with each: the next read starts from it. `undefined` when
+   * the source will not say it, or the run keeps no watermark: they are then
+   * recorded without it, and the next read starts five minutes before them.
+   */
+  private async timeBeforeTheMarks(load: DeltaRun | undefined): Promise<string | undefined> {
+    const reads = this.deps.deltaReads;
+    if (!load || load.stored === null || !reads?.serverTime) return undefined;
+    return reads.serverTime().catch((): undefined => undefined);
   }
 
   /**
@@ -2278,10 +2339,10 @@ export class SyncOrchestrator {
   private async readPlan(
     config: SyncConfig,
     objectConfig: SyncObjectConfig,
-    load: SyncDeltaLoad | null | undefined,
+    load: DeltaRun | undefined,
   ): Promise<{ plan: ObjectReadPlan | null; mark: string | null }> {
     if (load === undefined) return { plan: null, mark: null };
-    const plan = planObjectRead(config, objectConfig, load);
+    const plan = this.planOf(config, objectConfig, load);
     const reads = this.deps.deltaReads;
     if (!reads || (plan.read === 'full' && plan.reason === 'not_saved')) {
       return { plan, mark: null };
@@ -2406,7 +2467,7 @@ export class SyncOrchestrator {
   private async countRun(
     config: SyncConfig,
     objects: readonly SyncObjectConfig[],
-    load: SyncDeltaLoad | null | undefined,
+    load: DeltaRun | undefined,
     gated: boolean,
   ): Promise<
     | { counted: ReadonlyMap<string, { rows: number; personAccounts?: number }> }
@@ -2418,9 +2479,11 @@ export class SyncOrchestrator {
     const counted = new Map<string, { rows: number; personAccounts?: number }>();
     try {
       for (const objectConfig of objects) {
-        const plan = load === undefined ? null : planObjectRead(config, objectConfig, load);
+        const plan = load === undefined ? null : this.planOf(config, objectConfig, load);
         const read: SourceRead | undefined =
-          plan?.read === 'delta' ? { changedSince: changedSinceLiteral(plan.since) } : undefined;
+          plan?.read === 'delta'
+            ? { changedSince: changedSinceLiteral(plan.since, plan.readAt) }
+            : undefined;
         const rows = read
           ? await count(config.sourceOrgId, objectConfig, read)
           : await count(config.sourceOrgId, objectConfig);
@@ -2606,7 +2669,7 @@ export class SyncOrchestrator {
     ordered: readonly SyncObjectConfig[],
     unwritable: ReadonlyMap<string, TargetRefusal>,
     lookups: ReadonlyMap<string, readonly WriteLookup[]>,
-    load: SyncDeltaLoad | null | undefined,
+    load: DeltaRun | undefined,
     earlier: ReadonlyMap<string, string> | undefined,
     copied: AlreadyCopied,
     standardPricebooks: () => Promise<StandardPricebooks | undefined>,
@@ -2631,10 +2694,10 @@ export class SyncOrchestrator {
       currencies,
       matched,
       read: async (objectConfig) => {
-        const plan = load === undefined ? null : planObjectRead(config, objectConfig, load);
+        const plan = load === undefined ? null : this.planOf(config, objectConfig, load);
         if (plan?.read === 'delta') {
           return this.deps.querySource(config.sourceOrgId, objectConfig, {
-            changedSince: changedSinceLiteral(plan.since),
+            changedSince: changedSinceLiteral(plan.since, plan.readAt),
           });
         }
         const records = await this.deps.querySource(config.sourceOrgId, objectConfig);
@@ -2823,8 +2886,13 @@ export class SyncOrchestrator {
       ...ending,
     });
 
-    // A simulation reads the watermarks a run would read, and records none.
-    const deltaLoad = this.deltaLoadOf(config);
+    // The rows anonymized as the run anonymizes them, which a bidirectional
+    // configuration compares with the target's: said once the simulation
+    // reads its objects.
+    const anonymizer = await this.anonymizerOf(config, ordered);
+    // A simulation reads the watermarks a run would read, against what it
+    // anonymizes with, and records none.
+    const deltaLoad = this.deltaLoadOf(config, anonymizer);
     // And finds the files a run would copy, as the run finds them before its
     // first write; what refuses the run stops the simulation there.
     try {
@@ -2909,9 +2977,6 @@ export class SyncOrchestrator {
         writeCheckUnread = err instanceof Error ? err.message : String(err);
       }
     }
-    // The rows anonymized as the run anonymizes them, which a bidirectional
-    // configuration compares with the target's.
-    const anonymizer = await this.anonymizerOf(config, ordered);
     if (anonymizer) anonymized.by = anonymizer;
     const run: RunContext = {
       links: new SyncRunLinks(earlier.links),
@@ -3095,7 +3160,7 @@ export class SyncOrchestrator {
   private async simulateObject(
     config: SyncConfig,
     objectConfig: SyncObjectConfig,
-    deltaLoad: SyncDeltaLoad | null | undefined,
+    deltaLoad: DeltaRun | undefined,
     run: RunContext,
     copied?: ReadonlySet<string>,
     refusal?: TargetRefusal,
@@ -3105,7 +3170,8 @@ export class SyncOrchestrator {
     const leftOut = new RowsLeftToThePlatform();
     const { plan } = await this.readPlan(config, objectConfig, deltaLoad);
     const read: ObjectRead = {
-      changedSince: plan?.read === 'delta' ? changedSinceLiteral(plan.since) : undefined,
+      changedSince:
+        plan?.read === 'delta' ? changedSinceLiteral(plan.since, plan.readAt) : undefined,
       rows: 0,
       cut: false,
     };
@@ -3502,14 +3568,15 @@ export class SyncOrchestrator {
   private async noteLeftOutRefused(
     config: SyncConfig,
     objectConfig: SyncObjectConfig,
-    deltaLoad: SyncDeltaLoad | null | undefined,
+    deltaLoad: DeltaRun | undefined,
     run: RunContext,
     copied?: ReadonlySet<string>,
   ): Promise<void> {
     if (!createsRecords(objectConfig.operation)) return;
     const { plan } = await this.readPlan(config, objectConfig, deltaLoad);
     const read: ObjectRead = {
-      changedSince: plan?.read === 'delta' ? changedSinceLiteral(plan.since) : undefined,
+      changedSince:
+        plan?.read === 'delta' ? changedSinceLiteral(plan.since, plan.readAt) : undefined,
       rows: 0,
       cut: false,
     };
@@ -4007,15 +4074,24 @@ export class SyncOrchestrator {
    * will make of it — on a delta read, from its watermark. `undefined` for a
    * configuration that copies none, which reads no file at all.
    *
-   * @throws {SyncFilesRefusedError} When the run may not copy files: see `planRunFiles`.
+   * @throws {SyncFilesRefusedError} When the run may not copy files: see `planRunFiles`;
+   *   or when it anonymizes its records and the files were not accepted as they are.
    */
   private async planFiles(
     config: SyncConfig,
     objects: readonly SyncObjectConfig[],
-    load: SyncDeltaLoad | null | undefined,
+    load: DeltaRun | undefined,
   ): Promise<SyncFilePlan | undefined> {
     const option = config.files;
     if (!option) return undefined;
+    // A file cannot be anonymized: a run that anonymizes its records copies
+    // their files as the source holds them, content and name, once the user
+    // accepted it — as a Forge clone does (`fileCopyRefusal`). Sync copied
+    // them unasked, while it said every personal field was anonymized.
+    const anonymizes = syncAnonymizes(config, this.deps.anonymization?.mode);
+    if (fileCopyRefusal(anonymizes, option.acceptedAsIs === true) !== null) {
+      throw new SyncFilesRefusedError(SYNC_FILES_AS_IS_REFUSAL);
+    }
     const deps = this.deps.files;
     if (!deps) {
       throw new SyncFilesRefusedError(
@@ -4029,12 +4105,12 @@ export class SyncOrchestrator {
       deps,
       tie: (objectConfig, sourceIds) => this.tieToTarget(config, objectConfig, sourceIds),
       objects: objects.map((objectConfig) => {
-        const plan = load === undefined ? null : planObjectRead(config, objectConfig, load);
+        const plan = load === undefined ? null : this.planOf(config, objectConfig, load);
         return {
           objectConfig,
           ...(plan?.read === 'delta'
             ? {
-                changedSince: changedSinceLiteral(plan.since),
+                changedSince: changedSinceLiteral(plan.since, plan.readAt),
                 ...(plan.filesSeen !== undefined ? { filesSeen: plan.filesSeen } : {}),
               }
             : {}),

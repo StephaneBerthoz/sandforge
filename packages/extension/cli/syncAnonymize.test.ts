@@ -84,6 +84,14 @@ describe('syncAnonymizeLine', () => {
       'anonymize: off, as the configuration says (anonymize: false)',
     );
   });
+
+  it('says the files go as the source holds them, accepted so, rather than letting the records suggest they are covered', () => {
+    const files = { maxFileSizeMB: 10, maxRunMB: 100, acceptedAsIs: true };
+    expect(syncAnonymizeLine('everything', { files }, true, kept)).toMatch(
+      /; the files of the records copied as the source holds them, content and name \(accepted as they are\)$/,
+    );
+    expect(syncAnonymizeLine('everything', {}, true, kept)).not.toContain('files');
+  });
 });
 
 describe('syncAnonymizationJson', () => {

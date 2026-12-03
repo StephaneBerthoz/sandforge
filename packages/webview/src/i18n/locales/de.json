@@ -1848,9 +1848,10 @@
         "unreadable": "Vollständig gelesen (das gespeicherte Wasserzeichen war nicht lesbar)",
         "no_modstamp": "Vollständig gelesen (die Quelle liefert für dieses Objekt kein SystemModstamp)",
         "not_saved": "Vollständig gelesen (keine gespeicherte Konfiguration: es wird kein Wasserzeichen aufbewahrt)",
-        "removed": "Vollständig gelesen (ein Entfernen hat geschriebene Kopien zurückgenommen)"
+        "removed": "Vollständig gelesen (ein Entfernen hat geschriebene Kopien zurückgenommen)",
+        "anonymization_changed": "Vollständig gelesen (Anonymisierung ein- oder ausgeschaltet oder anderes Salt)"
       },
-      "toggleDetails": "Jedes Objekt liest die Datensätze, die seine Quelle seit seinem letzten erfolgreichen Lauf geändert hat, und beginnt fünf Minuten früher, um Speicherungen zu erfassen, die während eines Lesevorgangs festgeschrieben wurden. Der erste Lauf, ein Lauf nach einer Änderung von Filter, Feldern, Schlüssel oder Zuordnung oder nach dem Ein- oder Ausschalten der Dateien und ein Lauf nach „Nächstes Mal vollständig ausführen“ lesen alles. Was ein Delta-Lauf zweimal liest, schreibt er zweimal; daher muss jedes Objekt per Upsert auf eine External ID oder per Aktualisierung geschrieben werden. Ein Wasserzeichen wird nur für eine gespeicherte Konfiguration aufbewahrt: Speichern Sie sie und führen Sie sie dann hier, aus den gespeicherten Konfigurationen oder per Zeitplan aus.",
+      "toggleDetails": "Jedes Objekt liest die Datensätze, die seine Quelle seit seinem letzten erfolgreichen Lauf geändert hat, und beginnt fünf Minuten früher, um Speicherungen zu erfassen, die während eines Lesevorgangs festgeschrieben wurden. Der erste Lauf, ein Lauf nach einer Änderung von Filter, Feldern, Schlüssel oder Zuordnung, nach dem Ein- oder Ausschalten der Dateien oder der Anonymisierung oder nach einem Wechsel des Salts und ein Lauf nach „Nächstes Mal vollständig ausführen“ lesen alles. Was ein Delta-Lauf zweimal liest, schreibt er zweimal; daher muss jedes Objekt per Upsert auf eine External ID oder per Aktualisierung geschrieben werden. Ein Wasserzeichen wird nur für eine gespeicherte Konfiguration aufbewahrt: Speichern Sie sie und führen Sie sie dann hier, aus den gespeicherten Konfigurationen oder per Zeitplan aus.",
       "deletesDetails": "Aus, sofern nicht angehakt. Ein Delta-Lauf liest im Papierkorb der Quelle die seit seinem letzten erfolgreichen Lauf gelöschten Datensätze innerhalb des Objektfilters und löscht den einen Zieldatensatz, mit dem jeder über den Schlüssel verbunden ist, auf den das Schreiben abgleicht. Ein Zieldatensatz, den er nicht genau einem gelöschten Datensatz zuordnen kann oder dessen Schlüssel ein Quelldatensatz noch trägt, bleibt erhalten. Aus dem Papierkorb entfernte Datensätze werden nicht gesehen. Production Guard beurteilt den Lauf als Löschung. Das Entfernen des Laufs stellt sie aus dem Papierkorb des Ziels wieder her, solange sie dort sind.",
       "toggleHint": "Liest nur die Datensätze, die seit dem letzten erfolgreichen Lauf dieser gespeicherten Konfiguration geändert wurden.",
       "deletesHint": "Löscht im Ziel auch die Datensätze, die seit diesem Lauf in der Quelle gelöscht wurden."
@@ -1872,6 +1873,8 @@
       "values_one": "{{count}} Wert ersetzt.",
       "values_other": "{{count}} Werte ersetzt.",
       "none": "Kein Feld der geschriebenen Objekte enthält personenbezogene Daten.",
+      "noRows_one": "Keine Zeile von {{objects}} zu schreiben: Keines seiner Felder wurde geprüft, und nichts davon wurde anonymisiert.",
+      "noRows_other": "Keine Zeile von {{objects}} zu schreiben: Keines ihrer Felder wurde geprüft, und nichts davon wurde anonymisiert.",
       "salt": "Pseudonyme abgeleitet vom Salt {{fingerprint}}.",
       "runSalt": "Pseudonyme abgeleitet vom Salt {{fingerprint}}, nur für diesen Lauf erzeugt: Hier wird kein Salt aufbewahrt, und der nächste Lauf gibt denselben Werten andere Pseudonyme.",
       "matchedAsRead": "{{object}}.{{field}} ist personenbezogen und wird wie gelesen geschrieben: Der Schreibvorgang findet darüber die Datensätze des Ziels.",
@@ -1881,6 +1884,10 @@
       "toggle": "Die Dateien dieser Datensätze kopieren",
       "maxFileSize": "Größte Datei (MB, höchstens 35)",
       "maxRun": "Höchstmenge pro Lauf (MB, höchstens 2000)",
+      "asIsWarning": "Dieser Lauf anonymisiert seine Datensätze, und eine Datei lässt sich nicht anonymisieren: Ihr Inhalt und ihr Name werden so kopiert, wie die Quelle sie hält.",
+      "asIsAccept": "Ich akzeptiere, dass die Dateien so kopiert werden, wie sie sind",
+      "asIsNeeded": "Dieser Lauf anonymisiert seine Datensätze und kopiert ihre Dateien: Akzeptieren Sie unter Optionen, dass die Dateien so kopiert werden, wie sie sind, oder schalten Sie das Kopieren aus.",
+      "asIsOpen": "Zu den Optionen",
       "needsSave": "Diese Konfiguration kopiert Dateien: Speichern Sie sie zuerst. Eine gespeicherte Konfiguration merkt sich, welche Dateien sie kopiert hat, damit ein zweiter Lauf sie nicht erneut kopiert; eine nicht gespeicherte wird abgelehnt.",
       "badge": "Dateien kopiert",
       "summary_one": "{{count}} Datei, {{size}} kopiert, {{skipped}} über den Obergrenzen übersprungen",

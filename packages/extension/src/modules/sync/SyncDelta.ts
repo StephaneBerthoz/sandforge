@@ -10,10 +10,16 @@
  * short by a read bound, or could not carry a deletion: the next run then
  * reads from the same point and writes again what it reaches.
  *
- * A read starts five minutes before the watermark. A record saved in a
+ * A read starts five minutes before the org's time when the watermark was
+ * read, or at the watermark itself when it is earlier. A record saved in a
  * transaction that had not committed when the watermark was read carries a
- * stamp below it; the overlap reads it next time. What the overlap reads twice
- * is written twice, which only a write that finds its record can do without
+ * stamp below it, though no more than five minutes before that read; the
+ * overlap reads it next time. A source nothing changed in since reads
+ * nothing again: anchored on the watermark alone, a calm source read the five
+ * minutes of changes before its last stamp again, and wrote them again, run
+ * after run, hours later. A watermark recorded before the time of its read was
+ * kept reads from five minutes before it. What the overlap reads twice is
+ * written twice, which only a write that finds its record can do without
  * making a second copy: an upsert on an External ID, or an update by Id. The
  * bridge refuses a delta configuration holding any other operation.
  *
@@ -24,6 +30,11 @@
  * records. A change to any of them reads the object whole once: the records
  * the target holds were written under another scope — with files turned on,
  * the records a delta read would pass over have files that were never copied.
+ * So does a change of what the run anonymizes with, recorded apart for the
+ * run to say it: anonymization turned on, the records a delta read would pass
+ * over keep in the target the personal data an earlier run wrote as it read
+ * it; turned off, or keyed by another salt, they keep pseudonyms the run no
+ * longer writes.
  */
 
 import { createHash } from 'node:crypto';
@@ -71,6 +82,22 @@ export const syncWatermarkSchema = z.object({
    * on are gone. A clean run records over it.
    */
   removedAt: z.iso.datetime().optional(),
+  /**
+   * The org's time, read before the watermark was: the next read starts five
+   * minutes before it, or at the watermark when that is earlier. Absent from a
+   * watermark recorded before it was kept, which reads from five minutes
+   * before the watermark.
+   */
+  readAt: z.iso.datetime().optional(),
+  /**
+   * What the run that recorded it anonymized with ({@link anonymizedWithOf}):
+   * the fingerprint of the salt kept where it ran, never the salt, or `run`.
+   * Absent when it wrote the personal data as read.
+   */
+  anonymizedWith: z
+    .string()
+    .regex(/^(?:run|[0-9a-f]{12})$/)
+    .optional(),
 });
 
 /** Every watermark of one configuration. */
@@ -171,15 +198,29 @@ export function scopeFingerprint(
 
 /** How a run reads one object of a delta configuration. */
 export type ObjectReadPlan =
-  | { read: 'delta'; since: string; fingerprint: string; filesSeen?: string }
+  | { read: 'delta'; since: string; fingerprint: string; filesSeen?: string; readAt?: string }
   | { read: 'full'; reason: SyncFullReadReason; fingerprint: string };
 
 /**
+ * What a run anonymizes with, as a watermark records it: the fingerprint of
+ * the salt kept where it runs, or `run` for a salt drawn for it alone, whose
+ * pseudonyms change from one run to the next whatever the watermark says.
+ * `undefined` for a run that writes the personal data as read.
+ */
+export function anonymizedWithOf(
+  salt: { saltFingerprint: string; saltSource: string } | undefined,
+): string | undefined {
+  if (!salt) return undefined;
+  return salt.saltSource === 'run' ? 'run' : salt.saltFingerprint;
+}
+
+/**
  * How a run reads `objectConfig`: from its watermark, when the store holds one
- * for this pair of orgs recorded under the same scope, or whole, with the
- * reason.
+ * for this pair of orgs recorded under the same scope and anonymized with the
+ * same salt, or whole, with the reason.
  *
  * @param load - What the store holds, or `null` when the configuration is not saved.
+ * @param anonymizedWith - What the run anonymizes with ({@link anonymizedWithOf}).
  */
 export function planObjectRead(
   config: Pick<
@@ -188,6 +229,7 @@ export function planObjectRead(
   >,
   objectConfig: SyncObjectConfig,
   load: SyncDeltaLoad | null,
+  anonymizedWith?: string,
 ): ObjectReadPlan {
   const fingerprint = scopeFingerprint(config, objectConfig);
   if (load === null) return { read: 'full', reason: 'not_saved', fingerprint };
@@ -205,12 +247,16 @@ export function planObjectRead(
   if (entry.fingerprint !== fingerprint) {
     return { read: 'full', reason: 'scope_changed', fingerprint };
   }
+  if (entry.anonymizedWith !== anonymizedWith) {
+    return { read: 'full', reason: 'anonymization_changed', fingerprint };
+  }
   if (entry.removedAt !== undefined) return { read: 'full', reason: 'removed', fingerprint };
   return {
     read: 'delta',
     since: entry.watermark,
     fingerprint,
     ...(entry.filesSeen !== undefined ? { filesSeen: entry.filesSeen } : {}),
+    ...(entry.readAt !== undefined ? { readAt: entry.readAt } : {}),
   };
 }
 
@@ -218,15 +264,25 @@ export function planObjectRead(
 const SOQL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 /**
- * The point a delta read starts from, as SOQL writes a datetime: the watermark
- * less the overlap, rounded down to the second — SOQL's literal has no
- * fraction, and rounding down reads a little more, never less.
+ * The point a delta read starts from, as SOQL writes a datetime: the overlap
+ * before the org's time when the watermark was read, or the watermark itself
+ * when it is earlier. What had committed by that read with a stamp at or
+ * below the watermark was read then, and what was in flight carries a stamp
+ * no earlier than the overlap before it. Without that time — a watermark
+ * recorded before it was kept —, the overlap before the watermark. Rounded
+ * down to the second: SOQL's literal has no fraction, and rounding down reads
+ * a little more, never less.
+ *
+ * @param readAt - The org's time read before the watermark was.
  */
-export function changedSinceLiteral(watermark: string, overlapMs = DELTA_OVERLAP_MS): string {
+export function changedSinceLiteral(watermark: string, readAt?: string): string {
   const at = Date.parse(watermark);
   if (!Number.isFinite(at)) throw new Error(`Not a watermark: "${watermark}".`);
-  const from = Math.floor((at - overlapMs) / 1000) * 1000;
-  return new Date(from).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const read = readAt === undefined ? Number.NaN : Date.parse(readAt);
+  const from = Number.isFinite(read)
+    ? Math.min(at, read - DELTA_OVERLAP_MS)
+    : at - DELTA_OVERLAP_MS;
+  return new Date(Math.floor(from / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
 /**
@@ -277,6 +333,12 @@ export function orgDateTime(value: unknown): string | null {
 /** What a delta run asks the two orgs, beside the reads and writes every run makes. */
 export interface SyncDeltaReads {
   /**
+   * The source org's time, as an ISO string: read by a run once, before the
+   * first watermark it takes, and recorded with each. Absent, or failing,
+   * the watermarks are recorded without it.
+   */
+  serverTime?(): Promise<string>;
+  /**
    * The latest `SystemModstamp` of the object's records in the source, as an
    * ISO string, or `null` when it holds none. Asked before the object is read.
    */
@@ -315,6 +377,8 @@ export interface SyncDeltaReads {
 export interface DeltaQuerySource {
   query(soql: string, options?: { scanAll?: boolean }): Promise<QueryPage<Record<string, unknown>>>;
   queryMore(nextRecordsUrl: string): Promise<QueryPage<Record<string, unknown>>>;
+  /** The org's time (`getServerTimestamp`), as the org writes it. */
+  serverTime?(): Promise<string>;
 }
 
 /**
@@ -339,7 +403,18 @@ export function orgDeltaReads(
     if (signal?.aborted) throw new Error('The run was cancelled.');
   };
 
+  const serverTime = source.serverTime?.bind(source);
   return {
+    ...(serverTime
+      ? {
+          async serverTime() {
+            const at = orgDateTime(await serverTime());
+            if (at === null) throw new Error('The source answered a time that is not a date.');
+            return at;
+          },
+        }
+      : {}),
+
     async latestModstamp(objectApiName) {
       const object = sanitizeSoqlObjectName(objectApiName);
       // SystemModstamp is indexed on every object that carries it, so this

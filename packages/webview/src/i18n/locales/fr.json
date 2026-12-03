@@ -1848,9 +1848,10 @@
         "unreadable": "Lecture complète (le repère enregistré n'a pas pu être lu)",
         "no_modstamp": "Lecture complète (la source ne donne pas de SystemModstamp pour cet objet)",
         "not_saved": "Lecture complète (configuration non enregistrée : aucun repère n'est conservé)",
-        "removed": "Lecture complète (un retrait a repris des copies écrites)"
+        "removed": "Lecture complète (un retrait a repris des copies écrites)",
+        "anonymization_changed": "Lecture complète (anonymisation activée ou désactivée, ou autre sel)"
       },
-      "toggleDetails": "Chaque objet lit les enregistrements que sa source a modifiés depuis sa dernière exécution réussie, en commençant cinq minutes plus tôt pour rattraper les enregistrements validés pendant une lecture. La première exécution, une exécution après un changement de son filtre, de ses champs, de sa clé ou de son mappage, ou après l'activation ou la désactivation de ses fichiers, et une exécution après « Tout relire la prochaine fois » lisent tout. Ce qu'une exécution delta lit deux fois, elle l'écrit deux fois : chaque objet doit donc être écrit par upsert sur un External ID, ou par mise à jour. Un repère n'est conservé que pour une configuration enregistrée : enregistrez-la, puis lancez-la d'ici, depuis les configurations enregistrées ou par une planification.",
+      "toggleDetails": "Chaque objet lit les enregistrements que sa source a modifiés depuis sa dernière exécution réussie, en commençant cinq minutes plus tôt pour rattraper les enregistrements validés pendant une lecture. La première exécution, une exécution après un changement de son filtre, de ses champs, de sa clé ou de son mappage, après l'activation ou la désactivation de ses fichiers ou de l'anonymisation, ou après un changement de sel, et une exécution après « Tout relire la prochaine fois » lisent tout. Ce qu'une exécution delta lit deux fois, elle l'écrit deux fois : chaque objet doit donc être écrit par upsert sur un External ID, ou par mise à jour. Un repère n'est conservé que pour une configuration enregistrée : enregistrez-la, puis lancez-la d'ici, depuis les configurations enregistrées ou par une planification.",
       "deletesDetails": "Désactivé sauf si coché. Une exécution delta lit la corbeille de la source pour les enregistrements supprimés depuis sa dernière exécution réussie, dans le filtre de l'objet, et supprime le seul enregistrement cible auquel chacun est relié par la clé sur laquelle l'écriture fait correspondre. Un enregistrement cible qu'elle ne peut relier à exactement un enregistrement supprimé, ou dont un enregistrement source porte encore la clé, est conservé. Les enregistrements vidés de la corbeille ne sont pas vus. Production Guard juge l'exécution comme une suppression. Retirer l'exécution les rétablit depuis la corbeille de la cible tant qu'ils y sont.",
       "toggleHint": "Ne lit que les enregistrements modifiés depuis la dernière exécution réussie de cette configuration enregistrée.",
       "deletesHint": "Supprime aussi dans la cible les enregistrements supprimés dans la source depuis cette exécution."
@@ -1872,6 +1873,8 @@
       "values_one": "{{count}} valeur remplacée.",
       "values_other": "{{count}} valeurs remplacées.",
       "none": "Aucun champ des objets écrits ne contient de données personnelles.",
+      "noRows_one": "Aucune ligne de {{objects}} à écrire : aucun de ses champs n'a été examiné, et rien n'en a été anonymisé.",
+      "noRows_other": "Aucune ligne de {{objects}} à écrire : aucun de leurs champs n'a été examiné, et rien n'en a été anonymisé.",
       "salt": "Pseudonymes tirés du sel {{fingerprint}}.",
       "runSalt": "Pseudonymes tirés du sel {{fingerprint}}, créé pour cette seule exécution : aucun sel n'est gardé ici, et la suivante donnera d'autres pseudonymes aux mêmes valeurs.",
       "matchedAsRead": "{{object}}.{{field}} est personnel et écrit tel quel : l'écriture retrouve par lui les enregistrements de la cible.",
@@ -1881,6 +1884,10 @@
       "toggle": "Copier les fichiers de ces enregistrements",
       "maxFileSize": "Fichier le plus gros (Mo, 35 au plus)",
       "maxRun": "Copie maximale par exécution (Mo, 2000 au plus)",
+      "asIsWarning": "Cette exécution anonymise ses enregistrements, et un fichier ne peut pas être anonymisé : son contenu et son nom sont copiés tels que la source les détient.",
+      "asIsAccept": "J'accepte que les fichiers soient copiés tels qu'ils sont",
+      "asIsNeeded": "Cette exécution anonymise ses enregistrements et copie leurs fichiers : acceptez dans Options que les fichiers soient copiés tels qu'ils sont, ou désactivez la copie.",
+      "asIsOpen": "Aller aux Options",
       "needsSave": "Cette configuration copie des fichiers : enregistrez-la d'abord. Une configuration enregistrée retient les fichiers qu'elle a copiés, pour qu'une deuxième exécution ne les copie pas de nouveau ; une configuration non enregistrée est refusée.",
       "badge": "Fichiers copiés",
       "summary_one": "{{count}} fichier, {{size}} copiés, {{skipped}} ignorés au-delà des plafonds",

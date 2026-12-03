@@ -295,6 +295,38 @@ describe('SyncRunAnonymizer', () => {
     expect(first[0].LastName).not.toBe('Doe');
   });
 
+  it('names the objects no row of which reached it, rather than saying they hold no personal field', async () => {
+    const run = await SyncRunAnonymizer.begin(
+      { mode: 'everything', salt: async () => ({ salt: SALT, source: 'environment' }) },
+      ['Contact', 'Account', 'Contact'],
+    );
+    run.anonymize(contactConfig(), CONTACT, 'Ext_Email__c', rows());
+
+    const report = run.report(true);
+    expect(Object.keys(report.fields)).toEqual(['Contact']);
+    expect(report.noRows).toEqual(['Account']);
+  });
+
+  it('says no object without a row when every one had rows', async () => {
+    const run = await SyncRunAnonymizer.begin(
+      { mode: 'everything', salt: async () => ({ salt: SALT, source: 'environment' }) },
+      ['Contact'],
+    );
+    run.anonymize(contactConfig(), CONTACT, 'Ext_Email__c', rows());
+
+    expect(run.report(true).noRows).toBeUndefined();
+  });
+
+  it('exposes the fingerprint of its salt and where it came from, never the salt', async () => {
+    const run = await SyncRunAnonymizer.begin(
+      { mode: 'everything', salt: async () => ({ salt: SALT, source: 'file' }) },
+      ['Contact'],
+    );
+
+    expect(run.saltFingerprint).toBe(fingerprintOf(SALT));
+    expect(run.saltSource).toBe('file');
+  });
+
   it('draws a salt of its own when none is kept, and says so', async () => {
     const run = await SyncRunAnonymizer.begin({ mode: 'everything', salt: async () => undefined }, [
       'Contact',
@@ -394,5 +426,32 @@ describe('syncAnonymizationLines', () => {
       '  classification not read for Lead: their fields stand as the detector and the mode ' +
         'everything name them',
     ]);
+  });
+
+  it('says nothing was anonymized, never that no field holds personal data, when no object had a row to write', () => {
+    const lines = syncAnonymizationLines({
+      fields: {},
+      noRows: ['Contact', 'Lead'],
+      values: 0,
+      saltFingerprint: 'a1b2c3d4e5f6',
+      saltSource: 'environment',
+    });
+
+    expect(lines[0]).toBe(
+      'anonymize: no row of Contact, Lead to write: none of their fields was looked at, ' +
+        'nothing anonymized',
+    );
+    expect(lines.join('\n')).not.toMatch(/holds personal data/);
+  });
+
+  it('names beside the fields anonymized the objects that had no row to write', () => {
+    const lines = syncAnonymizationLines({
+      fields: { Contact: ['LastName'] },
+      noRows: ['Lead'],
+      saltFingerprint: 'a1b2c3d4e5f6',
+      saltSource: 'environment',
+    });
+
+    expect(lines).toContain('  no row of Lead to write: none of its fields was looked at');
   });
 });

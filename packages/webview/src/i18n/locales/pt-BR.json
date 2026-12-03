@@ -1848,9 +1848,10 @@
         "unreadable": "Leitura completa (a marca guardada não pôde ser lida)",
         "no_modstamp": "Leitura completa (a origem não fornece SystemModstamp para este objeto)",
         "not_saved": "Leitura completa (configuração não salva: nenhuma marca é guardada)",
-        "removed": "Leitura completa (uma remoção retirou cópias gravadas)"
+        "removed": "Leitura completa (uma remoção retirou cópias gravadas)",
+        "anonymization_changed": "Leitura completa (anonimização ligada ou desligada, ou outro salt)"
       },
-      "toggleDetails": "Cada objeto lê os registros que sua origem alterou desde sua última execução bem-sucedida, começando cinco minutos antes para pegar gravações confirmadas durante uma leitura. A primeira execução, uma execução após mudar seu filtro, seus campos, sua chave ou seu mapeamento, ou após ligar ou desligar seus arquivos, e uma execução após \"Executar completo na próxima vez\" leem tudo. O que uma execução delta lê duas vezes ela grava duas vezes, então cada objeto deve ser gravado por upsert em um External ID, ou por atualização. Uma marca só é guardada para uma configuração salva: salve-a e execute-a daqui, das configurações salvas ou por um agendamento.",
+      "toggleDetails": "Cada objeto lê os registros que sua origem alterou desde sua última execução bem-sucedida, começando cinco minutos antes para pegar gravações confirmadas durante uma leitura. A primeira execução, uma execução após mudar seu filtro, seus campos, sua chave ou seu mapeamento, após ligar ou desligar seus arquivos ou a anonimização, ou após trocar o salt, e uma execução após \"Executar completo na próxima vez\" leem tudo. O que uma execução delta lê duas vezes ela grava duas vezes, então cada objeto deve ser gravado por upsert em um External ID, ou por atualização. Uma marca só é guardada para uma configuração salva: salve-a e execute-a daqui, das configurações salvas ou por um agendamento.",
       "deletesDetails": "Desativado, a menos que marcado. Uma execução delta lê a lixeira da origem em busca dos registros excluídos desde sua última execução bem-sucedida, dentro do filtro do objeto, e exclui o único registro de destino ao qual cada um está ligado pela chave com que a gravação faz a correspondência. Um registro de destino que ela não consiga ligar a exatamente um registro excluído, ou cuja chave um registro da origem ainda tenha, é mantido. Registros esvaziados da lixeira não são vistos. O Production Guard julga a execução como uma exclusão. Remover a execução os recupera da lixeira do destino enquanto estiverem lá.",
       "toggleHint": "Lê só os registros alterados desde a última execução bem-sucedida desta configuração salva.",
       "deletesHint": "Também exclui no destino os registros excluídos na origem desde essa execução."
@@ -1872,6 +1873,8 @@
       "values_one": "{{count}} valor substituído.",
       "values_other": "{{count}} valores substituídos.",
       "none": "Nenhum campo dos objetos gravados contém dados pessoais.",
+      "noRows_one": "Nenhuma linha de {{objects}} a gravar: nenhum de seus campos foi examinado, e nada dele foi anonimizado.",
+      "noRows_other": "Nenhuma linha de {{objects}} a gravar: nenhum de seus campos foi examinado, e nada deles foi anonimizado.",
       "salt": "Pseudônimos derivados do salt {{fingerprint}}.",
       "runSalt": "Pseudônimos derivados do salt {{fingerprint}}, gerado só para esta execução: nenhum salt é guardado aqui, e a próxima execução dará outros pseudônimos aos mesmos valores.",
       "matchedAsRead": "{{object}}.{{field}} é pessoal e gravado como foi lido: a gravação encontra por ele os registros do destino.",
@@ -1881,6 +1884,10 @@
       "toggle": "Copiar os arquivos destes registros",
       "maxFileSize": "Maior arquivo (MB, até 35)",
       "maxRun": "Máximo por execução (MB, até 2000)",
+      "asIsWarning": "Esta execução anonimiza os registros, e um arquivo não pode ser anonimizado: seu conteúdo e seu nome são copiados como a origem os guarda.",
+      "asIsAccept": "Aceito que os arquivos sejam copiados como estão",
+      "asIsNeeded": "Esta execução anonimiza os registros e copia os arquivos deles: aceite em Opções que os arquivos sejam copiados como estão, ou desative a cópia.",
+      "asIsOpen": "Ir para Opções",
       "needsSave": "Esta configuração copia arquivos: salve-a primeiro. Uma configuração salva lembra os arquivos que copiou, para que uma segunda execução não os copie de novo; uma não salva é recusada.",
       "badge": "Arquivos copiados",
       "summary_one": "{{count}} arquivo, {{size}} copiados, {{skipped}} ignorados além dos limites",

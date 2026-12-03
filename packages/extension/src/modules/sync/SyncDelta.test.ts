@@ -8,6 +8,7 @@ import {
   deltaOutcomeOf,
   orgDateTime,
   orgDeltaReads,
+  anonymizedWithOf,
   planObjectRead,
   readDeltaState,
   scopeFingerprint,
@@ -208,6 +209,76 @@ describe('planObjectRead', () => {
 
     expect(plan).toMatchObject({ read: 'delta', filesSeen: '2026-10-13T09:20:00.000Z' });
   });
+
+  it("carries the org's time the watermark was read at, for the next read to start from", () => {
+    const plan = planObjectRead(CONFIG, account(), {
+      kind: 'stored',
+      state: { version: 1, entries: [watermark({ readAt: '2026-10-13T12:00:00.000Z' })] },
+    });
+
+    expect(plan).toMatchObject({ read: 'delta', readAt: '2026-10-13T12:00:00.000Z' });
+  });
+
+  describe('a run that anonymizes', () => {
+    const stored = (entry: SyncWatermark) => ({
+      kind: 'stored' as const,
+      state: { version: 1 as const, entries: [entry] },
+    });
+    const SALT_A = 'a1b2c3d4e5f6';
+    const SALT_B = '0123456789ab';
+
+    it('reads whole once a watermark recorded as read: the records it would pass over keep their personal data', () => {
+      expect(planObjectRead(CONFIG, account(), stored(watermark()), SALT_A)).toMatchObject({
+        read: 'full',
+        reason: 'anonymization_changed',
+      });
+    });
+
+    it('reads whole once its salt changed, and once it stops anonymizing', () => {
+      const recorded = watermark({ anonymizedWith: SALT_A });
+      expect(planObjectRead(CONFIG, account(), stored(recorded), SALT_B)).toMatchObject({
+        reason: 'anonymization_changed',
+      });
+      expect(planObjectRead(CONFIG, account(), stored(recorded))).toMatchObject({
+        reason: 'anonymization_changed',
+      });
+    });
+
+    it('reads from the watermark recorded with the same salt, or with a salt of its own both times', () => {
+      expect(
+        planObjectRead(CONFIG, account(), stored(watermark({ anonymizedWith: SALT_A })), SALT_A),
+      ).toMatchObject({ read: 'delta' });
+      expect(
+        planObjectRead(CONFIG, account(), stored(watermark({ anonymizedWith: 'run' })), 'run'),
+      ).toMatchObject({ read: 'delta' });
+    });
+
+    it('says a changed scope before a changed anonymization', () => {
+      expect(
+        planObjectRead(CONFIG, account({ where: "Type = 'B'" }), stored(watermark()), SALT_A),
+      ).toMatchObject({ reason: 'scope_changed' });
+    });
+  });
+});
+
+describe('anonymizedWithOf', () => {
+  it("names a kept salt by its fingerprint, a run's own as run, and nothing when the run does not anonymize", () => {
+    expect(anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'environment' })).toBe(
+      'a1b2c3d4e5f6',
+    );
+    expect(anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'run' })).toBe('run');
+    expect(anonymizedWithOf(undefined)).toBeUndefined();
+  });
+
+  it('reads back as a watermark records it', () => {
+    const state = (anonymizedWith: string) => ({
+      version: 1,
+      entries: [watermark({ anonymizedWith })],
+    });
+    expect(readDeltaState(state('a1b2c3d4e5f6'))).toMatchObject({ kind: 'stored' });
+    expect(readDeltaState(state('run'))).toMatchObject({ kind: 'stored' });
+    expect(readDeltaState(state('the salt itself'))).toMatchObject({ kind: 'unreadable' });
+  });
 });
 
 describe('soqlDateTimeOf', () => {
@@ -229,6 +300,23 @@ describe('changedSinceLiteral and sourceReadWhere', () => {
 
   it('refuses a watermark that is not a date', () => {
     expect(() => changedSinceLiteral('yesterday')).toThrow(/Not a watermark/);
+  });
+
+  it('starts at the watermark itself when it is older than five minutes before its read: a calm source reads nothing again', () => {
+    expect(changedSinceLiteral('2026-10-13T09:00:00.750Z', '2026-10-13T12:00:00.000Z')).toBe(
+      '2026-10-13T09:00:00Z',
+    );
+  });
+
+  it('starts five minutes before the read when the watermark is more recent: what was in flight is read again', () => {
+    expect(changedSinceLiteral('2026-10-13T09:00:00.750Z', '2026-10-13T09:01:30.500Z')).toBe(
+      '2026-10-13T08:56:30Z',
+    );
+  });
+
+  it('starts five minutes before the watermark when its read time is not known, or not a date', () => {
+    expect(changedSinceLiteral('2026-10-13T09:00:00.750Z', undefined)).toBe('2026-10-13T08:55:00Z');
+    expect(changedSinceLiteral('2026-10-13T09:00:00.750Z', 'noon')).toBe('2026-10-13T08:55:00Z');
   });
 
   it('adds the bound before the filter and keeps the filter whole in parentheses', () => {
@@ -297,6 +385,21 @@ describe('orgDeltaReads', () => {
         scanAll: false,
       },
     ]);
+  });
+
+  it("reads the source org's time as an ISO string, and offers none for a source that cannot give it", async () => {
+    const source = connection(() => []);
+    const reads = orgDeltaReads(
+      { ...source.conn, serverTime: async () => '2026-10-13T12:00:00.000+0000' },
+      connection(() => []).conn,
+    );
+    await expect(reads.serverTime?.()).resolves.toBe('2026-10-13T12:00:00.000Z');
+    expect(orgDeltaReads(source.conn, connection(() => []).conn).serverTime).toBeUndefined();
+    const odd = orgDeltaReads(
+      { ...source.conn, serverTime: async () => 'noon' },
+      connection(() => []).conn,
+    );
+    await expect(odd.serverTime?.()).rejects.toThrow(/not a date/);
   });
 
   it('answers no watermark for an object without records, and refuses a stamp that is no date', async () => {

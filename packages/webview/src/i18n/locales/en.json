@@ -1848,9 +1848,10 @@
         "unreadable": "Full read (the stored watermark could not be read)",
         "no_modstamp": "Full read (the source gives no SystemModstamp for this object)",
         "not_saved": "Full read (not a saved configuration: no watermark is kept)",
-        "removed": "Full read (a removal took back copies it had written)"
+        "removed": "Full read (a removal took back copies it had written)",
+        "anonymization_changed": "Full read (anonymization turned on or off, or another salt)"
       },
-      "toggleDetails": "Each object reads the records its source changed since its last successful run, starting five minutes earlier to catch saves that landed during a read. The first run, a run after its filter, fields, key or mapping changed or its files were turned on or off, and a run after \"Run full next time\" read everything. What a delta run reads twice it writes twice, so every object must be written by upsert on an External ID, or by update. A watermark is kept for a saved configuration only: save it, then run it from here, from the saved configurations or on a schedule.",
+      "toggleDetails": "Each object reads the records its source changed since its last successful run, starting five minutes earlier to catch saves that landed during a read. The first run, a run after its filter, fields, key or mapping changed, its files or its anonymization were turned on or off, or its salt changed, and a run after \"Run full next time\" read everything. What a delta run reads twice it writes twice, so every object must be written by upsert on an External ID, or by update. A watermark is kept for a saved configuration only: save it, then run it from here, from the saved configurations or on a schedule.",
       "deletesDetails": "Off unless ticked. A delta run reads the source's recycle bin for the records deleted since its last good run, within the object's filter, and deletes the one target record each is tied to by the key the write matches on. A target record it cannot tie to exactly one deleted record, or whose key a source record still holds, is kept. Records emptied from the recycle bin are not seen. Production Guard judges the run as a delete. Removing the run brings them back from the target's recycle bin while they are there.",
       "toggleHint": "Reads only the records changed since this saved configuration's last good run.",
       "deletesHint": "Also deletes in the target the records deleted in the source since that run."
@@ -1872,6 +1873,8 @@
       "values_one": "{{count}} value replaced.",
       "values_other": "{{count}} values replaced.",
       "none": "No field of the objects written holds personal data.",
+      "noRows_one": "No row of {{objects}} to write: none of its fields was looked at, and nothing of it was anonymized.",
+      "noRows_other": "No row of {{objects}} to write: none of their fields was looked at, and nothing of them was anonymized.",
       "salt": "Pseudonyms keyed by the salt {{fingerprint}}.",
       "runSalt": "Pseudonyms keyed by the salt {{fingerprint}}, drawn for this run alone: no salt is kept here, and the next run gives the same values other pseudonyms.",
       "matchedAsRead": "{{object}}.{{field}} is personal and written as read: the write matches the target's records on it.",
@@ -1881,6 +1884,10 @@
       "toggle": "Copy the files of these records",
       "maxFileSize": "Largest file (MB, up to 35)",
       "maxRun": "Most a run copies (MB, up to 2000)",
+      "asIsWarning": "This run anonymizes its records, and a file cannot be anonymized: its content and its name are copied as the source holds them.",
+      "asIsAccept": "I accept that the files are copied as they are",
+      "asIsNeeded": "This run anonymizes its records and copies their files: accept under Options that the files are copied as they are, or turn the copy off.",
+      "asIsOpen": "Go to Options",
       "needsSave": "This configuration copies files: save it first. A saved configuration remembers which files it copied, so a second run does not copy them again; an unsaved one is refused.",
       "badge": "Files copied",
       "summary_one": "{{count}} file, {{size}} copied, {{skipped}} skipped past the caps",

@@ -26,6 +26,13 @@ import { typedWord } from './invocation.js';
 export const SALT_FILE_FLAG = '--salt-file';
 
 /**
+ * The flag that accepts the files of the records copied as they are, as
+ * `sandforge clone` names it: a run that anonymizes its records is refused
+ * without it, since a file cannot be anonymized.
+ */
+export const FILES_AS_IS_FLAG = '--files-as-is';
+
+/**
  * The salt a run's pseudonyms are keyed by, from `SANDFORGE_FROZEN_SALT` or
  * the file given, or nothing when neither is given; or why the line is
  * refused, before any org is reached: a file that cannot be read, or a salt
@@ -64,7 +71,9 @@ export async function readSyncSalt(
  * why — the flag or the variable, or its configuration — with the salt it
  * keys its pseudonyms by; or off as its configuration says, in the mode
  * everything. Nothing for a run in the mode standard that its configuration
- * leaves as it is.
+ * leaves as it is. A run that copies the files of its records, accepted as
+ * they are, says they go as the source holds them: "every personal field"
+ * alone let the anonymization of the records suggest it covered the files.
  *
  * @param mode - The run's mode.
  * @param config - The configuration it runs.
@@ -73,7 +82,7 @@ export async function readSyncSalt(
  */
 export function syncAnonymizeLine(
   mode: RunAnonymizationMode,
-  config: Pick<SyncConfig, 'anonymize'>,
+  config: Pick<SyncConfig, 'anonymize' | 'files'>,
   flagGiven: boolean,
   salt: FrozenSalt | undefined,
 ): string | undefined {
@@ -93,7 +102,12 @@ export function syncAnonymizeLine(
       `${salt.source === 'environment' ? FROZEN_SALT_ENV_VAR : SALT_FILE_FLAG})`
     : `no salt given (${FROZEN_SALT_ENV_VAR} or ${SALT_FILE_FLAG}): pseudonyms drawn for this ` +
       'run alone: the next run gives the same values other pseudonyms';
-  return `anonymize: on, every personal field (${why}); ${keyed}`;
+  const files =
+    config.files?.acceptedAsIs === true
+      ? '; the files of the records copied as the source holds them, content and name ' +
+        '(accepted as they are)'
+      : '';
+  return `anonymize: on, every personal field (${why}); ${keyed}${files}`;
 }
 
 /**

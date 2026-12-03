@@ -47,6 +47,12 @@ describe('SyncDeltaLine', () => {
     );
   });
 
+  it('says a full read once the anonymization was turned on or off, or keyed by another salt', () => {
+    expect(lineText(outcome({ read: 'full', reason: 'anonymization_changed' }))).toMatch(
+      /^Full read \(anonymization turned on or off, or another salt\)/,
+    );
+  });
+
   it('says the watermark was kept when the object did not finish', () => {
     expect(lineText(outcome())).toContain('Watermark kept');
   });

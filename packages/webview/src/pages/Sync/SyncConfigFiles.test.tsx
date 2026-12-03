@@ -4,6 +4,7 @@ import '../../i18n';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { SyncConfigFileActions, SyncConfigImport } from './SyncConfigFiles';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 
 interface MutationState {
   mutate: ReturnType<typeof vi.fn>;
@@ -112,6 +113,22 @@ describe('SyncConfigFileActions', () => {
     expect(writeText).toHaveBeenCalledWith(
       'npx sandforge sync --dry-run --source uat --target dev-1 ' +
         '--config-file accounts.sandforge-sync.json --store .sandforge/sync',
+    );
+  });
+
+  it('copies the line with the mode everything when the editor anonymizes everything', () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.assign(navigator, { clipboard: { writeText } });
+    useAnonymizationModeStore.setState({ setting: 'everything' });
+    try {
+      render(<SyncConfigFileActions config={row} disabled={false} />);
+      fireEvent.click(screen.getByTestId('copy-config-line-cfg-1'));
+    } finally {
+      useAnonymizationModeStore.setState({ setting: undefined });
+    }
+    expect(writeText).toHaveBeenCalledWith(
+      'npx sandforge sync --dry-run --source uat --target dev-1 ' +
+        '--config-file accounts.sandforge-sync.json --store .sandforge/sync --anonymize-everything',
     );
   });
 
