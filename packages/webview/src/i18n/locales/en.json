@@ -2017,6 +2017,8 @@
     "sourceChanged_other": "{{formatted}} changed in the source since the run began, not compared",
     "notInSource_one": "{{formatted}} no longer in the source",
     "notInSource_other": "{{formatted}} no longer in the source",
+    "anonymizedApart_one": "{{formatted}} field the run anonymized, not compared: {{fields}}",
+    "anonymizedApart_other": "{{formatted}} fields the run anonymized, not compared: {{fields}}",
     "asWritten": "every field as the run wrote it",
     "rewrittenField_one": "{{field}} held otherwise on {{formatted}} record",
     "rewrittenField_other": "{{field}} held otherwise on {{formatted}} records",

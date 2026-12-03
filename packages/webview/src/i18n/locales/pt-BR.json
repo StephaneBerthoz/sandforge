@@ -2017,6 +2017,8 @@
     "sourceChanged_other": "{{formatted}} alterados na origem desde o início da execução, não comparados",
     "notInSource_one": "{{formatted}} não está mais na origem",
     "notInSource_other": "{{formatted}} não estão mais na origem",
+    "anonymizedApart_one": "{{formatted}} campo anonimizado pela execução, não comparado: {{fields}}",
+    "anonymizedApart_other": "{{formatted}} campos anonimizados pela execução, não comparados: {{fields}}",
     "asWritten": "cada campo como a execução o escreveu",
     "rewrittenField_one": "{{field}} diferente em {{formatted}} registro",
     "rewrittenField_other": "{{field}} diferente em {{formatted}} registros",

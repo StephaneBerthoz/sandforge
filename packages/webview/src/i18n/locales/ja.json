@@ -1873,6 +1873,7 @@
     "targetChanged_other": "{{formatted}} 件は実行後に変更されたため比較せず",
     "sourceChanged_other": "{{formatted}} 件は実行開始後にソースで変更されたため比較せず",
     "notInSource_other": "{{formatted}} 件はソースにもう存在しません",
+    "anonymizedApart_other": "実行が匿名化した {{formatted}} 件の項目は比較していません: {{fields}}",
     "asWritten": "すべての項目が実行の書き込んだとおり",
     "rewrittenField_other": "{{field}} が {{formatted}} 件のレコードで異なる",
     "rewrittenNote": "ターゲットが異なる値を持つ項目は、実行が書き込んだ後に書き換えられました: フロー、トリガー、またはターゲット自身が設定する値によるものです。",

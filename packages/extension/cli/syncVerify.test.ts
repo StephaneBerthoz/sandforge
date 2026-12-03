@@ -258,6 +258,25 @@ describe('sandforge-sync --verify', () => {
     );
   });
 
+  it('leaves out of the comparison the fields a run anonymized, as its summary names them', async () => {
+    const summary = runSummary();
+    const path = file({
+      ...summary,
+      result: {
+        ...(summary.result as Record<string, unknown>),
+        anonymization: {
+          fields: { Contact: ['Email', 'LastName'] },
+          saltFingerprint: 'a1b2c3d4e5f6',
+          saltSource: 'run',
+        },
+      },
+    });
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+
+    expect(verifierCalls[0]?.input.anonymized).toEqual({ Contact: ['Email', 'LastName'] });
+  });
+
   it('verifies from the run’s file, named by its id, as --remove takes it', async () => {
     mkdirSync(join(dir, 'sync-runs'), { recursive: true });
     writeFileSync(
@@ -339,6 +358,15 @@ describe('syncVerificationLines', () => {
             fields: [{ field: 'Title', records: 2 }],
           },
           {
+            objectApiName: 'Lead',
+            compared: 2,
+            sourceChanged: 0,
+            targetChanged: 0,
+            notInSource: 0,
+            fields: [],
+            anonymized: ['Company', 'LastName'],
+          },
+          {
             objectApiName: 'Account',
             compared: 0,
             sourceChanged: 0,
@@ -363,6 +391,10 @@ describe('syncVerificationLines', () => {
         "target's automation, or a value it sets itself",
     );
     expect(lines).toContain('  Account: not compared (the source org would not describe Account)');
+    expect(lines).toContain(
+      '  Lead: 2 compared (not compared: 2 field(s) the run anonymized: Company, LastName), ' +
+        'every field as the run wrote it',
+    );
     expect(lines).toContain(
       'contact points: 1 someone can be reached at, in 3 record(s) read, which the run should ' +
         'have written unreachable (Contact.Email 1)',

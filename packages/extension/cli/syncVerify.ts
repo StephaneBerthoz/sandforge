@@ -128,6 +128,10 @@ const summaryResultSchema = z
           )
           .optional(),
         contactPoints: z.object({ neutralized: z.boolean() }).loose().optional(),
+        anonymization: z
+          .object({ fields: z.record(z.string(), z.array(z.string())) })
+          .loose()
+          .optional(),
       })
       .loose(),
   })
@@ -144,6 +148,8 @@ interface VerifySubject {
   writtenWithout?: Record<string, string[]>;
   /** Whether it kept the emails and phone numbers as read, when its summary says. */
   keptContactPoints?: boolean;
+  /** Per object, the fields it anonymized, when its summary says. */
+  anonymized?: Record<string, string[]>;
 }
 
 /**
@@ -211,6 +217,8 @@ function subjectOfSummary(path: string): VerifySubject {
     if (fields.length > 0) writtenWithout[object.objectApiName] = fields;
   }
   const neutralized = result.success ? result.data.result.contactPoints?.neutralized : undefined;
+  // The fields it anonymized hold its pseudonyms: not compared with the source.
+  const anonymized = result.success ? result.data.result.anonymization?.fields : undefined;
   const runUserId = (raw as { result?: { runUserId?: unknown } }).result?.runUserId;
   if (typeof runUserId === 'string' && run.runUserId === undefined) run = { ...run, runUserId };
   return {
@@ -219,6 +227,7 @@ function subjectOfSummary(path: string): VerifySubject {
     source: summary.source,
     ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),
     ...(neutralized === false ? { keptContactPoints: true } : {}),
+    ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
   };
 }
 
@@ -284,6 +293,12 @@ export function syncVerificationLines(verification: SyncRunVerification, target:
         o.sourceChanged > 0 ? `${o.sourceChanged} changed in the source since the run began` : '',
         o.notInSource > 0 ? `${o.notInSource} no longer in the source` : '',
       ].filter(Boolean);
+      // The fields it anonymized hold its pseudonyms, and are not compared.
+      if (o.anonymized && o.anonymized.length > 0) {
+        apart.push(
+          `${o.anonymized.length} field(s) the run anonymized: ${o.anonymized.join(', ')}`,
+        );
+      }
       lines.push(
         `  ${o.objectApiName}: ${o.compared} compared` +
           (apart.length > 0 ? ` (not compared: ${apart.join(', ')})` : '') +
@@ -411,6 +426,7 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
     ...(objects ? { objects } : {}),
     ...(earlierCopies ? { earlierCopies } : {}),
     ...(subject.writtenWithout ? { writtenWithout: subject.writtenWithout } : {}),
+    ...(subject.anonymized ? { anonymized: subject.anonymized } : {}),
     ...(configurationUnknown !== undefined ? { configurationUnknown } : {}),
     keepContactPoints,
   };

@@ -215,6 +215,31 @@ describe('SyncVerifyHandler — sync:verify', () => {
     expect(JSON.stringify(entry)).not.toContain(fakeId('003', 1));
   });
 
+  it('leaves out of the comparison the fields the run anonymized, as its history entry names them', async () => {
+    history = [
+      {
+        id: 'h-1',
+        configSnapshot: config(),
+        startTime: '2026-10-01T09:59:00.000Z',
+        endTime: '2026-10-01T10:00:00.000Z',
+        triggeredBy: 'manual',
+        result: {
+          created: { runId: 'run-1', objects: [], files: 0 },
+          objectResults: [],
+          anonymization: {
+            fields: { Contact: ['Email', 'LastName'] },
+            saltFingerprint: 'a1b2c3d4e5f6',
+            saltSource: 'secretStorage',
+          },
+        },
+      } as unknown as SyncHistoryEntry,
+    ];
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    expect(verifierCalls[0]?.input.anonymized).toEqual({ Contact: ['Email', 'LastName'] });
+  });
+
   it('reads the configuration as it is saved for a run no history entry holds, and its pairs', async () => {
     new SyncConfigStore(store).save(config());
 

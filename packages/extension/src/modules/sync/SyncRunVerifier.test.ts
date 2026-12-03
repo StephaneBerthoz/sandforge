@@ -286,6 +286,28 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     expect(said).not.toContain('Engineer');
   });
 
+  it('leaves out the fields the run anonymized, which hold its pseudonyms, and names them apart', async () => {
+    // Compared with the source, every personal field the run anonymized was
+    // said rewritten by the target, on every record.
+    const verification = await verify(
+      {
+        target: {
+          [C1.t]: { LastName: 'Fontaine', Title: 'Set by a flow' },
+          [C2.t]: { LastName: 'Perrin' },
+          [C3]: { LastName: 'Seguin' },
+        },
+      },
+      { anonymized: { Contact: ['LastName'] } },
+    );
+
+    const contact = verification.rewritten.find((o) => o.objectApiName === 'Contact');
+    expect(contact?.fields).toEqual([{ field: 'Title', records: 1 }]);
+    expect(contact?.anonymized).toEqual(['LastName']);
+    expect(verification.rewritten.find((o) => o.objectApiName === 'Account')).not.toHaveProperty(
+      'anonymized',
+    );
+  });
+
   it('compares a record as the run wrote it, through its configuration’s mappings, transformations and add-ons', async () => {
     const contact: SyncObjectConfig = {
       objectApiName: 'Contact',

@@ -39,6 +39,14 @@ function rewrittenParts(t: TFunction, object: SyncRewrittenObject): string[] {
     parts.push(counted(t, 'syncVerify.sourceChanged', object.sourceChanged));
   }
   if (object.notInSource > 0) parts.push(counted(t, 'syncVerify.notInSource', object.notInSource));
+  // The fields the run anonymized hold its pseudonyms: not compared.
+  if (object.anonymized && object.anonymized.length > 0) {
+    parts.push(
+      counted(t, 'syncVerify.anonymizedApart', object.anonymized.length, {
+        fields: object.anonymized.join(', '),
+      }),
+    );
+  }
   if (object.fields.length === 0) parts.push(t('syncVerify.asWritten'));
   for (const field of object.fields) {
     parts.push(counted(t, 'syncVerify.rewrittenField', field.records, { field: field.field }));

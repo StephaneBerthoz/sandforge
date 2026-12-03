@@ -96,6 +96,12 @@ export interface SyncRunToVerify {
   earlierCopies?: Readonly<Record<string, string>>;
   /** Per object, the fields the run wrote rows again without, the target having refused them. */
   writtenWithout?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Per object, the fields the run anonymized before it wrote them, by the
+   * target's names (`SyncAnonymizationReport.fields`): left out of the
+   * comparison, where each would read as a field the target rewrote.
+   */
+  anonymized?: Readonly<Record<string, readonly string[]>>;
   /** Whether the run kept the emails and phone numbers as the source holds them. */
   keepContactPoints?: boolean;
   /**
@@ -468,6 +474,7 @@ export class SyncRunVerifier {
             sampleSize,
             runEnd,
             runBegan,
+            anonymized: input.anonymized?.[object.objectApiName] ?? [],
           }),
         );
       }
@@ -603,9 +610,16 @@ export class SyncRunVerifier {
     fields: ObjectFields,
     source: SourceOrg,
     sourceOf: ReadonlyMap<string, string>,
-    window: { sampleSize: number; runEnd: number; runBegan: number },
+    window: {
+      sampleSize: number;
+      runEnd: number;
+      runBegan: number;
+      /** The fields the run anonymized: they hold its pseudonyms, and are not compared. */
+      anonymized: readonly string[];
+    },
   ): Promise<SyncRewrittenObject> {
     const name = object.objectApiName;
+    const pseudonyms = new Set(window.anonymized.map(nameKey));
     const createdKeys = new Set(object.created.map(recordKey));
     const sample = [...object.created, ...object.updated]
       .filter((id) => sourceOf.has(recordKey(id)))
@@ -617,6 +631,7 @@ export class SyncRunVerifier {
       targetChanged: 0,
       notInSource: 0,
       fields: [],
+      ...(window.anonymized.length > 0 ? { anonymized: [...window.anonymized] } : {}),
     };
     if (sample.length === 0) {
       return {
@@ -710,7 +725,7 @@ export class SyncRunVerifier {
         ? fields.compared.created
         : fields.compared.updated;
       for (const [key, field] of written) {
-        if (!sentByName.has(key)) continue;
+        if (!sentByName.has(key) || pseudonyms.has(key)) continue;
         const value = sentByName.get(key);
         // Left empty, a field takes the target's default value.
         if (isEmpty(value)) continue;

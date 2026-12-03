@@ -2017,6 +2017,8 @@
     "sourceChanged_other": "{{formatted}} modifiés dans la source depuis le début de l'exécution, non comparés",
     "notInSource_one": "{{formatted}} absent désormais de la source",
     "notInSource_other": "{{formatted}} absents désormais de la source",
+    "anonymizedApart_one": "{{formatted}} champ anonymisé par l'exécution, non comparé : {{fields}}",
+    "anonymizedApart_other": "{{formatted}} champs anonymisés par l'exécution, non comparés : {{fields}}",
     "asWritten": "chaque champ tel que l'exécution l'a écrit",
     "rewrittenField_one": "{{field}} autre sur {{formatted}} enregistrement",
     "rewrittenField_other": "{{field}} autre sur {{formatted}} enregistrements",

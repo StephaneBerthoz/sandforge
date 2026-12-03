@@ -123,6 +123,8 @@ export class SyncVerifyHandler implements DomainHandler {
       }
       const keepContactPoints =
         config?.keepContactPoints === true || entry?.result.contactPoints?.neutralized === false;
+      // The fields it anonymized hold its pseudonyms: not compared with the source.
+      const anonymized = entry?.result.anonymization?.fields;
       // The pairs a saved configuration keeps between its runs: a file kept
       // before files named their copies falls back on them.
       let earlierCopies: Record<string, string> | undefined;
@@ -154,6 +156,7 @@ export class SyncVerifyHandler implements DomainHandler {
         ...(objects ? { objects } : {}),
         ...(earlierCopies ? { earlierCopies } : {}),
         ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),
+        ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
         ...(configurationUnknown !== undefined ? { configurationUnknown } : {}),
         keepContactPoints,
       });

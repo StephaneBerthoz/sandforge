@@ -2017,6 +2017,8 @@
     "sourceChanged_other": "{{formatted}} in der Quelle seit Beginn des Durchlaufs geändert, nicht verglichen",
     "notInSource_one": "{{formatted}} nicht mehr in der Quelle",
     "notInSource_other": "{{formatted}} nicht mehr in der Quelle",
+    "anonymizedApart_one": "{{formatted}} vom Lauf anonymisiertes Feld, nicht verglichen: {{fields}}",
+    "anonymizedApart_other": "{{formatted}} vom Lauf anonymisierte Felder, nicht verglichen: {{fields}}",
     "asWritten": "jedes Feld so, wie der Durchlauf es geschrieben hat",
     "rewrittenField_one": "{{field}} anders auf {{formatted}} Datensatz",
     "rewrittenField_other": "{{field}} anders auf {{formatted}} Datensätzen",

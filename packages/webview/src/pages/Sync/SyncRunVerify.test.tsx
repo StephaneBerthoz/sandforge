@@ -161,6 +161,21 @@ describe('SyncVerificationParts', () => {
     expect(points.textContent).toContain('Contact.Email: 1');
   });
 
+  it('says the fields the run anonymized apart, not compared: they hold its pseudonyms', () => {
+    render(
+      <SyncVerificationParts
+        verification={{
+          ...FOUND,
+          rewritten: [{ ...FOUND.rewritten[0], fields: [], anonymized: ['Email', 'LastName'] }],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-verification-fields').textContent).toContain(
+      '2 fields the run anonymized, not compared: Email, LastName',
+    );
+  });
+
   it('says the contact points a run kept as the source holds them without a warning, and none when there are none', () => {
     const { rerender } = render(
       <SyncVerificationParts

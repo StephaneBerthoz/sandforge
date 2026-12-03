@@ -35,6 +35,12 @@ export interface SyncRewrittenObject {
   notInSource: number;
   /** The fields the target holds otherwise than the run wrote them, with how many records each. */
   fields: SyncRewrittenField[];
+  /**
+   * The fields the run anonymized (`SyncAnonymizationReport.fields`), left
+   * out of the comparison: they hold the run's pseudonyms, not the source's
+   * values. Absent when it anonymized none of the object's.
+   */
+  anonymized?: string[];
   /** Why the object's records could not be compared, when they could not. */
   unchecked?: string;
 }
