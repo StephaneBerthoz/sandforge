@@ -132,6 +132,7 @@ import {
   outboundRefsOf,
   productionEndpointsLines,
   readRunEndpoints,
+  RUN_ENDPOINTS_READ_MOST,
   withProductionEndpoints,
   type RunEndpointsRead,
 } from '../audit/runEndpoints.js';
@@ -281,11 +282,21 @@ export const DEFINITION_REQUESTS_BOUND = 20;
  * the custom permissions the user holds, the six reads of the permission sets
  * that grant a bypass the user lacks, and the validation rules such a set
  * lifts: their list, and their formulas within the gap reader's bound of
- * twenty requests (`FORMULA_REQUESTS_BOUND`); and the two reads of Change
- * Data Capture: the objects it publishes, and the flows their events start.
+ * twenty requests (`FORMULA_REQUESTS_BOUND`); the two reads of Change
+ * Data Capture: the objects it publishes, and the flows their events start;
+ * and, of a sandbox, its integrations that still name production
+ * ({@link RUN_ENDPOINTS_READ_MOST}).
  */
 export const AUTOMATION_READ_MOST =
-  6 + CONDITION_REQUESTS_BOUND + DEFINITION_REQUESTS_BOUND + 1 + 6 + 1 + 20 + 2;
+  6 +
+  CONDITION_REQUESTS_BOUND +
+  DEFINITION_REQUESTS_BOUND +
+  1 +
+  6 +
+  1 +
+  20 +
+  2 +
+  RUN_ENDPOINTS_READ_MOST;
 
 /**
  * Requests in flight at a time. Review compares the two orgs' metadata at the

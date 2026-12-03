@@ -14,6 +14,7 @@ import {
   type DeliverabilityGateInput,
   type DeliverabilityRun,
 } from './ForgeRunGate.js';
+import { RUN_ENDPOINTS_READ_MOST } from '../audit/runEndpoints.js';
 import {
   AUTOMATION_READ_MOST,
   CONDITION_REQUESTS_BOUND,
@@ -301,8 +302,12 @@ describe('the requests a read of the target’s automation sent', () => {
         6 +
         1 +
         FORMULA_REQUESTS_BOUND +
-        2,
+        2 +
+        RUN_ENDPOINTS_READ_MOST,
     );
+    // Of a sandbox, its Named Credentials and Remote Sites, then the endpoints
+    // of the outbound messages and newer Named Credentials, ten a call.
+    expect(RUN_ENDPOINTS_READ_MOST).toBe(2 + 10 + 5);
   });
 });
 

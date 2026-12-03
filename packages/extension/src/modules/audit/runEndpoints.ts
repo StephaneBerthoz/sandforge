@@ -31,13 +31,26 @@ import type {
   ForgeTargetFlow,
   ProductionEndpoints,
 } from '@sandforge/shared';
-import { AuditOrg, type AuditTransport } from './auditOrg.js';
+import { AuditOrg, METADATA_NAMES_PER_CALL, type AuditTransport } from './auditOrg.js';
 import {
   ENDPOINT_SOURCE_WORDS,
   ENDPOINT_WHY_WORDS,
+  NAMED_CREDENTIALS_READ_AGAIN_MOST,
+  OUTBOUND_MESSAGES_READ_MOST,
   productionHostsOf,
   readEndpoints,
 } from './endpointsAudit.js';
+
+/**
+ * The most requests a run's read of the integrations sends: the Named
+ * Credentials and the Remote Sites, then a `readMetadata` call each ten
+ * outbound messages and each ten Named Credentials Tooling answers no
+ * endpoint for, within their bounds.
+ */
+export const RUN_ENDPOINTS_READ_MOST =
+  2 +
+  Math.ceil(OUTBOUND_MESSAGES_READ_MOST / METADATA_NAMES_PER_CALL) +
+  Math.ceil(NAMED_CREDENTIALS_READ_AGAIN_MOST / METADATA_NAMES_PER_CALL);
 
 /** What a run read of the integrations, and the requests it took. */
 export interface RunEndpointsRead {
