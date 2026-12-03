@@ -1884,6 +1884,38 @@ describe('what fires as a removal takes the run back', () => {
     ]);
   });
 
+  it('says what Change Data Capture publishes as the removal deletes, and what subscribes to it, as the clone says it, refusing nothing for it', () => {
+    // `sandforge clone --remove` of two leads said "nothing fires on the 2
+    // object(s)", and no word of the trigger their change events ran.
+    const publishing = {
+      ...automation,
+      objects: [],
+      changeEvents: {
+        published: ['Lead'],
+        subscribers: [
+          {
+            objectApiName: 'Lead',
+            kind: 'trigger' as const,
+            name: 'LeadCdc',
+            event: 'LeadChangeEvent',
+          },
+        ],
+      },
+    };
+    expect(removalAutomationLines(publishing, 'TGT', 2, [])).toEqual([
+      'removal automation: what TGT runs as the removal takes the records back',
+      '  nothing fires on the 2 object(s) it deletes records of, but their change events start ' +
+        'what is named below',
+      '  change data capture: TGT publishes a change event as a record of Lead is created, ' +
+        'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
+        'may receive this run’s, and no permission set keeps them in',
+      '  change data capture: what subscribes to them in TGT: Apex trigger LeadCdc on ' +
+        'LeadChangeEvent; each may run once the write is committed, as the Automated Process ' +
+        'user, which the mute does not reach',
+    ]);
+    expect(removalAutomationRefusal(publishing, 'TGT')).toBeUndefined();
+  });
+
   it('says nothing of an update when nothing is set back to Draft', () => {
     expect(removalAutomationRefusal(automation, 'TGT')).not.toContain('Draft');
   });
@@ -1978,6 +2010,36 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
       'removal automation: what TGT runs as the removal takes the run back',
       '  the Apex triggers could not be read: NO_ACCESS',
     ]);
+  });
+
+  it('says what Change Data Capture publishes as each step writes, after what fires, refusing nothing for it', () => {
+    const publishing = {
+      ...automation,
+      objects: [],
+      changeEvents: {
+        published: ['Contact'],
+        subscribers: [
+          {
+            objectApiName: 'Contact',
+            kind: 'flow' as const,
+            name: 'Contact sync',
+            event: 'ContactChangeEvent',
+          },
+        ],
+      },
+    };
+    expect(removalStepsAutomationLines(publishing, 'TGT', steps)).toEqual([
+      'removal automation: what TGT runs as the removal takes the run back',
+      '  nothing fires on the 3 object(s) it writes records of, but their change events start ' +
+        'what is named below',
+      '  change data capture: TGT publishes a change event as a record of Contact is created, ' +
+        'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
+        'may receive this run’s, and no permission set keeps them in',
+      '  change data capture: what subscribes to them in TGT: flow "Contact sync" on ' +
+        'ContactChangeEvent; each may run once the write is committed, as the Automated Process ' +
+        'user, which the mute does not reach',
+    ]);
+    expect(removalStepsAutomationRefusal(publishing, 'TGT', { steps })).toBeUndefined();
   });
 
   it('names what each step fires, and asks for --accept-automation', () => {

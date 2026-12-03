@@ -104,6 +104,7 @@ import { RUN_CANCELLED } from './forgeAudit.js';
 import { ordersTheWrite } from './stages/ScopeResolver.js';
 import { NO_ASSIGN_RIGHT } from './AutomationMuteLease.js';
 import { AUTOMATION_READ_MOST, objectsTheRunWrites } from './TargetAutomationReader.js';
+import { changeEventsBeside, changeEventsLines } from './changeEventsRead.js';
 import type { SampleRefusalCode } from './sample/sampleDrawing.js';
 import { noteStorageSaid, uncountedWritesOf } from './storageWritten.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
@@ -4552,13 +4553,16 @@ const DELETE_WHEN_WORDS: Readonly<Record<ForgeFiredOnWrite['when'], string>> = {
  * What the command line says, before a removal deletes anything, of what the
  * target runs as it does: per object, what its deletes fire, before or after,
  * and what its updates fire on the records it sets back to Draft; or that
- * nothing does; and what could not be read.
+ * nothing does; what Change Data Capture publishes as it deletes, and what
+ * subscribes to it, as the clone says it, refusing nothing; and what could
+ * not be read. `clone --remove` of two leads said nothing fired on them, and
+ * no word of the Apex trigger their change events ran.
  *
  * @param objects - How many objects the removal deletes records of.
  * @param drafted - The objects whose records past Draft it sets back to Draft first.
  */
 export function removalAutomationLines(
-  automation: Pick<ForgeTargetAutomation, 'objects' | 'unread'>,
+  automation: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'changeEvents'>,
   target: string,
   objects: number,
   drafted: readonly string[],
@@ -4573,8 +4577,12 @@ export function removalAutomationLines(
   }
   const unread = automationUnreadOf(automation);
   if (lines.length === 1 && unread.length === 0) {
-    lines.push(`  nothing fires on the ${objects} object(s) it deletes records of`);
+    lines.push(
+      `  nothing fires on the ${objects} object(s) it deletes records of` +
+        changeEventsBeside(automation.changeEvents),
+    );
   }
+  lines.push(...changeEventsLines(automation.changeEvents, target));
   for (const { part, reason } of unread) {
     lines.push(`  ${UNREAD_WORDS[part]} could not be read: ${reason}`);
   }
@@ -4595,12 +4603,13 @@ const REMOVAL_STEP_WORDS: Readonly<Record<Exclude<ForgeRemovalStep, 'delete'>, s
  * writes ({@link firedOnRemovalStepsOf}): as it brings back from the recycle
  * bin what the run deleted, gives back what the run wrote over, sets an
  * activated record back to Draft, then before and after each delete; or that
- * nothing does; and what could not be read. A Sync run's removal brought
- * records back and gave values back, and the command line said nothing of
- * what those writes fire, where the panel lists it.
+ * nothing does; what Change Data Capture publishes as it writes, and what
+ * subscribes to it, refusing nothing; and what could not be read. A Sync
+ * run's removal brought records back and gave values back, and the command
+ * line said nothing of what those writes fire, where the panel lists it.
  */
 export function removalStepsAutomationLines(
-  automation: Pick<ForgeTargetAutomation, 'objects' | 'unread'>,
+  automation: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'changeEvents'>,
   target: string,
   steps: ForgeRemovalSteps,
   subject: RemovalStepsSubject = 'removal',
@@ -4621,7 +4630,10 @@ export function removalStepsAutomationLines(
       const objects = new Set(Object.values(written).flat()).size;
       // A sweep only deletes: said to write, its line read as the purge's.
       const writes = SWEEPS.has(writer) ? 'deletes' : 'writes';
-      lines.push(`  nothing fires on the ${objects} object(s) it ${writes} records of`);
+      lines.push(
+        `  nothing fires on the ${objects} object(s) it ${writes} records of` +
+          changeEventsBeside(automation.changeEvents),
+      );
     }
     return lines;
   };
@@ -4630,6 +4642,7 @@ export function removalStepsAutomationLines(
     // What a reload's sweep deletes, said apart from its purge: a task the
     // sweep took was said to be one the purge deleted.
     ...(sweep ? linesOf(sweep, sweepOf(subject)) : []),
+    ...changeEventsLines(automation.changeEvents, target),
     ...unread.map(({ part, reason }) => `  ${UNREAD_WORDS[part]} could not be read: ${reason}`),
   ];
 }

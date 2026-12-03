@@ -300,12 +300,15 @@ describe('sandforge-clone --remove', () => {
   /** What the target runs on the objects the removal deletes: nothing, unless a test says. */
   let targetFlows: Array<Record<string, unknown>>;
   let targetTriggers: Array<Record<string, unknown>>;
+  /** The objects selected for Change Data Capture, as `PlatformEventChannelMember` lists them. */
+  let changeMembers: Array<Record<string, unknown>>;
   /** What the run's user created in the target as a run went, read back field by field. */
   let createdByTheUser: Array<Record<string, unknown>> = [];
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const tooling = {
     query: vi.fn(async (soql: string) => {
       if (soql.includes(' FROM ApexTrigger ')) return page(targetTriggers);
+      if (soql.includes(' FROM PlatformEventChannelMember')) return page(changeMembers);
       if (soql.includes(' FROM Flow WHERE Id ')) {
         return page([{ Metadata: { start: { filterFormula: 'NOT({!$Permission.Load_Data})' } } }]);
       }
@@ -381,6 +384,7 @@ describe('sandforge-clone --remove', () => {
     createdByTheUser = [];
     targetFlows = [];
     targetTriggers = [];
+    changeMembers = [];
     vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
       throw new ExitCalled(typeof code === 'number' ? code : undefined);
     });
@@ -1411,6 +1415,40 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', summaryPath, '--target', 'TGT'])).toBeUndefined();
 
       expect(printed).toContain('  nothing fires on the 2 object(s) it deletes records of');
+      expect(removeRunRecords).toHaveBeenCalledTimes(1);
+    });
+
+    it('says what Change Data Capture publishes as the records go, and the trigger their events run, asking for nothing', async () => {
+      // Two leads taken back on a scratch org: "nothing fires on the 2
+      // object(s)", and no word of the trigger their change events ran.
+      changeMembers = [{ SelectedEntity: 'ContactChangeEvent', EventChannel: 'ChangeEvents' }];
+      targetTriggers = [
+        {
+          Name: 'ContactCdc',
+          NamespacePrefix: null,
+          TableEnumOrId: 'ContactChangeEvent',
+          EntityDefinition: { QualifiedApiName: 'ContactChangeEvent' },
+          UsageAfterInsert: true,
+        },
+      ];
+      const summaryPath = file(runSummary());
+
+      expect(await run(['--remove', summaryPath, '--target', 'TGT'])).toBeUndefined();
+
+      expect(printed).toContain(
+        '  nothing fires on the 2 object(s) it deletes records of, but their change events ' +
+          'start what is named below',
+      );
+      expect(printed).toContain(
+        '  change data capture: TGT publishes a change event as a record of Contact is created, ' +
+          'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
+          'may receive this run’s, and no permission set keeps them in',
+      );
+      expect(printed).toContain(
+        '  change data capture: what subscribes to them in TGT: Apex trigger ContactCdc on ' +
+          'ContactChangeEvent; each may run once the write is committed, as the Automated ' +
+          'Process user, which the mute does not reach',
+      );
       expect(removeRunRecords).toHaveBeenCalledTimes(1);
     });
 
