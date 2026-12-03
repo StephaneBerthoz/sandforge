@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProductionEndpoints } from '../types/env.types.js';
 import type { ForgeTargetAutomation, ForgeTargetObjectAutomation } from '../types/forge.types.js';
-import { productionEndpointsToSay } from './production-endpoints.js';
+import { automationMayCallOut, productionEndpointsToSay } from './production-endpoints.js';
 
 const FOUND: ProductionEndpoints = {
   productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
@@ -59,5 +59,20 @@ describe('the integrations a run’s question says', () => {
   it('are said not read when they could not be', () => {
     const unread = { ...FOUND, found: [], unread: 'Remote Sites: refused' };
     expect(productionEndpointsToSay(read({ endpoints: unread }))).toBe(unread);
+  });
+});
+
+describe('whether what a run writes may call out of the org', () => {
+  it('is so when a flow, a trigger, a process or a rule fires, or a part of the read was refused', () => {
+    expect(automationMayCallOut(read({}))).toBe(true);
+    expect(
+      automationMayCallOut(read({ objects: [], unread: [{ part: 'flows', reason: 'refused' }] })),
+    ).toBe(true);
+    expect(automationMayCallOut(read({ objects: [] }))).toBe(false);
+    expect(
+      automationMayCallOut(
+        read({ objects: [{ objectApiName: 'Lead', flows: [], triggers: [], duplicateRules: [] }] }),
+      ),
+    ).toBe(false);
   });
 });

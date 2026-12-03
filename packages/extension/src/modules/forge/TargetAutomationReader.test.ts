@@ -1948,6 +1948,21 @@ describe('TargetAutomationReader', () => {
       expect(plain.endpoints).toBeUndefined();
     });
 
+    it('reads no integration when nothing the run writes fires: nothing would call them', async () => {
+      const target = fakeTarget({});
+      let asked = 0;
+      const automation = await new TargetAutomationReader({
+        ...target.deps,
+        readEndpoints: () => {
+          asked++;
+          return Promise.resolve(undefined);
+        },
+      }).read('tgt', ['Contact']);
+
+      expect(asked).toBe(0);
+      expect(automation.endpoints).toBeUndefined();
+    });
+
     it('says the integrations not read when their read fails, and reads the automation all the same', async () => {
       const target = fakeTarget({
         triggers: [triggerRow('Contact', 'ContactSync', ['UsageAfterInsert'])],

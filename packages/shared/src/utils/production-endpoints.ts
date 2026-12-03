@@ -2,6 +2,27 @@ import type { ProductionEndpoints } from '../types/env.types.js';
 import type { ForgeTargetAutomation } from '../types/forge.types.js';
 
 /**
+ * Whether what a run writes fires anything that may call out of the org — a
+ * flow, an Apex trigger, a process, a workflow rule — or a part of the read
+ * that may hide one was refused: when neither, the integrations are neither
+ * read nor said.
+ */
+export function automationMayCallOut(
+  automation: Pick<ForgeTargetAutomation, 'objects' | 'unread'>,
+): boolean {
+  return (
+    automation.unread.length > 0 ||
+    automation.objects.some(
+      (object) =>
+        object.flows.length > 0 ||
+        object.triggers.length > 0 ||
+        (object.processes?.length ?? 0) > 0 ||
+        (object.workflowRules?.length ?? 0) > 0,
+    )
+  );
+}
+
+/**
  * What a run's question says of the target's integrations that still name
  * production, from the read of its automation: what was found, or why it was
  * not read; nothing when nothing names production, and nothing when nothing
@@ -15,12 +36,5 @@ export function productionEndpointsToSay(
   const endpoints = automation.endpoints;
   if (endpoints === undefined) return undefined;
   if (endpoints.found.length === 0 && endpoints.unread === undefined) return undefined;
-  const runs = automation.objects.some(
-    (object) =>
-      object.flows.length > 0 ||
-      object.triggers.length > 0 ||
-      (object.processes?.length ?? 0) > 0 ||
-      (object.workflowRules?.length ?? 0) > 0,
-  );
-  return runs || automation.unread.length > 0 ? endpoints : undefined;
+  return automationMayCallOut(automation) ? endpoints : undefined;
 }

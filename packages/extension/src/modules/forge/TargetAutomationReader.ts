@@ -101,6 +101,7 @@ import {
   STATUS_NEEDS_CHILDREN,
   assignPermsetCommand,
   automationByWrite,
+  automationMayCallOut,
   blindedBy,
   bypassAssignmentsOf,
   bypassPermissionsOf,
@@ -2357,7 +2358,8 @@ export class TargetAutomationReader {
     read: ForgeTargetAutomation,
   ): Promise<ForgeTargetAutomation> {
     const readEndpoints = this.deps.readEndpoints;
-    if (readEndpoints === undefined) return read;
+    // Nothing fires on what the run writes: nothing calls them, and no request is spent.
+    if (readEndpoints === undefined || !automationMayCallOut(read)) return read;
     try {
       const endpoints = await readEndpoints(targetOrgId, outboundRefsOf(read));
       return endpoints !== undefined ? withProductionEndpoints(read, endpoints) : read;
