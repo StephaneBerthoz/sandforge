@@ -2371,10 +2371,17 @@ describe('ExtensionHandlers', () => {
     });
 
     it('seed:csv:execute should insert mapped records and report counts', async () => {
+      // An import reads the target's fields once, to know which hold an email or a phone.
       const mockConnection = {
         sobject: vi.fn().mockImplementation(() => ({
           create: vi.fn().mockResolvedValue([{ success: true, id: '001NEWID00000002' }]),
         })),
+        describe: vi.fn().mockResolvedValue({
+          fields: [
+            { name: 'Name', type: 'string' },
+            { name: 'NumberOfEmployees', type: 'int' },
+          ],
+        }),
       };
       (getJsforceConnection as ReturnType<typeof vi.fn>).mockResolvedValue(mockConnection);
 
