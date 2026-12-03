@@ -100,6 +100,17 @@ describe('the summary of an env plan, in Markdown', () => {
     expect(text).toContain("1 warning: the job's log says it.");
   });
 
+  it('names the org "the org" when the line named it by its username, which --org takes as sf does', () => {
+    // A CI job logged in with no alias and gave --org its username: the
+    // heading of the pull request's summary named it.
+    const org = plan().org;
+    const text = planSummaryMarkdown(plan({ org: { ...org, alias: 'ci-user@acme.example.uat' } }));
+
+    expect(text).not.toContain('ci-user');
+    expect(text).not.toContain('@');
+    expect(text).toContain('### sandforge env plan: qa on the org\n');
+  });
+
   it('says what drifted, from the counts alone', () => {
     const text = planSummaryMarkdown(
       plan({

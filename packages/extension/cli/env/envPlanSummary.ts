@@ -6,12 +6,13 @@
  * (`GITHUB_STEP_SUMMARY`), shown on the run's page.
  *
  * A pull request is read by everyone the repository is open to: the summary
- * names the environment, the org by the alias the line gave, each resource,
- * its kind, its action, the objects it writes and their counts, and the
- * day's budget — never the Organization Id nor the host, never a username,
- * never a word a script or the org said (a resource's why, a refusal, a
- * note, a warning), which may quote what a record holds. Those are in the
- * job's log, which the summary sends its reader to.
+ * names the environment, the org by the alias the line gave — `the org`
+ * when the line gave its username —, each resource, its kind, its action,
+ * the objects it writes and their counts, and the day's budget — never the
+ * Organization Id nor the host, never a username, never a word a script or
+ * the org said (a resource's why, a refusal, a note, a warning), which may
+ * quote what a record holds. Those are in the job's log, which the summary
+ * sends its reader to.
  */
 
 import { appendFile, writeFile } from 'node:fs/promises';
@@ -53,7 +54,11 @@ function driftLine(plan: EnvPlan): string | undefined {
  * its budget and what an apply now would do. Names and counts alone.
  */
 export function planSummaryMarkdown(plan: EnvPlan): string {
-  const alias = plan.org.alias ?? 'the org';
+  // `--org` takes the username an alias stands for, as sf does: a line that
+  // named the org by it would publish it. A username holds an `@`; an alias
+  // made of the same characters is said "the org" all the same.
+  const named = plan.org.alias;
+  const alias = named !== undefined && !named.includes('@') ? named : 'the org';
   const lines = [
     `### sandforge env plan: ${markdownCell(plan.env)} on ${markdownCell(alias)}`,
     '',
