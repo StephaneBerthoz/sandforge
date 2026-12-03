@@ -7,7 +7,7 @@ Track your Salesforce org health, read when the dashboard opens, on each refresh
 ## How to
 
 1. If the page shows Select an org to monitor, click the org you want to watch.
-2. Read the Health Score, then click View Full Report for its factors and recommendations.
+2. Read the Health Score, then the Org Health Check panel below it for the four signals the score averages.
 3. In Recent Apex Jobs, click Failed to keep only the failed jobs, grouped by Apex class.
 4. Click the arrow beside Governor Limits to list every limit, the most used first.
 5. Click the clock button, Auto-refresh, to read the org again every 30 seconds.
@@ -26,9 +26,9 @@ Track your Salesforce org health, read when the dashboard opens, on each refresh
    minutes a badge says it again with Refresh now
 4. Click the refresh button to pull the latest data, or enable auto-refresh for continuous monitoring.
    A refresh re-reads the KPIs, trends, jobs, limits, live operations and the
-   org health check. The storage, API usage, deployments, error logs, sessions,
-   Apex insights, sandbox refresh and governance panels read their data when
-   the page opens and when another org is selected, not on a refresh
+   org health check. The storage, API usage, deployments, error logs and
+   sandbox refresh panels read their data when the page opens and when another
+   org is selected, not on a refresh
 
 ## Features
 
@@ -36,7 +36,11 @@ Track your Salesforce org health, read when the dashboard opens, on each refresh
 
 The top row shows five key metrics at a glance:
 
-- **Health Score** -- A composite gauge aggregating limits, jobs, storage, and error rates. Displayed as a radial gauge with color coding (green/amber/red).
+- **Health Score** -- the score of the Org Health Check (see below), out of
+  100, on a radial gauge in the colour and under the name of its status:
+  healthy, degraded or critical. When none of its signals could be read, the
+  tile says Not read instead of drawing a score. Home's health card and
+  `sandforge monitor` show the same score.
 - **API calls, last 24 h** -- The API requests the org has used of its allocation, with a progress bar. Salesforce counts them over a rolling 24-hour window, so no hour of the day resets them, and the card says so. Includes a prediction warning when approaching the limit.
 - **Data Storage** -- Storage used vs. allocated in GB with usage percentage.
 - **File Storage** -- File storage used vs. allocated in GB with usage percentage.
@@ -189,25 +193,6 @@ operation that wrote it and the user; the header counts the rows, and the
 first three statuses are counted above the table. Only debug logs the org
 holds are listed.
 
-### Active Sessions
-
-The 100 most recent login sessions, read from the org's `AuthSession` records:
-username, session type, login time and source IP, with the number of distinct
-users in the header. One user holding several sessions gets one row per
-session; a session whose row carries no username falls back to the user's
-record ID.
-
-### Apex Insights
-
-The 20 most recent Apex debug logs of any status, read from `ApexLog`. Log
-bodies are not downloaded, so the figures are estimates from each log's size
-and duration: one SOQL query per 500 bytes (at most 100), one DML statement per
-1,000 bytes (at most 150) and ten bytes of heap per byte of log (at most
-6,000,000). A log is flagged critical when an estimate reaches its limit, as a
-warning at 80% of the SOQL, 60% of the DML or 70% of the heap limit, and as a
-warning when it ran longer than 5 seconds. The most frequent flags lead the
-panel.
-
 ### Sandbox Refreshes
 
 The 20 most recent `SandboxProcess` records, one per sandbox creation or
@@ -247,8 +232,8 @@ two buttons, until its recovery is finished on the Back into service page.
 ### Org Health Check
 
 Computed by the extension on each dashboard refresh and sent with the rest of
-the dashboard; it is a separate figure from the Health Score gauge. Four
-signals, each scored out of 100:
+the dashboard: its score is the one the Health Score tile shows. Four signals,
+each scored out of 100:
 
 - API limits: daily API requests used, from `/limits` -- a warning above 60%,
   critical above 80%
@@ -260,8 +245,8 @@ signals, each scored out of 100:
   Success, counted by the refresh itself, five points each -- a warning above
   three, critical above ten
 
-The badge is the average of the scores of the signals that could be read:
-healthy from 80, degraded from 50, critical below. A signal whose data cannot
+The score is the average of the scores of the signals that could be read, and
+the badge its status: healthy from 80, degraded from 50, critical below. A signal whose data cannot
 be read is left out of the average, and the badge says unknown when none could
 be read. Failed Jobs shows the number of failed jobs, with how many of the
 latest jobs they were counted among (at most 50); Recent Error Logs shows the
@@ -281,30 +266,6 @@ or a prediction exists:
 - Active alerts with timestamps, value and threshold, each with **Dismiss**, and
   **Acknowledge** until it is acknowledged
 - Integration with the notification system
-
-### Governance
-
-Policies of threshold rules, checked against the selected org when asked:
-
-- **Add Policy** saves the built-in policies not saved yet: Security (MFA,
-  password policy strength), Performance (API usage, storage usage) and
-  Compliance (Apex code coverage). Policies are kept in the extension's global
-  state on this machine, for every org, and each can be deleted from its row
-- **Evaluate** checks the enabled rules of the policy selected in the list
-  against a fresh read of the org's `/limits` endpoint. Each limit's percentage
-  used goes by its limit name, such as `DailyApiRequests`, and the two metrics
-  the built-in Performance rules name, `apiUsagePercent` and
-  `storageUsagePercent`, are read from `DailyApiRequests` and `DataStorageMB`.
-  It shows a compliance score (100 per passing rule, 50 per warning, 0 per
-  failure, averaged), the rule results with failures first, and a remediation
-  checklist for the rules that did not pass
-- A rule whose metric the org gave no reading for is marked **not measured**: it
-  is left out of the compliance score and of the remediation checklist instead
-  of being counted as a failure. `/limits` carries nothing about multi-factor
-  authentication, password policy strength or Apex code coverage, so the
-  built-in Security and Compliance rules read as not measured, and a policy
-  where no rule was measured shows no score
-- Selecting another org drops the evaluation on screen
 
 ## Tips
 

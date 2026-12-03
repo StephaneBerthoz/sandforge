@@ -28,7 +28,7 @@ let mockOrgListState = {
 
 /** Response state for the `monitor:refresh` query used by useOrgHealthSummary. */
 let mockMonitorState = {
-  data: null as { limits: ApiLimit[]; healthScore: number } | null,
+  data: null as { limits: ApiLimit[]; healthScore: number | null } | null,
   loading: false,
   error: null as string | null,
   refetch: mockRefetch,
@@ -792,6 +792,21 @@ describe('HomePage', () => {
     expect(monitorCall?.skip).toBe(false);
     expect(kpiValue('home-limit-warnings')).toBe('2');
     expect(kpiValue('home-health-score')).toBe('72%');
+    expect(kpiValue('home-api-usage')).toBe('75%');
+  });
+
+  it('says the health score was not read when the Monitor could read none of its signals', () => {
+    // The score is the Org Health Check's, which has none when no signal was
+    // read: the card showed the dash it shows before any answer, and the
+    // score it replaced read 100 there.
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    mockMonitorState.data = {
+      healthScore: null,
+      limits: [{ name: 'DailyApiRequests', max: 100, remaining: 25, usedPercent: 75 }],
+    };
+    render(<HomePage />);
+
+    expect(kpiValue('home-health-score')).toBe('Not read');
     expect(kpiValue('home-api-usage')).toBe('75%');
   });
 

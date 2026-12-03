@@ -12,15 +12,24 @@ const LIMIT_WARNING_THRESHOLD = 60;
 /** Subset of the `monitor:data` payload this summary reads. */
 interface MonitorSummaryPayload {
   limits: ApiLimit[];
-  healthScore: number;
+  /** The Org Health Check's score; null when none of its signals could be read. */
+  healthScore: number | null;
 }
 
 /** Health figures for the Home dashboard, or `null` when unknown. */
 export interface OrgHealthSummary {
   /** True while the monitor round-trip is in flight. */
   loading: boolean;
-  /** Org health score 0-100, or null when no org is selected / no data yet. */
+  /**
+   * The Org Health Check's score, 0-100, the one the Monitor shows; null when
+   * no org is selected, no answer came yet, or the answer had none.
+   */
   healthScore: number | null;
+  /**
+   * The Monitor answered, and none of the signals the score averages could be
+   * read: the card says not read, where it showed the dash of no answer yet.
+   */
+  healthNotRead: boolean;
   /** Number of limits at or above the warning threshold, or null when unknown. */
   limitWarnings: number | null;
   /** DailyApiRequests usage percentage, or null when unknown. */
@@ -54,7 +63,8 @@ export function useOrgHealthSummary(orgId: string | null): OrgHealthSummary {
 
   return {
     loading: Boolean(orgId) && loading,
-    healthScore: data?.healthScore ?? null,
+    healthScore: typeof data?.healthScore === 'number' ? data.healthScore : null,
+    healthNotRead: Boolean(orgId) && data != null && typeof data.healthScore !== 'number',
     limitWarnings,
     apiUsedPercent,
   };

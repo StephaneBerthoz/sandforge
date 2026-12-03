@@ -14,10 +14,6 @@ import { AlertStateStore } from './AlertStateStore.js';
 import { DEFAULT_ALERT_DEFINITIONS } from './defaultAlertDefinitions.js';
 import { ErrorLogMonitor } from './ErrorLogMonitor.js';
 import type { ErrorLogEntry } from './ErrorLogMonitor.js';
-import { UserSessionMonitor } from './UserSessionMonitor.js';
-import type { UserSessionInfo } from './UserSessionMonitor.js';
-import { ApexLogAnalyzer } from './ApexLogAnalyzer.js';
-import type { ApexLogEntry } from '@sandforge/shared';
 import { SandboxRefreshTracker, sandboxProcessStatus } from './SandboxRefreshTracker.js';
 import type {
   SandboxRefreshEvent,
@@ -40,12 +36,19 @@ const ERROR_LOG_HEALTH_WINDOW_MS = 24 * 60 * 60 * 1000;
  * How many rows each Monitor list reads, newest first: bounds the page states,
  * not silent caps. Each read goes through `queryAllBounded`, and a list that
  * came back full is marked truncated, which its panel then says in words. The
- * session and error-log reads used to stop at their LIMIT without a word, and
- * the active-user and per-type counts drawn from those rows stopped with them.
+ * error-log read used to stop at its LIMIT without a word, and the per-type
+ * counts drawn from its rows stopped with it.
  */
-const SESSION_LIST_BOUND = 100;
 const ERROR_LOG_LIST_BOUND = 50;
 const SANDBOX_REFRESH_LIST_BOUND = 20;
+
+/**
+ * The ConfigStore category the Governance panel kept its policies under. The
+ * panel is gone: its MFA, password and code coverage rules read nothing
+ * `/limits` measures, and its API and storage rules said again what the Org
+ * Health Check says. What it saved has no reader left, and is let go.
+ */
+const RETIRED_GOVERNANCE_CATEGORY = 'governance';
 
 /** ConfigStore key prefix of the completed sandbox processes already seen, per org. */
 const SEEN_REFRESHES_PREFIX = 'sandbox-process-seen:';
@@ -131,10 +134,6 @@ export interface MonitorOpsServices {
   alertEngine: AlertEngine;
   /** Recent Apex error log monitor. */
   errorLogMonitor: ErrorLogMonitor;
-  /** Active user session monitor. */
-  userSessionMonitor: UserSessionMonitor;
-  /** Apex log analyzer for performance insights. */
-  apexLogAnalyzer: ApexLogAnalyzer;
   /** Sandbox refresh event tracker. */
   sandboxRefreshTracker: SandboxRefreshTracker;
   /** Aggregated org health computation. */
@@ -168,6 +167,7 @@ export interface MonitorOpsServices {
  * @returns The ready-made monitor services.
  */
 export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsServices {
+  deps.configStore.clearCategory(RETIRED_GOVERNANCE_CATEGORY);
   const trendStorage = new TrendStorage(deps.configStore);
 
   /**
@@ -271,71 +271,6 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
     checkApiLimits(conn.limitInfo, 'monitor:refresh apexLogCount');
     return result.totalSize;
   };
-
-  const userSessionMonitor = new UserSessionMonitor(
-    async (orgId: string): Promise<BoundedRecords<UserSessionInfo>> => {
-      const conn = await deps.getConnection(orgId);
-      const { records, truncated } = await queryAllBounded<{
-        Id: string;
-        UsersId: string;
-        Users: { Username: string } | null;
-        LoginType: string;
-        SessionType: string;
-        CreatedDate: string;
-        SourceIp: string;
-      }>(
-        conn,
-        `SELECT Id, UsersId, Users.Username, LoginType, SessionType, CreatedDate, SourceIp FROM AuthSession ORDER BY CreatedDate DESC LIMIT ${SESSION_LIST_BOUND}`,
-        SESSION_LIST_BOUND,
-      );
-      checkApiLimits(conn.limitInfo, 'monitor:sessions authSession');
-      return {
-        records: records.map((r) => ({
-          sessionId: r.Id,
-          userId: r.UsersId,
-          // The panel's first column is headed "Username" and showed the 18-char
-          // user id, the same value twice. The relationship carries the login.
-          username: r.Users?.Username ?? r.UsersId,
-          sessionType: r.SessionType ?? r.LoginType ?? 'Unknown',
-          loginTime: r.CreatedDate,
-          sourceIp: r.SourceIp ?? '',
-        })),
-        truncated,
-      };
-    },
-  );
-
-  const apexLogAnalyzer = new ApexLogAnalyzer(
-    async (orgId: string, count: number): Promise<BoundedRecords<ApexLogEntry>> => {
-      const conn = await deps.getConnection(orgId);
-      const { records, truncated } = await queryAllBounded<{
-        Id: string;
-        Operation: string;
-        Status: string;
-        DurationMilliseconds: number;
-        LogLength: number;
-        StartTime: string;
-        LogUser: { Username: string } | null;
-      }>(
-        conn,
-        `SELECT Id, Operation, Status, DurationMilliseconds, LogLength, StartTime, LogUser.Username FROM ApexLog ORDER BY StartTime DESC LIMIT ${count}`,
-        count,
-      );
-      checkApiLimits(conn.limitInfo, 'monitor:apex-insights apexLog');
-      return {
-        records: records.map((r) => ({
-          id: r.Id,
-          operation: r.Operation ?? 'Unknown',
-          status: r.Status,
-          durationMs: r.DurationMilliseconds ?? 0,
-          logSize: r.LogLength ?? 0,
-          startTime: r.StartTime,
-          user: r.LogUser?.Username ?? 'Unknown',
-        })),
-        truncated,
-      };
-    },
-  );
 
   // SandboxProcess only exists on orgs that MANAGE sandboxes (production /
   // dev hub). On a sandbox org the query fails with "sObject type
@@ -578,8 +513,6 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
     alertStateStore,
     alertEngine,
     errorLogMonitor,
-    userSessionMonitor,
-    apexLogAnalyzer,
     sandboxRefreshTracker,
     healthCheck,
     healthSignals: {

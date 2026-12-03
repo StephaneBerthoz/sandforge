@@ -14,6 +14,29 @@ function createSignal(overrides?: Partial<HealthSignal>): HealthSignal {
 
 describe('HealthCheck', () => {
   describe('computeHealth', () => {
+    it('carries the score its status is drawn from, and none when no signal was read', async () => {
+      // The Monitor's KPI tile, Home's health card and `sandforge monitor`
+      // show this score; it was a second one, computed elsewhere, that read
+      // 100 on an org nothing could be read of.
+      const read = await new HealthCheck([
+        vi
+          .fn()
+          .mockResolvedValue(createSignal({ name: 'apiLimits', score: 60, status: 'warning' })),
+        vi.fn().mockResolvedValue(createSignal({ name: 'storage', score: 71 })),
+        vi
+          .fn()
+          .mockResolvedValue(createSignal({ name: 'recentErrors', score: 0, status: 'unknown' })),
+      ]).computeHealth('org-1');
+      expect(read.score).toBe(66);
+      expect(read.overall).toBe('degraded');
+
+      const unread = await new HealthCheck([
+        vi.fn().mockResolvedValue(createSignal({ name: 'apiLimits', score: 0, status: 'unknown' })),
+      ]).computeHealth('org-1');
+      expect(unread.score).toBeNull();
+      expect(unread.overall).toBe('unknown');
+    });
+
     it('should aggregate signals into an OrgHealthStatus', async () => {
       const providers: HealthSignalProvider[] = [
         vi.fn().mockResolvedValue(createSignal({ name: 'apiLimits', score: 90 })),

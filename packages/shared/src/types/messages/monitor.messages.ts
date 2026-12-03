@@ -1,12 +1,5 @@
 import type { BaseMessage } from './base.messages.js';
-import type {
-  AlertInstance,
-  ApiLimit,
-  HealthReport,
-  JobInsight,
-  OrgInfo,
-  TrendData,
-} from '../monitor.types.js';
+import type { AlertInstance, ApiLimit, JobInsight, OrgInfo, TrendData } from '../monitor.types.js';
 
 /** Monitor messages */
 export interface MonitorRefreshRequest extends BaseMessage {
@@ -32,8 +25,13 @@ export interface MonitorDataMessage extends BaseMessage {
      * jobs than `jobs` lists, and the counts drawn from it stop there too.
      */
     jobsTruncated?: boolean;
-    healthScore: number;
-    healthReport?: HealthReport;
+    /**
+     * The Org Health Check's score, `orgHealthStatus.score`: the dashboard's
+     * one health score, null when no signal could be read. It was another
+     * score, which weighed the org's custom objects and Apex classes, sent
+     * with a `healthReport` this answer no longer carries.
+     */
+    healthScore: number | null;
     trends?: Record<string, TrendData>;
     jobInsights?: JobInsight[];
     orgInfo?: OrgInfo;
@@ -302,74 +300,6 @@ export interface MonitorErrorLogsResponse extends BaseMessage {
      * True when the read stopped at its bound: the window holds more errors
      * than are listed, and `totalCount` and `errorsByType` stop there too.
      */
-    truncated?: boolean;
-    error?: string;
-  };
-}
-
-/** Request to fetch active user sessions for an org. */
-export interface MonitorSessionsRequest extends BaseMessage {
-  type: 'monitor:sessions';
-  payload: { orgId: string };
-}
-
-/** Response containing active user sessions and distinct user count. */
-export interface MonitorSessionsResponse extends BaseMessage {
-  type: 'monitor:sessions:response';
-  payload: {
-    success: boolean;
-    sessions: Array<{
-      /** AuthSession row id — unique per session, unlike the user id. */
-      sessionId: string;
-      userId: string;
-      username: string;
-      sessionType: string;
-      loginTime: string;
-      sourceIp: string;
-    }>;
-    /** Distinct users among the sessions listed. */
-    activeUserCount: number;
-    /**
-     * True when the read stopped at its bound: the org holds more sessions
-     * than are listed, and `activeUserCount` counts the listed ones only.
-     */
-    truncated?: boolean;
-    error?: string;
-  };
-}
-
-/** Request to fetch Apex log analysis insights for an org. */
-export interface MonitorApexInsightsRequest extends BaseMessage {
-  type: 'monitor:apex-insights';
-  payload: { orgId: string };
-}
-
-/** Response containing Apex log analyses and top performance issues. */
-export interface MonitorApexInsightsResponse extends BaseMessage {
-  type: 'monitor:apex-insights:response';
-  payload: {
-    success: boolean;
-    analyses: Array<{
-      logId: string;
-      totalDuration: number;
-      soqlQueries: number;
-      dmlStatements: number;
-      heapUsed: number;
-      cpuTime: number;
-      issues: Array<{
-        type: string;
-        severity: string;
-        message: string;
-        line?: number;
-      }>;
-    }>;
-    topIssues: Array<{
-      type: string;
-      severity: string;
-      message: string;
-      line?: number;
-    }>;
-    /** True when the read stopped at its bound: older logs were not analysed. */
     truncated?: boolean;
     error?: string;
   };

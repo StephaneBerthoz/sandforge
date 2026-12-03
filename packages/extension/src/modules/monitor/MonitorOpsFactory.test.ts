@@ -35,7 +35,11 @@ function realConfigStore(): ConfigStore {
 /** Build minimal factory deps with an inert connection. */
 function createDeps(overrides?: Partial<MonitorOpsFactoryDeps>): MonitorOpsFactoryDeps {
   return {
-    configStore: { get: vi.fn(), set: vi.fn() } as unknown as MonitorOpsFactoryDeps['configStore'],
+    configStore: {
+      get: vi.fn(),
+      set: vi.fn(),
+      clearCategory: vi.fn(),
+    } as unknown as MonitorOpsFactoryDeps['configStore'],
     log: vi.fn(),
     notify: vi.fn(),
     getConnection: vi.fn().mockResolvedValue({
@@ -71,6 +75,26 @@ describe('createMonitorOps', () => {
       records: (await mockQueryAll(conn, soql)) as unknown[],
       truncated: false,
     }));
+  });
+
+  describe('what the Monitor no longer reads or keeps', () => {
+    it('builds no reader of login sessions or of Apex logs by their size', () => {
+      const ops = createMonitorOps(createDeps());
+      expect(Object.keys(ops)).not.toContain('userSessionMonitor');
+      expect(Object.keys(ops)).not.toContain('apexLogAnalyzer');
+    });
+
+    it('forgets the Governance policies an earlier version saved, and nothing else', () => {
+      const configStore = realConfigStore();
+      configStore.set('governance:policy:security', { id: 'security' }, 'governance');
+      configStore.set('governance:policy:own', { id: 'own' }, 'governance');
+      configStore.set('sandbox-process-seen:org-1', ['k'], 'sandbox-refresh');
+
+      createMonitorOps(createDeps({ configStore }));
+
+      expect(configStore.getKeysByPrefix('governance:')).toEqual([]);
+      expect(configStore.get('sandbox-process-seen:org-1')).toEqual(['k']);
+    });
   });
 
   describe('alert definition seeding', () => {
@@ -245,30 +269,6 @@ describe('createMonitorOps', () => {
       expect(ops.errorLogMonitor.isTruncated('org-1')).toBe(true);
     });
 
-    it('reads the hundred newest sessions, and says when the org holds more', async () => {
-      mockQueryAllBounded.mockResolvedValueOnce({ records: [], truncated: true });
-      const ops = createMonitorOps(createDeps());
-
-      await ops.userSessionMonitor.fetch('org-1');
-
-      const [, soql, bound] = mockQueryAllBounded.mock.calls[0] as [unknown, string, number];
-      expect(soql).toMatch(/FROM AuthSession ORDER BY CreatedDate DESC LIMIT 100$/);
-      expect(bound).toBe(100);
-      expect(ops.userSessionMonitor.isTruncated('org-1')).toBe(true);
-    });
-
-    it('reads as many Apex logs as it is asked for, and says when there are more', async () => {
-      mockQueryAllBounded.mockResolvedValueOnce({ records: [], truncated: true });
-      const ops = createMonitorOps(createDeps());
-
-      await ops.apexLogAnalyzer.fetchAndAnalyze('org-1', 20);
-
-      const [, soql, bound] = mockQueryAllBounded.mock.calls[0] as [unknown, string, number];
-      expect(soql).toMatch(/FROM ApexLog ORDER BY StartTime DESC LIMIT 20$/);
-      expect(bound).toBe(20);
-      expect(ops.apexLogAnalyzer.isTruncated('org-1')).toBe(true);
-    });
-
     it('reads the twenty newest sandbox refreshes, and says when there are more', async () => {
       mockQueryAllBounded.mockResolvedValueOnce({ records: [], truncated: true });
       const ops = createMonitorOps(createDeps());
@@ -279,48 +279,6 @@ describe('createMonitorOps', () => {
       expect(soql).toMatch(/FROM SandboxProcess ORDER BY CreatedDate DESC LIMIT 20$/);
       expect(bound).toBe(20);
       expect(ops.sandboxRefreshTracker.isTruncated('org-hub')).toBe(true);
-    });
-  });
-
-  describe('active sessions', () => {
-    it('reads the login name from the session row instead of repeating its user id', async () => {
-      mockQueryAll.mockResolvedValue([
-        {
-          Id: 'session-1',
-          UsersId: '005AAA',
-          Users: { Username: 'ana@example.com' },
-          LoginType: 'Application',
-          SessionType: 'UI',
-          CreatedDate: '2026-03-20T10:00:00Z',
-          SourceIp: '10.0.0.1',
-        },
-      ]);
-      const ops = createMonitorOps(createDeps());
-
-      const sessions = await ops.userSessionMonitor.fetch('org-1');
-
-      expect(mockQueryAll.mock.calls[0][1]).toContain('Users.Username');
-      expect(sessions[0].username).toBe('ana@example.com');
-      expect(sessions[0].sessionId).toBe('session-1');
-    });
-
-    it('falls back to the user id when the row carries no login name', async () => {
-      mockQueryAll.mockResolvedValue([
-        {
-          Id: 'session-2',
-          UsersId: '005BBB',
-          Users: null,
-          LoginType: 'Application',
-          SessionType: 'API',
-          CreatedDate: '2026-03-20T10:00:00Z',
-          SourceIp: '10.0.0.2',
-        },
-      ]);
-      const ops = createMonitorOps(createDeps());
-
-      const sessions = await ops.userSessionMonitor.fetch('org-1');
-
-      expect(sessions[0].username).toBe('005BBB');
     });
   });
 

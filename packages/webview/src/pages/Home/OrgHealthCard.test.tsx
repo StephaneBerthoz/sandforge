@@ -8,6 +8,7 @@ import type { OrgHealthSummary } from './useOrgHealthSummary';
 const MEASURED: OrgHealthSummary = {
   loading: false,
   healthScore: 72,
+  healthNotRead: false,
   limitWarnings: 2,
   apiUsedPercent: 75,
 };
@@ -46,12 +47,24 @@ describe('OrgHealthCard', () => {
   it('writes a dash for what was not measured, never a zero', () => {
     render(
       <OrgHealthCard
-        health={{ loading: false, healthScore: null, limitWarnings: null, apiUsedPercent: null }}
+        health={{
+          loading: false,
+          healthScore: null,
+          healthNotRead: false,
+          limitWarnings: null,
+          apiUsedPercent: null,
+        }}
       />,
     );
     for (const testId of ['home-health-score', 'home-limit-warnings', 'home-api-usage']) {
       expect(figure(testId).value).toBe('—');
     }
+  });
+
+  it('says a score the Monitor could not read was not read, rather than a dash', () => {
+    render(<OrgHealthCard health={{ ...MEASURED, healthScore: null, healthNotRead: true }} />);
+    expect(figure('home-health-score')).toEqual({ label: 'Health score', value: 'Not read' });
+    expect(figure('home-api-usage').value).toBe('75%');
   });
 
   it('counts no warning as a zero once measured', () => {

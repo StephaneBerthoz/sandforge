@@ -1,19 +1,20 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ApiLimit, HealthReport, TrendData } from '@sandforge/shared';
+import type { ApiLimit, TrendData } from '@sandforge/shared';
 import { KPICard } from '../../components/ui/KPICard';
-import { HealthScoreCard } from './HealthScoreCard';
 import { HealthGauge } from './HealthGauge';
+import type { OrgHealthStatus } from './HealthCheckPanel';
 import { PanelOverlay } from './PanelOverlay';
 import { usageVariant, fmtGB } from './monitorUtils';
 import { formatNumber } from '../../utils/formatters';
 
 /** Props for the MonitorKpiRow section. */
 export interface MonitorKpiRowProps {
-  /** Overall health score (0-100). */
-  healthScore: number;
-  /** Detailed health report breakdown, if available. */
-  healthReport: HealthReport | undefined;
+  /**
+   * The Org Health Check of the last refresh: its score is the dashboard's
+   * one health score. Undefined when the refresh sent none.
+   */
+  orgHealthStatus: OrgHealthStatus | undefined;
   /** DailyApiRequests limit detail. */
   apiLimit: ApiLimit;
   /** DataStorageMB limit detail. */
@@ -48,8 +49,7 @@ function limitWarning(
  */
 export const MonitorKpiRow: React.FC<MonitorKpiRowProps> = React.memo(
   ({
-    healthScore,
-    healthReport,
+    orgHealthStatus,
     apiLimit,
     storageLimit,
     fileStorageLimit,
@@ -70,18 +70,34 @@ export const MonitorKpiRow: React.FC<MonitorKpiRowProps> = React.memo(
     return (
       <PanelOverlay isRefreshing={isRefreshing}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3" data-testid="kpi-row">
-          {/* Health */}
-          <div className="rounded-lg border border-subtle bg-surface-1 p-4 flex flex-col items-center justify-center gap-1">
-            {healthReport ? (
-              <HealthScoreCard report={healthReport} />
+          {/* Health: the Org Health Check's score, the page's one. A second
+              score sat here, which weighed the org's custom objects and Apex
+              classes and gave 100 when it had read nothing; an org none of
+              whose signals could be read is said not read, not drawn. */}
+          <div
+            className="rounded-lg border border-subtle bg-surface-1 p-4 flex flex-col items-center justify-center gap-1"
+            data-testid="monitor-health-tile"
+          >
+            {orgHealthStatus &&
+            typeof orgHealthStatus.score === 'number' &&
+            orgHealthStatus.overall !== 'unknown' ? (
+              <HealthGauge
+                value={orgHealthStatus.score}
+                status={orgHealthStatus.overall}
+                label={t(`monitor.healthCheck.overall.${orgHealthStatus.overall}`)}
+                size={100}
+              />
             ) : (
-              <>
-                <HealthGauge value={healthScore} size={100} />
-                <span className="text-xs text-text-secondary">
-                  {t('monitor.health', 'Health Score')}
-                </span>
-              </>
+              <span
+                className="text-sm font-semibold text-text-primary text-center"
+                data-testid="health-not-read"
+              >
+                {t('monitor.healthNotRead')}
+              </span>
             )}
+            <span className="text-xs text-text-secondary">
+              {t('monitor.health', 'Health Score')}
+            </span>
           </div>
 
           {/* API calls, over the rolling 24 hours Salesforce counts them in:

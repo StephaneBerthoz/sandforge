@@ -91,7 +91,6 @@ import { secretStorageSaltKeeper } from '../modules/frozendataset/FrozenSalt.js'
 import { MigrationHandler } from './handlers/MigrationHandler.js';
 import type { MigrationFileReader } from './handlers/MigrationHandler.js';
 import { ConfigHandler } from './handlers/ConfigHandler.js';
-import { GovernanceOpsHandler } from './handlers/GovernanceOpsHandler.js';
 import { QuickSyncHandler } from './handlers/QuickSyncHandler.js';
 import { SyncScheduleHandler } from './handlers/SyncScheduleHandler.js';
 import { RealtimeHandler } from './handlers/RealtimeHandler.js';
@@ -223,7 +222,6 @@ export class ExtensionHandlers {
   private readonly checkpointHandler: CheckpointHandler;
   private readonly migrationHandler: MigrationHandler;
   private readonly configHandler: ConfigHandler;
-  private readonly governanceHandler: GovernanceOpsHandler;
   private readonly quickSyncHandler: QuickSyncHandler;
   private readonly syncScheduleHandler: SyncScheduleHandler;
   private readonly realtimeHandler: RealtimeHandler;
@@ -407,10 +405,6 @@ export class ExtensionHandlers {
     this.frozenHandler.setOtherModuleRuns(this.otherModuleRuns('frozen', orgWriters));
     this.migrationHandler = new MigrationHandler(this.handlerDeps);
     this.configHandler = new ConfigHandler(this.handlerDeps);
-    this.governanceHandler = new GovernanceOpsHandler(
-      this.handlerDeps,
-      this.monitorHandler.getAlertEngine(),
-    );
     this.quickSyncHandler = new QuickSyncHandler(this.handlerDeps);
     this.syncScheduleHandler = new SyncScheduleHandler(this.handlerDeps);
     this.realtimeHandler = new RealtimeHandler(this.handlerDeps);
@@ -1202,26 +1196,12 @@ export class ExtensionHandlers {
         'monitor:deployments',
         'monitor:api-usage',
         'monitor:error-logs',
-        'monitor:sessions',
-        'monitor:apex-insights',
         'monitor:sandbox-refresh',
         'monitor:alerts',
         'monitor:alert:acknowledge',
         'monitor:alert:dismiss',
       ],
       this.monitorHandler,
-    );
-
-    // Governance
-    route(
-      [
-        'governance:policies:list',
-        'governance:policy:save',
-        'governance:policy:delete',
-        'governance:evaluate',
-        'governance:templates',
-      ],
-      this.governanceHandler,
     );
 
     // Compare

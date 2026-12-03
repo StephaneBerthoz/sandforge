@@ -6785,8 +6785,7 @@ for (const theme of SCANNED_THEMES) {
         failedRecords: 0,
       });
       await answerAll(page, 'monitor:refresh', 'monitor:data', {
-        healthScore: 85,
-        healthReport: null,
+        healthScore: 66,
         jobs: [job('707000000000001'), job('707000000000002')],
         jobsTruncated: true,
         limits: [{ name: 'DailyApiRequests', max: 100000, remaining: 45000, usedPercent: 55 }],
@@ -6804,10 +6803,12 @@ for (const theme of SCANNED_THEMES) {
           namespacePrefix: 'acme',
           createdDate: '2026-04-24T10:20:51.000Z',
         },
-        // Failed Jobs says how many of the latest jobs it was counted among.
+        // Failed Jobs says how many of the latest jobs it was counted among;
+        // the KPI tile draws its score, under the status it stands for.
         orgHealthStatus: {
           orgId: DEV_SANDBOX.id,
           overall: 'degraded',
+          score: 66,
           apiLimitsStatus: 'ok',
           storageStatus: 'ok',
           failedJobs: 2,
@@ -6832,25 +6833,6 @@ for (const theme of SCANNED_THEMES) {
               { objectName: 'ObjectPermissions', label: 'Object Permissions', recordCount: 37000 },
               { objectName: 'FieldPermissions', label: 'Field Permissions', recordCount: 36900 },
               { objectName: 'LoginHistory', label: 'Login History', recordCount: 7200 },
-            ],
-          },
-        ],
-        [
-          'monitor:sessions',
-          'monitor:sessions:response',
-          {
-            success: true,
-            activeUserCount: 1,
-            truncated: true,
-            sessions: [
-              {
-                sessionId: 'session-1',
-                userId: 'user-1',
-                username: 'admin@dev.sandbox',
-                sessionType: 'UI',
-                loginTime: '2026-03-13T10:00:00Z',
-                sourceIp: '10.0.0.1',
-              },
             ],
           },
         ],
@@ -6891,26 +6873,6 @@ for (const theme of SCANNED_THEMES) {
           },
         ],
         [
-          'monitor:apex-insights',
-          'monitor:apex-insights:response',
-          {
-            success: true,
-            truncated: true,
-            topIssues: [],
-            analyses: [
-              {
-                logId: '07L000000000001',
-                totalDuration: 1200,
-                soqlQueries: 10,
-                dmlStatements: 2,
-                heapUsed: 12000,
-                cpuTime: 800,
-                issues: [],
-              },
-            ],
-          },
-        ],
-        [
           'monitor:sandbox-refresh',
           'monitor:sandbox-refresh:response',
           {
@@ -6936,10 +6898,8 @@ for (const theme of SCANNED_THEMES) {
       for (const note of [
         'jobs-list-cap',
         'storage-scope',
-        'sessions-list-cap',
         'error-logs-list-cap',
         'deployment-list-cap',
-        'apex-insights-list-cap',
         'refresh-list-cap',
       ]) {
         await page.getByTestId(note).waitFor({ state: 'visible', timeout: 10_000 });
@@ -6948,6 +6908,8 @@ for (const theme of SCANNED_THEMES) {
       await expect(page.getByTestId('health-failed-jobs-out-of')).toHaveText(
         'of the 50 latest jobs',
       );
+      await expect(page.getByTestId('monitor-health-tile')).toContainText('66');
+      await expect(page.getByTestId('monitor-health-tile')).toContainText('Degraded');
 
       // Each slice of the donut painted in the theme's hue of the dot on its
       // row: a slice took its class from a Recharts `Cell`, which Recharts 3

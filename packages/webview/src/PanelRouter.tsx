@@ -73,7 +73,6 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
   monitor: page(() => import('./pages/Monitor/MonitorPage'), 'MonitorPage', [
     'emptyState',
     'errors',
-    'governance',
     'home',
     'howTo',
     'monitor',

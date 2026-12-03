@@ -270,6 +270,7 @@
     },
     "alerts": "アラート",
     "health": "健全性スコア",
+    "healthNotRead": "未取得: 組織のヘルスチェックはどのシグナルも取得できませんでした",
     "trends": "トレンド",
     "noAlerts": "アクティブなアラートはありません",
     "activeAlertCount_other": "{{count}}件アクティブ",
@@ -277,8 +278,6 @@
     "dismiss": "非表示にする",
     "selectOrg": "監視する組織を選択",
     "orgPicker": "正常性を表示する組織",
-    "viewFullReport": "完全なレポートを表示",
-    "healthReport": "健全性レポート",
     "limitReachedIn": "制限到達まで約{{hours}}時間",
     "period24h": "24時間",
     "period7d": "7日間",
@@ -376,15 +375,7 @@
     "alertHistoryCount_other": "{{count}} 件のイベント",
     "activeAlertCount": "{{count}} 件がアクティブ",
     "apexInsights": {
-      "title": "Apex インサイト",
-      "empty": "Apex ログデータがありません",
-      "noIssues": "パフォーマンスの問題は検出されませんでした",
-      "logId": "ログ ID",
-      "duration": "処理時間",
-      "soql": "SOQL",
-      "dml": "DML",
-      "heap": "ヒープ",
-      "soqlFor": "SOQL クエリ、ログ {{log}}"
+      "noIssues": "パフォーマンスの問題は検出されませんでした"
     },
     "errorLogs": {
       "title": "エラーログ",
@@ -440,15 +431,6 @@
         "bringBack": "運用を再開…",
         "automate": "リフレッシュのたびに自動化…"
       }
-    },
-    "sessions": {
-      "title": "アクティブなセッション",
-      "empty": "アクティブなセッションはありません",
-      "activeUsers_other": "アクティブユーザー {{count}} 人",
-      "username": "ユーザー名",
-      "sessionType": "セッション種別",
-      "loginTime": "ログイン時刻",
-      "sourceIp": "送信元 IP"
     },
     "remainingCount_other": "残り {{count}}件",
     "runCount_other": "{{count}}回実行",
@@ -4131,7 +4113,7 @@
     },
     "monitor": {
       "step1": "監視する組織を選択 と表示されたら、監視したい組織をクリックします。",
-      "step2": "健全性スコアを確認し、完全なレポートを表示 をクリックして、その要因と推奨事項を見ます。",
+      "step2": "健全性スコアを確認し、その下の 組織のヘルスチェック パネルで、スコアの元になる 4 つのシグナルを確認します。",
       "step3": "最近の Apex ジョブ で 失敗 をクリックし、失敗したジョブだけを Apex クラスごとに表示します。",
       "step4": "ガバナ制限の横にある矢印をクリックし、使用率の高い順にすべての制限を表示します。",
       "step5": "時計アイコンの 自動更新 ボタンをクリックし、30 秒ごとに組織を読み直します。",
@@ -4184,6 +4166,7 @@
     "recentOperations": "最近の操作",
     "noRecentOps": "最近の操作はありません",
     "healthScore": "健全性スコア",
+    "healthNotRead": "未取得",
     "gettingStarted": "はじめに",
     "gettingStartedDesc": "SandForge へようこそ！以下の手順で始めましょう。",
     "step1": "最初の Salesforce 組織を接続する",
@@ -7238,19 +7221,6 @@
       "validProfile": "有効なエクスポートです",
       "invalidProfile": "有効なエクスポートではありません"
     }
-  },
-  "governance": {
-    "title": "組織ガバナンス",
-    "addPolicy": "ポリシーを追加",
-    "evaluate": "評価",
-    "complianceScore": "コンプライアンススコア",
-    "notMeasured": "未測定",
-    "policies": "ポリシー",
-    "noPolicies": "ガバナンスポリシーが設定されていません。ポリシーを追加して始めましょう。",
-    "deletePolicyNamed": "{{name}} を削除",
-    "ruleResults": "ルール結果",
-    "remediations": "修正チェックリスト",
-    "ruleCount_other": "{{count}}件のルール"
   },
   "quickSync": {
     "title": "クイック Sync",

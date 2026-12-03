@@ -889,14 +889,14 @@ describe('ExtensionHandlers', () => {
       expect(payload.message).toContain('Connection failed');
     });
 
-    it('should calculate health score based on limit usage', async () => {
+    it('should send the health check’s score, from the signals it reads, not every limit', async () => {
       const mockConnection = {
         request: vi.fn().mockResolvedValue({
-          CriticalLimit: { Max: 1000, Remaining: 50 },
-          WarningLimit: { Max: 1000, Remaining: 200 },
-          OkLimit: { Max: 1000, Remaining: 500 },
+          DailyApiRequests: { Max: 1000, Remaining: 50 },
+          DataStorageMB: { Max: 1000, Remaining: 500 },
+          CriticalLimit: { Max: 1000, Remaining: 0 },
         }),
-        query: vi.fn().mockResolvedValue({ records: [] }),
+        query: vi.fn().mockResolvedValue({ totalSize: 0, records: [] }),
       };
       (getJsforceConnection as ReturnType<typeof vi.fn>).mockResolvedValue(mockConnection);
 
@@ -905,10 +905,15 @@ describe('ExtensionHandlers', () => {
 
       const dataMsg = posted.find((p) => p.type === 'monitor:data');
       expect(dataMsg).toBeDefined();
-      const payload = (dataMsg as BaseMessage & { payload: { healthScore: number } }).payload;
-      // UnifiedHealthScorer (linear): CriticalLimit: 95% → score 7, WarningLimit: 80% → score 28, OkLimit: 50% → score 70
-      // Weighted average = round((7 + 28 + 70) / 3) = 35
-      expect(payload.healthScore).toBe(35);
+      const payload = (
+        dataMsg as BaseMessage & {
+          payload: { healthScore: number | null; orgHealthStatus?: { score: number | null } };
+        }
+      ).payload;
+      // API requests 95% used: 5; data storage 50%: 50; no error log: 100; no
+      // failed job: 100. A limit the health check does not read costs nothing.
+      expect(payload.healthScore).toBe(64);
+      expect(payload.orgHealthStatus?.score).toBe(64);
     });
   });
 

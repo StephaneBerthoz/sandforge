@@ -118,22 +118,18 @@ export interface WidgetConfig {
   thresholds?: { warning: number; critical: number };
 }
 
-/** Apex log entry */
-export interface ApexLogEntry {
-  id: string;
-  operation: string;
-  status: string;
-  durationMs: number;
-  logSize: number;
-  startTime: ISODateString;
-  user: string;
-}
-
 /** Org health status */
 export interface OrgHealthStatus {
   orgId: string;
   /** `unknown` when no signal could be read. */
   overall: 'healthy' | 'degraded' | 'critical' | 'unknown';
+  /**
+   * The average, out of 100, of the scores of the signals that were read, the
+   * one `overall` is drawn from; null when none was. It is the Monitor's only
+   * health score: the KPI tile, Home's health card and `sandforge monitor`
+   * show it.
+   */
+  score: number | null;
   apiLimitsStatus: 'ok' | 'warning' | 'critical' | 'unknown';
   storageStatus: 'ok' | 'warning' | 'critical' | 'unknown';
   /** Failed AsyncApexJob rows among those this refresh read; null when they could not be read. */
@@ -170,27 +166,6 @@ export interface CustomMetric {
   unit?: string;
   refreshInterval: number;
   orgId: string;
-}
-
-/** A factor contributing to the health score */
-export interface HealthFactor {
-  name: string;
-  category: 'limits' | 'jobs' | 'storage' | 'metadata' | 'coverage' | 'security';
-  score: number;
-  weight: number;
-  status: 'healthy' | 'warning' | 'critical';
-  detail: string;
-  recommendation: string;
-  trend: 'improving' | 'stable' | 'degrading';
-}
-
-/** Full health report with explanations */
-export interface HealthReport {
-  overallScore: number;
-  overallStatus: 'healthy' | 'warning' | 'critical';
-  factors: HealthFactor[];
-  summary: string;
-  topRisks: HealthFactor[];
 }
 
 /** Job insight type produced by JobAnalyzer */

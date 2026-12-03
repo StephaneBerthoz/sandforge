@@ -13,8 +13,7 @@ const MAX_HISTORY_SIZE = 500;
 /**
  * Persists alert state (active alerts, definitions, and history) to ConfigStore.
  *
- * Follows the same wrapper pattern as GovernancePolicyStore:
- * a thin facade over ConfigStore with a dedicated key prefix and category.
+ * A thin facade over ConfigStore with a dedicated key prefix and category.
  */
 export class AlertStateStore {
   /** @param configStore - The configuration store backend. */

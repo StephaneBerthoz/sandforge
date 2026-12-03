@@ -2,10 +2,21 @@ import React from 'react';
 import { m } from 'framer-motion';
 import { cn } from '../../theme';
 
+/** The statuses the gauge draws: an org whose health was not read has no gauge. */
+type HealthGaugeStatus = 'healthy' | 'degraded' | 'critical';
+
 /** Props for the HealthGauge component. */
 export interface HealthGaugeProps {
   /** Health value from 0 to 100. */
   value: number;
+  /**
+   * The status the score stands for, as the Org Health Check judged it. The
+   * gauge used to judge it again from thresholds of its own (81 and 40, where
+   * the health check says 80 and 50), and named a critical 45 degraded.
+   */
+  status: HealthGaugeStatus;
+  /** The status in the interface language, written under the score. */
+  label: string;
   /** SVG size in pixels. Defaults to 120. */
   size?: number;
   /** Additional CSS classes. */
@@ -19,26 +30,19 @@ const ARC_SWEEP = 270;
 /** Stroke width for the gauge arcs. */
 const STROKE_WIDTH = 10;
 
-/** Returns the gauge color based on value thresholds. */
-function gaugeColor(value: number): string {
-  if (value > 80) return 'var(--sf-success, #10B981)';
-  if (value >= 40) return 'var(--sf-warning, #F59E0B)';
-  return 'var(--sf-error, #EF4444)';
-}
+/** The arc's colour, by status. */
+const GAUGE_COLORS: Readonly<Record<HealthGaugeStatus, string>> = {
+  healthy: 'var(--sf-success, #10B981)',
+  degraded: 'var(--sf-warning, #F59E0B)',
+  critical: 'var(--sf-error, #EF4444)',
+};
 
 /** The label's fill: the severity tokens, sized for text where the raw colours are not. */
-function gaugeLabelClass(value: number): string {
-  if (value > 80) return 'fill-status-success';
-  if (value >= 40) return 'fill-status-warning';
-  return 'fill-status-error';
-}
-
-/** Returns the status label based on value thresholds. */
-function gaugeLabel(value: number): string {
-  if (value > 80) return 'Healthy';
-  if (value >= 40) return 'Degraded';
-  return 'Critical';
-}
+const GAUGE_LABEL_CLASSES: Readonly<Record<HealthGaugeStatus, string>> = {
+  healthy: 'fill-status-success',
+  degraded: 'fill-status-warning',
+  critical: 'fill-status-error',
+};
 
 /** Converts polar coordinates to cartesian. */
 function polarToCartesian(
@@ -66,17 +70,21 @@ function describeArc(
 }
 
 /**
- * SVG arc gauge displaying a health value from 0 to 100.
- * Color zones: green (>80), amber (40-80), red (<40).
- * Animated fill via framer-motion.
+ * SVG arc gauge displaying a health value from 0 to 100, in the colour and
+ * under the name of the status it is given. Animated fill via framer-motion.
  */
-export const HealthGauge: React.FC<HealthGaugeProps> = ({ value, size = 120, className }) => {
+export const HealthGauge: React.FC<HealthGaugeProps> = ({
+  value,
+  status,
+  label,
+  size = 120,
+  className,
+}) => {
   const clamped = Math.min(100, Math.max(0, Math.round(value)));
   const cx = size / 2;
   const cy = size / 2;
   const radius = (size - STROKE_WIDTH * 2) / 2;
-  const color = gaugeColor(clamped);
-  const label = gaugeLabel(clamped);
+  const color = GAUGE_COLORS[status];
 
   const circumference = (ARC_SWEEP / 360) * 2 * Math.PI * radius;
   const filled = (clamped / 100) * circumference;
@@ -127,7 +135,7 @@ export const HealthGauge: React.FC<HealthGaugeProps> = ({ value, size = 120, cla
           textAnchor="middle"
           fontSize={size * 0.085}
           fontWeight="500"
-          className={gaugeLabelClass(clamped)}
+          className={GAUGE_LABEL_CLASSES[status]}
         >
           {label}
         </text>

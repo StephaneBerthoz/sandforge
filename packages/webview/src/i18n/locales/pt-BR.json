@@ -285,6 +285,7 @@
     },
     "alerts": "Alertas",
     "health": "Pontuação de saúde",
+    "healthNotRead": "Não lido: a Verificação de integridade da org não conseguiu ler nenhum de seus sinais",
     "trends": "Tendências",
     "noAlerts": "Sem alertas ativos",
     "activeAlertCount_one": "{{count}} ativo",
@@ -293,8 +294,6 @@
     "dismiss": "Dispensar",
     "selectOrg": "Selecione uma org para monitorar",
     "orgPicker": "Org cuja saúde é exibida",
-    "viewFullReport": "Ver relatório completo",
-    "healthReport": "Relatório de saúde",
     "limitReachedIn": "Limite atingido em ~{{hours}}h",
     "period24h": "24h",
     "period7d": "7d",
@@ -400,15 +399,7 @@
     "alertHistoryCount_other": "{{count}} eventos",
     "activeAlertCount": "{{count}} ativos",
     "apexInsights": {
-      "title": "Insights do Apex",
-      "empty": "Nenhum dado de log do Apex disponível",
-      "noIssues": "Nenhum problema de desempenho detectado",
-      "logId": "ID do log",
-      "duration": "Duração",
-      "soql": "SOQL",
-      "dml": "DML",
-      "heap": "Heap",
-      "soqlFor": "Consultas SOQL, log {{log}}"
+      "noIssues": "Nenhum problema de desempenho detectado"
     },
     "errorLogs": {
       "title": "Logs de erro",
@@ -465,16 +456,6 @@
         "bringBack": "Colocar de volta em serviço…",
         "automate": "Automatizar após cada atualização…"
       }
-    },
-    "sessions": {
-      "title": "Sessões ativas",
-      "empty": "Nenhuma sessão ativa",
-      "activeUsers_one": "{{count}} usuário ativo",
-      "activeUsers_other": "{{count}} usuários ativos",
-      "username": "Nome de usuário",
-      "sessionType": "Tipo de sessão",
-      "loginTime": "Hora de login",
-      "sourceIp": "IP de origem"
     },
     "remainingCount_one": "{{count}} restante",
     "remainingCount_other": "{{count}} restantes",
@@ -4362,7 +4343,7 @@
     },
     "monitor": {
       "step1": "Se a página mostrar Selecione uma org para monitorar, clique na org que você quer acompanhar.",
-      "step2": "Leia a Pontuação de saúde e clique em Ver relatório completo para ver seus fatores e recomendações.",
+      "step2": "Leia a Pontuação de saúde e, mais abaixo, o painel Verificação de integridade da org com os quatro sinais dos quais ela é a média.",
       "step3": "Em Jobs Apex recentes, clique em Falhos para ver só os jobs que falharam, agrupados por classe Apex.",
       "step4": "Clique na seta ao lado de Limites de governor para listar todos os limites, os mais usados primeiro.",
       "step5": "Clique no botão do relógio, Atualização automática, para ler a org de novo a cada 30 segundos.",
@@ -4415,6 +4396,7 @@
     "recentOperations": "Operações recentes",
     "noRecentOps": "Sem operações recentes",
     "healthScore": "Pontuação de saúde",
+    "healthNotRead": "Não lido",
     "gettingStarted": "Primeiros passos",
     "gettingStartedDesc": "Bem-vindo ao SandForge! Siga estes passos para começar.",
     "step1": "Conecte sua primeira org Salesforce",
@@ -7744,20 +7726,6 @@
       "validProfile": "Exportação válida",
       "invalidProfile": "Exportação inválida"
     }
-  },
-  "governance": {
-    "title": "Governança da org",
-    "addPolicy": "Adicionar política",
-    "evaluate": "Avaliar",
-    "complianceScore": "Pontuação de conformidade",
-    "notMeasured": "Não medido",
-    "policies": "Políticas",
-    "noPolicies": "Nenhuma política de governança configurada. Adicione uma política para começar.",
-    "deletePolicyNamed": "Excluir {{name}}",
-    "ruleResults": "Resultados das regras",
-    "remediations": "Checklist de correção",
-    "ruleCount_one": "{{count}} regra",
-    "ruleCount_other": "{{count}} regras"
   },
   "quickSync": {
     "title": "Sync rápido",

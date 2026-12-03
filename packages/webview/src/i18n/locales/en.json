@@ -285,6 +285,7 @@
     },
     "alerts": "Alerts",
     "health": "Health Score",
+    "healthNotRead": "Not read: the Org Health Check could read none of its signals",
     "trends": "Trends",
     "noAlerts": "No active alerts",
     "activeAlertCount_one": "{{count}} active",
@@ -293,8 +294,6 @@
     "dismiss": "Dismiss",
     "selectOrg": "Select an org to monitor",
     "orgPicker": "Org whose health is shown",
-    "viewFullReport": "View Full Report",
-    "healthReport": "Health Report",
     "limitReachedIn": "Limit reached in ~{{hours}}h",
     "period24h": "24h",
     "period7d": "7d",
@@ -400,15 +399,7 @@
     "alertHistoryCount_other": "{{count}} events",
     "activeAlertCount": "{{count}} active",
     "apexInsights": {
-      "title": "Apex Insights",
-      "empty": "No Apex log data available",
-      "noIssues": "No performance issues detected",
-      "logId": "Log ID",
-      "duration": "Duration",
-      "soql": "SOQL",
-      "dml": "DML",
-      "heap": "Heap",
-      "soqlFor": "SOQL queries, log {{log}}"
+      "noIssues": "No performance issues detected"
     },
     "errorLogs": {
       "title": "Error Logs",
@@ -465,16 +456,6 @@
         "bringBack": "Bring back into service…",
         "automate": "Automate after each refresh…"
       }
-    },
-    "sessions": {
-      "title": "Active Sessions",
-      "empty": "No active sessions",
-      "activeUsers_one": "{{count}} active user",
-      "activeUsers_other": "{{count}} active users",
-      "username": "Username",
-      "sessionType": "Session Type",
-      "loginTime": "Login Time",
-      "sourceIp": "Source IP"
     },
     "remainingCount_one": "{{count}} remaining",
     "remainingCount_other": "{{count}} remaining",
@@ -4362,7 +4343,7 @@
     },
     "monitor": {
       "step1": "If the page shows Select an org to monitor, click the org you want to watch.",
-      "step2": "Read the Health Score, then click View Full Report for its factors and recommendations.",
+      "step2": "Read the Health Score, then the Org Health Check panel below it for the four signals the score averages.",
       "step3": "In Recent Apex Jobs, click Failed to keep only the failed jobs, grouped by Apex class.",
       "step4": "Click the arrow beside Governor Limits to list every limit, the most used first.",
       "step5": "Click the clock button, Auto-refresh, to read the org again every 30 seconds.",
@@ -4415,6 +4396,7 @@
     "recentOperations": "Recent operations",
     "noRecentOps": "No recent operations",
     "healthScore": "Health score",
+    "healthNotRead": "Not read",
     "gettingStarted": "Getting started",
     "gettingStartedDesc": "Welcome to SandForge! Follow these steps to get started.",
     "step1": "Connect your first Salesforce org",
@@ -7744,20 +7726,6 @@
       "validProfile": "Valid export",
       "invalidProfile": "Not a valid export"
     }
-  },
-  "governance": {
-    "title": "Org Governance",
-    "addPolicy": "Add Policy",
-    "evaluate": "Evaluate",
-    "complianceScore": "Compliance Score",
-    "notMeasured": "Not measured",
-    "policies": "Policies",
-    "noPolicies": "No governance policies configured. Add a policy to get started.",
-    "deletePolicyNamed": "Delete {{name}}",
-    "ruleResults": "Rule Results",
-    "remediations": "Remediation Checklist",
-    "ruleCount_one": "{{count}} rule",
-    "ruleCount_other": "{{count}} rules"
   },
   "quickSync": {
     "title": "Quick Sync",

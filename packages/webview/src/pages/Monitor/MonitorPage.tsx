@@ -34,14 +34,11 @@ import { StorageBreakdownPanel } from './StorageBreakdownPanel';
 import { DeploymentTimeline } from './DeploymentTimeline';
 import { ApiUsagePanel } from './ApiUsagePanel';
 import { ErrorLogsPanel } from './ErrorLogsPanel';
-import { SessionsPanel } from './SessionsPanel';
-import { ApexInsightsPanel } from './ApexInsightsPanel';
 import { RefreshPanel } from './RefreshPanel';
 import type { SandboxRefreshData } from './RefreshPanel';
 import { AfterRefreshBanner, recentRefreshOf } from './RefreshRecovery';
 import { HealthCheckPanel } from './HealthCheckPanel';
 import { AlertHistoryPanel } from './AlertHistoryPanel';
-import { GovernancePanelConnected } from './GovernancePanel';
 import { MonitorKpiRow } from './MonitorKpiRow';
 import { MonitorOrgInfoBar } from './MonitorOrgInfoBar';
 import { MonitorTrendsJobsRow } from './MonitorTrendsJobsRow';
@@ -162,8 +159,6 @@ export const MonitorPage: React.FC = () => {
     error,
     jobs,
     jobsTruncated,
-    healthScore,
-    healthReport,
     trends,
     jobInsights,
     orgInfo,
@@ -749,8 +744,7 @@ export const MonitorPage: React.FC = () => {
         >
           {/* ── KPI Row ── */}
           <MonitorKpiRow
-            healthScore={healthScore}
-            healthReport={healthReport}
+            orgHealthStatus={orgHealthStatus}
             apiLimit={apiLimit}
             storageLimit={storageLimit}
             fileStorageLimit={fileStorageLimit}
@@ -817,13 +811,13 @@ export const MonitorPage: React.FC = () => {
           {/* ── Deployment Timeline ── */}
           <DeploymentTimeline />
 
-          {/* ── Service Panels ── */}
+          {/* ── Service Panels ──
+              Active Sessions and Apex Insights sat here. The first listed
+              the org's usernames and IP addresses, which nothing in SandForge
+              acts on; the second estimated SOQL, DML and heap from the size
+              of each debug log and called a 50 kB log critical. */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <ErrorLogsPanel />
-            <SessionsPanel />
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <ApexInsightsPanel />
             <RefreshPanel data={sandboxRefreshQuery.data} loading={sandboxRefreshQuery.loading} />
           </div>
           <HealthCheckPanel orgHealthStatus={orgHealthStatus} />
@@ -840,14 +834,12 @@ export const MonitorPage: React.FC = () => {
             </div>
           )}
 
-          {/* ── Alert History ── */}
+          {/* ── Alert History ──
+              Governance closed the page: its MFA, password and code coverage
+              rules read nothing `/limits` measures, and its API and storage
+              rules said again what the health check says. */}
           <div className="rounded-lg border border-subtle bg-surface-1 p-4">
             <AlertHistoryPanel history={alertHistory} />
-          </div>
-
-          {/* ── Governance ── */}
-          <div className="rounded-lg border border-subtle bg-surface-1 p-4">
-            <GovernancePanelConnected />
           </div>
         </m.div>
       </AnimatePresence>

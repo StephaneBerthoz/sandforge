@@ -35,8 +35,16 @@ describe('parseArgs', () => {
   it('reads every request the page sends when none is named', () => {
     const args = parseArgs(argv('--org', 'TGT'));
     expect(args.orgs).toEqual(['TGT']);
-    expect(args.operations).toHaveLength(10);
-    expect(args.operations).not.toContain('open-apex-jobs');
+    expect(args.operations).toEqual([
+      'refresh',
+      'live-operations',
+      'storage',
+      'deployments',
+      'api-usage',
+      'error-logs',
+      'sandbox-refresh',
+      'alerts',
+    ]);
     expect(args.repeat).toBe(1);
   });
 
@@ -68,6 +76,19 @@ describe('parseArgs', () => {
     const { message } = refuse('--org', 'TGT', '--op', 'open-apex-jobs');
     expect(message).toContain(
       'sf org open --target-org TGT --path /lightning/setup/AsyncApexJobs/home',
+    );
+  });
+
+  it.each([
+    ['sessions', 'login sessions'],
+    ['apex-insights', 'estimated from the size of each log'],
+  ])('refuses %s, removed from the Monitor, saying why and what it still reads', (op, why) => {
+    const { code, message } = refuse('--org', 'T', '--op', op);
+    expect(code).toBe(2);
+    expect(message).toContain(`--op ${op} was removed from the Monitor`);
+    expect(message).toContain(why);
+    expect(message).toContain(
+      'refresh, live-operations, storage, deployments, api-usage, error-logs, sandbox-refresh, alerts',
     );
   });
 
@@ -141,23 +162,37 @@ describe('describeAnswer', () => {
   }
 
   it('says where a list stops when its read came back full, as the page does', () => {
-    const sessions = Array.from({ length: 3 }, (_, i) => ({
-      sessionType: 'UI',
-      sessionId: `s${i}`,
+    const deployments = Array.from({ length: 3 }, (_, i) => ({
+      status: 'Succeeded',
+      startDate: `2026-03-1${i}`,
+      componentCount: 1,
     }));
     const [, full] = describeAnswer(
-      'monitor:sessions',
-      'sessions',
-      answered('monitor:sessions:response', { sessions, activeUserCount: 2, truncated: true }),
+      'monitor:deployments',
+      'deployments',
+      answered('monitor:deployments:response', { deployments, truncated: true }),
     );
     const [, complete] = describeAnswer(
-      'monitor:sessions',
-      'sessions',
-      answered('monitor:sessions:response', { sessions, activeUserCount: 2, truncated: false }),
+      'monitor:deployments',
+      'deployments',
+      answered('monitor:deployments:response', { deployments, truncated: false }),
     );
 
-    expect(full).toBe('  3 session(s), 2 active user(s); the list stops at 3');
-    expect(complete).toBe('  3 session(s), 2 active user(s)');
+    expect(full).toBe('  3 deployment(s); the list stops at 3');
+    expect(complete).toBe('  3 deployment(s)');
+  });
+
+  it('prints the one score the page shows, the health check’s, and says when it was not read', () => {
+    const scoreLine = (healthScore: number | null): string | undefined =>
+      describeAnswer(
+        'monitor:refresh',
+        'refresh',
+        answered('monitor:data', { healthScore, limits: [], jobs: [] }),
+      )[1];
+
+    expect(scoreLine(83)).toMatch(/^ {2}health score 83; 0 limit\(s\)/);
+    // It printed "health score null".
+    expect(scoreLine(null)).toMatch(/^ {2}health score not read; 0 limit\(s\)/);
   });
 
   it('says how many of the latest jobs the failed ones were counted among, as the page does', () => {

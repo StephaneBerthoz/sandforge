@@ -16,9 +16,9 @@ export interface OrgHealthCardProps {
 }
 
 /**
- * The selected org's health in one card, which opens the Monitor: the score,
- * the limits past their warning threshold and the share of the daily API
- * requests used.
+ * The selected org's health in one card, which opens the Monitor: the Org
+ * Health Check's score, the limits past their warning threshold and the share
+ * of the daily API requests used.
  *
  * The limit warnings sat in the KPI row and the score and the API usage in a
  * row of their own at the foot of Home, under a "Health summary" that said
@@ -33,7 +33,12 @@ export const OrgHealthCard: React.FC<OrgHealthCardProps> = ({ health }) => {
     {
       testId: 'home-health-score',
       label: t('home.healthScore'),
-      value: health.healthScore !== null ? `${health.healthScore}%` : NO_VALUE,
+      value:
+        health.healthScore !== null
+          ? `${health.healthScore}%`
+          : health.healthNotRead
+            ? t('home.healthNotRead')
+            : NO_VALUE,
     },
     {
       testId: 'home-limit-warnings',

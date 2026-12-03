@@ -85,6 +85,7 @@ function createMockDeps(): HandlerDeps {
     configStore: {
       get: vi.fn(),
       set: vi.fn(),
+      clearCategory: vi.fn(),
     } as unknown as HandlerDeps['configStore'],
     secretVault: {} as unknown as HandlerDeps['secretVault'],
     authProvider: {} as unknown as HandlerDeps['authProvider'],
@@ -649,124 +650,6 @@ describe('MonitorOpsHandler', () => {
     });
   });
 
-  describe('monitor:sessions', () => {
-    it('handles monitor:sessions and returns active sessions', async () => {
-      const fakeConn = {
-        limitInfo: {},
-        request: orgRequest(),
-        version: '62.0',
-      };
-      mockGetJsforceConnection.mockResolvedValue(fakeConn);
-      mockQueryAll.mockResolvedValue([
-        {
-          Id: 'sess-1',
-          UsersId: 'u-1',
-          LoginType: 'Application',
-          SessionType: 'UI',
-          CreatedDate: '2026-03-20T09:00:00Z',
-          SourceIp: '10.0.0.1',
-        },
-        {
-          Id: 'sess-2',
-          UsersId: 'u-2',
-          LoginType: 'API',
-          SessionType: 'API',
-          CreatedDate: '2026-03-20T09:30:00Z',
-          SourceIp: '10.0.0.2',
-        },
-        {
-          Id: 'sess-3',
-          UsersId: 'u-1',
-          LoginType: 'Application',
-          SessionType: 'UI',
-          CreatedDate: '2026-03-20T10:00:00Z',
-          SourceIp: '10.0.0.1',
-        },
-      ]);
-
-      const msg: InboundRequest & { payload: { orgId: string } } = inboundRequest({
-        id: 'req-sess-1',
-        type: 'monitor:sessions',
-        timestamp: Date.now(),
-        payload: { orgId: 'org-sess' },
-      });
-
-      const result = await handler.handle(msg);
-      expect(result).toBe(true);
-
-      const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
-      const response = postToWebview.mock.calls[0][0] as BaseMessage & {
-        correlationId?: string;
-        payload: {
-          success: boolean;
-          sessions: unknown[];
-          activeUserCount: number;
-        };
-      };
-      expect(response.type).toBe('monitor:sessions:response');
-      expect(response.correlationId).toBe('req-sess-1');
-      expect(response.payload.success).toBe(true);
-      expect(response.payload.sessions).toHaveLength(3);
-      expect(response.payload.activeUserCount).toBeGreaterThanOrEqual(1);
-    });
-  });
-
-  describe('monitor:apex-insights', () => {
-    it('handles monitor:apex-insights and returns analyses with top issues', async () => {
-      const fakeConn = {
-        limitInfo: {},
-        request: orgRequest(),
-        version: '62.0',
-      };
-      mockGetJsforceConnection.mockResolvedValue(fakeConn);
-      mockQueryAll.mockResolvedValue([
-        {
-          Id: 'apex-1',
-          Operation: 'BatchApex',
-          Status: 'Success',
-          DurationMilliseconds: 3000,
-          LogLength: 50000,
-          StartTime: '2026-03-20T08:00:00Z',
-          LogUser: { Username: 'dev@test.com' },
-        },
-        {
-          Id: 'apex-2',
-          Operation: 'Trigger',
-          Status: 'Success',
-          DurationMilliseconds: 6000,
-          LogLength: 80000,
-          StartTime: '2026-03-20T09:00:00Z',
-          LogUser: { Username: 'admin@test.com' },
-        },
-      ]);
-
-      const msg: InboundRequest & { payload: { orgId: string } } = inboundRequest({
-        id: 'req-apex-1',
-        type: 'monitor:apex-insights',
-        timestamp: Date.now(),
-        payload: { orgId: 'org-apex' },
-      });
-
-      const result = await handler.handle(msg);
-      expect(result).toBe(true);
-
-      const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
-      const response = postToWebview.mock.calls[0][0] as BaseMessage & {
-        correlationId?: string;
-        payload: {
-          success: boolean;
-          analyses: unknown[];
-          topIssues: unknown[];
-        };
-      };
-      expect(response.type).toBe('monitor:apex-insights:response');
-      expect(response.correlationId).toBe('req-apex-1');
-      expect(response.payload.success).toBe(true);
-      expect(response.payload.analyses).toBeInstanceOf(Array);
-      expect(response.payload.topIssues).toBeInstanceOf(Array);
-    });
-  });
-
   describe('monitor:sandbox-refresh', () => {
     it('handles monitor:sandbox-refresh and returns refresh events', async () => {
       const fakeConn = {
@@ -849,9 +732,9 @@ describe('MonitorOpsHandler', () => {
 
   /**
    * Every Monitor list reads a bounded number of rows, newest first. The
-   * sessions and error logs used to stop at a LIMIT in their query without a
-   * word, and the counts drawn from them (active users, errors per type)
-   * stopped there too. Each answer now says when its list came back full.
+   * error logs used to stop at a LIMIT in their query without a word, and the
+   * counts drawn from them (errors per type) stopped there too. Each answer
+   * now says when its list came back full.
    */
   describe('lists that stop at a bound', () => {
     function ask(type: string): Promise<boolean> {
@@ -881,9 +764,7 @@ describe('MonitorOpsHandler', () => {
     });
 
     it.each([
-      ['monitor:sessions', 'monitor:sessions:response', 'FROM AuthSession'],
       ['monitor:error-logs', 'monitor:error-logs:response', 'FROM ApexLog WHERE'],
-      ['monitor:apex-insights', 'monitor:apex-insights:response', 'FROM ApexLog ORDER BY'],
       ['monitor:sandbox-refresh', 'monitor:sandbox-refresh:response', 'FROM SandboxProcess'],
     ])('%s says when its list came back full', async (type, responseType, from) => {
       mockQueryAllBounded.mockImplementation(async (_conn: unknown, soql: string) => ({
@@ -897,16 +778,14 @@ describe('MonitorOpsHandler', () => {
       expect(answer().payload.truncated).toBe(true);
     });
 
-    it.each([
-      ['monitor:sessions'],
-      ['monitor:error-logs'],
-      ['monitor:apex-insights'],
-      ['monitor:sandbox-refresh'],
-    ])('%s says nothing was left out when its list is complete', async (type) => {
-      await ask(type);
+    it.each([['monitor:error-logs'], ['monitor:sandbox-refresh']])(
+      '%s says nothing was left out when its list is complete',
+      async (type) => {
+        await ask(type);
 
-      expect(answer().payload.truncated).toBe(false);
-    });
+        expect(answer().payload.truncated).toBe(false);
+      },
+    );
 
     it('says when the deployment list came back full, and not before', async () => {
       const deployment = (i: number): Record<string, unknown> => ({
@@ -1003,12 +882,7 @@ describe('MonitorOpsHandler', () => {
       mockGetJsforceConnection.mockResolvedValue(fakeConn);
       mockQueryAll.mockResolvedValue([]);
 
-      const newTypes = [
-        'monitor:error-logs',
-        'monitor:sessions',
-        'monitor:apex-insights',
-        'monitor:sandbox-refresh',
-      ];
+      const newTypes = ['monitor:error-logs', 'monitor:sandbox-refresh'];
       for (const type of newTypes) {
         const msg: InboundRequest & { payload: { orgId: string } } = inboundRequest({
           id: `check-${type}`,
@@ -1022,7 +896,56 @@ describe('MonitorOpsHandler', () => {
     });
   });
 
+  describe('requests the Monitor no longer answers', () => {
+    it.each(['monitor:sessions', 'monitor:apex-insights'])(
+      'leaves %s unhandled: the org is not read for it',
+      async (type) => {
+        const result = await handler.handle(
+          inboundRequest({ id: `gone-${type}`, type, timestamp: 1, payload: { orgId: 'org-1' } }),
+        );
+
+        expect(result).toBe(false);
+        expect(mockGetJsforceConnection).not.toHaveBeenCalled();
+        expect(mockQueryAllBounded).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('handleRefresh includes orgHealthStatus', () => {
+    it('sends one score, the health check’s, and no report of another', async () => {
+      // The dashboard carried two scores: this one, and a report whose score
+      // weighed the org's custom objects and Apex classes, which the page
+      // showed above it and Home showed alone.
+      mockGetJsforceConnection.mockResolvedValue({
+        request: orgRequest({
+          ...FAKE_LIMITS,
+          DataStorageMB: { Max: 1000, Remaining: 600 },
+        }),
+        query: vi.fn().mockResolvedValue({ totalSize: 4, done: true, records: [] }),
+        limitInfo: {},
+      });
+      mockQueryAll.mockResolvedValue([]);
+
+      await handler.handle(
+        inboundRequest({
+          id: 'req-one-score',
+          type: 'monitor:refresh',
+          timestamp: Date.now(),
+          payload: { orgId: 'org-health' },
+        }),
+      );
+
+      const response = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock
+        .calls[0][0] as BaseMessage & {
+        payload: { healthScore: unknown; orgHealthStatus?: { score?: unknown } };
+      };
+      expect(response.type).toBe('monitor:data');
+      expect(response.payload).not.toHaveProperty('healthReport');
+      // API 7% used, storage 40%, 4 error logs, no job: (93 + 60 + 80 + 100) / 4.
+      expect(response.payload.orgHealthStatus?.score).toBe(83);
+      expect(response.payload.healthScore).toBe(83);
+    });
+
     it('handleRefresh includes orgHealthStatus in response', async () => {
       const fakeConn = {
         request: orgRequest(),

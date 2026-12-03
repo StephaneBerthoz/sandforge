@@ -1,7 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { GovernancePanel } from './GovernancePanel';
-import type { GovernanceRuleDisplay } from './GovernancePanel';
 import { LiveOperationsPanel } from './LiveOperationsPanel';
 import type { LiveOperationSnapshot } from '@sandforge/shared';
 
@@ -30,20 +28,6 @@ vi.mock('react-i18next', async () => {
 /** Palette shades that cannot follow the VSCode theme. */
 const FIXED_HUES = /\b(?:text|bg)-(?:red|amber|yellow|green|emerald|blue|cyan)-\d{3}\b/;
 
-function makeRule(overrides: Partial<GovernanceRuleDisplay> = {}): GovernanceRuleDisplay {
-  return {
-    ruleId: 'rule-1',
-    ruleName: 'API usage under 80%',
-    category: 'limits',
-    status: 'pass',
-    actualValue: 40,
-    threshold: 80,
-    message: 'Within threshold',
-    remediation: 'None',
-    ...overrides,
-  };
-}
-
 function makeOperation(overrides: Partial<LiveOperationSnapshot> = {}): LiveOperationSnapshot {
   return {
     operationId: 'op-1',
@@ -69,32 +53,6 @@ function makeOperation(overrides: Partial<LiveOperationSnapshot> = {}): LiveOper
 function classOf(el: Element | null | undefined): string {
   return el?.getAttribute('class') ?? '';
 }
-
-describe('GovernancePanel severity colours', () => {
-  it.each([
-    { status: 'pass' as const, expected: 'text-status-success' },
-    { status: 'warning' as const, expected: 'text-status-warning' },
-    { status: 'fail' as const, expected: 'text-status-error' },
-  ])('marks a $status rule with $expected', ({ status, expected }) => {
-    render(<GovernancePanel ruleResults={[makeRule({ status })]} />);
-    const classes = classOf(screen.getByTestId('rule-result-rule-1').querySelector('svg'));
-
-    expect(classes).toContain(expected);
-    expect(classes).not.toMatch(FIXED_HUES);
-  });
-
-  it.each([
-    { score: 95, expected: 'text-status-success' },
-    { score: 70, expected: 'text-status-warning' },
-    { score: 20, expected: 'text-status-error' },
-  ])('colours a score of $score with $expected', ({ score, expected }) => {
-    render(<GovernancePanel complianceScore={score} />);
-    const classes = classOf(screen.getByText(`${score}%`));
-
-    expect(classes).toContain(expected);
-    expect(classes).not.toMatch(FIXED_HUES);
-  });
-});
 
 describe('LiveOperationsPanel severity colours', () => {
   it.each([

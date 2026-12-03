@@ -9,6 +9,11 @@ import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
 export interface OrgHealthStatus {
   orgId: string;
   overall: 'healthy' | 'degraded' | 'critical' | 'unknown';
+  /**
+   * The average out of 100 `overall` is drawn from, the dashboard's one health
+   * score; null when no signal was read, absent from older builds.
+   */
+  score?: number | null;
   apiLimitsStatus: SignalStatus;
   storageStatus: SignalStatus;
   /** Null when the jobs could not be read — not the same as none failed. */

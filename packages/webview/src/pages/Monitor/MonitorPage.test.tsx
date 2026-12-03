@@ -58,6 +58,9 @@ const recoveryQueries: { payload: unknown; skip: boolean }[] = [];
 /** `monitor:alerts` messages sent by mounted, non-skipped queries. */
 const alertQueries = vi.hoisted(() => ({ sent: 0 }));
 
+/** Every request a mounted, non-skipped query of the page sent. */
+const sentQueries = vi.hoisted(() => new Set<string>());
+
 /** What `monitor:alerts:result` answers in the current test. */
 let mockAlertsData: { alerts: AlertInstance[]; history: AlertInstance[] } = {
   alerts: [],
@@ -73,6 +76,7 @@ vi.mock('../../hooks/useBridgeQuery', async () => {
       const skip = options?.skip ?? false;
       useEffect(() => {
         if (type === 'monitor:alerts' && !skip) alertQueries.sent += 1;
+        if (!skip) sentQueries.add(type);
       }, [type, skip]);
       if (type === 'recovery:status') recoveryQueries.push({ payload, skip });
       return bridgeQueryAnswer(type);
@@ -217,11 +221,87 @@ describe('MonitorPage', () => {
     mockOpenApexJobsState = { data: null, loading: false, error: null };
     mockAnomalyScanData = null;
     alertQueries.sent = 0;
+    sentQueries.clear();
     mockAlertsData = { alerts: [], history: [] };
     mockSandboxRefreshData = null;
     mockRecoveryData = null;
     recoveryQueries.length = 0;
     mockNavigate.mockClear();
+  });
+
+  describe('one score, and no panel that invents or reads what nothing uses', () => {
+    /** The Org Health Check of a refresh, as the extension sends it. */
+    function healthStatus(overall: string, score: number | null): Record<string, unknown> {
+      return {
+        orgId: 'org-1',
+        overall,
+        score,
+        apiLimitsStatus: 'ok',
+        storageStatus: 'warning',
+        failedJobs: 1,
+        failedJobsOutOf: 50,
+        recentErrorLogs: 2,
+        lastChecked: new Date().toISOString(),
+      };
+    }
+
+    function renderDashboard(data: Record<string, unknown>): void {
+      mockMonitorQueryState = { data, loading: false, error: null, refetch: mockRefetch };
+      useOrgStore.setState({ selectedOrgId: 'org-1', orgs: [createMockOrg()] });
+      render(<MonitorPage />);
+    }
+
+    it('shows the Org Health Check’s score in the KPI row, with its status, and no other', () => {
+      // The tile showed a second score, which counted the org's custom
+      // objects and Apex classes, above a health check that said another.
+      renderDashboard({
+        ...standardMonitorPayload,
+        healthScore: 66,
+        orgHealthStatus: healthStatus('degraded', 66),
+        healthReport: {
+          overallScore: 91,
+          overallStatus: 'healthy',
+          factors: [],
+          summary: 'Metadata complexity is manageable',
+          topRisks: [],
+        },
+      });
+
+      const tile = screen.getByTestId('monitor-health-tile');
+      expect(within(tile).getByTestId('health-gauge').textContent).toContain('66');
+      expect(tile.textContent).toContain('Degraded');
+      expect(screen.queryByTestId('health-score-card')).toBeNull();
+      expect(screen.queryByText('Metadata complexity is manageable')).toBeNull();
+    });
+
+    it('says the score was not read when no signal could be read, where it drew a gauge', () => {
+      renderDashboard({
+        ...standardMonitorPayload,
+        healthScore: null,
+        orgHealthStatus: healthStatus('unknown', null),
+      });
+
+      const tile = screen.getByTestId('monitor-health-tile');
+      expect(within(tile).queryByTestId('health-gauge')).toBeNull();
+      expect(tile.textContent).toContain('Not read');
+    });
+
+    it('asks nothing for sessions, Apex insights or governance, and shows none of them', () => {
+      renderDashboard({ ...standardMonitorPayload, orgHealthStatus: healthStatus('healthy', 90) });
+
+      expect(sentQueries.has('monitor:refresh')).toBe(true);
+      for (const gone of [
+        'monitor:sessions',
+        'monitor:apex-insights',
+        'governance:policies:list',
+        'governance:templates',
+      ]) {
+        expect(sentQueries.has(gone)).toBe(false);
+      }
+      for (const panel of ['sessions-panel', 'apex-insights-panel', 'governance-panel']) {
+        expect(document.querySelector(`[data-testid^="${panel}"]`)).toBeNull();
+      }
+    });
   });
 
   describe('after a refresh of the org shown', () => {
@@ -559,7 +639,19 @@ describe('MonitorPage', () => {
   // 4. Bento Row 1: HealthGauge + KPI cards + Alerts count
   it('should render health gauge in bento row 1', () => {
     mockMonitorQueryState = {
-      data: standardMonitorPayload,
+      data: {
+        ...standardMonitorPayload,
+        orgHealthStatus: {
+          orgId: 'org-1',
+          overall: 'degraded',
+          score: 78,
+          apiLimitsStatus: 'critical',
+          storageStatus: 'ok',
+          failedJobs: 0,
+          recentErrorLogs: 0,
+          lastChecked: new Date().toISOString(),
+        },
+      },
       loading: false,
       error: null,
       refetch: mockRefetch,
@@ -1118,64 +1210,6 @@ describe('MonitorPage', () => {
     expect(badge.className).not.toContain(ORG_TYPE_STYLES.Production);
   });
 
-  it('should render HealthScoreCard when healthReport is present in payload', () => {
-    const healthReport = {
-      overallScore: 75,
-      overallStatus: 'healthy' as const,
-      factors: [
-        {
-          name: 'DailyApiRequests',
-          category: 'limits' as const,
-          score: 50,
-          weight: 0.2,
-          status: 'warning' as const,
-          detail: '80% used',
-          recommendation: 'Review batch jobs.',
-          trend: 'stable' as const,
-        },
-        {
-          name: 'DataStorageMB',
-          category: 'storage' as const,
-          score: 100,
-          weight: 0.2,
-          status: 'healthy' as const,
-          detail: '20% used',
-          recommendation: 'No action needed.',
-          trend: 'stable' as const,
-        },
-      ],
-      summary: 'Your org is healthy but DailyApiRequests is trending up.',
-      topRisks: [
-        {
-          name: 'DailyApiRequests',
-          category: 'limits' as const,
-          score: 50,
-          weight: 0.2,
-          status: 'warning' as const,
-          detail: '80% used',
-          recommendation: 'Review batch jobs.',
-          trend: 'stable' as const,
-        },
-      ],
-    };
-
-    mockMonitorQueryState = {
-      data: { ...standardMonitorPayload, healthReport },
-      loading: false,
-      error: null,
-      refetch: mockRefetch,
-    };
-    useOrgStore.setState({
-      selectedOrgId: 'org-1',
-      orgs: [createMockOrg()],
-    });
-    render(<MonitorPage />);
-
-    expect(screen.getByTestId('health-score-card')).toBeDefined();
-    expect(screen.getByTestId('health-summary')).toBeDefined();
-    expect(screen.getByText(healthReport.summary)).toBeDefined();
-  });
-
   it('should render OrgInfoPanel when orgInfo is present in payload', () => {
     const orgInfo = {
       name: 'Acme Corp',
@@ -1418,7 +1452,7 @@ describe('MonitorPage', () => {
       data: {
         limits: [],
         jobs: [],
-        healthScore: 0,
+        healthScore: null,
         lastUpdated: new Date().toISOString(),
       },
       loading: false,
@@ -1432,7 +1466,8 @@ describe('MonitorPage', () => {
     render(<MonitorPage />);
 
     expect(screen.getByTestId('monitor-page')).toBeDefined();
-    expect(screen.getByTestId('health-gauge')).toBeDefined();
+    // No health check came with it: the score is not read, not a gauge at 0.
+    expect(screen.getByTestId('health-not-read')).toBeDefined();
     const zeroElements = screen.getAllByText('0');
     expect(zeroElements.length).toBeGreaterThanOrEqual(1);
   });

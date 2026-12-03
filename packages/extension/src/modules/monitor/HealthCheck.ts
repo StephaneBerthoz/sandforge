@@ -56,6 +56,7 @@ export class HealthCheck {
     return {
       orgId,
       overall,
+      score,
       apiLimitsStatus: apiSignal?.status ?? 'unknown',
       storageStatus: storageSignal?.status ?? 'unknown',
       // The counts the signals read, not the points they cost: the panel

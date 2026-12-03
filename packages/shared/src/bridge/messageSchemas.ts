@@ -235,10 +235,6 @@ const MonitorMessages = [
   msg('monitor:api-usage:response'),
   msg('monitor:error-logs'),
   msg('monitor:error-logs:response'),
-  msg('monitor:sessions'),
-  msg('monitor:sessions:response'),
-  msg('monitor:apex-insights'),
-  msg('monitor:apex-insights:response'),
   msg('monitor:sandbox-refresh'),
   msg('monitor:sandbox-refresh:response'),
   // Alert panel (AlertsPanel / AlertHistoryPanel) — the result channel for
@@ -256,7 +252,10 @@ const MonitorMessages = [
   // when ReportExporter was dropped at P2; the legacy `MonitorExport*` TS
   // interfaces are gone too. The `monitor:fleet:summary:request/response` +
   // `monitor:visibility` envelopes were purged when MonitorOverviewPage /
-  // useFleetStore / useVisibilityGate were deleted.)
+  // useFleetStore / useVisibilityGate were deleted. `monitor:sessions` and
+  // `monitor:apex-insights` went with their panels: Active Sessions listed
+  // usernames and IP addresses, and Apex Insights estimated SOQL, DML and heap
+  // from a log's size.)
 ] as const;
 export const MonitorMessageSchema = z.discriminatedUnion('type', MonitorMessages);
 
@@ -278,7 +277,7 @@ const CompareMessages = [
 ] as const;
 export const CompareMessageSchema = z.discriminatedUnion('type', CompareMessages);
 
-// ─── Domain: DataOps (includes backup, precheck, dataops, governance) ────────
+// ─── Domain: DataOps (includes backup, precheck, dataops) ────────────────────
 const DataOpsMessages = [
   msg('backup:execute'),
   msg('backup:list'),
@@ -350,21 +349,8 @@ const DataOpsMessages = [
   msg('dataops:automation:response'),
   msg('precheck:pii-scan'),
   msg('precheck:pii-scan:response'),
-  msg('governance:policies:list'),
-  // The result channel for governance:policies:list is
-  // `governance:policies:result`, not `:response` (same convention as
-  // monitor:alerts:result — both handler and webview were built on it).
-  msg('governance:policies:result'),
-  msg('governance:policy:save'),
-  msg('governance:policy:delete'),
-  msg('governance:evaluate'),
-  msg('governance:templates'),
-  msg('governance:policy:save:response'),
-  msg('governance:policy:delete:response'),
-  msg('governance:evaluate:response'),
-  msg('governance:templates:response'),
-  // Error channel for governance operations.
-  msg('governance:error'),
+  // The governance:* channels went with the Monitor's Governance panel, whose
+  // MFA, password and code coverage rules `/limits` never measured.
 ] as const;
 export const DataOpsMessageSchema = z.discriminatedUnion('type', DataOpsMessages);
 

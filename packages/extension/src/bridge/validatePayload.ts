@@ -2126,20 +2126,6 @@ export const executionAbortPayloadSchema = z
   })
   .loose();
 
-// ── governance:* payload schemas ──────────────────────────────────────────
-// Mirror what GovernancePanel posts. `policy` is deep-validated by
-// GovernancePolicySchema inside the handler (VALIDATION_ERROR path) — here we
-// only require an object.
-
-export const governancePolicyIdPayloadSchema = z.object({ policyId: opaqueIdSchema });
-export const governancePolicySavePayloadSchema = z.object({
-  policy: z.record(z.string(), z.unknown()),
-});
-export const governanceEvaluatePayloadSchema = z.object({
-  policyId: opaqueIdSchema,
-  orgId: orgIdSchema,
-});
-
 // ── reports:* payload schemas ─────────────────────────────────────────────
 // Mirror what ReportsContainer posts. Both payloads are optional: a request
 // with none asks for the newest page, or for the latest lineage.

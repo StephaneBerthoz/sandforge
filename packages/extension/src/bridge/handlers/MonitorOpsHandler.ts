@@ -26,7 +26,6 @@ import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAd
 import { apexJobsSetupUrl } from '../../modules/monitor/apexJobsSetupUrl.js';
 import { getConnectionPool, getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
-import { UnifiedHealthScorer } from '../../modules/monitor/UnifiedHealthScorer.js';
 import type { TrendStorage } from '../../modules/monitor/TrendStorage.js';
 import { OrgInfoFetcher, newestApiVersion } from '../../modules/monitor/OrgInfoFetcher.js';
 import type { OrgInfoConnection } from '../../modules/monitor/OrgInfoFetcher.js';
@@ -40,8 +39,6 @@ import type {
 } from '../../modules/monitor/LiveOperationTracker.js';
 import type { Connection } from 'jsforce';
 import type { ErrorLogMonitor } from '../../modules/monitor/ErrorLogMonitor.js';
-import type { UserSessionMonitor } from '../../modules/monitor/UserSessionMonitor.js';
-import type { ApexLogAnalyzer } from '../../modules/monitor/ApexLogAnalyzer.js';
 import type { SandboxRefreshTracker } from '../../modules/monitor/SandboxRefreshTracker.js';
 import type {
   HealthCheck,
@@ -62,7 +59,6 @@ const MONITOR_REFRESH_TIMEOUT_MS = 25_000;
  * the org's whole history: a list that comes back full says so on the page.
  */
 const DEPLOYMENT_LIST_BOUND = 20;
-const APEX_LOG_SAMPLE = 20;
 const STORAGE_LIST_BOUND = 20;
 
 /**
@@ -439,8 +435,6 @@ const MONITOR_TYPES = new Set([
   'monitor:deployments',
   'monitor:api-usage',
   'monitor:error-logs',
-  'monitor:sessions',
-  'monitor:apex-insights',
   'monitor:sandbox-refresh',
   'monitor:alerts',
   'monitor:alert:acknowledge',
@@ -459,7 +453,6 @@ const MONITOR_TYPES = new Set([
 export class MonitorOpsHandler implements DomainHandler {
   private readonly trendStorage: TrendStorage;
   private readonly orgInfoFetcher = new OrgInfoFetcher();
-  private readonly healthCalculator = new UnifiedHealthScorer();
   private liveOperationTracker?: LiveOperationTracker;
   private readonly getOrFetchLimits: (
     orgId: string,
@@ -468,8 +461,6 @@ export class MonitorOpsHandler implements DomainHandler {
   /** Drops what the monitor services hold about one org (see {@link forgetOrg}). */
   private readonly forgetServicesOrg: (orgId: string) => void;
   private readonly errorLogMonitor: ErrorLogMonitor;
-  private readonly userSessionMonitor: UserSessionMonitor;
-  private readonly apexLogAnalyzer: ApexLogAnalyzer;
   private readonly sandboxRefreshTracker: SandboxRefreshTracker;
   private readonly healthCheck: HealthCheck;
   private readonly healthSignals: Readonly<Record<HealthSignalName, HealthSignalProvider>>;
@@ -523,8 +514,6 @@ export class MonitorOpsHandler implements DomainHandler {
     this.alertStateStore = ops.alertStateStore;
     this.alertEngine = ops.alertEngine;
     this.errorLogMonitor = ops.errorLogMonitor;
-    this.userSessionMonitor = ops.userSessionMonitor;
-    this.apexLogAnalyzer = ops.apexLogAnalyzer;
     this.sandboxRefreshTracker = ops.sandboxRefreshTracker;
     this.healthCheck = ops.healthCheck;
     this.healthSignals = ops.healthSignals;
@@ -609,16 +598,6 @@ export class MonitorOpsHandler implements DomainHandler {
   }
 
   /**
-   * Expose the AlertEngine instance so other handlers (e.g. GovernanceOpsHandler)
-   * can feed governance-sourced violations into the unified alert pipeline.
-   *
-   * @returns The AlertEngine instance managed by this handler.
-   */
-  getAlertEngine(): AlertEngine {
-    return this.alertEngine;
-  }
-
-  /**
    * Drop what the Monitor holds about an org that is no longer the org it
    * was: a refreshed sandbox answers from a new org behind the same id.
    *
@@ -666,12 +645,6 @@ export class MonitorOpsHandler implements DomainHandler {
         return true;
       case 'monitor:error-logs':
         await this.handleErrorLogs(msg);
-        return true;
-      case 'monitor:sessions':
-        await this.handleSessions(msg);
-        return true;
-      case 'monitor:apex-insights':
-        await this.handleApexInsights(msg);
         return true;
       case 'monitor:sandbox-refresh':
         await this.handleSandboxRefresh(msg);
@@ -884,16 +857,11 @@ export class MonitorOpsHandler implements DomainHandler {
         );
       }
 
-      // 5. Calculate health report (after orgInfo so metadata dimensions can be
-      // included). It reads the trends just computed rather than the store,
-      // which would re-read and re-parse the history once per limit.
-      const healthReport = this.healthCalculator.calculate({
-        limits,
-        orgId: payload.orgId,
-        trends,
-        orgInfo,
-      });
-      const healthScore = healthReport.overallScore;
+      // 5. The dashboard's one score: the health check's, null when none of
+      // its signals could be read. A second score used to go out beside it,
+      // with its report: it weighed the org's custom objects and Apex classes,
+      // read jobs and error logs not at all, and gave 100 when it had nothing.
+      const healthScore = orgHealthStatus?.score ?? null;
 
       // 6. Send response
       if (this.pastDeadline(deadline, 'the monitor:data reply')) return;
@@ -902,7 +870,6 @@ export class MonitorOpsHandler implements DomainHandler {
         jobs,
         jobsTruncated,
         healthScore,
-        healthReport,
         trends,
         jobInsights,
         orgInfo,
@@ -938,8 +905,7 @@ export class MonitorOpsHandler implements DomainHandler {
   }
 
   /**
-   * The org info the dashboard shows and the health score's metadata dimension
-   * reads, through the fetcher's 5-minute cache. A failure is logged and gives
+   * The org info the dashboard shows, through the fetcher's 5-minute cache. A failure is logged and gives
    * `undefined`: org info never fails the reply that asked for it.
    *
    * @param orgId - Org whose info to fetch.
@@ -1310,60 +1276,6 @@ export class MonitorOpsHandler implements DomainHandler {
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'monitor:error-logs', 'monitor:error', msg, err);
-    }
-  }
-
-  /**
-   * Handle monitor:sessions -- fetch active user sessions.
-   * @param msg - The incoming sessions request message.
-   */
-  private async handleSessions(msg: InboundRequest): Promise<void> {
-    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(monitorOrgPayloadSchema, msg, 'monitor:error', this.deps);
-    if (!parsed) return;
-    const payload = parsed;
-
-    try {
-      const sessions = await this.userSessionMonitor.fetch(payload.orgId);
-      const activeUserCount = this.userSessionMonitor.getActiveUserCount(payload.orgId);
-
-      const response = buildResponse(this.deps, msg, 'monitor:sessions:response', {
-        success: true,
-        sessions,
-        activeUserCount,
-        truncated: this.userSessionMonitor.isTruncated(payload.orgId),
-      });
-      this.deps.broker.postToWebview(response);
-      this.deps.log(`[TX] ${response.type} id=${response.id}`);
-    } catch (err: unknown) {
-      sendHandlerError(this.deps, 'monitor:sessions', 'monitor:error', msg, err);
-    }
-  }
-
-  /**
-   * Handle monitor:apex-insights -- fetch and analyze Apex logs.
-   * @param msg - The incoming apex-insights request message.
-   */
-  private async handleApexInsights(msg: InboundRequest): Promise<void> {
-    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(monitorOrgPayloadSchema, msg, 'monitor:error', this.deps);
-    if (!parsed) return;
-    const payload = parsed;
-
-    try {
-      const analyses = await this.apexLogAnalyzer.fetchAndAnalyze(payload.orgId, APEX_LOG_SAMPLE);
-      const topIssues = this.apexLogAnalyzer.getTopIssues(payload.orgId);
-
-      const response = buildResponse(this.deps, msg, 'monitor:apex-insights:response', {
-        success: true,
-        analyses,
-        topIssues,
-        truncated: this.apexLogAnalyzer.isTruncated(payload.orgId),
-      });
-      this.deps.broker.postToWebview(response);
-      this.deps.log(`[TX] ${response.type} id=${response.id}`);
-    } catch (err: unknown) {
-      sendHandlerError(this.deps, 'monitor:apex-insights', 'monitor:error', msg, err);
     }
   }
 

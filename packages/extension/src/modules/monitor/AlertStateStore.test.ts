@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AlertStateStore } from './AlertStateStore';
 import type { AlertDefinition, AlertInstance } from '@sandforge/shared';
 
-/** Minimal in-memory ConfigStore mock matching the GovernancePolicyStore pattern. */
+/** Minimal in-memory ConfigStore mock. */
 function createMockConfigStore() {
   const data: Record<string, { value: string; category: string }> = {};
 

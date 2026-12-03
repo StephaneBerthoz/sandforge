@@ -8,7 +8,6 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import type {
   AlertInstance,
   ApiLimit,
-  HealthReport,
   TrendData,
   JobInsight,
   OrgInfo,
@@ -26,8 +25,8 @@ interface MonitorData {
   jobs: JobDisplayInfo[];
   /** The recent-job window came back full: the org may hold older jobs. */
   jobsTruncated?: boolean;
-  healthScore: number;
-  healthReport?: HealthReport;
+  /** The Org Health Check's score, null when none of its signals could be read. */
+  healthScore: number | null;
   trends?: Record<string, TrendData>;
   jobInsights?: JobInsight[];
   orgInfo?: OrgInfo;
@@ -96,10 +95,6 @@ export interface MonitorPageData {
   jobs: JobDisplayInfo[];
   /** Whether the job list stops at its window, with older jobs left unread. */
   jobsTruncated: boolean;
-  /** Overall health score (0-100). */
-  healthScore: number;
-  /** Detailed health report breakdown. */
-  healthReport: HealthReport | undefined;
   /** Raw trends record keyed by limit name. */
   trends: Record<string, TrendData>;
   /**
@@ -183,7 +178,7 @@ export interface MonitorPageData {
  * This hook manages:
  * - Bridge queries for monitor data and alerts
  * - Bridge mutation that opens Setup > Apex Jobs for the selected org
- * - All useMemo derived state (limits, jobs, healthScore, trends, predictions, etc.)
+ * - All useMemo derived state (limits, jobs, trends, predictions, etc.)
  * - The ticker that moves the data's age on
  * - The auto-refresh interval effect
  * - The error notification effect
@@ -235,8 +230,6 @@ export function useMonitorPageData(): MonitorPageData {
   // so the memoised page sections don't re-render on every parent render.
   const jobs = useMemo(() => data?.jobs ?? [], [data?.jobs]);
   const jobsTruncated = data?.jobsTruncated === true;
-  const healthScore = data?.healthScore ?? 0;
-  const healthReport = data?.healthReport;
   const trends = useMemo(() => data?.trends ?? {}, [data?.trends]);
   // `?? null`, not `?? []`: an absent field is no verdict, and `[]` would be
   // read downstream as "scanned, nothing found".
@@ -456,8 +449,6 @@ export function useMonitorPageData(): MonitorPageData {
     limits,
     jobs,
     jobsTruncated,
-    healthScore,
-    healthReport,
     trends,
     jobInsights,
     orgInfo,

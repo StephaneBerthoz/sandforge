@@ -225,10 +225,6 @@ import type {
   MonitorApiUsageResponse,
   MonitorErrorLogsRequest,
   MonitorErrorLogsResponse,
-  MonitorSessionsRequest,
-  MonitorSessionsResponse,
-  MonitorApexInsightsRequest,
-  MonitorApexInsightsResponse,
   MonitorSandboxRefreshRequest,
   MonitorSandboxRefreshResponse,
 } from './monitor.messages.js';
@@ -309,17 +305,6 @@ import type {
   DataOpsEmptyUndoRequest,
   DataOpsEmptyUndoResponse,
   DataOpsErrorResponse,
-  GovernancePoliciesListRequest,
-  GovernancePoliciesListResult,
-  GovernancePolicySaveRequest,
-  GovernancePolicyDeleteRequest,
-  GovernanceEvaluateRequest,
-  GovernanceTemplatesRequest,
-  GovernancePolicySaveResponse,
-  GovernancePolicyDeleteResponse,
-  GovernanceEvaluateResponse,
-  GovernanceTemplatesResponse,
-  GovernanceErrorResponse,
 } from './dataops.messages.js';
 import type {
   DataOpsAnonymizeVerifyRequest,
@@ -772,8 +757,6 @@ export type WebViewToExtensionMessage =
   | MonitorDeploymentsRequest
   | MonitorApiUsageRequest
   | MonitorErrorLogsRequest
-  | MonitorSessionsRequest
-  | MonitorApexInsightsRequest
   | MonitorSandboxRefreshRequest
   // Compare + DataOps
   | CompareExecuteRequest
@@ -814,12 +797,6 @@ export type WebViewToExtensionMessage =
   | DataOpsAnonymizeVerifyRequest
   | DataOpsAnonymizeVerifyExportRequest
   | DataOpsAnonymizeVerifyOpenRequest
-  // Governance
-  | GovernancePoliciesListRequest
-  | GovernancePolicySaveRequest
-  | GovernancePolicyDeleteRequest
-  | GovernanceEvaluateRequest
-  | GovernanceTemplatesRequest
   // Automation (pipeline + marketplace + migration + plugins)
   | PipelineExecuteRequest
   | PipelineListRequest
@@ -1081,8 +1058,6 @@ export type ExtensionToWebViewMessage =
   | MonitorDeploymentsResponse
   | MonitorApiUsageResponse
   | MonitorErrorLogsResponse
-  | MonitorSessionsResponse
-  | MonitorApexInsightsResponse
   | MonitorSandboxRefreshResponse
   | MonitorDataMessage
   | MonitorErrorResponse
@@ -1128,13 +1103,6 @@ export type ExtensionToWebViewMessage =
   | DataOpsAnonymizeVerifyOpenResponse
   | DataOpsAutomationResponse
   | DataOpsErrorResponse
-  // Governance
-  | GovernancePoliciesListResult
-  | GovernancePolicySaveResponse
-  | GovernancePolicyDeleteResponse
-  | GovernanceEvaluateResponse
-  | GovernanceTemplatesResponse
-  | GovernanceErrorResponse
   // Automation
   | PipelineTemplatesResponse
   | PipelineListResponse

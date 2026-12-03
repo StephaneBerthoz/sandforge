@@ -3,8 +3,8 @@
  *
  * `MonitorPage` mounts panels that each read their own data from the org, and
  * `docs/modules/monitor.md` described none of nine of them: a reader met a
- * Sessions table or a Governance score with no word on what it shows or where
- * its figures come from. This test reads the page back and fails when a
+ * table or a score with no word on what it shows or where its figures come
+ * from. This test reads the page back and fails when a
  * mounted panel has no section, or when a section names a source the
  * extension no longer reads.
  */
@@ -28,7 +28,6 @@ const MONITOR_PAGE = source('packages/webview/src/pages/Monitor/MonitorPage.tsx'
 /** Where the extension reads what those panels show. */
 const EXTENSION_SOURCES = [
   'packages/extension/src/bridge/handlers/MonitorOpsHandler.ts',
-  'packages/extension/src/bridge/handlers/GovernanceOpsHandler.ts',
   'packages/extension/src/modules/monitor/MonitorOpsFactory.ts',
 ]
   .map(source)
@@ -44,11 +43,8 @@ const PANELS: ReadonlyArray<{ component: string; heading: string; reads: string 
   { component: 'ApiUsagePanel', heading: 'API Usage Breakdown', reads: '/limits' },
   { component: 'DeploymentTimeline', heading: 'Recent Deployments', reads: 'DeployRequest' },
   { component: 'ErrorLogsPanel', heading: 'Error Logs', reads: 'ApexLog' },
-  { component: 'SessionsPanel', heading: 'Active Sessions', reads: 'AuthSession' },
-  { component: 'ApexInsightsPanel', heading: 'Apex Insights', reads: 'ApexLog' },
   { component: 'RefreshPanel', heading: 'Sandbox Refreshes', reads: 'SandboxProcess' },
   { component: 'HealthCheckPanel', heading: 'Org Health Check', reads: 'AsyncApexJob' },
-  { component: 'GovernancePanelConnected', heading: 'Governance', reads: '/limits' },
 ];
 
 /** The body of the `### heading` section, up to the next heading of any level. */
@@ -73,10 +69,25 @@ describe('docs/modules/monitor.md', () => {
     expect(section(heading)?.trim()).toBeTruthy();
   });
 
-  it('says which built-in governance rules are not measured, instead of claiming they pass', () => {
-    const governance = section('Governance') ?? '';
-    expect(governance).not.toContain('API and storage rules pass');
-    expect(governance).toContain('not measured');
+  it('describes one health score, the Org Health Check’s, where it described two', () => {
+    // The KPI tile was said to aggregate jobs and error rates, and computed
+    // neither; the health check below it was "a separate figure".
+    const kpis = prose('KPI Overview');
+    expect(kpis).not.toContain('composite gauge');
+    expect(kpis).toContain('the score of the Org Health Check');
+    const health = prose('Org Health Check');
+    expect(health).not.toContain('separate figure');
+    expect(health).toContain('the Health Score tile');
+    expect(DOC).not.toMatch(/Metadata Complexity|View Full Report/);
+  });
+
+  it.each([
+    ['Active Sessions', 'sessions'],
+    ['Apex Insights', 'apex insights'],
+    ['Governance', 'governance'],
+  ])('keeps no section for %s, which the page no longer mounts', (heading, word) => {
+    expect(section(heading)).toBeUndefined();
+    expect(prose('Quick Start').toLowerCase()).not.toContain(word);
   });
 
   it('gives the Org Health Check job and error-log figures as counts', () => {

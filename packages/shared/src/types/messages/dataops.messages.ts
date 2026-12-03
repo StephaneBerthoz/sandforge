@@ -24,7 +24,6 @@ import type {
   SavedTemplateMethod,
   SavedTemplateRuleConfig,
 } from '../../constants/saved-anonymization-templates.js';
-import type { GovernancePolicySummary } from '../governance.types.js';
 import type { MaskingTemplateGaps } from '../maskingTemplates.types.js';
 import type { CheckpointEmails } from '../checkpoint.types.js';
 import type {
@@ -1189,93 +1188,4 @@ export interface DataOpsErrorResponse extends BaseMessage {
     /** A write that muted and stopped: what its mute assigned, kept quiet and took back. */
     mutedAutomation?: MutedAutomation;
   };
-}
-
-// ─── Governance messages ─────────────────────────────────────────────────────
-
-/** Request to list all governance policies (summaries). */
-export interface GovernancePoliciesListRequest extends BaseMessage {
-  type: 'governance:policies:list';
-}
-
-/**
- * Result of `governance:policies:list`. The channel is `:result` (not
- * `:response`) — same convention as `monitor:alerts:result` — because both
- * the handler and the webview consumer were built on it.
- */
-export interface GovernancePoliciesListResult extends BaseMessage {
-  type: 'governance:policies:result';
-  payload: { policies: GovernancePolicySummary[] };
-}
-
-/**
- * Request to save (create or update) a governance policy. The policy object is
- * validated server-side by `GovernancePolicySchema` (extension GovernanceEngine
- * module); no shared TS mirror of that schema exists yet.
- */
-export interface GovernancePolicySaveRequest extends BaseMessage {
-  type: 'governance:policy:save';
-  payload: { policy: Record<string, unknown> };
-}
-
-/** Request to delete a governance policy by ID. */
-export interface GovernancePolicyDeleteRequest extends BaseMessage {
-  type: 'governance:policy:delete';
-  payload: { policyId: string };
-}
-
-/** Request to evaluate a governance policy against live org limits. */
-export interface GovernanceEvaluateRequest extends BaseMessage {
-  type: 'governance:evaluate';
-  payload: { policyId: string; orgId: string };
-}
-
-/** Request to list the default governance policy templates. */
-export interface GovernanceTemplatesRequest extends BaseMessage {
-  type: 'governance:templates';
-}
-
-/**
- * Response for `governance:policy:save`. Dual-use channel: the success path is
- * posted via buildResponse (`{ success: true }`); a policy that fails
- * GovernancePolicySchema validation is reported on the same channel via
- * sendHandlerError (`{ message, code, retryable }`).
- */
-export interface GovernancePolicySaveResponse extends BaseMessage {
-  type: 'governance:policy:save:response';
-  payload: { success?: boolean; message?: string; code?: string; retryable?: boolean };
-}
-
-/** Response after deleting a governance policy. */
-export interface GovernancePolicyDeleteResponse extends BaseMessage {
-  type: 'governance:policy:delete:response';
-  payload: { success: boolean };
-}
-
-/**
- * Response for `governance:evaluate`. Dual-use channel (same convention as
- * {@link GovernancePolicySaveResponse}). `result` is the extension-side
- * GovernanceEvaluationResult (no shared TS mirror yet).
- */
-export interface GovernanceEvaluateResponse extends BaseMessage {
-  type: 'governance:evaluate:response';
-  payload: {
-    success?: boolean;
-    result?: Record<string, unknown>;
-    message?: string;
-    code?: string;
-    retryable?: boolean;
-  };
-}
-
-/** Response containing the default governance policy templates. */
-export interface GovernanceTemplatesResponse extends BaseMessage {
-  type: 'governance:templates:response';
-  payload: { templates: Array<Record<string, unknown>> };
-}
-
-/** Error response for governance operations (emitted via sendHandlerError). */
-export interface GovernanceErrorResponse extends BaseMessage {
-  type: 'governance:error';
-  payload: { message: string; code: string; retryable: boolean };
 }

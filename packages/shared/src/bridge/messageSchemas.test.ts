@@ -336,6 +336,26 @@ describe('requests no screen sends', () => {
     'scheduler:delete:response',
     'scheduler:toggle',
     'scheduler:toggle:response',
+    // Removed from the Monitor with their panels: Active Sessions listed
+    // usernames and IP addresses nothing in SandForge acts on, Apex Insights
+    // estimated SOQL, DML and heap from a log's size and called them critical,
+    // and Governance offered MFA, password and code coverage rules `/limits`
+    // never measures.
+    'monitor:sessions',
+    'monitor:sessions:response',
+    'monitor:apex-insights',
+    'monitor:apex-insights:response',
+    'governance:policies:list',
+    'governance:policies:result',
+    'governance:policy:save',
+    'governance:policy:save:response',
+    'governance:policy:delete',
+    'governance:policy:delete:response',
+    'governance:evaluate',
+    'governance:evaluate:response',
+    'governance:templates',
+    'governance:templates:response',
+    'governance:error',
   ];
 
   it.each(REMOVED)('refuses %s', (type) => {

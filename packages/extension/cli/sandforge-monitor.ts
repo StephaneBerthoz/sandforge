@@ -47,7 +47,7 @@ Required:
 Options:
   --op <name>            one of the page's requests; repeat for more (default: all):
                          refresh, live-operations, storage, deployments, api-usage,
-                         error-logs, sessions, apex-insights, sandbox-refresh, alerts
+                         error-logs, sandbox-refresh, alerts
   --acknowledge <id>     acknowledge an alert (extension state only)
   --dismiss <id>         dismiss an alert (extension state only)
   --repeat <n>           send the set n times in the same host   (default: 1)
@@ -75,12 +75,23 @@ const OPERATIONS = [
   'deployments',
   'api-usage',
   'error-logs',
-  'sessions',
-  'apex-insights',
   'sandbox-refresh',
   'alerts',
 ] as const;
 type Operation = (typeof OPERATIONS)[number];
+
+/**
+ * The requests the Monitor no longer sends, and why each went. A script that
+ * still names one is told so, with what the line still reads, rather than
+ * that it is not a Monitor request.
+ */
+const REMOVED_OPERATIONS: Readonly<Record<string, string>> = {
+  sessions:
+    'it listed the org’s login sessions, usernames and IP addresses, which nothing in SandForge acts on',
+  'apex-insights':
+    'its SOQL, DML and heap figures were estimated from the size of each log, not read, and called ' +
+    'critical; the Apex logs that failed in the last 24 hours are still read: --op error-logs',
+};
 
 /** Everything the command line settled. */
 interface CliArgs {
@@ -153,6 +164,13 @@ export function parseArgs(argv: string[]): CliArgs {
       refuse(
         'open-apex-jobs opens a browser and reads nothing: it is not run from here. ' +
           `sf org open --target-org ${alias} --path ${APEX_JOBS_SETUP_PATH} opens the same page.`,
+      );
+    }
+    const removed = REMOVED_OPERATIONS[op];
+    if (removed !== undefined) {
+      refuse(
+        `--op ${op} was removed from the Monitor: ${removed}. ` +
+          `It reads: ${OPERATIONS.join(', ')}.`,
       );
     }
     if (!(OPERATIONS as readonly string[]).includes(op)) {
@@ -233,8 +251,11 @@ function describePayload(op: Operation, p: Record<string, unknown>, orgId: strin
       // and so does this line, rather than print it as the sandbox's own.
       const created =
         info && info.type !== 'Sandbox' ? `, created ${String(info.createdDate ?? '—')}` : '';
+      // The health check's score, the page's one; null when no signal of it
+      // could be read, where this line printed "null".
+      const score = typeof p.healthScore === 'number' ? String(p.healthScore) : 'not read';
       return [
-        `  health score ${String(p.healthScore)}; ${limits.length} limit(s), highest: ${someOf(
+        `  health score ${score}; ${limits.length} limit(s), highest: ${someOf(
           top.map((l) => `${l.name} ${l.usedPercent}% (${l.max - l.remaining}/${l.max})`),
           5,
         )}`,
@@ -318,26 +339,6 @@ function describePayload(op: Operation, p: Record<string, unknown>, orgId: strin
           : '    —',
       ];
     }
-    case 'sessions': {
-      const sessions = list<{ sessionType: string }>('sessions');
-      const byType: Record<string, number> = {};
-      for (const s of sessions) byType[s.sessionType] = (byType[s.sessionType] ?? 0) + 1;
-      return [
-        `  ${sessions.length} session(s), ${String(p.activeUserCount)} active user(s)${stops(
-          sessions.length,
-        )}`,
-        `    ${someOf(
-          Object.entries(byType).map(([t, n]) => `${t} ${n}`),
-          10,
-        )}`,
-      ];
-    }
-    case 'apex-insights':
-      return [
-        `  ${list('analyses').length} log(s) analysed${stops(list('analyses').length)}; top issues: ${someOf(
-          list<{ message: string }>('topIssues').map((i) => i.message),
-        )}`,
-      ];
     case 'sandbox-refresh':
       return [
         `  supported ${String(p.supported)}; ${list('refreshes').length} refresh(es)${stops(
