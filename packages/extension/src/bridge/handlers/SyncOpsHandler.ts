@@ -31,7 +31,12 @@ import {
   recordWriteHeaders,
   syncConfigNameRefused,
   orgDisplayName,
+  anonymizationModeSettingOf,
+  runModeOf,
 } from '@sandforge/shared';
+import { secretStorageSaltKeeper } from '../../modules/frozendataset/FrozenSalt.js';
+import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
+import type { SyncAnonymizationDeps } from '../../modules/sync/syncAnonymization.js';
 import type { OrgTypeAndEdition } from '@sandforge/shared';
 import type {
   HandlerDeps,
@@ -542,6 +547,28 @@ export class SyncOpsHandler implements DomainHandler {
         ),
     );
     return this.reader;
+  }
+
+  /**
+   * What a run started here anonymizes with: the mode of the editor's
+   * `sandforge.anonymization.mode` — `standard` for a pipeline's, which reads
+   * no editor setting, as `sandforge pipeline` reads none —, the salt kept in
+   * VS Code's secret storage, made by the first run that asks for one, as a
+   * Frozen extraction makes it, and the source's classification.
+   */
+  private async anonymizationFor(
+    sourceConn: SyncReaders['sourceConn'],
+    pipeline: boolean,
+  ): Promise<SyncAnonymizationDeps> {
+    const { syncAnonymizationOf } = await import('../../modules/sync/syncAnonymization.js');
+    const setting = anonymizationModeSettingOf(
+      this.deps.services?.getSandforgeSetting?.<unknown>('anonymization.mode', 'ask'),
+    );
+    return syncAnonymizationOf(
+      pipeline ? 'standard' : runModeOf(setting),
+      secretStorageSaltKeeper(this.deps.secretVault),
+      toolingReadOf(sourceConn),
+    );
   }
 
   /** `sandforge.safety.confirmAboveRecords`: the volume past which a run asks before it writes; 0 never asks. */
@@ -1629,6 +1656,9 @@ export class SyncOpsHandler implements DomainHandler {
         services: this.deps.services,
         signal: abortController.signal,
         findInTarget: readers.findInTarget,
+        // What a run would anonymize, as it anonymizes it: a pipeline's dry
+        // run is the one told `failed`.
+        anonymization: await this.anonymizationFor(readers.sourceConn, failed !== undefined),
         // Past it, the run's writer sends an object as a Bulk API job: which
         // records of an upsert go in one call, as the run sends them.
         bulkThreshold: robustnessConfig.bulk.threshold,
@@ -2823,6 +2853,9 @@ export class SyncOpsHandler implements DomainHandler {
         maskedSourceFields: readers.maskedSourceFields,
         queryTarget: readers.queryTarget,
         services: this.deps.services,
+        // The personal data of its rows anonymized in the mode everything, or
+        // as its configuration asks: a schedule's as the panel's.
+        anonymization: await this.anonymizationFor(readers.sourceConn, triggeredBy === 'pipeline'),
         // Same contract as seed: without BOTH the config and the callback the
         // `grappe:*` channels never fire and the run's Grappe panel stays blank.
         grappeConfig: readGrappeConfig(this.deps.services),

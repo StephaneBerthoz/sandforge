@@ -17,6 +17,7 @@ import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
 import { ForgeContactPointsResult } from '../Forge/ForgeContactPointsResult';
+import { SyncAnonymizedLine } from './SyncAnonymizedLine';
 import { SyncWrittenLines, hasWrittenLines, linkedOf } from './SyncWrittenLines';
 import { stillRanOf } from '../shared/RecordTypeGivenLine';
 import { heldRecordChoiceOf } from './heldRecordChoice';
@@ -167,6 +168,10 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
 
       {/* The emails and phone numbers the run wrote, said once for it. */}
       {result.contactPoints && <ForgeContactPointsResult report={result.contactPoints} />}
+      {/* And what it anonymized before it wrote. */}
+      {result.anonymization && (
+        <SyncAnonymizedLine report={result.anonymization} testId="history-anonymized" />
+      )}
 
       {/* Per-object results */}
       <div className="flex flex-col gap-(--sf-space-2)">

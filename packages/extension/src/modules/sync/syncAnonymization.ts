@@ -1,0 +1,538 @@
+/**
+ * The personal data of the rows a Sync run writes, anonymized before they go:
+ * in the mode `everything` (`sandforge.anonymization.mode`,
+ * `--anonymize-everything`), or when the configuration says so
+ * (`SyncConfig.anonymize`).
+ *
+ * Sync used to copy every personal field as the source held it, and in the
+ * mode `everything` only said so: run after run, often from a sandbox copied
+ * from production into a developer's, each run put real names, addresses and
+ * birthdates in the target, and the target's field history kept them.
+ *
+ * Which fields: Forge's choice in the mode `everything` (`personalFieldsOfMode`)
+ * — those the personal data detector names, the names of people and
+ * companies, every part of an address, the birthdates and the long texts —
+ * and the fields the source org classifies in Setup, carried to the target
+ * field their mapping writes. Read on the target's describe of the object, by
+ * the names the rows hold once mapped. The field the write matches on is left
+ * as read: an upsert by an email held as an External ID would no longer find
+ * the copy an earlier run wrote, and would write a second one.
+ *
+ * With what: the HMAC generators of the Frozen dataset
+ * (`DeterministicPseudonymizer`), keyed by the salt Frozen keeps. The same
+ * value gets the same pseudonym on every object and every run: an email held
+ * by a lead and by a contact is one address in the target, a record written
+ * again by a later run keeps the pseudonyms it had, and a bidirectional run,
+ * which compares the source's rows with the target's, finds no conflict in a
+ * field nobody changed. Determinism saves no write: a full run writes every
+ * record it reads, and a delta run reads by its watermark, never by value.
+ *
+ * - an email address: `user-…@example.invalid`, a phone number: a number of
+ *   the range kept for fiction; the contact point stage then leaves both as
+ *   they are (`syncContactPoints`);
+ * - a first name, a last name, a company: one of the generators' own;
+ * - a postal code: its first two characters, the rest zeroed; coordinates:
+ *   rounded to one decimal; the street, the city, the state and the country:
+ *   emptied, as a birthdate is;
+ * - a long text: redacted where it stands (`redactText`), the emails, numbers
+ *   and identifiers it holds replaced, and the values of the row's other
+ *   fields replaced by what the run writes there;
+ * - any other text the detector or the classification names: each digit and
+ *   letter redrawn, the shape kept; a date: shifted, as the whole dataset is;
+ *   a number or a picklist: emptied.
+ *
+ * Nothing is written to the source: Sync writes the target only, and the
+ * direction `target_to_source` is refused before any run.
+ */
+
+import { createHmac } from 'node:crypto';
+
+import type {
+  FieldMapping,
+  PiiClassification,
+  RunAnonymizationMode,
+  SyncAnonymizationReport,
+  SyncConfig,
+  SyncObjectConfig,
+  SyncSaltSource,
+} from '@sandforge/shared';
+import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
+import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import {
+  readOrgClassification,
+  type OrgClassificationRead,
+} from '../../core/precheck/readOrgClassification.js';
+import { everythingKindOf, personalFieldsOfMode } from '../dataops/everyPersonalField.js';
+import { redactText, type KnownValue } from '../dataops/textRedaction.js';
+import { ForgeAnonymizer, LISTED_ADDRESS_PART } from '../forge/ForgeAnonymizer.js';
+import {
+  DeterministicPseudonymizer,
+  type PseudonymGenerator,
+} from '../frozendataset/DeterministicPseudonymizer.js';
+import {
+  newFrozenSalt,
+  type FrozenSalt,
+  type FrozenSaltKeeper,
+} from '../frozendataset/FrozenSalt.js';
+import { MOVES_ITS_SOURCE, notSentAsRead } from './FieldMapping.js';
+import type { TargetWriteFields } from './targetWriteFields.js';
+
+/**
+ * Whether a run of the configuration anonymizes: as it says, or, when it says
+ * nothing, in the mode `everything` alone.
+ *
+ * @param mode - The run's mode; absent, `standard`.
+ */
+export function syncAnonymizes(
+  config: Pick<SyncConfig, 'anonymize'>,
+  mode: RunAnonymizationMode | undefined,
+): boolean {
+  return config.anonymize ?? mode === 'everything';
+}
+
+/** What a run that anonymizes needs of where it runs: the panel's, the command line's. */
+export interface SyncAnonymizationDeps {
+  /** The run's mode: `everything` anonymizes a configuration that says nothing. */
+  mode: RunAnonymizationMode;
+  /**
+   * The salt Frozen keeps where the run runs: the editor's secret storage,
+   * `SANDFORGE_FROZEN_SALT`, a `--salt-file`. Nothing — or a keeper that
+   * cannot keep one — and the run draws one for itself, which it says: its
+   * pseudonyms are then its own, and the next run gives the same values
+   * other ones.
+   */
+  salt?: () => Promise<FrozenSalt | undefined>;
+  /** How the source org classifies the fields of some objects (`readOrgClassification`). */
+  readClassification?: (objectApiNames: readonly string[]) => Promise<OrgClassificationRead>;
+}
+
+/**
+ * What a run is given where it runs: its mode, the salt Frozen keeps there —
+ * the editor's secret storage, which makes one on the first run that asks, or
+ * the command line's variable and file —, and the source's Tooling reads, for
+ * its classification.
+ *
+ * @param keeper - What keeps the salt; absent, the run draws one of its own.
+ * @param tooling - The source org's Tooling reads; absent, the classification is not read.
+ */
+export function syncAnonymizationOf(
+  mode: RunAnonymizationMode,
+  keeper?: FrozenSaltKeeper,
+  tooling?: ToolingRead,
+): SyncAnonymizationDeps {
+  return {
+    mode,
+    ...(keeper ? { salt: () => keeper.forExtraction() } : {}),
+    ...(tooling
+      ? {
+          readClassification: (objects: readonly string[]) =>
+            readOrgClassification(tooling, objects),
+        }
+      : {}),
+  };
+}
+
+/** What a field's value becomes. */
+export type SyncFieldTreatment =
+  | { generator: PseudonymGenerator }
+  /** Written empty: a birthdate, a street, a city, a state, a country, a number. */
+  | 'empty'
+  /** A long text, redacted where it stands. */
+  | 'redact';
+
+/** A field an object's rows have anonymized, and how. */
+export interface SyncAnonymizedField {
+  name: string;
+  treatment: SyncFieldTreatment;
+  /** The most characters it takes, when the describe says. */
+  length?: number;
+}
+
+/** Types a pseudonym of text is written in. */
+const TEXT_TYPES: ReadonlySet<string> = new Set([
+  'string',
+  'textarea',
+  'email',
+  'phone',
+  'url',
+  'encryptedstring',
+  'combobox',
+]);
+
+/** Types a date is written in. */
+const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
+
+/** Types a number is written in. */
+const NUMBER_TYPES: ReadonlySet<string> = new Set(['double', 'int', 'long', 'currency', 'percent']);
+
+/** An address's postal code, standard or custom. */
+const POSTAL_CODE = /PostalCode$|(?:^|_)(?:zip|postal_?code|postcode)(?:_|$)/i;
+
+/** An address's coordinates. */
+const COORDINATE = /(?:Latitude|Longitude)$/i;
+
+/** A first name, by the field's name. */
+const FIRST = /first/i;
+
+/** What a part of an address becomes. */
+function addressTreatment(name: string, type: string): SyncFieldTreatment {
+  if (COORDINATE.test(name) && NUMBER_TYPES.has(type)) return { generator: 'geoRound1' };
+  if (POSTAL_CODE.test(name) && !LISTED_ADDRESS_PART.test(name) && TEXT_TYPES.has(type)) {
+    return { generator: 'postalCodeGeneralize' };
+  }
+  return 'empty';
+}
+
+/** Puts a field in its category, as a Forge run's anonymization does: made once, when first asked. */
+let categories: ForgeAnonymizer | undefined;
+
+/**
+ * What a field's value becomes, by what the mode `everything` says of it
+ * (`everythingKindOf`), else by its category, as Forge puts a field in one
+ * (`ForgeAnonymizer.categorizeField`), the org's classification among what
+ * decides it, and by its type.
+ *
+ * @param classification - The class the source org's classification gives it.
+ */
+export function syncTreatmentOf(
+  objectApiName: string,
+  field: { name: string; type?: string },
+  classification?: PiiClassification,
+): SyncFieldTreatment {
+  const type = (field.type ?? 'string').toLowerCase();
+  const kind = everythingKindOf(objectApiName, { name: field.name, type });
+  if (kind === 'birthdate') return 'empty';
+  if (kind === 'free_text') return 'redact';
+  const category =
+    kind === undefined
+      ? (categories ??= new ForgeAnonymizer()).categorizeField(field.name, type, classification)
+      : undefined;
+  if (kind === 'address' || category === 'address') return addressTreatment(field.name, type);
+  if (DATE_TYPES.has(type)) return { generator: 'dateShift' };
+  if (!TEXT_TYPES.has(type)) return 'empty';
+  if (kind === 'company_name') return { generator: 'companyName' };
+  if (kind === 'person_name' || category === 'name') {
+    return { generator: FIRST.test(field.name) ? 'firstName' : 'lastName' };
+  }
+  if (category === 'email') return { generator: 'email' };
+  if (category === 'phone') return { generator: 'phoneE164' };
+  return { generator: 'contractNumber' };
+}
+
+/**
+ * The target fields a mapping writes a constant into: the value is the
+ * configuration's own, not the source's, and stays as it is.
+ */
+function constantTargets(mappings: readonly FieldMapping[]): string[] {
+  return mappings.filter((m) => m.type === 'constant').map((m) => m.targetField);
+}
+
+/**
+ * The fields of the target the source org's classification reaches, by the
+ * target's name in lower case: a classified field goes under its own name
+ * unless a mapping takes it elsewhere, or excludes it.
+ *
+ * @param classified - The classified fields of the source object, by API name in lower case.
+ */
+export function classifiedTargetsOf(
+  objectConfig: Pick<SyncObjectConfig, 'fieldMappings' | 'excludedFields'>,
+  classified: ReadonlyMap<string, PiiClassification>,
+): Map<string, PiiClassification> {
+  const targets = new Map<string, PiiClassification>();
+  const moved = notSentAsRead(objectConfig.fieldMappings, objectConfig.excludedFields);
+  for (const [name, classification] of classified) {
+    if (!moved.has(name)) targets.set(name, classification);
+  }
+  for (const mapping of objectConfig.fieldMappings) {
+    if (!MOVES_ITS_SOURCE.has(mapping.type)) continue;
+    const classification = classified.get(mapping.sourceField.toLowerCase());
+    if (classification !== undefined)
+      targets.set(mapping.targetField.toLowerCase(), classification);
+  }
+  return targets;
+}
+
+/** The personal fields of one object the rows have anonymized, and its match field when personal. */
+export interface SyncObjectAnonymization {
+  fields: SyncAnonymizedField[];
+  /** The field the write matches on, personal, left as read. */
+  matchedAsRead?: string;
+}
+
+/** Names the detector gives the fields, as Forge's discovery reads them: made once, when first asked. */
+let detector: PIIDetector | undefined;
+
+/**
+ * The fields of one object the rows of a run have anonymized: of the fields
+ * the target lets the write carry, but the lookups, those the mode
+ * `everything` names personal and those the source org classifies — but the
+ * field the write matches on and the fields a constant mapping writes.
+ *
+ * @param target - The target's describe of the object.
+ * @param classified - The target fields the source's classification reaches (`classifiedTargetsOf`).
+ * @param matchField - The field the write matches on.
+ */
+export function syncAnonymizedFieldsOf(
+  objectConfig: Pick<SyncObjectConfig, 'objectApiName' | 'fieldMappings'>,
+  target: Pick<TargetWriteFields, 'creatable' | 'fields'>,
+  classified: ReadonlyMap<string, PiiClassification>,
+  matchField: string,
+): SyncObjectAnonymization {
+  const objectApiName = objectConfig.objectApiName;
+  const candidates = (target.fields ?? []).filter(
+    (field) =>
+      target.creatable.has(field.name) &&
+      !field.isReference &&
+      field.name !== 'Id' &&
+      field.type !== 'id' &&
+      field.type !== 'boolean',
+  );
+  const named = new Set(
+    personalFieldsOfMode(
+      (fields) => personalFieldsByApiName((detector ??= new PIIDetector()), fields),
+      objectApiName,
+      candidates.map((field) => ({ ...field, type: field.type ?? 'string' })),
+      'everything',
+    ).map((name) => name.toLowerCase()),
+  );
+  for (const name of classified.keys()) named.add(name);
+  const kept = new Set(constantTargets(objectConfig.fieldMappings).map((n) => n.toLowerCase()));
+  const result: SyncObjectAnonymization = { fields: [] };
+  for (const field of candidates) {
+    const key = field.name.toLowerCase();
+    if (!named.has(key) || kept.has(key)) continue;
+    if (key === matchField.toLowerCase()) {
+      result.matchedAsRead = field.name;
+      continue;
+    }
+    result.fields.push({
+      name: field.name,
+      treatment: syncTreatmentOf(objectApiName, field, classified.get(key)),
+      ...(field.length !== undefined ? { length: field.length } : {}),
+    });
+  }
+  return result;
+}
+
+/** A value within the field's length. */
+function fit(value: unknown, length: number | undefined): unknown {
+  return typeof value === 'string' && length !== undefined && length > 0 && value.length > length
+    ? value.slice(0, length)
+    : value;
+}
+
+/**
+ * Anonymize one row in place: each field of the object it holds a value in,
+ * the long texts last, with what the others were given known. A field it
+ * holds no value in stays as it is.
+ *
+ * @returns The values it changed.
+ */
+export function anonymizeSyncRow(
+  row: Record<string, unknown>,
+  fields: readonly SyncAnonymizedField[],
+  pseudonyms: DeterministicPseudonymizer,
+  digest: (input: string) => string,
+): number {
+  const byKey = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
+  const known: KnownValue[] = [];
+  const texts: Array<[string, SyncAnonymizedField]> = [];
+  let changed = 0;
+  for (const key of Object.keys(row)) {
+    const field = byKey.get(key.toLowerCase());
+    const held = row[key];
+    if (!field || held === null || held === undefined || held === '') continue;
+    if (field.treatment === 'redact') {
+      texts.push([key, field]);
+      continue;
+    }
+    const now =
+      field.treatment === 'empty'
+        ? null
+        : fit(pseudonyms.pseudonymize(field.treatment.generator, held), field.length);
+    row[key] = now;
+    if (typeof held === 'string') {
+      known.push({ original: held, masked: typeof now === 'string' && now !== '' ? now : null });
+    }
+    if (now !== held) changed++;
+  }
+  for (const [key, field] of texts) {
+    const held = row[key];
+    if (typeof held !== 'string') continue;
+    const now = fit(redactText(held, { known, digest }), field.length);
+    row[key] = now;
+    if (now !== held) changed++;
+  }
+  return changed;
+}
+
+/**
+ * The anonymization of one run, or of one simulation: its salt, read once,
+ * the source's classification of every object, read once, and what each
+ * object's rows had anonymized, for its result to say.
+ */
+export class SyncRunAnonymizer {
+  private readonly pseudonyms: DeterministicPseudonymizer;
+  private readonly objects = new Map<string, SyncObjectAnonymization>();
+  private values = 0;
+
+  private constructor(
+    salt: string,
+    private readonly saltSource: SyncSaltSource,
+    private readonly classification: OrgClassificationRead | undefined,
+  ) {
+    this.pseudonyms = new DeterministicPseudonymizer(salt);
+    this.digest = (input) => createHmac('sha256', salt).update(`redact|${input}`).digest('hex');
+  }
+
+  /** The key a long text's redaction draws its replacements with: the salt's. */
+  private readonly digest: (input: string) => string;
+
+  /**
+   * The salt where the run runs, or one drawn for the run alone, and the
+   * source's classification of the objects the run writes.
+   *
+   * @param deps - What the run is given; absent, a salt of its own and no classification.
+   */
+  static async begin(
+    deps: SyncAnonymizationDeps | undefined,
+    objectApiNames: readonly string[],
+  ): Promise<SyncRunAnonymizer> {
+    // A keeper that could not keep one is said as a salt of the run's own,
+    // which anonymizes all the same.
+    const kept = await (deps?.salt?.() ?? Promise.resolve(undefined)).catch(() => undefined);
+    let classification: OrgClassificationRead | undefined;
+    if (deps?.readClassification) {
+      classification = await deps
+        .readClassification([...new Set(objectApiNames)])
+        .catch((): undefined => undefined);
+    }
+    return kept
+      ? new SyncRunAnonymizer(kept.salt, kept.source, classification)
+      : new SyncRunAnonymizer(newFrozenSalt(), 'run', classification);
+  }
+
+  /**
+   * Anonymize the rows of one object in place, as mapped, before their
+   * transforms and add-ons: what the configuration writes there itself is
+   * its own.
+   *
+   * @param target - The target's describe of the object.
+   * @param matchField - The field the write matches on, left as read.
+   * @throws When the target would not describe the object: which of its
+   *   fields hold personal data cannot be told, and nothing of it is written.
+   */
+  anonymize(
+    objectConfig: SyncObjectConfig,
+    target: Pick<TargetWriteFields, 'creatable' | 'fields'> | null | undefined,
+    matchField: string,
+    rows: Record<string, unknown>[],
+  ): void {
+    const selected = this.selectionOf(objectConfig, target, matchField);
+    for (const row of rows) {
+      this.values += anonymizeSyncRow(row, selected.fields, this.pseudonyms, this.digest);
+    }
+  }
+
+  /** The fields of an object the run anonymizes, chosen once. */
+  private selectionOf(
+    objectConfig: SyncObjectConfig,
+    target: Pick<TargetWriteFields, 'creatable' | 'fields'> | null | undefined,
+    matchField: string,
+  ): SyncObjectAnonymization {
+    const known = this.objects.get(objectConfig.objectApiName);
+    if (known) return known;
+    if (!target?.fields || target.fields.length === 0) {
+      throw new Error(
+        `${objectConfig.objectApiName}: the target org did not describe its fields, so which of ` +
+          'them hold personal data cannot be told, and the run anonymizes before it writes. ' +
+          'Nothing of it was written.',
+      );
+    }
+    const read = this.classification?.objects.get(objectConfig.objectApiName);
+    const classified = new Map<string, PiiClassification>();
+    if (read && read.refused === undefined) {
+      for (const [name, field] of read.fields) {
+        classified.set(name, field.classification.classification);
+      }
+    }
+    const selected = syncAnonymizedFieldsOf(
+      objectConfig,
+      target,
+      classifiedTargetsOf(objectConfig, classified),
+      matchField,
+    );
+    this.objects.set(objectConfig.objectApiName, selected);
+    return selected;
+  }
+
+  /**
+   * What the run anonymized, by object: the fields, the match fields written
+   * as read, the salt's fingerprint and where it came from, and the objects
+   * whose classification was not read. Names and counts alone.
+   *
+   * @param ran - Whether it is a run's, which counts the values it replaced.
+   */
+  report(ran: boolean): SyncAnonymizationReport {
+    const fields: Record<string, string[]> = {};
+    const matchedAsRead: Record<string, string> = {};
+    const unread: string[] = [];
+    for (const [objectApiName, selected] of this.objects) {
+      if (selected.fields.length > 0) {
+        fields[objectApiName] = selected.fields.map((field) => field.name).sort();
+      }
+      if (selected.matchedAsRead) matchedAsRead[objectApiName] = selected.matchedAsRead;
+      const read = this.classification?.objects.get(objectApiName);
+      if (!read || read.refused !== undefined) unread.push(objectApiName);
+    }
+    return {
+      fields,
+      ...(Object.keys(matchedAsRead).length > 0 ? { matchedAsRead } : {}),
+      ...(ran ? { values: this.values } : {}),
+      saltFingerprint: this.pseudonyms.saltFingerprint,
+      saltSource: this.saltSource,
+      ...(unread.length > 0 ? { classificationUnread: unread } : {}),
+    };
+  }
+}
+
+/** Where a salt came from, as a line says it. */
+const SALT_SOURCE_WORDS: Readonly<Record<SyncSaltSource, string>> = {
+  environment: 'SANDFORGE_FROZEN_SALT',
+  secretStorage: "the editor's secret storage",
+  file: 'the salt file',
+  run: 'none kept: drawn for this run alone, the next run gives the same values other pseudonyms',
+};
+
+/**
+ * What a run says of its anonymization, as the command line prints it: the
+ * fields per object, the match fields written as read, the salt, and the
+ * objects whose classification was not read. Names and counts alone.
+ */
+export function syncAnonymizationLines(report: SyncAnonymizationReport): string[] {
+  const objects = Object.entries(report.fields).sort(
+    ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
+  );
+  const total = objects.reduce((sum, [, names]) => sum + names.length, 0);
+  const lines = [
+    total === 0
+      ? 'anonymize: no field of the objects it writes holds personal data'
+      : `anonymize: ${total} personal field(s) of ${objects.length} object(s) anonymized before ` +
+        `the write: ${objects.map(([object, names]) => `${object} ${names.length}`).join(', ')}` +
+        (report.values !== undefined ? `; ${report.values} value(s) replaced` : '') +
+        ' (--json names each)',
+    `  pseudonyms keyed by the salt ${report.saltFingerprint} (${SALT_SOURCE_WORDS[report.saltSource]})`,
+  ];
+  for (const [object, field] of Object.entries(report.matchedAsRead ?? {})) {
+    lines.push(
+      `  ${object}.${field}: personal, written as read: the write matches the target's records on it`,
+    );
+  }
+  if (report.classificationUnread && report.classificationUnread.length > 0) {
+    lines.push(
+      `  classification not read for ${report.classificationUnread.join(', ')}: their fields ` +
+        'stand as the detector and the mode everything name them',
+    );
+  }
+  return lines;
+}

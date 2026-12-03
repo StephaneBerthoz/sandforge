@@ -23,15 +23,15 @@ const SAID: Readonly<Record<CopiedAsHeldNoticeProps['module'], string>> = {
 };
 
 /**
- * Said before a module that does not anonymize writes, while the setting says
+ * Said before a run that does not anonymize writes, while the setting says
  * every personal field is anonymized by default (`sandforge.anonymization.mode`
  * is `everything`): this module copies the personal data as the source holds
- * it, and the two ways that do not — a Forge clone, or a DataOps masking of
- * the target afterwards with Every personal field. A CSV import writes the
- * file's as it holds them, and a real-time session each change's as the
- * source holds them: the way that anonymizes is the masking, the session once
- * stopped. Nothing for a setting that says otherwise, which promised no such
- * thing.
+ * it, and the ways that do not — a Forge clone, or, for a sync unticked from
+ * the mode, its own box — or a DataOps masking of the target afterwards with
+ * Every personal field. A CSV import writes the file's as it holds them, and a
+ * real-time session each change's as the source holds them: the way that
+ * anonymizes is the masking, the session once stopped. Nothing for a setting
+ * that says otherwise, which promised no such thing.
  */
 export const CopiedAsHeldNotice: React.FC<CopiedAsHeldNoticeProps> = ({
   module,

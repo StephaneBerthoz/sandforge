@@ -17,6 +17,8 @@ import { SyncRunRemoval } from '../syncRemovalParts';
 import { SyncWrittenLines, hasWrittenLines } from '../SyncWrittenLines';
 import { stillRanOf } from '../../shared/RecordTypeGivenLine';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
+import { SyncAnonymizedLine } from '../SyncAnonymizedLine';
+import { useAnonymizationModeStore } from '../../../stores/useAnonymizationModeStore';
 import { AutomationMuteBox } from '../../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
@@ -82,6 +84,8 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
   checkpoint,
 }) => {
   const { t } = useTranslation();
+  // A quick sync's configuration says nothing of anonymization: the mode decides.
+  const anonymizes = useAnonymizationModeStore((st) => st.setting === 'everything');
   const orgs = useOrgStore((s) => s.orgs);
   const targetOrg = orgs.find((o) => o.id === targetOrgId);
   const targetName = orgDisplayName(targetOrg, targetOrgId);
@@ -150,6 +154,10 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
         />
         {/* The emails and phone numbers it wrote, said once for the run. */}
         {result.contactPoints && <ForgeContactPointsResult report={result.contactPoints} />}
+        {/* And what it anonymized before it wrote. */}
+        {result.anonymization && (
+          <SyncAnonymizedLine report={result.anonymization} testId="quick-sync-result-anonymized" />
+        )}
         {result.objectResults.map((obj) => (
           <Card key={obj.objectApiName}>
             <CardHeader
@@ -354,6 +362,11 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
       <p className="text-xs text-text-primary" data-testid="quick-sync-inserts-note">
         {t('quickSync.insertsNeutralized')}
       </p>
+      {anonymizes && (
+        <p className="text-xs text-text-primary" data-testid="quick-sync-anonymized-note">
+          {t('sync.anonymize.review')}
+        </p>
+      )}
 
       {/* Navigation */}
       <div className="flex justify-between mt-2">

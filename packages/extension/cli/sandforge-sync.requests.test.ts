@@ -120,6 +120,8 @@ interface TargetShape {
   parents?: boolean;
   /** Called as the target creates accounts, before it answers. */
   onCreate?: () => void;
+  /** Receives the accounts the target is asked to create, as sent. */
+  sent?: Array<Record<string, unknown>>;
 }
 
 /**
@@ -217,6 +219,7 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
       create: async (records: unknown[]) => {
         await send('/composite/sobjects');
         shape.onCreate?.();
+        shape.sent?.push(...(records as Array<Record<string, unknown>>));
         if (shape.refusesFirst && creates++ === 0) {
           return records.map(() => ({
             success: false,
@@ -307,7 +310,7 @@ describe('sandforge-sync --json, its API requests', () => {
     };
   };
 
-  it('says, in the mode everything, that it copies the personal data as held and what anonymizes it, on stderr and in --json', async () => {
+  it('anonymizes every personal field in the mode everything, and says so on stderr and in --json', async () => {
     const said: string[] = [];
     vi.mocked(process.stderr.write).mockImplementation((chunk) => {
       said.push(String(chunk));
@@ -318,22 +321,42 @@ describe('sandforge-sync --json, its API requests', () => {
     const flagged = (await summaryOf(argv('--dry-run', '--json', '--anonymize-everything'))) as {
       anonymizationMode?: string;
       anonymized?: boolean;
+      anonymizedFields?: Record<string, string[]>;
     };
-    expect(flagged).toMatchObject({ anonymizationMode: 'everything', anonymized: false });
-    expect(said.join('')).toContain('Sync does not anonymize');
-    expect(said.join('')).toContain('--anonymize-everything');
+    // An account's name is a customer's: anonymized, as a Forge clone's is.
+    expect(flagged).toMatchObject({
+      anonymizationMode: 'everything',
+      anonymized: true,
+      anonymizedFields: { Account: ['Name'] },
+    });
+    expect(said.join('')).toContain(
+      'anonymize: on, every personal field (--anonymize-everything); no salt given',
+    );
+    expect(said.join('')).not.toContain('Sync copies the personal data as');
 
     said.length = 0;
-    orgs();
+    const sent: Array<Record<string, unknown>> = [];
+    orgs({ sent });
     const held = process.env.SANDFORGE_ANONYMIZATION;
+    const heldSalt = process.env.SANDFORGE_FROZEN_SALT;
     process.env.SANDFORGE_ANONYMIZATION = 'everything';
+    process.env.SANDFORGE_FROZEN_SALT = 'a-team-salt-of-sixteen-characters';
     try {
-      const ran = (await summaryOf(argv('--json'))) as { anonymizationMode?: string };
-      expect(ran.anonymizationMode).toBe('everything');
-      expect(said.join('')).toContain('Sync does not anonymize');
+      const ran = (await summaryOf(argv('--json'))) as {
+        anonymizationMode?: string;
+        anonymized?: boolean;
+        result?: { anonymization?: { values?: number; saltSource?: string } };
+      };
+      expect(ran).toMatchObject({ anonymizationMode: 'everything', anonymized: true });
+      expect(ran.result?.anonymization).toMatchObject({ values: 150, saltSource: 'environment' });
+      expect(sent).toHaveLength(150);
+      expect(sent.some((account) => /^Account \d+$/.test(String(account.Name)))).toBe(false);
+      expect(said.join('')).toContain('(SANDFORGE_ANONYMIZATION=everything); pseudonyms keyed');
     } finally {
       if (held === undefined) delete process.env.SANDFORGE_ANONYMIZATION;
       else process.env.SANDFORGE_ANONYMIZATION = held;
+      if (heldSalt === undefined) delete process.env.SANDFORGE_FROZEN_SALT;
+      else process.env.SANDFORGE_FROZEN_SALT = heldSalt;
     }
 
     // Standard: the mode said, and no line of it.
@@ -341,9 +364,25 @@ describe('sandforge-sync --json, its API requests', () => {
     orgs();
     const standard = (await summaryOf(argv('--dry-run', '--json'))) as {
       anonymizationMode?: string;
+      anonymized?: boolean;
     };
-    expect(standard.anonymizationMode).toBe('standard');
-    expect(said.join('')).not.toContain('Sync does not anonymize');
+    expect(standard).toMatchObject({ anonymizationMode: 'standard', anonymized: false });
+    expect(said.join('')).not.toContain('anonymize:');
+  });
+
+  it('refuses a salt file it cannot read before any org is reached', async () => {
+    const said: string[] = [];
+    vi.mocked(process.stderr.write).mockImplementation((chunk) => {
+      said.push(String(chunk));
+      return true;
+    });
+    const requests = orgs();
+
+    await expect(
+      main(argv('--anonymize-everything', '--salt-file', '/nowhere/team.salt')),
+    ).rejects.toThrow(new Exited(2));
+    expect(said.join('')).toContain('--salt-file /nowhere/team.salt: the salt could not be read');
+    expect(requests.targetRequests).toEqual([]);
   });
 
   it('says every request it sent the target beside what its gate priced, a dry run and a run alike', async () => {

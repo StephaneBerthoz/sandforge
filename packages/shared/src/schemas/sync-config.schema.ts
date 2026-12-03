@@ -122,6 +122,12 @@ export const syncConfigSchema = z.object({
    * reach the run.
    */
   keepContactPoints: z.boolean().optional(),
+  /**
+   * Anonymize every personal field before the write (`true`), never
+   * (`false`), or as the run's mode says (absent). Named here for the same
+   * reason: parsing drops what the schema does not name.
+   */
+  anonymize: z.boolean().optional(),
 });
 
 /** Inferred type for transform rule configuration input */

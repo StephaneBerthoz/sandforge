@@ -1775,6 +1775,23 @@
       "toggleDetails": "On unless unticked. Every email address is written under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names. Unticked, they are copied as the source holds them, and the target's flows can email and text real people. The field a write matches on is kept as read.",
       "toggleHint": "Writes every email under .invalid and every phone number as a fictional one, so what the target's automation sends to them reaches no one."
     },
+    "anonymize": {
+      "toggle": "Anonymize every personal field",
+      "toggleHint": "Names, emails, phone numbers, addresses, birthdates, long texts and the fields the source classifies are written as pseudonyms: the same value gets the same one on every run.",
+      "toggleDetails": "Ticked by default when Anonymize everything is set (sandforge.anonymization.mode); a configuration unticked in that mode, or ticked in another, keeps the choice wherever it runs. Each value becomes a pseudonym keyed by the salt Frozen Dataset keeps in the editor, so the same value gets the same pseudonym on every object and every run, and a bidirectional run finds no conflict where nothing changed. A postal code keeps its first two characters; a street, a city, a state, a country and a birthdate are emptied; a long text is redacted where it stands. The field the write matches on is written as read. For a teammate's runs to give the same pseudonyms, hand them the salt: SandForge: Copy Frozen Dataset Salt.",
+      "review": "Every personal field is anonymized before it is written, the field the write matches on aside. The simulation names them, object by object.",
+      "fields_one": "{{count}} personal field anonymized before the write: {{objects}}.",
+      "fields_other": "{{count}} personal fields anonymized before the write: {{objects}}.",
+      "wouldFields_one": "{{count}} personal field would be anonymized before the write: {{objects}}.",
+      "wouldFields_other": "{{count}} personal fields would be anonymized before the write: {{objects}}.",
+      "values_one": "{{count}} value replaced.",
+      "values_other": "{{count}} values replaced.",
+      "none": "No field of the objects written holds personal data.",
+      "salt": "Pseudonyms keyed by the salt {{fingerprint}}.",
+      "runSalt": "Pseudonyms keyed by the salt {{fingerprint}}, drawn for this run alone: no salt is kept here, and the next run gives the same values other pseudonyms.",
+      "matchedAsRead": "{{object}}.{{field}} is personal and written as read: the write matches the target's records on it.",
+      "classificationUnread": "The source's classification was not read for {{objects}}: their fields are those the detector names."
+    },
     "files": {
       "toggle": "Copy the files of these records",
       "maxFileSize": "Largest file (MB, up to 35)",
@@ -9960,7 +9977,7 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "Anonymize everything is set, and Sync does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field (automatic).",
+      "sync": "Anonymize everything is set, and this sync is unticked from it: it copies the personal data as the source holds it. Tick Anonymize every personal field; or mask the target afterwards in DataOps with Every personal field (automatic).",
       "seedClone": "Anonymize everything is set, and a clone from an org does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field (automatic).",
       "seedCsv": "Anonymize everything is set, and CSV Upload does not anonymize: it writes the personal data as the file holds it. To anonymize it, mask the target afterwards in DataOps with Every personal field (automatic).",
       "realtime": "Anonymize everything is set, and a real-time session does not anonymize: each change it writes carries the personal data as the source holds it. Once the session has stopped, mask the target in DataOps with Every personal field (automatic)."

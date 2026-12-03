@@ -1775,6 +1775,23 @@
       "toggleDetails": "An, sofern nicht abgewählt. Jede E-Mail-Adresse wird unter .invalid geschrieben und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt. Abgewählt werden sie so kopiert, wie die Quelle sie enthält, und die Flows des Ziels können echten Personen E-Mails und SMS senden. Das Feld, auf das das Schreiben abgleicht, bleibt wie gelesen.",
       "toggleHint": "Schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive, sodass das, was die Automatisierung des Ziels an sie sendet, niemanden erreicht."
     },
+    "anonymize": {
+      "toggle": "Jedes personenbezogene Feld anonymisieren",
+      "toggleHint": "Namen, E-Mail-Adressen, Telefonnummern, Adressen, Geburtsdaten, lange Texte und die Felder, die die Quelle klassifiziert, werden als Pseudonyme geschrieben: Derselbe Wert erhält bei jedem Lauf dasselbe.",
+      "toggleDetails": "Standardmäßig aktiviert, wenn „Alles anonymisieren“ eingestellt ist (sandforge.anonymization.mode); eine Konfiguration, die in diesem Modus deaktiviert oder in einem anderen aktiviert wurde, behält die Wahl, wo immer sie läuft. Jeder Wert wird zu einem Pseudonym, abgeleitet vom Salt, das das eingefrorene Dataset im Editor aufbewahrt: Derselbe Wert erhält auf jedem Objekt und bei jedem Lauf dasselbe Pseudonym, und ein bidirektionaler Lauf findet keinen Konflikt, wo sich nichts geändert hat. Eine Postleitzahl behält ihre ersten beiden Zeichen; Straße, Ort, Bundesland, Land und Geburtsdatum werden geleert; ein langer Text wird an Ort und Stelle geschwärzt. Das Feld, über das der Schreibvorgang abgleicht, wird wie gelesen geschrieben. Damit die Läufe eines Teammitglieds dieselben Pseudonyme ergeben, geben Sie ihm das Salt: „SandForge: Salt des eingefrorenen Datasets kopieren“.",
+      "review": "Jedes personenbezogene Feld wird vor dem Schreiben anonymisiert, außer dem Feld, über das der Schreibvorgang die Datensätze findet. Die Simulation nennt sie, Objekt für Objekt.",
+      "fields_one": "{{count}} personenbezogenes Feld vor dem Schreiben anonymisiert: {{objects}}.",
+      "fields_other": "{{count}} personenbezogene Felder vor dem Schreiben anonymisiert: {{objects}}.",
+      "wouldFields_one": "{{count}} personenbezogenes Feld würde vor dem Schreiben anonymisiert: {{objects}}.",
+      "wouldFields_other": "{{count}} personenbezogene Felder würden vor dem Schreiben anonymisiert: {{objects}}.",
+      "values_one": "{{count}} Wert ersetzt.",
+      "values_other": "{{count}} Werte ersetzt.",
+      "none": "Kein Feld der geschriebenen Objekte enthält personenbezogene Daten.",
+      "salt": "Pseudonyme abgeleitet vom Salt {{fingerprint}}.",
+      "runSalt": "Pseudonyme abgeleitet vom Salt {{fingerprint}}, nur für diesen Lauf erzeugt: Hier wird kein Salt aufbewahrt, und der nächste Lauf gibt denselben Werten andere Pseudonyme.",
+      "matchedAsRead": "{{object}}.{{field}} ist personenbezogen und wird wie gelesen geschrieben: Der Schreibvorgang findet darüber die Datensätze des Ziels.",
+      "classificationUnread": "Die Klassifizierung der Quelle wurde für {{objects}} nicht gelesen: Ihre Felder sind die, die der Detektor nennt."
+    },
     "files": {
       "toggle": "Die Dateien dieser Datensätze kopieren",
       "maxFileSize": "Größte Datei (MB, höchstens 35)",
@@ -9960,7 +9977,7 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "„Alles anonymisieren“ ist eingestellt, und Sync anonymisiert nicht: Es kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
+      "sync": "„Alles anonymisieren“ ist eingestellt, und für diese Synchronisierung ist es deaktiviert: Sie kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Aktivieren Sie „Jedes personenbezogene Feld anonymisieren“; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
       "seedClone": "„Alles anonymisieren“ ist eingestellt, und ein Klon aus einer Org anonymisiert nicht: Er kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
       "seedCsv": "„Alles anonymisieren“ ist eingestellt, und der CSV-Upload anonymisiert nicht: Er schreibt die personenbezogenen Daten so, wie die Datei sie hält. Um sie zu anonymisieren, maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
       "realtime": "„Alles anonymisieren“ ist eingestellt, und eine Echtzeit-Sitzung anonymisiert nicht: Jede Änderung, die sie schreibt, trägt die personenbezogenen Daten so, wie die Quelle sie hält. Sobald die Sitzung gestoppt ist, maskieren Sie das Ziel in DataOps mit „Every personal field (automatic)“."

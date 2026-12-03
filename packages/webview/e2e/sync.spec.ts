@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
 import { MOCK_ORGS, DEV_SANDBOX, QA_SANDBOX } from './fixtures';
+import { sendExtensionMessage } from './mocks/vscode-api';
 
 /**
  * Sync panel E2E tests.
@@ -165,6 +166,53 @@ test.describe('Sync panel — simulate, then run', () => {
       'Fields that differ: Phone, Name.',
     );
 
+    const results = await checkAccessibility(page);
+    expect(results.violations, formatViolations(results.violations)).toEqual([]);
+  });
+
+  test('in the mode everything, anonymizes by default, says so at Review, and the simulation names the fields, axe at 0', async ({
+    page,
+  }) => {
+    /** Tell the panel the setting, as the extension does with every settings answer. */
+    const everything = async (): Promise<void> =>
+      sendExtensionMessage(page, {
+        type: 'settings:response',
+        id: 'settings-everything',
+        timestamp: Date.now(),
+        payload: { settings: {}, anonymizationMode: 'everything' },
+      });
+
+    await openSyncOnDraft(page, { ...READY_DRAFT, currentStep: 3 });
+    await everything();
+    await expect(page.getByTestId('sync-review-anonymized')).toContainText(
+      'Every personal field is anonymized before it is written',
+    );
+    await expect(page.getByTestId('sync-copied-as-held')).toHaveCount(0);
+
+    const bridge = await openSyncOnDraft(page);
+    await everything();
+    await page.getByTestId('sync-simulate').click();
+    const request = await bridge.waitForMessage('sync:simulate', { timeout: 10_000 });
+    // The configuration says nothing: the run's mode decides wherever it runs.
+    expect((request.payload as { config: Record<string, unknown> }).config).not.toHaveProperty(
+      'anonymize',
+    );
+    await bridge.respond('sync:simulate:response', {
+      ...SIMULATION,
+      anonymization: {
+        fields: { Account: ['BillingCity', 'BillingPostalCode', 'Name'] },
+        matchedAsRead: { Account: 'Legacy_Key__c' },
+        saltFingerprint: 'a1b2c3d4e5f6',
+        saltSource: 'secretStorage',
+      },
+    });
+
+    const said = page.getByTestId('sync-simulation-anonymized');
+    await expect(said).toContainText(
+      '3 personal fields would be anonymized before the write: Account 3.',
+    );
+    await expect(said).toContainText('Pseudonyms keyed by the salt a1b2c3d4e5f6.');
+    await expect(said).toContainText('Account.Legacy_Key__c is personal and written as read');
     const results = await checkAccessibility(page);
     expect(results.violations, formatViolations(results.violations)).toEqual([]);
   });

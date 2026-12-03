@@ -8,6 +8,7 @@ import { useConflictStore } from '../../stores/useConflictStore';
 import { useSyncHistoryStore } from '../../stores/useSyncHistoryStore';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useGrappeStore } from '../../stores/useGrappeStore';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { SyncPage } from './SyncPage';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { SalesforceOrg, SyncHistoryEntry, UIConflict } from '@sandforge/shared';
@@ -1279,6 +1280,99 @@ describe('SyncPage', () => {
         mockExecuteMutate.mock.calls[1][0] as { config: { keepContactPoints?: boolean } }
       ).config;
       expect(keeping.keepContactPoints).toBe(true);
+    });
+
+    it('anonymizes by default in the mode everything, and sends the choice only where it departs from the mode', () => {
+      const atConfigure = {
+        currentStep: 0,
+        direction: 'source_to_target',
+        mode: 'full',
+        conflictStrategy: 'source_wins',
+        sourceOrgId: 'org-1',
+        targetOrgId: 'org-2',
+        objectEntries: [upsertEntry],
+        mappingsByObject: {},
+        transforms: [],
+      };
+      useOrgStore.setState({ orgs: mockOrgs });
+      try {
+        useAnonymizationModeStore.setState({ setting: 'everything' });
+        draft.value = atConfigure;
+        const configure = render(<SyncPage />);
+        const toggle = screen.getByTestId('sync-anonymize-toggle') as HTMLInputElement;
+        expect(toggle.checked).toBe(true);
+        fireEvent.click(toggle);
+        expect(toggle.checked).toBe(false);
+        configure.unmount();
+
+        // As the mode says: the configuration says nothing, and follows the mode wherever it runs.
+        draft.value = { ...atConfigure, currentStep: 4 };
+        const run = render(<SyncPage />);
+        fireEvent.click(screen.getByTestId('sync-run'));
+        const following = (
+          mockExecuteMutate.mock.calls[0][0] as { config: { anonymize?: boolean } }
+        ).config;
+        expect(following).not.toHaveProperty('anonymize');
+        run.unmount();
+
+        // Unticked in the mode everything: the configuration keeps the data as held.
+        draft.value = { ...atConfigure, currentStep: 4, anonymize: false };
+        const kept = render(<SyncPage />);
+        fireEvent.click(screen.getByTestId('sync-run'));
+        expect(
+          (mockExecuteMutate.mock.calls[1][0] as { config: { anonymize?: boolean } }).config
+            .anonymize,
+        ).toBe(false);
+        kept.unmount();
+
+        // In the mode standard the box starts unticked, and ticked asks the run to anonymize.
+        useAnonymizationModeStore.setState({ setting: 'standard' });
+        draft.value = atConfigure;
+        render(<SyncPage />);
+        const standard = screen.getByTestId('sync-anonymize-toggle') as HTMLInputElement;
+        expect(standard.checked).toBe(false);
+      } finally {
+        useAnonymizationModeStore.setState({ setting: undefined });
+      }
+    });
+
+    it('says at Review that the run anonymizes, and that it copies as held only when unticked in the mode everything', () => {
+      const atReview = {
+        currentStep: 3,
+        direction: 'source_to_target',
+        mode: 'full',
+        conflictStrategy: 'source_wins',
+        sourceOrgId: 'org-1',
+        targetOrgId: 'org-2',
+        objectEntries: [upsertEntry],
+        mappingsByObject: {},
+        transforms: [],
+      };
+      useOrgStore.setState({ orgs: mockOrgs });
+      try {
+        useAnonymizationModeStore.setState({ setting: 'everything' });
+        draft.value = atReview;
+        const anonymizing = render(<SyncPage />);
+        expect(screen.getByTestId('sync-review-anonymized').textContent).toContain(
+          'Every personal field is anonymized before it is written',
+        );
+        expect(screen.queryByTestId('sync-copied-as-held')).toBeNull();
+        anonymizing.unmount();
+
+        draft.value = { ...atReview, anonymize: false };
+        const held = render(<SyncPage />);
+        expect(screen.queryByTestId('sync-review-anonymized')).toBeNull();
+        expect(screen.getByTestId('sync-copied-as-held')).toBeTruthy();
+        held.unmount();
+
+        useAnonymizationModeStore.setState({ setting: 'standard' });
+        draft.value = atReview;
+        render(<SyncPage />);
+        expect(screen.queryByTestId('sync-review-anonymized')).toBeNull();
+        expect(screen.queryByTestId('sync-copied-as-held')).toBeNull();
+      } finally {
+        useAnonymizationModeStore.setState({ setting: undefined });
+      }
     });
 
     it('offers the files off by default, and their two caps once turned on', () => {

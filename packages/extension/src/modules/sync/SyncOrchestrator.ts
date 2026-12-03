@@ -96,6 +96,11 @@ import {
 } from './syncPrices.js';
 import { describeSettledPrices } from '../forge/stages/PriceCurrencies.js';
 import { contactPointsOfResult, contactPointsOfRun } from './syncContactPoints.js';
+import {
+  SyncRunAnonymizer,
+  syncAnonymizes,
+  type SyncAnonymizationDeps,
+} from './syncAnonymization.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
 import {
@@ -384,6 +389,13 @@ export interface SyncOrchestratorDeps {
    * backward compatibility with tests that pass a narrow deps shape.
    */
   services?: CoreServices;
+  /**
+   * The run's mode, the salt its pseudonyms are keyed by and the source's
+   * classification: what a run that anonymizes reads (`syncAnonymization`).
+   * Absent, a run anonymizes only a configuration that asks it, with a salt
+   * of its own.
+   */
+  anonymization?: SyncAnonymizationDeps;
 }
 
 /** What {@link SyncOrchestrator.syncObject} answers for an object a cancel stopped before its write. */
@@ -410,6 +422,8 @@ interface RunContext {
   currencyChangesById: Map<string, CurrencyChange>;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
   contactPoints?: ContactPointNeutralizer;
+  /** What anonymizes the personal data of the rows before they are written; absent when it copies them as read. */
+  anonymizer?: SyncRunAnonymizer;
   /** Both orgs' standard price books, read the first time an object's records name a price book. */
   standardPricebooks?: () => Promise<StandardPricebooks | undefined>;
   /**
@@ -1448,6 +1462,9 @@ export class SyncOrchestrator {
     // The emails and phone numbers of every row made unreachable before it is
     // written, unless the configuration keeps them: see `syncContactPoints`.
     const contactPoints = contactPointsOfRun(config);
+    // The personal data of every row anonymized before it is written, in the
+    // mode everything or as the configuration asks: see `syncAnonymization`.
+    const anonymizer = await this.anonymizerOf(config, sortedObjects);
 
     // What each write wrote or linked, added to the configuration's pairs as
     // it answers: see `idMap`.
@@ -1673,6 +1690,7 @@ export class SyncOrchestrator {
         ...result,
         ...(filePlan ? { files: filePlan.storage } : {}),
         ...(said ? { contactPoints: said } : {}),
+        ...(anonymizer ? { anonymization: anonymizer.report(true) } : {}),
       };
       // What it wrote over, its values kept first, is the run's to give back.
       const overwritten = recorder?.overwrittenCount?.() ?? 0;
@@ -1839,6 +1857,7 @@ export class SyncOrchestrator {
             currencyChangesById,
             standardPricebooks,
             ...(contactPoints ? { contactPoints } : {}),
+            ...(anonymizer ? { anonymizer } : {}),
             later,
             ...(recordTypesUnderTheLease ? { recordTypesUnderTheLease } : {}),
             createdWithoutRecordType,
@@ -2735,6 +2754,22 @@ export class SyncOrchestrator {
   }
 
   /**
+   * What anonymizes the rows of a run of `config`, when it anonymizes: in the
+   * mode everything, or as the configuration asks. The salt and the source's
+   * classification of the objects are read here, once for the run.
+   */
+  private async anonymizerOf(
+    config: SyncConfig,
+    objects: readonly SyncObjectConfig[],
+  ): Promise<SyncRunAnonymizer | undefined> {
+    if (!syncAnonymizes(config, this.deps.anonymization?.mode)) return undefined;
+    return SyncRunAnonymizer.begin(
+      this.deps.anonymization,
+      objects.map((object) => object.objectApiName),
+    );
+  }
+
+  /**
    * What the run would do, object by object, without writing anything.
    *
    * Each object is read, mapped and settled exactly as {@link execute} reads
@@ -2769,6 +2804,8 @@ export class SyncOrchestrator {
     // wrote 21, the rest refused by rules on the running user's profile and
     // on company registration numbers.
     const validation = await this.validationRulesOf(ordered);
+    /** What a run would anonymize, once the simulation has read what it reads. */
+    const anonymized: { by?: SyncRunAnonymizer } = {};
     const answer = (ending: Partial<SyncSimulationResult> = {}): SyncSimulationResult => ({
       configId: config.id,
       operationId: `sync-simulation-${startTime}`,
@@ -2778,6 +2815,7 @@ export class SyncOrchestrator {
       duration: Date.now() - startTime,
       timestamp: new Date().toISOString(),
       ...(filePlan ? { files: filePlan.storage } : {}),
+      ...(anonymized.by ? { anonymization: anonymized.by.report(false) } : {}),
       ...(validation.unread !== undefined ? { validationRulesUnread: validation.unread } : {}),
       ...(writeOrder ? { writeOrder } : {}),
       ...(writeCheck ? { writeCheck } : {}),
@@ -2871,6 +2909,10 @@ export class SyncOrchestrator {
         writeCheckUnread = err instanceof Error ? err.message : String(err);
       }
     }
+    // The rows anonymized as the run anonymizes them, which a bidirectional
+    // configuration compares with the target's.
+    const anonymizer = await this.anonymizerOf(config, ordered);
+    if (anonymizer) anonymized.by = anonymizer;
     const run: RunContext = {
       links: new SyncRunLinks(earlier.links),
       ...(earlier.linked ? { earlierLinked: earlier.linked } : {}),
@@ -2880,6 +2922,7 @@ export class SyncOrchestrator {
       standardPricebooks,
       later: laterInCycles(writeOrder),
       ...(gateReads ? { gateReads } : {}),
+      ...(anonymizer ? { anonymizer } : {}),
     };
     for (const [index, objectConfig] of ordered.entries()) {
       if (this.deps.signal?.aborted) return answer({ cancelled: true });
@@ -3074,6 +3117,7 @@ export class SyncOrchestrator {
       copied,
       run.gateReads,
       run.earlierLinked,
+      run.anonymizer,
     );
     // The price books and prices as the run writes them: see `pricesSettled`.
     const settled =
@@ -3524,6 +3568,7 @@ export class SyncOrchestrator {
       copied,
       run.gateReads,
       run.earlierLinked,
+      run.anonymizer,
     );
     // The roles the platform wrote with the run's opportunities are linked,
     // and out of what the write sends.
@@ -3798,6 +3843,7 @@ export class SyncOrchestrator {
     copied?: ReadonlySet<string>,
     gateReads?: GateReads,
     linked?: ReadonlySet<string>,
+    anonymizer?: SyncRunAnonymizer,
   ): Promise<PreparedObject> {
     // What the gate read of the object, taken once: see `GateReads`.
     const atTheGate = asked ? undefined : gateReads?.get(objectConfig.objectApiName);
@@ -3870,14 +3916,22 @@ export class SyncOrchestrator {
       };
     }
 
-    const mappedRecords = sourceRecords.map((record) => {
-      const mapped = this.deps.fieldMapping.apply(
-        record,
-        objectConfig.fieldMappings,
-        objectConfig.excludedFields,
-      );
-      return this.deps.transformPipeline.transformRecord(mapped, objectConfig);
-    });
+    const mapped = sourceRecords.map((record) =>
+      this.deps.fieldMapping.apply(record, objectConfig.fieldMappings, objectConfig.excludedFields),
+    );
+    // Anonymized as mapped, under the target's names, before the transforms
+    // and the add-ons, whose values are the configuration's own; and before a
+    // bidirectional run compares them with the target's, which holds the
+    // pseudonyms an earlier run wrote.
+    if (anonymizer) {
+      const target = this.deps.describeTargetFields
+        ? await this.deps.describeTargetFields(objectConfig.objectApiName).catch(() => null)
+        : null;
+      anonymizer.anonymize(objectConfig, target, matchField, mapped);
+    }
+    const mappedRecords = mapped.map((record) =>
+      this.deps.transformPipeline.transformRecord(record, objectConfig),
+    );
 
     // Nor does a record it creates carry a lookup the platform fills in
     // itself: an email's task, unless the email is on a case. Sent with the id

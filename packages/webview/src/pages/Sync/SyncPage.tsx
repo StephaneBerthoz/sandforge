@@ -1,6 +1,8 @@
 import React, { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopiedAsHeldNotice } from '../shared/CopiedAsHeldNotice';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
+import { SyncAnonymizedLine } from './SyncAnonymizedLine';
 import type { SyncConflictStrategy, MappingType } from '@sandforge/shared';
 import {
   FILE_COPY_CEILING_MB,
@@ -234,6 +236,7 @@ export const SyncPage: React.FC = () => {
   const deletesHintId = React.useId();
   const filesHintId = React.useId();
   const contactPointsHintId = React.useId();
+  const anonymizeHintId = React.useId();
   const heldRecordsHintId = React.useId();
   const filesNeedSaveId = React.useId();
   const transformsNeedFieldId = React.useId();
@@ -272,6 +275,8 @@ export const SyncPage: React.FC = () => {
     setCopyFiles,
     keepContactPoints,
     setKeepContactPoints,
+    anonymize,
+    setAnonymize,
     fileCaps,
     setFileCap,
     deltaBlockers,
@@ -330,6 +335,10 @@ export const SyncPage: React.FC = () => {
     overallPercent,
     elapsedMs,
   } = useSyncPageData();
+  // What a run anonymizes when its configuration says nothing: every personal
+  // field in the mode everything, which the setting says.
+  const everythingSet = useAnonymizationModeStore((st) => st.setting === 'everything');
+  const anonymizes = anonymize ?? everythingSet;
 
   const sourceOrg = orgs.find((o) => o.id === sourceOrgId);
   const targetOrg = orgs.find((o) => o.id === targetOrgId);
@@ -753,6 +762,36 @@ export const SyncPage: React.FC = () => {
                     </ToggleDetails>
                   </div>
 
+                  {/* Every personal field anonymized before the write: ticked in
+                    the mode everything. The configuration keeps the choice
+                    only where it departs from the mode, so that it follows the
+                    mode wherever it runs otherwise. */}
+                  <div
+                    className="flex flex-col gap-(--sf-space-2) rounded-sm border border-(--sf-border) p-(--sf-space-2)"
+                    data-testid="sync-anonymize-settings"
+                  >
+                    <label className="flex items-start gap-2 text-xs text-text-primary cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={anonymizes}
+                        onChange={(e) =>
+                          setAnonymize(
+                            e.target.checked === everythingSet ? undefined : e.target.checked,
+                          )
+                        }
+                        aria-describedby={anonymizeHintId}
+                        data-testid="sync-anonymize-toggle"
+                      />
+                      {t('sync.anonymize.toggle')}
+                    </label>
+                    <p id={anonymizeHintId} className="text-xs text-text-secondary">
+                      {t('sync.anonymize.toggleHint')}
+                    </p>
+                    <ToggleDetails testId="sync-anonymize-details">
+                      {t('sync.anonymize.toggleDetails')}
+                    </ToggleDetails>
+                  </div>
+
                   {/* The files of the records it writes: off unless ticked, with the
                     two caps a run keeps to. */}
                   <div
@@ -904,8 +943,15 @@ export const SyncPage: React.FC = () => {
             {currentStep === SYNC_STEP.review && (
               <div className="flex flex-col gap-3" data-testid="sync-step-review">
                 <p className="text-xs text-text-secondary">{t('sync.reviewDesc')}</p>
-                {/* Said before it writes, in the mode everything: Sync copies as held. */}
-                <CopiedAsHeldNotice module="sync" testId="sync-copied-as-held" />
+                {/* Said before it writes: every personal field anonymized; or,
+                  unticked in the mode everything, copied as held. */}
+                {anonymizes ? (
+                  <p className="text-xs text-text-primary" data-testid="sync-review-anonymized">
+                    {t('sync.anonymize.review')}
+                  </p>
+                ) : (
+                  <CopiedAsHeldNotice module="sync" testId="sync-copied-as-held" />
+                )}
 
                 {/* PII scan warnings */}
                 {piiWarnings.length > 0 && (
@@ -1291,6 +1337,13 @@ export const SyncPage: React.FC = () => {
                       run as a Forge run says them: no refusal of any object. */}
                     {result.contactPoints && (
                       <ForgeContactPointsResult report={result.contactPoints} />
+                    )}
+                    {/* And what it anonymized before it wrote: names and counts. */}
+                    {result.anonymization && (
+                      <SyncAnonymizedLine
+                        report={result.anonymization}
+                        testId="sync-result-anonymized"
+                      />
                     )}
                     {result.objectResults.map((obj) => (
                       <Card key={obj.objectApiName}>

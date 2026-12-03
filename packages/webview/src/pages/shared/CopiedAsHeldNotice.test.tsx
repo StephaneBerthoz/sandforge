@@ -11,12 +11,22 @@ describe('CopiedAsHeldNotice', () => {
 
   it('says, in the mode everything, that the module copies the personal data as held, and the ways that do not', () => {
     useAnonymizationModeStore.setState({ setting: 'everything' });
+    render(<CopiedAsHeldNotice module="seedClone" testId="notice" />);
+
+    const said = screen.getByTestId('notice').textContent ?? '';
+    expect(said).toContain('a clone from an org does not anonymize');
+    expect(said).toContain('A Forge clone anonymizes');
+    expect(said).toContain('Every personal field');
+  });
+
+  it('says of a sync unticked from the mode everything how to have it anonymize', () => {
+    useAnonymizationModeStore.setState({ setting: 'everything' });
     render(<CopiedAsHeldNotice module="sync" testId="notice" />);
 
     const said = screen.getByTestId('notice').textContent ?? '';
-    expect(said).toContain('Sync does not anonymize');
-    expect(said).toContain('A Forge clone anonymizes');
-    expect(said).toContain('Every personal field');
+    expect(said).toContain('this sync is unticked from it');
+    expect(said).toContain('Tick Anonymize every personal field');
+    expect(said).toContain('Every personal field (automatic)');
   });
 
   it('says that CSV Upload writes the file’s personal data as it holds it, and how to mask it', () => {

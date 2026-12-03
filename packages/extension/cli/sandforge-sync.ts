@@ -318,6 +318,20 @@ import {
   type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
 import { holdOutputWhole } from './wholeOutput.js';
+import {
+  SALT_FILE_FLAG,
+  readSyncSalt,
+  syncAnonymizationJson,
+  syncAnonymizeLine,
+} from './syncAnonymize.js';
+import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
+import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
+import { toolingReadOf } from '../src/core/precheck/readOrgClassification.js';
+import {
+  syncAnonymizationLines,
+  syncAnonymizationOf,
+  syncAnonymizes,
+} from '../src/modules/sync/syncAnonymization.js';
 
 const HELP = `sandforge sync — run a Sync between two orgs, without the editor.
 
@@ -364,10 +378,21 @@ Options:
                          it, as in the panel, every address is written
                          under .invalid and every phone number as a
                          fictional one                     (default: off)
-  --anonymize-everything say that the run copies the personal data as the
-                         source holds it, and what anonymizes it: Sync
-                         anonymizes nothing. ${ANONYMIZATION_ENV}=everything
-                         does the same; --json says anonymizationMode
+  --anonymize-everything anonymize every personal field of the rows before
+                         they are written: names, emails, phone numbers,
+                         addresses, birthdates, long texts, the fields the
+                         source classifies; the field the write matches on
+                         stays as read. The same value gets the same
+                         pseudonym on every object and every run with the
+                         same salt. ${ANONYMIZATION_ENV}=everything does the
+                         same, and a configuration's anonymize (true or
+                         false) wins over both; --json says anonymizationMode,
+                         anonymized and anonymizedFields
+  ${SALT_FILE_FLAG} <file>     the file holding the salt the pseudonyms are keyed
+                         by, the one Frozen reads, when ${FROZEN_SALT_ENV_VAR}
+                         is not set. Neither given, a run that anonymizes
+                         draws one for itself, and says so: the next run
+                         gives the same values other pseudonyms
   --json                 emit the run summary as JSON      (default: off)
                          Saved to a file, it is what --remove takes the
                          run back from: it names what the run created.
@@ -638,9 +663,12 @@ interface CliArgs {
   target: string;
   /**
    * The mode `--anonymize-everything` or `SANDFORGE_ANONYMIZATION` asks for:
-   * Sync anonymizes nothing in either, and says so in `everything`.
+   * in `everything`, the run anonymizes every personal field, unless its
+   * configuration says `anonymize: false`.
    */
   anonymizationMode: RunAnonymizationMode;
+  /** The file holding the salt of the pseudonyms (`--salt-file`). */
+  saltFile?: string;
   objects: ObjectSpec[];
   operation: 'insert' | 'upsert' | 'update';
   where: Record<string, string>;
@@ -733,6 +761,7 @@ const RUN_FLAGS: CommandFlags = {
     '--max-run-mb',
     '--config-file',
     '--store',
+    SALT_FILE_FLAG,
     ...CHECKPOINT_FIRST_FLAGS.values,
   ],
 };
@@ -812,6 +841,9 @@ export function parseArgs(
 
   const source = get('--source');
   const target = get('--target');
+  // The salt of the pseudonyms of a run that anonymizes, read as Frozen reads it.
+  const saltFile = get(SALT_FILE_FLAG);
+  const salted = saltFile !== undefined ? { saltFile } : {};
 
   if (has('--config-file')) {
     const configFile = get('--config-file');
@@ -843,6 +875,7 @@ export function parseArgs(
       maxRecordsPerObject,
       keepContactPoints: false,
       anonymizationMode: commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env),
+      ...salted,
       json: has('--json'),
       failOnPartial: has('--fail-on-partial'),
       muteAutomation: has('--mute-automation'),
@@ -940,6 +973,7 @@ export function parseArgs(
     maxRecordsPerObject,
     keepContactPoints: has('--keep-contact-points'),
     anonymizationMode: commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env),
+    ...salted,
     json: has('--json'),
     failOnPartial: has('--fail-on-partial'),
     muteAutomation: has('--mute-automation'),
@@ -949,20 +983,25 @@ export function parseArgs(
 }
 
 /**
- * What a run says, before it reads anything, in the mode `everything`: that
- * Sync anonymizes nothing — it copies the personal data as the source holds
- * it, emails and phone numbers aside — and the two ways that do. Nothing in
- * the mode `standard`, which promised nothing of the kind.
+ * What a run says, before it reads anything, in the mode `everything` of a
+ * configuration that says `anonymize: false`: that it copies the personal
+ * data as the source holds it — emails and phone numbers aside — and the two
+ * ways that do not. Nothing for a run that anonymizes, nor in the mode
+ * `standard`, which promised nothing of the kind.
+ *
+ * @param anonymizes - Whether the run anonymizes (`syncAnonymizes`).
  */
 export function copiedAsHeldLine(
   args: Pick<CliArgs, 'anonymizationMode' | 'source' | 'target'>,
   objects: ReadonlyArray<{ objectApiName: string; where?: string }>,
+  anonymizes = false,
 ): string | undefined {
-  if (args.anonymizationMode !== 'everything') return undefined;
+  if (args.anonymizationMode !== 'everything' || anonymizes) return undefined;
   const typed = (words: readonly string[]): string => words.map((w) => typedWord(w)).join(' ');
   return (
-    `anonymize everything: Sync does not anonymize, it copies the personal data as ` +
-    `${args.source} holds it (emails and phone numbers neutralized unless kept). A copy that ` +
+    `anonymize everything: the configuration says anonymize: false, and Sync copies the ` +
+    `personal data as ${args.source} holds it (emails and phone numbers neutralized unless ` +
+    `kept). A copy that ` +
     `anonymizes: ${commandOf('clone')} ${typed(anonymizedCopyArgs(args, objects))}; or mask ` +
     `the target afterwards: ${commandOf('dataops')} ` +
     `${typed(['anonymize', '--org', args.target, ANONYMIZE_EVERYTHING_FLAG])}.`
@@ -993,17 +1032,6 @@ export function anonymizedCopyArgs(
     ]),
     ANONYMIZE_EVERYTHING_FLAG,
   ];
-}
-
-/**
- * What `--json` says of the run's anonymization: the mode asked for, and that
- * Sync anonymized nothing in it.
- */
-function anonymizationJson(args: Pick<CliArgs, 'anonymizationMode'>): {
-  anonymizationMode: RunAnonymizationMode;
-  anonymized: false;
-} {
-  return { anonymizationMode: args.anonymizationMode, anonymized: false };
 }
 
 /** Turn the command line into the config the orchestrator executes. */
@@ -2241,9 +2269,22 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     `objects: ${config.objects.map((o) => o.objectApiName).join(', ')}` +
       (saved ? `  (configuration ${config.id}, ${config.mode})` : ''),
   );
-  // Before anything is read: asked to anonymize every personal field, Sync
-  // copied as it holds it with nothing said, as its panel says it does.
-  const copiedAsHeld = copiedAsHeldLine(args, config.objects);
+  // Before anything is read: whether the run anonymizes, and the salt its
+  // pseudonyms are keyed by; a salt file that cannot be read refuses the line.
+  const anonymizes = syncAnonymizes(config, args.anonymizationMode);
+  const salt = anonymizes ? await readSyncSalt(process.env, args.saltFile) : {};
+  if ('refused' in salt) {
+    process.stderr.write(`${salt.refused}\n`);
+    process.exit(2);
+  }
+  const anonymizeSaid = syncAnonymizeLine(
+    args.anonymizationMode,
+    config,
+    argv.includes(ANONYMIZE_EVERYTHING_FLAG),
+    salt.salt,
+  );
+  if (anonymizeSaid !== undefined) say(anonymizeSaid);
+  const copiedAsHeld = copiedAsHeldLine(args, config.objects, anonymizes);
   if (copiedAsHeld !== undefined) say(copiedAsHeld);
 
   const sourceConn = makeConn(await loadOrg(args.source));
@@ -2824,6 +2865,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
 
   const orchestrator = new SyncOrchestrator({
     ...(args.dryRun ? {} : { creations: recorder }),
+    // The personal data of the rows anonymized in the mode everything, or as
+    // the configuration says: keyed by the salt read above, or one of the
+    // run's own, the source's classification read for the objects it writes.
+    anonymization: syncAnonymizationOf(
+      args.anonymizationMode,
+      commandLineSaltKeeper(process.env, args.saltFile),
+      toolingReadOf(sourceConn),
+    ),
     // The run's cancel, which a Ctrl-C aborts, as the panel's Cancel aborts
     // its run's: it stops before its next object, its writer before its next call.
     signal: controller.signal,
@@ -3011,7 +3060,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     endWith(runExitCode(statusWithReadCuts('success', [...readCuts.values()]), args.failOnPartial));
     if (args.json) {
       process.stdout.write(
-        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...anonymizationJson(args), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
+        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...syncAnonymizationJson(args.anonymizationMode, anonymizes, simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
       );
       return;
     }
@@ -3023,6 +3072,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       checkpointRefused,
       emailsRefused?.message,
     )) {
+      log(line);
+    }
+    // The fields it would anonymize, by object, and the salt: names and counts.
+    for (const line of simulation.anonymization
+      ? syncAnonymizationLines(simulation.anonymization)
+      : []) {
       log(line);
     }
     log(`\ndone in ${elapsed}ms`);
@@ -3109,7 +3164,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             source: args.source,
             target: args.target,
             dryRun: false,
-            ...anonymizationJson(args),
+            ...syncAnonymizationJson(args.anonymizationMode, anonymizes),
             refused: { code: err.code, message: err.message },
             ...(also.length > 0 ? { alsoRefused: also } : {}),
             ...(gateCheck ? { writeCheck: gateCheck } : {}),
@@ -3168,7 +3223,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           // The saved configuration that ran: --remove tells its store.
           ...(saved ? { configId: config.id } : {}),
           dryRun: args.dryRun,
-          ...anonymizationJson(args),
+          ...syncAnonymizationJson(args.anonymizationMode, anonymizes, result.anonymization),
           startedAt,
           finishedAt: new Date().toISOString(),
           // How it ended, partial when the bound cut a read, as its status
@@ -3278,6 +3333,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   for (const line of contactPointLines(
     (result as { contactPoints?: ForgeContactPointsReport }).contactPoints,
   )) {
+    log(`  ${line}`);
+  }
+  // And what it anonymized, by object, with the salt: names and counts.
+  for (const line of result.anonymization ? syncAnonymizationLines(result.anonymization) : []) {
     log(`  ${line}`);
   }
   const count = created.reduce((sum, object) => sum + object.ids.length, 0);

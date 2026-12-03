@@ -1,0 +1,382 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { SyncObjectConfig } from '@sandforge/shared';
+import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
+import { DeterministicPseudonymizer } from '../frozendataset/DeterministicPseudonymizer.js';
+import { fingerprintOf } from '../frozendataset/FrozenSalt.js';
+import {
+  SyncRunAnonymizer,
+  anonymizeSyncRow,
+  classifiedTargetsOf,
+  syncAnonymizationLines,
+  syncAnonymizedFieldsOf,
+  syncAnonymizes,
+  syncTreatmentOf,
+} from './syncAnonymization.js';
+import { targetWriteFieldsOf } from './targetWriteFields.js';
+
+const SALT = 'a-team-salt-of-sixteen-characters';
+
+/** The target's Contact, as its describe gives it. */
+const CONTACT = targetWriteFieldsOf({
+  name: 'Contact',
+  fields: [
+    { name: 'Id', type: 'id', createable: false },
+    { name: 'FirstName', type: 'string', createable: true, length: 40 },
+    { name: 'LastName', type: 'string', createable: true, length: 80 },
+    { name: 'Email', type: 'email', createable: true, length: 80 },
+    { name: 'Phone', type: 'phone', createable: true, length: 40 },
+    { name: 'Title', type: 'string', createable: true, length: 128 },
+    { name: 'MailingStreet', type: 'textarea', createable: true, length: 255 },
+    { name: 'MailingCity', type: 'string', createable: true, length: 40 },
+    { name: 'MailingPostalCode', type: 'string', createable: true, length: 20 },
+    { name: 'MailingCountry', type: 'string', createable: true, length: 80 },
+    { name: 'Birthdate', type: 'date', createable: true },
+    { name: 'Description', type: 'textarea', createable: true, length: 32000 },
+    { name: 'AccountId', type: 'reference', createable: true, referenceTo: ['Account'] },
+    { name: 'HasOptedOutOfEmail', type: 'boolean', createable: true },
+    { name: 'Badge__c', type: 'string', createable: true, length: 20 },
+    { name: 'Ext_Email__c', type: 'email', createable: true, length: 80 },
+    { name: 'Name', type: 'string', createable: false },
+  ],
+});
+
+/** A Contact object of a configuration. */
+function contactConfig(over: Partial<SyncObjectConfig> = {}): SyncObjectConfig {
+  return {
+    objectApiName: 'Contact',
+    operation: 'upsert',
+    externalIdField: 'Ext_Email__c',
+    fieldMappings: [],
+    transformRules: [],
+    excludedFields: [],
+    addOnFields: [],
+    batchSize: 200,
+    insertOrder: 0,
+    ...over,
+  };
+}
+
+/** A read of the source's classification: `Badge__c` classified PII on Contact, Lead refused. */
+function classificationRead(): OrgClassificationRead {
+  return {
+    objects: new Map([
+      [
+        'Contact',
+        {
+          fields: new Map([
+            [
+              'badge__c',
+              {
+                name: 'Badge__c',
+                classification: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+              },
+            ],
+          ]),
+        },
+      ],
+      ['Lead', { fields: new Map(), refused: 'INSUFFICIENT_ACCESS' }],
+    ]),
+    requests: 1,
+  };
+}
+
+describe('syncAnonymizes', () => {
+  it('anonymizes in the mode everything a configuration that says nothing, and as it says otherwise', () => {
+    expect(syncAnonymizes({}, 'everything')).toBe(true);
+    expect(syncAnonymizes({}, 'standard')).toBe(false);
+    expect(syncAnonymizes({}, undefined)).toBe(false);
+    expect(syncAnonymizes({ anonymize: true }, 'standard')).toBe(true);
+    expect(syncAnonymizes({ anonymize: false }, 'everything')).toBe(false);
+  });
+});
+
+describe('syncTreatmentOf', () => {
+  it('draws names, companies, emails and phone numbers with the generators of the Frozen dataset', () => {
+    expect(syncTreatmentOf('Contact', { name: 'FirstName', type: 'string' })).toEqual({
+      generator: 'firstName',
+    });
+    expect(syncTreatmentOf('Contact', { name: 'LastName', type: 'string' })).toEqual({
+      generator: 'lastName',
+    });
+    expect(syncTreatmentOf('Account', { name: 'Name', type: 'string' })).toEqual({
+      generator: 'companyName',
+    });
+    expect(syncTreatmentOf('Lead', { name: 'Company', type: 'string' })).toEqual({
+      generator: 'companyName',
+    });
+    expect(syncTreatmentOf('Contact', { name: 'Email', type: 'email' })).toEqual({
+      generator: 'email',
+    });
+    expect(syncTreatmentOf('Contact', { name: 'MobilePhone', type: 'phone' })).toEqual({
+      generator: 'phoneE164',
+    });
+  });
+
+  it('generalizes a postal code, rounds coordinates, and empties the other parts of an address and a birthdate', () => {
+    expect(syncTreatmentOf('Contact', { name: 'MailingPostalCode', type: 'string' })).toEqual({
+      generator: 'postalCodeGeneralize',
+    });
+    expect(syncTreatmentOf('Contact', { name: 'MailingLatitude', type: 'double' })).toEqual({
+      generator: 'geoRound1',
+    });
+    expect(syncTreatmentOf('Contact', { name: 'MailingStreet', type: 'textarea' })).toBe('empty');
+    expect(syncTreatmentOf('Contact', { name: 'MailingCity', type: 'string' })).toBe('empty');
+    expect(syncTreatmentOf('Contact', { name: 'MailingCountryCode', type: 'picklist' })).toBe(
+      'empty',
+    );
+    expect(syncTreatmentOf('Contact', { name: 'Birthdate', type: 'date' })).toBe('empty');
+  });
+
+  it('redacts a long text, and redraws the shape of any other text the detector or the org names', () => {
+    expect(syncTreatmentOf('Contact', { name: 'Description', type: 'textarea' })).toBe('redact');
+    expect(syncTreatmentOf('Contact', { name: 'SSN__c', type: 'string' })).toEqual({
+      generator: 'contractNumber',
+    });
+    expect(syncTreatmentOf('Contact', { name: 'Badge__c', type: 'string' }, 'PII')).toEqual({
+      generator: 'contractNumber',
+    });
+    expect(syncTreatmentOf('Contact', { name: 'Salutation', type: 'picklist' })).toBe('empty');
+    expect(syncTreatmentOf('Contact', { name: 'Hired__c', type: 'date' }, 'PII')).toEqual({
+      generator: 'dateShift',
+    });
+  });
+});
+
+describe('classifiedTargetsOf', () => {
+  it('carries a classified field to the target field its mapping writes, and drops one excluded', () => {
+    const classified = new Map([
+      ['badge__c', 'PII' as const],
+      ['secret__c', 'PCI' as const],
+      ['dropped__c', 'PII' as const],
+    ]);
+    const targets = classifiedTargetsOf(
+      {
+        fieldMappings: [{ sourceField: 'Secret__c', targetField: 'Hidden__c', type: 'rename' }],
+        excludedFields: ['Dropped__c'],
+      },
+      classified,
+    );
+    expect([...targets]).toEqual([
+      ['badge__c', 'PII'],
+      ['hidden__c', 'PCI'],
+    ]);
+  });
+});
+
+describe('syncAnonymizedFieldsOf', () => {
+  it('names every personal field the write carries, but the lookups, the match field and a constant mapping', () => {
+    const selected = syncAnonymizedFieldsOf(
+      contactConfig({
+        fieldMappings: [{ sourceField: 'Title', targetField: 'MailingCity', type: 'constant' }],
+      }),
+      CONTACT,
+      new Map([['badge__c', 'PII' as const]]),
+      'Ext_Email__c',
+    );
+
+    expect(selected.fields.map((field) => field.name)).toEqual([
+      'FirstName',
+      'LastName',
+      'Email',
+      'Phone',
+      'MailingStreet',
+      'MailingPostalCode',
+      'MailingCountry',
+      'Birthdate',
+      'Description',
+      'Badge__c',
+    ]);
+    // The upsert finds the target's records by it: written as read, and said.
+    expect(selected.matchedAsRead).toBe('Ext_Email__c');
+  });
+});
+
+describe('anonymizeSyncRow', () => {
+  const pseudonyms = new DeterministicPseudonymizer(SALT);
+  const digest = (input: string): string => `d${input.length}`;
+  const fields = syncAnonymizedFieldsOf(contactConfig(), CONTACT, new Map(), 'Ext_Email__c').fields;
+
+  it('gives a value the same pseudonym on every row, and leaves what holds none', () => {
+    const one: Record<string, unknown> = {
+      FirstName: 'Jane',
+      LastName: 'Doe',
+      Email: 'jane@acme.com',
+      Phone: '+1 415 555 0100',
+      Title: 'Buyer',
+      MailingPostalCode: '75012',
+      MailingCity: 'Paris',
+      Birthdate: '1980-04-12',
+      Ext_Email__c: 'jane@acme.com',
+    };
+    const two: Record<string, unknown> = { LastName: 'Doe', Email: 'jane@acme.com', Phone: null };
+
+    const changed = anonymizeSyncRow(one, fields, pseudonyms, digest);
+    anonymizeSyncRow(two, fields, pseudonyms, digest);
+
+    expect(one).toEqual({
+      FirstName: pseudonyms.pseudonymize('firstName', 'Jane'),
+      LastName: pseudonyms.pseudonymize('lastName', 'Doe'),
+      Email: pseudonyms.pseudonymize('email', 'jane@acme.com'),
+      Phone: pseudonyms.pseudonymize('phoneE164', '+1 415 555 0100'),
+      Title: 'Buyer',
+      MailingPostalCode: '75000',
+      MailingCity: null,
+      Birthdate: null,
+      Ext_Email__c: 'jane@acme.com',
+    });
+    expect(String(one.Email)).toMatch(/^user-[0-9a-f]{8}@example\.invalid$/);
+    expect(changed).toBe(7);
+    expect(two).toEqual({ LastName: one.LastName, Email: one.Email, Phone: null });
+  });
+
+  it('redacts a long text where it stands, the row’s own values replaced by what it now holds', () => {
+    const row: Record<string, unknown> = {
+      LastName: 'Doe',
+      Email: 'jane@acme.com',
+      Description: 'Called Doe at jane@acme.com about the renewal.',
+    };
+    anonymizeSyncRow(row, fields, pseudonyms, digest);
+
+    expect(row.Description).toBe(
+      `Called ${String(row.LastName)} at ${String(row.Email)} about the renewal.`,
+    );
+  });
+
+  it('keeps a pseudonym within the length of the field', () => {
+    const short = [{ name: 'Email', treatment: { generator: 'email' as const }, length: 12 }];
+    const row: Record<string, unknown> = { Email: 'jane@acme.com' };
+    anonymizeSyncRow(row, short, pseudonyms, digest);
+    expect(String(row.Email)).toHaveLength(12);
+  });
+});
+
+describe('SyncRunAnonymizer', () => {
+  const rows = (): Record<string, unknown>[] => [
+    { LastName: 'Doe', Email: 'jane@acme.com', Badge__c: 'B-1234' },
+  ];
+
+  it('gives the same pseudonyms from one run to the next with the salt kept', async () => {
+    const deps = {
+      mode: 'everything' as const,
+      salt: async () => ({ salt: SALT, source: 'secretStorage' as const }),
+    };
+    const first = rows();
+    const second = rows();
+    (await SyncRunAnonymizer.begin(deps, ['Contact'])).anonymize(
+      contactConfig(),
+      CONTACT,
+      'Ext_Email__c',
+      first,
+    );
+    (await SyncRunAnonymizer.begin(deps, ['Contact'])).anonymize(
+      contactConfig(),
+      CONTACT,
+      'Ext_Email__c',
+      second,
+    );
+
+    expect(first).toEqual(second);
+    expect(first[0].LastName).not.toBe('Doe');
+  });
+
+  it('draws a salt of its own when none is kept, and says so', async () => {
+    const run = await SyncRunAnonymizer.begin({ mode: 'everything', salt: async () => undefined }, [
+      'Contact',
+    ]);
+    run.anonymize(contactConfig(), CONTACT, 'Ext_Email__c', rows());
+
+    expect(run.report(true).saltSource).toBe('run');
+    expect(run.report(true).saltFingerprint).not.toBe(fingerprintOf(SALT));
+  });
+
+  it('anonymizes the fields the source classifies, and names the objects whose classification was not read', async () => {
+    const readClassification = vi.fn(async () => classificationRead());
+    const run = await SyncRunAnonymizer.begin(
+      {
+        mode: 'everything',
+        salt: async () => ({ salt: SALT, source: 'file' }),
+        readClassification,
+      },
+      ['Contact', 'Lead', 'Contact'],
+    );
+    const written = rows();
+    run.anonymize(contactConfig(), CONTACT, 'Ext_Email__c', written);
+    run.anonymize(
+      contactConfig({ objectApiName: 'Lead', externalIdField: undefined }),
+      CONTACT,
+      'Id',
+      [],
+    );
+
+    expect(readClassification).toHaveBeenCalledOnce();
+    expect(readClassification).toHaveBeenCalledWith(['Contact', 'Lead']);
+    expect(written[0].Badge__c).not.toBe('B-1234');
+    expect(run.report(true)).toEqual({
+      fields: {
+        Contact: [
+          'Badge__c',
+          'Birthdate',
+          'Description',
+          'Email',
+          'FirstName',
+          'LastName',
+          'MailingCity',
+          'MailingCountry',
+          'MailingPostalCode',
+          'MailingStreet',
+          'Phone',
+        ],
+        // Matched by Id, its email of the External ID is anonymized too.
+        Lead: [
+          'Birthdate',
+          'Description',
+          'Email',
+          'Ext_Email__c',
+          'FirstName',
+          'LastName',
+          'MailingCity',
+          'MailingCountry',
+          'MailingPostalCode',
+          'MailingStreet',
+          'Phone',
+        ],
+      },
+      matchedAsRead: { Contact: 'Ext_Email__c' },
+      values: 3,
+      saltFingerprint: fingerprintOf(SALT),
+      saltSource: 'file',
+      classificationUnread: ['Lead'],
+    });
+    expect(run.report(false).values).toBeUndefined();
+  });
+
+  it('refuses an object the target would not describe: which of its fields are personal cannot be told', async () => {
+    const run = await SyncRunAnonymizer.begin(undefined, ['Contact']);
+    expect(() => run.anonymize(contactConfig(), null, 'Id', rows())).toThrow(
+      /did not describe its fields.*Nothing of it was written/,
+    );
+  });
+});
+
+describe('syncAnonymizationLines', () => {
+  it('says the fields per object, the salt and the match field written as read, and no value', () => {
+    const lines = syncAnonymizationLines({
+      fields: { Contact: ['Email', 'LastName'], Lead: ['Company'] },
+      matchedAsRead: { Contact: 'Ext_Email__c' },
+      values: 12,
+      saltFingerprint: 'a1b2c3d4e5f6',
+      saltSource: 'run',
+      classificationUnread: ['Lead'],
+    });
+
+    expect(lines).toEqual([
+      'anonymize: 3 personal field(s) of 2 object(s) anonymized before the write: Contact 2, ' +
+        'Lead 1; 12 value(s) replaced (--json names each)',
+      '  pseudonyms keyed by the salt a1b2c3d4e5f6 (none kept: drawn for this run alone, the ' +
+        'next run gives the same values other pseudonyms)',
+      "  Contact.Ext_Email__c: personal, written as read: the write matches the target's records on it",
+      '  classification not read for Lead: their fields stand as the detector and the mode ' +
+        'everything name them',
+    ]);
+  });
+});

@@ -1775,6 +1775,23 @@
       "toggleDetails": "Ativado, a menos que desmarcado. Cada endereço de e-mail é gravado sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Isso não cobre os proprietários dos registros, os registros que já estão na org de destino nem um endereço que um alerta nomeie. Desmarcado, eles são copiados como a origem os contém, e os fluxos do destino podem enviar e-mails e SMS a pessoas reais. O campo com que a gravação faz a correspondência é mantido como lido.",
       "toggleHint": "Grava cada email sob .invalid e cada número de telefone como um fictício, para que o que a automação do destino lhes envia não alcance ninguém."
     },
+    "anonymize": {
+      "toggle": "Anonimizar cada campo pessoal",
+      "toggleHint": "Nomes, e-mails, números de telefone, endereços, datas de nascimento, textos longos e os campos que a origem classifica são gravados como pseudônimos: o mesmo valor recebe o mesmo em cada execução.",
+      "toggleDetails": "Marcado por padrão quando Anonimizar tudo está ativado (sandforge.anonymization.mode); uma configuração desmarcada nesse modo, ou marcada em outro, mantém a escolha onde quer que seja executada. Cada valor vira um pseudônimo derivado do salt que o dataset congelado guarda no editor: o mesmo valor recebe o mesmo pseudônimo em cada objeto e em cada execução, e uma execução bidirecional não encontra conflito onde nada mudou. Um CEP mantém seus dois primeiros caracteres; a rua, a cidade, o estado, o país e a data de nascimento são esvaziados; um texto longo é censurado onde está. O campo pelo qual a gravação encontra os registros é gravado como foi lido. Para que as execuções de um colega deem os mesmos pseudônimos, passe a ele o salt: \"SandForge: Copiar o salt do dataset congelado\".",
+      "review": "Cada campo pessoal é anonimizado antes de ser gravado, exceto o campo pelo qual a gravação encontra os registros. A simulação os nomeia, objeto por objeto.",
+      "fields_one": "{{count}} campo pessoal anonimizado antes da gravação: {{objects}}.",
+      "fields_other": "{{count}} campos pessoais anonimizados antes da gravação: {{objects}}.",
+      "wouldFields_one": "{{count}} campo pessoal seria anonimizado antes da gravação: {{objects}}.",
+      "wouldFields_other": "{{count}} campos pessoais seriam anonimizados antes da gravação: {{objects}}.",
+      "values_one": "{{count}} valor substituído.",
+      "values_other": "{{count}} valores substituídos.",
+      "none": "Nenhum campo dos objetos gravados contém dados pessoais.",
+      "salt": "Pseudônimos derivados do salt {{fingerprint}}.",
+      "runSalt": "Pseudônimos derivados do salt {{fingerprint}}, gerado só para esta execução: nenhum salt é guardado aqui, e a próxima execução dará outros pseudônimos aos mesmos valores.",
+      "matchedAsRead": "{{object}}.{{field}} é pessoal e gravado como foi lido: a gravação encontra por ele os registros do destino.",
+      "classificationUnread": "A classificação da origem não foi lida para {{objects}}: seus campos são os que o detector nomeia."
+    },
     "files": {
       "toggle": "Copiar os arquivos destes registros",
       "maxFileSize": "Maior arquivo (MB, até 35)",
@@ -9960,7 +9977,7 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "Anonimizar tudo está ativado, e o Sync não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Every personal field (automatic).",
+      "sync": "Anonimizar tudo está ativado, e esta sincronização está desmarcada: ela copia os dados pessoais como a origem os mantém. Marque Anonimizar cada campo pessoal; ou mascare o destino depois no DataOps com Every personal field (automatic).",
       "seedClone": "Anonimizar tudo está ativado, e um clone a partir de uma org não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Every personal field (automatic).",
       "seedCsv": "Anonimizar tudo está ativado, e o Upload CSV não anonimiza: ele grava os dados pessoais como o arquivo os mantém. Para anonimizá-los, mascare o destino depois no DataOps com Every personal field (automatic).",
       "realtime": "Anonimizar tudo está ativado, e uma sessão em tempo real não anonimiza: cada alteração que ela grava leva os dados pessoais como a origem os mantém. Depois que a sessão parar, mascare o destino no DataOps com Every personal field (automatic)."

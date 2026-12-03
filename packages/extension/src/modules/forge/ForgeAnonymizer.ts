@@ -171,7 +171,7 @@ export function runAnonymization(
 }
 
 /** The parts of an address the org may hold to a list of its own: a state, a country, their codes. */
-const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)$/;
+export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)$/;
 
 /** What Salesforce takes as an address in an email field. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

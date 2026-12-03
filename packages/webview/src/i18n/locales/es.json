@@ -1775,6 +1775,23 @@
       "toggleDetails": "Activado salvo que se desmarque. Cada dirección de correo se escribe bajo .invalid y cada número de teléfono como uno ficticio, de modo que lo que la automatización de la org de destino les envía no llega a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta. Desmarcado, se copian tal como los tiene el origen, y los flujos del destino pueden enviar correos y SMS a personas reales. El campo con el que la escritura empareja se conserva tal como se leyó.",
       "toggleHint": "Escribe cada email bajo .invalid y cada número de teléfono como uno ficticio, para que lo que la automatización del destino les envíe no llegue a nadie."
     },
+    "anonymize": {
+      "toggle": "Anonimizar cada campo personal",
+      "toggleHint": "Nombres, correos, números de teléfono, direcciones, fechas de nacimiento, textos largos y los campos que el origen clasifica se escriben como seudónimos: el mismo valor recibe el mismo en cada ejecución.",
+      "toggleDetails": "Marcado por defecto cuando Anonimizar todo está activado (sandforge.anonymization.mode); una configuración desmarcada en ese modo, o marcada en otro, conserva la elección dondequiera que se ejecute. Cada valor se convierte en un seudónimo derivado de la sal que el dataset congelado guarda en el editor: el mismo valor recibe el mismo seudónimo en cada objeto y en cada ejecución, y una ejecución bidireccional no encuentra conflictos donde nada cambió. Un código postal conserva sus dos primeros caracteres; la calle, la ciudad, el estado, el país y la fecha de nacimiento se vacían; un texto largo se censura donde está. El campo con el que la escritura encuentra los registros se escribe tal como se leyó. Para que las ejecuciones de un compañero den los mismos seudónimos, pásele la sal: «SandForge: Copiar la sal del dataset congelado».",
+      "review": "Cada campo personal se anonimiza antes de escribirse, salvo el campo con el que la escritura encuentra los registros. La simulación los nombra, objeto por objeto.",
+      "fields_one": "{{count}} campo personal anonimizado antes de la escritura: {{objects}}.",
+      "fields_other": "{{count}} campos personales anonimizados antes de la escritura: {{objects}}.",
+      "wouldFields_one": "{{count}} campo personal se anonimizaría antes de la escritura: {{objects}}.",
+      "wouldFields_other": "{{count}} campos personales se anonimizarían antes de la escritura: {{objects}}.",
+      "values_one": "{{count}} valor reemplazado.",
+      "values_other": "{{count}} valores reemplazados.",
+      "none": "Ningún campo de los objetos escritos contiene datos personales.",
+      "salt": "Seudónimos derivados de la sal {{fingerprint}}.",
+      "runSalt": "Seudónimos derivados de la sal {{fingerprint}}, generada solo para esta ejecución: aquí no se guarda ninguna sal, y la siguiente ejecución dará otros seudónimos a los mismos valores.",
+      "matchedAsRead": "{{object}}.{{field}} es personal y se escribe tal como se leyó: la escritura encuentra por él los registros del destino.",
+      "classificationUnread": "No se leyó la clasificación del origen para {{objects}}: sus campos son los que nombra el detector."
+    },
     "files": {
       "toggle": "Copiar los archivos de estos registros",
       "maxFileSize": "Archivo más grande (MB, 35 como máximo)",
@@ -9960,7 +9977,7 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "Anonimizar todo está activado, y Sync no anonimiza: copia los datos personales tal como los tiene el origen. Un clon de Forge anonimiza; o enmascare el destino después en DataOps con Every personal field (automatic).",
+      "sync": "Anonimizar todo está activado, y esta sincronización lo tiene desmarcado: copia los datos personales tal como los tiene el origen. Marque Anonimizar cada campo personal; o enmascare el destino después en DataOps con Every personal field (automatic).",
       "seedClone": "Anonimizar todo está activado, y un clon desde una org no anonimiza: copia los datos personales tal como los tiene el origen. Un clon de Forge anonimiza; o enmascare el destino después en DataOps con Every personal field (automatic).",
       "seedCsv": "Anonimizar todo está activado, y Subir CSV no anonimiza: escribe los datos personales tal como los tiene el archivo. Para anonimizarlos, enmascare el destino después en DataOps con Every personal field (automatic).",
       "realtime": "Anonimizar todo está activado, y una sesión en tiempo real no anonimiza: cada cambio que escribe lleva los datos personales tal como los tiene el origen. Una vez detenida la sesión, enmascare el destino en DataOps con Every personal field (automatic)."

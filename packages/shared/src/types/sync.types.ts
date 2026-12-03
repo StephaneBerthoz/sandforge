@@ -95,6 +95,49 @@ export interface SyncConfig {
    * written for, the copies were real people, reachable from the sandbox.
    */
   keepContactPoints?: boolean;
+  /**
+   * Anonymize every personal field of the rows before they are written, with
+   * pseudonyms keyed by a salt: the same value gets the same one from run to
+   * run and from object to object. `true`, wherever the configuration runs;
+   * `false`, never, the personal data going as the source holds it. Absent,
+   * as the run's mode says (`sandforge.anonymization.mode`,
+   * `--anonymize-everything`): every personal field in `everything`, none
+   * otherwise.
+   */
+  anonymize?: boolean;
+}
+
+/**
+ * Where the salt of a Sync run's pseudonyms came from: the one Frozen keeps
+ * (`SANDFORGE_FROZEN_SALT`, VS Code's secret storage, `--salt-file`), or one
+ * drawn for the run alone (`run`), when none is kept where it runs.
+ */
+export type SyncSaltSource = 'environment' | 'secretStorage' | 'file' | 'run';
+
+/**
+ * What a Sync run anonymized before it wrote, or what a simulation finds it
+ * would. Names and counts alone: no value read.
+ */
+export interface SyncAnonymizationReport {
+  /** Per object, the target fields anonymized, by API name: none listed for an object that holds none. */
+  fields: Record<ApiName, string[]>;
+  /**
+   * Per object, the field the write matches on when it is one of its
+   * personal fields: written as the source holds it, since an upsert finds
+   * the target's record by it.
+   */
+  matchedAsRead?: Record<ApiName, string>;
+  /** The values replaced, in a run. Absent from a simulation, which writes none. */
+  values?: number;
+  /** The fingerprint of the salt the pseudonyms are drawn with (12 hex characters). */
+  saltFingerprint: string;
+  /** Where the salt came from. */
+  saltSource: SyncSaltSource;
+  /**
+   * The objects whose classification the source org did not give: their
+   * fields are those the detector and the rule of the mode everything name.
+   */
+  classificationUnread?: ApiName[];
 }
 
 /**
@@ -351,6 +394,8 @@ export interface SyncExecutionResult {
    * configuration asked (`keepContactPoints`).
    */
   contactPoints?: ForgeContactPointsReport;
+  /** What the run anonymized before it wrote, when it anonymized (`SyncConfig.anonymize`). */
+  anonymization?: SyncAnonymizationReport;
   /**
    * The most records of one object the run read, of either org
    * (`sandforge.sync.maxRecordsPerObject`), when it cut a read of the source.
@@ -1199,6 +1244,8 @@ export interface SyncSimulationResult {
   failedObject?: ApiName;
   /** On a configuration that copies files: what they would take of the target's file storage. */
   files?: SyncFilesStorage;
+  /** What a run would anonymize before it writes, when it anonymizes (`SyncConfig.anonymize`). */
+  anonymization?: SyncAnonymizationReport;
   /**
    * Why the target's validation rules could not be listed, when the org
    * refused to say: any of them may still refuse a record counted as written.

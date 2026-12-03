@@ -1,0 +1,79 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { render, screen, act } from '@testing-library/react';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
+import type { SyncAnonymizationReport } from '@sandforge/shared';
+import { SyncAnonymizedLine } from './SyncAnonymizedLine';
+
+const REPORT: SyncAnonymizationReport = {
+  fields: { Lead: ['Company'], Contact: ['Email', 'FirstName', 'LastName'] },
+  values: 240,
+  saltFingerprint: 'a1b2c3d4e5f6',
+  saltSource: 'secretStorage',
+};
+
+describe('SyncAnonymizedLine', () => {
+  afterEach(async () => {
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+  });
+
+  it('says how many personal fields of which objects a run anonymized, the values replaced and the salt', () => {
+    render(<SyncAnonymizedLine report={REPORT} testId="line" />);
+
+    const said = screen.getByTestId('line').textContent ?? '';
+    expect(said).toContain(
+      '4 personal fields anonymized before the write: Contact 3, Lead 1. 240 values replaced.',
+    );
+    expect(said).toContain('Pseudonyms keyed by the salt a1b2c3d4e5f6.');
+    expect(said).not.toContain('drawn for this run alone');
+  });
+
+  it('says what a simulation finds a run would anonymize, with no value replaced', () => {
+    const simulated: SyncAnonymizationReport = { ...REPORT };
+    delete simulated.values;
+    render(<SyncAnonymizedLine report={simulated} simulated testId="line" />);
+
+    const said = screen.getByTestId('line').textContent ?? '';
+    expect(said).toContain('4 personal fields would be anonymized before the write');
+    expect(said).not.toContain('replaced');
+  });
+
+  it('says a salt drawn for the run alone, the match field written as read, and a classification unread', () => {
+    render(
+      <SyncAnonymizedLine
+        report={{
+          ...REPORT,
+          saltSource: 'run',
+          matchedAsRead: { Contact: 'Ext_Email__c' },
+          classificationUnread: ['Lead'],
+        }}
+        testId="line"
+      />,
+    );
+
+    const said = screen.getByTestId('line').textContent ?? '';
+    expect(said).toContain('drawn for this run alone');
+    expect(said).toContain('Contact.Ext_Email__c is personal and written as read');
+    expect(said).toContain("The source's classification was not read for Lead");
+  });
+
+  it('says so when no field written holds personal data', () => {
+    render(<SyncAnonymizedLine report={{ ...REPORT, fields: {} }} testId="line" />);
+    expect(screen.getByTestId('line').textContent).toContain(
+      'No field of the objects written holds personal data.',
+    );
+  });
+
+  it('speaks the panel’s language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    render(<SyncAnonymizedLine report={REPORT} testId="line" />);
+    expect(screen.getByTestId('line').textContent).toContain(
+      "4 champs personnels anonymisés avant l'écriture",
+    );
+  });
+});

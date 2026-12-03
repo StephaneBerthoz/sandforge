@@ -9,6 +9,7 @@ import type {
   SyncExecutionResult,
 } from '@sandforge/shared';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { useAnonymizationModeStore } from '../../../stores/useAnonymizationModeStore';
 
 /** A connected sandbox of that id and alias. */
 function org(id: string, alias: string): SalesforceOrg {
@@ -149,6 +150,44 @@ describe('QuickSyncPreviewStep', () => {
     expect(asked.map((message) => message.payload)).toEqual([
       { sourceOrgId: 'org-src', targetOrgId: 'org-tgt', objects: ['Account', 'Contact'] },
     ]);
+  });
+
+  it('says before the run, in the mode everything, that every personal field is anonymized, and after it which', () => {
+    try {
+      useAnonymizationModeStore.setState({ setting: 'everything' });
+      const before = render(<QuickSyncPreviewStep {...defaultProps} />);
+      expect(screen.getByTestId('quick-sync-anonymized-note').textContent).toContain(
+        'Every personal field is anonymized before it is written',
+      );
+      before.unmount();
+
+      render(
+        <QuickSyncPreviewStep
+          {...defaultProps}
+          result={{
+            ...mockResult,
+            anonymization: {
+              fields: { Contact: ['Email', 'LastName'] },
+              values: 2390,
+              saltFingerprint: 'a1b2c3d4e5f6',
+              saltSource: 'secretStorage',
+            },
+          }}
+        />,
+      );
+      expect(screen.getByTestId('quick-sync-result-anonymized').textContent).toContain(
+        '2 personal fields anonymized before the write: Contact 2.',
+      );
+    } finally {
+      useAnonymizationModeStore.setState({ setting: undefined });
+    }
+  });
+
+  it('says nothing of anonymization in another mode', () => {
+    useAnonymizationModeStore.setState({ setting: 'standard' });
+    render(<QuickSyncPreviewStep {...defaultProps} />);
+    expect(screen.queryByTestId('quick-sync-anonymized-note')).toBeNull();
+    useAnonymizationModeStore.setState({ setting: undefined });
   });
 
   it('renders preview data with object count and record totals', () => {

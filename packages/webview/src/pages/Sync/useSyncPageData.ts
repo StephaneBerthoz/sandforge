@@ -98,6 +98,8 @@ interface SyncDraftState {
   files?: SyncFileCopyOption;
   /** Write emails and phone numbers as read. Absent when off — the default — and from older drafts. */
   keepContactPoints?: boolean;
+  /** Anonymize every personal field (`SyncConfig.anonymize`). Absent where the mode decides. */
+  anonymize?: boolean;
   objectEntries: ObjectSetEntry[];
   /**
    * Field mappings, per object.
@@ -193,6 +195,15 @@ export interface SyncPageData {
   keepContactPoints: boolean;
   /** Keep them as read, or neutralize them. */
   setKeepContactPoints: (on: boolean) => void;
+  /**
+   * Whether a run anonymizes every personal field as the configuration says
+   * (`SyncConfig.anonymize`): `undefined` where the mode decides —
+   * `sandforge.anonymization.mode` in the panel, `--anonymize-everything` on
+   * the command line.
+   */
+  anonymize: boolean | undefined;
+  /** Say it, or leave it to the mode (`undefined`). */
+  setAnonymize: (value: boolean | undefined) => void;
   /** The largest file copied, and the most a run copies, in MB, as typed. */
   fileCaps: SyncFileCopyOption;
   /** Set one of the two caps, kept within its bounds. */
@@ -608,6 +619,11 @@ export function useSyncPageData(): SyncPageData {
   const [keepContactPoints, setKeepContactPoints] = useState<boolean>(
     initialDraft.current.keepContactPoints === true,
   );
+  const [anonymize, setAnonymize] = useState<boolean | undefined>(
+    typeof initialDraft.current.anonymize === 'boolean'
+      ? initialDraft.current.anonymize
+      : undefined,
+  );
   const [fileCaps, setFileCaps] = useState<SyncFileCopyOption>(() =>
     fileCapsOf(initialDraft.current.files),
   );
@@ -691,6 +707,7 @@ export function useSyncPageData(): SyncPageData {
       propagateDeletes,
       files,
       ...(keepContactPoints ? { keepContactPoints: true } : {}),
+      ...(anonymize !== undefined ? { anonymize } : {}),
       conflictStrategy,
       sourceOrgId,
       targetOrgId,
@@ -705,6 +722,7 @@ export function useSyncPageData(): SyncPageData {
     propagateDeletes,
     files,
     keepContactPoints,
+    anonymize,
     conflictStrategy,
     sourceOrgId,
     targetOrgId,
@@ -821,6 +839,7 @@ export function useSyncPageData(): SyncPageData {
     propagateDeletes,
     files,
     keepContactPoints,
+    anonymize,
     conflictStrategy: sentStrategy,
     objectEntries,
     mappings,
@@ -865,6 +884,7 @@ export function useSyncPageData(): SyncPageData {
     propagateDeletes,
     files,
     keepContactPoints,
+    anonymize,
     conflictStrategy: sentStrategy,
     objectEntries,
     mappingsByObject,
@@ -1129,6 +1149,8 @@ export function useSyncPageData(): SyncPageData {
     ...(files ? { files } : {}),
     // Sent only when on: absent, the run neutralizes emails and phone numbers.
     ...(keepContactPoints ? { keepContactPoints: true } : {}),
+    // Sent only when said: absent, the run's mode decides wherever it runs.
+    ...(anonymize !== undefined ? { anonymize } : {}),
     objects: objectEntries.map((entry, index): SyncObjectConfig => ({
       objectApiName: entry.objectApiName,
       operation: entry.operation,
@@ -1349,6 +1371,7 @@ export function useSyncPageData(): SyncPageData {
     setCopyFiles(false);
     setFileCaps(fileCapsOf(undefined));
     setKeepContactPoints(false);
+    setAnonymize(undefined);
     setConflictStrategy('source_wins');
     setCurrentStep(SYNC_STEP.select);
   };
@@ -1491,6 +1514,8 @@ export function useSyncPageData(): SyncPageData {
     setCopyFiles,
     keepContactPoints,
     setKeepContactPoints,
+    anonymize,
+    setAnonymize,
     fileCaps,
     setFileCap,
     deltaBlockers,

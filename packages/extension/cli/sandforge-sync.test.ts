@@ -307,6 +307,16 @@ describe('copiedAsHeldLine', () => {
     ).toBeUndefined();
   });
 
+  it('says nothing of a run that anonymizes, which copies no personal data as held', () => {
+    expect(copiedAsHeldLine(run, [{ objectApiName: 'Account' }], true)).toBeUndefined();
+  });
+
+  it('names the configuration that keeps the personal data as held in the mode everything', () => {
+    expect(copiedAsHeldLine(run, [{ objectApiName: 'Account' }], false)).toMatch(
+      /^anonymize everything: the configuration says anonymize: false, and Sync copies the personal data as SRC holds it/,
+    );
+  });
+
   it('gives a clone command that runs as it stands: the run’s orgs, its objects and its filters', () => {
     const where = "Industry = 'Tech'";
     const said = copiedAsHeldLine(run, [
@@ -351,6 +361,27 @@ describe('copiedAsHeldLine', () => {
 });
 
 describe('parseArgs', () => {
+  it('reads the file of the salt the pseudonyms are keyed by, with a configuration file too', () => {
+    expect(parseArgs(argv(...MINIMAL, '--salt-file', 'team.salt')).saltFile).toBe('team.salt');
+    expect(
+      parseArgs(
+        argv(
+          '--config-file',
+          'c.json',
+          '--store',
+          'dir',
+          '--source',
+          'SRC',
+          '--target',
+          'TGT',
+          '--salt-file',
+          'team.salt',
+        ),
+      ).saltFile,
+    ).toBe('team.salt');
+    expect(parseArgs(argv(...MINIMAL))).not.toHaveProperty('saltFile');
+  });
+
   it('reads the three things a run cannot do without', () => {
     const args = parseArgs(argv(...MINIMAL));
     expect(args.source).toBe('SRC');
@@ -491,6 +522,18 @@ describe('a saved configuration on the command line', () => {
         },
       ],
     });
+  });
+
+  it('keeps the anonymization a configuration says, which wins over the mode of the line', () => {
+    const orgs = { source: 'S', target: 'T' };
+    for (const anonymize of [true, false]) {
+      const read = readSavedConfig(JSON.stringify({ ...saved(), anonymize }), orgs);
+      if (!('config' in read)) throw new Error(read.refusal);
+      expect(read.config.anonymize).toBe(anonymize);
+    }
+    const silent = readSavedConfig(JSON.stringify(saved()), orgs);
+    if (!('config' in silent)) throw new Error(silent.refusal);
+    expect(silent.config).not.toHaveProperty('anonymize');
   });
 
   it('refuses what the panel refuses, and a configuration with no id to keep it under', () => {

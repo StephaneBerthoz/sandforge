@@ -7,6 +7,7 @@ import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { CheckpointFirstEstimate } from '../../components/ui/CheckpointFirstOption';
 import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncFilesLine, SyncFilesStorageLine } from './SyncFilesLine';
+import { SyncAnonymizedLine } from './SyncAnonymizedLine';
 import { SyncAlreadyCopiedLine, SyncWriteCheckCard } from './SyncWriteCheck';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
@@ -139,6 +140,14 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
       )}
       {simulation.files && (
         <SyncFilesStorageLine storage={simulation.files} testId="sync-simulation-files-storage" />
+      )}
+      {/* The personal fields a run would anonymize, by object: names and counts. */}
+      {simulation.anonymization && (
+        <SyncAnonymizedLine
+          report={simulation.anonymization}
+          simulated
+          testId="sync-simulation-anonymized"
+        />
       )}
 
       {simulation.validationRulesUnread && (
