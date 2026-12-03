@@ -73,17 +73,33 @@ type Created = ReadonlyArray<{ readonly objectApiName: string; readonly ids: rea
  * `CreatedDate` of the records it created, read from the org and its recycle
  * bin. Undefined when none of them could be read, and the sweep then sweeps
  * nothing, as for a run the target did not date.
+ *
+ * @param statements - The most statements read per object, its first ids and
+ *   its last: the read made as a run ends holds itself to a budget, and
+ *   widens what they tell by the run's own writes (`writtenSince`). Absent,
+ *   every record is read.
  */
 export async function seedWrittenBetween(
   org: Pick<RemovalOrg, 'queryDeleted'>,
   created: Created,
   signal?: AbortSignal,
+  statements?: number,
 ): Promise<ForgeWrittenBetween | undefined> {
   let first = Number.POSITIVE_INFINITY;
   let last = Number.NEGATIVE_INFINITY;
   for (const { objectApiName, ids } of created) {
     const object = assertSoqlIdentifier(objectApiName);
-    for (const list of idLists(ids)) {
+    const lists = idLists(ids);
+    // Bounded, the first lists and the last: the run's first and last
+    // records of the object, as the org gave their ids.
+    const read =
+      statements !== undefined && lists.length > statements
+        ? [
+            ...lists.slice(0, Math.ceil(statements / 2)),
+            ...lists.slice(lists.length - Math.floor(statements / 2)),
+          ]
+        : lists;
+    for (const list of read) {
       if (signal?.aborted) return undefined;
       const answer = await org.queryDeleted(
         `SELECT Id, CreatedDate FROM ${object} WHERE Id IN (${list})`,
@@ -581,6 +597,8 @@ export interface SeedSweepKept {
  *   `madeOver`, their writes dated by the run's window.
  * @param kept - What the run's file keeps beside its records: the user it
  *   wrote as, read first, and what ties a record to the run.
+ * @param datingStatements - The most statements its window is read from per
+ *   object (`seedWrittenBetween`); absent, every record.
  */
 export async function seedSweepInput(
   org: Pick<RemovalOrg, 'queryDeleted'> & Partial<Pick<RemovalOrg, 'query'>>,
@@ -590,11 +608,12 @@ export async function seedSweepInput(
   writes: RunWrites | undefined,
   writtenOver: Created,
   kept: SeedSweepKept,
+  datingStatements?: number,
 ): Promise<SweepInput> {
   const createdAny = created.some(({ ids }) => ids.length > 0);
   // A run that created nothing is dated by its writes alone.
   const writtenBetween = createdAny
-    ? await writtenSince(await seedWrittenBetween(org, created, signal), writes)
+    ? await writtenSince(await seedWrittenBetween(org, created, signal, datingStatements), writes)
     : await writesWindow(writes);
   const runUserId =
     kept.runUserId !== undefined && SF_ID.test(kept.runUserId) ? kept.runUserId : undefined;

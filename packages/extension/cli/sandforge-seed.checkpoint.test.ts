@@ -68,6 +68,7 @@ import {
   type WritePathStep,
 } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
 import { CHECKPOINT_STOPPED_WORDS } from '../src/modules/forge/ForgeRunGate.js';
+import { ORG_REACTION_MOST } from '../src/modules/audit/orgReaction.js';
 import { MuteRefusedError, muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
 
 /** What the checkpoint of the seed would hold and cost, as its scope says. */
@@ -465,7 +466,10 @@ describe('sandforge-seed --checkpoint-first', () => {
     };
     expect(printed.checkpoint).toEqual(ESTIMATE);
     expect(printed.apiRequests.parts.checkpoint).toBe(68);
-    expect(printed.apiRequests.estimate).toBe(printed.apiRequests.parts.run + 68);
+    // And the read of what the target's automation did, as a real run ends.
+    expect(printed.apiRequests.estimate).toBe(
+      printed.apiRequests.parts.run + 68 + ORG_REACTION_MOST,
+    );
     expect(stderr.join('')).toContain(
       '  Checkpoint first: about 30 records of 2 objects, 68 API requests, 12 s, 0.1 MB on this ' +
         "machine, unencrypted, and none of the org's storage, kept 7 days.",
@@ -511,7 +515,7 @@ describe('sandforge-seed --checkpoint-first', () => {
     const { port } = checkpointsOf();
 
     await expect(main(argv(2, '--checkpoint-first'))).rejects.toThrow(
-      /\(68 of them for the checkpoint taken first\), and TGT has 40 of its 15000 daily requests left/,
+      /\(68 of them for the checkpoint taken first, 30 to read what the target's automation did after the run\), and TGT has 40 of its 15000 daily requests left/,
     );
     expect(port.take).not.toHaveBeenCalled();
     expect(writes()).toEqual([]);

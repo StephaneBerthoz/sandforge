@@ -34,6 +34,7 @@ import {
 } from '../src/modules/forge/storageWritten.js';
 import { main, seedInterruptedLine, seedWritePathOf } from './sandforge-seed.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
+import { ORG_REACTION_MOST } from '../src/modules/audit/orgReaction.js';
 import { SeedOrchestrator } from '../src/modules/seed/SeedOrchestrator.js';
 import { targetAutomationReader } from './sandforge-clone.js';
 import type { BulkJobHandle } from '../src/core/engine/BulkApiExecutor.js';
@@ -293,8 +294,11 @@ describe('a seed from the command line', () => {
     // of the rules; then what the run reads as it writes — the object list,
     // a describe, who it writes as, the limits from its gate on — and the
     // two reads that type the org before a real run writes. Not told of the
-    // rules, the REST calls a rule would make of the first.
-    expect(summary.apiRequests.estimate).toBe(3 + 40 + 3 + (3 + 13 + 3) + 1 + (1 + 1 + 2 + 3 + 2));
+    // rules, the REST calls a rule would make of the first. And the read of
+    // what the target's automation did, as the run ends.
+    expect(summary.apiRequests.estimate).toBe(
+      3 + 40 + 3 + (3 + 13 + 3) + 1 + (1 + 1 + 2 + 3 + 2) + ORG_REACTION_MOST,
+    );
     // Asked live, a seed of 12,000 records no rule watched took 42 requests
     // more than its dry run, and was counted 29.
     expect(summary.apiRequests.estimate).toBeGreaterThanOrEqual(42);
@@ -881,8 +885,9 @@ describe('a seed from the command line', () => {
     // Priced with what it sent before its gate, as sent: the two reads, then
     // the object list, the describe, who it writes as and the limits from
     // the gate on, and the dearer of the job and three REST calls, the rules
-    // not read for Asset, with their query.
-    expect(summary.apiRequests.estimate).toBe(2 + (1 + 1 + 2 + 3) + 14 + 1);
+    // not read for Asset, with their query; and the read after the run, at
+    // most its budget.
+    expect(summary.apiRequests.estimate).toBe(2 + (1 + 1 + 2 + 3) + 14 + 1 + ORG_REACTION_MOST);
     expect(summary.apiRequests.estimate).toBeGreaterThanOrEqual(summary.apiRequests.sent);
     // The dry run says what the run would send, the org typed among it.
     expect(planned.apiRequests.estimate).toBeGreaterThanOrEqual(summary.apiRequests.sent);
@@ -972,8 +977,10 @@ describe('a seed from the command line', () => {
     const beforeGate = org.requests.indexOf('/limits');
     expect(org.requests.slice(0, beforeGate)).toContain('/sobjects/Widget__c/describe');
     // What it sent before its gate, the reads the run sends as it writes,
-    // and the two jobs with the query of the rules.
-    expect(summary.apiRequests.estimate).toBe(beforeGate + (1 + 1 + 2 + 3) + (44 + 14) + 1);
+    // and the two jobs with the query of the rules; and the read after the run.
+    expect(summary.apiRequests.estimate).toBe(
+      beforeGate + (1 + 1 + 2 + 3) + (44 + 14) + 1 + ORG_REACTION_MOST,
+    );
     expect(summary.apiRequests.sent).toBe(org.requests.length);
     expect(summary.apiRequests.estimate).toBeGreaterThanOrEqual(summary.apiRequests.sent);
   });
@@ -1006,8 +1013,8 @@ describe('a seed from the command line', () => {
     expect(org.requests.indexOf('/limits')).toBe(1 + 4);
     expect(summary.apiRequests.sent).toBe(org.requests.length);
     // One REST call of 150 records, the reads the run sends as it writes,
-    // and the five reads before its gate.
-    expect(summary.apiRequests.estimate).toBe(1 + (1 + 1 + 2 + 3) + 5);
+    // and the five reads before its gate; and the read after the run.
+    expect(summary.apiRequests.estimate).toBe(1 + (1 + 1 + 2 + 3) + 5 + ORG_REACTION_MOST);
     expect(summary.apiRequests.estimate).toBeGreaterThanOrEqual(summary.apiRequests.sent);
   });
 });

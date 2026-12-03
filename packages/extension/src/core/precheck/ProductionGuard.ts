@@ -420,6 +420,8 @@ export interface WriteConfirmation {
       readBack?: number;
       deliverability?: number;
       fit?: number;
+      /** The command line's read after the run: never on the panel's question. */
+      observe?: number;
     };
   };
   /**

@@ -34,6 +34,10 @@ import {
   seedInterruptedLine,
 } from './sandforge-seed.js';
 import { typedWord } from './invocation.js';
+import { ORG_REACTION_MOST } from '../src/modules/audit/orgReaction.js';
+
+/** What a run says of the read after it, the user it wrote as not told by this stand-in. */
+const NOT_OBSERVED = 'after the run: not observed: the user the run wrote as is not known';
 
 /*
  * The two lines an environment gives a seed: the template it converted from
@@ -275,9 +279,10 @@ describe('a seed run without the environment’s lines', () => {
             // Three assets in one REST call; the object list, its describe,
             // who the run writes as and the limits from its gate on, read as
             // it writes; the two reads that type the org before a real run
-            // writes.
-            estimate: 1 + (1 + 1 + 2 + 3) + 2,
+            // writes; and the read after the run, at most its budget.
+            estimate: 1 + (1 + 1 + 2 + 3) + 2 + ORG_REACTION_MOST,
             unread: 'the limits the org answered list no DailyApiRequests',
+            parts: { run: 1 + (1 + 1 + 2 + 3) + 2, observe: ORG_REACTION_MOST },
             // What the command sent through the connection's `request`: the
             // read of the limits, the one call this stand-in sends so.
             sent: 1,
@@ -287,8 +292,9 @@ describe('a seed run without the environment’s lines', () => {
           apiRequests: {
             verdict: 'unread',
             // The run typed the org itself, among what it sent before its gate.
-            estimate: 1 + (1 + 1 + 2 + 3),
+            estimate: 1 + (1 + 1 + 2 + 3) + ORG_REACTION_MOST,
             unread: 'the limits the org answered list no DailyApiRequests',
+            parts: { run: 1 + (1 + 1 + 2 + 3), observe: ORG_REACTION_MOST },
             sent: 1,
           },
         }),
@@ -312,6 +318,26 @@ describe('a seed run without the environment’s lines', () => {
       duration: 0,
       timestamp: '2026-10-01T09:00:00.000Z',
     },
+    // This stand-in never says who the session is: the read after the run
+    // is not made, and says why.
+    ...(dryRun
+      ? {}
+      : {
+          orgReaction: {
+            readAfterMs: 0,
+            made: [],
+            late: [],
+            untied: [],
+            handWork: [],
+            jobs: [],
+            looked: 0,
+            notLooked: 0,
+            unread: [],
+            requests: 0,
+            notObserved: 'noUser',
+            reason: 'the user the run wrote as is not known',
+          },
+        }),
     ...(dryRun ? {} : { runFile: RUN_FILE }),
     elapsedMs: 0,
   });
@@ -332,6 +358,8 @@ describe('a seed run without the environment’s lines', () => {
         'executing… (REAL)',
         `run file: ${RUN_FILE} (--remove ${runWord()} takes back what the run creates)`,
         '  Asset: 3 written, 0 refused',
+        '',
+        NOT_OBSERVED,
         '',
       ].join('\n'),
     );
@@ -377,6 +405,8 @@ describe('a seed run without the environment’s lines', () => {
         'seed: 7',
         '',
         `created 3 record(s) in TGT: --remove ${runWord()} takes them back`,
+        '',
+        NOT_OBSERVED,
         '',
         'done in 0ms',
         '',

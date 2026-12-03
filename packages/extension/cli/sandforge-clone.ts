@@ -350,6 +350,13 @@ import {
 import type { AuditDeps, WriteRun } from '../src/modules/audit/auditTrail.js';
 import { auditCliRun } from './auditTrail.js';
 import {
+  cloneOrgReaction,
+  observePartOf,
+  orgReactionJson,
+  orgReactionSaid,
+} from './orgReactionCli.js';
+import { auditOrgReactionOf, orgReactionHelp } from '../src/modules/audit/orgReaction.js';
+import {
   RUN_CANCELLED,
   auditTalliesOf,
   cancelledRunOutcome,
@@ -1383,6 +1390,8 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          file; a dry run, --list-objects and --rehearse write
                          nothing, and add none.
   -h, --help             show this help and exit
+
+${orgReactionHelp()}
 
 Remove what a run created:
   --remove <file>        the summary a run printed with --json, saved to a file,
@@ -9156,19 +9165,24 @@ export async function cliSweepInput(
     signal,
     ofTheRun,
     user,
+    automation: read,
   }: {
     signal?: AbortSignal;
     ofTheRun?: Pick<RunInParts, 'parts' | 'part'>;
     /** The user `--sweep-user` names: the run's when its summary keeps none. */
     user?: string;
+    /** What the target runs on the run's objects, read already: the run's gate's, read again otherwise. */
+    automation?: ForgeTargetAutomation;
   } = {},
 ): Promise<SweepInput> {
   let automation: ForgeTargetAutomation | { error: string };
   try {
-    automation = await targetAutomationReader(conn).read(
-      target,
-      created.map((object) => object.objectApiName),
-    );
+    automation =
+      read ??
+      (await targetAutomationReader(conn).read(
+        target,
+        created.map((object) => object.objectApiName),
+      ));
   } catch (err: unknown) {
     automation = { error: extractErrorMessage(err) };
   }
@@ -9472,9 +9486,10 @@ export function commandSweepTies(input: {
  * user created in its window (`commandSweepTies`): the other runs of this
  * machine that wrote to the org meanwhile, its mute, its earlier removals,
  * and what their sweeps found made for it, and made late. Read for a sweep,
- * its listing, and a preview asked with one.
+ * its listing, a preview asked with one, and the read a run makes as it
+ * ends (`orgReactionCli.ts`). Exported for that read.
  */
-async function summarySweepTies(
+export async function summarySweepTies(
   organizationId: string,
   target: string,
   summary: RunSummary,
@@ -14230,6 +14245,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
         mute: muteLeaseRequests(mute?.plan),
         deliverability: emails?.ofRun.read?.requests ?? 0,
+        ...observePartOf(true),
         sentBefore: sentBeforeTheGate,
         ...(sampled ? { sample: sampled } : {}),
         ...(sampled && args.sample ? { sampleAsked: sampleAskedOf(args.sample) } : {}),
@@ -14271,6 +14287,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         ...(checkpointPlanned ? { checkpoint: checkpointPlanned.estimate } : {}),
         mute: muteLeaseRequests(mute?.plan),
         ...deliverabilityPartOf(emails?.ofRun),
+        ...observePartOf(!args.rehearse),
         sentBefore: sent.target,
         budget,
         target: args.target,
@@ -14546,6 +14563,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ...(checkpointPlanned ? { checkpoint: checkpointPlanned.estimate } : {}),
       mute: muteLeaseRequests(mute?.plan),
       ...deliverabilityPartOf(emails?.ofRun),
+      // And the read of what the target's automation did, as the run ends.
+      ...observePartOf(!args.rehearse && plan.totalRows > 0),
       sentBefore: sentBeforeTheGate().target,
       budget,
       target: args.target,
@@ -15410,8 +15429,29 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const tallies = auditTalliesOf(summary);
   // How it ended, as its entry, its summary, its first line and its exit code say it.
   const status = finishedRunStatus(summary);
+  // When the run ended, on this machine's clock: a removal dates by it a run
+  // whose writes the target did not date, as the wizard dates a history entry.
+  const finishedAt = new Date();
+  // What the target's automation did because of a run that created or wrote
+  // over a record, read once its last write is through, its mute given back
+  // and its checkpoint settled: said after its summary, kept in its entry and
+  // its summary (`orgReactionCli.ts`).
+  const orgReaction =
+    targetOrgId !== undefined && !args.rehearse && summary.successCount + summary.updatedCount > 0
+      ? await cloneOrgReaction({
+          conn: targetConn,
+          target: args.target,
+          organizationId: targetOrgId,
+          document: runDocument(summary, finishedAt, {}, status),
+          automation: targetAutomation,
+          runUserId,
+          sent: () => sentOf(args.target),
+          gate: pricedAtTheGate?.target,
+        })
+      : undefined;
   recordClone({
     outcome: status,
+    ...(orgReaction ? { orgReaction: auditOrgReactionOf(orgReaction) } : {}),
     objects: forgeAuditObjects(tallies),
     ...(sourceOrgId ? { source: { origin: 'org' as const, orgId: sourceOrgId } } : {}),
     carried: forgeCarried(tallies),
@@ -15419,16 +15459,16 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     context: runAudit().context(summary.decisionsApplied),
   });
 
-  // When the run ended, on this machine's clock: a removal dates by it a run
-  // whose writes the target did not date, as the wizard dates a history entry.
-  const finishedAt = new Date();
   const elapsed = elapsedSince(t0, finishedAt.getTime());
 
   // Machine-readable summary for CI/automation. Stable schema. The summary
   // file, when asked for, takes the run's end over what it said as it went:
   // kept before the CSV is written, which could fail once every record was
   // written and left the run with no summary but its journal.
-  const document = runDocument(summary, finishedAt, {}, status);
+  const document = {
+    ...runDocument(summary, finishedAt, {}, status),
+    ...orgReactionJson(orgReaction),
+  };
   keepSummary(document);
 
   // BA reconciliation export. Written before the JSON/text summary so a
@@ -15459,6 +15499,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
 
   if (args.json) {
     process.stdout.write(JSON.stringify(document, null, 2) + '\n');
+    for (const line of orgReactionSaid(
+      orgReaction,
+      'clone',
+      args.summary ?? journalPath,
+      args.target,
+    )) {
+      say(line);
+    }
   } else {
     console.log('');
     console.log(`status:  ${status}`);
@@ -15480,6 +15528,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     if (summary.sample) {
       console.log('');
       for (const line of sampleResultLines(summary.sample, args.source)) console.log(line);
+    }
+    for (const line of orgReactionSaid(
+      orgReaction,
+      'clone',
+      args.summary ?? journalPath,
+      args.target,
+    )) {
+      console.log(line);
     }
     console.log(`\ndone in ${elapsed}ms`);
   }

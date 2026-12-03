@@ -312,6 +312,11 @@ export interface AuditLogEntry {
   /** Of a run whose plan was fitted to the target's storage, what the fit kept; see {@link AuditFit}. */
   fit?: AuditFit;
   /**
+   * What the target's automation did because of the run, read as it ended;
+   * see {@link AuditOrgReaction}. Absent from a run that did not read it.
+   */
+  orgReaction?: AuditOrgReaction;
+  /**
    * Where the run was started. A command line's run, an MCP tool's and a
    * pipeline step's are kept in this machine's trail on disk, which Reports
    * reads beside the panel's own; an entry the panel recorded says nothing
@@ -362,6 +367,32 @@ export interface AuditFit {
   /** Records the fitted run set out to write, and those the unfitted one would have. */
   kept: number;
   inSource: number;
+}
+
+/**
+ * What the audit trail keeps of the read made as a command-line run ended
+ * (`RunOrgReaction`): per object what the target's automation made tied to
+ * the run's records, made late, and what the run's user created tied to
+ * nothing of it; the Apex jobs that user queued in the run's window, by type
+ * and status; the objects looked at and not. Counts only, never a reason, a
+ * name or an id, as {@link AuditMutedAutomation}.
+ */
+export interface AuditOrgReaction {
+  made: AuditOrgReactionCount[];
+  late: AuditOrgReactionCount[];
+  untied: AuditOrgReactionCount[];
+  jobs: Array<{ jobType: string; status: string; count: number; errors: number }>;
+  looked: number;
+  notLooked: number;
+  /** Set when the read stopped at its budget of requests. */
+  cut?: true;
+  notObserved?: 'noWindow' | 'noUser' | 'apiBudget' | 'stopped' | 'failed';
+}
+
+/** Records of one object, counted. */
+export interface AuditOrgReactionCount {
+  objectApiName: string;
+  count: number;
 }
 
 /** A part of the target's automation a read before a run could not take. */

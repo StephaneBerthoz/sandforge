@@ -363,6 +363,25 @@ describe('recordWriteRun', () => {
     }
   });
 
+  it('keeps what the target did after a command-line run, as counts, and nothing of it for a run without', () => {
+    const deps = makeDeps();
+    const orgReaction = {
+      made: [{ objectApiName: 'Task', count: 20 }],
+      late: [],
+      untied: [{ objectApiName: 'Task', count: 2 }],
+      jobs: [{ jobType: 'Queueable', status: 'Failed', count: 1, errors: 1 }],
+      looked: 50,
+      notLooked: 112,
+    };
+
+    recordWriteRun(deps, run({ operationId: 'op-observed', orgReaction }));
+    recordWriteRun(deps, run({ operationId: 'op-plain' }));
+
+    const [plain, observed] = new AuditTrailStore(deps.configStore).list().entries;
+    expect(observed.orgReaction).toEqual(orgReaction);
+    expect(plain).not.toHaveProperty('orgReaction');
+  });
+
   it('says a removal took up what an earlier one left, and when that one ended', () => {
     const deps = makeDeps();
 

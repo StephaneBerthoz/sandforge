@@ -105,6 +105,27 @@ describe('runLine', () => {
     expect(countsLine(entry({ objects: [] }))).toBe('nothing written');
   });
 
+  it('adds what the target did after the run, as its entry keeps it, or that it was not observed', () => {
+    const orgReaction = {
+      made: [{ objectApiName: 'Task', count: 20 }],
+      late: [],
+      untied: [],
+      jobs: [{ jobType: 'Queueable', status: 'Failed', count: 1, errors: 1 }],
+      looked: 50,
+      notLooked: 0,
+    };
+    expect(runLine({ ...entry({ orgReaction }), surface: 'cli' })).toBe(
+      '2026-12-01 10:00:00 cli      seed_execute       success    TGT   12 created · 1 failed, ' +
+        '2 object(s) · after: Task 20 made by automation, 1 Apex job(s) (1 failed)',
+    );
+    expect(
+      runLine({
+        ...entry({ orgReaction: { ...orgReaction, made: [], jobs: [], notObserved: 'stopped' } }),
+        surface: 'cli',
+      }),
+    ).toMatch(/ · after: not observed$/);
+  });
+
   it('says the records the org took back with what the run deleted apart from the deleted', () => {
     expect(
       countsLine(

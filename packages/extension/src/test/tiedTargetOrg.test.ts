@@ -58,6 +58,12 @@ describe('tiedTargetOrg', () => {
     expect(counted.totalSize).toBe(2);
   });
 
+  it('keeps the rows whose column is not the value a != names', async () => {
+    const target = org();
+    const page = await target.conn.query(`SELECT Id FROM Task WHERE Name != '${TASK}'`);
+    expect(page.records).toEqual([{ Id: NOTE }]);
+  });
+
   it('refuses a column the object does not have, as the org does', async () => {
     const target = tiedTargetOrg(USER);
     target.shape('FeedItem', { fields: ['Id', 'CreatedById', 'CreatedDate'] });

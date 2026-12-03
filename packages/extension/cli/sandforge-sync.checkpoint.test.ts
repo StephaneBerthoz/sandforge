@@ -65,6 +65,7 @@ import {
   type WritePathStep,
 } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
 import { CHECKPOINT_STOPPED_WORDS } from '../src/modules/forge/ForgeRunGate.js';
+import { ORG_REACTION_MOST } from '../src/modules/audit/orgReaction.js';
 import { MuteRefusedError, muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 
@@ -472,8 +473,11 @@ describe('sandforge-sync --checkpoint-first', () => {
     // The run's call, the read back and the checkpoint's 68; and what the
     // command sent the target before its gate — its limits, read once —, and
     // who a run writes as, which the dry run does not ask; past the gate,
-    // what the target refused of the run's rows sent again, a call a pass.
-    expect(printed.simulation.writeCheck?.apiRequests?.estimate).toBe(70 + 1 + 2 + 2);
+    // what the target refused of the run's rows sent again, a call a pass;
+    // and the read of what the target's automation did, as a run ends.
+    expect(printed.simulation.writeCheck?.apiRequests?.estimate).toBe(
+      70 + 1 + 2 + 2 + ORG_REACTION_MOST,
+    );
   });
 
   it('names the checkpoint in the run’s file, which outlives the run', async () => {
@@ -544,8 +548,10 @@ describe('sandforge-sync --checkpoint-first', () => {
     expect(printed.simulation.checkpoint).toEqual(ESTIMATE);
     // One call of the run's two accounts, and the checkpoint's 68; its
     // limits, read once, and who a run writes as; what the target refused of
-    // them sent again, a call a pass.
-    expect(printed.simulation.writeCheck?.apiRequests?.estimate).toBe(69 + 1 + 2 + 2);
+    // them sent again, a call a pass; and the read after the run.
+    expect(printed.simulation.writeCheck?.apiRequests?.estimate).toBe(
+      69 + 1 + 2 + 2 + ORG_REACTION_MOST,
+    );
     expect(printed.simulation.writeCheck?.verdict).toBe('asks');
   });
 
@@ -651,7 +657,10 @@ describe('sandforge-sync --checkpoint-first', () => {
     expect(await exitOf(argv('--checkpoint-first'))).toBe(1);
 
     expect(events).toEqual(['scope']);
-    expect(out.join('')).toContain('(68 of them for the checkpoint taken first)');
+    expect(out.join('')).toContain(
+      "(68 of them for the checkpoint taken first, 30 to read what the target's automation did " +
+        'after the run)',
+    );
   });
 
   it('says with --dry-run the refusal a real run would meet, in the command’s words', async () => {

@@ -5,6 +5,7 @@ import type {
   AuditBeforeRun,
   AuditFacets,
   AuditFit,
+  AuditOrgReaction,
   AuditMutedAutomation,
   AuditLogEntry,
   AuditObjectCounts,
@@ -247,6 +248,8 @@ export interface WriteRun {
   beforeRun?: AuditBeforeRun;
   /** Of a run whose plan was fitted to the target's storage, what the fit kept. */
   fit?: AuditFit;
+  /** What the target's automation did because of the run, read as it ended: counts only. */
+  orgReaction?: AuditOrgReaction;
 }
 
 /**
@@ -477,6 +480,7 @@ export function auditEntryOf(
     ...(run.checkpointId ? { checkpointId: run.checkpointId } : {}),
     ...(run.beforeRun ? { beforeRun: { ...run.beforeRun } } : {}),
     ...(run.fit ? { fit: { ...run.fit } } : {}),
+    ...(run.orgReaction ? { orgReaction: run.orgReaction } : {}),
     details: { ...run.details, ...(run.code ? { code: run.code } : {}) },
     timestamp: now.toISOString(),
   };

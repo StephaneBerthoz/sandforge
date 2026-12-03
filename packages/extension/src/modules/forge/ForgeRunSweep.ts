@@ -421,6 +421,12 @@ export interface SweepInput {
   }>;
   /** Stops the sweep before its next call to the org. */
   signal?: AbortSignal;
+  /**
+   * The most objects it counts the records of, when fewer than
+   * {@link SWEEP_LOOK_BOUND}: the read a command line makes as its run ends
+   * (`observeOrgReaction`) looks at fewer, and says how many it left.
+   */
+  lookBound?: number;
 }
 
 /**
@@ -946,7 +952,8 @@ function describesOf(org: RemovalOrg): Describes {
 /**
  * The objects a sweep counts: those it always looks at, the hand-work ones,
  * then the children of the run's objects people work with, up to
- * {@link SWEEP_LOOK_BOUND}; past it, named as not looked at.
+ * {@link SWEEP_LOOK_BOUND}, or the fewer its input asks
+ * (`SweepInput.lookBound`); past it, named as not looked at.
  */
 async function objectsToCount(
   org: RemovalOrg,
@@ -955,6 +962,7 @@ async function objectsToCount(
   describes: Describes,
   listing: ForgeSweepListing,
   stopped: () => boolean,
+  bound: number = SWEEP_LOOK_BOUND,
 ): Promise<{ looked: string[]; notLooked: string[] } | undefined> {
   const listed = await objectsListed(org);
   const inOrg = (name: string): ListedObject | undefined =>
@@ -972,7 +980,7 @@ async function objectsToCount(
       if (said) listing.unread.push({ objectApiName: name, reason: 'The org has no such object.' });
       return;
     }
-    if (looked.length >= SWEEP_LOOK_BOUND) {
+    if (looked.length >= bound) {
       if (!notLooked.includes(spelled)) notLooked.push(spelled);
       return;
     }
@@ -1290,6 +1298,7 @@ async function findTied(
     describes,
     listing,
     stopped,
+    Math.min(SWEEP_LOOK_BOUND, input.lookBound ?? SWEEP_LOOK_BOUND),
   );
   if (!toCount) return halt();
   const { looked, notLooked } = toCount;

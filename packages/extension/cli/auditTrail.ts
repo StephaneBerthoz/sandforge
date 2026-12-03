@@ -19,6 +19,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   AuditObjectCounts,
+  AuditOrgReaction,
   AuditOutcome,
   AuditSurface,
   SyncExecutionResult,
@@ -170,12 +171,15 @@ export function auditRemovalRun(
  * @param orgId - The target's own id.
  * @param result - How the run ended, partial when a bound cut a read.
  * @param target - The target as the command reached it.
+ * @param orgReaction - What the target's automation did because of the run,
+ *   read as it ended (`orgReactionCli.ts`): counts only.
  */
 export function auditSyncRun(
   runId: string,
   orgId: string,
   result: Pick<SyncExecutionResult, 'status' | 'cancelled' | 'objectResults'>,
   target: AuditedOrg,
+  orgReaction?: AuditOrgReaction,
 ): void {
   const objects = syncAuditObjects(result.objectResults ?? []);
   const outcome = syncAuditOutcome(result, objects);
@@ -190,6 +194,7 @@ export function auditSyncRun(
       // Stopped before it wrote, under the code of a cancel, as the panel
       // records it: the entry named no reason.
       ...(outcome === 'stopped' ? { code: RUN_CANCELLED } : {}),
+      ...(orgReaction ? { orgReaction } : {}),
     },
     { target },
   );

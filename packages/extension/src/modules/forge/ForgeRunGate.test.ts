@@ -2421,6 +2421,32 @@ describe('the named parts of a run’s API requests', () => {
     );
   });
 
+  it('names the read after the run among the parts, and never refuses a run for it alone', () => {
+    // With the checkpoint, the run is past what is left whatever it reads after.
+    const refused = apiBudgetCheckOf(
+      { run: 100, checkpoint: 20, observe: 30 },
+      { max: 15_000, remaining: 110 },
+    );
+    expect(refused).toMatchObject({ verdict: 'exceeds', estimate: 150 });
+    expect(apiBudgetRefusal(refused, 'SANDBOX')).toContain(
+      "150 API requests (20 of them for the checkpoint taken first, 30 to read what the target's " +
+        'automation did after the run)',
+    );
+    // Past what is left with the read, within it without: the run goes, the read skipped.
+    const skipped = apiBudgetCheckOf({ run: 100, observe: 30 }, { max: 15_000, remaining: 120 });
+    expect(skipped).toMatchObject({
+      verdict: 'near',
+      estimate: 100,
+      remaining: 120,
+      observeSkipped: true,
+    });
+    expect(apiBudgetRefusal(skipped, 'SANDBOX')).toBeUndefined();
+    // Within what is left with it, the read is priced and kept.
+    const kept = apiBudgetCheckOf({ run: 100, observe: 30 }, { max: 15_000, remaining: 9_000 });
+    expect(kept).toMatchObject({ verdict: 'fits', estimate: 130, parts: { observe: 30 } });
+    expect(kept).not.toHaveProperty('observeSkipped');
+  });
+
   it('asks "near" on the sum, and the question says the parts', () => {
     // 1 550 left of 15 000: the run's 10 leave 1 540, its 100 with the checkpoint
     // 1 450, under a tenth of the day.

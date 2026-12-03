@@ -628,8 +628,9 @@ export const SEED_STORAGE_EXCEEDED = 'SEED_STORAGE_EXCEEDED';
  * @param checkpoint - What the checkpoint the seed takes first would hold and
  *   cost, as the port of the checkpoints scoped it; absent when not asked.
  * @param beside - The requests its read of whether the target delivers its
- *   emails sent (`deliverabilityPartOf`), and those the lease of its mute
- *   sends (`mutePartOf`), counted with the seed's.
+ *   emails sent (`deliverabilityPartOf`), those the lease of its mute sends
+ *   (`mutePartOf`), and the read of what the target's automation did as the
+ *   run ends (`observePartOf`), counted with the seed's.
  * @param path - How its records reach the target, as its requests are
  *   priced: the duplicate rules read with the target's automation, the
  *   partitions of the run, its Bulk API threshold, whether it types the org
@@ -650,7 +651,7 @@ export async function seedStorageGate(
   personObjects: readonly string[],
   target: string,
   checkpoint?: RunCheckpointEstimate,
-  beside: Pick<RunRequestParts, 'deliverability' | 'mute'> = {},
+  beside: Pick<RunRequestParts, 'deliverability' | 'mute' | 'observe'> = {},
   path: SeedWritePath = {},
   room: Pick<AutomationRoom, 'perRecord'> & {
     atMost?: RoomPerRecord[];

@@ -191,6 +191,13 @@ import {
 } from '../src/modules/audit/auditTrail.js';
 import { auditCliRun, auditRemovalRun, stoppedRunOutcome } from './auditTrail.js';
 import {
+  observePartOf,
+  orgReactionJson,
+  orgReactionSaid,
+  seedOrgReaction,
+} from './orgReactionCli.js';
+import { auditOrgReactionOf, orgReactionHelp } from '../src/modules/audit/orgReaction.js';
+import {
   NO_APEX_IN_PRODUCTION,
   readEmailDeliverability,
   runEmailsOf,
@@ -472,6 +479,8 @@ the custom permissions that keep them quiet), with the emails the records make
 it send against what it has left today. A real run past either is refused, and
 writes nothing; a dry run says it would be. Past the storage or the API
 requests, it says the counts --fit share would seed.
+
+${orgReactionHelp()}
 
 Remove what a run created:
   pnpm exec tsx packages/extension/cli/sandforge-seed.ts \\
@@ -2391,7 +2400,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Beside the seed's own, the read of the deliverability and the lease of
   // its mute, from its take to its release: a dry run's mute is planned as a
   // run's, and priced as the run would hold it.
-  const besideTheRun = { ...deliverabilityRequests, ...mutePartOf(mute?.plan) };
+  const besideTheRun = {
+    ...deliverabilityRequests,
+    ...mutePartOf(mute?.plan),
+    // And the read of what the target's automation did, as the run ends.
+    ...observePartOf(writing.length > 0),
+  };
 
   // The data storage the records take against what the target has left,
   // before the first write, as the panel holds a seed: a dry run says what a
@@ -2982,6 +2996,31 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // whatever alias names it then.
   const targetOrgId =
     !args.dryRun && created > 0 ? (typedTarget?.id ?? (await organizationIdOf(conn))) : undefined;
+  // What the target's automation did because of the run, read once its last
+  // write is through, its mute given back and its checkpoint settled: said
+  // after its summary, kept in its entry and its --json (`orgReactionCli.ts`).
+  const orgReaction =
+    targetOrgId !== undefined
+      ? await seedOrgReaction({
+          conn,
+          target: args.target,
+          organizationId: targetOrgId,
+          run: (await runs?.get(runId).catch(() => undefined)) ?? {
+            runId,
+            startedAt,
+            created: result.objectResults.map(({ objectApiName, createdIds }) => ({
+              objectApiName,
+              ids: createdIds,
+            })),
+          },
+          automation: read,
+          runUserId: runUserSaid,
+          ...(mutedAutomation ? { muted: mutedAutomation } : {}),
+          sent: requestsSent,
+          gate: storage.api,
+          interrupted,
+        })
+      : undefined;
   // What it created, for the next storage gate of the target to take off
   // what `/limits` says until Salesforce has counted it: the end of what its
   // gate noted it began, whatever it created.
@@ -3004,6 +3043,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         created: o.createdIds.length,
         failed: o.recordsFailed,
       })),
+      ...(orgReaction ? { orgReaction: auditOrgReactionOf(orgReaction) } : {}),
     };
     noteRunWritten(ended);
     // Its entry in this machine's audit trail, which Reports and Home read:
@@ -3061,6 +3101,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           ...(checkpointSaid ? { checkpoint: checkpointSaid } : {}),
           ...wouldBeRefusedJson(wouldBeRefused),
           result: runUserSaid !== undefined ? { ...result, runUserId: runUserSaid } : result,
+          // What the target's automation did after the run, as it ended.
+          ...orgReactionJson(orgReaction),
           // The run's file, which --remove takes it back from too.
           ...(keptInFile ? { runFile: keptInFile } : {}),
           // A scenario's: what its tests are and where their cases' ids are kept.
@@ -3082,6 +3124,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         2,
       )}\n`,
     );
+    for (const line of orgReactionSaid(orgReaction, 'seed', keptInFile, args.target)) {
+      process.stderr.write(`${line}\n`);
+    }
     if (interrupted) process.stderr.write(`${seedInterruptedLine(keptInFile)}\n`);
     return;
   }
@@ -3115,6 +3160,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       log(line);
     }
   }
+  for (const line of orgReactionSaid(orgReaction, 'seed', keptInFile, args.target)) log(line);
   if (interrupted) {
     process.stderr.write(`${seedInterruptedLine(keptInFile)}\n`);
     return;

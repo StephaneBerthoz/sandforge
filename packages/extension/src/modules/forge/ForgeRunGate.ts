@@ -839,7 +839,11 @@ export function runRequestsEstimate(
  *   created without one, one an object;
  * - `deliverability`: the read of whether the target delivers its emails,
  *   when something that still runs sends one;
- * - `fit`: the reads that fit it to the target's storage.
+ * - `fit`: the reads that fit it to the target's storage;
+ * - `observe`: the read a command-line run makes as it ends of what the
+ *   target's automation did (`observeOrgReaction`), at most its budget. It
+ *   never refuses a run: past what the org has left with it and within it
+ *   without, the run goes and the read is skipped (`observeSkipped`).
  *
  * A part a run does not have is absent, or 0. The refusal and the question
  * "near" are judged on their sum ({@link runRequestsTotal}); each idea adds
@@ -852,10 +856,11 @@ export interface RunRequestParts {
   readBack?: number;
   deliverability?: number;
   fit?: number;
+  observe?: number;
 }
 
 /** The parts of a run's requests beside its own, in the order a refusal names them. */
-const OTHER_PARTS = ['checkpoint', 'mute', 'readBack', 'deliverability', 'fit'] as const;
+const OTHER_PARTS = ['checkpoint', 'mute', 'readBack', 'deliverability', 'fit', 'observe'] as const;
 
 /** What each part beside the run's own is for, as a refusal says it. */
 const PART_WORDS: Readonly<Record<(typeof OTHER_PARTS)[number], string>> = {
@@ -864,6 +869,7 @@ const PART_WORDS: Readonly<Record<(typeof OTHER_PARTS)[number], string>> = {
   readBack: 'to read back the record types the target gave',
   deliverability: 'to read whether the target delivers its emails',
   fit: 'to fit the run to the storage',
+  observe: "to read what the target's automation did after the run",
 };
 
 /** The API requests of a run, every part together. */
@@ -888,6 +894,12 @@ export type ApiBudgetCheck =
       max: number;
       remaining: number;
       parts?: RunRequestParts;
+      /**
+       * Set when the read after the run (`RunRequestParts.observe`) alone
+       * took it past what the org has left: the check is of the run without
+       * it, and the run makes no such read.
+       */
+      observeSkipped?: true;
     }
   | { verdict: 'unread'; estimate: number; unread: string; parts?: RunRequestParts };
 
@@ -916,6 +928,17 @@ export function apiBudgetCheckOf(
   }
   if ('unread' in budget) return { verdict: 'unread', estimate, unread: budget.unread, ...named };
   const { max, remaining } = budget;
+  // The read after the run never refuses it: past what is left with it alone,
+  // the run is judged without it, and goes without it.
+  if (
+    typeof requests !== 'number' &&
+    (requests.observe ?? 0) > 0 &&
+    estimate > remaining &&
+    estimate - (requests.observe ?? 0) <= remaining
+  ) {
+    const without = apiBudgetCheckOf({ ...requests, observe: 0 }, budget);
+    return without.verdict === 'unread' ? without : { ...without, observeSkipped: true };
+  }
   const verdict =
     estimate > remaining
       ? 'exceeds'
@@ -1233,6 +1256,8 @@ export function forgeRequestPartsOf(input: {
   mute?: number;
   /** What the read of whether the target delivers its emails sent (`deliverabilityPartOf`). */
   deliverability?: number;
+  /** What the command line's read after the run sends at most (`RunRequestParts.observe`). */
+  observe?: number;
   /** How the run sends its writes when it writes through the Bulk API; absent, every one by REST. */
   bulk?: ForgeBulkWrites;
   /** The files the run copies, a call each. */
@@ -1292,6 +1317,7 @@ export function forgeRequestPartsOf(input: {
     ...(input.deliverability !== undefined && input.deliverability > 0
       ? { deliverability: input.deliverability }
       : {}),
+    ...(input.observe !== undefined && input.observe > 0 ? { observe: input.observe } : {}),
   };
 }
 
@@ -1702,6 +1728,8 @@ export interface ForgeWriteBudgetInput {
   checkpoint?: RunCheckpointEstimate;
   mute?: number;
   deliverability?: number;
+  /** What the command line's read after the run sends at most: see {@link RunRequestParts}. */
+  observe?: number;
   /** What was sent the target before the gate: see {@link forgeRequestPartsOf}. */
   sentBefore?: number;
   budget: ApiBudget | { unread: string } | undefined;
@@ -2233,6 +2261,8 @@ export async function wholeOrgDryRunOf(input: {
   readBack?: number;
   mute?: number;
   deliverability?: number;
+  /** What the command line's read after the run sends at most: see {@link RunRequestParts}. */
+  observe?: number;
   sentBefore?: () => { target: number; source?: number };
   sample?: WholeOrgSample;
   sampleAsked?: Pick<WholeOrgSampleBudget, 'withinMB' | 'maxTotal'>;
@@ -2268,6 +2298,7 @@ export async function wholeOrgDryRunOf(input: {
     ...(input.checkpoint ? { checkpoint: input.checkpoint } : {}),
     ...(input.mute !== undefined ? { mute: input.mute } : {}),
     deliverability: input.deliverability ?? DELIVERABILITY_READ_MOST,
+    ...(input.observe !== undefined ? { observe: input.observe } : {}),
     ...(sent ? { sentBefore: sent.target } : {}),
     budget,
     target: input.target.org,

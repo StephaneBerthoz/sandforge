@@ -27,6 +27,7 @@ import {
   diskAuditTrail,
 } from '../src/modules/audit/diskAuditTrail.js';
 import { pageOf } from '../src/modules/audit/auditTrail.js';
+import { orgReactionAuditWords } from '../src/modules/audit/orgReaction.js';
 
 const HELP = `sandforge audit — list the runs that wrote to an org from this machine's command line.
 
@@ -147,7 +148,10 @@ export function countsLine(entry: AuditLogEntry): string {
   return `${said.length > 0 ? said.join(' · ') : 'nothing written'}, ${objects.length} object(s)`;
 }
 
-/** The line of one run: when, from where, what, how it ended, the org and its counts. */
+/**
+ * The line of one run: when, from where, what, how it ended, the org and its
+ * counts, and what the target did after it when its entry keeps that.
+ */
 export function runLine(entry: AuditLogEntry): string {
   const when = entry.timestamp.slice(0, 19).replace('T', ' ');
   const code = typeof entry.details['code'] === 'string' ? ` (${entry.details['code']})` : '';
@@ -157,7 +161,8 @@ export function runLine(entry: AuditLogEntry): string {
     entry.action.padEnd(18),
     `${entry.outcome ?? 'unknown'}${code}`.padEnd(10),
     entry.orgAlias ?? entry.orgId ?? '-',
-    `  ${countsLine(entry)}`,
+    // What the target did after a command-line run, as its entry keeps it.
+    `  ${countsLine(entry)}${orgReactionAuditWords(entry.orgReaction)}`,
   ].join(' ');
 }
 

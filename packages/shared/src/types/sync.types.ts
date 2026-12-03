@@ -1164,6 +1164,12 @@ export interface SyncWriteCheck {
      * is known before the run. Absent where the read is sent once.
      */
     readsAgain?: number;
+    /**
+     * Set when the command line's read of what the target's automation did
+     * after the run would alone have taken it past what the target has
+     * left: the run goes without it, and `estimate` leaves it out.
+     */
+    observeSkipped?: true;
   };
   /**
    * What the run comes to before it writes, asked from the page: it writes,

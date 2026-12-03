@@ -81,6 +81,24 @@ describe('appendDiskAuditEntry', () => {
     },
   );
 
+  it('reads back what the target did after a run as the run recorded it', () => {
+    const dir = folder();
+    const orgReaction = {
+      made: [{ objectApiName: 'Task', count: 20 }],
+      late: [],
+      untied: [],
+      jobs: [{ jobType: 'Queueable', status: 'Queued', count: 1, errors: 0 }],
+      looked: 50,
+      notLooked: 0,
+      cut: true as const,
+    };
+    appendDiskAuditEntry(dir, entry({ id: 'observed', orgReaction }), 'cli');
+
+    expect(diskAuditTrail(dir, () => undefined).read()).toEqual([
+      { ...entry({ id: 'observed', orgReaction }), surface: 'cli' },
+    ]);
+  });
+
   it('sets a full trail aside as the previous one and starts the next, both still read', () => {
     const dir = folder();
     mkdirSync(dir, { recursive: true });

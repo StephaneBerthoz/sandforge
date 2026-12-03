@@ -514,6 +514,35 @@ describe('the API requests of a run, priced as its writer sends them', () => {
   });
 });
 
+describe("the command line's read after a Sync run, priced at its gate", () => {
+  const accounts = counted([{ objectApiName: 'Account', operation: 'insert', rows: 20 }]);
+
+  it('prices the read as its observe part, which the panel does not have', async () => {
+    const { api, check } = await measureSyncWrite(accounts, measures({ observe: 30 }));
+    const panel = await measureSyncWrite(accounts, measures());
+
+    expect(api.parts?.observe).toBe(30);
+    expect(check.apiRequests?.estimate).toBe((panel.check.apiRequests?.estimate ?? 0) + 30);
+    expect(panel.api.parts?.observe).toBeUndefined();
+    expect(check.apiRequests).not.toHaveProperty('observeSkipped');
+  });
+
+  it('lets the run through without the read when only the read takes it past what is left', async () => {
+    const panel = await measureSyncWrite(accounts, measures());
+    const own = panel.check.apiRequests?.estimate ?? 0;
+    const tight = { readApiBudget: async () => ({ max: 15_000, remaining: own + 10 }) };
+    const stored = { readStorage: async () => Promise.reject(new Error('INSUFFICIENT_ACCESS')) };
+
+    const { check } = await measureSyncWrite(
+      accounts,
+      measures({ observe: 30, ...tight, ...stored }),
+    );
+
+    expect(check.verdict).not.toBe('refused');
+    expect(check.apiRequests).toMatchObject({ estimate: own, observeSkipped: true });
+  });
+});
+
 describe('what a run sends its target from its gate on, beside its writes', () => {
   const ID = { characters: 20, wide: false };
 

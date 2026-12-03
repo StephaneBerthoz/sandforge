@@ -591,6 +591,13 @@ export interface SyncWriteMeasures {
    * them (`importRunReads`). The read of the deliverability is its own part.
    */
   sentBefore?: () => number;
+  /**
+   * What the command line's read after the run sends at most, priced as its
+   * `observe` part (`RunRequestParts`): never what refuses the run, which
+   * goes without it when only it would take the run past what the target
+   * has left (`apiRequests.observeSkipped`). Absent from the panel's runs.
+   */
+  observe?: number;
 }
 
 /**
@@ -910,6 +917,7 @@ export async function measureSyncWrite(
         ? { readBack: counted.readBack }
         : {}),
       ...deliverability,
+      ...(total > 0 && (measures.observe ?? 0) > 0 ? { observe: measures.observe } : {}),
     },
     budget,
   );
@@ -1014,6 +1022,9 @@ export async function measureSyncWrite(
                   max: api.max,
                 }),
             ...(readsAgain !== undefined ? { readsAgain } : {}),
+            ...('observeSkipped' in api && api.observeSkipped
+              ? { observeSkipped: true as const }
+              : {}),
           },
         }
       : {}),

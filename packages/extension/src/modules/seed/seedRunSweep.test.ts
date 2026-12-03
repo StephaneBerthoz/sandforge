@@ -399,6 +399,36 @@ describe('seedWrittenBetween', () => {
     expect(statements).toHaveLength(3);
   });
 
+  it('reads the first and the last statements of each object alone when told how many it may read', async () => {
+    const ids = Array.from({ length: 1_000 }, (_, i) => fakeId('003', i + 1));
+    const dates = Object.fromEntries(
+      ids.map((id, i) => [
+        id,
+        `2026-10-18T09:${String(Math.floor(i / 20)).padStart(2, '0')}:00.000+0000`,
+      ]),
+    );
+    const { org, statements } = orgDating(dates);
+
+    const written = await seedWrittenBetween(
+      org,
+      [{ objectApiName: 'Contact', ids }],
+      undefined,
+      2,
+    );
+
+    expect(statements).toHaveLength(2);
+    expect(statements[0]).toContain(`'${ids[0]}'`);
+    expect(statements[1]).toContain(`'${ids[999]}'`);
+    expect(written).toEqual({
+      first: '2026-10-18T09:00:00.000Z',
+      last: '2026-10-18T09:49:00.000Z',
+    });
+    // Told nothing, it reads them all.
+    statements.length = 0;
+    await seedWrittenBetween(org, [{ objectApiName: 'Contact', ids }]);
+    expect(statements).toHaveLength(5);
+  });
+
   it('dates nothing when none of the records could be read, and the sweep then sweeps nothing', async () => {
     const { org } = orgDating({});
 
@@ -458,6 +488,28 @@ describe('seedSweepInput', () => {
     });
     expect(input.remap.has(fakeId('003', 1).slice(0, 15))).toBe(true);
     expect(input.automation).toEqual({ creates: ['Task'] });
+  });
+
+  it('dates the run from as few statements as it is told, every record still the run’s', async () => {
+    const ids = Array.from({ length: 1_000 }, (_, i) => fakeId('003', i + 1));
+    const { org, statements } = orgDating(
+      Object.fromEntries(ids.map((id) => [id, '2026-10-18T09:00:00.000+0000'])),
+    );
+
+    const input = await seedSweepInput(
+      org,
+      [{ objectApiName: 'Contact', ids }],
+      { error: 'not read' },
+      undefined,
+      undefined,
+      [],
+      { ties: {} },
+      2,
+    );
+
+    expect(statements).toHaveLength(2);
+    expect(input.created).toEqual([{ objectApiName: 'Contact', ids }]);
+    expect(ids.every((id) => input.remap.has(id.slice(0, 15)))).toBe(true);
   });
 });
 

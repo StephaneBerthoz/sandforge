@@ -1458,6 +1458,32 @@ describe('what a sweep lists', () => {
     // What was found is listed all the same.
     expect(listing.found.map((found) => found.objectApiName)).toContain('Asset');
   });
+
+  it('looks at no more objects than its input bounds it to, and counts the rest as not looked at', async () => {
+    const org = tiedOrg();
+    const children = Array.from({ length: 80 }, (_, n) => `Child${n}__c`);
+    for (const child of children) org.shape(child, {});
+    org.shape('Account', {
+      children: [
+        ...(org.shapes.get('Account')?.children ?? []),
+        ...children.map((childSObject) => ({ childSObject, field: 'Account__c' })),
+      ],
+    });
+
+    const bounded = await listSweep(org, { ...tiedInput(), lookBound: 50 });
+    const counted = (): string[] => org.queries.filter((soql) => soql.startsWith('SELECT COUNT()'));
+
+    expect(bounded.looked).toHaveLength(50);
+    const all = new Set([...bounded.looked, ...(bounded.notLooked ?? [])]);
+    expect(bounded.notLooked).toHaveLength(all.size - 50);
+    expect(counted()).toHaveLength(50);
+    // Unbounded by its input, the sweep looks at them all, under its own bound.
+    org.queries.length = 0;
+    const whole = await listSweep(org, tiedInput());
+    expect(whole.looked).toHaveLength(all.size);
+    expect(whole.notLooked).toBeUndefined();
+    expect(counted()).toHaveLength(all.size);
+  });
 });
 
 describe('what a sweep takes', () => {

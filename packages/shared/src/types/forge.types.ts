@@ -1904,6 +1904,68 @@ export interface ForgeSweepListing {
 }
 
 /**
+ * Apex jobs of one type in one status, as the read after a run counts the
+ * AsyncApexJob rows its user created in its window: counts, never a job's
+ * class, its message or its id.
+ */
+export interface RunOrgReactionJobs {
+  jobType: string;
+  status: string;
+  count: number;
+  /** The sum of the jobs' `NumberOfErrors`. */
+  errors: number;
+}
+
+/**
+ * Why the read after a run said nothing of what the target did: the run's
+ * writes were not dated, the user it wrote as is not known, only that read
+ * would have taken the run past the requests the org has left today, Ctrl-C,
+ * or the read failed.
+ */
+export type RunOrgReactionSkip = 'noWindow' | 'noUser' | 'apiBudget' | 'stopped' | 'failed';
+
+/**
+ * What the target's automation did because of a run, read once the run's
+ * last write is through, as the run's user: the read `--sweep-list` makes,
+ * bounded, its classes counted per object and its names dropped; and the Apex
+ * jobs that user queued in the run's window. Counts, object API names, job
+ * types and statuses only: never a record's id, name or value.
+ */
+export interface RunOrgReaction {
+  /** The span looked in, on the org's clock, as a sweep's (`ForgeSweepWindow`). */
+  window?: ForgeSweepWindow;
+  /** How long after the run's last write the read began, in milliseconds. */
+  readAfterMs: number;
+  /** Tied to the run's records, as the sweep's `made` and `madeOver`: what its automation made. */
+  made: ForgeRemovalLeftCount[];
+  /** Tied to them, but made late or by the org's Automated Process user. */
+  late: ForgeRemovalLeftCount[];
+  /** Created by the run's user in its window, tied to nothing of it. */
+  untied: ForgeRemovalLeftCount[];
+  /** Hand work in the window: never counted as the run's. */
+  handWork: ForgeRemovalLeftCount[];
+  jobs: RunOrgReactionJobs[];
+  /** Set when the read of the jobs stopped at its bound: 200 or more. */
+  jobsOverBound?: true;
+  /** Why the jobs could not be read, when they could not. */
+  jobsUnread?: string;
+  /** Objects looked at, and those past the bound not looked at. */
+  looked: number;
+  notLooked: number;
+  /** Objects that could not be looked at, and why. */
+  unread: ForgeSweepUnread[];
+  /** What the run's mute kept quiet and what still ran. */
+  muted?: ForgeSweepListing['muted'];
+  /** Requests the read sent the target. */
+  requests: number;
+  /** Set when the read stopped at its budget of requests, which this says: what it had not read is not counted. */
+  cutAt?: number;
+  notObserved?: RunOrgReactionSkip;
+  /** Why it was not observed, in SandForge's words. */
+  reason?: string;
+}
+
+/**
  * What a sweep found and left, of one class it keeps unless asked: the records
  * it found per object, and what takes them. A sweep that took all it was asked
  * to ends a success with these still in the org: said with its result, a

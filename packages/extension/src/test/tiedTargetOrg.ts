@@ -139,6 +139,7 @@ function connOf(org: TiedOrgState, shapes: Map<string, TiedShape>, user: string)
       kept = kept.filter((row) => {
         const held = row[field];
         if (op === '!=' && raw === 'null') return held !== null && held !== undefined;
+        if (op === '!=') return !sameValue(held, quoted ?? raw);
         if (op === '=')
           return sameValue(held ?? (field === 'IsDeleted' ? false : held), quoted ?? raw);
         if (op === '>') return String(held) > (quoted ?? raw);

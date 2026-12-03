@@ -254,6 +254,13 @@ import {
 } from '../src/modules/forge/ForgeRunGate.js';
 import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { auditRemovalRun, auditSyncRun } from './auditTrail.js';
+import {
+  observePartOf,
+  orgReactionJson,
+  orgReactionSaid,
+  syncOrgReaction,
+} from './orgReactionCli.js';
+import { auditOrgReactionOf, orgReactionHelp } from '../src/modules/audit/orgReaction.js';
 import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
 import {
   NO_APEX_IN_PRODUCTION,
@@ -655,6 +662,8 @@ than the target has left, or make the target's automation send more emails
 than it has left today; --dry-run says what it would meet. A run of a saved
 configuration leaves as they are the records an earlier run of it copied that
 are still in the target, and inserts the others.
+
+${orgReactionHelp()}
 
 Exit codes: 0 the run finished, some of its records refused included (read
 the summary for per-object failures), or the removal took every record it set
@@ -2668,6 +2677,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // checkpoint's scope and the limits it read, who the run writes as —
     // which a dry run, keeping no file, does not read, and says it would.
     sentBefore: () => requestsSent() + (args.dryRun ? RUN_USER_REQUESTS : 0),
+    // And the read of what the target's automation did, as a run ends.
+    ...observePartOf(true),
     ...(countTarget ? { countTarget } : {}),
     // The fields that read names, from the describe the run holds: an
     // object too wide for one statement is read in column groups.
@@ -3286,8 +3297,42 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // and the run partial.
   sayReadCuts();
   const ended = statusWithReadCuts(result.status, [...readCuts.values()]);
-  if (!args.dryRun && typed)
-    auditSyncRun(kept.runId, typed.id, { ...result, status: ended }, targetSession);
+  // What the target's automation did because of a run that created or wrote
+  // over a record, read once its last write is through, its mute given back
+  // and its checkpoint settled: said after its summary, kept in its entry and
+  // its --json (`orgReactionCli.ts`).
+  const orgReaction =
+    targetOrgId !== undefined && [...created, ...overwritten].some(({ ids }) => ids.length > 0)
+      ? await syncOrgReaction({
+          conn: targetConn,
+          target: args.target,
+          organizationId: targetOrgId,
+          run: {
+            runId: kept.runId,
+            startedAt,
+            created,
+            overwritten,
+            ...(firstWrittenAt ? { firstWrittenAt } : {}),
+            ...(lastWriteAt ? { lastWriteAt } : {}),
+            ...(lastWrittenAt ? { lastWrittenAt } : {}),
+          },
+          automation: automationRead,
+          runUserId: runUserSaid,
+          ...(mutedAutomation ? { muted: mutedAutomation } : {}),
+          sent: requestsSent,
+          gate: gateCheck?.apiRequests,
+          interrupted: interrupted !== undefined,
+        })
+      : undefined;
+  if (!args.dryRun && typed) {
+    auditSyncRun(
+      kept.runId,
+      typed.id,
+      { ...result, status: ended },
+      targetSession,
+      orgReaction && auditOrgReactionOf(orgReaction),
+    );
+  }
 
   if (args.json) {
     process.stdout.write(
@@ -3311,6 +3356,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             status: ended,
             ...(runUserSaid !== undefined ? { runUserId: runUserSaid } : {}),
           },
+          // What the target's automation did after the run, as it ended.
+          ...orgReactionJson(orgReaction),
           // Each object whose read the bound stopped short: copied in part.
           ...readCutJson(),
           // The checkpoint it took of what it writes before its first write
@@ -3343,6 +3390,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         2,
       )}\n`,
     );
+    for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) say(line);
     if (interrupted) process.exit(stopExitCode(interrupted));
     endWith(runExitCode(ended, args.failOnPartial));
     return;
@@ -3436,6 +3484,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           : 'run with --json and save the summary to a file, and --remove takes them back from it'),
     );
   }
+  for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) log(line);
   log(`\ndone in ${elapsedMs}ms`);
   if (interrupted) process.exit(stopExitCode(interrupted));
   // A run whose every record the target refused exited 0, as one that wrote
