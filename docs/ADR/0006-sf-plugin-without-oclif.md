@@ -36,8 +36,9 @@ Three things stood in the way, each measured against sf 2.154.4
   into `lib/sf/sandforge/`, each with a static `run`, `strict = false` and no
   flags, and `oclif.manifest.json` beside them. The package keeps no
   dependency; its archive grows by 4,083 bytes.
-- **In sf's process.** A command's `run` hands its words, unchanged, to the
-  dispatcher `bin/sandforge.mjs` runs: no `--` removed, no flag added. One
+- **In sf's process.** A command's `run` hands its words, unchanged but for
+  sf's `-o` (below), to the dispatcher `bin/sandforge.mjs` runs: no `--`
+  removed, no flag added. One
   process, one signal: `sf sandforge mcp` ends on 130 on SIGINT, as
   `node bin/sandforge.mjs mcp` does, and exit codes 0, 1 and 2 come back as
   they are. The class first refuses a Node older than 20.19, in the words of
@@ -50,9 +51,11 @@ Three things stood in the way, each measured against sf 2.154.4
   `npx sandforge clone --help`. It costs a small module loaded by every sf
   command, within the noise of sf's start (medians of 0.71 s with it and
   0.77 s without, over ten alternating runs).
-- **Never sf's default org.** No command reads `--target-org` or sf's default
-  org, and none will for a write: a write needs the org named by its alias,
-  under sf as under npx.
+- **Never sf's default org.** No command reads sf's default org, and none
+  will for a write: a write needs the org named by its alias, under sf as
+  under npx. From 1.87.0, `-o` or `--target-org` typed under sf is read as
+  the command's one org flag, `--org` or `--target`, and refused on a command
+  of two orgs: a synonym of the alias typed, never the default org.
 - **`sf sandforge:hardis-commands`**, hidden, gives sfdx-hardis four menu
   entries, each read only and reaching no org: `sf sandforge --help`,
   `sf sandforge seed --list-templates`, `sf sandforge env validate` and

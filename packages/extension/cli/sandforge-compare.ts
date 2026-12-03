@@ -81,6 +81,11 @@ import {
 
 const HELP = `sandforge compare — compare two orgs the way the Compare page does, without the editor, and deploy what differs as its Deploy tab does.
 
+Examples (SRC and DEV stand for the sf aliases of your orgs):
+  pnpm exec tsx packages/extension/cli/sandforge-compare.ts --source SRC --target DEV --type ApexClass
+  pnpm exec tsx packages/extension/cli/sandforge-compare.ts --source SRC --target DEV --deploy ApexClass:Invoicing --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-compare.ts --source SRC --target DEV --deploy ApexClass:Invoicing --yes
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-compare.ts --source <alias> --target <alias> [options]
   pnpm exec tsx packages/extension/cli/sandforge-compare.ts --source <alias> --target <alias> --deploy <Type:Name> (--dry-run | --yes) [options]

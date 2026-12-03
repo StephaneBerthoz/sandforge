@@ -201,6 +201,7 @@ import {
   type EnvDryRun,
   type EnvRunPreview,
 } from './env/envPlan.js';
+import { planSummaryMarkdown, writePlanSummary } from './env/envPlanSummary.js';
 import { outputLines, outputOf, outputSetAsideLine, outputStateOf } from './env/envOutput.js';
 import { envRunsKept, recoverEnvState, recoverLines } from './env/envRecover.js';
 import {
@@ -240,6 +241,11 @@ import { commandOf } from './invocation.js';
 
 const HELP = `sandforge env — apply a sandforge.yaml to an org: the data an environment needs, declared in
 your repository, created, kept and taken back, without the editor.
+
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts plan --org DEV
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts apply --org DEV
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts destroy --org DEV
 
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-env.ts <command> [--file <sandforge.yaml>] --org <alias> [options]
@@ -293,6 +299,9 @@ plan:
                              that holds the file, unless --out-in-repository
   --out-in-repository        keep it inside that repository all the same, in a folder of it
                              that is never committed
+  --summary <file.md>        write the plan in Markdown there too, for a pull request: names
+                             and counts, never an Id, a username or a word the org said; under
+                             GitHub Actions, appended to the job's step summary as well
 apply:
   --plan <file>              apply the plan plan --out kept there, with the switches it was made
                              with, or refuse it, writing nothing
@@ -515,7 +524,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-no-state',
       '--out-in-repository',
     ],
-    values: ['--file', '--org', '--alias', '--replace', '--out'],
+    values: ['--file', '--org', '--alias', '--replace', '--out', '--summary'],
   },
   apply: {
     words: 1,
@@ -617,6 +626,8 @@ export interface CliArgs {
   out?: string;
   /** plan: keep it inside the file's repository all the same. */
   outInRepository: boolean;
+  /** plan: where to write the plan in Markdown, absolute. */
+  summary?: string;
   /** apply: the plan `plan --out` kept, absolute. */
   plan?: string;
   /** apply: where the handoff note is written, absolute. */
@@ -754,6 +765,7 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
     );
   }
   const handoff = single('--handoff');
+  const summary = single('--summary');
   if (out === undefined && handoff === undefined && args.includes('--out-in-repository')) {
     refuseLine(
       command === 'apply'
@@ -832,6 +844,7 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
     outInRepository: args.includes('--out-in-repository'),
     ...(plan !== undefined ? { plan: resolve(cwd, plan) } : {}),
     ...(handoff !== undefined ? { handoff: resolve(cwd, handoff) } : {}),
+    ...(summary !== undefined ? { summary: resolve(cwd, summary) } : {}),
     save: args.includes('--save'),
     failOnFindings: args.includes('--fail-on-findings'),
   };
@@ -2482,6 +2495,13 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           });
           await writeSavedPlan(args.out, saved);
           say(savedPlanLine(args.out, saved));
+        }
+        if (args.summary !== undefined) {
+          const [file, step] = await writePlanSummary(args.summary, planSummaryMarkdown(plan));
+          say(
+            `summary of the plan written to ${file}` +
+              (step !== undefined ? `, and to the job's step summary, ${step}` : ''),
+          );
         }
         answerJson(plan);
         const changed = args.failOnChange && planChanges(plan);

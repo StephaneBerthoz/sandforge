@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOOLS, dispatchOf, helpText, main, toolFile, versionOf, type Tool } from './sandforge.js';
 import { commandOf } from './invocation.js';
+import { PREBUILT_SEED_TEMPLATES as SEED_TEMPLATES } from '@sandforge/shared';
+import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
+import { AUTO_PERSONAL_TEMPLATE } from '../src/modules/dataops/automaticTemplate.js';
 
 const here = __dirname;
 
@@ -69,6 +72,8 @@ describe('sandforge, the scripts of this folder under one command', () => {
   });
 
   it('answers its own help and version before any script', () => {
+    // Alone, it is a first step, not a mistake: its help, on 0.
+    expect(dispatchOf([])).toEqual({ kind: 'help' });
     expect(dispatchOf(['--help'])).toEqual({ kind: 'help' });
     expect(dispatchOf(['-h'])).toEqual({ kind: 'help' });
     expect(dispatchOf(['help'])).toEqual({ kind: 'help' });
@@ -76,8 +81,7 @@ describe('sandforge, the scripts of this folder under one command', () => {
     expect(dispatchOf(['-v'])).toEqual({ kind: 'version' });
   });
 
-  it('refuses a line with no command, a word that is none, and a flag before the command', () => {
-    expect(dispatchOf([])).toMatchObject({ kind: 'refused' });
+  it('refuses a word that is no command, and a flag before the command', () => {
     expect(dispatchOf(['deploy'])).toEqual({
       kind: 'refused',
       reason: '"deploy" is not a command of sandforge.',
@@ -108,6 +112,88 @@ describe('sandforge, the scripts of this folder under one command', () => {
       );
     }
     expect(help).toContain('claude mcp add sandforge -- npx -y sandforge mcp');
+  });
+
+  it('opens on four first steps, each a line to copy that writes nothing, before its usage', () => {
+    const help = helpText();
+    const [title = '', start = ''] = help.split('\n\nStart here');
+    // The first paragraph is what sf says of the plugin: it stays the title.
+    expect(title).toMatch(/^sandforge — SandForge's command lines/);
+    expect(help.indexOf('Start here')).toBeLessThan(help.indexOf('\nUsage:'));
+    const lines = start
+      .slice(0, start.indexOf('\nUsage:'))
+      .split('\n')
+      .filter((line) => line.startsWith('    '))
+      .map((line) => line.trim());
+    // Written as every help writes a line to run, which the npm package
+    // rewrites to npx sandforge <command>.
+    const run = (tool: Tool) => `pnpm exec tsx packages/extension/cli/sandforge-${tool}.ts`;
+    expect(lines).toEqual([
+      `${run('seed')} --target DEV --template prebuilt-minimal-demo --dry-run`,
+      `${run('clone')} --record RECORD_ID --source SRC --target DEV --dry-run`,
+      `${run('dataops')} anonymize --org DEV --template tpl-auto-personal --dry-run`,
+      `${run('env')} plan --org DEV`,
+    ]);
+    // Each names a template that ships, and holds nothing a shell reads as a redirection.
+    expect(SEED_TEMPLATES.map((template) => template.id)).toContain('prebuilt-minimal-demo');
+    expect(
+      [...ANONYMIZATION_TEMPLATES, AUTO_PERSONAL_TEMPLATE].map((template) => template.id),
+    ).toContain('tpl-auto-personal');
+    for (const line of lines) expect(line).not.toMatch(/[<>|]/);
+    expect(start).toContain('sf alias list');
+  });
+
+  it("opens each command's help on three examples before its usage, the first writing nothing", () => {
+    // The first line a reader copies reads the org and writes nothing to it:
+    // a dry run, or where a command has none, what it runs to say a run.
+    const FIRST: Partial<Record<Tool, RegExp>> = {
+      autopilot: / --plan-only$/,
+      backup: / --list /,
+      checkpoint: / take --org /,
+      compare: /^(?!.* --deploy )/,
+      env: / plan --org /,
+      monitor: /^/,
+      pipeline: / plan --file /,
+    };
+    // The helpers whose lines a help prints, by the file each is in.
+    const HELP_HELPERS = {
+      checkpointFirstHelp: 'beforeRunCheckpoint.ts',
+      dataOpsAutomationHelp: 'dataOpsAutomationCli.ts',
+    };
+    // The MCP server is started by an agent's client, as its usage says, and runs nothing alone.
+    for (const tool of scripts.filter((name) => name !== 'mcp') as Tool[]) {
+      const source = readFileSync(join(here, `sandforge-${tool}.ts`), 'utf8');
+      const help = /const HELP = `([\s\S]*?)`;/.exec(source)?.[1] ?? '';
+      const at = help.indexOf('\n\nExamples');
+      const usage = help.indexOf('\nUsage:');
+      expect(at, `sandforge ${tool}: no examples`).toBeGreaterThan(0);
+      expect(at, `sandforge ${tool}: examples after its usage`).toBeLessThan(usage);
+      const lines = help
+        .slice(at, usage)
+        .split('\n')
+        .filter((line) => line.startsWith('  '))
+        .map((line) => line.trim());
+      expect(lines, `sandforge ${tool}`).toHaveLength(3);
+      // The rest of the help, with the lines a helper it calls prints.
+      const rest = [
+        help.slice(usage),
+        ...Object.entries(HELP_HELPERS)
+          .filter(([helper]) => help.includes(`\${${helper}(`))
+          .map(([, file]) => readFileSync(join(here, file), 'utf8')),
+      ].join('\n');
+      const run = `pnpm exec tsx packages/extension/cli/sandforge-${tool}.ts `;
+      for (const line of lines) {
+        expect(line.startsWith(run), line).toBe(true);
+        expect(line, 'nothing a shell reads as input or a pipe').not.toMatch(/[<|]/);
+        // Each flag is one the rest of the help names, and the command reads.
+        for (const [flag] of line.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)) {
+          expect(rest, `sandforge ${tool}: ${flag}`).toContain(flag);
+        }
+      }
+      expect(lines[0], `sandforge ${tool}: its first example writes`).toMatch(
+        FIRST[tool] ?? / --dry-run$/,
+      );
+    }
   });
 
   it('names what dataops does past masking: its verify and its templates', () => {
@@ -171,6 +257,15 @@ describe('sandforge, the scripts of this folder under one command', () => {
           `${Object.keys(TOOLS).join(', ')}. Run with --help.\n`,
       );
       expect(out).toEqual([]);
+    });
+
+    it('prints its help on stdout, ending on 0, when no command is named', async () => {
+      const load = vi.fn(async () => undefined);
+      await main(['/bin/node', 'sandforge.ts'], load);
+      expect(load).not.toHaveBeenCalled();
+      expect(out).toEqual([helpText()]);
+      expect(err).toEqual([]);
+      expect(process.exitCode).toBeUndefined();
     });
 
     it('prints its help on stdout and its version, ending on 0', async () => {

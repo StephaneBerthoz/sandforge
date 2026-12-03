@@ -1,214 +1,153 @@
-# SandForge — GitLab CI/CD Pipeline (EXAMPLE)
+# SandForge in the CI of a Salesforce project — GitLab CI (EXAMPLE)
 #
-# Honest example built on what actually exists in this repo:
-#   1. Quality gates   — pnpm validate (build:shared, typecheck, lint, tests, i18n, build)
-#   2. Clone (dry-run) — packages/extension/cli/sandforge-clone.ts via tsx, its
-#                        JSON summary written to clone-summary.json as it goes,
-#                        its journal kept under sandforge-journal/
-#   3. Removal (opt-in) — the same script with --remove clone-summary.json takes
-#                        back what that clone created, and nothing else
-#   4. VSIX package    — pnpm package, uploaded as an artifact
-#   5. Notify          — Slack message when any job failed
+# For your project's repository, which commits a sandforge.yaml at its root
+# (docs/environments.md). Each job runs the sandforge npm package at the
+# release SANDFORGE names, under Node 22, with the Salesforce CLI logged in
+# with a JWT; nothing of SandForge is checked out or built:
+#   env-plan        a merge request: what an apply would do, in Markdown kept
+#                   with the job, exit 3 when the org no longer holds the
+#                   environment as applied; writes nothing
+#   env-tests       the default branch: apply, your tests, destroy
+#   before-refresh  a pipeline run with SANDFORGE_EVENT=sandbox-refresh-planned,
+#                   the day before a sandbox's refresh: what the refresh takes
+#   after-refresh   a pipeline run with SANDFORGE_EVENT=sandbox-refreshed: the
+#                   sandbox handed back to its testers
 #
-# There is no installed `sandforge` command: each headless tool is a script of
-# packages/extension/cli/, run with tsx from a checkout. See ci-examples/README.md.
-#
-# Prerequisites for the org-touching stages (clone and removal, dry-run default):
-#   - CI/CD variables (masked):
-#     - SFDX_AUTH_URL_SOURCE: sfdx auth URL of the source org
-#     - SFDX_AUTH_URL_TARGET: sfdx auth URL of the target sandbox
-#   - CI/CD variables:
-#     - SANDFORGE_SF_ORGS: set to "true" to enable the clone job
-#     - SF_CLONE_RECORD_ID: Salesforce record Id to clone (e.g. 500...)
-#   - SLACK_WEBHOOK_URL (optional): failure notifications
-#
-# `main` below stands for your default branch; rename it if yours differs.
+# CI/CD variables: SF_ENV_USERNAME, SF_ENV_CLIENT_ID (masked) and
+# SF_ENV_JWT_KEY, of type File, the key itself. For the refresh jobs:
+# SF_UAT_USERNAME, SF_UAT_CLIENT_ID (masked), SF_UAT_JWT_KEY (File) and
+# SF_SANDBOX_MY_DOMAIN (acme--uat). See ci-examples/README.md.
 
-image: node:24
-
-# Cache pnpm store across pipeline runs
-cache:
-  key: ${CI_COMMIT_REF_SLUG}
-  paths:
-    - .pnpm-store
+image: node:22
 
 variables:
-  DRY_RUN: 'true'
-  # "true" removes what a real clone created at the end of the clone job.
-  REMOVE_AFTER: 'false'
-  # "true" clones for real although flows or Apex triggers of the target fire
-  # as the records are inserted: without it, such a clone writes nothing.
-  ACCEPT_AUTOMATION: 'false'
-  # "true" clones for real although the target delivers the emails of what
-  # still runs, or would not say whether it does: without it, such a clone
-  # writes nothing, and ACCEPT_AUTOMATION never stands for it.
-  ACCEPT_EMAILS: 'false'
-  # "true" takes a checkpoint of what the clone writes before its first write;
-  # a dry run says what it would hold and cost. It stays in sandforge-journal/
-  # checkpoints, unencrypted, and goes with the job: rewind to it in this job,
-  # and never add that folder to the artifacts.
-  CHECKPOINT_FIRST: 'false'
-  # "true" has the removal delete too what it ties to the clone of what the
-  # target's automation made; add --sweep-late to its call for what came late.
-  REMOVAL_SWEEP: 'false'
-  # "true" removes all the same although flows or Apex triggers of the target
-  # fire as the records are deleted: without it, such a removal deletes nothing.
-  ACCEPT_REMOVAL_AUTOMATION: 'false'
+  # The release these jobs run: the lines it prints to take a run back name it too.
+  SANDFORGE: sandforge@1.86.0
+  # Outside the repository that holds the file: inside it, every command but
+  # validate refuses, exit 2. One per job, filled from the cache.
+  SANDFORGE_JOURNAL_DIR: $CI_BUILDS_DIR/sandforge-journal-$CI_JOB_ID
+  ACCEPT_NO_STATE:
+    value: ''
+    description: '--accept-no-state, once, for the first apply to an org that holds nothing of the environment'
+  SANDFORGE_EVENT:
+    value: ''
+    description: 'sandbox-refresh-planned the day before a refresh, sandbox-refreshed once it is done'
 
 stages:
-  - quality
-  - clone
-  - package
-  - notify
+  - plan
+  - test
+  - refresh
 
-# ── Quality gates ────────────────────────────────────────────
-quality:
-  stage: quality
-  script:
-    # pnpm comes from the `packageManager` pin in package.json.
-    - corepack enable
-    - pnpm config set store-dir .pnpm-store
-    - pnpm install --frozen-lockfile
-    # Chains build:shared → typecheck → lint → test → check:i18n → build.
-    # build:shared has to run first: the other packages import
-    # @sandforge/shared from its dist/, so a bare `pnpm typecheck` on a fresh
-    # checkout dies there. Split the script lines only with build:shared first.
-    - pnpm validate
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-    - if: $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-
-# ── Forge clone + removal (real CLI, dry-run default) ────────
-clone:
-  stage: clone
-  variables:
-    # The clone's journal, line by line as it writes, ids only: what --remove
-    # takes a run back from however it ended — killed at the job's timeout
-    # included — kept in the project directory and with the artifacts. In the
-    # runner's home it went away with the runner.
-    SANDFORGE_JOURNAL_DIR: '$CI_PROJECT_DIR/sandforge-journal'
-  script:
-    - corepack enable
-    - npm install -g @salesforce/cli
-    - pnpm config set store-dir .pnpm-store
-    - pnpm install --frozen-lockfile
-    - pnpm build:shared
-    # Authenticate both orgs; the CLIs shell out to `sf org display`. The URLs
-    # go to a private directory, removed once both logins are done, or by the
-    # trap when the job's shell exits after a failed one: self-hosted runners
-    # keep /tmp between jobs.
-    - |
-      umask 077
-      auth_dir=$(mktemp -d)
-      trap 'rm -rf "$auth_dir"' EXIT
-      printf '%s' "$SFDX_AUTH_URL_SOURCE" > "$auth_dir/source.txt"
-      printf '%s' "$SFDX_AUTH_URL_TARGET" > "$auth_dir/target.txt"
-      sf org login sfdx-url --sfdx-url-file "$auth_dir/source.txt" --alias ci-source
-      sf org login sfdx-url --sfdx-url-file "$auth_dir/target.txt" --alias ci-target
-      rm -rf "$auth_dir"
-    - |
-      DRY_FLAG=""
-      [ "$DRY_RUN" = "true" ] && DRY_FLAG="--dry-run"
-      AUTOMATION_FLAG=""
-      [ "$ACCEPT_AUTOMATION" = "true" ] && AUTOMATION_FLAG="--accept-automation"
-      EMAILS_FLAG=""
-      [ "$ACCEPT_EMAILS" = "true" ] && EMAILS_FLAG="--accept-emails"
-      CHECKPOINT_FLAG=""
-      [ "$CHECKPOINT_FIRST" = "true" ] && CHECKPOINT_FLAG="--checkpoint-first"
-      # --summary writes the summary as the run goes, after each object it
-      # ends: a clone that fails part way keeps there what it created, where
-      # its stdout carries nothing. stdout is kept beside it.
-      pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
-        --record "$SF_CLONE_RECORD_ID" \
-        --source ci-source \
-        --target ci-target \
-        --upsert \
-        $DRY_FLAG \
-        $AUTOMATION_FLAG \
-        $EMAILS_FLAG \
-        $CHECKPOINT_FLAG \
-        --json \
-        --summary clone-summary.json \
-        --remap-csv remap.csv \
-        --audit clone-audit.json \
-        > clone-output.json
-    # Your checks against the cloned records go here.
-    #
-    # Takes back what the clone created, from the summary it saved: never a
-    # record the target already held, and not one changed since the clone (add
-    # --include-changed when your checks change them). A dry run created
-    # nothing and its summary is refused, so this runs after a real clone only.
-    # What the removal wrote to the records it kept goes to
-    # clone-summary.removals.json, which a later --remove of the same summary
-    # reads: both are kept with the artifacts. It deletes nothing and exits 1
-    # when the target's flows or triggers fire as the records are deleted,
-    # unless ACCEPT_REMOVAL_AUTOMATION says to go on.
-    - |
-      if [ "$DRY_RUN" != "true" ] && [ "$REMOVE_AFTER" = "true" ]; then
-        REMOVAL_AUTOMATION_FLAG=""
-        [ "$ACCEPT_REMOVAL_AUTOMATION" = "true" ] && REMOVAL_AUTOMATION_FLAG="--accept-automation"
-        SWEEP_FLAG=""
-        [ "$REMOVAL_SWEEP" = "true" ] && SWEEP_FLAG="--sweep"
-        pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
-          --remove clone-summary.json \
-          --target ci-target \
-          $REMOVAL_AUTOMATION_FLAG \
-          $SWEEP_FLAG \
-          --json \
-          --audit clone-audit.json \
-          > clone-removal.json
-      fi
-  artifacts:
+# A cache holds folders of the project only: the journal directory is copied
+# out of it before the first command, and back into it after the last,
+# whatever the job came to but a timeout, after which GitLab runs no
+# after_script: keep the job's timeout above the apply's. One resource group
+# per org: no two jobs apply to it at once. The key is a File variable: the
+# runner writes it, readable by the job alone, and removes it when the job ends.
+.env-org:
+  resource_group: sandforge-env-$SF_ENV_USERNAME
+  cache:
+    key: sandforge-env-$SF_ENV_USERNAME
     paths:
-      - clone-summary.json
-      - clone-output.json
-      - clone-summary.removals.json
-      - clone-removal.json
-      - clone-audit.json
-      - remap.csv
-      - sandforge-journal/forge-runs
-    expire_in: 30 days
+      - .sandforge-journal/
     when: always
-  rules:
-    # Only when sf org secrets and a record to clone have been configured
-    - if: $SANDFORGE_SF_ORGS == "true" && $SF_CLONE_RECORD_ID
+  before_script:
+    - npm install -g @salesforce/cli
+    - mkdir -p .sandforge-journal "$SANDFORGE_JOURNAL_DIR"
+    - cp -a .sandforge-journal/. "$SANDFORGE_JOURNAL_DIR"/
+    - sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$SF_ENV_JWT_KEY" --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
+  after_script:
+    - rm -rf .sandforge-journal && mkdir .sandforge-journal
+    - cp -a "$SANDFORGE_JOURNAL_DIR"/. .sandforge-journal/
 
-# ── VSIX package ─────────────────────────────────────────────
-package:
-  stage: package
+# Writes nothing, to the org or to the state: what apply would create, keep,
+# replace and take back, names and counts only, and exit 3 when the org no
+# longer holds the environment as applied.
+env-plan:
+  extends: .env-org
+  stage: plan
   script:
-    - corepack enable
-    - pnpm config set store-dir .pnpm-store
-    - pnpm install --frozen-lockfile
-    - pnpm package
+    - npx -y "$SANDFORGE" env plan --file sandforge.yaml --org ci-env --fail-on-drift --summary env-plan.md
   artifacts:
+    # Linked from the merge request.
+    expose_as: 'sandforge env plan'
     paths:
-      - sandforge.vsix
+      - env-plan.md
+    when: always
     expire_in: 30 days
   rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-    - if: $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $SF_ENV_USERNAME
 
-# ── Failure notification ─────────────────────────────────────
-# A job of its own, so a failed quality or clone job is reported too: an
-# after_script only ever sees the job it belongs to.
-notify:
-  stage: notify
+# --yes: a CI job has no terminal to type the alias at. A Developer Edition
+# org or a sandbox with no state refuses the apply, exit 1: run the first
+# pipeline by hand with ACCEPT_NO_STATE=--accept-no-state, once, knowing the
+# org holds nothing of the environment. The destroy takes the environment
+# back whatever the tests came to, the last resource first, into the recycle
+# bin; it exits 3 when it left records, the state kept for the next destroy.
+# A destroy that took everything back keeps the state too: the next apply
+# creates the resources again, with no --accept-no-state.
+env-tests:
+  extends: .env-org
+  stage: test
   script:
-    - |
-      if [ -z "$SLACK_WEBHOOK_URL" ]; then
-        echo "No SLACK_WEBHOOK_URL variable configured, skipping notification"
-        exit 0
-      fi
-      curl -X POST "$SLACK_WEBHOOK_URL" \
-        -H 'Content-Type: application/json' \
-        -d "{\"text\": \"SandForge Pipeline FAILED on $CI_PROJECT_NAME ($CI_COMMIT_REF_NAME) — $CI_PIPELINE_URL\"}"
+    - npx -y "$SANDFORGE" env apply --file sandforge.yaml --org ci-env --yes $ACCEPT_NO_STATE
+    - TESTS_FAILED=0
+    # Your tests against ci-env go here, each as `<your test command> || TESTS_FAILED=1`:
+    # the destroy runs whatever they came to, and the job fails after it.
+    - npx -y "$SANDFORGE" env destroy --file sandforge.yaml --org ci-env --yes
+    - exit $TESTS_FAILED
   rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-      when: on_failure
-    - if: $CI_PIPELINE_SOURCE == "web"
-      when: on_failure
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-      when: on_failure
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $SF_ENV_USERNAME && $SANDFORGE_EVENT == ""
+
+# For a sandbox the file lists by its My Domain ({ myDomain: acme--uat }),
+# which a refresh keeps: the cache is keyed by it, and holds the state of
+# before, which proves the refresh, and the checkpoint the replay reads, the
+# testers' records unencrypted, which the pipeline alone reads.
+.env-sandbox:
+  stage: refresh
+  resource_group: sandforge-env-$SF_SANDBOX_MY_DOMAIN
+  cache:
+    key: sandforge-env-$SF_SANDBOX_MY_DOMAIN
+    paths:
+      - .sandforge-journal/
+    when: always
+  before_script:
+    - npm install -g @salesforce/cli
+    - mkdir -p .sandforge-journal "$SANDFORGE_JOURNAL_DIR"
+    - cp -a .sandforge-journal/. "$SANDFORGE_JOURNAL_DIR"/
+    - sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$SF_UAT_JWT_KEY" --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
+  after_script:
+    - rm -rf .sandforge-journal && mkdir .sandforge-journal
+    - cp -a "$SANDFORGE_JOURNAL_DIR"/. .sandforge-journal/
+
+# What the testers made, kept until deleted under the name the file's replay
+# resource names; then the scheduled jobs, which the audit after the refresh
+# compares with. Neither writes to the sandbox.
+before-refresh:
+  extends: .env-sandbox
+  script:
+    - npx -y "$SANDFORGE" checkpoint take --org uat --name uat-before-refresh --keep-days 0
+    - npx -y "$SANDFORGE" env audit --file sandforge.yaml --org uat --save
+  rules:
+    - if: $SANDFORGE_EVENT == "sandbox-refresh-planned"
+
+# No --accept-no-state: the state kept under the sandbox's Organization Id of
+# before, on the same host, proves the refresh; a cache lost proves nothing,
+# and the apply refuses, exit 1. --accept-user-emails: Salesforce mails each
+# tester whose address is asked back a link to confirm it, which whoever runs
+# the pipeline accepts. The handoff note, written outside the repository,
+# names the testers by their usernames: kept a short time.
+after-refresh:
+  extends: .env-sandbox
+  script:
+    - npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat --summary env-plan.md
+    - npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes --accept-user-emails --handoff "$CI_BUILDS_DIR/handoff-$CI_JOB_ID.md"
+    - cp "$CI_BUILDS_DIR/handoff-$CI_JOB_ID.md" handoff.md
+  artifacts:
+    paths:
+      - env-plan.md
+      - handoff.md
+    when: always
+    expire_in: 3 days
+  rules:
+    - if: $SANDFORGE_EVENT == "sandbox-refreshed"

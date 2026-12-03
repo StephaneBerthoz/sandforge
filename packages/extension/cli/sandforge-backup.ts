@@ -77,6 +77,11 @@ import { commandOf, typedWord } from './invocation.js';
 
 const HELP = `sandforge backup — take and restore DataOps snapshots, without the editor.
 
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-backup.ts --list --org DEV
+  pnpm exec tsx packages/extension/cli/sandforge-backup.ts --org DEV --object Contact --object Account
+  pnpm exec tsx packages/extension/cli/sandforge-backup.ts --org DEV --restore SNAPSHOT_ID
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-backup.ts --org <alias> [options]
   pnpm exec tsx packages/extension/cli/sandforge-backup.ts --list [--org <alias>]

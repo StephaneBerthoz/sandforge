@@ -127,11 +127,6 @@ const ALLOWED = [
     why: 'it says the CLI dropped the command: the reason the extension runs the device flow itself',
   },
   {
-    file: /^ci-examples\/[^/]+$/,
-    words: 'org secrets',
-    why: 'a sentence about the secrets of an org a pipeline signs in with, not a command',
-  },
-  {
     file: /^packages\/extension\/src\/core\/connection\/ConnectionHelper(?:\.test)?\.ts$/,
     words: 'org display -u',
     why:

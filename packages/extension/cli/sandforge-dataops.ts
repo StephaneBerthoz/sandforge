@@ -116,6 +116,11 @@ import { parseCopiesArgs, runCopies } from './dataopsCopies.js';
 const HELP = `sandforge dataops — mask an org's records and put them back, verify a masking, list
 templates and the copies this machine keeps, without the editor.
 
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org DEV --template tpl-auto-personal --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org DEV --template tpl-auto-personal --verify --out masking.md
+  pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org DEV --restore SNAPSHOT_ID
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
     --org <alias> [--object <ApiName>] (--template <id> | --rules <file>

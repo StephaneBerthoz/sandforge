@@ -795,6 +795,11 @@ type ChoicesFlag = '--config' | '--template';
 const HELP = `sandforge clone — Forge a clone of one record, or of whole tables, from a source org
 to a target sandbox, or remove what a run of it created.
 
+Examples (SRC and DEV stand for the sf aliases of your orgs):
+  pnpm exec tsx packages/extension/cli/sandforge-clone.ts --record RECORD_ID --source SRC --target DEV --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-clone.ts --record RECORD_ID --source SRC --target DEV --summary clone-summary.json
+  pnpm exec tsx packages/extension/cli/sandforge-clone.ts --remove clone-summary.json --target DEV
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
     --record <id> --source <alias> --target <alias> [options]

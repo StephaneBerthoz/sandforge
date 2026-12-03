@@ -95,6 +95,11 @@ const TOOL = 'sandforge-empty';
 const HELP = `sandforge empty — empty objects of a sandbox, or the whole of it, without the editor:
 a dry run first, then the deletes, to the recycle bin with an undo, or for good.
 
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --objects Contact,Case --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --objects Contact,Case --yes
+  pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --undo RUN_ID --yes
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> (--objects <A,B> | --org [--exclude-object <ApiName>]...) (--dry-run | --yes) [options]
   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> --undo <run> --yes [options]

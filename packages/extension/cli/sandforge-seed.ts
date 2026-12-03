@@ -298,6 +298,11 @@ const SUPPORTED_LOCALES: readonly string[] = Object.keys(LOCALE_DATA);
 
 const HELP = `sandforge seed — fill an org from a seed template, without the editor.
 
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-seed.ts --target DEV --template prebuilt-minimal-demo --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-seed.ts --target DEV --template prebuilt-minimal-demo --json > seed-run.json
+  pnpm exec tsx packages/extension/cli/sandforge-seed.ts --remove seed-run.json --target DEV
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-seed.ts \\
     --target <alias> [--template <id> | --template-file <path> | --object <ApiName>:<count>

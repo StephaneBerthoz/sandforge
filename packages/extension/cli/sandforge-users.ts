@@ -106,6 +106,11 @@ and take a run back.
 It is what sandforge env runs for a users resource of sandforge.yaml, which it applies before
 every other resource and takes back after them all; it runs alone as well.
 
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-users.ts apply --org DEV --config users.json --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-users.ts apply --org DEV --config users.json --yes
+  pnpm exec tsx packages/extension/cli/sandforge-users.ts remove --org DEV --run 1 --yes
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-users.ts plan --org <alias> --config <file.json> [options]
   pnpm exec tsx packages/extension/cli/sandforge-users.ts apply --org <alias> --config <file.json> (--dry-run | --yes) [options]

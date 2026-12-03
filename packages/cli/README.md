@@ -14,10 +14,12 @@ These are the scripts of the repository's `packages/extension/cli/`, bundled: th
 ```sh
 npx sandforge --help
 npx sandforge clone --help
-npx sandforge seed --target DEV --template <id> --dry-run
+npx sandforge seed --target DEV --template prebuilt-minimal-demo --dry-run
 ```
 
-Installed with `npm install --global sandforge`, the command is `sandforge <command>`, and each one answers to its own name too, `sandforge-<command>`. The lines the commands print name them the way that runs anywhere, `npx sandforge checkpoint rewind --org DEV …`: npx takes the command installed when there is one. On npm, the packages named `sandforge-<command>` run nothing: each says the command to type instead.
+`npx sandforge` alone prints the same help, on 0: it opens on four first steps, each a line that writes nothing — fill an empty org from a template, clone a record into a sandbox, mask a sandbox, apply a `sandforge.yaml`. Each command's `--help` opens on three examples, the one that writes nothing first.
+
+Installed with `npm install --global sandforge`, the command is `sandforge <command>`, and each one answers to its own name too, `sandforge-<command>`. The lines the commands print name them the way that runs anywhere, at the version that printed them, `npx -y sandforge@<version> checkpoint rewind --org DEV …`: npx takes the command installed when it is that version, and that version from the registry otherwise, never a newer one than the run's. On npm, the packages named `sandforge-<command>` run nothing: each says the command to type instead.
 
 ## The MCP server
 
@@ -63,7 +65,7 @@ sf sandforge --help
 sf sandforge clone --help
 ```
 
-`sf sandforge <command>` is `npx sandforge <command>`: the same script, run in sf's own process, with the same flags, the same guards, the same exit codes and the same output, `--json` and the MCP server included. `--help` and `-h` print the command's own help, word for word. sf's own flags are not read: `--target-org` is refused with exit code `2` like any flag a command does not take, before any org is reached, and no command takes sf's default org. Each one names its org by its alias, with `--org`, `--source` or `--target`, as under npx.
+`sf sandforge <command>` is `npx sandforge <command>`: the same script, run in sf's own process, with the same flags, the same guards, the same exit codes and the same output, `--json` and the MCP server included. `--help` and `-h` print the command's own help, word for word. `-o` or `--target-org`, typed, stands for the one org flag of the command, as in sf's own commands: `--org`, or `--target` for `seed`, `empty`, `cleanup` and a checkpoint's `replay`; `sf sandforge monitor -o DEV` is `npx sandforge monitor --org DEV`. A command of two orgs — `clone`, `sync`, `autopilot`, `compare`, `frozen` — refuses it with exit code `2`, before any org is reached, and names `--source` and `--target`; so do `pipeline` and `mcp`, which name their orgs otherwise. No command takes sf's default org: an org is named by its alias, typed, as under npx. sf's other flags are not read: a command refuses them with exit code `2`, as any flag it does not take.
 
 **The question at install.** sf takes a plugin's signature from Salesforce's own site only, and Salesforce does not sign this one, so sf asks before it installs it, "sandforge isn't signed by Salesforce. Only install the plugin if you trust its creator. Do you want to continue the installation?", unless its name is on your allowlist. `sf plugins trust allowlist add --name sandforge` puts it there, once; it trusts the name, whatever version sf installs under it. Before you add it, check where the package was built: from 1.80.0, each version is published by the repository's own workflow with npm provenance, which `npm view sandforge dist.attestations` shows, and which `npm audit signatures` verifies in a folder where the package is installed.
 
@@ -73,7 +75,7 @@ sf sandforge clone --help
 
 **The help hook.** Once installed, the plugin's `init` hook is loaded by every sf command, SandForge's or not. It prints a SandForge command's own help when `--help` or `-h` comes before any `--`, and does nothing for any other command.
 
-The lines the commands print keep `npx sandforge …`, the line that takes a run back or the launcher of an exported pipeline: they run wherever sf runs, a CI job included. Out of a global install, npx runs the latest version published, which can be newer than the plugin's. `sf plugins uninstall sandforge` removes the plugin.
+The lines the commands print name `npx -y sandforge@<version> …`, the version of the plugin that printed them, the line that takes a run back or the launcher of an exported pipeline: they run wherever sf runs, a CI job included, and run the version that wrote the run. `sf plugins uninstall sandforge` removes the plugin.
 
 ### In sfdx-hardis's menus
 

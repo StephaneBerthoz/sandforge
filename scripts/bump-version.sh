@@ -65,4 +65,20 @@ node -e "
   if (updatedPkg !== pkg) { fs.writeFileSync(pkgPath, updatedPkg); console.log('Updated manifest badge -> ' + v); }
 "
 
+# The CI examples run the npm package at the release they ship with
+# (ci-examples/pipelines.test.ts holds them to it)
+for FILE in ci-examples/github-actions.yml ci-examples/gitlab-ci.yml ci-examples/Jenkinsfile ci-examples/azure-pipelines.yml; do
+  node -e "
+    const fs = require('fs');
+    const text = fs.readFileSync('$FILE', 'utf8');
+    const updated = text.replace(/sandforge@\d+\.\d+\.\d+/g, 'sandforge@$NEW_VERSION');
+    if (updated === text) {
+      console.log('WARN: no pinned sandforge version found in $FILE');
+    } else {
+      fs.writeFileSync('$FILE', updated);
+      console.log('Updated $FILE -> sandforge@$NEW_VERSION');
+    }
+  "
+done
+
 echo "Version bump complete: $CURRENT -> $NEW_VERSION"

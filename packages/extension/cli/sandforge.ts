@@ -61,9 +61,8 @@ export type Dispatch =
  */
 export function dispatchOf(args: readonly string[]): Dispatch {
   const [first, ...rest] = args;
-  if (first === undefined) {
-    return { kind: 'refused', reason: 'Name the command to run.' };
-  }
+  // Alone, it is the first thing typed: its help, which opens on the lines to start with.
+  if (first === undefined) return { kind: 'help' };
   if (first === '--help' || first === '-h' || first === 'help') return { kind: 'help' };
   if (first === '--version' || first === '-v') return { kind: 'version' };
   if (isTool(first)) return { kind: 'run', tool: first, args: rest };
@@ -81,7 +80,13 @@ export function dispatchOf(args: readonly string[]): Dispatch {
   };
 }
 
-/** What `sandforge --help` prints. */
+/**
+ * What `sandforge --help` prints, and `sandforge` alone. It opens on four
+ * first steps, the intents of the panel's launcher, each a line to copy that
+ * writes nothing: its first paragraph stays the title, which sf says of the
+ * plugin. A line to run is written as every help writes one, which the npm
+ * package rewrites to `npx sandforge <command>`.
+ */
 export function helpText(): string {
   const width = Math.max(...Object.keys(TOOLS).map((name) => name.length));
   const lines = Object.entries(TOOLS).map(
@@ -90,6 +95,18 @@ export function helpText(): string {
   return `sandforge — SandForge's command lines, without the editor: Seed, Forge's clone, Sync,
 Checkpoints, DataOps, Frozen Dataset, the emptying of a sandbox, the users of a sandbox,
 sandforge.yaml environments, Automation pipelines, and the MCP server.
+
+Start here. Each line writes nothing and says what its run would do; DEV and SRC stand for
+the sf aliases of your orgs (sf alias list names them):
+  Fill an empty org from a template:
+    pnpm exec tsx packages/extension/cli/sandforge-seed.ts --target DEV --template prebuilt-minimal-demo --dry-run
+  Clone a record, with what it needs, into a sandbox:
+    pnpm exec tsx packages/extension/cli/sandforge-clone.ts --record RECORD_ID --source SRC --target DEV --dry-run
+  Mask every personal field of a sandbox:
+    pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org DEV --template tpl-auto-personal --dry-run
+  Apply the sandforge.yaml of this folder:
+    pnpm exec tsx packages/extension/cli/sandforge-env.ts plan --org DEV
+Without --dry-run, or with env apply in place of env plan, the same line does it.
 
 Usage:
   sandforge <command> [options]

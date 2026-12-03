@@ -1,250 +1,195 @@
-// SandForge — Jenkins Pipeline (EXAMPLE)
+// SandForge in the CI of a Salesforce project — Jenkins (EXAMPLE)
 //
-// Honest example built on what actually exists in this repo:
-//   1. Quality gates   — pnpm validate (build:shared, typecheck, lint, tests, i18n, build)
-//   2. Clone (dry-run) — packages/extension/cli/sandforge-clone.ts via tsx, its
-//                        JSON summary written to clone-summary.json as it goes,
-//                        its journal kept under sandforge-journal/
-//   3. Removal (opt-in) — the same script with --remove clone-summary.json takes
-//                        back what that clone created, and nothing else
-//   4. VSIX package    — pnpm package, archived as an artifact
-//
-// There is no installed `sandforge` command: each headless tool is a script of
-// packages/extension/cli/, run with tsx from a checkout. See ci-examples/README.md.
+// For your project's repository, which commits a sandforge.yaml at its root
+// (docs/environments.md), as a multibranch Pipeline. Each stage runs the
+// sandforge npm package at the release SANDFORGE names, under Node 22, with
+// the Salesforce CLI logged in with a JWT; nothing of SandForge is checked
+// out or built:
+//   Plan            a pull request: what an apply would do, in Markdown
+//                   archived with the build, exit 3 when the org no longer
+//                   holds the environment as applied; writes nothing
+//   Tests           the default branch: apply, your tests, destroy
+//   Before refresh  a build with SANDFORGE_EVENT=sandbox-refresh-planned, the
+//                   day before a sandbox's refresh: what the refresh takes
+//   After refresh   a build with SANDFORGE_EVENT=sandbox-refreshed: the
+//                   sandbox handed back to its testers
 //
 // Prerequisites:
-//   - Node.js 24 configured in Jenkins Global Tool Configuration ('Node-24')
-//   - Credentials (Secret text):
-//     - sfdx-auth-url-source: sfdx auth URL of the source org
-//     - sfdx-auth-url-target: sfdx auth URL of the target sandbox
-//     - slack-webhook: (optional) Slack webhook for failure notifications
-//   - To enable the Clone stage: set SANDFORGE_SF_ORGS=true in the job
-//     environment (e.g. in folder properties) and pass SF_CLONE_RECORD_ID as a
-//     build parameter; an environment variable of that name is ignored
+//   - A NodeJS installation named 'Node-22' (Manage Jenkins > Tools), and
+//     the Lockable Resources plugin
+//   - An agent of its own, labelled salesforce, that lives on: it keeps the
+//     journal directory from one build to the next
+//   - Credentials: sf-env-jwt-key (Secret file, the key), sf-env-client-id
+//     (Secret text); for the refresh stages, sf-uat-jwt-key and sf-uat-client-id
+//   - Job environment: SF_ENV_USERNAME, the CI user of the org kept for the
+//     tests (here under the alias ci-env); SF_UAT_USERNAME and
+//     SF_SANDBOX_MY_DOMAIN (acme--uat) for the refresh stages
+// See ci-examples/README.md.
 
 pipeline {
-    agent any
+    // The agent that keeps the journal directory between builds.
+    agent { label 'salesforce' }
 
     tools {
-        nodejs 'Node-24'
+        nodejs 'Node-22'
     }
 
     parameters {
-        booleanParam(
-            name: 'DRY_RUN',
-            defaultValue: true,
-            description: 'Run the clone in dry-run mode (no data written to target org)'
+        choice(
+            name: 'SANDFORGE_EVENT',
+            choices: ['none', 'sandbox-refresh-planned', 'sandbox-refreshed'],
+            description: 'The day before a sandbox refresh, or once it is done'
         )
         booleanParam(
-            name: 'REMOVE_AFTER',
+            name: 'ACCEPT_NO_STATE',
             defaultValue: false,
-            description: 'Once a real clone is done, remove the records it created at the end of the Clone stage'
-        )
-        booleanParam(
-            name: 'ACCEPT_AUTOMATION',
-            defaultValue: false,
-            description: 'Clone for real although flows or Apex triggers of the target fire as the records are inserted'
-        )
-        booleanParam(
-            name: 'ACCEPT_EMAILS',
-            defaultValue: false,
-            description: 'Clone for real although the target delivers the emails of what still runs, or would not say whether it does'
-        )
-        booleanParam(
-            name: 'CHECKPOINT_FIRST',
-            defaultValue: false,
-            description: 'Take a checkpoint of what the clone writes before its first write'
-        )
-        booleanParam(
-            name: 'REMOVAL_SWEEP',
-            defaultValue: false,
-            description: 'With the removal, delete too what the automation of the target made for the clone'
-        )
-        booleanParam(
-            name: 'ACCEPT_REMOVAL_AUTOMATION',
-            defaultValue: false,
-            description: 'Remove all the same although flows or Apex triggers of the target fire as the records are deleted'
-        )
-        string(
-            name: 'SF_CLONE_RECORD_ID',
-            defaultValue: '',
-            description: 'Salesforce record Id to clone (e.g. 500...). Required for the Clone stage.'
+            description: 'First apply to an org that holds nothing of the environment, with no state kept yet'
         )
     }
 
     options {
-        timeout(time: 60, unit: 'MINUTES')
+        timeout(time: 120, unit: 'MINUTES')
         timestamps()
-        disableConcurrentBuilds()
+        // No two builds, of any branch or pull request, apply to the org at once.
+        lock('sandforge-env')
     }
 
-    triggers {
-        // Schedule: every Monday at 6 AM
-        cron('0 6 * * 1')
+    environment {
+        // The release these stages run: the lines it prints to take a run back name it too.
+        SANDFORGE = 'sandforge@1.86.0'
+        // On the agent, outside every workspace: inside the repository that
+        // holds the file, every command but validate refuses, exit 2. It stays
+        // from one build to the next, of every branch and pull request alike,
+        // the state of what an apply left in the org with it, and a
+        // checkpoint's records unencrypted: a folder the builds alone read.
+        SANDFORGE_JOURNAL_DIR = "${env.HOME}/sandforge-ci"
     }
 
     stages {
-        // ── Quality gates ──────────────────────────────────
-        stage('Quality gates') {
+        stage('Install the Salesforce CLI') {
             steps {
-                // pnpm comes from the `packageManager` pin in package.json.
-                sh 'corepack enable'
-                sh 'pnpm install --frozen-lockfile'
-                // Chains build:shared → typecheck → lint → test → check:i18n
-                // → build. build:shared has to run first: the other packages
-                // import @sandforge/shared from its dist/, so a bare
-                // `pnpm typecheck` on a fresh checkout dies there. Split into
-                // separate sh steps only with build:shared in front.
-                sh 'pnpm validate'
+                sh 'npm install -g @salesforce/cli'
             }
         }
 
-        // ── Forge clone + removal (dry-run default) ────────
-        stage('Clone (sandforge clone)') {
-            when {
-                expression { return env.SANDFORGE_SF_ORGS == 'true' && params.SF_CLONE_RECORD_ID?.trim() }
+        // Writes nothing, to the org or to the state: what apply would
+        // create, keep, replace and take back, names and counts only.
+        stage('Plan') {
+            when { changeRequest() }
+            steps {
+                withCredentials([
+                    file(credentialsId: 'sf-env-jwt-key', variable: 'SF_JWT_KEY_FILE'),
+                    string(credentialsId: 'sf-env-client-id', variable: 'SF_ENV_CLIENT_ID')
+                ]) {
+                    sh '''
+                        sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$SF_JWT_KEY_FILE" \
+                          --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
+                        npx -y "$SANDFORGE" env plan --file sandforge.yaml --org ci-env --fail-on-drift \
+                          --summary env-plan.md
+                    '''
+                }
             }
-            environment {
-                // The clone's journal, line by line as it writes, ids only:
-                // what --remove takes a run back from however it ended — an
-                // abort or the timeout included — archived with the report.
-                SANDFORGE_JOURNAL_DIR = "${env.WORKSPACE}/sandforge-journal"
+            post {
+                always {
+                    archiveArtifacts artifacts: 'env-plan.md', allowEmptyArchive: true
+                }
+            }
+        }
+
+        // --yes: a CI build has no terminal to type the alias at. A Developer
+        // Edition org or a sandbox with no state refuses the apply, exit 1:
+        // build once with ACCEPT_NO_STATE, knowing the org holds nothing of
+        // the environment. The destroy takes it back whatever the tests came
+        // to, the last resource first, into the recycle bin, and exits 3 when
+        // it left records, the state kept for the next destroy. A destroy that
+        // took everything back keeps the state too: the next apply creates
+        // the resources again, with no --accept-no-state.
+        stage('Tests') {
+            when {
+                allOf {
+                    branch 'main'
+                    expression { params.SANDFORGE_EVENT == 'none' }
+                }
             }
             steps {
                 withCredentials([
-                    string(credentialsId: 'sfdx-auth-url-source', variable: 'SFDX_AUTH_URL_SOURCE'),
-                    string(credentialsId: 'sfdx-auth-url-target', variable: 'SFDX_AUTH_URL_TARGET')
+                    file(credentialsId: 'sf-env-jwt-key', variable: 'SF_JWT_KEY_FILE'),
+                    string(credentialsId: 'sf-env-client-id', variable: 'SF_ENV_CLIENT_ID')
                 ]) {
-                    sh 'npm install -g @salesforce/cli'
-                    sh 'pnpm build:shared'
-                    // Authenticate both orgs; the CLIs shell out to `sf org display`.
-                    // One `sh` for the whole sequence: each `sh` is its own shell,
-                    // and the trap that removes the URLs only covers the shell that
-                    // set it. Agents keep /tmp between builds, failed logins included.
                     sh '''
-                        umask 077
-                        auth_dir=$(mktemp -d)
-                        trap 'rm -rf "$auth_dir"' EXIT
-                        printf '%s' "$SFDX_AUTH_URL_SOURCE" > "$auth_dir/source.txt"
-                        printf '%s' "$SFDX_AUTH_URL_TARGET" > "$auth_dir/target.txt"
-                        sf org login sfdx-url --sfdx-url-file "$auth_dir/source.txt" --alias ci-source
-                        sf org login sfdx-url --sfdx-url-file "$auth_dir/target.txt" --alias ci-target
+                        sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$SF_JWT_KEY_FILE" \
+                          --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
+                        NO_STATE_FLAG=""
+                        [ "$ACCEPT_NO_STATE" = "true" ] && NO_STATE_FLAG="--accept-no-state"
+                        npx -y "$SANDFORGE" env apply --file sandforge.yaml --org ci-env --yes $NO_STATE_FLAG
                     '''
-                    script {
-                        def dryRunFlag = params.DRY_RUN ? '--dry-run' : ''
-                        def automationFlag = params.ACCEPT_AUTOMATION ? '--accept-automation' : ''
-                        // A real clone writes nothing where the target delivers
-                        // the emails of what still runs, or would not say
-                        // whether it does, unless told to go on:
-                        // ACCEPT_AUTOMATION never stands for it.
-                        def emailsFlag = params.ACCEPT_EMAILS ? '--accept-emails' : ''
-                        // Kept in sandforge-journal/checkpoints, unencrypted:
-                        // a dry run says what it would hold and cost. Never
-                        // archive that folder.
-                        def checkpointFlag = params.CHECKPOINT_FIRST ? '--checkpoint-first' : ''
-                        // --summary writes the summary as the run goes, after
-                        // each object it ends: a clone that fails part way, or
-                        // an aborted build (SIGTERM, which the clone stops on
-                        // as on Ctrl-C), keeps there what it created, where its
-                        // stdout carries nothing. stdout is kept beside it.
-                        sh """
-                            pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
-                                --record "${params.SF_CLONE_RECORD_ID}" \\
-                                --source ci-source \\
-                                --target ci-target \\
-                                --upsert \\
-                                ${dryRunFlag} \\
-                                ${automationFlag} \\
-                                ${emailsFlag} \\
-                                ${checkpointFlag} \\
-                                --json \\
-                                --summary clone-summary.json \\
-                                --remap-csv remap.csv \\
-                                --audit clone-audit.json \\
-                                > clone-output.json
-                        """
-                        // Your checks against the cloned records go here.
-
-                        // Takes back what the clone created, from the summary
-                        // it saved: never a record the target already held,
-                        // and not one changed since the clone (add
-                        // --include-changed when your checks change them). A
-                        // dry run created nothing and its summary is refused,
-                        // so this runs after a real clone only. It stays in
-                        // the stage that logged in: on a persistent agent, a
-                        // stage of its own would act on whatever `ci-target`
-                        // an earlier build left. What the removal wrote to the
-                        // records it kept goes to clone-summary.removals.json,
-                        // which a later --remove of the same summary reads:
-                        // both are archived. It deletes nothing and exits 1
-                        // when the target's flows or triggers fire as the
-                        // records are deleted, unless ACCEPT_REMOVAL_AUTOMATION.
-                        // --sweep deletes too what it ties to the clone; add
-                        // --sweep-late for what came late.
-                        if (!params.DRY_RUN && params.REMOVE_AFTER) {
-                            def removalAutomationFlag = params.ACCEPT_REMOVAL_AUTOMATION ? '--accept-automation' : ''
-                            def sweepFlag = params.REMOVAL_SWEEP ? '--sweep' : ''
-                            sh """
-                                pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
-                                    --remove clone-summary.json \\
-                                    --target ci-target \\
-                                    ${removalAutomationFlag} \\
-                                    ${sweepFlag} \\
-                                    --json \\
-                                    --audit clone-audit.json \\
-                                    > clone-removal.json
-                            """
-                        }
-                    }
+                    // Your tests against ci-env go here.
                 }
             }
             post {
                 always {
-                    archiveArtifacts artifacts: 'clone-summary.json, clone-output.json, clone-summary.removals.json, clone-removal.json, clone-audit.json, remap.csv, sandforge-journal/forge-runs/**', allowEmptyArchive: true
+                    withCredentials([
+                        file(credentialsId: 'sf-env-jwt-key', variable: 'SF_JWT_KEY_FILE'),
+                        string(credentialsId: 'sf-env-client-id', variable: 'SF_ENV_CLIENT_ID')
+                    ]) {
+                        sh 'npx -y "$SANDFORGE" env destroy --file sandforge.yaml --org ci-env --yes'
+                    }
                 }
             }
         }
 
-        // ── VSIX package ───────────────────────────────────
-        stage('Package VSIX') {
+        // For a sandbox the file lists by its My Domain ({ myDomain:
+        // acme--uat }), which a refresh keeps. What the testers made, kept
+        // until deleted under the name the file's replay resource names; then
+        // the scheduled jobs, which the audit after the refresh compares with.
+        // Neither writes to the sandbox.
+        stage('Before refresh') {
+            when { expression { params.SANDFORGE_EVENT == 'sandbox-refresh-planned' } }
             steps {
-                sh 'pnpm package'
+                withCredentials([
+                    file(credentialsId: 'sf-uat-jwt-key', variable: 'SF_JWT_KEY_FILE'),
+                    string(credentialsId: 'sf-uat-client-id', variable: 'SF_UAT_CLIENT_ID')
+                ]) {
+                    sh '''
+                        sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$SF_JWT_KEY_FILE" \
+                          --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
+                        npx -y "$SANDFORGE" checkpoint take --org uat --name uat-before-refresh --keep-days 0
+                        npx -y "$SANDFORGE" env audit --file sandforge.yaml --org uat --save
+                    '''
+                }
+            }
+        }
+
+        // No --accept-no-state: the state kept under the sandbox's
+        // Organization Id of before, on the same host, proves the refresh.
+        // --accept-user-emails: Salesforce mails each tester whose address is
+        // asked back a link to confirm it, which whoever starts the build
+        // accepts. The handoff note names the testers by their usernames:
+        // written outside the repository, archived with the build, then
+        // deleted from the agent; discard old builds to keep it a short time.
+        stage('After refresh') {
+            when { expression { params.SANDFORGE_EVENT == 'sandbox-refreshed' } }
+            steps {
+                withCredentials([
+                    file(credentialsId: 'sf-uat-jwt-key', variable: 'SF_JWT_KEY_FILE'),
+                    string(credentialsId: 'sf-uat-client-id', variable: 'SF_UAT_CLIENT_ID')
+                ]) {
+                    sh '''
+                        sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$SF_JWT_KEY_FILE" \
+                          --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
+                        npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat --summary env-plan.md
+                        npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes \
+                          --accept-user-emails --handoff "$WORKSPACE@tmp/handoff.md"
+                        cp "$WORKSPACE@tmp/handoff.md" handoff.md
+                    '''
+                }
             }
             post {
                 always {
-                    archiveArtifacts artifacts: 'sandforge.vsix', allowEmptyArchive: true
+                    archiveArtifacts artifacts: 'env-plan.md, handoff.md', allowEmptyArchive: true
+                    sh 'rm -f handoff.md "$WORKSPACE@tmp/handoff.md"'
                 }
             }
-        }
-    }
-
-    post {
-        // Notify on failure via Slack (if webhook is configured)
-        failure {
-            script {
-                try {
-                    withCredentials([string(credentialsId: 'slack-webhook', variable: 'SLACK_WEBHOOK_URL')]) {
-                        sh """
-                            curl -X POST "\$SLACK_WEBHOOK_URL" \\
-                                -H 'Content-Type: application/json' \\
-                                -d '{"text": "SandForge Pipeline FAILED on ${env.JOB_NAME} (#${env.BUILD_NUMBER}) — ${env.BUILD_URL}"}'
-                        """
-                    }
-                } catch (Exception e) {
-                    echo "Slack notification skipped: ${e.message}"
-                }
-            }
-        }
-
-        // Log the CI aliases out and clean up the workspace. A persistent agent
-        // keeps the sf CLI's auth store between builds, so a session left
-        // behind would outlive the credentials rotated in Jenkins.
-        cleanup {
-            sh '''
-                sf org logout --target-org ci-source --no-prompt || true
-                sf org logout --target-org ci-target --no-prompt || true
-            '''
-            cleanWs()
         }
     }
 }

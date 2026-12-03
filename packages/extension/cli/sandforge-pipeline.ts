@@ -88,6 +88,11 @@ import type { ApprovalQuestionText } from '../src/services.js';
 
 const HELP = `sandforge pipeline — run an Automation pipeline exported from VS Code, without the editor.
 
+Examples:
+  pnpm exec tsx packages/extension/cli/sandforge-pipeline.ts plan --file nightly.sandforge-pipeline.json
+  pnpm exec tsx packages/extension/cli/sandforge-pipeline.ts run --file nightly.sandforge-pipeline.json --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-pipeline.ts run --file nightly.sandforge-pipeline.json
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-pipeline.ts plan --file <file> [options]
   pnpm exec tsx packages/extension/cli/sandforge-pipeline.ts run --file <file> [options]

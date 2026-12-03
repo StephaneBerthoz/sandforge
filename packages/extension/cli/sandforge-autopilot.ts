@@ -187,6 +187,11 @@ import type { AutopilotFitReport, AutopilotPlanValidationRules } from '@sandforg
 
 const HELP = `sandforge autopilot — run an Autopilot copy between two orgs, without the editor.
 
+Examples (SRC and DEV stand for the sf aliases of your orgs):
+  pnpm exec tsx packages/extension/cli/sandforge-autopilot.ts --source SRC --target DEV --object Account --object Contact --plan-only
+  pnpm exec tsx packages/extension/cli/sandforge-autopilot.ts --source SRC --target DEV --object Account --object Contact
+  pnpm exec tsx packages/extension/cli/sandforge-autopilot.ts --source SRC --target DEV --object Account --object Contact --checkpoint-first
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-autopilot.ts \\
     --source <alias> --target <alias> --object <ApiName> [options]

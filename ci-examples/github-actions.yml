@@ -1,614 +1,282 @@
-# SandForge — GitHub Actions CI/CD Pipeline (EXAMPLE)
+# SandForge in the CI of a Salesforce project — GitHub Actions (EXAMPLE)
 #
-# Honest example built on what actually exists in this repo:
-#   1. Quality gates   — pnpm validate (build:shared, typecheck, lint, tests, i18n, build)
-#   2. Clone (dry-run) — packages/extension/cli/sandforge-clone.ts via tsx, its
-#                        JSON summary written to clone-summary.json as it goes,
-#                        its journal kept under sandforge-journal/
-#   3. Removal (opt-in) — the same script with --remove clone-summary.json takes
-#                        back what that clone created, and nothing else
-#   4. VSIX package    — pnpm package, uploaded as an artifact
-#   5. Environment     — commented out at the end: the sandforge env jobs of a
-#                        project that commits a sandforge.yaml
-#   6. After a refresh — commented out after them: what a sandbox's refresh
-#                        will take, kept the day before, and the sandbox
-#                        handed back to its testers in one apply after it
+# For your project's repository, which commits a sandforge.yaml at its root
+# (docs/environments.md). Each job runs the sandforge npm package at the
+# release SANDFORGE names, under Node 22, with the Salesforce CLI logged in
+# with a JWT; nothing of SandForge is checked out or built:
+#   env-plan        a pull request: what an apply would do, in Markdown on the
+#                   run's page (--summary), exit 3 when the org no longer holds
+#                   the environment as applied (--fail-on-drift); writes nothing
+#   env-tests       the default branch: apply, your tests, destroy
+#   before-refresh  the day before a sandbox's refresh: what the refresh takes
+#   after-refresh   once refreshed: the sandbox handed back to its testers
 #
-# Stages 2 to 5 run each headless tool as a script of packages/extension/cli/,
-# with tsx from a checkout; stage 6 runs the same scripts from the sandforge
-# npm package (npx sandforge <name>), with no checkout. See ci-examples/README.md.
-#
-# Prerequisites for stages 2-3 (org-touching, dry-run by default):
-#   - Repository secrets:
-#     - SFDX_AUTH_URL_SOURCE: sfdx auth URL of the source org
-#     - SFDX_AUTH_URL_TARGET: sfdx auth URL of the target sandbox
-#   - Repository variables:
-#     - SANDFORGE_SF_ORGS: set to 'true' to enable the clone stage
-#     - SF_CLONE_RECORD_ID: Salesforce record Id to clone (e.g. 500...)
-#   - SLACK_WEBHOOK_URL (optional secret): failure notifications
+# Repository variables: SF_ENV_USERNAME, the CI user of the org kept for the
+# tests (here under the alias ci-env); SF_UAT_USERNAME and
+# SF_SANDBOX_MY_DOMAIN (acme--uat) for the refresh jobs. Secrets:
+# SF_ENV_JWT_KEY and SF_ENV_CLIENT_ID; SF_UAT_JWT_KEY and SF_UAT_CLIENT_ID.
+# See ci-examples/README.md.
 #
 # `main` below stands for your default branch; rename it if yours differs.
 
-name: SandForge Pipeline
+name: SandForge environment
 
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: 'Run the clone in dry-run mode (no data written)'
-        required: false
-        default: 'true'
-        type: choice
-        options:
-          - 'true'
-          - 'false'
-      remove_after:
-        description: 'Once a real clone is done, remove the records it created at the end of the job'
+      accept_no_state:
+        description: 'First apply from CI to an org that holds nothing of the environment, with no state kept yet'
         required: false
         default: 'false'
         type: choice
         options:
-          - 'true'
           - 'false'
-      accept_automation:
-        description: 'Clone for real although flows or Apex triggers of the target fire as the records are inserted'
-        required: false
-        default: 'false'
-        type: choice
-        options:
           - 'true'
-          - 'false'
-      accept_emails:
-        description: 'Clone for real although the target delivers the emails of what still runs, or would not say whether it does'
-        required: false
-        default: 'false'
-        type: choice
-        options:
-          - 'true'
-          - 'false'
-      checkpoint_first:
-        description: 'Take a checkpoint of what the clone writes before its first write'
-        required: false
-        default: 'false'
-        type: choice
-        options:
-          - 'true'
-          - 'false'
-      removal_sweep:
-        description: 'With the removal, delete too what the automation of the target made for the clone'
-        required: false
-        default: 'false'
-        type: choice
-        options:
-          - 'true'
-          - 'false'
-      accept_removal_automation:
-        description: 'Remove all the same although flows or Apex triggers of the target fire as the records are deleted'
-        required: false
-        default: 'false'
-        type: choice
-        options:
-          - 'true'
-          - 'false'
-  schedule:
-    - cron: '0 6 * * 1'
+  # Sent by hand (gh api repos/<owner>/<repo>/dispatches -f
+  # event_type=sandbox-refreshed) or by what starts the refresh.
+  repository_dispatch:
+    types: [sandbox-refresh-planned, sandbox-refreshed]
 
 env:
-  NODE_VERSION: '24'
-  DRY_RUN: ${{ github.event.inputs.dry_run || 'true' }}
-  REMOVE_AFTER: ${{ github.event.inputs.remove_after || 'false' }}
-  ACCEPT_AUTOMATION: ${{ github.event.inputs.accept_automation || 'false' }}
-  ACCEPT_EMAILS: ${{ github.event.inputs.accept_emails || 'false' }}
-  CHECKPOINT_FIRST: ${{ github.event.inputs.checkpoint_first || 'false' }}
-  REMOVAL_SWEEP: ${{ github.event.inputs.removal_sweep || 'false' }}
-  ACCEPT_REMOVAL_AUTOMATION: ${{ github.event.inputs.accept_removal_automation || 'false' }}
+  # The release these jobs run: the lines it prints to take a run back name it too.
+  SANDFORGE: sandforge@1.86.0
 
 jobs:
-  quality:
-    name: Quality gates
+  # Both jobs of the org kept for the tests keep the state in
+  # $RUNNER_TEMP/sandforge, outside the repository that holds the file (inside
+  # it, every command but validate refuses, exit 2), in a cache keyed by the
+  # org, and share one concurrency group: no two of them apply to the org at
+  # once.
+  env-plan:
+    name: Environment plan (sandforge env plan)
+    if: github.event_name == 'pull_request' && vars.SF_ENV_USERNAME != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: sandforge-env-${{ vars.SF_ENV_USERNAME }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
-
-      # No `version:` — the action reads the `packageManager` pin in package.json.
-      - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      # `pnpm validate` chains build:shared → typecheck → lint → test →
-      # check:i18n → build. Keeping it as one step is deliberate: build:shared
-      # has to run first because every other package imports @sandforge/shared
-      # from its dist/, and a bare `pnpm typecheck` on a fresh checkout dies
-      # there before reaching a real error. Split the steps for finer reporting
-      # only if `pnpm build:shared` stays in front.
-      - name: Validate
-        run: pnpm validate
-
-  clone-dry-run:
-    name: Forge clone (CLI)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: quality
-    # Only runs when the repo admin has configured sf org secrets and a record.
-    if: vars.SANDFORGE_SF_ORGS == 'true' && vars.SF_CLONE_RECORD_ID != ''
-    env:
-      # The clone's journal, line by line as it writes, ids only: what --remove
-      # takes a run back from however it ended — killed at the job's timeout
-      # included — kept in the workspace and uploaded with the report. In the
-      # runner's home it went away with the hosted runner. Not a hidden folder:
-      # upload-artifact leaves those out.
-      SANDFORGE_JOURNAL_DIR: ${{ github.workspace }}/sandforge-journal
-    steps:
-      - uses: actions/checkout@v4
-
-      # No `version:` — the action reads the `packageManager` pin in package.json.
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies and build shared
+          node-version: '22'
+      - name: Install the Salesforce CLI
         run: |
-          pnpm install --frozen-lockfile
-          pnpm build:shared
-
-      - name: Install Salesforce CLI
-        run: npm install -g @salesforce/cli
-
-      - name: Authenticate source and target orgs
+          npm install -g @salesforce/cli
+          echo "SANDFORGE_JOURNAL_DIR=$RUNNER_TEMP/sandforge" >> "$GITHUB_ENV"
+      # The key goes to a private directory that is removed when this shell
+      # exits, a failed login included — self-hosted runners keep /tmp.
+      - name: Log in to the org
         env:
-          SFDX_AUTH_URL_SOURCE: ${{ secrets.SFDX_AUTH_URL_SOURCE }}
-          SFDX_AUTH_URL_TARGET: ${{ secrets.SFDX_AUTH_URL_TARGET }}
-        # The URLs go to a private directory that is removed when this shell
-        # exits, a failed login included — self-hosted runners keep /tmp.
+          SF_JWT_KEY: ${{ secrets.SF_ENV_JWT_KEY }}
+          SF_ENV_CLIENT_ID: ${{ secrets.SF_ENV_CLIENT_ID }}
+          SF_ENV_USERNAME: ${{ vars.SF_ENV_USERNAME }}
         run: |
           umask 077
-          auth_dir=$(mktemp -d)
-          trap 'rm -rf "$auth_dir"' EXIT
-          printf '%s' "$SFDX_AUTH_URL_SOURCE" > "$auth_dir/source.txt"
-          printf '%s' "$SFDX_AUTH_URL_TARGET" > "$auth_dir/target.txt"
-          sf org login sfdx-url --sfdx-url-file "$auth_dir/source.txt" --alias ci-source
-          sf org login sfdx-url --sfdx-url-file "$auth_dir/target.txt" --alias ci-target
-
-      - name: Clone record graph (sandforge clone)
-        env:
-          SF_CLONE_RECORD_ID: ${{ vars.SF_CLONE_RECORD_ID }}
-        run: |
-          DRY_FLAG=""
-          [ "$DRY_RUN" = "true" ] && DRY_FLAG="--dry-run"
-          # A real clone writes nothing while the target runs flows or triggers
-          # on insert, unless told to go on: see ci-examples/README.md.
-          AUTOMATION_FLAG=""
-          [ "$ACCEPT_AUTOMATION" = "true" ] && AUTOMATION_FLAG="--accept-automation"
-          # Nor does it write where the target delivers the emails of what still
-          # runs, or would not say whether it does, unless told to go on:
-          # --accept-automation never stands for it.
-          EMAILS_FLAG=""
-          [ "$ACCEPT_EMAILS" = "true" ] && EMAILS_FLAG="--accept-emails"
-          # A checkpoint of what it writes, before its first write; a dry run
-          # says what it would hold and cost. It stays in sandforge-journal/
-          # checkpoints, unencrypted, and goes with a hosted runner: rewind to
-          # it in this job, and never upload that folder.
-          CHECKPOINT_FLAG=""
-          [ "$CHECKPOINT_FIRST" = "true" ] && CHECKPOINT_FLAG="--checkpoint-first"
-          # --summary writes the summary as the run goes, after each object it
-          # ends: a clone that fails part way keeps there what it created,
-          # where its stdout carries nothing. stdout is kept beside it.
-          pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
-            --record "$SF_CLONE_RECORD_ID" \
-            --source ci-source \
-            --target ci-target \
-            --upsert \
-            $DRY_FLAG \
-            $AUTOMATION_FLAG \
-            $EMAILS_FLAG \
-            $CHECKPOINT_FLAG \
-            --json \
-            --summary clone-summary.json \
-            --remap-csv remap.csv \
-            --audit clone-audit.json \
-            > clone-output.json
-
-      # Your checks against the cloned records go here.
-
-      # Takes back what the clone created, from the summary it saved: never a
-      # record the target already held, and not one changed since the clone
-      # (add --include-changed when your checks change them). A dry run created
-      # nothing and its summary is refused, so this runs after a real clone
-      # only. What the removal wrote to the records it kept goes to
-      # clone-summary.removals.json, which a later --remove of the same summary
-      # reads: both are kept with the report. It writes nothing and exits 1
-      # when the target's flows or triggers fire as the records are deleted,
-      # unless told to go on: see ci-examples/README.md. --sweep deletes too
-      # what it ties to the clone; add --sweep-late for what came late.
-      - name: Remove what the clone created (sandforge clone --remove)
-        if: env.DRY_RUN != 'true' && env.REMOVE_AFTER == 'true'
-        run: |
-          REMOVAL_AUTOMATION_FLAG=""
-          [ "$ACCEPT_REMOVAL_AUTOMATION" = "true" ] && REMOVAL_AUTOMATION_FLAG="--accept-automation"
-          SWEEP_FLAG=""
-          [ "$REMOVAL_SWEEP" = "true" ] && SWEEP_FLAG="--sweep"
-          pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
-            --remove clone-summary.json \
-            --target ci-target \
-            $REMOVAL_AUTOMATION_FLAG \
-            $SWEEP_FLAG \
-            --json \
-            --audit clone-audit.json \
-            > clone-removal.json
-
-      - name: Upload clone artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
+          key_dir=$(mktemp -d)
+          trap 'rm -rf "$key_dir"' EXIT
+          printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
+          sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
+            --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
+      - uses: actions/cache/restore@v4
         with:
-          name: clone-report
-          path: |
-            clone-summary.json
-            clone-output.json
-            clone-summary.removals.json
-            clone-removal.json
-            clone-audit.json
-            remap.csv
-            sandforge-journal/forge-runs
-          retention-days: 30
+          path: ${{ runner.temp }}/sandforge
+          key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}
+          restore-keys: sandforge-env-${{ vars.SF_ENV_USERNAME }}-
+      # Writes nothing, to the org or to the state: what apply would create,
+      # keep, replace and take back, appended to the job's step summary by
+      # --summary, names and counts only, and exit 3 when the org no longer
+      # holds the environment as applied.
+      - name: Plan (sandforge env plan --fail-on-drift --summary)
+        run: |
+          npx -y "$SANDFORGE" env plan --file sandforge.yaml --org ci-env --fail-on-drift \
+            --summary "$RUNNER_TEMP/env-plan.md"
 
-  package-vsix:
-    name: Package VSIX
+  env-tests:
+    name: Tests on the environment (sandforge env apply, destroy)
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.SF_ENV_USERNAME != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: quality
+    timeout-minutes: 60
+    concurrency:
+      group: sandforge-env-${{ vars.SF_ENV_USERNAME }}
+      cancel-in-progress: false
     steps:
+      # The same checkout, Node, login and cache restore as env-plan.
       - uses: actions/checkout@v4
-
-      # No `version:` — the action reads the `packageManager` pin in package.json.
-      - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build and package VSIX
-        run: pnpm package
-
-      - name: Upload VSIX
-        uses: actions/upload-artifact@v4
-        with:
-          name: sandforge-vsix
-          path: sandforge.vsix
-          retention-days: 30
-
-  notify:
-    name: Notify on failure
-    runs-on: ubuntu-latest
-    needs: [quality, clone-dry-run, package-vsix]
-    if: failure()
-    steps:
-      - name: Post to Slack
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          node-version: '22'
+      - name: Install the Salesforce CLI
         run: |
-          if [ -z "$SLACK_WEBHOOK_URL" ]; then
-            echo "No SLACK_WEBHOOK_URL secret configured, skipping notification"
-            exit 0
-          fi
-          curl -X POST "$SLACK_WEBHOOK_URL" \
-            -H 'Content-Type: application/json' \
-            -d "{\"text\": \"SandForge Pipeline FAILED on ${{ github.repository }} (${{ github.ref_name }}) — ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}"
+          npm install -g @salesforce/cli
+          echo "SANDFORGE_JOURNAL_DIR=$RUNNER_TEMP/sandforge" >> "$GITHUB_ENV"
+      - name: Log in to the org
+        env:
+          SF_JWT_KEY: ${{ secrets.SF_ENV_JWT_KEY }}
+          SF_ENV_CLIENT_ID: ${{ secrets.SF_ENV_CLIENT_ID }}
+          SF_ENV_USERNAME: ${{ vars.SF_ENV_USERNAME }}
+        run: |
+          umask 077
+          key_dir=$(mktemp -d)
+          trap 'rm -rf "$key_dir"' EXIT
+          printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
+          sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
+            --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/sandforge
+          key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}
+          restore-keys: sandforge-env-${{ vars.SF_ENV_USERNAME }}-
+      # --yes: a CI step has no terminal to type the alias at. A Developer
+      # Edition org or a sandbox with no state refuses the apply, exit 1:
+      # the first run from CI is dispatched by hand with accept_no_state,
+      # once, knowing the org holds nothing of the environment.
+      - name: Apply (sandforge env apply)
+        id: apply
+        env:
+          ACCEPT_NO_STATE: ${{ github.event.inputs.accept_no_state || 'false' }}
+        run: |
+          NO_STATE_FLAG=""
+          [ "$ACCEPT_NO_STATE" = "true" ] && NO_STATE_FLAG="--accept-no-state"
+          npx -y "$SANDFORGE" env apply --file sandforge.yaml --org ci-env --yes $NO_STATE_FLAG
 
-  # ── An environment as code (sandforge env), commented out ─────────────────
-  #
-  # Two jobs for your project's own repository, which commits a sandforge.yaml
-  # at its root: its environment applied to one org kept for the tests (here
-  # `ci-env`, a Developer Edition org, or a sandbox the file lists by its
-  # Organization Id), logged in with a JWT as Configure credentials says.
-  # SandForge is checked out beside the project, in sandforge/, where the
-  # script runs. See "An environment as code" in ci-examples/README.md.
-  #
-  # Both keep the state in $RUNNER_TEMP/sandforge, outside the repository that
-  # holds the file (inside it, every command but validate refuses, exit 2), in
-  # a cache keyed by the org, and share one concurrency group: no two of them
-  # apply to the org at once. The first apply to an org with no state needs
-  # --accept-no-state, given once, by hand, knowing the org holds nothing of
-  # the environment.
-  #
-  # Add `pull_request:` to the triggers above for env-plan.
-  #
-  # env-plan:
-  #   name: Environment plan (sandforge env)
-  #   if: github.event_name == 'pull_request'
-  #   runs-on: ubuntu-latest
-  #   timeout-minutes: 30
-  #   concurrency:
-  #     group: sandforge-env-${{ vars.SF_ENV_USERNAME }}
-  #     cancel-in-progress: false
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: actions/checkout@v4
-  #       with:
-  #         repository: StephaneBerthoz/sandforge
-  #         path: sandforge
-  #     - uses: actions/setup-node@v4
-  #       with:
-  #         node-version: '24'
-  #     - name: Install SandForge and the Salesforce CLI
-  #       working-directory: sandforge
-  #       run: |
-  #         corepack enable
-  #         pnpm install --frozen-lockfile
-  #         pnpm build:shared
-  #         npm install -g @salesforce/cli
-  #         echo "SANDFORGE_JOURNAL_DIR=$RUNNER_TEMP/sandforge" >> "$GITHUB_ENV"
-  #     - name: Log in to the org
-  #       env:
-  #         SF_JWT_KEY: ${{ secrets.SF_ENV_JWT_KEY }}
-  #         SF_ENV_CLIENT_ID: ${{ secrets.SF_ENV_CLIENT_ID }}
-  #         SF_ENV_USERNAME: ${{ vars.SF_ENV_USERNAME }}
-  #       run: |
-  #         umask 077
-  #         key_dir=$(mktemp -d)
-  #         trap 'rm -rf "$key_dir"' EXIT
-  #         printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
-  #         sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
-  #           --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
-  #     - uses: actions/cache/restore@v4
-  #       with:
-  #         path: ${{ runner.temp }}/sandforge
-  #         key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}
-  #         restore-keys: sandforge-env-${{ vars.SF_ENV_USERNAME }}-
-  #     # Writes nothing, to the org or to the state: what apply would create,
-  #     # keep, replace and take back, and exit 3 when the org no longer holds
-  #     # the environment as applied.
-  #     - name: Plan (sandforge env plan --fail-on-drift)
-  #       working-directory: sandforge
-  #       run: |
-  #         pnpm exec tsx packages/extension/cli/sandforge-env.ts plan \
-  #           --file ../sandforge.yaml --org ci-env --fail-on-drift --json > ../env-plan.json
-  #     - uses: actions/upload-artifact@v4
-  #       if: always()
-  #       with:
-  #         name: env-plan
-  #         path: env-plan.json
-  #
-  # env-tests:
-  #   name: Tests on the environment (sandforge env)
-  #   if: github.event_name == 'push'
-  #   runs-on: ubuntu-latest
-  #   timeout-minutes: 60
-  #   concurrency:
-  #     group: sandforge-env-${{ vars.SF_ENV_USERNAME }}
-  #     cancel-in-progress: false
-  #   steps:
-  #     # The same checkouts, install, login and cache restore as env-plan.
-  #     - uses: actions/checkout@v4
-  #     - uses: actions/checkout@v4
-  #       with:
-  #         repository: StephaneBerthoz/sandforge
-  #         path: sandforge
-  #     - uses: actions/setup-node@v4
-  #       with:
-  #         node-version: '24'
-  #     - name: Install SandForge and the Salesforce CLI
-  #       working-directory: sandforge
-  #       run: |
-  #         corepack enable
-  #         pnpm install --frozen-lockfile
-  #         pnpm build:shared
-  #         npm install -g @salesforce/cli
-  #         echo "SANDFORGE_JOURNAL_DIR=$RUNNER_TEMP/sandforge" >> "$GITHUB_ENV"
-  #     - name: Log in to the org
-  #       env:
-  #         SF_JWT_KEY: ${{ secrets.SF_ENV_JWT_KEY }}
-  #         SF_ENV_CLIENT_ID: ${{ secrets.SF_ENV_CLIENT_ID }}
-  #         SF_ENV_USERNAME: ${{ vars.SF_ENV_USERNAME }}
-  #       run: |
-  #         umask 077
-  #         key_dir=$(mktemp -d)
-  #         trap 'rm -rf "$key_dir"' EXIT
-  #         printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
-  #         sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
-  #           --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
-  #     - uses: actions/cache/restore@v4
-  #       with:
-  #         path: ${{ runner.temp }}/sandforge
-  #         key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}
-  #         restore-keys: sandforge-env-${{ vars.SF_ENV_USERNAME }}-
-  #     # Writes nothing when the org holds the environment as the file
-  #     # describes it; replaces what changed in the file. --yes: a CI step has
-  #     # no terminal to type the alias at.
-  #     - name: Apply (sandforge env apply)
-  #       working-directory: sandforge
-  #       run: |
-  #         pnpm exec tsx packages/extension/cli/sandforge-env.ts apply \
-  #           --file ../sandforge.yaml --org ci-env --yes --json > ../env-apply.json
-  #
-  #     # Your tests against ci-env go here.
-  #
-  #     # Exit 3 when the tests left the environment's records deleted or
-  #     # changed: the next apply leaves them so, unless --replace-drifted.
-  #     - name: Drift after the tests (sandforge env plan --fail-on-drift)
-  #       working-directory: sandforge
-  #       run: |
-  #         pnpm exec tsx packages/extension/cli/sandforge-env.ts plan \
-  #           --file ../sandforge.yaml --org ci-env --fail-on-drift --json > ../env-drift.json
-  #     # Takes the environment back once it is retired: set the repository
-  #     # variable SANDFORGE_ENV_DESTROY to 'true'. The last resource first,
-  #     # into the recycle bin; exit 3 when it left records, the state kept for
-  #     # the next destroy. A destroy that took everything back keeps the
-  #     # state too, every resource in it destroyed: the next apply to this org
-  #     # creates them again, with no --accept-no-state.
-  #     - name: Destroy (sandforge env destroy)
-  #       if: always() && vars.SANDFORGE_ENV_DESTROY == 'true'
-  #       working-directory: sandforge
-  #       run: |
-  #         pnpm exec tsx packages/extension/cli/sandforge-env.ts destroy \
-  #           --file ../sandforge.yaml --org ci-env --yes --json > ../env-destroy.json
-  #     # Saved whatever the job came to: an apply a timeout stopped, or a
-  #     # destroy that left records, is taken up from it by the next job.
-  #     - uses: actions/cache/save@v4
-  #       if: always()
-  #       with:
-  #         path: ${{ runner.temp }}/sandforge
-  #         key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}
-  #     - uses: actions/upload-artifact@v4
-  #       if: always()
-  #       with:
-  #         name: env-report
-  #         path: |
-  #           env-apply.json
-  #           env-drift.json
-  #           env-destroy.json
+      # Your tests against ci-env go here.
 
-  # ── After a sandbox refresh (sandforge env), commented out ────────────────
+      # Takes the environment back whatever the tests came to, the last
+      # resource first, into the recycle bin; exit 3 when it left records,
+      # the state kept for the next destroy. A destroy that took everything
+      # back keeps the state too, every resource in it destroyed: the next
+      # apply to this org creates them again, with no --accept-no-state.
+      - name: Destroy (sandforge env destroy)
+        if: always() && steps.apply.outcome != 'skipped'
+        run: npx -y "$SANDFORGE" env destroy --file sandforge.yaml --org ci-env --yes
+      # Saved whatever the job came to: an apply a timeout stopped, or a
+      # destroy that left records, is taken up from it by the next job.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ${{ runner.temp }}/sandforge
+          key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}
+
+  # ── After a sandbox refresh ───────────────────────────────────────────────
   #
-  # Two more jobs for your project's own repository, whose sandforge.yaml
-  # lists the sandbox by its My Domain ({ myDomain: acme--uat }), which a
-  # refresh keeps: before-refresh keeps, the day before, what the refresh
-  # will take; after-refresh hands the sandbox back to its testers in one
-  # apply once the refresh is done. See "After a sandbox refresh" in
-  # ci-examples/README.md, and in docs/environments.md for the file.
-  #
-  # Add `repository_dispatch: { types: [sandbox-refresh-planned,
-  # sandbox-refreshed] }` to the triggers, and send each by hand
-  # (gh api repos/<owner>/<repo>/dispatches -f event_type=sandbox-refreshed)
-  # or from what starts the refresh. Repository variables SF_UAT_USERNAME
-  # and SF_SANDBOX_MY_DOMAIN (acme--uat); secrets SF_UAT_JWT_KEY and
-  # SF_UAT_CLIENT_ID.
-  #
-  # Both run the sandforge npm package at the release that has users and
-  # replay resources, and keep the journal directory in $RUNNER_TEMP/sandforge,
-  # cached by the sandbox's My Domain: the state of before, which proves the
-  # refresh, and the checkpoint the replay reads, the testers' records
-  # unencrypted, which the pipeline alone reads.
-  #
-  # before-refresh:
-  #   name: Before the sandbox refresh (sandforge checkpoint, sandforge env audit)
-  #   if: github.event_name == 'repository_dispatch' && github.event.action == 'sandbox-refresh-planned'
-  #   runs-on: ubuntu-latest
-  #   timeout-minutes: 60
-  #   concurrency:
-  #     group: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}
-  #     cancel-in-progress: false
-  #   env:
-  #     SANDFORGE: sandforge@1.82.0
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: actions/setup-node@v4
-  #       with:
-  #         node-version: '22'
-  #     - name: Install the Salesforce CLI
-  #       run: |
-  #         npm install -g @salesforce/cli
-  #         echo "SANDFORGE_JOURNAL_DIR=$RUNNER_TEMP/sandforge" >> "$GITHUB_ENV"
-  #     - name: Log in to the sandbox
-  #       env:
-  #         SF_JWT_KEY: ${{ secrets.SF_UAT_JWT_KEY }}
-  #         SF_UAT_CLIENT_ID: ${{ secrets.SF_UAT_CLIENT_ID }}
-  #         SF_UAT_USERNAME: ${{ vars.SF_UAT_USERNAME }}
-  #         SF_SANDBOX_MY_DOMAIN: ${{ vars.SF_SANDBOX_MY_DOMAIN }}
-  #       run: |
-  #         umask 077
-  #         key_dir=$(mktemp -d)
-  #         trap 'rm -rf "$key_dir"' EXIT
-  #         printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
-  #         sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
-  #           --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
-  #     - uses: actions/cache/restore@v4
-  #       with:
-  #         path: ${{ runner.temp }}/sandforge
-  #         key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
-  #         restore-keys: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-
-  #     # What the testers made, kept until deleted under the name the file's
-  #     # replay resource names; then the scheduled jobs, which the audit after
-  #     # the refresh compares with. Neither writes to the sandbox.
-  #     - name: Checkpoint and inventory (sandforge checkpoint take, sandforge env audit --save)
-  #       run: |
-  #         npx -y "$SANDFORGE" checkpoint take --org uat --name uat-before-refresh --keep-days 0
-  #         npx -y "$SANDFORGE" env audit --file sandforge.yaml --org uat --save
-  #     - uses: actions/cache/save@v4
-  #       if: always()
-  #       with:
-  #         path: ${{ runner.temp }}/sandforge
-  #         key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
-  #
-  # after-refresh:
-  #   name: After the sandbox refresh (sandforge env apply)
-  #   if: github.event_name == 'repository_dispatch' && github.event.action == 'sandbox-refreshed'
-  #   runs-on: ubuntu-latest
-  #   timeout-minutes: 120
-  #   concurrency:
-  #     group: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}
-  #     cancel-in-progress: false
-  #   env:
-  #     SANDFORGE: sandforge@1.82.0
-  #   steps:
-  #     # The same checkout, install, login and cache restore as before-refresh.
-  #     # A login of before the refresh that no longer holds is sf's to put right.
-  #     - uses: actions/checkout@v4
-  #     - uses: actions/setup-node@v4
-  #       with:
-  #         node-version: '22'
-  #     - name: Install the Salesforce CLI
-  #       run: |
-  #         npm install -g @salesforce/cli
-  #         echo "SANDFORGE_JOURNAL_DIR=$RUNNER_TEMP/sandforge" >> "$GITHUB_ENV"
-  #     - name: Log in to the sandbox
-  #       env:
-  #         SF_JWT_KEY: ${{ secrets.SF_UAT_JWT_KEY }}
-  #         SF_UAT_CLIENT_ID: ${{ secrets.SF_UAT_CLIENT_ID }}
-  #         SF_UAT_USERNAME: ${{ vars.SF_UAT_USERNAME }}
-  #         SF_SANDBOX_MY_DOMAIN: ${{ vars.SF_SANDBOX_MY_DOMAIN }}
-  #       run: |
-  #         umask 077
-  #         key_dir=$(mktemp -d)
-  #         trap 'rm -rf "$key_dir"' EXIT
-  #         printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
-  #         sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
-  #           --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
-  #     - uses: actions/cache/restore@v4
-  #       with:
-  #         path: ${{ runner.temp }}/sandforge
-  #         key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
-  #         restore-keys: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-
-  #     # Writes nothing: what the apply would set up, mask and replay, and the
-  #     # state of before it sets aside.
-  #     - name: Plan (sandforge env plan)
-  #       run: npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat --json > env-plan.json
-  #     # --accept-user-emails: Salesforce mails each tester whose address is
-  #     # asked back a link to confirm it, which whoever sends the dispatch
-  #     # accepts. No --accept-no-state: the state kept under the sandbox's
-  #     # Organization Id of before, on the same host, proves the refresh; a
-  #     # cache lost proves nothing, and the apply refuses, exit 1.
-  #     - name: Apply (sandforge env apply)
-  #       run: |
-  #         npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes \
-  #           --accept-user-emails --handoff "$RUNNER_TEMP/handoff.md" --json > env-apply.json
-  #     - uses: actions/cache/save@v4
-  #       if: always()
-  #       with:
-  #         path: ${{ runner.temp }}/sandforge
-  #         key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
-  #     # The note names the testers by their usernames: kept a short time.
-  #     - uses: actions/upload-artifact@v4
-  #       if: always()
-  #       with:
-  #         name: handoff
-  #         path: |
-  #           ${{ runner.temp }}/handoff.md
-  #           env-plan.json
-  #           env-apply.json
-  #         retention-days: 3
+  # For a sandbox the file lists by its My Domain ({ myDomain: acme--uat }),
+  # which a refresh keeps: before-refresh keeps, the day before, what the
+  # refresh will take; after-refresh hands the sandbox back to its testers in
+  # one apply once the refresh is done. Both keep the journal directory in
+  # $RUNNER_TEMP/sandforge, cached by the sandbox's My Domain: the state of
+  # before, which proves the refresh, and the checkpoint the replay reads, the
+  # testers' records unencrypted, which the pipeline alone reads.
+  before-refresh:
+    name: Before the sandbox refresh (sandforge checkpoint, sandforge env audit)
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'sandbox-refresh-planned'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the Salesforce CLI
+        run: |
+          npm install -g @salesforce/cli
+          echo "SANDFORGE_JOURNAL_DIR=$RUNNER_TEMP/sandforge" >> "$GITHUB_ENV"
+      - name: Log in to the sandbox
+        env:
+          SF_JWT_KEY: ${{ secrets.SF_UAT_JWT_KEY }}
+          SF_UAT_CLIENT_ID: ${{ secrets.SF_UAT_CLIENT_ID }}
+          SF_UAT_USERNAME: ${{ vars.SF_UAT_USERNAME }}
+          SF_SANDBOX_MY_DOMAIN: ${{ vars.SF_SANDBOX_MY_DOMAIN }}
+        run: |
+          umask 077
+          key_dir=$(mktemp -d)
+          trap 'rm -rf "$key_dir"' EXIT
+          printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
+          sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
+            --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/sandforge
+          key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
+          restore-keys: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-
+      # What the testers made, kept until deleted under the name the file's
+      # replay resource names; then the scheduled jobs, which the audit after
+      # the refresh compares with. Neither writes to the sandbox.
+      - name: Checkpoint and inventory (sandforge checkpoint take, sandforge env audit --save)
+        run: |
+          npx -y "$SANDFORGE" checkpoint take --org uat --name uat-before-refresh --keep-days 0
+          npx -y "$SANDFORGE" env audit --file sandforge.yaml --org uat --save
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ${{ runner.temp }}/sandforge
+          key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
+
+  after-refresh:
+    name: After the sandbox refresh (sandforge env apply)
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'sandbox-refreshed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}
+      cancel-in-progress: false
+    steps:
+      # The same checkout, Node, login and cache restore as before-refresh.
+      # A login of before the refresh that no longer holds is sf's to put right.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the Salesforce CLI
+        run: |
+          npm install -g @salesforce/cli
+          echo "SANDFORGE_JOURNAL_DIR=$RUNNER_TEMP/sandforge" >> "$GITHUB_ENV"
+      - name: Log in to the sandbox
+        env:
+          SF_JWT_KEY: ${{ secrets.SF_UAT_JWT_KEY }}
+          SF_UAT_CLIENT_ID: ${{ secrets.SF_UAT_CLIENT_ID }}
+          SF_UAT_USERNAME: ${{ vars.SF_UAT_USERNAME }}
+          SF_SANDBOX_MY_DOMAIN: ${{ vars.SF_SANDBOX_MY_DOMAIN }}
+        run: |
+          umask 077
+          key_dir=$(mktemp -d)
+          trap 'rm -rf "$key_dir"' EXIT
+          printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
+          sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
+            --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/sandforge
+          key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
+          restore-keys: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-
+      # Writes nothing: what the apply would set up, mask and replay, and the
+      # state of before it sets aside, on the run's page.
+      - name: Plan (sandforge env plan --summary)
+        run: npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat --summary "$RUNNER_TEMP/env-plan.md"
+      # --accept-user-emails: Salesforce mails each tester whose address is
+      # asked back a link to confirm it, which whoever sends the dispatch
+      # accepts. No --accept-no-state: the state kept under the sandbox's
+      # Organization Id of before, on the same host, proves the refresh; a
+      # cache lost proves nothing, and the apply refuses, exit 1.
+      - name: Apply (sandforge env apply)
+        run: |
+          npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes \
+            --accept-user-emails --handoff "$RUNNER_TEMP/handoff.md"
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ${{ runner.temp }}/sandforge
+          key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
+      # The note names the testers by their usernames: kept a short time.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: handoff
+          path: ${{ runner.temp }}/handoff.md
+          retention-days: 3

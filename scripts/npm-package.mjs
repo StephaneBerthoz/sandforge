@@ -82,7 +82,8 @@ export const CHECKOUT_WORDS = [
  * The texts of the scripts that hold only from a checkout, and what they read
  * packaged. Each `file` names the one source it is in; the others run over
  * every script. A rewrite that no longer finds its text fails the build: its
- * script changed, and what it says packaged has to be looked at again.
+ * script changed, and what it says packaged has to be looked at again. A
+ * `replace` given as a function is handed the version the package is built at.
  */
 export const REWRITES = [
   {
@@ -132,10 +133,14 @@ export const REWRITES = [
     replace: 'npx sandforge $1',
   },
   {
+    // The line that takes a run back, or goes on with it, is run by the
+    // version that wrote the run: out of a global install, a bare
+    // `npx sandforge` runs the latest published, which may read the run's
+    // files otherwise. As the launchers of an exported pipeline pin it.
     name: 'the command a line tells its reader to run',
     file: 'invocation.ts',
     find: /`pnpm exec tsx packages\/extension\/cli\/sandforge-\$\{tool\}\.ts`/g,
-    replace: '`npx sandforge ${tool}`',
+    replace: (version) => `\`npx -y sandforge@${version} \${tool}\``,
   },
 ];
 
@@ -509,8 +514,13 @@ const BANNER = [
   'const __dirname = __sandforgeDirname(__filename);',
 ].join('\n');
 
+/** What a rewrite puts in place of its text, for the package built at `version`. */
+export function replacementOf(rewrite, version) {
+  return typeof rewrite.replace === 'function' ? rewrite.replace(version) : rewrite.replace;
+}
+
 /** The esbuild plugin that applies `REWRITES` to the sources of `cli/`, and notes which ones applied. */
-function rewritePlugin(applied) {
+function rewritePlugin(applied, version) {
   return {
     name: 'sandforge-npm-rewrites',
     setup(build) {
@@ -518,7 +528,7 @@ function rewritePlugin(applied) {
         let text = readFileSync(args.path, 'utf8');
         for (const rewrite of REWRITES) {
           if (rewrite.file !== undefined && basename(args.path) !== rewrite.file) continue;
-          const next = text.replace(rewrite.find, rewrite.replace);
+          const next = text.replace(rewrite.find, replacementOf(rewrite, version));
           if (next !== text) applied.add(rewrite.name);
           text = next;
         }
@@ -697,7 +707,7 @@ export async function build(out = DEFAULT_OUT) {
     // Only the extension host provides it; the scripts reach it through a
     // dynamic import on paths the command line never takes.
     external: ['vscode'],
-    plugins: [rewritePlugin(applied)],
+    plugins: [rewritePlugin(applied, version)],
     metafile: true,
     logLevel: 'error',
   });
@@ -1464,22 +1474,32 @@ export const CHECKS = [
         ) {
           throw new Error(`sandforge:pipeline plan --help ended on ${verb.code}: ${verb.stderr}`);
         }
+        // Alone, the help and its first steps, on 0.
         const bare = runSfCommand(out, node, home, '', [], env);
-        if (
-          bare.code !== 2 ||
-          !bare.stderr.startsWith('Name the command to run. Nothing was run.')
-        ) {
+        if (bare.code !== 0 || !bare.stdout.includes('\nStart here.') || bare.stderr !== '') {
           throw new Error(`sandforge alone ended on ${bare.code}: ${bare.stderr}${bare.stdout}`);
         }
         const alias = 'NO-SUCH-ALIAS';
-        const unknown = runSfCommand(out, node, home, 'monitor', ['--org', alias], {
+        const withUnknown = {
           ...env,
           PATH: `${unknownAliasSf(home, alias)}${delimiter}${env.PATH}`,
-        });
-        if (unknown.code !== 1 || !unknown.stderr.includes(`sf does not know ${alias}`)) {
-          throw new Error(
-            `sandforge:monitor --org ${alias} ended on ${unknown.code}: ${unknown.stderr}`,
-          );
+        };
+        // sf's -o, typed, reaches the script as its own --org.
+        for (const words of [
+          ['--org', alias],
+          ['-o', alias],
+        ]) {
+          const unknown = runSfCommand(out, node, home, 'monitor', words, withUnknown);
+          if (unknown.code !== 1 || !unknown.stderr.includes(`sf does not know ${alias}`)) {
+            throw new Error(
+              `sandforge:monitor ${words.join(' ')} ended on ${unknown.code}: ${unknown.stderr}`,
+            );
+          }
+        }
+        // A command of two orgs cannot tell which one -o names.
+        const two = runSfCommand(out, node, home, 'clone', ['-o', alias, '--dry-run'], withUnknown);
+        if (two.code !== 2 || !two.stderr.includes('--source <alias> and --target <alias>')) {
+          throw new Error(`sandforge:clone -o ${alias} ended on ${two.code}: ${two.stderr}`);
         }
       } finally {
         rmSync(home, { recursive: true, force: true });
@@ -1682,7 +1702,7 @@ export const CHECKS = [
     },
   },
   {
-    name: 'sandforge answers its help and its version, and refuses a word that is no command, on 2',
+    name: 'sandforge answers its help, alone too, and its version, and refuses a word that is no command, on 2',
     run: ({ out, node }) => {
       const help = runBin(out, ['sandforge', '--help'], { node });
       if (help.code !== 0)
@@ -1692,6 +1712,19 @@ export const CHECKS = [
           throw new Error(`sandforge --help does not list ${tool}`);
         }
       }
+      // Its first steps, each a line the package runs: the one that fills an
+      // empty org is the first a reader copies.
+      if (
+        !help.stdout.includes(
+          '    npx sandforge seed --target DEV --template prebuilt-minimal-demo --dry-run\n',
+        )
+      ) {
+        throw new Error(`sandforge --help opens on no line that fills an org: ${help.stdout}`);
+      }
+      const alone = runBin(out, ['sandforge'], { node });
+      if (alone.code !== 0 || alone.stdout !== help.stdout || alone.stderr !== '') {
+        throw new Error(`sandforge alone ended on ${alone.code}: ${alone.stderr}${alone.stdout}`);
+      }
       const version = runBin(out, ['sandforge', '--version'], { node });
       const expected = readJson(join(out, 'package.json')).version;
       if (version.code !== 0 || version.stdout.trim() !== expected) {
@@ -1699,7 +1732,10 @@ export const CHECKS = [
           `sandforge --version said "${version.stdout.trim()}" (${version.code}), not ${expected}`,
         );
       }
-      for (const line of [['sandforge'], ['sandforge', 'deploy'], ['sandforge', '--dry-run']]) {
+      for (const line of [
+        ['sandforge', 'deploy'],
+        ['sandforge', '--dry-run'],
+      ]) {
         const refused = runBin(out, line, { node });
         if (refused.code !== 2 || !/Nothing was run/.test(refused.stderr)) {
           throw new Error(
@@ -1751,9 +1787,10 @@ export const CHECKS = [
     },
   },
   {
-    name: 'a line that tells its reader what to run names npx sandforge, never a name npx would fetch',
+    name: 'a line that tells its reader what to run names npx sandforge at the version that prints it, never a name npx would fetch',
     run: ({ out, node }) => {
       const home = scratchFolder();
+      const pinned = `npx -y sandforge@${readJson(join(out, 'package.json')).version}`;
       try {
         // DataOps refuses a line without its command, before any org, and
         // says the line to type: the one command that shows it unaided.
@@ -1762,10 +1799,7 @@ export const CHECKS = [
           env: sealedEnv(home),
           cwd: home,
         });
-        if (
-          refused.code !== 2 ||
-          !refused.stderr.includes('npx sandforge dataops anonymize --org')
-        ) {
+        if (refused.code !== 2 || !refused.stderr.includes(`${pinned} dataops anonymize --org`)) {
           throw new Error(
             `sandforge dataops --org DEV ended on ${refused.code}: ${refused.stderr}${refused.stdout}`,
           );
@@ -1780,7 +1814,7 @@ export const CHECKS = [
           env: sealedEnv(home),
           cwd: home,
         });
-        if (renamed.code !== 2 || !renamed.stderr.includes(': npx sandforge seed …')) {
+        if (renamed.code !== 2 || !renamed.stderr.includes(`: ${pinned} seed …`)) {
           throw new Error(
             `sandforge sandforge-seed --target DEV ended on ${renamed.code}: ` +
               `${renamed.stderr}${renamed.stdout}`,
@@ -2376,14 +2410,33 @@ export const SF_CHECKS = [
         }
       };
       expect(['clone', '--no-such-flag'], 2, () => true, 'on a flag clone does not read');
-      // sf's own flags are words of the script, which reads none of them.
+      // sf's -o, typed, is the one org flag of a command of one org: the
+      // alias reaches the script as its own --org would.
       expect(
         ['monitor', '--target-org', 'NO-SUCH-ALIAS'],
-        2,
-        (r) => r.stderr.includes('--target-org'),
-        "on sf's --target-org",
+        1,
+        (r) => r.stderr.includes('sf does not know NO-SUCH-ALIAS'),
+        "on sf's --target-org, read as --org",
       );
-      expect([], 2, (r) => r.stderr.includes('Name the command to run'), 'naming no command');
+      expect(
+        ['seed', '-o', 'NO-SUCH-ALIAS', '--template', 'prebuilt-minimal-demo', '--dry-run'],
+        1,
+        (r) => r.stderr.includes('sf does not know NO-SUCH-ALIAS'),
+        "on sf's -o, read as --target",
+      );
+      // A command of two orgs cannot tell which one it names.
+      expect(
+        ['clone', '-o', 'NO-SUCH-ALIAS', '--dry-run'],
+        2,
+        (r) => r.stderr.includes('--source <alias> and --target <alias>'),
+        'naming --source and --target, on -o given to clone',
+      );
+      expect(
+        [],
+        0,
+        (r) => r.stdout.includes('\nStart here.') && r.stderr === '',
+        'printing the help, naming no command',
+      );
       expect(
         ['deploy'],
         2,

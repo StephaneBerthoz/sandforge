@@ -1,0 +1,185 @@
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { EnvAction, EnvPlan } from '@sandforge/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { planSummaryMarkdown, writePlanSummary } from './envPlanSummary.js';
+
+const ORG_ID = '00DFAKE000000000AAA';
+
+function action(over: Partial<EnvAction> & Pick<EnvAction, 'resource'>): EnvAction {
+  return {
+    kind: 'seed',
+    action: 'create',
+    why: 'not in the state',
+    objects: [],
+    ...over,
+  };
+}
+
+function plan(over: Partial<EnvPlan> = {}): EnvPlan {
+  return {
+    env: 'qa',
+    org: {
+      organizationId: ORG_ID,
+      kind: 'scratch',
+      alias: 'ci-env',
+      host: 'fake.my.salesforce.com',
+    },
+    state: { found: true, serial: 4 },
+    actions: [
+      action({
+        resource: 'accounts',
+        objects: [
+          { object: 'Account', wouldCreate: 20 },
+          { object: 'Contact', wouldCreate: 40 },
+        ],
+      }),
+      action({
+        resource: 'cases',
+        kind: 'forge',
+        action: 'keep',
+        why: 'applied, the org holds Case 3 as written',
+        objects: [{ object: 'Case', present: 3 }],
+      }),
+    ],
+    totals: { create: 1, keep: 1, replace: 0, delete: 0, drifted: 0, blocked: 0 },
+    gates: {
+      apiRequests: { estimate: 14, leftToday: 14_986, partial: false },
+      storage: { bytes: 3 * 1_048_576, left: 197 * 1_048_576 },
+      emails: [],
+    },
+    ...over,
+  };
+}
+
+describe('the summary of an env plan, in Markdown', () => {
+  it('names the environment, the org by its alias, and per resource its action and counts', () => {
+    const text = planSummaryMarkdown(plan());
+    expect(text).toContain('### sandforge env plan: qa on ci-env');
+    expect(text).toContain('| Resource | Kind | Action | Records |');
+    expect(text).toContain(
+      '| accounts | seed | create | Account 20 to write; Contact 40 to write |',
+    );
+    expect(text).toContain('| cases | forge | keep | Case 3 in the org |');
+    expect(text).toContain('1 to create, 0 to replace, 0 to delete, 1 kept, 0 drifted, 0 blocked');
+    expect(text).toContain('about 14 API requests, 14986 left today');
+    expect(text).toContain('about 3 MB of data storage');
+    expect(text).toContain('An apply now would write or delete records.');
+    expect(text.endsWith('\n')).toBe(true);
+  });
+
+  it("never carries what the org or a script said: no Organization Id, no host, no why, no refusal's words, no username", () => {
+    const text = planSummaryMarkdown(
+      plan({
+        actions: [
+          action({
+            resource: 'testers',
+            kind: 'users',
+            action: 'replace',
+            why: 'qa.tester@example.test asked back',
+            objects: [{ object: 'User', wouldCreate: 2 }],
+            users: [{ username: 'qa.tester@example.test', changes: [] }],
+            refusal: 'the target runs Flow Notify_Jane_Doe on User',
+            refusalCodes: ['AUTOMATION_NOT_ACCEPTED'],
+            notes: ['a value read: 4111 1111'],
+          }),
+        ],
+        totals: { create: 0, keep: 0, replace: 1, delete: 0, drifted: 0, blocked: 1 },
+        refusal: 'the org holds Jane Doe',
+        warnings: ['an apply under way since 10:00 by jane'],
+      }),
+    );
+    for (const said of [ORG_ID, 'fake.my.salesforce.com', 'qa.tester', 'Jane', '4111', 'jane']) {
+      expect(text).not.toContain(said);
+    }
+    expect(text).toContain(
+      '| testers | users | replace — refused (AUTOMATION_NOT_ACCEPTED) | User 2 to set up |',
+    );
+    expect(text).toContain("An apply now would be refused: the job's log says why.");
+    expect(text).toContain("1 warning: the job's log says it.");
+  });
+
+  it('says what drifted, from the counts alone', () => {
+    const text = planSummaryMarkdown(
+      plan({
+        actions: [
+          action({
+            resource: 'accounts',
+            action: 'drifted',
+            objects: [{ object: 'Account', present: 17, gone: 2, changed: 1 }],
+          }),
+        ],
+        totals: { create: 0, keep: 0, replace: 0, delete: 0, drifted: 1, blocked: 0 },
+        drift: {
+          checkpoint: 'env-qa-after',
+          differs: true,
+          toDelete: 4,
+          toGiveBack: 1,
+          toBringBack: 2,
+        },
+      }),
+    );
+    expect(text).toContain(
+      '| accounts | seed | drifted | Account 17 in the org, 2 gone, 1 changed |',
+    );
+    expect(text).toContain(
+      'The org no longer holds the environment as applied: 4 to delete, 1 to give back, 2 to bring back since the checkpoint after the last apply.',
+    );
+    expect(text).not.toContain('An apply now would write');
+  });
+
+  it('says a quick plan counted nothing, and a plan of no change says so', () => {
+    const quick = planSummaryMarkdown(
+      plan({
+        quick: true,
+        actions: [action({ resource: 'accounts', action: 'keep', objects: [] })],
+        totals: { create: 0, keep: 1, replace: 0, delete: 0, drifted: 0, blocked: 0 },
+      }),
+    );
+    expect(quick).toContain('| accounts | seed | keep | not counted |');
+    expect(quick).toContain('A quick plan: no dry run, no count of what the org holds.');
+    expect(quick).toContain('An apply now would change nothing.');
+  });
+
+  it('keeps a pipe or a backslash of a name inside its cell', () => {
+    const text = planSummaryMarkdown(
+      plan({
+        actions: [action({ resource: 'a|b\\', objects: [{ object: 'Account', wouldCreate: 1 }] })],
+      }),
+    );
+    expect(text).toContain('| a\\|b\\\\ | seed | create |');
+  });
+});
+
+describe('writing the summary', () => {
+  let folder: string;
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'sandforge-plan-summary-'));
+  });
+
+  afterEach(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('writes the file, over an older one, and appends to the step summary GitHub names', async () => {
+    const file = join(folder, 'plan.md');
+    const step = join(folder, 'step-summary.md');
+    writeFileSync(file, 'an older plan\n');
+    writeFileSync(step, 'what an earlier step wrote\n');
+    const written = await writePlanSummary(file, '### the plan\n', { GITHUB_STEP_SUMMARY: step });
+    expect(written).toEqual([file, step]);
+    expect(readFileSync(file, 'utf8')).toBe('### the plan\n');
+    expect(readFileSync(step, 'utf8')).toBe('what an earlier step wrote\n\n### the plan\n');
+    expect(statSync(file).mode & 0o777).toBe(0o644);
+  });
+
+  it('writes the file alone where no step summary is named', async () => {
+    const file = join(folder, 'plan.md');
+    expect(await writePlanSummary(file, '### the plan\n', {})).toEqual([file]);
+    expect(await writePlanSummary(file, '### the plan\n', { GITHUB_STEP_SUMMARY: '' })).toEqual([
+      file,
+    ]);
+  });
+});

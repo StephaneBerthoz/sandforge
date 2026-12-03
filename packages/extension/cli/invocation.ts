@@ -20,10 +20,13 @@ import type { Tool } from './sandforge.js';
 /**
  * The command a reader runs `tool` by: from a checkout, the script's own file
  * under tsx, as the documentation runs it. The `sandforge` package is built
- * with this line rewritten to `npx sandforge <tool>` (`scripts/npm-package.mjs`,
- * whose build fails when the rewrite finds nothing): npx runs the command
- * installed globally or in the project when there is one, the package from the
- * registry otherwise, and either way the package named `sandforge`.
+ * with this line rewritten to `npx -y sandforge@<its version> <tool>`
+ * (`scripts/npm-package.mjs`, whose build fails when the rewrite finds
+ * nothing): npx runs the package named `sandforge`, at the version that
+ * printed the line — the one that wrote the run the line takes back or goes
+ * on with — installed when it is, from the registry otherwise. A bare
+ * `npx sandforge` ran the latest version published, a newer one than the
+ * run's once a release came out.
  *
  * @param tool - The command, as `sandforge` takes it: `checkpoint`, `env`…
  */

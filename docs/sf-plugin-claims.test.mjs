@@ -29,6 +29,7 @@ import {
   REWRITES,
   manifest,
   packageVersion,
+  replacementOf,
   toolNames,
 } from '../scripts/npm-package.mjs';
 
@@ -189,12 +190,22 @@ test('the pages quote the question sf asks before installing it, and say how to 
   assert.match(pages.security(), /npm-publish\.yml/);
 });
 
-test('the lines the commands print keep npx, as the pages say', () => {
+test('the lines the commands print keep npx, at the version that printed them, as the pages say', () => {
   const rewrite = REWRITES.find((entry) => entry.file === 'invocation.ts');
   assert.ok(rewrite, 'the package no longer rewrites the line invocation.ts prints');
-  assert.equal(rewrite.replace, '`npx sandforge ${tool}`');
-  assert.match(pages.packageSf(), /The lines the commands print keep `npx sandforge/);
-  assert.match(pages.guide(), /so do the lines the scripts print/);
+  // The line packaged, as the build writes it: a newer release than the run's
+  // would otherwise take back what an older one wrote.
+  const packaged = read(...CLI, 'invocation.ts').replace(
+    rewrite.find,
+    replacementOf(rewrite, packageVersion()),
+  );
+  assert.ok(
+    packaged.includes(`return \`npx -y sandforge@${packageVersion()} \${tool}\`;`),
+    'commandOf, packaged, does not name the version of the package',
+  );
+  assert.match(pages.packageSf(), /The lines the commands print name `npx -y sandforge@<version>/);
+  assert.match(PACKAGE_README, /`npx -y sandforge@<version> checkpoint rewind --org DEV …`/);
+  assert.match(pages.guide(), /the lines the scripts print name `npx -y sandforge@<version>/);
   // The pipelines the guide hands out run npx, which needs nothing installed.
   const pipelines = readdirSync(join(repoRoot, 'ci-examples')).filter(
     (file) => !file.endsWith('.md') && !/\.test\./.test(file),
@@ -277,12 +288,31 @@ test("no command under sf takes sf's default org, and the plugin runs in sf's pr
   })) {
     assert.match(text, /default org/, `${page} does not say which org a command takes`);
   }
-  assert.match(pages.packageSf(), /`--target-org` is refused with exit code `2`/);
+  // sf's -o, typed, stands for the command's one org flag; never its default org.
+  for (const [page, text] of Object.entries({
+    'packages/cli/README.md': pages.packageSf(),
+    'ci-examples/README.md': pages.guide(),
+  })) {
+    assert.match(text, /`-o` or `--target-org`, typed, stands for the one org flag/, page);
+  }
+  assert.match(
+    pages.packageSf(),
+    /refuses it with exit code `2`[^.]*names `--source` and `--target`/,
+  );
 
   const plugin = code(pluginSource('sfPlugin.ts'));
   const hook = code(pluginSource('sfHelpHook.ts'));
-  for (const [file, source] of Object.entries({ 'sfPlugin.ts': plugin, 'sfHelpHook.ts': hook })) {
+  // The plugin names sf's org flag as a word typed on the line, and reads
+  // nothing else of sf: no variable, no config file, no default org.
+  const typed = plugin.replace(/const SF_ORG_WORDS = \['-o', '--target-org'\] as const;/, '');
+  assert.notEqual(typed, plugin, 'sfPlugin.ts no longer lists the words sf names an org by');
+  for (const [file, source] of Object.entries({ 'sfPlugin.ts': typed, 'sfHelpHook.ts': hook })) {
     assert.doesNotMatch(source, /target-org|targetOrg|SF_TARGET_ORG|sfDefaultOrg/, file);
+    assert.doesNotMatch(
+      source,
+      /process\.env|readFileSync|config\.json/,
+      `${file} reads sf's state`,
+    );
     assert.doesNotMatch(source, /@oclif\//, `${file} imports oclif`);
   }
   // The commands run in sf's process; only the help hook starts one.

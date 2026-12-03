@@ -206,6 +206,11 @@ import {
 
 const HELP = `sandforge frozen — build and replay a Frozen Dataset, without the editor.
 
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-frozen.ts load --config frozen.json --target DEV --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-frozen.ts load --config frozen.json --target DEV
+  pnpm exec tsx packages/extension/cli/sandforge-frozen.ts remove --config frozen.json --target DEV
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-frozen.ts <step> --config <file> [options]
 

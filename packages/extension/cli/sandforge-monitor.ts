@@ -38,6 +38,11 @@ import { APEX_JOBS_SETUP_PATH } from '../src/modules/monitor/apexJobsSetupUrl.js
 
 const HELP = `sandforge monitor — read an org the way the Monitor page does, without the editor.
 
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-monitor.ts --org DEV
+  pnpm exec tsx packages/extension/cli/sandforge-monitor.ts --org DEV --op storage --op api-usage --json
+  pnpm exec tsx packages/extension/cli/sandforge-monitor.ts --org DEV --op error-logs --repeat 3 --pause 60
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-monitor.ts --org <alias> [options]
 

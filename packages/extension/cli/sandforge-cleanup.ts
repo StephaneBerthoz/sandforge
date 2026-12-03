@@ -104,6 +104,11 @@ const HELP = `sandforge cleanup — Bulk delete records you created on a sandbox
 --since window, whether or not a clone wrote them. Preview with --dry-run and
 narrow with --objects before deleting.
 
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-cleanup.ts --target DEV --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-cleanup.ts --target DEV --since yesterday --objects Contact,Case --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-cleanup.ts --target DEV --since yesterday --objects Contact,Case
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-cleanup.ts --target <alias> [options]
 

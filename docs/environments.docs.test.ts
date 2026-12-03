@@ -2679,29 +2679,31 @@ describe('the pages that send a reader to docs/environments.md', () => {
   const GUIDE = source('ci-examples/README.md');
   const PIPELINE = source('ci-examples/github-actions.yml');
 
-  /** The commented-out lines of the pipeline, their comment mark taken off. */
-  const commented = PIPELINE.split('\n')
-    .filter((line) => /^\s*# ?/.test(line))
-    .map((line) => line.replace(/^\s*# ?/, ''))
-    .join('\n');
+  /** Where the jobs after a refresh begin, which the jobs of the org kept for the tests end at. */
+  const REFRESH_JOBS = '# ── After a sandbox refresh';
 
-  /** The commented-out jobs of the pipeline: what follows their header. */
-  /** Where the jobs after a refresh begin, which the jobs of an environment end at. */
-  const REFRESH_JOBS = '── After a sandbox refresh (sandforge env), commented out';
-
+  /** The jobs of the org kept for the tests: from the first job to the refresh's header. */
   function envJobs(): string {
-    const start = commented.indexOf('── An environment as code (sandforge env), commented out');
-    if (start === -1) throw new Error('the pipeline has no commented sandforge env jobs: re-point');
-    const end = commented.indexOf(REFRESH_JOBS);
-    return commented.slice(start, end === -1 ? undefined : end);
+    const start = PIPELINE.indexOf('\n  env-plan:\n');
+    if (start === -1) throw new Error('the pipeline has no env-plan job: re-point');
+    const end = PIPELINE.indexOf(REFRESH_JOBS);
+    return PIPELINE.slice(start, end === -1 ? undefined : end);
   }
 
-  /** The commented-out jobs of after a refresh: what follows their header. */
+  /** The jobs of after a refresh: what follows their header. */
   function refreshJobs(): string {
-    const start = commented.indexOf(REFRESH_JOBS);
+    const start = PIPELINE.indexOf(REFRESH_JOBS);
     if (start === -1) throw new Error('the pipeline has no jobs after a refresh: re-point');
-    return commented.slice(start);
+    return PIPELINE.slice(start);
   }
+
+  /** The comments of a piece of the pipeline, read as one text: their lines joined. */
+  const commentsOf = (text: string): string =>
+    text
+      .split('\n')
+      .filter((line) => /^\s*#/.test(line))
+      .map((line) => line.replace(/^\s*# ?/, ''))
+      .join(' ');
 
   it('the jobs after a refresh keep the checkpoint and the inventory the day before, then apply from the npm package, the emails accepted on the line, no state accepted, the cache keyed by My Domain', () => {
     const jobs = refreshJobs();
@@ -2743,9 +2745,9 @@ describe('the pages that send a reader to docs/environments.md', () => {
     expect(jobs).not.toMatch(/^[^#\n]*--accept-no-state/m);
     expect(apply).not.toContain('--accept-no-state');
 
-    // Both from the release that has the resources, the state outside the
+    // Both from the release the workflow names once, the state outside the
     // workspace, cached by the My Domain a refresh keeps, one job at a time.
-    expect(jobs.match(/SANDFORGE: sandforge@\d+\.\d+\.\d+/g)).toHaveLength(2);
+    expect(PIPELINE.match(/SANDFORGE: sandforge@\d+\.\d+\.\d+/g)).toHaveLength(1);
     expect(
       jobs.match(/echo "SANDFORGE_JOURNAL_DIR=\$RUNNER_TEMP\/sandforge" >> "\$GITHUB_ENV"/g),
     ).toHaveLength(2);
@@ -2759,7 +2761,8 @@ describe('the pages that send a reader to docs/environments.md', () => {
     ).toHaveLength(2);
     // The note names the testers: an artifact kept a short time.
     expect(jobs).toMatch(/\$\{\{ runner\.temp \}\}\/handoff\.md[\s\S]*?retention-days: 3/);
-    expect(PIPELINE).not.toMatch(/^\s+[^#\s][^\n]*sandforge@/m);
+    // The version is named once, at the top: no line runs another.
+    expect(PIPELINE.match(/sandforge@/g)).toHaveLength(1);
   });
 
   it('the jobs of an environment say a destroy that took everything back keeps the state, as the destroy does', () => {
@@ -2767,14 +2770,14 @@ describe('the pages that send a reader to docs/environments.md', () => {
     expect(DESTROY).toContain('the state keeps it as destroyed');
     expect(DESTROY).not.toMatch(/store\.(?:delete|remove)\(/);
     // The comments of the steps, read as one text: their lines joined.
-    const jobs = envJobs().replace(/\s*\n\s*(?:# ?)?/g, ' ');
+    const jobs = commentsOf(envJobs());
     expect(jobs).toContain('A destroy that took everything back keeps the state too');
 
     expect(jobs).not.toContain('deletes the state');
     expect(jobs).not.toContain('asks --accept-no-state again');
   });
 
-  it('the CI guide runs the script from the checkout, the state outside the repository, one org at a time', () => {
+  it('the CI guide runs the npm package, the state outside the repository, one org at a time', () => {
     const env = section(GUIDE, '## An environment as code');
     // Positive control: the code it describes. The store refused inside the
     // repository, exit 2, but for validate; a lock per org per machine.
@@ -2787,6 +2790,9 @@ describe('the pages that send a reader to docs/environments.md', () => {
     expect(LOCK).toContain('Two machines applying to one org at once are not kept apart');
 
     expect(env).toContain('](../docs/environments.md)');
+    expect(env).toContain(
+      'A step runs the npm package, `npx -y sandforge@<version> env …`, on Node 22',
+    );
     expect(env).toContain(
       'or every command but `validate` refuses, exit `2`: on GitHub Actions, `$RUNNER_TEMP/sandforge`',
     );
@@ -2823,15 +2829,14 @@ describe('the pages that send a reader to docs/environments.md', () => {
     );
   });
 
-  it('the commented jobs run only commands and flags the script reads, the state outside the workspace and cached by org, in one concurrency group', () => {
+  it('the jobs of the org kept for the tests run only commands and flags the script reads, the state outside the workspace and cached by org, in one concurrency group', () => {
     const jobs = envJobs();
     const commands = commandsRead();
     const flags = flagsOf();
-    const calls = [...jobs.matchAll(/sandforge-env\.ts ([a-z]+) \\\n\s+([^\n]+)/g)].map((m) => ({
-      command: m[1] as string,
-      line: m[2] as string,
-    }));
-    expect(calls.map((c) => c.command)).toEqual(['plan', 'apply', 'plan', 'destroy']);
+    const calls = [
+      ...jobs.matchAll(/npx -y "\$SANDFORGE" env ([a-z]+) ((?:[^\n]*\\\n)*[^\n]*)/g),
+    ].map((m) => ({ command: m[1] as string, line: (m[2] as string).replace(/\\\n\s*/g, '') }));
+    expect(calls.map((c) => c.command)).toEqual(['plan', 'apply', 'destroy']);
     for (const { command, line } of calls) {
       expect(commands).toContain(command);
       const read = flags.get(command) ?? new Set<string>();
@@ -2839,9 +2844,11 @@ describe('the pages that send a reader to docs/environments.md', () => {
         [...flagsIn(line)].filter((flag) => !read.has(flag)),
         line,
       ).toEqual([]);
-      expect(line).toContain('--file ../sandforge.yaml --org ci-env');
+      expect(line).toContain('--file sandforge.yaml --org ci-env');
     }
-    expect(calls.find((c) => c.command === 'plan')?.line).toContain('--fail-on-drift');
+    const plan = calls.find((c) => c.command === 'plan')?.line ?? '';
+    expect(plan).toContain('--fail-on-drift');
+    expect(plan).toContain('--summary "$RUNNER_TEMP/env-plan.md"');
 
     // Outside the workspace, which holds the file's repository.
     expect(
@@ -2858,8 +2865,8 @@ describe('the pages that send a reader to docs/environments.md', () => {
         /concurrency:\n\s+group: sandforge-env-\$\{\{ vars\.SF_ENV_USERNAME \}\}\n\s+cancel-in-progress: false/g,
       ),
     ).toHaveLength(2);
-    // Nothing of the jobs runs: every line of them is commented out.
-    expect(PIPELINE).not.toMatch(/^\s+[^#\s][^\n]*sandforge[- ]env/m);
+    // From the npm package: nothing of SandForge is checked out or built.
+    expect(PIPELINE).not.toMatch(/StephaneBerthoz\/sandforge|pnpm|packages\/extension\/cli/);
   });
 
   it('the README paragraph and the FAQ answer link the guide, and say what the help says', () => {

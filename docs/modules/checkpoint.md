@@ -332,6 +332,11 @@ What `pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts --help` print
 ```text
 sandforge checkpoint — take a checkpoint of an org's data, and rewind the org to it, without the editor.
 
+Examples (DEV stands for the sf alias of your org):
+  pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts take --org DEV --name before-tests
+  pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts rewind --org DEV --checkpoint before-tests --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts rewind --org DEV --checkpoint before-tests
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts <command> --org <alias> [options]
 

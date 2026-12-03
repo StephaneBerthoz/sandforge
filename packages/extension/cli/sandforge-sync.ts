@@ -335,6 +335,11 @@ import {
 
 const HELP = `sandforge sync — run a Sync between two orgs, without the editor.
 
+Examples (SRC and DEV stand for the sf aliases of your orgs):
+  pnpm exec tsx packages/extension/cli/sandforge-sync.ts --source SRC --target DEV --object Account --object Contact --dry-run
+  pnpm exec tsx packages/extension/cli/sandforge-sync.ts --source SRC --target DEV --object Account --object Contact --json > sync-run.json
+  pnpm exec tsx packages/extension/cli/sandforge-sync.ts --remove sync-run.json --target DEV
+
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \\
     --source <alias> --target <alias> --object <ApiName> [options]
