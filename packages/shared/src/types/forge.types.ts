@@ -2427,7 +2427,9 @@ export interface ForgeContactPointRefusal {
  *   share, or under its username once a sandbox's name is taken off — or a
  *   queue of the same Id or developer name that takes the object; any other
  *   lookup at a user keeps its user so. A clone of whole tables or of the
- *   whole org carries owners under their Id alone, as it always did.
+ *   whole org carries as read the owners the target holds under their Id, as
+ *   it always did, and looks for the others under their username or
+ *   developer name.
  * - `me`: every record goes to the user the run writes as.
  *
  * An owner mapping (`ownerMappings`) comes first either way.
@@ -2456,9 +2458,10 @@ export interface ForgeOwnersReport {
    */
   reasons: { notInTarget: number; inactive: number; queueMissing: number };
   /**
-   * Of a run under `same` that does not carry ids as read, the other lookups
-   * at a user — an approver, a reviewer —: values kept for the same user, and
-   * values left empty for want of one. Absent from any other run.
+   * Of a run under `same`, the other lookups at a user — an approver, a
+   * reviewer —: values kept for the same user, under its Id or found under
+   * its username, and values left empty for want of one. Absent from a run
+   * under `me`.
    */
   userLookups?: { kept: number; leftEmpty: number };
 }

@@ -3,6 +3,7 @@ import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shar
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { TeamSellingOrg } from '../../test/teamSellingOrg.js';
 
 vi.mock('../../logger.js', () => ({
@@ -328,5 +329,306 @@ describe('ForgeExecutor, a case owned by a queue', () => {
       toRunningUser: 1,
       reasons: { notInTarget: 0, inactive: 0, queueMissing: 1 },
     });
+  });
+});
+
+/*
+ * A run of whole tables, or of the whole org, carries its owners as read,
+ * which two sandboxes of one production share under their Id. Under `same`,
+ * its default, an owner or a user the target holds no record of under its Id
+ * is looked for under its username, a sandbox's name taken off, and a queue
+ * under its developer name: between two sandboxes made apart, a queue of
+ * another Id or a user created in each went to the user the run writes as.
+ * Nothing more is read where the target holds every owner under its Id.
+ */
+describe('ForgeExecutor, whose the records of a run of whole tables go in as', () => {
+  type Row = Record<string, unknown>;
+  const SHARED_USER = '005SHR000000001AAA';
+  const SHARED_QUEUE = '00GSHR000000001AAA';
+  const SOURCE_ADA = '005SRC000000011AAA';
+  const TARGET_ADA = '005TGT000000011AAA';
+  const SOURCE_GONE = '005SRC000000012AAA';
+  const SOURCE_QUEUE = '00GSRC000000011AAA';
+  const TARGET_QUEUE = '00GTGT000000011AAA';
+  const ME = '005TGT000000001AAA';
+
+  const TABLE_FIELDS: Record<string, FieldInfo[]> = {
+    Account: [
+      idField,
+      text('Name'),
+      lookup('Approver__c', 'User'),
+      { ...lookup('OwnerId', 'User', { required: true }), defaultedOnCreate: true },
+    ],
+    Case: [
+      idField,
+      text('Subject'),
+      { ...lookup('OwnerId', ['Group', 'User'], { required: true }), defaultedOnCreate: true },
+    ],
+  };
+
+  /** What an org holds besides the rows copied: its users, its queues, whether it is a sandbox. */
+  interface Org {
+    readonly sandbox: boolean;
+    readonly users: Row[];
+    readonly queues: Array<{ Id: string; DeveloperName: string; takes: string[] }>;
+  }
+
+  /** Two sandboxes of one production: the target holds every owner under its Id. */
+  const ONE_PRODUCTION: { source: Org; target: Org } = {
+    source: {
+      sandbox: true,
+      users: [{ Id: SHARED_USER, Username: 'ada@example.com.dev' }],
+      queues: [{ Id: SHARED_QUEUE, DeveloperName: 'Support', takes: ['Case'] }],
+    },
+    target: {
+      sandbox: true,
+      users: [
+        { Id: ME, Username: 'me@example.com.uat', IsActive: true, UserType: 'Standard' },
+        { Id: SHARED_USER, Username: 'ada@example.com.uat', IsActive: true, UserType: 'Standard' },
+      ],
+      queues: [{ Id: SHARED_QUEUE, DeveloperName: 'Support', takes: ['Case'] }],
+    },
+  };
+
+  /** Two sandboxes made apart: the same user and queue under other Ids, and a user the target lacks. */
+  const MADE_APART: { source: Org; target: Org } = {
+    source: {
+      sandbox: true,
+      users: [
+        { Id: SOURCE_ADA, Username: 'ada@example.com.dev' },
+        { Id: SOURCE_GONE, Username: 'gone@example.com.dev' },
+      ],
+      queues: [{ Id: SOURCE_QUEUE, DeveloperName: 'Support', takes: ['Case'] }],
+    },
+    target: {
+      sandbox: true,
+      users: [
+        { Id: ME, Username: 'me@example.com.uat', IsActive: true, UserType: 'Standard' },
+        { Id: TARGET_ADA, Username: 'ada@example.com.uat', IsActive: true, UserType: 'Standard' },
+      ],
+      queues: [{ Id: TARGET_QUEUE, DeveloperName: 'Support', takes: ['Case'] }],
+    },
+  };
+
+  /** An org's tables: the rows copied, and its users, queues and organization. */
+  function tablesOf(org: Org, rows: Record<string, Row[]> = {}): Record<string, Row[]> {
+    return {
+      ...rows,
+      User: org.users,
+      Group: org.queues.map(({ Id, DeveloperName }) => ({ Id, DeveloperName, Type: 'Queue' })),
+      QueueSobject: org.queues.flatMap(({ Id, takes }) =>
+        takes.map((SobjectType) => ({ QueueId: Id, SobjectType })),
+      ),
+      Organization: [{ Id: '00D000000000001AAA', IsSandbox: org.sandbox }],
+    };
+  }
+
+  /** The rows a statement selects of `tables`, as an org answers them. */
+  function answer(tables: Record<string, Row[]>, soql: string): Row[] {
+    const statement = parseSoql(soql);
+    const selected = selectFrom(tables[statement.object] ?? [], statement);
+    if (statement.columns === null) return [{ expr0: selected.length }];
+    const columns = statement.columns;
+    return selected.map((row) => Object.fromEntries(columns.map((name) => [name, row[name]])));
+  }
+
+  /** Copy the tables of `rows` from one org to the other, and what came of it. */
+  async function copyTables(
+    orgs: { source: Org; target: Org },
+    rows: Record<string, Row[]>,
+    options: ExecuteOptions = {},
+  ) {
+    const source = tablesOf(orgs.source, rows);
+    const target = tablesOf(orgs.target);
+    /** The statements each org was asked. */
+    const read: string[] = [];
+    const asked: string[] = [];
+    const sent: Record<string, Row[]> = {};
+    let created = 0;
+    const deps = {
+      describeFields: vi.fn(async (_org: string, object: string) => TABLE_FIELDS[object] ?? []),
+      queryRecords: vi.fn(async (org: string, soql: string) => {
+        (org === 'src' ? read : asked).push(soql);
+        return answer(org === 'src' ? source : target, soql);
+      }),
+      insertRecords: vi.fn(async (_org: string, object: string, list: Row[]) =>
+        list.map((row) => {
+          (sent[object] ??= []).push({ ...row });
+          const id = `${object.slice(0, 3)}T${String(created++).padStart(11, '0')}AAA`;
+          return { id, success: true, errors: [] };
+        }),
+      ),
+      updateRecords: vi.fn(async (_org: string, _object: string, list: Row[]) =>
+        list.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
+      ),
+      runningUser: async () => ME,
+    } satisfies ForgeExecutorDeps;
+    const graph: ForgeGraph = {
+      nodes: Object.entries(rows).map(([object, list]) => ({
+        ...node(object, 0),
+        recordCount: list.length,
+      })),
+      edges: [],
+      totalRecords: 0,
+      estimatedSizeMB: 0,
+      estimatedDurationSeconds: 0,
+    };
+    const summary = await new ForgeExecutor(deps).execute(
+      graph,
+      'src',
+      'tgt',
+      () => undefined,
+      options,
+    );
+    return { summary, sent, read, asked };
+  }
+
+  /** The statements that look for an owner past its Id: usernames, queue names, whether an org is a sandbox. */
+  const LOOKS_PAST_THE_ID = /Username|DeveloperName|QueueSobject|FROM Organization/;
+
+  for (const [run, options] of [
+    ['of whole tables', {}],
+    ['of the whole org', { stream: { everything: true } }],
+  ] as const) {
+    describe(`a run ${run}`, () => {
+      it('keeps the owners the target holds under their Id, reading nothing more', async () => {
+        const { summary, sent, read, asked } = await copyTables(
+          ONE_PRODUCTION,
+          {
+            Account: [
+              {
+                Id: '001SRC000000001AAA',
+                Name: 'Acme',
+                Approver__c: SHARED_USER,
+                OwnerId: SHARED_USER,
+              },
+            ],
+            Case: [{ Id: '500SRC000000001AAA', Subject: 'Printer', OwnerId: SHARED_QUEUE }],
+          },
+          options,
+        );
+
+        expect(sent['Account']).toEqual([
+          { Name: 'Acme', Approver__c: SHARED_USER, OwnerId: SHARED_USER },
+        ]);
+        expect(sent['Case']).toEqual([{ Subject: 'Printer', OwnerId: SHARED_QUEUE }]);
+        expect([...read, ...asked].filter((soql) => LOOKS_PAST_THE_ID.test(soql))).toEqual([]);
+        expect(summary.owners).toEqual({
+          choice: 'same',
+          kept: 2,
+          byUsername: 0,
+          toRunningUser: 0,
+          reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
+          userLookups: { kept: 1, leftEmpty: 0 },
+        });
+      });
+
+      it('keeps a queue of another Id under its developer name, and a user under its username, the sandbox name changed', async () => {
+        const { summary, sent } = await copyTables(
+          MADE_APART,
+          {
+            Account: [
+              {
+                Id: '001SRC000000001AAA',
+                Name: 'Acme',
+                Approver__c: SOURCE_ADA,
+                OwnerId: SOURCE_ADA,
+              },
+              {
+                Id: '001SRC000000002AAA',
+                Name: 'Gone',
+                Approver__c: SOURCE_GONE,
+                OwnerId: SOURCE_GONE,
+              },
+            ],
+            Case: [{ Id: '500SRC000000001AAA', Subject: 'Printer', OwnerId: SOURCE_QUEUE }],
+          },
+          options,
+        );
+
+        expect(sent['Account']).toEqual([
+          { Name: 'Acme', Approver__c: TARGET_ADA, OwnerId: TARGET_ADA },
+          { Name: 'Gone' },
+        ]);
+        expect(sent['Case']).toEqual([{ Subject: 'Printer', OwnerId: TARGET_QUEUE }]);
+        expect(summary.owners).toEqual({
+          choice: 'same',
+          kept: 2,
+          byUsername: 1,
+          toRunningUser: 1,
+          reasons: { notInTarget: 1, inactive: 0, queueMissing: 0 },
+          userLookups: { kept: 1, leftEmpty: 1 },
+        });
+      });
+
+      it('gives every record the user it writes as under me, looking for no owner', async () => {
+        const { summary, sent, read, asked } = await copyTables(
+          MADE_APART,
+          { Case: [{ Id: '500SRC000000001AAA', Subject: 'Printer', OwnerId: SOURCE_QUEUE }] },
+          { ...options, owners: 'me' },
+        );
+
+        expect(sent['Case']).toEqual([{ Subject: 'Printer' }]);
+        expect([...read, ...asked].filter((soql) => LOOKS_PAST_THE_ID.test(soql))).toEqual([]);
+        expect(summary.owners).toMatchObject({ choice: 'me', kept: 0, toRunningUser: 1 });
+      });
+    });
+  }
+
+  it('gives a team member of a user the target holds under another Id the same user, as a clone of a record does', async () => {
+    // The deal's tables, its rep's user made apart in the target under the
+    // same username: before, the member was held back for want of its user.
+    const tables = sourceRows();
+    const target = new TeamSellingOrg({ runningUser: RUNNING_USER, splitTypes: [] });
+    target.tables['User'] = [
+      { Id: RUNNING_USER, Username: 'me@example.com', IsActive: true, UserType: 'Standard' },
+      { Id: SOURCE_OWNER, Username: 'owner@example.com', IsActive: true, UserType: 'Standard' },
+      { Id: TARGET_REP, Username: 'rep@example.com', IsActive: true, UserType: 'Standard' },
+    ];
+    const deps = {
+      describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? [idField]),
+      queryRecords: vi.fn(async (org: string, soql: string) => {
+        if (org === 'src') return answer(tables, soql);
+        return TARGET_READS.test(soql) ? target.query(soql) : [];
+      }),
+      insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+        target.insert(object, rows),
+      ),
+      updateRecords: vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) =>
+        rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
+      ),
+      runningUser: async () => RUNNING_USER,
+    } satisfies ForgeExecutorDeps;
+
+    const summary = await new ForgeExecutor(deps).execute(
+      dealGraph(),
+      'src',
+      'tgt',
+      () => undefined,
+    );
+
+    expect(target.sent['Opportunity']?.[0]['OwnerId']).toBe(SOURCE_OWNER);
+    expect(target.sent['Opportunity']?.[0]).not.toHaveProperty('Approver__c');
+    expect(target.sent['OpportunityTeamMember']?.map((row) => row['UserId'])).toEqual([TARGET_REP]);
+    expect(summary.errors).toEqual([]);
+    expect(summary.owners).toEqual({
+      choice: 'same',
+      kept: 1,
+      byUsername: 0,
+      toRunningUser: 0,
+      reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
+      userLookups: { kept: 0, leftEmpty: 1 },
+    });
+  });
+
+  it('counts the same in a dry run of whole tables, which writes nothing', async () => {
+    const { summary, sent } = await copyTables(
+      MADE_APART,
+      { Case: [{ Id: '500SRC000000001AAA', Subject: 'Printer', OwnerId: SOURCE_QUEUE }] },
+      { dryRun: true },
+    );
+
+    expect(sent).toEqual({});
+    expect(summary.owners).toMatchObject({ choice: 'same', kept: 1, toRunningUser: 0 });
   });
 });

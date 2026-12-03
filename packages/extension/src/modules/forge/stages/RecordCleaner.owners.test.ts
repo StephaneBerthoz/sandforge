@@ -176,6 +176,91 @@ describe('whose the records go in as (owners)', () => {
     expect(inactive.owner).toBe('inactive');
   });
 
+  it('keeps under same, of a run of whole tables, the owner the target lacks under its Id as the same user or queue, asking only of those', () => {
+    const asked: string[] = [];
+    const [byId, byUsername, queue, inactive] = cleanNodeRecords(
+      casesOf({
+        records: [
+          { Id: '500A', Subject: 'a', OwnerId: SOURCE_ADA },
+          { Id: '500B', Subject: 'b', OwnerId: SOURCE_BEN },
+          { Id: '500C', Subject: 'c', OwnerId: SOURCE_QUEUE },
+          { Id: '500D', Subject: 'd', OwnerId: SOURCE_CY },
+        ],
+        referenceFallback: 'keep',
+        targetLacks: new Set([SOURCE_BEN, SOURCE_QUEUE, SOURCE_CY]),
+        owners: {
+          choice: 'same',
+          sameOwner: (id) => {
+            asked.push(id);
+            return sameOwner(id);
+          },
+          sameUser: () => undefined,
+        },
+      }),
+    );
+
+    // The owner the target holds under its Id goes as read, never looked for.
+    expect(byId.cleaned).toEqual({ Subject: 'a', OwnerId: SOURCE_ADA });
+    expect(byId.owner).toBe('kept');
+    expect(asked).toEqual([SOURCE_BEN, SOURCE_QUEUE, SOURCE_CY]);
+    expect(byUsername.cleaned).toEqual({ Subject: 'b', OwnerId: TARGET_BEN });
+    expect(byUsername.owner).toBe('byUsername');
+    expect(queue.cleaned).toEqual({ Subject: 'c', OwnerId: TARGET_QUEUE });
+    expect(queue.owner).toBe('kept');
+    for (const row of [byId, byUsername, queue])
+      expect(row).not.toHaveProperty('lookupsNotCarried');
+    // None found, the row goes without its owner, said why.
+    expect(inactive.cleaned).toEqual({ Subject: 'd' });
+    expect(inactive.owner).toBe('inactive');
+    expect(inactive.lookupsNotCarried).toEqual(['OwnerId']);
+  });
+
+  it('keeps under same, of a run of whole tables, a lookup at a user the target lacks under its Id for the same user, and counts every lookup at a user', () => {
+    const asked: string[] = [];
+    const [asRead, found, empty] = cleanNodeRecords(
+      casesOf({
+        records: [
+          { Id: '500A', Subject: 'a', Approver__c: SOURCE_ADA },
+          { Id: '500B', Subject: 'b', Approver__c: SOURCE_BEN },
+          { Id: '500C', Subject: 'c', Approver__c: SOURCE_CY },
+        ],
+        referenceFallback: 'keep',
+        targetLacks: new Set([SOURCE_BEN, SOURCE_CY]),
+        owners: {
+          choice: 'same',
+          sameOwner,
+          sameUser: (id) => {
+            asked.push(id);
+            return id === SOURCE_BEN ? TARGET_BEN : undefined;
+          },
+        },
+      }),
+    );
+
+    expect(asked).toEqual([SOURCE_BEN, SOURCE_CY]);
+    expect(asRead.cleaned).toEqual({ Subject: 'a', Approver__c: SOURCE_ADA });
+    expect(asRead.userLookups).toEqual({ kept: 1, leftEmpty: 0 });
+    expect(found.cleaned).toEqual({ Subject: 'b', Approver__c: TARGET_BEN });
+    expect(found.userLookups).toEqual({ kept: 1, leftEmpty: 0 });
+    expect(found).not.toHaveProperty('lookupsNotCarried');
+    expect(empty.cleaned).toEqual({ Subject: 'c' });
+    expect(empty.userLookups).toEqual({ kept: 0, leftEmpty: 1 });
+    expect(empty.lookupsNotCarried).toEqual(['Approver__c']);
+  });
+
+  it('counts no other lookup at a user of a run of whole tables under me', () => {
+    const [out] = cleanNodeRecords(
+      casesOf({
+        records: [{ Id: '500A', Subject: 'a', Approver__c: SOURCE_ADA }],
+        referenceFallback: 'keep',
+        owners: { choice: 'me' },
+      }),
+    );
+
+    expect(out.cleaned).toEqual({ Subject: 'a', Approver__c: SOURCE_ADA });
+    expect(out).not.toHaveProperty('userLookups');
+  });
+
   it('counts no owner the write does not send: excluded, or not createable', () => {
     const [excluded] = cleanNodeRecords(
       casesOf({

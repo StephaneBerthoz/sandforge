@@ -1310,15 +1310,15 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          one it holds no user of (OWNER_MAP_UNKNOWN).
   --owners <same|me>     whose the records go in as, past --owner-map, which
                          comes first. same: each keeps its owner where the
-                         target holds the same active user — by Id, or by
+                         target holds the same active user — by Id, else by
                          username once a sandbox's name is taken off — or a
-                         queue of the same developer name that takes the
-                         object; a team member and any other lookup at a user
-                         go for the same user, or a member is held back, the
-                         lookup left empty. me: every record goes to the user
-                         the clone writes as. By default me for a clone of a
-                         record or from --query, same for whole tables and
-                         --depth all, which keep owners under their Id alone.
+                         queue of the same Id, else of the same developer
+                         name, that takes the object; a team member and any
+                         other lookup at a user go for the same user, or a
+                         member is held back, the lookup left empty. me:
+                         every record goes to the user the clone writes as.
+                         By default me for a clone of a record or from
+                         --query, same for whole tables and --depth all.
                          The summary counts them: owners kept, and given to
                          the user the clone writes as, with why.
   --filter <obj=where>   per-object SOQL WHERE filter (repeatable)

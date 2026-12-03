@@ -1,16 +1,22 @@
 /**
  * The owners and users of a clone's records found again in the org it writes
- * to, for a run under `owners: 'same'` that does not carry ids as read — a
- * clone of a record or of a query's records —, on the rules a checkpoint's
- * replay keeps an owner by (`core/common/sameOwners.ts`).
+ * to, for a run under `owners: 'same'`, on the rules a checkpoint's replay
+ * keeps an owner by (`core/common/sameOwners.ts`).
  *
- * Such a clone sends no `OwnerId`, and the target gives every record the user
- * the run writes as: what seeding a sandbox wants, and what its default stays.
- * Asked to keep the owners, it would otherwise have them typed one by one as
- * owner mappings, even between two sandboxes of one production, whose users
- * share their Ids; a queue that owns cases or leads would be lost, and
- * sharing, assignment, reports by owner and approvals tested on the copy
- * would be those of one user.
+ * A clone of a record or of a query's records does not carry ids as read: it
+ * sends no `OwnerId`, and the target gives every record the user the run
+ * writes as: what seeding a sandbox wants, and what its default stays. Asked
+ * to keep the owners, it would otherwise have them typed one by one as owner
+ * mappings, even between two sandboxes of one production, whose users share
+ * their Ids; a queue that owns cases or leads would be lost, and sharing,
+ * assignment, reports by owner and approvals tested on the copy would be
+ * those of one user.
+ *
+ * A clone of whole tables or of the whole org carries ids as read, which two
+ * sandboxes of one production share: it asks here only of the users and
+ * queues the target holds no record of under their Id, and of a team's users.
+ * A queue of another Id, a user made apart in each sandbox, went otherwise to
+ * the user the run writes as.
  *
  * Asked once per user or queue the rows name, as each object's rows come:
  * - the target, for the users of those Ids;
@@ -148,8 +154,12 @@ export class OwnersInTarget {
    * Learn what the target holds of the users and queues `ids` name that are
    * not known yet: see the module's comment. A read refused throws, as any
    * read of a run's rows does.
+   *
+   * @param absentById - The target was found to hold no record of these ids
+   *   (`idsTheTargetLacks`): its users are looked for by username alone,
+   *   without asking it again under their Id.
    */
-  async learn(ids: Iterable<string>): Promise<void> {
+  async learn(ids: Iterable<string>, { absentById = false } = {}): Promise<void> {
     const users: string[] = [];
     const queues: string[] = [];
     for (const id of ids) {
@@ -157,13 +167,13 @@ export class OwnersInTarget {
       if (id.startsWith(USER_KEY_PREFIX) && !this.users.has(key)) users.push(id);
       else if (id.startsWith(QUEUE_KEY_PREFIX) && !this.queueNames.has(key)) queues.push(id);
     }
-    if (users.length > 0) await this.learnUsers([...new Set(users)]);
+    if (users.length > 0) await this.learnUsers([...new Set(users)], absentById);
     if (queues.length > 0) await this.learnQueues([...new Set(queues)]);
   }
 
-  private async learnUsers(ids: readonly string[]): Promise<void> {
+  private async learnUsers(ids: readonly string[], absentById: boolean): Promise<void> {
     const byId = new Map<string, OrgUser>();
-    for (const list of idLists(ids)) {
+    for (const list of absentById ? [] : idLists(ids)) {
       for (const row of await this.rows(
         this.orgs.target,
         `SELECT ${ORG_USER_FIELDS} FROM User WHERE Id IN (${list})`,
@@ -350,8 +360,7 @@ export function countOwners(tally: OwnersTally, rows: readonly RowOwner[]): void
  * it looked for the same of.
  *
  * @param looked - Whether the run looked for the same users in the target
- *   (`same`, of a run that does not carry ids as read): only it counts the
- *   other lookups at a user.
+ *   (`same`): only it counts the other lookups at a user.
  */
 export function ownersReportOf(
   choice: ForgeOwnersChoice,

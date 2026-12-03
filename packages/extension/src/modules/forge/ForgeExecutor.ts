@@ -748,13 +748,15 @@ export interface ExecuteOptions {
   ownerMappings?: Record<string, string>;
   /**
    * Whose the records go in as past `ownerMappings` (`ForgeConfig.owners`).
-   * `same`: of a run that does not carry ids as read (`referenceFallback:
-   * 'nullify'`), each owner the target holds as the same active user — by
-   * Id, or by username once a sandbox's name is taken off — or as a queue of
-   * the same developer name taking the object goes with the record, a team
-   * member goes for the same user, and any other lookup at a user goes for
-   * the same user or empty (`OwnersInTarget`); a run that carries ids as read
-   * keeps the owners the target holds under their Id, as it always did.
+   * `same`: each owner the target holds as the same active user — by Id,
+   * else by username once a sandbox's name is taken off — or as a queue of
+   * the same Id, else of the same developer name, taking the object goes with
+   * the record, a team member goes for the same user, and any other lookup at
+   * a user goes for the same user or empty (`OwnersInTarget`). A run that
+   * carries ids as read (`referenceFallback: 'keep'`) carries as read the
+   * owners and users the target holds a record of under their Id, as it
+   * always did, and looks for the others alone: between two sandboxes of one
+   * production, which share them, it reads nothing more.
    * `me`: every record goes to the user the run writes as. Absent, `me` for a
    * run that does not carry ids as read, `same` for one that does: what each
    * always did. Either way the run counts what became of the owners
@@ -2535,9 +2537,10 @@ interface ExecutionState {
    */
   readonly writesInactiveOwners: () => Promise<boolean>;
   /**
-   * Of a run under `owners: 'same'` that does not carry ids as read, the
-   * users and queues of the source found again in the target, learnt as each
-   * object's rows come (`OwnersInTarget`). Absent from any other run.
+   * Of a run under `owners: 'same'`, the users and queues of the source found
+   * again in the target, learnt as each object's rows come (`OwnersInTarget`):
+   * of a run that carries ids as read, those the target holds no record of
+   * under their Id, and a team's users. Absent from a run under `me`.
    */
   readonly sameOwners?: OwnersInTarget;
   /** Whose the rows the run sent went in as, counted as they are cleaned: see `ExecutionSummary.owners`. */
@@ -5990,7 +5993,9 @@ export class ForgeExecutor {
       ),
       // Read only when the run looks for the same owners in the target, and
       // then as it reads its rows: in a simulation too, which reads both orgs.
-      ...(config.owners === 'same' && config.referenceFallback === 'nullify'
+      // A run that carries ids as read looks too: a queue of another Id, or a
+      // user made apart in each sandbox, went to the user it writes as.
+      ...(config.owners === 'same'
         ? {
             sameOwners: new OwnersInTarget({
               source: (soql) => this.deps.queryRecords(sourceOrgId, soql),
@@ -19388,7 +19393,12 @@ export class ForgeExecutor {
       // Under `same`, the users and queues these rows name — their owner, a
       // team member's user, any other lookup at a user — found the same in
       // the target before anything decides whose a row is: see `OwnersInTarget`.
-      await state.sameOwners?.learn(ownersNamed(toWrite, fieldInfos, config.ownerMappings));
+      // A run that carries ids as read learns a team's users here, which the
+      // team is decided by, and the others once the target was asked which
+      // of them it lacks, below: nothing more is read of one that lacks none.
+      if (config.referenceFallback !== 'keep' || isOpportunityTeamObject(node.objectApiName)) {
+        await state.sameOwners?.learn(ownersNamed(toWrite, fieldInfos, config.ownerMappings));
+      }
       const team = await this.teamOfTheOpportunities(
         state,
         node.objectApiName,
@@ -19683,6 +19693,20 @@ export class ForgeExecutor {
                 fieldRename[field] === undefined,
             )
           : undefined;
+      // Under `same`, of those, the users and queues looked for under their
+      // username or their developer name, the target not asked again under
+      // their Id: each id the target holds goes as read, and between two
+      // sandboxes of one production, which share them, nothing more is read.
+      // One the target holds inactive is not here: it is `inactiveOwners`'s,
+      // below.
+      if (targetLacks !== undefined && targetLacks.size > 0) {
+        await state.sameOwners?.learn(
+          [...ownersNamed(toWrite, fieldInfos, config.ownerMappings)].filter((id) =>
+            targetLacks.has(id),
+          ),
+          { absentById: true },
+        );
+      }
       // Of the owners the target holds, those it holds inactive, which the
       // user the run writes as may not give a record: a row goes without its
       // owner, rather than be refused for it with every record under it.

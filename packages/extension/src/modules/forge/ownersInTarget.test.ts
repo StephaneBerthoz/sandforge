@@ -163,6 +163,13 @@ describe('OwnersInTarget', () => {
     expect(byName).not.toContain("'ben@example.com'");
   });
 
+  it('asks the target nothing by Id of users it was found to hold no record of, and finds them by username', async () => {
+    const { owners, targetAsked } = resolverOf(SOURCE, TARGET);
+    await owners.learn([SOURCE_BEN], { absentById: true });
+    expect(owners.owner('Account', SOURCE_BEN)).toEqual({ id: TARGET_BEN, byUsername: true });
+    expect(targetAsked.filter((soql) => soql.includes('FROM User WHERE Id IN'))).toEqual([]);
+  });
+
   it('answers nothing of an id it never learnt', () => {
     const { owners } = resolverOf(SOURCE, TARGET);
     expect(owners.owner('Account', SOURCE_ADA)).toBeUndefined();

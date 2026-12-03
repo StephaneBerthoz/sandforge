@@ -126,10 +126,10 @@ export interface CleanedRecord {
    */
   owner?: ForgeOwnerOutcome;
   /**
-   * Of a run under `owners: 'same'` that does not carry ids as read, the
-   * other lookups at a user the payload carries for the same user of the
-   * target, and those it goes without for want of one. Absent from any other
-   * run, and from a row that names no such user.
+   * Of a run under `owners: 'same'`, the other lookups at a user the payload
+   * carries for the same user of the target — of a run that carries ids as
+   * read, under its Id too —, and those it goes without for want of one.
+   * Absent from a run under `me`, and from a row that names no such user.
    */
   userLookups?: { kept: number; leftEmpty: number };
 }
@@ -150,9 +150,11 @@ export interface CleanerOwners {
    */
   readonly choice: 'same' | 'me';
   /**
-   * Of a run under `same` that does not carry ids as read, the target's
-   * owner that stands for the source's, or why none (`OwnersInTarget.owner`):
-   * sent in its place. Absent, such a run sends no owner, as it always did.
+   * Of a run under `same`, the target's owner that stands for the source's,
+   * or why none (`OwnersInTarget.owner`): sent in its place. Absent, a run
+   * that does not carry ids as read sends no owner, as it always did. A run
+   * that does asks it only of an owner the target holds no record of under
+   * its Id (`CleanNodeRecordsInput.targetLacks`): any other goes as read.
    */
   readonly sameOwner?: (
     sourceId: string,
@@ -162,8 +164,9 @@ export interface CleanerOwners {
     | undefined;
   /**
    * Of the same run, the target's user that stands for a user another lookup
-   * names (`OwnersInTarget.user`): sent in its place. Absent, such a lookup
-   * goes empty, as it always did.
+   * names (`OwnersInTarget.user`): sent in its place, asked as `sameOwner`
+   * is. Absent, such a lookup goes empty, or as read of a run that carries
+   * ids as read, as it always did.
    */
   readonly sameUser?: (sourceId: string) => string | undefined;
 }
@@ -682,17 +685,25 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     if (typeof sourceOwner === 'string' && ownerMappings[sourceOwner]) {
       remapped['OwnerId'] = ownerMappings[sourceOwner];
       ownerResolved = true;
-    } else if (typeof sourceOwner === 'string' && sourceOwner !== '' && owners?.sameOwner) {
-      // A run that sends no owner as read (`same`): the target's user or
-      // queue that stands for the source's goes in its place, as a mapping
-      // would; none, the row goes without, as such a run always sent it.
+    } else if (
+      typeof sourceOwner === 'string' &&
+      sourceOwner !== '' &&
+      owners?.sameOwner &&
+      (referenceFallback !== 'keep' || targetLacks?.has(sourceOwner) === true)
+    ) {
+      // Under `same`, the target's user or queue that stands for the
+      // source's goes in its place, as a mapping would; none, the row goes
+      // without, as such a run always sent it. A run that carries ids as read
+      // asks only of an owner the target holds no record of under its Id: a
+      // queue of another Id, a user made apart in each sandbox went to the
+      // user the run writes as, where the target holds the same.
       const same = owners.sameOwner(sourceOwner);
       if (same !== undefined && 'id' in same) {
         remapped['OwnerId'] = same.id;
         ownerResolved = true;
         ownerByUsername = same.byUsername;
       } else {
-        ownerWhy = same?.why ?? 'notInTarget';
+        ownerWhy = same?.why ?? (referenceFallback === 'keep' ? undefined : 'notInTarget');
       }
     }
     /** Of the other lookups at a user under `same`, those carried and those left empty. */
@@ -768,15 +779,21 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       ) {
         // Under `same`, a lookup at a user the target holds the same of goes
         // for that user: an approver, a reviewer. None, it goes empty, as
-        // such a run always sent it.
+        // such a run always sent it. A run that carries ids as read asks only
+        // of a user the target holds no record of under its Id, as of an
+        // owner above.
         const named = remapped[key];
+        const sameUser = key !== 'OwnerId' ? owners?.sameUser : undefined;
+        const userNamed =
+          sameUser && typeof named === 'string' && named.startsWith(USER_KEY_PREFIX)
+            ? named
+            : undefined;
         if (
-          owners?.sameUser &&
-          key !== 'OwnerId' &&
-          typeof named === 'string' &&
-          named.startsWith(USER_KEY_PREFIX)
+          sameUser &&
+          userNamed !== undefined &&
+          (referenceFallback !== 'keep' || targetLacks?.has(userNamed) === true)
         ) {
-          const user = owners.sameUser(named);
+          const user = sameUser(userNamed);
           if (user !== undefined) {
             cleaned[key] = user;
             userLookups.kept++;
@@ -806,6 +823,13 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
         if (key === 'OwnerId' && typeof value === 'string' && inactiveOwners?.has(value)) {
           ownerInactive = value;
           continue;
+        }
+        // Under `same`, a lookup at a user the target holds under its Id goes
+        // as read, for that user: counted with those found the same, so that
+        // the run's count is of every such lookup, as one that does not carry
+        // ids as read counts them.
+        if (userNamed !== undefined && !leftOutForAccountKind(objectApiName, key, kind)) {
+          userLookups.kept++;
         }
       } else if (referenceFallback === 'keep' && key !== 'RecordTypeId' && lookupNames.has(key)) {
         // A lookup at an object a clone can create, outside the run, goes
