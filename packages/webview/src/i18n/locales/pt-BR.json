@@ -6044,7 +6044,7 @@
         "same": "Manter o mesmo usuário ou a mesma fila que a org de destino tem",
         "me": "Dar os registros ao usuário com que a execução escreve",
         "default": "(padrão)",
-        "hintRecords": "O mesmo usuário é procurado pelo ID e depois pelo nome de usuário sem o nome do sandbox; uma fila pelo nome, se ela aceitar o objeto. Um membro da equipe e qualquer outra referência a um usuário vão para o mesmo usuário. Um registro sem correspondência vai para o usuário com que a execução escreve, e os resultados dizem por quê.",
+        "hintRecords": "O mesmo usuário é procurado pelo ID e depois pelo nome de usuário sem o nome da sandbox; uma fila pelo nome, se ela aceitar o objeto. Um membro da equipe e qualquer outra referência a um usuário vão para o mesmo usuário. Um registro sem correspondência vai para o usuário com que a execução escreve, e os resultados dizem por quê.",
         "hintTables": "Uma clonagem de tabelas inteiras ou da org inteira mantém um proprietário pelo ID quando a org de destino tem esse usuário ativo. Caso contrário, o registro vai para o usuário com que a execução escreve, e os resultados dizem por quê."
       },
       "owners": {
