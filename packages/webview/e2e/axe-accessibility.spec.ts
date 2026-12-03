@@ -7263,6 +7263,30 @@ for (const theme of SCANNED_THEMES) {
       await expectReadable(page, theme);
     });
 
+    test('Side panel with Agentforce test data under Fill an org, and how an AI agent reaches SandForge opened under Automate', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'sidepanel', theme);
+      await page.getByTestId('sidepanel-root').waitFor({ timeout: 10_000 });
+      await bridge.stream([
+        {
+          type: 'org:list:response',
+          payload: { orgs: [DEV_SANDBOX, QA_SANDBOX], selectedOrgId: DEV_SANDBOX.id },
+        },
+      ]);
+      await expect(page.getByTestId('sidepanel-agentforce-test-data')).toHaveText(
+        'Test data for an Agentforce agent',
+      );
+      const toggle = page.getByTestId('sidepanel-agent-toggle');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByTestId('sidepanel-agent-setup-line')).toHaveText(
+        'claude mcp add sandforge -- npx -y sandforge mcp',
+      );
+
+      await expectReadable(page, theme);
+    });
+
     test('Side panel after a refresh: the hero that brings the sandbox back into service', async ({
       page,
     }) => {

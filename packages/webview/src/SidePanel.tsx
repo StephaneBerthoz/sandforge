@@ -22,6 +22,7 @@ import {
 import { BrandMark } from './components/ui/BrandMark';
 import { MODULE_ITEMS, NAV_GROUPS, TOOL_ITEMS, isNavItemShown } from './navigation/navGroups';
 import type { NavItem } from './navigation/navGroups';
+import { AgentSetupRow, AgentforceTestDataRow } from './navigation/launcherRows';
 import { afterRefreshOf, fillIntentOf, heroFor, type FillIntent } from './navigation/heroFor';
 import type { ModuleRoute } from './stores/useAppStore';
 import { cn } from './theme';
@@ -655,10 +656,14 @@ export const SidePanel: React.FC = () => {
 
   /**
    * Send navigation message to extension host via vscode API. The launcher's
-   * first card also names what Organizations should start as it opens, and
-   * its hero the org Seed is to fill.
+   * first card also names what Organizations should start as it opens, its
+   * hero the org Seed is to fill, and the row under Fill an org the part of
+   * Seed it opens on.
    */
-  const navigate = (route: string, intent?: { orgAction: OrgPageAction } | FillIntent): void => {
+  const navigate = (
+    route: string,
+    intent?: { orgAction: OrgPageAction } | FillIntent | { seedSection: 'scenario' },
+  ): void => {
     setActiveRoute(route);
     vscodeApi.postMessage({
       type: 'sidebar:navigate',
@@ -1267,6 +1272,12 @@ export const SidePanel: React.FC = () => {
                   <span className="min-w-0 break-words">{t('sidePanel.needsSecondOrg')}</span>
                 </button>
               )}
+              {group.id === 'fill' && (
+                <AgentforceTestDataRow
+                  onOpen={() => navigate('seed', { seedSection: 'scenario' })}
+                />
+              )}
+              {group.id === 'automate' && <AgentSetupRow />}
             </div>
           );
         })}

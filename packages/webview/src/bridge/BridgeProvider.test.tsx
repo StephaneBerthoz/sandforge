@@ -717,6 +717,28 @@ describe('BridgeProvider', () => {
     expect(useAppStore.getState().navigationIntent).toEqual({ route: 'seed' });
   });
 
+  it('opens Seed on the part the launcher named: its test data for an Agentforce agent', () => {
+    useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+
+    fireMessage({
+      id: 'ext-intent-3',
+      type: 'navigation:intent',
+      timestamp: Date.now(),
+      payload: { route: 'seed', seedSection: 'scenario' },
+    });
+
+    expect(useAppStore.getState().currentRoute).toBe('seed');
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'seed',
+      seedSection: 'scenario',
+    });
+  });
+
   it("opens What's New with the version last opened, which it lists the releases after", () => {
     useAppStore.setState({ showWhatsNew: false, whatsNewVersion: '', whatsNewSince: '' });
     render(

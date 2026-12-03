@@ -6290,6 +6290,16 @@
       "automate": "自動化"
     },
     "needsSecondOrg": "2 つ目の組織が必要です",
+    "agentforceTestData": "Agentforce エージェント用のテストデータ",
+    "agent": {
+      "title": "AI エージェントから SandForge を使う",
+      "desc": "AI エージェントは SandForge のコマンドラインツールを MCP サーバーとして呼び出します。書き込むツールには、組織のエイリアスをもう一度渡す必要があります。Node.js {{node}} 以降が必要です。",
+      "copyClaude": "Claude Code のコマンドをコピー",
+      "copyMcpJson": ".mcp.json 用にコピー",
+      "mcpJsonHint": "プロジェクトのルートにある .mcp.json は、Claude Code と VS Code の GitHub Copilot が読み込みます。",
+      "copied": "コピーしました",
+      "docs": "仕組み"
+    },
     "afterRefresh": {
       "title": "{{alias}} の運用を再開",
       "desc": "{{age}}にリフレッシュ · {{done}}/{{total}} ステップ",

@@ -159,6 +159,12 @@ export interface NavigationIntent {
   syncTab?: 'sync' | 'history' | 'schedules' | 'realtime' | 'conflicts';
   /** The Seed template the gallery opens on, by its id: with `seedMode: 'quick-seed'`. */
   seedTemplateId?: string;
+  /**
+   * The part of Seed's start the page opens on: its test data for an
+   * Agentforce agent, under the template gallery, which the launcher's row
+   * under Fill an org names.
+   */
+  seedSection?: 'scenario';
   /** The Help section to open, by its id: a module's, or a guide's. */
   helpSection?: string;
   /**

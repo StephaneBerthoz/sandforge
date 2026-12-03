@@ -80,4 +80,18 @@ describe('intentMessageFor', () => {
       intentMessageFor('seed', { seedMode: 'fill', targetOrgId: '' }, 'intent-10'),
     ).toBeUndefined();
   });
+
+  it("hands Seed the part it opens on: the launcher's test data for an Agentforce agent", () => {
+    expect(intentMessageFor('seed', { seedSection: 'scenario' }, 'intent-11')).toMatchObject({
+      type: 'navigation:intent',
+      payload: { route: 'seed', seedSection: 'scenario' },
+    });
+  });
+
+  it('refuses a part of Seed it does not know, and a start that mixes two', () => {
+    expect(intentMessageFor('seed', { seedSection: 'csv' }, 'intent-12')).toBeUndefined();
+    expect(
+      intentMessageFor('seed', { seedSection: 'scenario', orgAction: 'login-web' }, 'intent-13'),
+    ).toBeUndefined();
+  });
 });

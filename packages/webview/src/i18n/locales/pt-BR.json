@@ -6684,6 +6684,16 @@
       "automate": "Automatizar"
     },
     "needsSecondOrg": "É preciso uma segunda org",
+    "agentforceTestData": "Dados de teste para um agente do Agentforce",
+    "agent": {
+      "title": "Usar o SandForge a partir do seu agente de IA",
+      "desc": "Seu agente de IA chama as ferramentas de linha de comando do SandForge como um servidor MCP: toda ferramenta que grava pede de novo o alias da org. Requer Node.js {{node}} ou posterior.",
+      "copyClaude": "Copiar o comando do Claude Code",
+      "copyMcpJson": "Copiar para .mcp.json",
+      "mcpJsonHint": "O Claude Code e o GitHub Copilot no VS Code leem o .mcp.json na raiz do seu projeto.",
+      "copied": "Copiado",
+      "docs": "Como funciona"
+    },
     "afterRefresh": {
       "title": "Colocar {{alias}} de volta em serviço",
       "desc": "Atualizada {{age}} · {{done}}/{{total}} etapas",

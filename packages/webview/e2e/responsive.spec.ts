@@ -636,21 +636,27 @@ async function toolsLayout(page: Page) {
 }
 
 test.describe('Launcher in the sidebar', () => {
-  test('lists its five groups and its tools at 300 pixels, about 830 tall, with no horizontal scroll', async ({
+  test('lists its five groups and its tools at 300 pixels, about 890 tall, with no horizontal scroll', async ({
     page,
   }) => {
     // Under the panel's height so the spacer adds nothing: what is measured
     // is the launcher itself. It was 874 pixels with Advanced folded, about
     // 1 040 with it open; the groups list every module in about 800, 34 more
-    // with Back into service.
+    // with Back into service, and about 56 more with the two rows under Fill
+    // an org and Automate: Agentforce's test data, and how an AI agent
+    // reaches SandForge, folded.
     await openLauncherAt(page, { width: 300, height: 700 });
     await expect(page.getByTestId('sidepanel-nav-recovery')).toBeVisible();
+    await expect(page.getByTestId('sidepanel-agent-toggle')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
     const root = await page.getByTestId('sidepanel-root').evaluate((el) => ({
       height: el.scrollHeight,
       spill: el.scrollWidth - el.clientWidth,
     }));
     expect(root.spill).toBe(0);
-    expect(root.height).toBeLessThanOrEqual(850);
+    expect(root.height).toBeLessThanOrEqual(910);
     expect(root.height).toBeGreaterThan(700);
   });
 

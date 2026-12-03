@@ -40,6 +40,7 @@ import { CheckpointTile } from './CheckpointTile';
 import { OrgHealthCard } from './OrgHealthCard';
 import { AllModulesTile } from './AllModulesTile';
 import { EnvFileTile } from './EnvFileTile';
+import { AgentTile } from './AgentTile';
 
 /** Payload from org:list bridge query. */
 interface OrgListPayload {
@@ -631,6 +632,9 @@ export const HomePage: React.FC = () => {
 
         {/* The workspace's sandforge.yaml, planned on the selected org. */}
         <EnvFileTile org={connectedOrgs.find((org) => org.id === selectedOrgId)} />
+
+        {/* How an AI agent the user already has reaches SandForge. */}
+        <AgentTile />
       </BentoGrid>
 
       <AllModulesTile

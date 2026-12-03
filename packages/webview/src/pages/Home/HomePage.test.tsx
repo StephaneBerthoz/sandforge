@@ -606,6 +606,25 @@ describe('HomePage', () => {
     expect(screen.queryByTestId('open-recovery-btn')).toBeNull();
   });
 
+  it('says how an AI agent reaches SandForge, in a tile of its own, with or without an org', () => {
+    // The MCP server's tools were reachable only by a person who found its
+    // guide, while the panel offered a chat that sees no org.
+    for (const orgs of [[], [createMockOrg()]]) {
+      useOrgStore.setState({ orgs });
+      const { unmount } = render(<HomePage />);
+      const tile = screen.getByTestId('home-agent-tile');
+      expect(within(tile).getByRole('heading', { level: 3 }).textContent).toBe(
+        'Use SandForge from your AI agent',
+      );
+      expect(within(tile).getByTestId('home-agent-setup-line').textContent).toBe(
+        'claude mcp add sandforge -- npx -y sandforge mcp',
+      );
+      expect(within(tile).getByRole('button', { name: 'Copy for .mcp.json' })).toBeDefined();
+      expect(within(tile).getByRole('link', { name: 'How it works' })).toBeDefined();
+      unmount();
+    }
+  });
+
   it('offers no Grappe, whose page is retired', () => {
     render(<HomePage />);
     expect(screen.queryByTestId('quick-grappe-btn')).toBeNull();

@@ -11,7 +11,7 @@ An Agentforce agent is tested on records: a customer who writes in, the case the
 
 ## In the panel
 
-1. **Seed** > **Test data for an Agentforce agent**: pick a pack -- online shop orders, broadband support or software support, in English, or one of your `*.sandforge-scenario.json` files -- and **Review** it. Each topic shows its article, the facts an answer has to say, and what customers say. **Edit as JSON** to change it; an edited pack is saved in the workspace before it is seeded.
+1. **Seed** > **Test data for an Agentforce agent**, where the launcher's row of that name, under **Fill an org**, opens Seed: pick a pack -- online shop orders, broadband support or software support, in English, or one of your `*.sandforge-scenario.json` files -- and **Review** it. Each topic shows its article, the facts an answer has to say, and what customers say. **Edit as JSON** to change it; an edited pack is saved in the workspace before it is seeded.
 2. **Continue**, pick the org: the confirmation says what the run writes there -- 10 accounts, 10 contacts, 30 cases with their comments and 6 articles by default --, the case statuses it writes them with, read from the org, and whether the org has Knowledge. The seed's gates hold: data storage, the org's automation and the emails it would send, duplicate rules, then **Seed the scenario**.
 3. On the results, **Agentforce test file**: pick the agent, match each topic of the scenario to one of its topics, with the actions it should take, and **Write the test file**. It goes to `specs/<agent>-<pack>-sandforge-testSpec.yaml` (`-ngtTestSpec.yaml` for Agentforce Studio) and never over a file there unless you say so. From a DX project, the page shows the two commands to run:
 
@@ -24,14 +24,20 @@ An Agentforce agent is tested on records: a customer who writes in, the case the
 
 ## From the command line
 
+From the `sandforge` npm package, with Node.js 20.19 or later and no checkout:
+
 ```bash
-pnpm exec tsx packages/extension/cli/sandforge-seed.ts --target <alias> --scenario retail-orders --dry-run
-pnpm exec tsx packages/extension/cli/sandforge-seed.ts --target <alias> --scenario retail-orders
-pnpm exec tsx packages/extension/cli/sandforge-seed.ts --test-file <run file> --target <alias> \
+npx sandforge seed --target <alias> --scenario retail-orders --dry-run
+npx sandforge seed --target <alias> --scenario retail-orders
+npx sandforge seed --test-file <run file> --target <alias> \
   --agent <agent API name> --topic damaged-parcel=<agent topic> --topic refund=<agent topic> ...
 ```
 
-`--scenario` takes a pack's id or a pack file; `--scenario-seed <n>` draws other names. `--test-file` without `--agent` lists the org's agents, their topics and actions. `sandforge seed --help` gives every option.
+`--scenario` takes a pack's id -- `retail-orders`, `broadband-support`, `saas-support` -- or a pack file; `--scenario-seed <n>` draws other names, which a second run of the same pack in one org needs, or the URL names of its articles meet. `--test-file` without `--agent` lists the org's agents, their topics and actions. `npx sandforge seed --help` gives every option. From a checkout of this repository, once `pnpm install` and `pnpm build:shared` have run, `pnpm exec tsx packages/extension/cli/sandforge-seed.ts` takes the same options.
+
+## From an AI agent
+
+The [MCP server](mcp.md)'s `seed_run` takes a pack as `scenario`, its id or its file, and `scenarioSeed`, as `--scenario` and `--scenario-seed`: `dryRun: true` first, then the run, with `confirm`, the org's alias. Its answer names the run file the test file is written from, by `sandforge seed --test-file` above. No tool writes the test file, nor runs the tests.
 
 ## Drafting a pack from your own text
 

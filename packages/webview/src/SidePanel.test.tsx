@@ -410,6 +410,56 @@ describe('SidePanel', () => {
     expect(screen.queryByTestId('sidepanel-needs-second-org')).toBeNull();
   });
 
+  it("names under Fill an org Seed's test data for an Agentforce agent, and opens Seed on it", () => {
+    render(<SidePanel />);
+    deliverOrgs([mockOrg]);
+
+    const row = screen.getByTestId('sidepanel-agentforce-test-data');
+    expect(screen.getByTestId('sidepanel-group-fill')).toContainElement(row);
+    expect(row).toHaveTextContent('sidePanel.agentforceTestData');
+    fireEvent.click(row);
+    expect(mockPostMessage).toHaveBeenCalledWith({
+      type: 'sidebar:navigate',
+      payload: { route: 'seed', intent: { seedSection: 'scenario' } },
+    });
+    // No module of its own: no star, no favourite.
+    expect(screen.queryByTestId('sidepanel-star-agentforce-test-data')).toBeNull();
+  });
+
+  it('opens under Automate how an AI agent reaches SandForge, folded until asked', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    render(<SidePanel />);
+    deliverOrgs([mockOrg]);
+
+    const toggle = screen.getByTestId('sidepanel-agent-toggle');
+    expect(screen.getByTestId('sidepanel-group-automate')).toContainElement(toggle);
+    expect(toggle).toHaveTextContent('sidePanel.agent.title');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).not.toHaveAttribute('aria-controls');
+    expect(screen.queryByTestId('sidepanel-agent-setup')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const setup = screen.getByTestId('sidepanel-agent-setup');
+    expect(toggle.getAttribute('aria-controls')).toBe(setup.parentElement?.id);
+    expect(screen.getByTestId('sidepanel-agent-setup-line')).toHaveTextContent(
+      'claude mcp add sandforge -- npx -y sandforge mcp',
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('sidepanel-agent-setup-copy-line'));
+    });
+    expect(writeText).toHaveBeenCalledWith('claude mcp add sandforge -- npx -y sandforge mcp');
+    // Nothing reaches the extension: the copy is the page's own.
+    expect(mockPostMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'sidebar:navigate' }),
+    );
+
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('sidepanel-agent-setup')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('puts the three tools in one bar: Organizations, Settings, Help', () => {
     render(<SidePanel />);
     const tools = screen.getByTestId('sidepanel-tools');

@@ -45,6 +45,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
 import {
+  BUILT_IN_SCENARIO_PACKS,
   CHECKPOINT_BEFORE_RUN_KEEP_DAYS,
   FORGE_ROOTS_MAX,
   FORGE_SAMPLE_MAX_LAST_DAYS,
@@ -2353,7 +2354,10 @@ export const TOOLS: readonly ServedTool[] = [
       "muteAutomation keeps the org's automation quiet for the run through its own bypass, and " +
       'a dry run with it says what it would assign. The answer names the run file, which ' +
       'run_remove with module "seed" takes the run back from, and the checkpoint it took, which ' +
-      'checkpoint_rewind returns the org to.',
+      'checkpoint_rewind returns the org to. From a scenario pack (scenario), it writes the ' +
+      'test data of an Agentforce agent, as sandforge seed --scenario does; the run keeps beside ' +
+      "its file the ids of the cases the agent's tests are about, which sandforge seed " +
+      '--test-file writes the test file from. No tool runs the tests.',
     readOnly: false,
     destructive: false,
     args: z
@@ -2363,7 +2367,35 @@ export const TOOLS: readonly ServedTool[] = [
           .string()
           .regex(TEMPLATE_ID, 'a template id, as seed_templates gives them')
           .optional()
-          .describe('A built-in template, by the id seed_templates gives; or give objects.'),
+          .describe(
+            'A built-in template, by the id seed_templates gives; or give objects, or scenario.',
+          ),
+        scenario: z
+          .string()
+          .min(1)
+          .max(4096)
+          .regex(ON_A_LINE, 'one line, not starting with "-"')
+          .optional()
+          .describe(
+            'The test data of an Agentforce agent, from a scenario pack: one SandForge ships (' +
+              BUILT_IN_SCENARIO_PACKS.map((pack) => `"${pack.id}"`).join(', ') +
+              '), or a *.sandforge-scenario.json file, a relative path read from where the ' +
+              'server was started. Its accounts, contacts, cases with their history and ' +
+              'comments, and Knowledge articles are written as the pack says, the cases under ' +
+              "the org's own open and closed statuses, the articles published once written and " +
+              'skipped by an org without Knowledge. Goes alone: with neither template nor objects.',
+          ),
+        scenarioSeed: z
+          .number()
+          .int()
+          .min(0)
+          .max(2 ** 32 - 1)
+          .optional()
+          .describe(
+            "With scenario: what the pack's names, companies and addresses are drawn with, the " +
+              'same seed writing the same data (default 1): a second run of the same pack in one ' +
+              "org takes another seed, or its articles' URL names meet.",
+          ),
         objects: z
           .array(
             z.strictObject({
@@ -2376,7 +2408,7 @@ export const TOOLS: readonly ServedTool[] = [
           .optional()
           .describe(
             'Objects and how many records each gets, in insert order, their fields drawn by the ' +
-              'faker; or give template.',
+              'faker; or give template, or scenario.',
           ),
         dryRun: z
           .boolean()
@@ -2409,6 +2441,22 @@ export const TOOLS: readonly ServedTool[] = [
       .refine((args) => args.fitWithinMB === undefined || args.fit !== undefined, {
         message: 'fitWithinMB goes with fit: "share"',
         path: ['fitWithinMB'],
+      })
+      // As the script refuses --scenario beside --template or --object.
+      .refine(
+        (args) =>
+          args.scenario === undefined ||
+          (args.template === undefined && args.objects === undefined),
+        {
+          message:
+            'scenario goes alone: the pack names its records and their links, so it goes with ' +
+            'neither template nor objects',
+          path: ['scenario'],
+        },
+      )
+      .refine((args) => args.scenarioSeed === undefined || args.scenario !== undefined, {
+        message: 'scenarioSeed goes with scenario',
+        path: ['scenarioSeed'],
       }),
     writesTo: (args) => (args.dryRun ? undefined : args.org),
     writes: 'creates the records of the seed in it',
@@ -2422,6 +2470,8 @@ export const TOOLS: readonly ServedTool[] = [
         '--target',
         args.org,
         ...(args.template !== undefined ? ['--template', args.template] : []),
+        ...(args.scenario !== undefined ? ['--scenario', args.scenario] : []),
+        ...(args.scenarioSeed !== undefined ? ['--scenario-seed', String(args.scenarioSeed)] : []),
         ...(args.objects ?? []).flatMap((o) => ['--object', `${o.objectApiName}:${o.count}`]),
         ...(args.dryRun ? ['--dry-run'] : []),
         ...(args.fit !== undefined ? ['--fit', args.fit] : []),

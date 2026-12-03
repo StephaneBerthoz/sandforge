@@ -269,11 +269,12 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
   // the browser sign-in, and its hero opens Seed on the fill of the one org to
   // fill. The page reads it from the store, whenever it mounts.
   useMessageListener<NavigationIntentMessage>('navigation:intent', (msg) => {
-    const { route, orgAction, seedMode, targetOrgId } = msg.payload;
+    const { route, orgAction, seedMode, targetOrgId, seedSection } = msg.payload;
     if (!(ALL_ROUTES as readonly string[]).includes(route)) return;
     useAppStore.getState().navigate(route as ModuleRoute, {
       ...(orgAction ? { orgAction } : {}),
       ...(seedMode === 'fill' && targetOrgId ? { seedMode, targetOrgId } : {}),
+      ...(seedSection ? { seedSection } : {}),
     });
   });
 

@@ -248,6 +248,16 @@ export const SeedPage: React.FC = () => {
    * from, once the cards are drawn again.
    */
   const scenarioShown = useRef(scenario);
+  /*
+   * Opened from the launcher's row under Fill an org, the page lands on its
+   * test data for an Agentforce agent, under the gallery: the keyboard and the
+   * view go to its heading once drawn.
+   */
+  useEffect(() => {
+    const page = pageRef.current;
+    if (intent?.seedSection !== 'scenario' || !page) return undefined;
+    return focusWhenDrawn(page, () => page.querySelector<HTMLElement>('#seed-scenarios-title'));
+  }, [intent]);
   useEffect(() => {
     const before = scenarioShown.current;
     scenarioShown.current = scenario;

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
@@ -995,6 +995,27 @@ describe('SeedPage', () => {
       expect(screen.queryByTestId('template-gallery')).toBeNull();
       expect(screen.queryByTestId('org-selector')).toBeNull();
     });
+  });
+
+  it("opens on its test data for an Agentforce agent when the launcher's row names it, the keyboard on its heading", async () => {
+    useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
+    useAppStore.setState({ navigationIntent: { route: 'seed', seedSection: 'scenario' } });
+
+    render(<SeedPage />);
+
+    const heading = screen.getByRole('heading', { name: 'Test data for an Agentforce agent' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.getByTestId('template-gallery')).toBeDefined();
+    expect(useAppStore.getState().navigationIntent).toBeNull();
+  });
+
+  it('leaves the keyboard where it is when no part of the page was named', () => {
+    useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
+    useAppStore.setState({ navigationIntent: { route: 'seed', seedMode: 'quick-seed' } });
+
+    render(<SeedPage />);
+
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('opens CSV Upload when Migration sends a CSV file of records here', () => {

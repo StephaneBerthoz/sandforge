@@ -7,13 +7,16 @@ import type { NavigationIntentMessage } from '@sandforge/shared';
  * Organizations on an import from the Salesforce CLI or on the browser
  * sign-in. Its hero, with one org to fill connected alone, opens Seed on the
  * fill of that org: on the org's own objects that hold no record, else on the
- * gallery — the launcher cannot read the org, and Seed does. A command can be
- * run from anywhere with any argument, so anything else is refused: the page
- * opens as it always does.
+ * gallery — the launcher cannot read the org, and Seed does. Its row under
+ * Fill an org opens Seed on its test data for an Agentforce agent, which sat
+ * under the template gallery with nothing outside Seed naming it. A command
+ * can be run from anywhere with any argument, so anything else is refused:
+ * the page opens as it always does.
  */
 export const moduleIntentSchema = z.union([
   z.object({ orgAction: z.enum(['import-cli', 'login-web']) }).strict(),
   z.object({ seedMode: z.literal('fill'), targetOrgId: z.string().min(1).max(128) }).strict(),
+  z.object({ seedSection: z.enum(['scenario']) }).strict(),
 ]);
 
 /** A start the page is asked for, as the schema lets it through. */

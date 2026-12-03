@@ -38,7 +38,12 @@ export const ScenarioCards: React.FC<ScenarioCardsProps> = ({ onPick, onDraft })
       data-testid="seed-scenarios"
     >
       <div>
-        <h2 id="seed-scenarios-title" className="text-sm font-semibold text-(--sf-text-primary)">
+        {/* Focusable for the launcher's row, which opens Seed here. */}
+        <h2
+          id="seed-scenarios-title"
+          tabIndex={-1}
+          className="text-sm font-semibold text-(--sf-text-primary)"
+        >
           {t('seed.scenario.section.title')}
         </h2>
         <p className="text-xs text-(--sf-text-secondary) mt-0.5">

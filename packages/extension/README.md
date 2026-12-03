@@ -29,6 +29,8 @@ A Developer Edition, a Trailhead playground or a fresh scratch org is all you ne
 4. Click **Start seeding**. A seed that would not fit the org's data storage, or the emails it has left today, is refused before its first record.
 5. **Take it back** whenever you want, from **What this run created** on the results or **History** under the gallery.
 
+Testing an Agentforce agent? **Test data for an Agentforce agent**, under the launcher's **Fill an org**, writes the customers, their cases and the Knowledge articles that answer them, with no AI key, then the test file `sf agent test create` reads: [the guide](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/agentforce-test-data.md).
+
 ![Seed — the template gallery that fills an empty dev org, CRM Starter first](https://raw.githubusercontent.com/StephaneBerthoz/sandforge/master/assets/screenshots/seed.png)
 
 ---

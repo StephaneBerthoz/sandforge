@@ -239,6 +239,34 @@ describe('docs/mcp.md', () => {
     expect(DOC).toContain(`\`sandforge mcp\` gives an AI agent ${words[count - 20] ?? '?'} tools`);
   });
 
+  it('names the parameters seed_run seeds a scenario pack with, as it passes them', () => {
+    const row = section('The tools')
+      .split('\n')
+      .find((line) => line.startsWith('| `seed_run`'));
+
+    expect(row).toContain('`scenario`');
+    expect(row).toContain('`scenarioSeed`');
+    expect(row).toContain('](agentforce-test-data.md)');
+    expect(SERVER).toContain(
+      "...(args.scenario !== undefined ? ['--scenario', args.scenario] : []),",
+    );
+  });
+
+  it("says where a project's .mcp.json is read, and that the extension declares the server to no editor", () => {
+    const file = section("Add it to a project's .mcp.json");
+    const en = JSON.parse(source('packages/webview/src/i18n/locales/en.json')) as {
+      sidePanel: { agent: { title: string }; group: { automate: string } };
+    };
+
+    expect(file).toContain('Claude Code asks each person before it starts a server');
+    expect(file).toContain('The extension declares the server to no editor');
+    expect(file).toContain(
+      `**${en.sidePanel.agent.title}**, under the launcher's **${en.sidePanel.group.automate}**`,
+    );
+    // The promise the anchor holds stays whole beside it.
+    expect(DOC).toContain('**The extension itself gives the model no tool**');
+  });
+
   it('names the parameter each flag a removal names in its advice stands for, as run_remove passes it', () => {
     const rule = section('The confirm rule');
 

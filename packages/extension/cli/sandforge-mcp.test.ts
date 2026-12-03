@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
+import { BUILT_IN_SCENARIO_PACKS, PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
 
 import { archiveKeyText } from '../src/modules/checkpoint/checkpointArchive.js';
 import { removalAutomationRefusal } from '../src/modules/forge/ForgeRunGate.js';
@@ -2692,6 +2692,116 @@ describe('sandforge-mcp: a seed fitted to the storage', () => {
       expect(result.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
     }
     expect(textOf(refusals[0] as CallResult)).toContain('fitWithinMB goes with fit: "share"');
+    expect(ran).toEqual([]);
+    await c.close();
+  });
+});
+
+describe('sandforge-mcp: a scenario pack of an Agentforce agent', () => {
+  it('hands the pack and its seed to the seed’s line as --scenario takes them, a dry run as a write', async () => {
+    const { ran, run } = scripts(() => ({ stdout: '{}' }));
+    const c = client(run);
+    await c.initialized();
+
+    await c.call('seed_run', { org: 'DEV', scenario: 'broadband-support', dryRun: true });
+    await c.call('seed_run', {
+      org: 'DEV',
+      scenario: 'packs/clinic.sandforge-scenario.json',
+      scenarioSeed: 3,
+      dryRun: false,
+      confirm: 'DEV',
+    });
+
+    expect(ran).toEqual([
+      {
+        script: 'sandforge-seed',
+        args: ['--target', 'DEV', '--scenario', 'broadband-support', '--dry-run', '--json'],
+      },
+      {
+        script: 'sandforge-seed',
+        args: [
+          '--target',
+          'DEV',
+          '--scenario',
+          'packs/clinic.sandforge-scenario.json',
+          '--scenario-seed',
+          '3',
+          '--json',
+        ],
+      },
+    ]);
+    await c.close();
+  });
+
+  it('names every pack SandForge ships under scenario, and says the second run of one in an org takes another seed', async () => {
+    const c = client();
+    await c.initialized();
+
+    const listed = await c.request('tools/list');
+    const seed = (
+      listed.result?.tools as Array<{
+        name: string;
+        description: string;
+        inputSchema: { properties: Record<string, { description?: string }> };
+      }>
+    ).find((tool) => tool.name === 'seed_run');
+
+    // Positive control: SandForge ships packs to name.
+    expect(BUILT_IN_SCENARIO_PACKS.length).toBeGreaterThan(0);
+    for (const pack of BUILT_IN_SCENARIO_PACKS) {
+      expect(seed?.inputSchema.properties.scenario?.description).toContain(`"${pack.id}"`);
+    }
+    expect(seed?.inputSchema.properties.scenarioSeed?.description).toContain(
+      'a second run of the same pack in one org takes another seed',
+    );
+    expect(seed?.description).toContain('scenario');
+    await c.close();
+  });
+
+  it('refuses a pack beside a template or objects, a seed with no pack, and a pack read as a flag, before any script runs', async () => {
+    const { ran, run } = scripts();
+    const c = client(run);
+    await c.initialized();
+
+    const refusals = [
+      await c.call('seed_run', {
+        org: 'DEV',
+        scenario: 'retail-orders',
+        template: 'prebuilt-crm-starter',
+        dryRun: true,
+      }),
+      await c.call('seed_run', {
+        org: 'DEV',
+        scenario: 'retail-orders',
+        objects: [{ objectApiName: 'Account', count: 5 }],
+        dryRun: true,
+      }),
+      await c.call('seed_run', {
+        org: 'DEV',
+        template: 'prebuilt-crm-starter',
+        scenarioSeed: 2,
+        dryRun: true,
+      }),
+      await c.call('seed_run', { org: 'DEV', scenario: '--dry-run', dryRun: true }),
+      await c.call('seed_run', {
+        org: 'DEV',
+        scenario: 'retail-orders',
+        scenarioSeed: -1,
+        dryRun: true,
+      }),
+    ];
+
+    for (const result of refusals) {
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
+    }
+    expect(textOf(refusals[0] as CallResult)).toContain(
+      'scenario goes alone: the pack names its records and their links',
+    );
+    expect(textOf(refusals[1] as CallResult)).toContain(
+      'scenario goes alone: the pack names its records and their links',
+    );
+    expect(textOf(refusals[2] as CallResult)).toContain('scenarioSeed goes with scenario');
     expect(ran).toEqual([]);
     await c.close();
   });

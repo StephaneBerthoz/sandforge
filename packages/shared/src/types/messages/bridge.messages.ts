@@ -93,6 +93,8 @@ export interface NavigationIntentMessage extends BaseMessage {
      */
     seedMode?: 'fill';
     targetOrgId?: string;
+    /** The part of Seed the launcher's row under Fill an org opens it on. */
+    seedSection?: 'scenario';
   };
 }
 

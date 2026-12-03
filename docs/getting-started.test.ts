@@ -182,6 +182,23 @@ describe('docs/getting-started.md', () => {
       expect(bullet(body, EN.sidePanel.group.copy)).toContain(`**${EN.sidePanel.needsSecondOrg}**`);
     });
 
+    it('says what stands under Fill an org and under Automate beside their modules', () => {
+      const ROWS = read('packages/webview/src/navigation/launcherRows.tsx');
+      // Positive control: the launcher draws each row under its group, with these words.
+      expect(SIDE_PANEL).toMatch(/group\.id === 'fill' && \(\s*<AgentforceTestDataRow/);
+      expect(SIDE_PANEL).toMatch(/group\.id === 'automate' && <AgentSetupRow \/>/);
+      expect(ROWS).toContain("t('sidePanel.agentforceTestData')");
+      expect(ROWS).toContain("t('sidePanel.agent.title')");
+      const strings = EN.sidePanel as unknown as {
+        agentforceTestData: string;
+        agent: { title: string };
+      };
+
+      expect(bullet(body, EN.sidePanel.group.fill)).toContain(`**${strings.agentforceTestData}**`);
+      expect(bullet(body, EN.sidePanel.group.automate)).toContain(`**${strings.agent.title}**`);
+      expect(bullet(body, EN.sidePanel.group.automate)).toContain('(mcp.md)');
+    });
+
     it('names no section the launcher no longer has', () => {
       for (const gone of [
         'Advanced',
