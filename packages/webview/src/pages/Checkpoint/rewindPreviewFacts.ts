@@ -253,6 +253,7 @@ const CANNOT_UNDO_ORDER: readonly RewindCannotUndoReason[] = [
   'deletedWithParentOutside',
   'deletedByOther',
   'outOfReach',
+  'deletedBeforeMasking',
   'convertedLead',
   'activatedContract',
   'newFileVersion',

@@ -258,6 +258,7 @@ import {
   type ObjectRead,
   type PreCheck,
 } from './orgStreams.js';
+import type { MaskedAside } from './dataChangeMarks.js';
 import { ORG_ACCESS, type ActAccess } from './rewindAccess.js';
 import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snapshotIndex.js';
 
@@ -299,6 +300,11 @@ import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snap
  * - `deletedByOther`, `outOfReach`: read object by object, deleted since by
  *   another user, or of an object held through what it hangs from and out of
  *   the user's sight: named, never brought back, never made again;
+ * - `deletedBeforeMasking`: unless the rewind gives back the fields masked
+ *   since, deleted before the masking of DataOps that wrote over fields of
+ *   its object ended, or deleted with such a record, either way: the bin
+ *   holds it with the values the masking never read, and its undelete would
+ *   put them back live. Named, never brought back, never made again;
  * - `undoCannot`: of the records to delete, those Undo couldn't bring back,
  *   a line naming why when it is not `onlyWithParent`. Not a class of its
  *   own: each of its records is in a class to delete too;
@@ -336,6 +342,7 @@ export type RewindClass =
   | 'deletedWithParentOutside'
   | 'deletedByOther'
   | 'outOfReach'
+  | 'deletedBeforeMasking'
   | 'undoCannot'
   | 'outsideParents'
   | 'outsideAdded'
@@ -362,6 +369,7 @@ const REWIND_CLASSES: readonly RewindClass[] = [
   'deletedWithParentOutside',
   'deletedByOther',
   'outOfReach',
+  'deletedBeforeMasking',
   'undoCannot',
   'outsideParents',
   'outsideAdded',
@@ -438,6 +446,12 @@ export interface RewindDiffInput {
    * View All Data and Modify All Data, unless given.
    */
   access?: ActAccess;
+  /**
+   * Of the fields a masking of DataOps wrote over since the checkpoint, set
+   * aside: what tells the records deleted since a rewind leaves in the
+   * recycle bin (`deletedBeforeMasking`). None unless given.
+   */
+  maskedAside?: MaskedAside;
 }
 
 /**
@@ -690,6 +704,12 @@ interface DiffContext {
    * (`othersOf`): none with View All Data and Modify All Data.
    */
   others: ReadonlySet<string>;
+  /**
+   * By key, the records deleted since that a masking since may not have
+   * reached, and what went with them, or they with it
+   * (`deletedBeforeMaskingOf`): none when no field masked since is set aside.
+   */
+  maskedBefore: ReadonlySet<string>;
   /** What the user reading may read and write of each object. */
   access: ActAccess;
   /** By object, the lookups of its snapshot rows that may name a record of {@link back}. */
@@ -1300,6 +1320,50 @@ function othersOf(
 }
 
 /**
+ * How long after a masking ended, on this machine's clock, a record deleted
+ * is still taken for deleted before it: the org stamps a delete on its own
+ * clock, which may run apart from this machine's.
+ */
+const MASKING_CLOCK_MARGIN_MS = 5 * 60_000;
+
+/**
+ * Of the records deleted since that a rewind would bring back, those a
+ * masking since may not have reached, by key: of an object it wrote over
+ * fields of, deleted before it ended — a masking reads live records alone,
+ * so the bin holds such a record with the values it had, and its undelete
+ * puts them back live —, the records whose delete took one along, whose
+ * undelete brings it back with them, and what went with any of them. None
+ * when no field masked since is set aside.
+ */
+function deletedBeforeMaskingOf(
+  back: ReadonlyMap<string, ToBringBack>,
+  aside: MaskedAside | undefined,
+): Set<string> {
+  if (aside === undefined) return new Set();
+  const objects = new Set(aside.objects.map((name) => name.toLowerCase()));
+  const until = Date.parse(aside.endedAt) + MASKING_CLOCK_MARGIN_MS;
+  const seeds = new Set<string>();
+  for (const [key, record] of back) {
+    if (objects.has(record.objectApiName.toLowerCase()) && record.stamp < until) seeds.add(key);
+  }
+  // Up to the record whose delete took it along: its undelete brings it back.
+  for (let grew = seeds.size > 0; grew;) {
+    grew = false;
+    for (const key of [...seeds]) {
+      const record = back.get(key);
+      if (record === undefined) continue;
+      for (const parent of record.parents) {
+        if (!seeds.has(parent) && back.get(parent)?.stamp === record.stamp) {
+          seeds.add(parent);
+          grew = true;
+        }
+      }
+    }
+  }
+  return wentWith(seeds, back);
+}
+
+/**
  * `seeds`, and what of `records` went with one of them in its second through
  * a field whose parent's delete takes it along, as far down as that goes.
  */
@@ -1704,8 +1768,18 @@ async function diffObject(
   fieldsNow: FieldsNow,
 ): Promise<ObjectOutcome> {
   if ('unread' in changes) return { unread: changes.unread };
-  const { input, previewDir, t0s, back, carriers, stranded, stuck, others, personAccounts } =
-    context;
+  const {
+    input,
+    previewDir,
+    t0s,
+    back,
+    carriers,
+    stranded,
+    stuck,
+    others,
+    maskedBefore,
+    personAccounts,
+  } = context;
   const { folder, reader, checkpoint, signal } = input;
   const objectApiName = object.objectApiName;
   // A file is acted on when a link ties it to a record the checkpoint holds:
@@ -2002,6 +2076,8 @@ async function diffObject(
           // Another user deleted it: it stays in the bin, never made again.
           const strandedAs = stranded.get(key);
           if (others.has(key)) await spool('deletedByOther').add({ Id: id });
+          // Brought back, it would hold the values the masking never read.
+          else if (maskedBefore.has(key)) await spool('deletedBeforeMasking').add({ Id: id });
           // Salesforce keeps it in the bin for good.
           else if (stuck.has(key)) {
             await spool(context.answeredGone.has(key) ? outOfSightAs : lostAs).add({ Id: id });
@@ -2031,9 +2107,11 @@ async function diffObject(
             ? 'outsideDeleted'
             : others.has(key)
               ? 'deletedByOther'
-              : stuck.has(key)
-                ? 'goneForGood'
-                : (strandedAs ?? 'deletedWhileTaken');
+              : maskedBefore.has(key)
+                ? 'deletedBeforeMasking'
+                : stuck.has(key)
+                  ? 'goneForGood'
+                  : (strandedAs ?? 'deletedWhileTaken');
           await spool(as).add({ Id: id });
         } else if (wentWithParent(row, key)) {
           await spool('comesBackWithParent').add({ Id: id });
@@ -2099,6 +2177,7 @@ async function diffObject(
     const withParentOutside = countOf('deletedWithParentOutside');
     const byOther = countOf('deletedByOther');
     const outOfReach = countOf('outOfReach');
+    const beforeMasking = countOf('deletedBeforeMasking');
     const carried = countOf('carrier');
     const diff: RewindDiffObject = {
       objectApiName,
@@ -2135,6 +2214,9 @@ async function diffObject(
           : []),
         ...(byOther > 0 ? [{ reason: 'deletedByOther' as const, count: byOther }] : []),
         ...(outOfReach > 0 ? [{ reason: 'outOfReach' as const, count: outOfReach }] : []),
+        ...(beforeMasking > 0
+          ? [{ reason: 'deletedBeforeMasking' as const, count: beforeMasking }]
+          : []),
       ],
       outside: [],
       touched: countOf('touched'),
@@ -2863,9 +2945,12 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     deleted,
   );
   stuckWith(stuck, back, gone);
+  // What a masking since may not have reached stays in the bin too, unless
+  // the fields it masked are given back.
+  const maskedBefore = deletedBeforeMaskingOf(back, input.maskedAside);
   // What another user deleted stays in the bin, stuck or not, and brings
   // nothing back with it: no carrier is told for it.
-  for (const key of others) {
+  for (const key of [...others, ...maskedBefore]) {
     back.delete(key);
     stuck.delete(key);
   }
@@ -2923,6 +3008,7 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     stuck,
     answeredGone,
     others,
+    maskedBefore,
     access,
     lookups,
     personAccounts: await personAccountsOf(ordered, changes),

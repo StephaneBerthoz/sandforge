@@ -1353,6 +1353,14 @@ export type RunCheckpointInfo = RunCheckpointTaken | RunCheckpointDeleted;
  * shows (`outOfReach`): nothing proves the user sees what others deleted of
  * it, so such a record may sleep in the bin out of sight, and is never made
  * again, which could leave two of it.
+ *
+ * Unless the rewind gives back the fields masked since
+ * ({@link RewindMaskedSince}): records of an object a masking of DataOps
+ * wrote over since the checkpoint, deleted before that masking ended
+ * (`deletedBeforeMasking`) — a masking reads live records alone, so the bin
+ * holds them with the values the masking never reached, and an undelete would
+ * put them back live — and what their delete took along, or took them along:
+ * left in the recycle bin, never made again.
  */
 export type RewindCannotUndoReason =
   | 'goneForGood'
@@ -1362,7 +1370,8 @@ export type RewindCannotUndoReason =
   | 'deletedWithParentOutside'
   | 'newFileVersion'
   | 'deletedByOther'
-  | 'outOfReach';
+  | 'outOfReach'
+  | 'deletedBeforeMasking';
 
 /**
  * Fields of an object whose description changed since the take, by API name.
@@ -1674,8 +1683,10 @@ export interface RewindDiff {
  * over after the checkpoint began to be read: the checkpoint holds the
  * values from before the masking, and a rewind that gave them back would
  * unmask the org. Set aside as the fields its owner chose not to compare —
- * neither compared nor written back — unless the rewind was asked to give
- * them back (`acceptUnmask`), when `givenBack` says so. Absent when no
+ * neither compared nor written back —, the records of their objects deleted
+ * before the masking ended left in the recycle bin (`deletedBeforeMasking`),
+ * unless the rewind was asked to give them back (`acceptUnmask`), when
+ * `givenBack` says so. Absent when no
  * masking wrote over one of them since.
  */
 export interface RewindMaskedSince {

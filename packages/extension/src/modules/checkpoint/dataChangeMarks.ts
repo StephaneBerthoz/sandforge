@@ -271,6 +271,34 @@ export function withMaskedAside<T extends Pick<OrgCheckpoint, 'ignoredFields'>>(
   };
 }
 
+/**
+ * Of the fields masked since and set aside, what tells the records deleted
+ * since that a rewind leaves in the recycle bin (`deletedBeforeMasking`,
+ * `rewindDiff.ts`): their objects, and when the last of those maskings ended.
+ */
+export interface MaskedAside {
+  /** The objects of the fields, by API name as the checkpoint names them. */
+  objects: string[];
+  /** When the last of the maskings ended, this machine's clock. */
+  endedAt: string;
+}
+
+/**
+ * What a preview or a rewind leaves in the recycle bin of the fields masked
+ * since: none when none was, or when it was asked to give them back, which
+ * brings back what the bin holds as it holds it.
+ */
+export function maskedAsideOf(
+  maskedSince: RewindMaskedSince | undefined,
+  acceptUnmask: boolean,
+): MaskedAside | undefined {
+  if (maskedSince === undefined || acceptUnmask) return undefined;
+  return {
+    objects: unique(maskedSince.fields.map((field) => field.slice(0, field.indexOf('.')))),
+    endedAt: maskedSince.at,
+  };
+}
+
 /** What a preview says of the fields masked since, as it was asked. */
 export function maskedSinceSaid(
   maskedSince: RewindMaskedSince | undefined,

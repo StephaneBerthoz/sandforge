@@ -325,7 +325,9 @@ import {
   changedSince,
   dataChangesOf,
   erasedSinceRefusal,
+  maskedAsideOf,
   withMaskedAside,
+  type MaskedAside,
 } from './dataChangeMarks.js';
 import { deletedSpoolOf, liveSpoolOf, readStreams, spooledRows } from './orgStreams.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
@@ -433,6 +435,7 @@ const STILL_DIFFERING: readonly RewindClass[] = [
   'deletedWithParentOutside',
   'deletedByOther',
   'outOfReach',
+  'deletedBeforeMasking',
 ];
 
 /**
@@ -456,6 +459,17 @@ export const OUT_OF_REACH_WORDS =
   'may be there out of sight, and it is never made again.';
 
 /**
+ * Why a rewind that leaves the fields masked since as they are leaves in the
+ * recycle bin what was deleted before that masking ended: a masking reads
+ * live records alone, and brought back, such a record would hold the values
+ * the masking never read.
+ */
+export const DELETED_BEFORE_MASKING_WORDS =
+  'Left in the recycle bin: deleted before DataOps masked fields of its object since the ' +
+  'checkpoint, or with such a record, it would come back with the values the masking never ' +
+  'read. Not made again; a rewind that gives the masked fields back brings it back.';
+
+/**
  * Why a rewind leaves as it is what the preview named it cannot take back,
  * by class: kept, with why.
  */
@@ -473,6 +487,7 @@ const LEFT_AS_IT_IS: Readonly<Partial<Record<RewindClass, string>>> = {
     'brings it back.',
   deletedByOther: OTHERS_DELETION_WORDS,
   outOfReach: OUT_OF_REACH_WORDS,
+  deletedBeforeMasking: DELETED_BEFORE_MASKING_WORDS,
 };
 
 /** Which brick acts on the records of each class, whose refusal the verify quotes. */
@@ -1979,10 +1994,18 @@ export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise
   }
   const locked = deps.store.lock(checkpoint.org.organizationId, 'rewind', checkpoint.checkpointId);
   if ('busy' in locked) return { rewound: false, refusal: lockedRefusal(orgName, locked.busy) };
-  const rewind = new Rewind(deps, request, count, locked.lock, guard.queryAllFiles, {
-    grants: guard.grants,
-    ...(userId !== undefined ? { userId } : {}),
-  });
+  const rewind = new Rewind(
+    deps,
+    request,
+    count,
+    locked.lock,
+    guard.queryAllFiles,
+    {
+      grants: guard.grants,
+      ...(userId !== undefined ? { userId } : {}),
+    },
+    maskedAsideOf(changed.maskedSince, asked.acceptUnmask === true),
+  );
   try {
     const writing = await deps.runWriting?.(guard.org.id);
     if (writing !== undefined) return refusedWith('RUN_WRITING', writing);
@@ -2096,6 +2119,12 @@ class Rewind {
     private readonly queryAllFiles: boolean,
     /** What its guard read of its user's permissions, and their id when it read them object by object. */
     private readonly user: { grants: CheckpointGrants; userId?: string },
+    /**
+     * Of the fields masked since, set aside: what tells the records deleted
+     * since that it leaves in the recycle bin, which a masking since may not
+     * have reached. None when it gives them back.
+     */
+    private readonly maskedAside: MaskedAside | undefined,
   ) {
     this.org = this.clock.watched(count.org);
     this.signal = deps.signal;
@@ -2130,6 +2159,7 @@ class Rewind {
       readAt,
       queryAllFiles: this.queryAllFiles,
       access: this.access,
+      ...(this.maskedAside !== undefined ? { maskedAside: this.maskedAside } : {}),
       ...(this.signal ? { signal: this.signal } : {}),
     });
     return { diff, dir };

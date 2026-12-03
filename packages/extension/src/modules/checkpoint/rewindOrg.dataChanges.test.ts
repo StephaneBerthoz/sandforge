@@ -23,6 +23,7 @@ import {
 } from '../../test/rewindTestOrg.js';
 import { markDataChange } from './dataChangeMarks.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
+import { DELETED_BEFORE_MASKING_WORDS } from './rewindOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -205,5 +206,110 @@ describe('a rewind to a checkpoint taken before an erasure', () => {
 
     resultOf(await rewound(t, outcome.diff.previewId, { request: { acceptErased: true } }));
     expect(t.org.inBin('Contact').map((row) => row.Id)).not.toContain(contact(2));
+  });
+});
+
+describe('a rewind after a masking, of records deleted since the checkpoint', () => {
+  /** The ids of an object's records, live or in the recycle bin. */
+  const live = (t: Taken, objectApiName: string): string[] =>
+    t.org.all(objectApiName).map((row) => String(row.Id));
+  const binned = (t: Taken, objectApiName: string): string[] =>
+    t.org.inBin(objectApiName).map((row) => String(row.Id));
+  /** Per object, why the preview leaves records as they are. */
+  const cannotOf = (diff: { objects: Array<{ objectApiName: string; cannotUndo: unknown[] }> }) =>
+    Object.fromEntries(
+      diff.objects
+        .filter((object) => object.cannotUndo.length > 0)
+        .map((object) => [object.objectApiName, object.cannotUndo]),
+    );
+  /** When the masking ended, on this machine's clock: a second after the first deletion. */
+  const MASKED = SINCE + 1_000;
+
+  it('leaves in the recycle bin a contact deleted before the masking, which would come back unmasked, and brings back one deleted after it', async () => {
+    const t = await taken();
+    // Deleted before the masking read it: it sits in the bin with the
+    // values it had, which the masking never reached.
+    clock.now = SINCE;
+    t.org.trash('Contact', contact(1), COLLEAGUE);
+    await masking(t, ['Contact.LastName'], MASKED);
+    // Deleted once the masking had ended: what the bin holds of it is masked.
+    clock.now = MASKED + 10 * 60_000;
+    t.org.trash('Contact', contact(3), COLLEAGUE);
+
+    const outcome = await preview(t);
+
+    if (!outcome.previewed) throw new Error(outcome.refusal.message);
+    expect(cannotOf(outcome.diff)).toEqual({
+      Contact: [{ reason: 'deletedBeforeMasking', count: 1 }],
+    });
+    expect(
+      outcome.diff.objects.find((object) => object.objectApiName === 'Contact')?.toBringBack,
+    ).toMatchObject({ inBin: 1 });
+    expect(outcome.refusal).toBeUndefined();
+
+    const asked: string[] = [];
+    const result = resultOf(
+      await rewound(t, outcome.diff.previewId, {
+        deps: {
+          undelete: (ids) => {
+            asked.push(...ids);
+            return t.org.undelete(ids);
+          },
+        },
+      }),
+    );
+
+    expect(asked).toEqual([contact(3)]);
+    expect(binned(t, 'Contact')).toEqual([contact(1)]);
+    expect(live(t, 'Contact')).toContain(contact(3));
+    // Left as it is, and said with why: the rewind did not take it back.
+    expect(result.status).toBe('partial');
+    expect(result.residual).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          objectApiName: 'Contact',
+          reason: 'kept',
+          count: 1,
+          message: DELETED_BEFORE_MASKING_WORDS,
+        }),
+      ]),
+    );
+  });
+
+  it('leaves an account in the bin with the contacts its delete took along before the masking, which its undelete would bring back', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.trash('Account', account(2), COLLEAGUE);
+    await masking(t, ['Contact.LastName'], MASKED);
+
+    const outcome = await preview(t);
+
+    if (!outcome.previewed) throw new Error(outcome.refusal.message);
+    expect(cannotOf(outcome.diff)).toEqual({
+      Account: [{ reason: 'deletedBeforeMasking', count: 1 }],
+      Contact: [{ reason: 'deletedBeforeMasking', count: 2 }],
+    });
+
+    resultOf(await rewound(t, outcome.diff.previewId));
+
+    expect(binned(t, 'Account')).toEqual([account(2)]);
+    expect(binned(t, 'Contact').sort()).toEqual([contact(1), contact(2)]);
+  });
+
+  it('brings them back with the values from before the masking when asked to unmask', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.trash('Contact', contact(1), COLLEAGUE);
+    await masking(t, ['Contact.LastName'], MASKED);
+
+    const outcome = await preview(t, { acceptUnmask: true });
+
+    if (!outcome.previewed) throw new Error(outcome.refusal.message);
+    expect(cannotOf(outcome.diff)).toEqual({});
+
+    resultOf(await rewound(t, outcome.diff.previewId, { request: { acceptUnmask: true } }));
+
+    expect(binned(t, 'Contact')).toEqual([]);
+    expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
   });
 });

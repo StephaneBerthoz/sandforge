@@ -828,6 +828,7 @@ describe('docs/modules/checkpoint.md', () => {
     expect(unionOf(TYPES, 'RewindCannotUndoReason').sort()).toEqual([
       'activatedContract',
       'convertedLead',
+      'deletedBeforeMasking',
       'deletedByOther',
       'deletedWithCreatedParent',
       'deletedWithParentOutside',
@@ -855,6 +856,7 @@ describe('docs/modules/checkpoint.md', () => {
     expect(DIFF).toContain(
       "...(outOfReach > 0 ? [{ reason: 'outOfReach' as const, count: outOfReach }] : []),",
     );
+    expect(DIFF).toContain("? [{ reason: 'deletedBeforeMasking' as const, count: beforeMasking }]");
     const kept = /const LEFT_AS_IT_IS[^=]*= \{([\s\S]*?)\n\};/.exec(REWIND)?.[1] ?? '';
     expect([...kept.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1])).toEqual([
       'convertedLead',
@@ -863,9 +865,15 @@ describe('docs/modules/checkpoint.md', () => {
       'deletedWithParentOutside',
       'deletedByOther',
       'outOfReach',
+      'deletedBeforeMasking',
     ]);
 
     const preview = section(DOC, '## The preview');
+    expect(preview).toContain(
+      'unless the fields masked since are given back, the records deleted before a DataOps ' +
+        'masking of fields of their object ended, with what their delete took along or what ' +
+        'took them along, left in the recycle bin and never made again',
+    );
     expect(preview).toContain(
       'the records another user deleted since, left in the recycle bin and never made again',
     );

@@ -384,6 +384,24 @@ describe('RewindPreview', () => {
     ]);
   });
 
+  it('names the records deleted before a masking since, which stay in the recycle bin lest they come back unmasked', () => {
+    renderPreview();
+    answerPreview({
+      diff: previewDiff({
+        objects: [
+          diffObject('Account', { cannotUndo: [{ reason: 'deletedBeforeMasking', count: 1 }] }),
+          diffObject('Contact', { cannotUndo: [{ reason: 'deletedBeforeMasking', count: 3 }] }),
+        ],
+      }),
+    });
+    const lines = within(screen.getByTestId('checkpoint-preview-cannot'))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(lines[0]).toBe(
+      '4 records deleted before DataOps masked fields of their object since this checkpoint, or with such a record, stay in the recycle bin: brought back, they would hold the values the masking never read. The rewind does not make them again; giving back the values from before the masking brings them back (Account and Contact).',
+    );
+  });
+
   it('says a field hidden by field-level security apart from one deleted since, with what lifts it, and one it could not tell, with both', () => {
     renderPreview();
     answerPreview({

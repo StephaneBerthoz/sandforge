@@ -1947,6 +1947,11 @@ const CANNOT_UNDO_WORDS: Readonly<Record<string, string>> = {
     'out of reach: without View All Data and Modify All Data, nothing shows what others deleted ' +
     'of an object held through the records it hangs from; they may be in the recycle bin out ' +
     'of sight, and are never made again',
+  deletedBeforeMasking:
+    'deleted before DataOps masked fields of their object since the checkpoint, or with such ' +
+    'a record: brought back, they would hold the values the masking never read; they stay in ' +
+    'the recycle bin, never made again, unless rewind --accept-unmask gives the masked fields ' +
+    'back',
 };
 
 /**

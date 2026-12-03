@@ -88,6 +88,7 @@ import {
   changedSince,
   dataChangesOf,
   erasedSinceRefusal,
+  maskedAsideOf,
   maskedSinceSaid,
   withMaskedAside,
 } from './dataChangeMarks.js';
@@ -394,6 +395,8 @@ export async function previewCheckpoint(
   });
   const readAt = await org.serverTime();
   const previewId = newFolderId('pv', (deps.now ?? (() => new Date()))());
+  // What the bin holds that a masking since may not have reached stays there.
+  const maskedAside = maskedAsideOf(changed.maskedSince, request.acceptUnmask === true);
   const diff = await rewindDiff({
     checkpoint,
     folder: request.folder,
@@ -403,6 +406,7 @@ export async function previewCheckpoint(
     readAt,
     queryAllFiles: guard.queryAllFiles,
     access,
+    ...(maskedAside !== undefined ? { maskedAside } : {}),
     ...(signal ? { signal } : {}),
   });
   const maskedSince = maskedSinceSaid(changed.maskedSince, request.acceptUnmask === true);

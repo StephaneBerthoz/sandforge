@@ -220,6 +220,7 @@ const CANNOT_UNDO_KEYS: Readonly<Record<CannotUndoLine['reason'], string>> = {
   newFileVersion: 'checkpoint.preview.cannot.newFileVersion',
   deletedByOther: 'checkpoint.preview.cannot.deletedByOther',
   outOfReach: 'checkpoint.preview.cannot.outOfReach',
+  deletedBeforeMasking: 'checkpoint.preview.cannot.deletedBeforeMasking',
 };
 
 /** What the preview says Undo could not bring back of what a rewind deletes, by reason. */
