@@ -61,7 +61,7 @@ import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncPricebookLine } from './SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
 import { SyncFilesLine, SyncFilesSummary } from './SyncFilesLine';
-import { SyncRunRemoval } from './syncRemovalParts';
+import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { handleTabListKeyDown } from '../../components/ui/tabListKeys';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
@@ -1273,6 +1273,10 @@ export const SyncPage: React.FC = () => {
                     {/* What the run created, and its removal. */}
                     {result.created && (
                       <SyncRunRemoval runId={result.created.runId} testId="sync-result-removal" />
+                    )}
+                    {/* What the run wrote, read back from the target once asked. */}
+                    {result.created && (
+                      <SyncRunVerify runId={result.created.runId} testId="sync-result-verify" />
                     )}
                     {/* Under the removal, which takes back what the run wrote
                         alone: the rewind takes back everything since. */}

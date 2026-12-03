@@ -2,6 +2,7 @@ import { lazy, Suspense, type FC } from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import type { SyncRunRemovalProps } from './SyncRunRemoval';
+import type { SyncRunVerifyProps } from './SyncRunVerify';
 
 /*
  * What a Sync run created and wrote over, with its removal, the runs that
@@ -18,6 +19,14 @@ const LoadedRunRemoval = lazy(() =>
       default: module.SyncRunRemoval,
     }),
   ),
+);
+
+// The verification of what a run wrote, with Forge's words for what its
+// records come to (`forgeRun`), which it shows as Forge shows them.
+const LoadedRunVerify = lazy(() =>
+  withEnglish(() => import('./SyncRunVerify'), ['forgeRun', 'syncVerify'])().then((module) => ({
+    default: module.SyncRunVerify,
+  })),
 );
 
 const LoadedUnfinishedRuns = lazy(() =>
@@ -41,6 +50,15 @@ export const SyncRunRemoval: FC<SyncRunRemovalProps> = (props) => (
   <PartBoundary>
     <Suspense fallback={null}>
       <LoadedRunRemoval {...props} />
+    </Suspense>
+  </PartBoundary>
+);
+
+/** The verification of what a run wrote: its button, and the verdict once asked. */
+export const SyncRunVerify: FC<SyncRunVerifyProps> = (props) => (
+  <PartBoundary>
+    <Suspense fallback={null}>
+      <LoadedRunVerify {...props} />
     </Suspense>
   </PartBoundary>
 );

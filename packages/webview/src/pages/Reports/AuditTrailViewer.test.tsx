@@ -720,6 +720,7 @@ const EVERY_ACTION: Readonly<Record<AuditAction, true>> = {
   template_delete: true,
   forge_execute: true,
   forge_verify: true,
+  sync_verify: true,
   forge_rehearse: true,
   seed_csv_import: true,
   seed_clone: true,

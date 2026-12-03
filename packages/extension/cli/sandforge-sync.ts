@@ -38,6 +38,8 @@
  *     --remove <summary.json | run file | run id> --target TGT [--include-changed]
  *     [--accept-automation] [--store <dir>]
  *     [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--json]
+ *   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \
+ *     --verify <summary.json | run file | run id> --target TGT [--store <dir>] [--json]
  *
  * Run from the repository root of a checkout, after pnpm install and
  * pnpm build:shared.
@@ -548,6 +550,38 @@ Remove what a run created:
   <summary>.removals.json, or beside the run's file, in <run id>.removal.json,
   and the next --remove of the same summary or file reads it.
 
+Verify what a run wrote:
+  pnpm exec tsx packages/extension/cli/sandforge-sync.ts \\
+    --verify <summary.json | run file | run id> --target <alias>
+    [--source <alias>] [--store <dir>] [--keep-contact-points] [--json]
+
+  --verify <file | id>   the summary a run printed with --json, or its file, or
+                         its run id, as --remove takes them. Reads back from the
+                         target, once it has settled, what the run created and
+                         what it wrote over, less what a removal took or gave
+                         back: each record there, in the recycle bin, or out of
+                         sight; on a sample of each object, its lookups against
+                         the source records the run's file names, and its
+                         fields against them put through the run's mappings,
+                         transformations and add-ons, which names, with how
+                         many records, each field the target holds otherwise —
+                         rewritten by its automation as the run wrote it; the
+                         records changed since the run; and, in every record,
+                         the email addresses and phone numbers someone can be
+                         reached at. Writes nothing. Exit 0 verified, 3
+                         partial — a record not there, a lookup that does not
+                         hold, a part not checked, a contact point someone can
+                         be reached at —, 4 unstable: no two readings agreed
+  --target <alias>       the org the run wrote to, and no other
+  --source <alias>       the org it read from, when not the one it names
+  --store <dir>          for a run of a saved configuration: its store, which
+                         keeps its mappings and its pairs
+  --keep-contact-points  the run kept the emails and phone numbers as read:
+                         those someone can be reached at are expected. A
+                         summary that says so, or a saved configuration, needs
+                         no flag
+  --json                 print the verification as JSON
+
 Environment:
   SANDFORGE_JOURNAL_DIR=<dir>
                          where every run that writes keeps its file, in
@@ -572,20 +606,23 @@ are still in the target, and inserts the others.
 
 Exit codes: 0 the run finished, some of its records refused included (read
 the summary for per-object failures), or the removal took every record it set
-out to; 1 the run or the removal could not be started, either was refused
+out to, or --verify found what the run wrote as it wrote it; 1 the run or
+the removal could not be started, either was refused
 before it wrote anything — a production target among the reasons; for the
 run, more data storage than the target has left, more emails or API requests
 than it has left today, emails it delivers without --accept-emails
 (EMAILS_NOT_ACCEPTED), a checkpoint asked first refused or not taken
 (CHECKPOINT_REFUSED); for the removal, what the target runs as it writes,
 without --accept-automation — or the run produced only failures, or it
-stopped on an error (its file keeps what it created); 2 a bad command line,
-or a summary or a file --remove cannot take a run back from; 3 the removal
+stopped on an error (its file keeps what it created), or --verify could not
+read an org; 2 a bad command line, or a summary or a file --remove or --verify
+cannot read a run from; 3 the removal
 left records of the run in the target, or its sweep was refused or did not
 take all it was asked to (a --sweep-untied refused included), or the run was
 partial — records refused, or an object read up to --max-records-per-object,
-a dry run's read among them — and --fail-on-partial was given; 130 a Ctrl-C
-stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a
+a dry run's read among them — and --fail-on-partial was given, or --verify
+found the run partial; 4 --verify found no two readings that agreed; 130 a
+Ctrl-C stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a
 SIGHUP: its file keeps what it created.
 `;
 
@@ -2099,6 +2136,11 @@ export function bothRecorders(
       summary.deleted?.(objectApiName, ids);
       file.deleted?.(objectApiName, ids);
     },
+    // Which source record each record written came from: in the run's file,
+    // which --verify reads them from.
+    copies: (objectApiName, pairs) => {
+      file.copies?.(objectApiName, pairs);
+    },
     // The checkpoint taken first: named in the run's file, once it begins.
     checkpoint: (taken) => {
       summary.checkpoint?.(taken);
@@ -2142,6 +2184,11 @@ async function organizationIdOf(conn: Connection): Promise<string | undefined> {
 /** Run one sync from the given command line; exported so its parsing can be tested. */
 export async function main(argv: string[] = process.argv): Promise<void> {
   if (argv.slice(2).includes('--remove')) return removeMain(argv);
+  // Loaded once asked: the verification reads this file's summaries.
+  if (argv.slice(2).includes('--verify')) {
+    const { syncVerifyMain } = await import('./syncVerify.js');
+    return syncVerifyMain(argv);
+  }
   const t0 = Date.now();
   const args = parseArgs(argv);
   const log = (line: string): void => {

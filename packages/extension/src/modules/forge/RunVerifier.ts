@@ -169,6 +169,12 @@ export interface RunToVerify {
    * linked to the target holds (`ForgeRunVerification.roots`).
    */
   roots?: { objectApiName: string; sourceIds: readonly string[] };
+  /**
+   * The user the run wrote as, when the run kept it: read otherwise from who
+   * created the first of its records, which a run that wrote over records
+   * the target held — a Sync's update — did not create.
+   */
+  runUserId?: string;
 }
 
 /** How a verification goes. */
@@ -405,7 +411,7 @@ export class RunVerifier {
     let last: ObjectReading[] = [];
     let attempts = 0;
     const explaining = this.explaining(run, runEnd);
-    const user = explaining.window ? await this.runUser(run) : undefined;
+    const user = explaining.window ? (run.runUserId ?? (await this.runUser(run))) : undefined;
     const ofThePlatform = await this.writtenByThePlatformAlone(run, explaining);
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       attempts = attempt;

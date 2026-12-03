@@ -1,0 +1,556 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { SyncObjectConfig, SyncRunVerification } from '@sandforge/shared';
+import type { SourceOrg, VerifiedOrg } from '../forge/RunVerifier.js';
+import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
+import type { SyncRunKept } from './SyncRunCreations.js';
+import {
+  SyncRunVerifier,
+  heldAsWritten,
+  syncRemapTable,
+  syncRunWrites,
+  syncVerificationTotals,
+} from './SyncRunVerifier.js';
+
+/** A fake target id: the object's prefix, then a counter. */
+const tid = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+/** A fake source id, of the same shape. */
+const sid = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}SRC`;
+
+const RUN_USER = '005000000000001AAA';
+const OTHER_USER = '005000000000002AAA';
+/** The run, on this machine's clock, which the fake orgs share. */
+const STARTED = '2026-10-01T09:59:00.000Z';
+const FIRST_WRITE = '2026-10-01T09:59:30.000Z';
+const LAST_WRITE = '2026-10-01T10:00:00.000Z';
+const DURING = '2026-10-01T09:59:40.000+0000';
+const BEFORE = '2026-09-01T08:00:00.000+0000';
+const AFTER = '2026-10-01T10:30:00.000+0000';
+
+const NO_WAIT = { sleep: async () => undefined, now: () => new Date('2026-10-01T11:00:00.000Z') };
+
+interface FakeField {
+  name: string;
+  type: string;
+  createable?: boolean;
+  updateable?: boolean;
+  referenceTo?: string[];
+  scale?: number;
+  length?: number;
+}
+
+const audit: FakeField[] = [
+  { name: 'Id', type: 'id' },
+  { name: 'CreatedById', type: 'reference', referenceTo: ['User'] },
+  { name: 'CreatedDate', type: 'datetime' },
+  { name: 'LastModifiedDate', type: 'datetime' },
+  { name: 'LastModifiedById', type: 'reference', referenceTo: ['User'] },
+  { name: 'SystemModstamp', type: 'datetime' },
+];
+const writable = (name: string, type: string, extra: Partial<FakeField> = {}): FakeField => ({
+  name,
+  type,
+  createable: true,
+  updateable: true,
+  ...extra,
+});
+const FIELDS: Record<string, FakeField[]> = {
+  Account: [
+    ...audit,
+    writable('Name', 'string'),
+    writable('AnnualRevenue', 'currency', { scale: 2 }),
+  ],
+  Contact: [
+    ...audit,
+    writable('LastName', 'string'),
+    writable('Title', 'string'),
+    writable('Email', 'email'),
+    writable('MobilePhone', 'phone'),
+    writable('Department', 'string'),
+    writable('Ext__c', 'string'),
+    writable('AccountId', 'reference', { referenceTo: ['Account'] }),
+  ],
+};
+
+type Table = Map<string, Record<string, unknown>>;
+const table = (...rows: Array<Record<string, unknown>>): Table =>
+  new Map(rows.map((row) => [String(row.Id), row]));
+
+/**
+ * An org answering what a verification asks: rows by id with the columns
+ * asked, the recycle bin, a count of what a user created between two dates,
+ * its objects' describes, and its clock, which is this machine's.
+ */
+function fakeOrg(
+  rows: Record<string, Table>,
+  deleted = new Set<string>(),
+): VerifiedOrg & SourceOrg & { asked: string[] } {
+  const asked: string[] = [];
+  const answer = (soql: string, all: boolean) => {
+    asked.push(soql);
+    const count =
+      /^SELECT COUNT\(\) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+)$/.exec(
+        soql,
+      );
+    if (count) {
+      const [, object, user, from, to] = count;
+      const created = [...(rows[object]?.values() ?? [])].filter(
+        (row) =>
+          !deleted.has(String(row.Id)) &&
+          row.CreatedById === user &&
+          Date.parse(String(row.CreatedDate)) >= Date.parse(from) &&
+          Date.parse(String(row.CreatedDate)) <= Date.parse(to),
+      );
+      return { totalSize: created.length, records: [] };
+    }
+    const match = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.*)\)$/.exec(soql);
+    if (!match) throw new Error(`unexpected query: ${soql}`);
+    const [, cols, object, list] = match;
+    const of = rows[object];
+    if (!of) throw new Error(`INVALID_TYPE: sObject type '${object}' is not supported.`);
+    const ids = list.split(', ').map((quoted) => quoted.slice(1, -1));
+    const records = ids.flatMap((id) => {
+      const row = of.get(id);
+      const inBin = deleted.has(id);
+      if (!row || (inBin && !all)) return [];
+      const picked: Record<string, unknown> = { attributes: { type: object } };
+      for (const c of cols.split(', ')) picked[c] = c === 'IsDeleted' ? inBin : (row[c] ?? null);
+      return [picked];
+    });
+    return { totalSize: records.length, records };
+  };
+  return {
+    asked,
+    query: vi.fn(async (soql: string) => answer(soql, false)),
+    queryAll: vi.fn(async (soql: string) => answer(soql, true)),
+    describe: vi.fn(async (name: string) => {
+      const fields = FIELDS[name];
+      if (!fields) throw new Error(`INVALID_TYPE: ${name}`);
+      return { name, label: name, fields: fields.map((f) => ({ label: f.name, ...f })) };
+    }),
+    describeGlobal: vi.fn(async () => ({ sobjects: [] })),
+    serverTime: vi.fn(async () => new Date().toISOString()),
+  };
+}
+
+/** What the run wrote a record with, as the org dates it: by its user, during the run. */
+const byTheRun = {
+  CreatedById: RUN_USER,
+  CreatedDate: DURING,
+  LastModifiedDate: DURING,
+  LastModifiedById: RUN_USER,
+  SystemModstamp: DURING,
+};
+/** A record the target held before the run, which the run wrote over. */
+const heldThenWritten = {
+  CreatedById: OTHER_USER,
+  CreatedDate: BEFORE,
+  LastModifiedDate: DURING,
+  LastModifiedById: RUN_USER,
+  SystemModstamp: DURING,
+};
+/** A source record, unchanged since long before the run. */
+const unchanged = { LastModifiedDate: BEFORE };
+
+const A1 = { s: sid('001', 1), t: tid('001', 1) };
+const C1 = { s: sid('003', 1), t: tid('003', 1) };
+const C2 = { s: sid('003', 2), t: tid('003', 2) };
+/** A contact the target held, which an update by its id wrote over. */
+const C3 = tid('003', 3);
+
+/** The run's file: an account and two contacts created, a contact written over. */
+function runKept(overrides: Partial<SyncRunKept> = {}): SyncRunKept {
+  return {
+    runId: 'sandforge-sync-1',
+    configId: 'sandforge-sync',
+    configName: 'sandforge-sync',
+    sourceOrgId: 'SRC',
+    targetOrgId: 'TGT',
+    startedAt: STARTED,
+    firstWrittenAt: FIRST_WRITE,
+    lastWriteAt: LAST_WRITE,
+    runUserId: RUN_USER,
+    end: { at: LAST_WRITE, status: 'success' },
+    created: [
+      { objectApiName: 'Account', ids: [A1.t] },
+      { objectApiName: 'Contact', ids: [C1.t, C2.t] },
+    ],
+    overwritten: [{ objectApiName: 'Contact', backup: 'bk-1', ids: [C3] }],
+    copies: { [A1.s]: A1.t, [C1.s]: C1.t, [C2.s]: C2.t },
+    ...overrides,
+  };
+}
+
+/** The source as the run read it, and the target as the run left it. */
+function orgs(target: Partial<Record<string, Record<string, unknown>>> = {}) {
+  const source = fakeOrg({
+    Account: table({ Id: A1.s, Name: 'Acme', AnnualRevenue: 1000.5, ...unchanged }),
+    Contact: table(
+      {
+        Id: C1.s,
+        LastName: 'Doe',
+        Title: 'Engineer',
+        Email: 'jane@acme.com',
+        AccountId: A1.s,
+        ...unchanged,
+      },
+      {
+        Id: C2.s,
+        LastName: 'Roe',
+        Title: 'Buyer',
+        MobilePhone: '+33 1 23 45 67 89',
+        AccountId: A1.s,
+        ...unchanged,
+      },
+      { Id: C3, LastName: 'Poe', Title: 'Manager', AccountId: null, ...unchanged },
+    ),
+  });
+  const targetRows: Record<string, Table> = {
+    Account: table({ Id: A1.t, Name: 'Acme', AnnualRevenue: 1000.5, ...byTheRun, ...target[A1.t] }),
+    Contact: table(
+      {
+        Id: C1.t,
+        LastName: 'Doe',
+        Title: 'Engineer',
+        Email: 'jane@acme.com.invalid',
+        AccountId: A1.t,
+        ...byTheRun,
+        ...target[C1.t],
+      },
+      {
+        Id: C2.t,
+        LastName: 'Roe',
+        Title: 'Buyer',
+        MobilePhone: '+33 6 39 98 12 34',
+        AccountId: A1.t,
+        ...byTheRun,
+        ...target[C2.t],
+      },
+      { Id: C3, LastName: 'Poe', Title: 'Manager', ...heldThenWritten, ...target[C3] },
+    ),
+  };
+  return { source, target: fakeOrg(targetRows), targetRows };
+}
+
+async function verify(
+  overrides: { run?: Partial<SyncRunKept>; target?: Parameters<typeof orgs>[0] } = {},
+  input: Partial<Parameters<SyncRunVerifier['verify']>[0]> = {},
+): Promise<SyncRunVerification> {
+  const { source, target } = orgs(overrides.target);
+  return new SyncRunVerifier({ target, source }).verify(
+    { run: runKept(overrides.run), ...input },
+    NO_WAIT,
+  );
+}
+
+describe('SyncRunVerifier — what a Sync run wrote, read back from its target', () => {
+  it('reads back what the run created and what it wrote over, and checks its contacts’ lookups against the source records its file names', async () => {
+    const verification = await verify();
+
+    expect(verification.verdict).toBe('verified');
+    expect(verification.writes).toEqual([
+      { objectApiName: 'Account', created: 1, updated: 0 },
+      { objectApiName: 'Contact', created: 2, updated: 1 },
+    ]);
+    const contact = verification.objects.find((o) => o.objectApiName === 'Contact');
+    expect(contact).toMatchObject({ expected: 3, present: 3, linksChecked: 2, linksBroken: 0 });
+    expect(verification.rewritten.every((o) => o.fields.length === 0)).toBe(true);
+    expect(verification.rewritten.find((o) => o.objectApiName === 'Contact')?.compared).toBe(3);
+    expect(verification.contactPoints).toEqual({ records: 3, reachable: 0, fields: [] });
+  });
+
+  it('says a record the run wrote is in the recycle bin, and is partial', async () => {
+    const { source, targetRows } = orgs();
+    const target = fakeOrg(targetRows, new Set([C2.t]));
+
+    const verification = await new SyncRunVerifier({ target, source }).verify(
+      { run: runKept() },
+      NO_WAIT,
+    );
+
+    expect(verification.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+      present: 2,
+      deleted: 1,
+    });
+    expect(verification.verdict).toBe('partial');
+  });
+
+  it('names a field the target rewrote as the run wrote it, on the records compared, without its value, and keeps the verdict', async () => {
+    const verification = await verify({ target: { [C1.t]: { Title: 'Set by a flow' } } });
+
+    expect(verification.rewritten.find((o) => o.objectApiName === 'Contact')?.fields).toEqual([
+      { field: 'Title', records: 1 },
+    ]);
+    expect(verification.verdict).toBe('verified');
+    const said = JSON.stringify(verification);
+    expect(said).not.toContain('Set by a flow');
+    expect(said).not.toContain('Engineer');
+  });
+
+  it('compares a record as the run wrote it, through its configuration’s mappings, transformations and add-ons', async () => {
+    const contact: SyncObjectConfig = {
+      objectApiName: 'Contact',
+      operation: 'insert',
+      fieldMappings: [{ sourceField: 'Title', targetField: 'Department', type: 'rename' }],
+      transformRules: [{ type: 'uppercase', field: 'LastName', config: {} }],
+      excludedFields: [],
+      addOnFields: [{ fieldApiName: 'Ext__c', value: 'from-sync', overwriteExisting: true }],
+      batchSize: 200,
+      insertOrder: 1,
+    };
+
+    const verification = await verify(
+      {
+        target: {
+          [C1.t]: { LastName: 'DOE', Title: null, Department: 'Engineer', Ext__c: 'from-sync' },
+          [C2.t]: { LastName: 'ROE', Title: null, Department: 'Buyer', Ext__c: 'from-sync' },
+          // An add-on the target's automation wrote over.
+          [C3]: {
+            LastName: 'POE',
+            Title: 'Manager',
+            Department: 'Manager',
+            Ext__c: 'by a trigger',
+          },
+        },
+      },
+      { objects: [contact] },
+    );
+
+    expect(verification.rewritten.find((o) => o.objectApiName === 'Contact')?.fields).toEqual([
+      { field: 'Ext__c', records: 1 },
+    ]);
+  });
+
+  it('compares neither a record changed since the run in the target nor one the source changed since it began, and counts each apart', async () => {
+    const { targetRows } = orgs({
+      [C1.t]: { Title: 'Typed by hand', LastModifiedDate: AFTER, LastModifiedById: OTHER_USER },
+    });
+    const changedSource = fakeOrg({
+      Account: table({ Id: A1.s, Name: 'Acme', AnnualRevenue: 1000.5, ...unchanged }),
+      Contact: table(
+        { Id: C1.s, LastName: 'Doe', Title: 'Engineer', AccountId: A1.s, ...unchanged },
+        {
+          Id: C2.s,
+          LastName: 'Roe',
+          Title: 'Lead buyer',
+          AccountId: A1.s,
+          LastModifiedDate: AFTER,
+        },
+        { Id: C3, LastName: 'Poe', Title: 'Manager', ...unchanged },
+      ),
+    });
+
+    const verification = await new SyncRunVerifier({
+      target: fakeOrg(targetRows),
+      source: changedSource,
+    }).verify({ run: runKept() }, NO_WAIT);
+
+    expect(verification.rewritten.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+      compared: 1,
+      targetChanged: 1,
+      sourceChanged: 1,
+      fields: [],
+    });
+  });
+
+  it('takes neither a field the run left empty nor an amount it wrote in another currency for one the target rewrote', async () => {
+    const { targetRows } = orgs({
+      // A default value the target gave the record the run created without one.
+      [C1.t]: { Department: 'General' },
+      [A1.t]: { CurrencyIsoCode: 'USD', AnnualRevenue: 1100.55 },
+    });
+    FIELDS.Account.push(writable('CurrencyIsoCode', 'picklist'));
+    try {
+      const source = fakeOrg({
+        Account: table({
+          Id: A1.s,
+          Name: 'Acme',
+          AnnualRevenue: 1000.5,
+          CurrencyIsoCode: 'EUR',
+          ...unchanged,
+        }),
+        Contact: table(
+          { Id: C1.s, LastName: 'Doe', Title: 'Engineer', AccountId: A1.s, ...unchanged },
+          { Id: C2.s, LastName: 'Roe', Title: 'Buyer', AccountId: A1.s, ...unchanged },
+          { Id: C3, LastName: 'Poe', Title: 'Manager', ...unchanged },
+        ),
+      });
+
+      const verification = await new SyncRunVerifier({
+        target: fakeOrg(targetRows),
+        source,
+      }).verify({ run: runKept() }, NO_WAIT);
+
+      expect(verification.rewritten.flatMap((o) => o.fields)).toEqual([]);
+    } finally {
+      FIELDS.Account.pop();
+    }
+  });
+
+  it('counts the email addresses and phone numbers someone can be reached at, none of those the run made unreachable, and is partial', async () => {
+    const neutralizer = new ContactPointNeutralizer();
+    const email = neutralizer.email('jane@acme.com');
+    expect(email).toBe('jane@acme.com.invalid');
+
+    const verification = await verify({
+      target: {
+        [C1.t]: { Email: email },
+        [C3]: { Email: 'poe@acme.com', MobilePhone: '+33 1 98 76 54 32' },
+      },
+    });
+
+    expect(verification.contactPoints).toEqual({
+      records: 3,
+      reachable: 2,
+      fields: [
+        { objectApiName: 'Contact', field: 'Email', values: 1 },
+        { objectApiName: 'Contact', field: 'MobilePhone', values: 1 },
+      ],
+    });
+    expect(verification.verdict).toBe('partial');
+    // The records themselves are all there, their lookups holding.
+    expect(verification.recordsVerdict).toBe('verified');
+    expect(JSON.stringify(verification)).not.toContain('poe@acme.com');
+  });
+
+  it('expects them of a run that kept them as the source holds them, and keeps the verdict', async () => {
+    const verification = await verify(
+      { target: { [C3]: { Email: 'poe@acme.com' } } },
+      { keepContactPoints: true },
+    );
+
+    expect(verification.contactPoints).toMatchObject({ kept: true, reachable: 1 });
+    expect(verification.verdict).toBe('verified');
+  });
+
+  it('leaves out the field an upsert matched on, which the run writes as read', async () => {
+    FIELDS.Contact.push(writable('Key_Email__c', 'email'));
+    try {
+      const contact: SyncObjectConfig = {
+        objectApiName: 'Contact',
+        operation: 'upsert',
+        externalIdField: 'Key_Email__c',
+        fieldMappings: [],
+        transformRules: [],
+        excludedFields: [],
+        addOnFields: [],
+        batchSize: 200,
+        insertOrder: 1,
+      };
+
+      const verification = await verify(
+        { target: { [C1.t]: { Key_Email__c: 'jane@acme.com' } } },
+        { objects: [contact] },
+      );
+
+      expect(verification.contactPoints.reachable).toBe(0);
+    } finally {
+      FIELDS.Contact.pop();
+    }
+  });
+
+  it('says why nothing was compared when the source cannot be read, and checks no lookup', async () => {
+    const { target } = orgs();
+
+    const verification = await new SyncRunVerifier({
+      target,
+      source: { unavailable: 'the org the run read from, SRC, could not be reached' },
+    }).verify({ run: runKept() }, NO_WAIT);
+
+    expect(verification.rewritten).toEqual([]);
+    expect(verification.rewrittenUnchecked).toBe(
+      'the org the run read from, SRC, could not be reached',
+    );
+    expect(verification.verdict).toBe('partial');
+    // The contact points are the target's to read.
+    expect(verification.contactPoints.records).toBe(3);
+  });
+
+  it('compares no field of a run whose configuration is not known, and says why, rather than take a renamed field for a rewritten one', async () => {
+    const verification = await verify(
+      { target: { [C1.t]: { Title: null, Department: 'Engineer' } } },
+      { configurationUnknown: 'the configuration this run ran is neither kept nor saved' },
+    );
+
+    expect(verification.rewritten).toEqual([]);
+    expect(verification.rewrittenUnchecked).toBe(
+      'the configuration this run ran is neither kept nor saved',
+    );
+    // Its lookups and its contact points are read all the same.
+    expect(verification.contactPoints.records).toBe(3);
+    expect(verification.verdict).toBe('verified');
+  });
+
+  it('falls back on the configuration’s pairs for a file kept before files named their copies, and says when it has neither', async () => {
+    const withPairs = await verify(
+      { run: { copies: undefined } },
+      { earlierCopies: { [A1.s]: A1.t, [C1.s]: C1.t, [C2.s]: C2.t } },
+    );
+    expect(withPairs.objects.find((o) => o.objectApiName === 'Contact')?.linksChecked).toBe(2);
+
+    const without = await verify({ run: { copies: undefined, overwritten: [] } });
+    expect(without.rewritten.find((o) => o.objectApiName === 'Account')?.unchecked).toBe(
+      "the run's file names no source record its records were written from: it was kept before files named them",
+    );
+  });
+
+  it('adds up a verification for the audit trail, counts only', async () => {
+    const verification = await verify({ target: { [C1.t]: { Title: 'Set by a flow' } } });
+
+    expect(syncVerificationTotals(verification)).toMatchObject({
+      expected: 4,
+      present: 4,
+      created: 3,
+      updated: 1,
+      compared: 4,
+      fieldsRewritten: 1,
+      reachableContactPoints: 0,
+    });
+  });
+});
+
+describe('syncRunWrites and syncRemapTable — what a run wrote, and from what', () => {
+  it('takes what its removals took out of what it created, and what a removal gave back out of what it wrote over', () => {
+    const writes = syncRunWrites(
+      runKept({
+        removal: { removalLeft: [C2.t], restoreLeft: [] },
+      }),
+    );
+
+    expect(writes).toEqual([{ objectApiName: 'Contact', created: [C2.t], updated: [] }]);
+  });
+
+  it('ties a record written over by its id to the source record of that id, and the run’s own copies over the configuration’s', () => {
+    const writes = syncRunWrites(runKept());
+    const remap = syncRemapTable(runKept(), writes, {
+      [C1.s]: tid('003', 99),
+      [sid('003', 98)]: tid('003', 98),
+    });
+
+    expect(remap[C1.s]).toBe(C1.t);
+    expect(remap[C3]).toBe(C3);
+    expect(remap[sid('003', 98)]).toBe(tid('003', 98));
+  });
+});
+
+describe('heldAsWritten — a value as the org keeps it', () => {
+  const field = (type: string, extra: Partial<FakeField> = {}) => ({ name: 'F', type, ...extra });
+
+  it('takes a number to the field’s scale, a date to the day and a date-time to the second', () => {
+    expect(heldAsWritten(field('currency', { scale: 2 }), 10.004, 10)).toBe(true);
+    expect(heldAsWritten(field('currency', { scale: 2 }), 10.5, 11)).toBe(false);
+    expect(heldAsWritten(field('date'), '2026-10-01', '2026-10-01')).toBe(true);
+    expect(
+      heldAsWritten(field('datetime'), '2026-10-01T10:00:00.400Z', '2026-10-01T10:00:00.000+0000'),
+    ).toBe(true);
+    expect(heldAsWritten(field('double'), 'not a number', 3)).toBeUndefined();
+  });
+
+  it('reads a multi-select in any order, a text without its spaces at either end, cut to the field’s length', () => {
+    expect(heldAsWritten(field('multipicklist'), 'B;A', 'A;B')).toBe(true);
+    expect(heldAsWritten(field('string', { length: 3 }), ' Acme ', 'Acm')).toBe(true);
+    expect(heldAsWritten(field('textarea'), 'a\r\nb', 'a\nb')).toBe(true);
+    expect(heldAsWritten(field('string'), 'Acme', 'Globex')).toBe(false);
+    expect(heldAsWritten(field('boolean'), false, true)).toBe(false);
+    expect(heldAsWritten(field('string'), 'Acme', null)).toBe(false);
+  });
+});

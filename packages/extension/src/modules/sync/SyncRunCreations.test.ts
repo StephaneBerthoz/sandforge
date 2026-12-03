@@ -147,6 +147,49 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
     expect(run && createdCount(run)).toBe(4);
   });
 
+  it('keeps which source record each record a write copied came from, the last copy of one written twice, and no id that is not one', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+
+    recorder.note('Account', [fakeId('001', 1), fakeId('001', 2)]);
+    recorder.copies?.('Account', [
+      [fakeId('001', 91), fakeId('001', 1)],
+      [fakeId('001', 92), fakeId('001', 2)],
+      ['not an id', fakeId('001', 3)],
+    ]);
+    // An upsert of the same source record later in the run found another copy.
+    recorder.copies?.('Account', [[fakeId('001', 92), fakeId('001', 4)]]);
+    await recorder.end({ status: 'success' });
+
+    const run = await store.get('run-1');
+    expect(run?.copies).toEqual({
+      [fakeId('001', 91)]: fakeId('001', 1),
+      [fakeId('001', 92)]: fakeId('001', 4),
+    });
+    // What it created is as the run noted it: the copies name no creation.
+    expect(run?.created).toEqual([
+      { objectApiName: 'Account', ids: [fakeId('001', 1), fakeId('001', 2)] },
+    ]);
+  });
+
+  it('begins no file with the copies of a write: a run that wrote nothing else keeps none', async () => {
+    const { files, deps } = memoryDisk();
+    const recorder = new SyncRunCreations(deps).recorder(start('run-1'));
+
+    recorder.copies?.('Account', [[fakeId('001', 91), fakeId('001', 1)]]);
+    await recorder.end({ status: 'success' });
+
+    expect(files.size).toBe(0);
+    // A file kept before runs named their copies reads with none.
+    expect(
+      readRunFile(
+        `${JSON.stringify({ run: start('run-2') })}\n` +
+          `${JSON.stringify({ object: 'Account', created: [fakeId('001', 1)] })}\n`,
+      )?.copies,
+    ).toBeUndefined();
+  });
+
   it('writes what a call answered once, and of what the write created what no call answered', async () => {
     const { files, deps } = memoryDisk();
     const store = new SyncRunCreations(deps);

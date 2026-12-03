@@ -1250,6 +1250,23 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
     expect(verification.verdict).toBe('partial');
   });
 
+  it('counts the window by the user the run says it wrote as, not by who created its first record, which a run that wrote over records did not create', async () => {
+    const { source, rows, run } = wholeOrgClone([
+      { Id: tid('003', 3), AccountId: A1.t, ...stamps(RUN_USER, DURING) },
+    ]);
+    // The task read first was created by someone else long before: written
+    // over by the run, as a Sync's update writes over a record.
+    rows.Task.set(T1.t, { ...rows.Task.get(T1.t), ...stamps(OTHER_USER, BEFORE) });
+
+    const verification = await new RunVerifier({ target: org(rows), source }).verify(
+      { ...run, runUserId: RUN_USER },
+      NO_WAIT,
+    );
+
+    // The contact its user created in its window past the run's is counted.
+    expect(objectOf(verification, 'Contact').moreInTheWindow).toBe(1);
+  });
+
   it('counts none of the records the platform wrote with the run’s that are gone since, as the target counts none of them', async () => {
     const { source, rows, run } = wholeOrgClone();
 

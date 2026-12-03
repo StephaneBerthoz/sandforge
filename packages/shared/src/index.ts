@@ -6,6 +6,7 @@ export * from './types/grappe.types.js';
 export * from './types/seed.types.js';
 export * from './types/clone.types.js';
 export * from './types/sync.types.js';
+export * from './types/syncVerification.types.js';
 export * from './types/monitor.types.js';
 export * from './types/governance.types.js';
 export * from './types/compare.types.js';

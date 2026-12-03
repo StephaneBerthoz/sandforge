@@ -53,6 +53,7 @@ import { SeedCsvHandler } from './handlers/SeedCsvHandler.js';
 import { SyncOpsHandler, syncGuardRequest } from './handlers/SyncOpsHandler.js';
 import { SyncHistoryHandler } from './handlers/SyncHistoryHandler.js';
 import { SyncRemovalHandler } from './handlers/SyncRemovalHandler.js';
+import { SyncVerifyHandler } from './handlers/SyncVerifyHandler.js';
 import { SeedRemovalHandler } from './handlers/SeedRemovalHandler.js';
 import type { SeedRunCreations } from '../modules/seed/SeedRunCreations.js';
 import type { SyncRunCreations } from '../modules/sync/SyncRunCreations.js';
@@ -202,6 +203,7 @@ export class ExtensionHandlers {
   private readonly syncHandler: SyncOpsHandler;
   private readonly syncHistoryHandler: SyncHistoryHandler;
   private readonly syncRemovalHandler: SyncRemovalHandler;
+  private readonly syncVerifyHandler: SyncVerifyHandler;
   private readonly seedRemovalHandler: SeedRemovalHandler;
   private readonly compareHandler: CompareHandler;
   private readonly dataOpsHandler: DataOpsHandler;
@@ -319,6 +321,12 @@ export class ExtensionHandlers {
     // What a run created, read from what it kept, and its removal; a
     // Real-Time session's too, kept as a run is, while it writes.
     this.syncRemovalHandler = new SyncRemovalHandler(
+      this.handlerDeps,
+      this.syncHistoryStore,
+      (runId) => this.syncHandler.isRunning(runId) || this.realtimeHandler.isRunning(runId),
+    );
+    // What a run wrote, read back from its target once it has settled.
+    this.syncVerifyHandler = new SyncVerifyHandler(
       this.handlerDeps,
       this.syncHistoryStore,
       (runId) => this.syncHandler.isRunning(runId) || this.realtimeHandler.isRunning(runId),
@@ -655,6 +663,7 @@ export class ExtensionHandlers {
   setSyncRunCreations(store: SyncRunCreations): void {
     this.syncHandler.setRunCreations(store);
     this.syncRemovalHandler.setRunCreations(store);
+    this.syncVerifyHandler.setRunCreations(store);
     // A Real-Time session that writes keeps what it writes there, as a run.
     this.realtimeHandler.setRunCreations(store);
     // A restore of a Sync run's backup reads when the run last wrote.
@@ -1148,6 +1157,7 @@ export class ExtensionHandlers {
       ],
       this.syncRemovalHandler,
     );
+    route(['sync:verify'], this.syncVerifyHandler);
     route(
       [
         'seed:removal:info',

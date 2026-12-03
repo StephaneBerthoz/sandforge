@@ -135,6 +135,32 @@ describe('SyncOrchestrator — what a run creates, kept for its removal', () => 
     });
   });
 
+  it('tells the run’s file which source record each record it wrote came from, of a configuration that keeps no pairs too, and none it was refused', async () => {
+    const copied: Array<{ objectApiName: string; pairs: Array<readonly [string, string]> }> = [];
+    const recorder = {
+      ...memoryRecorder(),
+      copies: (objectApiName: string, pairs: ReadonlyArray<readonly [string, string]>) => {
+        copied.push({ objectApiName, pairs: [...pairs] });
+      },
+    };
+
+    await orchestrator(
+      inserting((record) => record.Name === 'Globex'),
+      recorder,
+    ).execute(config([objectConfig(), objectConfig({ objectApiName: 'Contact', insertOrder: 1 })]));
+
+    expect(copied).toEqual([
+      {
+        objectApiName: 'Account',
+        pairs: [
+          [fakeId('001', 1), fakeId('001', 100)],
+          [fakeId('001', 3), fakeId('001', 101)],
+        ],
+      },
+      { objectApiName: 'Contact', pairs: [[fakeId('003', 1), fakeId('003', 102)]] },
+    ]);
+  });
+
   it('tells a recorder that keeps its calls what the write created, for it to write what no call answered', async () => {
     const kept: string[] = [];
     const creations: SyncCreationRecorder = {

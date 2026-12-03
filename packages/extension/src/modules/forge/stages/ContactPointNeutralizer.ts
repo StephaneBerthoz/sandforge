@@ -116,6 +116,16 @@ function fictionalKey(value: string): string {
   return `+3363998${value.replace(/\D/g, '').slice(-4)}`;
 }
 
+/**
+ * The addresses, or the numbers, a text holds, as a run finds them in a text
+ * field its API name gives to either and makes each unreachable: what the
+ * verification of a run reads, to count those of its records someone can
+ * still be reached at (`SyncRunVerifier`).
+ */
+export function contactPointsInText(kind: ForgeContactPointKind, text: string): string[] {
+  return text.match(kind === 'email' ? ADDRESS_IN_TEXT : PHONE_IN_TEXT) ?? [];
+}
+
 /** A value made of a number alone: digits, a `+`, and the separators a number is written with. */
 const NUMBER_ONLY = /^[\d\s.()/+-]+$/;
 

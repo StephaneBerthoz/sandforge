@@ -1,0 +1,202 @@
+import React, { useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import { ShieldCheck } from 'lucide-react';
+import type { SyncRewrittenObject, SyncRunVerification } from '@sandforge/shared';
+import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { Button } from '../../components/ui/Button';
+import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { formatNumber } from '../../utils/formatters';
+import { ForgeVerificationView } from '../Forge/ForgeResultsVerify';
+
+/**
+ * How long a verification may take: every record read back, after a pause
+ * and again until two readings agree, then a sample of each object read in
+ * both orgs, then every record's contact points.
+ */
+const VERIFY_TIMEOUT_MS = 300_000;
+
+/** What `sync:verify` answers. */
+interface VerifyAnswer {
+  verification: SyncRunVerification;
+}
+
+/** A count in a sentence: the plural the count picks, the number as the reader writes it. */
+function counted(t: TFunction, key: string, count: number, extra: Record<string, string> = {}) {
+  return t(key, { count, formatted: formatNumber(count), ...extra });
+}
+
+/** What the comparison of one object's sample with its source found, in reading order. */
+function rewrittenParts(t: TFunction, object: SyncRewrittenObject): string[] {
+  if (object.unchecked !== undefined) {
+    return [t('syncVerify.objectUnchecked', { reason: object.unchecked })];
+  }
+  const parts = [counted(t, 'syncVerify.compared', object.compared)];
+  if (object.targetChanged > 0) {
+    parts.push(counted(t, 'syncVerify.targetChanged', object.targetChanged));
+  }
+  if (object.sourceChanged > 0) {
+    parts.push(counted(t, 'syncVerify.sourceChanged', object.sourceChanged));
+  }
+  if (object.notInSource > 0) parts.push(counted(t, 'syncVerify.notInSource', object.notInSource));
+  if (object.fields.length === 0) parts.push(t('syncVerify.asWritten'));
+  for (const field of object.fields) {
+    parts.push(counted(t, 'syncVerify.rewrittenField', field.records, { field: field.field }));
+  }
+  return parts;
+}
+
+/** Props for {@link SyncVerificationParts}. */
+export interface SyncVerificationPartsProps {
+  verification: SyncRunVerification;
+}
+
+/**
+ * What a verification of a Sync run adds to what the records come to: what
+ * the run wrote of each object, the fields the target holds otherwise than
+ * the run wrote them on the sample compared, and the email addresses and
+ * phone numbers someone can be reached at. Field names and counts: no value.
+ */
+export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ verification }) => {
+  const { t } = useTranslation();
+  const points = verification.contactPoints;
+  const rewritten = verification.rewritten.some((object) => object.fields.length > 0);
+  // A value someone can be reached at that the run should have written unreachable.
+  const unexpected = points.reachable > 0 && points.kept !== true;
+  return (
+    <div data-testid="sync-verification" className="flex flex-col gap-1 text-[11px]">
+      <p data-testid="sync-verification-writes" className="text-text-secondary">
+        {verification.writes
+          .map((w) =>
+            [
+              w.objectApiName,
+              w.created > 0 ? counted(t, 'syncVerify.created', w.created) : '',
+              w.updated > 0 ? counted(t, 'syncVerify.updated', w.updated) : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          )
+          .join('; ')}
+      </p>
+      {verification.rewrittenUnchecked !== undefined ? (
+        <p data-testid="sync-verification-fields-unchecked" className="text-status-warning">
+          {t('syncVerify.fieldsUnchecked', { reason: verification.rewrittenUnchecked })}
+        </p>
+      ) : (
+        verification.rewritten.length > 0 && (
+          <div data-testid="sync-verification-fields" className="text-text-secondary">
+            <p>{t('syncVerify.fieldsTitle')}</p>
+            <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
+              {verification.rewritten.map((object) => (
+                <li key={object.objectApiName}>
+                  <span className="font-mono text-text-primary">{object.objectApiName}</span>
+                  {': '}
+                  {rewrittenParts(t, object).join(' · ')}
+                </li>
+              ))}
+            </ul>
+            {rewritten && <p>{t('syncVerify.rewrittenNote')}</p>}
+          </div>
+        )
+      )}
+      <div
+        data-testid="sync-verification-contact-points"
+        className={unexpected ? 'text-status-warning' : 'text-text-secondary'}
+      >
+        <p>
+          {points.reachable === 0 && points.records === 0
+            ? t('syncVerify.contactPointsNoField')
+            : points.reachable === 0
+              ? counted(t, 'syncVerify.contactPointsNone', points.records)
+              : counted(
+                  t,
+                  points.kept === true
+                    ? 'syncVerify.contactPointsKept'
+                    : 'syncVerify.contactPointsReachable',
+                  points.reachable,
+                )}
+        </p>
+        {points.fields.length > 0 && (
+          <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
+            {points.fields.map((field) => (
+              <li key={`${field.objectApiName}.${field.field}`} className="font-mono">
+                {`${field.objectApiName}.${field.field}: ${formatNumber(field.values)}`}
+              </li>
+            ))}
+          </ul>
+        )}
+        {points.unchecked !== undefined && (
+          <p className="text-status-warning">
+            {t('syncVerify.contactPointsUnchecked', { reason: points.unchecked })}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/** Props for {@link SyncRunVerify}. */
+export interface SyncRunVerifyProps {
+  /** The run, by the id what it wrote is kept under (`SyncRunCreated.runId`). */
+  runId: string;
+  /** Test id of the card. */
+  testId?: string;
+}
+
+/**
+ * The verification of what a Sync run wrote, from its results or its
+ * history entry: the extension reads back from the target what the run's
+ * file says it created and wrote over, once the target has settled, and the
+ * verdict is shown in place. The records come to Forge's verdict, as Forge
+ * says it; what Sync adds is said under it.
+ */
+export const SyncRunVerify: React.FC<SyncRunVerifyProps> = ({ runId, testId }) => {
+  const { t } = useTranslation();
+  const hintId = useId();
+  const verify = useBridgeMutation<VerifyAnswer>('sync:verify', {
+    responseType: 'sync:verify:response',
+    errorType: 'sync:verify:error',
+    timeoutMs: VERIFY_TIMEOUT_MS,
+  });
+  const verification = verify.data?.verification;
+  return (
+    <div data-testid={testId ?? 'sync-verify'} className="flex flex-col gap-1.5">
+      <Button
+        variant="secondary"
+        size="md"
+        icon={<ShieldCheck size={14} />}
+        loading={verify.loading}
+        disabled={verify.loading}
+        onClick={() => verify.mutate({ runId })}
+        aria-describedby={hintId}
+        data-testid="sync-verify-run"
+        className="self-start"
+      >
+        {verification ? t('syncVerify.again') : t('syncVerify.action')}
+      </Button>
+      <p id={hintId} className="text-xs text-text-secondary">
+        {t('syncVerify.hint')}
+      </p>
+      {verify.loading && (
+        <p role="status" data-testid="sync-verifying" className="text-xs text-text-secondary">
+          {t('syncVerify.verifying')}
+        </p>
+      )}
+      {verify.error && (
+        <ErrorBanner
+          message={verify.error}
+          code={verify.errorCode}
+          data-testid="sync-verify-error"
+        />
+      )}
+      {verification && (
+        <>
+          <ForgeVerificationView
+            verification={{ ...verification, verdict: verification.recordsVerdict }}
+          />
+          <SyncVerificationParts verification={verification} />
+        </>
+      )}
+    </div>
+  );
+};

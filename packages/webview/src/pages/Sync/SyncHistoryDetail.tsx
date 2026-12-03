@@ -10,7 +10,7 @@ import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncPricebookLine } from './SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
 import { SyncFilesLine, SyncFilesSummary } from './SyncFilesLine';
-import { SyncRunRemoval } from './syncRemovalParts';
+import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
 import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
 import { SyncEarlierCopiesNotice } from './SyncEarlierCopies';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
@@ -301,6 +301,9 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
           {...(rewound ? { rewound } : {})}
         />
       )}
+
+      {/* What the run wrote, read back from the target once asked. */}
+      {result.created && <SyncRunVerify runId={result.created.runId} testId="history-verify" />}
 
       {/* Under the removal: the rewind reaches past what the run wrote. */}
       <RewindBeforeRun

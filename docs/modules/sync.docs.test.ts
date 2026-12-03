@@ -55,6 +55,10 @@ const SYNC_RUN_CREATIONS = source('packages/extension/src/modules/sync/SyncRunCr
 const SYNC_CLI = source('packages/extension/cli/sandforge-sync.ts');
 const FIELD_MAPPING = source('packages/extension/src/modules/sync/FieldMapping.ts');
 const SYNC_WRITE_ORDER = source('packages/extension/src/modules/sync/syncWriteOrder.ts');
+const SYNC_RUN_VERIFIER = source('packages/extension/src/modules/sync/SyncRunVerifier.ts');
+const RUN_VERIFIER = source('packages/extension/src/modules/forge/RunVerifier.ts');
+const SYNC_VERIFY_CLI = source('packages/extension/cli/syncVerify.ts');
+const SYNC_VERIFY_HANDLER = source('packages/extension/src/bridge/handlers/SyncVerifyHandler.ts');
 
 /** The tabs the page offers, as the array it renders them from. */
 const OFFERED_TABS = /const OFFERED_SYNC_TABS: readonly SyncTab\[\] = \[([^\]]*)\]/.exec(SYNC_PAGE);
@@ -501,5 +505,31 @@ describe('docs/modules/sync.md', () => {
     );
     expect(DOC).toContain('a production org or a Developer Edition is read as a sandbox is');
     expect(DOC).toContain('`--fail-on-partial` exits `3` on such a run');
+  });
+
+  it('says what a verification of a run reads, on how many records, and how it ends', () => {
+    // Positive control: the sample is the links' sample, twenty records, read
+    // until two readings agree, three at most; a reachable contact point the
+    // run should have made unreachable lowers the verdict, a rewritten field
+    // does not; the command exits as the clone's verification does.
+    expect(RUN_VERIFIER).toContain('export const DEFAULT_LINK_SAMPLE = 20;');
+    expect(RUN_VERIFIER).toContain('export const DEFAULT_VERIFY_ATTEMPTS = 3;');
+    expect(SYNC_RUN_VERIFIER).toContain(
+      'export const DEFAULT_COMPARE_SAMPLE = DEFAULT_LINK_SAMPLE;',
+    );
+    expect(SYNC_RUN_VERIFIER).toContain(
+      '(kept !== true && contactPoints.reachable > 0) || contactPoints.unchecked !== undefined',
+    );
+    expect(SYNC_VERIFY_CLI).toContain('partial: PARTIAL_EXIT,');
+    expect(SYNC_VERIFY_CLI).toContain('unstable: UNSTABLE_EXIT,');
+    expect(SYNC_VERIFY_HANDLER).toContain("action: 'sync_verify'");
+    expect(SYNC_CLI).toContain("includes('--verify')");
+
+    expect(DOC).toContain('on a sample of twenty records per object');
+    expect(DOC).toContain('again until two readings agree (three at most)');
+    expect(DOC).toContain('A rewritten field does not lower the verdict');
+    expect(DOC).toContain('makes the verification partial');
+    expect(DOC).toContain('audit trail (`sync_verify`), counts only');
+    expect(DOC).toContain('It exits 0 when verified, 3 when partial, 4 when unstable');
   });
 });

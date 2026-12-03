@@ -1,0 +1,371 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import type { Connection } from 'jsforce';
+import type { SyncRunVerification } from '@sandforge/shared';
+
+vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
+});
+
+/** What the verifier was built with and asked. */
+const verifierCalls: Array<{ deps: unknown; input: SyncRunToVerify }> = [];
+let verifierAnswer: SyncRunVerification;
+// The verification is tested on its own: here, what the command hands it and
+// what it makes of the answer.
+vi.mock('../src/modules/sync/SyncRunVerifier.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/modules/sync/SyncRunVerifier.js')>();
+  return {
+    ...actual,
+    SyncRunVerifier: class {
+      constructor(private readonly deps: unknown) {}
+      async verify(input: SyncRunToVerify): Promise<SyncRunVerification> {
+        verifierCalls.push({ deps: this.deps, input });
+        return verifierAnswer;
+      }
+    },
+  };
+});
+vi.mock('../src/modules/forge/RunVerifier.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/modules/forge/RunVerifier.js')>();
+  return { ...actual, verifiedOrg: (conn: { alias: string }) => ({ org: conn.alias }) };
+});
+
+import { loadOrg, makeConn } from './sfSession.js';
+import type { SyncRunToVerify } from '../src/modules/sync/SyncRunVerifier.js';
+import { main } from './sandforge-sync';
+import { syncVerificationLines } from './syncVerify';
+
+/** Thrown in place of `process.exit` so a test can read the code it was given. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+async function run(args: string[]): Promise<number | undefined | Error> {
+  try {
+    await main(['node', 'sandforge-sync.ts', ...args]);
+    return undefined;
+  } catch (err: unknown) {
+    if (err instanceof ExitCalled) return err.code;
+    return err as Error;
+  }
+}
+
+const TARGET_ORG = '00D000000000002AAA';
+const OTHER_ORG_ID = '00D000000000009AAA';
+const RUN_USER = '005000000000001AAA';
+const fakeId = (prefix: string, n: number, tail = 'AAA'): string =>
+  `${prefix}${String(n).padStart(12, '0')}${tail}`;
+
+/** The summary a run printed with `--json`: two contacts created, one written over. */
+function runSummary(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    tool: 'sandforge-sync',
+    source: 'SRC',
+    target: 'TGT',
+    targetOrgId: TARGET_ORG,
+    dryRun: false,
+    startedAt: '2026-10-01T09:59:00.000Z',
+    finishedAt: '2026-10-01T10:00:05.000Z',
+    result: {
+      status: 'success',
+      runUserId: RUN_USER,
+      objectResults: [
+        {
+          objectApiName: 'Contact',
+          writtenWithoutFields: { rows: 1, fields: [{ field: 'Title', refusedBy: 'validation' }] },
+        },
+      ],
+    },
+    created: {
+      runId: 'sandforge-sync-1',
+      firstWrittenAt: '2026-10-01T09:59:30.000Z',
+      lastWriteAt: '2026-10-01T10:00:00.000Z',
+      objects: [{ objectApiName: 'Contact', ids: [fakeId('003', 1), fakeId('003', 2)] }],
+      overwritten: [{ objectApiName: 'Contact', backup: 'bk-1', ids: [fakeId('003', 3)] }],
+    },
+    ...overrides,
+  };
+}
+
+/** A verification that found everything as the run wrote it. */
+function verification(overrides: Partial<SyncRunVerification> = {}): SyncRunVerification {
+  return {
+    verdict: 'verified',
+    recordsVerdict: 'verified',
+    verifiedAt: '2026-10-01T11:00:00.000Z',
+    attempts: 2,
+    objects: [
+      {
+        objectApiName: 'Contact',
+        expected: 3,
+        present: 3,
+        deleted: 0,
+        notVisible: 0,
+        changed: 0,
+        changedRecords: [],
+        deletedIds: [],
+        notVisibleIds: [],
+        linksChecked: 2,
+        linksBroken: 0,
+        brokenLinks: [],
+      },
+    ],
+    writes: [{ objectApiName: 'Contact', created: 2, updated: 1 }],
+    rewritten: [
+      {
+        objectApiName: 'Contact',
+        compared: 3,
+        sourceChanged: 0,
+        targetChanged: 0,
+        notInSource: 0,
+        fields: [],
+      },
+    ],
+    contactPoints: { records: 3, reachable: 0, fields: [] },
+    ...overrides,
+  };
+}
+
+describe('sandforge-sync --verify', () => {
+  let dir: string;
+  let stdout: string[];
+  let stderr: string[];
+  let organization: { Id: string; IsSandbox: boolean };
+  let journal: string | undefined;
+
+  function file(content: unknown, name = 'sync-summary.json'): string {
+    const path = join(dir, name);
+    writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content), 'utf8');
+    return path;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    verifierCalls.length = 0;
+    verifierAnswer = verification();
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-verify-'));
+    journal = process.env.SANDFORGE_JOURNAL_DIR;
+    process.env.SANDFORGE_JOURNAL_DIR = dir;
+    stdout = [];
+    stderr = [];
+    organization = { Id: TARGET_ORG, IsSandbox: true };
+    vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+      throw new ExitCalled(typeof code === 'number' ? code : undefined);
+    });
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr.push(String(chunk));
+      return true;
+    });
+    vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+      alias,
+      username: '',
+      instanceUrl: `https://${alias.toLowerCase()}.example.com`,
+      accessToken: 'token',
+    }));
+    vi.mocked(makeConn).mockImplementation(
+      (org) =>
+        ({
+          alias: org.alias,
+          query: vi.fn(async () => ({ totalSize: 1, done: true, records: [organization] })),
+        }) as unknown as Connection,
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (journal === undefined) delete process.env.SANDFORGE_JOURNAL_DIR;
+    else process.env.SANDFORGE_JOURNAL_DIR = journal;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('exits 2 on a flag it does not read, or with no target, before any org is reached', async () => {
+    expect(await run(['--verify', 'x.json', '--target', 'TGT', '--include-changed'])).toBe(2);
+    expect(await run(['--verify', 'x.json'])).toBe(2);
+    expect(stderr.join('')).toContain(
+      '--verify takes the file a run printed its --json summary to',
+    );
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it("refuses a dry run's summary, which wrote nothing, before contacting any org", async () => {
+    const path = file(runSummary({ dryRun: true }));
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBe(2);
+    expect(stderr.join('')).toContain(
+      `--verify ${path} is the summary of a dry run, which wrote nothing to the target`,
+    );
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it('verifies from a summary what the run created and wrote over, with the source records its file names and the fields the target refused', async () => {
+    const runFile = join(dir, 'sync-runs', 'sandforge-sync-1.ndjson');
+    mkdirSync(join(dir, 'sync-runs'), { recursive: true });
+    writeFileSync(
+      runFile,
+      [
+        {
+          run: {
+            runId: 'sandforge-sync-1',
+            configId: 'sandforge-sync',
+            configName: 'sandforge-sync',
+            sourceOrgId: 'SRC',
+            targetOrgId: TARGET_ORG,
+            startedAt: '2026-10-01T09:59:00.000Z',
+          },
+        },
+        {
+          object: 'Contact',
+          created: [fakeId('003', 1), fakeId('003', 2)],
+          at: '2026-10-01T09:59:40.000Z',
+        },
+        { copies: { object: 'Contact', pairs: [[fakeId('003', 1, 'SRC'), fakeId('003', 1)]] } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n'),
+      'utf8',
+    );
+    const path = file(
+      runSummary({
+        created: { ...(runSummary().created as Record<string, unknown>), runFile },
+      }),
+    );
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+
+    const [{ input }] = verifierCalls;
+    expect(input.run.copies).toEqual({ [fakeId('003', 1, 'SRC')]: fakeId('003', 1) });
+    expect(input.run.runUserId).toBe(RUN_USER);
+    expect(input.run.created).toEqual([
+      { objectApiName: 'Contact', ids: [fakeId('003', 1), fakeId('003', 2)] },
+    ]);
+    expect(input.run.overwritten?.[0]?.ids).toEqual([fakeId('003', 3)]);
+    expect(input.writtenWithout).toEqual({ Contact: ['Title'] });
+    expect(input.keepContactPoints).toBe(false);
+    expect(stdout.join('')).toContain('verification: VERIFIED (2 readings of TGT)');
+    expect(stdout.join('')).toContain('  written: Contact 2 created, 1 written over');
+    expect(stdout.join('')).toContain(
+      'contact points: none someone can be reached at, in 3 record(s) read',
+    );
+  });
+
+  it('verifies from the run’s file, named by its id, as --remove takes it', async () => {
+    mkdirSync(join(dir, 'sync-runs'), { recursive: true });
+    writeFileSync(
+      join(dir, 'sync-runs', 'sandforge-sync-2.ndjson'),
+      [
+        {
+          run: {
+            runId: 'sandforge-sync-2',
+            configId: 'sandforge-sync',
+            configName: 'sandforge-sync',
+            sourceOrgId: 'SRC',
+            targetOrgId: TARGET_ORG,
+            targetAlias: 'TGT',
+            targetOrganizationId: TARGET_ORG,
+            startedAt: '2026-10-01T09:59:00.000Z',
+          },
+        },
+        { object: 'Account', created: [fakeId('001', 1)], at: '2026-10-01T09:59:40.000Z' },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n'),
+      'utf8',
+    );
+
+    expect(
+      await run(['--verify', 'sandforge-sync-2', '--target', 'TGT', '--keep-contact-points']),
+    ).toBeUndefined();
+
+    const [{ input }] = verifierCalls;
+    expect(input.run.runId).toBe('sandforge-sync-2');
+    expect(input.keepContactPoints).toBe(true);
+  });
+
+  it('compares no field of a run of a saved configuration whose store is not given, and says to give it', async () => {
+    const path = file(runSummary({ configId: 'cfg-1' }));
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+
+    expect(verifierCalls[0]?.input.configurationUnknown).toBe(
+      'the run was of the saved configuration cfg-1, and its store was not given: give --store ' +
+        'to compare its fields through its mappings',
+    );
+  });
+
+  it('refuses an org that is not the one the run wrote to, OTHER_ORG, exit 1, reading nothing of the run', async () => {
+    organization = { Id: OTHER_ORG_ID, IsSandbox: true };
+    const path = file(runSummary());
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBe(1);
+    expect(stderr.join('')).toContain('refused (OTHER_ORG): TGT is not the org the run wrote to');
+    expect(verifierCalls).toHaveLength(0);
+  });
+
+  it('exits 3 when partial and 4 when unstable, and prints the verification as JSON with --json', async () => {
+    const path = file(runSummary());
+    verifierAnswer = verification({ verdict: 'partial' });
+    expect(await run(['--verify', path, '--target', 'TGT', '--json'])).toBe(3);
+    const answer = JSON.parse(stdout.join('')) as { action: string; result: SyncRunVerification };
+    expect(answer.action).toBe('verify');
+    expect(answer.result.verdict).toBe('partial');
+
+    verifierAnswer = verification({ verdict: 'unstable' });
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBe(4);
+  });
+});
+
+describe('syncVerificationLines', () => {
+  it('names the fields the target rewrote and the contact points someone can be reached at, counts and names only', () => {
+    const lines = syncVerificationLines(
+      verification({
+        verdict: 'partial',
+        rewritten: [
+          {
+            objectApiName: 'Contact',
+            compared: 2,
+            sourceChanged: 1,
+            targetChanged: 0,
+            notInSource: 0,
+            fields: [{ field: 'Title', records: 2 }],
+          },
+          {
+            objectApiName: 'Account',
+            compared: 0,
+            sourceChanged: 0,
+            targetChanged: 0,
+            notInSource: 0,
+            fields: [],
+            unchecked: 'the source org would not describe Account',
+          },
+        ],
+        contactPoints: {
+          records: 3,
+          reachable: 1,
+          fields: [{ objectApiName: 'Contact', field: 'Email', values: 1 }],
+        },
+      }),
+      'TGT',
+    );
+
+    expect(lines).toContain(
+      '  Contact: 2 compared (not compared: 1 changed in the source since the run began), 1 ' +
+        'field(s) TGT holds otherwise: Title on 2 — rewritten as the run wrote them: the ' +
+        "target's automation, or a value it sets itself",
+    );
+    expect(lines).toContain('  Account: not compared (the source org would not describe Account)');
+    expect(lines).toContain(
+      'contact points: 1 someone can be reached at, in 3 record(s) read, which the run should ' +
+        'have written unreachable (Contact.Email 1)',
+    );
+  });
+});

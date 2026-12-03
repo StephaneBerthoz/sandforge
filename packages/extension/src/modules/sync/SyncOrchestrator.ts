@@ -1460,8 +1460,14 @@ export class SyncOrchestrator {
       outcomes: readonly OperationOutcome[],
       sourceIds: ReadonlyArray<string | undefined>,
     ): void => {
-      if (!idMap) return;
+      // Kept in the run's file too, a saved configuration's or not: which
+      // source record each record it wrote came from, which the verification
+      // of the run reads its lookups and its fields against.
+      const copies = this.deps.creations?.copies?.bind(this.deps.creations);
+      if (!idMap && !copies) return;
       const pairs = linkPairs(objectConfig.operation, outcomes, sourceIds);
+      if (pairs.written.length > 0) copies?.(objectConfig.objectApiName, pairs.written);
+      if (!idMap) return;
       for (const [kept, linked] of [
         [pairs.written, false],
         [pairs.linked, true],

@@ -186,6 +186,10 @@ const SyncMessages = [
   // What earlier runs between two orgs left in the target, before a re-run inserts again.
   msg('sync:earlier-copies'),
   msg('sync:earlier-copies:response'),
+  // What a run wrote, read back from its target once it has settled.
+  msg('sync:verify'),
+  msg('sync:verify:response'),
+  msg('sync:verify:error'),
   msg('sync:removal:list'),
   msg('sync:removal:list:response'),
   msg('sync:remove'),

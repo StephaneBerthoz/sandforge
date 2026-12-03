@@ -1,0 +1,447 @@
+/**
+ * `sandforge sync --verify`: what a run wrote, read back from its target once
+ * it has settled (`SyncRunVerifier`), from the summary the run printed with
+ * `--json`, or from its file — the file's path, or the run's id — which a run
+ * killed, stopped or ended by an error leaves too.
+ *
+ * It reads only: neither org is written to. The summary, or the file, is read
+ * and checked before any org is contacted; the target must be the org the run
+ * wrote to. It exits 0 when verified, 3 when partial — a record not there, a
+ * lookup that does not hold, a part not checked, an email address or a phone
+ * number someone can be reached at that the run should have written
+ * unreachable —, 4 when unstable, 2 on a bad command line or a summary or a
+ * file it cannot read, 1 when the verification could not run: the exit codes
+ * of `sandforge clone --verify`.
+ */
+
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { z } from 'zod';
+import type { SyncObjectConfig, SyncRunVerification } from '@sandforge/shared';
+
+import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { elapsedSince } from './elapsedSince.js';
+import { DONE_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
+import { fileConfigStore } from './fileConfigStore.js';
+import { ownOptionWords } from './relayWords.js';
+import { OTHER_ORG, refusalOfSummary, refusedLine, refusedSummaryWords } from './runRefused.js';
+import { verificationLines } from './sandforge-clone.js';
+import {
+  LINE_RUN,
+  readRunSummary,
+  removalsPathOf,
+  runFileOf,
+  runOfSummary,
+} from './sandforge-sync.js';
+import { loadOrg, makeConn } from './sfSession.js';
+import { typeTarget } from './targetKind.js';
+import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import { verifiedOrg, type SourceOrg } from '../src/modules/forge/RunVerifier.js';
+import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
+import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
+import {
+  configTargetOf,
+  nodeSyncRunCreations,
+  readRemovalState,
+  readRunFile,
+  type SyncRunKept,
+  type SyncRunRemovalState,
+} from '../src/modules/sync/SyncRunCreations.js';
+import {
+  SyncRunVerifier,
+  syncRunWrites,
+  type SyncRunToVerify,
+} from '../src/modules/sync/SyncRunVerifier.js';
+
+/** What `--verify` reads of its line. */
+const VERIFY_FLAGS: CommandFlags = {
+  switches: ['--json', '--keep-contact-points'],
+  values: ['--verify', '--target', '--source', '--store'],
+};
+
+/** What `--verify` was given. */
+export interface SyncVerifyArgs {
+  /** The summary a run printed with `--json`, saved to a file; or the run's file, or its id. */
+  subject: string;
+  /** sf CLI alias of the org the run wrote to. */
+  target: string;
+  /** sf CLI alias of the org the run read from; absent, the one the run names. */
+  source?: string;
+  /** The store of the saved configuration the run was of: its mappings, and its pairs. */
+  store?: string;
+  /** The run kept the emails and phone numbers as the source holds them. */
+  keepContactPoints: boolean;
+  /** Print the verification as JSON on stdout, every other line on stderr. */
+  json: boolean;
+}
+
+/** Say why the line cannot be read, and stop: exit 2. */
+function refuseLine(message: string): never {
+  process.stderr.write(`${message}\n`);
+  process.exit(2);
+}
+
+/** Read the line of `--verify`, or explain why it cannot be read. Exported so it can be tested. */
+export function parseSyncVerifyArgs(argv: string[]): SyncVerifyArgs {
+  const args = argv.slice(2);
+  refuseUnreadArguments(args, VERIFY_FLAGS);
+  const get = (flag: string): string | undefined => {
+    const at = args.indexOf(flag);
+    return at >= 0 ? args[at + 1] : undefined;
+  };
+  const subject = get('--verify');
+  const target = get('--target');
+  if (!subject || !target) {
+    refuseLine(
+      '--verify takes the file a run printed its --json summary to, or the run file it named ' +
+        'as it began, or its run id, and --target the org the run wrote to. Run with --help.',
+    );
+  }
+  const source = get('--source');
+  const store = get('--store');
+  return {
+    subject,
+    target,
+    ...(source !== undefined ? { source } : {}),
+    ...(store !== undefined ? { store } : {}),
+    keepContactPoints: args.includes('--keep-contact-points'),
+    json: args.includes('--json'),
+  };
+}
+
+/** What a summary keeps of a run that its verification reads beside its records. */
+const summaryResultSchema = z
+  .object({
+    result: z
+      .object({
+        objectResults: z
+          .array(
+            z
+              .object({
+                objectApiName: z.string(),
+                writtenWithoutFields: z
+                  .object({ fields: z.array(z.object({ field: z.string() }).loose()) })
+                  .loose()
+                  .optional(),
+              })
+              .loose(),
+          )
+          .optional(),
+        contactPoints: z.object({ neutralized: z.boolean() }).loose().optional(),
+      })
+      .loose(),
+  })
+  .loose();
+
+/** The run a verification reads, and what it knows of it besides its file. */
+interface VerifySubject {
+  run: SyncRunKept;
+  /** The org's own id, when the summary or the file says it. */
+  targetOrgId?: string;
+  /** The alias the run's orgs are named by. */
+  source: string;
+  /** Per object, the fields its rows were written again without. */
+  writtenWithout?: Record<string, string[]>;
+  /** Whether it kept the emails and phone numbers as read, when its summary says. */
+  keptContactPoints?: boolean;
+}
+
+/**
+ * The run a summary names, with what the run's file adds: which source record
+ * each record came from, and who the run wrote as. What earlier removals of
+ * the summary did is read beside it: what they took is not looked for.
+ */
+function subjectOfSummary(path: string): VerifySubject {
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (err: unknown) {
+    refuseLine(`--verify ${path} cannot be read: ${extractErrorMessage(err)}`);
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    // Not JSON: the summary's own reading says so below.
+  }
+  if (
+    z.object({ tool: z.literal('sandforge-sync'), dryRun: z.literal(true) }).safeParse(raw).success
+  ) {
+    refuseLine(
+      `--verify ${path} is the summary of a dry run, which wrote nothing to the target: there is ` +
+        'nothing of it to verify.',
+    );
+  }
+  const refused = refusalOfSummary(raw, 'sandforge-sync');
+  if (refused) refuseLine(`--verify ${path} ${refusedSummaryWords(refused, 'verify')}`);
+  const read = readRunSummary(text);
+  if ('refusal' in read) refuseLine(`--verify ${path} ${read.refusal}`);
+  const { summary } = read;
+  let earlier: SyncRunRemovalState | undefined;
+  try {
+    const removals = JSON.parse(readFileSync(removalsPathOf(path), 'utf8')) as { runId?: unknown };
+    if (removals.runId === summary.created?.runId) earlier = readRemovalState(removals);
+  } catch {
+    // No removal kept anything beside the summary.
+  }
+  let run = runOfSummary(summary, earlier);
+  // The run's file, when the summary names it and it is that run's: which
+  // source record each record came from, and who the run wrote as.
+  const file = summary.created?.runFile;
+  if (file !== undefined && existsSync(file)) {
+    try {
+      const kept = readRunFile(readFileSync(file, 'utf8'));
+      if (kept && kept.runId === summary.created?.runId) {
+        run = {
+          ...run,
+          ...(kept.copies ? { copies: kept.copies } : {}),
+          ...(kept.runUserId ? { runUserId: kept.runUserId } : {}),
+          ...(kept.firstWrittenAt ? { firstWrittenAt: kept.firstWrittenAt } : {}),
+          ...(kept.lastWriteAt ? { lastWriteAt: kept.lastWriteAt } : {}),
+        };
+      }
+    } catch {
+      // Unread, the run is verified from its summary alone.
+    }
+  }
+  const result = summaryResultSchema.safeParse(raw);
+  const writtenWithout: Record<string, string[]> = {};
+  for (const object of result.success ? (result.data.result.objectResults ?? []) : []) {
+    const fields = object.writtenWithoutFields?.fields.map((f) => f.field) ?? [];
+    if (fields.length > 0) writtenWithout[object.objectApiName] = fields;
+  }
+  const neutralized = result.success ? result.data.result.contactPoints?.neutralized : undefined;
+  const runUserId = (raw as { result?: { runUserId?: unknown } }).result?.runUserId;
+  if (typeof runUserId === 'string' && run.runUserId === undefined) run = { ...run, runUserId };
+  return {
+    run,
+    ...(summary.targetOrgId !== undefined ? { targetOrgId: summary.targetOrgId } : {}),
+    source: summary.source,
+    ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),
+    ...(neutralized === false ? { keptContactPoints: true } : {}),
+  };
+}
+
+/** The run a file of the command keeps, with what its removals did, kept beside it. */
+async function subjectOfRunFile(file: string): Promise<VerifySubject> {
+  let read: ReturnType<typeof readRunFile>;
+  try {
+    read = readRunFile(readFileSync(file, 'utf8'));
+  } catch (err: unknown) {
+    refuseLine(`--verify ${file} cannot be read: ${extractErrorMessage(err)}`);
+  }
+  if (!read) refuseLine(`--verify ${file} names no run of sandforge sync.`);
+  const run = (await nodeSyncRunCreations(dirname(file), '').get(read.runId)) ?? read;
+  return {
+    run,
+    ...(run.targetOrganizationId !== undefined ? { targetOrgId: run.targetOrganizationId } : {}),
+    source: run.sourceOrgId,
+  };
+}
+
+/** The exit code each verdict leaves. */
+const VERDICT_EXIT: Readonly<Record<SyncRunVerification['verdict'], number>> = {
+  verified: DONE_EXIT,
+  partial: PARTIAL_EXIT,
+  unstable: UNSTABLE_EXIT,
+};
+
+/**
+ * What a verification found, as the command says it: the clone's lines for
+ * what is there, its lookups and what changed since (`verificationLines`),
+ * after what the run wrote of each object; then what the target rewrote on
+ * the sample compared, and the contact points someone can be reached at.
+ * Field names and counts: no value. Exported so it can be tested.
+ */
+export function syncVerificationLines(verification: SyncRunVerification, target: string): string[] {
+  const [verdict, ...rest] = verificationLines(verification, target);
+  const lines = [
+    verdict,
+    `  written: ${verification.writes
+      .map(
+        (w) =>
+          `${w.objectApiName} ${[
+            w.created > 0 ? `${w.created} created` : '',
+            w.updated > 0 ? `${w.updated} written over` : '',
+          ]
+            .filter(Boolean)
+            .join(', ')}`,
+      )
+      .join('; ')}`,
+    ...rest,
+  ];
+  if (verification.rewrittenUnchecked !== undefined) {
+    lines.push(`fields not compared with the source: ${verification.rewrittenUnchecked}`);
+  } else if (verification.rewritten.length > 0) {
+    lines.push('fields, on a sample compared with the source as the run wrote it:');
+    for (const o of verification.rewritten) {
+      if (o.unchecked !== undefined) {
+        lines.push(`  ${o.objectApiName}: not compared (${o.unchecked})`);
+        continue;
+      }
+      const apart = [
+        o.targetChanged > 0 ? `${o.targetChanged} changed in ${target} since the run` : '',
+        o.sourceChanged > 0 ? `${o.sourceChanged} changed in the source since the run began` : '',
+        o.notInSource > 0 ? `${o.notInSource} no longer in the source` : '',
+      ].filter(Boolean);
+      lines.push(
+        `  ${o.objectApiName}: ${o.compared} compared` +
+          (apart.length > 0 ? ` (not compared: ${apart.join(', ')})` : '') +
+          (o.fields.length === 0
+            ? ', every field as the run wrote it'
+            : `, ${o.fields.length} field(s) ${target} holds otherwise: ` +
+              o.fields.map((f) => `${f.field} on ${f.records}`).join(', ') +
+              " — rewritten as the run wrote them: the target's automation, or a value it sets itself"),
+      );
+    }
+  }
+  const points = verification.contactPoints;
+  const named = points.fields.map((f) => `${f.objectApiName}.${f.field} ${f.values}`).join(', ');
+  lines.push(
+    points.reachable === 0 && points.records === 0
+      ? 'contact points: no field the run wrote holds an email address or a phone number'
+      : points.reachable === 0
+        ? `contact points: none someone can be reached at, in ${points.records} record(s) read`
+        : points.kept === true
+          ? `contact points: ${points.reachable} someone can be reached at, in ${points.records} ` +
+            `record(s) read, kept as the source holds them as the run was told (${named})`
+          : `contact points: ${points.reachable} someone can be reached at, in ${points.records} ` +
+            `record(s) read, which the run should have written unreachable (${named})`,
+  );
+  if (points.unchecked !== undefined) {
+    lines.push(`contact points not all read: ${points.unchecked}`);
+  }
+  return lines;
+}
+
+/**
+ * Verify what a run wrote, from the summary it printed with `--json` or from
+ * its file: see the module's comment. Exported so it can be tested.
+ */
+export async function syncVerifyMain(argv: string[] = process.argv): Promise<void> {
+  const t0 = Date.now();
+  const args = parseSyncVerifyArgs(argv);
+  const say = (line: string): void => {
+    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+  };
+
+  const file = runFileOf(args.subject);
+  const subject =
+    file !== undefined ? await subjectOfRunFile(file) : subjectOfSummary(args.subject);
+  const { run } = subject;
+  if (subject.targetOrgId === undefined && configTargetOf(run) !== args.target) {
+    refuseLine(
+      `The run wrote to ${configTargetOf(run)}, and what it wrote is verified in that org only: ` +
+        `give --target ${configTargetOf(run)}.`,
+    );
+  }
+  if (run.created.length === 0 && (run.overwritten ?? []).length === 0) {
+    say('The run wrote no record: there is nothing of it to verify.');
+    return;
+  }
+  if (syncRunWrites(run).length === 0) {
+    say(
+      'An earlier --remove of this run took every record it created and gave back every one it ' +
+        'wrote over: there is nothing of it to verify.',
+    );
+    return;
+  }
+
+  // The configuration it ran, and the pairs it keeps between its runs, from
+  // its store: a run of objects named on the line keeps neither.
+  let objects: readonly SyncObjectConfig[] | undefined;
+  let keepContactPoints = args.keepContactPoints || subject.keptContactPoints === true;
+  let earlierCopies: Record<string, string> | undefined;
+  let configurationUnknown: string | undefined;
+  if (run.configId !== LINE_RUN) {
+    if (args.store === undefined) {
+      configurationUnknown =
+        `the run was of the saved configuration ${run.configId}, and its store was not given: ` +
+        `give ${ownOptionWords('--store')} to compare its fields through its mappings`;
+    } else {
+      const config = new SyncConfigStore(
+        fileConfigStore(join(args.store, 'configStore.json')),
+      ).load(run.configId);
+      if (config) {
+        objects = config.objects;
+        keepContactPoints ||= config.keepContactPoints === true;
+      } else {
+        configurationUnknown = `${args.store} keeps no configuration ${run.configId}`;
+      }
+      try {
+        const pairs = await nodeSyncIdMap(args.store).load(run.configId, {
+          sourceOrgId: run.sourceOrgId,
+          targetOrgId: configTargetOf(run),
+        });
+        earlierCopies = Object.fromEntries(pairs);
+      } catch (err: unknown) {
+        say(`the pairs ${args.store} keeps could not be read: ${extractErrorMessage(err)}`);
+      }
+    }
+  }
+
+  say(`sandforge sync --verify  ${args.subject}  in ${args.target}`);
+  const conn = makeConn(await loadOrg(args.target));
+  const org = await typeTarget(conn);
+  if (
+    subject.targetOrgId !== undefined &&
+    subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)
+  ) {
+    process.stderr.write(
+      `${refusedLine({
+        code: OTHER_ORG,
+        message:
+          `${args.target} is not the org the run wrote to (${subject.targetOrgId}), and what it ` +
+          'wrote is verified in that org only. Nothing of the run was read.',
+      })}\n`,
+    );
+    process.exit(1);
+  }
+  const sourceAlias = args.source ?? subject.source;
+  let source: SourceOrg | { unavailable: string };
+  try {
+    source = verifiedOrg(makeConn(await loadOrg(sourceAlias)), 'sandforge sync --verify source');
+  } catch (err: unknown) {
+    source = {
+      unavailable: `the org the run read from, ${sourceAlias}, could not be reached: ${extractErrorMessage(err)}`,
+    };
+  }
+  const input: SyncRunToVerify = {
+    run,
+    ...(objects ? { objects } : {}),
+    ...(earlierCopies ? { earlierCopies } : {}),
+    ...(subject.writtenWithout ? { writtenWithout: subject.writtenWithout } : {}),
+    ...(configurationUnknown !== undefined ? { configurationUnknown } : {}),
+    keepContactPoints,
+  };
+  const verification = await new SyncRunVerifier({
+    target: verifiedOrg(conn, 'sandforge sync --verify'),
+    source,
+  }).verify(input);
+
+  if (args.json) {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          tool: 'sandforge-sync',
+          version: 1,
+          action: 'verify',
+          summary: args.subject,
+          target: args.target,
+          targetOrgId: org.id,
+          source: sourceAlias,
+          runId: run.runId,
+          result: verification,
+          elapsedMs: elapsedSince(t0),
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } else {
+    for (const line of syncVerificationLines(verification, args.target)) say(line);
+    say(`\ndone in ${elapsedSince(t0)}ms`);
+  }
+  const code = VERDICT_EXIT[verification.verdict];
+  if (code !== DONE_EXIT) process.exit(code);
+}

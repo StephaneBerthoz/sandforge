@@ -47,6 +47,8 @@ export type AuditAction =
   | 'template_delete'
   | 'forge_execute'
   | 'forge_verify'
+  /** What a Sync run wrote, read back from its target: reads only, its counts in `details`. */
+  | 'sync_verify'
   | 'forge_rehearse'
   | 'seed_csv_import'
   | 'seed_clone'
@@ -248,8 +250,8 @@ export interface AuditLogEntry {
    */
   leftBy?: ISODateString;
   /**
-   * Set on the verification of a run's records (`forge_verify`): what it
-   * concluded. Its counts are in `details`.
+   * Set on the verification of a run's records (`forge_verify`,
+   * `sync_verify`): what it concluded. Its counts are in `details`.
    */
   verdict?: ForgeVerificationVerdict;
   /**

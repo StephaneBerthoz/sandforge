@@ -1,0 +1,208 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import type { BaseMessage, SyncRunVerification } from '@sandforge/shared';
+import '../../i18n';
+
+const mockPostMessage = vi.fn();
+const stableApi = {
+  postMessage: (...args: unknown[]) => mockPostMessage(...args),
+  getState: () => undefined,
+  setState: () => undefined,
+};
+vi.mock('../../hooks/useVSCodeApi', () => ({
+  useVSCodeApi: () => stableApi,
+  getVscodeApi: () => stableApi,
+}));
+
+import { SyncRunVerify, SyncVerificationParts } from './SyncRunVerify';
+
+/*
+ * The verification of a Sync run from its results or its history entry: the
+ * run named, never its records, and what the extension found said in place,
+ * the records as Forge says them, what Sync adds under them.
+ */
+
+const rid = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+/** Every record there and its lookups holding; a field rewritten; an address someone reads. */
+const FOUND: SyncRunVerification = {
+  verdict: 'partial',
+  recordsVerdict: 'verified',
+  verifiedAt: '2026-10-01T09:00:00.000Z',
+  attempts: 2,
+  objects: [
+    {
+      objectApiName: 'Contact',
+      expected: 3,
+      present: 3,
+      deleted: 0,
+      notVisible: 0,
+      changed: 0,
+      changedRecords: [],
+      deletedIds: [],
+      notVisibleIds: [],
+      linksChecked: 2,
+      linksBroken: 0,
+      brokenLinks: [],
+    },
+  ],
+  writes: [{ objectApiName: 'Contact', created: 2, updated: 1 }],
+  rewritten: [
+    {
+      objectApiName: 'Contact',
+      compared: 2,
+      sourceChanged: 1,
+      targetChanged: 0,
+      notInSource: 0,
+      fields: [{ field: 'Title', records: 2 }],
+    },
+  ],
+  contactPoints: {
+    records: 3,
+    reachable: 1,
+    fields: [{ objectApiName: 'Contact', field: 'Email', values: 1 }],
+  },
+};
+
+function sentAll(type: string): Array<BaseMessage & { payload: Record<string, unknown> }> {
+  return mockPostMessage.mock.calls
+    .map(
+      (call) =>
+        (call[0] as { payload: BaseMessage & { payload: Record<string, unknown> } }).payload,
+    )
+    .filter((message) => message.type === type);
+}
+
+function answer(requestType: string, type: string, payload: unknown): void {
+  const request = sentAll(requestType).pop();
+  if (!request) throw new Error(`no '${requestType}' was sent`);
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          id: `resp-${type}`,
+          type,
+          timestamp: Date.now(),
+          correlationId: request.id,
+          payload,
+        },
+      }),
+    );
+  });
+}
+
+describe('SyncRunVerify', () => {
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+  });
+
+  it('offers to verify what the run wrote, and says it writes nothing', () => {
+    render(<SyncRunVerify runId="run-1" />);
+    const action = screen.getByTestId('sync-verify-run');
+    expect(action.textContent).toBe('Verify what this run wrote');
+    const hint = document.getElementById(action.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toContain('Nothing is written.');
+  });
+
+  it('sends the run, never its records, and says the target is being read', () => {
+    render(<SyncRunVerify runId="run-1" />);
+    fireEvent.click(screen.getByTestId('sync-verify-run'));
+
+    expect(sentAll('sync:verify').map((m) => m.payload)).toEqual([{ runId: 'run-1' }]);
+    expect(screen.getByTestId('sync-verifying').textContent).toBe(
+      'Verifying: the target is read again until two readings agree…',
+    );
+  });
+
+  it('says what the records come to as Forge says it, then what Sync adds, and offers to verify again', () => {
+    render(<SyncRunVerify runId="run-1" />);
+    fireEvent.click(screen.getByTestId('sync-verify-run'));
+    answer('sync:verify', 'sync:verify:response', { verification: FOUND });
+
+    expect(screen.getByTestId('forge-verification-verdict').textContent).toContain('Verified');
+    expect(screen.getByTestId('sync-verification-contact-points').className).toContain(
+      'text-status-warning',
+    );
+    expect(screen.getByTestId('sync-verify-run').textContent).toBe('Verify again');
+  });
+
+  it('says why the extension refused or failed', () => {
+    render(<SyncRunVerify runId="run-1" />);
+    fireEvent.click(screen.getByTestId('sync-verify-run'));
+    answer('sync:verify', 'sync:verify:error', {
+      message:
+        'The org the run wrote to is no longer connected: connect it again to verify the run.',
+      code: 'ORG_GONE',
+      retryable: false,
+    });
+    expect(screen.getByTestId('sync-verify-error').textContent).toContain(
+      'The org the run wrote to is no longer connected',
+    );
+  });
+});
+
+describe('SyncVerificationParts', () => {
+  it('says what the run wrote, the fields the target holds otherwise, and the contact points, counts and names only', () => {
+    render(<SyncVerificationParts verification={FOUND} />);
+
+    expect(screen.getByTestId('sync-verification-writes').textContent).toBe(
+      'Contact · 2 created · 1 written over',
+    );
+    expect(screen.getByTestId('sync-verification-fields').textContent).toContain(
+      'Contact: 2 records compared · 1 changed in the source since the run began, not compared · Title held otherwise on 2 records',
+    );
+    expect(screen.getByTestId('sync-verification-fields').textContent).toContain(
+      'rewritten after the run wrote it',
+    );
+    const points = screen.getByTestId('sync-verification-contact-points');
+    expect(points.textContent).toContain(
+      '1 email address or phone number someone can be reached at, which the run should have written unreachable:',
+    );
+    expect(points.textContent).toContain('Contact.Email: 1');
+  });
+
+  it('says the contact points a run kept as the source holds them without a warning, and none when there are none', () => {
+    const { rerender } = render(
+      <SyncVerificationParts
+        verification={{ ...FOUND, contactPoints: { ...FOUND.contactPoints, kept: true } }}
+      />,
+    );
+    const kept = screen.getByTestId('sync-verification-contact-points');
+    expect(kept.className).not.toContain('text-status-warning');
+    expect(kept.textContent).toContain('kept as the source holds it');
+
+    rerender(
+      <SyncVerificationParts
+        verification={{ ...FOUND, contactPoints: { records: 3, reachable: 0, fields: [] } }}
+      />,
+    );
+    expect(screen.getByTestId('sync-verification-contact-points').textContent).toBe(
+      'No email address or phone number someone can be reached at, in the 3 records read.',
+    );
+
+    rerender(
+      <SyncVerificationParts
+        verification={{ ...FOUND, contactPoints: { records: 0, reachable: 0, fields: [] } }}
+      />,
+    );
+    expect(screen.getByTestId('sync-verification-contact-points').textContent).toBe(
+      'No field the run wrote holds an email address or a phone number.',
+    );
+  });
+
+  it('says why no field was compared when the source could not be read', () => {
+    render(
+      <SyncVerificationParts
+        verification={{
+          ...FOUND,
+          rewritten: [],
+          rewrittenUnchecked: 'The org this run read from is no longer connected.',
+        }}
+      />,
+    );
+    expect(screen.getByTestId('sync-verification-fields-unchecked').textContent).toBe(
+      'Fields not compared with the source: The org this run read from is no longer connected.',
+    );
+    expect(screen.queryByText(rid('003', 1))).toBeNull();
+  });
+});

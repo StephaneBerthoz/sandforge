@@ -49,7 +49,7 @@ import {
   shutOwnerOnly,
 } from '../../core/storage/ownerOnlyFiles.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
-import { SyncIdMap } from './SyncIdMap.js';
+import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
 
 /** The directory, under the extension's storage, that the runs' files go in. */
@@ -433,6 +433,23 @@ const deletedSchema = z.object({
  */
 const runUserSchema = z.object({ runUser: idSchema });
 
+/**
+ * A line once a write of an insert or an upsert answered: of the records it
+ * wrote, each source record's id and its copy's in the target — what tells
+ * the verification of the run which source record each of its records was
+ * written from (`SyncRunVerifier`), to check its lookups and compare its
+ * fields. Kept for every run, a saved configuration's or not: the pairs a
+ * saved one keeps between its runs (`SyncIdMap`) say the last copy of each
+ * source record, whichever run wrote it. Ids alone, never a value, and no
+ * date: it answers a write its other lines date.
+ */
+const copiesSchema = z.object({
+  copies: z.object({
+    object: objectSchema,
+    pairs: z.array(z.tuple([idSchema, idSchema])).max(IDS_PER_LINE),
+  }),
+});
+
 /** The most objects a checkpoint's line names in each of its lists. */
 const CHECKPOINT_OBJECTS_KEPT = 1_000;
 
@@ -654,6 +671,14 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs'> {
    */
   created: Array<{ objectApiName: string; ids: string[] }>;
   /**
+   * Of the records it wrote by an insert or an upsert, created or found, the
+   * copy of each source record in the target, by the source record's id, as
+   * its `copies` lines name them: the last one for a source record written
+   * twice. Absent from a file that names none — kept before files named
+   * them, or of a run that inserted and upserted nothing.
+   */
+  copies?: Record<string, string>;
+  /**
    * The records of the target it wrote over, per object in the order it
    * first wrote over each, with the backup of the DataOps store their values
    * from before are kept in: what its removal gives them back. Absent when it
@@ -772,6 +797,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const unkeptByObject = new Map<string, Set<string>>();
   /** When the records it wrote over were last modified before it, and by whom. */
   const heldBefore = new Map<string, { at: string; by?: string }>();
+  /** Each source record's copy in the target, by the source record's id. */
+  const copies = new Map<string, string>();
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     const value = parseLine(line);
@@ -891,6 +918,15 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       runUser = user.data.runUser;
       continue;
     }
+    const copied = copiesSchema.safeParse(value);
+    if (copied.success) {
+      for (const [source, target] of copied.data.copies.pairs) {
+        // Taken out and put back: a source record written twice is its last copy's.
+        copies.delete(source);
+        copies.set(source, target);
+      }
+      continue;
+    }
     const ended = endSchema.safeParse(value);
     if (ended.success) end = ended.data.end;
   }
@@ -911,6 +947,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     created: [...byObject].flatMap(([objectApiName, ids]) =>
       ids.length > 0 ? [{ objectApiName, ids }] : [],
     ),
+    ...(copies.size > 0 ? { copies: Object.fromEntries(copies) } : {}),
     ...(overwritten.length > 0 ? { overwritten } : {}),
     ...(heldBefore.size > 0 ? { heldBefore: Object.fromEntries(heldBefore) } : {}),
     ...(unkeptByObject.size > 0
@@ -1266,6 +1303,13 @@ export interface SyncCreationRecorder {
    */
   deleted?(objectApiName: string, ids: readonly string[]): void;
   /**
+   * A write of an insert or an upsert of `objectApiName` answered: of the
+   * records it wrote, created or found, each source record's id and its
+   * copy's in the target (`SyncRunKept.copies`). Written at once, once a line
+   * of the run is: what it wrote is named by those. Never begins the file.
+   */
+  copies?(objectApiName: string, pairs: readonly SyncLinkPair[]): void;
+  /**
    * A call is about to write `fields` of `objectApiName`, classic encrypted
    * fields the run's user reads masked, to records the target holds: their
    * values from before are not kept, written at once, as field names.
@@ -1552,6 +1596,25 @@ export class SyncRunCreations {
         for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
           append({
             deleted: { object: objectApiName, ids: valid.slice(from, from + IDS_PER_LINE), at },
+          });
+        }
+      },
+      copies: (objectApiName, pairs) => {
+        if (!objectSchema.safeParse(objectApiName).success) return;
+        // Of a write the file names: never the line that begins it.
+        if (!queued) return;
+        const valid = pairs.filter(
+          ([source, target]) =>
+            idSchema.safeParse(source).success && idSchema.safeParse(target).success,
+        );
+        for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
+          append({
+            copies: {
+              object: objectApiName,
+              pairs: valid
+                .slice(from, from + IDS_PER_LINE)
+                .map(([source, target]) => [source, target]),
+            },
           });
         }
       },

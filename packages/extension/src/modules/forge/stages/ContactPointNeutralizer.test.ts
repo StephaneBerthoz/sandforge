@@ -4,8 +4,10 @@ import {
   ContactPointNeutralizer,
   EMAIL_FIELD_LENGTH,
   contactPointFieldsOf,
+  contactPointsInText,
   unreachableFieldsOf,
 } from './ContactPointNeutralizer.js';
+import { drawnContactPointOf } from './contactPointForms.js';
 
 /** A source field as the describe gives it, writable. */
 const field = (name: string, type: string, length?: number): FieldInfo => ({
@@ -42,6 +44,24 @@ function neutralized(
   for (const row of copies) neutralize?.(row);
   return copies;
 }
+
+describe('contactPointsInText', () => {
+  it('finds the addresses and the numbers of a text as a run does, every one it made unreachable reading so', () => {
+    const text = 'Call +33 1 23 45 67 89 or write to jane@acme.com, office 12';
+    const neutralize = new ContactPointNeutralizer().forObject('Contact', [
+      field('Notes_Phone__c', 'string', 255),
+    ]);
+    const row: Record<string, unknown> = { Notes_Phone__c: text };
+    neutralize?.(row);
+
+    expect(contactPointsInText('email', text)).toEqual(['jane@acme.com']);
+    expect(contactPointsInText('phone', text)).toEqual(['+33 1 23 45 67 89']);
+    expect(contactPointsInText('phone', String(row.Notes_Phone__c))).toHaveLength(1);
+    for (const value of contactPointsInText('phone', String(row.Notes_Phone__c))) {
+      expect(drawnContactPointOf(value)).toEqual({ kind: 'phone' });
+    }
+  });
+});
 
 describe('contactPointFieldsOf', () => {
   it('finds the email and phone fields, and the texts their API name gives to either', () => {

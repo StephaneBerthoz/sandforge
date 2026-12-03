@@ -15,6 +15,7 @@ import type {
 import type { ExportFormat } from '../reporting.types.js';
 import type { ForgeSweepListing, ForgeTargetAutomation } from '../forge.types.js';
 import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
+import type { SyncRunVerification } from '../syncVerification.types.js';
 
 /** Sync messages */
 export interface SyncExecuteRequest extends BaseMessage {
@@ -494,6 +495,33 @@ export interface SyncEarlierCopiesRequest extends BaseMessage {
 export interface SyncEarlierCopiesResponse extends BaseMessage {
   type: 'sync:earlier-copies:response';
   payload: { copies: SyncEarlierCopies };
+}
+
+/**
+ * `sync:verify`. WebView -> Extension. Verify what a run wrote, once its
+ * target has settled (`SyncRunVerifier`): the request names the run, never
+ * records; its file says what it created and wrote over, its history entry
+ * the configuration it ran. Reads only.
+ */
+export interface SyncVerifyRequest extends BaseMessage {
+  type: 'sync:verify';
+  payload: { runId: string };
+}
+
+/** `sync:verify:response`. Extension -> WebView. */
+export interface SyncVerifyResponse extends BaseMessage {
+  type: 'sync:verify:response';
+  payload: { verification: SyncRunVerification };
+}
+
+/**
+ * `sync:verify:error`. Extension -> WebView. A verification refused before it
+ * read anything (`NOT_KEPT`, `NOTHING_TO_VERIFY`, `RUNNING`, `ORG_GONE`,
+ * `VERIFY_RUNNING`), or one that failed (`VERIFY_ERROR`).
+ */
+export interface SyncVerifyErrorResponse extends BaseMessage {
+  type: 'sync:verify:error';
+  payload: { message: string; code: string; retryable: boolean };
 }
 
 // ─── Sync Schedule Messages ──────────────────────────────────────────────────

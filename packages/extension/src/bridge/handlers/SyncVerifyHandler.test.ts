@@ -1,0 +1,282 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import type {
+  BaseMessage,
+  SyncConfig,
+  SyncHistoryEntry,
+  SyncRunVerification,
+} from '@sandforge/shared';
+
+import { SyncVerifyHandler } from './SyncVerifyHandler.js';
+import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
+import {
+  nodeSyncRunCreations,
+  type SyncRunCreations,
+} from '../../modules/sync/SyncRunCreations.js';
+import type { SyncRunToVerify } from '../../modules/sync/SyncRunVerifier.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(async (orgId: string) => ({ orgId })),
+}));
+
+/** What the verifier was built with and asked. */
+const verifierCalls: Array<{ deps: { source: unknown }; input: SyncRunToVerify }> = [];
+let verifierAnswer: SyncRunVerification;
+vi.mock('../../modules/sync/SyncRunVerifier.js', async (original) => {
+  const actual = await original<typeof import('../../modules/sync/SyncRunVerifier.js')>();
+  return {
+    ...actual,
+    SyncRunVerifier: class {
+      constructor(private readonly deps: { source: unknown }) {}
+      async verify(input: SyncRunToVerify): Promise<SyncRunVerification> {
+        verifierCalls.push({ deps: this.deps, input });
+        return verifierAnswer;
+      }
+    },
+  };
+});
+
+/** A fake id: the object's prefix and a counter, the length of a real one. */
+const fakeId = (prefix: string, n: number, tail = 'AAA'): string =>
+  `${prefix}${String(n).padStart(12, '0')}${tail}`;
+
+const TARGET = 'org-target';
+const SOURCE = 'org-source';
+
+function buildMsg(type: string, payload?: unknown): InboundRequest {
+  return inboundRequest({
+    id: `req-${type}`,
+    type,
+    timestamp: Date.now(),
+    ...(payload !== undefined ? { payload } : {}),
+  } as BaseMessage);
+}
+
+function config(overrides: Partial<SyncConfig> = {}): SyncConfig {
+  return {
+    id: 'cfg-1',
+    name: 'Contacts',
+    description: '',
+    sourceOrgId: SOURCE,
+    targetOrgId: TARGET,
+    direction: 'source_to_target',
+    mode: 'full',
+    objects: [
+      {
+        objectApiName: 'Contact',
+        operation: 'insert',
+        fieldMappings: [{ sourceField: 'Title', targetField: 'Department', type: 'rename' }],
+        transformRules: [],
+        excludedFields: [],
+        addOnFields: [],
+        batchSize: 200,
+        insertOrder: 0,
+      },
+    ],
+    conflictStrategy: 'source_wins',
+    enableRollback: false,
+    createdAt: '2026-10-01T00:00:00.000Z',
+    updatedAt: '2026-10-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function verification(overrides: Partial<SyncRunVerification> = {}): SyncRunVerification {
+  return {
+    verdict: 'verified',
+    recordsVerdict: 'verified',
+    verifiedAt: '2026-10-01T11:00:00.000Z',
+    attempts: 2,
+    objects: [],
+    writes: [{ objectApiName: 'Contact', created: 1, updated: 0 }],
+    rewritten: [],
+    contactPoints: { records: 1, reachable: 0, fields: [] },
+    ...overrides,
+  };
+}
+
+describe('SyncVerifyHandler — sync:verify', () => {
+  let dir: string;
+  let store: ConfigStore;
+  let creations: SyncRunCreations;
+  let deps: HandlerDeps;
+  let handler: SyncVerifyHandler;
+  let history: SyncHistoryEntry[];
+  let running: Set<string>;
+  let connected: Set<string>;
+
+  const posted = <T extends BaseMessage>(type: string): T[] =>
+    vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([m]) => m as T)
+      .filter((m) => m.type === type);
+  const errors = () =>
+    posted<BaseMessage & { payload: { code: string; message: string } }>('sync:verify:error');
+
+  async function ran(runId = 'run-1'): Promise<void> {
+    const recorder = creations.recorder({
+      runId,
+      configId: 'cfg-1',
+      configName: 'Contacts',
+      sourceOrgId: SOURCE,
+      targetOrgId: TARGET,
+    });
+    recorder.note('Contact', [fakeId('003', 1)]);
+    recorder.copies?.('Contact', [[fakeId('003', 1, 'SRC'), fakeId('003', 1)]]);
+    await recorder.end({ status: 'success' });
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    verifierCalls.length = 0;
+    verifierAnswer = verification();
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-sync-verify-'));
+    store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    creations = nodeSyncRunCreations(dir);
+    history = [];
+    running = new Set();
+    connected = new Set([TARGET, SOURCE]);
+    let n = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() } as unknown as HandlerDeps['broker'],
+      stateSync: {} as HandlerDeps['stateSync'],
+      orgManager: {
+        getOrg: vi.fn((orgId: string) =>
+          connected.has(orgId) ? { orgType: 'Sandbox', alias: orgId, metadata: {} } : undefined,
+        ),
+      } as unknown as HandlerDeps['orgManager'],
+      orgRegistry: {} as HandlerDeps['orgRegistry'],
+      configStore: store,
+      secretVault: {} as HandlerDeps['secretVault'],
+      authProvider: {} as HandlerDeps['authProvider'],
+      sfdxBridge: {} as HandlerDeps['sfdxBridge'],
+      nextId: () => String(++n),
+    };
+    handler = new SyncVerifyHandler(deps, { list: () => history }, (runId) => running.has(runId));
+    handler.setRunCreations(creations);
+    await ran();
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('verifies the run its file names, with the configuration its history entry ran, and records the verdict in the audit trail, counts only', async () => {
+    history = [
+      {
+        id: 'h-1',
+        configSnapshot: config({ keepContactPoints: true }),
+        startTime: '2026-10-01T09:59:00.000Z',
+        endTime: '2026-10-01T10:00:00.000Z',
+        triggeredBy: 'manual',
+        result: {
+          created: { runId: 'run-1', objects: [], files: 0 },
+          objectResults: [
+            {
+              objectApiName: 'Contact',
+              writtenWithoutFields: {
+                rows: 1,
+                fields: [{ field: 'Title', refusedBy: 'validation' }],
+              },
+            },
+          ],
+        },
+      } as unknown as SyncHistoryEntry,
+    ];
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    const [{ input }] = verifierCalls;
+    expect(input.run.copies).toEqual({ [fakeId('003', 1, 'SRC')]: fakeId('003', 1) });
+    expect(input.objects?.[0]?.fieldMappings).toEqual([
+      { sourceField: 'Title', targetField: 'Department', type: 'rename' },
+    ]);
+    expect(input.writtenWithout).toEqual({ Contact: ['Title'] });
+    expect(input.keepContactPoints).toBe(true);
+    expect(
+      posted<BaseMessage & { payload: { verification: SyncRunVerification } }>(
+        'sync:verify:response',
+      )[0]?.payload.verification.verdict,
+    ).toBe('verified');
+    const [entry] = new AuditTrailStore(store).list().entries;
+    expect(entry).toMatchObject({ action: 'sync_verify', module: 'sync', verdict: 'verified' });
+    expect(JSON.stringify(entry)).not.toContain(fakeId('003', 1));
+  });
+
+  it('reads the configuration as it is saved for a run no history entry holds, and its pairs', async () => {
+    new SyncConfigStore(store).save(config());
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    const [{ input }] = verifierCalls;
+    expect(input.objects?.[0]?.objectApiName).toBe('Contact');
+    expect(input.keepContactPoints).toBe(false);
+    expect(input.earlierCopies).toEqual({});
+  });
+
+  it('compares no field of a run whose configuration is neither in its history entry nor saved', async () => {
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    expect(verifierCalls[0]?.input.configurationUnknown).toBe(
+      'the configuration this run ran is neither in its history entry nor saved',
+    );
+  });
+
+  it('checks nothing against a source that is no longer connected, and says why', async () => {
+    connected.delete(SOURCE);
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    expect(verifierCalls[0]?.deps.source).toEqual({
+      unavailable: 'The org this run read from is no longer connected.',
+    });
+  });
+
+  it.each([
+    ['a run nothing of which is kept', 'never-ran', 'NOT_KEPT', () => undefined],
+    ['a run still writing', 'run-1', 'RUNNING', () => running.add('run-1')],
+    ['a target no longer connected', 'run-1', 'ORG_GONE', () => connected.delete(TARGET)],
+  ])('refuses %s before anything is read, under its code', async (_label, runId, code, set) => {
+    set();
+
+    await handler.handle(buildMsg('sync:verify', { runId }));
+
+    expect(errors()[0]?.payload.code).toBe(code);
+    expect(verifierCalls).toHaveLength(0);
+  });
+
+  it('refuses a run whose removal took back everything it wrote', async () => {
+    await creations.updateRemoval('run-1', (state) => ({ ...state, removalLeft: [] }));
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    expect(errors()[0]?.payload.code).toBe('NOTHING_TO_VERIFY');
+  });
+
+  it('says a verification that failed, retryable, and records it as failed', async () => {
+    verifierAnswer = undefined as unknown as SyncRunVerification;
+    vi.spyOn(SyncConfigStore.prototype, 'load').mockImplementation(() => {
+      throw new Error('store unreadable');
+    });
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    expect(errors()[0]?.payload).toMatchObject({ code: 'VERIFY_ERROR', retryable: true });
+    expect(new AuditTrailStore(store).list().entries[0]).toMatchObject({
+      action: 'sync_verify',
+      outcome: 'failure',
+    });
+  });
+});

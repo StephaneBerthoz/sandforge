@@ -148,6 +148,9 @@ import type {
   SyncWriteOrderResponse,
   SyncEarlierCopiesRequest,
   SyncEarlierCopiesResponse,
+  SyncVerifyRequest,
+  SyncVerifyResponse,
+  SyncVerifyErrorResponse,
   SyncPauseRequest,
   SyncPauseResponse,
   SyncResumeRequest,
@@ -735,6 +738,7 @@ export type WebViewToExtensionMessage =
   | SyncSimulateRequest
   | SyncWriteOrderRequest
   | SyncEarlierCopiesRequest
+  | SyncVerifyRequest
   | SyncPauseRequest
   | SyncResumeRequest
   | SyncDescribeGlobalRequest
@@ -1058,6 +1062,8 @@ export type ExtensionToWebViewMessage =
   | SyncSimulateResponse
   | SyncWriteOrderResponse
   | SyncEarlierCopiesResponse
+  | SyncVerifyResponse
+  | SyncVerifyErrorResponse
   | SyncPauseResponse
   | SyncResumeResponse
   | SyncDescribeGlobalResponse

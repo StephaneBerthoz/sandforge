@@ -1,0 +1,101 @@
+import type { ForgeRunVerification } from './forge.types.js';
+
+/**
+ * What a Sync run wrote of one object, as its file names it: the records it
+ * created, and those of the target it wrote over, an update or an upsert
+ * that found its record. Both are read back.
+ */
+export interface SyncVerifiedWrites {
+  objectApiName: string;
+  created: number;
+  updated: number;
+}
+
+/** One field the target holds otherwise than the run wrote it, and on how many records compared. */
+export interface SyncRewrittenField {
+  field: string;
+  records: number;
+}
+
+/**
+ * What the comparison of a sample of one object's records with their source
+ * records found: each read in both orgs, the source's put through the run's
+ * mappings, transformations and add-ons, and compared field by field with
+ * what the target holds. Counts and field names alone, never a value.
+ */
+export interface SyncRewrittenObject {
+  objectApiName: string;
+  /** The records compared: neither changed since the run in the target, nor since it began in the source. */
+  compared: number;
+  /** Of the sample, those the source changed since the run began: not compared. */
+  sourceChanged: number;
+  /** Of the sample, those changed in the target since the run: not compared. */
+  targetChanged: number;
+  /** Of the sample, those no longer in the source: not compared. */
+  notInSource: number;
+  /** The fields the target holds otherwise than the run wrote them, with how many records each. */
+  fields: SyncRewrittenField[];
+  /** Why the object's records could not be compared, when they could not. */
+  unchecked?: string;
+}
+
+/** Email addresses and phone numbers someone can be reached at, in one field of the run's records. */
+export interface SyncReachableField {
+  objectApiName: string;
+  field: string;
+  /** The values someone can be reached at. */
+  values: number;
+}
+
+/**
+ * The email addresses and phone numbers the run's records hold in the fields
+ * it wrote that someone can be reached at: none expected, the run having
+ * written each under `.invalid` or as a fictional number, unless it kept
+ * them as the source holds them.
+ */
+export interface SyncContactPointsVerified {
+  /**
+   * Whether the run kept them as the source holds them
+   * (`keepContactPoints`): reachable ones are then expected. Absent when
+   * nothing says, read as not kept.
+   */
+  kept?: boolean;
+  /** The records whose contact points were read. */
+  records: number;
+  /** The values someone can be reached at, every field together. */
+  reachable: number;
+  /** Per object and field, those values. */
+  fields: SyncReachableField[];
+  /** Why they could not all be read, when they could not. */
+  unchecked?: string;
+}
+
+/**
+ * What the verification of a Sync run found (`SyncRunVerifier`): Forge's
+ * verification of what a run wrote — presence, recycle bin included; the
+ * lookups of a sample against the source; the records changed since the
+ * run; what the run's user created besides in its window; read until two
+ * readings agree — over what the run created and what it wrote over, with
+ * what the target's automation rewrote on a sample, and the contact points
+ * someone can be reached at.
+ */
+export interface SyncRunVerification extends ForgeRunVerification {
+  /**
+   * What the records alone come to — there, their lookups, read until two
+   * readings agree — before the contact points: `verdict` is partial too when
+   * a value someone can be reached at is one the run should have written
+   * unreachable, or could not be read.
+   */
+  recordsVerdict: ForgeRunVerification['verdict'];
+  /** Per object, what the run created and wrote over. */
+  writes: SyncVerifiedWrites[];
+  /** Per object, what the comparison with the source found. */
+  rewritten: SyncRewrittenObject[];
+  /**
+   * Why no record was compared with its source, when none was: the run kept
+   * no record of where each came from, or the source could not be read.
+   */
+  rewrittenUnchecked?: string;
+  /** The contact points of the run's records someone can be reached at. */
+  contactPoints: SyncContactPointsVerified;
+}
