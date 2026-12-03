@@ -113,7 +113,9 @@ describe('registerPipelineSteps', () => {
     it.each(['restore', 'delete'] as const)(
       'still refuses a %s step: it runs from its own page',
       (type) => {
-        expect(executor.check(step(type, {}))).toContain('cannot run in a pipeline yet');
+        const refusal = executor.check(step(type, {}));
+        expect(refusal).toContain('run only from their own pages (DataOps)');
+        expect(refusal).not.toMatch(/\byet\b/);
       },
     );
   });

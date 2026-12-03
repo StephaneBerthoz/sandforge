@@ -25,20 +25,17 @@ function createContext(overrides?: Partial<StepContext>): StepContext {
 }
 
 /**
- * The twelve step types the executor has no handler of its own for. Each of
- * them used to go to a pass-through that answered "completed" without doing
- * anything. Six — Backup, Compare, Pre-check, Notification, Approval, Sync —
- * run once the extension registers the module flows they use (see
- * `pipelineSteps.ts`). Checkpoint and Rewind are types of this release with
- * no handler registered yet: refused as not runnable yet, never run.
+ * The ten step types the executor has no handler of its own for, which run
+ * once the extension registers the module flows they use (see
+ * `pipelineSteps.ts`). Each of them used to go to a pass-through that
+ * answered "completed" without doing anything; with no flow registered, each
+ * is refused, never run.
  */
 const UNRUNNABLE_TYPES: PipelineStepType[] = [
   'seed',
   'sync',
   'backup',
-  'restore',
   'anonymize',
-  'delete',
   'checkpoint',
   'rewind',
   'compare',
@@ -46,6 +43,12 @@ const UNRUNNABLE_TYPES: PipelineStepType[] = [
   'notification',
   'approval',
 ];
+
+/**
+ * The step types no pipeline runs, whatever is registered: Restore and
+ * Delete write to an org and run from their own pages.
+ */
+const PAGE_ONLY_TYPES: PipelineStepType[] = ['restore', 'delete'];
 
 describe('StepExecutor', () => {
   let executor: StepExecutor;
@@ -60,6 +63,23 @@ describe('StepExecutor', () => {
   });
 
   describe('execute', () => {
+    it.each(PAGE_ONLY_TYPES)(
+      'refuses a %s step for good and says where it runs, not that a release to come will run it',
+      async (type) => {
+        const step = createStep({ type, name: 'Put back' });
+        const reason =
+          `Step "Put back" is a ${type} step: Restore and Delete write to an org and run only ` +
+          'from their own pages (DataOps); remove it from the pipeline.';
+
+        expect(executor.check(step)).toBe(reason);
+        const result = await executor.execute(step, createContext());
+
+        expect(result.status).toBe('failed');
+        expect(result.error).toBe(reason);
+        expect(result.error).not.toMatch(/\byet\b/);
+      },
+    );
+
     it.each(UNRUNNABLE_TYPES)('refuses a %s step instead of reporting it done', async (type) => {
       const step = createStep({ type, name: 'Load Accounts' });
 

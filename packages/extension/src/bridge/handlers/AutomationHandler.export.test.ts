@@ -228,7 +228,7 @@ describe('AutomationHandler beside the command line', () => {
         ['Put back', 'refused'],
       ]);
       expect(outcome.steps[1]?.refusal).toBe(
-        'Step "Put back" is a restore step, and this step type cannot run in a pipeline yet.',
+        'Step "Put back" is a restore step: Restore and Delete write to an org and run only from their own pages (DataOps); remove it from the pipeline.',
       );
       expect(outcome.problems).toContain(outcome.steps[1]?.refusal);
       expect(outcome.launchers.cron.text).toContain("npx -y 'sandforge@1.81.0'");

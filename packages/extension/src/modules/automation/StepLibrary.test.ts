@@ -16,9 +16,9 @@ describe('StepLibrary', () => {
   });
 
   describe('getStepTypes', () => {
-    it('should return all 14 step types', () => {
+    it('should return the 12 step types a pipeline runs', () => {
       const types = library.getStepTypes();
-      expect(types).toHaveLength(14);
+      expect(types).toHaveLength(12);
     });
 
     it('should include all expected step type values', () => {
@@ -29,9 +29,7 @@ describe('StepLibrary', () => {
         'seed',
         'sync',
         'backup',
-        'restore',
         'anonymize',
-        'delete',
         'checkpoint',
         'rewind',
         'compare',
@@ -54,9 +52,18 @@ describe('StepLibrary', () => {
       }
     });
 
-    it('lists every step type there is, each once', () => {
+    it('lists every step type a pipeline runs, each once, and neither Restore nor Delete, which run only from their own pages', () => {
+      // Listed with a description and a configuration as if a pipeline ran
+      // them, while the executor refuses both.
       const typeValues = library.getStepTypes().map((t) => t.type);
-      expect([...typeValues].sort()).toEqual([...PIPELINE_STEP_TYPES].sort());
+      const pageOnly: PipelineStepType[] = ['restore', 'delete'];
+      expect([...typeValues].sort()).toEqual(
+        PIPELINE_STEP_TYPES.filter((type) => !pageOnly.includes(type)).sort(),
+      );
+      for (const type of pageOnly) {
+        expect(library.getStepType(type)).toBeUndefined();
+        expect(library.getDefaultConfig(type)).toEqual({});
+      }
     });
 
     it('gives a Rewind step the defaults its schema reads, and no bound on records', () => {
@@ -219,9 +226,9 @@ describe('StepLibrary', () => {
         'seed',
         'sync',
         'backup',
-        'restore',
         'anonymize',
-        'delete',
+        'checkpoint',
+        'rewind',
       ];
       for (const type of dataSteps) {
         const info = library.getStepType(type);

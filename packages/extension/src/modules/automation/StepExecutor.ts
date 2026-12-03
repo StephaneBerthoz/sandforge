@@ -149,12 +149,26 @@ function createFailureResult(
 }
 
 /**
+ * The step types no pipeline runs: Restore and Delete write to an org with
+ * no run of their own to bound them, and run from their own pages, where
+ * Production Guard asks first.
+ */
+const PAGE_ONLY_STEP_TYPES: ReadonlySet<PipelineStepType> = new Set(['restore', 'delete']);
+
+/**
  * Why a step whose type has no handler is refused. A type SandForge no longer
  * has says so, and what to do: it will not run in a later release either. So
  * does a type this release does not have at all: a later release, or a hand,
- * wrote it.
+ * wrote it. Restore and Delete say where they run: no release to come runs
+ * them in a pipeline, which the palette and Help already said.
  */
 function notRunnable(step: PipelineStep): string {
+  if (PAGE_ONLY_STEP_TYPES.has(step.type)) {
+    return (
+      `Step "${step.name}" is a ${step.type} step: Restore and Delete write to an org and run ` +
+      'only from their own pages (DataOps); remove it from the pipeline.'
+    );
+  }
   if (isRetiredPipelineStepType(step.type)) {
     return `Step "${step.name}" is a ${String(step.type)} step, which SandForge no longer supports: remove it from the pipeline.`;
   }

@@ -736,14 +736,21 @@ describe('AutomationHandler', () => {
 
     it.each([
       // The steps that write to an org with no run of their own to bound
-      // them: each runs from its own page, behind Production Guard.
-      ['restore', 'and this step type cannot run in a pipeline yet.'],
-      ['delete', 'and this step type cannot run in a pipeline yet.'],
+      // them: each runs from its own page, behind Production Guard, and no
+      // release to come runs it in a pipeline.
+      [
+        'restore',
+        ': Restore and Delete write to an org and run only from their own pages (DataOps); remove it from the pipeline.',
+      ],
+      [
+        'delete',
+        ': Restore and Delete write to an org and run only from their own pages (DataOps); remove it from the pipeline.',
+      ],
       // The types SandForge no longer has, as a pipeline saved by an earlier
       // release holds them: it still reads, and does not start.
-      ['script', 'which SandForge no longer supports: remove it from the pipeline.'],
-      ['loop', 'which SandForge no longer supports: remove it from the pipeline.'],
-      ['parallel', 'which SandForge no longer supports: remove it from the pipeline.'],
+      ['script', ', which SandForge no longer supports: remove it from the pipeline.'],
+      ['loop', ', which SandForge no longer supports: remove it from the pipeline.'],
+      ['parallel', ', which SandForge no longer supports: remove it from the pipeline.'],
     ])(
       'refuses a pipeline holding a %s step before any step runs, and History records it failed',
       async (type, reason) => {
@@ -764,7 +771,7 @@ describe('AutomationHandler', () => {
           expect.objectContaining({
             stepId: 's2',
             status: 'failed',
-            error: `Step "Do the work" is a ${type} step, ${reason}`,
+            error: `Step "Do the work" is a ${type} step${reason}`,
           }),
         ]);
         expect(result.error).toMatch(/^Pipeline did not start: /);

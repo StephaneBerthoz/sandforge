@@ -14,7 +14,12 @@ export interface StepTypeInfo {
   configSchema: Record<string, unknown>;
 }
 
-/** Registry of all available pipeline step types with their metadata */
+/**
+ * Registry of the pipeline step types a pipeline runs, with their metadata.
+ * Restore and Delete are not in it: they write to an org with no run of
+ * their own to bound them, and run only from their own pages. A pipeline
+ * saved with one still reads, and the executor refuses it before it starts.
+ */
 const STEP_REGISTRY: StepTypeInfo[] = [
   {
     type: 'seed',
@@ -44,14 +49,6 @@ const STEP_REGISTRY: StepTypeInfo[] = [
     configSchema: { orgId: { type: 'string' }, objects: { type: 'array' } },
   },
   {
-    type: 'restore',
-    label: 'Restore',
-    description: 'Restore data from a previous backup snapshot',
-    category: 'data',
-    icon: 'history',
-    configSchema: { backupId: { type: 'string' } },
-  },
-  {
     type: 'anonymize',
     label: 'Anonymize',
     description:
@@ -75,14 +72,6 @@ const STEP_REGISTRY: StepTypeInfo[] = [
       purgeHistory: { type: 'boolean', default: false },
       verify: { type: 'boolean', default: false },
     },
-  },
-  {
-    type: 'delete',
-    label: 'Delete',
-    description: 'Delete records matching specified criteria',
-    category: 'data',
-    icon: 'trash',
-    configSchema: { objectName: { type: 'string' }, where: { type: 'string' } },
   },
   // Their configurations are read by `pipelineCheckpointStepConfigSchema`
   // and `pipelineRewindStepConfigSchema`; the defaults here are theirs: a
