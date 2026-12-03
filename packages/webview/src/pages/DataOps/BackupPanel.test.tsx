@@ -834,12 +834,29 @@ describe('BackupPanel', () => {
       expect(screen.getByTestId('restore-set-confirm-objects').textContent).toContain(
         'Contact: 1,500 records',
       );
+      // Per batch of 200 of each slice: the recycle bin looked into, the
+      // org's values read, the write, and the write read again — 8 batches.
       expect(screen.getByTestId('restore-set-cost').textContent).toBe(
-        'About 16 requests, no Bulk API batch.',
+        'About 32 requests, no Bulk API batch.',
       );
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 
       expect(onRestoreSet).toHaveBeenCalledWith('set-1', undefined, { rewriteAll: false });
+    });
+
+    it('counts a batch per slice, and no read of the org’s values when every row is written back', () => {
+      render(<BackupPanel orgName="dev1" sets={[set]} onRestoreSet={vi.fn()} />);
+
+      fireEvent.click(screen.getByTestId('restore-set-set-1-all'));
+      fireEvent.click(screen.getByTestId('restore-rewrite-all'));
+
+      // Every slice again, restored or not: 5 + 5 + 3 batches, of three requests.
+      expect(screen.getByTestId('restore-set-confirm-objects').textContent).toContain(
+        'Contact: 2,500 records',
+      );
+      expect(screen.getByTestId('restore-set-cost').textContent).toBe(
+        'About 39 requests, no Bulk API batch.',
+      );
     });
 
     it('asks, of a set begun before DataOps erased a person, whether to bring them back, and sends it', () => {

@@ -75,6 +75,20 @@ export interface RestoreOptions {
 /** Rows a REST call writes back: a restore compares, then writes what differs, 200 a call. */
 const RESTORE_BATCH = 200;
 
+/**
+ * The requests a restore of these slices sends, about: each slice goes back
+ * from its own backup, 200 rows a batch, and a batch looks for its rows in
+ * the recycle bin, reads what the org holds, writes what differs and reads
+ * the write again (a before-save Flow or a trigger answers success and holds
+ * another value) — the read of the org's values left out when every row is
+ * written back. A wide object reads in more than one request; a batch with
+ * nothing to write sends neither the write nor its read: an estimate.
+ */
+function setRestoreRequests(slices: readonly { rows: number }[], rewriteAll: boolean): number {
+  const batches = slices.reduce((sum, s) => sum + Math.ceil(s.rows / RESTORE_BATCH), 0);
+  return batches * (rewriteAll ? 3 : 4);
+}
+
 const STATUS_VARIANT: Record<BackupStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
   pending: 'default',
   running: 'info',
@@ -388,7 +402,6 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       .filter((s) => s.objectApiName === name)
       .reduce((sum, s) => sum + s.rows, 0),
   }));
-  const askedRows = askedObjects.reduce((sum, o) => sum + o.records, 0);
 
   // Opened from a masking run's result, the tab brings the backup it named
   // into view: the list can be long, and nothing was selected any more.
@@ -970,7 +983,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
               </ul>
               <p data-testid="restore-set-cost">
                 {t('dataops.slices.set.cost', {
-                  requests: formatNumber(2 * Math.ceil(askedRows / RESTORE_BATCH)),
+                  requests: formatNumber(setRestoreRequests(askedSlices, options.rewriteAll)),
                 })}
               </p>
             </div>

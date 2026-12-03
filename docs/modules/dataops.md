@@ -752,7 +752,9 @@ sends no Bulk API batch.
 - **Restore all** puts back every slice not restored yet, **Restore slice
   _k_** that slice alone, again if it was. The question names the org, each
   object with its records, what the org runs as they are written back, and
-  about two requests per 200 records, no Bulk API batch. Each slice then goes
+  about four requests per 200 records of each slice -- the recycle bin looked
+  into, the org's values read, the write, the write read again -- three with
+  **Write every row of the backup back**, no Bulk API batch. Each slice then goes
   back in order, from its own backup, the way a backup's restore goes -- the
   records deleted since brought back from the recycle bin, only the rows that
   differ written -- under one read of what the org runs, one Production
