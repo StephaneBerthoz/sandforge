@@ -34,6 +34,7 @@ export * from './frozen.messages.js';
 export * from './checkpoint.messages.js';
 export * from './recovery.messages.js';
 export * from './maskingVerify.messages.js';
+export * from './localCopies.messages.js';
 
 import type {
   OrgListRequest,
@@ -316,6 +317,7 @@ import type {
   DataOpsAnonymizeVerifyOpenRequest,
   DataOpsAnonymizeVerifyOpenResponse,
 } from './maskingVerify.messages.js';
+import type { DataOpsCopiesRequest, DataOpsCopiesResponse } from './localCopies.messages.js';
 import type {
   PipelineRunResponse,
   PipelineStepUpdate,
@@ -803,6 +805,7 @@ export type WebViewToExtensionMessage =
   | DataOpsAnonymizeVerifyRequest
   | DataOpsAnonymizeVerifyExportRequest
   | DataOpsAnonymizeVerifyOpenRequest
+  | DataOpsCopiesRequest
   // Automation (pipeline + marketplace + migration + plugins)
   | PipelineExecuteRequest
   | PipelineListRequest
@@ -1109,6 +1112,7 @@ export type ExtensionToWebViewMessage =
   | DataOpsAnonymizeVerifyResponse
   | DataOpsAnonymizeVerifyExportResponse
   | DataOpsAnonymizeVerifyOpenResponse
+  | DataOpsCopiesResponse
   | DataOpsAutomationResponse
   | DataOpsErrorResponse
   // Automation

@@ -31,8 +31,7 @@ import { Input } from '../../components/ui/Input';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { formatNumber } from '../../utils/formatters';
 import { RemovalOutcomeView, RemovalPlanView, plannedRecords } from './RemovalPlanView';
-import { BackupsBeforeErasure } from './BackupsBeforeErasure';
-import { CheckpointsBeforeErasure } from './CheckpointsBeforeErasure';
+import { LocalCopiesBefore } from './LocalCopiesBefore';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import {
   accordPayloadOf,
@@ -576,16 +575,13 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
           {/* What the erasure muted of the org's automation, when its box was
               ticked: what it assigned, kept quiet and took back. */}
           <MutedAutomationResult muted={mutedByErasure} org={orgName} testId="dsr-erase-muted" />
-          {/* Each backup of the org on this machine was taken before the
-              erasure and holds the person's records: a restore brings them
-              back. Offered to be deleted once anything was erased. */}
+          {/* Each copy of the org this machine keeps — a backup, a checkpoint,
+              a snapshot of the command line or of an environment — was taken
+              before the erasure and holds the person's records: a restore or
+              a rewind brings them back. Offered to be deleted once anything
+              was erased. */}
           {erase.data?.outcome && !erase.data.dryRun && erase.data.outcome.done > 0 && (
-            <BackupsBeforeErasure orgId={orgId} />
-          )}
-          {/* So does each checkpoint of the org on this machine, which a
-              rewind would bring the person back from. */}
-          {erase.data?.outcome && !erase.data.dryRun && erase.data.outcome.done > 0 && (
-            <CheckpointsBeforeErasure orgId={orgId} />
+            <LocalCopiesBefore orgId={orgId} after="erasure" testId="dsr-backups" />
           )}
 
           <DangerConfirm

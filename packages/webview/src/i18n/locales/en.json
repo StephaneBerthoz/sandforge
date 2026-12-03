@@ -2487,18 +2487,10 @@
       "confirmTitle_other": "Erase {{formatted}} records?",
       "confirmAnonymize": "The fields listed are overwritten in the org, and this cannot be undone. Any backup of this org on this machine still holds these values: delete it once the erasure is done.",
       "confirmDelete": "The records, and what the org deletes along with them, go to the recycle bin, where they stay until it is emptied.",
-      "backupsBefore_one": "This org has a backup on this machine, taken before this erasure: it holds the person's records unencrypted, and restoring it brings them back.",
-      "backupsBefore_other": "This org has {{count}} backups on this machine, taken before this erasure: they hold the person's records unencrypted, and restoring one brings them back.",
-      "deleteBackupsBefore_one": "Delete this backup",
-      "deleteBackupsBefore_other": "Delete these {{count}} backups",
-      "checkpointsBefore_one": "This org has a checkpoint on this machine, taken before this erasure: it holds the person's records unencrypted, and a rewind to it brings them back.",
-      "checkpointsBefore_other": "This org has {{count}} checkpoints on this machine, taken before this erasure: they hold the person's records unencrypted, and a rewind to one brings them back.",
-      "deleteCheckpointsBefore_one": "Delete this checkpoint",
-      "deleteCheckpointsBefore_other": "Delete these {{count}} checkpoints",
-      "checkpointsDeleteConfirm_one": "Delete the checkpoint of this org kept on this machine? The records' values it holds unencrypted are gone for good, and so is the undo of its rewinds.",
-      "checkpointsDeleteConfirm_other": "Delete the {{count}} checkpoints of this org kept on this machine? The records' values they hold unencrypted are gone for good, and so is the undo of their rewinds.",
-      "checkpointsDeleted_one": "{{count}} checkpoint deleted from this machine.",
-      "checkpointsDeleted_other": "{{count}} checkpoints deleted from this machine."
+      "backupsBefore_one": "This machine keeps a copy of this org's records taken before this erasure: it holds the person's records unencrypted, and restoring or rewinding to it brings them back.",
+      "backupsBefore_other": "This machine keeps {{count}} copies of this org's records taken before this erasure: they hold the person's records unencrypted, and restoring or rewinding to one brings them back.",
+      "deleteBackupsBefore_one": "Delete this copy",
+      "deleteBackupsBefore_other": "Delete these {{count}} copies"
     },
     "dsrLog": {
       "title": "Request log",
@@ -2622,6 +2614,33 @@
       "taken_other": "The values before masking are kept in a backup of {{formatted}} records: Restore puts them back.",
       "openRestore": "Open in Backups",
       "refused": "No backup could be kept, so nothing was masked. An object holding more rows than one backup does is masked in slices: tick “Mask in slices” in the confirmation. To mask without a way back, untick “Keep the values first”."
+    },
+    "copies": {
+      "beforeMasking_one": "This machine keeps a copy of this org's records taken up to {{date}}, before this masking wrote over them: it holds their values unencrypted, and restoring or rewinding to it unmasks them.",
+      "beforeMasking_other": "This machine keeps {{count}} copies of this org's records taken up to {{date}}, before this masking wrote over them: they hold their values unencrypted, and restoring or rewinding to one unmasks them.",
+      "kind": {
+        "backup_one": "{{count}} backup of the Backups tab",
+        "backup_other": "{{count}} backups of the Backups tab",
+        "checkpoint_one": "{{count}} checkpoint, deleted with the journals of its rewinds",
+        "checkpoint_other": "{{count}} checkpoints, deleted with the journals of their rewinds",
+        "rewind_one": "{{count}} journal of a rewind, which holds the values it wrote over",
+        "rewind_other": "{{count}} journals of rewinds, which hold the values they wrote over",
+        "snapshot_one": "{{count}} snapshot of sandforge dataops or sandforge backup",
+        "snapshot_other": "{{count}} snapshots of sandforge dataops or sandforge backup",
+        "environment_one": "{{count}} snapshot of an environment's mask resource, which that environment's destroy deletes",
+        "environment_other": "{{count}} snapshots of an environment's mask resource, which that environment's destroy deletes"
+      },
+      "terminal_one": "The snapshot is deleted from a terminal: sandforge dataops copies lists it, with the line that deletes it.",
+      "terminal_other": "The {{count}} snapshots are deleted from a terminal: sandforge dataops copies lists each, with the line that deletes it.",
+      "unread_one": "A folder of this machine could not be read, and the copies it may hold are not counted: {{folders}}",
+      "unread_other": "{{count}} folders of this machine could not be read, and the copies they may hold are not counted: {{folders}}",
+      "attestationFirst": "Save the attestation first: once its snapshot is deleted, this masking can no longer be verified again nor put back.",
+      "delete_one": "Delete this copy",
+      "delete_other": "Delete these {{count}} copies",
+      "deleteConfirm_one": "Delete this copy of the org from this machine? The values it holds unencrypted are gone for good: a backup can no longer be restored, a checkpoint rewound to, nor a rewind to it undone.",
+      "deleteConfirm_other": "Delete these {{count}} copies of the org from this machine? The values they hold unencrypted are gone for good: no backup among them can be restored any more, no checkpoint rewound to, no rewind to one undone.",
+      "checkpointsDeleted_one": "{{count}} checkpoint deleted from this machine, with the journals of its rewinds.",
+      "checkpointsDeleted_other": "{{count}} checkpoints deleted from this machine, with the journals of their rewinds."
     },
     "verify": {
       "button": "Verify the masking",

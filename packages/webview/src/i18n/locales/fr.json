@@ -2487,18 +2487,10 @@
       "confirmTitle_other": "Effacer {{formatted}} enregistrements ?",
       "confirmAnonymize": "Les champs listés sont remplacés dans l'org, et c'est irréversible. Toute sauvegarde de cette org sur cette machine conserve encore ces valeurs : supprimez-la une fois l'effacement fait.",
       "confirmDelete": "Les enregistrements, et ce que l'org supprime en même temps qu'eux, vont dans la corbeille, où ils restent jusqu'à ce qu'elle soit vidée.",
-      "backupsBefore_one": "Cette org a une sauvegarde sur cette machine, prise avant cet effacement : elle conserve en clair les enregistrements de la personne, et la restaurer les fait revenir.",
-      "backupsBefore_other": "Cette org a {{count}} sauvegardes sur cette machine, prises avant cet effacement : elles conservent en clair les enregistrements de la personne, et en restaurer une les fait revenir.",
-      "deleteBackupsBefore_one": "Supprimer cette sauvegarde",
-      "deleteBackupsBefore_other": "Supprimer ces {{count}} sauvegardes",
-      "checkpointsBefore_one": "Cette org a un point de contrôle sur cette machine, pris avant cet effacement : il conserve en clair les enregistrements de la personne, et un retour arrière vers lui les fait revenir.",
-      "checkpointsBefore_other": "Cette org a {{count}} points de contrôle sur cette machine, pris avant cet effacement : ils conservent en clair les enregistrements de la personne, et un retour arrière vers l'un d'eux les fait revenir.",
-      "deleteCheckpointsBefore_one": "Supprimer ce point de contrôle",
-      "deleteCheckpointsBefore_other": "Supprimer ces {{count}} points de contrôle",
-      "checkpointsDeleteConfirm_one": "Supprimer le point de contrôle de cette org conservé sur cette machine ? Les valeurs qu'il conserve en clair disparaissent pour de bon, et l'annulation de ses retours arrière aussi.",
-      "checkpointsDeleteConfirm_other": "Supprimer les {{count}} points de contrôle de cette org conservés sur cette machine ? Les valeurs qu'ils conservent en clair disparaissent pour de bon, et l'annulation de leurs retours arrière aussi.",
-      "checkpointsDeleted_one": "{{count}} point de contrôle supprimé de cette machine.",
-      "checkpointsDeleted_other": "{{count}} points de contrôle supprimés de cette machine."
+      "backupsBefore_one": "Cette machine conserve une copie des enregistrements de cette org prise avant cet effacement : elle contient en clair les enregistrements de la personne, et la restaurer ou y revenir les fait revenir.",
+      "backupsBefore_other": "Cette machine conserve {{count}} copies des enregistrements de cette org prises avant cet effacement : elles contiennent en clair les enregistrements de la personne, et en restaurer une ou y revenir les fait revenir.",
+      "deleteBackupsBefore_one": "Supprimer cette copie",
+      "deleteBackupsBefore_other": "Supprimer ces {{count}} copies"
     },
     "dsrLog": {
       "title": "Journal des demandes",
@@ -2622,6 +2614,33 @@
       "taken_other": "Les valeurs d'avant le masquage sont conservées dans une sauvegarde de {{formatted}} enregistrements : Restaurer les remet.",
       "openRestore": "Ouvrir dans Sauvegardes",
       "refused": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. Un objet qui compte plus de lignes qu'une sauvegarde n'en contient se masque par tranches : cochez « Masquer par tranches » dans la confirmation. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs »."
+    },
+    "copies": {
+      "beforeMasking_one": "Cette machine conserve une copie des enregistrements de cette org prise jusqu'au {{date}}, avant que ce masquage ne les écrase : elle contient leurs valeurs en clair, et la restaurer ou y revenir les démasque.",
+      "beforeMasking_other": "Cette machine conserve {{count}} copies des enregistrements de cette org prises jusqu'au {{date}}, avant que ce masquage ne les écrase : elles contiennent leurs valeurs en clair, et en restaurer une ou y revenir les démasque.",
+      "kind": {
+        "backup_one": "{{count}} sauvegarde de l'onglet Sauvegardes",
+        "backup_other": "{{count}} sauvegardes de l'onglet Sauvegardes",
+        "checkpoint_one": "{{count}} point de contrôle, supprimé avec les journaux de ses retours arrière",
+        "checkpoint_other": "{{count}} points de contrôle, supprimés avec les journaux de leurs retours arrière",
+        "rewind_one": "{{count}} journal d'un retour arrière, qui contient les valeurs qu'il a écrasées",
+        "rewind_other": "{{count}} journaux de retours arrière, qui contiennent les valeurs qu'ils ont écrasées",
+        "snapshot_one": "{{count}} instantané de sandforge dataops ou de sandforge backup",
+        "snapshot_other": "{{count}} instantanés de sandforge dataops ou de sandforge backup",
+        "environment_one": "{{count}} instantané de la ressource mask d'un environnement, que le destroy de cet environnement supprime",
+        "environment_other": "{{count}} instantanés de la ressource mask d'un environnement, que le destroy de cet environnement supprime"
+      },
+      "terminal_one": "L'instantané se supprime depuis un terminal : sandforge dataops copies le liste, avec la ligne qui le supprime.",
+      "terminal_other": "Les {{count}} instantanés se suppriment depuis un terminal : sandforge dataops copies liste chacun, avec la ligne qui le supprime.",
+      "unread_one": "Un dossier de cette machine n'a pas pu être lu, et les copies qu'il peut contenir ne sont pas comptées : {{folders}}",
+      "unread_other": "{{count}} dossiers de cette machine n'ont pas pu être lus, et les copies qu'ils peuvent contenir ne sont pas comptées : {{folders}}",
+      "attestationFirst": "Enregistrez d'abord l'attestation : une fois son instantané supprimé, ce masquage ne peut plus être vérifié de nouveau ni annulé.",
+      "delete_one": "Supprimer cette copie",
+      "delete_other": "Supprimer ces {{count}} copies",
+      "deleteConfirm_one": "Supprimer cette copie de l'org de cette machine ? Les valeurs qu'elle contient en clair disparaissent définitivement : une sauvegarde ne peut plus être restaurée, on ne peut plus revenir à un point de contrôle, ni annuler un retour arrière vers lui.",
+      "deleteConfirm_other": "Supprimer ces {{count}} copies de l'org de cette machine ? Les valeurs qu'elles contiennent en clair disparaissent définitivement : aucune sauvegarde parmi elles ne peut plus être restaurée, on ne peut plus revenir à aucun de ces points de contrôle, ni annuler un retour arrière vers l'un d'eux.",
+      "checkpointsDeleted_one": "{{count}} point de contrôle supprimé de cette machine, avec les journaux de ses retours arrière.",
+      "checkpointsDeleted_other": "{{count}} points de contrôle supprimés de cette machine, avec les journaux de leurs retours arrière."
     },
     "verify": {
       "button": "Vérifier le masquage",

@@ -23,6 +23,7 @@ import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
+import { useMessageListener } from '../../hooks/useMessageBus';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
@@ -834,6 +835,13 @@ export const DataOpsPage: React.FC = () => {
     });
     deleteBackupsMutation.reset();
   }, [deleteBackupsMutation, openedBackupId, refetchBackups, addNotification, t]);
+
+  // Deleted from what an erasure or a verified masking offers, a backup stayed
+  // listed here, Restore beside it, until the page was opened again. The
+  // page's own deletion is asked again above.
+  useMessageListener<BackupDeleteResult>('backup:delete:result', (message) => {
+    if (message.correlationId !== deleteBackupsMutation.requestId) refetchBackups.current();
+  });
 
   const handleSaveTemplate = (draft: AnonymizationTemplateDraft) => {
     setError(null);

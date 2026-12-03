@@ -15563,7 +15563,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
-    test('DataOps compliance after an erasure, offering to delete the backups taken before it', async ({
+    test('DataOps compliance after an erasure, offering to delete the copies taken before it', async ({
       page,
     }) => {
       const requestId = '5b0a9b8c-4444-4000-8000-000000000000';
@@ -15704,32 +15704,143 @@ for (const theme of STATE_THEMES) {
       await expect(page.getByTestId('dsr-erase-muted-released')).toHaveText(
         'Taken back as the run ended: Flow_Bypass.',
       );
-      await expect
-        .poll(async () => (await bridge.getMessages('backup:list')).length)
-        .toBeGreaterThan(1);
-      const [listing] = (await bridge.getMessages('backup:list')).slice(-1);
-      await sendExtensionMessage(page, {
-        type: 'backup:list:result',
-        id: 'resp-listing',
-        correlationId: String(listing?.id),
-        payload: {
-          backups: [
-            {
-              operationId: 'bk-before',
-              orgId: DEV_SANDBOX.id,
-              timestamp: '2026-09-20T10:00:00.000Z',
-              totalRecords: 120,
-              totalSize: 0,
-              status: 'completed',
-              objectResults: [{ objectApiName: 'Contact', recordCount: 120, truncated: false }],
-            },
-          ],
-        },
+      // What the machine keeps of the org from before, in every store: the
+      // panel deletes the backup and the checkpoint, a terminal the snapshot.
+      await bridge.waitForMessage('dataops:copies', { timeout: 10_000 });
+      await answerAll(page, 'dataops:copies', 'dataops:copies:response', {
+        organizationIds: ['00Dxx0000001234EAA'],
+        copies: [
+          {
+            kind: 'backup',
+            id: 'bk-before',
+            takenAt: '2026-09-20T10:00:00.000Z',
+            records: 120,
+            objects: ['Contact'],
+          },
+          {
+            kind: 'checkpoint',
+            id: 'ck-20260919-080000-a1b2',
+            takenAt: '2026-09-19T08:01:00.000Z',
+            records: 300,
+            objects: ['Account', 'Contact'],
+            folder: '/home/me/.sandforge/checkpoints/00Dxx0000001234EAA/ck-20260919-080000-a1b2',
+          },
+          {
+            kind: 'snapshot',
+            id: 'cli-op-1',
+            takenAt: '2026-09-18T10:00:00.000Z',
+            records: 40,
+            objects: ['Contact'],
+            folder: '/home/me/.sandforge/backups',
+          },
+        ],
+        unread: [{ folder: '/home/me/.sandforge/env', reason: 'EACCES' }],
       });
       await expect(page.getByTestId('dsr-backups-before')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('dsr-backups-terminal')).toBeVisible();
+      await expect(page.getByTestId('dsr-backups-unread')).toBeVisible();
       await expectReadable(page, theme);
       await page.getByTestId('dsr-backups-delete').click();
       await expect(page.getByTestId('dsr-backups-delete-confirm')).toBeVisible();
+      await expectReadable(page, theme);
+    });
+
+    test('DataOps Backups after a masking verified clean, offering to delete the copies taken up to its snapshot', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'dataops', theme);
+      await bridge.seedOrgs(MOCK_ORGS);
+      await page.getByTestId('dataops-page').waitFor({ timeout: 10_000 });
+      await bridge.waitForMessage('backup:list', { timeout: 10_000 });
+      await answerAll(page, 'backup:list', 'backup:list:result', {
+        backups: [
+          {
+            operationId: 'run-1-snapshot',
+            orgId: MOCK_ORGS[0].id,
+            timestamp: '2026-10-02T10:00:00.000Z',
+            totalRecords: 3,
+            totalSize: 0,
+            status: 'completed',
+            objectResults: [{ objectApiName: 'Contact', recordCount: 3, truncated: false }],
+            masking: { templateId: 'tpl-gdpr-standard', templateName: 'GDPR Standard' },
+          },
+        ],
+      });
+      await answerAll(
+        page,
+        'dataops:anonymization-templates',
+        'dataops:anonymization-templates:response',
+        { templates: [] },
+      );
+      await page.getByTestId('page-tab-backup').click();
+      await page.getByTestId('masking-verify-btn').click();
+      await bridge.waitForMessage('dataops:anonymize:verify', { timeout: 10_000 });
+      await answerAll(page, 'dataops:anonymize:verify', 'dataops:anonymize:verify:response', {
+        verificationId: 'v-1',
+        backupId: 'run-1-snapshot',
+        from: 'snapshot',
+        org: { name: 'dev1', type: 'Sandbox' },
+        template: { id: 'tpl-gdpr-standard', name: 'GDPR Standard' },
+        rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake' }],
+        keptAt: '2026-10-02T10:00:00.000Z',
+        runId: 'run-1',
+        objects: [
+          {
+            objectApiName: 'Contact',
+            kept: 3,
+            verified: 3,
+            gone: 0,
+            notRead: 0,
+            fields: [
+              { fieldApiName: 'Email', method: 'fake', compared: 3, left: 0, asItsRuleWrites: 0 },
+            ],
+            elsewhere: [],
+            textFields: 4,
+          },
+        ],
+        totals: {
+          kept: 3,
+          verified: 3,
+          valuesLeft: 0,
+          foundElsewhere: 0,
+          gone: 0,
+          notRead: 0,
+          notKept: 0,
+          historyLeft: 0,
+        },
+        reads: { requests: 2, maxRequests: 1000, stoppedAtBound: false, durationMs: 900 },
+        verdict: 'clean',
+        verifiedAt: '2026-10-02T11:00:00.000Z',
+        history: null,
+      });
+      await bridge.waitForMessage('dataops:copies', { timeout: 10_000 });
+      await answerAll(page, 'dataops:copies', 'dataops:copies:response', {
+        organizationIds: ['00Dxx0000001234EAA'],
+        before: '2026-10-02T10:00:00.000Z',
+        copies: [
+          {
+            kind: 'backup',
+            id: 'run-1-snapshot',
+            takenAt: '2026-10-02T10:00:00.000Z',
+            records: 3,
+            objects: ['Contact'],
+            origin: 'masking',
+          },
+          {
+            kind: 'environment',
+            id: 'cli-env-1',
+            takenAt: '2026-10-01T10:00:00.000Z',
+            records: 3,
+            objects: ['Contact'],
+            folder: '/home/me/.sandforge/env/00Dxx0000001234EAA/dev/dataops/contacts',
+            environment: { name: 'dev', resource: 'contacts' },
+          },
+        ],
+        unread: [],
+      });
+      await expect(page.getByTestId('masking-copies-before')).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId('masking-copies-delete').click();
+      await expect(page.getByTestId('masking-copies-delete-confirm')).toBeVisible();
       await expectReadable(page, theme);
     });
 

@@ -926,6 +926,14 @@ export const dataOpsBackupExportPayloadSchema = z.object({
   orgId: orgIdSchema,
   operationId: z.string().min(1).max(200),
 });
+/**
+ * `dataops:copies`: what this machine keeps in clear of an org's records,
+ * only the copies taken up to `before` when it is given.
+ */
+export const dataOpsCopiesPayloadSchema = z.object({
+  orgId: orgIdSchema,
+  before: z.iso.datetime({ offset: true }).optional(),
+});
 /** `backup:delete`: the backups of an org to delete, or every one of them when none is named. */
 export const dataOpsBackupDeletePayloadSchema = z.object({
   orgId: orgIdSchema,

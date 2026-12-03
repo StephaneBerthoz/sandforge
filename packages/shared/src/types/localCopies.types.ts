@@ -1,0 +1,66 @@
+/**
+ * What this machine keeps in clear of an org's records, store by store: the
+ * inventory an erasure and a verified masking read before offering to delete
+ * the copies taken before them, and `sandforge dataops copies` prints.
+ *
+ * The copies were kept in five places that knew nothing of each other: the
+ * panel's backups, the command line's snapshots, the snapshots of an
+ * environment's mask resource, the checkpoints, and the journals of their
+ * rewinds. After an erasure the page said how many backups of the org the
+ * machine kept, and read the panel's alone; a masking verified said nothing
+ * of the snapshot that held the values it wrote over.
+ *
+ * Counts, dates, object names and folders: never a value, never a record Id.
+ */
+
+/** Where a copy is kept, which says who deletes it. */
+export type LocalCopyKind =
+  /** A backup of the DataOps panel, in the editor's storage: the panel deletes it. */
+  | 'backup'
+  /** A snapshot of `sandforge dataops` or `sandforge backup`, in their store: `sandforge backup --delete`. */
+  | 'snapshot'
+  /** A snapshot of an environment's mask resource, beside its state: that environment's destroy deletes it. */
+  | 'environment'
+  /** A checkpoint, of the panel or `sandforge checkpoint` alike: either deletes it, with its rewinds' journals. */
+  | 'checkpoint'
+  /** The journal of a rewind, which holds the values the rewind wrote over: deleted with its checkpoint. */
+  | 'rewind';
+
+/** One copy of an org's records kept on this machine. */
+export interface LocalCopy {
+  kind: LocalCopyKind;
+  /** A backup's, a set of slices', a checkpoint's or a rewind's id. */
+  id: string;
+  /** When its values were read from the org; absent when it does not say, a backup kept before dates were. */
+  takenAt?: string;
+  /** The records it holds; absent for a rewind's journal. */
+  records?: number;
+  /** The objects it holds, by API name. */
+  objects: string[];
+  /** What it was taken for: the snapshot of a masking, what a Sync run wrote over, a backup in slices. */
+  origin?: 'masking' | 'sync' | 'slices';
+  /** The Organization Id it was taken of, when it says. */
+  organizationId?: string;
+  /** The folder it is kept in; absent for a backup of the panel, kept in the editor's own storage. */
+  folder?: string;
+  /** Of an environment's snapshot: the environment and its mask resource. */
+  environment?: { name: string; resource: string };
+  /** Of a rewind's journal: the checkpoint it is kept in, and deleted with. */
+  checkpointId?: string;
+}
+
+/** A place of this machine that could not be read: its copies are not counted. */
+export interface LocalCopiesUnread {
+  folder: string;
+  reason: string;
+}
+
+/** What this machine keeps of one org, newest first. */
+export interface LocalCopiesFound {
+  /** The Organization Ids the copies listed were taken of. */
+  organizationIds: string[];
+  /** Set when only the copies taken up to this instant were asked for: those that hold the values of before. */
+  before?: string;
+  copies: LocalCopy[];
+  unread: LocalCopiesUnread[];
+}

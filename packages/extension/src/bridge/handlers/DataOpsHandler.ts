@@ -20,6 +20,7 @@ import type {
   DataOpsAutomationRefusal,
   DataOpsWriteAccord,
   ListedAnonymizationTemplate,
+  LocalCopiesFound,
   MaskingDuplicatesWritten,
   MaskingHistoryObject,
   MutedAutomation,
@@ -97,6 +98,7 @@ import {
   dataOpsBackupObjectsPayloadSchema,
   dataOpsBackupExportPayloadSchema,
   dataOpsBackupDeletePayloadSchema,
+  dataOpsCopiesPayloadSchema,
   dataOpsRollbackPayloadSchema,
   dataOpsAnonymizePayloadSchema,
   dataOpsAutomationPayloadSchema,
@@ -110,6 +112,7 @@ import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { resolveOrgTier, getQueryLimits } from '../../core/common/queryLimits.js';
 import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { journalRootOf, orgNamesOf, readLocalCopies } from '../../modules/dataops/localCopies.js';
 import type { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import {
   NotHeldTally,
@@ -322,6 +325,7 @@ const DATAOPS_TYPES = new Set([
   'backup:objects',
   'backup:export',
   'backup:delete',
+  'dataops:copies',
   'dataops:rollback',
   'dataops:anonymize',
   'dataops:anonymization-templates',
@@ -2064,6 +2068,9 @@ export class DataOpsHandler implements DomainHandler {
       case 'backup:delete':
         await this.handleBackupDelete(msg);
         return true;
+      case 'dataops:copies':
+        await this.handleLocalCopies(msg);
+        return true;
       case 'dataops:rollback':
         await this.writing.during(payloadText(msg, 'orgId'), () => this.handleRollback(msg));
         return true;
@@ -3802,6 +3809,36 @@ export class DataOpsHandler implements DomainHandler {
     });
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id} count=${backups.length}`);
+  }
+
+  /**
+   * `dataops:copies`: what this machine keeps in clear of an org's records —
+   * the panel's backups, the command line's snapshots, an environment's mask
+   * snapshots, the checkpoints and their rewinds' journals — read from its
+   * stores alone, no org asked. An erasure and a verified masking ask it for
+   * the copies taken before them, which hold the values they wrote over.
+   */
+  private async handleLocalCopies(msg: InboundRequest): Promise<void> {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const parsed = validatePayload(dataOpsCopiesPayloadSchema, msg, 'dataops:error', this.deps);
+    if (!parsed) return;
+    let found: LocalCopiesFound;
+    try {
+      found = await readLocalCopies(
+        orgNamesOf(parsed.orgId, this.deps.orgManager.getOrg(parsed.orgId)),
+        { journalRoot: journalRootOf(), window: this.deps.configStore },
+        parsed.before,
+      );
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, 'dataops:copies', 'dataops:error', msg, err);
+      return;
+    }
+    for (const place of found.unread) {
+      this.deps.log(`[WARN] dataops:copies: ${place.folder} not read (${place.reason})`);
+    }
+    const response = buildResponse(this.deps, msg, 'dataops:copies:response', { ...found });
+    this.deps.broker.postToWebview(response);
+    this.deps.log(`[TX] ${response.type} id=${response.id} count=${found.copies.length}`);
   }
 
   /**

@@ -2487,18 +2487,10 @@
       "confirmTitle_other": "¿Borrar {{formatted}} registros?",
       "confirmAnonymize": "Los campos listados se sobrescriben en la org, y no se puede deshacer. Cualquier respaldo de esta org en este equipo sigue guardando estos valores: elimínelo una vez hecho el borrado.",
       "confirmDelete": "Los registros, y lo que la org elimina junto con ellos, van a la papelera, donde quedan hasta que se vacía.",
-      "backupsBefore_one": "Esta org tiene un respaldo en este equipo, hecho antes de este borrado: guarda en claro los registros de la persona, y restaurarlo los trae de vuelta.",
-      "backupsBefore_other": "Esta org tiene {{count}} respaldos en este equipo, hechos antes de este borrado: guardan en claro los registros de la persona, y restaurar uno los trae de vuelta.",
-      "deleteBackupsBefore_one": "Eliminar este respaldo",
-      "deleteBackupsBefore_other": "Eliminar estos {{count}} respaldos",
-      "checkpointsBefore_one": "Esta org tiene un punto de control en este equipo, tomado antes de este borrado: guarda en claro los registros de la persona, y un retroceso a él los trae de vuelta.",
-      "checkpointsBefore_other": "Esta org tiene {{count}} puntos de control en este equipo, tomados antes de este borrado: guardan en claro los registros de la persona, y un retroceso a uno de ellos los trae de vuelta.",
-      "deleteCheckpointsBefore_one": "Eliminar este punto de control",
-      "deleteCheckpointsBefore_other": "Eliminar estos {{count}} puntos de control",
-      "checkpointsDeleteConfirm_one": "¿Eliminar el punto de control de esta org guardado en este equipo? Los valores que guarda en claro desaparecen para siempre, y también deshacer sus retrocesos.",
-      "checkpointsDeleteConfirm_other": "¿Eliminar los {{count}} puntos de control de esta org guardados en este equipo? Los valores que guardan en claro desaparecen para siempre, y también deshacer sus retrocesos.",
-      "checkpointsDeleted_one": "{{count}} punto de control eliminado de este equipo.",
-      "checkpointsDeleted_other": "{{count}} puntos de control eliminados de este equipo."
+      "backupsBefore_one": "Este equipo guarda una copia de los registros de esta org hecha antes de este borrado: guarda en claro los registros de la persona, y restaurarla o retroceder a ella los trae de vuelta.",
+      "backupsBefore_other": "Este equipo guarda {{count}} copias de los registros de esta org hechas antes de este borrado: guardan en claro los registros de la persona, y restaurar una o retroceder a ella los trae de vuelta.",
+      "deleteBackupsBefore_one": "Eliminar esta copia",
+      "deleteBackupsBefore_other": "Eliminar estas {{count}} copias"
     },
     "dsrLog": {
       "title": "Registro de solicitudes",
@@ -2622,6 +2614,33 @@
       "taken_other": "Los valores anteriores al enmascaramiento se conservan en un respaldo de {{formatted}} registros: Restaurar los devuelve.",
       "openRestore": "Abrir en Respaldos",
       "refused": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. Un objeto con más filas de las que guarda un respaldo se enmascara por tramos: marque «Enmascarar por tramos» en la confirmación. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores»."
+    },
+    "copies": {
+      "beforeMasking_one": "Este equipo guarda una copia de los registros de esta org hecha hasta el {{date}}, antes de que este enmascaramiento los sobrescribiera: guarda sus valores en claro, y restaurarla o retroceder a ella los desenmascara.",
+      "beforeMasking_other": "Este equipo guarda {{count}} copias de los registros de esta org hechas hasta el {{date}}, antes de que este enmascaramiento los sobrescribiera: guardan sus valores en claro, y restaurar una o retroceder a ella los desenmascara.",
+      "kind": {
+        "backup_one": "{{count}} respaldo de la pestaña Respaldos",
+        "backup_other": "{{count}} respaldos de la pestaña Respaldos",
+        "checkpoint_one": "{{count}} punto de control, eliminado con los diarios de sus retrocesos",
+        "checkpoint_other": "{{count}} puntos de control, eliminados con los diarios de sus retrocesos",
+        "rewind_one": "{{count}} diario de un retroceso, que guarda los valores que sobrescribió",
+        "rewind_other": "{{count}} diarios de retrocesos, que guardan los valores que sobrescribieron",
+        "snapshot_one": "{{count}} instantánea de sandforge dataops o sandforge backup",
+        "snapshot_other": "{{count}} instantáneas de sandforge dataops o sandforge backup",
+        "environment_one": "{{count}} instantánea del recurso mask de un entorno, que el destroy de ese entorno elimina",
+        "environment_other": "{{count}} instantáneas del recurso mask de un entorno, que el destroy de ese entorno elimina"
+      },
+      "terminal_one": "La instantánea se elimina desde una terminal: sandforge dataops copies la lista, con la línea que la elimina.",
+      "terminal_other": "Las {{count}} instantáneas se eliminan desde una terminal: sandforge dataops copies lista cada una, con la línea que la elimina.",
+      "unread_one": "No se pudo leer una carpeta de este equipo, y las copias que pueda guardar no se cuentan: {{folders}}",
+      "unread_other": "No se pudieron leer {{count}} carpetas de este equipo, y las copias que puedan guardar no se cuentan: {{folders}}",
+      "attestationFirst": "Guarde primero la certificación: una vez eliminada su instantánea, este enmascaramiento ya no se puede volver a verificar ni deshacer.",
+      "delete_one": "Eliminar esta copia",
+      "delete_other": "Eliminar estas {{count}} copias",
+      "deleteConfirm_one": "¿Eliminar esta copia de la org de este equipo? Los valores que guarda en claro desaparecen para siempre: un respaldo ya no se podrá restaurar, ni retroceder a un punto de control, ni deshacer un retroceso a él.",
+      "deleteConfirm_other": "¿Eliminar estas {{count}} copias de la org de este equipo? Los valores que guardan en claro desaparecen para siempre: ningún respaldo entre ellas se podrá restaurar, ni retroceder a ningún punto de control, ni deshacer ningún retroceso a uno de ellos.",
+      "checkpointsDeleted_one": "{{count}} punto de control eliminado de este equipo, con los diarios de sus retrocesos.",
+      "checkpointsDeleted_other": "{{count}} puntos de control eliminados de este equipo, con los diarios de sus retrocesos."
     },
     "verify": {
       "button": "Verificar el enmascaramiento",

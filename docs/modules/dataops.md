@@ -126,7 +126,9 @@ and **Delete**:
   that setting existed is kept until you delete it: the retention counts from
   the first start that had it, so an upgrade never takes a backup away. The Backups tab deletes
   one, or every backup of the org; disconnecting an org asks whether its
-  backups go with it, and an erasure offers to delete those taken before it.
+  backups go with it, and an erasure, or a masking verified with no value
+  left, offers to delete those taken before it, with the checkpoints
+  ([What this machine keeps of an org](#what-this-machine-keeps-of-an-org)).
   A set of slices is never one of the ten: it goes whole, its age counted
   from when it last moved, and a slice is never deleted alone (see
   [Restoring and keeping a set](#restoring-and-keeping-a-set))
@@ -987,6 +989,67 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
   field in counts, without a record Id (see
   [Automation](automation.md#step-types))
 
+### What this machine keeps of an org
+
+A backup, a checkpoint, the backup **Keep the values first** takes, the
+journal of a rewind: each holds records' values unencrypted on this machine,
+and restoring or rewinding to one brings back what an erasure or a masking
+wrote over. They are kept in five places, which the page reads as one:
+
+- the backups of the **Backups** tab, in the editor's storage;
+- the snapshots of `sandforge dataops` and `sandforge backup`, in `backups/`
+  of the folder `SANDFORGE_JOURNAL_DIR` names, `~/.sandforge` by default;
+- the snapshots of an environment's mask resource, in
+  `env/<Organization Id>/<environment>/dataops/<resource>/` of that folder,
+  until the environment's destroy deletes them;
+- the checkpoints, in its `checkpoints/`, the panel's and the command line's
+  alike;
+- the journals of their rewinds, in each checkpoint's `rewinds/`, until Undo
+  can no longer bring anything back.
+
+An org's copies are those taken under its entry in the list of orgs, its
+alias or its username, and every other one of the Organization Id they were
+taken of: the org under another alias, a sandbox under the alias it kept
+through a refresh. What is read is counts, dates, objects and folders, never
+a value, from this machine alone: no org is asked. A folder that cannot be
+read is named, and its copies are not counted.
+
+- **After an erasure**, once anything was erased, the section lists by kind
+  the copies of the org this machine keeps, every one taken before it, and
+  offers to delete the backups and the checkpoints, with the journals of
+  their rewinds, after a question that says none can be restored, rewound to
+  or undone any more.
+- **After a masking verified with no value left**, Verify the masking lists
+  the copies taken up to the backup Keep the values first took, that backup
+  among them, and offers the same. It says to save the attestation first:
+  once that backup is gone, the masking can no longer be verified again nor
+  put back. A verification that finds a value left, or cannot say when the
+  values were kept, offers nothing: the backup is what a masking run again,
+  or a restore, reads.
+- **The snapshots of the command line and of an environment** are named and
+  counted, and deleted from a terminal, which `sandforge dataops copies`
+  gives the line for. The Backups tab asks for its list again once backups
+  are deleted from either offer.
+
+From the command line, without the editor and reaching no org:
+
+```sh
+npx sandforge dataops copies --org <alias|username|00D…> [--before 2026-11-20T10:00:00Z] [--json]
+```
+
+It names each copy with when it was taken, its records and objects, its
+folder, and the line that deletes it: `sandforge backup --delete <id>` for a
+snapshot, with `--store` when it is not in the default store; `sandforge
+checkpoint delete --org <alias> --checkpoint <id>` for a checkpoint, the
+journals of its rewinds with it. An environment's snapshot goes with that
+environment's `sandforge env destroy`, or an apply once its resource is gone
+from the file. `--org` given an Organization Id names the copies of that org
+under any alias; `--before <instant>` keeps those taken up to it;
+`--store <dir>` reads that store in place of the default one; `--json` gives
+them, each with its `deleteLine`. The editor's own backups are not read from a
+terminal: the Backups tab lists them. It writes and deletes nothing: exit `0`,
+or `3` when a folder could not be read.
+
 ### Personal data (GDPR/CCPA)
 
 Find which fields hold personal data, then handle a data subject request: find
@@ -1107,12 +1170,14 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   fields it overwrites for the person's records, and its confirmation offers
   to delete those lines once it has written, where the user may (see
   [Field history](#field-history))
-- A backup taken before the erasure still holds the person's records;
-  restoring it brings them back. Once anything was erased, the section says
-  how many backups of the org this machine keeps and offers to delete them
-- So does a checkpoint of the org taken before it: the section says how many
-  this machine keeps and offers to delete them, with the undo of their
-  rewinds. Kept, a rewind to one is refused unless the people erased since are
+- A copy of the org taken before the erasure still holds the person's
+  records -- a backup, a checkpoint and the journals of its rewinds, a
+  snapshot of the command line or of an environment's mask resource -- and
+  restoring or rewinding to it brings them back. Once anything was erased,
+  the section lists what this machine keeps of the org and offers to delete
+  the backups and the checkpoints (see
+  [What this machine keeps of an org](#what-this-machine-keeps-of-an-org)).
+  A checkpoint kept is not rewound to unless the people erased since are
   accepted back (see [Checkpoint](checkpoint.md#the-preview)): every erasure,
   and every masking run, keeps as it ends its date and the objects or the
   `Object.Field` it wrote, never a value nor an Id, beside the org's

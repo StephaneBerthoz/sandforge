@@ -712,22 +712,31 @@ test.describe('DataOps — Compliance', () => {
       timeout: 10_000,
     });
     // The org's checkpoints on this machine were taken before the erasure and
-    // hold the person: offered to be deleted, as its backups are.
+    // hold the person: offered to be deleted, with its backups, from the one
+    // inventory of what this machine keeps of the org.
     await expect
-      .poll(async () => (await outgoing(page, 'checkpoint:list')).length)
+      .poll(async () => (await outgoing(page, 'dataops:copies')).length)
       .toBeGreaterThan(0);
-    await respondToLast(page, 'checkpoint:list', 'checkpoint:list:response', {
-      checkpoints: [
+    await respondToLast(page, 'dataops:copies', 'dataops:copies:response', {
+      organizationIds: ['00D000000000001AAA'],
+      copies: [
         {
-          checkpointId: 'ck-20261022-140512-a1b2',
+          kind: 'checkpoint',
+          id: 'ck-20261022-140512-a1b2',
+          takenAt: '2026-10-22T14:05:12.000Z',
+          records: 12,
+          objects: ['Contact'],
           organizationId: '00D000000000001AAA',
-          valid: true,
         },
       ],
+      unread: [],
     });
-    await expect(page.getByTestId('dsr-checkpoints-before')).toContainText(
-      'This org has a checkpoint on this machine, taken before this erasure',
+    await expect(page.getByTestId('dsr-backups-before')).toContainText(
+      "This machine keeps a copy of this org's records taken before this erasure",
       { timeout: 10_000 },
+    );
+    await expect(page.getByTestId('dsr-backups-kind-checkpoint')).toHaveText(
+      '1 checkpoint, deleted with the journals of its rewinds',
     );
 
     // The log is asked for again, and lists the request in counts.

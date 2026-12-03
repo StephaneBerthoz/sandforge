@@ -2487,18 +2487,10 @@
       "confirmTitle_other": "{{formatted}} Datensätze löschen?",
       "confirmAnonymize": "Die aufgeführten Felder werden in der Org überschrieben, und das ist nicht umkehrbar. Jede Sicherung dieser Org auf diesem Rechner enthält diese Werte weiterhin: Löschen Sie sie, sobald die Datensätze gelöscht sind.",
       "confirmDelete": "Die Datensätze und alles, was die Org mit ihnen löscht, kommen in den Papierkorb und bleiben dort, bis er geleert wird.",
-      "backupsBefore_one": "Diese Org hat eine Sicherung auf diesem Rechner, die vor dieser Löschung erstellt wurde: Sie enthält die Datensätze der Person im Klartext, und eine Wiederherstellung bringt sie zurück.",
-      "backupsBefore_other": "Diese Org hat {{count}} Sicherungen auf diesem Rechner, die vor dieser Löschung erstellt wurden: Sie enthalten die Datensätze der Person im Klartext, und die Wiederherstellung einer davon bringt sie zurück.",
-      "deleteBackupsBefore_one": "Diese Sicherung löschen",
-      "deleteBackupsBefore_other": "Diese {{count}} Sicherungen löschen",
-      "checkpointsBefore_one": "Diese Org hat einen Prüfpunkt auf diesem Rechner, der vor dieser Löschung erstellt wurde: Er enthält die Datensätze der Person im Klartext, und ein Zurücksetzen darauf bringt sie zurück.",
-      "checkpointsBefore_other": "Diese Org hat {{count}} Prüfpunkte auf diesem Rechner, die vor dieser Löschung erstellt wurden: Sie enthalten die Datensätze der Person im Klartext, und ein Zurücksetzen auf einen davon bringt sie zurück.",
-      "deleteCheckpointsBefore_one": "Diesen Prüfpunkt löschen",
-      "deleteCheckpointsBefore_other": "Diese {{count}} Prüfpunkte löschen",
-      "checkpointsDeleteConfirm_one": "Den Prüfpunkt dieser Org auf diesem Rechner löschen? Die Werte, die er im Klartext enthält, sind endgültig weg, ebenso das Rückgängigmachen seiner Zurücksetzungen.",
-      "checkpointsDeleteConfirm_other": "Die {{count}} Prüfpunkte dieser Org auf diesem Rechner löschen? Die Werte, die sie im Klartext enthalten, sind endgültig weg, ebenso das Rückgängigmachen ihrer Zurücksetzungen.",
-      "checkpointsDeleted_one": "{{count}} Prüfpunkt von diesem Rechner gelöscht.",
-      "checkpointsDeleted_other": "{{count}} Prüfpunkte von diesem Rechner gelöscht."
+      "backupsBefore_one": "Dieser Rechner bewahrt eine Kopie der Datensätze dieser Org auf, die vor dieser Löschung erstellt wurde: Sie enthält die Datensätze der Person im Klartext, und eine Wiederherstellung oder ein Zurücksetzen darauf bringt sie zurück.",
+      "backupsBefore_other": "Dieser Rechner bewahrt {{count}} Kopien der Datensätze dieser Org auf, die vor dieser Löschung erstellt wurden: Sie enthalten die Datensätze der Person im Klartext, und die Wiederherstellung einer davon oder ein Zurücksetzen darauf bringt sie zurück.",
+      "deleteBackupsBefore_one": "Diese Kopie löschen",
+      "deleteBackupsBefore_other": "Diese {{count}} Kopien löschen"
     },
     "dsrLog": {
       "title": "Anfrageprotokoll",
@@ -2622,6 +2614,33 @@
       "taken_other": "Die Werte vor dem Maskieren sind in einer Sicherung von {{formatted}} Datensätzen aufbewahrt: „Wiederherstellen“ schreibt sie zurück.",
       "openRestore": "In „Sicherungen“ öffnen",
       "refused": "Es konnte keine Sicherung aufbewahrt werden, daher wurde nichts maskiert. Ein Objekt mit mehr Zeilen, als eine Sicherung enthält, wird in Abschnitten maskiert: Aktivieren Sie „In Abschnitten maskieren“ in der Bestätigung. Um ohne Weg zurück zu maskieren, deaktivieren Sie „Die Werte vorher aufbewahren“."
+    },
+    "copies": {
+      "beforeMasking_one": "Dieser Rechner bewahrt eine Kopie der Datensätze dieser Org auf, erstellt bis {{date}}, bevor diese Maskierung sie überschrieb: Sie enthält ihre Werte im Klartext, und eine Wiederherstellung oder ein Zurücksetzen darauf hebt die Maskierung auf.",
+      "beforeMasking_other": "Dieser Rechner bewahrt {{count}} Kopien der Datensätze dieser Org auf, erstellt bis {{date}}, bevor diese Maskierung sie überschrieb: Sie enthalten ihre Werte im Klartext, und die Wiederherstellung einer davon oder ein Zurücksetzen darauf hebt die Maskierung auf.",
+      "kind": {
+        "backup_one": "{{count}} Sicherung des Tabs Sicherungen",
+        "backup_other": "{{count}} Sicherungen des Tabs Sicherungen",
+        "checkpoint_one": "{{count}} Prüfpunkt, gelöscht mit den Journalen seiner Zurücksetzungen",
+        "checkpoint_other": "{{count}} Prüfpunkte, gelöscht mit den Journalen ihrer Zurücksetzungen",
+        "rewind_one": "{{count}} Journal einer Zurücksetzung, das die von ihr überschriebenen Werte enthält",
+        "rewind_other": "{{count}} Journale von Zurücksetzungen, die die von ihnen überschriebenen Werte enthalten",
+        "snapshot_one": "{{count}} Snapshot von sandforge dataops oder sandforge backup",
+        "snapshot_other": "{{count}} Snapshots von sandforge dataops oder sandforge backup",
+        "environment_one": "{{count}} Snapshot der mask-Ressource einer Umgebung, den das destroy dieser Umgebung löscht",
+        "environment_other": "{{count}} Snapshots der mask-Ressource einer Umgebung, die das destroy dieser Umgebung löscht"
+      },
+      "terminal_one": "Der Snapshot wird in einem Terminal gelöscht: sandforge dataops copies listet ihn mit der Zeile, die ihn löscht.",
+      "terminal_other": "Die {{count}} Snapshots werden in einem Terminal gelöscht: sandforge dataops copies listet jeden mit der Zeile, die ihn löscht.",
+      "unread_one": "Ein Ordner dieses Rechners konnte nicht gelesen werden, und die Kopien, die er enthalten kann, sind nicht mitgezählt: {{folders}}",
+      "unread_other": "{{count}} Ordner dieses Rechners konnten nicht gelesen werden, und die Kopien, die sie enthalten können, sind nicht mitgezählt: {{folders}}",
+      "attestationFirst": "Speichern Sie zuerst die Bescheinigung: Ist ihr Snapshot gelöscht, lässt sich diese Maskierung weder erneut prüfen noch rückgängig machen.",
+      "delete_one": "Diese Kopie löschen",
+      "delete_other": "Diese {{count}} Kopien löschen",
+      "deleteConfirm_one": "Diese Kopie der Org von diesem Rechner löschen? Die Werte, die sie im Klartext enthält, sind endgültig weg: Eine Sicherung lässt sich nicht mehr wiederherstellen, auf einen Prüfpunkt nicht mehr zurücksetzen, und ein Zurücksetzen darauf nicht mehr rückgängig machen.",
+      "deleteConfirm_other": "Diese {{count}} Kopien der Org von diesem Rechner löschen? Die Werte, die sie im Klartext enthalten, sind endgültig weg: Keine Sicherung darunter lässt sich mehr wiederherstellen, auf keinen Prüfpunkt mehr zurücksetzen, und kein Zurücksetzen darauf mehr rückgängig machen.",
+      "checkpointsDeleted_one": "{{count}} Prüfpunkt von diesem Rechner gelöscht, mit den Journalen seiner Zurücksetzungen.",
+      "checkpointsDeleted_other": "{{count}} Prüfpunkte von diesem Rechner gelöscht, mit den Journalen ihrer Zurücksetzungen."
     },
     "verify": {
       "button": "Maskierung prüfen",

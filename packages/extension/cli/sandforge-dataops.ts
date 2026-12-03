@@ -111,9 +111,10 @@ import {
 import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
 import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
 import { gapLines, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
+import { parseCopiesArgs, runCopies } from './dataopsCopies.js';
 
 const HELP = `sandforge dataops — mask an org's records and put them back, verify a masking, list
-templates, without the editor.
+templates and the copies this machine keeps, without the editor.
 
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
@@ -130,10 +131,13 @@ Usage:
   A run and a restore take [--accept-automation] [--accept-emails] [--mute-automation].
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts templates \\
     [--export <id> [--out <file>]] [--store <dir>] [--json]
+  pnpm exec tsx packages/extension/cli/sandforge-dataops.ts copies \\
+    --org <alias|username|00D…> [--before <instant>] [--store <dir>] [--json]
 
 Required:
   anonymize              the command; or verify, which reads a masking again, or
-                         templates, which lists the templates (both below)
+                         templates, which lists the templates, or copies, which
+                         names what this machine keeps of an org (all three below)
   --org <alias>          sf CLI alias of the org
   --template <id>        a template that ships (tpl-gdpr-standard, tpl-ccpa-california,
                          tpl-hipaa-health, tpl-sandbox-scrub, tpl-gdpr-complete,
@@ -258,6 +262,20 @@ Id: the SHA-256 of its JSON is in its Markdown. Exit codes of verify, and of a
 --verify that ran: 0 no value left and every record read; 1 values left,
 records not read or not kept, or the verification refused (a backup no
 masking kept: only a run's own snapshot, or its slices, can be verified).
+
+copies names what this machine keeps in clear of the org's records, from its
+folders alone, no org reached: the snapshots of sandforge dataops and sandforge
+backup (the default store, or the one --store names), those of an environment's
+mask resource, the checkpoints and the journals of their rewinds — each with when
+it was taken, its records and objects, its folder, and the line that deletes it.
+The org is --org as the stores recorded it: the copies taken under that alias or
+username, and every other one of the Organization Id they were taken of; given an
+Organization Id, the copies of that org under any alias. --before <instant>
+keeps those taken up to it, which hold the values of before an erasure or a
+masking. The editor's own backups are kept in its storage, which copies does not
+read: the DataOps panel lists them. It writes and deletes nothing. Exit codes of
+copies: 0 named, whatever it found; 3 a folder that could not be read, whose
+copies are not counted.
 
 A run takes a snapshot of the records it masks, their masked fields as they are,
 before its first write, and writes nothing unless the snapshot holds every one of
@@ -1276,6 +1294,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
   // The templates a run names, and one written to a file: no org, no store made.
   const words = argv.slice(2);
+  // What this machine keeps of an org, from its folders alone: no org, no store made.
+  if (words[0] === 'copies' && !words.includes('--help') && !words.includes('-h')) {
+    process.exitCode = await runCopies(parseCopiesArgs(words, refuseLine), {
+      stdout: (text) => process.stdout.write(text),
+      stderr: (text) => process.stderr.write(text),
+    });
+    return;
+  }
   if (words[0] === 'templates' && !words.includes('--help') && !words.includes('-h')) {
     process.exitCode = runTemplates(parseTemplatesArgs(words, refuseLine), {
       stdout: (text) => process.stdout.write(text),

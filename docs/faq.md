@@ -234,6 +234,8 @@ What lets a run be resumed, checked or taken back, and nothing it does not need.
 
 **Readable by your user alone**, on macOS and Linux, is a folder only its owner opens (`0700`) and a file only its owner reads (`0600`). Windows keeps no such modes: a file there is as private as the folder it is in. The extension's storage folder and `~/.sandforge/` sit in your user profile, which other users of the computer cannot read by default; a folder `SANDFORGE_JOURNAL_DIR` or `--store` names outside the profile, or the place you save an export, gives what it holds the access that folder gives: name one only you can read.
 
+After an erasure, or a masking verified with no value left, the DataOps panel names the copies of the org's records these places keep, taken before it, and offers to delete them; from a terminal, `sandforge dataops copies --org <alias>` lists those kept outside the editor, each with the line that deletes it ([What this machine keeps of an org](modules/dataops.md#what-this-machine-keeps-of-an-org)).
+
 Telemetry is off by default and, turned on, only writes error reports to a local log.
 
 ### Can a teammate rewind a shared org to my checkpoint?

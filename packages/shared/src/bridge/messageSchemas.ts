@@ -347,6 +347,9 @@ const DataOpsMessages = [
   msg('dataops:anonymize:verify:export:response'),
   msg('dataops:anonymize:verify:open'),
   msg('dataops:anonymize:verify:open:response'),
+  // What this machine keeps in clear of an org's records, read from its stores alone.
+  msg('dataops:copies'),
+  msg('dataops:copies:response'),
   msg('dataops:automation'),
   msg('dataops:automation:response'),
   msg('precheck:pii-scan'),

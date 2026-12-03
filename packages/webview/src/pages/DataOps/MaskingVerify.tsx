@@ -11,6 +11,7 @@ import type {
 import { Button } from '../../components/ui/Button';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { formatNumber } from '../../utils/formatters';
+import { LocalCopiesBefore } from './LocalCopiesBefore';
 
 /**
  * How long the page waits for a verification: a describe of each object and a
@@ -408,6 +409,16 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
           )}
           {/* A verification of its own: what an earlier one saved is not said of it. */}
           <AttestationExport key={found.verificationId} verificationId={found.verificationId} />
+          {/* No value left: the copies taken up to the snapshot hold the only
+              values the masking wrote over, offered to be deleted. */}
+          {found.verdict === 'clean' && found.keptAt !== undefined && (
+            <LocalCopiesBefore
+              orgId={orgId}
+              after="masking"
+              before={found.keptAt}
+              testId="masking-copies"
+            />
+          )}
         </>
       )}
     </div>

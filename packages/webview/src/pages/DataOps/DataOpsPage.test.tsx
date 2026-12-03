@@ -1084,6 +1084,30 @@ describe('DataOpsPage', () => {
         }),
       ]);
     });
+
+    it('asks for the list again when backups are deleted elsewhere on the page', () => {
+      // Deleted from what an erasure or a verified masking offers, a backup
+      // stayed listed on Backups, with its Restore, until the page was opened again.
+      useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
+      render(<DataOpsPage />);
+      const refetch = mockBackupsQueryState.refetch;
+
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'd-1',
+              type: 'backup:delete:result',
+              correlationId: 'from-the-copies-offer',
+              timestamp: 0,
+              payload: { orgId: 'org-1', deleted: ['op-1'] },
+            },
+          }),
+        );
+      });
+
+      expect(refetch).toHaveBeenCalled();
+    });
   });
 
   it('should show the error of an export the extension refused', () => {

@@ -37,6 +37,16 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
           : idle(),
 }));
 
+// What the machine keeps of the org from before the masking, as its own
+// component asks the host: here, what it was asked for.
+vi.mock('./LocalCopiesBefore', () => ({
+  LocalCopiesBefore: (props: { orgId: string; after: string; before?: string }) => (
+    <p data-testid="copies-before" data-org={props.orgId} data-after={props.after}>
+      {props.before}
+    </p>
+  ),
+}));
+
 /** A verification that found an address left in Email and one copied into Description. */
 function found(overrides: Partial<MaskingVerification> = {}): MaskingVerification {
   return {
@@ -175,6 +185,41 @@ describe('MaskingVerify', () => {
 
     expect(screen.getByTestId('masking-verify-verdict').textContent).toContain('No value left');
     expect(screen.getByTestId('masking-verify-totals').textContent).toContain('Verified: 3');
+  });
+
+  it('offers, once a masking is verified clean, to delete the copies taken up to its snapshot', () => {
+    // The snapshot Keep the values first took was the one copy of the values
+    // the masking wrote over, kept 30 days: a verification that found none
+    // left said nothing of it.
+    verify.data = found({
+      verdict: 'clean',
+      keptAt: '2026-12-01T09:00:00.000Z',
+      objects: [{ ...found().objects[0]!, fields: [], elsewhere: [] }],
+      totals: { ...found().totals, valuesLeft: 0, foundElsewhere: 0 },
+    });
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    const offer = screen.getByTestId('copies-before');
+    expect(offer.textContent).toBe('2026-12-01T09:00:00.000Z');
+    expect(offer.getAttribute('data-org')).toBe('org-1');
+    expect(offer.getAttribute('data-after')).toBe('masking');
+  });
+
+  it('offers no deletion while a value is left, or when it cannot say when the values were kept', () => {
+    // The snapshot is what a masking run again, or a restore, reads.
+    verify.data = found({ keptAt: '2026-12-01T09:00:00.000Z' });
+    const { unmount } = render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+    expect(screen.queryByTestId('copies-before')).toBeNull();
+    unmount();
+
+    verify.data = found({
+      verdict: 'clean',
+      objects: [{ ...found().objects[0]!, fields: [], elsewhere: [] }],
+      totals: { ...found().totals, valuesLeft: 0, foundElsewhere: 0 },
+    });
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+    expect(screen.queryByTestId('copies-before')).toBeNull();
   });
 
   it('shows no answer given for another backup', () => {

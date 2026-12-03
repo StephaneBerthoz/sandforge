@@ -2487,18 +2487,10 @@
       "confirmTitle_other": "Apagar {{formatted}} registros?",
       "confirmAnonymize": "Os campos listados são sobrescritos na org, e isso não pode ser desfeito. Qualquer backup desta org nesta máquina ainda guarda esses valores: exclua-o depois de concluir o apagamento.",
       "confirmDelete": "Os registros, e o que a org exclui junto com eles, vão para a lixeira, onde ficam até que ela seja esvaziada.",
-      "backupsBefore_one": "Esta org tem um backup nesta máquina, feito antes desta exclusão: ele guarda em claro os registros da pessoa, e restaurá-lo os traz de volta.",
-      "backupsBefore_other": "Esta org tem {{count}} backups nesta máquina, feitos antes desta exclusão: eles guardam em claro os registros da pessoa, e restaurar um deles os traz de volta.",
-      "deleteBackupsBefore_one": "Excluir este backup",
-      "deleteBackupsBefore_other": "Excluir estes {{count}} backups",
-      "checkpointsBefore_one": "Esta org tem um ponto de verificação nesta máquina, feito antes desta exclusão: ele guarda em claro os registros da pessoa, e um retrocesso para ele os traz de volta.",
-      "checkpointsBefore_other": "Esta org tem {{count}} pontos de verificação nesta máquina, feitos antes desta exclusão: eles guardam em claro os registros da pessoa, e um retrocesso para um deles os traz de volta.",
-      "deleteCheckpointsBefore_one": "Excluir este ponto de verificação",
-      "deleteCheckpointsBefore_other": "Excluir estes {{count}} pontos de verificação",
-      "checkpointsDeleteConfirm_one": "Excluir o ponto de verificação desta org guardado nesta máquina? Os valores que ele guarda em claro somem de vez, e desfazer seus retrocessos também.",
-      "checkpointsDeleteConfirm_other": "Excluir os {{count}} pontos de verificação desta org guardados nesta máquina? Os valores que eles guardam em claro somem de vez, e desfazer seus retrocessos também.",
-      "checkpointsDeleted_one": "{{count}} ponto de verificação excluído desta máquina.",
-      "checkpointsDeleted_other": "{{count}} pontos de verificação excluídos desta máquina."
+      "backupsBefore_one": "Esta máquina guarda uma cópia dos registros desta org feita antes desta exclusão: ela guarda em claro os registros da pessoa, e restaurá-la ou retroceder a ela os traz de volta.",
+      "backupsBefore_other": "Esta máquina guarda {{count}} cópias dos registros desta org feitas antes desta exclusão: elas guardam em claro os registros da pessoa, e restaurar uma ou retroceder a ela os traz de volta.",
+      "deleteBackupsBefore_one": "Excluir esta cópia",
+      "deleteBackupsBefore_other": "Excluir estas {{count}} cópias"
     },
     "dsrLog": {
       "title": "Log de solicitações",
@@ -2622,6 +2614,33 @@
       "taken_other": "Os valores de antes do mascaramento estão guardados em um backup de {{formatted}} registros: Restaurar os devolve.",
       "openRestore": "Abrir em Backups",
       "refused": "Nenhum backup pôde ser guardado, então nada foi mascarado. Um objeto com mais linhas do que um backup guarda é mascarado em partes: marque “Mascarar em partes” na confirmação. Para mascarar sem volta, desmarque “Guardar os valores antes”."
+    },
+    "copies": {
+      "beforeMasking_one": "Esta máquina guarda uma cópia dos registros desta org feita até {{date}}, antes que este mascaramento os sobrescrevesse: ela guarda os valores deles em claro, e restaurá-la ou retroceder a ela os desmascara.",
+      "beforeMasking_other": "Esta máquina guarda {{count}} cópias dos registros desta org feitas até {{date}}, antes que este mascaramento os sobrescrevesse: elas guardam os valores deles em claro, e restaurar uma ou retroceder a ela os desmascara.",
+      "kind": {
+        "backup_one": "{{count}} backup da aba Backups",
+        "backup_other": "{{count}} backups da aba Backups",
+        "checkpoint_one": "{{count}} ponto de verificação, excluído com os diários dos seus retrocessos",
+        "checkpoint_other": "{{count}} pontos de verificação, excluídos com os diários dos seus retrocessos",
+        "rewind_one": "{{count}} diário de um retrocesso, que guarda os valores que ele sobrescreveu",
+        "rewind_other": "{{count}} diários de retrocessos, que guardam os valores que eles sobrescreveram",
+        "snapshot_one": "{{count}} snapshot do sandforge dataops ou do sandforge backup",
+        "snapshot_other": "{{count}} snapshots do sandforge dataops ou do sandforge backup",
+        "environment_one": "{{count}} snapshot do recurso mask de um ambiente, que o destroy desse ambiente exclui",
+        "environment_other": "{{count}} snapshots do recurso mask de um ambiente, que o destroy desse ambiente exclui"
+      },
+      "terminal_one": "O snapshot é excluído em um terminal: sandforge dataops copies o lista, com a linha que o exclui.",
+      "terminal_other": "Os {{count}} snapshots são excluídos em um terminal: sandforge dataops copies lista cada um, com a linha que o exclui.",
+      "unread_one": "Uma pasta desta máquina não pôde ser lida, e as cópias que ela pode guardar não são contadas: {{folders}}",
+      "unread_other": "{{count}} pastas desta máquina não puderam ser lidas, e as cópias que elas podem guardar não são contadas: {{folders}}",
+      "attestationFirst": "Salve primeiro o atestado: depois que o snapshot dele for excluído, este mascaramento não poderá mais ser verificado de novo nem desfeito.",
+      "delete_one": "Excluir esta cópia",
+      "delete_other": "Excluir estas {{count}} cópias",
+      "deleteConfirm_one": "Excluir esta cópia da org desta máquina? Os valores que ela guarda em claro somem de vez: um backup não poderá mais ser restaurado, nem se poderá retroceder a um ponto de verificação, nem desfazer um retrocesso a ele.",
+      "deleteConfirm_other": "Excluir estas {{count}} cópias da org desta máquina? Os valores que elas guardam em claro somem de vez: nenhum backup entre elas poderá mais ser restaurado, nem se poderá retroceder a nenhum desses pontos de verificação, nem desfazer um retrocesso a um deles.",
+      "checkpointsDeleted_one": "{{count}} ponto de verificação excluído desta máquina, com os diários dos seus retrocessos.",
+      "checkpointsDeleted_other": "{{count}} pontos de verificação excluídos desta máquina, com os diários dos seus retrocessos."
     },
     "verify": {
       "button": "Verificar o mascaramento",

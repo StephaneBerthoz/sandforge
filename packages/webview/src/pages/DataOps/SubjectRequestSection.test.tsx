@@ -60,18 +60,15 @@ const NOTHING_FIRES = {
   refusals: [],
 };
 
-/** What `backup:list` answers for the org, once the erasure asks. */
-let backupsListed: { backups: Array<{ operationId: string }> } | null = null;
-/** What `checkpoint:list` answers for the org, once the erasure asks. */
-let checkpointsListed: { checkpoints: Array<{ checkpointId: string }> } | null = null;
+/** What `dataops:copies` answers for the org, once the erasure asks. */
+let copiesFound: {
+  organizationIds: string[];
+  copies: Array<{ kind: string; id: string; objects: string[] }>;
+  unread: unknown[];
+} | null = null;
 
 vi.mock('../../hooks/useBridgeQuery', () => ({
-  useBridgeQuery: (type: string) => ({
-    data: type === 'checkpoint:list' ? checkpointsListed : backupsListed,
-    loading: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
+  useBridgeQuery: () => ({ data: copiesFound, loading: false, error: null, refetch: vi.fn() }),
 }));
 
 const REQUEST = '5b0a9b8c-1111-4000-8000-000000000000';
@@ -111,8 +108,7 @@ beforeEach(() => {
     'checkpoint:delete': idle(),
     'dataops:automation': { ...idle(), data: NOTHING_FIRES },
   };
-  backupsListed = null;
-  checkpointsListed = null;
+  copiesFound = null;
 });
 
 function section(objects = ['Contact', 'Account'], onLogged = vi.fn()) {
@@ -519,9 +515,11 @@ describe('SubjectRequestSection', () => {
     );
   });
 
-  it('offers, once the erasure is done, to delete the backups that would bring the person back', () => {
+  it('offers, once the erasure is done, to delete the copies that would bring the person back', () => {
     // A backup taken before the erasure still held the person's records, and
-    // restoring it brought them back: the page said nothing of it.
+    // restoring it brought them back: the page said nothing of it. Then it
+    // named the panel's backups alone, and a checkpoint or a snapshot of the
+    // command line taken before the erasure held the person all the same.
     states['dataops:dsr:search'].data = found;
     states.erase.data = {
       requestId: REQUEST,
@@ -536,25 +534,42 @@ describe('SubjectRequestSection', () => {
         errors: [],
       },
     };
-    backupsListed = { backups: [{ operationId: 'bk-1' }] };
+    copiesFound = {
+      organizationIds: ['00Dxx0000001234EAA'],
+      copies: [
+        { kind: 'backup', id: 'bk-1', objects: ['Contact'] },
+        { kind: 'checkpoint', id: 'ck-20261120-080000-a1b2', objects: ['Contact'] },
+        { kind: 'snapshot', id: 'cli-op-1', objects: ['Contact'] },
+      ],
+      unread: [],
+    };
     section();
 
+    expect(screen.getByTestId('dsr-backups-kind-checkpoint').textContent).toBe(
+      '1 checkpoint, deleted with the journals of its rewinds',
+    );
+    expect(screen.getByTestId('dsr-backups-kind-snapshot')).toBeDefined();
     fireEvent.click(screen.getByTestId('dsr-backups-delete'));
     fireEvent.click(screen.getByTestId('dsr-backups-delete-confirm'));
     expect(states['backup:delete'].mutate).toHaveBeenCalledWith({
       orgId: 'org-1',
       operationIds: ['bk-1'],
     });
+    expect(states['checkpoint:delete'].mutate).toHaveBeenCalledWith({
+      checkpointIds: ['ck-20261120-080000-a1b2'],
+    });
   });
 
   it('offers nothing of the backups before anything was erased', () => {
     states['dataops:dsr:search'].data = found;
-    backupsListed = { backups: [{ operationId: 'bk-1' }] };
-    checkpointsListed = { checkpoints: [{ checkpointId: 'ck-1' }] };
+    copiesFound = {
+      organizationIds: [],
+      copies: [{ kind: 'backup', id: 'bk-1', objects: ['Contact'] }],
+      unread: [],
+    };
     section();
 
     expect(screen.queryByTestId('dsr-backups-before')).toBeNull();
-    expect(screen.queryByTestId('dsr-checkpoints-before')).toBeNull();
   });
 
   it('offers, once the erasure is done, to delete the checkpoints a rewind would bring the person back from', () => {
@@ -572,14 +587,22 @@ describe('SubjectRequestSection', () => {
         errors: [],
       },
     };
-    checkpointsListed = { checkpoints: [{ checkpointId: 'ck-1' }, { checkpointId: 'ck-2' }] };
+    copiesFound = {
+      organizationIds: [],
+      copies: [
+        { kind: 'checkpoint', id: 'ck-1', objects: ['Contact'] },
+        { kind: 'checkpoint', id: 'ck-2', objects: ['Contact'] },
+      ],
+      unread: [],
+    };
     section();
 
-    fireEvent.click(screen.getByTestId('dsr-checkpoints-delete'));
-    fireEvent.click(screen.getByTestId('dsr-checkpoints-delete-confirm'));
+    fireEvent.click(screen.getByTestId('dsr-backups-delete'));
+    fireEvent.click(screen.getByTestId('dsr-backups-delete-confirm'));
     expect(states['checkpoint:delete'].mutate).toHaveBeenCalledWith({
       checkpointIds: ['ck-1', 'ck-2'],
     });
+    expect(states['backup:delete'].mutate).not.toHaveBeenCalled();
   });
 
   it('says when more records matched than the ones it can act on', () => {

@@ -1229,6 +1229,7 @@ export class ExtensionHandlers {
         'backup:objects',
         'backup:export',
         'backup:delete',
+        'dataops:copies',
         'dataops:rollback',
         'dataops:anonymize',
         'dataops:anonymization-templates',
