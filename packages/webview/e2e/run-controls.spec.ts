@@ -493,14 +493,13 @@ for (const theme of THEMES) {
       await answerAll(page, 'seed:describe-object', 'seed:describe-object:response', {
         fields: [
           {
-            apiName: 'Name',
+            fieldApiName: 'Name',
             label: 'Account Name',
             type: 'string',
             required: true,
-            defaultValue: null,
-            unique: false,
-            externalId: false,
-            maxLength: 255,
+            picklistValues: [],
+            referenceTo: [],
+            length: 255,
           },
         ],
       });

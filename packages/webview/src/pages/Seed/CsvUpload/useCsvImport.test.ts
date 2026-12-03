@@ -380,17 +380,60 @@ describe('useCsvImport', () => {
     );
   }
 
-  /** Describe the target as the extension answers: one text field per name. */
-  function describe(rerender: () => void, names: readonly string[]): void {
+  /**
+   * Describe the target as the extension answers `seed:describe-object`
+   * (`SeedDescribeObjectResponse`): one field per name, a text field unless
+   * `types` gives it another type.
+   */
+  function describe(
+    rerender: () => void,
+    names: readonly string[],
+    types: Readonly<Record<string, string>> = {},
+  ): void {
     mockMutationState = {
       ...mockMutationState,
-      data: { fields: names.map((name) => ({ apiName: name, label: name, type: 'string' })) },
+      data: {
+        objectApiName: 'Account',
+        objectLabel: 'Account',
+        fields: names.map((name) => ({
+          fieldApiName: name,
+          label: name,
+          type: types[name] ?? 'string',
+          required: false,
+          picklistValues: [],
+          referenceTo: [],
+          length: types[name] === 'email' ? 80 : 255,
+          integerDigits: 0,
+          objectApiName: 'Account',
+        })),
+      },
     };
     act(() => {
       rerender();
     });
     mockMutationState = { ...mockMutationState, data: null };
   }
+
+  it('maps the columns from the describe as the extension sends it, with each field’s type and length', async () => {
+    // Read as `apiName` and `maxLength`, which the extension never sends, the
+    // map step had no name for any field: auto-mapping and the field list
+    // failed on the first field of a real org.
+    const { result, rerender } = renderHook(() => useCsvImport(tEnglish));
+    await readFile(result, 'Name,Email\nAcme,jane@example.com');
+    act(() => {
+      result.current.handleObjectSelected('org-1', 'Contact');
+    });
+    describe(rerender, ['LastName', 'Email'], { Email: 'email' });
+
+    expect(result.current.describeFields.map((field) => field.apiName)).toEqual([
+      'LastName',
+      'Email',
+    ]);
+    expect(result.current.columnMappings).toEqual([
+      { csvHeader: 'Name', sfFieldApiName: '', sfFieldType: '', sfFieldLength: null },
+      { csvHeader: 'Email', sfFieldApiName: 'Email', sfFieldType: 'email', sfFieldLength: 80 },
+    ]);
+  });
 
   it('refuses a file past the rows one import takes as it is read, in words, and keeps none of it', async () => {
     // The host refused it only at Validate, once every column had been

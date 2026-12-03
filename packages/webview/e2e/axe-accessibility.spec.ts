@@ -15217,23 +15217,22 @@ for (const theme of STATE_THEMES) {
       await answerAll(page, 'seed:describe-object', 'seed:describe-object:response', {
         fields: [
           {
-            apiName: 'Name',
+            fieldApiName: 'Name',
             label: 'Account Name',
             type: 'string',
             required: true,
-            defaultValue: null,
-            unique: false,
-            externalId: false,
-            maxLength: 255,
+            picklistValues: [],
+            referenceTo: [],
+            length: 255,
           },
           {
-            apiName: 'NumberOfEmployees',
+            fieldApiName: 'NumberOfEmployees',
             label: 'Employees',
             type: 'int',
             required: false,
-            defaultValue: null,
-            unique: false,
-            externalId: false,
+            picklistValues: [],
+            referenceTo: [],
+            length: 0,
           },
         ],
       });
@@ -15956,15 +15955,14 @@ for (const theme of STATE_THEMES) {
       await page.getByTestId('csv-object-selector').selectOption('Account');
       await bridge.waitForMessage('seed:describe-object', { timeout: 10_000 });
       await answerAll(page, 'seed:describe-object', 'seed:describe-object:response', {
-        fields: headers.map((apiName, i) => ({
-          apiName,
+        fields: headers.map((fieldApiName, i) => ({
+          fieldApiName,
           label: `Field ${i}`,
           type: 'string',
           required: false,
-          defaultValue: null,
-          unique: false,
-          externalId: false,
-          maxLength: 255,
+          picklistValues: [],
+          referenceTo: [],
+          length: 255,
         })),
       });
       await expect(page.getByTestId('csv-next-button')).toBeEnabled({ timeout: 10_000 });

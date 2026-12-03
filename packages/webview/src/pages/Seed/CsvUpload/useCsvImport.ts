@@ -5,6 +5,7 @@ import type {
   CsvColumnMapping,
   CsvValidationResult,
   RunCheckpointInfo,
+  SeedDescribeObjectResponse,
   SeedFieldInfo,
 } from '@sandforge/shared';
 import { CSV_IMPORT_MAX_COLUMNS, CSV_IMPORT_MAX_ROWS } from '@sandforge/shared';
@@ -159,6 +160,30 @@ function autoMapColumns(headers: string[], fields: SeedFieldInfo[]): CsvColumnMa
   });
 }
 
+/** The fields of `seed:describe-object`'s answer, as the extension sends them. */
+type DescribedFields = SeedDescribeObjectResponse['payload']['fields'];
+
+/**
+ * The fields of the target object as the map step lists them, from the
+ * describe as the extension sends it: `fieldApiName` and `length`. Read as
+ * `apiName` and `maxLength`, which it never sends, the step had no name for
+ * any field, and listing them failed on the first field of a real org.
+ */
+function csvFieldsOf(fields: DescribedFields): SeedFieldInfo[] {
+  return fields.map((field) => ({
+    apiName: field.fieldApiName,
+    label: field.label,
+    type: field.type,
+    required: field.required,
+    defaultValue: null,
+    picklistValues: field.picklistValues,
+    ...(field.referenceTo.length > 0 ? { referenceTo: field.referenceTo[0] } : {}),
+    unique: false,
+    externalId: false,
+    maxLength: field.length,
+  }));
+}
+
 /** The mappings of the columns mapped to a field: the only ones an import sends. */
 function mappedColumns(mappings: readonly CsvColumnMapping[]): CsvColumnMapping[] {
   return mappings.filter((mapping) => mapping.sfFieldApiName !== '');
@@ -204,7 +229,10 @@ export function useCsvImport(t: TFunction): CsvImportState {
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<CsvImportStep>('upload');
 
-  const describeMutation = useBridgeMutation<{ fields: SeedFieldInfo[] }>('seed:describe-object');
+  const describeMutation =
+    useBridgeMutation<SeedDescribeObjectResponse['payload']>('seed:describe-object');
+  /** The answer {@link describeFields} was last read from. */
+  const [describedFrom, setDescribedFrom] = useState<DescribedFields | null>(null);
   const validateMutation = useBridgeMutation<CsvValidationResult>('seed:csv:validate', {
     errorType: 'seed:csv:error',
   });
@@ -273,8 +301,9 @@ export function useCsvImport(t: TFunction): CsvImportState {
   );
 
   // React to describe response
-  if (describeMutation.data && describeMutation.data.fields !== describeFields) {
-    const fields = describeMutation.data.fields;
+  if (describeMutation.data && describeMutation.data.fields !== describedFrom) {
+    setDescribedFrom(describeMutation.data.fields);
+    const fields = csvFieldsOf(describeMutation.data.fields);
     setDescribeFields(fields);
     if (headers.length > 0) {
       setColumnMappings(autoMapColumns(headers, fields));
@@ -389,6 +418,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     setTargetOrgId('');
     setTargetObjectApiName('');
     setDescribeFields([]);
+    setDescribedFrom(null);
     setValidationResult(null);
     setExecutionStatus('idle');
     setExecutionResult(null);
