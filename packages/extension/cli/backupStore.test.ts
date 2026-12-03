@@ -174,6 +174,8 @@ describe('what a restore and a listing read of a set of slices, from the store a
       words: 'set set-1 (the 2 slice(s) not put back yet, of 3)',
       objects: [{ objectApiName: 'Contact', records: 140 }],
       totalRecords: 140,
+      // When the set began: an erasure since is read against it.
+      keptAt: '2026-11-01T08:00:00.000Z',
     });
     expect(restoreTargetOf(store, 'set-1', { rewriteAll: true })?.totalRecords).toBe(240);
     expect(restoreTargetOf(store, 'set-1', { slices: [2] })).toMatchObject({

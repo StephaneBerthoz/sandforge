@@ -35,6 +35,7 @@ import {
   maxAgeDaysOf,
   openBackupStore,
   restoredSliceLines,
+  restoreErasedSince,
   restoreTargetOf,
   setExpiresAt,
   setLine,
@@ -43,6 +44,7 @@ import {
   slicesNamed,
   valuesOf,
 } from './backupStore.js';
+import { restoreErasureRefusal } from '../src/modules/dataops/restoreErasure.js';
 import { join } from 'node:path';
 import type {
   BackupSetSummary,
@@ -140,6 +142,12 @@ Options:
                          already too
   --include-changed      with --restore of the snapshot a Sync run kept: put
                          back the records changed or deleted since the run too
+  --accept-erased        with --restore of a snapshot or a set kept before a
+                         subject erasure DataOps made on this machine, of an
+                         object the restore writes: restore it all the same,
+                         the person brought back from the recycle bin with the
+                         values it holds. Without it, such a restore is refused
+                         before anything is written (RESTORE_PREDATES_ERASURE)
 ${dataOpsAutomationHelp('written back')}  --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
                          snapshots taken more than <n> days ago are removed as
                          the command starts, each named on stderr — the one a
@@ -183,7 +191,9 @@ not start, or the snapshot or
 the restore failed or was refused — what the org runs as it writes, without
 --accept-automation (AUTOMATION_NOT_ACCEPTED), emails it delivers, without
 --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it has left today
-(EMAILS_EXCEEDED), or a mute refused among the reasons; 2 a bad command line, or a question with no
+(EMAILS_EXCEEDED), a mute refused, or a snapshot kept before an erasure,
+without --accept-erased (RESTORE_PREDATES_ERASURE), among the reasons; 2 a bad
+command line, or a question with no
 terminal to answer it (give --yes); 3 the snapshot holds part of an object's
 records — a set of slices stopped short among them —, or the restore left
 values as they are (rows the org refused, a
@@ -220,6 +230,8 @@ interface CommonArgs {
   rewriteAll: boolean;
   /** A restore of a Sync run's snapshot puts back the records changed since the run too. */
   includeChanged: boolean;
+  /** A restore of a copy kept before a subject erasure is made all the same, the person back. */
+  acceptErased: boolean;
   /** The retention, in days, when the line sets one; 0 keeps every snapshot. */
   maxAgeDays?: number;
   yes: boolean;
@@ -238,6 +250,7 @@ const FLAGS: CommandFlags = {
     '--slices',
     '--rewrite-all',
     '--include-changed',
+    '--accept-erased',
     '--yes',
     '--json',
     ...DATAOPS_AUTOMATION_SWITCHES,
@@ -389,6 +402,11 @@ export function parseArgs(argv: string[]): CliArgs {
     process.stderr.write('--include-changed goes with --restore.\n');
     process.exit(2);
   }
+  const acceptErased = args.includes('--accept-erased');
+  if (acceptErased && restoreId === undefined) {
+    process.stderr.write('--accept-erased goes with --restore.\n');
+    process.exit(2);
+  }
   const maxAgeDays = maxAgeDaysOf(get('--max-age-days'));
   const accord = accordOf(args);
   const given = DATAOPS_AUTOMATION_SWITCHES.filter((flag) => args.includes(flag));
@@ -409,6 +427,7 @@ export function parseArgs(argv: string[]): CliArgs {
     ...(cap !== undefined ? { maxRecords: Number(cap) } : {}),
     rewriteAll,
     includeChanged,
+    acceptErased,
     ...(maxAgeDays !== undefined ? { maxAgeDays } : {}),
     yes: args.includes('--yes'),
     json: args.includes('--json'),
@@ -531,6 +550,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const identity = await new AuthProvider().validateConnection(org.accessToken, org.instanceUrl);
   const typed = {
     alias: org.alias,
+    // The Organization Id the connection answered with: what the erasures
+    // kept on this machine are filed by, which a restore reads.
+    orgId: identity.orgId,
     orgType: orgTypeOf({ isSandbox: identity.isSandbox, edition: identity.orgType }),
     metadata: { apiVersion: '66.0', edition: identity.orgType },
   };
@@ -557,6 +579,22 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           'restored with that --store. Nothing was written.\n',
       );
       process.exit(1);
+    }
+    // A copy kept before a subject erasure still holds the person: refused
+    // before the org is read further and before the question.
+    const erasedSince = args.acceptErased
+      ? undefined
+      : await restoreErasedSince(target, identity.orgId);
+    if (erasedSince !== undefined) {
+      const refusal = restoreErasureRefusal(args.org, erasedSince, 'command line');
+      process.stderr.write(`${refusedLine(refusal)}\n`);
+      process.exitCode = 1;
+      if (args.json) {
+        process.stdout.write(
+          `${JSON.stringify({ tool: 'sandforge-backup', posted, refusal: { ...refusal, erasedSince } }, null, 2)}\n`,
+        );
+      }
+      return;
     }
     // What the org runs as the restore brings records back from the recycle
     // bin and writes the snapshot's values over them, said before the
@@ -614,6 +652,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         ...(args.rewriteAll ? { rewriteAll: true } : {}),
         ...(args.includeChanged ? { includeChanged: true } : {}),
         ...(args.restoreSlices ? { slices: args.restoreSlices } : {}),
+        ...(args.acceptErased ? { acceptErased: true } : {}),
         ...args.accord,
       },
     } as never);

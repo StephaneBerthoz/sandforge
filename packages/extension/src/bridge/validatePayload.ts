@@ -975,6 +975,8 @@ export const dataOpsRollbackPayloadSchema = z.object({
     .min(1)
     .max(MAX_SLICES_PER_SET * MAX_OBJECTS_PER_REQUEST)
     .optional(),
+  /** Restore a copy kept before a subject erasure all the same: the person comes back. */
+  acceptErased: z.boolean().optional(),
   ...dataOpsWriteAccordShape,
   ...dataOpsAskedFromShape,
 });

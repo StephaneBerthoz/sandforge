@@ -6,6 +6,7 @@ import type {
   BaseAnonymizationRule,
 } from './common.types.js';
 import type { SuggestedMaskingRule } from './maskingTemplates.types.js';
+import type { RewindErasedSince } from './checkpoint.types.js';
 
 /** Backup status */
 export type BackupStatus = 'pending' | 'running' | 'completed' | 'failed' | 'expired';
@@ -692,6 +693,8 @@ export interface BackupSetSummary {
   slices: SliceSummary[];
   /** Per object, the filter its rows were held to. */
   wheres?: Record<string, string>;
+  /** What DataOps erased of a person since the set began, as a backup's listing says it. */
+  erasedSince?: RewindErasedSince;
 }
 
 /** What a masking run, or a backup, in slices says of its set once it ends. */

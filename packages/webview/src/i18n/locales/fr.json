@@ -2881,7 +2881,13 @@
       "changed": "Les lignes modifiées depuis le {{date}} reprennent les valeurs de la sauvegarde, quel que soit l'auteur de la modification.",
       "syncKept": "Les enregistrements que l'exécution Sync du {{date}} a remplacés reprennent les valeurs qu'ils avaient avant elle ; ceux modifiés ou supprimés depuis l'exécution sont laissés tels quels.",
       "objects": "Ce que contient la sauvegarde :",
-      "confirm": "Restaurer dans {{org}}"
+      "confirm": "Restaurer dans {{org}}",
+      "erasedSince": {
+        "title": "Effacés depuis cette sauvegarde",
+        "line": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après la prise de cette sauvegarde (dernière fois le {{at}}). La sauvegarde les contient encore : la restauration les fait revenir de la corbeille ou leur rend leurs valeurs.",
+        "accept": "Faire revenir les personnes effacées depuis",
+        "held": "La restauration attend « Faire revenir les personnes effacées depuis » : sans cette case, elle est refusée et n'écrit rien."
+      }
     },
     "anonymizeConfirm": {
       "title": "Masquer {{org}} avec « {{name}} » ?",

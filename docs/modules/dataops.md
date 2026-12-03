@@ -174,6 +174,20 @@ Restore data from a previously saved backup:
 What a restore does, in order:
 
 - Refuses a backup taken from a different org than the one selected
+- Refuses, before it reads the org any further and writes anything, a backup
+  or a set kept before a subject erasure DataOps made on this machine of an
+  object the restore writes (`RESTORE_PREDATES_ERASURE`): the backup still
+  holds the person, and the restore would bring them back from the recycle
+  bin with their values. A person account is erased through its account, so
+  an erasure of accounts holds a restore of contacts too. The restore's
+  question says it under **Erased since this backup**, the objects and when,
+  and waits until **Bring back the people erased since** is ticked;
+  `sandforge backup --restore` and `sandforge dataops anonymize --restore`
+  refuse it, exit 1, unless `--accept-erased` is given. The erasure counts
+  when it ended after the backup was kept, both on this machine's clock --
+  an erasure that ended while a backup still read may fall on either side --,
+  and one made from another machine is not known here. A checkpoint's rewind
+  keeps the same rule (see the Checkpoint module)
 - Passes through Production Guard like every other write path: a blocked
   operation stops, and a write to a production org asks first
 - Asks before writing when the org now answers with another org id than the

@@ -1869,6 +1869,51 @@ describe('DataOpsPage', () => {
       });
     });
 
+    describe('a backup kept before DataOps erased a person', () => {
+      beforeEach(() => {
+        mockBackupsQueryState = {
+          ...mockBackupsQueryState,
+          data: {
+            backups: [
+              {
+                ...loadedBackups.backups[0],
+                operationId: 'op-1',
+                erasedSince: { objects: ['Contact'], at: '2026-12-03T14:42:47.871Z' },
+              },
+            ],
+          },
+        };
+      });
+
+      it('asks the restore to bring the people back once the box in its question says so', () => {
+        selectBackup();
+
+        fireEvent.click(screen.getByTestId('restore-btn-op-1'));
+        fireEvent.click(screen.getByTestId('restore-accept-erased'));
+        fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+        expect(mockRollbackMutate).toHaveBeenCalledWith({
+          orgId: 'org-1',
+          operationId: 'op-1',
+          acceptErased: true,
+          acceptAutomation: true,
+          fromPage: true,
+        });
+      });
+
+      it('reads the list again once a restore is refused, so its question has the box the refusal names', () => {
+        const refetch = vi.fn();
+        mockBackupsQueryState = { ...mockBackupsQueryState, refetch };
+        mockRollbackMutationState = {
+          ...mockRollbackMutationState,
+          error: 'Restore refused; tick “Bring back the people erased since”…',
+        };
+        selectBackup();
+
+        expect(refetch).toHaveBeenCalled();
+      });
+    });
+
     it('names what the org held otherwise once the restore read it again, from its answer', () => {
       mockRollbackMutationState = {
         ...mockRollbackMutationState,

@@ -7,6 +7,7 @@ import type {
   BackupSetSummary,
   BackupSummary,
   BackupStatus,
+  RewindErasedSince,
 } from '@sandforge/shared';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -21,6 +22,7 @@ import { SliceSetRow } from './SliceSetRow';
 import { DeleteQuestion } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { MaskingVerify } from './MaskingVerify';
+import { RestoreErasedSince } from './RestoreErasedSince';
 
 /** What the last restore did, as its answer counts it. */
 export interface RestoreCounts {
@@ -63,6 +65,11 @@ export interface RestoreOptions {
    * run too, rather than leave them as they are, as removing the run does.
    */
   includeChanged: boolean;
+  /**
+   * Of a backup kept before DataOps erased a person, restore it all the
+   * same, the person brought back. Asked only of such a backup.
+   */
+  acceptErased?: boolean;
 }
 
 /** Rows a REST call writes back: a restore compares, then writes what differs, 200 a call. */
@@ -269,7 +276,7 @@ export interface BackupPanelProps {
   onRestoreSet?: (
     setId: string,
     slices: number[] | undefined,
-    options: Pick<RestoreOptions, 'rewriteAll'>,
+    options: Pick<RestoreOptions, 'rewriteAll' | 'acceptErased'>,
     accord?: DataOpsAutomationAccord,
   ) => void;
   isRestoring?: boolean;
@@ -438,6 +445,32 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       <span>{t('dataops.restoreRewriteAll')}</span>
     </label>
   );
+
+  /**
+   * What DataOps erased since the backup or the set asked about was kept,
+   * asked in its question with a box left unticked, and what the question
+   * waits on until it is ticked: a restore of it brought the person back.
+   */
+  const erasedAsked = (erasedSince: RewindErasedSince | undefined) => ({
+    box: erasedSince ? (
+      <RestoreErasedSince
+        erasedSince={erasedSince}
+        accepted={options.acceptErased === true}
+        onAccept={(acceptErased) => setOptions((was) => ({ ...was, acceptErased }))}
+      />
+    ) : null,
+    held:
+      erasedSince && options.acceptErased !== true
+        ? t('dataops.restoreConfirm.erasedSince.held')
+        : undefined,
+  });
+  const backupErased = erasedAsked(askedBackup?.erasedSince);
+  const setErased = erasedAsked(askedSet?.erasedSince);
+  /** What a question waits on: the read of the org's automation first, then the box of an erasure. */
+  const heldBy = (erasedHeld: string | undefined): { held?: string } => {
+    const held = (orgId ? automationHeld : undefined) ?? erasedHeld;
+    return held !== undefined ? { held } : {};
+  };
 
   return (
     <div className="flex flex-col gap-3" data-testid="backup-panel">
@@ -810,7 +843,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
             if (askedBackup && orgId) onRestore(askedBackup.operationId, asked, given);
             else if (askedBackup) onRestore(askedBackup.operationId, asked);
           }}
-          {...(orgId && automationHeld !== undefined ? { held: automationHeld } : {})}
+          {...heldBy(backupErased.held)}
           title={
             askedBackup
               ? t('dataops.restoreConfirm.title', { org: orgName, date: takenAt(askedBackup, t) })
@@ -862,6 +895,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
               )}
             </div>
           )}
+          {backupErased.box}
           {askedBackup && orgId && (
             <DataOpsAutomation
               orgId={orgId}
@@ -888,14 +922,17 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           onClose={closeQuestion}
           onConfirm={() => {
             const asked = askingSet;
-            const rewriteAll = options.rewriteAll;
+            const how = {
+              rewriteAll: options.rewriteAll,
+              ...(options.acceptErased === true ? { acceptErased: true } : {}),
+            };
             const given = accord;
             closeQuestion();
             if (!askedSet || !asked) return;
-            if (orgId) onRestoreSet(askedSet.setId, asked.slices, { rewriteAll }, given);
-            else onRestoreSet(askedSet.setId, asked.slices, { rewriteAll });
+            if (orgId) onRestoreSet(askedSet.setId, asked.slices, how, given);
+            else onRestoreSet(askedSet.setId, asked.slices, how);
           }}
-          {...(orgId && automationHeld !== undefined ? { held: automationHeld } : {})}
+          {...heldBy(setErased.held)}
           title={
             askedSet
               ? askingSet?.slices?.length === 1
@@ -939,6 +976,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
             </div>
           )}
           {askedSet && rewriteAllBox}
+          {setErased.box}
           {askedSet && orgId && (
             <DataOpsAutomation
               orgId={orgId}

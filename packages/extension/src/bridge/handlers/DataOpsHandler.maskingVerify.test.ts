@@ -15,7 +15,8 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import type { MaskingOfSnapshot } from '../../modules/dataops/maskingVerification.js';
-import { dataChangesFileOf } from '../../modules/checkpoint/dataChangeMarks.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { dataChangesFileOf, markDataChange } from '../../modules/checkpoint/dataChangeMarks.js';
 import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 
 // Nothing fires as a masking writes: an org without flows or triggers.
@@ -112,14 +113,20 @@ function contactsOf(count: number): Array<Record<string, unknown>> {
   }));
 }
 
-/** An org of contacts, read by Id or a page at a time, and written by Id. */
-function orgOf(rows: Array<Record<string, unknown>>) {
+/**
+ * An org of contacts, read by Id or a page at a time, and written by Id. The
+ * rows whose Id `recycleBin` holds are deleted: read only through the bin,
+ * and live again once undeleted.
+ */
+function orgOf(rows: Array<Record<string, unknown>>, recycleBin: string[] = []) {
   const kept = (soql: string): Array<Record<string, unknown>> => {
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
     const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    const deleted = soql.includes('IsDeleted = true');
     return rows.filter(
       (r) =>
+        recycleBin.includes(String(r.Id)) === deleted &&
         (after === undefined || String(r.Id) > after) &&
         (ids === undefined || ids.includes(String(r.Id))),
     );
@@ -128,7 +135,10 @@ function orgOf(rows: Array<Record<string, unknown>>) {
     if (soql === 'SELECT Id FROM Organization') {
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
     }
-    if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    if (soql.includes('IsDeleted = true')) {
+      const records = kept(soql).map((r) => ({ Id: r.Id }));
+      return { records, done: true, totalSize: records.length };
+    }
     if (soql.startsWith('SELECT COUNT() ')) {
       return { records: [], done: true, totalSize: kept(soql).length };
     }
@@ -145,15 +155,22 @@ function orgOf(rows: Array<Record<string, unknown>>) {
       return { success: true, id: sent.Id };
     });
   const update = vi.fn(async (batch: Array<Record<string, unknown>>) => write(batch));
+  const undelete = vi.fn(async (ids: string[]) =>
+    ids.map((id) => {
+      recycleBin.splice(recycleBin.indexOf(id), 1);
+      return { success: true, id };
+    }),
+  );
   const conn = {
     query,
     queryMore: vi.fn(),
     describe: vi.fn().mockResolvedValue(contactDescribe),
     sobject: vi.fn(() => ({ update, upsert: update })),
-    soap: { undelete: vi.fn(async () => []) },
+    soap: { undelete },
     limitInfo: {},
   };
   vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+  return { update, undelete };
 }
 
 function memoryBackups(): BackupRecordStore {
@@ -415,5 +432,100 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
     expect(contact.elsewhere).toEqual([
       { fieldApiName: 'Department', as: 'email', records: 1, ids: [before[1]!.Id] },
     ]);
+  });
+
+  describe('restored after a subject erasure', () => {
+    const ORGANIZATION = '00D000000000001AAA';
+
+    let restores = 0;
+    /** The page's restore of `snapshotId`, its question answered as `asked` says: a request of its own. */
+    async function restore(snapshotId: string, asked: Record<string, unknown> = {}) {
+      const payload = { orgId: 'org-1', operationId: snapshotId, fromPage: true, ...asked };
+      await handler.handle(
+        inboundRequest({
+          id: `req-restore-${++restores}`,
+          type: 'dataops:rollback',
+          timestamp: Date.now(),
+          payload,
+        } as BaseMessage) as never,
+      );
+    }
+
+    beforeEach(() => {
+      (deps.orgManager.getOrg as ReturnType<typeof vi.fn>).mockReturnValue({
+        alias: 'ORG',
+        orgType: 'Sandbox',
+        orgId: ORGANIZATION,
+      });
+    });
+
+    it('refuses to bring back from the recycle bin a person erased since the snapshot, writing nothing, unless its box is ticked', async () => {
+      // Run for real: the snapshot a masking kept, restored once the panel
+      // had erased one of its contacts, brought that person back from the
+      // recycle bin with their values, "Restored Contact (5/5)", exit 0.
+      const contacts = contactsOf(3);
+      const bin: string[] = [];
+      const org = orgOf(contacts, bin);
+      const snapshotId = await maskKept();
+      const erasedId = String(contacts[0]?.Id);
+      bin.push(erasedId);
+      await markDataChange(
+        ORGANIZATION,
+        { kind: 'erased', objects: ['Contact'] },
+        { now: new Date(Date.now() + 60_000) },
+      );
+      const writesBefore = org.update.mock.calls.length;
+
+      await send(handler, 'backup:list', { orgId: 'org-1' });
+      const listed = (last('backup:list:result')?.payload.backups as BackupSummary[])[0];
+      expect(listed?.erasedSince?.objects).toEqual(['Contact']);
+
+      await restore(snapshotId);
+
+      const refused = last('dataops:error')?.payload;
+      expect(refused?.code).toBe('RESTORE_PREDATES_ERASURE');
+      expect(String(refused?.message)).toContain(
+        "DataOps erased a person's records from ORG (Contact)",
+      );
+      expect(String(refused?.message)).toContain('Nothing was written.');
+      expect(refused?.erasedSince).toMatchObject({ objects: ['Contact'] });
+      expect(org.undelete).not.toHaveBeenCalled();
+      expect(org.update.mock.calls.length).toBe(writesBefore);
+      expect(bin).toEqual([erasedId]);
+      expect(last('dataops:rollback:response')).toBeUndefined();
+      const entry = new AuditTrailStore(store)
+        .list({ orgId: 'org-1' })
+        .entries.find((e) => e.action === 'backup_restore');
+      expect(entry).toMatchObject({
+        outcome: 'stopped',
+        details: { code: 'RESTORE_PREDATES_ERASURE' },
+      });
+
+      await restore(snapshotId, { acceptErased: true });
+
+      expect(org.undelete).toHaveBeenCalledWith([erasedId]);
+      expect(bin).toEqual([]);
+      expect(last('dataops:rollback:response')?.payload.totalRestored).toBe(3);
+    });
+
+    it('restores as before a snapshot taken after the erasure, or one of objects the erasure did not write', async () => {
+      orgOf(contactsOf(2));
+      await markDataChange(
+        ORGANIZATION,
+        { kind: 'erased', objects: ['Contact'] },
+        { now: new Date(Date.now() - 60_000) },
+      );
+      await markDataChange(
+        ORGANIZATION,
+        { kind: 'erased', objects: ['Lead'] },
+        { now: new Date(Date.now() + 60_000) },
+      );
+      const snapshotId = await maskKept();
+
+      await restore(snapshotId);
+
+      expect(last('dataops:error')).toBeUndefined();
+      expect(last('dataops:rollback:response')?.payload.totalRestored).toBe(2);
+    });
   });
 });

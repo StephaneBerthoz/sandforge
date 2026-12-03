@@ -733,6 +733,7 @@ export const DataOpsPage: React.FC = () => {
       operationId,
       ...(options.rewriteAll ? { rewriteAll: true } : {}),
       ...(options.includeChanged ? { includeChanged: true } : {}),
+      ...(options.acceptErased === true ? { acceptErased: true } : {}),
       ...accordPayloadOf(accord),
       ...ASKED_FROM_PAGE,
     });
@@ -744,7 +745,7 @@ export const DataOpsPage: React.FC = () => {
   const handleRestoreSet = (
     setId: string,
     slices: number[] | undefined,
-    options: Pick<RestoreOptions, 'rewriteAll'>,
+    options: Pick<RestoreOptions, 'rewriteAll' | 'acceptErased'>,
     accord?: DataOpsAutomationAccord,
   ) => {
     if (!currentOrg) return;
@@ -754,6 +755,7 @@ export const DataOpsPage: React.FC = () => {
       operationId: setId,
       ...(slices ? { slices } : {}),
       ...(options.rewriteAll ? { rewriteAll: true } : {}),
+      ...(options.acceptErased === true ? { acceptErased: true } : {}),
       ...accordPayloadOf(accord),
       ...ASKED_FROM_PAGE,
     });
@@ -835,6 +837,16 @@ export const DataOpsPage: React.FC = () => {
     });
     deleteBackupsMutation.reset();
   }, [deleteBackupsMutation, openedBackupId, refetchBackups, addNotification, t]);
+
+  // A restore refused for an erasure made since its backup, which the list
+  // read before did not know of: the list is read again, and the question
+  // asked again then has the box the refusal names.
+  const rollbackFailed = rollbackMutation.error;
+  useEffect(() => {
+    if (rollbackFailed) refetchBackups.current();
+  }, [rollbackFailed, refetchBackups]);
+  // And once an erasure ends: each backup kept before it says so in its question.
+  useMessageListener('dataops:dsr:erase:response', () => refetchBackups.current());
 
   // Deleted from what an erasure or a verified masking offers, a backup stayed
   // listed here, Restore beside it, until the page was opened again. The

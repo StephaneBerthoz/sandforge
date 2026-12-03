@@ -413,6 +413,39 @@ describe('BackupPanel', () => {
       expect(onRestore).toHaveBeenCalledWith('op-9', { rewriteAll: false, includeChanged: true });
     });
 
+    it('asks, of a backup kept before DataOps erased a person, whether to bring them back, held until its box is ticked', () => {
+      // Run for real: the restore of a masking's snapshot brought a contact
+      // the panel had erased back from the recycle bin, unasked.
+      const erased = {
+        ...two,
+        erasedSince: { objects: ['Contact'], at: '2026-12-03T14:42:47.871Z' },
+      };
+      const onRestore = asked({ backups: [erased] });
+
+      const box = screen.getByTestId('restore-accept-erased') as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      expect(screen.getByRole('dialog').contains(box)).toBe(true);
+      expect(screen.getByTestId('danger-held').textContent).toBe(
+        en.dataops.restoreConfirm.erasedSince.held,
+      );
+      expect((screen.getByTestId('danger-confirm-btn') as HTMLButtonElement).disabled).toBe(true);
+
+      fireEvent.click(box);
+      expect(screen.queryByTestId('danger-held')).toBeNull();
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      expect(onRestore).toHaveBeenCalledWith('op-9', {
+        rewriteAll: false,
+        includeChanged: false,
+        acceptErased: true,
+      });
+    });
+
+    it('asks nothing of an erasure of a backup no erasure came after', () => {
+      asked();
+      expect(screen.queryByTestId('restore-erased-since')).toBeNull();
+      expect(screen.queryByTestId('danger-held')).toBeNull();
+    });
+
     it('asks nothing of the records changed since a run of a DataOps backup, which has none', () => {
       asked();
       expect(screen.queryByTestId('restore-include-changed-op-9')).toBeNull();
@@ -807,6 +840,25 @@ describe('BackupPanel', () => {
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 
       expect(onRestoreSet).toHaveBeenCalledWith('set-1', undefined, { rewriteAll: false });
+    });
+
+    it('asks, of a set begun before DataOps erased a person, whether to bring them back, and sends it', () => {
+      const onRestoreSet = vi.fn();
+      const erased = {
+        ...set,
+        erasedSince: { objects: ['Contact'], at: '2026-12-03T14:42:47.871Z' },
+      };
+      render(<BackupPanel orgName="dev1" sets={[erased]} onRestoreSet={onRestoreSet} />);
+      fireEvent.click(screen.getByTestId('restore-set-set-1-all'));
+
+      expect((screen.getByTestId('danger-confirm-btn') as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByTestId('restore-accept-erased'));
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+      expect(onRestoreSet).toHaveBeenCalledWith('set-1', undefined, {
+        rewriteAll: false,
+        acceptErased: true,
+      });
     });
 
     it('counts the slice restored before once its question says every row is written back', () => {

@@ -52,6 +52,8 @@ import {
   slicePlanLines,
 } from './sandforge-dataops';
 import { slicesNamed } from './backupStore';
+import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
+import { defaultCheckpointStoreRoot } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 
 /*
  * The command line of a masking in slices: `--slices`, `--max-requests`,
@@ -449,6 +451,72 @@ describe('sandforge-dataops in slices', () => {
       expect(stderr).toContain(
         `Put back into ORG the values set ${setId} (slice(s) 1, 3, of 3) holds? 150 record(s) of Contact will have those fields written over.`,
       );
+    });
+  });
+
+  describe('a restore of a copy kept before a subject erasure', () => {
+    afterEach(() => {
+      rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+    });
+
+    /** What the panel's erasure (Delete) of `id` leaves: the row in the bin, and its line kept. */
+    async function erase(org: SlicedOrg, id: string): Promise<void> {
+      org.delete(id);
+      await markDataChange(
+        '00D000000000001AAA',
+        { kind: 'erased', objects: ['Contact'] },
+        { now: new Date(Date.now() + 60_000) },
+      );
+    }
+
+    it('is refused, exit 1, before the org is read or written, unless --accept-erased', async () => {
+      // Run for real: --restore of the snapshot a run kept, once the panel
+      // had erased a contact, brought the person back from the recycle bin,
+      // "Restored Contact (5/5)", exit 0.
+      const rows = contactsOf(5);
+      const org = new SlicedOrg(rows);
+      expect(await run(org, ...line('--yes'))).toBeUndefined();
+      const snapshotId = /snapshot (\S+): 5 record\(s\)/.exec(stdout)?.[1] ?? '';
+      await erase(org, idOf(2));
+      const calls = org.journal.length;
+
+      const restore = ['anonymize', '--org', 'ORG', '--restore', snapshotId, '--yes'];
+      expect(await run(org, ...restore, '--json')).toBe(1);
+
+      expect(stderr).toContain(
+        "refused (RESTORE_PREDATES_ERASURE): DataOps erased a person's records from ORG " +
+          '(Contact) on ',
+      );
+      expect(stderr).toContain(
+        'Restore refused; give --accept-erased to restore all the same. Nothing was written.',
+      );
+      expect(JSON.parse(stdout)).toMatchObject({
+        command: 'restore',
+        refusal: { code: 'RESTORE_PREDATES_ERASURE', erasedSince: { objects: ['Contact'] } },
+      });
+      expect(org.journal.slice(calls)).toEqual([]);
+      expect(org.bin.map((row) => row.Id)).toEqual([idOf(2)]);
+
+      expect(await run(org, ...restore, '--accept-erased')).toBeUndefined();
+      expect(org.bin).toEqual([]);
+      expect(org.row(idOf(2))).toMatchObject({ Email: 'person2@example.com' });
+    });
+
+    it('refuses the restore of a set begun before the erasure the same way', async () => {
+      const org = new SlicedOrg(contactsOf(150));
+      expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
+      const setId = sets()[0]?.setId ?? '';
+      await erase(org, idOf(120));
+
+      expect(await run(org, 'anonymize', '--org', 'ORG', '--restore', setId, '--yes')).toBe(1);
+      expect(stderr).toContain('refused (RESTORE_PREDATES_ERASURE)');
+      expect(org.bin.map((row) => row.Id)).toEqual([idOf(120)]);
+    });
+
+    it('takes --accept-erased with --restore alone, exit 2', () => {
+      const { code, message } = refuse(...line('--accept-erased'));
+      expect(code).toBe(2);
+      expect(message).toContain('--accept-erased goes with --restore.');
     });
   });
 

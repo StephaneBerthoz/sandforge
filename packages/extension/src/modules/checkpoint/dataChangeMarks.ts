@@ -156,6 +156,18 @@ export async function dataChangesOf(
   return marks;
 }
 
+/**
+ * The changes kept for `organizationId` in the store at `root`, the default
+ * store unless said: what a restore of DataOps reads, which keeps no
+ * checkpoint folder. A file that is not there holds none.
+ */
+export async function dataChangesOfOrg(
+  organizationId: string,
+  root: string = defaultCheckpointStoreRoot(),
+): Promise<DataChangeMark[]> {
+  return marksIn(dataChangesFileOf(root, organizationId));
+}
+
 async function marksIn(file: string): Promise<DataChangeMark[]> {
   let text: string;
   try {
@@ -269,7 +281,7 @@ export function maskedSinceSaid(
 }
 
 /** A moment as a line says it, to the minute, UTC. */
-function minuteOf(at: string): string {
+export function minuteOf(at: string): string {
   return `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
 }
 

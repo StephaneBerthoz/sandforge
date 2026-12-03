@@ -2881,7 +2881,13 @@
       "changed": "Las filas modificadas desde el {{date}} recuperan los valores del respaldo, quienquiera que las haya cambiado.",
       "syncKept": "Los registros que la ejecución de Sync del {{date}} sobrescribió recuperan los valores que tenían antes; los modificados o eliminados desde la ejecución se quedan como están.",
       "objects": "Lo que contiene el respaldo:",
-      "confirm": "Restaurar en {{org}}"
+      "confirm": "Restaurar en {{org}}",
+      "erasedSince": {
+        "title": "Borrados desde este respaldo",
+        "line": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este respaldo (la última vez el {{at}}). El respaldo aún los guarda: la restauración los trae de vuelta de la papelera o les devuelve sus valores.",
+        "accept": "Traer de vuelta a las personas borradas desde entonces",
+        "held": "La restauración espera «Traer de vuelta a las personas borradas desde entonces»: sin esta casilla, se rechaza y no escribe nada."
+      }
     },
     "anonymizeConfirm": {
       "title": "¿Enmascarar {{org}} con «{{name}}»?",

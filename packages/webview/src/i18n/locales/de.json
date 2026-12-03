@@ -2881,7 +2881,13 @@
       "changed": "Seit dem {{date}} geänderte Zeilen erhalten die Werte der Sicherung zurück, egal wer sie geändert hat.",
       "syncKept": "Die Datensätze, die der Sync-Lauf vom {{date}} überschrieben hat, erhalten ihre Werte von davor zurück; seit dem Lauf geänderte oder gelöschte bleiben, wie sie sind.",
       "objects": "Was die Sicherung enthält:",
-      "confirm": "In {{org}} wiederherstellen"
+      "confirm": "In {{org}} wiederherstellen",
+      "erasedSince": {
+        "title": "Seit dieser Sicherung gelöscht",
+        "line": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieser Sicherung gelöscht (zuletzt am {{at}}). Die Sicherung enthält sie noch: Die Wiederherstellung holt sie aus dem Papierkorb zurück oder gibt ihnen ihre Werte zurück.",
+        "accept": "Die seitdem gelöschten Personen zurückholen",
+        "held": "Die Wiederherstellung wartet auf „Die seitdem gelöschten Personen zurückholen“: Ohne dieses Kästchen wird sie abgelehnt und schreibt nichts."
+      }
     },
     "anonymizeConfirm": {
       "title": "{{org}} mit „{{name}}“ maskieren?",

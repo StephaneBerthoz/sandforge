@@ -300,6 +300,67 @@ test.describe('DataOps — with a connected org', () => {
     });
   });
 
+  test('a restore of a backup kept before an erasure says so, waits on its box, sends it ticked, and leaves nothing axe flags', async ({
+    page,
+  }) => {
+    // Run for real: the restore brought a contact the panel had erased back
+    // from the recycle bin with its values, unasked.
+    await bridge.waitForMessage('backup:list', { timeout: 10_000 });
+    await respondToAll(page, 'backup:list', 'backup:list:result', {
+      backups: [
+        {
+          ...MOCK_BACKUPS[0],
+          erasedSince: { objects: ['Contact'], at: '2026-12-03T14:42:47.871Z' },
+        },
+        ...MOCK_BACKUPS.slice(1),
+      ],
+    });
+    await bridge.waitForMessage('dataops:anonymization-templates', { timeout: 10_000 });
+    await respondToAll(
+      page,
+      'dataops:anonymization-templates',
+      'dataops:anonymization-templates:response',
+      { templates: MOCK_TEMPLATES },
+    );
+    await page.getByTestId('page-tab-backup').click();
+    await page.getByTestId('restore-btn-op-backup-1').click();
+    // Once nothing fires, the question still waits: on the box of the erasure.
+    await expect
+      .poll(
+        async () => {
+          await respondToAll(
+            page,
+            'dataops:automation',
+            'dataops:automation:response',
+            NOTHING_FIRES,
+          );
+          return page.getByTestId('danger-held').textContent();
+        },
+        { timeout: 10_000 },
+      )
+      .toContain('The restore waits for “Bring back the people erased since”');
+
+    await expect(page.getByTestId('restore-erased-since')).toContainText(
+      "DataOps on this machine erased a person's records from Contact after this backup was taken",
+    );
+    const restore = page.getByRole('button', { name: 'Restore into DevSandbox' });
+    await expect(restore).toBeDisabled();
+    const results = await checkAccessibility(page);
+    expect(results.violations, formatViolations(results.violations)).toEqual([]);
+
+    await page.getByLabel('Bring back the people erased since').check();
+    await restore.click();
+    await expect.poll(async () => (await outgoing(page, 'dataops:rollback')).length).toBe(1);
+    const [rollback] = await outgoing(page, 'dataops:rollback');
+    expect(rollback.payload).toEqual({
+      orgId: 'org-src-1',
+      operationId: 'op-backup-1',
+      acceptErased: true,
+      acceptAutomation: true,
+      fromPage: true,
+    });
+  });
+
   test('Backups of an org with no backup offers a checkpoint, and opens Masking, where Create backup is', async ({
     page,
   }) => {

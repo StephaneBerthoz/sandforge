@@ -50,11 +50,14 @@ export function dataChangeOrgOfRegistry(
 
 /** The Organization Ids `org` goes by, each once, its two forms as one. */
 function organizationIdsOf(org: DataChangeOrg): string[] {
-  const named = [org.registered, org.refreshed].filter(
-    (id): id is string => id !== undefined && ORGANIZATION_ID.test(id),
-  );
+  return organizationIdsAmong([org.registered, org.refreshed]);
+}
+
+/** Of `named`, the Organization Ids, each once, its two forms as one; the rest left out. */
+export function organizationIdsAmong(named: ReadonlyArray<string | undefined>): string[] {
   const ids: string[] = [];
   for (const id of named) {
+    if (id === undefined || !ORGANIZATION_ID.test(id)) continue;
     if (!ids.some((known) => known.slice(0, 15) === id.slice(0, 15))) ids.push(id);
   }
   return ids;

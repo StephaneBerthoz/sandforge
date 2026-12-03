@@ -169,6 +169,12 @@ import {
   keepDataChange,
   maskedFieldsOfRun,
 } from '../../modules/dataops/dataChangesKept.js';
+import {
+  erasedListedOf,
+  erasedSinceKept,
+  erasuresOf,
+  restoreErasureRefusal,
+} from '../../modules/dataops/restoreErasure.js';
 import type {
   MaskingCheckpoint,
   MaskingProgress,
@@ -2057,7 +2063,7 @@ export class DataOpsHandler implements DomainHandler {
         await this.handleBackup(msg);
         return true;
       case 'backup:list':
-        this.handleBackupList(msg);
+        await this.handleBackupList(msg);
         return true;
       case 'backup:objects':
         await this.handleBackupObjects(msg);
@@ -3760,11 +3766,21 @@ export class DataOpsHandler implements DomainHandler {
    * Key partitioning mirrors pruneBackups: meta keys are `backup:<operationId>`,
    * record keys are `backup:<operationId>:<objectApiName>`.
    */
-  private handleBackupList(msg: InboundRequest): void {
+  private async handleBackupList(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const parsed = validatePayload(dataOpsBackupListPayloadSchema, msg, 'dataops:error', this.deps);
     if (!parsed) return;
 
+    // The erasures kept for the org, read once: each backup and set says
+    // those its restore would undo, which its question then asks about.
+    const known = dataChangeOrgOfRegistry(this.deps, parsed.orgId);
+    const erasures = await erasuresOf([known.registered, known.refreshed]).catch((err: unknown) => {
+      this.deps.log(
+        `[WARN] backup:list: the erasures kept for ${parsed.orgId} were not read: ` +
+          extractErrorMessage(err),
+      );
+      return [];
+    });
     const backups: BackupSummary[] = [];
     for (const key of this.deps.configStore.getKeysByPrefix('backup:')) {
       if (key.slice('backup:'.length).includes(':')) continue;
@@ -3793,6 +3809,11 @@ export class DataOpsHandler implements DomainHandler {
         ...(meta.origin === 'sync' ? { origin: 'sync' as const } : {}),
         // A masking run's, which the Backups tab offers to verify.
         ...maskingListedOf(key.slice('backup:'.length), meta),
+        ...erasedListedOf(
+          erasures,
+          meta.timestamp,
+          (meta.objects ?? []).map((o) => o.objectApiName),
+        ),
       });
     }
     // Newest first — the list is a history, and the most recent restore point
@@ -3800,7 +3821,14 @@ export class DataOpsHandler implements DomainHandler {
     backups.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
     const sets = this.sliceSets
       .list(parsed.orgId)
-      .map(backupSetSummaryOf)
+      .map((set) => ({
+        ...backupSetSummaryOf(set),
+        ...erasedListedOf(
+          erasures,
+          set.startedAt,
+          set.objects.map((o) => o.objectApiName),
+        ),
+      }))
       .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
 
     const response = buildResponse(this.deps, msg, 'backup:list:result', {
@@ -4344,6 +4372,46 @@ export class DataOpsHandler implements DomainHandler {
           authored: true,
         });
       };
+      // A copy kept before a subject erasure still holds the person. Run for
+      // real, the restore of a masking's snapshot brought an erased contact
+      // back from the recycle bin with its values, unasked, where the rewind
+      // of a checkpoint taken at the same moment was refused: refused the
+      // same way here, before the org is read further, unless the question's
+      // box or --accept-erased accepts it.
+      if (payload.acceptErased !== true) {
+        const known = dataChangeOrgOfRegistry(this.deps, payload.orgId);
+        const erasedSince = erasedSinceKept(
+          await erasuresOf([backupMeta.organizationId, known.registered, known.refreshed]),
+          backupMeta.timestamp,
+          parts.map((part) => part.objectApiName),
+        );
+        if (erasedSince !== undefined) {
+          const refusal = restoreErasureRefusal(
+            this.orgNameOf(payload.orgId),
+            erasedSince,
+            payload.fromPage === true ? 'page' : this.onCommandLine ? 'command line' : undefined,
+          );
+          recordWriteRun(this.deps, {
+            ...run,
+            outcome: 'stopped',
+            source: undefined,
+            code: refusal.code,
+          });
+          sendHandlerError(
+            this.deps,
+            'dataops:rollback',
+            'dataops:error',
+            msg,
+            new Error(refusal.message),
+            { code: refusal.code, extraPayload: { erasedSince } },
+          );
+          sendOperationFailed(this.deps, rollbackOpId, refusal.message, false, {
+            context: failure,
+            authored: true,
+          });
+          return;
+        }
+      }
       // What the org runs as the restore brings records back from the recycle
       // bin and writes the backup's values over them, before the guard is
       // asked and before anything is written: a restore fired the org's update

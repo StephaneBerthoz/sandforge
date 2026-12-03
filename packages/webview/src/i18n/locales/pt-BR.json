@@ -2881,7 +2881,13 @@
       "changed": "As linhas alteradas desde {{date}} recebem de volta os valores do backup, não importa quem as alterou.",
       "syncKept": "Os registros que a execução do Sync de {{date}} sobrescreveu recebem de volta os valores que tinham antes dela; os alterados ou excluídos desde a execução ficam como estão.",
       "objects": "O que o backup contém:",
-      "confirm": "Restaurar em {{org}}"
+      "confirm": "Restaurar em {{org}}",
+      "erasedSince": {
+        "title": "Excluídos desde este backup",
+        "line": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este backup foi feito (a última vez em {{at}}). O backup ainda os guarda: a restauração os traz de volta da lixeira ou devolve seus valores.",
+        "accept": "Trazer de volta as pessoas excluídas desde então",
+        "held": "A restauração aguarda “Trazer de volta as pessoas excluídas desde então”: sem esta caixa, ela é recusada e não grava nada."
+      }
     },
     "anonymizeConfirm": {
       "title": "Mascarar {{org}} com “{{name}}”?",

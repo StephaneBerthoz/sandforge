@@ -42,6 +42,8 @@ import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
 import { main, parseArgs, snapshotTaken, wheresOf } from './sandforge-backup.js';
 import { typedWord } from './invocation.js';
+import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
+import { defaultCheckpointStoreRoot } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 
 /*
  * The command line of a backup in slices and of a filtered one: `--where
@@ -434,6 +436,45 @@ describe('sandforge-backup in slices and filtered', () => {
       expect(await run(undefined, '--org', 'OTHER', '--delete', setId)).toBe(1);
       expect(stderr).toContain(`No snapshot or set ${setId} of OTHER in ${store}`);
       expect(sets()).toHaveLength(1);
+    });
+
+    it('refuses to restore a snapshot taken before a subject erasure, exit 1, nothing read or written, unless --accept-erased', async () => {
+      const org = new SlicedOrg(contactsOf(5));
+      await run(org, '--org', 'ORG', '--object', 'Contact');
+      const snapshotId = /--restore (\S+) puts them back/.exec(stdout + stderr)?.[1] ?? '';
+      // The panel's erasure (Delete) of a contact: in the bin, its line kept.
+      org.delete(idOf(3));
+      await markDataChange(
+        '00D000000000001AAA',
+        { kind: 'erased', objects: ['Contact'] },
+        { now: new Date(Date.now() + 60_000) },
+      );
+      const calls = org.journal.length;
+
+      try {
+        const restore = ['--org', 'ORG', '--restore', snapshotId, '--yes'];
+        expect(await run(org, ...restore, '--json')).toBe(1);
+        expect(stderr).toContain(
+          "refused (RESTORE_PREDATES_ERASURE): DataOps erased a person's records from ORG",
+        );
+        expect(stderr).toContain('give --accept-erased to restore all the same');
+        expect(JSON.parse(stdout)).toMatchObject({
+          refusal: { code: 'RESTORE_PREDATES_ERASURE', erasedSince: { objects: ['Contact'] } },
+        });
+        expect(org.journal.slice(calls)).toEqual([]);
+
+        expect(await run(org, ...restore, '--accept-erased')).toBeUndefined();
+        expect(org.bin).toEqual([]);
+        expect(org.row(idOf(3))).toMatchObject({ LastName: 'Last3' });
+      } finally {
+        rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+      }
+    });
+
+    it('takes --accept-erased with --restore alone, exit 2', () => {
+      const { code, message } = refuse('--org', 'ORG', '--object', 'Contact', '--accept-erased');
+      expect(code).toBe(2);
+      expect(message).toContain('--accept-erased goes with --restore.');
     });
   });
 

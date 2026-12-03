@@ -2881,7 +2881,13 @@
       "changed": "Rows changed since {{date}} get the backup's values back, whoever changed them.",
       "syncKept": "The records the Sync run of {{date}} wrote over get back the values they held before it; those changed or deleted since the run are left as they are.",
       "objects": "What the backup holds:",
-      "confirm": "Restore into {{org}}"
+      "confirm": "Restore into {{org}}",
+      "erasedSince": {
+        "title": "Erased since this backup",
+        "line": "DataOps on this machine erased a person's records from {{objects}} after this backup was taken (last on {{at}}). The backup still holds them: the restore brings them back from the recycle bin or gives them their values back.",
+        "accept": "Bring back the people erased since",
+        "held": "The restore waits for “Bring back the people erased since”: without it, it is refused and writes nothing."
+      }
     },
     "anonymizeConfirm": {
       "title": "Mask {{org}} with “{{name}}”?",

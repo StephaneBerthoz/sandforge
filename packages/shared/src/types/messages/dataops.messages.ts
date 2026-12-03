@@ -25,7 +25,7 @@ import type {
   SavedTemplateRuleConfig,
 } from '../../constants/saved-anonymization-templates.js';
 import type { MaskingTemplateGaps } from '../maskingTemplates.types.js';
-import type { CheckpointEmails } from '../checkpoint.types.js';
+import type { CheckpointEmails, RewindErasedSince } from '../checkpoint.types.js';
 import type {
   DataOpsEmptyDeleteMode,
   DataOpsEmptyLeftOut,
@@ -159,6 +159,13 @@ export interface BackupSummary {
    * Absent from any other backup.
    */
   masking?: { templateId?: string; templateName?: string };
+  /**
+   * What DataOps on this machine erased of a person since the backup was
+   * kept, on an object a restore of it writes: a restore would bring them
+   * back, and is refused unless its question's box accepts it
+   * (`acceptErased`). Absent when nothing was.
+   */
+  erasedSince?: RewindErasedSince;
 }
 
 /** Export one backup, records included, so it can leave the machine. */
@@ -626,6 +633,12 @@ export interface DataOpsRollbackRequest extends BaseMessage {
      * `rewriteAll`.
      */
     slices?: number[];
+    /**
+     * Restore a copy kept before a subject erasure of DataOps all the same,
+     * bringing the person back. Absent, such a restore is refused
+     * (`RESTORE_PREDATES_ERASURE`) before anything is written.
+     */
+    acceptErased?: boolean;
   } & DataOpsWriteAccord &
     DataOpsAskedFrom;
 }

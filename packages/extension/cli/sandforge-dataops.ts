@@ -35,11 +35,13 @@ import {
   maxAgeDaysOf,
   openBackupStore,
   restoredSliceLines,
+  restoreErasedSince,
   restoreTargetOf,
   settingsOf,
   slicesNamed,
   valuesOf,
 } from './backupStore.js';
+import { restoreErasureRefusal } from '../src/modules/dataops/restoreErasure.js';
 import { basename, join } from 'node:path';
 import { loadOrg } from './sfSession.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
@@ -127,7 +129,7 @@ Usage:
     | --anonymize-everything) [options]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
     --org <alias> --restore <snapshot or set> [--slice <k[,k]>] [--rewrite-all]
-    [--include-changed] [--store <dir>] [--yes]
+    [--include-changed] [--accept-erased] [--store <dir>] [--yes]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
     --org <alias> (--template <id> | --rules <file>) --abandon [--store <dir>] [--yes]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts verify \\
@@ -224,6 +226,12 @@ Options:
                          it wrote over: put back the records changed or deleted
                          since the run too, which a restore of it otherwise
                          leaves as they are and counts, as removing the run does
+  --accept-erased        with --restore of a snapshot or a set kept before a
+                         subject erasure DataOps made on this machine, of an
+                         object the restore writes: restore it all the same, the
+                         person brought back from the recycle bin with the values
+                         it holds. Without it, such a restore is refused before
+                         anything is written (RESTORE_PREDATES_ERASURE)
   --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
                          snapshots taken more than <n> days ago are removed as
                          the command starts, each named on stderr — the one a
@@ -320,7 +328,9 @@ every value; 1 it could not start, was refused or failed — what the org runs a
 it writes, without --accept-automation (AUTOMATION_NOT_ACCEPTED), emails it
 delivers, without --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it
 has left today (EMAILS_EXCEEDED), a mute refused, or field history it may not
-delete with --purge-history (HISTORY_NOT_DELETABLE) among the reasons —, or a
+delete with --purge-history (HISTORY_NOT_DELETABLE), or a restore of a copy
+kept before an erasure, without --accept-erased (RESTORE_PREDATES_ERASURE),
+among the reasons —, or a
 --dry-run saw that a run would be refused; 2 a bad command line,
 or a question with no terminal to answer it (give --yes); 3 the run left
 records unmasked, their personal data still in the org (--resume masks what
@@ -371,6 +381,8 @@ interface CliArgs {
   rewriteAll: boolean;
   /** With a restore of a Sync run's snapshot: the records changed since the run put back too. */
   includeChanged: boolean;
+  /** With a restore of a copy kept before a subject erasure: restored all the same, the person back. */
+  acceptErased: boolean;
   /** The retention, in days, when the line sets one; 0 keeps every snapshot. */
   maxAgeDays?: number;
   storeDir: string;
@@ -406,6 +418,7 @@ const FLAGS: CommandFlags = {
     '--abandon',
     '--rewrite-all',
     '--include-changed',
+    '--accept-erased',
     '--purge-history',
     '--yes',
     '--json',
@@ -549,6 +562,8 @@ export function parseArgs(
   if (includeChanged && restoreId === undefined) {
     refuseLine('--include-changed goes with --restore.');
   }
+  const acceptErased = args.includes('--accept-erased');
+  if (acceptErased && restoreId === undefined) refuseLine('--accept-erased goes with --restore.');
   const maxAgeDays = maxAgeDaysOf(get('--max-age-days'));
   const verify = args.includes('--verify');
   const out = outOf(get('--out'));
@@ -567,6 +582,7 @@ export function parseArgs(
     ...(out !== undefined ? { out } : {}),
     rewriteAll,
     includeChanged,
+    acceptErased,
     ...(maxAgeDays !== undefined ? { maxAgeDays } : {}),
     storeDir: get('--store') ?? defaultBackupStoreOf(),
     ...(maxRecords !== undefined ? { maxRecords: Number(maxRecords) } : {}),
@@ -1529,6 +1545,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       fail(`No snapshot or set of slices "${restoreId}" in ${args.storeDir}.`);
       return;
     }
+    // A copy kept before a subject erasure still holds the person: run for
+    // real, the restore brought an erased contact back from the recycle bin,
+    // exit 0. Refused before the org is read further and before the question.
+    const erasedSince = args.acceptErased
+      ? undefined
+      : await restoreErasedSince(target, identity.orgId);
+    if (erasedSince !== undefined) {
+      const refusal = restoreErasureRefusal(args.org, erasedSince, 'command line');
+      emit('restore', { refusal: { ...refusal, erasedSince } });
+      fail(refusedLine(refusal));
+      return;
+    }
     const objects = target.objects.map((o) => o.objectApiName).join(', ');
     // What the org runs as the restore brings records back from the recycle
     // bin and writes the snapshot's values over them, before it asks: a
@@ -1576,6 +1604,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         ...(args.rewriteAll ? { rewriteAll: true } : {}),
         ...(args.includeChanged ? { includeChanged: true } : {}),
         ...(args.restoreSlices ? { slices: args.restoreSlices } : {}),
+        ...(args.acceptErased ? { acceptErased: true } : {}),
         ...args.accord,
       });
     } finally {

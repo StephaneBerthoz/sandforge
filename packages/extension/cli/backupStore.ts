@@ -13,6 +13,7 @@
  */
 
 import { mkdirSync, statSync } from 'node:fs';
+import type { RewindErasedSince } from '@sandforge/shared';
 import type { BackupExpired } from '../src/bridge/handlers/DataOpsHandler.js';
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import {
@@ -21,6 +22,7 @@ import {
   slicesOf,
   type BackupSet,
 } from '../src/modules/dataops/slices/backupSet.js';
+import { erasedSinceKept, erasuresOf } from '../src/modules/dataops/restoreErasure.js';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -188,10 +190,19 @@ export interface RestoreTarget {
   /** Per object, the records written back, as the read of what the org runs takes them. */
   objects: Array<{ objectApiName: string; records: number }>;
   totalRecords: number;
+  /**
+   * When the copy was kept — a snapshot's moment, the start of a set — and
+   * the org it was taken from: what an erasure since is read against.
+   * Absent from a copy kept before they were recorded.
+   */
+  keptAt?: string;
+  organizationId?: string;
 }
 
 /** A snapshot's metadata, as a restore reads it before it asks. */
 interface SnapshotMeta {
+  timestamp?: string;
+  organizationId?: string;
   totalRecords?: number;
   objects?: Array<{ objectApiName: string; recordCount?: number }>;
   origin?: string;
@@ -224,6 +235,8 @@ export function restoreTargetOf(
           : `snapshot ${id}`,
       objects,
       totalRecords: meta.totalRecords ?? objects.reduce((sum, o) => sum + o.records, 0),
+      ...(meta.timestamp !== undefined ? { keptAt: meta.timestamp } : {}),
+      ...(meta.organizationId !== undefined ? { organizationId: meta.organizationId } : {}),
     };
   }
   const set = new BackupSetStore(store).get(id);
@@ -254,7 +267,27 @@ export function restoreTargetOf(
     words: `set ${id} (${which}, of ${taken.length})`,
     objects,
     totalRecords: objects.reduce((sum, o) => sum + o.records, 0),
+    keptAt: set.startedAt,
+    ...(set.organizationId !== undefined ? { organizationId: set.organizationId } : {}),
   };
+}
+
+/**
+ * What a restore of `target` into the org that answers as `organizationId`
+ * would undo of a subject erasure DataOps made since its copy was kept: read
+ * from this machine alone, before the org is read any further and before the
+ * question, so the refusal comes first. The restore itself refuses the same
+ * copy again, whatever line sends it.
+ */
+export async function restoreErasedSince(
+  target: RestoreTarget,
+  organizationId: string | undefined,
+): Promise<RewindErasedSince | undefined> {
+  return erasedSinceKept(
+    await erasuresOf([target.organizationId, organizationId]),
+    target.keptAt,
+    target.objects.map((o) => o.objectApiName),
+  );
 }
 
 /**
