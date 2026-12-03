@@ -36,6 +36,7 @@ import { execFileSync } from 'node:child_process';
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
 import { cleanupExitCode, cleanupSoql, main, sinceClause } from './sandforge-cleanup';
+import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 
 const mockExecFileSync = vi.mocked(execFileSync);
 
@@ -64,6 +65,9 @@ async function run(args: string[]): Promise<number | undefined | Error> {
 
 /** Lines that call the script by a bare command name, which no install provides. */
 const BARE_COMMAND_LINE = /^\s*(?:\*\s*)?sandforge-(clone|cleanup) --/;
+
+/** This machine's audit trail, in the journal folder the tests are given. */
+const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
 
 describe('sandforge-cleanup', () => {
   let stdout: string;
@@ -385,6 +389,21 @@ describe('sandforge-cleanup', () => {
         );
       });
 
+      it("records a cleanup the target's automation stopped before its first delete as stopped, under the refusal's code", async () => {
+        orgRuns.objects = [caseTrigger];
+        org({ IsSandbox: true });
+        const before = trail().length;
+
+        await run(argv('--objects', 'Case'));
+        process.exitCode = undefined;
+
+        expect(
+          trail()
+            .slice(before)
+            .map((e) => [e.action, e.outcome, e.details['code'], e.objects]),
+        ).toEqual([['cleanup_delete', 'stopped', 'AUTOMATION_NOT_ACCEPTED', []]]);
+      });
+
       it('deletes with --accept-automation, and a dry run says a real run would be refused: exit 1', async () => {
         orgRuns.objects = [caseTrigger];
         const { destroyed } = org({ IsSandbox: true });
@@ -399,6 +418,80 @@ describe('sandforge-cleanup', () => {
         expect(process.exitCode).toBeUndefined();
         expect(destroyed).toHaveBeenCalledTimes(1);
       });
+    });
+
+    it("adds its entry to this machine's audit trail, as every command that deletes does, and a dry run adds none", async () => {
+      // A bulk delete from a terminal or CI was in no trail: Reports, Home,
+      // the launcher and sandforge audit said nothing of it.
+      org({ IsSandbox: true }, (ids) =>
+        ids.map((id, i) =>
+          i === 0
+            ? { id, success: true, errors: [] }
+            : { id, success: false, errors: [{ message: 'ENTITY_IS_LOCKED: locked' }] },
+        ),
+      );
+      const before = trail().length;
+
+      await run(argv('--objects', 'Lead,Case', '--dry-run'));
+      await run(argv('--objects', 'Lead,Case', '--since', 'yesterday'));
+      process.exitCode = undefined;
+
+      const added = trail().slice(before);
+      expect(
+        added.map((e) => [
+          e.action,
+          e.module,
+          e.outcome,
+          e.surface,
+          e.orgId,
+          e.orgAlias,
+          e.objects,
+        ]),
+      ).toEqual([
+        [
+          'cleanup_delete',
+          'cleanup',
+          'partial',
+          'cli',
+          '00D000000000001AAA',
+          'TGT',
+          [{ objectApiName: 'Case', created: 0, updated: 0, deleted: 1, failed: 1 }],
+        ],
+      ]);
+      expect(added[0]?.details).toEqual({ since: 'yesterday' });
+      expect(added[0]?.userId).toMatch(/^sha256:/);
+      expect(JSON.stringify(added)).not.toContain('500000000000001AAA');
+    });
+
+    it('records a cleanup whose every delete the target refused as failed, and one that deleted all as a success', async () => {
+      const refusing = org({ IsSandbox: true }, (ids) =>
+        ids.map((id) => ({
+          id,
+          success: false,
+          errors: [{ message: 'ENTITY_IS_LOCKED: locked' }],
+        })),
+      );
+      const before = trail().length;
+      await run(argv('--objects', 'Case'));
+      process.exitCode = undefined;
+      expect(refusing.destroyed).toHaveBeenCalledTimes(1);
+      org({ IsSandbox: true });
+      await run(argv('--objects', 'Case'));
+
+      expect(
+        trail()
+          .slice(before)
+          .map((e) => e.outcome),
+      ).toEqual(['failure', 'success']);
+    });
+
+    it('adds no entry for a cleanup that found nothing to delete', async () => {
+      org({ IsSandbox: true }, undefined, []);
+      const before = trail().length;
+
+      await run(argv('--objects', 'Case'));
+
+      expect(trail().slice(before)).toEqual([]);
     });
 
     it('exits 3 when the target refused some deletes, and says per object what it found, deleted and refused with --json', async () => {

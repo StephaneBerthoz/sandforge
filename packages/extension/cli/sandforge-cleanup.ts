@@ -38,7 +38,11 @@ import { refuseProductionTarget } from './targetKind.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { endWith } from './exitCodes.js';
 import { holdOutputWhole } from './wholeOutput.js';
-import type { DataOpsAutomationAnswer, DataOpsWriteAccord } from '@sandforge/shared';
+import type {
+  DataOpsAutomationAnswer,
+  DataOpsWriteAccord,
+  MutedAutomation,
+} from '@sandforge/shared';
 import {
   accordOf,
   dataOpsAutomationHelp,
@@ -57,6 +61,7 @@ import {
   targetAutomationQueries,
 } from '../src/modules/forge/TargetAutomationReader.js';
 import { isProductionTarget, typeTarget } from '../src/core/precheck/orgKindLive.js';
+import { auditCleanupRun } from './cleanupAudit.js';
 
 /** SF user/record ID. */
 const SF_ID_RE = /^[A-Za-z0-9]{15}([A-Za-z0-9]{3})?$/;
@@ -143,6 +148,10 @@ What the target deletes along with the records (a contact's tasks, an
 account's contacts) goes too, uncounted, and runs none of its delete
 automation: Salesforce runs none on a record deleted with its parent, so it
 is not read.
+
+A cleanup that deleted, or was refused before it did, adds its entry to this
+machine's audit trail, which sandforge audit and Reports list: per object,
+the records deleted and refused, never an id.
 
 Exit codes: 0 every record found was deleted (or counted, with --dry-run);
 1 the cleanup could not start, the target is a production org, an object
@@ -384,14 +393,17 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Refused on a production org, or one that will not say what it is, before
   // a record is read: the cleanup deleted on whatever org --target named. No
   // flag lifts it. A dry run only counts, and runs no Apex in a production
-  // org, or in one that will not say what it is.
-  const production = args.dryRun
-    ? await typeTarget(conn).then(isProductionTarget, () => true)
-    : !(await refuseProductionTarget(conn, args.target, {
+  // org, or in one that will not say what it is. The org a real run deletes
+  // from, as typed, names its entry in this machine's audit trail.
+  const typedTarget = args.dryRun
+    ? undefined
+    : await refuseProductionTarget(conn, args.target, {
         tool: 'sandforge cleanup',
         action: 'delete',
         readOnly: '--dry-run',
-      }));
+      });
+  const production =
+    typedTarget === undefined ? await typeTarget(conn).then(isProductionTarget, () => true) : false;
   // sf CLI doesn't surface User.Id directly — query it via SOQL using the
   // authenticated username.
   const userQuery = await conn.query<{ Id: string }>(
@@ -477,11 +489,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // each of which ran on its own delete. Said, not read, and not counted.
   if (found.size > 0) say(alongLine(args.target));
   let held: HeldMute | undefined;
+  /** Why a real run deleted none of the records it found, by code. */
+  let refused: { code: string } | undefined;
+  /** What it muted of the target's automation, given back. */
+  let muted: MutedAutomation | undefined;
   if (args.dryRun) {
     for (const line of wouldBeRefusedLines(automation)) say(line);
     if (automation.refusals.length > 0) process.exitCode = FAILED_EXIT;
   } else if (automation.refusals.length > 0) {
     for (const refusal of automation.refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
+    if (found.size > 0 && automation.refusals[0]) refused = { code: automation.refusals[0].code };
     found.clear();
     process.exitCode = FAILED_EXIT;
   } else {
@@ -492,6 +509,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     );
     if ('refused' in holding) {
       process.stderr.write(`${refusedLine(holding.refused)}\n`);
+      if (found.size > 0) refused = { code: holding.refused.code };
       found.clear();
       process.exitCode = FAILED_EXIT;
     } else {
@@ -516,9 +534,25 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
   } finally {
     if (held) {
-      const released = await held.release();
-      for (const line of muteLines(released, args.target)) say(`  ${line}`);
+      muted = await held.release();
+      for (const line of muteLines(muted, args.target)) say(`  ${line}`);
     }
+  }
+  // Its entry in this machine's audit trail, which Reports, Home, the
+  // launcher and sandforge audit read: a bulk delete from a terminal or a CI
+  // job was in none.
+  if (typedTarget !== undefined) {
+    auditCleanupRun(
+      {
+        orgId: typedTarget.id,
+        operationId: `sandforge-cleanup-${t0}`,
+        since: args.since,
+        objects,
+        ...(refused !== undefined ? { refused } : {}),
+        ...(muted !== undefined ? { muted } : {}),
+      },
+      { alias: org.alias, username: org.username },
+    );
   }
 
   /** Delete one object's records, and say what became of them. */
