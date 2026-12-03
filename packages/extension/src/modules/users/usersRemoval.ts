@@ -9,6 +9,16 @@
  * activation and profile put back as it was before the environment first
  * changed it.
  *
+ * Salesforce takes a permission set license back itself with the last
+ * permission set that needs it: on a scratch org, the set's delete and the
+ * license's were logged in the same second of the Setup Audit Trail, and the
+ * delete the removal sent then for the license was answered
+ * `INVALID_CROSS_REFERENCE_KEY`, the removal said partial, exit 3, of a user
+ * who held nothing more. The licenses are read again once the sets are gone:
+ * one no longer there is said gone already, never sent; and a delete
+ * answered `INVALID_CROSS_REFERENCE_KEY` is taken for one gone only once a
+ * read says it is.
+ *
  * Only where the org still holds what the environment left. A user someone
  * put back already is said to have nothing to do; a profile someone changed
  * since is kept, named, unless `--include-changed` puts it back all the
@@ -30,6 +40,7 @@ import {
   wordsWithoutAddresses,
   type UsersAccessObject,
   type UsersOrg,
+  type UsersOrgError,
 } from './usersOrg.js';
 import { noRightRefusal, type UsersOrgSummary, type UsersStanding } from './usersPlan.js';
 import { idKey, manageUsersOf } from './usersResolve.js';
@@ -227,6 +238,16 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       if (standing) standing.isFrozen = row['IsFrozen'] === true;
     }
   }
+  /** The ids of `object` among `list` the org holds, by their first 15 characters. */
+  const presentOf = async (object: UsersAccessObject, list: readonly string[]) => {
+    const there = new Set<string>();
+    for (const part of inChunks(list, 200)) {
+      for (const row of await org.query(`SELECT Id FROM ${object} WHERE Id IN ${soqlList(part)}`)) {
+        there.add(idKey(String(row['Id'])));
+      }
+    }
+    return there;
+  };
   const present = new Set<string>();
   const ids = (object: UsersAccessObject) =>
     held.flatMap((user) =>
@@ -247,12 +268,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     'GroupMember',
     'PermissionSetLicenseAssign',
   ] as const) {
-    const list = ids(object);
-    for (const part of inChunks(list, 200)) {
-      for (const row of await org.query(`SELECT Id FROM ${object} WHERE Id IN ${soqlList(part)}`)) {
-        present.add(idKey(String(row['Id'])));
-      }
-    }
+    for (const id of await presentOf(object, ids(object))) present.add(id);
   }
   const profileIds = held
     .flatMap((user) =>
@@ -288,6 +304,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
           { includeChanged: input.includeChanged === true, connected },
         ),
         undone: [] as UsersChange[],
+        alreadyGone: [] as UsersChange[],
         refused: [] as Array<{ change: UsersChange; why: string; code: string }>,
       },
     ];
@@ -306,20 +323,60 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     });
   };
 
-  const deleteAll = async (object: UsersAccessObject, of: (one: Removing) => UsersHeldAccess[]) => {
+  /**
+   * Delete by id what `of` gives. A row refused with `goneIf` is read again:
+   * said gone already when the org no longer holds it, refused when it does.
+   */
+  const deleteAll = async (
+    object: UsersAccessObject,
+    of: (one: Removing) => UsersHeldAccess[],
+    goneIf?: string,
+  ) => {
     const rows = removing.flatMap((one) => of(one).map((access) => ({ one, access })));
     if (rows.length === 0) return;
     const answers = await org.destroy(
       object,
       rows.map(({ access }) => access.id),
     );
+    const unsure: Array<{ one: Removing; access: UsersHeldAccess; error: UsersOrgError }> = [];
     rows.forEach(({ one, access }, at) => {
       const answer = answers[at];
+      const gone = answer?.errors.find((error) => error.code === goneIf);
       if (answer?.success === true) one.undone.push(removedOf(access));
+      else if (gone !== undefined) unsure.push({ one, access, error: gone });
       else if (!answer?.errors.some((error) => error.code === 'ENTITY_IS_DELETED')) {
         refusedOf(one, removedOf(access), answer?.errors[0]);
       }
     });
+    if (unsure.length === 0) return;
+    const still = await presentOf(
+      object,
+      unsure.map(({ access }) => access.id),
+    ).catch(() => undefined);
+    for (const { one, access, error } of unsure) {
+      if (still !== undefined && !still.has(idKey(access.id))) {
+        one.alreadyGone.push(removedOf(access));
+      } else refusedOf(one, removedOf(access), error);
+    }
+  };
+  /**
+   * The licenses the org took back with the sets that needed them, read
+   * again once the sets are gone: said gone already, and never sent. Read
+   * nothing, each is sent as it would have been.
+   */
+  const licensesGoneWithTheSets = async () => {
+    const list = removing.flatMap((one) => one.undo.unassignLicense.map((access) => access.id));
+    if (list.length === 0) return;
+    const still = await presentOf('PermissionSetLicenseAssign', list).catch(() => undefined);
+    if (still === undefined) return;
+    for (const one of removing) {
+      for (const access of one.undo.unassignLicense) {
+        if (!still.has(idKey(access.id))) one.alreadyGone.push(removedOf(access));
+      }
+      one.undo.unassignLicense = one.undo.unassignLicense.filter((access) =>
+        still.has(idKey(access.id)),
+      );
+    }
   };
   const updateAll = async (
     object: 'User' | 'UserLogin',
@@ -346,8 +403,15 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   const steps: Array<() => Promise<void>> = [
     () => deleteAll('GroupMember', (one) => one.undo.leave),
     () => deleteAll('PermissionSetAssignment', (one) => one.undo.unassign),
-    // A license once the sets that need it are gone: the org keeps one a set still needs.
-    () => deleteAll('PermissionSetLicenseAssign', (one) => one.undo.unassignLicense),
+    // A license once the sets that need it are gone: the org keeps one a set
+    // still needs, and takes back itself the one the last set needed.
+    licensesGoneWithTheSets,
+    () =>
+      deleteAll(
+        'PermissionSetLicenseAssign',
+        (one) => one.undo.unassignLicense,
+        'INVALID_CROSS_REFERENCE_KEY',
+      ),
     () =>
       updateAll('UserLogin', (one) =>
         one.undo.isFrozen
@@ -395,6 +459,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       username: one.user.applied.username,
       userId: one.user.applied.userId,
       undone: one.undone,
+      ...(one.alreadyGone.length > 0 ? { alreadyGone: one.alreadyGone } : {}),
       ...(kept.length > 0 ? { kept } : {}),
     };
   });

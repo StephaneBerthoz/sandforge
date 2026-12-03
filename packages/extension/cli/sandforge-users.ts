@@ -710,6 +710,13 @@ function removeLines(answer: UsersRemoveAnswer, alias: string): string[] {
     lines.push(
       `  ${user.username}: ${user.undone.length > 0 ? user.undone.map(changeWords).join(', ') : 'nothing put back'}`,
     );
+    // Salesforce takes a license back with the last set that needs it.
+    for (const gone of user.alreadyGone ?? []) {
+      lines.push(
+        `  ${user.username}: ${changeWords(gone)} by the org already, with the last permission ` +
+          'set that needed it',
+      );
+    }
     for (const kept of user.kept ?? []) {
       lines.push(`  ${user.username}: kept ${changeWords(kept.change)}: ${kept.why}`);
     }

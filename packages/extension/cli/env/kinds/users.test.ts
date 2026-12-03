@@ -575,5 +575,35 @@ describe('what the script answers', () => {
       ['PermissionSetAssignment', 1],
       ['PermissionSetLicenseAssign', 1],
     ]);
+
+    // The org takes the license back itself with the last set that needs it.
+    const gone = readUsersRemoval(
+      JSON.stringify({
+        org: ORG,
+        run: 3,
+        status: 'success',
+        users: [
+          {
+            username: 'jane.qa@acme.com.uat',
+            userId: JANE,
+            undone: [{ what: 'permissionSet', name: 'Report_Builder', to: 'removed' }],
+            alreadyGone: [
+              { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+            ],
+          },
+        ],
+        apiRequests: 5,
+      }),
+    );
+    expect(gone.result.objects).toContainEqual(
+      expect.objectContaining({
+        objectApiName: 'PermissionSetLicenseAssign',
+        planned: 1,
+        deleted: 0,
+        alreadyGone: 1,
+        refused: 0,
+      }),
+    );
+    expect(gone.kept).toEqual([]);
   });
 });

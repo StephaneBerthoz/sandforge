@@ -546,11 +546,18 @@ export type UsersApplyAnswer = z.infer<typeof usersApplyAnswerSchema>;
 
 // ─── What a removal answers ──────────────────────────────────────────────────
 
-/** One user of a removal: what it undid, and what it kept with why. */
+/** One user of a removal: what it undid, what was gone already, and what it kept with why. */
 const usersRemovedUserSchema = z.strictObject({
   username: usersUsernameSchema,
   userId: userIdSchema,
   undone: z.array(usersChangeSchema).max(USERS_MAX_CHANGES),
+  /**
+   * What the run created that the org had taken back itself by the time the
+   * removal came to it, a read of the org again saying it gone: a permission
+   * set license, which Salesforce takes back with the last permission set
+   * that needs it. Absent when there is none.
+   */
+  alreadyGone: z.array(usersChangeSchema).max(USERS_MAX_CHANGES).optional(),
   kept: z
     .array(z.strictObject({ change: usersChangeSchema, why: z.string().min(1).max(2_000) }))
     .max(USERS_MAX_CHANGES)

@@ -927,12 +927,19 @@ describe('a removal', () => {
     expect(stdout).toContain('licenses: permission set license Report Builder 0 of 2 used, 1 more');
     expect(await run('apply', '--org', 'uat', '--config', config, '--yes')).toBe(0);
     expect(org.licenseAssignments).toHaveLength(1);
+    // The org takes the license back itself with the last set that needs it.
     expect(await run('remove', '--org', 'uat', '--run', '1', '--yes')).toBe(0);
+    expect(stdout).toContain('removal of run 1 of the users of uat: success');
+    expect(stdout).toContain('  jane.qa@acme.com.uat: permission set Report_Builder taken back\n');
     expect(stdout).toContain(
-      '  jane.qa@acme.com.uat: permission set Report_Builder taken back, permission set license ' +
-        'ReportBuilderPsl taken back',
+      '  jane.qa@acme.com.uat: permission set license ReportBuilderPsl taken back by the org ' +
+        'already, with the last permission set that needed it\n',
     );
     expect(org.licenseAssignments).toEqual([]);
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--yes', '--json')).toBe(0);
+    expect(answer()['users']).toEqual([
+      { username: 'jane.qa@acme.com.uat', userId: ACME.users.jane, undone: [] },
+    ]);
   });
 
   it('refuses a run this machine does not keep, exit 1, asking nothing and writing nothing', async () => {

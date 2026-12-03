@@ -321,9 +321,12 @@ export function readUsersRemoval(stdout: string): UsersRemovalAnswer {
     usersRemoveAnswerSchema,
     stdout,
   );
-  const counts = new Map<string, { deleted: number; refused: number; reasons: string[] }>();
+  const counts = new Map<
+    string,
+    { deleted: number; alreadyGone: number; refused: number; reasons: string[] }
+  >();
   const of = (object: string) => {
-    const at = counts.get(object) ?? { deleted: 0, refused: 0, reasons: [] };
+    const at = counts.get(object) ?? { deleted: 0, alreadyGone: 0, refused: 0, reasons: [] };
     counts.set(object, at);
     return at;
   };
@@ -332,6 +335,11 @@ export function readUsersRemoval(stdout: string): UsersRemovalAnswer {
     for (const change of user.undone) {
       const object = accessObjectOf(change);
       if (object !== undefined) of(object).deleted += 1;
+    }
+    // A license the org took back with the last set that needed it.
+    for (const change of user.alreadyGone ?? []) {
+      const object = accessObjectOf(change);
+      if (object !== undefined) of(object).alreadyGone += 1;
     }
     for (const each of user.kept ?? []) {
       kept.push({ username: user.username, change: each.change, why: each.why });
@@ -344,9 +352,9 @@ export function readUsersRemoval(stdout: string): UsersRemovalAnswer {
   }
   const objects: EnvRemovalObject[] = [...counts].map(([objectApiName, at]) => ({
     objectApiName,
-    planned: at.deleted + at.refused,
+    planned: at.deleted + at.alreadyGone + at.refused,
     deleted: at.deleted,
-    alreadyGone: 0,
+    alreadyGone: at.alreadyGone,
     keptChanged: 0,
     keptDependents: 0,
     refused: at.refused,

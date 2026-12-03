@@ -38,10 +38,16 @@
  * permission set assignment's does; no probe has read a `GroupMember`'s.
  *
  * A permission set license (`PermissionSetLicense`) counts its seats as
- * `UserLicense` does, `UsedLicenses` live. No probe has written a
- * `PermissionSetLicenseAssign` yet: the codes this org answers for one — a
- * seat past the last free one, one the user holds already, a license taken
- * off a user still assigned a set that needs it, a set assigned to a user
+ * `UserLicense` does, `UsedLicenses` live. What a scratch org did (03/12):
+ * the delete of the last permission set assignment a license is needed for
+ * takes the user's `PermissionSetLicenseAssign` of it back too — the Setup
+ * Audit Trail logged `PermSetUnassign` and `PermSetLicenseUnassign` in the
+ * same second —, and a delete of that assignment then answers
+ * `INVALID_CROSS_REFERENCE_KEY`, "invalid cross reference id". The org
+ * did it to a license assigned for the set just before it; it is done here
+ * to any the user holds. The other codes this org answers for one — a seat
+ * past the last free one, one the user holds already, a license taken off
+ * a user still assigned a set that needs it, a set assigned to a user
  * without its license — stand in for the org's, which are to read.
  *
  * A test-support file (`*.fixtures.ts`): no run ships it.
@@ -892,7 +898,11 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
       return refused('INVALID_TYPE_ON_FIELD_IN_RECORD', 'entity type cannot be deleted');
     }
     const at = table.findIndex((row) => same(row.id, id));
-    if (at < 0) return refused('ENTITY_IS_DELETED', 'entity is deleted');
+    if (at < 0) {
+      return object === 'PermissionSetLicenseAssign'
+        ? refused('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id')
+        : refused('ENTITY_IS_DELETED', 'entity is deleted');
+    }
     const seat = object === 'PermissionSetLicenseAssign' ? licenseAssignments[at] : undefined;
     if (
       seat &&
@@ -913,8 +923,42 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
         'The user is assigned a permission set that requires this permission set license',
       );
     }
+    const assignment = object === 'PermissionSetAssignment' ? assignments[at] : undefined;
     table.splice(at, 1);
+    if (assignment) takeBackLicenseWith(assignment);
     return { id, success: true, errors: [] };
+  };
+
+  /** The permission set license a permission set needs, if it needs one. */
+  const licenseOfSet = (setId: string | undefined): string | undefined => {
+    const licenseId = (setup.permissionSets ?? []).find((set) =>
+      same(set.id, setId ?? ''),
+    )?.licenseId;
+    return licenseId !== undefined && pslOf(licenseId) !== undefined ? licenseId : undefined;
+  };
+
+  /**
+   * The user's assignment of the license a set needs, taken back by the org
+   * as the last assignment of the user that needs it goes.
+   */
+  const takeBackLicenseWith = (gone: TestAssignment): void => {
+    const licenseId = licenseOfSet(gone.permissionSetId);
+    if (licenseId === undefined) return;
+    const stillNeeded = assignments.some((a) => {
+      const other = licenseOfSet(a.permissionSetId);
+      return same(a.assigneeId, gone.assigneeId) && other !== undefined && same(other, licenseId);
+    });
+    if (stillNeeded) return;
+    for (let at = licenseAssignments.length - 1; at >= 0; at--) {
+      const seat = licenseAssignments[at];
+      if (
+        seat &&
+        same(seat.assigneeId, gone.assigneeId) &&
+        same(seat.permissionSetLicenseId, licenseId)
+      ) {
+        licenseAssignments.splice(at, 1);
+      }
+    }
   };
 
   /** One collection call: refused whole past 200 rows, else answered row by row. */

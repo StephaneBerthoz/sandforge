@@ -135,44 +135,114 @@ describe('a removal', () => {
     ]);
   });
 
-  it('takes back the set, then the permission set license the run assigned for it', async () => {
+  it('takes back the set, and says the license the run assigned for it gone with it, as the org takes it back, sending no delete of it', async () => {
     const { org, store } = await applied(acmeLicensedSetup(), [
       { username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] },
     ]);
 
     const answer = await remove(org, store);
 
+    // As a scratch org did (03/12): the delete of the license then answered
+    // INVALID_CROSS_REFERENCE_KEY, and the removal said partial, exit 3.
+    expect(usersRemoveAnswerSchema.parse(answer)).toEqual(answer);
     expect(answer.status).toBe('success');
     expect(org.writes.map((write) => [write.kind, write.object])).toEqual([
       ['destroy', 'PermissionSetAssignment'],
-      ['destroy', 'PermissionSetLicenseAssign'],
     ]);
     expect(org.assignments).toEqual([]);
     expect(org.licenseAssignments).toEqual([]);
     expect(answer.users[0]?.undone).toEqual([
       { what: 'permissionSet', name: 'Report_Builder', to: 'removed' },
+    ]);
+    expect(answer.users[0]?.alreadyGone).toEqual([
       { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
     ]);
+    expect(answer.users[0]?.kept).toBeUndefined();
+  });
+
+  it('takes a license whose delete is answered INVALID_CROSS_REFERENCE_KEY for gone only once a read says it is', async () => {
+    for (const still of [false, true]) {
+      const { org, store } = await applied(acmeLicensedSetup(), [
+        { username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] },
+      ]);
+      const [seat] = org.licenseAssignments;
+      if (!seat) throw new Error('no license assigned');
+      // The org's own take-back not seen yet as the sets are read again, then
+      // seen gone, or still seen there, as the refused delete is read again.
+      const real = usersOrgOf(org.connection);
+      let reads = 0;
+      const racing = {
+        ...real,
+        query: async (soql: string) => {
+          const rows = await real.query(soql);
+          if (!/^SELECT Id FROM PermissionSetLicenseAssign WHERE/.test(soql)) return rows;
+          reads += 1;
+          return reads === 2 || (reads === 3 && still) ? [{ Id: seat.id }] : rows;
+        },
+      };
+
+      const answer = await removeUsersRun({
+        org: racing,
+        organization: ORG,
+        store,
+        run: 1,
+        now: () => NOW,
+      });
+
+      expect(org.writes.map((write) => write.object)).toEqual([
+        'PermissionSetAssignment',
+        'PermissionSetLicenseAssign',
+      ]);
+      expect(reads).toBe(3);
+      if (still) {
+        expect(answer.status).toBe('partial');
+        expect(answer.users[0]?.alreadyGone).toBeUndefined();
+        expect(answer.users[0]?.kept).toEqual([
+          {
+            change: { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+            why: 'the org refused it: INVALID_CROSS_REFERENCE_KEY invalid cross reference id',
+          },
+        ]);
+      } else {
+        expect(answer.status).toBe('success');
+        expect(answer.users[0]?.alreadyGone).toEqual([
+          { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+        ]);
+        expect(answer.users[0]?.kept).toBeUndefined();
+      }
+    }
   });
 
   it('never takes back a permission set license the user held before the run', async () => {
+    // jane held the console license and a set that needs it: the org keeps
+    // the license as the run's other set goes, and the removal sends nothing
+    // for it.
     const { org, store } = await applied(
       acmeLicensedSetup({
         licenseAssignments: [
           {
             id: '2LA000000000001AAA',
             assigneeId: ACME.users.jane,
-            permissionSetLicenseId: ACME.permissionSetLicenses.reports,
+            permissionSetLicenseId: ACME.permissionSetLicenses.console,
+          },
+        ],
+        assignments: [
+          {
+            id: '0Pa000000000009AAA',
+            assigneeId: ACME.users.jane,
+            permissionSetId: '0PS000000000004AAA',
           },
         ],
       }),
-      [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
+      [{ username: 'jane.qa@acme.com', permissionSets: ['Console_Reports', 'Console_Tools'] }],
     );
 
-    await remove(org, store);
+    const answer = await remove(org, store);
 
+    expect(answer.status).toBe('success');
     expect(org.writes.map((write) => write.object)).toEqual(['PermissionSetAssignment']);
     expect(org.licenseAssignments.map((seat) => seat.id)).toEqual(['2LA000000000001AAA']);
+    expect(answer.users[0]?.alreadyGone).toBeUndefined();
   });
 
   it('never puts an address asked back under .invalid again, and deletes no user', async () => {

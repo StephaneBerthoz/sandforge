@@ -389,4 +389,28 @@ describe('what an apply of sandforge users answers, and its removal', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('reads what the org had taken back already as the removal came to it', () => {
+    const removed = {
+      org: ORG,
+      run: 1,
+      status: 'success',
+      users: [
+        {
+          username: 'jane.qa@acme.example.uat',
+          userId: '005000000000001AAA',
+          undone: [{ what: 'permissionSet', name: 'Report_Builder', to: 'removed' }],
+          alreadyGone: [{ what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' }],
+        },
+      ],
+      apiRequests: 5,
+    };
+    expect(usersRemoveAnswerSchema.safeParse(removed).success).toBe(true);
+    expect(
+      usersRemoveAnswerSchema.safeParse({
+        ...removed,
+        users: [{ ...removed.users[0], alreadyGone: [{ what: 'license' }] }],
+      }).success,
+    ).toBe(false);
+  });
 });
