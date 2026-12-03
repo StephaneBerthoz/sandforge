@@ -217,6 +217,19 @@ function subscriberWords(subscriber: ForgeChangeEventSubscriber): string {
 }
 
 /**
+ * What a line that says nothing fires on the objects a run writes adds when
+ * their change events start something all the same, which the lines of
+ * {@link changeEventsLines} below it name: on a scratch org, an emptying said
+ * `nothing fires on the 1 object(s) it deletes records of` just above the
+ * Apex trigger its change events would run. Nothing when nothing subscribes.
+ */
+export function changeEventsBeside(changeEvents: ForgeChangeEvents | undefined): string {
+  return changeEvents !== undefined && changeEvents.subscribers.length > 0
+    ? ', but their change events start what is named below'
+    : '';
+}
+
+/**
  * What a command says of Change Data Capture before it writes, under what
  * fires: what the target publishes, what of it subscribes inside, and what
  * could not be read. None when nothing applies.

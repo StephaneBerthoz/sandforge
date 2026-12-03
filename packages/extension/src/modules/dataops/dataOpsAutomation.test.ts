@@ -153,7 +153,7 @@ describe('what the command line says of what fires', () => {
     ]);
   });
 
-  it('says what Change Data Capture publishes as an emptying deletes, and what subscribes to it, after what fires, and refuses nothing for it', () => {
+  it('says what Change Data Capture publishes as an emptying deletes, and what subscribes to it, never that nothing fires, and refuses nothing for it', () => {
     const publishing: ForgeTargetAutomation = {
       ...automationOf({ Account: {} }),
       changeEvents: {
@@ -170,9 +170,12 @@ describe('what the command line says of what fires', () => {
     };
     const steps = dataOpsStepsOf('empty', ['Account']);
 
+    // On a scratch org, "nothing fires on the 1 object(s)" stood just above
+    // the Apex trigger the change events would run.
     expect(dataOpsAutomationLines(publishing, 'TGT', 'empty', steps)).toEqual([
       'emptying automation: what TGT runs as the emptying deletes the records',
-      '  nothing fires on the 1 object(s) it deletes records of',
+      '  nothing fires on the 1 object(s) it deletes records of, but their change events start ' +
+        'what is named below',
       '  change data capture: TGT publishes a change event as a record of Account is created, ' +
         'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
         'may receive this run’s, and no permission set keeps them in',
@@ -183,6 +186,15 @@ describe('what the command line says of what fires', () => {
     expect(
       dataOpsAutomationRefusal(publishing, 'TGT', { act: 'empty', steps, mayMute: true }),
     ).toBeUndefined();
+    // Published, and nothing subscribes in the org: nothing fires there.
+    expect(
+      dataOpsAutomationLines(
+        { ...publishing, changeEvents: { published: ['Account'], subscribers: [] } },
+        'TGT',
+        'empty',
+        steps,
+      )[1],
+    ).toBe('  nothing fires on the 1 object(s) it deletes records of');
   });
 
   it('calls an emptying an emptying and its undo an undo, never "this cleanup" nor a restore', () => {

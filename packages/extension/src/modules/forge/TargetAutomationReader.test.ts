@@ -3404,9 +3404,11 @@ describe('automationLines', () => {
       'TGT',
     );
 
+    // Never "nothing runs" just above the trigger the change events start.
     expect(lines).toEqual([
       'target automation: what TGT runs on the 3 object(s) the run writes',
-      '  no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule runs on them',
+      '  no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule ' +
+        'runs on them, but their change events start what is named below',
       '  change data capture: TGT publishes a change event as a record of Contact is created, ' +
         'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
         'may receive this run’s, and no permission set keeps them in',

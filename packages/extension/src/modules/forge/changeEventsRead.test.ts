@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ForgeChangeEvents } from '@sandforge/shared';
 import {
   CHANGE_EVENT_FLOWS_SOQL,
+  changeEventsBeside,
   changeEventsLines,
   changeEventsOf,
   readsChangeEventFlows,
@@ -256,5 +257,20 @@ describe('changeEventsLines', () => {
         'read: no access',
       '  change data capture: the flows change events start in TGT could not be read: refused',
     ]);
+  });
+});
+
+describe('changeEventsBeside', () => {
+  it('turns a line that says nothing fires to what the change events start below, and only when something subscribes', () => {
+    expect(
+      changeEventsBeside({
+        published: ['Lead'],
+        subscribers: [
+          { objectApiName: 'Lead', kind: 'trigger', name: 'LeadCdc', event: 'LeadChangeEvent' },
+        ],
+      }),
+    ).toBe(', but their change events start what is named below');
+    expect(changeEventsBeside({ published: ['Lead'], subscribers: [] })).toBe('');
+    expect(changeEventsBeside(undefined)).toBe('');
   });
 });

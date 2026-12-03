@@ -48,7 +48,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { networkFailureOf, unreachableOf } from '../../core/common/isNetworkError.js';
 import type { OrgConnectionErrorCode } from '../../core/connection/OrgConnectionError.js';
 import { duplicateRulesOn } from './maskingDuplicates.js';
-import { changeEventsLines } from '../forge/changeEventsRead.js';
+import { changeEventsBeside, changeEventsLines } from '../forge/changeEventsRead.js';
 import {
   automationUnreadOf,
   bypassAssistantSentences,
@@ -378,7 +378,10 @@ export function dataOpsAutomationLines(
   const unread = automationUnreadOf(automation);
   if (lines.length === 1 && unread.length === 0) {
     const objects = new Set(Object.values(steps).flat()).size;
-    lines.push(`  nothing fires on the ${objects} object(s) it ${words.writes} records of`);
+    lines.push(
+      `  nothing fires on the ${objects} object(s) it ${words.writes} records of` +
+        changeEventsBeside(automation.changeEvents),
+    );
   }
   lines.push(...changeEventsLines(automation.changeEvents, target));
   // The duplicate rules of what it writes over: a masking writes the same

@@ -120,6 +120,7 @@ import {
 import { CHANNEL_MEMBERS_QUERY } from '../realtime/publishingObjects.js';
 import {
   CHANGE_EVENT_FLOWS_SOQL,
+  changeEventsBeside,
   changeEventsLines,
   changeEventsOf,
   readsChangeEventFlows,
@@ -2722,9 +2723,10 @@ export function automationLines(
   }
   if (automation.objects.length === 0) {
     lines.push(
-      blindedBy(automation.unread)
+      (blindedBy(automation.unread)
         ? '  nothing found in what could be read'
-        : '  no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule runs on them',
+        : '  no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule runs on them') +
+        changeEventsBeside(automation.changeEvents),
     );
   }
   // What leaves the org as the run writes, and what runs on it out of the
