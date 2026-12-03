@@ -540,6 +540,9 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.commands.executeCommand(command, ...args),
     ),
   );
+  // The walkthrough's Fill step, ticked once a seed has succeeded: from this
+  // machine's audit trail, read after activation, or as this window records one.
+  context.subscriptions.push(handlers.wireFillStep());
 
   // 10a. The schedule and sandbox refresh triggers of the saved pipelines.
   // After the orgs are loaded: whether a pipeline can run depends on the orgs
@@ -620,6 +623,9 @@ export function activate(context: vscode.ExtensionContext): void {
       executeCommand: (command) => vscode.commands.executeCommand(command),
       log,
     }),
+    // The Activity line once no run is in flight: the last run that wrote to
+    // the org selected, from this machine's audit trail, whichever surface started it.
+    (orgId) => handlers.lastRunOf(orgId),
   );
   const sidebarRegistration = vscode.window.registerWebviewViewProvider(
     SidebarViewProvider.viewType,

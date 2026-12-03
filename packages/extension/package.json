@@ -53,7 +53,7 @@
     "test data generator",
     "mock data",
     "fake data",
-    "dummy data",
+    "agentforce",
     "faker",
     "data migration",
     "data import",
@@ -260,7 +260,7 @@
               "markdown": "walkthrough/fill-org.md"
             },
             "completionEvents": [
-              "onCommand:sandforge.openSeed"
+              "onContext:sandforge.hasFilled"
             ]
           },
           {

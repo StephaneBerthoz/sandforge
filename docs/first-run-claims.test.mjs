@@ -788,8 +788,10 @@ test('the listing carries the words an empty dev org is searched by', () => {
     'test data generator',
     'mock data',
     'fake data',
-    'dummy data',
     'faker',
+    // Seed's test data for an Agentforce agent, searched by name by whoever
+    // tries Agentforce in a Developer Edition.
+    'agentforce',
   ]) {
     assert.ok(keywords.includes(word), `the keywords miss "${word}"`);
   }

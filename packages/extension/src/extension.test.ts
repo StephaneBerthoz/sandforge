@@ -570,8 +570,9 @@ describe('extension', () => {
     // + checkpoints-changed unsub (the sidebar's line under Checkpoints)
     // + orgManager + offlineManager + liveOperationTracker
     // + performanceTracker + sandbox refresh detection + pipeline triggers
-    // + the context the walkthrough's Connect step completes on = 41
-    expect(context.subscriptions.length).toBe(41);
+    // + the context the walkthrough's Connect step completes on
+    // + the context its Fill step completes on, once a seed has succeeded = 42
+    expect(context.subscriptions.length).toBe(42);
   });
 
   it('tells the editor at activation that no org is registered yet, which Get Started reads', async () => {

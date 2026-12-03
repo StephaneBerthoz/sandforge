@@ -615,7 +615,9 @@ test('the Get Started walkthrough fills the org it just connected with Seed, bef
     'sandforge.forgeClone',
   ]);
   const fill = steps[1];
-  assert.deepEqual(fill.completionEvents, ['onCommand:sandforge.openSeed']);
+  // Ticked once a seed has succeeded, as the audit trail records one: opening
+  // Seed ticked it with nothing written.
+  assert.deepEqual(fill.completionEvents, ['onContext:sandforge.hasFilled']);
   for (const [locale, text] of Object.entries(resolveNls(fill.description))) {
     assert.match(text, /\]\(command:sandforge\.openSeed\)/, `${locale}: no Open Seed button`);
   }

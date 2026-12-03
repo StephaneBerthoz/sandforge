@@ -910,10 +910,11 @@ describe('ExtensionHandlers', () => {
           payload: { healthScore: number | null; orgHealthStatus?: { score: number | null } };
         }
       ).payload;
-      // API requests 95% used: 5; data storage 50%: 50; no error log: 100; no
-      // failed job: 100. A limit the health check does not read costs nothing.
-      expect(payload.healthScore).toBe(64);
-      expect(payload.orgHealthStatus?.score).toBe(64);
+      // API requests 95% used, critical: 13; data storage 50%, OK: 100; no error
+      // log: 100; no failed job: 100. A limit the health check does not read
+      // costs nothing.
+      expect(payload.healthScore).toBe(78);
+      expect(payload.orgHealthStatus?.score).toBe(78);
     });
   });
 
