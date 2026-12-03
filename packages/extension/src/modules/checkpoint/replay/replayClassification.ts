@@ -35,6 +35,7 @@ import {
   readOrgClassification,
   type ObjectClassification,
 } from '../../../core/precheck/readOrgClassification.js';
+import { clipped } from './replayAnnex.js';
 import { sourceDataOf } from './replaySourceGuard.js';
 
 // ─── At the take ─────────────────────────────────────────────────────────────
@@ -93,7 +94,7 @@ export async function readCheckpointClassification(
     if (read === undefined || read.refused !== undefined) {
       classification.refused.push({
         objectApiName: object.objectApiName,
-        message: read?.refused ?? 'The org did not answer for this object.',
+        message: clipped(read?.refused ?? 'The org did not answer for this object.'),
       });
       continue;
     }

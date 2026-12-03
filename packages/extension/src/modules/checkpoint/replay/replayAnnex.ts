@@ -486,8 +486,12 @@ function byText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** A reason as the annex keeps it: 500 characters at most. */
-function clipped(reason: string): string {
+/**
+ * A reason as the annex keeps it: 500 characters at most, never empty. The
+ * org's words may be a whole edge page (jsforce keeps the body of an answer
+ * that is not JSON), and an annex its schema refuses loses the take.
+ */
+export function clipped(reason: string): string {
   const one = reason.trim() === '' ? 'the org gave no reason' : reason.trim();
   return one.length <= 500 ? one : `${one.slice(0, 499)}…`;
 }

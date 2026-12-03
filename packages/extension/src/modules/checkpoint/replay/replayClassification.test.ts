@@ -105,6 +105,27 @@ describe('the classification a take keeps', () => {
     expect(requests).toBe(read.statements.length);
   });
 
+  it('clips a long refusal to the length the annex keeps, so the take is not lost when it is written', async () => {
+    // An edge page sent as `text/html; charset=utf-8` reaches jsforce whole,
+    // as the error's message: thousands of characters.
+    const page = `ERROR_HTTP_502: <html>${'<p>Bad gateway</p>'.repeat(400)}</html>`;
+    const read: ToolingRead = {
+      query: async () => {
+        throw new Error(page);
+      },
+    };
+
+    const { classification } = await readCheckpointClassification(read, [
+      { objectApiName: 'Contact', fields: ['Id', 'Email'] },
+    ]);
+
+    expect(classification.refused).toHaveLength(1);
+    const { message } = classification.refused[0];
+    expect(message.length).toBeLessThanOrEqual(500);
+    expect(message.startsWith('ERROR_HTTP_502: <html><p>Bad gateway</p>')).toBe(true);
+    expect(message.endsWith('…')).toBe(true);
+  });
+
   it('counts a statement for ten objects, and Contact behind person accounts, before the take', () => {
     const eleven = Array.from({ length: 11 }, (_, at) => `Obj${at}__c`);
     expect(classificationCalls(eleven, false)).toBe(2);
