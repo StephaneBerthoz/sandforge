@@ -45,7 +45,7 @@ import { useElapsedSince } from '../../hooks/useElapsedSince';
 import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
 import type { FieldInfo } from './FieldMappingCanvas';
 import type { ObjectSetEntry } from './ObjectSetEditor';
-import { configObjects, objectSetEntryOf } from './objectSetEntries';
+import { configObjects, matchKeyOfEntry, objectSetEntryOf } from './objectSetEntries';
 import type { SyncTransformRule } from './TransformBuilder';
 import { runSettingsOf, writesOverHeld } from './heldRecordChoice';
 
@@ -1174,7 +1174,11 @@ export function useSyncPageData(): SyncPageData {
     objects: objectEntries.map((entry, index): SyncObjectConfig => ({
       objectApiName: entry.objectApiName,
       operation: entry.operation,
-      externalIdField: entry.externalIdField,
+      // Matched on fields, the row sends them and no External ID: one key or
+      // the other, as the extension takes it.
+      ...(matchKeyOfEntry(entry)
+        ? { matchKey: matchKeyOfEntry(entry), externalIdField: undefined }
+        : { externalIdField: entry.externalIdField }),
       batchSize: entry.batchSize,
       where: entry.where || undefined,
       // Each object carries the mappings drawn for it, and nothing else.

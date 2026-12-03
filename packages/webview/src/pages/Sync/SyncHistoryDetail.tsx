@@ -24,6 +24,7 @@ import { stillRanOf } from '../shared/RecordTypeGivenLine';
 import { heldRecordChoiceOf } from './heldRecordChoice';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../components/ui/RewoundMark';
+import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import type { RewoundMark as RewoundMarkOf } from '@sandforge/shared';
 
 /** Map sync status to badge variant. */
@@ -228,6 +229,14 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
               {obj.delta && (
                 <div className="mt-1">
                   <SyncDeltaLine delta={obj.delta} testId={`history-delta-${obj.objectApiName}`} />
+                </div>
+              )}
+              {obj.matchKey && (
+                <div className="mt-1">
+                  <SyncMatchKeyLine
+                    matchKey={obj.matchKey}
+                    testId={`history-match-key-${obj.objectApiName}`}
+                  />
                 </div>
               )}
               {/* Not inserted a second time: an earlier run copied them. */}

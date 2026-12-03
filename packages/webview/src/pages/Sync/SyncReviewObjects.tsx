@@ -4,6 +4,7 @@ import type { SyncEncryptedFieldsMasked, SyncWriteOrder } from '@sandforge/share
 import { listWords } from '../../utils/listWords';
 import { formatNumber } from '../../utils/formatters';
 import type { ObjectSetEntry } from './ObjectSetEditor';
+import { matchKeyOfEntry } from './objectSetEntries';
 
 /** Props for {@link SyncReviewObjects}. */
 export interface SyncReviewObjectsProps {
@@ -74,14 +75,23 @@ export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
     (entry) => entry.operation === 'update' || entry.operation === 'upsert',
   );
 
+  // The fields an object matched on fields is found by are written as read,
+  // anonymized or not: said once for the run.
+  const matched = entries.some((entry) => matchKeyOfEntry(entry) !== undefined);
+
   const operationWords = (entry: ObjectSetEntry): string => {
+    const key = matchKeyOfEntry(entry)?.join(', ');
     switch (entry.operation) {
       case 'insert':
         return t('sync.reviewObjects.insert');
       case 'upsert':
-        return t('sync.reviewObjects.upsert', { key: entry.externalIdField.trim() || 'Id' });
+        return key
+          ? t('sync.reviewObjects.upsertMatched', { fields: key })
+          : t('sync.reviewObjects.upsert', { key: entry.externalIdField.trim() || 'Id' });
       case 'update':
-        return t('sync.reviewObjects.update');
+        return key
+          ? t('sync.reviewObjects.updateMatched', { fields: key })
+          : t('sync.reviewObjects.update');
       case 'delete':
         return t('sync.reviewObjects.delete');
     }
@@ -141,6 +151,11 @@ export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
       {overwrites && (
         <p className="text-xs text-text-secondary" data-testid="sync-review-overwrites">
           {t('sync.reviewObjects.overwriteKept')}
+        </p>
+      )}
+      {matched && (
+        <p className="text-xs text-text-secondary" data-testid="sync-review-matched-as-read">
+          {t('sync.reviewObjects.matchedAsRead')}
         </p>
       )}
       {/* Review said nothing of them, and the run copied the masks. */}

@@ -13,6 +13,7 @@ import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
 import { formatNumber } from '../../utils/formatters';
+import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 
 /**
  * The most records of one object a run holds, which no setting raises: the
@@ -238,6 +239,15 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
                 </li>
               )}
             </ul>
+            {o.matchKey && (
+              <div className="mt-2">
+                <SyncMatchKeyLine
+                  matchKey={o.matchKey}
+                  simulated
+                  testId={`sync-simulation-match-key-${o.objectApiName}`}
+                />
+              </div>
+            )}
             {(o.encryptedLeftOut ?? []).length > 0 && (
               <p
                 className="mt-2 text-xs text-status-warning"

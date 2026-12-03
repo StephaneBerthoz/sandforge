@@ -15,6 +15,14 @@ export interface ObjectSetEntry {
   externalIdField: string;
   batchSize: number;
   where: string;
+  /**
+   * How an update or an upsert finds the target's records: by its External
+   * ID box, or by fields of the target (`matchKey`). The External ID when
+   * absent.
+   */
+  keyMode?: 'externalId' | 'fields';
+  /** The fields it is matched on, comma-separated as typed (`SyncObjectConfig.matchKey`). */
+  matchKey?: string;
 }
 
 /** ObjectSetEditor component props. */
@@ -39,6 +47,12 @@ export interface ObjectSetEditorProps {
    * import. Migration listed those apart, every object twice on the page.
    */
   rowDetail?: (entry: ObjectSetEntry) => string | undefined;
+  /**
+   * Whether a row in update or upsert may be matched on fields of the
+   * target rather than an External ID: Sync's rows, whose configuration
+   * carries the key. Off, the box takes an External ID alone.
+   */
+  matchOnFields?: boolean;
   className?: string;
 }
 
@@ -80,9 +94,14 @@ export const ObjectSetEditor: React.FC<ObjectSetEditorProps> = ({
   onRemove,
   onChange,
   rowDetail,
+  matchOnFields = false,
   className,
 }) => {
   const { t } = useTranslation();
+  const keyModes = [
+    { value: 'externalId', label: t('syncParts.matchMode.externalId') },
+    { value: 'fields', label: t('syncParts.matchMode.fields') },
+  ];
   const [newObject, setNewObject] = React.useState('');
 
   const usedObjects = new Set(entries.map((e) => e.objectApiName));
@@ -157,13 +176,46 @@ export const ObjectSetEditor: React.FC<ObjectSetEditorProps> = ({
                         />
                       </td>
                       <td className={CELL}>
-                        <Input
-                          placeholder={t('syncParts.externalId')}
-                          value={entry.externalIdField}
-                          onChange={(e) => onChange(i, 'externalIdField', e.target.value)}
-                          className="w-28"
-                          aria-label={rowLabel(t('syncParts.externalId'), entry.objectApiName)}
-                        />
+                        {/* An update or an upsert between orgs that share no
+                            ids and a target with no External ID finds its
+                            records by fields of the target: the box takes
+                            them, one to three, when the row says so. */}
+                        <div className="flex items-center gap-1">
+                          {matchOnFields &&
+                            (entry.operation === 'update' || entry.operation === 'upsert') && (
+                              <Select
+                                options={keyModes}
+                                value={entry.keyMode ?? 'externalId'}
+                                onChange={(e) => onChange(i, 'keyMode', e.target.value)}
+                                className="w-32"
+                                aria-label={rowLabel(
+                                  t('syncParts.matchMode.label'),
+                                  entry.objectApiName,
+                                )}
+                                data-testid={`match-mode-${entry.objectApiName}`}
+                              />
+                            )}
+                          {matchOnFields &&
+                          entry.keyMode === 'fields' &&
+                          (entry.operation === 'update' || entry.operation === 'upsert') ? (
+                            <Input
+                              placeholder={t('syncParts.matchKeyPlaceholder')}
+                              value={entry.matchKey ?? ''}
+                              onChange={(e) => onChange(i, 'matchKey', e.target.value)}
+                              className="w-36"
+                              aria-label={rowLabel(t('syncParts.matchKey'), entry.objectApiName)}
+                              data-testid={`match-key-${entry.objectApiName}`}
+                            />
+                          ) : (
+                            <Input
+                              placeholder={t('syncParts.externalId')}
+                              value={entry.externalIdField}
+                              onChange={(e) => onChange(i, 'externalIdField', e.target.value)}
+                              className="w-28"
+                              aria-label={rowLabel(t('syncParts.externalId'), entry.objectApiName)}
+                            />
+                          )}
+                        </div>
                       </td>
                       <td className={CELL}>
                         <Input

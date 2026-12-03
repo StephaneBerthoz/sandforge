@@ -64,11 +64,14 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
           ? t('sync.anonymize.runSalt', { fingerprint })
           : t('sync.anonymize.salt', { fingerprint })}
       </p>
-      {Object.entries(report.matchedAsRead ?? {}).map(([object, field]) => (
-        <p key={object} className="text-text-secondary">
-          {t('sync.anonymize.matchedAsRead', { object, field })}
-        </p>
-      ))}
+      {/* One field, or the fields of a key of fields, each named. */}
+      {Object.entries(report.matchedAsRead ?? {}).flatMap(([object, field]) =>
+        (typeof field === 'string' ? [field] : field).map((name) => (
+          <p key={`${object}.${name}`} className="text-text-secondary">
+            {t('sync.anonymize.matchedAsRead', { object, field: name })}
+          </p>
+        )),
+      )}
       {report.classificationUnread && report.classificationUnread.length > 0 && (
         <p className="text-status-warning">
           {t('sync.anonymize.classificationUnread', {

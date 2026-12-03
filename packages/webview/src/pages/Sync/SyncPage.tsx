@@ -78,6 +78,7 @@ import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { SyncConfigFileActions, SyncConfigImport } from './SyncConfigFiles';
+import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 
 /** Tab options for the Sync page. `schedules` is the Saved tab, by the id it always had. */
 type SyncTab = 'sync' | 'history' | 'schedules' | 'realtime';
@@ -636,6 +637,7 @@ export const SyncPage: React.FC = () => {
                       onAdd={handleAddObject}
                       onRemove={handleRemoveObject}
                       onChange={handleObjectChange}
+                      matchOnFields
                     />
                   ))}
 
@@ -1439,6 +1441,7 @@ export const SyncPage: React.FC = () => {
                           obj.files ||
                           (obj.alreadyCopied ?? 0) > 0 ||
                           (obj.alreadyLinked ?? 0) > 0 ||
+                          obj.matchKey ||
                           obj.standardPricebookMatched ||
                           hasWrittenLines(obj) ||
                           (obj.currenciesReplaced?.length ?? 0) > 0 ||
@@ -1460,6 +1463,13 @@ export const SyncPage: React.FC = () => {
                               <SyncDeltaLine
                                 delta={obj.delta}
                                 testId={`sync-result-delta-${obj.objectApiName}`}
+                              />
+                            )}
+                            {/* What the read of its key found: updated, created, refused. */}
+                            {obj.matchKey && (
+                              <SyncMatchKeyLine
+                                matchKey={obj.matchKey}
+                                testId={`sync-result-match-key-${obj.objectApiName}`}
                               />
                             )}
                             {/* Not inserted a second time: an earlier run copied them. */}

@@ -18,6 +18,46 @@ const ENTRIES = [
 ];
 
 describe('SyncReviewObjects', () => {
+  it('says an object matched on fields is read in the target by them, and that they go as read', () => {
+    render(
+      <SyncReviewObjects
+        entries={[
+          { ...entry('Product2', 'upsert'), keyMode: 'fields', matchKey: 'ProductCode' },
+          { ...entry('Asset', 'update'), keyMode: 'fields', matchKey: 'SerialNumber, Name' },
+        ]}
+        order={null}
+        orderLoading={false}
+        orderUnread={false}
+        saved={false}
+      />,
+    );
+
+    const said = screen.getByTestId('sync-review-objects').textContent ?? '';
+    expect(said).toContain(
+      'Upsert, matched on ProductCode: the run reads the target by them before it writes; a ' +
+        'record found is updated, one not found is created.',
+    );
+    expect(said).toContain('Update, matched on SerialNumber, Name:');
+    expect(said).toContain('one not found is refused');
+    expect(screen.getByTestId('sync-review-matched-as-read').textContent).toContain(
+      'a personal field among them is copied as read',
+    );
+  });
+
+  it('says nothing of keys of fields where no object is matched on fields', () => {
+    render(
+      <SyncReviewObjects
+        entries={ENTRIES}
+        order={null}
+        orderLoading={false}
+        orderUnread={false}
+        saved={false}
+      />,
+    );
+
+    expect(screen.queryByTestId('sync-review-matched-as-read')).toBeNull();
+  });
+
   it('says the bound each object is read to, and what lifts it or copies a part that fits', () => {
     // A production source was read 500 records at most, of no particular
     // kind, and nothing before the run said so.

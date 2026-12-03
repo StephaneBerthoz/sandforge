@@ -1492,7 +1492,10 @@
       "insertsUnsaved": "Nicht gespeichert: Jeder Lauf fügt jeden gelesenen Datensatz erneut ein. Speichern Sie die Konfiguration, dann lassen ihre Läufe, was ein früherer Lauf kopiert hat, wie es ist.",
       "overwriteKept": "Was ein Update oder ein Upsert überschreibt, wird zuerst aus der Ziel-Org gelesen und auf diesem Rechner aufbewahrt: Das Entfernen des Laufs stellt die Werte wieder her, die die Datensätze hatten.",
       "encrypted": "{{object}}: {{fields}} sind verschlüsselt und für den Benutzer, mit dem SandForge die Quell-Org liest, maskiert, da ihm die Berechtigung View Encrypted Data fehlt. Der Lauf lässt sie aus jedem Datensatz weg, statt die Masken zu kopieren; erteilen Sie diese Berechtigung, um ihre Werte zu kopieren.",
-      "readCap": "Jedes Objekt wird aus beiden Orgs bis zu {{cap}} Datensätze gelesen, wie sandforge.sync.maxRecordsPerObject es festlegt (höchstens 50.000): Eines mit mehr wird teilweise kopiert, und der Lauf meldet es. Um einen Teil einer größeren Org zu kopieren, der in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt."
+      "readCap": "Jedes Objekt wird aus beiden Orgs bis zu {{cap}} Datensätze gelesen, wie sandforge.sync.maxRecordsPerObject es festlegt (höchstens 50.000): Eines mit mehr wird teilweise kopiert, und der Lauf meldet es. Um einen Teil einer größeren Org zu kopieren, der in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt.",
+      "upsertMatched": "Upsert, abgeglichen über {{fields}}: Der Lauf liest das Ziel über diese Felder, bevor er schreibt; ein gefundener Datensatz wird aktualisiert, ein nicht gefundener angelegt.",
+      "updateMatched": "Update, abgeglichen über {{fields}}: Der Lauf liest das Ziel über diese Felder, bevor er schreibt; ein gefundener Datensatz wird aktualisiert, ein nicht gefundener abgelehnt.",
+      "matchedAsRead": "Die Felder, über die ein Objekt abgeglichen wird, werden so geschrieben, wie die Quelle sie hält, auch wenn der Lauf anonymisiert oder neutralisiert: Ein personenbezogenes Feld darunter wird wie gelesen kopiert."
     },
     "configSaved": "Konfiguration gespeichert: Der Tab Gespeichert listet sie, und ein Zeitplan kann sie ausführen.",
     "execute": "Simulieren und starten",
@@ -1793,7 +1796,8 @@
         "unread": "{{object}} ({{rows}} Datensätze): Die Ziel-Org hat es nicht beschrieben, daher würde keiner seiner Datensätze gesendet.",
         "notAKey": "{{object}} ({{rows}} Datensätze): Sein Upsert gleicht über {{key}} ab, weder eine externe ID noch ein idLookup-Feld in der Ziel-Org. Keiner davon kann geschrieben werden.",
         "hint": "Von der Seite gestartet, fragt der Lauf, ob diese Objekte ausgelassen werden sollen, und schreibt den Rest; ein geplanter Lauf und die Befehlszeile werden abgelehnt.",
-        "openCompare": "Vergleich öffnen"
+        "openCompare": "Vergleich öffnen",
+        "notAMatchKey": "{{object}} ({{rows}} Datensätze): Es wird über {{key}} abgeglichen, worüber die Ziel-Org keinen Datensatz finden kann. Keiner davon kann geschrieben werden. Gleichen Sie es über andere Felder oder über ein externes ID-Feld ab."
       },
       "heldBack": {
         "leftOut_one": "{{object}} ({{count}} Datensatz): zurückgehalten, nicht geschrieben — sein {{field}} nennt einen ausgelassenen {{parent}}-Datensatz, und ohne ihn geschrieben, stünde er ohne sein {{parent}}.",
@@ -1981,6 +1985,18 @@
       "dateFormat": "Datumsformat (YYYY, MM, DD)",
       "numberFormat": "Dezimalstellen, wie 0.00",
       "formula": "Formel, wie {{example}}"
+    },
+    "matchKey": {
+      "line": "Abgeglichen über {{fields}}: {{found}} im Ziel gefunden, {{notFound}} nicht gefunden.",
+      "wouldLine": "Abgeglichen über {{fields}}: {{found}} würden im Ziel gefunden, {{notFound}} nicht.",
+      "refused": "Wegen ihres Schlüssels abgelehnt: {{reasons}}.",
+      "ambiguous_one": "{{count}}, den mehrere Datensätze des Ziels halten",
+      "ambiguous_other": "{{count}}, die mehrere Datensätze des Ziels halten",
+      "repeated_one": "{{count}}, der seinen Schlüssel mit einer anderen Zeile teilt",
+      "repeated_other": "{{count}}, die ihren Schlüssel mit einer anderen Zeile teilen",
+      "empty_one": "{{count}} mit leerem Schlüsselfeld",
+      "empty_other": "{{count}} mit leerem Schlüsselfeld",
+      "keptAsRead": "{{fields}}: so geschrieben, wie die Quelle sie hält, weder anonymisiert noch neutralisiert: Der Schlüssel findet die Datensätze über sie."
     }
   },
   "syncParts": {
@@ -2102,7 +2118,14 @@
       "mode": "Delta",
       "withDeletes": "Delta, Löschungen übertragen"
     },
-    "chooseObject": "Objekt auswählen…"
+    "chooseObject": "Objekt auswählen…",
+    "matchMode": {
+      "label": "Finden über",
+      "externalId": "Externe ID",
+      "fields": "Über Felder abgleichen"
+    },
+    "matchKey": "Abgleichsfelder",
+    "matchKeyPlaceholder": "Feld, Feld"
   },
   "syncVerify": {
     "action": "Prüfen, was dieser Durchlauf geschrieben hat",

@@ -1492,7 +1492,10 @@
       "insertsUnsaved": "Not saved: each run inserts every record it reads again. Save the configuration, and its runs leave what an earlier run copied as it is.",
       "overwriteKept": "What an update or an upsert writes over is read from the target org first and kept on this machine: removing the run puts back the values the records held.",
       "encrypted": "{{object}}: {{fields}}, encrypted, are masked for the user SandForge reads the source org as, who lacks View Encrypted Data. The run leaves them out of every record rather than copy the masks; grant that permission to copy their values.",
-      "readCap": "Each object is read up to {{cap}} records, from either org, as sandforge.sync.maxRecordsPerObject sets it (50,000 at most): one holding more is copied in part, and the run says so. To copy part of a larger org that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target."
+      "readCap": "Each object is read up to {{cap}} records, from either org, as sandforge.sync.maxRecordsPerObject sets it (50,000 at most): one holding more is copied in part, and the run says so. To copy part of a larger org that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target.",
+      "upsertMatched": "Upsert, matched on {{fields}}: the run reads the target by them before it writes; a record found is updated, one not found is created.",
+      "updateMatched": "Update, matched on {{fields}}: the run reads the target by them before it writes; a record found is updated, one not found is refused.",
+      "matchedAsRead": "The fields an object is matched on are written as the source holds them, even when the run anonymizes or neutralizes: a personal field among them is copied as read."
     },
     "configSaved": "Configuration saved: the Saved tab lists it, and a schedule can run it.",
     "execute": "Simulate & run",
@@ -1793,7 +1796,8 @@
         "unread": "{{object}} ({{rows}} records): the target org did not describe it, so none of its records would be sent.",
         "notAKey": "{{object}} ({{rows}} records): its upsert matches on {{key}}, neither an External ID nor an idLookup field in the target org. None of them can be written.",
         "hint": "Started from the page, the run asks whether to leave these objects out and writes the rest; a scheduled run and the command line are refused.",
-        "openCompare": "Open Compare"
+        "openCompare": "Open Compare",
+        "notAMatchKey": "{{object}} ({{rows}} records): it is matched on {{key}}, which the target org cannot find a record by. None of them can be written. Match it on other fields, or on an External ID field."
       },
       "heldBack": {
         "leftOut_one": "{{object}} ({{count}} record): held back, not written — its {{field}} names a {{parent}} record left out, and written without it, it would stand without its {{parent}}.",
@@ -1981,6 +1985,18 @@
       "dateFormat": "Date format (YYYY, MM, DD)",
       "numberFormat": "Decimals, as 0.00",
       "formula": "Formula, as {{example}}"
+    },
+    "matchKey": {
+      "line": "Matched on {{fields}}: {{found}} found in the target, {{notFound}} not found.",
+      "wouldLine": "Matched on {{fields}}: {{found}} would be found in the target, {{notFound}} would not.",
+      "refused": "Refused for their key: {{reasons}}.",
+      "ambiguous_one": "{{count}} held by several target records",
+      "ambiguous_other": "{{count}} held by several target records",
+      "repeated_one": "{{count}} sharing its key with another row",
+      "repeated_other": "{{count}} sharing their key with another row",
+      "empty_one": "{{count}} with an empty key field",
+      "empty_other": "{{count}} with an empty key field",
+      "keptAsRead": "{{fields}}: written as the source holds them, neither anonymized nor neutralized: the key finds the records by them."
     }
   },
   "syncParts": {
@@ -2102,7 +2118,14 @@
       "mode": "Delta",
       "withDeletes": "Delta, deletions carried"
     },
-    "chooseObject": "Choose an object…"
+    "chooseObject": "Choose an object…",
+    "matchMode": {
+      "label": "Match by",
+      "externalId": "External ID",
+      "fields": "Match on fields"
+    },
+    "matchKey": "Fields to match on",
+    "matchKeyPlaceholder": "Field, Field"
   },
   "syncVerify": {
     "action": "Verify what this run wrote",

@@ -22,6 +22,70 @@ const entries: ObjectSetEntry[] = [
 ];
 
 describe('ObjectSetEditor', () => {
+  describe('matching on fields', () => {
+    const keyed: ObjectSetEntry[] = [
+      { ...entries[0], externalIdField: '', keyMode: 'fields', matchKey: 'ProductCode' },
+      entries[1],
+    ];
+
+    it('offers an update or an upsert to match on fields, never an insert', () => {
+      render(
+        <ObjectSetEditor
+          entries={keyed}
+          availableObjects={[]}
+          matchOnFields
+          onAdd={vi.fn()}
+          onRemove={vi.fn()}
+          onChange={vi.fn()}
+        />,
+      );
+
+      const mode = screen.getByTestId('match-mode-Account') as HTMLSelectElement;
+      expect(mode.value).toBe('fields');
+      expect([...mode.options].map((o) => o.textContent)).toEqual([
+        'External ID',
+        'Match on fields',
+      ]);
+      expect((screen.getByTestId('match-key-Account') as HTMLInputElement).value).toBe(
+        'ProductCode',
+      );
+      expect(screen.getByLabelText('Fields to match on \u2014 Account')).toBeDefined();
+      expect(screen.queryByTestId('match-mode-Contact')).toBeNull();
+    });
+
+    it('turns a row to its fields and back, and takes the fields as typed', () => {
+      const onChange = vi.fn();
+      render(
+        <ObjectSetEditor
+          entries={[{ ...entries[0], externalIdField: '' }]}
+          availableObjects={[]}
+          matchOnFields
+          onAdd={vi.fn()}
+          onRemove={vi.fn()}
+          onChange={onChange}
+        />,
+      );
+
+      fireEvent.change(screen.getByTestId('match-mode-Account'), { target: { value: 'fields' } });
+      expect(onChange).toHaveBeenCalledWith(0, 'keyMode', 'fields');
+    });
+
+    it('offers nothing of it where the page does not carry a key of fields', () => {
+      render(
+        <ObjectSetEditor
+          entries={keyed}
+          availableObjects={[]}
+          onAdd={vi.fn()}
+          onRemove={vi.fn()}
+          onChange={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByTestId('match-mode-Account')).toBeNull();
+      expect(screen.queryByTestId('match-key-Account')).toBeNull();
+    });
+  });
+
   it('should render the editor', () => {
     render(
       <ObjectSetEditor

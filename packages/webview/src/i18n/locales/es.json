@@ -1492,7 +1492,10 @@
       "insertsUnsaved": "Sin guardar: cada ejecución vuelve a insertar cada registro que lee. Guarde la configuración, y sus ejecuciones dejarán como está lo que copió una ejecución anterior.",
       "overwriteKept": "Lo que una actualización o un upsert sobrescribe se lee primero de la org de destino y se conserva en este equipo: eliminar la ejecución restablece los valores que tenían los registros.",
       "encrypted": "{{object}}: {{fields}}, cifrados, aparecen enmascarados para el usuario con el que SandForge lee la org de origen, que no tiene el permiso View Encrypted Data. La ejecución los deja fuera de cada registro en lugar de copiar las máscaras; conceda ese permiso para copiar sus valores.",
-      "readCap": "Cada objeto se lee hasta {{cap}} registros, de cualquiera de las dos orgs, según lo fija sandforge.sync.maxRecordsPerObject (50.000 como máximo): uno con más se copia en parte, y la ejecución lo indica. Para copiar una parte de una org más grande que quepa en el destino, use Forge con la profundidad ALL y Registros por objeto en Una muestra que quepa en el destino."
+      "readCap": "Cada objeto se lee hasta {{cap}} registros, de cualquiera de las dos orgs, según lo fija sandforge.sync.maxRecordsPerObject (50.000 como máximo): uno con más se copia en parte, y la ejecución lo indica. Para copiar una parte de una org más grande que quepa en el destino, use Forge con la profundidad ALL y Registros por objeto en Una muestra que quepa en el destino.",
+      "upsertMatched": "Upsert, emparejado por {{fields}}: la ejecución lee el destino por ellos antes de escribir; un registro encontrado se actualiza, uno no encontrado se crea.",
+      "updateMatched": "Actualización, emparejada por {{fields}}: la ejecución lee el destino por ellos antes de escribir; un registro encontrado se actualiza, uno no encontrado se rechaza.",
+      "matchedAsRead": "Los campos por los que se empareja un objeto se escriben tal como los tiene el origen, incluso cuando la ejecución anonimiza o neutraliza: un campo personal entre ellos se copia tal como se leyó."
     },
     "configSaved": "Configuración guardada: la pestaña Guardadas la lista, y una programación puede ejecutarla.",
     "execute": "Simular y ejecutar",
@@ -1793,7 +1796,8 @@
         "unread": "{{object}} ({{rows}} registros): la org de destino no lo describió, así que no se enviaría ninguno de sus registros.",
         "notAKey": "{{object}} ({{rows}} registros): su upsert coincide por {{key}}, que no es un ID externo ni un campo idLookup en la org de destino. No se puede escribir ninguno.",
         "hint": "Iniciada desde la página, la ejecución pregunta si dejar fuera estos objetos y escribe el resto; una ejecución programada y la línea de comandos se rechazan.",
-        "openCompare": "Abrir Comparación"
+        "openCompare": "Abrir Comparación",
+        "notAMatchKey": "{{object}} ({{rows}} registros): se empareja por {{key}}, por lo que la org de destino no puede encontrar ningún registro. No se puede escribir ninguno. Empareje por otros campos o por un campo de ID externo."
       },
       "heldBack": {
         "leftOut_one": "{{object}} ({{count}} registro): retenido, no escrito — su {{field}} nombra un registro de {{parent}} que se deja fuera, y escrito sin él, quedaría sin su {{parent}}.",
@@ -1981,6 +1985,18 @@
       "dateFormat": "Formato de fecha (YYYY, MM, DD)",
       "numberFormat": "Decimales, como 0.00",
       "formula": "Fórmula, como {{example}}"
+    },
+    "matchKey": {
+      "line": "Emparejado por {{fields}}: {{found}} encontrados en el destino, {{notFound}} no encontrados.",
+      "wouldLine": "Emparejado por {{fields}}: {{found}} se encontrarían en el destino, {{notFound}} no.",
+      "refused": "Rechazados por su clave: {{reasons}}.",
+      "ambiguous_one": "{{count}} que tienen varios registros del destino",
+      "ambiguous_other": "{{count}} que tienen varios registros del destino",
+      "repeated_one": "{{count}} que comparte su clave con otra fila",
+      "repeated_other": "{{count}} que comparten su clave con otra fila",
+      "empty_one": "{{count}} con un campo de clave vacío",
+      "empty_other": "{{count}} con un campo de clave vacío",
+      "keptAsRead": "{{fields}}: escritos tal como los tiene el origen, ni anonimizados ni neutralizados: la clave encuentra los registros por ellos."
     }
   },
   "syncParts": {
@@ -2102,7 +2118,14 @@
       "mode": "Delta",
       "withDeletes": "Delta, eliminaciones aplicadas"
     },
-    "chooseObject": "Elija un objeto…"
+    "chooseObject": "Elija un objeto…",
+    "matchMode": {
+      "label": "Encontrar por",
+      "externalId": "ID externo",
+      "fields": "Emparejar por campos"
+    },
+    "matchKey": "Campos de emparejamiento",
+    "matchKeyPlaceholder": "Campo, Campo"
   },
   "syncVerify": {
     "action": "Verificar lo que escribió esta ejecución",

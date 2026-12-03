@@ -1492,7 +1492,10 @@
       "insertsUnsaved": "Non enregistrée : chaque exécution insère de nouveau chaque enregistrement qu'elle lit. Enregistrez la configuration, et ses exécutions laissent tel quel ce qu'une exécution précédente a copié.",
       "overwriteKept": "Ce qu'une mise à jour ou un upsert écrase est d'abord lu dans l'org cible et conservé sur cette machine : supprimer l'exécution remet en place les valeurs que les enregistrements avaient.",
       "encrypted": "{{object}} : {{fields}}, chiffrés, sont masqués pour l'utilisateur avec lequel SandForge lit l'org source, qui n'a pas l'autorisation View Encrypted Data. L'exécution les laisse hors de chaque enregistrement plutôt que de copier les masques ; accordez cette autorisation pour copier leurs valeurs.",
-      "readCap": "Chaque objet est lu jusqu'à {{cap}} enregistrements, dans l'une ou l'autre org, comme le règle sandforge.sync.maxRecordsPerObject (50 000 au plus) : un objet qui en a davantage est copié en partie, et l'exécution le dit. Pour copier une partie d'une org plus grande qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible."
+      "readCap": "Chaque objet est lu jusqu'à {{cap}} enregistrements, dans l'une ou l'autre org, comme le règle sandforge.sync.maxRecordsPerObject (50 000 au plus) : un objet qui en a davantage est copié en partie, et l'exécution le dit. Pour copier une partie d'une org plus grande qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible.",
+      "upsertMatched": "Upsert, apparié sur {{fields}} : l’exécution lit la cible par ces champs avant d’écrire ; un enregistrement trouvé est mis à jour, un enregistrement introuvable est créé.",
+      "updateMatched": "Mise à jour, appariée sur {{fields}} : l’exécution lit la cible par ces champs avant d’écrire ; un enregistrement trouvé est mis à jour, un enregistrement introuvable est refusé.",
+      "matchedAsRead": "Les champs sur lesquels un objet est apparié sont écrits tels que la source les détient, même quand l’exécution anonymise ou neutralise : un champ personnel parmi eux est copié tel quel."
     },
     "configSaved": "Configuration enregistrée : l'onglet Enregistrées la liste, et une planification peut l'exécuter.",
     "execute": "Simuler et lancer",
@@ -1793,7 +1796,8 @@
         "unread": "{{object}} ({{rows}} enregistrements) : l'org cible ne l'a pas décrit, donc aucun de ses enregistrements ne serait envoyé.",
         "notAKey": "{{object}} ({{rows}} enregistrements) : son upsert s'appuie sur {{key}}, qui n'est ni un ID externe ni un champ idLookup dans l'org cible. Aucun ne peut être écrit.",
         "hint": "Lancée depuis la page, l'exécution demande s'il faut laisser ces objets de côté et écrit le reste ; une exécution planifiée et la ligne de commande sont refusées.",
-        "openCompare": "Ouvrir Comparaison"
+        "openCompare": "Ouvrir Comparaison",
+        "notAMatchKey": "{{object}} ({{rows}} enregistrements) : il est apparié sur {{key}}, par quoi l’org cible ne retrouve aucun enregistrement. Aucun ne peut être écrit. Appariez-le sur d’autres champs, ou sur un champ ID externe."
       },
       "heldBack": {
         "leftOut_one": "{{object}} ({{count}} enregistrement) : retenu, non écrit — son {{field}} désigne un enregistrement {{parent}} laissé de côté, et écrit sans lui, il resterait sans son {{parent}}.",
@@ -1981,6 +1985,18 @@
       "dateFormat": "Format de date (YYYY, MM, DD)",
       "numberFormat": "Décimales, comme 0.00",
       "formula": "Formule, comme {{example}}"
+    },
+    "matchKey": {
+      "line": "Apparié sur {{fields}} : {{found}} trouvés dans la cible, {{notFound}} introuvables.",
+      "wouldLine": "Apparié sur {{fields}} : {{found}} seraient trouvés dans la cible, {{notFound}} non.",
+      "refused": "Refusés pour leur clé : {{reasons}}.",
+      "ambiguous_one": "{{count}} détenu par plusieurs enregistrements de la cible",
+      "ambiguous_other": "{{count}} détenus par plusieurs enregistrements de la cible",
+      "repeated_one": "{{count}} partageant sa clé avec une autre ligne",
+      "repeated_other": "{{count}} partageant leur clé avec une autre ligne",
+      "empty_one": "{{count}} au champ de clé vide",
+      "empty_other": "{{count}} au champ de clé vide",
+      "keptAsRead": "{{fields}} : écrits tels que la source les détient, ni anonymisés ni neutralisés : la clé retrouve les enregistrements par eux."
     }
   },
   "syncParts": {
@@ -2102,7 +2118,14 @@
       "mode": "Delta",
       "withDeletes": "Delta, suppressions reportées"
     },
-    "chooseObject": "Choisir un objet…"
+    "chooseObject": "Choisir un objet…",
+    "matchMode": {
+      "label": "Retrouver par",
+      "externalId": "ID externe",
+      "fields": "Apparier sur des champs"
+    },
+    "matchKey": "Champs d’appariement",
+    "matchKeyPlaceholder": "Champ, Champ"
   },
   "syncVerify": {
     "action": "Vérifier ce que cette exécution a écrit",
