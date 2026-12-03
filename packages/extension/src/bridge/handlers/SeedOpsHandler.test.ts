@@ -1572,6 +1572,46 @@ describe('SeedOpsHandler', () => {
       ]);
     });
 
+    it('keeps the id of a teammate’s file, so the file imported again replaces the template', async () => {
+      // A file exported on another machine: no template here holds its id.
+      const first = await importing(
+        seedTemplateFileText({
+          ...validSeedTemplate(),
+          id: 'tpl-teammate',
+        } as unknown as SeedTemplate),
+      );
+      expect(first.answer).toMatchObject({ success: true, id: 'tpl-teammate', replaced: false });
+
+      const again = await importing(
+        seedTemplateFileText({
+          ...validSeedTemplate(),
+          id: 'tpl-teammate',
+          name: 'counts changed by the teammate',
+        } as unknown as SeedTemplate),
+      );
+      expect(again.answer).toEqual({
+        success: true,
+        id: 'tpl-teammate',
+        name: 'counts changed by the teammate',
+        replaced: true,
+      });
+      expect(await again.saved()).toEqual([
+        expect.objectContaining({ id: 'tpl-teammate', name: 'counts changed by the teammate' }),
+      ]);
+    });
+
+    it('saves a file exported from a built-in template under an id of its own, never the built-in’s', async () => {
+      const { answer } = await importing(
+        seedTemplateFileText({
+          ...validSeedTemplate(),
+          id: 'prebuilt-crm-starter',
+        } as unknown as SeedTemplate),
+      );
+      expect(answer).toMatchObject({ success: true, replaced: false });
+      expect(answer['id']).not.toBe('prebuilt-crm-starter');
+      expect(String(answer['id']).startsWith('prebuilt-')).toBe(false);
+    });
+
     it('refuses a file a seed run would refuse, saying where, and saves nothing', async () => {
       const template = validSeedTemplate();
       (template.objects as Array<Record<string, unknown>>)[0]!.objectApiName = "Account' OR '1'='1";

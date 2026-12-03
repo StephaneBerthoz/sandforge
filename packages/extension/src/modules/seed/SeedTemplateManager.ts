@@ -32,12 +32,17 @@ export class SeedTemplateManager {
     this.store = store;
   }
 
-  /** Create a new seed template with auto-generated ID and timestamps */
-  create(input: Omit<SeedTemplate, 'id' | 'createdAt' | 'updatedAt'>): SeedTemplate {
+  /**
+   * Create a new seed template with timestamps, under a generated ID.
+   *
+   * @param id - The ID to save it under instead: a template's file keeps the
+   *   id it was exported with, so the same file imported again replaces it.
+   */
+  create(input: Omit<SeedTemplate, 'id' | 'createdAt' | 'updatedAt'>, id?: UUID): SeedTemplate {
     const timestamp = this.now();
     const template: SeedTemplate = {
       ...input,
-      id: this.generateId(),
+      id: id ?? this.generateId(),
       createdAt: timestamp,
       updatedAt: timestamp,
     };

@@ -56,6 +56,13 @@ describe('SeedTemplateManager', () => {
       const retrieved = manager.get(template.id);
       expect(retrieved).toEqual(template);
     });
+
+    it('saves the template under the id it is given, generating none', () => {
+      const template = manager.create(createTemplateInput(), 'tpl-from-file');
+      expect(template.id).toBe('tpl-from-file');
+      expect(generateId).not.toHaveBeenCalled();
+      expect(manager.get('tpl-from-file')).toEqual(template);
+    });
   });
 
   describe('get', () => {

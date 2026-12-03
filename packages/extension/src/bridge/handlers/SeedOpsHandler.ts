@@ -83,6 +83,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { isNetworkError } from '../../core/common/isNetworkError.js';
 import {
   validatePayload,
+  opaqueIdSchema,
   seedExecutePayloadSchema,
   seedDescribeGlobalPayloadSchema,
   seedDescribeObjectPayloadSchema,
@@ -577,6 +578,9 @@ const MAX_RESULT_ENTRIES_PER_OBJECT = 1_000;
 
 /** The issues of a refused template file said at most, the first ones. */
 const IMPORT_ISSUES_SAID = 10;
+
+/** What the id of a template SandForge ships begins with: an imported file does not keep it. */
+const BUILT_IN_SEED_TEMPLATE = 'prebuilt-';
 
 /** Why a file was not read as a template, before its schema is. */
 const SEED_FILE_UNREAD = {
@@ -1286,8 +1290,15 @@ export class SeedOpsHandler implements DomainHandler {
    * seed --template-file` check a template with, so the gallery lists no
    * template a run would refuse. A file whose id a saved template has
    * replaces it, as a run of the command line takes the file as it is; any
-   * other is saved as a new one. A refusal says the first issues, each with
-   * where it is, and saves nothing.
+   * other is saved as a new one, under the file's id. A refusal says the
+   * first issues, each with where it is, and saves nothing.
+   *
+   * A file whose id no template here had was saved under a new id: a
+   * teammate's file, imported again once changed, found nothing to replace
+   * and the gallery listed it twice. It keeps its id now, as Sync's import
+   * keeps a configuration's, save a built-in template's (`prebuilt-*`): saved
+   * under it, it would stand in for the built-in in a pipeline's Seed step,
+   * and a pipeline's export would leave it out as one SandForge ships.
    */
   private handleTemplateImport(msg: InboundRequest): void {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
@@ -1325,9 +1336,15 @@ export class SeedOpsHandler implements DomainHandler {
           batchSize: object.batchSize ?? 200,
         })),
       } as SeedTemplate;
+      const kept =
+        id !== undefined &&
+        !id.startsWith(BUILT_IN_SEED_TEMPLATE) &&
+        opaqueIdSchema.safeParse(id).success
+          ? id
+          : undefined;
       const saved = replaced
         ? this.templateManager.update(id, template)
-        : this.templateManager.create(template);
+        : this.templateManager.create(template, kept);
       this.deps.log(
         `[TX] seed:template:import:response ${replaced ? 'replaced' : 'saved'} ${saved.id}`,
       );
