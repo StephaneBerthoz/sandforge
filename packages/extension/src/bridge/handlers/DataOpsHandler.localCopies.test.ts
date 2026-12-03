@@ -28,7 +28,11 @@ afterEach(() => {
  * A handler over the panel's store, holding a backup of the org, on a
  * machine whose command line kept a snapshot of it under its alias.
  */
-function harness() {
+function harness(
+  more: Record<string, Record<string, unknown>> = {},
+  refreshed:
+    { organizationIdOf: () => string | undefined; previous: string[] } | undefined = undefined,
+) {
   const journal = mkdtempSync(join(tmpdir(), 'sandforge-copies-handler-test-'));
   made.push(journal);
   vi.stubEnv('SANDFORGE_JOURNAL_DIR', journal);
@@ -46,6 +50,12 @@ function harness() {
         }),
         category: 'general',
       },
+      ...Object.fromEntries(
+        Object.entries(more).map(([key, meta]) => [
+          key,
+          { value: JSON.stringify(meta), category: 'general' },
+        ]),
+      ),
     }),
   );
   const config = new ConfigStore(new InMemoryConfigStoreBackend());
@@ -72,6 +82,15 @@ function harness() {
     configStore: config,
     services: { getSandforgeSetting: (_key: string, fallback: unknown) => fallback },
     infraServices: {},
+    ...(refreshed
+      ? {
+          sandboxRefreshes: {
+            organizationIdOf: refreshed.organizationIdOf,
+            refreshesOf: () =>
+              refreshed.previous.map((previousOrganizationId) => ({ previousOrganizationId })),
+          },
+        }
+      : {}),
     nextId: () => `id-${++id}`,
   } as unknown as HandlerDeps;
   return { handler: new DataOpsHandler(deps), posted, journal };
@@ -122,6 +141,36 @@ describe('dataops:copies', () => {
       before: '2026-11-20T00:00:00.000Z',
       copies: [{ kind: 'snapshot', id: 'cli-op-1' }],
     });
+  });
+
+  it('leaves out what another org kept under the alias the org has now, and keeps what the org held before a refresh', async () => {
+    const before = '00Dxx0000009999EAA';
+    const snapshot = (operationId: string, organizationId: string) => ({
+      operationId,
+      orgId: 'DEV-SB',
+      organizationId,
+      timestamp: '2026-11-18T10:00:00.000Z',
+      totalRecords: 1,
+      objects: [{ objectApiName: 'Contact', recordCount: 1 }],
+    });
+    const { handler, posted } = harness(
+      {
+        // A scratch org deleted, whose alias this one was given.
+        'backup:cli-other': snapshot('cli-other', '00Dxx0000005678EAA'),
+        'backup:cli-before': snapshot('cli-before', before),
+      },
+      { organizationIdOf: () => undefined, previous: [before] },
+    );
+
+    await handler.handle(asked({ orgId: 'registry-1' }, 'req-4'));
+
+    const answer = posted.find((m) => m.type === 'dataops:copies:response') as
+      { payload: { copies: Array<{ id: string }> } } | undefined;
+    expect(answer?.payload.copies.map((c) => c.id)).toEqual([
+      'op-window',
+      'cli-op-1',
+      'cli-before',
+    ]);
   });
 
   it('refuses an instant that is not one, reading nothing', async () => {

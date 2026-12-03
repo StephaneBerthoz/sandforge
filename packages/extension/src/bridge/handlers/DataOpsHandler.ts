@@ -3852,9 +3852,16 @@ export class DataOpsHandler implements DomainHandler {
     const parsed = validatePayload(dataOpsCopiesPayloadSchema, msg, 'dataops:error', this.deps);
     if (!parsed) return;
     let found: LocalCopiesFound;
+    // Every Organization Id the org was known by, as the Checkpoints page
+    // lists its checkpoints by: what another org left under its alias is not its.
+    const detector = this.deps.sandboxRefreshes;
+    const refreshed = [
+      detector?.organizationIdOf(parsed.orgId),
+      ...(detector?.refreshesOf(parsed.orgId).map((one) => one.previousOrganizationId) ?? []),
+    ].filter((id): id is string => id !== undefined);
     try {
       found = await readLocalCopies(
-        orgNamesOf(parsed.orgId, this.deps.orgManager.getOrg(parsed.orgId)),
+        orgNamesOf(parsed.orgId, this.deps.orgManager.getOrg(parsed.orgId), refreshed),
         { journalRoot: journalRootOf(), window: this.deps.configStore },
         parsed.before,
       );

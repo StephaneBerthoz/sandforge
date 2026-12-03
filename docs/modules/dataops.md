@@ -1037,9 +1037,14 @@ wrote over. They are kept in five places, which the page reads as one:
 An org's copies are those taken under its entry in the list of orgs, its
 alias or its username, and every other one of the Organization Id they were
 taken of: the org under another alias, a sandbox under the alias it kept
-through a refresh. What is read is counts, dates, objects and folders, never
-a value, from this machine alone: no org is asked. A folder that cannot be
-read is named, and its copies are not counted.
+through a refresh. The panel knows every Organization Id the org had -- its
+own, and those its refreshes replaced, as the Checkpoints page lists its
+checkpoints by --: a copy taken under its alias or username of another
+Organization Id is another org's that had the name before, a scratch org
+deleted say, and is left out. `sandforge dataops copies --org <alias>`
+lists every copy under the alias. What is read is counts, dates, objects and
+folders, never a value, from this machine alone: no org is asked. A folder
+that cannot be read is named, and its copies are not counted.
 
 - **After an erasure**, once anything was erased, the section lists by kind
   the copies of the org this machine keeps, every one taken before it, and

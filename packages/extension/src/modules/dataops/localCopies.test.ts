@@ -200,6 +200,13 @@ describe('where the copies are read', () => {
     expect(orgNamesOf('registry-1', org)).toEqual({
       names: ['registry-1', 'DEV-SB', 'admin@example.com'],
       organizationIds: [ORG],
+      sharedNames: ['DEV-SB', 'admin@example.com'],
+    });
+    // Refreshed: the Organization Ids it had before, each once.
+    expect(orgNamesOf('registry-1', org, [OTHER_ORG, ORG.slice(0, 15), 'not an id'])).toEqual({
+      names: ['registry-1', 'DEV-SB', 'admin@example.com'],
+      organizationIds: [ORG, OTHER_ORG],
+      sharedNames: ['DEV-SB', 'admin@example.com'],
     });
     expect(orgNamesOf('registry-1', undefined)).toEqual({
       names: ['registry-1'],
@@ -398,6 +405,47 @@ describe('copiesOf', () => {
     ).toEqual(['under-alias', 'other-alias', 'undated-org', 'by-username']);
     expect(copiesOf(held, orgNamesOfLine(OTHER_ORG)).map((c) => c.id)).toEqual(['another-org']);
     expect(copiesOf(held, orgNamesOfLine('NOBODY'))).toEqual([]);
+  });
+
+  it('leaves out, of an org of the panel, what another org took under the alias it has now, as its Checkpoints page does', () => {
+    // A scratch org created under the alias of one since deleted: the
+    // checkpoints of that one are not this org's, and an offer to delete
+    // this org's copies deleted them.
+    const before = '00Dxx0000009999EAA';
+    const held: HeldCopy[] = [
+      { names: ['DEV'], copy: copy('mine', ORG) },
+      // Of this org before a refresh the panel saw.
+      { names: ['DEV'], copy: copy('before-refresh', before) },
+      { names: ['DEV'], copy: copy('alias-reused', OTHER_ORG) },
+      // That other org's copies under another of its names are not pulled in either.
+      { names: ['OLD-DEV'], copy: copy('other-env', OTHER_ORG) },
+      // Under the panel's own id of the org: its own, whatever it was taken
+      // of — a refresh the panel did not see.
+      { names: ['registry-1'], copy: copy('panel-backup', '00Dxx0000007777EAA') },
+      // Kept before Organization Ids were: it may be this org's.
+      { names: ['DEV'], copy: copy('undated') },
+    ];
+    const org = {
+      id: 'registry-1',
+      alias: 'DEV',
+      username: 'admin@example.com',
+      orgId: ORG,
+    } as SalesforceOrg;
+
+    expect(copiesOf(held, orgNamesOf('registry-1', org, [before])).map((c) => c.id)).toEqual([
+      'mine',
+      'before-refresh',
+      'panel-backup',
+      'undated',
+    ]);
+    // Named on a command line, the alias is all there is: every copy under it.
+    expect(copiesOf(held, orgNamesOfLine('DEV')).map((c) => c.id)).toEqual([
+      'mine',
+      'before-refresh',
+      'alias-reused',
+      'other-env',
+      'undated',
+    ]);
   });
 });
 

@@ -66,20 +66,46 @@ export function snapshotStoreOf(journalRoot: string): string {
 export interface OrgNames {
   names: readonly string[];
   organizationIds: readonly string[];
+  /**
+   * Of {@link names}, those another org may have had before it — an alias,
+   * a username —, given only when {@link organizationIds} are every one the
+   * org was known by: a copy found under one of them alone, taken of another
+   * Organization Id, is that other org's.
+   */
+  sharedNames?: readonly string[];
 }
 
 /**
  * The org of the registry, as the stores name it: its id there, which the
  * panel's backups are kept under, its alias and username, which the command
- * lines' snapshots and the checkpoints are, and its Organization Id.
+ * lines' snapshots and the checkpoints are, and its Organization Ids — the
+ * registry's, and those `refreshed` gives, which a refresh of the sandbox
+ * replaced, as the Checkpoints page lists the org's checkpoints by. Known
+ * so, its alias and username are names another org may have had before it.
+ *
+ * @param refreshed - The Organization Ids the sandbox's refreshes gave it, and replaced.
  */
-export function orgNamesOf(orgId: string, org: SalesforceOrg | undefined): OrgNames {
-  const names = [orgId, org?.alias, org?.username].filter(
+export function orgNamesOf(
+  orgId: string,
+  org: SalesforceOrg | undefined,
+  refreshed: readonly string[] = [],
+): OrgNames {
+  const shared = [org?.alias, org?.username].filter(
     (name): name is string => name !== undefined && name !== '',
   );
+  const organizationIds: string[] = [];
+  if (org !== undefined && ORGANIZATION_ID.test(org.orgId)) {
+    for (const id of [org.orgId, ...refreshed]) {
+      if (!ORGANIZATION_ID.test(id)) continue;
+      if (!organizationIds.some((known) => sameOrganization(known, id))) organizationIds.push(id);
+    }
+  }
   return {
-    names: [...new Set(names)],
-    organizationIds: org !== undefined && ORGANIZATION_ID.test(org.orgId) ? [org.orgId] : [],
+    names: [...new Set([orgId, ...shared])],
+    organizationIds,
+    ...(organizationIds.length > 0 && shared.length > 0
+      ? { sharedNames: [...new Set(shared)] }
+      : {}),
   };
 }
 
@@ -257,10 +283,24 @@ function sameName(a: string, b: string): boolean {
  * names, and every other one of an Organization Id one of them, or the org
  * itself, was taken of — the org under another alias, a sandbox under the
  * alias it kept through a refresh.
+ *
+ * Of an org whose every Organization Id is known (`sharedNames`), a copy
+ * found only under its alias or username, taken of another Organization Id,
+ * is left out, and so is the rest of that Id: another org had the name
+ * before — a scratch org deleted, its alias given to the next —, and the
+ * offer to delete the org's copies deleted its checkpoints. A command line
+ * that names an alias knows nothing more, and takes every copy under it.
  */
 export function copiesOf(held: readonly HeldCopy[], org: OrgNames): LocalCopy[] {
+  const shared = org.sharedNames ?? [];
+  const under = (h: HeldCopy, names: readonly string[]): boolean =>
+    h.names.some((name) => names.some((other) => sameName(name, other)));
+  const own = org.names.filter((name) => !shared.some((other) => sameName(name, other)));
+  const ofTheOrg = (id: string): boolean =>
+    org.organizationIds.some((known) => sameOrganization(known, id));
   const named = (h: HeldCopy): boolean =>
-    h.names.some((name) => org.names.some((other) => sameName(name, other)));
+    under(h, own) ||
+    (under(h, shared) && (h.copy.organizationId === undefined || ofTheOrg(h.copy.organizationId)));
   const ids = [...org.organizationIds];
   for (const h of held) {
     if (h.copy.organizationId !== undefined && named(h)) ids.push(h.copy.organizationId);
