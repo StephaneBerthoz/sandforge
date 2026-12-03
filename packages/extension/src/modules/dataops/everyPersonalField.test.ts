@@ -5,6 +5,7 @@ import {
   everyPersonalField,
   everythingFieldNames,
   everythingKindOf,
+  isAddressPartNamed,
   personalFieldsOfMode,
 } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
@@ -196,5 +197,25 @@ describe('personalFieldsOfMode', () => {
       'LastName',
       'Description',
     ]);
+  });
+});
+
+describe('isAddressPartNamed', () => {
+  it('gives a field to an address by its name alone: a part of a standard one, or a custom field that says it', () => {
+    for (const name of [
+      'MailingStreet',
+      'OtherCity',
+      'BillingPostalCode',
+      'ShippingState',
+      'PersonMailingCountry',
+      'Street',
+      'Home_Address__c',
+      'Ville__c',
+    ]) {
+      expect(isAddressPartNamed(name)).toBe(true);
+    }
+    for (const name of ['Description', 'Department', 'StatusCode', 'Cityscape__c', 'Title']) {
+      expect(isAddressPartNamed(name)).toBe(false);
+    }
   });
 });

@@ -32,6 +32,7 @@ import {
 import { isValidSalesforceId18 } from '../../core/common/salesforceId.js';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { isContactPointValue, type KnownValue } from '../dataops/textRedaction.js';
+import { isAddressPartNamed } from '../dataops/everyPersonalField.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type {
@@ -223,13 +224,28 @@ const NAMING_GENERATORS: ReadonlySet<PseudonymGenerator> = new Set([
   'contractNumber',
 ]);
 
+/** The fewest characters an address part is searched for in a text with: "FR" is in many a word. */
+const SHORTEST_ADDRESS_PART = 3;
+
+/**
+ * Whether a field is a part of the record's address: one a draft gave a rule
+ * for as such (`basis: 'address'`), or one whose name says it.
+ */
+function isAddressField(objectApiName: string, field: string, rules: PseudonymRulesFile): boolean {
+  return rules.rules[`${objectApiName}.${field}`]?.basis === 'address' || isAddressPartNamed(field);
+}
+
 /**
  * The values of a record a free text of it may name it by, and what the
- * dataset holds in their place: those a naming generator replaced, and a name
- * or a contact point the rules clear. A text that repeats the record's own
- * name then speaks of the name the record was given. A cleared value of
- * another kind is left out: a status or a code would be taken out of every
- * sentence that holds the word.
+ * dataset holds in their place: those a naming generator replaced, a name or
+ * a contact point the rules clear, and each part of its address the rules do
+ * not keep — its street, city, postal code, state and country, one of three
+ * characters or more. A text that repeats the record's own name then speaks
+ * of the name the record was given; its address, of what its address
+ * became: its Mailing fields cleared and generalized, a contact's
+ * description kept "she lives at 3 rue des Lilas, 69003 Lyon". A cleared
+ * value of another kind is left out: a status or a code would be taken out of
+ * every sentence that holds the word.
  */
 function knownValuesOf(
   objectApiName: string,
@@ -244,7 +260,11 @@ function knownValuesOf(
     const named =
       NAMING_GENERATORS.has(generator) ||
       (generator === 'clear' && (isPersonNameField(field) || isContactPointValue(value)));
-    if (!named) continue;
+    const addressed =
+      generator !== 'keep' &&
+      value.trim().length >= SHORTEST_ADDRESS_PART &&
+      isAddressField(objectApiName, field, rules);
+    if (!named && !addressed) continue;
     const written = out[field];
     known.push({
       original: value,

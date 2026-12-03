@@ -493,6 +493,63 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
     expect(JSON.stringify(frozen)).not.toContain('Dupontel');
   });
 
+  it("takes out of the text the record's own address, each part as its field became, a part too short to be sure of left", () => {
+    // Its Mailing fields cleared or generalized, a contact's description kept
+    // "she lives at 3 rue des Lilas, 69003 Lyon".
+    const contactId = to18('003A000000zzzzZ');
+    const frozen = anonymizer.anonymize({
+      extracted: {
+        ...makeExtracted(),
+        objects: [
+          {
+            objectApiName: 'Contact',
+            records: [
+              {
+                referenceId: 'Contact-000001',
+                sourceId: contactId,
+                fields: {
+                  Id: contactId,
+                  MailingStreet: '3 rue des Lilas',
+                  MailingCity: 'Lyon',
+                  MailingPostalCode: '69003',
+                  MailingState: 'Rhône',
+                  MailingCountry: 'France',
+                  MailingCountryCode: 'FR',
+                  Department: 'Field sales',
+                  Description:
+                    'She lives at 3 rue des Lilas, 69003 Lyon, Rhône, France (FR), and works ' +
+                    'in Field sales.',
+                },
+              },
+            ],
+          },
+        ],
+      },
+      rules: parsePseudonymRules({
+        rulesVersion: '1.0.0',
+        rules: {
+          'Contact.MailingStreet': { generator: 'clear', basis: 'address' },
+          'Contact.MailingCity': { generator: 'clear' },
+          'Contact.MailingPostalCode': { generator: 'postalCodeGeneralize', basis: 'address' },
+          'Contact.MailingState': { generator: 'clear' },
+          'Contact.MailingCountry': { generator: 'clear' },
+          'Contact.MailingCountryCode': { generator: 'clear' },
+          'Contact.Department': { generator: 'clear' },
+          'Contact.Description': { generator: 'redact' },
+        },
+      }),
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+    const fields = frozen.objects[0].records[0].fields;
+
+    expect(fields.MailingPostalCode).toBe('69000');
+    expect(fields.Description).toBe(
+      'She lives at [REDACTED], 69000 [REDACTED], [REDACTED], [REDACTED] (FR), and works in ' +
+        'Field sales.',
+    );
+  });
+
   it('passes the non-reidentification control, a text with nothing to take out included', () => {
     const source = extracted();
     const frozen = anonymizer.anonymize({

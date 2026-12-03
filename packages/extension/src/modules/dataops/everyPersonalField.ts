@@ -107,8 +107,18 @@ function isAddressPart(field: EverythingCandidate): boolean {
   if (typeof compound === 'string' && compound !== '') {
     return !/GeocodeAccuracy$/.test(field.name) && /address$/i.test(compound);
   }
-  if (ADDRESS_PART.test(field.name)) return true;
-  return /__c$/i.test(field.name) && ADDRESS_WORDS.test(field.name.replace(/__c$/i, ''));
+  return isAddressPartNamed(field.name);
+}
+
+/**
+ * Whether a field's name gives it to an address, where no describe says
+ * which compound it is a part of: a part of a standard address, or a custom
+ * field whose name says it. Read too by what a free text is redacted with
+ * (`FrozenDatasetAnonymizer`), which has the records' fields and no describe.
+ */
+export function isAddressPartNamed(name: string): boolean {
+  if (ADDRESS_PART.test(name)) return true;
+  return /__c$/i.test(name) && ADDRESS_WORDS.test(name.replace(/__c$/i, ''));
 }
 
 /**

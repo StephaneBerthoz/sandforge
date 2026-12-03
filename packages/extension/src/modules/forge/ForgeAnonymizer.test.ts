@@ -616,6 +616,26 @@ describe('ForgeAnonymizer', () => {
       expect(row).not.toHaveProperty('Id');
     });
 
+    it('takes out of the text the part of the row’s address it masks, as the field now holds it', () => {
+      // Every field it masks is known to the redaction, an address part
+      // among them, as a rewind's replay masks them: a Frozen dataset's
+      // description kept its record's street.
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [
+          { MailingStreet: '3 rue des Lilas', Description: 'She lives at 3 rue des Lilas.' },
+        ],
+        sourceIds: ['003000000000001AAA'],
+        fields: [{ name: 'MailingStreet', type: 'textarea' }],
+        methods: {},
+        redact: ['Description'],
+      });
+
+      expect(row.MailingStreet).not.toBe('3 rue des Lilas');
+      expect(String(row.Description)).not.toContain('3 rue des Lilas');
+      expect(String(row.Description)).toMatch(/^She lives at .+\.$/);
+    });
+
     it('redacts a text of a row with no other field to mask', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Case',

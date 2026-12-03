@@ -242,6 +242,22 @@ describe('anonymizeSyncRow', () => {
     );
   });
 
+  it('takes the row’s own address out of a long text, each part as its field now holds it', () => {
+    // Every value it anonymizes is known to the redaction, an address part
+    // among them: a Frozen dataset's description kept its record's street.
+    const row: Record<string, unknown> = {
+      MailingStreet: '3 rue des Lilas',
+      MailingCity: 'Lyon',
+      MailingPostalCode: '69003',
+      Description: 'She lives at 3 rue des Lilas, 69003 Lyon.',
+    };
+    anonymizeSyncRow(row, fields, pseudonyms, digest);
+
+    expect(row.Description).toBe(
+      `She lives at [REDACTED], ${String(row.MailingPostalCode)} [REDACTED].`,
+    );
+  });
+
   it('keeps a pseudonym within the length of the field', () => {
     const short = [{ name: 'Email', treatment: { generator: 'email' as const }, length: 12 }];
     const row: Record<string, unknown> = { Email: 'jane@acme.com' };
