@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { injectVSCodeApiMock, sendExtensionMessage } from './mocks/vscode-api';
 import { DEV_SANDBOX, MOCK_ORGS, QA_SANDBOX } from './fixtures';
+import { checkAccessibility, formatViolations } from './helpers/axe-helper';
 
 /** A production org connected alone: Forge would copy from it into a sandbox not added yet. */
 const PRODUCTION_ORG = {
@@ -248,6 +249,28 @@ test.describe('Home page', () => {
         .map((m) => (m.payload as { orgId?: string } | undefined)?.orgId);
     });
     expect(selected).toContain(QA_SANDBOX.id);
+  });
+
+  /**
+   * A copy of production connected alone: Back into service, which masks it.
+   * It was offered demo data, as an empty Developer Edition org is.
+   */
+  test('leads a copy of production connected alone to Back into service, readable, not to demo data', async ({
+    page,
+  }) => {
+    await answerOrgList(page, [
+      { ...DEV_SANDBOX, sandboxType: 'Full', sandboxTypeFrom: 'storage' },
+    ]);
+    const hero = page.getByTestId('home-copy-hero');
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText(
+      `${DEV_SANDBOX.alias} holds production's data`,
+    );
+    await expect(page.getByTestId('fill-hero-card')).toHaveCount(0);
+    const results = await checkAccessibility(page);
+    expect(results.violations, formatViolations(results.violations)).toEqual([]);
+
+    await hero.getByRole('button', { name: 'Open Back into service' }).click();
+    await expect(page.getByTestId('recovery-page')).toBeVisible();
   });
 
   test('displays health tile', async ({ page }) => {
