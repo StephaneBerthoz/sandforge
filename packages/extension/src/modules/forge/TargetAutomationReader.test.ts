@@ -672,6 +672,30 @@ describe('messagesOf', () => {
     ]);
   });
 
+  it('names an outbound message by the action name its endpoint is read by', () => {
+    expect(
+      messagesOf({
+        actionCalls: [
+          {
+            name: 'Push_To_ERP',
+            label: 'Push to ERP',
+            actionName: 'Case.Push_To_ERP',
+            actionType: 'outboundMessage',
+          },
+          {
+            name: 'Alert',
+            label: 'Alert',
+            actionName: 'Case.Alert_Customer',
+            actionType: 'emailAlert',
+          },
+        ],
+      }),
+    ).toEqual([
+      { kind: 'outbound', name: 'Push to ERP', ref: 'Case.Push_To_ERP' },
+      { kind: 'email', name: 'Alert', limit: 'DailyWorkflowEmails' },
+    ]);
+  });
+
   it('guesses a text message from the name of an Apex action, and says it is a guess', () => {
     expect(
       messagesOf({
@@ -1866,13 +1890,79 @@ describe('TargetAutomationReader', () => {
           paths: [{ kind: 'scheduled', offset: 2, unit: 'Days', field: 'Case.CreatedDate' }],
           messages: [
             { kind: 'email', name: 'New_case_alert', limit: 'DailyWorkflowEmails' },
-            { kind: 'outbound', name: 'Push_to_ERP' },
+            { kind: 'outbound', name: 'Push_to_ERP', ref: 'Push_to_ERP' },
             { kind: 'email', name: 'Reminder_alert', limit: 'DailyWorkflowEmails' },
           ],
         }),
       ]);
       expect(target.asked).toContain(ruleDefinitionSoql('01Q000000000002AAA'));
       expect(target.asked).not.toContain(ruleDefinitionSoql('01Q000000000003AAA'));
+    });
+
+    it('reads where the outbound messages it names go, once read, and marks one sent to production', async () => {
+      const target = fakeTarget({
+        rules: [ruleRow('01Q000000000001AAA', 'Notify on new case', 'Case')],
+        metadata: {
+          '01Q000000000001AAA': {
+            active: true,
+            triggerType: 'onCreateOnly',
+            actions: [{ name: 'Push_to_ERP', type: 'OutboundMessage' }],
+          },
+        },
+      });
+      const asked: Array<readonly string[]> = [];
+      const automation = await new TargetAutomationReader({
+        ...target.deps,
+        readEndpoints: async (_orgId, outboundMessages) => {
+          asked.push(outboundMessages);
+          return {
+            requests: 3,
+            endpoints: {
+              productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
+              found: [
+                {
+                  source: 'outboundMessage',
+                  name: 'Case.Push_to_ERP',
+                  url: 'https://acme.my.salesforce.com/ws',
+                  host: 'acme.my.salesforce.com',
+                  why: 'myDomain',
+                },
+              ],
+            },
+          };
+        },
+      }).read('tgt', ['Case']);
+      const plain = await new TargetAutomationReader(target.deps).read('tgt', ['Case']);
+
+      expect(asked).toEqual([['Case.Push_to_ERP']]);
+      expect(automation.objects[0].workflowRules?.[0]?.messages).toEqual([
+        {
+          kind: 'outbound',
+          name: 'Push_to_ERP',
+          ref: 'Push_to_ERP',
+          production: { url: 'https://acme.my.salesforce.com/ws', host: 'acme.my.salesforce.com' },
+        },
+      ]);
+      expect(automation.endpoints?.found).toHaveLength(1);
+      expect(automation.requests).toBe(plain.requests + 3);
+      expect(plain.endpoints).toBeUndefined();
+    });
+
+    it('says the integrations not read when their read fails, and reads the automation all the same', async () => {
+      const target = fakeTarget({
+        triggers: [triggerRow('Contact', 'ContactSync', ['UsageAfterInsert'])],
+      });
+      const automation = await new TargetAutomationReader({
+        ...target.deps,
+        readEndpoints: () => Promise.reject(new Error('socket hang up')),
+      }).read('tgt', ['Contact']);
+
+      expect(automation.objects[0].triggers).toHaveLength(1);
+      expect(automation.endpoints).toEqual({
+        productionHosts: [],
+        found: [],
+        unread: 'socket hang up',
+      });
     });
 
     it('matches a rule on a custom object by the id the org names its table with', async () => {
@@ -3499,6 +3589,66 @@ describe('automationLines', () => {
     expect(lines).toContain(
       `  2 process or workflow rule definition(s) not read: the read takes ${DEFINITIONS_BOUND} at most`,
     );
+  });
+
+  it('says where an outbound message goes when it names production, and the integrations that still do', () => {
+    const lines = automationLines(
+      {
+        objectsRead: ['Case'],
+        objects: [
+          {
+            objectApiName: 'Case',
+            flows: [],
+            triggers: [],
+            workflowRules: [
+              readFlow({
+                label: 'Notify owner',
+                messages: [
+                  {
+                    kind: 'outbound',
+                    name: 'Push_to_ERP',
+                    ref: 'Push_to_ERP',
+                    production: {
+                      url: 'https://acme.my.salesforce.com/ws',
+                      host: 'acme.my.salesforce.com',
+                    },
+                  },
+                ],
+              }),
+            ],
+          },
+        ],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: CONDITIONS_BOUND,
+        requests: 9,
+        endpoints: {
+          productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
+          found: [
+            {
+              source: 'remoteSite',
+              name: 'Prod',
+              url: 'https://acme.my.salesforce.com/',
+              host: 'acme.my.salesforce.com',
+              why: 'myDomain',
+            },
+          ],
+        },
+      },
+      'TGT',
+    );
+    expect(lines[2]).toBe(
+      '    on insert: workflow rule "Notify owner" (after save; SENDS MESSAGES: outbound message ' +
+        '"Push_to_ERP" to https://acme.my.salesforce.com/ws, a production host)',
+    );
+    expect(lines.slice(-4)).toEqual([
+      '  integrations of TGT that still name production (1): what runs as the run writes may call them',
+      "    Remote Site Prod: https://acme.my.salesforce.com/ (production's My Domain)",
+      '    only acme.my.salesforce.com, login.salesforce.com are looked for: an ERP or a ' +
+        'middleware is found by sandforge env audit, from the productionHosts a sandforge.yaml ' +
+        'lists. SandForge changes none of them.',
+      '  read in 9 request(s) to TGT',
+    ]);
   });
 
   it('says a permission the user the run writes as holds keeps a flow quiet for the run', () => {

@@ -105,7 +105,9 @@ describe('SandboxRecovery', () => {
     // extension for Named Credentials and Remote Sites alone (`fields: []`).
     open();
     const step = screen.getByTestId('recovery-step-endpoints');
-    expect(step).toHaveTextContent('Lists the Named Credentials and Remote Sites that still');
+    expect(step).toHaveTextContent(
+      'Lists the Named Credentials, Remote Sites and outbound messages that still',
+    );
     expect(step).toHaveTextContent('sandforge env audit');
     expect(step).not.toHaveTextContent('Remote Sites and fields');
   });

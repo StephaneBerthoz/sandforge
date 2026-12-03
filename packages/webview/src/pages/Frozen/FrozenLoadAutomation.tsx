@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { FrozenLoadAutomationEntry, FrozenLoadAutomationInfo } from '@sandforge/shared';
 import type { FrozenRun } from './frozenErrorWords';
+import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
 
 /** Props for {@link FrozenLoadAutomation}. */
 export interface FrozenLoadAutomationProps {
@@ -106,6 +107,13 @@ export const FrozenLoadAutomation: React.FC<FrozenLoadAutomationProps> = ({
         </p>
       ))}
       {verdict !== undefined && <p data-testid={`${testId}-verdict`}>{verdict}</p>}
+      {automation.endpoints && (
+        <ProductionEndpointsLine
+          endpoints={automation.endpoints}
+          org={org}
+          testId={`${testId}-endpoints`}
+        />
+      )}
     </div>
   );
 };

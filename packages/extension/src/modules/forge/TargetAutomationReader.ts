@@ -105,6 +105,7 @@ import {
   bypassAssignmentsOf,
   bypassPermissionsOf,
   heldBypassPermissionsOf,
+  productionEndpointsToSay,
 } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import * as z from 'zod';
@@ -124,6 +125,15 @@ import {
   rowsOrRefusal,
   type RowsOrRefusal,
 } from './changeEventsRead.js';
+import { auditTransportOf } from '../audit/auditOrg.js';
+import { myDomainHostOf } from '../audit/orgHost.js';
+import {
+  outboundRefsOf,
+  productionEndpointsLines,
+  readRunEndpoints,
+  withProductionEndpoints,
+  type RunEndpointsRead,
+} from '../audit/runEndpoints.js';
 import { recordCreatesOf } from './flowRecordCreates.js';
 import { queryAllPages, type PagedQuerySource } from './queryAllPages.js';
 import { resolveStageConfig } from './stages/ForgeStageConfig.js';
@@ -157,6 +167,16 @@ export interface TargetAutomationDeps {
    * `toolingQueries`, whose queries read what the org refuses to retrieve.
    */
   toolingRetrieves?: (orgId: string, reads: readonly ToolingRetrieve[]) => Promise<ToolingAnswer[]>;
+  /**
+   * The integrations of an org that still name its production, and the
+   * endpoints of the outbound messages a read names (`<Object>.<Name>`), read
+   * once the automation is (`readRunEndpoints`); undefined of an org that is
+   * no sandbox. Without it, nothing of them is read.
+   */
+  readEndpoints?: (
+    orgId: string,
+    outboundMessages: readonly string[],
+  ) => Promise<RunEndpointsRead | undefined>;
 }
 
 /**
@@ -538,6 +558,16 @@ export function targetAutomationQueries(
     // The flow versions and rules themselves, retrieved by id: five times as
     // many a request as queries.
     toolingRetrieves: async (orgId, reads) => toolingRetrievesOver(await connect(orgId))(reads),
+    // What still names production, of a sandbox: read through the connection
+    // as `sandforge env audit` reads it.
+    readEndpoints: async (orgId, outboundMessages) => {
+      const conn = await connect(orgId);
+      const host = myDomainHostOf(conn.instanceUrl);
+      return readRunEndpoints(auditTransportOf(conn), {
+        ...(host !== undefined ? { host } : {}),
+        outboundMessages,
+      });
+    },
   };
 }
 
@@ -1550,7 +1580,9 @@ export function messagesOf(metadata: unknown): ForgeMessageAction[] {
     const name = text(call.label) || text(call.name) || text(call.actionName);
     const kind = MESSAGE_ACTIONS[type];
     const limit = EMAIL_LIMITS[type];
-    if (kind) return [{ kind, name, ...(limit ? { limit } : {}) }];
+    // An outbound message's action names it `Object.Name`: its endpoint is read by it.
+    const ref = kind === 'outbound' ? text(call.actionName) : '';
+    if (kind) return [{ kind, name, ...(limit ? { limit } : {}), ...(ref ? { ref } : {}) }];
     if (type === 'apex' && soundsLikeTextMessages(text(call.actionName), text(call.name), name)) {
       return [{ kind: 'sms', name, guessed: true }];
     }
@@ -1652,12 +1684,14 @@ function readRuleMetadata(flow: ForgeTargetFlow, metadata: unknown): boolean {
     .flatMap((action): ForgeMessageAction[] => {
       const kind = RULE_MESSAGE_ACTIONS[text(action.type)];
       if (!kind) return [];
-      // A workflow rule's email alert counts against the workflow emails.
+      // A workflow rule's email alert counts against the workflow emails; its
+      // outbound message is named as the rule's object holds it.
       return [
         {
           kind,
           name: text(action.name),
           ...(kind === 'email' ? { limit: 'DailyWorkflowEmails' as const } : {}),
+          ...(kind === 'outbound' && text(action.name) ? { ref: text(action.name) } : {}),
         },
       ];
     });
@@ -2295,7 +2329,7 @@ export class TargetAutomationReader {
           object.duplicateRules.length > 0,
       );
 
-    return {
+    const read: ForgeTargetAutomation = {
       objectsRead: [...objectApiNames],
       objects,
       unread: unreadInOrder(unread),
@@ -2310,6 +2344,29 @@ export class TargetAutomationReader {
       ...(changeEvents ? { changeEvents } : {}),
       requests,
     };
+    return this.withEndpoints(targetOrgId, read);
+  }
+
+  /**
+   * The read, with what of the target's integrations still names production
+   * and where its outbound messages go, when the reader reads them. A part
+   * not read is said in the read's `endpoints`, and never stops it.
+   */
+  private async withEndpoints(
+    targetOrgId: string,
+    read: ForgeTargetAutomation,
+  ): Promise<ForgeTargetAutomation> {
+    const readEndpoints = this.deps.readEndpoints;
+    if (readEndpoints === undefined) return read;
+    try {
+      const endpoints = await readEndpoints(targetOrgId, outboundRefsOf(read));
+      return endpoints !== undefined ? withProductionEndpoints(read, endpoints) : read;
+    } catch (err: unknown) {
+      return {
+        ...read,
+        endpoints: { productionHosts: [], found: [], unread: extractErrorMessage(err) },
+      };
+    }
   }
 }
 
@@ -2529,10 +2586,12 @@ const MESSAGE_WORDS: Readonly<Record<ForgeMessageAction['kind'], string>> = {
   sms: 'text message',
 };
 
-/** A message action as the command's lines say it. */
+/** A message action as the command's lines say it: an outbound message to production, with its endpoint. */
 function messageWords(message: ForgeMessageAction): string {
   const guess = message.guessed ? ' (guessed from the name of an Apex action)' : '';
-  return `${MESSAGE_WORDS[message.kind]} "${message.name}"${guess}`;
+  const production =
+    message.production !== undefined ? ` to ${message.production.url}, a production host` : '';
+  return `${MESSAGE_WORDS[message.kind]} "${message.name}"${production}${guess}`;
 }
 
 /** A path after commit as the command's lines say it. */
@@ -2714,6 +2773,8 @@ export function automationLines(
   for (const { part, reason } of automation.unread) {
     lines.push(`  ${PART_WORDS[part]} could not be read: ${reason}`);
   }
+  const endpoints = productionEndpointsToSay(automation);
+  if (endpoints !== undefined) lines.push(...productionEndpointsLines(endpoints, target));
   lines.push(`  read in ${automation.requests} request(s) to ${target}`);
   return lines;
 }

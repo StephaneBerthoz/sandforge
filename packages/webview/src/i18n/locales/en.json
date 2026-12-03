@@ -5429,6 +5429,7 @@
         "messageEmail": "Email: {{name}}",
         "messageNotification": "Custom notification: {{name}}",
         "messageOutbound": "Outbound message: {{name}}",
+        "messageOutboundProduction": "Outbound message: {{name}}, to {{url}}, a production host",
         "messageSms": "Text message: {{name}} (guessed from the name of an Apex action)",
         "pathAsync": "Also runs once the save is committed: its asynchronous path",
         "pathScheduled": "Also runs once the save is committed: a scheduled path",
@@ -7779,6 +7780,12 @@
       "unlisted": "what of its automation could not be read",
       "moreSenders_one": "{{formatted}} more",
       "moreSenders_other": "{{formatted}} more"
+    },
+    "productionEndpoints": {
+      "found_one": "{{formatted}} integration of {{org}} still names production: what runs as the run writes may call it.",
+      "found_other": "{{formatted}} integrations of {{org}} still name production: what runs as the run writes may call them.",
+      "unread": "What of the integrations of {{org}} still names production could not be read ({{reason}}).",
+      "lookedFor": "Only {{hosts}} are looked for: an ERP or a middleware is found by sandforge env audit, from the productionHosts a sandforge.yaml lists. SandForge changes none of them."
     }
   },
   "grappe": {
@@ -9424,7 +9431,7 @@
         "noInventoryBefore": "No inventory of the jobs was kept before the refresh: there is nothing to compare against. Keep one now, for the next refresh."
       },
       "endpoints": {
-        "toDo": "Lists the Named Credentials and Remote Sites that still name production, each with its Setup page: change them, then mark the step as done. Custom Metadata and Custom Settings fields are read by sandforge env audit, those sandforge.yaml names."
+        "toDo": "Lists the Named Credentials, Remote Sites and outbound messages that still name production, each with its Setup page: change them, then mark the step as done. Custom Metadata and Custom Settings fields are read by sandforge env audit, those sandforge.yaml names."
       },
       "handoff": {
         "toDo": "Writes a Markdown note of what each step did, the point the testers start from and what is left, and opens it in the editor.",
@@ -9496,9 +9503,11 @@
         "found_one": "{{formatted}} place still names production:",
         "found_other": "{{formatted}} places still name production:",
         "notDeduced": "Production's own hosts could not be deduced from the host of {{alias}}: only login.salesforce.com was looked for.",
+        "partUnread": "Part of {{alias}} could not be read ({{reason}}): what it holds may name production too.",
         "source": {
           "namedCredential": "Named Credential",
           "remoteSite": "Remote Site",
+          "outboundMessage": "Outbound message",
           "field": "Field"
         },
         "why": {

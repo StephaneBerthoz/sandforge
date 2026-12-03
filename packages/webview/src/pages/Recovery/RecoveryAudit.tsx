@@ -141,7 +141,9 @@ export const RecoveryAudit: React.FC<RecoveryAuditProps> = ({ step, audit, alias
   }
 
   const endpoints = audit.endpoints;
-  if (!endpoints || endpoints.unread !== undefined) {
+  // A part not read hides nothing that was found: an outbound message whose
+  // endpoint could not be read leaves the Named Credentials found listed.
+  if (!endpoints || (endpoints.unread !== undefined && endpoints.found.length === 0)) {
     return (
       <p className="text-xs text-text-primary" data-testid="recovery-audit-endpoints">
         {t('recovery.audit.unread')}
@@ -186,6 +188,11 @@ export const RecoveryAudit: React.FC<RecoveryAuditProps> = ({ step, audit, alias
             </li>
           ))}
         </ul>
+      )}
+      {endpoints.unread !== undefined && (
+        <p className="text-xs text-text-secondary" data-testid="recovery-audit-endpoints-unread">
+          {t('recovery.audit.endpoints.partUnread', { alias, reason: endpoints.unread })}
+        </p>
       )}
     </div>
   );

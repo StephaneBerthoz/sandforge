@@ -1,17 +1,20 @@
 /**
- * How the audits read an org: GET requests alone, each counted, each waited
- * for a bounded time, a SOQL or Tooling query followed page by page up to a
- * bound it says it reached.
+ * How the audits read an org: GET requests, and the Metadata API's
+ * `readMetadata`, each counted, each waited for a bounded time, a SOQL or
+ * Tooling query followed page by page up to a bound it says it reached.
  *
  * An audit reads and writes nothing in the org: nothing here sends anything
- * but a GET. What it costs is what the org counts against its daily API
- * requests, and the audit says it: every request sent through {@link AuditOrg}
- * is counted, a refused or unanswered one included, since the org counted it.
+ * but a GET, or a `readMetadata`, which reads. What it costs is what the org
+ * counts against its daily API requests, and the audit says it: every
+ * request sent through {@link AuditOrg} is counted, a refused or unanswered
+ * one included, since the org counted it.
  *
  * Through the same transport as the target's limits (`LimitsTransport`), so
- * the audits load no client library of their own.
+ * the audits load no client library of their own: the connection that
+ * reaches the org gives its `readMetadata` ({@link auditTransportOf}).
  */
 
+import type { Connection } from 'jsforce';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.js';
@@ -19,6 +22,37 @@ import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.j
 /** The part of a connection the audits need: a GET, answered with the body. */
 export interface AuditTransport {
   request(request: { method: 'GET'; url: string }): Promise<unknown>;
+  /**
+   * The Metadata API's `readMetadata` of `fullNames`, ten at most, answered
+   * as jsforce answers it: a record per name in the order asked, one without
+   * a `fullName` for a name the org does not hold, the record alone for one
+   * name. Absent from a transport that reaches no Metadata API: what only it
+   * reads is then said not read.
+   */
+  readMetadata?(type: string, fullNames: string[]): Promise<unknown>;
+}
+
+/** The names one `readMetadata` call takes: the Metadata API's own bound. */
+export const METADATA_NAMES_PER_CALL = 10;
+
+/**
+ * The transport of a connection to the org: its GETs, and its Metadata API's
+ * `readMetadata`, which reads and writes nothing; none for a connection that
+ * has no Metadata API.
+ */
+export function auditTransportOf(
+  conn: Pick<Connection, 'request'> & { metadata?: Pick<Connection['metadata'], 'read'> },
+): AuditTransport {
+  const metadata = conn.metadata;
+  return {
+    request: (request) => conn.request(request),
+    ...(typeof metadata?.read === 'function'
+      ? {
+          readMetadata: (type: string, fullNames: string[]) =>
+            metadata.read(type as Parameters<Connection['metadata']['read']>[0], fullNames),
+        }
+      : {}),
+  };
 }
 
 /** How long an audit waits for each answer, as the target's limits are waited for. */
@@ -86,6 +120,35 @@ export class AuditOrg {
     this.sent++;
     return new TimeoutManager(this.timeoutMs).withTimeout('env:audit', () =>
       this.transport.request({ method: 'GET', url }),
+    );
+  }
+
+  /** Whether the transport reaches the Metadata API: without it, {@link readMetadata} throws. */
+  get readsMetadata(): boolean {
+    return this.transport.readMetadata !== undefined;
+  }
+
+  /**
+   * One `readMetadata` of {@link METADATA_NAMES_PER_CALL} names at most,
+   * counted, waited for {@link timeout} at most: the records answered, in a
+   * list whatever their number. Throws what the org answered, or that the
+   * transport reaches no Metadata API.
+   */
+  async readMetadata(
+    type: string,
+    fullNames: readonly string[],
+  ): Promise<Array<Record<string, unknown>>> {
+    const read = this.transport.readMetadata?.bind(this.transport);
+    if (read === undefined) throw new Error('the Metadata API is not reached from here');
+    if (fullNames.length > METADATA_NAMES_PER_CALL) {
+      throw new Error(`readMetadata takes ${METADATA_NAMES_PER_CALL} names at most`);
+    }
+    this.sent++;
+    const answer = await new TimeoutManager(this.timeoutMs).withTimeout('env:audit', () =>
+      read(type, [...fullNames]),
+    );
+    return (Array.isArray(answer) ? answer : [answer]).filter(
+      (one): one is Record<string, unknown> => typeof one === 'object' && one !== null,
     );
   }
 

@@ -11,6 +11,7 @@ import { SyncAnonymizedLine } from './SyncAnonymizedLine';
 import { SyncAlreadyCopiedLine, SyncWriteCheckCard } from './SyncWriteCheck';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
+import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
 import { formatNumber } from '../../utils/formatters';
 
 /**
@@ -126,6 +127,15 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
           unlisted={emails.sendersUnread !== undefined}
           org={targetOrg}
           testId="sync-simulation-deliverability"
+          className="text-xs text-text-primary"
+        />
+      )}
+      {/* Of a sandbox, what still names production that what runs may call. */}
+      {simulation.writeCheck?.endpoints && (
+        <ProductionEndpointsLine
+          endpoints={simulation.writeCheck.endpoints}
+          org={targetOrg}
+          testId="sync-simulation-endpoints"
           className="text-xs text-text-primary"
         />
       )}

@@ -110,6 +110,35 @@ describe('loadAutomationOf', () => {
     ]);
   });
 
+  it('says the integrations of a sandbox that still name production beside what runs, and refuses nothing more for them', () => {
+    const endpoints = {
+      productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
+      found: [
+        {
+          source: 'namedCredential' as const,
+          name: 'Prod_Org',
+          url: 'https://acme.my.salesforce.com/services',
+          host: 'acme.my.salesforce.com',
+          why: 'myDomain' as const,
+        },
+      ],
+    };
+    const { info, stop } = ask({ ...PRODUCTS([deletingFlow()]), endpoints }, { accepted: true });
+
+    expect(stop).toBeUndefined();
+    expect(info?.endpoints).toBe(endpoints);
+    expect(loadAutomationLines(info!, 'SF-TARGET').slice(-4)).toEqual([
+      '  accepted (--accept-automation): the load writes all the same',
+      '  integrations of SF-TARGET that still name production (1): what runs as the run writes may call them',
+      "    Named Credential Prod_Org: https://acme.my.salesforce.com/services (production's My Domain)",
+      '    only acme.my.salesforce.com, login.salesforce.com are looked for: an ERP or a ' +
+        'middleware is found by sandforge env audit, from the productionHosts a sandforge.yaml ' +
+        'lists. SandForge changes none of them.',
+    ]);
+    // Nothing runs as the load writes: nothing to call them, nothing asked, nothing said.
+    expect(ask({ ...automation([]), endpoints })).toEqual({});
+  });
+
   it('names a trigger once with every write of the load it runs on', () => {
     const { info } = ask(
       automation([

@@ -5429,6 +5429,7 @@
         "messageEmail": "E-Mail: {{name}}",
         "messageNotification": "Benutzerdefinierte Benachrichtigung: {{name}}",
         "messageOutbound": "Ausgehende Nachricht: {{name}}",
+        "messageOutboundProduction": "Ausgehende Nachricht: {{name}}, an {{url}}, einen Host der Produktion",
         "messageSms": "SMS: {{name}} (aus dem Namen einer Apex-Aktion geschlossen)",
         "pathAsync": "Läuft auch, sobald die Transaktion festgeschrieben ist: sein asynchroner Pfad",
         "pathScheduled": "Läuft auch, sobald die Transaktion festgeschrieben ist: ein geplanter Pfad",
@@ -7779,6 +7780,12 @@
       "unlisted": "was von ihren Automatisierungen nicht gelesen werden konnte",
       "moreSenders_one": "{{formatted}} weiteres",
       "moreSenders_other": "{{formatted}} weitere"
+    },
+    "productionEndpoints": {
+      "found_one": "{{formatted}} Integration von {{org}} verweist noch auf die Produktion: Was beim Schreiben des Laufs ausgeführt wird, kann sie aufrufen.",
+      "found_other": "{{formatted}} Integrationen von {{org}} verweisen noch auf die Produktion: Was beim Schreiben des Laufs ausgeführt wird, kann sie aufrufen.",
+      "unread": "Welche Integrationen von {{org}} noch auf die Produktion verweisen, konnte nicht gelesen werden ({{reason}}).",
+      "lookedFor": "Nur nach {{hosts}} wird gesucht: Ein ERP oder eine Middleware findet sandforge env audit anhand der productionHosts, die eine sandforge.yaml auflistet. SandForge ändert keine davon."
     }
   },
   "grappe": {
@@ -9424,7 +9431,7 @@
         "noInventoryBefore": "Vor der Aktualisierung wurde keine Bestandsaufnahme der Jobs gesichert: Es gibt nichts zu vergleichen. Sichern Sie jetzt eine für die nächste Aktualisierung."
       },
       "endpoints": {
-        "toDo": "Listet die Named Credentials und Remote Sites auf, die noch auf die Produktion verweisen, jeweils mit ihrer Setup-Seite: Ändern Sie sie und markieren Sie den Schritt dann als erledigt. Felder von Custom Metadata und Custom Settings liest sandforge env audit, die in sandforge.yaml genannten."
+        "toDo": "Listet die Named Credentials, Remote Sites und ausgehenden Nachrichten auf, die noch auf die Produktion verweisen, jeweils mit ihrer Setup-Seite: Ändern Sie sie und markieren Sie den Schritt dann als erledigt. Felder von Custom Metadata und Custom Settings liest sandforge env audit, die in sandforge.yaml genannten."
       },
       "handoff": {
         "toDo": "Schreibt eine Markdown-Notiz darüber, was jeder Schritt getan hat, von welchem Stand die Tester ausgehen und was noch offen ist, und öffnet sie im Editor.",
@@ -9496,9 +9503,11 @@
         "found_one": "{{formatted}} Stelle verweist noch auf die Produktion:",
         "found_other": "{{formatted}} Stellen verweisen noch auf die Produktion:",
         "notDeduced": "Die eigenen Hosts der Produktion ließen sich nicht aus dem Host von {{alias}} ableiten: Nur nach login.salesforce.com wurde gesucht.",
+        "partUnread": "Ein Teil von {{alias}} konnte nicht gelesen werden ({{reason}}): Was er enthält, kann ebenfalls auf die Produktion verweisen.",
         "source": {
           "namedCredential": "Named Credential",
           "remoteSite": "Remote Site",
+          "outboundMessage": "Ausgehende Nachricht",
           "field": "Feld"
         },
         "why": {

@@ -595,6 +595,58 @@ describe('ReviewAutomationTab', () => {
     );
   });
 
+  it('says where an outbound message goes when it names production, and the integrations of the sandbox that still do', () => {
+    const endpoints = {
+      productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
+      found: [
+        {
+          source: 'outboundMessage' as const,
+          name: 'Case.Push_To_ERP',
+          url: 'https://acme.my.salesforce.com/ws',
+          host: 'acme.my.salesforce.com',
+          why: 'myDomain' as const,
+        },
+      ],
+    };
+    const sending = automation({
+      objects: [
+        {
+          objectApiName: 'Case',
+          flows: [
+            flow({
+              messages: [
+                {
+                  kind: 'outbound',
+                  name: 'Push to ERP',
+                  ref: 'Case.Push_To_ERP',
+                  production: {
+                    url: 'https://acme.my.salesforce.com/ws',
+                    host: 'acme.my.salesforce.com',
+                  },
+                },
+              ],
+            }),
+          ],
+          triggers: [],
+        },
+      ],
+      endpoints,
+    });
+    const { rerender } = render(<ReviewAutomationTab automation={sending} />);
+
+    expect(screen.getAllByRole('listitem')[0].textContent).toBe(
+      'Flow: Case notify customer · after save Sends messages' +
+        'Outbound message: Push to ERP, to https://acme.my.salesforce.com/ws, a production host',
+    );
+    expect(screen.getByTestId('automation-endpoints').textContent).toContain(
+      'Outbound message Case.Push_To_ERP: https://acme.my.salesforce.com/ws',
+    );
+
+    // Left out of the run, the object fires nothing that may call them: nothing is said.
+    rerender(<ReviewAutomationTab automation={sending} leftOut={new Set(['Case'])} />);
+    expect(screen.queryByTestId('automation-endpoints')).toBeNull();
+  });
+
   it('says what runs once the save is committed: the asynchronous path, and each scheduled path with its offset', () => {
     render(
       <ReviewAutomationTab

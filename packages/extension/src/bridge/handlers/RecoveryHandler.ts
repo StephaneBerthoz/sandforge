@@ -107,6 +107,7 @@ async function loadRecoveryModules() {
     UsersRunStore: runStore.UsersRunStore,
     defaultUsersStoreRoot: runStore.defaultUsersStoreRoot,
     readAudits: audits.readAudits,
+    auditTransportOf: audits.auditTransportOf,
     myDomainHostOf: host.myDomainHostOf,
     openCheckpointStore: checkpoints.openCheckpointStore,
     defaultCheckpointStoreRoot: checkpoints.defaultCheckpointStoreRoot,
@@ -879,7 +880,9 @@ export class RecoveryHandler implements DomainHandler {
         m.myDomainHostOf(conn.instanceUrl) ?? m.myDomainHostOf(reached.registered.instanceUrl);
       const read = await m.readAudits(
         {
-          transport: { request: (request) => conn.request(request) },
+          // Its GETs, and its Metadata API for what only that holds: the
+          // endpoint of an outbound message, of a newer Named Credential.
+          transport: m.auditTransportOf(conn),
           journalDir: this.journalDir(m),
           now: this.now,
         },

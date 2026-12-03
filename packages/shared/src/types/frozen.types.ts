@@ -32,6 +32,7 @@ import type {
 import type { SyncValidationRule } from './sync.types.js';
 import type { RecordTypeGiven, SentAgainForALock, UncountedWrites } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
+import type { ProductionEndpoints } from './env.types.js';
 
 /**
  * The emails a load makes its target send against one daily limit, counted
@@ -136,6 +137,12 @@ export interface FrozenLoadAutomationInfo {
   accepted: boolean;
   /** Why a load would be refused for it, nothing written; absent when it would not be. */
   refused?: { code: 'AUTOMATION_NOT_ACCEPTED'; message: string };
+  /**
+   * The target's integrations that still name production, when something
+   * runs as the run writes to call them: read with its automation, of a
+   * sandbox alone (`productionEndpointsToSay`). Absent otherwise.
+   */
+  endpoints?: ProductionEndpoints;
 }
 
 /** One configurable coverage axis (aggregate SOQL enumerating observed values). */

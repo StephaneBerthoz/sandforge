@@ -11,6 +11,12 @@
  * throws, so a query it does not understand never passes for one that found
  * nothing.
  *
+ * Its Metadata API reads (`readMetadata`) answer as jsforce gives them: the
+ * records of the type asked, in the order asked, one without a `fullName`
+ * for a name the org does not hold, and the record alone, not in a list,
+ * for one name asked. Given no `metadata`, the fake has no Metadata API, as
+ * a transport that reaches none.
+ *
  * The deliverability probe's line of Apex is answered as an org on All email
  * answers it, or as one on System email only or No access, its user holding
  * Send Email.
@@ -43,6 +49,10 @@ export interface FakeAuditOrgInit {
   pageSize?: number;
   /** Tables any query of which the org refuses, with the error it answers. */
   refuse?: Record<string, Error>;
+  /** The records its Metadata API reads, by type, each with its `fullName`. */
+  metadata?: Record<string, Array<Record<string, unknown>>>;
+  /** Metadata types any read of which the org refuses, with the error it answers. */
+  refuseMetadata?: Record<string, Error>;
 }
 
 /** An error as jsforce gives one of the API's: its code on `errorCode` and `name`. */
@@ -158,5 +168,19 @@ export function fakeAuditOrg(init: FakeAuditOrgInit): {
       return query(decodeURIComponent(asked[2] ?? ''), asked[1] !== undefined);
     },
   };
+  if (init.metadata !== undefined) {
+    const metadata = init.metadata;
+    transport.readMetadata = async (type, fullNames) => {
+      requests.push(`readMetadata ${type} ${fullNames.join(',')}`);
+      const refused = init.refuseMetadata?.[type];
+      if (refused !== undefined) throw refused;
+      const held = metadata[type] ?? [];
+      const records = fullNames.map(
+        (name) =>
+          held.find((one) => typeof one['fullName'] === 'string' && one['fullName'] === name) ?? {},
+      );
+      return records.length === 1 ? records[0] : records;
+    };
+  }
   return { transport, requests };
 }

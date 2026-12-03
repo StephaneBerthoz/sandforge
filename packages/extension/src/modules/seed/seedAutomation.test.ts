@@ -587,6 +587,33 @@ describe('seedAutomationLines', () => {
     ]);
   });
 
+  it('says the integrations of a sandbox that still name production, which what runs may call', () => {
+    const endpoints = {
+      productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
+      found: [
+        {
+          source: 'remoteSite' as const,
+          name: 'Prod',
+          url: 'https://acme.my.salesforce.com/',
+          host: 'acme.my.salesforce.com',
+          why: 'myDomain' as const,
+        },
+      ],
+    };
+    const preview = seedAutomationPreview({ ...trapAutomation(), endpoints }, 'TGT', DE_LIMITS);
+    expect(preview.endpoints).toBe(endpoints);
+    expect(seedAutomationLines({ preview }, 'TGT').slice(-3)).toEqual([
+      '  integrations of TGT that still name production (1): what runs as the run writes may call them',
+      "    Remote Site Prod: https://acme.my.salesforce.com/ (production's My Domain)",
+      '    only acme.my.salesforce.com, login.salesforce.com are looked for: an ERP or a ' +
+        'middleware is found by sandforge env audit, from the productionHosts a sandforge.yaml ' +
+        'lists. SandForge changes none of them.',
+    ]);
+    // Nothing runs as the records are created: nothing calls them, and nothing is said.
+    const quiet = seedAutomationPreview({ ...trapAutomation(), objects: [], endpoints }, 'TGT', {});
+    expect(quiet.endpoints).toBeUndefined();
+  });
+
   it('says a bypass held, a read that failed, and that nothing runs', () => {
     expect(
       seedAutomationLines(

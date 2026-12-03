@@ -224,6 +224,7 @@ const SETUP_PATHS = {
   scheduledJobs: '/lightning/setup/ScheduledJobs/home',
   namedCredential: '/lightning/setup/NamedCredential/home',
   remoteSite: '/lightning/setup/SecurityRemoteProxy/home',
+  outboundMessage: '/lightning/setup/WorkflowOutboundMessaging/home',
   customMetadata: '/lightning/setup/CustomMetadata/home',
   customSettings: '/lightning/setup/CustomSettings/home',
 } as const;
@@ -263,6 +264,7 @@ export function setupPageOfEndpoint(
 ): SetupPage {
   if (found.source === 'namedCredential') return 'namedCredential';
   if (found.source === 'remoteSite') return 'remoteSite';
+  if (found.source === 'outboundMessage') return 'outboundMessage';
   const object = found.name.split('.')[0] ?? '';
   return object.toLowerCase().endsWith('__mdt') ? 'customMetadata' : 'customSettings';
 }

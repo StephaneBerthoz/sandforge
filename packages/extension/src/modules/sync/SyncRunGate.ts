@@ -33,7 +33,12 @@ import type {
   SyncUnwritableReason,
   SyncWriteCheck,
 } from '@sandforge/shared';
-import { emailSendersOf, SF_LIMITS, stillRunningOf } from '@sandforge/shared';
+import {
+  emailSendersOf,
+  productionEndpointsToSay,
+  SF_LIMITS,
+  stillRunningOf,
+} from '@sandforge/shared';
 import type { BeforeRunTake } from '../checkpoint/beforeRunCheckpoint.js';
 import { beforeRunFailedWords } from '../checkpoint/beforeRunCheckpoint.js';
 import type { ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
@@ -921,6 +926,8 @@ export async function measureSyncWrite(
   // Emails the target delivers, or would not say it withholds, are asked
   // about whoever answers: what stands for the answer is the gate's to take.
   const emailsGate = runEmails?.gate;
+  const endpoints =
+    read !== undefined && 'objects' in read ? productionEndpointsToSay(read) : undefined;
   const verdict: SyncWriteCheck['verdict'] =
     total === 0
       ? unwritable.length > 0
@@ -977,6 +984,8 @@ export async function measureSyncWrite(
     })),
     ...(emailsUnread !== undefined ? { emailsUnread } : {}),
     ...(emailsGate?.deliverability ? { deliverability: emailsGate.deliverability } : {}),
+    // What of a sandbox still names production, which what runs may call: said, never asked.
+    ...(endpoints !== undefined ? { endpoints } : {}),
     ...(unwritable.length > 0 ? { unwritable } : {}),
     ...(heldBack.length > 0 ? { heldBack } : {}),
     ...(total > 0

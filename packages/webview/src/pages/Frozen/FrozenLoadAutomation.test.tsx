@@ -72,6 +72,35 @@ describe('FrozenLoadAutomation', () => {
     expect(screen.queryByTestId('auto-firing')).toBeNull();
   });
 
+  it('says the integrations of a sandbox that still name production, after its verdict', () => {
+    render(
+      <FrozenLoadAutomation
+        automation={{
+          ...FIRING,
+          endpoints: {
+            productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
+            found: [
+              {
+                source: 'namedCredential',
+                name: 'Prod_Org',
+                url: 'https://acme.my.salesforce.com/services',
+                host: 'acme.my.salesforce.com',
+                why: 'myDomain',
+              },
+            ],
+          },
+        }}
+        org="UAT"
+        testId="auto"
+      />,
+    );
+
+    expect(screen.getByTestId('auto-endpoints').textContent).toContain(
+      '1 integration of UAT still names production',
+    );
+    expect(screen.getByTestId('auto').lastElementChild).toBe(screen.getByTestId('auto-endpoints'));
+  });
+
   it('says it of a replay of a checkpoint, which goes through the same load, never of a load', () => {
     render(<FrozenLoadAutomation automation={FIRING} org="QA" testId="auto" run="replay" />);
 

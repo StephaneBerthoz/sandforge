@@ -478,6 +478,34 @@ describe('SeedAutomationNotice', () => {
     expect(screen.getByTestId('seed-automation-conditions-not-read')).toBeDefined();
   });
 
+  it('says the integrations of a sandbox that still name production, which what the records fire may call', () => {
+    render(
+      <SeedAutomationNotice
+        automation={read(
+          trapPreview({
+            endpoints: {
+              productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
+              found: [
+                {
+                  source: 'namedCredential',
+                  name: 'Prod_Org',
+                  url: 'https://acme.my.salesforce.com/services',
+                  host: 'acme.my.salesforce.com',
+                  why: 'myDomain',
+                },
+              ],
+            },
+          }),
+        )}
+        orgName="uat"
+        records={CRM}
+      />,
+    );
+    expect(screen.getByTestId('seed-automation-endpoints').textContent).toContain(
+      "Named Credential Prod_Org: https://acme.my.salesforce.com/services (production's My Domain)",
+    );
+  });
+
   it('says it in the language the panel is set to', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');

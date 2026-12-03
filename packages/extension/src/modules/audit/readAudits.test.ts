@@ -131,7 +131,9 @@ function uat(over: Partial<FakeAuditOrgInit> = {}): FakeAuditOrgInit {
           { SiteName: 'SF_Prod', EndpointUrl: 'https://acme.my.salesforce.com/', IsActive: true },
         ],
       },
+      WorkflowOutboundMessage: { columns: ['Id', 'Name', 'EntityDefinitionId'], rows: [] },
     },
+    metadata: {},
     ...over,
   };
 }
@@ -186,7 +188,7 @@ describe('the audits asked', () => {
   });
 
   it('cost, at fewest and at most, the requests each audit sends', () => {
-    expect(auditRequestsOf(EVERY)).toEqual({ fewest: 5, most: 8 });
+    expect(auditRequestsOf(EVERY)).toEqual({ fewest: 6, most: 25 });
     expect(auditRequestsOf({ deliverability: true, schedules: false, endpoints: false })).toEqual({
       fewest: 1,
       most: 2,
@@ -258,9 +260,11 @@ describe('the audits of a sandbox the morning after its refresh', () => {
     );
     expect(outcome.result.deliverability?.unread).toMatch(/socket hang up/);
     expect(outcome.result.schedules?.unread).toMatch(/socket hang up/);
-    expect(outcome.result.endpoints?.unread).toMatch(/socket hang up/);
+    expect(outcome.result.endpoints?.unread).toMatch(
+      /^Named Credentials: .*socket hang up.*; Remote Sites: .*; outbound messages: .*socket hang up/,
+    );
     expect(outcome.result.findings).toBe(0);
-    expect(outcome.result.apiRequests).toBe(4);
+    expect(outcome.result.apiRequests).toBe(5);
   });
 
   it('read an open deliverability as a finding', async () => {

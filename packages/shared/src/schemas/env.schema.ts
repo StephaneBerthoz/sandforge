@@ -2170,8 +2170,11 @@ const auditSchedulesSchema = z.strictObject({
 
 /** A place that still names production, and why that host is production's. */
 const auditEndpointSchema = z.strictObject({
-  source: z.enum(['namedCredential', 'remoteSite', 'field']),
-  /** The Named Credential's or the Remote Site's name; a field's as `Object.Record.Field`. */
+  source: z.enum(['namedCredential', 'remoteSite', 'outboundMessage', 'field']),
+  /**
+   * The Named Credential's or the Remote Site's name; an outbound message's
+   * as `Object.Name`; a field's as `Object.Record.Field`.
+   */
   name: z.string().min(1).max(400),
   url: auditUrlSchema,
   host: hostSchema,

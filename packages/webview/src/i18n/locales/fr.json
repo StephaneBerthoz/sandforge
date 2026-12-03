@@ -5429,6 +5429,7 @@
         "messageEmail": "E-mail : {{name}}",
         "messageNotification": "Notification personnalisée : {{name}}",
         "messageOutbound": "Message sortant : {{name}}",
+        "messageOutboundProduction": "Message sortant : {{name}}, vers {{url}}, un hôte de production",
         "messageSms": "SMS : {{name}} (déduit du nom d'une action Apex)",
         "pathAsync": "S'exécute aussi une fois la transaction validée : son chemin asynchrone",
         "pathScheduled": "S'exécute aussi une fois la transaction validée : un chemin planifié",
@@ -7779,6 +7780,12 @@
       "unlisted": "ce qui n'a pas pu être lu de ses automatisations",
       "moreSenders_one": "{{formatted}} autre",
       "moreSenders_other": "{{formatted}} autres"
+    },
+    "productionEndpoints": {
+      "found_one": "{{formatted}} intégration de {{org}} nomme encore la production : ce qui s'exécute quand l'exécution écrit peut l'appeler.",
+      "found_other": "{{formatted}} intégrations de {{org}} nomment encore la production : ce qui s'exécute quand l'exécution écrit peut les appeler.",
+      "unread": "Ce qui, des intégrations de {{org}}, nomme encore la production n'a pas pu être lu ({{reason}}).",
+      "lookedFor": "Seuls {{hosts}} sont cherchés : un ERP ou un middleware se trouve avec sandforge env audit, à partir des productionHosts que liste un sandforge.yaml. SandForge n'en change aucun."
     }
   },
   "grappe": {
@@ -9424,7 +9431,7 @@
         "noInventoryBefore": "Aucun inventaire des jobs n'a été gardé avant le rafraîchissement : il n'y a rien à comparer. Gardez-en un maintenant, pour le prochain rafraîchissement."
       },
       "endpoints": {
-        "toDo": "Liste les Named Credentials et Remote Sites qui nomment encore la production, chacun avec sa page du Setup : changez-les, puis marquez l'étape comme faite. Les champs de Custom Metadata et de Custom Settings se lisent par sandforge env audit, ceux que nomme sandforge.yaml."
+        "toDo": "Liste les Named Credentials, Remote Sites et messages sortants qui nomment encore la production, chacun avec sa page du Setup : changez-les, puis marquez l'étape comme faite. Les champs de Custom Metadata et de Custom Settings se lisent par sandforge env audit, ceux que nomme sandforge.yaml."
       },
       "handoff": {
         "toDo": "Écrit une note Markdown de ce que chaque étape a fait, du point d'où partent les testeurs et de ce qui reste, et l'ouvre dans l'éditeur.",
@@ -9496,9 +9503,11 @@
         "found_one": "{{formatted}} endroit nomme encore la production :",
         "found_other": "{{formatted}} endroits nomment encore la production :",
         "notDeduced": "Les hôtes propres à la production n'ont pas pu être déduits de l'hôte de {{alias}} : seul login.salesforce.com a été cherché.",
+        "partUnread": "Une partie de {{alias}} n'a pas pu être lue ({{reason}}) : ce qu'elle contient peut nommer la production aussi.",
         "source": {
           "namedCredential": "Named Credential",
           "remoteSite": "Remote Site",
+          "outboundMessage": "Message sortant",
           "field": "Champ"
         },
         "why": {

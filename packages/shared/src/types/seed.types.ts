@@ -11,6 +11,7 @@ import type {
   RunDeliverability,
 } from './forge.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from './checkpoint.types.js';
+import type { ProductionEndpoints } from './env.types.js';
 
 /** Seed generation strategy */
 export type SeedStrategy = 'ai' | 'faker' | 'template' | 'csv_import' | 'clone';
@@ -795,6 +796,12 @@ export interface SeedAutomationPreview {
    * when nothing sends.
    */
   deliverability?: RunDeliverability;
+  /**
+   * The target's integrations that still name production, when something
+   * runs as the run writes to call them: read with its automation, of a
+   * sandbox alone (`productionEndpointsToSay`). Absent otherwise.
+   */
+  endpoints?: ProductionEndpoints;
 }
 
 /** The emails a seed's records make an org send against one daily limit, and what is left of it. */

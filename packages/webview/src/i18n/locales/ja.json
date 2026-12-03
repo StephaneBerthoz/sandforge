@@ -5134,6 +5134,7 @@
         "messageEmail": "メール: {{name}}",
         "messageNotification": "カスタム通知: {{name}}",
         "messageOutbound": "アウトバウンドメッセージ: {{name}}",
+        "messageOutboundProduction": "アウトバウンドメッセージ: {{name}} (送信先 {{url}}、本番組織のホスト)",
         "messageSms": "SMS: {{name}} (Apex アクションの名前からの推測)",
         "pathAsync": "保存がコミットされた後にも実行: 非同期パス",
         "pathScheduled": "保存がコミットされた後にも実行: スケジュール済みパス",
@@ -7265,6 +7266,11 @@
       "assignment": "{{sender}} (適用: 割り当てる所有者にメールを送信する場合があります)",
       "unlisted": "自動化のうち読み取れなかったもの",
       "moreSenders_other": "ほか {{formatted}} 件"
+    },
+    "productionEndpoints": {
+      "found_other": "{{org}} の {{formatted}} 件の連携がまだ本番組織を指しています: 実行の書き込み時に動作するものがそれらを呼び出す場合があります。",
+      "unread": "{{org}} の連携のうち、まだ本番組織を指しているものを読み取れませんでした ({{reason}})。",
+      "lookedFor": "検索するのは {{hosts}} のみです: ERP やミドルウェアは、sandforge.yaml に記載した productionHosts をもとに sandforge env audit で見つかります。SandForge はどれも変更しません。"
     }
   },
   "grappe": {
@@ -8790,7 +8796,7 @@
         "noInventoryBefore": "リフレッシュ前にジョブの一覧は保存されていません: 比較するものがありません。次のリフレッシュのために、今保存してください。"
       },
       "endpoints": {
-        "toDo": "まだ本番組織を指している Named Credential と Remote Site を、それぞれの Setup ページとともに一覧表示します: 変更してから、この手順を完了にしてください。Custom Metadata と Custom Settings の項目は、sandforge.yaml に指定したものを sandforge env audit で読み取ります。"
+        "toDo": "まだ本番組織を指している Named Credential、Remote Site、アウトバウンドメッセージを、それぞれの Setup ページとともに一覧表示します: 変更してから、この手順を完了にしてください。Custom Metadata と Custom Settings の項目は、sandforge.yaml に指定したものを sandforge env audit で読み取ります。"
       },
       "handoff": {
         "toDo": "各手順の実施内容、テスターの開始時点、残っている作業を Markdown のメモに書き、エディターで開きます。",
@@ -8858,9 +8864,11 @@
         "none": "{{alias}} で読み取った中に、本番組織を指すものはありません。",
         "found_other": "{{formatted}} か所がまだ本番組織を指しています:",
         "notDeduced": "{{alias}} のホストから本番組織のホストを推定できませんでした: login.salesforce.com のみを検索しました。",
+        "partUnread": "{{alias}} の一部を読み取れませんでした ({{reason}}): そこにも本番組織を指すものがあるかもしれません。",
         "source": {
           "namedCredential": "Named Credential",
           "remoteSite": "Remote Site",
+          "outboundMessage": "アウトバウンドメッセージ",
           "field": "項目"
         },
         "why": {

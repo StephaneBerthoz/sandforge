@@ -3,6 +3,7 @@ import type { Connection } from 'jsforce';
 import { TimeoutError } from '../../core/engine/TimeoutManager.js';
 import {
   AuditOrg,
+  auditTransportOf,
   fieldOf,
   instantOf,
   textOf,
@@ -19,6 +20,55 @@ const TABLE = {
 describe('the org as the audits read it', () => {
   it('reads through the connection sandforge env reaches an org with, as it is', () => {
     expectTypeOf<Pick<Connection, 'request'>>().toExtend<AuditTransport>();
+  });
+
+  it('reads metadata through the connection sandforge env and the panel reach an org with', async () => {
+    expectTypeOf<Connection>().toExtend<Parameters<typeof auditTransportOf>[0]>();
+    const asked: unknown[] = [];
+    const transport = auditTransportOf({
+      request: async (request: unknown) => request,
+      metadata: {
+        read: async (type: string, names: string | string[]) => {
+          asked.push([type, names]);
+          return { fullName: 'Contact.Notify_ERP' };
+        },
+      },
+    } as unknown as Connection);
+    await transport.readMetadata?.('WorkflowOutboundMessage', ['Contact.Notify_ERP']);
+    expect(asked).toEqual([['WorkflowOutboundMessage', ['Contact.Notify_ERP']]]);
+  });
+
+  it('counts a readMetadata call as a request, and answers its records in a list, one name’s too', async () => {
+    const { transport, requests } = fakeAuditOrg({
+      metadata: { WorkflowOutboundMessage: [{ fullName: 'Contact.Notify_ERP' }] },
+    });
+    const org = new AuditOrg(transport);
+    expect(org.readsMetadata).toBe(true);
+    expect(await org.readMetadata('WorkflowOutboundMessage', ['Contact.Notify_ERP'])).toEqual([
+      { fullName: 'Contact.Notify_ERP' },
+    ]);
+    expect(await org.readMetadata('WorkflowOutboundMessage', ['Contact.A', 'Contact.B'])).toEqual([
+      {},
+      {},
+    ]);
+    expect(org.requests).toBe(2);
+    expect(requests).toHaveLength(2);
+  });
+
+  it('sends no readMetadata of more than ten names, nor through a transport without the Metadata API', async () => {
+    const { transport, requests } = fakeAuditOrg({ metadata: {} });
+    const names = Array.from({ length: 11 }, (_, at) => `Contact.M${at}`);
+    const org = new AuditOrg(transport);
+    await expect(org.readMetadata('WorkflowOutboundMessage', names)).rejects.toThrow(
+      /10 names at most/,
+    );
+    const without = new AuditOrg(fakeAuditOrg({}).transport);
+    expect(without.readsMetadata).toBe(false);
+    await expect(without.readMetadata('NamedCredential', ['ERP_API'])).rejects.toThrow(
+      /Metadata API is not reached/,
+    );
+    expect(requests).toHaveLength(0);
+    expect(org.requests + without.requests).toBe(0);
   });
 
   it('counts every request it sends, one the org refuses included, since the org counted it', async () => {

@@ -27,13 +27,14 @@ import type {
   FrozenLoadAutomationInfo,
   MutePlan,
 } from '@sandforge/shared';
-import { stillRunningOf } from '@sandforge/shared';
+import { productionEndpointsToSay, stillRunningOf } from '@sandforge/shared';
 import {
   automationUnreadOf,
   bypassAssistantSentences,
   bypassesToAssign,
   runBypassesOf,
 } from '../forge/ForgeRunGate.js';
+import { productionEndpointsLines } from '../audit/runEndpoints.js';
 import { NO_ASSIGN_RIGHT } from '../forge/AutomationMuteLease.js';
 
 /** The code a load is refused under while what the target runs as it writes is not accepted. */
@@ -192,10 +193,14 @@ export function loadAutomationOf(input: LoadAutomationInput): LoadAutomation {
     ];
   }
   if (firing.length === 0 && unread.length === 0) return {};
+  // What of a sandbox still names production, which what runs here may call:
+  // said beside it, never asked for apart.
+  const endpoints = isUnread(read) ? undefined : productionEndpointsToSay(read);
   const info: FrozenLoadAutomationInfo = {
     firing,
     ...(unread.length > 0 ? { unread } : {}),
     accepted: input.accepted,
+    ...(endpoints !== undefined ? { endpoints } : {}),
   };
   if (input.accepted) return { info };
   const stop = { code: AUTOMATION_NOT_ACCEPTED, message: refusalOf(info, target, sentences) };
@@ -214,5 +219,6 @@ export function loadAutomationLines(info: FrozenLoadAutomationInfo, target: stri
       ({ part, reason }) => `  ${UNREAD_WORDS[part]} could not be read: ${reason}`,
     ),
     ...(info.accepted ? ['  accepted (--accept-automation): the load writes all the same'] : []),
+    ...(info.endpoints !== undefined ? productionEndpointsLines(info.endpoints, target) : []),
   ];
 }

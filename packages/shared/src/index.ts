@@ -365,6 +365,7 @@ export {
   type ForgeRemovalSteps,
   type ForgeRunWrite,
 } from './utils/forge-target-automation.js';
+export { productionEndpointsToSay } from './utils/production-endpoints.js';
 export {
   alsoLiftedWords,
   auditMutedOf,

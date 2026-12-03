@@ -19,6 +19,7 @@ import type {
   RunDeliverability,
 } from './forge.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
+import type { ProductionEndpoints } from './env.types.js';
 
 /** Sync direction */
 export type SyncDirection = 'source_to_target' | 'target_to_source' | 'bidirectional';
@@ -1036,6 +1037,12 @@ export interface SyncWriteCheck {
    * are accepted or withheld. Absent when nothing sends.
    */
   deliverability?: RunDeliverability;
+  /**
+   * The target's integrations that still name production, when something
+   * runs as the run writes to call them: read with its automation, of a
+   * sandbox alone (`productionEndpointsToSay`). Absent otherwise.
+   */
+  endpoints?: ProductionEndpoints;
   /**
    * The objects the target would take none of, as the run writes them, with
    * the records the run would write of each: it has not the object, or the

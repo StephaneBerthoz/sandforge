@@ -20,6 +20,7 @@ import {
   emailSendersOf,
   heldBypassPermissionsOf,
   mutePlanOf,
+  productionEndpointsToSay,
   removalRisksOf,
   stillRunningOf,
   orgDisplayName,
@@ -31,6 +32,7 @@ import { BypassAssistant, ReadAgainButton, type BypassTarget } from './BypassAss
 import type { MuteOffer } from '../../utils/muteOffer';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { ChangeEventsLine } from '../shared/ChangeEventsLine';
+import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
 
 /** The heading of each write of a run, as the tab says it. */
 const WRITE_KEYS: Readonly<Record<ForgeRunWrite, string>> = {
@@ -269,6 +271,9 @@ export const ReviewAutomationTab: React.FC<ReviewAutomationTabProps> = ({
   // A part that could not be read leaves "nothing runs" unsaid: nothing was
   // seen there, which is not the same.
   const blind = blindedBy(automation.unread);
+  // Of a sandbox, its integrations that still name production, when what the
+  // run writes fires something that may call them.
+  const endpoints = productionEndpointsToSay({ ...automation, objects });
   const definitionsNotRead = automation.definitionsNotRead ?? 0;
   // Where the bound left start conditions unread: how many alone did not say
   // which objects' flows went unjudged.
@@ -398,6 +403,15 @@ export const ReviewAutomationTab: React.FC<ReviewAutomationTabProps> = ({
           {t(UNREAD_KEYS[unread.part], { reason: unread.reason })}
         </p>
       ))}
+      {/* What of a sandbox still names production, which what runs may call. */}
+      {endpoints !== undefined && (
+        <ProductionEndpointsLine
+          endpoints={endpoints}
+          org={mute?.org || (target ? orgDisplayName(target) : '')}
+          testId="automation-endpoints"
+          className="rounded-sm border border-subtle bg-surface-2 p-2 text-text-primary"
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p data-testid="automation-cost" className="text-text-secondary">
           {t('forgeRun.review.automation.cost', { count: automation.requests })}
@@ -598,7 +612,12 @@ const FiredEntry: React.FC<{ entry: ForgeAutomationFired; write: ForgeRunWrite }
       )}
       {messages.map((message, index) => (
         <span key={`message-${index}`} className="block text-text-secondary">
-          {t(MESSAGE_KEYS[message.kind], { name: message.name })}
+          {message.production !== undefined
+            ? t('forgeRun.review.automation.messageOutboundProduction', {
+                name: message.name,
+                url: message.production.url,
+              })
+            : t(MESSAGE_KEYS[message.kind], { name: message.name })}
         </span>
       ))}
       {paths.map((path, index) => (

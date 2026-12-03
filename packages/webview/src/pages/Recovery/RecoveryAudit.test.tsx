@@ -122,6 +122,48 @@ describe('RecoveryAudit', () => {
     expect(endpoints).not.toHaveTextContent('the host is not a sandbox host');
   });
 
+  it('lists an outbound message that names production with its Setup page, and says a part not read beside what was found', () => {
+    const audit = auditOf();
+    render(
+      <RecoveryAudit
+        step="endpoints"
+        audit={{
+          ...audit,
+          endpoints: {
+            productionHosts: ['example.my.salesforce.com', 'login.salesforce.com'],
+            found: [
+              {
+                source: 'outboundMessage',
+                name: 'Contact.Notify_ERP',
+                url: 'https://example.my.salesforce.com/ws',
+                host: 'example.my.salesforce.com',
+                why: 'myDomain',
+              },
+            ],
+            unread:
+              'outbound messages: 1 whose endpoint was not read — Lead.Notify: the org refused it',
+          },
+        }}
+        alias="UAT"
+        setup={SETUP}
+      />,
+    );
+    const endpoints = screen.getByTestId('recovery-audit-endpoints');
+    const found = within(endpoints).getByTestId('recovery-audit-endpoint');
+    expect(found).toHaveTextContent(
+      "Outbound message Contact.Notify_ERP: example.my.salesforce.com (production's My Domain)",
+    );
+    expect(
+      within(found).getByRole('link', { name: 'Open Setup: Contact.Notify_ERP' }),
+    ).toHaveAttribute(
+      'href',
+      'https://example--uat.sandbox.my.salesforce.com/lightning/setup/WorkflowOutboundMessaging/home',
+    );
+    expect(screen.getByTestId('recovery-audit-endpoints-unread')).toHaveTextContent(
+      'Part of UAT could not be read (outbound messages: 1 whose endpoint was not read — Lead.Notify: the org refused it): what it holds may name production too.',
+    );
+  });
+
   it('links no Setup page on a host SandForge does not open', () => {
     render(
       <RecoveryAudit

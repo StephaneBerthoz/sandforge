@@ -14,6 +14,7 @@ import { listWords } from '../../utils/listWords';
 import { emailsCountedFor, seedMutePlanOf, type SeedAutomationState } from './useSeedAutomation';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { muteOffered } from '../../utils/muteOffer';
+import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
 
 /** What runs, by kind. */
 const KIND_KEYS: Readonly<Record<SeedAutomationEntry['kind'], string>> = {
@@ -332,6 +333,13 @@ export const SeedAutomationNotice: React.FC<SeedAutomationNoticeProps> = ({
           <p data-testid="seed-automation-conditions-not-read">
             {t('seed.automation.conditionsNotRead', { org })}
           </p>
+        )}
+        {preview.endpoints && (
+          <ProductionEndpointsLine
+            endpoints={preview.endpoints}
+            org={org}
+            testId="seed-automation-endpoints"
+          />
         )}
       </div>
     );

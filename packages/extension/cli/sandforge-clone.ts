@@ -361,6 +361,7 @@ import {
   TargetAutomationReader,
   answerOf,
   automationLines,
+  targetAutomationQueries,
   toolingAnswersOf,
   toolingCompositeBody,
   toolingRetrievesOver,
@@ -7282,6 +7283,8 @@ export function targetAutomationReader(conn: Connection): TargetAutomationReader
       ),
     // The flow versions and rules themselves, retrieved many more a request.
     toolingRetrieves: (_orgId, reads) => toolingRetrievesOver(conn)(reads),
+    // What of a sandbox still names production, as the panel reads it.
+    readEndpoints: targetAutomationQueries(async () => conn).readEndpoints,
   });
 }
 

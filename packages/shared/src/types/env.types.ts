@@ -985,8 +985,11 @@ export interface EnvAuditJob {
 
 /** A place that still names production, and why that host is production's. */
 export interface EnvAuditEndpoint {
-  source: 'namedCredential' | 'remoteSite' | 'field';
-  /** The Named Credential's or the Remote Site's name; a field's as `Object.Record.Field`. */
+  source: 'namedCredential' | 'remoteSite' | 'outboundMessage' | 'field';
+  /**
+   * The Named Credential's or the Remote Site's name; an outbound message's
+   * as `Object.Name`; a field's as `Object.Record.Field`.
+   */
   name: string;
   /** Its scheme, host and path alone: never its query, nor credentials. */
   url: string;
@@ -1027,6 +1030,12 @@ export interface EnvAuditResult {
   /** What `--fail-on-findings` exits 3 on. */
   findings: number;
 }
+
+/**
+ * The places of an org that still name its production, as the endpoints
+ * audit answers them: an env audit's, and a run's read before it writes.
+ */
+export type ProductionEndpoints = NonNullable<EnvAuditResult['endpoints']>;
 
 /**
  * Whether the checkpoint script offers to undo a rewind, as it offers it:

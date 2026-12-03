@@ -491,6 +491,49 @@ describe('SyncSimulationResults', () => {
     expect(within(card).getByText('Would delete:')).toBeDefined();
   });
 
+  it('says the integrations of a sandbox that still name production, which what runs may call', () => {
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-UAT"
+        simulation={simulation({
+          writeCheck: {
+            objects: [{ objectApiName: 'Contact', rows: 3 }],
+            total: 3,
+            alreadyCopied: 0,
+            storage: { verdict: 'fits', estimateMB: 0.01, maxMB: 5, remainingMB: 4 },
+            emails: [],
+            verdict: 'writes',
+            endpoints: {
+              productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
+              found: [
+                {
+                  source: 'remoteSite',
+                  name: 'Prod',
+                  url: 'https://acme.my.salesforce.com/',
+                  host: 'acme.my.salesforce.com',
+                  why: 'myDomain',
+                },
+              ],
+            },
+          },
+        })}
+        onRun={vi.fn()}
+      />,
+    );
+
+    const line = screen.getByTestId('sync-simulation-endpoints');
+    expect(line.textContent).toContain(
+      '1 integration of TGT-UAT still names production: what runs as the run writes may call it.',
+    );
+    expect(line.textContent).toContain(
+      "Remote Site Prod: https://acme.my.salesforce.com/ (production's My Domain)",
+    );
+    // A line of information: the run asks nothing more for it.
+    expect(screen.getByTestId('sync-write-check-verdict').textContent).not.toBe(
+      'The run asks you before it writes.',
+    );
+  });
+
   describe('the emails of what still runs', () => {
     const SENDS: RunDeliverability = {
       reading: { level: 'all' },

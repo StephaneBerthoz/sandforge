@@ -138,6 +138,19 @@ function uat(over: Partial<FakeAuditOrgInit> = {}): FakeAuditOrgInit {
           { SiteName: 'SF_Prod', EndpointUrl: 'https://acme.my.salesforce.com/', IsActive: true },
         ],
       },
+      WorkflowOutboundMessage: {
+        columns: ['Id', 'Name', 'EntityDefinitionId'],
+        rows: [{ Id: '04kxx0000000001', Name: 'Order_To_ERP', EntityDefinitionId: 'Order' }],
+      },
+    },
+    // Its endpoint is in its metadata alone, as production left it.
+    metadata: {
+      WorkflowOutboundMessage: [
+        {
+          fullName: 'Order.Order_To_ERP',
+          endpointUrl: 'https://erp.acme.com/ws/orders?key=abc123',
+        },
+      ],
     },
     ...over,
   };
@@ -202,7 +215,7 @@ describe('what the audits cost', () => {
     const asked = auditsAskedOf(AUDITS, 'apply');
     if (asked === undefined) throw new Error('the file asks audits');
     expect(auditPlanLine(asked)).toBe(
-      'audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 8 API requests',
+      'audits after the apply: deliverability, scheduled jobs, endpoints, about 6 to 25 API requests',
     );
     expect(auditPlanLine({ deliverability: true, schedules: false, endpoints: false })).toBe(
       'audits after the apply: deliverability, about 1 to 2 API requests',
@@ -212,10 +225,10 @@ describe('what the audits cost', () => {
   it('is counted as the audits read, every request the org saw, and said in the first line', async () => {
     const { outcome, requests } = await run(uat(), journal());
     if (!('result' in outcome)) throw new Error(outcome.refusal.message);
-    expect(outcome.result.apiRequests).toBe(8);
-    expect(requests).toHaveLength(8);
+    expect(outcome.result.apiRequests).toBe(10);
+    expect(requests).toHaveLength(10);
     expect(outcome.lines[0]).toBe(
-      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 8 API requests`,
+      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 10 API requests`,
     );
   });
 });
@@ -227,7 +240,7 @@ describe('env audit the morning after a refresh', () => {
     const { outcome } = await run(uat(), dir);
     if (!('result' in outcome)) throw new Error(outcome.refusal.message);
     expect(outcome.lines).toEqual([
-      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 8 API requests`,
+      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 10 API requests`,
       'deliverability: closed — System email only or No access: what runs there emails nobody. ' +
         'Which of the two, no API says.',
       `scheduled jobs: 5 now, against the inventory saved on 2026-11-18 from ${BEFORE}, this ` +
@@ -241,11 +254,12 @@ describe('env audit the morning after a refresh', () => {
         'acme.my.site.com, login.salesforce.com, erp.acme.com):',
       '  Named Credential  ERP_API                                       https://erp.acme.com/api                            a production host the file lists',
       "  Remote Site       SF_Prod                                       https://acme.my.salesforce.com/                     production's My Domain",
+      '  Outbound message  Order.Order_To_ERP                            https://erp.acme.com/ws/orders                      a production host the file lists',
       '  Field             Integration_Setting__mdt.Default.Endpoint__c  https://login.salesforce.com/services/oauth2/token  where production orgs sign in',
       '  Field             Integration_Setting__mdt.ERP.Endpoint__c      https://erp.acme.com/api/v2                         a production host the file lists',
       'SandForge changes none of these: Setup, sf or your deployment put them right.',
     ]);
-    expect(outcome.result.findings).toBe(6);
+    expect(outcome.result.findings).toBe(7);
     expect(outcome.exitCode).toBe(0);
   });
 
@@ -326,7 +340,7 @@ describe('env audit the morning after a refresh', () => {
     );
     if (!('result' in outcome)) throw new Error(outcome.refusal.message);
     expect(outcome.lines[0]).toBe(
-      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 4 API requests`,
+      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 6 API requests`,
     );
     expect(outcome.result.endpoints?.productionHosts).toEqual([
       'login.salesforce.com',
@@ -396,6 +410,7 @@ describe('--fail-on-findings', () => {
         tooling: {
           NamedCredential: { columns: ['DeveloperName', 'Endpoint'], rows: [] },
           RemoteProxy: { columns: ['SiteName', 'EndpointUrl', 'IsActive'], rows: [] },
+          WorkflowOutboundMessage: { columns: ['Id', 'Name', 'EntityDefinitionId'], rows: [] },
         },
       },
       journal(),

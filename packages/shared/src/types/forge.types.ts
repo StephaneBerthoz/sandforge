@@ -9,6 +9,7 @@ import type {
 } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { OrgFieldClassification } from './dataops.types.js';
+import type { ProductionEndpoints } from './env.types.js';
 import type { MaskingVerification } from './maskingVerification.types.js';
 
 /**
@@ -3432,6 +3433,18 @@ export interface ForgeMessageAction {
    * read.
    */
   guessed?: boolean;
+  /**
+   * For an outbound message, the name the action calls it by: a workflow
+   * rule's, the message's own; a flow's, `Object.Name`. What its endpoint is
+   * read by.
+   */
+  ref?: string;
+  /**
+   * For an outbound message whose endpoint names a production host, that
+   * endpoint as an audit names it: its scheme, host and path, never its query
+   * (`auditUrlOf`). Absent when it names none, or was not read.
+   */
+  production?: { url: string; host: string };
 }
 
 /**
@@ -3689,6 +3702,14 @@ export interface ForgeTargetAutomation {
    * Absent when it was not read: nothing left to send.
    */
   deliverability?: EmailDeliverability;
+  /**
+   * Of a sandbox whose host deduces production's: its Named Credentials and
+   * active Remote Sites that still name a production host, and the outbound
+   * messages the read names whose endpoint does — read with the automation,
+   * as `sandforge env audit` reads them, nothing written. Absent from any
+   * other org, and from a read made without them.
+   */
+  endpoints?: ProductionEndpoints;
 }
 
 /**

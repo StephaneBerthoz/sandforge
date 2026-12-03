@@ -29,15 +29,45 @@
  * Tooling `NamedCredential` (`DeveloperName`, `Endpoint`) and Tooling
  * `RemoteProxy` (`SiteName`, `EndpointUrl`, `IsActive`) were read on a scratch
  * org; `ApexDevNet` is a Remote Site every org holds. A Remote Site that is
- * not active lets no callout through and is not named. A Named Credential of
- * the newer kind, which leaves its authentication to an External Credential,
- * has not been read yet: one that answers no endpoint names none.
+ * not active lets no callout through and is not named.
  *
- * It costs two requests, then one for each object the file's fields are of.
+ * **What Tooling does not answer.** A Named Credential of the newer kind
+ * leaves its authentication to an External Credential and keeps its URL
+ * among its parameters (`namedCredentialParameters`, the one of type `Url`);
+ * one whose Tooling row answers no `Endpoint` is read again by `readMetadata`,
+ * which answers either kind. An outbound message keeps its endpoint in its
+ * metadata alone, and a sandbox keeps production's: its name and its object
+ * come from Tooling `WorkflowOutboundMessage` (`Id`, `Name`,
+ * `EntityDefinitionId`, which names a custom object by its id, read again
+ * from `EntityDefinition`), its endpoint from `readMetadata`, as
+ * `<Object>.<Name>`, ten names a call, {@link OUTBOUND_MESSAGES_READ_MOST} at
+ * most. Each one whose endpoint could not be read is counted and named in
+ * `unread`, with why: never taken for one that names no production host.
+ * Masking, a replay, a rewind or a users apply fire these messages as they
+ * write: what goes out of the sandbox is the endpoint's.
+ *
+ * It costs three requests, a `readMetadata` call for each ten names Tooling
+ * answers no endpoint for, and one for each object the file's fields are of.
  */
 
 import type { EnvAuditEndpoint, EnvAuditResult } from '@sandforge/shared';
-import { booleanOf, fieldOf, textOf, unreadReasonOf, type AuditOrg } from './auditOrg.js';
+import {
+  METADATA_NAMES_PER_CALL,
+  booleanOf,
+  fieldOf,
+  textOf,
+  unreadReasonOf,
+  type AuditOrg,
+} from './auditOrg.js';
+
+/** The outbound messages an audit reads the endpoint of, at most: ten a `readMetadata` call. */
+export const OUTBOUND_MESSAGES_READ_MOST = 100;
+
+/** The Named Credentials without an endpoint whose metadata an audit reads, at most. */
+export const NAMED_CREDENTIALS_READ_AGAIN_MOST = 50;
+
+/** The names a line of what was not read names for one reason before it counts the others. */
+const UNREAD_NAMES_SAID = 10;
 
 /** Where production orgs sign in. */
 export const LOGIN_HOST = 'login.salesforce.com';
@@ -69,6 +99,7 @@ export const ENDPOINT_WHY_WORDS: Readonly<Record<ProductionWhy, string>> = {
 export const ENDPOINT_SOURCE_WORDS: Readonly<Record<EnvAuditEndpoint['source'], string>> = {
   namedCredential: 'Named Credential',
   remoteSite: 'Remote Site',
+  outboundMessage: 'Outbound message',
   field: 'Field',
 };
 
@@ -176,9 +207,198 @@ export function fieldsByObject(
 /** A name an object's API name and its fields may hold, checked before it goes into a query. */
 const API_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
-/** The requests the endpoints audit sends: two, and one an object of the file's fields. */
-export function endpointsRequestsOf(fields: readonly string[] = []): number {
-  return 2 + fieldsByObject(fields).length;
+/** An outbound message's full name, `<Object>.<Name>`, as `readMetadata` reads it. */
+const OUTBOUND_FULL_NAME = /^[A-Za-z][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9_]*$/;
+
+/** A custom object's id, by which `WorkflowOutboundMessage.EntityDefinitionId` names it. */
+const CUSTOM_OBJECT_ID = /^01I[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?$/;
+
+/**
+ * The requests the endpoints audit sends, at fewest and at most: three
+ * queries and one an object of the file's fields; at most, besides, the
+ * custom objects of the outbound messages, a `readMetadata` call a ten of
+ * them, and one a ten Named Credentials Tooling answers no endpoint for.
+ */
+export function endpointsRequestsOf(fields: readonly string[] = []): {
+  fewest: number;
+  most: number;
+} {
+  const fewest = 3 + fieldsByObject(fields).length;
+  const most =
+    fewest +
+    1 +
+    Math.ceil(OUTBOUND_MESSAGES_READ_MOST / METADATA_NAMES_PER_CALL) +
+    Math.ceil(NAMED_CREDENTIALS_READ_AGAIN_MOST / METADATA_NAMES_PER_CALL);
+  return { fewest, most };
+}
+
+/** The names whose endpoint was not read, by why, in the order each why first came. */
+class NotRead {
+  private readonly byWhy = new Map<string, string[]>();
+  private count = 0;
+
+  add(name: string, why: string): void {
+    const names = this.byWhy.get(why) ?? [];
+    names.push(name);
+    this.byWhy.set(why, names);
+    this.count++;
+  }
+
+  /** `<what>: N whose endpoint was not read — names: why; …`, or nothing when every one was. */
+  words(what: string): string | undefined {
+    if (this.count === 0) return undefined;
+    const parts = [...this.byWhy].map(([why, names]) => {
+      const said = names.slice(0, UNREAD_NAMES_SAID).join(', ');
+      const more = names.length - UNREAD_NAMES_SAID;
+      return `${said}${more > 0 ? ` and ${more} more` : ''}: ${why}`;
+    });
+    return `${what}: ${this.count} whose endpoint was not read — ${parts.join('; ')}`;
+  }
+}
+
+/** A field of a metadata record, whatever its case, as a list: jsforce gives one item alone. */
+function listOfField(record: Readonly<Record<string, unknown>>, name: string): unknown[] {
+  const value = fieldOf(record, name);
+  if (Array.isArray(value)) return value;
+  return value === undefined || value === null ? [] : [value];
+}
+
+/**
+ * A Named Credential's endpoint as its metadata holds it: the older kind's
+ * `endpoint`, the newer kind's parameter of type `Url`.
+ */
+export function namedCredentialEndpointOf(
+  record: Readonly<Record<string, unknown>>,
+): string | undefined {
+  const endpoint = textOf(record, 'endpoint');
+  if (endpoint !== undefined) return endpoint;
+  for (const parameter of listOfField(record, 'namedCredentialParameters')) {
+    if (typeof parameter !== 'object' || parameter === null) continue;
+    const row = parameter as Record<string, unknown>;
+    if (textOf(row, 'parameterType')?.toLowerCase() !== 'url') continue;
+    const value = textOf(row, 'parameterValue');
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+/**
+ * Read `names` by `readMetadata`, ten a call, and hand each record found to
+ * `take`; a name the org returned nothing for, or whose call it refused, is
+ * said in `notRead`.
+ */
+async function readByMetadata(
+  org: AuditOrg,
+  type: string,
+  names: readonly string[],
+  notRead: NotRead,
+  take: (name: string, record: Readonly<Record<string, unknown>>) => void,
+): Promise<void> {
+  if (names.length > 0 && !org.readsMetadata) {
+    for (const name of names) notRead.add(name, 'the Metadata API is not reached from here');
+    return;
+  }
+  for (let at = 0; at < names.length; at += METADATA_NAMES_PER_CALL) {
+    const chunk = names.slice(at, at + METADATA_NAMES_PER_CALL);
+    let records: Array<Record<string, unknown>>;
+    try {
+      records = await org.readMetadata(type, chunk);
+    } catch (err: unknown) {
+      const why = unreadReasonOf(err, org.timeout);
+      for (const name of chunk) notRead.add(name, why);
+      continue;
+    }
+    for (const name of chunk) {
+      const record = records.find(
+        (one) => textOf(one, 'fullName')?.toLowerCase() === name.toLowerCase(),
+      );
+      if (record === undefined) notRead.add(name, 'the Metadata API returned none of that name');
+      else take(name, record);
+    }
+  }
+}
+
+/**
+ * The outbound messages of the org, as `<Object>.<Name>`: from Tooling, the
+ * custom objects named by their ids read again, {@link OUTBOUND_MESSAGES_READ_MOST}
+ * at most. What could not be listed is said in `unread`; a message whose
+ * object could not be named, in `notRead`.
+ */
+async function listOutboundMessages(
+  org: AuditOrg,
+  unread: string[],
+  notRead: NotRead,
+): Promise<string[]> {
+  let rows: Array<Record<string, unknown>>;
+  let truncated: boolean;
+  try {
+    const answer = await org.query(
+      'SELECT Id, Name, EntityDefinitionId FROM WorkflowOutboundMessage',
+      {
+        tooling: true,
+      },
+    );
+    rows = answer.records.filter((row) => textOf(row, 'Name') !== undefined);
+    truncated = answer.truncated;
+  } catch (err: unknown) {
+    unread.push(`outbound messages: ${unreadReasonOf(err, org.timeout)}`);
+    return [];
+  }
+  if (rows.length > OUTBOUND_MESSAGES_READ_MOST || truncated) {
+    const there = truncated ? `more than ${rows.length}` : `${rows.length}`;
+    const left = truncated
+      ? 'the others'
+      : `the ${rows.length - OUTBOUND_MESSAGES_READ_MOST} others`;
+    unread.push(
+      `outbound messages: ${there} were there, the first ${OUTBOUND_MESSAGES_READ_MOST} read: ` +
+        `${left} were not`,
+    );
+    rows = rows.slice(0, OUTBOUND_MESSAGES_READ_MOST);
+  }
+  const ids = [
+    ...new Set(
+      rows
+        .map((row) => textOf(row, 'EntityDefinitionId') ?? '')
+        .filter((id) => CUSTOM_OBJECT_ID.test(id))
+        .map((id) => id.slice(0, 15)),
+    ),
+  ];
+  const objectOfId = new Map<string, string>();
+  let idsUnread: string | undefined;
+  if (ids.length > 0) {
+    try {
+      const answer = await org.query(
+        `SELECT DurableId, QualifiedApiName FROM EntityDefinition WHERE DurableId IN (${ids
+          .map((id) => `'${id}'`)
+          .join(', ')})`,
+      );
+      for (const row of answer.records) {
+        const id = textOf(row, 'DurableId');
+        const name = textOf(row, 'QualifiedApiName');
+        if (id !== undefined && name !== undefined) objectOfId.set(id.slice(0, 15), name);
+      }
+    } catch (err: unknown) {
+      idsUnread = unreadReasonOf(err, org.timeout);
+    }
+  }
+  const names: string[] = [];
+  for (const row of rows) {
+    const name = textOf(row, 'Name') ?? '';
+    const entity = textOf(row, 'EntityDefinitionId') ?? '';
+    const object = CUSTOM_OBJECT_ID.test(entity) ? objectOfId.get(entity.slice(0, 15)) : entity;
+    const fullName = object !== undefined ? `${object}.${name}` : undefined;
+    if (fullName === undefined || !OUTBOUND_FULL_NAME.test(fullName)) {
+      notRead.add(
+        name,
+        idsUnread !== undefined && CUSTOM_OBJECT_ID.test(entity)
+          ? `the object it is of could not be named: ${idsUnread}`
+          : 'the object it is of could not be named',
+      );
+      continue;
+    }
+    if (!names.some((one) => one.toLowerCase() === fullName.toLowerCase())) names.push(fullName);
+  }
+  return names;
 }
 
 /**
@@ -188,10 +408,18 @@ export function endpointsRequestsOf(fields: readonly string[] = []): number {
  * @param input.host - The host the org answered on.
  * @param input.productionHosts - The file's `productionHosts`.
  * @param input.fields - The file's `fields`, `Object.Field`.
+ * @param input.outboundMessages - The outbound messages to read, as
+ *   `<Object>.<Name>`: those a run's automation names. Absent, every one of
+ *   the org is listed from Tooling first.
  */
 export async function readEndpoints(
   org: AuditOrg,
-  input: { host?: string; productionHosts?: readonly string[]; fields?: readonly string[] },
+  input: {
+    host?: string;
+    productionHosts?: readonly string[];
+    fields?: readonly string[];
+    outboundMessages?: readonly string[];
+  },
 ): Promise<NonNullable<EnvAuditResult['endpoints']>> {
   const production = productionHostsOf(input.host, input.productionHosts ?? []);
   const places: PlaceRead[] = [];
@@ -203,12 +431,27 @@ export async function readEndpoints(
     const named = await org.query('SELECT DeveloperName, Endpoint FROM NamedCredential', {
       tooling: true,
     });
+    const noEndpoint: string[] = [];
     for (const row of named.records) {
       const name = textOf(row, 'DeveloperName');
       const raw = textOf(row, 'Endpoint');
-      if (name !== undefined && raw !== undefined)
-        places.push({ source: 'namedCredential', name, raw });
+      if (name === undefined) continue;
+      if (raw !== undefined) places.push({ source: 'namedCredential', name, raw });
+      else if (API_NAME.test(name)) noEndpoint.push(name);
     }
+    // One of the newer kind may answer no endpoint here: its metadata holds it.
+    const notRead = new NotRead();
+    const readAgain = noEndpoint.slice(0, NAMED_CREDENTIALS_READ_AGAIN_MOST);
+    await readByMetadata(org, 'NamedCredential', readAgain, notRead, (name, record) => {
+      const raw = namedCredentialEndpointOf(record);
+      if (raw !== undefined) places.push({ source: 'namedCredential', name, raw });
+      else notRead.add(name, 'neither its Tooling row nor its metadata holds one');
+    });
+    for (const name of noEndpoint.slice(NAMED_CREDENTIALS_READ_AGAIN_MOST)) {
+      notRead.add(name, `past the ${NAMED_CREDENTIALS_READ_AGAIN_MOST} whose metadata is read`);
+    }
+    const words = notRead.words('Named Credentials');
+    if (words !== undefined) unread.push(words);
     if (named.truncated) unread.push(truncatedWords('Named Credentials'));
   } catch (err: unknown) {
     unread.push(`Named Credentials: ${unreadReasonOf(err, org.timeout)}`);
@@ -227,6 +470,33 @@ export async function readEndpoints(
     if (sites.truncated) unread.push(truncatedWords('Remote Sites'));
   } catch (err: unknown) {
     unread.push(`Remote Sites: ${unreadReasonOf(err, org.timeout)}`);
+  }
+
+  {
+    const notRead = new NotRead();
+    let messages: string[];
+    if (input.outboundMessages !== undefined) {
+      messages = [];
+      for (const name of input.outboundMessages) {
+        if (!OUTBOUND_FULL_NAME.test(name)) notRead.add(name, 'not a name the Metadata API reads');
+        else if (!messages.some((one) => one.toLowerCase() === name.toLowerCase())) {
+          messages.push(name);
+        }
+      }
+      for (const name of messages.slice(OUTBOUND_MESSAGES_READ_MOST)) {
+        notRead.add(name, `past the ${OUTBOUND_MESSAGES_READ_MOST} read`);
+      }
+      messages = messages.slice(0, OUTBOUND_MESSAGES_READ_MOST);
+    } else {
+      messages = await listOutboundMessages(org, unread, notRead);
+    }
+    await readByMetadata(org, 'WorkflowOutboundMessage', messages, notRead, (name, record) => {
+      const raw = textOf(record, 'endpointUrl');
+      if (raw !== undefined) places.push({ source: 'outboundMessage', name, raw });
+      else notRead.add(name, 'its metadata holds no endpoint');
+    });
+    const words = notRead.words('outbound messages');
+    if (words !== undefined) unread.push(words);
   }
 
   for (const { object, fields } of fieldsByObject(input.fields ?? [])) {

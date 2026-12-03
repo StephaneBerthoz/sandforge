@@ -1116,6 +1116,7 @@ describe('the audits an apply reads and the note it writes', () => {
         ],
       },
       RemoteProxy: { columns: ['SiteName', 'EndpointUrl', 'IsActive'], rows: [] },
+      WorkflowOutboundMessage: { columns: ['Id', 'Name', 'EntityDefinitionId'], rows: [] },
     },
   };
 
@@ -1171,7 +1172,7 @@ describe('the audits an apply reads and the note it writes', () => {
 
     const planned = await run(['plan', '--org', 'TGT'], { reach: reachAudited() });
     expect(planned.out).toContain(
-      'audits after the apply: deliverability, scheduled jobs, endpoints, about 4 to 7 API ' +
+      'audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 24 API ' +
         'requests; then the handoff note\n',
     );
 

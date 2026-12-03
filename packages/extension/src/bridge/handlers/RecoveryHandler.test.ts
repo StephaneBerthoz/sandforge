@@ -838,6 +838,61 @@ describe('RecoveryHandler — the audits and the note', () => {
     expect(status.steps.find((step) => step.id === 'handoff')).toMatchObject({ status: 'done' });
   });
 
+  it('reads the endpoint of an outbound message through the connection’s Metadata API, step 9 naming it', async () => {
+    const org = usersTestOrg(acmeSetup());
+    const audit = fakeAuditOrg({
+      tooling: {
+        NamedCredential: { columns: ['DeveloperName', 'Endpoint'], rows: [] },
+        RemoteProxy: { columns: ['SiteName', 'EndpointUrl', 'IsActive'], rows: [] },
+        WorkflowOutboundMessage: {
+          columns: ['Id', 'Name', 'EntityDefinitionId'],
+          rows: [{ Id: '04kxx0000000001', Name: 'Notify_ERP', EntityDefinitionId: 'Contact' }],
+        },
+      },
+      metadata: {
+        WorkflowOutboundMessage: [
+          {
+            fullName: 'Contact.Notify_ERP',
+            endpointUrl: `https://${HOST.replace(/--[a-z0-9]+\.sandbox/, '')}/ws?key=abc`,
+          },
+        ],
+      },
+    });
+    const reached = connectionTo(org, SANDBOX, (r) =>
+      audit.transport.request({ method: 'GET', url: r.url }),
+    ).conn as unknown as Record<string, unknown>;
+    const metadata = {
+      read: (type: string, names: string[]) => audit.transport.readMetadata?.(type, names),
+    };
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...reached,
+      metadata,
+    } as unknown as Connection);
+    const deps = depsOf();
+    const handler = handlerOf(deps);
+    await handler.handle(
+      request('recovery:audit', {
+        orgId: 'entry-uat',
+        asked: {
+          deliverability: false,
+          schedules: false,
+          endpoints: { productionHosts: [], fields: [] },
+        },
+        save: false,
+      }),
+    );
+    const read = answer<{ audit: { endpoints?: { found: unknown[]; unread?: string } } }>(
+      deps,
+      'recovery:audit:response',
+    );
+    expect(read.audit.endpoints?.unread).toBeUndefined();
+    expect(read.audit.endpoints?.found).toEqual([
+      expect.objectContaining({ source: 'outboundMessage', name: 'Contact.Notify_ERP' }),
+    ]);
+    expect(JSON.stringify(read.audit)).not.toContain('abc');
+    expect(org.writes).toEqual([]);
+  });
+
   it('opens the newest note again as it was written, and refuses one no longer kept', async () => {
     const deps = depsOf();
     const handler = handlerOf(deps);

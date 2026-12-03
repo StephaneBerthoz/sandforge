@@ -168,6 +168,17 @@ describe('Setup', () => {
       });
     expect(field('Integration__mdt.Erp.Endpoint__c')).toBe('customMetadata');
     expect(field('Settings__c.Default.Endpoint__c')).toBe('customSettings');
+    const outbound = setupPageOfEndpoint({
+      source: 'outboundMessage',
+      name: 'Contact.Notify_ERP',
+      url: 'https://erp.example.com/ws',
+      host: 'erp.example.com',
+      why: 'listed',
+    });
+    expect(outbound).toBe('outboundMessage');
+    expect(setupUrlOf(outbound, { myDomainHost: 'example--uat.sandbox.my.salesforce.com' })).toBe(
+      'https://example--uat.sandbox.my.salesforce.com/lightning/setup/WorkflowOutboundMessaging/home',
+    );
   });
 });
 

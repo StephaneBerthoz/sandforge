@@ -35,6 +35,7 @@ import {
   mutedAutomationOf,
   mutePermissionsOf,
   mutePlanOf,
+  productionEndpointsToSay,
   type ForgeAutomationWrite,
 } from '@sandforge/shared';
 
@@ -52,6 +53,7 @@ import {
   type EmailLimit,
 } from '../forge/ForgeRunGate.js';
 import { runEmailsOf, type DeliverabilityRead } from '../forge/targetDeliverability.js';
+import { productionEndpointsLines } from '../audit/runEndpoints.js';
 import { seedWritesOfObjects, type SeedWrites } from './seedFit.js';
 
 /** What `/limits` said of an org's daily email limits, or why it said nothing. */
@@ -147,6 +149,8 @@ export function seedAutomationPreview(
   // run, planning for what it writes, did not assign.
   const mute = mutePlanOf(automation, writes);
   const muting = mute.assign.length > 0;
+  // What of a sandbox still names production, when what runs here may call it.
+  const endpoints = productionEndpointsToSay(automation);
   return {
     org,
     objectsRead: [...automation.objectsRead],
@@ -171,6 +175,7 @@ export function seedAutomationPreview(
     blinded: blindedBy(automation.unread),
     conditionsNotRead: automation.conditionsNotRead,
     ...(deliverability ? { deliverability } : {}),
+    ...(endpoints !== undefined ? { endpoints } : {}),
   };
 }
 
@@ -494,6 +499,9 @@ export function seedAutomationLines(read: SeedAutomationRead, target: string): s
   }
   if (preview.conditionsNotRead > 0) {
     lines.push(`  ${preview.conditionsNotRead} start condition(s) not read`);
+  }
+  if (preview.endpoints !== undefined) {
+    lines.push(...productionEndpointsLines(preview.endpoints, target));
   }
   return lines;
 }

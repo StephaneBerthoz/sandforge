@@ -321,6 +321,34 @@ describe('measureSyncWrite', () => {
     expect(check.verdict).toBe('asks');
   });
 
+  it('carries the integrations of a sandbox that still name production, which what runs may call, and asks nothing more', async () => {
+    const endpoints = {
+      productionHosts: ['acme.my.salesforce.com', 'login.salesforce.com'],
+      found: [
+        {
+          source: 'namedCredential' as const,
+          name: 'Prod_Org',
+          url: 'https://acme.my.salesforce.com/services',
+          host: 'acme.my.salesforce.com',
+          why: 'myDomain' as const,
+        },
+      ],
+    };
+    const written = counted([{ objectApiName: 'Contact', operation: 'insert', rows: 20 }]);
+    const { check } = await measureSyncWrite(
+      written,
+      measures({ readAutomation: async () => ({ ...WELCOME_FLOW, endpoints }) }),
+    );
+    const { check: without } = await measureSyncWrite(
+      written,
+      measures({ readAutomation: async () => WELCOME_FLOW }),
+    );
+
+    expect(check.endpoints).toBe(endpoints);
+    expect(check.verdict).toBe(without.verdict);
+    expect(without.endpoints).toBeUndefined();
+  });
+
   it("says the target's automation could not be read rather than counting no email", async () => {
     const { check } = await measureSyncWrite(
       counted([{ objectApiName: 'Contact', operation: 'insert', rows: 20 }]),

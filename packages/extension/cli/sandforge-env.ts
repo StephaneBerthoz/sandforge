@@ -115,6 +115,7 @@ import {
   writeHandoffAttestations,
   writeHandoffNote,
 } from './env/audit/handoffNote.js';
+import { auditTransportOf } from '../src/modules/audit/auditOrg.js';
 import { destroyEnvironment } from './env/envDestroy.js';
 import {
   checkEnvFile,
@@ -2263,7 +2264,7 @@ async function afterApply(
     say('audits: reading the org, nothing written');
     try {
       const read = await readAudits(
-        { transport: prepared.reached.conn, journalDir: prepared.journalDir },
+        { transport: auditTransportOf(prepared.reached.conn), journalDir: prepared.journalDir },
         { org, asked },
       );
       answered = { ...answered, audits: read.result };
@@ -2579,7 +2580,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
       case 'audit': {
         const prepared = await prepare(args, deps, say);
         const outcome = await auditVerb(
-          { transport: prepared.reached.conn, journalDir: prepared.journalDir },
+          { transport: auditTransportOf(prepared.reached.conn), journalDir: prepared.journalDir },
           {
             org: auditOrgOf(prepared),
             audits: prepared.resolved.checked.file.audits,

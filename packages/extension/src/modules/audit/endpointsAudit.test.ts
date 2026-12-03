@@ -37,6 +37,7 @@ function world(over: Partial<FakeAuditOrgInit> = {}): FakeAuditOrgInit {
           { DeveloperName: 'No_Endpoint', Endpoint: null, PrincipalType: 'Anonymous' },
         ],
       },
+      WorkflowOutboundMessage: { columns: ['Id', 'Name', 'EntityDefinitionId'], rows: [] },
       RemoteProxy: {
         columns: ['SiteName', 'EndpointUrl', 'IsActive'],
         rows: [
@@ -49,6 +50,22 @@ function world(over: Partial<FakeAuditOrgInit> = {}): FakeAuditOrgInit {
           },
         ],
       },
+    },
+    metadata: {
+      // A Named Credential of the newer kind, its endpoint in its parameters:
+      // one that points at no production host.
+      NamedCredential: [
+        {
+          fullName: 'No_Endpoint',
+          namedCredentialParameters: [
+            {
+              parameterName: 'Url',
+              parameterType: 'Url',
+              parameterValue: 'https://mock.example.org/v2',
+            },
+          ],
+        },
+      ],
     },
     data: {
       Integration_Setting__mdt: {
@@ -216,17 +233,19 @@ describe('the endpoints audit', () => {
     expect(endpoints.found.map((one) => one.name)).toEqual(['Prod_Login', 'SF_Prod']);
   });
 
-  it('costs two requests, and one for each object the file’s fields are of', async () => {
+  it('costs three requests, a readMetadata call a ten names it reads past them, and one an object of the file’s fields', async () => {
     const fields = [
       'Integration_Setting__mdt.Endpoint__c',
       'INTEGRATION_SETTING__MDT.Token_Url__c',
     ];
-    expect(endpointsRequestsOf(fields)).toBe(3);
+    expect(endpointsRequestsOf(fields)).toEqual({ fewest: 4, most: 4 + 1 + 10 + 5 });
+    expect(endpointsRequestsOf()).toEqual({ fewest: 3, most: 19 });
     expect(fieldsByObject(fields)).toEqual([
       { object: 'Integration_Setting__mdt', fields: ['Endpoint__c', 'Token_Url__c'] },
     ]);
+    // The Named Credential that answers no endpoint costs a readMetadata.
     const { requests } = await audit(world(), { host: SANDBOX, fields });
-    expect(requests).toBe(3);
+    expect(requests).toBe(5);
   });
 
   it('reads the other parts when the org refuses one, and says which and why', async () => {
@@ -253,7 +272,7 @@ describe('the endpoints audit', () => {
     );
     expect(endpoints.found).toEqual([]);
     expect(endpoints.unread).toMatch(
-      /^Named Credentials: .*; Remote Sites: .*; Integration_Setting__mdt: /,
+      /^Named Credentials: .*; Remote Sites: .*; outbound messages: .*; Integration_Setting__mdt: /,
     );
   });
 
@@ -269,5 +288,250 @@ describe('the endpoints audit', () => {
       };
       expect(envAuditResultSchema.safeParse(result).success).toBe(true);
     }
+  });
+});
+
+/** Outbound messages copied from production, and their endpoints as readMetadata answers them. */
+function withOutbound(
+  rows: Array<{ Id: string; Name: string; EntityDefinitionId: string }>,
+  endpoints: Record<string, string>,
+  over: Partial<FakeAuditOrgInit> = {},
+): FakeAuditOrgInit {
+  const base = world();
+  return {
+    ...base,
+    tooling: {
+      ...base.tooling,
+      WorkflowOutboundMessage: { columns: ['Id', 'Name', 'EntityDefinitionId'], rows },
+    },
+    data: {
+      ...base.data,
+      EntityDefinition: {
+        columns: ['DurableId', 'QualifiedApiName'],
+        rows: [{ DurableId: '01Ixx0000000AbC', QualifiedApiName: 'Invoice__c' }],
+      },
+    },
+    metadata: {
+      ...base.metadata,
+      WorkflowOutboundMessage: Object.entries(endpoints).map(([fullName, endpointUrl]) => ({
+        fullName,
+        endpointUrl,
+        name: `${fullName} label`,
+        protected: false,
+      })),
+    },
+    ...over,
+  };
+}
+
+/** A row of Tooling `WorkflowOutboundMessage`: a standard object named by its name. */
+const message = (
+  at: number,
+  name: string,
+  object = 'Contact',
+): { Id: string; Name: string; EntityDefinitionId: string } => ({
+  Id: `04kxx0000000${String(at).padStart(3, '0')}`,
+  Name: name,
+  EntityDefinitionId: object,
+});
+
+describe('the outbound messages the endpoints audit reads', () => {
+  it('names one whose endpoint is a production host by its scheme, host and path, never its query', async () => {
+    const { endpoints, requests } = await audit(
+      withOutbound([message(1, 'Notify_ERP'), message(2, 'Notify_Mock')], {
+        'Contact.Notify_ERP': 'https://erp.example.com/ws?key=abc',
+        'Contact.Notify_Mock': 'https://mock.example.org/ws',
+      }),
+      { host: SANDBOX, productionHosts: ['erp.example.com'] },
+    );
+    expect(endpoints.found.filter((one) => one.source === 'outboundMessage')).toEqual([
+      {
+        source: 'outboundMessage',
+        name: 'Contact.Notify_ERP',
+        url: 'https://erp.example.com/ws',
+        host: 'erp.example.com',
+        why: 'listed',
+      },
+    ]);
+    expect(JSON.stringify(endpoints)).not.toContain('abc');
+    expect(endpoints.unread).toBeUndefined();
+    // Three queries, the Named Credential without an endpoint, then the two
+    // messages in one readMetadata.
+    expect(requests).toBe(5);
+  });
+
+  it('reads ten names a readMetadata call', async () => {
+    const rows = Array.from({ length: 12 }, (_, at) => message(at, `M${at}`));
+    const { transport, requests } = fakeAuditOrg(
+      withOutbound(
+        rows,
+        Object.fromEntries(
+          rows.map((row) => [`Contact.${row.Name}`, 'https://acme.my.salesforce.com/x']),
+        ),
+      ),
+    );
+    const endpoints = await readEndpoints(new AuditOrg(transport), { host: SANDBOX });
+    expect(endpoints.found.filter((one) => one.source === 'outboundMessage')).toHaveLength(12);
+    const names = rows.map((row) => `Contact.${row.Name}`);
+    expect(
+      requests.filter((one) => one.startsWith('readMetadata WorkflowOutboundMessage')),
+    ).toEqual([
+      `readMetadata WorkflowOutboundMessage ${names.slice(0, 10).join(',')}`,
+      `readMetadata WorkflowOutboundMessage ${names.slice(10).join(',')}`,
+    ]);
+  });
+
+  it('names the custom object a message is of by its id, in one request', async () => {
+    const { endpoints, requests } = await audit(
+      withOutbound([message(1, 'Send_Invoice', '01Ixx0000000AbCEAU')], {
+        'Invoice__c.Send_Invoice': 'https://acme.my.salesforce.com/services/apexrest/in',
+      }),
+      { host: SANDBOX },
+    );
+    expect(endpoints.found.filter((one) => one.source === 'outboundMessage')).toEqual([
+      {
+        source: 'outboundMessage',
+        name: 'Invoice__c.Send_Invoice',
+        url: 'https://acme.my.salesforce.com/services/apexrest/in',
+        host: 'acme.my.salesforce.com',
+        why: 'myDomain',
+      },
+    ]);
+    expect(requests).toBe(6);
+  });
+
+  it('says not read a message readMetadata does not return, or whose object is not named', async () => {
+    const { endpoints } = await audit(
+      withOutbound(
+        [message(1, 'Gone'), message(2, 'Orphan', '01Ixx0000000ZzZEAU'), message(3, 'Notify_ERP')],
+        { 'Contact.Notify_ERP': 'https://erp.example.com/ws' },
+      ),
+      { host: SANDBOX, productionHosts: ['erp.example.com'] },
+    );
+    expect(endpoints.found.map((one) => one.name)).toContain('Contact.Notify_ERP');
+    expect(endpoints.unread).toBe(
+      'outbound messages: 2 whose endpoint was not read — Orphan: the object it is of could not ' +
+        'be named; Contact.Gone: the Metadata API returned none of that name',
+    );
+  });
+
+  it('reads 100 at most, and says how many it left', async () => {
+    const rows = Array.from({ length: 103 }, (_, at) => message(at, `M${at}`));
+    const { endpoints, requests } = await audit(
+      withOutbound(
+        rows,
+        Object.fromEntries(rows.map((row) => [`Contact.${row.Name}`, 'https://mock.example.org/'])),
+      ),
+      { host: SANDBOX },
+    );
+    expect(endpoints.unread).toBe(
+      'outbound messages: 103 were there, the first 100 read: the 3 others were not',
+    );
+    expect(requests).toBe(3 + 1 + 10);
+  });
+
+  it('says the messages not read when the Metadata API is refused, or not reached', async () => {
+    const refused = await audit(
+      withOutbound(
+        [message(1, 'Notify_ERP')],
+        {},
+        {
+          refuseMetadata: {
+            WorkflowOutboundMessage: sfError('INSUFFICIENT_ACCESS', 'Modify Metadata is required.'),
+          },
+        },
+      ),
+      { host: SANDBOX },
+    );
+    expect(refused.endpoints.unread).toBe(
+      'outbound messages: 1 whose endpoint was not read — Contact.Notify_ERP: the org refused ' +
+        'it: INSUFFICIENT_ACCESS: Modify Metadata is required.',
+    );
+    // A transport that reaches no Metadata API.
+    const unreached = await audit(
+      { ...withOutbound([message(1, 'Notify_ERP')], {}), metadata: undefined },
+      { host: SANDBOX },
+    );
+    expect(unreached.endpoints.unread).toContain(
+      'outbound messages: 1 whose endpoint was not read — Contact.Notify_ERP: the Metadata API ' +
+        'is not reached from here',
+    );
+  });
+
+  it('reads only the messages a run names, by their names, when it names them', async () => {
+    const { transport, requests } = fakeAuditOrg(
+      withOutbound([message(1, 'Notify_ERP'), message(2, 'Other')], {
+        'Contact.Notify_ERP': 'https://acme.my.salesforce.com/ws',
+        'Contact.Other': 'https://acme.my.salesforce.com/other',
+      }),
+    );
+    const endpoints = await readEndpoints(new AuditOrg(transport), {
+      host: SANDBOX,
+      outboundMessages: ['Contact.Notify_ERP'],
+    });
+    expect(endpoints.found.filter((one) => one.source === 'outboundMessage')).toEqual([
+      expect.objectContaining({ name: 'Contact.Notify_ERP', host: 'acme.my.salesforce.com' }),
+    ]);
+    expect(
+      requests.some((one) => one.includes('WorkflowOutboundMessage') && one.includes('query')),
+    ).toBe(false);
+    const none = await readEndpoints(new AuditOrg(transport), {
+      host: SANDBOX,
+      outboundMessages: [],
+    });
+    expect(none.found.some((one) => one.source === 'outboundMessage')).toBe(false);
+  });
+});
+
+describe('the Named Credentials of the newer kind', () => {
+  it('names one whose Tooling row answers no endpoint by the URL its metadata holds', async () => {
+    const { endpoints } = await audit(
+      {
+        ...world(),
+        metadata: {
+          NamedCredential: [
+            {
+              fullName: 'No_Endpoint',
+              namedCredentialType: 'SecuredEndpoint',
+              namedCredentialParameters: [
+                {
+                  parameterName: 'ExternalCredential',
+                  parameterType: 'Authentication',
+                  externalCredential: 'ERP',
+                },
+                {
+                  parameterName: 'Url',
+                  parameterType: 'Url',
+                  parameterValue: 'https://acme.my.salesforce.com/services?token=t0k',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      { host: SANDBOX },
+    );
+    expect(endpoints.found.filter((one) => one.source === 'namedCredential')).toEqual([
+      expect.objectContaining({ name: 'Prod_Login' }),
+      {
+        source: 'namedCredential',
+        name: 'No_Endpoint',
+        url: 'https://acme.my.salesforce.com/services',
+        host: 'acme.my.salesforce.com',
+        why: 'myDomain',
+      },
+    ]);
+    expect(JSON.stringify(endpoints)).not.toContain('t0k');
+  });
+
+  it('says not read one whose metadata holds no endpoint either', async () => {
+    const { endpoints } = await audit(
+      { ...world(), metadata: { NamedCredential: [{ fullName: 'No_Endpoint' }] } },
+      { host: SANDBOX },
+    );
+    expect(endpoints.unread).toBe(
+      'Named Credentials: 1 whose endpoint was not read — No_Endpoint: neither its Tooling row ' +
+        'nor its metadata holds one',
+    );
   });
 });
