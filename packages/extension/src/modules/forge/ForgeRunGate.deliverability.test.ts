@@ -287,13 +287,21 @@ describe('the requests a read of the target’s automation sent', () => {
     );
   });
 
-  it('take as the most a read sends its six lists, its bounds of conditions and definitions, and what a set it would assign lifts', () => {
+  it('take as the most a read sends its six lists, its bounds of conditions and definitions, what a set it would assign lifts, and what Change Data Capture publishes', () => {
     // The lists, the composites of the start conditions and definitions,
     // the user's custom permissions, the six reads of the sets that grant
     // a bypass, the list of the validation rules they lift and their
-    // formulas within the gap reader's bound.
+    // formulas within the gap reader's bound, then the objects Change Data
+    // Capture publishes and the flows their events start.
     expect(AUTOMATION_READ_MOST).toBe(
-      6 + CONDITION_REQUESTS_BOUND + DEFINITION_REQUESTS_BOUND + 1 + 6 + 1 + FORMULA_REQUESTS_BOUND,
+      6 +
+        CONDITION_REQUESTS_BOUND +
+        DEFINITION_REQUESTS_BOUND +
+        1 +
+        6 +
+        1 +
+        FORMULA_REQUESTS_BOUND +
+        2,
     );
   });
 });

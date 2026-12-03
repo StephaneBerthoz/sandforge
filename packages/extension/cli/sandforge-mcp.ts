@@ -2435,7 +2435,9 @@ export const TOOLS: readonly ServedTool[] = [
       "hang from it, as Forge's record clone and sandforge clone --record --json do. Run it with " +
       'dryRun: true first: it reads both orgs, counts what it would write and says what would ' +
       "stop a real run — the target's automation, its data storage, the emails its flows send — " +
-      'and writes nothing. dryRun: false writes into target, a sandbox or a Developer Edition ' +
+      'and writes nothing; under targetAutomation.changeEvents, what Change Data Capture ' +
+      'publishes as it writes and what subscribes to it, which no mute reaches and nothing ' +
+      'refuses. dryRun: false writes into target, a sandbox or a Developer Edition ' +
       'only, and needs confirm, the alias of target. acceptAutomation lets it write although the ' +
       'target runs automation as the records go in; acceptEmails, although the target delivers ' +
       'every email what still runs sends, or would not say whether it does, which ' +
@@ -3701,7 +3703,8 @@ export const TOOLS: readonly ServedTool[] = [
       'takes them; what will likely refuse, what blocks, what no undo would bring back, what it ' +
       'leaves out and why; the API requests, Bulk API batches and time against what the org has ' +
       'left today, and the recycle bin; what the user is not proven to see; what the org runs as ' +
-      'the records go, and its emails; and every refusal a run with the same parameters would ' +
+      'the records go, its emails, and what Change Data Capture publishes as they go; and every ' +
+      'refusal a run with the same parameters would ' +
       'meet now. Reads the org, deletes nothing.',
     readOnly: true,
     args: z

@@ -3666,6 +3666,13 @@ export interface ForgeTargetAutomation {
   validationRulesNotRead?: number;
   /** Why the validation rules of the objects read could not be listed. */
   validationRulesUnread?: string;
+  /**
+   * What Change Data Capture publishes as the run writes the objects read,
+   * and what of the target subscribes to it. Absent when nothing applies: no
+   * object read is selected for it, and nothing subscribes to their change
+   * events.
+   */
+  changeEvents?: ForgeChangeEvents;
   /** The requests the read sent to the target. */
   requests: number;
   /**
@@ -3674,6 +3681,51 @@ export interface ForgeTargetAutomation {
    * Absent when it was not read: nothing left to send.
    */
   deliverability?: EmailDeliverability;
+}
+
+/**
+ * Something of the target that subscribes to the change events of an object
+ * a run writes: an Apex trigger on `<Object>ChangeEvent`, or a flow such an
+ * event starts. Neither runs in the save: each runs once the write is
+ * committed, as the Automated Process user, out of the reach of a
+ * permission set assigned to the user the run writes as.
+ */
+export interface ForgeChangeEventSubscriber {
+  /** The object whose change events it receives. */
+  objectApiName: string;
+  kind: 'trigger' | 'flow';
+  /** The trigger's name, after its namespace; the flow's label. */
+  name: string;
+  /** The change event it is on, as the org names it: `AccountChangeEvent`, `Foo__ChangeEvent`. */
+  event: string;
+}
+
+/**
+ * What Change Data Capture publishes as a run writes the target, read before
+ * the run with what the target runs (`PlatformEventChannelMember` over the
+ * Tooling API): every record created, updated, deleted or undeleted of an
+ * object selected for it publishes a change event, whoever writes it, and no
+ * permission keeps it in. A rewind takes back none of what its subscribers
+ * did with it. Said, never asked about: nothing here refuses a run.
+ */
+export interface ForgeChangeEvents {
+  /**
+   * The objects read that are selected for Change Data Capture, on its
+   * standard channel or a custom one, in the order the run's objects were
+   * given: what subscribes to them outside the org may receive their events.
+   * A channel the platform keeps for its own activity features lists some
+   * objects on orgs where nobody selected any: those alone are not counted.
+   */
+  published: string[];
+  /** What of the target subscribes to the change events of the objects read, in their order. */
+  subscribers: ForgeChangeEventSubscriber[];
+  /**
+   * Why the objects selected could not be read: whether the run publishes
+   * change events is then not known, and the subscribers found are said.
+   */
+  unread?: string;
+  /** Why the flows that change events start could not be read. */
+  flowsUnread?: string;
 }
 
 /**

@@ -78,6 +78,47 @@ describe('ReviewAutomationTab', () => {
     );
   });
 
+  it('says what Change Data Capture publishes as the run writes, beside what fires, and nothing of an object left out since', () => {
+    const read = automation({
+      changeEvents: {
+        published: ['Case', 'Contact'],
+        subscribers: [
+          { objectApiName: 'Case', kind: 'trigger', name: 'CaseCdc', event: 'CaseChangeEvent' },
+        ],
+      },
+    });
+    const { rerender } = render(
+      <ReviewAutomationTab
+        automation={read}
+        mute={{ offer: null, checked: false, org: 'TGT-DEV' }}
+      />,
+    );
+
+    expect(screen.getByTestId('automation-change-events-published').textContent).toContain(
+      'TGT-DEV publishes a change event as a record of Case and Contact is created',
+    );
+    expect(screen.getByTestId('automation-change-events-subscribers').textContent).toContain(
+      'Apex trigger CaseCdc on CaseChangeEvent',
+    );
+
+    rerender(
+      <ReviewAutomationTab
+        automation={read}
+        leftOut={new Set(['Case'])}
+        mute={{ offer: null, checked: false, org: 'TGT-DEV' }}
+      />,
+    );
+    expect(screen.getByTestId('automation-change-events-published').textContent).toContain(
+      'a record of Contact is created',
+    );
+    expect(screen.queryByTestId('automation-change-events-subscribers')).toBeNull();
+  });
+
+  it('says nothing of Change Data Capture when nothing applies', () => {
+    render(<ReviewAutomationTab automation={automation()} />);
+    expect(screen.queryByTestId('automation-change-events')).toBeNull();
+  });
+
   it('says, per object, what each write fires, before or after the save', () => {
     render(
       <ReviewAutomationTab

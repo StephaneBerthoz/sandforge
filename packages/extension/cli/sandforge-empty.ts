@@ -186,7 +186,8 @@ first so that it does not (an activated order set back to Draft); the records
 of objects left that block a delete; what no undo would bring back; what is
 left out and why; the API requests, Bulk API batches and time it takes against
 what the org has left today, and the recycle bin's load; what the user is not
-proven to see; and what the org runs as the records go, and its emails.
+proven to see; what the org runs as the records go, and its emails; and what
+Change Data Capture publishes as they go, which nothing refuses.
 
 It is refused, exit 1, before anything is deleted, every refusal said: a
 production org; another act of this machine writing to the org; the org's last

@@ -324,9 +324,11 @@ describe('SeedOpsHandler — storage and locale', () => {
       // watching them: the dearer of each and the query of the rules, 130,
       // where the jobs alone were 122; the object list, the describe of
       // Contact, who the run writes as and the limits from its gate on, read
-      // as it writes; the five queries of the read of its automation and the
-      // describe of Contact its gate read just before, for its slices. The
-      // read of whether the org delivers the contacts' emails besides.
+      // as it writes; the seven queries of the read of its automation — what
+      // Change Data Capture publishes, refused on a bare connection, and so
+      // the flows its events start, among them — and the describe of Contact
+      // its gate read just before, for its slices. The read of whether the
+      // org delivers the contacts' emails besides.
       orgWithRules(['Account']);
       const template = contactsOf(25_000);
 
@@ -337,20 +339,20 @@ describe('SeedOpsHandler — storage and locale', () => {
         seedRequestsEstimate(template, { duplicateRules: new Map([['Contact', false]]) }),
       ).toBe(50 + 50 + 29 + 1 + (1 + 1 + 2 + 3));
       expect(refusal()).toContain(
-        'The run takes about 144 API requests (1 of them to read whether the target delivers its emails)',
+        'The run takes about 146 API requests (1 of them to read whether the target delivers its emails)',
       );
     });
 
     it('prices contacts a duplicate rule watches as the REST calls the insert sends them in', async () => {
       // 600 contacts in three calls and the query of the rules, where a job
       // would take fourteen; the seven reads of the run as it writes, the
-      // five of the read of its automation, the describe of Contact its gate
+      // seven of the read of its automation, the describe of Contact its gate
       // read for its slices, and the read of the deliverability besides.
       orgWithRules(['Contact']);
 
       await execute(contactsOf(600));
 
-      expect(refusal()).toContain('The run takes about 18 API requests (1 of them');
+      expect(refusal()).toContain('The run takes about 20 API requests (1 of them');
     });
 
     it('prices an object the org requires more fields of in the slices its run cuts it in', async () => {
@@ -414,7 +416,7 @@ describe('SeedOpsHandler — storage and locale', () => {
     it('prices each partition of a seed the setting partitions as its own job', async () => {
       // Partitions turned on, past 10,000 records, of 5,000 each: five jobs
       // of twenty-nine calls, where slices of 10,000 make three of 121; the
-      // run's reads, the read of its automation's five among them.
+      // run's reads, the read of its automation's seven among them.
       const settings = deps.services as unknown as {
         getSandforgeSetting: ReturnType<typeof vi.fn>;
       };
@@ -425,7 +427,7 @@ describe('SeedOpsHandler — storage and locale', () => {
 
       await execute(contactsOf(25_000));
 
-      expect(refusal()).toContain('The run takes about 159 API requests (1 of them');
+      expect(refusal()).toContain('The run takes about 161 API requests (1 of them');
     });
   });
 

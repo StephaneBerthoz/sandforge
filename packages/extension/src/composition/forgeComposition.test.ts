@@ -1515,6 +1515,8 @@ describe('initForgeComposition', () => {
       ['tgt', 'regular', 'FlowDefinitionView'],
       ['tgt', 'tooling', 'WorkflowRule'],
       ['tgt', 'regular', 'DuplicateRule'],
+      // Which of them Change Data Capture publishes, over the Tooling API.
+      ['tgt', 'tooling', 'PlatformEventChannelMember'],
       ['tgt', 'regular', 'UserSetupEntityAccess'],
       // The bypass the user does not hold: what would give it, over the regular API too.
       ['tgt', 'regular', 'CustomPermission'],
@@ -1545,7 +1547,9 @@ describe('initForgeComposition', () => {
         duplicateRules: [],
       },
     ]);
-    expect(automation?.requests).toBe(8);
+    // The lists, what Change Data Capture publishes, the composite, the
+    // user's permissions and the custom permission it does not hold.
+    expect(automation?.requests).toBe(9);
   });
 
   it('copies the file of a cloned record through the connection, one request each way', async () => {

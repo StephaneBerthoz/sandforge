@@ -7453,7 +7453,15 @@
     "readAgain": "Erneut lesen",
     "readingAgain": "Wird erneut gelesen…",
     "bypassHint_one": "Weisen Sie die benutzerdefinierte Berechtigung {{names}} dem Benutzer zu, als der der Durchlauf in die Ziel-Org schreibt: Die Flows, deren Startbedingung sie ausschließt, bleiben dann still.",
-    "bypassHint_other": "Weisen Sie die benutzerdefinierten Berechtigungen {{names}} dem Benutzer zu, als der der Durchlauf in die Ziel-Org schreibt: Die Flows, deren Startbedingung sie ausschließt, bleiben dann still."
+    "bypassHint_other": "Weisen Sie die benutzerdefinierten Berechtigungen {{names}} dem Benutzer zu, als der der Durchlauf in die Ziel-Org schreibt: Die Flows, deren Startbedingung sie ausschließt, bleiben dann still.",
+    "changeEvents": {
+      "published": "Change Data Capture: {{org}} veröffentlicht ein Änderungsereignis, sobald ein Datensatz von {{objects}} erstellt, aktualisiert, gelöscht oder wiederhergestellt wird, wer auch immer ihn schreibt. Was diese Ereignisse außerhalb von {{org}} abonniert, kann die dieses Durchlaufs empfangen, und kein Berechtigungssatz hält sie zurück.",
+      "subscribers": "Was sie in {{org}} abonniert: {{names}}. Jedes davon kann laufen, sobald der Schreibvorgang festgeschrieben ist, als Benutzer Automated Process, den die Stummschaltung nicht erreicht.",
+      "trigger": "Apex-Trigger {{name}} auf {{event}}",
+      "flow": "Flow „{{name}}“ auf {{event}}",
+      "unread": "Ob {{org}} Änderungsereignisse dieser Objekte veröffentlicht, konnte nicht gelesen werden: {{reason}}",
+      "flowsUnread": "Die Flows, die Änderungsereignisse in {{org}} starten, konnten nicht gelesen werden: {{reason}}"
+    }
   },
   "runResults": {
     "currencies": {

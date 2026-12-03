@@ -7453,7 +7453,15 @@
     "readAgain": "Read again",
     "readingAgain": "Reading again…",
     "bypassHint_one": "Assign the custom permission {{names}} to the user the run writes as in the target org, and the flows whose start condition excludes it stay quiet.",
-    "bypassHint_other": "Assign the custom permissions {{names}} to the user the run writes as in the target org, and the flows whose start condition excludes them stay quiet."
+    "bypassHint_other": "Assign the custom permissions {{names}} to the user the run writes as in the target org, and the flows whose start condition excludes them stay quiet.",
+    "changeEvents": {
+      "published": "Change Data Capture: {{org}} publishes a change event as a record of {{objects}} is created, updated, deleted or undeleted, whoever writes it. What subscribes to them outside {{org}} may receive this run’s, and no permission set keeps them in.",
+      "subscribers": "What subscribes to them in {{org}}: {{names}}. Each may run once the write is committed, as the Automated Process user, which the mute does not reach.",
+      "trigger": "Apex trigger {{name}} on {{event}}",
+      "flow": "Flow “{{name}}” on {{event}}",
+      "unread": "Whether {{org}} publishes change events of these objects could not be read: {{reason}}",
+      "flowsUnread": "The flows change events start in {{org}} could not be read: {{reason}}"
+    }
   },
   "runResults": {
     "currencies": {

@@ -1235,7 +1235,15 @@ sandbox instead ([below](#from-the-command-line)).
   not proven to see whole: its records they cannot see are neither counted
   nor deleted, though those a deleted parent takes along go too;
 - what the org runs as the records go, its emails, and what a mute would keep
-  quiet, as every DataOps act reads them.
+  quiet, as every DataOps act reads them;
+- what Change Data Capture publishes as they go: each object emptied that the
+  org selected for it publishes a change event for every record deleted, and
+  for every record Undo brings back, which what subscribes outside the org
+  may receive and no permission keeps in; and the Apex triggers and flows of
+  the org on those events, which run once the delete is committed, as the
+  Automated Process user, out of the mute's reach. Said as Forge says it
+  ([What Change Data Capture publishes](../forge-reference.md#what-the-target-runs-as-the-clone-writes)),
+  never asked about, and absent when nothing applies.
 
 A run is refused before its first delete, every refusal said at once:
 
@@ -1322,7 +1330,10 @@ With `--json`, `apiRequests` gives `estimate`, what the dry run priced — for
 and `sent`, every request the command sent the org — connecting it, its dry
 run and its run, a mute's permission sets among them — counted as sent;
 `--accept-automation`,
-`--accept-emails` and `--mute-automation` are every DataOps script's. Exit
+`--accept-emails` and `--mute-automation` are every DataOps script's. Its
+`change data capture:` lines say what Change Data Capture publishes as the
+records go, under what fires, and `automation.automation.changeEvents` gives
+it, refusing nothing. Exit
 `0` done, `1` refused before anything was deleted, `2` a bad command line, `3`
 records the org refused, `130`, `143` or `129` stopped by a signal, the journal
 kept: `--resume <run> --yes` takes the run up. The command line never sees a

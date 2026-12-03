@@ -7453,7 +7453,15 @@
     "readAgain": "Ler de novo",
     "readingAgain": "Lendo de novo…",
     "bypassHint_one": "Atribua a permissão personalizada {{names}} ao usuário com o qual a execução grava na org de destino, e os fluxos cuja condição de início a exclui ficam em silêncio.",
-    "bypassHint_other": "Atribua as permissões personalizadas {{names}} ao usuário com o qual a execução grava na org de destino, e os fluxos cuja condição de início as exclui ficam em silêncio."
+    "bypassHint_other": "Atribua as permissões personalizadas {{names}} ao usuário com o qual a execução grava na org de destino, e os fluxos cuja condição de início as exclui ficam em silêncio.",
+    "changeEvents": {
+      "published": "Change Data Capture: {{org}} publica um evento de alteração sempre que um registro de {{objects}} é criado, atualizado, excluído ou restaurado, seja quem for que o grave. O que assina esses eventos fora de {{org}} pode receber os desta execução, e nenhum conjunto de permissões os retém.",
+      "subscribers": "O que assina esses eventos em {{org}}: {{names}}. Cada um pode rodar assim que a gravação é confirmada, como o usuário Automated Process, que o silenciamento não alcança.",
+      "trigger": "Gatilho Apex {{name}} em {{event}}",
+      "flow": "Fluxo “{{name}}” em {{event}}",
+      "unread": "Não foi possível ler se {{org}} publica eventos de alteração destes objetos: {{reason}}",
+      "flowsUnread": "Não foi possível ler os fluxos que os eventos de alteração iniciam em {{org}}: {{reason}}"
+    }
   },
   "runResults": {
     "currencies": {

@@ -16,6 +16,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import type { MuteOffer } from '../../utils/muteOffer';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { BypassAssistant, ReadAgainButton } from './BypassAssistant';
+import { ChangeEventsLine } from '../shared/ChangeEventsLine';
 
 /** How long the read may take: the read before a run gives up after 60 seconds. */
 const READ_TIMEOUT_MS = 90_000;
@@ -202,6 +203,11 @@ export const RemovalAutomationView: React.FC<RemovalAutomationViewProps> = ({
             {t(UNREAD_KEYS[u.part] ?? '', { reason: u.reason })}
           </p>
         ))}
+        <ChangeEventsLine
+          changeEvents={automation.changeEvents}
+          org={org}
+          testId={`${testId}-change-events`}
+        />
         {toAssign.length > 0 && (
           <div data-testid={`${testId}-bypass`}>
             <p>

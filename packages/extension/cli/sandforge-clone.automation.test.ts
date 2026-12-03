@@ -152,7 +152,13 @@ function fakeOrg({
   describes = DESCRIBES,
   deliverability = 'closed',
   unbypassed = [],
+  changeMembers = [],
+  triggers = [],
 }: {
+  /** The objects selected for Change Data Capture, as `PlatformEventChannelMember` lists them. */
+  changeMembers?: Array<Record<string, unknown>>;
+  /** Its active Apex triggers, as `ApexTrigger` lists them over the Tooling API. */
+  triggers?: Array<Record<string, unknown>>;
   /** The flow versions whose start condition tests no permission: no bypass keeps them quiet. */
   unbypassed?: string[];
   /**
@@ -278,8 +284,9 @@ function fakeOrg({
     tooling: {
       query: async (soql: string) => {
         tooling.push(soql);
-        if (soql.includes(' FROM ApexTrigger ')) return page([]);
+        if (soql.includes(' FROM ApexTrigger ')) return page(triggers);
         if (soql.includes(' FROM WorkflowRule')) return page([]);
+        if (soql.includes(' FROM PlatformEventChannelMember')) return page(changeMembers);
         if (soql.includes(' FROM ValidationRule WHERE Active = true')) return page(validationRules);
         if (soql.includes(' FROM ValidationRule WHERE Id ')) {
           return page([{ Metadata: { errorConditionFormula: ruleFormula } }]);
@@ -439,11 +446,11 @@ describe('sandforge-clone target automation', () => {
       '    duplicate rules: "Contact rule": the run saves a record a rule only alerts on; a rule that blocks still refuses it',
       '  bypass: assign Load_Data to the user the run writes as, and the flows whose start condition excludes them stay quiet; --mute-automation assigns them for the run alone, and takes them back as it ends',
       '    Load_Data: no permission set of TGT holds it: an admin creates one that includes it',
-      // Flows, triggers, processes, workflow rules and duplicate rules; the
-      // start condition; the permissions of the user the run writes as; the
-      // custom permission it does not hold, and the permission sets that hold
-      // it: none.
-      '  read in 9 request(s) to TGT',
+      // Flows, triggers, processes, workflow rules and duplicate rules; what
+      // Change Data Capture publishes; the start condition; the permissions
+      // of the user the run writes as; the custom permission it does not
+      // hold, and the permission sets that hold it: none.
+      '  read in 10 request(s) to TGT',
     ]);
     // Said before the run read a row, and before it wrote one.
     expect(said).toBeLessThan(printed.indexOf('record-type mapping…'));
@@ -481,6 +488,7 @@ describe('sandforge-clone target automation', () => {
     expect(orgs.TGT.tooling.map((soql) => /FROM (\w+)/.exec(soql)?.[1])).toEqual([
       'ApexTrigger',
       'WorkflowRule',
+      'PlatformEventChannelMember',
       'ValidationRule',
     ]);
     // The flow version retrieved by id in a Tooling composite, as many as one holds.
@@ -505,6 +513,52 @@ describe('sandforge-clone target automation', () => {
     ).toBeUndefined();
     expect(orgs.TGT.headers.map((sent) => sent?.['Sforce-Auto-Assign'])).toEqual(['TRUE', 'TRUE']);
     expect(printed).toContain('\nexecuting… (REAL, ASSIGNMENT-RULES)');
+  });
+
+  it('says on a dry run what Change Data Capture publishes as it writes and what subscribes to it, and gives it in --json under targetAutomation', async () => {
+    withOrgs(
+      fakeOrg({
+        changeMembers: [{ SelectedEntity: 'ContactChangeEvent', EventChannel: 'ChangeEvents' }],
+        triggers: [
+          {
+            Name: 'ContactCdc',
+            NamespacePrefix: null,
+            TableEnumOrId: 'ContactChangeEvent',
+            EntityDefinition: { QualifiedApiName: 'ContactChangeEvent' },
+            UsageAfterInsert: true,
+          },
+        ],
+      }),
+    );
+
+    expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBeUndefined();
+
+    expect(errored).toContain(
+      '  change data capture: TGT publishes a change event as a record of Contact is created, ' +
+        'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
+        'may receive this run’s, and no permission set keeps them in',
+    );
+    expect(errored).toContain(
+      '  change data capture: what subscribes to them in TGT: Apex trigger ContactCdc on ' +
+        'ContactChangeEvent; each may run once the write is committed, as the Automated Process ' +
+        'user, which the mute does not reach',
+    );
+    const summary = JSON.parse(stdout) as {
+      targetAutomation: { changeEvents?: unknown; objects: unknown[] };
+    };
+    expect(summary.targetAutomation.changeEvents).toEqual({
+      published: ['Contact'],
+      subscribers: [
+        {
+          objectApiName: 'Contact',
+          kind: 'trigger',
+          name: 'ContactCdc',
+          event: 'ContactChangeEvent',
+        },
+      ],
+    });
+    // The change event's trigger is no trigger of the contact: it runs out of the save.
+    expect(errored.join('\n')).not.toContain('Apex trigger ContactCdc (');
   });
 
   it('prints the summary on stderr in --json mode, and gives it under targetAutomation', async () => {
@@ -552,7 +606,7 @@ describe('sandforge-clone target automation', () => {
       definitionsNotRead: 0,
       definitionsBound: 500,
       bypassGrants: [{ permission: 'Load_Data', permissionSets: [] }],
-      requests: 9,
+      requests: 10,
     });
   });
 

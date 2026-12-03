@@ -7453,7 +7453,15 @@
     "readAgain": "Leer de nuevo",
     "readingAgain": "Leyendo de nuevo…",
     "bypassHint_one": "Asigna el permiso personalizado {{names}} al usuario con el que la ejecución escribe en la org de destino, y los flujos cuya condición de inicio lo excluye quedan en silencio.",
-    "bypassHint_other": "Asigna los permisos personalizados {{names}} al usuario con el que la ejecución escribe en la org de destino, y los flujos cuya condición de inicio los excluye quedan en silencio."
+    "bypassHint_other": "Asigna los permisos personalizados {{names}} al usuario con el que la ejecución escribe en la org de destino, y los flujos cuya condición de inicio los excluye quedan en silencio.",
+    "changeEvents": {
+      "published": "Change Data Capture: {{org}} publica un evento de cambio cada vez que se crea, actualiza, elimina o recupera un registro de {{objects}}, lo escriba quien lo escriba. Lo que se suscribe a estos eventos fuera de {{org}} puede recibir los de esta ejecución, y ningún conjunto de permisos los retiene.",
+      "subscribers": "Lo que se suscribe a ellos en {{org}}: {{names}}. Cada uno puede ejecutarse una vez confirmada la escritura, como el usuario Automated Process, al que el silenciamiento no llega.",
+      "trigger": "Desencadenador de Apex {{name}} en {{event}}",
+      "flow": "Flujo «{{name}}» en {{event}}",
+      "unread": "No se pudo leer si {{org}} publica eventos de cambio de estos objetos: {{reason}}",
+      "flowsUnread": "No se pudieron leer los flujos que los eventos de cambio inician en {{org}}: {{reason}}"
+    }
   },
   "runResults": {
     "currencies": {

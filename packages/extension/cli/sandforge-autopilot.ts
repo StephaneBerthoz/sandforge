@@ -64,6 +64,7 @@ import type { AutopilotConnection } from '../src/modules/autopilot/SchemaScanner
 import { DependencyGraphBuilder } from '../src/modules/autopilot/DependencyGraphBuilder.js';
 import { ComplianceEngine } from '../src/modules/autopilot/ComplianceEngine.js';
 import { refusedFormsLines } from '../src/modules/forge/stages/contactPointForms.js';
+import { changeEventsLines } from '../src/modules/forge/changeEventsRead.js';
 import { SmartAnonymizer } from '../src/modules/autopilot/SmartAnonymizer.js';
 import { ExecutionPlanGenerator } from '../src/modules/autopilot/ExecutionPlanGenerator.js';
 import { RecordIdRemapper } from '../src/modules/autopilot/RecordIdRemapper.js';
@@ -1071,6 +1072,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       : undefined;
   const emailsGate = runEmails?.gate;
   if (emailsGate?.line !== undefined) log(`  ${emailsGate.line}`);
+  // What Change Data Capture publishes as the plan's records go in, and what
+  // of the target subscribes to it, which no mute reaches: said with the
+  // plan, never asked about.
+  const planAutomation = writePlan.totalRows > 0 ? await readTheAutomation() : undefined;
+  const changeEvents =
+    planAutomation && 'objects' in planAutomation ? planAutomation.changeEvents : undefined;
+  for (const line of changeEventsLines(changeEvents, args.target)) log(line);
   const deliverability = deliverabilityPartOf(runEmails?.ofRun);
   if (deliverability.deliverability !== undefined) {
     api = await autopilotApiCheck(writePlan, storage, readBudget, checkpointPlanned?.estimate, {
@@ -1218,6 +1226,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             },
             // The target's rules that may refuse its inserts, and what lifts each.
             ...(validationRules ? { validationRules } : {}),
+            // What Change Data Capture publishes as it writes: absent when nothing applies.
+            ...(changeEvents ? { changeEvents } : {}),
             // What a real run's mute would assign, silence, leave running
             // and lift beside, as the lines say it.
             ...dryRunMuteOf(mute),
@@ -1407,7 +1417,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // status: the summary said `stopped` alone, a word neither used.
     const ended = { status, ...result, ...(result.stopped === true ? { cancelled: true } : {}) };
     process.stdout.write(
-      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
     if (interrupted) process.stderr.write(`${autopilotInterruptedLine(result)}\n`);
     return;

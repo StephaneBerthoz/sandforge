@@ -9,6 +9,7 @@ import {
   cancelledRunResult,
   emptyAudit,
   emptyScope,
+  nothingFires,
   objectsPreview,
   orgPreview,
   peopleAtWork,
@@ -170,6 +171,50 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
     await page.getByTestId('empty-pick-option-Region__c').check();
     await expect(page.getByTestId('empty-preview-stale')).toBeVisible();
     await expect(page.getByTestId('empty-preview-empty')).toBeDisabled();
+  });
+
+  test('says under what fires what Change Data Capture publishes as the records go, and what subscribes to it', async ({
+    page,
+  }) => {
+    await openEmptying(page);
+    const fires = nothingFires(['Account', 'Contact', 'Order']);
+    await previewObjects(
+      page,
+      objectsPreview({
+        automation: {
+          ...fires,
+          automation: {
+            ...fires.automation!,
+            changeEvents: {
+              published: ['Account'],
+              subscribers: [
+                {
+                  objectApiName: 'Account',
+                  kind: 'trigger',
+                  name: 'AccountCdc',
+                  event: 'AccountChangeEvent',
+                },
+              ],
+            },
+          },
+        },
+      }),
+    );
+
+    const section = page.getByTestId('empty-automation');
+    await expect(section.getByTestId('empty-automation-none')).toBeVisible();
+    await expect(section.getByTestId('empty-automation-change-events-published')).toHaveText(
+      `Change Data Capture: ${EMPTY_ORG.alias} publishes a change event as a record of Account ` +
+        'is created, updated, deleted or undeleted, whoever writes it. What subscribes to them ' +
+        `outside ${EMPTY_ORG.alias} may receive this run’s, and no permission set keeps them in.`,
+    );
+    await expect(section.getByTestId('empty-automation-change-events-subscribers')).toHaveText(
+      `What subscribes to them in ${EMPTY_ORG.alias}: Apex trigger AccountCdc on ` +
+        'AccountChangeEvent. Each may run once the write is committed, as the Automated Process ' +
+        'user, which the mute does not reach.',
+    );
+    // Said, never asked about: the emptying is offered as it would be without it.
+    await expect(page.getByTestId('empty-preview-empty')).toBeEnabled();
   });
 
   test('refuses a production org and asks it nothing', async ({ page }) => {

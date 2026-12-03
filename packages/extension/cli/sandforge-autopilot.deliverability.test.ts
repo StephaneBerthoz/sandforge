@@ -365,6 +365,55 @@ describe('sandforge-autopilot --accept-emails', () => {
     expect(printed.writeGate.apiRequests.parts).toMatchObject({ readBack: 1, deliverability: 1 });
   });
 
+  it('says with the plan what Change Data Capture publishes as it writes and what subscribes to it, carries it in --json, and refuses nothing for it', async () => {
+    const events: string[] = [];
+    orgs(events, 'withheld');
+    readAutomation.mockResolvedValue({
+      ...automationOf([]),
+      changeEvents: {
+        published: ['Lead'],
+        subscribers: [
+          { objectApiName: 'Lead', kind: 'trigger', name: 'LeadCdc', event: 'LeadChangeEvent' },
+        ],
+      },
+    } satisfies ForgeTargetAutomation);
+
+    await main(argv('--plan-only', '--json'));
+
+    const said = err.join('');
+    expect(said).toContain(
+      '  change data capture: TGT publishes a change event as a record of Lead is created, ' +
+        'updated, deleted or undeleted, whoever writes it',
+    );
+    expect(said).toContain(
+      '  change data capture: what subscribes to them in TGT: Apex trigger LeadCdc on ' +
+        'LeadChangeEvent; each may run once the write is committed, as the Automated Process ' +
+        'user, which the mute does not reach',
+    );
+    const printed = JSON.parse(out.join('')) as {
+      changeEvents?: unknown;
+      writeGate: { refusalCodes: string[] };
+    };
+    expect(printed.changeEvents).toEqual({
+      published: ['Lead'],
+      subscribers: [
+        { objectApiName: 'Lead', kind: 'trigger', name: 'LeadCdc', event: 'LeadChangeEvent' },
+      ],
+    });
+    expect(printed.writeGate.refusalCodes).toEqual([]);
+  });
+
+  it('says nothing of Change Data Capture when nothing applies, nor in --json', async () => {
+    const events: string[] = [];
+    orgs(events, 'withheld');
+    readAutomation.mockResolvedValue(automationOf([]));
+
+    await main(argv('--plan-only', '--json'));
+
+    expect(err.join('')).not.toContain('change data capture');
+    expect(JSON.parse(out.join(''))).not.toHaveProperty('changeEvents');
+  });
+
   it('runs no Apex in a production org --plan-only reads, and takes it for one that would not say', async () => {
     const events: string[] = [];
     const { asked } = orgs(events, 'all', true);

@@ -30,6 +30,7 @@ import { formatNumber, uiLocale } from '../../utils/formatters';
 import { BypassAssistant, ReadAgainButton, type BypassTarget } from './BypassAssistant';
 import type { MuteOffer } from '../../utils/muteOffer';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
+import { ChangeEventsLine } from '../shared/ChangeEventsLine';
 
 /** The heading of each write of a run, as the tab says it. */
 const WRITE_KEYS: Readonly<Record<ForgeRunWrite, string>> = {
@@ -354,6 +355,13 @@ export const ReviewAutomationTab: React.FC<ReviewAutomationTabProps> = ({
           <ObjectRules object={object} />
         </section>
       ))}
+      <ChangeEventsLine
+        changeEvents={automation.changeEvents}
+        org={mute?.org || (target ? orgDisplayName(target) : '')}
+        leftOut={leftOut}
+        testId="automation-change-events"
+        className="rounded-sm border border-subtle p-2 text-text-primary"
+      />
       <RemovalRisks automation={automation} leftOut={leftOut} blind={blind} />
       {automation.conditionsNotRead > 0 && (
         <p data-testid="automation-not-read" className="text-text-secondary">

@@ -60,7 +60,12 @@
  *   assigning a set for one bypass, lifts with it;
  * - with such a set, whether that user may assign it, from
  *   `UserPermissionAccess`, as the mute's lease asks it: a mute is not
- *   offered to a user who may not.
+ *   offered to a user who may not;
+ * - which of the objects Change Data Capture publishes, from
+ *   `PlatformEventChannelMember` over the Tooling API, and the triggers and
+ *   flows on their change events, which run as the Automated Process user
+ *   out of the mute's reach (`changeEventsRead.ts`): said apart from what
+ *   fires, never asked about.
  *
  * A part the org refuses — no access, an API turned off — is said, and the
  * others are read all the same: the read never stops a run.
@@ -110,6 +115,15 @@ import {
   NO_ASSIGN_RIGHT,
   mayAssignPermissionSets,
 } from './AutomationMuteLease.js';
+import { CHANNEL_MEMBERS_QUERY } from '../realtime/publishingObjects.js';
+import {
+  CHANGE_EVENT_FLOWS_SOQL,
+  changeEventsLines,
+  changeEventsOf,
+  readsChangeEventFlows,
+  rowsOrRefusal,
+  type RowsOrRefusal,
+} from './changeEventsRead.js';
 import { recordCreatesOf } from './flowRecordCreates.js';
 import { queryAllPages, type PagedQuerySource } from './queryAllPages.js';
 import { resolveStageConfig } from './stages/ForgeStageConfig.js';
@@ -246,10 +260,11 @@ export const DEFINITION_REQUESTS_BOUND = 20;
  * the custom permissions the user holds, the six reads of the permission sets
  * that grant a bypass the user lacks, and the validation rules such a set
  * lifts: their list, and their formulas within the gap reader's bound of
- * twenty requests (`FORMULA_REQUESTS_BOUND`).
+ * twenty requests (`FORMULA_REQUESTS_BOUND`); and the two reads of Change
+ * Data Capture: the objects it publishes, and the flows their events start.
  */
 export const AUTOMATION_READ_MOST =
-  6 + CONDITION_REQUESTS_BOUND + DEFINITION_REQUESTS_BOUND + 1 + 6 + 1 + 20;
+  6 + CONDITION_REQUESTS_BOUND + DEFINITION_REQUESTS_BOUND + 1 + 6 + 1 + 20 + 2;
 
 /**
  * Requests in flight at a time. Review compares the two orgs' metadata at the
@@ -1859,6 +1874,12 @@ export class TargetAutomationReader {
     // Only Case and Lead take assignment rules: a run that writes neither
     // sends no request for them.
     const assigned = objectApiNames.some((name) => /^(case|lead)$/i.test(name));
+    // What Change Data Capture publishes of the run's objects, read beside
+    // the lists: its refusal is said on its own, as it stops nothing.
+    const count = (sent: number): void => {
+      requests += sent;
+    };
+    let members: RowsOrRefusal = [];
     const [flowRows, triggerRows, processRows, ruleRows, assignmentRows, duplicateRows] =
       await inFlight(
         [
@@ -1868,6 +1889,10 @@ export class TargetAutomationReader {
           ask('workflowRules', tooling(WORKFLOW_RULES_SOQL)),
           assigned ? ask('assignmentRules', query(ASSIGNMENT_RULES_SOQL)) : none,
           ask('duplicateRules', query(DUPLICATE_RULES_SOQL)),
+          async () => {
+            members = await rowsOrRefusal(tooling(CHANNEL_MEMBERS_QUERY), count);
+            return [];
+          },
         ],
         REQUESTS_IN_FLIGHT,
       );
@@ -1881,16 +1906,14 @@ export class TargetAutomationReader {
       });
     // A trigger that runs on an undelete alone fires on no write a run makes,
     // only on a removal's undelete, when what is read for makes one.
-    const triggers = triggerRows
-      .map(triggerOfRow)
-      .filter((read) => read !== undefined)
-      .flatMap((read) => {
-        const objectApiName = ofTheRun(read.objectApiName);
-        const fires = read.trigger.events.some(
-          (event) => event !== 'afterUndelete' || options.undeletes === true,
-        );
-        return objectApiName && fires ? [{ ...read, objectApiName }] : [];
-      });
+    const triggerReads = triggerRows.map(triggerOfRow).filter((read) => read !== undefined);
+    const triggers = triggerReads.flatMap((read) => {
+      const objectApiName = ofTheRun(read.objectApiName);
+      const fires = read.trigger.events.some(
+        (event) => event !== 'afterUndelete' || options.undeletes === true,
+      );
+      return objectApiName && fires ? [{ ...read, objectApiName }] : [];
+    });
 
     // A process the definition view names no object for is matched by the
     // object of its version's record variable, every version in one request.
@@ -1904,15 +1927,32 @@ export class TargetAutomationReader {
       (name) => name.includes('__') && API_NAME_RE.test(name),
     );
     const rulesById = ruleRows.some((row) => /^01I/.test(text(row.TableEnumOrId)));
+    // The flows a change event starts, asked only when an object of the run
+    // publishes one, or nobody could say whether it does.
+    let eventFlows: RowsOrRefusal | undefined;
     const [variableRows, entityRows] = await inFlight(
       [
         unplaced.length > 0 ? ask('processes', query(processObjectsSoql(unplaced))) : none,
         rulesById && customWritten.length > 0
           ? ask('workflowRules', query(customObjectIdsSoql(customWritten)))
           : none,
+        async () => {
+          if (readsChangeEventFlows(members, objectApiNames)) {
+            eventFlows = await rowsOrRefusal(query(CHANGE_EVENT_FLOWS_SOQL), count);
+          }
+          return [];
+        },
       ],
       REQUESTS_IN_FLIGHT,
     );
+    const changeEvents = changeEventsOf(objectApiNames, {
+      members,
+      triggers: triggerReads.map((read) => ({
+        objectApiName: read.objectApiName,
+        name: read.trigger.name,
+      })),
+      ...(eventFlows !== undefined ? { flows: eventFlows } : {}),
+    });
     const objectOfVersion = new Map(
       variableRows
         .filter((row) => text(row.ApiName).toLowerCase() === PROCESS_RECORD_VARIABLE)
@@ -2267,6 +2307,7 @@ export class TargetAutomationReader {
       ...(bypassGrants ? { bypassGrants } : {}),
       ...(cannotAssign ? { cannotAssign: true as const } : {}),
       ...lifts,
+      ...(changeEvents ? { changeEvents } : {}),
       requests,
     };
   }
@@ -2614,6 +2655,9 @@ export function automationLines(
         : '  no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule runs on them',
     );
   }
+  // What leaves the org as the run writes, and what runs on it out of the
+  // save: said, never asked about.
+  lines.push(...changeEventsLines(automation.changeEvents, target));
   const held = heldBypassPermissionsOf(automation);
   const toAssign = bypassPermissionsOf(automation).filter((name) => !held.includes(name));
   if (toAssign.length > 0) {

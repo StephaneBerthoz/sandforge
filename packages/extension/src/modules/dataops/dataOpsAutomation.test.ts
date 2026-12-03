@@ -153,6 +153,38 @@ describe('what the command line says of what fires', () => {
     ]);
   });
 
+  it('says what Change Data Capture publishes as an emptying deletes, and what subscribes to it, after what fires, and refuses nothing for it', () => {
+    const publishing: ForgeTargetAutomation = {
+      ...automationOf({ Account: {} }),
+      changeEvents: {
+        published: ['Account'],
+        subscribers: [
+          {
+            objectApiName: 'Account',
+            kind: 'trigger',
+            name: 'AccountCdc',
+            event: 'AccountChangeEvent',
+          },
+        ],
+      },
+    };
+    const steps = dataOpsStepsOf('empty', ['Account']);
+
+    expect(dataOpsAutomationLines(publishing, 'TGT', 'empty', steps)).toEqual([
+      'emptying automation: what TGT runs as the emptying deletes the records',
+      '  nothing fires on the 1 object(s) it deletes records of',
+      '  change data capture: TGT publishes a change event as a record of Account is created, ' +
+        'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
+        'may receive this run’s, and no permission set keeps them in',
+      '  change data capture: what subscribes to them in TGT: Apex trigger AccountCdc on ' +
+        'AccountChangeEvent; each may run once the write is committed, as the Automated Process ' +
+        'user, which the mute does not reach',
+    ]);
+    expect(
+      dataOpsAutomationRefusal(publishing, 'TGT', { act: 'empty', steps, mayMute: true }),
+    ).toBeUndefined();
+  });
+
   it('calls an emptying an emptying and its undo an undo, never "this cleanup" nor a restore', () => {
     const fires = automationOf({ Case: { flows: [flow('Guard Delete', 'delete')] } });
     expect(dataOpsStepsOf('empty', ['Case'])).toEqual({ delete: ['Case'] });

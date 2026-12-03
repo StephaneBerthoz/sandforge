@@ -11,6 +11,8 @@ import type {
 import { emailsPerInsertOf, mutePlanOf } from '@sandforge/shared';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { ASSIGN_RIGHT_SOQL } from './AutomationMuteLease.js';
+import { CHANGE_EVENT_FLOWS_SOQL } from './changeEventsRead.js';
+import { CHANNEL_MEMBERS_QUERY } from '../realtime/publishingObjects.js';
 import { emailsUncountedOf, insertsOf, writePlanOf } from './ForgeRunGate.js';
 
 /** The memory org's connection, as a read reaches its queries. */
@@ -842,6 +844,10 @@ type Refusals = {
   retrieve?: Record<string, Error>;
   /** Every composite of retrieves refused whole. */
   retrieves?: Error;
+  /** The objects selected for Change Data Capture (`PlatformEventChannelMember`). */
+  changeMembers?: Error;
+  /** The flows an event starts. */
+  eventFlows?: Error;
 };
 
 /** The queries of a composite the org runs, as the Tooling API documents it and an org answered. */
@@ -947,6 +953,8 @@ function fakeTarget({
   entities = [],
   starts = {},
   metadata = {},
+  changeMembers = [],
+  eventFlows = [],
   refuse = {},
   composites = false,
   retrieves = false,
@@ -973,6 +981,10 @@ function fakeTarget({
   entities?: Array<Record<string, unknown>>;
   starts?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
+  /** The objects selected for Change Data Capture, as `PlatformEventChannelMember` lists them. */
+  changeMembers?: Array<Record<string, unknown>>;
+  /** The active flows an event starts, as `FlowDefinitionView` lists them. */
+  eventFlows?: Array<Record<string, unknown>>;
   refuse?: Refusals;
   /**
    * Whether the host sends Tooling queries in composites; `refuse.composite`
@@ -1016,6 +1028,7 @@ function fakeTarget({
       regular.push(soql);
       if (soql === FLOWS_SOQL) return answering(part(refuse.flows, flows));
       if (soql === PROCESSES_SOQL) return answering(part(refuse.processes, processes));
+      if (soql === CHANGE_EVENT_FLOWS_SOQL) return answering(part(refuse.eventFlows, eventFlows));
       if (soql === ASSIGNMENT_RULES_SOQL) {
         return answering(part(refuse.assignmentRules, assignmentRules));
       }
@@ -1057,6 +1070,9 @@ function fakeTarget({
       tooling.push(soql);
       if (soql === TRIGGERS_SOQL) return answering(part(refuse.triggers, triggers));
       if (soql === WORKFLOW_RULES_SOQL) return answering(part(refuse.workflowRules, rules));
+      if (soql === CHANNEL_MEMBERS_QUERY) {
+        return answering(part(refuse.changeMembers, changeMembers));
+      }
       if (soql.includes(' FROM ValidationRule WHERE Active = true ')) {
         return answering(part(refuse.validationRules, validationRules));
       }
@@ -1238,9 +1254,10 @@ describe('TargetAutomationReader', () => {
       definitionsBound: DEFINITIONS_BOUND,
       // The org has no such custom permission: no permission set can hold it.
       bypassGrants: [{ permission: 'Case_BypassFlow', permissionSets: [] }],
-      // Six parts, one start condition per flow of the run, the permissions of
-      // the user the read runs as, and the custom permission it does not hold.
-      requests: 11,
+      // Six parts and what Change Data Capture publishes, one start condition
+      // per flow of the run, the permissions of the user the read runs as,
+      // and the custom permission it does not hold.
+      requests: 12,
     });
     // The Lead flow's condition was never asked: Lead is not written.
     expect(target.asked).not.toContain(conditionSoql('301000000000004AAA'));
@@ -1309,7 +1326,7 @@ describe('TargetAutomationReader', () => {
     expect(read.every((f) => f.startsOn === 'create')).toBe(true);
     expect(notRead).toHaveLength(10);
     expect(automation.conditionsNotRead).toBe(10);
-    expect(automation.requests).toBe(6 + CONDITIONS_BOUND);
+    expect(automation.requests).toBe(7 + CONDITIONS_BOUND);
     // Four at a time, beside the two describes of the metadata diff.
     expect(target.mostInFlight()).toBeLessThanOrEqual(4);
     expect(target.mostInFlight()).toBeGreaterThan(1);
@@ -1499,8 +1516,9 @@ describe('TargetAutomationReader', () => {
     expect(automation.unread).toEqual([
       { part: 'conditions', reason: 'INSUFFICIENT_ACCESS: no access' },
     ]);
-    // Six parts, two conditions, the user's permissions, the bypass not held.
-    expect(automation.requests).toBe(10);
+    // Six parts, what Change Data Capture publishes, two conditions, the
+    // user's permissions, the bypass not held.
+    expect(automation.requests).toBe(11);
   });
 
   it('sends no request for a flow version that is not an id, and says its condition unreadable', async () => {
@@ -1518,6 +1536,7 @@ describe('TargetAutomationReader', () => {
       WORKFLOW_RULES_SOQL,
       ASSIGNMENT_RULES_SOQL,
       DUPLICATE_RULES_SOQL,
+      CHANNEL_MEMBERS_QUERY,
     ]);
   });
 
@@ -1625,6 +1644,7 @@ describe('TargetAutomationReader', () => {
     expect(target.tooling).toEqual([
       TRIGGERS_SOQL,
       WORKFLOW_RULES_SOQL,
+      CHANNEL_MEMBERS_QUERY,
       conditionSoql('301000000000001AAA'),
     ]);
   });
@@ -2419,6 +2439,115 @@ function flowsOn(objects: readonly string[], count: number, startsOn = 'Create')
   );
 }
 
+describe('what Change Data Capture publishes as a run writes', () => {
+  it('names the objects of the run selected for it and the triggers and flows on their change events, which what fires leaves out', async () => {
+    const target = fakeTarget({
+      changeMembers: [
+        { SelectedEntity: 'AccountChangeEvent', EventChannel: 'ChangeEvents' },
+        { SelectedEntity: 'LeadChangeEvent', EventChannel: 'ChangeEvents' },
+      ],
+      triggers: [
+        triggerRow('Account', 'AccountTrigger', ['UsageBeforeInsert']),
+        // A change event trigger runs after insert of the event alone.
+        triggerRow('AccountChangeEvent', 'AccountCdc', ['UsageAfterInsert']),
+        triggerRow('LeadChangeEvent', 'LeadCdc', ['UsageAfterInsert']),
+      ],
+      eventFlows: [
+        {
+          ApiName: 'Account_Sync',
+          Label: 'Account sync',
+          TriggerObjectOrEvent: { QualifiedApiName: 'AccountChangeEvent' },
+        },
+      ],
+    });
+
+    const automation = await new TargetAutomationReader(target.deps).read('tgt', [
+      'Contact',
+      'Account',
+    ]);
+
+    expect(automation.changeEvents).toEqual({
+      published: ['Account'],
+      subscribers: [
+        {
+          objectApiName: 'Account',
+          kind: 'trigger',
+          name: 'AccountCdc',
+          event: 'AccountChangeEvent',
+        },
+        {
+          objectApiName: 'Account',
+          kind: 'flow',
+          name: 'Account sync',
+          event: 'AccountChangeEvent',
+        },
+      ],
+    });
+    // What fires in the save is unchanged: the event's trigger is no trigger of Account.
+    expect(automation.objects).toEqual([
+      readObject('Account', {
+        triggers: [{ name: 'AccountTrigger', events: ['beforeInsert'] }],
+      }),
+    ]);
+    expect(target.tooling).toContain(CHANNEL_MEMBERS_QUERY);
+    expect(target.regular).toContain(CHANGE_EVENT_FLOWS_SOQL);
+    expect(automation.requests).toBe(target.asked.length);
+  });
+
+  it('is absent when no object of the run is selected, and sends no request for the flows events start', async () => {
+    const target = fakeTarget({
+      changeMembers: [{ SelectedEntity: 'LeadChangeEvent', EventChannel: 'ChangeEvents' }],
+      triggers: [triggerRow('LeadChangeEvent', 'LeadCdc', ['UsageAfterInsert'])],
+    });
+
+    const automation = await new TargetAutomationReader(target.deps).read('tgt', ['Account']);
+
+    expect(automation.changeEvents).toBeUndefined();
+    expect(target.regular).not.toContain(CHANGE_EVENT_FLOWS_SOQL);
+    expect(automation.requests).toBe(target.asked.length);
+  });
+
+  it('says why what the org publishes could not be read, apart from what fires, and stops nothing', async () => {
+    const target = fakeTarget({
+      triggers: [triggerRow('AccountChangeEvent', 'AccountCdc', ['UsageAfterInsert'])],
+      refuse: {
+        changeMembers: refusal(
+          'INVALID_TYPE',
+          "sObject type 'PlatformEventChannelMember' is not supported.",
+        ),
+      },
+    });
+
+    const automation = await new TargetAutomationReader(target.deps).read('tgt', ['Account']);
+
+    expect(automation.changeEvents).toEqual({
+      published: [],
+      subscribers: [
+        {
+          objectApiName: 'Account',
+          kind: 'trigger',
+          name: 'AccountCdc',
+          event: 'AccountChangeEvent',
+        },
+      ],
+      unread: "INVALID_TYPE: sObject type 'PlatformEventChannelMember' is not supported.",
+    });
+    // Not a part of what fires the read could not read: no run is asked about it.
+    expect(automation.unread).toEqual([]);
+    expect(automation.objects).toEqual([]);
+  });
+
+  it('keeps to the requests it keeps in flight, the read of what is selected among them', async () => {
+    const target = fakeTarget({
+      changeMembers: [{ SelectedEntity: 'CaseChangeEvent', EventChannel: 'ChangeEvents' }],
+    });
+
+    await new TargetAutomationReader(target.deps).read('tgt', ['Case']);
+
+    expect(target.mostInFlight()).toBeLessThanOrEqual(4);
+  });
+});
+
 describe('start conditions read in composites', () => {
   const TEN = Array.from({ length: 10 }, (_, i) => `Object_${i}__c`);
 
@@ -2435,8 +2564,9 @@ describe('start conditions read in composites', () => {
     expect(automation).not.toHaveProperty('conditionsNotReadOn');
     expect(automation.conditionsBound).toBe(CONDITION_REQUESTS_BOUND * TOOLING_QUERIES_PER_REQUEST);
     expect(target.composite).toEqual(Array.from({ length: 60 }, () => 5));
-    // Five parts (no Case or Lead: no assignment rules), then sixty composites.
-    expect(automation.requests).toBe(5 + 60);
+    // Five parts (no Case or Lead: no assignment rules), what Change Data
+    // Capture publishes, then sixty composites.
+    expect(automation.requests).toBe(6 + 60);
     expect(target.mostInFlight()).toBeLessThanOrEqual(4);
   });
 
@@ -2464,8 +2594,9 @@ describe('start conditions read in composites', () => {
     expect(target.composite.slice(0, 4)).toEqual([5, 5, 5, 5]);
     expect(target.composite.slice(4).every((size) => size <= 2)).toBe(true);
     expect(target.composite.reduce((sum, size) => sum + size, 0)).toBe(30 + 4 * 3);
-    // Six parts (Case: its assignment rules), then each composite.
-    expect(automation.requests).toBe(6 + target.composite.length);
+    // Six parts (Case: its assignment rules), what Change Data Capture
+    // publishes, then each composite.
+    expect(automation.requests).toBe(7 + target.composite.length);
   });
 
   it('keeps to its bound of requests when the org halts most queries, and says what it could not read', async () => {
@@ -2483,7 +2614,7 @@ describe('start conditions read in composites', () => {
     expect(automation.unread).toEqual([
       { part: 'conditions', reason: `PROCESSING_HALTED: ${HALTED}` },
     ]);
-    expect(automation.requests).toBe(6 + CONDITION_REQUESTS_BOUND);
+    expect(automation.requests).toBe(7 + CONDITION_REQUESTS_BOUND);
   });
 
   it('past its bound of requests, says how many conditions it left unread and on which objects', async () => {
@@ -2558,7 +2689,7 @@ describe('start conditions read in composites', () => {
     expect(automation.unread).toEqual([
       { part: 'conditions', reason: 'REQUEST_LIMIT_EXCEEDED: too many' },
     ]);
-    expect(automation.requests).toBe(6 + 6);
+    expect(automation.requests).toBe(7 + 6);
   });
 
   it('reads the definitions of processes and rules in composites too', async () => {
@@ -2598,8 +2729,9 @@ describe('flow versions and rules retrieved by id in composites', () => {
     expect(target.retrieved).toEqual(Array.from({ length: 20 }, () => 25));
     expect(target.retrievedAs.every((asked) => asked.startsWith('Flow/301'))).toBe(true);
     expect(target.composite).toEqual([]);
-    // Five parts, then twenty composites, where queries took a hundred.
-    expect(automation.requests).toBe(5 + 20);
+    // Five parts, what Change Data Capture publishes, then twenty
+    // composites, where queries took a hundred.
+    expect(automation.requests).toBe(6 + 20);
     expect(target.mostInFlight()).toBeLessThanOrEqual(4);
   });
 
@@ -2618,7 +2750,7 @@ describe('flow versions and rules retrieved by id in composites', () => {
     // Refused whole, the route is not tried again: the rest goes by query.
     expect(target.retrieved.length).toBeLessThanOrEqual(4);
     expect(target.composite).toEqual([5, 5, 5, 5, 5, 5]);
-    expect(automation.requests).toBe(6 + target.retrieved.length + 6);
+    expect(automation.requests).toBe(7 + target.retrieved.length + 6);
   });
 
   it('reads by query what each retrieve of a composite refused, and retrieves no more', async () => {
@@ -3143,6 +3275,42 @@ describe('automationLines', () => {
       '  the start conditions of some flows could not be read: INSUFFICIENT_ACCESS: no access',
       '  read in 27 request(s) to TGT',
     ]);
+  });
+
+  it('says what Change Data Capture publishes after what fires in the save, and nothing of it when nothing applies', () => {
+    const lines = automationLines(
+      {
+        ...automation,
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        changeEvents: {
+          published: ['Contact'],
+          subscribers: [
+            {
+              objectApiName: 'Contact',
+              kind: 'trigger',
+              name: 'ContactCdc',
+              event: 'ContactChangeEvent',
+            },
+          ],
+        },
+      },
+      'TGT',
+    );
+
+    expect(lines).toEqual([
+      'target automation: what TGT runs on the 3 object(s) the run writes',
+      '  no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule runs on them',
+      '  change data capture: TGT publishes a change event as a record of Contact is created, ' +
+        'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
+        'may receive this run’s, and no permission set keeps them in',
+      '  change data capture: what subscribes to them in TGT: Apex trigger ContactCdc on ' +
+        'ContactChangeEvent; each may run once the write is committed, as the Automated Process ' +
+        'user, which the mute does not reach',
+      '  read in 27 request(s) to TGT',
+    ]);
+    expect(automationLines(automation, 'TGT').join('\n')).not.toContain('change data capture');
   });
 
   it('gives under a bypass the permission set that holds it and the command that assigns it, or says none does', () => {

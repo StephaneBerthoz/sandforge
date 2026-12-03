@@ -7453,7 +7453,15 @@
     "readAgain": "Relire",
     "readingAgain": "Nouvelle lecture…",
     "bypassHint_one": "Attribuez l'autorisation personnalisée {{names}} à l'utilisateur sous lequel l'exécution écrit dans l'org cible : les Flows dont la condition de démarrage l'exclut restent muets.",
-    "bypassHint_other": "Attribuez les autorisations personnalisées {{names}} à l'utilisateur sous lequel l'exécution écrit dans l'org cible : les Flows dont la condition de démarrage les exclut restent muets."
+    "bypassHint_other": "Attribuez les autorisations personnalisées {{names}} à l'utilisateur sous lequel l'exécution écrit dans l'org cible : les Flows dont la condition de démarrage les exclut restent muets.",
+    "changeEvents": {
+      "published": "Change Data Capture : {{org}} publie un événement de modification à chaque création, mise à jour, suppression ou restauration d'un enregistrement de {{objects}}, quel qu'en soit l'auteur. Ce qui s'y abonne hors de {{org}} peut recevoir ceux de cette exécution, et aucun ensemble d'autorisations ne les retient.",
+      "subscribers": "Ce qui s'y abonne dans {{org}} : {{names}}. Chacun peut s'exécuter une fois l'écriture validée, sous l'utilisateur Automated Process : rendre les automatisations muettes ne l'atteint pas.",
+      "trigger": "Déclencheur Apex {{name}} sur {{event}}",
+      "flow": "Flow « {{name}} » sur {{event}}",
+      "unread": "Impossible de lire si {{org}} publie des événements de modification de ces objets : {{reason}}",
+      "flowsUnread": "Les Flows que les événements de modification démarrent dans {{org}} n'ont pas pu être lus : {{reason}}"
+    }
   },
   "runResults": {
     "currencies": {

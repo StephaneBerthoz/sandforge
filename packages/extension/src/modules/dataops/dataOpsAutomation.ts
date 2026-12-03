@@ -48,6 +48,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { networkFailureOf, unreachableOf } from '../../core/common/isNetworkError.js';
 import type { OrgConnectionErrorCode } from '../../core/connection/OrgConnectionError.js';
 import { duplicateRulesOn } from './maskingDuplicates.js';
+import { changeEventsLines } from '../forge/changeEventsRead.js';
 import {
   automationUnreadOf,
   bypassAssistantSentences,
@@ -352,12 +353,14 @@ function capitalized(words: string): string {
 /**
  * What the command line says, before an act writes, of what the org runs as
  * it does: per object, what each of its writes fires, and when; that nothing
- * does; or what could not be read.
+ * does; or what could not be read. Then what Change Data Capture publishes as
+ * it writes, and what subscribes to it, which no mute reaches: said, never
+ * refused on.
  *
  * @param read - What the org runs, read before any mute; or why it could not be read.
  */
 export function dataOpsAutomationLines(
-  read: Pick<ForgeTargetAutomation, 'objects' | 'unread'> | { unread: string },
+  read: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'changeEvents'> | { unread: string },
   target: string,
   act: DataOpsAct,
   steps: ForgeRemovalSteps,
@@ -368,7 +371,7 @@ export function dataOpsAutomationLines(
     lines.push(`  what ${target} runs could not be read: ${read.unread}`);
     return lines;
   }
-  const automation = read as Pick<ForgeTargetAutomation, 'objects' | 'unread'>;
+  const automation = read as Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'changeEvents'>;
   for (const entry of firedOnRemovalStepsOf(automation, steps)) {
     lines.push(`  ${entry.objectApiName}: ${stepWords(act, entry)}: ${firedWords(entry)}`);
   }
@@ -377,6 +380,7 @@ export function dataOpsAutomationLines(
     const objects = new Set(Object.values(steps).flat()).size;
     lines.push(`  nothing fires on the ${objects} object(s) it ${words.writes} records of`);
   }
+  lines.push(...changeEventsLines(automation.changeEvents, target));
   // The duplicate rules of what it writes over: a masking writes the same
   // address over every record, and on the trap org a rule's report then wrote
   // a duplicate record set that no line had named. A delete runs none.

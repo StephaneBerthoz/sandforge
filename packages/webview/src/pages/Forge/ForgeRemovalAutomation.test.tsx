@@ -280,6 +280,37 @@ describe('ForgeRemovalAutomation', () => {
     );
   });
 
+  it('says, after what fires, what Change Data Capture publishes as the records are deleted, and what subscribes to it', () => {
+    render(<ForgeRemovalAutomation forgeId="forge-1" org="DEV-SANDBOX" targetOrgId={DEV.id} />);
+    answer('forge:undo-automation:response', {
+      forgeId: 'forge-1',
+      automation: {
+        ...AUTOMATION,
+        objects: [],
+        changeEvents: {
+          published: ['Account'],
+          subscribers: [
+            {
+              objectApiName: 'Account',
+              kind: 'flow',
+              name: 'Account sync',
+              event: 'AccountChangeEvent',
+            },
+          ],
+        },
+      },
+      drafted: [],
+    });
+
+    expect(screen.getByTestId('forge-removal-automation-none')).toBeDefined();
+    expect(
+      screen.getByTestId('forge-removal-automation-change-events-published').textContent,
+    ).toContain('DEV-SANDBOX publishes a change event as a record of Account is created');
+    expect(
+      screen.getByTestId('forge-removal-automation-change-events-subscribers').textContent,
+    ).toContain('Flow “Account sync” on AccountChangeEvent');
+  });
+
   it('says what could not be read rather than that nothing fires', () => {
     render(<ForgeRemovalAutomation forgeId="forge-1" org="DEV-SANDBOX" targetOrgId={DEV.id} />);
     answer('forge:undo-automation:response', {
