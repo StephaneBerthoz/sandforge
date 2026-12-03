@@ -40,6 +40,7 @@ const CONTACT_DESCRIBE = {
     { name: 'LastName', createable: true, type: 'string', length: 80 },
     { name: 'Email', createable: true, type: 'email', length: 80 },
     { name: 'Phone', createable: true, type: 'phone', length: 40 },
+    { name: 'MobilePhone', createable: true, type: 'phone', length: 40 },
   ],
 };
 
@@ -216,6 +217,76 @@ describe('SeedCsvHandler — the email addresses and phone numbers of an import'
       contactPoints: { neutralized: false, fields: [], values: 0 },
     });
     expect(auditEntry()).toMatchObject({ details: { contactPoints: 'kept' } });
+  });
+
+  it('makes a number the file writes with no space or separator a fictional one too, and counts it', async () => {
+    await handler.handle(
+      importOf({
+        records: [{ last: 'Doe', mail: '', tel: '+33612345678', mobile: '0612345678' }],
+        columnMappings: [
+          {
+            csvHeader: 'last',
+            sfFieldApiName: 'LastName',
+            sfFieldType: 'string',
+            sfFieldLength: 80,
+          },
+          { csvHeader: 'tel', sfFieldApiName: 'Phone', sfFieldType: 'phone', sfFieldLength: 40 },
+          {
+            csvHeader: 'mobile',
+            sfFieldApiName: 'MobilePhone',
+            sfFieldType: 'phone',
+            sfFieldLength: 40,
+          },
+        ],
+      }),
+    );
+
+    const [[row]] = written();
+    expect(typeof row.Phone).toBe('string');
+    expect(typeof row.MobilePhone).toBe('string');
+    expect(String(row.Phone)).not.toContain('612345678');
+    expect(String(row.MobilePhone)).not.toContain('612345678');
+    expect(answer()).toMatchObject({
+      insertedCount: 1,
+      contactPoints: {
+        neutralized: true,
+        values: 2,
+        fields: [
+          { objectApiName: 'Contact', field: 'Phone', kind: 'phone', values: 1 },
+          { objectApiName: 'Contact', field: 'MobilePhone', kind: 'phone', values: 1 },
+        ],
+      },
+    });
+  });
+
+  it('writes such a number as the file holds it, its + and its leading 0, once kept', async () => {
+    await handler.handle(
+      importOf({
+        keepContactPoints: true,
+        records: [{ last: 'Doe', mail: '', tel: '+33612345678', mobile: '0612345678' }],
+        columnMappings: [
+          {
+            csvHeader: 'last',
+            sfFieldApiName: 'LastName',
+            sfFieldType: 'string',
+            sfFieldLength: 80,
+          },
+          { csvHeader: 'tel', sfFieldApiName: 'Phone', sfFieldType: 'phone', sfFieldLength: 40 },
+          {
+            csvHeader: 'mobile',
+            sfFieldApiName: 'MobilePhone',
+            sfFieldType: 'phone',
+            sfFieldLength: 40,
+          },
+        ],
+      }),
+    );
+
+    expect(written()[0][0]).toEqual({
+      LastName: 'Doe',
+      Phone: '+33612345678',
+      MobilePhone: '0612345678',
+    });
   });
 
   it('asks about the emails of what runs with the addresses under .invalid, or as they are once kept', async () => {

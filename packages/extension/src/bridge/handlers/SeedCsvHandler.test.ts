@@ -627,6 +627,56 @@ describe('SeedCsvHandler', () => {
       );
     });
 
+    it('writes the numerals of a text field as the file writes them, a number field’s as a number', async () => {
+      await handler.handle(
+        buildMsg(
+          'seed:csv:execute',
+          csvPayload({
+            records: [{ name: 'Acme', code: '000042', zip: '01234', revenue: '1500.5' }],
+            columnMappings: [
+              {
+                csvHeader: 'name',
+                sfFieldApiName: 'Name',
+                sfFieldType: 'string',
+                sfFieldLength: 255,
+              },
+              {
+                csvHeader: 'code',
+                sfFieldApiName: 'AccountNumber',
+                sfFieldType: 'string',
+                sfFieldLength: 40,
+              },
+              {
+                csvHeader: 'zip',
+                sfFieldApiName: 'BillingPostalCode',
+                sfFieldType: 'string',
+                sfFieldLength: 20,
+              },
+              {
+                csvHeader: 'revenue',
+                sfFieldApiName: 'AnnualRevenue',
+                sfFieldType: 'currency',
+                sfFieldLength: null,
+              },
+            ],
+          }),
+        ),
+      );
+
+      expect(writer.insert).toHaveBeenCalledWith(
+        'Account',
+        [
+          {
+            Name: 'Acme',
+            AccountNumber: '000042',
+            BillingPostalCode: '01234',
+            AnnualRevenue: 1500.5,
+          },
+        ],
+        200,
+      );
+    });
+
     it('counts failures and caps the errors carried back to the webview', async () => {
       const outcomes = Array.from({ length: 150 }, () => ({
         success: false,

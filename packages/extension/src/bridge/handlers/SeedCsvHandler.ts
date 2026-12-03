@@ -1118,23 +1118,47 @@ export class SeedCsvHandler implements DomainHandler {
  */
 function buildSalesforceRecord(
   row: Record<string, string>,
-  columnMappings: Array<{ csvHeader: string; sfFieldApiName: string }>,
+  columnMappings: Array<{ csvHeader: string; sfFieldApiName: string; sfFieldType: string }>,
 ): Record<string, unknown> {
   const record: Record<string, unknown> = {};
   for (const mapping of columnMappings) {
     if (!mapping.sfFieldApiName) continue;
     const value = row[mapping.csvHeader];
     if (value === undefined || value === '') continue;
-    record[mapping.sfFieldApiName] = coerceCellValue(value);
+    record[mapping.sfFieldApiName] = coerceCellValue(value, mapping.sfFieldType);
   }
   return record;
 }
 
-/** Coerce a CSV cell string to a JSON primitive. */
-function coerceCellValue(value: string): unknown {
+/** The field types whose cells a REST write sends as JSON numbers. */
+const NUMBER_FIELD_TYPES: ReadonlySet<string> = new Set([
+  'double',
+  'int',
+  'integer',
+  'long',
+  'currency',
+  'percent',
+]);
+
+/**
+ * Coerce a CSV cell string to a JSON primitive, by the type of the field it is
+ * mapped to: a number for a number field, `true`/`false` for a checkbox, and
+ * `null`, which empties the field, for any. Any other field — text, phone,
+ * email, picklist — takes the text the file holds.
+ *
+ * Every cell that read as a number went as one, whatever its field: a phone
+ * number written with no space (`+33612345678`, `0612345678`, the usual shape
+ * of a Data Loader export) reached the neutralizer as a number, which it
+ * leaves alone, and went in as the real one, its `+` or its leading 0 lost; a
+ * postal code or an account number lost its leading zeros. A mapping that
+ * names no type is coerced as it was.
+ */
+function coerceCellValue(value: string, fieldType: string): unknown {
+  if (value === 'null') return null;
+  const type = fieldType.toLowerCase();
+  if (type !== '' && type !== 'boolean' && !NUMBER_FIELD_TYPES.has(type)) return value;
   if (value === 'true') return true;
   if (value === 'false') return false;
-  if (value === 'null') return null;
   const num = Number(value);
   if (!Number.isNaN(num) && value.trim() !== '') return num;
   return value;
