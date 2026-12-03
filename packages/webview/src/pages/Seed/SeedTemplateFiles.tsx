@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ALIAS_PLACEHOLDER,
   SEED_TEMPLATE_FILE_MAX_CHARS,
+  aliasWordOf,
+  orgDisplayName,
   readSeedTemplateFile,
   seedAsCode,
   seedTemplateFileName,
@@ -173,10 +176,11 @@ export const SeedTemplateImport: React.FC<{ onImported: () => void }> = ({ onImp
  * is run from its file by the line, and written into the resource as objects
  * and relations, or by its file where those cannot say all of it.
  *
- * The line names the org by its alias in the registry, the name sf resolves,
- * as Forge's and DataOps' lines do: it named the org as the page shows it,
- * which for an org the Salesforce CLI holds with no alias is its own name or
- * its Organization Id, and the line was refused before it read anything. An
+ * The line names the org by its alias, the name sf resolves, as Forge's and
+ * DataOps' lines do: it named the org as the page shows it, which for an org
+ * the Salesforce CLI holds with no alias is its own name or its Organization
+ * Id, and the line was refused before it read anything. Such an org is
+ * `<alias>` on the line, which says how to give it one (`aliasWordOf`). An
  * org no longer in the registry gets no line.
  */
 export const SeedResultAsCode: React.FC<{ template: SeedTemplate; orgId: string | undefined }> = ({
@@ -184,7 +188,8 @@ export const SeedResultAsCode: React.FC<{ template: SeedTemplate; orgId: string 
   orgId,
 }) => {
   const { t } = useTranslation();
-  const alias = useOrgStore((s) => s.orgs.find((org) => org.id === orgId)?.alias);
+  const org = useOrgStore((s) => s.orgs.find((held) => held.id === orgId));
+  const alias = org !== undefined ? aliasWordOf(org) : undefined;
   const { exportTemplate, saving } = useSeedTemplateExport();
   // A built-in template's name is the key of the gallery's words for it: its
   // file, and a resource of its objects, are named as the gallery shows it.
@@ -217,6 +222,7 @@ export const SeedResultAsCode: React.FC<{ template: SeedTemplate; orgId: string 
           yaml={code.yaml}
           testId="seed-result-code"
           {...(note !== undefined ? { note } : {})}
+          unaliased={alias === ALIAS_PLACEHOLDER && org ? [orgDisplayName(org)] : []}
         />
       )}
     </div>

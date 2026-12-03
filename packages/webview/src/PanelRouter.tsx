@@ -28,8 +28,10 @@ function page<K extends string>(
 /** Map of module IDs to their page components. */
 const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
   home: page(() => import('./pages/Home/HomePage'), 'HomePage', [
-    // The copy of the line that plans the workspace's sandforge.yaml.
+    // The copy of the line that plans the workspace's sandforge.yaml, and
+    // what it says of an org with no alias of its own.
     'adminCopy',
+    'asCode',
     'errors',
     'home',
     'moduleSummary',

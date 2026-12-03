@@ -58,6 +58,34 @@ beforeEach(() => {
 });
 
 describe('ForgeResultAsCode', () => {
+  it('names an org with no alias of its own <alias> on the line, says how to give it one, and never shows the username', () => {
+    // The registry keeps the username as the alias of an org the CLI holds
+    // with none: the line showed the person's login, to be pasted to a team.
+    useOrgStore.setState({
+      orgs: [
+        {
+          id: 'org-src',
+          alias: 'someone@example.com',
+          username: 'someone@example.com',
+          organizationName: 'Example Workspace',
+          orgId: '00D000000000001AAA',
+          tags: [],
+        },
+        { id: 'org-tgt', alias: 'dev-1', username: 'someone@example.com.dev1', tags: [] },
+      ] as unknown as SalesforceOrg[],
+    });
+    const { container } = render(<ForgeResultAsCode recordCount={1} />);
+    expect(screen.getByTestId('forge-result-code-text').textContent).toBe(
+      'npx sandforge clone --dry-run --source "<alias>" --target dev-1 ' +
+        '--record 001000000000001AAA --template forge-template-account-clone.json',
+    );
+    const note = screen.getByTestId('forge-result-code-no-alias').textContent ?? '';
+    expect(note).toContain('Example Workspace');
+    expect(note).toContain('sf alias set <alias>=<username>');
+    expect(note).not.toContain('dev-1');
+    expect(container.textContent).not.toContain('someone@example.com');
+  });
+
   it('exports the run as the template the line and the resource read, its decisions in it', () => {
     render(<ForgeResultAsCode recordCount={1} />);
     expect(screen.getByTestId('forge-result-code-text').textContent).toBe(

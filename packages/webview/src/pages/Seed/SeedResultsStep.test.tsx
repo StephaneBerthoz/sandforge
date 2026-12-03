@@ -198,10 +198,11 @@ describe('SeedResultsStep', () => {
     });
   });
 
-  it('names the org in the line that seeds it again by the name sf resolves, not by the name the page shows', () => {
-    // An org the Salesforce CLI holds with no alias: the registry keeps its
-    // username, which sf resolves, and the page names it by its own name,
-    // which sf refused before the line read or wrote anything.
+  it('names an org with no alias of its own <alias> in the line that seeds it again, and says how to give it one', () => {
+    // An org the Salesforce CLI holds with no alias: the page names it by its
+    // own name, which sf refused before the line read or wrote anything; the
+    // registry keeps its username, which sf resolves, but which is the
+    // person's login, on a line copied to a team or a CI job.
     useOrgStore.setState({
       orgs: [
         developerOrg({
@@ -223,9 +224,13 @@ describe('SeedResultsStep', () => {
     );
 
     expect(screen.getByTestId('seed-result-code-text').textContent).toBe(
-      'npx sandforge seed --dry-run --target someone@example.com ' +
+      'npx sandforge seed --dry-run --target "<alias>" ' +
         '--template-file seed-from-ui.sandforge-seed.json',
     );
+    const note = screen.getByTestId('seed-result-code-no-alias').textContent ?? '';
+    expect(note).toContain('Example Corp');
+    expect(note).toContain('sf alias set <alias>=<username>');
+    expect(screen.getByTestId('seed-result-code').textContent).not.toContain('someone@example.com');
   });
 
   it('says a run that wrote nothing deleted its checkpoint', () => {

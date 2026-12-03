@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOwnAlias, orgDisplayName } from './org-name.js';
+import { ALIAS_PLACEHOLDER, aliasWordOf, isOwnAlias, orgDisplayName } from './org-name.js';
 
 const ORG_ID = '00D000000000001AAA';
 
@@ -95,5 +95,24 @@ describe('isOwnAlias', () => {
     const own = isOwnAlias(alias, undefined);
     expect(performance.now() - started).toBeLessThan(250);
     expect(own).toBe(true);
+  });
+});
+
+describe('aliasWordOf', () => {
+  it('gives a command line the org’s alias of its own, which the Salesforce CLI resolves', () => {
+    expect(aliasWordOf({ alias: ' qa-sandbox ', username: 'someone@example.com' })).toBe(
+      'qa-sandbox',
+    );
+  });
+
+  it('gives <alias> for an org with none, never the username the registry keeps in its place', () => {
+    // The username resolves too, but a line is copied to a team, a CI job or
+    // a ticket, and it is the person's login.
+    for (const alias of ['someone@example.com', 'other@example.org', '', undefined]) {
+      expect(aliasWordOf({ alias, username: 'someone@example.com', orgId: ORG_ID })).toBe(
+        ALIAS_PLACEHOLDER,
+      );
+    }
+    expect(ALIAS_PLACEHOLDER).toBe('<alias>');
   });
 });

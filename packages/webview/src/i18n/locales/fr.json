@@ -10314,7 +10314,8 @@
     "copyLine": "Copier la ligne de commande",
     "copyYaml": "Copier comme ressource sandforge.yaml",
     "copied": "Copié",
-    "hint": "La ligne commence en simulation : elle n'écrit rien tant que vous n'avez pas retiré --dry-run. La ressource va sous resources: de votre sandforge.yaml ; SandForge n'écrit jamais ce fichier."
+    "hint": "La ligne commence en simulation : elle n'écrit rien tant que vous n'avez pas retiré --dry-run. La ressource va sous resources: de votre sandforge.yaml ; SandForge n'écrit jamais ce fichier.",
+    "noAlias": "{{org}} n'a pas d'alias propre, la ligne la nomme donc <alias> : donnez-lui-en un avec sf alias set <alias>=<username>, puis tapez-le à la place de <alias>."
   },
   "adminCopy": {
     "copy": "Copier pour l'administrateur de la cible",

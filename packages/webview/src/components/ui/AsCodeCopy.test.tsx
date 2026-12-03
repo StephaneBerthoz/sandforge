@@ -27,6 +27,22 @@ describe('AsCodeCopy', () => {
     expect(writeText).toHaveBeenLastCalledWith('resources: {}\n');
   });
 
+  it('says how to give an alias to each org the line names <alias>, and nothing of it otherwise', () => {
+    const { rerender } = render(
+      <AsCodeCopy
+        line='npx sandforge clone --dry-run --source "<alias>" --target "<alias>"'
+        testId="code"
+        unaliased={['Example Workspace', '00D000000000001AAA']}
+      />,
+    );
+    const note = screen.getByTestId('code-no-alias').textContent ?? '';
+    expect(note).toContain('Example Workspace has no alias of its own');
+    expect(note).toContain('00D000000000001AAA has no alias of its own');
+    expect(note).toContain('sf alias set <alias>=<username>');
+    rerender(<AsCodeCopy line="npx sandforge x --dry-run" testId="code" unaliased={[]} />);
+    expect(screen.queryByTestId('code-no-alias')).toBeNull();
+  });
+
   it('offers no resource where none says the run, and says what the line reads', () => {
     render(<AsCodeCopy line="npx sandforge x --dry-run" testId="code" note="It reads a.json." />);
     expect(screen.queryByTestId('code-yaml')).toBeNull();

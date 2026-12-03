@@ -44,6 +44,32 @@ describe('EnvFileTile', () => {
     expect(screen.getByTestId('env-file-tile-text').textContent).toContain('DEV-SB');
   });
 
+  it('names an org with no alias of its own by its name, and <alias> on the line, never by the username', () => {
+    // The registry keeps the username as the alias of an org the CLI holds
+    // with none: Home printed the person's login in the sentence and the line.
+    answer.files = ['sandforge.yaml'];
+    const org = developerOrg({
+      alias: 'someone@example.com',
+      username: 'someone@example.com',
+      organizationName: 'Example Workspace',
+    });
+    const { container } = render(<EnvFileTile org={org} />);
+    expect(screen.getByTestId('env-file-tile-text').textContent).toContain('Example Workspace');
+    expect(screen.getByTestId('env-file-tile-line').textContent).toBe(
+      'npx sandforge env plan --org "<alias>"',
+    );
+    const note = screen.getByTestId('env-file-tile-no-alias').textContent ?? '';
+    expect(note).toContain('Example Workspace');
+    expect(note).toContain('sf alias set <alias>=<username>');
+    expect(container.textContent).not.toContain('someone@example.com');
+  });
+
+  it('says nothing of an alias for an org that has one of its own', () => {
+    answer.files = ['sandforge.yaml'];
+    render(<EnvFileTile org={developerOrg()} />);
+    expect(screen.queryByTestId('env-file-tile-no-alias')).toBeNull();
+  });
+
   it('names a file that is not at the root, and validates it when no org is selected', () => {
     answer.files = ['tests/e2e/sandforge.yaml'];
     render(<EnvFileTile org={undefined} />);

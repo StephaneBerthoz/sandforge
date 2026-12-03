@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileCode } from 'lucide-react';
-import { commandLineOf } from '@sandforge/shared';
+import { ALIAS_PLACEHOLDER, aliasWordOf, commandLineOf, orgDisplayName } from '@sandforge/shared';
 import type { ConfigEnvFilesResponse, SalesforceOrg } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { BentoTile } from '../../components/ui/BentoGrid';
@@ -20,7 +20,10 @@ export interface EnvFileTileProps {
  * that file, and the panel used to know nothing of it. Plan reads the org
  * and writes nothing; without an org selected, the line validates the file,
  * which reaches none. SandForge never reads nor writes the file itself.
- * Nothing is drawn while the workspace holds none.
+ * Nothing is drawn while the workspace holds none. The sentence names the
+ * org as every page does; an org with no alias of its own is `<alias>` on
+ * the line, which says how to give it one, never the username the registry
+ * keeps for it.
  */
 export const EnvFileTile: React.FC<EnvFileTileProps> = ({ org }) => {
   const { t } = useTranslation();
@@ -30,11 +33,13 @@ export const EnvFileTile: React.FC<EnvFileTileProps> = ({ org }) => {
   const [file] = query.data?.files ?? [];
   if (file === undefined) return null;
   const fileWords = file === 'sandforge.yaml' ? [] : ['--file', file];
+  const alias = org !== undefined ? aliasWordOf(org) : undefined;
   const line = commandLineOf(
-    org !== undefined
-      ? ['npx', 'sandforge', 'env', 'plan', '--org', org.alias, ...fileWords]
+    alias !== undefined
+      ? ['npx', 'sandforge', 'env', 'plan', '--org', alias, ...fileWords]
       : ['npx', 'sandforge', 'env', 'validate', ...fileWords],
   );
+  const orgName = orgDisplayName(org);
   return (
     <BentoTile colSpan={1} rowSpan={1}>
       <div className="flex h-full flex-col gap-3" data-testid="env-file-tile">
@@ -44,7 +49,7 @@ export const EnvFileTile: React.FC<EnvFileTileProps> = ({ org }) => {
         </h3>
         <p className="text-xs text-text-primary" data-testid="env-file-tile-text">
           {org !== undefined
-            ? t('home.envFile.plan', { file, org: org.alias })
+            ? t('home.envFile.plan', { file, org: orgName })
             : t('home.envFile.validate', { file })}
         </p>
         <code
@@ -53,6 +58,11 @@ export const EnvFileTile: React.FC<EnvFileTileProps> = ({ org }) => {
         >
           {line}
         </code>
+        {alias === ALIAS_PLACEHOLDER && (
+          <p className="text-xs text-text-secondary" data-testid="env-file-tile-no-alias">
+            {t('asCode.noAlias', { org: orgName })}
+          </p>
+        )}
         <AdminCopy
           text={line}
           testId="env-file-tile-copy"

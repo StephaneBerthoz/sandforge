@@ -9615,7 +9615,8 @@
     "copyLine": "コマンドラインをコピー",
     "copyYaml": "sandforge.yaml のリソースとしてコピー",
     "copied": "コピーしました",
-    "hint": "この行はドライランで始まります。--dry-run を外すまで何も書き込みません。リソースは sandforge.yaml の resources: の下に置きます。SandForge がこのファイルを書き込むことはありません。"
+    "hint": "この行はドライランで始まります。--dry-run を外すまで何も書き込みません。リソースは sandforge.yaml の resources: の下に置きます。SandForge がこのファイルを書き込むことはありません。",
+    "noAlias": "{{org}} には独自のエイリアスがないため、この行では <alias> と表記しています。sf alias set <alias>=<username> でエイリアスを付けてから、<alias> の部分に入力してください。"
   },
   "adminCopy": {
     "copy": "ターゲット組織の管理者向けにコピー",

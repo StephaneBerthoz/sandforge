@@ -10314,7 +10314,8 @@
     "copyLine": "Copy the command line",
     "copyYaml": "Copy as a sandforge.yaml resource",
     "copied": "Copied",
-    "hint": "The line starts as a dry run: it writes nothing until you remove --dry-run. The resource goes under resources: in your sandforge.yaml; SandForge never writes that file."
+    "hint": "The line starts as a dry run: it writes nothing until you remove --dry-run. The resource goes under resources: in your sandforge.yaml; SandForge never writes that file.",
+    "noAlias": "{{org}} has no alias of its own, so the line names it <alias>: give it one with sf alias set <alias>=<username>, then type it in place of <alias>."
   },
   "adminCopy": {
     "copy": "Copy for the target's admin",

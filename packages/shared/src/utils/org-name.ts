@@ -43,6 +43,21 @@ export function isOwnAlias(alias: string | undefined, username: string | undefin
   return username === undefined || trimmed.toLowerCase() !== username.trim().toLowerCase();
 }
 
+/** What a command line names an org by when it has no alias of its own. */
+export const ALIAS_PLACEHOLDER = '<alias>';
+
+/**
+ * The word a command line a page hands over names an org by: its alias of
+ * its own, which the Salesforce CLI resolves; `<alias>` for an org with none.
+ * The registry's alias of such an org is its username, which the CLI resolves
+ * too, but such a line is copied to a team, a CI job or a ticket, as the
+ * pipeline file is, and the username is the person's login: the page says
+ * to give the org an alias instead.
+ */
+export function aliasWordOf(org: NamedOrg): string {
+  return isOwnAlias(org.alias, org.username) ? (org.alias as string).trim() : ALIAS_PLACEHOLDER;
+}
+
 /**
  * The org's name, as a person reads and types it: its alias of its own, else
  * its own name, else its Organization Id; `fallback` when none of them is

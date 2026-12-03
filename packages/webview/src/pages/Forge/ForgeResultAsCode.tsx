@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { forgeAsCode } from '@sandforge/shared';
+import { ALIAS_PLACEHOLDER, aliasWordOf, forgeAsCode, orgDisplayName } from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useFileSave } from '../../hooks/useFileSave';
@@ -56,10 +56,14 @@ export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCou
     [config, graph, anonymizationRules, anonymizationPresetId, fileCopy, recordCount, root],
   );
   if (!config) return null;
-  const alias = (orgId: string) => orgs.find((org) => org.id === orgId)?.alias;
-  const source = alias(config.sourceOrgId);
-  const target = alias(config.targetOrgId);
-  if (source === undefined || target === undefined) return null;
+  const sourceOrg = orgs.find((org) => org.id === config.sourceOrgId);
+  const targetOrg = orgs.find((org) => org.id === config.targetOrgId);
+  if (sourceOrg === undefined || targetOrg === undefined) return null;
+  const source = aliasWordOf(sourceOrg);
+  const target = aliasWordOf(targetOrg);
+  const unaliased = [sourceOrg, targetOrg]
+    .filter((org) => aliasWordOf(org) === ALIAS_PLACEHOLDER)
+    .map((org) => orgDisplayName(org));
   const fileName = template ? templateFileName(template) : '';
   const code = forgeAsCode({
     // The objects left out on the graph go with those the config names, as
@@ -113,6 +117,7 @@ export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCou
         {...(code.yaml !== undefined ? { yaml: code.yaml } : {})}
         testId="forge-result-code"
         note={note}
+        unaliased={unaliased}
       />
     </div>
   );

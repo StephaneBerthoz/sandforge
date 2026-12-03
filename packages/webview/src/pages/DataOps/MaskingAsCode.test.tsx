@@ -28,6 +28,28 @@ describe('MaskingAsCode', () => {
     expect(screen.queryByTestId('anonymize-result-code-yaml')).not.toBeNull();
   });
 
+  it('names an org with no alias of its own <alias>, says how to give it one, and never shows the username', () => {
+    useOrgStore.setState({
+      orgs: [
+        {
+          id: 'org-uat',
+          alias: 'someone@example.com',
+          username: 'someone@example.com',
+          orgId: '00D000000000001AAA',
+          tags: [],
+        } as unknown as SalesforceOrg,
+      ],
+    });
+    const { container } = render(<MaskingAsCode template={SHIPPED} orgId="org-uat" />);
+    expect(screen.getByTestId('anonymize-result-code-text').textContent).toBe(
+      'npx sandforge dataops anonymize --dry-run --org "<alias>" --template tpl-gdpr-standard',
+    );
+    expect(screen.getByTestId('anonymize-result-code-no-alias').textContent).toContain(
+      '00D000000000001AAA',
+    );
+    expect(container.textContent).not.toContain('someone@example.com');
+  });
+
   it("reads a template of the user's from the file Export writes, and says so", () => {
     render(
       <MaskingAsCode

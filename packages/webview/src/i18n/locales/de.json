@@ -10314,7 +10314,8 @@
     "copyLine": "Befehlszeile kopieren",
     "copyYaml": "Als sandforge.yaml-Ressource kopieren",
     "copied": "Kopiert",
-    "hint": "Die Zeile beginnt als Probelauf: Sie schreibt nichts, bis Sie --dry-run entfernen. Die Ressource gehört unter resources: in Ihre sandforge.yaml; SandForge schreibt diese Datei nie."
+    "hint": "Die Zeile beginnt als Probelauf: Sie schreibt nichts, bis Sie --dry-run entfernen. Die Ressource gehört unter resources: in Ihre sandforge.yaml; SandForge schreibt diese Datei nie.",
+    "noAlias": "{{org}} hat keinen eigenen Alias, daher nennt die Zeile sie <alias>: Geben Sie ihr mit sf alias set <alias>=<username> einen und tippen Sie ihn anstelle von <alias> ein."
   },
   "adminCopy": {
     "copy": "Für den Administrator des Ziels kopieren",

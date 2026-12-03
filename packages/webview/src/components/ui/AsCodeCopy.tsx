@@ -12,6 +12,11 @@ export interface AsCodeCopyProps {
   testId: string;
   /** What the line and the resource read beside them, said under the buttons. */
   note?: string;
+  /**
+   * The names of the orgs the line names `<alias>`, as a page names them:
+   * those with no alias of their own (`aliasWordOf`), each told how to get one.
+   */
+  unaliased?: readonly string[];
 }
 
 /**
@@ -22,11 +27,13 @@ export interface AsCodeCopyProps {
  * team or a CI job to run it. The line starts as a dry run and names the
  * orgs by their aliases; the resource names an org by its role, its alias
  * read from the environment. Both go to the clipboard alone: SandForge never
- * writes the project's `sandforge.yaml`, which its team edits.
+ * writes the project's `sandforge.yaml`, which its team edits. An org with no
+ * alias of its own is `<alias>` on the line, shown and copied alike, and the
+ * line says how to give it one: never the username the registry keeps for it.
  *
  * Its words are in `asCode`, a namespace each page that draws it loads.
  */
-export const AsCodeCopy: React.FC<AsCodeCopyProps> = ({ line, yaml, testId, note }) => {
+export const AsCodeCopy: React.FC<AsCodeCopyProps> = ({ line, yaml, testId, note, unaliased }) => {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-1 text-xs" data-testid={testId}>
@@ -56,6 +63,11 @@ export const AsCodeCopy: React.FC<AsCodeCopyProps> = ({ line, yaml, testId, note
         {t('asCode.hint')}
         {note ? ` ${note}` : ''}
       </p>
+      {unaliased && unaliased.length > 0 && (
+        <p className="text-text-secondary" data-testid={`${testId}-no-alias`}>
+          {unaliased.map((org) => t('asCode.noAlias', { org })).join(' ')}
+        </p>
+      )}
     </div>
   );
 };

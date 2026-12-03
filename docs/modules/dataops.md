@@ -604,7 +604,10 @@ mask:
   resource it is: a template that ships by its id, one of yours as a set of
   the file's `masking:` holding its rules, no salt among them. Every personal
   field has no resource: a mask resource does not take it. Both go to the
-  clipboard: SandForge never writes your `sandforge.yaml`.
+  clipboard: SandForge never writes your `sandforge.yaml`. An org with no
+  alias of its own is `<alias>` on the line, never the username SandForge
+  keeps for it, and the result says to give it one with
+  `sf alias set <alias>=<username>`.
 - **Reproducibility.** No template carries a salt, neither those that ship
   nor those you save: a salt written into a template is readable by anyone
   who has the template. Every rule, a hash included, draws from a key the

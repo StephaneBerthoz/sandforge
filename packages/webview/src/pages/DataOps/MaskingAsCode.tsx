@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { maskingAsCode } from '@sandforge/shared';
+import { ALIAS_PLACEHOLDER, aliasWordOf, maskingAsCode, orgDisplayName } from '@sandforge/shared';
 import type { ListedAnonymizationTemplate } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { AsCodeCopy } from '../../components/ui/AsCodeCopy';
@@ -18,8 +18,9 @@ export const MaskingAsCode: React.FC<{ template: ListedAnonymizationTemplate; or
   orgId,
 }) => {
   const { t } = useTranslation();
-  const alias = useOrgStore((s) => s.orgs.find((org) => org.id === orgId)?.alias);
-  if (alias === undefined) return null;
+  const org = useOrgStore((s) => s.orgs.find((held) => held.id === orgId));
+  if (org === undefined) return null;
+  const alias = aliasWordOf(org);
   const code = maskingAsCode({ template, org: alias });
   const note =
     code.rulesFile !== undefined
@@ -33,6 +34,7 @@ export const MaskingAsCode: React.FC<{ template: ListedAnonymizationTemplate; or
       {...(code.yaml !== undefined ? { yaml: code.yaml } : {})}
       testId="anonymize-result-code"
       {...(note !== undefined ? { note } : {})}
+      unaliased={alias === ALIAS_PLACEHOLDER ? [orgDisplayName(org)] : []}
     />
   );
 };

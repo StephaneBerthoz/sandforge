@@ -10314,7 +10314,8 @@
     "copyLine": "Copiar la línea de comandos",
     "copyYaml": "Copiar como recurso de sandforge.yaml",
     "copied": "Copiado",
-    "hint": "La línea empieza como simulación: no escribe nada hasta que quite --dry-run. El recurso va bajo resources: de su sandforge.yaml; SandForge nunca escribe ese archivo."
+    "hint": "La línea empieza como simulación: no escribe nada hasta que quite --dry-run. El recurso va bajo resources: de su sandforge.yaml; SandForge nunca escribe ese archivo.",
+    "noAlias": "{{org}} no tiene alias propio, así que la línea la nombra <alias>: asígnele uno con sf alias set <alias>=<username> y escríbalo en lugar de <alias>."
   },
   "adminCopy": {
     "copy": "Copiar para el administrador del destino",
