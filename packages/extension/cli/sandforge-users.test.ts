@@ -516,6 +516,34 @@ describe('a plan, and the dry run of an apply', () => {
     expect(stdout).not.toContain('nothing to do');
   });
 
+  it('reads no change as made under a refusal that holds for the whole run, as the seats of a license', async () => {
+    // Three users given a set whose license has two seats left: each read
+    // "permission set license ReportBuilderPsl added" just above the refusal
+    // of the run they were planned in.
+    reach(acmeLicensedSetup());
+
+    expect(
+      await run(
+        'plan',
+        '--org',
+        'uat',
+        '--config',
+        configFile({
+          users: ['jane.qa@acme.com', 'paul.qa@acme.com', 'erp.integration@acme.com'].map(
+            (username) => ({ username, permissionSets: ['Report_Builder'] }),
+          ),
+        }),
+      ),
+    ).toBe(1);
+    expect(stdout).toContain('a run now would be refused (USERS_LICENSE):');
+    expect(stdout).toContain(
+      '  jane.qa@acme.com.uat (jane.qa@acme.com in the config): nothing planned: a run now ' +
+        'would be refused (below)\n',
+    );
+    expect(stdout).not.toContain(' added');
+    expect(stdout).not.toContain('nothing to do');
+  });
+
   it('writes nothing on a dry run, which answers the plan and counts what an apply then sends', async () => {
     const dry = reach(acmeSetup());
     const config = configFile();

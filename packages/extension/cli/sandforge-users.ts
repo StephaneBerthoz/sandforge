@@ -649,7 +649,14 @@ function planLines(
       user.given !== undefined ? `${user.username} (${user.given} in the config)` : user.username;
     let what: string;
     if (user.userId === undefined) what = 'no single user has this username (below)';
-    else if (user.changes.length > 0) what = user.changes.map(changeWords).join(', ');
+    else if (user.changes.length > 0 && refusals.length > 0) {
+      // A refusal holds for the run, whoever it names: no change is made, and
+      // none reads as made. Run for real, the seats of a license short for
+      // three users read "… added" for each, just above the refusal.
+      what = refusedFor(user)
+        ? 'nothing planned: a run now would be refused for this user (below)'
+        : 'nothing planned: a run now would be refused (below)';
+    } else if (user.changes.length > 0) what = user.changes.map(changeWords).join(', ');
     else if (user.address === 'awaiting') {
       what = "its address asked back by an earlier run, awaiting its owner's click";
     } else if (refusedFor(user)) {
