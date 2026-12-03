@@ -1451,6 +1451,16 @@ describe('docs/environments.md', () => {
       'Each resource of the file is applied by its script -- `sandforge seed` for a seed resource, `sandforge clone` for a forge resource, `sandforge frozen` for a frozen resource, `sandforge dataops` for a mask resource, `sandforge users` for a users resource, `sandforge checkpoint replay` for a replay resource --, run in a process of its own with `--json`',
     );
     expect(DOC).toContain('Each script it runs says its own lines too, on stderr, as they come');
+    // Relayed into a CI job's log: no record Id, and no refusal in the
+    // checkpoint script's own flags, which this command says in its words.
+    expect(DOC).toContain(
+      'a record Id in them is relayed as a count, `[1 record Id]`, `[5 record Ids]`',
+    );
+    expect(CLI).toContain('relayLine: withoutRecordIds');
+    expect(DOC).toContain(
+      "a rewind refused for its bounds in the checkpoint script's own flags is not relayed",
+    );
+    expect(source(`${CLI_DIR}/env/envRewind.ts`)).toContain('{ relayLine: rewindRelayLine }');
     // The file's two checks: its own schema, then Seed's, as the panel's.
     expect(SEED_KIND).toContain(
       'checked by `seedTemplatePayloadSchema` as\n * `seed:execute` checks the panel',
