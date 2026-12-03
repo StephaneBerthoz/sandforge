@@ -2108,14 +2108,53 @@ export function anonymizeLine(
   );
 }
 
-/** What `--json` says of a clone's anonymization: whether it anonymizes, and in which mode. */
-export function anonymizationJson(args: Pick<CliArgs, 'anonymize' | 'anonymizationMode'>): {
+/**
+ * The fields a clone anonymizes, per object it writes: those discovery named
+ * personal on each node in the run's mode, the fields the source org
+ * classifies among them. A dry run said "anonymize: on" and named the
+ * classified fields alone, so a clone into a client's org could not show what
+ * it anonymized, nor what the mode everything added.
+ */
+export function anonymizedFieldsOf(graph: Pick<ForgeGraph, 'nodes'>): Record<string, string[]> {
+  const fields: Record<string, string[]> = {};
+  for (const node of graph.nodes) {
+    if (!node.included) continue;
+    const names = [...new Set(node.anonymizeFields ?? [])].sort();
+    if (names.length > 0) fields[node.objectApiName] = names;
+  }
+  return fields;
+}
+
+/** The line a clone that anonymizes says of {@link anonymizedFieldsOf}: how many, of which objects. */
+export function anonymizedFieldsLine(fields: Record<string, string[]>): string {
+  const objects = Object.entries(fields).sort(
+    ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
+  );
+  const total = objects.reduce((sum, [, names]) => sum + names.length, 0);
+  if (total === 0)
+    return 'anonymizes no field: discovery named none personal on the objects it writes';
+  return (
+    `anonymizes ${total} field(s) of ${objects.length} object(s) it writes: ` +
+    `${objects.map(([object, names]) => `${object} ${names.length}`).join(', ')} (--json names each)`
+  );
+}
+
+/**
+ * What `--json` says of a clone's anonymization: whether it anonymizes, in
+ * which mode, and, given the graph it runs, the fields it anonymizes per object.
+ */
+export function anonymizationJson(
+  args: Pick<CliArgs, 'anonymize' | 'anonymizationMode'>,
+  graph?: Pick<ForgeGraph, 'nodes'>,
+): {
   anonymize: boolean;
   anonymizationMode: RunAnonymizationMode;
+  anonymizedFields?: Record<string, string[]>;
 } {
   return {
     anonymize: args.anonymize,
     anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',
+    ...(args.anonymize && graph ? { anonymizedFields: anonymizedFieldsOf(graph) } : {}),
   };
 }
 
@@ -12799,6 +12838,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     : undefined;
   const graph = classification ? withForgeClassification(shaped, classification, true) : shaped;
   if (classification) for (const line of forgeClassificationLines(classification)) say(line);
+  if (args.anonymize) say(anonymizedFieldsLine(anonymizedFieldsOf(graph)));
   const plan = new ForgePlanGenerator().generate(graph);
   say(
     wholeOrg
@@ -14488,7 +14528,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     dryRun: args.dryRun,
     // What the run anonymized, and in which mode (`sandforge.anonymization.mode`):
     // said of a clone of the whole org alone, it went unsaid of a record's.
-    ...anonymizationJson(args),
+    ...anonymizationJson(args, graph),
     upsert: args.upsert,
     expandOrphans: args.expandOrphans,
     // Whether the run's writes let the target's assignment rules apply.
@@ -14589,7 +14629,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       source: args.source,
       target: args.target,
       dryRun: true,
-      ...anonymizationJson(args),
+      ...anonymizationJson(args, graph),
       files: args.files !== undefined,
       graph: graphJson(graph, plan),
       // As a dry run of a record or of tables says them: what it would

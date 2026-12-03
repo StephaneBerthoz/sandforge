@@ -2662,6 +2662,44 @@ describe('sandforge-clone describes', () => {
       }
     });
 
+    it('says how many fields and which a clone anonymizes, per object it writes, more of them in the mode everything', async () => {
+      // A dry run said "anonymize: on" and named only the fields the org
+      // classifies: which fields went anonymized, and what the mode
+      // everything added, a clone into a client's org could not show.
+      const ran: Record<string, { said: string; json: Record<string, unknown> }> = {};
+      for (const [mode, flags] of [
+        ['off', []],
+        ['standard', ['--anonymize']],
+        ['everything', ['--anonymize-everything']],
+      ] as const) {
+        withFakeOrgs();
+        const { stdout, stderr } = captureStreams();
+        expect(await run(argv('--dry-run', '--json', ...flags))).toBeUndefined();
+        ran[mode] = { said: stderr.join(''), json: JSON.parse(stdout.join('')) };
+      }
+
+      expect(ran.off.said).not.toMatch(/anonymizes \d+ field/);
+      expect(ran.off.json).not.toHaveProperty('anonymizedFields');
+      const counted = (mode: 'standard' | 'everything') => {
+        const fields = ran[mode].json.anonymizedFields as Record<string, string[]>;
+        const total = Object.values(fields).reduce((sum, names) => sum + names.length, 0);
+        expect(ran[mode].said).toMatch(
+          new RegExp(
+            `anonymizes ${total} field\\(s\\) of ${Object.keys(fields).length} object\\(s\\) it writes: `,
+          ),
+        );
+        for (const [object, names] of Object.entries(fields))
+          expect(ran[mode].said).toContain(`${object} ${names.length}`);
+        return { fields, total };
+      };
+      const standard = counted('standard');
+      const everything = counted('everything');
+      expect(standard.total).toBeGreaterThan(0);
+      expect(everything.total).toBeGreaterThan(standard.total);
+      for (const [object, names] of Object.entries(standard.fields))
+        expect(everything.fields[object]).toEqual(expect.arrayContaining(names));
+    });
+
     it('prints the objects of the graph as JSON alone on stdout under --list-objects --json', async () => {
       // stdout carries the JSON alone under --json, and the listing is not
       // JSON: it went to stderr, and a CI job that saved the objects a clone
