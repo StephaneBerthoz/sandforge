@@ -408,13 +408,17 @@ export function replayDataRefusal(
 /**
  * What a replay's entry in the audit trail says of the data it set up, beside
  * its counts (`WriteRun.details`): what the checkpoint's org was, whether the
- * replay masked, and the person's declaration that a sandbox's checkpoint
- * that does not say its license holds no real data — kept, because it lifted
- * the refusal on their word alone. Words and flags only, never a value.
+ * replay masked and whether in the mode `everything`, and the person's
+ * declaration that a sandbox's checkpoint that does not say its license holds
+ * no real data — kept, because it lifted the refusal on their word alone.
+ * Words and flags only, never a value.
  */
 export function replayAuditDetails(
   checkpoint: Pick<OrgCheckpoint, 'org'>,
-  choices: Pick<CheckpointReplayChoices, 'mask' | 'noRealData' | 'contactPoints'>,
+  choices: Pick<
+    CheckpointReplayChoices,
+    'mask' | 'noRealData' | 'contactPoints' | 'anonymizationMode'
+  >,
   target: ReplayGuardTarget,
 ): Record<string, string | boolean | number> {
   const data = sourceDataOf(checkpoint.org);
@@ -426,6 +430,10 @@ export function replayAuditDetails(
       ? { replaySourceStorageMB: data.dataStorageMaxMB }
       : {}),
     replayMasked: choices.mask,
+    // The mode a masking went in, when it masked every personal field.
+    ...(choices.mask && choices.anonymizationMode === 'everything'
+      ? { replayAnonymizationMode: 'everything' }
+      : {}),
     replayContactPoints: choices.contactPoints,
     ...(declared ? { replayNoRealDataDeclared: true } : {}),
     ...(sameSandbox !== undefined && !choices.mask && data.kind !== 'free'

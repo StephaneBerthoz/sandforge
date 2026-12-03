@@ -95,6 +95,14 @@ export interface ForgeAnonymizeRequest {
   methods: ForgeAnonymizationMethods;
   /** The run is in the mode `everything` (see {@link ForgeRunAnonymization.everything}). */
   everything?: boolean;
+  /**
+   * Long texts redacted where they stand whatever the mode, beside `fields`:
+   * the personal data they hold replaced, the rest kept, as the mode
+   * `everything` redacts its own. What a replay that masks writes of the free
+   * text neither the detector nor the org's classification names, which it
+   * once wrote as read.
+   */
+  redact?: readonly string[];
 }
 
 /**
@@ -369,7 +377,8 @@ export class ForgeAnonymizer {
    *   not mutated, and none gains or loses an `Id`.
    */
   anonymize(request: ForgeAnonymizeRequest): Record<string, unknown>[] {
-    if (request.fields.length === 0) return request.records;
+    const redact = request.redact ?? [];
+    if (request.fields.length === 0 && redact.length === 0) return request.records;
     const rules = { ...this.getDefaults(), ...request.methods };
     const keyed = request.records.map((record, index) => ({
       ...record,
@@ -397,7 +406,7 @@ export class ForgeAnonymizer {
           field,
         );
       }
-      if (request.everything === true) {
+      if (request.everything === true || redact.length > 0) {
         this.everythingOverrides(request, original, written);
       }
       if ('Id' in original) written['Id'] = original['Id'];
@@ -412,20 +421,21 @@ export class ForgeAnonymizer {
    * state or country, which an org with state and country picklists holds to
    * its list, and a long text redacted where it stands: the emails, numbers
    * and identifiers it holds replaced, and the values the row's other fields
-   * held replaced by what the run wrote there.
+   * held replaced by what the run wrote there. The texts a request names to
+   * redact are redacted so in any mode, and nothing else is.
    */
   private everythingOverrides(
     request: ForgeAnonymizeRequest,
     original: Record<string, unknown>,
     written: Record<string, unknown>,
   ): void {
-    const texts: string[] = [];
-    for (const field of request.fields) {
+    const texts: string[] = [...(request.redact ?? [])];
+    for (const field of request.everything === true ? request.fields : []) {
       const kind = everythingKindOf(request.objectApiName, { name: field.name, type: field.type });
       if (kind === 'birthdate') written[field.name] = null;
       else if (kind === 'address' && LISTED_ADDRESS_PART.test(field.name)) {
         written[field.name] = null;
-      } else if (kind === 'free_text') texts.push(field.name);
+      } else if (kind === 'free_text' && !texts.includes(field.name)) texts.push(field.name);
     }
     if (texts.length === 0) return;
     const redacted = new Set(texts);

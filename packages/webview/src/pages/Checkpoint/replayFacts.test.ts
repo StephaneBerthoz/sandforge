@@ -127,6 +127,20 @@ describe('the choices a replay starts with and sends', () => {
     });
   });
 
+  it('masks by default and sends the mode everything when sandforge.anonymization.mode says it, a masking replay’s alone', () => {
+    const free = readyCheckpoint();
+    expect(defaultReplayChoices(free, 'everything').mask).toBe(true);
+    expect(defaultReplayChoices(free, 'standard').mask).toBe(false);
+    const masked = { ...defaultReplayChoices(free), mask: true };
+    expect(replayChoicesSent(free, masked, 'everything').anonymizationMode).toBe('everything');
+    expect(replayChoicesSent(free, masked, 'standard')).not.toHaveProperty('anonymizationMode');
+    expect(replayChoicesSent(free, masked)).not.toHaveProperty('anonymizationMode');
+    // Unmasked, there is no masking for a mode to change.
+    expect(replayChoicesSent(free, { ...masked, mask: false }, 'everything')).not.toHaveProperty(
+      'anonymizationMode',
+    );
+  });
+
   it('sends the declaration of no real data only where it lifts the refusal: unmasked, of a sandbox that does not say', () => {
     const unknown = sandboxCheckpoint();
     const declared = { ...defaultReplayChoices(unknown), mask: false, noRealData: true as const };
@@ -307,6 +321,57 @@ describe('what a replay says beside its plan', () => {
     expect(said['storage'].text).toBe(
       'Data storage: about 4.2 MB, with 180 MB left in QA of 200 MB.',
     );
+  });
+
+  it('says what a masking replay masks, redacts, and where it read the org’s classification, as the command line does', () => {
+    const lines = replayLines(
+      infoOf(
+        plainSummary({
+          masked: {
+            fields: ['Account.Name', 'Contact.Badge__c', 'Contact.Email'],
+            unmaskedFreeText: [],
+            redactedFreeText: ['Case.Description'],
+            classified: ['Contact.Badge__c'],
+            classification: {
+              checkpoint: ['Contact'],
+              target: ['Account'],
+              detectorOnly: [{ object: 'Case', reason: 'insufficient access rights on object id' }],
+            },
+          },
+        }),
+        {
+          choices: {
+            ...defaultReplayChoices(readyCheckpoint()),
+            mask: true,
+            anonymizationMode: 'everything',
+          },
+        },
+      ),
+      'QA',
+      t,
+    );
+    const said = Object.fromEntries(lines.map((line) => [line.id, line]));
+    expect(said['masked-everything'].text).toBe(
+      'Masked in the mode everything: the names of people and companies, every part of an address and the birthdates too.',
+    );
+    expect(said['masked-classified'].text).toBe(
+      'Classified as personal by the org, masked: Contact.Badge__c.',
+    );
+    expect(said['classification-kept'].text).toBe(
+      'The org’s classification of Contact: as the take kept it.',
+    );
+    expect(said['classification-target'].text).toBe(
+      'The org’s classification of Account: as QA holds it, the checkpoint keeping none of it.',
+    );
+    expect(said['classification-not-read-Case']).toEqual({
+      id: 'classification-not-read-Case',
+      text: 'Case: the org’s classification could not be read, so it is masked by the detector alone: insufficient access rights on object id.',
+      warn: true,
+    });
+    expect(said['redacted-free-text'].text).toBe(
+      'Free text redacted where it stands, its emails, phone numbers and identifiers replaced: Case.Description.',
+    );
+    expect(said['unmasked-free-text']).toBeUndefined();
   });
 
   it('says the refusal its simulation found for the data storage, and the way out, as the command line does', () => {

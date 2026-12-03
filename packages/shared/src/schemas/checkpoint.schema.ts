@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { orgFieldClassificationSchema } from './forge.schema.js';
 
 /**
  * Zod schemas of a checkpoint's file and of the ids and names the
@@ -241,6 +242,27 @@ const developerNameSchema = z
   .max(80);
 
 /**
+ * How the org classified the fields a checkpoint holds, read at its take:
+ * `CheckpointReplayClassification`. Names and the org's own groups and level,
+ * never a value.
+ */
+const checkpointReplayClassificationSchema = z.object({
+  objects: z
+    .array(
+      z.object({
+        objectApiName: apiNameSchema,
+        fields: z
+          .record(apiNameSchema, orgFieldClassificationSchema)
+          .refine((fields) => Object.keys(fields).length <= 5_000, 'Too many classified fields'),
+      }),
+    )
+    .max(10_000),
+  refused: z
+    .array(z.object({ objectApiName: apiNameSchema, message: z.string().min(1).max(2_000) }))
+    .max(10_000),
+});
+
+/**
  * `replay.json.gz` once inflated: `CheckpointReplayAnnex`
  * (`types/checkpoint.types.ts`), pinned by the types' test. Every id is
  * checked for its kind, as a file another machine exported may name any:
@@ -287,6 +309,9 @@ export const checkpointReplayAnnexSchema = z.object({
   unread: z
     .array(z.object({ part: checkpointReplayAnnexPartSchema, reason: z.string().min(1).max(500) }))
     .max(4),
+  // Absent from an annex written before 1.87, and from a take of an org that
+  // holds no real data: SandForge 1.86 drops it, and reads the annex all the same.
+  classification: checkpointReplayClassificationSchema.optional(),
 });
 
 /** What `checkpoint.json` counts of its replay annex: `CheckpointReplayAnnexSummary`. */
@@ -487,6 +512,7 @@ export const checkpointReplayChoicesSchema = z.strictObject({
       'An object is linked twice',
     ),
   noRealData: z.literal(true).optional(),
+  anonymizationMode: z.enum(['standard', 'everything']).optional(),
 });
 
 // ─── The rewinds of an org (<store>/<org>/rewinds.ndjson) ────────────────────

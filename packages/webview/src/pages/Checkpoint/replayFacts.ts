@@ -7,6 +7,7 @@ import type {
   FrozenLoadPlanInfo,
   FrozenReplayInfo,
   OrgCheckpoint,
+  RunAnonymizationMode,
   SalesforceOrg,
 } from '@sandforge/shared';
 import { guardTierOf } from '@sandforge/shared';
@@ -71,15 +72,18 @@ export function replaySourceDataOf(
  * kept where the other org has them, no custom setting, emails and phone
  * numbers made unreachable — and masked when the data may be real, or does
  * not say: the guard refuses real data unmasked, and the person who knows a
- * sandbox's checkpoint holds none unticks it and says so.
+ * sandbox's checkpoint holds none unticks it and says so. Masked too in the
+ * mode `everything` (`sandforge.anonymization.mode`), as a Forge clone's
+ * switch is on in it: the person unticks it for a replay that masks nothing.
  */
 export function defaultReplayChoices(
   checkpoint: Pick<OrgCheckpoint, 'org'>,
+  mode: RunAnonymizationMode = 'standard',
 ): CheckpointReplayChoices {
   return {
     owners: 'same',
     customSettings: false,
-    mask: replaySourceDataOf(checkpoint.org).kind !== 'free',
+    mask: mode === 'everything' || replaySourceDataOf(checkpoint.org).kind !== 'free',
     contactPoints: 'neutralized',
     objects: [],
     excluded: [],
@@ -90,16 +94,25 @@ export function defaultReplayChoices(
 /**
  * The choices as they are sent: the declaration that the checkpoint holds
  * no real data only where it lifts something — unmasked, of a sandbox that
- * does not say — so the audit trail never keeps one nobody needed to make.
+ * does not say — so the audit trail never keeps one nobody needed to make;
+ * and, of a replay that masks, the mode `everything` when the panel's runs
+ * go in it, which masks every personal field.
  */
 export function replayChoicesSent(
   checkpoint: Pick<OrgCheckpoint, 'org'>,
   choices: CheckpointReplayChoices,
+  mode: RunAnonymizationMode = 'standard',
 ): CheckpointReplayChoices {
   const { noRealData, ...rest } = choices;
+  // The mode is the setting's, said here alone.
+  delete rest.anonymizationMode;
   const declared =
     noRealData === true && !choices.mask && replaySourceDataOf(checkpoint.org).kind === 'unknown';
-  return declared ? { ...rest, noRealData: true } : rest;
+  return {
+    ...rest,
+    ...(declared ? { noRealData: true as const } : {}),
+    ...(choices.mask && mode === 'everything' ? { anonymizationMode: 'everything' as const } : {}),
+  };
 }
 
 /**
@@ -244,6 +257,66 @@ export interface ReplayLine {
   text: string;
   /** Something that does not go across as it was, or is refused. */
   warn?: true;
+}
+
+/**
+ * What a replay that masks says of its masking beside the fields it masks,
+ * as the command line says it: the mode `everything`, the fields the org
+ * classifies, where the org's classification was read — as the take kept it,
+ * as the other org holds it, or not at all, an object masked by the detector
+ * alone flagged with why — and the free text redacted where it stands.
+ */
+function maskingLines(info: FrozenReplayInfo, target: string, t: Translate): ReplayLine[] {
+  const { masked } = info.summary;
+  const lines: ReplayLine[] = [];
+  if (info.choices.mask && info.choices.anonymizationMode === 'everything') {
+    lines.push({ id: 'masked-everything', text: t('checkpoint.replay.plan.maskedEverything') });
+  }
+  if ((masked.classified ?? []).length > 0) {
+    lines.push({
+      id: 'masked-classified',
+      text: t('checkpoint.replay.plan.classified', {
+        fields: (masked.classified ?? []).join(', '),
+      }),
+    });
+  }
+  const where = masked.classification;
+  if (where !== undefined && where.checkpoint.length > 0) {
+    lines.push({
+      id: 'classification-kept',
+      text: t('checkpoint.replay.plan.classificationKept', {
+        objects: where.checkpoint.join(', '),
+      }),
+    });
+  }
+  if (where !== undefined && where.target.length > 0) {
+    lines.push({
+      id: 'classification-target',
+      text: t('checkpoint.replay.plan.classificationTarget', {
+        objects: where.target.join(', '),
+        target,
+      }),
+    });
+  }
+  for (const each of where?.detectorOnly ?? []) {
+    lines.push({
+      id: `classification-not-read-${each.object}`,
+      text: t('checkpoint.replay.plan.classificationNotRead', {
+        object: each.object,
+        reason: each.reason,
+      }),
+      warn: true,
+    });
+  }
+  if ((masked.redactedFreeText ?? []).length > 0) {
+    lines.push({
+      id: 'redacted-free-text',
+      text: t('checkpoint.replay.plan.redacted', {
+        fields: (masked.redactedFreeText ?? []).join(', '),
+      }),
+    });
+  }
+  return lines;
 }
 
 /**
@@ -423,6 +496,7 @@ export function replayLines(info: FrozenReplayInfo, target: string, t: Translate
       text: t('checkpoint.replay.plan.masked', { fields: summary.masked.fields.join(', ') }),
     });
   }
+  lines.push(...maskingLines(info, target, t));
   if ((summary.masked.unmaskedFreeText ?? []).length > 0) {
     lines.push({
       id: 'unmasked-free-text',

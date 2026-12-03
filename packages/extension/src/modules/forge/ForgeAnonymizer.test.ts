@@ -580,4 +580,54 @@ describe('ForgeAnonymizer', () => {
       expect(kept.MailingState).not.toBeNull();
     });
   });
+
+  describe('a long text redacted in the mode standard', () => {
+    it('redacts the texts it is given where they stand, with the values the row was given, and touches nothing else', () => {
+      const salted = new ForgeAnonymizer(undefined, 'run-key');
+      const original = {
+        LastName: 'Quenneville',
+        Email: 'ottoline.q@mail.test',
+        Birthdate: '1984-03-09',
+        Description:
+          'Met Quenneville, 06 12 34 56 78, ottoline.q@mail.test. Wants the premium plan.',
+        Notes__c: 'Nothing about anyone.',
+      };
+
+      const [row] = salted.anonymize({
+        objectApiName: 'Contact',
+        records: [original],
+        sourceIds: ['003000000000001AAA'],
+        fields: [
+          { name: 'LastName', type: 'string' },
+          { name: 'Email', type: 'email' },
+        ],
+        methods: {},
+        redact: ['Description', 'Notes__c'],
+      });
+
+      expect(row.LastName).not.toBe('Quenneville');
+      expect(String(row.Description)).toContain(`Met ${String(row.LastName)}, `);
+      expect(String(row.Description)).toContain('Wants the premium plan.');
+      expect(String(row.Description)).not.toContain('06 12 34 56 78');
+      expect(String(row.Description)).not.toContain('ottoline.q@mail.test');
+      expect(row.Notes__c).toBe('Nothing about anyone.');
+      // A birthdate is the mode everything's alone: never emptied for a text redacted.
+      expect(row.Birthdate).toBe('1984-03-09');
+      expect(row).not.toHaveProperty('Id');
+    });
+
+    it('redacts a text of a row with no other field to mask', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Case',
+        records: [{ Subject: 'Refund', Description: 'Call 06 12 34 56 78 back.' }],
+        sourceIds: ['500000000000001AAA'],
+        fields: [],
+        methods: {},
+        redact: ['Description'],
+      });
+      expect(row.Subject).toBe('Refund');
+      expect(String(row.Description)).not.toContain('06 12 34 56 78');
+      expect(String(row.Description)).toMatch(/^Call .+ back\.$/);
+    });
+  });
 });

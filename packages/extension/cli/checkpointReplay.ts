@@ -31,8 +31,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  ANONYMIZE_EVERYTHING_FLAG,
   checkpointIdSchema,
   checkpointReplayChoicesSchema,
+  commandLineRunMode,
   type CheckpointArchiveHeader,
   type CheckpointListEntry,
   type CheckpointReplayChoices,
@@ -93,6 +95,7 @@ import {
 const CHOICE_SWITCHES = [
   '--custom-settings',
   '--mask',
+  ANONYMIZE_EVERYTHING_FLAG,
   '--keep-contact-points',
   '--no-real-data',
 ] as const;
@@ -196,8 +199,15 @@ const FLAG_OF_CHOICE: Readonly<Record<string, string>> = {
  * cannot run is said before any org is reached.
  *
  * @param args - The line after the program and the script, its command first.
+ * @param env - The environment, for `SANDFORGE_ANONYMIZATION`: a replay or its
+ *   dry run masks every personal field when it says `everything`, as
+ *   `--anonymize-everything` asks.
  */
-export function parseReplay(args: readonly string[], refuse: (line: string) => never): ReplayAsked {
+export function parseReplay(
+  args: readonly string[],
+  refuse: (line: string) => never,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ReplayAsked {
   const has = (flag: string): boolean => args.includes(flag);
   const values = (flag: string): string[] => {
     const out: string[] = [];
@@ -347,16 +357,23 @@ export function parseReplay(args: readonly string[], refuse: (line: string) => n
   const ownerMapFile = single('--owner-map');
   const ownerMap =
     ownerMapFile !== undefined ? jsonFileOf('--owner-map', ownerMapFile, refuse) : undefined;
+  // The flag, or the variable, as a clone reads them: every personal field
+  // masked, which is masking. A verification and a removal take the choices
+  // of the replay they read, and neither.
+  const everything =
+    (action === 'replay' || action === 'dryRun') &&
+    commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env) === 'everything';
   const asked = {
     owners,
     ...(ownerMap !== undefined ? { ownerMap } : {}),
     customSettings: has('--custom-settings'),
-    mask: has('--mask'),
+    mask: has('--mask') || everything,
     contactPoints: has('--keep-contact-points') ? 'kept' : 'neutralized',
     objects: once(objects),
     excluded: once(excluded),
     link,
     ...(has('--no-real-data') ? { noRealData: true } : {}),
+    ...(everything ? { anonymizationMode: 'everything' } : {}),
   };
   const checked = checkpointReplayChoicesSchema.safeParse(asked);
   if (!checked.success) {
@@ -631,6 +648,59 @@ const RECORD_TYPE_WORDS: Readonly<
 };
 
 /**
+ * What a replay that masks says of its masking: the fields it masks, those
+ * the org classifies among them, where it read the org's classification —
+ * as the take kept it, as the other org holds it, or neither, each object
+ * masked by the detector alone said with why —, the free text it redacts
+ * where it stands, and the mode `everything` when it masks in it.
+ */
+export function replayMaskingLines(
+  info: Pick<FrozenReplayInfo, 'summary' | 'choices' | 'target'>,
+): string[] {
+  const { masked } = info.summary;
+  const lines: string[] = [];
+  if (masked.fields.length > 0) lines.push(`masked: ${someOf(masked.fields)}`);
+  if (info.choices.mask && info.choices.anonymizationMode === 'everything') {
+    lines.push(
+      'masked in the mode everything: the names of people and companies, every part of an ' +
+        'address and the birthdates too',
+    );
+  }
+  if ((masked.classified ?? []).length > 0) {
+    lines.push(`classified as personal by the org, masked: ${someOf(masked.classified ?? [])}`);
+  }
+  const where = masked.classification;
+  if (where !== undefined) {
+    if (where.checkpoint.length > 0) {
+      lines.push(`classification: as the take kept it, for ${someOf(where.checkpoint)}`);
+    }
+    if (where.target.length > 0) {
+      lines.push(
+        `classification: as ${info.target.name} holds it, for ${someOf(where.target)} — the ` +
+          'checkpoint keeps none of it',
+      );
+    }
+    for (const each of where.detectorOnly) {
+      lines.push(
+        `classification not read for ${each.object}: masked by the detector alone — ${each.reason}`,
+      );
+    }
+  }
+  if ((masked.redactedFreeText ?? []).length > 0) {
+    lines.push(
+      'redacted where it stands, free text whose emails, phone numbers and identifiers are ' +
+        `replaced: ${someOf(masked.redactedFreeText ?? [])}`,
+    );
+  }
+  if ((masked.unmaskedFreeText ?? []).length > 0) {
+    lines.push(
+      `not masked, free text the masking does not read: ${someOf(masked.unmaskedFreeText ?? [])}`,
+    );
+  }
+  return lines;
+}
+
+/**
  * What a replay says beside its plan: every record that does not go across
  * as it was, with why and what changes it, so that a success hides nothing.
  */
@@ -729,12 +799,7 @@ export function replayDetailLines(info: FrozenReplayInfo): string[] {
         'it are refused',
     );
   }
-  if (summary.masked.fields.length > 0) lines.push(`masked: ${someOf(summary.masked.fields)}`);
-  if ((summary.masked.unmaskedFreeText ?? []).length > 0) {
-    lines.push(
-      `not masked, free text the masking does not read: ${someOf(summary.masked.unmaskedFreeText ?? [])}`,
-    );
-  }
+  lines.push(...replayMaskingLines(info));
   lines.push(
     summary.contactPoints === 'neutralized'
       ? 'emails and phone numbers made unreachable (.invalid, numbers that ring nobody); ' +
@@ -1352,7 +1417,13 @@ export function replayFlagsOf(asked: ReplayAsked): string {
     asked.ownerMapFile !== undefined ? ` --owner-map ${typedWord(asked.ownerMapFile)}` : '',
     ...choices.link.map((link) => ` --link ${link.objectApiName}=${link.fields.join(',')}`),
     choices.customSettings ? ' --custom-settings' : '',
-    choices.mask ? ' --mask' : '',
+    // Said whole, whether the flag or the variable asked it: the line typed
+    // where the variable is not set does the same.
+    choices.anonymizationMode === 'everything'
+      ? ` ${ANONYMIZE_EVERYTHING_FLAG}`
+      : choices.mask
+        ? ' --mask'
+        : '',
     choices.contactPoints === 'kept' ? ' --keep-contact-points' : '',
     choices.noRealData ? ' --no-real-data' : '',
     asked.configFile !== undefined ? ` --replay-config ${typedWord(asked.configFile)}` : '',

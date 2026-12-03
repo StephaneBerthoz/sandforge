@@ -244,6 +244,47 @@ describe('the replay annex of a checkpoint', () => {
     ).toBe(false);
   });
 
+  it('keeps how the org classified the fields it holds, read at the take of a sandbox that may hold real data', () => {
+    const classification = {
+      objects: [
+        {
+          objectApiName: 'Contact',
+          fields: {
+            Badge_Number__c: { complianceGroups: ['GDPR'], classification: 'PII' },
+            Card__c: {
+              complianceGroups: ['PCI'],
+              sensitivityLevel: 'Restricted',
+              classification: 'PCI',
+            },
+          },
+        },
+        { objectApiName: 'Account', fields: {} },
+      ],
+      refused: [{ objectApiName: 'Case', message: 'insufficient access rights on object id' }],
+    };
+    const parsed = checkpointReplayAnnexSchema.parse({ ...annex(), classification });
+    expect(parsed.classification).toEqual(classification);
+    // An annex written before 1.87 keeps none, and reads as it did.
+    expect(checkpointReplayAnnexSchema.parse(annex())).not.toHaveProperty('classification');
+    for (const wrong of [
+      { ...classification, objects: [{ objectApiName: 'Contact', fields: { "X' OR": {} } }] },
+      {
+        ...classification,
+        objects: [
+          {
+            objectApiName: 'Contact',
+            fields: { Badge_Number__c: { complianceGroups: [], classification: 'Secret' } },
+          },
+        ],
+      },
+      { ...classification, refused: [{ objectApiName: 'Case', message: '' }] },
+    ]) {
+      expect(
+        checkpointReplayAnnexSchema.safeParse({ ...annex(), classification: wrong }).success,
+      ).toBe(false);
+    }
+  });
+
   it('refuses a part it does not know among those unread, and a version of the file it does not read', () => {
     expect(
       checkpointReplayAnnexSchema.safeParse({
@@ -299,6 +340,14 @@ describe('what a replay is asked', () => {
       noRealData: true,
     });
     expect(checkpointReplayChoicesSchema.parse(every)).toEqual(every);
+  });
+
+  it('reads the mode a masking replay goes in, everything as the flag, the variable or the setting asks it', () => {
+    const everything = choices({ mask: true, anonymizationMode: 'everything' });
+    expect(checkpointReplayChoicesSchema.parse(everything)).toEqual(everything);
+    expect(
+      checkpointReplayChoicesSchema.safeParse(choices({ anonymizationMode: 'all' })).success,
+    ).toBe(false);
   });
 
   it('refuses a choice it does not know, rather than replay otherwise than asked', () => {

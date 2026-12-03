@@ -124,6 +124,10 @@ interface World {
   asked: string[];
   /** Every object the other org was asked to describe, in order. */
   described: string[];
+  /** Every Tooling statement the other org was sent, in order. */
+  toolingAsked: string[];
+  /** The fields the other org classifies in GDPR, by object. */
+  classified: Record<string, string[]>;
 }
 
 /** Two accounts and two contacts under each, owned by a user of the checkpoint's org. */
@@ -154,7 +158,10 @@ function accountsAndContacts() {
  * the memory org, its describes as the replay's fixture gives them, what it
  * has left today, and the user the session writes as.
  */
-function connectionOf(world: Pick<World, 'target' | 'asked' | 'described'>) {
+function connectionOf(
+  world: Pick<World, 'target' | 'asked' | 'described'> &
+    Partial<Pick<World, 'toolingAsked' | 'classified'>>,
+) {
   const { target } = world;
   const org = target.org;
   return {
@@ -186,7 +193,23 @@ function connectionOf(world: Pick<World, 'target' | 'asked' | 'described'>) {
     },
     describeGlobal: () => org.describeGlobal(),
     tooling: {
-      query: async () => ({ totalSize: 0, done: true, records: [] }),
+      // `FieldDefinition` answers the fields the org classifies, each row with its object.
+      query: async (soql: string) => {
+        world.toolingAsked?.push(soql);
+        const records = /FROM FieldDefinition/.test(soql)
+          ? Object.entries(world.classified ?? {}).flatMap(([object, fields]) =>
+              soql.includes(`'${object}'`)
+                ? fields.map((field) => ({
+                    EntityDefinition: { QualifiedApiName: object },
+                    QualifiedApiName: field,
+                    ComplianceGroup: 'GDPR',
+                    IsFieldHistoryTracked: false,
+                  }))
+                : [],
+            )
+          : [];
+        return { totalSize: records.length, done: true, records };
+      },
       queryMore: async () => ({ totalSize: 0, done: true, records: [] }),
       describeGlobal: async () => ({ sobjects: [] }),
     },
@@ -255,6 +278,8 @@ async function worldOf(
     configStore,
     asked: [],
     described: [],
+    toolingAsked: [],
+    classified: {},
   } as unknown as World;
   vi.mocked(getJsforceConnection).mockImplementation(async () => connectionOf(world) as never);
   let n = 0;
@@ -470,6 +495,34 @@ describe('frozen:load:preview of a checkpoint replayed', () => {
       outcome: 'success',
       details: { replaySource: 'unknown', replayNoRealDataDeclared: true, replayMasked: false },
     });
+  });
+
+  it('masks what the other org classifies, read there for a checkpoint that keeps no classification, and says where it read it', async () => {
+    const world = await worldOf();
+    world.classified = { Account: ['Name'] };
+
+    const answers = await send(world, 'frozen:load:preview', { replay: replayOf({ mask: true }) });
+
+    const replay = answers('frozen:load:preview:response')[0].payload.replay as FrozenReplayInfo;
+    expect(world.toolingAsked.filter((soql) => /FieldDefinition/.test(soql))).toEqual([
+      expect.stringContaining(
+        "FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName IN ('Account', 'Contact')",
+      ),
+    ]);
+    expect(replay.summary.masked).toMatchObject({
+      classified: ['Account.Name'],
+      classification: { checkpoint: [], target: ['Account', 'Contact'], detectorOnly: [] },
+    });
+    expect(replay.summary.masked.fields).toContain('Account.Name');
+  });
+
+  it('asks the other org no classification of a replay that does not mask', async () => {
+    const world = await worldOf();
+    world.classified = { Account: ['Name'] };
+
+    await send(world, 'frozen:load:preview', { replay: replayOf() });
+
+    expect(world.toolingAsked.filter((soql) => /FieldDefinition/.test(soql))).toEqual([]);
   });
 
   it('says the refusal a replay would meet past the storage the other org has left, with the way to replay fewer objects', async () => {

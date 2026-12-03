@@ -193,6 +193,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
+import { readOrgClassification, toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
@@ -3167,6 +3168,16 @@ export class FrozenDatasetHandler implements DomainHandler {
       runningUserId: replay.target.runningUserId,
       tier: replay.target.tier,
       ...(replay.target.username !== undefined ? { username: replay.target.username } : {}),
+      // A replay that masks reads how the other org classifies what the
+      // checkpoint keeps no classification of: a sandbox of the same
+      // production carries the same.
+      readClassification: async (objects) =>
+        readOrgClassification(
+          toolingReadOf(
+            await getJsforceConnection(targetOrgId, this.deps.orgRegistry, this.deps.orgManager),
+          ),
+          objects,
+        ),
       targetName: replay.target.name,
     });
     if ('refusal' in converted) {

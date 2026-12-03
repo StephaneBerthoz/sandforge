@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CheckpointReplayChoices } from '@sandforge/shared';
+import type { CheckpointReplayChoices, CheckpointReplayClassification } from '@sandforge/shared';
 
 import { getJsforceConnection } from '../../../core/connection/ConnectionHelper.js';
 import { MEMORY_ORG_USER } from '../../../test/memoryRemovalOrg.js';
@@ -29,11 +29,13 @@ import {
   replayReferenceIdOf,
   surveyCheckpoint,
   type ReplayConversion,
+  type ReplayConvertInput,
 } from './checkpointToDataset.js';
 import {
   SOURCE_ORG_ID,
   TARGET_ORG_ID,
   ReplayTargetOrg,
+  describedFields,
   fabricateCheckpoint,
   idOf,
   settingFields,
@@ -412,9 +414,11 @@ async function converted(
   spec: CheckpointSpec = sandboxCheckpoint(),
   target: ReplayTargetOrg = scratchTarget(),
   choices: Partial<CheckpointReplayChoices> = {},
+  extra: Partial<ReplayConvertInput> = {},
 ): Promise<{ conversion: ReplayConversion; made: Fabricated; target: ReplayTargetOrg }> {
   const made = await fabricateCheckpoint(storeIn(), spec);
   const result = await convertCheckpoint({
+    ...extra,
     folder: made.folder,
     checkpoint: made.checkpoint,
     annex: await readReplayAnnex(made.folder),
@@ -702,7 +706,7 @@ describe('the choices of a replay', () => {
     });
   });
 
-  it('masks personal data when asked, names the fields masked and the free texts it does not read', async () => {
+  it('masks personal data when asked, names the fields masked and the free text it redacts where it stands', async () => {
     const { conversion } = await converted(undefined, undefined, { mask: true });
 
     const contact = recordOf(conversion.dataset, 'Contact', C1);
@@ -716,7 +720,9 @@ describe('the choices of a replay', () => {
         'Contact.LastName',
       ]),
     );
-    expect(conversion.summary.masked.unmaskedFreeText).toContain('Opportunity.Description');
+    // Free text is no longer written as read: redacted where it stands, and named.
+    expect(conversion.summary.masked.redactedFreeText).toContain('Opportunity.Description');
+    expect(conversion.summary.masked.unmaskedFreeText).toEqual([]);
     // A lookup is never masked.
     expect(contact?.fields.AccountId).toBe(ref('Account', A1));
   });
@@ -919,6 +925,179 @@ describe('what the other org is', () => {
     await expect(load('production')).rejects.toMatchObject({ code: 'non-sandbox' });
     await expect(load('staging')).rejects.toMatchObject({ code: 'non-sandbox' });
     await expect(load('scratch')).resolves.toBeUndefined();
+  });
+});
+
+describe('the masking of a replay, as Forge’s since 1.86', () => {
+  const GDPR = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+  const ADDRESS_NOTE =
+    'Met Ottoline Quenneville; call 06 12 34 56 78 or write to ottoline.q@mail.test.';
+
+  /** A Partial Copy's checkpoint of an account and a contact, its annex as the take kept it. */
+  function partialCopy(classification?: CheckpointReplayClassification): CheckpointSpec {
+    const base = sandboxCheckpoint();
+    return {
+      org: { dataStorageMaxMB: 5120 },
+      objects: [
+        {
+          objectApiName: 'Account',
+          rows: [
+            {
+              Id: A1,
+              Name: 'Acme',
+              OwnerId: KEPT,
+              RecordTypeId: BUSINESS,
+              CurrencyIsoCode: 'USD',
+              IsPersonAccount: false,
+            },
+          ],
+        },
+        {
+          objectApiName: 'Contact',
+          rows: [
+            {
+              Id: C1,
+              FirstName: 'Ottoline',
+              LastName: 'Quenneville',
+              Email: 'ottoline.q@mail.test',
+              Badge__c: 'B-1234',
+              MailingCity: 'Lyon',
+              Description: ADDRESS_NOTE,
+              AccountId: A1,
+              OwnerId: KEPT,
+              IsPersonAccount: false,
+            },
+          ],
+        },
+      ],
+      annex: {
+        ...(base.annex as NonNullable<CheckpointSpec['annex']>),
+        ...(classification !== undefined ? { classification } : {}),
+      },
+    };
+  }
+
+  /** The other org, whose contacts hold the badge, the city and the description too. */
+  function targetWithContactFields(): ReplayTargetOrg {
+    const field = (name: string, type: string, length: number) => ({
+      name,
+      type,
+      createable: true,
+      nillable: true,
+      defaultedOnCreate: false,
+      length,
+    });
+    return scratchTarget().withObject('Contact', [
+      ...describedFields({ personAccounts: true, multiCurrency: true }).Contact,
+      field('Badge__c', 'string', 40),
+      field('MailingCity', 'string', 40),
+      field('Description', 'textarea', 32000),
+    ]);
+  }
+
+  const contactOf = (conversion: ReplayConversion) =>
+    recordOf(conversion.dataset, 'Contact', C1)?.fields ?? {};
+
+  it('masks what the org classified, as the take kept it, beside what the detector names, and redacts the free text', async () => {
+    const readClassification = vi.fn();
+    const { conversion } = await converted(
+      partialCopy({
+        objects: [
+          { objectApiName: 'Account', fields: {} },
+          { objectApiName: 'Contact', fields: { Badge__c: GDPR } },
+        ],
+        refused: [],
+      }),
+      targetWithContactFields(),
+      { mask: true },
+      { readClassification },
+    );
+
+    const contact = contactOf(conversion);
+    expect(contact.Badge__c).not.toBe('B-1234');
+    expect(contact.LastName).not.toBe('Quenneville');
+    // Redacted where it stands: the number, the address and the name replaced, the rest kept.
+    const note = String(contact.Description);
+    expect(note).toMatch(/^Met .+; call .+ or write to .+\.$/);
+    for (const held of ['06 12 34 56 78', 'ottoline.q@mail.test', 'Quenneville', 'Ottoline']) {
+      expect(note).not.toContain(held);
+    }
+    // The mode standard leaves a city to the detector, which does not name it.
+    expect(contact.MailingCity).toBe('Lyon');
+    expect(conversion.summary.masked).toMatchObject({
+      classified: ['Contact.Badge__c'],
+      redactedFreeText: ['Contact.Description'],
+      unmaskedFreeText: [],
+      classification: { checkpoint: ['Account', 'Contact'], target: [], detectorOnly: [] },
+    });
+    expect(conversion.summary.masked.fields).toEqual(
+      expect.arrayContaining(['Contact.Badge__c', 'Contact.LastName', 'Contact.Email']),
+    );
+    expect(conversion.summary.masked.fields).not.toContain('Contact.Description');
+    // What the take kept is read: the other org is not asked.
+    expect(readClassification).not.toHaveBeenCalled();
+  });
+
+  it('reads the other org’s classification for a checkpoint that keeps none, and names an object masked by the detector alone', async () => {
+    const readClassification = vi.fn(async (objects: readonly string[]) => ({
+      objects: new Map(
+        objects.map((object) => [
+          object,
+          object === 'Contact'
+            ? { fields: new Map([['badge__c', { name: 'Badge__c', classification: GDPR }]]) }
+            : { fields: new Map(), refused: 'insufficient access rights on object id' },
+        ]),
+      ),
+      requests: 1,
+    }));
+
+    const { conversion } = await converted(
+      partialCopy(),
+      targetWithContactFields(),
+      { mask: true },
+      { readClassification },
+    );
+
+    expect(readClassification).toHaveBeenCalledWith(['Account', 'Contact']);
+    expect(contactOf(conversion).Badge__c).not.toBe('B-1234');
+    expect(conversion.summary.masked.classification).toEqual({
+      checkpoint: [],
+      target: ['Contact'],
+      detectorOnly: [{ object: 'Account', reason: 'insufficient access rights on object id' }],
+    });
+  });
+
+  it('asks no org the classification of a replay that does not mask, and masks nothing', async () => {
+    const readClassification = vi.fn();
+    const { conversion } = await converted(
+      partialCopy(),
+      targetWithContactFields(),
+      { noRealData: true },
+      { readClassification },
+    );
+    expect(readClassification).not.toHaveBeenCalled();
+    expect(contactOf(conversion).Description).toBe(ADDRESS_NOTE);
+    expect(conversion.summary.masked).toEqual({ fields: [] });
+  });
+
+  it('masks every personal field in the mode everything: the names of people and companies and every part of an address', async () => {
+    const { conversion } = await converted(partialCopy(), targetWithContactFields(), {
+      mask: true,
+      anonymizationMode: 'everything',
+    });
+
+    const contact = contactOf(conversion);
+    expect(contact.MailingCity).not.toBe('Lyon');
+    expect(contact.FirstName).not.toBe('Ottoline');
+    expect(recordOf(conversion.dataset, 'Account', A1)?.fields.Name).not.toBe('Acme');
+    // Its free text is redacted where it stands, as the mode redacts it: not emptied.
+    expect(String(contact.Description)).toMatch(/^Met .+; call .+ or write to .+\.$/);
+    expect(String(contact.Description)).not.toContain('06 12 34 56 78');
+    expect(conversion.summary.masked.fields).toEqual(
+      expect.arrayContaining(['Account.Name', 'Contact.FirstName', 'Contact.MailingCity']),
+    );
+    expect(conversion.summary.masked.redactedFreeText).toEqual(['Contact.Description']);
+    expect(conversion.summary.masked.fields).not.toContain('Contact.Description');
   });
 });
 

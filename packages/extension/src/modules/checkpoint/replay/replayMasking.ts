@@ -1,0 +1,133 @@
+/**
+ * What a replay that masks does to each field of an object it writes: the
+ * rule Forge's clone follows since 1.86, read on the other org's describe.
+ *
+ * - The fields the detector names by their API name and type are masked, each
+ *   with the method of its category.
+ * - So are the fields the org's classification designates as personal
+ *   (`replayClassification.ts`), a date, a picklist or a number among them:
+ *   a field an admin put in GDPR is about someone whatever its type. A field
+ *   classified PCI takes the method of financial data.
+ * - In the mode `everything`, the fields it adds are masked too: the names of
+ *   people and companies, every part of an address, the birthdates
+ *   (`everythingKindOf`).
+ * - The free text neither names is redacted where it stands: the email
+ *   addresses, phone numbers and identifiers it holds, and the values the
+ *   record's masked fields held, replaced; the rest of the text kept. It was
+ *   written as read, and named.
+ *
+ * A field the other org does not let an insert set is never masked: the
+ * replay does not write it. Pure: no org, no value read.
+ */
+
+import type { OrgFieldClassification, RunAnonymizationMode } from '@sandforge/shared';
+import { type PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
+import { everythingFieldNames, everythingKindOf } from '../../dataops/everyPersonalField.js';
+import { holdsValue } from '../../dataops/personalDataFields.js';
+import type { PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
+
+/** The types whose values are no personal datum the detector reads: ids, flags, numbers and dates. */
+const NOT_DETECTED_TYPES: ReadonlySet<string> = new Set([
+  'id',
+  'reference',
+  'boolean',
+  'double',
+  'int',
+  'long',
+  'percent',
+  'currency',
+  'date',
+  'datetime',
+  'time',
+  'picklist',
+  'multipicklist',
+]);
+
+/** A field of the other org's describe that the records replayed hold. */
+export interface ReplayMaskedField {
+  name: string;
+  type: string;
+  createable: boolean;
+  updateable?: boolean;
+  /** The most characters the field takes, when the describe says. */
+  length?: number;
+}
+
+/** What a replay masks of one object. */
+export interface ReplayMasking {
+  /** The fields masked, as the anonymizer takes them. */
+  fields: PIIFieldInfo[];
+  /** Of `fields`, those the org's classification names. */
+  classified: string[];
+  /**
+   * The free text redacted where it stands: in the mode `standard`, beside
+   * `fields`, as the anonymizer's `redact`; in the mode `everything`, among
+   * them, which the mode redacts itself.
+   */
+  redacted: string[];
+}
+
+/**
+ * What a replay masks of an object: see the module's comment.
+ *
+ * @param objectApiName - The object.
+ * @param fields - The other org's fields its records hold.
+ * @param classified - The fields the org's classification designates as
+ *   personal, by API name in lower case; empty when it was not read.
+ * @param mode - The mode the replay masks in.
+ * @param detector - The personal data detector.
+ */
+export function replayMaskingOf(
+  objectApiName: string,
+  fields: readonly ReplayMaskedField[],
+  classified: ReadonlyMap<string, OrgFieldClassification>,
+  mode: RunAnonymizationMode,
+  detector: PIIDetector,
+): ReplayMasking {
+  const written = fields.filter((field) => field.createable);
+  const detected = new Set(
+    personalFieldsByApiName(
+      detector,
+      written
+        .filter((field) => !NOT_DETECTED_TYPES.has(field.type.toLowerCase()))
+        .map((field) => ({ name: field.name, type: field.type })),
+    ),
+  );
+  const byClassification = new Set(
+    written
+      .filter((field) => holdsValue(field) && classified.has(field.name.toLowerCase()))
+      .map((field) => field.name),
+  );
+  const named = written
+    .filter((field) => detected.has(field.name) || byClassification.has(field.name))
+    .map((field) => field.name);
+  const added = new Set(
+    mode === 'everything' ? everythingFieldNames(objectApiName, written, named) : [],
+  );
+  const masked = written.filter(
+    (field) =>
+      detected.has(field.name) || byClassification.has(field.name) || added.has(field.name),
+  );
+  const maskedNames = new Set(masked.map((field) => field.name));
+  const redacted =
+    mode === 'everything'
+      ? masked.filter((field) => everythingKindOf(objectApiName, field) === 'free_text')
+      : written.filter(
+          (field) => field.type.toLowerCase() === 'textarea' && !maskedNames.has(field.name),
+        );
+  return {
+    fields: masked.map((field) => {
+      const org = classified.get(field.name.toLowerCase());
+      return {
+        name: field.name,
+        type: field.type,
+        ...(field.length !== undefined ? { length: field.length } : {}),
+        ...(byClassification.has(field.name) && org !== undefined
+          ? { classification: org.classification }
+          : {}),
+      };
+    }),
+    classified: masked.filter((field) => byClassification.has(field.name)).map((f) => f.name),
+    redacted: redacted.map((field) => field.name),
+  };
+}

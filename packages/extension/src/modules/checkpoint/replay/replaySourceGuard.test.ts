@@ -352,4 +352,28 @@ describe('what the audit trail keeps of a replay', () => {
       ),
     ).not.toHaveProperty('replayNoRealDataDeclared');
   });
+
+  it('keeps the mode everything of a replay that masked in it, and no mode of one that did not mask', () => {
+    expect(
+      replayAuditDetails(
+        checkpointOf({ dataStorageMaxMB: 5120 }),
+        { ...CHOICES, mask: true, anonymizationMode: 'everything' },
+        OTHER,
+      ),
+    ).toMatchObject({ replayMasked: true, replayAnonymizationMode: 'everything' });
+    expect(
+      replayAuditDetails(
+        checkpointOf({ tier: 'scratch' }),
+        { ...CHOICES, anonymizationMode: 'everything' },
+        OTHER,
+      ),
+    ).not.toHaveProperty('replayAnonymizationMode');
+    expect(
+      replayAuditDetails(
+        checkpointOf({ dataStorageMaxMB: 5120 }),
+        { ...CHOICES, mask: true },
+        OTHER,
+      ),
+    ).not.toHaveProperty('replayAnonymizationMode');
+  });
 });

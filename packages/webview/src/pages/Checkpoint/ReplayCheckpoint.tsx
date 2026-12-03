@@ -13,6 +13,7 @@ import type {
   SalesforceOrg,
 } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { defaultRunMode, useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { OrgDropdown } from '../../components/ui/OrgDropdown';
@@ -129,8 +130,11 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
   const pageOrgName = orgDisplayName(org);
   const targets = replayTargetsOf(orgs, org, entry);
   const [targetOrgId, setTargetOrgId] = useState<string>(targets.refreshed?.id ?? '');
+  // `sandforge.anonymization.mode`: in `everything`, a replay that masks
+  // masks every personal field, and masks by default.
+  const mode = defaultRunMode(useAnonymizationModeStore((s) => s.setting));
   const [choices, setChoices] = useState<CheckpointReplayChoices>(() =>
-    defaultReplayChoices(checkpoint),
+    defaultReplayChoices(checkpoint, mode),
   );
   const [replace, setReplace] = useState(false);
   const [muteAutomation, setMuteAutomation] = useState(false);
@@ -155,7 +159,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
     organizationId: entry.organizationId,
     checkpointId: entry.checkpointId,
   };
-  const sent = replayChoicesSent(checkpoint, choices);
+  const sent = replayChoicesSent(checkpoint, choices, mode);
   const askKey = replayAskKey(targetOrgId, sent, replace);
   const inPlace = targetOrgId !== '' ? replayInto(entry, targetOrgId) : undefined;
   const replaceOffered = inPlace !== undefined && inPlace.inPlace > 0;

@@ -35,7 +35,11 @@
  *      itself; a currency the other org has not activated refuses its rows;
  *      a single-currency org takes the amounts as they are, in its currency;
  *    - email addresses and phone numbers are made unreachable unless kept,
- *      then personal data masked when asked.
+ *      then personal data masked when asked, as Forge masks it: what the
+ *      detector names and the org classifies — as the take kept its
+ *      classification, or as the other org holds it —, what the mode
+ *      `everything` adds, and the free text redacted where it stands
+ *      (`replayMasking.ts`).
  *
  * What does not go across as it was is said in the summary
  * (`CheckpointReplaySummary`): a success hides nothing.
@@ -66,9 +70,10 @@ import { canonicalRecordId } from '../../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../../core/common/soqlValidator.js';
 import { qualifiedRecordTypeName } from '../../../core/metadata/recordTypeNames.js';
-import { PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
+import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
+import type { OrgClassificationRead } from '../../../core/precheck/readOrgClassification.js';
 import type { FieldInfo } from '../../forge/ForgeExecutor.js';
-import { ForgeAnonymizer, type PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
+import { ForgeAnonymizer } from '../../forge/ForgeAnonymizer.js';
 import { ContactPointNeutralizer } from '../../forge/stages/ContactPointNeutralizer.js';
 import type {
   TargetFieldDescribe,
@@ -86,6 +91,12 @@ import { PERSON_ACCOUNT_FLAG, SNAPSHOT_STAMPS } from '../checkpointFields.js';
 import { heldFileLinks } from '../checkpointFiles.js';
 import { FILE_LINK_OBJECT } from '../checkpointScope.js';
 import { SnapshotIndex } from '../snapshotIndex.js';
+import {
+  classificationAskedOfTarget,
+  classificationSummaryOf,
+  replayClassificationOf,
+} from './replayClassification.js';
+import { replayMaskingOf } from './replayMasking.js';
 import {
   holdsFileContent,
   replayableObjectsOf,
@@ -432,6 +443,12 @@ export interface ReplayTarget {
   profiles: ReadonlySet<string>;
   /** The files it holds of those linked to a record replayed, by key. */
   files: ReadonlySet<string>;
+  /**
+   * Of a replay that masks, how it classifies the fields of the objects
+   * replayed the checkpoint keeps no classification of, by object as asked.
+   * Absent when it was not asked.
+   */
+  classification?: OrgClassificationRead['objects'];
   /** The requests the reads sent: what the replay's API budget counts. */
   requests: number;
 }
@@ -452,6 +469,13 @@ export interface ReplayTargetRead {
   tier: 'sandbox' | 'scratch' | 'developer';
   /** The username the replay connects as. */
   username?: string;
+  /**
+   * How the org classifies the fields of some objects (`readOrgClassification`):
+   * read by a replay that masks, of the objects the checkpoint keeps no
+   * classification of. Absent, it reads none, and those objects are masked
+   * by the detector alone, as the summary says.
+   */
+  readClassification?: (objectApiNames: readonly string[]) => Promise<OrgClassificationRead>;
   source: ReplaySource;
   survey: ReplaySurvey;
 }
@@ -731,6 +755,24 @@ export async function readReplayTarget(read: ReplayTargetRead): Promise<ReplayTa
     }
   }
 
+  // A replay that masks reads how the org classifies the fields of what it
+  // writes: of the objects the take kept no classification of, the other
+  // org's, which a sandbox of the same production shares.
+  let classification: ReplayTarget['classification'];
+  if (source.choices.mask && read.readClassification !== undefined) {
+    const asked = classificationAskedOfTarget(
+      source.annex?.classification,
+      survey.objects.replayed
+        .map((object) => object.objectApiName)
+        .filter((name) => describes.get(name)?.createable !== false && !missing.has(name)),
+    );
+    if (asked.length > 0) {
+      const answer = await read.readClassification(asked);
+      requests += answer.requests;
+      classification = answer.objects;
+    }
+  }
+
   return {
     organizationId: eighteen(read.organizationId),
     runningUserId: eighteen(read.runningUserId),
@@ -746,6 +788,7 @@ export async function readReplayTarget(read: ReplayTargetRead): Promise<ReplayTa
     customSettings,
     profiles,
     files,
+    ...(classification !== undefined ? { classification } : {}),
     requests,
   };
 }
@@ -877,23 +920,6 @@ function lengthOf(field: TargetFieldDescribe): number | undefined {
   const length = (field as TargetFieldDescribe & { length?: unknown }).length;
   return typeof length === 'number' && length > 0 ? length : undefined;
 }
-
-/** The types whose values are no personal datum a masking reads: ids, flags, numbers and dates. */
-const NOT_MASKED_TYPES: ReadonlySet<string> = new Set([
-  'id',
-  'reference',
-  'boolean',
-  'double',
-  'int',
-  'long',
-  'percent',
-  'currency',
-  'date',
-  'datetime',
-  'time',
-  'picklist',
-  'multipicklist',
-]);
 
 /**
  * Convert the checkpoint: see the module's comment. Refused when the owners
@@ -1350,12 +1376,23 @@ export async function checkpointToDataset(
   }
 
   // Contact points, then masking: what the replay writes never reaches a
-  // real person unless asked, and personal data goes masked when asked.
+  // real person unless asked, and personal data goes masked when asked, as
+  // Forge masks it (`replayMasking.ts`): the detector's fields and the org's
+  // classification, the mode's, and the free text redacted where it stands.
   const neutralizer = new ContactPointNeutralizer(input.salt);
   const anonymizer = choices.mask ? new ForgeAnonymizer(undefined, input.salt) : undefined;
   const detector = choices.mask ? new PIIDetector() : undefined;
+  const mode = choices.anonymizationMode ?? 'standard';
+  const classifications = choices.mask
+    ? replayClassificationOf(
+        replayed.map((object) => object.objectApiName),
+        annex?.classification,
+        target.classification,
+      )
+    : undefined;
   const masked: string[] = [];
-  const unmaskedFreeText: string[] = [];
+  const classified: string[] = [];
+  const redacted: string[] = [];
   for (const [objectApiName, list] of records) {
     const describe = target.describes.get(objectApiName);
     if (describe === undefined) continue;
@@ -1378,35 +1415,40 @@ export async function checkpointToDataset(
       if (neutralize) for (const record of list) neutralize(record.fields);
     }
     if (anonymizer === undefined || detector === undefined) continue;
-    const candidates = infos.filter(
-      (info) => !NOT_MASKED_TYPES.has((info.type ?? '').toLowerCase()),
+    const plan = replayMaskingOf(
+      objectApiName,
+      describe.fields
+        .filter((field) => present.has(field.name))
+        .map((field) => {
+          const length = lengthOf(field);
+          return {
+            name: field.name,
+            type: field.type,
+            createable: field.createable,
+            ...(field.updateable !== undefined ? { updateable: field.updateable } : {}),
+            ...(length !== undefined ? { length } : {}),
+          };
+        }),
+      classifications?.get(objectApiName)?.fields ?? new Map(),
+      mode,
+      detector,
     );
-    const personal = new Set(
-      personalFieldsByApiName(
-        detector,
-        candidates.map((info) => ({ name: info.name, type: info.type ?? 'string' })),
-      ),
-    );
-    const piiFields: PIIFieldInfo[] = candidates
-      .filter((info) => personal.has(info.name))
-      .map((info) => ({
-        name: info.name,
-        type: info.type ?? 'string',
-        ...(info.length !== undefined ? { length: info.length } : {}),
-      }));
-    for (const field of piiFields) masked.push(`${objectApiName}.${field.name}`);
-    for (const info of candidates) {
-      if (!personal.has(info.name) && (info.type ?? '').toLowerCase() === 'textarea') {
-        unmaskedFreeText.push(`${objectApiName}.${info.name}`);
-      }
+    const asRedacted = new Set(plan.redacted);
+    for (const field of plan.fields) {
+      if (!asRedacted.has(field.name)) masked.push(`${objectApiName}.${field.name}`);
     }
-    if (piiFields.length === 0) continue;
+    for (const name of plan.classified) classified.push(`${objectApiName}.${name}`);
+    for (const name of plan.redacted) redacted.push(`${objectApiName}.${name}`);
+    const redact = mode === 'everything' ? [] : plan.redacted;
+    if (plan.fields.length === 0 && redact.length === 0) continue;
     const anonymized = anonymizer.anonymize({
       objectApiName,
       records: list.map((record) => record.fields),
       sourceIds: list.map((record) => record.referenceId),
-      fields: piiFields,
+      fields: plan.fields,
       methods: {},
+      ...(mode === 'everything' ? { everything: true } : {}),
+      ...(redact.length > 0 ? { redact } : {}),
     });
     list.forEach((record, index) => {
       record.fields = anonymized[index] ?? record.fields;
@@ -1475,7 +1517,16 @@ export async function checkpointToDataset(
     ...(catalog ? { standardPricebook: standardBook.how } : {}),
     masked: {
       fields: masked.sort(),
-      ...(choices.mask ? { unmaskedFreeText: unmaskedFreeText.sort() } : {}),
+      // A masking replay redacts every free text, and none goes as read: the
+      // key stays, empty, for whoever reads a replay's summary by it.
+      ...(choices.mask
+        ? {
+            unmaskedFreeText: [],
+            redactedFreeText: redacted.sort(),
+            classified: classified.sort(),
+            classification: classificationSummaryOf(classifications ?? new Map()),
+          }
+        : {}),
     },
     contactPoints: choices.contactPoints,
     degraded: degradedParts(annex),

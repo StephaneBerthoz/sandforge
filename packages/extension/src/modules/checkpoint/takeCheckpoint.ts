@@ -58,6 +58,8 @@
  *   org is gone. A part the org will not answer is named, and the take goes
  *   on. The org's data storage, from the day's limits, and its Staging mark
  *   are kept with the org: a replay masks what may be production's records.
+ *   Of such an org, the annex keeps how it classifies the fields held, one
+ *   Tooling request for ten objects (`replay/replayClassification.ts`).
  * - T1 follows every read. What moved between T0 and T1 after its object was
  *   read is counted, the warning the take ends with: each record is held as it
  *   was read, and a rewind treats what moved since as changed since.
@@ -92,6 +94,7 @@ import {
   type CheckpointLeftOutObject,
   type CheckpointObject,
   type CheckpointObjectAccess,
+  type CheckpointOrgTier,
   type CheckpointFiles,
   type CheckpointRefusal,
   type CheckpointScopeCustomSetting,
@@ -108,7 +111,9 @@ import { DataOpsHandler } from '../../bridge/handlers/DataOpsHandler.js';
 import type { HandlerDeps } from '../../bridge/handlers/HandlerTypes.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { getQueryLimits, resolveOrgTier } from '../../core/common/queryLimits.js';
+import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { countRequests, type TypedTarget } from '../../core/precheck/orgKindLive.js';
+import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend.js';
 import { StepCancelledError } from '../automation/StepExecutor.js';
@@ -187,6 +192,7 @@ import {
   readBudget,
   snapshotGroupReads,
   takeEstimate,
+  type CheckpointBudget,
   type TakenObject,
 } from './rewindEstimate.js';
 import { SnapshotIndex, snapshotFileOf, writeSnapshotIndex } from './snapshotIndex.js';
@@ -200,6 +206,11 @@ import {
   writeReplayAnnex,
   type AnnexAsk,
 } from './replay/replayAnnex.js';
+import {
+  classificationCalls,
+  readCheckpointClassification,
+  takeReadsClassification,
+} from './replay/replayClassification.js';
 
 // ─── Limits and figures ──────────────────────────────────────────────────────
 
@@ -237,6 +248,12 @@ export interface TakeOrg extends CompositeQueryConnection {
    * it cannot say. Absent, none.
    */
   toolingObjects?(): Promise<string[]>;
+  /**
+   * The org's Tooling reads, which the take of an org that may hold real data
+   * reads its classification of fields through (`replay/replayClassification.ts`).
+   * Absent, the take reads none, and a replay reads the other org's.
+   */
+  tooling?(): ToolingRead;
   /** The org's clock now, as it dates what it writes (SOAP `getServerTimestamp`). */
   serverTime(): Promise<string>;
   /** The id of the user the connection reads as (SOAP `getUserInfo`). */
@@ -278,6 +295,7 @@ export function takeOrgOf(conn: Connection): TakeOrg {
         return [];
       }
     },
+    tooling: () => toolingReadOf(conn),
     serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
     userId: async () => (await conn.soap.getUserInfo()).userId,
     requestsSent: () => counts.reduce((total, count) => total + count(), 0),
@@ -1014,6 +1032,7 @@ async function planOf(
   readFrom: string,
   signal: AbortSignal | undefined,
   proven: AccessReads = NO_ACCESS_READS,
+  classifies = false,
 ): Promise<Plan> {
   const maxTotal = request.maxTotal ?? DEFAULT_MAX_TOTAL;
   if (!Number.isInteger(maxTotal) || maxTotal < 1) {
@@ -1092,7 +1111,15 @@ async function planOf(
       pageRows: pageRowsOf(request.registered),
       leftOut,
       printsBytes: (await compressedFieldPrints(prints)).length,
-      annexCalls: annexCalls(annexAskOf(objects)),
+      // The annex, and of an org that may hold real data its classification.
+      annexCalls:
+        annexCalls(annexAskOf(objects)) +
+        (classifies
+          ? classificationCalls(
+              objects.map(({ scoped }) => scoped.objectApiName),
+              annexAskOf(objects).personAccounts,
+            )
+          : 0),
     }),
   );
   const estimate: CheckpointEstimate = { ...cost, apiRequestsLeft: budget.remaining };
@@ -1440,6 +1467,7 @@ export async function scopeCheckpoint(deps: TakeDeps, request: TakeRequest): Pro
       readFrom,
       deps.signal,
       held.reads,
+      classifiesOf(deps.org, guard, budget, request),
     );
     const answer: TakeScope = {
       mode: request.mode,
@@ -1823,7 +1851,18 @@ export async function takeCheckpoint(deps: TakeDeps, request: TakeRequest): Prom
     const readFrom = await org.serverTime();
     report(8, `Counting the records of ${scope.objects.length} objects`);
     count.enter('counts');
-    const plan = await planOf(org, reader, request, scope, budget, readFrom, signal, held.reads);
+    const classifies = classifiesOf(org, guard, budget, request);
+    const plan = await planOf(
+      org,
+      reader,
+      request,
+      scope,
+      budget,
+      readFrom,
+      signal,
+      held.reads,
+      classifies,
+    );
     if (plan.refusal !== undefined) return { taken: false, refusal: plan.refusal };
     if (plan.objects.length === 0) {
       throw new Error(
@@ -1926,6 +1965,7 @@ export async function takeCheckpoint(deps: TakeDeps, request: TakeRequest): Prom
       reader,
       organizationId,
       signal,
+      classifies ? org.tooling?.() : undefined,
     );
 
     report(89, 'Reading the time on the org');
@@ -2090,7 +2130,10 @@ async function snapshotOf(
  * snapshot, then the org's record types, queues and standard price book with
  * those users, five statements a call. A part the org will not answer is
  * named in it, and the take goes on: the checkpoint rewinds its org as
- * ever, and a replay gives that part the other org's defaults.
+ * ever, and a replay gives that part the other org's defaults. Of an org
+ * that may hold real data, the annex keeps how it classifies the fields the
+ * checkpoint holds too (`classify`), which a replay masks by once the org
+ * is gone.
  *
  * @returns What `checkpoint.json` counts of it.
  */
@@ -2101,6 +2144,7 @@ async function replayAnnexOf(
   reader: CompositeReader,
   organizationId: string,
   signal: AbortSignal | undefined,
+  classify: ToolingRead | undefined,
 ): Promise<CheckpointReplayAnnexSummary> {
   const users = await namedUsersOf(
     folder,
@@ -2117,7 +2161,41 @@ async function replayAnnexOf(
     ...annexAskOf(plan.objects),
     ...(signal !== undefined ? { signal } : {}),
   });
-  return writeReplayAnnex(folder, annex);
+  if (classify === undefined) return writeReplayAnnex(folder, annex);
+  const { classification } = await readCheckpointClassification(
+    classify,
+    plan.objects.map(({ scoped, capture }) => ({
+      objectApiName: scoped.objectApiName,
+      fields: capture.fields,
+    })),
+  );
+  return writeReplayAnnex(folder, { ...annex, classification });
+}
+
+/**
+ * Whether the take reads how the org classifies the fields it keeps: of an
+ * org that may hold real data, whose checkpoint replays masked only, and
+ * whose Tooling API it can read. Told before the take, by what its estimate
+ * counts too.
+ */
+function classifiesOf(
+  org: TakeOrg,
+  guard: { tier: CheckpointOrgTier; org: { sandbox: boolean } },
+  budget: Pick<CheckpointBudget, 'dataStorageMaxMB'>,
+  request: TakeRequest,
+): boolean {
+  return (
+    org.tooling !== undefined &&
+    takeReadsClassification({
+      tier: guard.tier,
+      ...(budget.dataStorageMaxMB !== undefined
+        ? { dataStorageMaxMB: budget.dataStorageMaxMB }
+        : {}),
+      ...(request.registered?.staging === true && guard.org.sandbox
+        ? { staging: true as const }
+        : {}),
+    })
+  );
 }
 
 /**

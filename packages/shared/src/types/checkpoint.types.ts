@@ -23,7 +23,9 @@
  * the missing half held.
  */
 
+import type { RunAnonymizationMode } from '../utils/anonymization-mode.js';
 import type { MutedAutomation } from '../utils/automation-mute.js';
+import type { OrgFieldClassification } from './dataops.types.js';
 import type { ForgeEmailLimit, ForgeUndoObjectResult } from './forge.types.js';
 import type { ISODateString } from './common.types.js';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from './sync.types.js';
@@ -514,6 +516,33 @@ export interface CheckpointReplayAnnex {
   standardPricebookId?: string;
   /** The parts the org did not answer, with its words. */
   unread: Array<{ part: CheckpointReplayAnnexPart; reason: string }>;
+  /**
+   * How the org classified the fields the checkpoint holds: see
+   * {@link CheckpointReplayClassification}. Absent from an annex written
+   * before 1.87, and from a take of an org that holds no real data.
+   */
+  classification?: CheckpointReplayClassification;
+}
+
+/**
+ * How the org classified the fields a checkpoint holds (Compliance
+ * Categorization, Data Sensitivity Level), read at its take from
+ * `FieldDefinition` when the org may hold real data — a Partial Copy, a Full
+ * or a Staging sandbox, or one that does not say — so that a replay masks
+ * what the org classifies once the org is gone. A checkpoint of a scratch
+ * org, a Developer Edition or a Developer sandbox replays unmasked unless
+ * asked, and its take does not pay the read. Names and the org's own words
+ * only, never a value.
+ */
+export interface CheckpointReplayClassification {
+  /**
+   * Each object the org answered for, with the fields the checkpoint holds
+   * that its classification designates as personal, by API name: none when
+   * it classifies none of them.
+   */
+  objects: Array<{ objectApiName: string; fields: Record<string, OrgFieldClassification> }>;
+  /** Objects the org would not answer for, with its words: a replay reads the other org's instead. */
+  refused: Array<{ objectApiName: string; message: string }>;
 }
 
 /**
@@ -654,6 +683,13 @@ export interface CheckpointReplayChoices {
    * does not say its license — taken before 1.81: it holds no real data.
    */
   noRealData?: true;
+  /**
+   * The mode a masking replay goes in (`sandforge.anonymization.mode`,
+   * `--anonymize-everything`, `SANDFORGE_ANONYMIZATION`): in `everything`,
+   * the names of people and companies, every part of an address and the
+   * birthdates are masked too. Absent, `standard`.
+   */
+  anonymizationMode?: RunAnonymizationMode;
 }
 
 /** Why records of an object a checkpoint holds are not replayed. */
@@ -744,8 +780,32 @@ export interface CheckpointReplaySummary {
   standardPricebook?: 'annex' | 'deduced' | 'ambiguous' | 'none';
   masked: {
     fields: string[];
-    /** Free-text fields the masking does not read: they go as they are. */
+    /**
+     * Free-text fields the masking does not read, which go as they are: what
+     * a replay before 1.87 named. Empty since, a masking replay redacting
+     * every one ({@link redactedFreeText}); kept for whoever reads it.
+     */
     unmaskedFreeText?: string[];
+    /**
+     * Free-text fields redacted where they stand, `Object.Field`: the email
+     * addresses, phone numbers and identifiers they hold, and the values the
+     * record's masked fields held, replaced; the rest of the text kept. Set
+     * when the replay masks.
+     */
+    redactedFreeText?: string[];
+    /** Of {@link fields}, those the org's classification designates as personal. Set when the replay masks. */
+    classified?: string[];
+    /**
+     * Where the org's classification of each object replayed was read, when
+     * the replay masks: kept by the take, read in the other org — a sandbox
+     * of the same production holds the same — or neither, its objects masked
+     * by the detector alone, with why.
+     */
+    classification?: {
+      checkpoint: string[];
+      target: string[];
+      detectorOnly: Array<{ object: string; reason: string }>;
+    };
   };
   contactPoints: 'neutralized' | 'kept';
   /** Archived tasks and events replayed, which the other org holds live. */

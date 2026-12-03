@@ -11,6 +11,7 @@ import type {
   OrgCheckpoint,
 } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import {
   developerOrg,
   fakeHost,
@@ -519,6 +520,24 @@ describe('ReplayCheckpoint', () => {
         }
       ).choices,
     ).toMatchObject({ mask: false, noRealData: true });
+  });
+
+  it('masks by default in the mode everything, and sends the mode with the masking', () => {
+    useAnonymizationModeStore.setState({ setting: 'everything' });
+    try {
+      renderReplay();
+      expect(screen.getByTestId('checkpoint-replay-mask')).toBeChecked();
+      fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+      expect(
+        (
+          host.current?.lastPayload('frozen:load:preview')?.replay as {
+            choices: Record<string, unknown>;
+          }
+        ).choices,
+      ).toMatchObject({ mask: true, anonymizationMode: 'everything' });
+    } finally {
+      useAnonymizationModeStore.setState({ setting: undefined });
+    }
   });
 
   it('never offers the org a checkpoint still rewinds, and a refusal for its own org leads to Rewind…', () => {

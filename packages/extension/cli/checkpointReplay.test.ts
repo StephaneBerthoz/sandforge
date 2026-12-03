@@ -370,6 +370,34 @@ describe('sandforge checkpoint replay, its line', () => {
     });
   });
 
+  it('masks every personal field with --anonymize-everything or SANDFORGE_ANONYMIZATION=everything, which a verification and a removal do not take', () => {
+    const line = ['replay', '--checkpoint', 'ck-20261110-091400-a1b2', '--target', 'DEV2'];
+    const everything = { mask: true, anonymizationMode: 'everything' };
+    expect(parseArgs(argv(...line, '--anonymize-everything'))).toMatchObject({
+      replay: { choices: everything },
+    });
+    expect(parseArgs(argv(...line))).not.toHaveProperty('replay.choices.anonymizationMode');
+
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'Everything');
+    expect(parseArgs(argv(...line, '--dry-run'))).toMatchObject({
+      replay: { choices: everything },
+    });
+    // A verification reads the choices its replay was made with: the variable changes none.
+    expect(parseArgs(argv(...line, '--verify'))).toMatchObject({
+      replay: { action: 'verify', choices: { mask: false } },
+    });
+    vi.unstubAllEnvs();
+
+    stderr = '';
+    try {
+      parseArgs(argv(...line, '--remove', '--anonymize-everything'));
+    } catch {
+      // `process.exit` throws so the parse stops where it would.
+    }
+    expect(exited).toBe(2);
+    expect(stderr).toContain('--anonymize-everything is a choice of a replay');
+  });
+
   it('refuses a line it cannot run, exit 2, before any org is reached', () => {
     const refusedLine = (...args: string[]): string => {
       stderr = '';
@@ -499,6 +527,40 @@ describe('sandforge checkpoint replay --dry-run', () => {
     );
     // The checkpoint's own org was never reached: only the other org's session was loaded.
     expect(vi.mocked(loadOrg).mock.calls).toEqual([['DEV2']]);
+  });
+
+  it('says of a masked replay where it read the org’s classification, and in which mode it masks', async () => {
+    const world = await made();
+
+    expect(await run(world, ...of(world, '--dry-run', '--mask'))).toBe(0);
+
+    expect(stdout).toContain(
+      'classification: as DEV2 holds it, for Account, Contact — the checkpoint keeps none of it',
+    );
+    expect(stdout).not.toContain('masked in the mode everything');
+
+    expect(await run(world, ...of(world, '--dry-run', '--anonymize-everything', '--json'))).toBe(0);
+    const answer = JSON.parse(stdout) as {
+      choices: Record<string, unknown>;
+      replay: { masked: Record<string, unknown> };
+    };
+    expect(answer.choices).toMatchObject({ mask: true, anonymizationMode: 'everything' });
+    expect(answer.replay.masked).toMatchObject({
+      classification: { checkpoint: [], target: ['Account', 'Contact'], detectorOnly: [] },
+      redactedFreeText: [],
+    });
+    // Its company names are masked too, as the mode says.
+    expect(answer.replay.masked.fields).toContain('Account.Name');
+
+    expect(await run(world, ...of(world, '--dry-run', '--anonymize-everything'))).toBe(0);
+    expect(stdout).toContain(
+      'masked in the mode everything: the names of people and companies, every part of an ' +
+        'address and the birthdates too',
+    );
+    expect(stdout).toContain(
+      'To replay it: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts replay ' +
+        `--checkpoint ${world.checkpoint.checkpointId} --target DEV2 --anonymize-everything`,
+    );
   });
 
   it('names each file it leaves where it was, however many: a checkpoint keeps no file’s content', async () => {

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrgTypeAndEdition } from '@sandforge/shared';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import type { ToolingPage, ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { MEMORY_ORG_USER, type MemoryOrgRequest } from '../../test/memoryRemovalOrg.js';
 import {
   COLLEAGUE,
@@ -116,6 +117,38 @@ class SandboxOrg extends RewindTestOrg {
   }
 }
 
+/**
+ * A sandbox whose Tooling API answers `FieldDefinition`: an admin put the
+ * accounts' reviewer in GDPR. Each statement is a request of the org's day.
+ */
+class ClassifiedSandboxOrg extends SandboxOrg {
+  readonly statements: string[] = [];
+
+  tooling(): ToolingRead {
+    return {
+      query: async (soql: string): Promise<ToolingPage> => {
+        this.requests++;
+        this.statements.push(soql);
+        return {
+          done: true,
+          records: [
+            { QualifiedApiName: 'Name', ComplianceGroup: null, SecurityClassification: null },
+            {
+              QualifiedApiName: 'Reviewer__c',
+              ComplianceGroup: 'GDPR',
+              SecurityClassification: null,
+            },
+          ].map((row) => ({
+            EntityDefinition: { QualifiedApiName: 'Account' },
+            IsFieldHistoryTracked: false,
+            ...row,
+          })),
+        };
+      },
+    };
+  }
+}
+
 const dirs: string[] = [];
 
 afterEach(() => {
@@ -223,6 +256,40 @@ describe('a take keeps what a replay in another org needs', () => {
     const { outcome } = await take(developer, { orgType: 'Developer', staging: true });
     expect(outcome.checkpoint.org).not.toHaveProperty('staging');
     expect(outcome.checkpoint.org).not.toHaveProperty('dataStorageMaxMB');
+  });
+
+  it('keeps how the org classified the fields it holds, of a sandbox that may hold real data, its read counted before the take', async () => {
+    const org = new ClassifiedSandboxOrg();
+
+    const { scope, outcome, folder } = await take(org, { orgType: 'Sandbox' });
+
+    const annex = await readReplayAnnex(folder);
+    expect(annex?.classification).toEqual({
+      objects: [
+        {
+          objectApiName: 'Account',
+          fields: { Reviewer__c: { complianceGroups: ['GDPR'], classification: 'PII' } },
+        },
+      ],
+      refused: [],
+    });
+    expect(org.statements).toHaveLength(1);
+    // A page of accounts, which org the snapshot is of, the annex, the classification.
+    expect(outcome.requests?.byPhase.snapshot).toBe(1 + 1 + 1 + 1);
+    expect(scope.estimate.requestsByPhase?.snapshot).toBe(outcome.requests?.byPhase.snapshot);
+    expect(outcome.estimate.requestsByPhase?.snapshot).toBe(outcome.requests?.byPhase.snapshot);
+  });
+
+  it('does not read the classification of a Developer sandbox, whose checkpoint replays unmasked unless asked', async () => {
+    const org = new ClassifiedSandboxOrg();
+    org.dataStorageMb = 200;
+
+    const { scope, outcome, folder } = await take(org, { orgType: 'Sandbox' });
+
+    expect((await readReplayAnnex(folder))?.classification).toBeUndefined();
+    expect(org.statements).toEqual([]);
+    expect(outcome.requests?.byPhase.snapshot).toBe(1 + 1 + 1);
+    expect(scope.estimate.requestsByPhase?.snapshot).toBe(outcome.requests?.byPhase.snapshot);
   });
 
   it('is taken all the same when the org refuses a part of the annex, which it names with the org’s words', async () => {
