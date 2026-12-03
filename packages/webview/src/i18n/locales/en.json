@@ -5398,7 +5398,8 @@
         "phone": "a phone number"
       },
       "allLeft": "Every value compared is still there: the run anonymized none of these fields.",
-      "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as."
+      "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as.",
+      "notRecorded": "{{object}}: not compared. The run chose which of its fields to anonymize as it wrote them, and was recorded before SandForge kept that choice."
     },
     "errorsPanel": {
       "title": "Execution errors",
@@ -6573,7 +6574,7 @@
       "category": "Category",
       "method": "Method",
       "recordsAnonymized": "Records written",
-      "writtenNote": "Counts the records the run wrote, the field anonymized by its method on each that held a value. Nothing is read back from the target, and the SHA-256 of the exported file is a checksum anyone can compute again, not a signature.",
+      "writtenNote": "Counts the records the run wrote, the field anonymized by its method on each that held a value. Nothing is read back from the target, and its checksumSha256, the SHA-256 of its entries, is a checksum anyone can compute again, not a signature.",
       "rule": "Rule Applied",
       "timeline": "When each object finished"
     },

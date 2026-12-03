@@ -21,6 +21,14 @@ import type { RunAnonymizationMode } from '../utils/anonymization-mode.js';
 export type MaskingVerifiedFrom = 'snapshot' | 'slices' | 'clone';
 
 /**
+ * Of a clone, why the copies of an object were not read: the run may have
+ * anonymized fields of it as it wrote them, by what its detector named on an
+ * object no node of its graph knew the fields of, and its record — kept
+ * before a run named those — does not say which. Nothing of it is compared.
+ */
+export const FIELDS_NOT_RECORDED = 'FIELDS_NOT_RECORDED';
+
+/**
  * What a verification concludes: `clean`, every record kept was read and none
  * holds a value it held before; `left`, some still hold one, in the masked
  * field, elsewhere in the record, or in the field history — of a clone, or a
@@ -101,7 +109,11 @@ export interface MaskingVerifiedObject {
   gone: number;
   /** Records not read: past the bound of requests, or refused by the org. */
   notRead: number;
-  /** Why records of it were not read, as a code, when the org refused the read. */
+  /**
+   * Why records of it were not read, as a code, when the org refused the read;
+   * of a clone, {@link FIELDS_NOT_RECORDED} when its run's record does not
+   * name the fields it anonymized of it.
+   */
   notReadCode?: string;
   /** The masked fields, compared. */
   fields: MaskingVerifiedField[];

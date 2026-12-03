@@ -187,6 +187,9 @@ export function forgeRunResult(
     // Whether the emails and phone numbers it wrote were neutralized, and how
     // many: the results, the history and the audit trail say so.
     ...(summary.contactPoints ? { contactPoints: summary.contactPoints } : {}),
+    // The fields it anonymized as it wrote, the detector's choices on what no
+    // node knows the fields of among them: what Verify the values compares.
+    ...(summary.anonymizedAsWritten ? { anonymizedAsWritten: summary.anonymizedAsWritten } : {}),
     // Whose the records went in as, kept or given to the user the run wrote
     // as, with why: the results and the history say so.
     ...(summary.owners ? { owners: summary.owners } : {}),

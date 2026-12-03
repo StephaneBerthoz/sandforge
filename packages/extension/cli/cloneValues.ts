@@ -8,7 +8,10 @@
  * What the run anonymized is read from its summary, before any org is
  * contacted: a run that did not anonymize, or a summary that does not name
  * the fields it anonymized, is refused, and the records can still be
- * verified without `--values`.
+ * verified without `--values`. The fields its graph selected, those it
+ * anonymized as it wrote — a parent read from outside the graph, which its
+ * detector chose the fields of — and the fields `--map` renamed, each
+ * compared under the name the run wrote it, as the panel compares it.
  */
 
 import { basename } from 'node:path';
@@ -22,6 +25,7 @@ import { verificationExitCode, verificationLines, writeAttestation } from './dat
 import { FAILED_EXIT } from './exitCodes.js';
 import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.js';
 import {
+  anonymizedOfRun,
   verifyCloneMasking,
   type CloneOrg,
   type CloneToVerify,
@@ -37,17 +41,38 @@ const valuesSummarySchema = z.object({
   anonymizedFields: z
     .record(z.string().regex(API_NAME), z.array(z.string().regex(API_NAME)))
     .optional(),
+  // The object as --map named it, its fields as --map checks them.
+  fieldMappings: z
+    .record(z.string(), z.record(z.string().regex(API_NAME), z.string().regex(API_NAME)))
+    .optional(),
   elapsedMs: z.number().nonnegative().optional(),
   finishedAt: z.iso.datetime().optional(),
   result: z
     .object({
       contactPoints: z.object({ neutralized: z.boolean() }).optional().catch(undefined),
+      // Unread, it is unsaid: the copies it would name are counted apart.
+      anonymizedAsWritten: z
+        .array(
+          z.object({
+            objectApiName: z.string().regex(API_NAME),
+            fields: z.array(z.string().regex(API_NAME)),
+          }),
+        )
+        .optional()
+        .catch(undefined),
     })
     .optional(),
 });
 
 /** What a clone's summary says it anonymized, for `--values`: the clone to verify but its records. */
-export type ValuesOfRun = Omit<CloneToVerify, 'records' | 'remapTable'>;
+export type ValuesOfRun = Omit<CloneToVerify, 'records' | 'remapTable' | 'fieldsNotRecorded'> & {
+  /**
+   * The summary does not name what the run anonymized as it wrote its rows:
+   * printed before it did, by SandForge 1.87.0. The copies of an object it
+   * names no field of are counted as not read, never compared.
+   */
+  asWrittenUnsaid?: true;
+};
 
 /**
  * What the run a summary describes anonymized, or why `--values` cannot read
@@ -85,7 +110,9 @@ export function valuesOfSummary(
         `from SandForge 1.87.0 on: --values cannot tell what to compare. ${without}`,
     };
   }
-  if (Object.values(summary.anonymizedFields).every((fields) => fields.length === 0)) {
+  const asWritten = summary.result?.anonymizedAsWritten;
+  const anonymized = anonymizedOfRun(summary.anonymizedFields, asWritten);
+  if (Object.values(anonymized).every((fields) => fields.length === 0)) {
     return {
       refusal: `is of a run that anonymized no field: there is nothing of it to compare. ${without}`,
     };
@@ -94,14 +121,40 @@ export function valuesOfSummary(
   return {
     values: {
       runId: basename(summaryPath),
-      anonymized: summary.anonymizedFields,
+      anonymized,
       mode: summary.anonymizationMode ?? 'standard',
       contactPointsNeutralized: summary.result?.contactPoints?.neutralized === true,
+      ...(summary.fieldMappings && Object.keys(summary.fieldMappings).length > 0
+        ? { fieldMappings: summary.fieldMappings }
+        : {}),
       ...(Number.isFinite(finished)
         ? { startedAt: new Date(finished - (summary.elapsedMs ?? 0)) }
         : {}),
+      ...(asWritten === undefined ? { asWrittenUnsaid: true as const } : {}),
     },
   };
+}
+
+/**
+ * The objects of a run's records its summary names no field of: of a summary
+ * that does not name what the run anonymized as it wrote its rows, those the
+ * run may have anonymized by its detector — a parent read from outside the
+ * graph —, which it cannot tell from those it anonymized nothing of.
+ */
+function objectsNamedNoFieldOf(
+  anonymized: Readonly<Record<string, readonly string[]>>,
+  records: readonly ForgeRunObjectRecords[],
+): string[] {
+  const named = new Set(
+    Object.entries(anonymized)
+      .filter(([, fields]) => fields.length > 0)
+      .map(([object]) => object.toLowerCase()),
+  );
+  return [
+    ...new Set(
+      records.map((r) => r.objectApiName).filter((object) => !named.has(object.toLowerCase())),
+    ),
+  ];
 }
 
 /** The orgs `--values` reads, by the names its lines say them by. */
@@ -130,9 +183,12 @@ export async function verifyValuesAndSay(
     say: (line: string) => void;
   },
 ): Promise<{ code: number; verification: MaskingVerification }> {
+  const { asWrittenUnsaid, ...clone } = run;
+  const fieldsNotRecorded =
+    asWrittenUnsaid === true ? objectsNamedNoFieldOf(clone.anonymized, clone.records) : [];
   const verification = await verifyCloneMasking(
     { source: orgs.source.org, target: orgs.target.org },
-    run,
+    { ...clone, ...(fieldsNotRecorded.length > 0 ? { fieldsNotRecorded } : {}) },
     {
       verificationId: options.verificationId,
       target: { name: orgs.target.name, ...(orgs.target.type ? { type: orgs.target.type } : {}) },

@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 
-import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
+import { FIELDS_NOT_RECORDED, type ForgeGraph, type ForgeGraphNode } from '@sandforge/shared';
 
 import {
   anonymizedFieldsOfGraph,
+  anonymizedOfRun,
   cloneMaskingAuditDetails,
+  objectsNoNodeKnows,
   verifyCloneMasking,
   type CloneOrg,
   type CloneToVerify,
@@ -418,6 +420,102 @@ describe('verifyCloneMasking', () => {
     );
 
     expect(verified.objects.map((o) => o.objectApiName)).toEqual(['Contact']);
+  });
+
+  it('counts the copies of an object the run’s record does not name the fields of as not read, never comparing them', async () => {
+    // A parent read from outside the graph is anonymized at the write, by
+    // the detector: a record kept before the run named those fields names
+    // none of it, and its copies were left out of every count while the
+    // verdict said every copy was read.
+    const source = orgOf(sourceRows());
+    const target = orgOf(targetRows());
+
+    const verified = await verifyCloneMasking(
+      { source, target },
+      cloneOf({
+        records: [
+          { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
+          { objectApiName: 'Invoice__c', ids: ['a01T00000000001AAA', 'a01T00000000002AAA'] },
+        ],
+        fieldsNotRecorded: ['Invoice__c'],
+      }),
+      OPTIONS,
+    );
+
+    expect(verified.objects.find((o) => o.objectApiName === 'Invoice__c')).toEqual({
+      objectApiName: 'Invoice__c',
+      kept: 2,
+      verified: 0,
+      gone: 0,
+      notRead: 2,
+      notReadCode: FIELDS_NOT_RECORDED,
+      fields: [],
+      elsewhere: [],
+      textFields: 0,
+    });
+    expect(verified.totals).toMatchObject({ kept: 4, verified: 2, notRead: 2 });
+    expect(verified.verdict).toBe('incomplete');
+    // Neither org is asked anything of it.
+    expect([...source.soql, ...target.soql].join('\n')).not.toContain('Invoice__c');
+    expect(source.describes + target.describes).toBe(2);
+  });
+
+  it('leaves out, all the same, an object the record names as anonymized of no field', async () => {
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(targetRows()) },
+      cloneOf({
+        records: [
+          { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
+          { objectApiName: 'Opportunity', ids: ['006T00000000001AAA'] },
+        ],
+        fieldsNotRecorded: [],
+      }),
+      OPTIONS,
+    );
+
+    expect(verified.objects.map((o) => o.objectApiName)).toEqual(['Contact']);
+    expect(verified.verdict).toBe('clean');
+  });
+});
+
+describe('anonymizedOfRun', () => {
+  it('adds to what the graph selected what the run named as it wrote its rows, each field once', () => {
+    expect(
+      anonymizedOfRun({ Contact: ['Email', 'LastName'] }, [
+        { objectApiName: 'Contact', fields: ['LastName', 'Phone'] },
+        { objectApiName: 'Invoice__c', fields: ['Billing_Email__c'] },
+        { objectApiName: 'Asset', fields: [] },
+      ]),
+    ).toEqual({
+      Contact: ['Email', 'LastName', 'Phone'],
+      Invoice__c: ['Billing_Email__c'],
+    });
+  });
+
+  it('keeps what the graph selected when the record names nothing of the write', () => {
+    expect(anonymizedOfRun({ Contact: ['Email'] }, undefined)).toEqual({ Contact: ['Email'] });
+  });
+});
+
+describe('objectsNoNodeKnows', () => {
+  it('names the objects of the records no node of the graph knows the fields of, each once', () => {
+    const graph = {
+      nodes: [
+        { objectApiName: 'Contact', included: true, fieldCount: 10, piiFields: [] },
+        { objectApiName: 'Opportunity', included: true, fieldCount: 8, piiFields: [] },
+        { objectApiName: 'Lead', included: true, fieldCount: 0, piiFields: [] },
+      ],
+    } as unknown as ForgeGraph;
+
+    expect(
+      objectsNoNodeKnows(graph, [
+        { objectApiName: 'Contact', ids: [TARGET_1] },
+        { objectApiName: 'Opportunity', ids: ['006T00000000001AAA'] },
+        { objectApiName: 'Lead', ids: ['00QT00000000001AAA'] },
+        { objectApiName: 'Invoice__c', ids: ['a01T00000000001AAA'] },
+        { objectApiName: 'Invoice__c', ids: ['a01T00000000002AAA'] },
+      ]),
+    ).toEqual(['Lead', 'Invoice__c']);
   });
 });
 

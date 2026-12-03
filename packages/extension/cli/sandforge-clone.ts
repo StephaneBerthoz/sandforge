@@ -1550,11 +1550,13 @@ Verify what a run created:
                          its last 8 digits, a full name), and an address or a
                          number of a copy that still reaches someone; counts
                          apart the copies whose source is gone or changed since
-                         the run. Exits 1 when any is found, a copy was not
-                         read or a field not compared, as sandforge dataops
-                         verify does; refused, exit 2, for a run that did not
-                         anonymize or a summary that does not name what it
-                         anonymized (anonymizedFields).
+                         the run. A field --map renamed is compared under the
+                         name the run wrote it. Exits 1 when any is found, a
+                         copy's source is gone or changed since the run, a copy
+                         was not read or a field not compared, as sandforge
+                         dataops verify does; refused, exit 2, for a run that
+                         did not anonymize or a summary that does not name
+                         what it anonymized (anonymizedFields).
   --out <file.md|.json>  with --values, write its attestation there: counts,
                          objects and fields, no value and no record id; the
                          Markdown quotes the SHA-256 of the JSON
@@ -2193,20 +2195,27 @@ export function anonymizedFieldsLine(fields: Record<string, string[]>): string {
 
 /**
  * What `--json` says of a clone's anonymization: whether it anonymizes, in
- * which mode, and, given the graph it runs, the fields it anonymizes per object.
+ * which mode, and, given the graph it runs, the fields it anonymizes per
+ * object; and the fields `--map` renamed, which the anonymized values were
+ * written under. Without them `--verify --values` compared each field under
+ * its source name, a field the run never wrote when the target has one.
  */
 export function anonymizationJson(
-  args: Pick<CliArgs, 'anonymize' | 'anonymizationMode'>,
+  args: Pick<CliArgs, 'anonymize' | 'anonymizationMode' | 'fieldMappings'>,
   graph?: Pick<ForgeGraph, 'nodes'>,
 ): {
   anonymize: boolean;
   anonymizationMode: RunAnonymizationMode;
   anonymizedFields?: Record<string, string[]>;
+  fieldMappings?: Record<string, Record<string, string>>;
 } {
   return {
     anonymize: args.anonymize,
     anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',
     ...(args.anonymize && graph ? { anonymizedFields: anonymizedFieldsOf(graph) } : {}),
+    ...(args.anonymize && Object.keys(args.fieldMappings).length > 0
+      ? { fieldMappings: args.fieldMappings }
+      : {}),
   };
 }
 
@@ -5482,6 +5491,11 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     // Whether the email addresses and phone numbers were neutralized, and how
     // many values of which fields — on a dry run, would have been.
     ...(summary.contactPoints ? { contactPoints: summary.contactPoints } : {}),
+    // Of a run that anonymizes, per object the fields it anonymized as it
+    // wrote — on a dry run, would have —, the detector's on a parent read
+    // from outside the graph among them, which anonymizedFields leaves out:
+    // what --verify --values compares.
+    ...(summary.anonymizedAsWritten ? { anonymizedAsWritten: summary.anonymizedAsWritten } : {}),
     // Whose the records went in as (--owners): kept, or given to the user the
     // clone writes as, by reason; only when a record it sent has an owner.
     ...(summary.owners ? { owners: summary.owners } : {}),

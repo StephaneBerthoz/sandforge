@@ -5398,7 +5398,8 @@
         "phone": "um número de telefone"
       },
       "allLeft": "Cada valor comparado ainda está lá: a execução não anonimizou nenhum destes campos.",
-      "unseen": "{{object}}: não comparado, a origem ou o destino não mostra {{fields}} ao usuário com o qual o SandForge se conecta."
+      "unseen": "{{object}}: não comparado, a origem ou o destino não mostra {{fields}} ao usuário com o qual o SandForge se conecta.",
+      "notRecorded": "{{object}}: não comparado. A execução escolheu quais campos anonimizar ao gravá-lo, e foi registrada antes de o SandForge guardar essa escolha."
     },
     "errorsPanel": {
       "title": "Erros de execução",
@@ -6573,7 +6574,7 @@
       "category": "Categoria",
       "method": "Método",
       "recordsAnonymized": "Registros escritos",
-      "writtenNote": "Conta os registros que a execução escreveu, com o campo anonimizado pelo seu método em cada um que tinha um valor. Nada é relido no destino, e o SHA-256 do arquivo exportado é uma soma de verificação que qualquer um pode recalcular, não uma assinatura.",
+      "writtenNote": "Conta os registros que a execução escreveu, com o campo anonimizado pelo seu método em cada um que tinha um valor. Nada é relido no destino, e seu checksumSha256, o SHA-256 de suas entradas, é uma soma de verificação que qualquer um pode recalcular, não uma assinatura.",
       "rule": "Regra aplicada",
       "timeline": "Quando cada objeto terminou"
     },

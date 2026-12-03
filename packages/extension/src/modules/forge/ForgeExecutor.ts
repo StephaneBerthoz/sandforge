@@ -6,6 +6,7 @@ import type {
   ForgeGap,
   ForgeRecordTypeMapping,
   ForgeFieldExclusionUnmatched,
+  ForgeFieldsAnonymized,
   ForgeFieldsLeftOut,
   ForgeFileObject,
   ForgeFileObjectReport,
@@ -1838,6 +1839,13 @@ export interface ExecutionSummary {
    */
   contactPoints?: ForgeContactPointsReport;
   /**
+   * Per object, the fields the run anonymized in the rows it sent — or, on a
+   * dry run, would send —, under their source names: a node's selection, or
+   * what the detector named on an object no node knows the fields of, which
+   * nothing else names. Set by every run that anonymizes.
+   */
+  anonymizedAsWritten?: ForgeFieldsAnonymized[];
+  /**
    * Whose the records the run sent went in as (`ExecuteOptions.owners`),
    * counted by record: kept, or given to the user the run writes as, with why.
    * Absent when the run sent no record whose object has an owner it writes.
@@ -2733,6 +2741,8 @@ interface ExecutionState {
   readonly contactPoints: ContactPointNeutralizer | null;
   /** Per object no node knows the fields of, the personal fields the detector named. */
   readonly detectedPersonalFields: Map<string, string[]>;
+  /** Per object, the fields anonymized in the rows the run sent, by their source names. */
+  readonly anonymizedAsWritten: Map<string, Set<string>>;
   /**
    * Per object, the source ids of the rows read to be cloned: the records
    * whose files the run copies, when it is asked to. Empty otherwise.
@@ -5700,6 +5710,11 @@ export class ForgeExecutor {
       anonymization.fields[objectApiName] ??
       this.detectedPersonalFields(state, anonymization, objectApiName, fieldInfos);
     if (selected.length === 0) return rows;
+    if (rows.length > 0) {
+      const kept = state.anonymizedAsWritten.get(objectApiName) ?? new Set<string>();
+      for (const name of selected) kept.add(name);
+      state.anonymizedAsWritten.set(objectApiName, kept);
+    }
     const described = new Map(fieldInfos.map((f) => [f.name, f]));
     const classes = anonymization.classes?.[objectApiName];
     return state.anonymize({
@@ -6049,6 +6064,7 @@ export class ForgeExecutor {
         ? null
         : new ContactPointNeutralizer(undefined, { upsertKeys: config.upsertMode === 'auto' }),
       detectedPersonalFields: new Map<string, string[]>(),
+      anonymizedAsWritten: new Map<string, Set<string>>(),
       fileScope: new Map<string, string[]>(),
       files: null,
       fileContentFieldsLeftOut: new Map<string, Set<string>>(),
@@ -12299,6 +12315,17 @@ export class ForgeExecutor {
       contactPoints: state.contactPoints
         ? state.contactPoints.report()
         : { neutralized: false, fields: [], values: 0 },
+      // What it anonymized as it wrote, the detector's choices included: the
+      // graph alone names none of a parent read from outside it, and the
+      // verification of the values left its copies unread and uncounted.
+      ...(state.anonymize
+        ? {
+            anonymizedAsWritten: [...state.anonymizedAsWritten].map(([objectApiName, fields]) => ({
+              objectApiName,
+              fields: [...fields].sort(),
+            })),
+          }
+        : {}),
       ...ownersOrNothing(
         ownersReportOf(state.config.owners, state.ownersSent, state.sameOwners !== undefined),
       ),

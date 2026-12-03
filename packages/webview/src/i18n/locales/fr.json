@@ -5398,7 +5398,8 @@
         "phone": "un numéro de téléphone"
       },
       "allLeft": "Chaque valeur comparée est encore là : l'exécution n'a anonymisé aucun de ces champs.",
-      "unseen": "{{object}} : non comparé, la source ou la cible ne montre pas {{fields}} à l'utilisateur avec lequel SandForge se connecte."
+      "unseen": "{{object}} : non comparé, la source ou la cible ne montre pas {{fields}} à l'utilisateur avec lequel SandForge se connecte.",
+      "notRecorded": "{{object}} : non comparé. L'exécution a choisi les champs à anonymiser en l'écrivant, et elle a été enregistrée avant que SandForge garde ce choix."
     },
     "errorsPanel": {
       "title": "Erreurs d'exécution",
@@ -6573,7 +6574,7 @@
       "category": "Catégorie",
       "method": "Méthode",
       "recordsAnonymized": "Enregistrements écrits",
-      "writtenNote": "Compte les enregistrements que l'exécution a écrits, le champ anonymisé par sa méthode sur chacun qui avait une valeur. Rien n'est relu dans la cible, et le SHA-256 du fichier exporté est une somme de contrôle que chacun peut recalculer, pas une signature.",
+      "writtenNote": "Compte les enregistrements que l'exécution a écrits, le champ anonymisé par sa méthode sur chacun qui avait une valeur. Rien n'est relu dans la cible, et son checksumSha256, le SHA-256 de ses entrées, est une somme de contrôle que chacun peut recalculer, pas une signature.",
       "rule": "Règle appliquée",
       "timeline": "Quand chaque objet s'est terminé"
     },

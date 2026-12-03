@@ -2700,6 +2700,36 @@ describe('sandforge-clone describes', () => {
         expect(everything.fields[object]).toEqual(expect.arrayContaining(names));
     });
 
+    it('keeps in the JSON summary the fields --map renamed and those the run anonymized as it wrote, which --verify --values compares', async () => {
+      // The summary named the fields under their source names alone, and
+      // nothing of a parent the detector anonymized as the run wrote it: the
+      // verification compared a field the run never wrote, and read none of
+      // that parent's copies.
+      const said: Record<string, Record<string, unknown>> = {};
+      for (const [name, flags] of [
+        ['renamed', ['--anonymize', '--map', 'Contact.LastName=Surname__c']],
+        ['anonymized', ['--anonymize']],
+        ['off', ['--map', 'Contact.LastName=Surname__c']],
+      ] as const) {
+        withFakeOrgs();
+        const { stdout } = captureStreams();
+        expect(await run(argv('--dry-run', '--json', ...flags))).toBeUndefined();
+        said[name] = JSON.parse(stdout.join('')) as Record<string, unknown>;
+      }
+
+      expect(said.renamed!.fieldMappings).toEqual({ Contact: { LastName: 'Surname__c' } });
+      const written = (said.renamed!.result as { anonymizedAsWritten?: unknown })
+        .anonymizedAsWritten;
+      expect(written).toEqual(
+        expect.arrayContaining([
+          { objectApiName: 'Contact', fields: expect.arrayContaining(['LastName']) },
+        ]),
+      );
+      expect(said.anonymized).not.toHaveProperty('fieldMappings');
+      expect(said.off).not.toHaveProperty('fieldMappings');
+      expect(said.off!.result).not.toHaveProperty('anonymizedAsWritten');
+    });
+
     it('prints the objects of the graph as JSON alone on stdout under --list-objects --json', async () => {
       // stdout carries the JSON alone under --json, and the listing is not
       // JSON: it went to stderr, and a CI job that saved the objects a clone

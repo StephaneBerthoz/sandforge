@@ -10,7 +10,7 @@
  */
 
 import { z } from 'zod';
-import type { MaskingVerification } from '@sandforge/shared';
+import { FIELDS_NOT_RECORDED, type MaskingVerification } from '@sandforge/shared';
 
 import { CLONE_VERDICT_WORDS } from '../src/modules/dataops/maskingAttestation.js';
 
@@ -90,6 +90,12 @@ export function verificationLines(verification: MaskingVerification): string[] {
     if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
       lines.push(
         `    not compared, the org no longer shows them: ${object.fieldsUnseen.join(', ')}`,
+      );
+    }
+    if (clone && object.notReadCode === FIELDS_NOT_RECORDED) {
+      lines.push(
+        '    not compared: the summary does not name the fields the run anonymized of it as it ' +
+          'wrote it, which a summary names from SandForge 1.88.0 on',
       );
     }
   }

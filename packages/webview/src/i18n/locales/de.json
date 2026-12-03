@@ -5398,7 +5398,8 @@
         "phone": "eine Telefonnummer"
       },
       "allLeft": "Jeder verglichene Wert ist noch da: Der Durchlauf hat keines dieser Felder anonymisiert.",
-      "unseen": "{{object}}: nicht verglichen, die Quelle oder das Ziel zeigt {{fields}} dem Benutzer nicht, als der SandForge sich verbindet."
+      "unseen": "{{object}}: nicht verglichen, die Quelle oder das Ziel zeigt {{fields}} dem Benutzer nicht, als der SandForge sich verbindet.",
+      "notRecorded": "{{object}}: nicht verglichen. Der Durchlauf hat beim Schreiben gewählt, welche seiner Felder er anonymisiert, und wurde aufgezeichnet, bevor SandForge diese Wahl festhielt."
     },
     "errorsPanel": {
       "title": "Ausführungsfehler",
@@ -6573,7 +6574,7 @@
       "category": "Kategorie",
       "method": "Methode",
       "recordsAnonymized": "Geschriebene Datensätze",
-      "writtenNote": "Zählt die Datensätze, die der Durchlauf geschrieben hat, das Feld mit seiner Methode anonymisiert in jedem, der einen Wert hatte. Im Ziel wird nichts zurückgelesen, und der SHA-256 der exportierten Datei ist eine Prüfsumme, die jeder neu berechnen kann, keine Signatur.",
+      "writtenNote": "Zählt die Datensätze, die der Durchlauf geschrieben hat, das Feld mit seiner Methode anonymisiert in jedem, der einen Wert hatte. Im Ziel wird nichts zurückgelesen, und sein checksumSha256, der SHA-256 seiner Einträge, ist eine Prüfsumme, die jeder neu berechnen kann, keine Signatur.",
       "rule": "Angewendete Regel",
       "timeline": "Wann jedes Objekt fertig war"
     },

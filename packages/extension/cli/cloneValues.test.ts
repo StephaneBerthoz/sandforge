@@ -71,6 +71,7 @@ function runSummary(overrides: Record<string, unknown> = {}): Record<string, unk
       createdByObject: [{ objectApiName: 'Contact', sourceIds: [SOURCE_ID] }],
       writtenBetween: { first: '2026-12-01T10:00:00.000Z', last: '2026-12-01T10:00:05.000Z' },
       contactPoints: { neutralized: true, fields: [], values: 0 },
+      anonymizedAsWritten: [{ objectApiName: 'Contact', fields: ['Email', 'LastName'] }],
     },
     elapsedMs: 9_000,
     finishedAt: '2026-12-01T10:00:06.000Z',
@@ -143,6 +144,37 @@ describe('valuesOfSummary', () => {
     });
   });
 
+  it('reads the fields --map renamed, and what the run anonymized as it wrote beside its graph', () => {
+    // A parent read from outside the graph is anonymized by the detector as
+    // the run writes it: only the run's result names those fields.
+    const summary = runSummary({
+      fieldMappings: { Contact: { Title: 'Job_Title__c' } },
+    });
+    (summary.result as Record<string, unknown>).anonymizedAsWritten = [
+      { objectApiName: 'Contact', fields: ['Email', 'LastName'] },
+      { objectApiName: 'Invoice__c', fields: ['Billing_Email__c'] },
+    ];
+
+    const read = valuesOfSummary(summary, 'clone-summary.json');
+
+    expect(read).toMatchObject({
+      values: {
+        anonymized: { Contact: ['Email', 'LastName'], Invoice__c: ['Billing_Email__c'] },
+        fieldMappings: { Contact: { Title: 'Job_Title__c' } },
+      },
+    });
+    expect((read as { values: object }).values).not.toHaveProperty('asWrittenUnsaid');
+  });
+
+  it('says a summary printed before the run named what it anonymized as it wrote', () => {
+    const summary = runSummary();
+    delete (summary.result as Record<string, unknown>).anonymizedAsWritten;
+
+    expect(valuesOfSummary(summary, 'clone-summary.json')).toMatchObject({
+      values: { anonymized: { Contact: ['Email', 'LastName'] }, asWrittenUnsaid: true },
+    });
+  });
+
   it.each([
     ['a summary that does not say whether it anonymized', { anonymize: undefined }, 'does not say'],
     ['a run that did not anonymize', { anonymize: false }, 'did not anonymize'],
@@ -151,7 +183,14 @@ describe('valuesOfSummary', () => {
       { anonymizedFields: undefined },
       'anonymizedFields',
     ],
-    ['a run that anonymized no field', { anonymizedFields: { Contact: [] } }, 'no field'],
+    [
+      'a run that anonymized no field',
+      {
+        anonymizedFields: { Contact: [] },
+        result: { ...(runSummary().result as object), anonymizedAsWritten: [] },
+      },
+      'no field',
+    ],
   ])('refuses %s, and says the records verify without --values', (_label, change, words) => {
     const read = valuesOfSummary(runSummary(change), 'clone-summary.json');
 
@@ -368,6 +407,73 @@ describe('sandforge clone --verify --values', () => {
     expect(vi.mocked(verifyCloneMasking).mock.calls[0]![2]).toMatchObject({ maxRequests: 40 });
     const document = JSON.parse(stdout.join('')) as { masking: MaskingVerification };
     expect(document.masking).toMatchObject({ verdict: 'clean', from: 'clone' });
+  });
+
+  it('compares a field --map renamed under the name the run wrote it, as the panel does', async () => {
+    // The command compared each anonymized field under its source name: one
+    // the target does not have read as not compared, and one it has, which
+    // the run never wrote, was attested in place of the field it wrote.
+    const path = file(runSummary({ fieldMappings: { Contact: { LastName: 'Surname__c' } } }));
+
+    expect(await run(['--verify', path, '--target', 'TGT', '--values'])).toBe(1);
+
+    expect(vi.mocked(verifyCloneMasking).mock.calls[0]![1]).toMatchObject({
+      anonymized: { Contact: ['Email', 'LastName'] },
+      fieldMappings: { Contact: { LastName: 'Surname__c' } },
+    });
+  });
+
+  it('counts apart, never compared, the copies of an object a summary printed before it said what it anonymized as it wrote names no field of', async () => {
+    const summary = runSummary();
+    const result = summary.result as Record<string, unknown>;
+    delete result.anonymizedAsWritten;
+    result.remapTable = { [SOURCE_ID]: COPY_ID, a01000000000002SRC: 'a01000000000002AAA' };
+    result.createdByObject = [
+      { objectApiName: 'Contact', sourceIds: [SOURCE_ID] },
+      { objectApiName: 'Invoice__c', sourceIds: ['a01000000000002SRC'] },
+    ];
+    const path = file(summary);
+
+    expect(await run(['--verify', path, '--target', 'TGT', '--values'])).toBe(1);
+
+    const clone = vi.mocked(verifyCloneMasking).mock.calls[0]![1];
+    expect(clone).toMatchObject({ fieldsNotRecorded: ['Invoice__c'] });
+    expect(clone).not.toHaveProperty('asWrittenUnsaid');
+  });
+
+  it('names nothing apart of a summary that says what the run anonymized as it wrote', async () => {
+    const path = file(runSummary());
+
+    await run(['--verify', path, '--target', 'TGT', '--values']);
+
+    expect(vi.mocked(verifyCloneMasking).mock.calls[0]![1]).not.toHaveProperty('fieldsNotRecorded');
+  });
+
+  it('exits 1 when a copy’s source changed since the run, though no value was found left', async () => {
+    // What the source holds now is all a copy is set against: a value it
+    // held when the run copied it, changed since, would not be found.
+    vi.mocked(verifyCloneMasking).mockResolvedValue(
+      valuesFound({
+        objects: [
+          {
+            ...valuesFound().objects[0]!,
+            fields: [{ fieldApiName: 'Email', compared: 1, left: 0, asItsRuleWrites: 0 }],
+            changedInSource: 1,
+          },
+        ],
+        totals: { ...valuesFound().totals, valuesLeft: 0, changedInSource: 1 },
+        verdict: 'incomplete',
+      }),
+    );
+    const path = file(runSummary());
+
+    expect(await run(['--verify', path, '--target', 'TGT', '--values'])).toBe(1);
+
+    expect(printed.join('\n')).toContain('1 changed in the source since the run');
+    expect(printed.join('\n')).toContain(
+      'Incomplete: no value was found left, but copies were not read, their source record is ' +
+        'gone or changed since the run',
+    );
   });
 
   it('refuses --values of a run that did not anonymize before it contacts an org, exit 2', async () => {

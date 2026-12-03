@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import type { BaseMessage, ForgeExecutionResult, MaskingVerification } from '@sandforge/shared';
+import {
+  FIELDS_NOT_RECORDED,
+  type BaseMessage,
+  type ForgeExecutionResult,
+  type MaskingVerification,
+} from '@sandforge/shared';
 import '../../i18n';
 
 const mockPostMessage = vi.fn();
@@ -179,6 +184,40 @@ describe('ForgeResultsMasking', () => {
     expect(sentAll('dataops:anonymize:verify:open').map((m) => m.payload)).toEqual([
       { verificationId: 'forge-verify-values-1', recordId: COPY },
     ]);
+  });
+
+  it('says the copies of an object whose fields the run’s record does not name were not compared, and why', () => {
+    // A parent read from outside the graph had its fields chosen by the
+    // detector as the run wrote it; a run recorded before that choice was
+    // kept leaves them unsaid. The line said the org refused the read.
+    const invoice = {
+      objectApiName: 'Invoice__c',
+      kept: 2,
+      verified: 0,
+      gone: 0,
+      notRead: 2,
+      notReadCode: FIELDS_NOT_RECORDED,
+      fields: [],
+      elsewhere: [],
+      textFields: 0,
+    };
+    render(
+      <ForgeResultsMasking
+        run={{
+          ...RUN,
+          maskingVerification: {
+            ...FOUND,
+            objects: [...FOUND.objects, invoice],
+            verdict: 'incomplete',
+          },
+        }}
+      />,
+    );
+
+    const said = screen.getByTestId('masking-verify-not-recorded-Invoice__c').textContent ?? '';
+    expect(said).toContain('Invoice__c: not compared.');
+    expect(said).toContain('recorded before SandForge kept that choice');
+    expect(screen.queryByText(/Invoice__c: records not read, the org refused the read/)).toBeNull();
   });
 
   it('says why it was refused, with the code', () => {

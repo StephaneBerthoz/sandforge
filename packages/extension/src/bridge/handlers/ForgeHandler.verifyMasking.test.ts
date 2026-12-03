@@ -239,6 +239,74 @@ describe('forge:verify-masking:request', () => {
     ]);
   });
 
+  it('sets against their source what the run anonymized as it wrote, a parent from outside the graph included', async () => {
+    // The graph names no field of an object no node knows the fields of,
+    // which the run anonymized by its detector: its copies were read by
+    // nothing, and the verdict said every copy was read.
+    data.set('forge:history', [
+      pastRun({
+        idRemapTable: {
+          ...pastRun().idRemapTable,
+          a01000000000003SRC: 'a01000000000103AAA',
+        },
+        idRemapCreated: [
+          { objectApiName: 'Contact', sourceIds: ['003000000000001SRC'] },
+          { objectApiName: 'Invoice__c', sourceIds: ['a01000000000003SRC'] },
+        ],
+        anonymizedAsWritten: [
+          { objectApiName: 'Contact', fields: ['Email', 'LastName'] },
+          { objectApiName: 'Invoice__c', fields: ['Billing_Email__c'] },
+        ],
+      }),
+    ]);
+
+    await handler.handle(request({ forgeId: 'forge-run' }));
+
+    const [, clone] = mockVerifyCloneMasking.mock.calls[0]!;
+    expect(clone).toMatchObject({
+      anonymized: { Contact: ['Email', 'LastName'], Invoice__c: ['Billing_Email__c'] },
+    });
+    expect(clone).not.toHaveProperty('fieldsNotRecorded');
+  });
+
+  it('counts apart, never compared, the copies of an object no node knows the fields of, for a run recorded before it named them', async () => {
+    data.set('forge:history', [
+      pastRun({
+        idRemapTable: {
+          ...pastRun().idRemapTable,
+          a01000000000003SRC: 'a01000000000103AAA',
+        },
+        idRemapCreated: [
+          { objectApiName: 'Contact', sourceIds: ['003000000000001SRC'] },
+          { objectApiName: 'Invoice__c', sourceIds: ['a01000000000003SRC'] },
+        ],
+      }),
+    ]);
+
+    await handler.handle(request({ forgeId: 'forge-run' }));
+
+    const [, clone] = mockVerifyCloneMasking.mock.calls[0]!;
+    expect(clone).toMatchObject({
+      anonymized: { Contact: ['Email', 'LastName'] },
+      fieldsNotRecorded: ['Invoice__c'],
+    });
+  });
+
+  it('verifies a run whose graph selected no field when it anonymized some as it wrote', async () => {
+    data.set('forge:history', [
+      pastRun({
+        graph: { ...pastRun().graph, nodes: [node('Contact', [])] },
+        anonymizedAsWritten: [{ objectApiName: 'Contact', fields: ['Email'] }],
+      }),
+    ]);
+
+    await handler.handle(request({ forgeId: 'forge-run' }));
+
+    expect(mockVerifyCloneMasking.mock.calls[0]![1]).toMatchObject({
+      anonymized: { Contact: ['Email'] },
+    });
+  });
+
   it("keeps what it found on the run's entry, and holds it for its attestation in the target", async () => {
     await handler.handle(request({ forgeId: 'forge-run' }));
 

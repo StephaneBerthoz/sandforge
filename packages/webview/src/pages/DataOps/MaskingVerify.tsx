@@ -1,12 +1,13 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
-import type {
-  DataOpsAnonymizeVerifyExportResponse,
-  DataOpsAnonymizeVerifyOpenResponse,
-  MaskingAttestationFormat,
-  MaskingVerification,
-  MaskingVerdict,
+import {
+  FIELDS_NOT_RECORDED,
+  type DataOpsAnonymizeVerifyExportResponse,
+  type DataOpsAnonymizeVerifyOpenResponse,
+  type MaskingAttestationFormat,
+  type MaskingVerification,
+  type MaskingVerdict,
 } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -255,13 +256,22 @@ export const VerificationResult: React.FC<{
               })}
             </p>
           )}
-          {object.notReadCode !== undefined && (
-            <p className="text-status-warning">
-              {t('dataops.verify.notRead', {
-                object: object.objectApiName,
-                code: object.notReadCode,
-              })}
+          {clone && object.notReadCode === FIELDS_NOT_RECORDED ? (
+            <p
+              className="text-status-warning"
+              data-testid={`masking-verify-not-recorded-${object.objectApiName}`}
+            >
+              {t('forgeRun.masking.notRecorded', { object: object.objectApiName })}
             </p>
+          ) : (
+            object.notReadCode !== undefined && (
+              <p className="text-status-warning">
+                {t('dataops.verify.notRead', {
+                  object: object.objectApiName,
+                  code: object.notReadCode,
+                })}
+              </p>
+            )
           )}
         </div>
       ))}

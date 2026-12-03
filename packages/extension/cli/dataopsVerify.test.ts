@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 
-import type { MaskingVerification } from '@sandforge/shared';
+import { FIELDS_NOT_RECORDED, type MaskingVerification } from '@sandforge/shared';
 
 // Nothing fires as the masking writes: an org without flows or triggers.
 vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal) => ({
@@ -414,6 +414,40 @@ describe('sandforge dataops verify', () => {
       expect(lines.at(-1)).toBe(
         'Values left: copies still hold a value of their source record, in an anonymized field ' +
           'or in another text field, or an address or a number that reaches someone.',
+      );
+    });
+
+    it('says why the copies of an object a clone’s summary names no field of were not compared', () => {
+      const lines = verificationLines(
+        verificationOf({
+          from: 'clone',
+          backupId: 'summary.json',
+          runId: 'summary.json',
+          source: { name: 'SOURCE' },
+          objects: [
+            {
+              objectApiName: 'Invoice__c',
+              kept: 3,
+              verified: 0,
+              gone: 0,
+              notRead: 3,
+              notReadCode: FIELDS_NOT_RECORDED,
+              fields: [],
+              elsewhere: [],
+              textFields: 0,
+            },
+          ],
+          verdict: 'incomplete',
+        }),
+      );
+
+      expect(lines).toContain(
+        '  Invoice__c: 3 copied, 0 verified, 0 gone from the copy, 3 not read ' +
+          '(FIELDS_NOT_RECORDED), 0 gone from the source, 0 changed in the source since the run',
+      );
+      expect(lines).toContain(
+        '    not compared: the summary does not name the fields the run anonymized of it as it ' +
+          'wrote it, which a summary names from SandForge 1.88.0 on',
       );
     });
 

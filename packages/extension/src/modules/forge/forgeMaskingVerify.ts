@@ -22,7 +22,9 @@
  *   neutralized the contact points, as it does unless told to keep them.
  * A source record modified after the run began is compared all the same and
  * counted apart: what it held when it was copied may be gone. One the source
- * no longer gives back is counted apart, never compared.
+ * no longer gives back is counted apart, never compared. So are the copies
+ * of an object the run anonymized as it wrote them, by its detector, when its
+ * record does not say which fields: counted as not read.
  *
  * Each org is read by Id, two hundred records a request, under the user's
  * field-level security: an anonymized field the source does not show is
@@ -32,14 +34,16 @@
  * the page to open.
  */
 
-import type {
-  ForgeGraph,
-  ForgeRunObjectRecords,
-  MaskingReachable,
-  MaskingReachableAs,
-  MaskingVerification,
-  MaskingVerifiedObject,
-  RunAnonymizationMode,
+import {
+  FIELDS_NOT_RECORDED,
+  type ForgeFieldsAnonymized,
+  type ForgeGraph,
+  type ForgeRunObjectRecords,
+  type MaskingReachable,
+  type MaskingReachableAs,
+  type MaskingVerification,
+  type MaskingVerifiedObject,
+  type RunAnonymizationMode,
 } from '@sandforge/shared';
 
 import { everythingKindOf } from '../dataops/everyPersonalField.js';
@@ -82,6 +86,14 @@ export interface CloneToVerify {
   fieldMappings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** When the run began: a source record modified after it changed since. */
   startedAt?: Date;
+  /**
+   * Objects of `records` the run may have anonymized fields of as it wrote
+   * them though its record names none: one kept before a run named what its
+   * detector chose. Their copies are counted as not read
+   * (`FIELDS_NOT_RECORDED`), never compared: they used to be left out of
+   * every count, and the verdict said every copy was read.
+   */
+  fieldsNotRecorded?: readonly string[];
 }
 
 /** How a verification of a clone's values is run. */
@@ -113,6 +125,48 @@ export function anonymizedFieldsOfGraph(
     if (names.length > 0) fields[node.objectApiName] = names;
   }
   return fields;
+}
+
+/**
+ * What a run anonymized, per object: what its graph selected, and what it
+ * named as it wrote its rows (`ForgeExecutionResult.anonymizedAsWritten`) —
+ * the fields its detector chose on an object no node knew the fields of, a
+ * parent read from outside the graph, which the graph never names. Each
+ * field once.
+ */
+export function anonymizedOfRun(
+  selected: Readonly<Record<string, readonly string[]>>,
+  asWritten: readonly ForgeFieldsAnonymized[] | undefined,
+): Record<string, string[]> {
+  const fields: Record<string, string[]> = {};
+  for (const [object, names] of Object.entries(selected)) fields[object] = [...names];
+  for (const { objectApiName, fields: names } of asWritten ?? []) {
+    if (names.length === 0) continue;
+    const object =
+      Object.keys(fields).find((k) => k.toLowerCase() === objectApiName.toLowerCase()) ??
+      objectApiName;
+    fields[object] = [...new Set([...(fields[object] ?? []), ...names])];
+  }
+  return fields;
+}
+
+/**
+ * The objects of a run's records no node of its graph knows the fields of:
+ * those its detector chose the fields of as it wrote them, which a record
+ * kept before a run named those leaves unsaid. Each once.
+ */
+export function objectsNoNodeKnows(
+  graph: Pick<ForgeGraph, 'nodes'>,
+  records: readonly ForgeRunObjectRecords[],
+): string[] {
+  const known = new Set(
+    graph.nodes.filter(knowsItsFields).map((node) => node.objectApiName.toLowerCase()),
+  );
+  return [
+    ...new Set(
+      records.map((r) => r.objectApiName).filter((object) => !known.has(object.toLowerCase())),
+    ),
+  ];
 }
 
 /** A record by its first fifteen characters, whichever length its id is written in. */
@@ -231,11 +285,33 @@ export async function verifyCloneMasking(
 
   const plans = new Map<string, ObjectPlan>();
   const rules: MaskingRuleKept[] = [];
-  /** Objects none of whose anonymized fields the source shows: said, never read. */
+  /**
+   * Objects none of whose anonymized fields the source shows, and those the
+   * run's record does not name the fields of: said, never read.
+   */
   const unread: MaskingVerifiedObject[] = [];
+  const notRecorded = new Set((clone.fieldsNotRecorded ?? []).map((o) => o.toLowerCase()));
   for (const { objectApiName, ids } of clone.records) {
     const named = ofObject(clone.anonymized, objectApiName) ?? [];
-    if (named.length === 0 || plans.has(objectApiName)) continue;
+    if (plans.has(objectApiName) || unread.some((o) => o.objectApiName === objectApiName)) {
+      continue;
+    }
+    if (named.length === 0) {
+      if (notRecorded.has(objectApiName.toLowerCase())) {
+        unread.push({
+          objectApiName,
+          kept: ids.length,
+          verified: 0,
+          gone: 0,
+          notRead: ids.length,
+          notReadCode: FIELDS_NOT_RECORDED,
+          fields: [],
+          elsewhere: [],
+          textFields: 0,
+        });
+      }
+      continue;
+    }
     const renamed = ofObject(clone.fieldMappings, objectApiName) ?? {};
     const targetName = (field: string): string => renamed[field] ?? field;
     const plan: ObjectPlan = {

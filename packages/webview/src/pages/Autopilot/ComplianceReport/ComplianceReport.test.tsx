@@ -166,6 +166,15 @@ describe('ComplianceReport', () => {
     expect(note).toContain('not a signature');
   });
 
+  it('says its checksum is the SHA-256 of its entries, not of the file it exports', () => {
+    // The exported file holds the checksum itself: its own SHA-256 never
+    // equals it, and an auditor who hashed the file took it for altered.
+    render(<ComplianceReport />);
+    const note = screen.getByTestId('compliance-written-note').textContent ?? '';
+    expect(note).toContain('checksumSha256, the SHA-256 of its entries');
+    expect(note).not.toContain('exported file');
+  });
+
   it('should show a loading state while the report is fetched', () => {
     queryState = { ...queryState, data: null, loading: true };
     render(<ComplianceReport />);

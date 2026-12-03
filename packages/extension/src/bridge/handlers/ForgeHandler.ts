@@ -302,7 +302,9 @@ import {
 } from '../../modules/forge/RunVerifier.js';
 import {
   anonymizedFieldsOfGraph,
+  anonymizedOfRun,
   cloneMaskingAuditDetails,
+  objectsNoNodeKnows,
   verifyCloneMasking,
 } from '../../modules/forge/forgeMaskingVerify.js';
 import { auditOutcomeOf } from '../../modules/dataops/maskingVerification.js';
@@ -7729,7 +7731,12 @@ export class ForgeHandler implements DomainHandler {
       refuse('This run is no longer in the Forge history.', RUN_NOT_IN_HISTORY);
       return;
     }
-    const anonymized = anonymizedFieldsOfGraph(entry.graph);
+    // What its graph selected, and what it anonymized as it wrote: a parent
+    // read from outside the graph, which no node names the fields of.
+    const anonymized = anonymizedOfRun(
+      anonymizedFieldsOfGraph(entry.graph),
+      entry.anonymizedAsWritten,
+    );
     if (entry.dryRun !== true && (entry.config?.anonymizePII !== true || !hasAny(anonymized))) {
       refuse(
         "This run did not anonymize: its records hold the source's values as they are, and " +
@@ -7742,6 +7749,11 @@ export class ForgeHandler implements DomainHandler {
     const toRead = await this.recordsToVerify(entry, refuse);
     if (!toRead) return;
     const { targetOrgId, withIds, records } = toRead;
+    // A run recorded before it named what it anonymized as it wrote: what
+    // its detector chose on an object no node knows the fields of is unsaid,
+    // and its copies are counted apart, never compared.
+    const fieldsNotRecorded =
+      entry.anonymizedAsWritten === undefined ? objectsNoNodeKnows(entry.graph, records) : [];
     const sourceOrgId = entry.sourceOrgId;
     if (!sourceOrgId || !this.deps.orgManager.getOrg(sourceOrgId)) {
       refuse(
@@ -7794,6 +7806,7 @@ export class ForgeHandler implements DomainHandler {
           ...(config?.fieldMappings ? { fieldMappings: config.fieldMappings } : {}),
           // Recorded as it ended: it began its duration before.
           startedAt: new Date(Date.parse(entry.timestamp) - entry.duration),
+          ...(fieldsNotRecorded.length > 0 ? { fieldsNotRecorded } : {}),
         },
         {
           verificationId: operationId,

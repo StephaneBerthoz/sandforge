@@ -2200,6 +2200,13 @@ export interface ForgeFieldsLeftOut {
   fields: string[];
 }
 
+/** The fields of one object a run anonymized in the rows it wrote, by their source names. */
+export interface ForgeFieldsAnonymized {
+  /** API name of the object. */
+  objectApiName: string;
+  fields: string[];
+}
+
 /**
  * A field the user left out (`ForgeConfig.fieldExclusions`) that names
  * nothing in the source: no object of that name (`missing: 'object'`), or no
@@ -3164,6 +3171,15 @@ export interface ForgeExecutionResult {
    * was kept, which wrote them as the source held them unless they anonymized.
    */
   contactPoints?: ForgeContactPointsReport;
+  /**
+   * Per object, the fields the run anonymized in the rows it wrote, under
+   * their source names: as a node of its graph selected them, or as its
+   * detector named them on an object no node knows the fields of — a parent
+   * read from outside the graph, an orphan parent. Set by a run that
+   * anonymized; absent from runs recorded before it was kept, whose graph
+   * alone names what they anonymized, and not the detector's choices.
+   */
+  anonymizedAsWritten?: ForgeFieldsAnonymized[];
   /**
    * Whose the records it wrote went in as, kept or given to the user it wrote
    * as, with why (`ForgeConfig.owners`). Absent from a run that wrote no

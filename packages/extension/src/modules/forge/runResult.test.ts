@@ -383,6 +383,16 @@ describe('forgeRunResult', () => {
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('contactPoints');
   });
 
+  it('keeps the fields the run anonymized as it wrote, for the verification of its values', () => {
+    const run = { startedAt: Date.now(), status: 'success' as const };
+    const anonymizedAsWritten = [{ objectApiName: 'Invoice__c', fields: ['Billing_Email__c'] }];
+
+    expect(
+      forgeRunResult(summary({ anonymizedAsWritten }), GRAPH, run).anonymizedAsWritten,
+    ).toEqual(anonymizedAsWritten);
+    expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('anonymizedAsWritten');
+  });
+
   it('keeps whose the records went in as, for the results and the history', () => {
     const run = { startedAt: Date.now(), status: 'success' as const };
     const owners = {

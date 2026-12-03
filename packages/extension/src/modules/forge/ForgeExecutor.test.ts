@@ -12709,6 +12709,48 @@ describe('ForgeExecutor', () => {
         expect(phones).toHaveBeenCalledTimes(1);
       });
 
+      it('says in its summary the fields it anonymized as it wrote, the detector’s on the parent', async () => {
+        // The graph names nothing of an object no node knows the fields of:
+        // the verification of the values read none of its copies, and said
+        // every copy was read.
+        assetWithOrphanAccount();
+
+        const summary = await executor.execute(
+          makeGraph([makeNode('Asset')]),
+          'src',
+          'tgt',
+          onProgress,
+          {
+            rootRecordId: ROOT_ID,
+            rootObjectApiName: 'Asset',
+            expandOrphanParents: true,
+            anonymization: {
+              fields: { Asset: [] },
+              methods: { phone: 'redact' },
+              personalFieldsOf: phones,
+            },
+          },
+        );
+
+        expect(summary.anonymizedAsWritten).toEqual([
+          { objectApiName: 'Account', fields: ['Phone'] },
+        ]);
+      });
+
+      it('names no field anonymized as written of a run that does not anonymize', async () => {
+        assetWithOrphanAccount();
+
+        const summary = await executor.execute(
+          makeGraph([makeNode('Asset')]),
+          'src',
+          'tgt',
+          onProgress,
+          { rootRecordId: ROOT_ID, rootObjectApiName: 'Asset', expandOrphanParents: true },
+        );
+
+        expect(summary).not.toHaveProperty('anonymizedAsWritten');
+      });
+
       it('writes its phone a fictional number when the run does not anonymize, as the run’s rows', async () => {
         assetWithOrphanAccount();
 
