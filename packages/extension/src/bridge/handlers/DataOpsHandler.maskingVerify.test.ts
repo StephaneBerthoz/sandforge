@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -315,6 +315,50 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
     ]);
     expect(kept).not.toContain('corp-sample');
     expect(kept).not.toContain('003');
+  });
+
+  it('keeps the fields it masked before it answers, however it ended, so a host that closes on its answer leaves the line', async () => {
+    // Without a mute, the answer left before the end of the run kept its
+    // line: a host that closed on the answer, as a gate's did, kept none, and
+    // a rewind started on the answer could not see the masking.
+    (deps.orgManager.getOrg as ReturnType<typeof vi.fn>).mockReturnValue({
+      alias: 'ORG',
+      orgType: 'Sandbox',
+      orgId: '00D000000000001AAA',
+    });
+    const file = dataChangesFileOf(defaultCheckpointStoreRoot(), '00D000000000001AAA');
+    const keptWhenAnswered: Array<[string, boolean]> = [];
+    (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mockImplementation(
+      (message: BaseMessage) => {
+        if (message.type === 'dataops:anonymize:response' || message.type === 'dataops:error') {
+          keptWhenAnswered.push([message.type, existsSync(file)]);
+        }
+      },
+    );
+
+    orgOf(contactsOf(3));
+    await maskKept();
+    rmSync(file);
+    // A run cut as it writes, no answer back: what it sent may be written all the same.
+    orgOf(contactsOf(3));
+    const failing = (await getJsforceConnection('org-1', {} as never, {} as never)) as unknown as {
+      sobject: ReturnType<typeof vi.fn>;
+    };
+    failing.sobject.mockReturnValue({
+      update: vi.fn(async () => {
+        throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      }),
+    });
+    await send(handler, 'dataops:anonymize', {
+      orgId: 'org-1',
+      templateId: 'tpl-gdpr-standard',
+      objects: ['Contact'],
+    });
+
+    expect(keptWhenAnswered).toEqual([
+      ['dataops:anonymize:response', true],
+      ['dataops:error', true],
+    ]);
   });
 
   it('verifies a complete masking to no value left, on the values the engine wrote, its descriptions redacted', async () => {

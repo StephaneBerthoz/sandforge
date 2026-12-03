@@ -5973,11 +5973,15 @@ export class DataOpsHandler implements DomainHandler {
     // was still assigned, and its answer named nothing taken back. Forge,
     // Sync, Seed and Autopilot give theirs back before their result
     // (`writePathOrderDefects`); so does the run, however it ends once it
-    // holds one.
+    // holds one. A run that began answers last too, once the fields it
+    // masked are kept for the org's checkpoints: its answer left first, and a
+    // host that closed on it, as a gate's did, kept no line of the masking
+    // for a rewind to read.
+    const answersAtEnd = (): boolean => held !== undefined || begun;
     const replies: MaskingReplies = {
       ...asked,
       refused: (err, options) => {
-        if (!held) {
+        if (!answersAtEnd()) {
           asked.refused(err, options);
           return;
         }
@@ -5990,7 +5994,7 @@ export class DataOpsHandler implements DomainHandler {
           );
       },
       ended: (result) => {
-        if (!held) {
+        if (!answersAtEnd()) {
           asked.ended(result);
           return;
         }
