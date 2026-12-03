@@ -735,7 +735,7 @@ describe('what an activation costs before a SandForge view opens', () => {
       instanceUrl: `https://org${index}.my.salesforce.com`,
       orgType: 'Sandbox',
       status: 'connected',
-      metadata: { apiVersion: '62.0', edition: 'Developer Edition', features: [] },
+      metadata: { apiVersion: '62.0', edition: 'Developer Edition' },
     })) as unknown as ReturnType<OrgManager['getAllOrgs']>;
     spies.push(
       vi.spyOn(OrgManager.prototype, 'getAllOrgs').mockReturnValue(orgs),

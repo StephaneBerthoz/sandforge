@@ -88,7 +88,7 @@ function makeOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
     authMethod: 'sfdx_import',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '62.0', edition: '', features: [] },
+    metadata: { apiVersion: '62.0', edition: '' },
     status: 'connected',
     lastConnected: new Date().toISOString(),
     tags: [],

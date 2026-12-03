@@ -18,7 +18,6 @@ function createMockOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
     metadata: {
       apiVersion: '60.0',
       edition: 'Developer',
-      features: ['API', 'Bulk API'],
     },
     status: 'connected',
     lastConnected: '2026-02-20T10:00:00.000Z',

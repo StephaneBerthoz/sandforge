@@ -174,7 +174,7 @@ const ORG: SalesforceOrg = {
   authMethod: 'sfdx_import',
   safetyTier: OrgSafetyTier.LOW,
   appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
-  metadata: { apiVersion: '62.0', edition: 'Developer Edition', features: [] },
+  metadata: { apiVersion: '62.0', edition: 'Developer Edition' },
   status: 'connected',
   lastConnected: '2026-11-15T00:35:21.000Z',
   tags: [],

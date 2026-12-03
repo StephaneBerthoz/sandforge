@@ -42,7 +42,7 @@ export function uatOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#4a9eff', icon: '', position: 0 },
-    metadata: { apiVersion: '62.0', edition: 'Enterprise Edition', features: [] },
+    metadata: { apiVersion: '62.0', edition: 'Enterprise Edition' },
     status: 'connected',
     lastConnected: '2026-11-18T08:00:00.000Z',
     tags: [],

@@ -98,7 +98,7 @@ const mockOrgs: SalesforceOrg[] = [
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#0070d2', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '62.0', edition: 'Developer Edition', features: [] },
+    metadata: { apiVersion: '62.0', edition: 'Developer Edition' },
     status: 'connected',
     lastConnected: '2026-09-01T00:00:00Z',
     tags: [],

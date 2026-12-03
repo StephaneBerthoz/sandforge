@@ -148,7 +148,7 @@ function createMockOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#3B82F6', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '59.0', edition: 'Developer Edition', features: [] },
+    metadata: { apiVersion: '59.0', edition: 'Developer Edition' },
     status: 'connected',
     lastConnected: '2024-01-01T00:00:00Z',
     tags: [],
@@ -159,7 +159,7 @@ function createMockOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
 /** A production org of a paid edition: the fixture's default edition is a Developer Edition's. */
 const PRODUCTION = {
   orgType: 'Production' as const,
-  metadata: { apiVersion: '59.0', edition: 'Enterprise Edition', features: [] },
+  metadata: { apiVersion: '59.0', edition: 'Enterprise Edition' },
 };
 
 describe('HomePage', () => {

@@ -41,6 +41,8 @@ describe('orgFromIdentity', () => {
     expect(org.id).toBe('00D000000000001AAA');
     expect(org.orgType).toBe('Sandbox');
     expect(org.metadata.edition).toBe('Enterprise Edition');
+    // A list of features nothing read was written empty.
+    expect(org.metadata).not.toHaveProperty('features');
   });
 
   it('types an org that is not a sandbox as production, whatever its alias says', () => {

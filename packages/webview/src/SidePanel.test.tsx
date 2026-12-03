@@ -45,7 +45,7 @@ const mockOrg: SalesforceOrg = {
   authMethod: 'oauth_web',
   safetyTier: OrgSafetyTier.LOW,
   appearance: { color: '#0000ff', icon: '', position: 0 },
-  metadata: { apiVersion: '59.0', edition: 'Developer', features: [] },
+  metadata: { apiVersion: '59.0', edition: 'Developer' },
   status: 'connected',
   lastConnected: '2026-03-07T00:00:00.000Z',
   tags: [],
@@ -70,7 +70,7 @@ const prodOrg: SalesforceOrg = {
   id: 'org-prod',
   alias: 'Prod',
   orgType: 'Production',
-  metadata: { apiVersion: '59.0', edition: 'Enterprise Edition', features: [] },
+  metadata: { apiVersion: '59.0', edition: 'Enterprise Edition' },
 };
 
 /** The routes of the rows in `container`, in their order. */

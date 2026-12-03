@@ -25,7 +25,7 @@ function createOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
     authMethod: 'sfdx_import',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#000000', icon: 'flask', position: 0 },
-    metadata: { apiVersion: '62.0', edition: 'Developer', features: [] },
+    metadata: { apiVersion: '62.0', edition: 'Developer' },
     status: 'connected',
     lastConnected: '2026-01-01T00:00:00.000Z',
     tags: [],

@@ -274,6 +274,9 @@ describe('OrgHandler', () => {
         const saved = (deps.orgRegistry.saveOrg as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as
           SalesforceOrg | undefined;
         expect(saved).toMatchObject({ orgType, safetyTier, metadata: { edition } });
+        // A list of features was written on every connection, empty, and read
+        // by nothing.
+        expect(saved?.metadata).not.toHaveProperty('features');
         // No alias typed: the org is named by its own name, never by the
         // username its alias then holds.
         expect(saved).toMatchObject({ alias: 'u@example.com', organizationName: 'Acme' });
@@ -348,7 +351,7 @@ describe('OrgHandler', () => {
       authMethod: 'oauth_web',
       safetyTier: OrgSafetyTier.MEDIUM,
       appearance: { color: '#4a9eff', icon: 'cloud', position: 2 },
-      metadata: { apiVersion: '62.0', edition: 'Developer', features: [] },
+      metadata: { apiVersion: '62.0', edition: 'Developer' },
       status: 'connected',
       lastConnected: '2026-09-01T00:00:00Z',
       tags: [],
@@ -554,7 +557,7 @@ describe('OrgHandler', () => {
       authMethod: 'sfdx_import',
       safetyTier: OrgSafetyTier.MEDIUM,
       appearance: { color: '#F59E0B', icon: 'cloud', position: 3 },
-      metadata: { apiVersion: '62.0', edition: 'Enterprise Edition', features: [] },
+      metadata: { apiVersion: '62.0', edition: 'Enterprise Edition' },
       status: 'connected',
       lastConnected: '2026-09-01T08:00:00.000Z',
       tags: ['uat'],
@@ -751,7 +754,7 @@ describe('OrgHandler', () => {
           authMethod: 'sfdx_import',
           safetyTier: OrgSafetyTier.MEDIUM,
           appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
-          metadata: { apiVersion: '62.0', edition: 'Enterprise Edition', features: [] },
+          metadata: { apiVersion: '62.0', edition: 'Enterprise Edition' },
           status: 'connected',
           lastConnected: '2026-09-23T09:00:00.000Z',
           tags: [],
@@ -1105,7 +1108,7 @@ describe('OrgHandler — an import of an org the CLI gives no edition for', () =
         authMethod: 'sfdx_import',
         safetyTier: OrgSafetyTier.CRITICAL,
         appearance: { color: PRODUCTION_ORG_COLOR, icon: 'cloud', position: 0 },
-        metadata: { apiVersion: '62.0', edition: '', features: [] },
+        metadata: { apiVersion: '62.0', edition: '' },
         status: 'connected',
         lastConnected: '2026-10-23T09:00:00.000Z',
         tags: [],

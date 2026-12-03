@@ -25,7 +25,7 @@ function makeOrg(id: string, alias: string): SalesforceOrg {
     authMethod: 'sfdx_import',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '62.0', edition: '', features: [] },
+    metadata: { apiVersion: '62.0', edition: '' },
     status: 'connected',
     lastConnected: new Date().toISOString(),
     tags: [],
@@ -85,12 +85,12 @@ describe('validateOrgsOnStartup', () => {
     const spent = {
       ...makeOrg('org-1', 'spent'),
       orgType: 'Scratch' as const,
-      metadata: { apiVersion: '62.0', edition: '', features: [], expirationDate: '2026-09-26' },
+      metadata: { apiVersion: '62.0', edition: '', expirationDate: '2026-09-26' },
     };
     const current = {
       ...makeOrg('org-2', 'feature'),
       orgType: 'Scratch' as const,
-      metadata: { apiVersion: '62.0', edition: '', features: [], expirationDate: '2026-10-20' },
+      metadata: { apiVersion: '62.0', edition: '', expirationDate: '2026-10-20' },
     };
     const deps = { ...makeDeps([spent, current]), now: () => new Date('2026-10-20T09:00:00Z') };
     mockGetJsforceConnection.mockResolvedValueOnce({});
@@ -112,7 +112,7 @@ describe('validateOrgsOnStartup', () => {
   it('checks an org of any other kind whatever date its metadata holds', async () => {
     const sandbox = {
       ...makeOrg('org-1', 'uat'),
-      metadata: { apiVersion: '62.0', edition: '', features: [], expirationDate: '2020-01-01' },
+      metadata: { apiVersion: '62.0', edition: '', expirationDate: '2020-01-01' },
     };
     const deps = { ...makeDeps([sandbox]), now: () => new Date('2026-10-20T09:00:00Z') };
     mockGetJsforceConnection.mockResolvedValueOnce({});

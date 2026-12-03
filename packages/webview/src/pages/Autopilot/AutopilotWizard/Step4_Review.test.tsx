@@ -37,7 +37,7 @@ function org(overrides: Partial<SalesforceOrg>): SalesforceOrg {
     authMethod: 'sfdx_import',
     safetyTier: OrgSafetyTier.MEDIUM,
     appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '62.0', edition: 'Enterprise Edition', features: [] },
+    metadata: { apiVersion: '62.0', edition: 'Enterprise Edition' },
     status: 'connected',
     lastConnected: '2026-09-01T08:00:00.000Z',
     tags: [],

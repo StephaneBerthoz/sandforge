@@ -159,7 +159,7 @@ function createMockOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
     authMethod: 'oauth',
     safetyTier: 'low',
     appearance: { color: '#3B82F6', icon: 'cloud' },
-    metadata: { apiVersion: '59.0', features: [], lastRefreshed: '2024-01-01T00:00:00Z' },
+    metadata: { apiVersion: '59.0', lastRefreshed: '2024-01-01T00:00:00Z' },
     status: 'connected',
     lastConnected: '2024-01-01T00:00:00Z',
     tags: [],
@@ -1197,7 +1197,6 @@ describe('MonitorPage', () => {
       orgType: 'Production',
       metadata: {
         apiVersion: '59.0',
-        features: [],
         lastRefreshed: '2024-01-01T00:00:00Z',
         edition: 'Developer Edition',
       },

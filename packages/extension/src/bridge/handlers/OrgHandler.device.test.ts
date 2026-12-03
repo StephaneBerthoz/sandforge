@@ -53,7 +53,7 @@ const IMPORTED_ORG: SalesforceOrg = {
   authMethod: 'sfdx_import',
   safetyTier: OrgSafetyTier.MEDIUM,
   appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
-  metadata: { apiVersion: '62.0', edition: '', features: [] },
+  metadata: { apiVersion: '62.0', edition: '' },
   status: 'connected',
   lastConnected: '2026-09-23T10:00:00.000Z',
   tags: [],

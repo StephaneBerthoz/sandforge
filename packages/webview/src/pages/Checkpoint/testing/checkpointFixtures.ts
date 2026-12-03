@@ -46,7 +46,7 @@ export function developerOrg(overrides: Partial<SalesforceOrg> = {}): Salesforce
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '66.0', edition: 'Developer Edition', features: [] },
+    metadata: { apiVersion: '66.0', edition: 'Developer Edition' },
     status: 'connected',
     lastConnected: '2026-10-22T08:00:00Z',
     tags: [],
@@ -61,7 +61,7 @@ export function productionOrg(): SalesforceOrg {
     alias: 'PROD',
     orgType: 'Production',
     safetyTier: OrgSafetyTier.CRITICAL,
-    metadata: { apiVersion: '66.0', edition: 'Enterprise Edition', features: [] },
+    metadata: { apiVersion: '66.0', edition: 'Enterprise Edition' },
   });
 }
 

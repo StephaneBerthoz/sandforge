@@ -34,7 +34,7 @@ function createTestOrg(id: string): SalesforceOrg {
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#00ff00', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '59.0', edition: 'Developer', features: [] },
+    metadata: { apiVersion: '59.0', edition: 'Developer' },
     status: 'connected',
     lastConnected: new Date().toISOString(),
     tags: [],
@@ -87,7 +87,7 @@ describe('OrgRegistry', () => {
         orgType: 'Production',
         safetyTier: OrgSafetyTier.CRITICAL,
         appearance: { color: PRODUCTION_ORG_COLOR, icon: 'cloud', position: 0 },
-        metadata: { apiVersion: '62.0', edition: '', features: [] },
+        metadata: { apiVersion: '62.0', edition: '' },
       };
       await registry.saveOrg(production);
       await registry.saveOrg({
@@ -128,7 +128,7 @@ describe('OrgRegistry', () => {
         status: 'expired',
         orgType: 'Production',
         safetyTier: OrgSafetyTier.CRITICAL,
-        metadata: { apiVersion: '62.0', edition: 'Enterprise', features: [] },
+        metadata: { apiVersion: '62.0', edition: 'Enterprise' },
         appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
       };
       await registry.saveOrg(reimported, {
@@ -435,7 +435,7 @@ describe('a Developer Edition org an earlier build registered as a production or
     orgType: 'Production',
     safetyTier: OrgSafetyTier.CRITICAL,
     appearance: { color, icon: 'cloud', position: 2 },
-    metadata: { apiVersion: '66.0', edition, features: [] },
+    metadata: { apiVersion: '66.0', edition },
   });
 
   it('is read as the Developer org it is, low, its production red given up', () => {

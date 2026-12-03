@@ -489,9 +489,7 @@ describe('forge:execute, the gate before the first write', () => {
             ? {
                 orgType,
                 alias: 'DEV',
-                ...(edition === undefined
-                  ? {}
-                  : { metadata: { apiVersion: '66.0', edition, features: [] } }),
+                ...(edition === undefined ? {} : { metadata: { apiVersion: '66.0', edition } }),
               }
             : { orgType: 'Sandbox', alias: 'UAT' }) as unknown as ReturnType<
             HandlerDeps['orgManager']['getOrg']

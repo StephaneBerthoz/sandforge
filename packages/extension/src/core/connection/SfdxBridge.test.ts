@@ -1061,6 +1061,12 @@ describe('SfdxBridge', () => {
       expect(orgs.get('00D000000000002AAA')?.metadata).not.toHaveProperty('expirationDate');
     });
 
+    it('writes no list of features, which nothing read', async () => {
+      const orgs = await importReal();
+
+      for (const org of orgs.values()) expect(org.metadata).not.toHaveProperty('features');
+    });
+
     it('leaves out a scratch org its Dev Hub reports expired, and a pinged org it cannot reach', async () => {
       const orgs = await importReal();
 

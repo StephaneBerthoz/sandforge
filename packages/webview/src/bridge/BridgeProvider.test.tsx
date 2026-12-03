@@ -45,7 +45,7 @@ function createTestOrg(id: string): SalesforceOrg {
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#00ff00', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '59.0', edition: 'Developer', features: [] },
+    metadata: { apiVersion: '59.0', edition: 'Developer' },
     status: 'connected',
     lastConnected: new Date().toISOString(),
     tags: [],

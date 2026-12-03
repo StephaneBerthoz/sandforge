@@ -18,7 +18,7 @@ function createMockOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#3B82F6', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '59.0', edition: 'Developer Edition', features: [] },
+    metadata: { apiVersion: '59.0', edition: 'Developer Edition' },
     status: 'connected',
     lastConnected: '2024-01-01T00:00:00Z',
     tags: [],
@@ -619,7 +619,7 @@ describe('useQuickSeed', () => {
         createMockOrg({
           id: 'org-de',
           orgType: 'Production',
-          metadata: { apiVersion: '59.0', edition: 'Developer Edition', features: [] },
+          metadata: { apiVersion: '59.0', edition: 'Developer Edition' },
         }),
       ],
       selectedOrgId: 'org-de',
@@ -639,7 +639,7 @@ describe('useQuickSeed', () => {
         createMockOrg({
           id: 'org-prod',
           orgType: 'Production',
-          metadata: { apiVersion: '59.0', edition: 'Enterprise Edition', features: [] },
+          metadata: { apiVersion: '59.0', edition: 'Enterprise Edition' },
         }),
       ],
       selectedOrgId: 'org-prod',
@@ -992,7 +992,7 @@ describe('isSeedTargetCandidate', () => {
       isSeedTargetCandidate(
         createMockOrg({
           orgType: 'Production',
-          metadata: { apiVersion: '59.0', edition: ' developer edition ', features: [] },
+          metadata: { apiVersion: '59.0', edition: ' developer edition ' },
         }),
       ),
     ).toBe(true);
@@ -1000,7 +1000,7 @@ describe('isSeedTargetCandidate', () => {
       isSeedTargetCandidate(
         createMockOrg({
           orgType: 'Production',
-          metadata: { apiVersion: '59.0', edition: 'Unlimited Edition', features: [] },
+          metadata: { apiVersion: '59.0', edition: 'Unlimited Edition' },
         }),
       ),
     ).toBe(false);

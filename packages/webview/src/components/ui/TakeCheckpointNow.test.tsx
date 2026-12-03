@@ -86,7 +86,7 @@ describe('TakeCheckpointNow', () => {
           id: 'org-sb',
           alias: 'UAT-SB',
           orgType: 'Sandbox',
-          metadata: { apiVersion: '66.0', edition: 'Enterprise Edition', features: [] },
+          metadata: { apiVersion: '66.0', edition: 'Enterprise Edition' },
         }),
         developerOrg({ id: 'org-scratch', alias: 'SCRATCH', orgType: 'Scratch' }),
       ],

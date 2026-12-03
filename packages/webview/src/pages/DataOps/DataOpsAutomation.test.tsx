@@ -119,7 +119,7 @@ function orgTyped(orgType: SalesforceOrg['orgType'], edition: string): Salesforc
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#0070d2', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '59.0', edition, features: [] },
+    metadata: { apiVersion: '59.0', edition },
     status: 'connected',
     lastConnected: '2024-01-01T00:00:00Z',
     tags: [],

@@ -65,7 +65,7 @@ const devEdition: SalesforceOrg = {
   authMethod: 'oauth_web',
   safetyTier: OrgSafetyTier.LOW,
   appearance: { color: '#4a9eff', icon: 'cloud', position: 0 },
-  metadata: { apiVersion: '62.0', edition: 'Developer Edition', features: [] },
+  metadata: { apiVersion: '62.0', edition: 'Developer Edition' },
   status: 'connected',
   lastConnected: '2026-10-20T00:00:00Z',
   tags: [],
@@ -322,7 +322,7 @@ describe('after the first org is connected', () => {
     connectFirstOrg(rerender, {
       ...devEdition,
       orgType: 'Production',
-      metadata: { apiVersion: '62.0', edition: 'Enterprise Edition', features: [] },
+      metadata: { apiVersion: '62.0', edition: 'Enterprise Edition' },
     });
 
     expect(screen.queryByTestId('org-connected-next-fill')).toBeNull();

@@ -34,11 +34,14 @@ export interface OrgAppearance {
   position: number;
 }
 
-/** Org metadata retrieved from Salesforce */
+/**
+ * Org metadata retrieved from Salesforce. A list of the org's features was
+ * written on every connection, empty, and read by nothing: what an org holds
+ * is read when it is needed (`seed:own-objects`), not guessed at connection.
+ */
 export interface OrgMetadata {
   apiVersion: string;
   edition: string;
-  features: string[];
   namespace?: string;
   isSandboxOf?: string;
   /**

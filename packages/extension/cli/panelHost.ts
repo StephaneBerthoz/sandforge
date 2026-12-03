@@ -200,7 +200,6 @@ export function orgFromIdentity(
     metadata: {
       apiVersion: SF_LIMITS.DEFAULT_API_VERSION,
       edition: identity.orgType,
-      features: [],
     },
     status: 'connected',
     lastConnected: new Date().toISOString(),

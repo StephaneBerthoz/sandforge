@@ -995,7 +995,7 @@ describe('forge:undo', () => {
       vi.mocked(deps.orgManager.getOrg).mockReturnValue({
         orgType: 'Production',
         alias: 'DEV',
-        metadata: { apiVersion: '66.0', edition: 'Developer Edition', features: [] },
+        metadata: { apiVersion: '66.0', edition: 'Developer Edition' },
       } as unknown as ReturnType<HandlerDeps['orgManager']['getOrg']>);
       const check = vi.spyOn(ProductionGuard.prototype, 'check');
 
@@ -1010,7 +1010,7 @@ describe('forge:undo', () => {
     it('still refuses an Enterprise Edition production org', async () => {
       vi.mocked(deps.orgManager.getOrg).mockReturnValue({
         orgType: 'Production',
-        metadata: { apiVersion: '66.0', edition: 'Enterprise Edition', features: [] },
+        metadata: { apiVersion: '66.0', edition: 'Enterprise Edition' },
       } as unknown as ReturnType<HandlerDeps['orgManager']['getOrg']>);
 
       await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));

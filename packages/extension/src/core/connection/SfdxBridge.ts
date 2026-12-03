@@ -1189,7 +1189,6 @@ export class SfdxBridge {
       metadata: {
         apiVersion: entry.instanceApiVersion ?? SF_LIMITS.DEFAULT_API_VERSION,
         edition: entry.orgEdition ?? '',
-        features: [],
         // Kept so a check made after that day can tell a deleted scratch org
         // without asking the CLI for a token it no longer has.
         ...(orgType === 'Scratch' && entry.expirationDate

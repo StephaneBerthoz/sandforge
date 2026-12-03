@@ -36,7 +36,7 @@ function createMockOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#3B82F6', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '59.0', edition: 'Developer Edition', features: [] },
+    metadata: { apiVersion: '59.0', edition: 'Developer Edition' },
     status: 'connected',
     lastConnected: '2024-01-01T00:00:00Z',
     tags: [],
@@ -73,7 +73,7 @@ describe('useSmartAction', () => {
   it('never analyses a production org as the org to fill: it is the source', () => {
     const production = {
       orgType: 'Production' as const,
-      metadata: { apiVersion: '59.0', edition: 'Enterprise Edition', features: [] },
+      metadata: { apiVersion: '59.0', edition: 'Enterprise Edition' },
     };
     useOrgStore.setState({
       orgs: [createMockOrg({ id: 'prod', ...production }), createMockOrg({ id: 'sbx' })],
@@ -90,7 +90,7 @@ describe('useSmartAction', () => {
         createMockOrg({
           id: 'prod',
           orgType: 'Production',
-          metadata: { apiVersion: '59.0', edition: 'Enterprise Edition', features: [] },
+          metadata: { apiVersion: '59.0', edition: 'Enterprise Edition' },
         }),
       ],
     });

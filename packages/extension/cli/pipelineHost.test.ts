@@ -57,7 +57,7 @@ function registered(orgType: string, edition = 'Developer Edition'): SalesforceO
     orgId: '00D000000000009AAA',
     alias: 'UAT',
     orgType,
-    metadata: { apiVersion: '62.0', edition, features: [] },
+    metadata: { apiVersion: '62.0', edition },
   } as unknown as SalesforceOrg;
 }
 
