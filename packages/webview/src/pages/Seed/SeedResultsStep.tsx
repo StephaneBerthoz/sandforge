@@ -88,7 +88,7 @@ export interface SeedResultsStepProps {
   stopped?: boolean;
   /** The template the run was built from, saved by "Save as template". */
   template: SeedTemplate | null;
-  /** How the org the run wrote to is named: its alias, or its username. */
+  /** How the page names the org the run wrote to (`orgDisplayName`): never in a command line. */
   orgName: string;
   /** The org the run wrote to, by its id in the registry. */
   orgId?: string;
@@ -313,7 +313,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
           </div>
 
           {/* The run as a file of the project, a line and a resource of sandforge.yaml. */}
-          {template && <SeedResultAsCode template={template} orgName={orgName} />}
+          {template && <SeedResultAsCode template={template} orgId={orgId} />}
 
           {/* The org as the run filled it, kept before the testers start. */}
           <TakeCheckpointNow

@@ -198,6 +198,36 @@ describe('SeedResultsStep', () => {
     });
   });
 
+  it('names the org in the line that seeds it again by the name sf resolves, not by the name the page shows', () => {
+    // An org the Salesforce CLI holds with no alias: the registry keeps its
+    // username, which sf resolves, and the page names it by its own name,
+    // which sf refused before the line read or wrote anything.
+    useOrgStore.setState({
+      orgs: [
+        developerOrg({
+          id: 'org-cli',
+          alias: 'someone@example.com',
+          username: 'someone@example.com',
+          organizationName: 'Example Corp',
+        }),
+      ],
+    });
+    render(
+      <SeedResultsStep
+        orgName="Example Corp"
+        orgId="org-cli"
+        executionResult={executionResult([objectResult()])}
+        onSeedAgain={vi.fn()}
+        template={seedTemplate()}
+      />,
+    );
+
+    expect(screen.getByTestId('seed-result-code-text').textContent).toBe(
+      'npx sandforge seed --dry-run --target someone@example.com ' +
+        '--template-file seed-from-ui.sandforge-seed.json',
+    );
+  });
+
   it('says a run that wrote nothing deleted its checkpoint', () => {
     useOrgStore.setState({ orgs: [developerOrg()] });
     render(

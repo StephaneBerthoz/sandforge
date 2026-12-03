@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '../../i18n';
 import { PREBUILT_SEED_TEMPLATES, seedTemplateFileText } from '@sandforge/shared';
-import type { SeedTemplate } from '@sandforge/shared';
+import type { SalesforceOrg, SeedTemplate } from '@sandforge/shared';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { SeedResultAsCode, SeedTemplateImport } from './SeedTemplateFiles';
 
 interface MutationState {
@@ -59,6 +60,9 @@ beforeEach(() => {
     reset: vi.fn(),
     requestId: null,
   };
+  useOrgStore.setState({
+    orgs: [{ id: 'org-dev', alias: 'dev-1', tags: [] } as unknown as SalesforceOrg],
+  });
 });
 
 describe('SeedTemplateImport', () => {
@@ -125,7 +129,7 @@ describe('SeedTemplateImport', () => {
 
 describe('SeedResultAsCode', () => {
   it('exports the run’s template as the file --template-file reads', () => {
-    render(<SeedResultAsCode template={TEMPLATE} orgName="dev-1" />);
+    render(<SeedResultAsCode template={TEMPLATE} orgId="org-dev" />);
     fireEvent.click(screen.getByTestId('btn-export-run-template'));
     const [name, text] = save.mock.calls[0] as [string, string];
     expect(name).toBe('accounts-and-contacts.sandforge-seed.json');
@@ -133,7 +137,7 @@ describe('SeedResultAsCode', () => {
   });
 
   it('shows the line that seeds the org again from the template’s file, a dry run first', () => {
-    render(<SeedResultAsCode template={TEMPLATE} orgName="dev-1" />);
+    render(<SeedResultAsCode template={TEMPLATE} orgId="org-dev" />);
     expect(screen.getByTestId('seed-result-code-text').textContent).toBe(
       'npx sandforge seed --dry-run --target dev-1 ' +
         '--template-file accounts-and-contacts.sandforge-seed.json',
@@ -146,7 +150,7 @@ describe('SeedResultAsCode', () => {
   it('copies the resource of sandforge.yaml, its objects in its own words', () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.assign(navigator, { clipboard: { writeText } });
-    render(<SeedResultAsCode template={TEMPLATE} orgName="dev-1" />);
+    render(<SeedResultAsCode template={TEMPLATE} orgId="org-dev" />);
     fireEvent.click(screen.getByTestId('seed-result-code-yaml'));
     expect(writeText).toHaveBeenCalledWith(
       [
@@ -161,10 +165,16 @@ describe('SeedResultAsCode', () => {
     );
   });
 
+  it('gives no line for an org no longer in the registry, and still exports the template', () => {
+    render(<SeedResultAsCode template={TEMPLATE} orgId="org-gone" />);
+    expect(screen.queryByTestId('seed-result-code')).toBeNull();
+    expect(screen.getByTestId('btn-export-run-template')).toBeDefined();
+  });
+
   it('names a built-in template run as it ships by its id, and its file by the name the gallery shows', () => {
     const [builtIn] = PREBUILT_SEED_TEMPLATES;
     if (builtIn === undefined) throw new Error('no built-in template');
-    render(<SeedResultAsCode template={builtIn} orgName="dev-1" />);
+    render(<SeedResultAsCode template={builtIn} orgId="org-dev" />);
     expect(screen.getByTestId('seed-result-code-text').textContent).toBe(
       `npx sandforge seed --dry-run --target dev-1 --template ${builtIn.id}`,
     );

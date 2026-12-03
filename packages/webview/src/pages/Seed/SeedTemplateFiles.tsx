@@ -10,6 +10,7 @@ import {
 import type { SeedTemplate, SeedTemplateImportResponse } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { formatNumber } from '../../utils/formatters';
 import { Button } from '../../components/ui/Button';
 import { AsCodeCopy } from '../../components/ui/AsCodeCopy';
@@ -171,21 +172,28 @@ export const SeedTemplateImport: React.FC<{ onImported: () => void }> = ({ onImp
  * it is. A built-in template unchanged is named by its id; any other template
  * is run from its file by the line, and written into the resource as objects
  * and relations, or by its file where those cannot say all of it.
+ *
+ * The line names the org by its alias in the registry, the name sf resolves,
+ * as Forge's and DataOps' lines do: it named the org as the page shows it,
+ * which for an org the Salesforce CLI holds with no alias is its own name or
+ * its Organization Id, and the line was refused before it read anything. An
+ * org no longer in the registry gets no line.
  */
-export const SeedResultAsCode: React.FC<{ template: SeedTemplate; orgName: string }> = ({
+export const SeedResultAsCode: React.FC<{ template: SeedTemplate; orgId: string | undefined }> = ({
   template,
-  orgName,
+  orgId,
 }) => {
   const { t } = useTranslation();
+  const alias = useOrgStore((s) => s.orgs.find((org) => org.id === orgId)?.alias);
   const { exportTemplate, saving } = useSeedTemplateExport();
   // A built-in template's name is the key of the gallery's words for it: its
   // file, and a resource of its objects, are named as the gallery shows it.
   const shown = template.name.startsWith('seed.templates.')
     ? { ...template, name: t(template.name) }
     : template;
-  const code = seedAsCode(shown, orgName);
+  const code = alias !== undefined ? seedAsCode(shown, alias) : undefined;
   const note =
-    code.form === 'builtIn'
+    code === undefined || code.form === 'builtIn'
       ? undefined
       : t(code.form === 'file' ? 'seed.results.asCodeFileBoth' : 'seed.results.asCodeFileLine', {
           file: seedTemplateFileName(shown.name),
@@ -203,12 +211,14 @@ export const SeedResultAsCode: React.FC<{ template: SeedTemplate; orgName: strin
           {t('seed.results.exportTemplate')}
         </Button>
       </div>
-      <AsCodeCopy
-        line={code.line}
-        yaml={code.yaml}
-        testId="seed-result-code"
-        {...(note !== undefined ? { note } : {})}
-      />
+      {code !== undefined && (
+        <AsCodeCopy
+          line={code.line}
+          yaml={code.yaml}
+          testId="seed-result-code"
+          {...(note !== undefined ? { note } : {})}
+        />
+      )}
     </div>
   );
 };
