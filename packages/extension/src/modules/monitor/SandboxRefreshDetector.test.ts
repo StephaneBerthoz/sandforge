@@ -379,6 +379,24 @@ describe('SandboxRefreshDetector', () => {
       expect(detector.wasRefreshedTo('not-registered', REFRESHED_ORG_ID)).toBe(false);
     });
   });
+
+  describe('organizationIdsOf', () => {
+    it('names every org a sandbox was seen as, the last first, each by its fifteen characters', () => {
+      detector.observe(REGISTERED_ORG_ID, { organizationId: REGISTERED_ORG_ID }, 'connection');
+      detector.observe(REGISTERED_ORG_ID, { organizationId: REFRESHED_ORG_ID }, 'connection');
+      detector.observe(REGISTERED_ORG_ID, { organizationId: '00Dxx00000ZzZzZ7F6' }, 'connection');
+
+      expect(detector.organizationIdsOf(REGISTERED_ORG_ID)).toEqual([
+        '00Dxx00000ZzZzZ',
+        '00Dxx00000FgHiJ',
+        '00DXX00000AbCdE',
+      ]);
+    });
+
+    it('names none for a sandbox never seen', () => {
+      expect(detector.organizationIdsOf(REGISTERED_ORG_ID)).toEqual([]);
+    });
+  });
 });
 
 describe('isSandboxOf and mayBeSandboxOf', () => {

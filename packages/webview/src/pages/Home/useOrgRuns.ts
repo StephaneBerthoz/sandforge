@@ -30,11 +30,14 @@ export interface OrgRuns {
  * most and gone at each reload: Home said "No recent operations" and 0 runs
  * over seven days of an org SandForge had just filled. Read again as a run
  * ends in this window; a run of the command line shows at the next visit.
+ *
+ * The runs that wrote alone: a verification, a rehearsal, a take of a
+ * checkpoint or a run stopped before it wrote was counted and listed as one.
  */
 export function useOrgRuns(orgId: string | null): OrgRuns {
   const [readAt, setReadAt] = useState(() => Date.now());
   const since = useMemo(() => new Date(readAt - WEEK_MS).toISOString(), [readAt]);
-  const scope = orgId !== null ? { orgId } : {};
+  const scope = orgId !== null ? { orgId, writesOnly: true } : { writesOnly: true };
   const recent = useBridgeQuery<AuditPayload>('reports:audit', { ...scope, limit: RECENT_RUNS });
   const week = useBridgeQuery<AuditPayload>('reports:audit', { ...scope, since, limit: 1 });
 

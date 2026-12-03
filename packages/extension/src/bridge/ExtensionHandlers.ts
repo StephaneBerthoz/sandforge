@@ -102,6 +102,7 @@ import {
   type LastRun,
   type MachineTrail,
 } from '../modules/audit/machineTrail.js';
+import { auditOrgKeysOf } from '../modules/audit/auditOrgKeys.js';
 import { wireHasFilledContext } from '../modules/audit/hasFilledContext.js';
 import { SmartActionHandler } from './handlers/SmartActionHandler.js';
 import { ExecutionHandler } from './handlers/ExecutionHandler.js';
@@ -830,10 +831,18 @@ export class ExtensionHandlers {
 
   /**
    * The last run that wrote to an org, from this machine's audit trail,
-   * whichever surface started it: the side bar's Activity line names it.
+   * whichever surface started it, under every id its runs are filed under
+   * (a refreshed sandbox's new Organization Id among them): the side bar's
+   * Activity line names it.
    */
   lastRunOf(orgId: string): LastRun | undefined {
-    return lastRunOf(this.runsOfThisMachine(), orgId);
+    return lastRunOf(
+      this.runsOfThisMachine(),
+      auditOrgKeysOf(orgId, {
+        orgManager: this.handlerDeps.orgManager,
+        sandboxRefreshes: this.refreshDetector,
+      }),
+    );
   }
 
   /**

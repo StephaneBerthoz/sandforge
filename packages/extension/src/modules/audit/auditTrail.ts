@@ -22,6 +22,7 @@ import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { Services } from '../../services.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { buildLineageGraph, LineageStore } from './lineage.js';
+import { isOfOrg } from './auditOrgKeys.js';
 import { appendDiskAuditEntry, auditTrailFolderOf, sharedSurfaceOf } from './diskAuditTrail.js';
 import {
   noteStorageBegun,
@@ -46,9 +47,21 @@ const AUDIT_TRAIL_CATEGORY = 'audit';
 /** A request for part of the trail. */
 export interface AuditQuery {
   module?: string;
+  /** The entries of that org, an Organization Id in either form (`auditOrgKeys.ts`). */
   orgId?: string;
+  /**
+   * The entries of any of these ids, in place of `orgId`: the keys of a
+   * registered org (`auditOrgKeysOf`), which a refreshed sandbox's runs are
+   * filed under apart.
+   */
+  orgIds?: readonly string[];
   /** The entries from then on, an ISO date: what Home counts over its last seven days. */
   since?: string;
+  /**
+   * Only the runs that wrote to their org ({@link wroteToOrg}): what Home and
+   * the launcher count and name under "Runs that wrote to".
+   */
+  writesOnly?: boolean;
   offset?: number;
   limit?: number;
 }
@@ -116,11 +129,13 @@ export class AuditTrailStore {
  */
 export function pageOf(newestFirst: readonly AuditLogEntry[], query: AuditQuery = {}): AuditPage {
   const since = query.since !== undefined ? Date.parse(query.since) : undefined;
+  const orgKeys = query.orgIds ?? (query.orgId !== undefined ? [query.orgId] : undefined);
   const matching = newestFirst.filter(
     (entry) =>
       (query.module === undefined || entry.module === query.module) &&
-      (query.orgId === undefined || entry.orgId === query.orgId) &&
-      (since === undefined || Number.isNaN(since) || Date.parse(entry.timestamp) >= since),
+      (orgKeys === undefined || isOfOrg(entry.orgId, orgKeys)) &&
+      (since === undefined || Number.isNaN(since) || Date.parse(entry.timestamp) >= since) &&
+      (query.writesOnly !== true || wroteToOrg(entry)),
   );
   const offset = query.offset ?? 0;
   const limit = query.limit ?? DEFAULT_PAGE_SIZE;
@@ -300,6 +315,32 @@ const RECORD_WRITES: ReadonlySet<AuditAction> = new Set<AuditAction>([
   'checkpoint_undo',
   'checkpoint_replay',
 ]);
+
+/**
+ * The actions of a run that writes to its org: those that create or delete
+ * records ({@link RECORD_WRITES}), and a masking, a metadata deployment and a
+ * setup of the users of a sandbox, which change what is there. A
+ * verification, a rehearsal, which rolls back what it writes, a take, an
+ * export or an import of a checkpoint, a backup, a comparison and a pipeline,
+ * whose steps record their own runs, write nothing to it.
+ */
+const WRITING_ACTIONS: ReadonlySet<AuditAction> = new Set<AuditAction>([
+  ...RECORD_WRITES,
+  'anonymize_execute',
+  'metadata_deploy',
+  'users_apply',
+]);
+
+/**
+ * Whether an entry is of a run that wrote to its org: an action that writes
+ * ({@link WRITING_ACTIONS}), not stopped before its first write. A failed run
+ * is one: it tried, and the org may hold part of it. What Home counts under
+ * "Runs that wrote to" and the launcher's Activity line names: they counted
+ * verifications, takes and runs Production Guard refused.
+ */
+export function wroteToOrg(entry: Pick<AuditLogEntry, 'action' | 'outcome'>): boolean {
+  return WRITING_ACTIONS.has(entry.action) && entry.outcome !== 'stopped';
+}
 
 /**
  * Note what a run created and deleted in its org, for the next storage gate

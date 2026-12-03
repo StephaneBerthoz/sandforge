@@ -330,6 +330,16 @@ export class SandboxRefreshDetector {
   }
 
   /**
+   * Every org a registered sandbox was seen as, the last first, each by its
+   * 15-character id: the one it reached last, then those it reached before
+   * each refresh. Empty when it was never seen.
+   */
+  organizationIdsOf(orgId: string): string[] {
+    const record = this.read(orgId);
+    return record ? [record.organizationId, ...record.formerOrganizationIds] : [];
+  }
+
+  /**
    * Whether a refresh noticed on a registered org made it the org
    * `organizationId` names, in its 15- or 18-character form.
    *

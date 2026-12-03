@@ -19,7 +19,7 @@ import { AUDIT_TRAIL_LIMIT } from '@sandforge/shared';
 
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore, pageOf, type AuditPage, type AuditQuery } from './auditTrail.js';
-import { auditTrailFolderOf, diskAuditTrail } from './diskAuditTrail.js';
+import { auditTrailFolderOf, diskAuditTrail, type DiskTrailUnread } from './diskAuditTrail.js';
 
 /** Reads the runs of this machine. */
 export interface MachineTrail {
@@ -27,6 +27,12 @@ export interface MachineTrail {
   list(query?: AuditQuery): AuditPage;
   /** Every run listed, newest first. */
   entries(): AuditLogEntry[];
+  /**
+   * The file of the trail on disk the last read found there and could not
+   * read: the runs listed are then the panel's and part of the others, never
+   * to be said all there are.
+   */
+  unread(): DiskTrailUnread | undefined;
 }
 
 /** Where {@link machineTrail} reads. */
@@ -70,6 +76,7 @@ export function machineTrail(
   return {
     list: (query = {}) => pageOf(entries(), query),
     entries,
+    unread: () => disk.unread(),
   };
 }
 
@@ -82,13 +89,20 @@ export interface LastRun {
 }
 
 /**
- * The last run of this machine that wrote to `orgId`, wherever it was
+ * The last run of this machine that wrote to an org, wherever it was
  * started: what the launcher's Activity line says once no run is in flight.
  * It read the runs this window had seen, and said nothing once it was
- * reloaded.
+ * reloaded. A verification, a take or a run stopped before it wrote is no
+ * such run (`wroteToOrg`).
+ *
+ * @param orgKeys - The ids the org's runs are filed under (`auditOrgKeysOf`):
+ *   a refreshed sandbox's command line files them under its new Organization Id.
  */
-export function lastRunOf(trail: Pick<MachineTrail, 'list'>, orgId: string): LastRun | undefined {
-  const [last] = trail.list({ orgId, limit: 1 }).entries;
+export function lastRunOf(
+  trail: Pick<MachineTrail, 'list'>,
+  orgKeys: readonly string[],
+): LastRun | undefined {
+  const [last] = trail.list({ orgIds: orgKeys, writesOnly: true, limit: 1 }).entries;
   if (!last) return undefined;
   return {
     id: last.id,

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
+import type { SalesforceOrg } from '@sandforge/shared';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,13 +31,14 @@ describe('ExtensionHandlers — the runs of this machine', () => {
   let configStore: ConfigStore;
   let executeCommand: Mock<CommandExecutor>;
   let journal: string;
+  let orgManager: OrgManager;
   const before = process.env['SANDFORGE_JOURNAL_DIR'];
 
   beforeEach(() => {
     journal = mkdtempSync(join(tmpdir(), 'sandforge-handlers-'));
     process.env['SANDFORGE_JOURNAL_DIR'] = journal;
     const broker = new MessageBroker();
-    const orgManager = new OrgManager();
+    orgManager = new OrgManager();
     configStore = new ConfigStore(new InMemoryConfigStoreBackend());
     configStore.initialize();
     const secretVault = new SecretVault({
@@ -87,6 +89,34 @@ describe('ExtensionHandlers — the runs of this machine', () => {
       outcome: 'partial',
     });
     expect(handlers.lastRunOf('00D000000000002AAA')).toBeUndefined();
+  });
+
+  it('names the last run of a refreshed sandbox that a command line filed under its new Organization Id', () => {
+    const REFRESHED = '00D000000000003AAA';
+    orgManager.addOrg({
+      id: ORG,
+      orgId: ORG,
+      alias: 'DEV',
+      username: 'admin@example.test.dev',
+      instanceUrl: 'https://example--dev.sandbox.my.salesforce.com',
+      orgType: 'Sandbox',
+    } as unknown as SalesforceOrg);
+    handlers.sandboxRefreshes.observe(ORG, { organizationId: REFRESHED }, 'connection');
+    appendDiskAuditEntry(
+      join(journal, 'audit'),
+      {
+        id: 'after-refresh',
+        action: 'seed_execute',
+        module: 'seed',
+        orgId: REFRESHED,
+        outcome: 'success',
+        details: {},
+        timestamp: new Date().toISOString(),
+      },
+      'cli',
+    );
+
+    expect(handlers.lastRunOf(ORG)).toMatchObject({ id: 'after-refresh', module: 'seed' });
   });
 
   it('ticks the Fill step once a seed of this window succeeds, not before', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
@@ -455,6 +455,100 @@ describe('ReportsHandler — audit trail and lineage', () => {
 
     const payload = (posted[0] as BaseMessage & { payload: AuditPayload }).payload;
     expect(payload).toMatchObject({ entries: [], total: 0 });
+  });
+
+  describe('a refreshed sandbox', () => {
+    /** The org the sandbox registered as TARGET became when it was refreshed. */
+    const REFRESHED = '00D000000000003AAA';
+
+    /** A window whose registry holds TARGET, seen as REFRESHED since its refresh. */
+    function refreshedDeps(): ReturnType<typeof makeRecordingDeps> {
+      const made = makeRecordingDeps();
+      Object.assign(made.deps, {
+        orgManager: {
+          getOrg: (id: string) => (id === TARGET ? { id, orgId: TARGET } : undefined),
+          getAllOrgs: () => [{ id: TARGET, orgId: TARGET }],
+        },
+        sandboxRefreshes: {
+          organizationIdsOf: (id: string) =>
+            id === TARGET ? [REFRESHED.slice(0, 15), TARGET.slice(0, 15)] : [],
+        },
+      });
+      return made;
+    }
+
+    it('lists its command-line runs, filed under its new Organization Id, with its panel runs, and offers it once', async () => {
+      const { deps, posted, store } = refreshedDeps();
+      const folder = mkdtempSync(join(tmpdir(), 'sandforge-reports-'));
+      try {
+        recordRun(store, { operationId: 'panel-run' });
+        appendDiskAuditEntry(
+          folder,
+          {
+            id: 'after-refresh',
+            action: 'seed_execute',
+            module: 'seed',
+            orgId: REFRESHED,
+            orgAlias: 'target-sandbox',
+            operationId: 'after-refresh',
+            outcome: 'success',
+            objects: [{ ...emptyCounts('Contact'), created: 9 }],
+            details: {},
+            timestamp: new Date(Date.now() + 60_000).toISOString(),
+          },
+          'cli',
+        );
+
+        await new ReportsHandler(deps, { auditFolder: folder }).handle(
+          request('reports:audit', { orgId: TARGET }),
+        );
+
+        const payload = (
+          posted[0] as BaseMessage & {
+            payload: { entries: AuditLogEntry[]; facets: { orgs: Array<{ orgId: string }> } };
+          }
+        ).payload;
+        expect(payload.entries.map((e) => e.operationId)).toEqual(['after-refresh', 'panel-run']);
+        expect(payload.facets.orgs.map((o) => o.orgId)).toEqual([TARGET]);
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it('keeps the runs that wrote alone when asked: a verification is no such run', async () => {
+    const { deps, posted, store } = makeRecordingDeps();
+    recordRun(store, { operationId: 'sync' });
+    recordRun(store, { operationId: 'verify', action: 'sync_verify' });
+
+    await new ReportsHandler(deps).handle(request('reports:audit', { writesOnly: true }));
+
+    const payload = (posted[0] as BaseMessage & { payload: AuditPayload }).payload;
+    expect(payload.entries.map((e) => e.operationId)).toEqual(['sync']);
+    expect(payload.total).toBe(1);
+  });
+
+  it('says on reports:error, by its path and the reason, a trail on disk that is there and cannot be read: it listed the panel runs alone as all there was', async () => {
+    const { deps, posted, store } = makeRecordingDeps();
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-reports-'));
+    try {
+      recordRun(store, { operationId: 'panel-run' });
+      mkdirSync(join(folder, 'trail.jsonl'), { recursive: true });
+
+      await new ReportsHandler(deps, { auditFolder: folder }).handle(request('reports:audit'));
+
+      expect(posted).toHaveLength(1);
+      expect(posted[0].type).toBe('reports:error');
+      expect(posted[0].correlationId).toBe('req-2');
+      expect(
+        (posted[0] as BaseMessage & { payload: { message: string; code: string } }).payload,
+      ).toMatchObject({
+        message: `${join(folder, 'trail.jsonl')} (EISDIR)`,
+        code: 'AUDIT_TRAIL_UNREAD',
+      });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('refuses a malformed audit request on reports:error instead of reading it', async () => {

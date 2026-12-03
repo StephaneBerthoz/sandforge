@@ -109,13 +109,42 @@ describe('machineTrail', () => {
     );
     const trail = machineTrail(store, { folder: dir, log: () => undefined });
 
-    expect(lastRunOf(trail, TARGET)).toEqual({
+    expect(lastRunOf(trail, [TARGET])).toEqual({
       id: 'cli',
       module: 'sync',
       outcome: 'partial',
       timestamp: '2026-12-02T10:00:00.000Z',
     });
-    expect(lastRunOf(trail, OTHER)).toBeUndefined();
+    expect(lastRunOf(trail, [OTHER])).toBeUndefined();
+  });
+
+  it("names a refreshed sandbox's last run by any of its keys, and passes over a run that wrote nothing", () => {
+    const store = openStore();
+    const dir = folder();
+    // The sandbox was TARGET when it was registered, and OTHER since its refresh.
+    new AuditTrailStore(store).append(
+      entry({ id: 'panel', timestamp: '2026-12-01T10:00:00.000Z' }),
+    );
+    appendDiskAuditEntry(
+      dir,
+      entry({ id: 'cli', orgId: OTHER, module: 'sync', timestamp: '2026-12-02T10:00:00.000Z' }),
+      'cli',
+    );
+    new AuditTrailStore(store).append(
+      entry({
+        id: 'verify',
+        action: 'sync_verify',
+        module: 'sync',
+        timestamp: '2026-12-03T10:00:00.000Z',
+      }),
+    );
+    new AuditTrailStore(store).append(
+      entry({ id: 'refused', outcome: 'stopped', timestamp: '2026-12-03T11:00:00.000Z' }),
+    );
+    const trail = machineTrail(store, { folder: dir, log: () => undefined });
+
+    expect(lastRunOf(trail, [TARGET, OTHER.slice(0, 15)])?.id).toBe('cli');
+    expect(lastRunOf(trail, [TARGET])?.id).toBe('panel');
   });
 
   it('reads the trail on disk again once a run has added to it', () => {

@@ -158,6 +158,34 @@ describe('diskAuditTrail', () => {
     );
     expect(diskAuditTrail(dir, () => undefined).read()).toEqual([]);
   });
+
+  it('says a file of the trail that is there and cannot be read, by its path and the reason, once until it changes', () => {
+    const dir = folder();
+    appendDiskAuditEntry(dir, entry({ id: 'set-aside' }), 'cli');
+    // A file that is there and cannot be read: one owned by another user, or,
+    // as here on every system, a folder in its place.
+    rmSync(join(dir, 'trail.jsonl'));
+    mkdirSync(join(dir, 'trail.jsonl'));
+    writeFileSync(
+      join(dir, 'trail.previous.jsonl'),
+      `${JSON.stringify({ ...entry(), surface: 'cli' })}\n`,
+    );
+    const log = vi.fn();
+    const trail = diskAuditTrail(dir, log);
+
+    expect(trail.read().map((e) => e.id)).toEqual(['e-1']);
+    expect(trail.unread()).toEqual({ file: auditTrailFileOf(dir), code: 'EISDIR' });
+    trail.read();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]?.[0]).toContain(`${auditTrailFileOf(dir)} could not be read (EISDIR)`);
+  });
+
+  it('takes a trail never written for an empty one, and says nothing could not be read', () => {
+    const trail = diskAuditTrail(folder(), () => undefined);
+
+    expect(trail.read()).toEqual([]);
+    expect(trail.unread()).toBeUndefined();
+  });
 });
 
 describe('shareRunsOnDisk', () => {

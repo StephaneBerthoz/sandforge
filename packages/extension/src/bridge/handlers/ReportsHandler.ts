@@ -7,7 +7,7 @@ import type {
 import { leftOutAsEmptyTable, objectsBeyondTheGraph } from '@sandforge/shared';
 
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
-import { buildResponse } from './HandlerTypes.js';
+import { buildResponse, sendHandlerError } from './HandlerTypes.js';
 import {
   reportsAuditPayloadSchema,
   reportsLineagePayloadSchema,
@@ -15,6 +15,7 @@ import {
 } from '../validatePayload.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
 import { machineTrail, type MachineTrail } from '../../modules/audit/machineTrail.js';
+import { auditOrgKeysOf, orgFacetsOf } from '../../modules/audit/auditOrgKeys.js';
 
 /** Where Reports reads besides the window's store. */
 export interface ReportsOptions {
@@ -97,9 +98,14 @@ export class ReportsHandler implements DomainHandler {
   /** The runs of this machine, read again only once the trail on disk has changed. */
   private readonly trail: MachineTrail;
 
-  /** @param deps - Injected handler dependencies. */
+  /**
+   * @param deps - Injected handler dependencies. The registry and the refresh
+   *   detector, when given, say the ids a registered org's runs are filed
+   *   under (`auditOrgKeys.ts`); without them, its registry id alone.
+   */
   constructor(
-    private readonly deps: Pick<HandlerDeps, 'nextId' | 'broker' | 'log' | 'configStore'>,
+    private readonly deps: Pick<HandlerDeps, 'nextId' | 'broker' | 'log' | 'configStore'> &
+      Partial<Pick<HandlerDeps, 'orgManager' | 'sandboxRefreshes'>>,
     options: ReportsOptions = {},
   ) {
     this.trail = machineTrail(deps.configStore, {
@@ -133,16 +139,55 @@ export class ReportsHandler implements DomainHandler {
 
   /**
    * One page of the audit trail, newest first, for a module, an org or a
-   * time on when asked: the window's runs and the trail on disk together.
+   * time on when asked, and the runs that wrote alone when asked: the
+   * window's runs and the trail on disk together. An org is asked for by its
+   * registry id, and its runs are those of every id they are filed under: a
+   * refreshed sandbox's command line files them under its new Organization Id.
+   *
+   * A trail on disk that is there and cannot be read is said, on
+   * `reports:error`, by its path and why: the panel's runs alone were listed
+   * as all there was.
    */
   private handleAudit(msg: InboundRequest): void {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const query = validatePayload(reportsAuditPayloadSchema, msg, 'reports:error', this.deps);
     if (query === null) return;
-    const page = this.trail.list(query ?? {});
+    const orgManager = this.deps.orgManager;
+    const sources = orgManager
+      ? { orgManager, sandboxRefreshes: this.deps.sandboxRefreshes }
+      : undefined;
+    const page = this.trail.list({
+      ...query,
+      ...(query?.orgId !== undefined && sources
+        ? { orgIds: auditOrgKeysOf(query.orgId, sources) }
+        : {}),
+    });
+    const unread = this.trail.unread();
+    if (unread) {
+      sendHandlerError(
+        this.deps,
+        'reports:audit',
+        'reports:error',
+        msg,
+        new Error(`${unread.file} (${unread.code})`),
+        { code: 'AUDIT_TRAIL_UNREAD' },
+      );
+      return;
+    }
+    const facets =
+      orgManager && sources
+        ? {
+            ...page.facets,
+            orgs: orgFacetsOf(
+              page.facets.orgs,
+              orgManager.getAllOrgs().map((org) => org.id),
+              sources,
+            ),
+          }
+        : page.facets;
     this.deps.log(`[ReportsHandler] audit trail: ${page.entries.length} of ${page.total} entries`);
     this.deps.broker.postToWebview(
-      buildResponse(this.deps, msg, 'reports:audit:response', { ...page }),
+      buildResponse(this.deps, msg, 'reports:audit:response', { ...page, facets }),
     );
   }
 

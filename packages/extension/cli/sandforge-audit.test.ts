@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AuditLogEntry } from '@sandforge/shared';
@@ -162,7 +162,7 @@ describe('main', () => {
 
     const lines = out.trim().split('\n');
     expect(lines[0]).toMatch(
-      /^2 of the 2 run\(s\) that wrote to TGT, as .*trail\.jsonl keeps them, newest first:$/,
+      /^2 of the 2 run\(s\) recorded for TGT, as .*trail\.jsonl keeps them, newest first:$/,
     );
     expect(lines.slice(1).map((line) => line.split(/ +/)[2])).toEqual(['pipeline', 'cli']);
   });
@@ -184,8 +184,34 @@ describe('main', () => {
   it('says where it looked and where the panel’s runs are when the trail holds none, exit 0', async () => {
     await main(argv('--org', 'TGT'));
 
-    expect(out).toContain('No run that wrote to TGT is recorded in');
+    expect(out).toContain('No run for TGT is recorded in');
     expect(out).toContain('Reports -> Audit trail');
     expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('says a trail it cannot read, by its path and the reason, and exits 1: it said no run was recorded, exit 0', async () => {
+    // A file that is there and cannot be read: one owned by another user, or,
+    // as here on every system, a folder in its place.
+    mkdirSync(join(dir, 'audit', 'trail.jsonl'), { recursive: true });
+
+    await main(argv('--org', 'TGT'));
+
+    expect(out).not.toContain('No run');
+    expect(err).toContain(`${join(dir, 'audit', 'trail.jsonl')} could not be read (EISDIR)`);
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
+  });
+
+  it('says it in the JSON too, beside what it read', async () => {
+    mkdirSync(join(dir, 'audit', 'trail.jsonl'), { recursive: true });
+
+    await main(argv('--json'));
+
+    expect(JSON.parse(out)).toMatchObject({
+      total: 0,
+      unread: { file: join(dir, 'audit', 'trail.jsonl'), code: 'EISDIR' },
+    });
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
   });
 });

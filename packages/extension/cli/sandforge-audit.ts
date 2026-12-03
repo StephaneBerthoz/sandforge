@@ -20,6 +20,7 @@
 import type { AuditLogEntry } from '@sandforge/shared';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { holdOutputWhole } from './wholeOutput.js';
+import { endWith, FAILED_EXIT } from './exitCodes.js';
 import {
   auditTrailFileOf,
   auditTrailFolderOf,
@@ -49,17 +50,22 @@ Options:
 Every command of sandforge that writes to an org adds its entry to this
 machine's audit trail, in audit/ of the folder SANDFORGE_JOURNAL_DIR names, or
 of .sandforge in the home directory: a seed, a sync, an Autopilot copy, a
-clone, an emptying, a Frozen Dataset load, a masking, a rewind, a run of the
-users and its removal, the steps of a pipeline. Each says where it was
+clone, an emptying, a cleanup, a Frozen Dataset load, a masking, a rewind, a
+run of the users and its removal, the steps of a pipeline. Each says where it was
 started: a command line (cli), a tool of sandforge mcp (mcp) or sandforge
 pipeline run (pipeline). An entry holds counts, the orgs, the outcome and the
 user as a hash: never a value of a record. The runs of the VS Code panel are
 kept in its own storage: Reports -> Audit trail lists them with these.
 
+Verifications, rehearsals, takes of a checkpoint and runs stopped before
+they wrote are listed too, each by its action: Home and the launcher of the
+panel count only the runs that wrote.
+
 Reads the trail on disk and nothing else: no org is contacted, nothing is
 written.
 
-Exit codes: 0 the trail was read, whatever it holds; 2 a bad command line.
+Exit codes: 0 the trail was read, whatever it holds; 1 a file of the trail is
+there and could not be read, named on stderr; 2 a bad command line.
 `;
 
 /** Everything the command line settled. */
@@ -159,8 +165,25 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const args = parseArgs(argv);
   const folder = auditTrailFolderOf();
   const warnings: string[] = [];
-  const all = diskAuditTrail(folder, (line) => warnings.push(line)).read();
-  for (const warning of warnings) process.stderr.write(`${warning}\n`);
+  const reader = diskAuditTrail(folder, (line) => warnings.push(line));
+  const all = reader.read();
+  // A file of the trail that is there and cannot be read is said, by its path
+  // and why, and the command exits 1: it was taken for an empty trail, and
+  // the command said no run was recorded, exit 0.
+  const unread = reader.unread();
+  for (const warning of warnings) {
+    if (unread === undefined || !warning.includes(unread.file))
+      process.stderr.write(`${warning}\n`);
+  }
+  if (unread !== undefined) {
+    // Refused to this user: written by another one, often under sudo.
+    const refused = unread.code === 'EACCES' || unread.code === 'EPERM';
+    process.stderr.write(
+      `${unread.file} could not be read (${unread.code}): the runs it holds are not listed.` +
+        `${refused ? ' This user may not read it: make the user who runs sandforge its owner again.' : ''}\n`,
+    );
+    endWith(FAILED_EXIT);
+  }
   const newestFirst = [...all]
     .reverse()
     .filter((entry) => args.org === undefined || namesOrg(entry, args.org));
@@ -180,6 +203,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           ...(args.module !== undefined ? { module: args.module } : {}),
           total: page.total,
           entries: page.entries,
+          ...(unread !== undefined ? { unread } : {}),
         },
         null,
         2,
@@ -188,18 +212,19 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     return;
   }
   const of = [
-    args.org !== undefined ? ` to ${args.org}` : '',
+    args.org !== undefined ? ` for ${args.org}` : '',
     args.module !== undefined ? ` by ${args.module}` : '',
   ].join('');
   if (page.total === 0) {
+    if (unread !== undefined) return;
     process.stdout.write(
-      `No run that wrote${of} is recorded in ${trail}. The runs of the VS Code panel are in ` +
+      `No run${of} is recorded in ${trail}. The runs of the VS Code panel are in ` +
         'Reports -> Audit trail.\n',
     );
     return;
   }
   process.stdout.write(
-    `${page.entries.length} of the ${page.total} run(s) that wrote${of}, as ${trail} keeps them, newest first:\n`,
+    `${page.entries.length} of the ${page.total} run(s) recorded${of}, as ${trail} keeps them, newest first:\n`,
   );
   for (const entry of page.entries) process.stdout.write(`${runLine(entry)}\n`);
   if (page.total > page.entries.length) {

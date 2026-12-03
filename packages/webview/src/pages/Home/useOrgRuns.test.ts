@@ -60,17 +60,28 @@ describe('useOrgRuns', () => {
     expect(result.current.recent).toEqual([
       expect.objectContaining({ id: 'e-1', route: 'sync', status: 'failed' }),
     ]);
-    expect(calls.map((call) => call.payload)).toContainEqual({ orgId: 'org-1', limit: 5 });
+    expect(calls.map((call) => call.payload)).toContainEqual({
+      orgId: 'org-1',
+      writesOnly: true,
+      limit: 5,
+    });
     expect(
       calls.some((call) => call.payload?.['orgId'] === 'org-1' && 'since' in (call.payload ?? {})),
     ).toBe(true);
+  });
+
+  it('asks for the runs that wrote alone, for the KPI as for the list: a verification, a take and a refused run counted as runs that wrote', () => {
+    renderHook(() => useOrgRuns('org-1'));
+
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((call) => call.payload?.['writesOnly'] === true)).toBe(true);
   });
 
   it('reads every org’s when none is selected, and says nothing while the trail is read', () => {
     const { result } = renderHook(() => useOrgRuns(null));
 
     expect(result.current).toEqual({ recent: undefined, lastWeek: undefined });
-    expect(calls.map((call) => call.payload)).toContainEqual({ limit: 5 });
+    expect(calls.map((call) => call.payload)).toContainEqual({ writesOnly: true, limit: 5 });
   });
 
   it('says a read that failed apart from one that found nothing', () => {

@@ -58,11 +58,22 @@ export interface ReportsListResponse extends BaseMessage {
 /**
  * Ask for recorded write runs, newest first, optionally for one module or
  * org, and from a time on (`since`, an ISO date): what Home counts over the
- * last seven days.
+ * last seven days. An org is named by its registry id, and its runs are
+ * those of every id they are filed under, a refreshed sandbox's new
+ * Organization Id among them. `writesOnly` keeps the runs that wrote to their
+ * org alone: no verification, rehearsal, take of a checkpoint or run stopped
+ * before it wrote.
  */
 export interface ReportsAuditRequest extends BaseMessage {
   type: 'reports:audit';
-  payload?: { module?: string; orgId?: string; since?: string; offset?: number; limit?: number };
+  payload?: {
+    module?: string;
+    orgId?: string;
+    since?: string;
+    writesOnly?: boolean;
+    offset?: number;
+    limit?: number;
+  };
 }
 
 /** One page of the audit trail. */

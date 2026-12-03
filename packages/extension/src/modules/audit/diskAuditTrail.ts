@@ -159,13 +159,30 @@ const lineSchema = z.looseObject({
   details: z.record(z.string(), z.unknown()),
 });
 
-/** The lines of one file of the trail: the entries that read, and how many did not. */
-function linesOf(file: string): { entries: AuditLogEntry[]; skipped: number } {
+/**
+ * A file of the trail that is there and could not be read: its path, and the
+ * code of the error that said why (`EACCES` for one another user owns).
+ */
+export interface DiskTrailUnread {
+  file: string;
+  code: string;
+}
+
+/**
+ * The lines of one file of the trail: the entries that read, how many did
+ * not, and why the file could not be read when it is there and could not be.
+ * A file that is not there is a trail with nothing in it. Any other error was
+ * taken for one too: a trail another user had written read as one no run had,
+ * and `sandforge audit` said no run was recorded.
+ */
+function linesOf(file: string): { entries: AuditLogEntry[]; skipped: number; unread?: string } {
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
-  } catch {
-    return { entries: [], skipped: 0 };
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return { entries: [], skipped: 0 };
+    return { entries: [], skipped: 0, unread: code ?? 'UNREADABLE' };
   }
   const entries: AuditLogEntry[] = [];
   let skipped = 0;
@@ -187,8 +204,13 @@ function linesOf(file: string): { entries: AuditLogEntry[]; skipped: number } {
 
 /** Reads the trail, again only once its files have changed. */
 export interface DiskAuditTrailReader {
-  /** Every entry of the trail, oldest first. */
+  /** Every entry of the trail it could read, oldest first. */
   read(): AuditLogEntry[];
+  /**
+   * The file the last {@link read} found there and could not read, whose
+   * entries are not among those it gave; undefined when it read every file.
+   */
+  unread(): DiskTrailUnread | undefined;
 }
 
 /**
@@ -202,6 +224,7 @@ export interface DiskAuditTrailReader {
 export function diskAuditTrail(folder: string, log: (line: string) => void): DiskAuditTrailReader {
   let stamp: string | undefined;
   let kept: AuditLogEntry[] = [];
+  let unread: DiskTrailUnread | undefined;
   return {
     read() {
       const files = [join(folder, PREVIOUS_FILE), auditTrailFileOf(folder)];
@@ -209,11 +232,20 @@ export function diskAuditTrail(folder: string, log: (line: string) => void): Dis
       if (now === stamp) return kept;
       stamp = now;
       let skipped = 0;
+      unread = undefined;
       const entries: AuditLogEntry[] = [];
       for (const file of files) {
         const read = linesOf(file);
         entries.push(...read.entries);
         skipped += read.skipped;
+        if (read.unread !== undefined) {
+          // The newest file said, as it holds the newest runs.
+          unread = { file, code: read.unread };
+          log(
+            `[WARN] audit trail: ${file} could not be read (${read.unread}): the runs it holds ` +
+              'are not listed.',
+          );
+        }
       }
       if (skipped > 0) {
         log(
@@ -228,6 +260,7 @@ export function diskAuditTrail(folder: string, log: (line: string) => void): Dis
         .map(({ entry }) => entry);
       return kept;
     },
+    unread: () => unread,
   };
 }
 

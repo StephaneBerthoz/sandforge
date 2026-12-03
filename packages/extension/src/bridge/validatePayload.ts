@@ -2177,6 +2177,8 @@ export const reportsAuditPayloadSchema = z
     orgId: orgIdSchema.optional(),
     // The runs from then on: what Home counts over its last seven days.
     since: z.iso.datetime({ offset: true }).optional(),
+    // The runs that wrote alone: what Home counts and lists under "Runs that wrote to".
+    writesOnly: z.boolean().optional(),
     // Nothing past what the trail keeps is worth asking for.
     offset: z.number().int().min(0).max(AUDIT_TRAIL_LIMIT).optional(),
     limit: z.number().int().min(1).max(AUDIT_TRAIL_LIMIT).optional(),

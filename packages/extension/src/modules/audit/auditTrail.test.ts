@@ -14,7 +14,9 @@ import {
   endRunBegun,
   noteRunBegun,
   onRunRecorded,
+  pageOf,
   recordWriteRun,
+  wroteToOrg,
 } from './auditTrail.js';
 import type { AuditDeps, WriteRun } from './auditTrail.js';
 import { diskAuditTrail, shareRunsOnDisk } from './diskAuditTrail.js';
@@ -157,6 +159,63 @@ describe('AuditTrailStore', () => {
     configStore.set('audit:trail', [{ nonsense: true }, entry({ id: 'fine' }), 'text'], 'audit');
 
     expect(new AuditTrailStore(configStore).list().entries.map((e) => e.id)).toEqual(['fine']);
+  });
+});
+
+describe('pageOf', () => {
+  /** The org a refreshed sandbox became: a command line files its runs under it. */
+  const REFRESHED = '00D000000000003AAA';
+
+  it("keeps the entries of any of an org's keys, an Organization Id in either form: a refreshed sandbox's command-line runs with its panel runs", () => {
+    const page = pageOf(
+      [
+        entry({ id: 'cli-after-refresh', orgId: REFRESHED }),
+        entry({ id: 'other-org', orgId: SOURCE }),
+        entry({ id: 'panel', orgId: TARGET }),
+        entry({ id: 'cli-fifteen', orgId: TARGET.slice(0, 15) }),
+      ],
+      { orgIds: [TARGET, REFRESHED.slice(0, 15)] },
+    );
+
+    expect(page.entries.map((e) => e.id)).toEqual(['cli-after-refresh', 'panel', 'cli-fifteen']);
+    expect(page.total).toBe(3);
+  });
+
+  it('keeps, asked for the runs that wrote, neither a verification, a rehearsal, a take nor a run stopped before it wrote', () => {
+    const newestFirst = [
+      entry({ id: 'sync', action: 'sync_execute', outcome: 'success' }),
+      entry({ id: 'sync-verify', action: 'sync_verify', outcome: 'success' }),
+      entry({ id: 'masking-verify', action: 'masking_verify', outcome: 'success' }),
+      entry({ id: 'forge-verify', action: 'forge_verify', outcome: 'success' }),
+      entry({ id: 'rehearsal', action: 'forge_rehearse', outcome: 'success' }),
+      entry({ id: 'take', action: 'checkpoint_take', outcome: 'success' }),
+      entry({ id: 'export', action: 'checkpoint_export', outcome: 'success' }),
+      entry({ id: 'refused', action: 'seed_execute', outcome: 'stopped' }),
+      entry({ id: 'masking', action: 'anonymize_execute', outcome: 'partial' }),
+      entry({ id: 'deploy', action: 'metadata_deploy', outcome: 'failure' }),
+      entry({ id: 'users', action: 'users_apply', outcome: 'cancelled' }),
+      entry({ id: 'cleanup', action: 'cleanup_delete', outcome: 'success' }),
+    ];
+
+    const wrote = pageOf(newestFirst, { writesOnly: true });
+
+    expect(wrote.entries.map((e) => e.id)).toEqual([
+      'sync',
+      'masking',
+      'deploy',
+      'users',
+      'cleanup',
+    ]);
+    expect(pageOf(newestFirst).total).toBe(newestFirst.length);
+  });
+});
+
+describe('wroteToOrg', () => {
+  it('says a run of an action that writes wrote, unless it was stopped before it did', () => {
+    expect(wroteToOrg({ action: 'seed_execute', outcome: 'failure' })).toBe(true);
+    expect(wroteToOrg({ action: 'seed_execute' })).toBe(true);
+    expect(wroteToOrg({ action: 'seed_execute', outcome: 'stopped' })).toBe(false);
+    expect(wroteToOrg({ action: 'sync_verify', outcome: 'success' })).toBe(false);
   });
 });
 
