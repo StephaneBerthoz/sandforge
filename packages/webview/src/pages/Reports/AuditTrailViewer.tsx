@@ -5,6 +5,7 @@ import type {
   AuditLogEntry,
   AuditAction,
   AuditObjectCounts,
+  AuditOrgReaction,
   AuditOutcome,
   AuditRunContext,
   GuardDecision,
@@ -308,6 +309,46 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
     ];
   };
 
+  /**
+   * What the target's automation did after a command-line run, as its entry
+   * keeps it: what it made tied to the run's records, per object, and the
+   * Apex jobs the run's user queued, per type, with those that failed; or
+   * that it was not observed. Counts only. An entry a hand wrote, whose
+   * lists are no lists, says what it can.
+   */
+  const reactionLine = (reaction: AuditOrgReaction): string => {
+    if (reaction.notObserved !== undefined) return t('reports.orgReaction.notObserved');
+    const made = Array.isArray(reaction.made) ? reaction.made : [];
+    const jobs = Array.isArray(reaction.jobs) ? reaction.jobs : [];
+    const types = [...new Set(jobs.map((job) => job.jobType))];
+    const ofType = (type: string, failedOnly: boolean): number =>
+      jobs
+        .filter((job) => job.jobType === type && (!failedOnly || job.status === 'Failed'))
+        .reduce((sum, job) => sum + job.count, 0);
+    const madeWords = made.map((object) => `${object.objectApiName} ${object.count}`).join(', ');
+    return [
+      made.length > 0
+        ? t('reports.orgReaction.made', { list: madeWords })
+        : t('reports.orgReaction.madeNothing'),
+      ...(types.length > 0
+        ? [
+            t('reports.orgReaction.jobs', {
+              list: types
+                .map((type) => {
+                  const failed = ofType(type, true);
+                  return (
+                    `${type} ${ofType(type, false)}` +
+                    (failed > 0 ? ` (${t('reports.orgReaction.failed', { count: failed })})` : '')
+                  );
+                })
+                .join(', '),
+            }),
+          ]
+        : []),
+      ...(reaction.cut === true ? [t('reports.orgReaction.cut')] : []),
+    ].join(' · ');
+  };
+
   const shown = entries?.length ?? 0;
   const hasMore = total !== undefined && total > shown && onShowMore !== undefined;
 
@@ -483,6 +524,17 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
                           className="mt-1 text-[10px] text-[var(--sf-text-secondary)]"
                         >
                           {setUp.join(' · ')}
+                        </div>
+                      )}
+                      {/* What the target did after the run, under what was
+                          predicted of it: a command line's, an MCP tool's or
+                          an environment's run keeps it. */}
+                      {entry.orgReaction && (
+                        <div
+                          data-testid={`audit-org-reaction-${entry.id}`}
+                          className="mt-1 text-[10px] text-[var(--sf-text-secondary)]"
+                        >
+                          {reactionLine(entry.orgReaction)}
                         </div>
                       )}
                       {said.length > 0 && (

@@ -3673,6 +3673,15 @@
     "intoOrg": "vers {{org}}",
     "fromOrg": "depuis {{org}}",
     "leftBy": "reprend là où la suppression du {{date}} s'était arrêtée",
+    "orgReaction": {
+      "made": "Après le run, l'automatisation de la cible a créé : {{list}}",
+      "madeNothing": "Après le run, l'automatisation de la cible n'a rien créé de lié aux enregistrements du run",
+      "jobs": "Jobs Apex : {{list}}",
+      "failed_one": "{{count}} en échec",
+      "failed_other": "{{count}} en échec",
+      "cut": "lecture coupée à son budget de requêtes",
+      "notObserved": "Après le run : non observé"
+    },
     "outcome": {
       "success": "Réussi",
       "partial": "Partiel",

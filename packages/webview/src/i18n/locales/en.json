@@ -3673,6 +3673,15 @@
     "intoOrg": "into {{org}}",
     "fromOrg": "from {{org}}",
     "leftBy": "picked up where the removal of {{date}} left off",
+    "orgReaction": {
+      "made": "After the run, the target's automation made: {{list}}",
+      "madeNothing": "After the run, the target's automation made nothing tied to the run's records",
+      "jobs": "Apex jobs: {{list}}",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "cut": "read cut at its request budget",
+      "notObserved": "After the run: not observed"
+    },
     "outcome": {
       "success": "Succeeded",
       "partial": "Partial",

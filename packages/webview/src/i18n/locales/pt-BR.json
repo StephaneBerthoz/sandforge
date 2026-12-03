@@ -3673,6 +3673,15 @@
     "intoOrg": "para {{org}}",
     "fromOrg": "de {{org}}",
     "leftBy": "retoma de onde a remoção de {{date}} parou",
+    "orgReaction": {
+      "made": "Após a execução, a automação do destino criou: {{list}}",
+      "madeNothing": "Após a execução, a automação do destino não criou nada vinculado aos registros da execução",
+      "jobs": "Jobs do Apex: {{list}}",
+      "failed_one": "{{count}} com falha",
+      "failed_other": "{{count}} com falha",
+      "cut": "leitura interrompida no seu orçamento de requisições",
+      "notObserved": "Após a execução: não observado"
+    },
     "outcome": {
       "success": "Concluído",
       "partial": "Parcial",

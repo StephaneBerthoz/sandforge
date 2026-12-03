@@ -3673,6 +3673,15 @@
     "intoOrg": "nach {{org}}",
     "fromOrg": "aus {{org}}",
     "leftBy": "macht dort weiter, wo die Entfernung vom {{date}} aufgehört hat",
+    "orgReaction": {
+      "made": "Nach dem Lauf hat die Automatisierung des Ziels erstellt: {{list}}",
+      "madeNothing": "Nach dem Lauf hat die Automatisierung des Ziels nichts erstellt, das mit den Datensätzen des Laufs verknüpft ist",
+      "jobs": "Apex-Jobs: {{list}}",
+      "failed_one": "{{count}} fehlgeschlagen",
+      "failed_other": "{{count}} fehlgeschlagen",
+      "cut": "Lesen am Anfragebudget abgebrochen",
+      "notObserved": "Nach dem Lauf: nicht beobachtet"
+    },
     "outcome": {
       "success": "Erfolgreich",
       "partial": "Teilweise",

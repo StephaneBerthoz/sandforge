@@ -673,6 +673,79 @@ describe('AuditTrailViewer', () => {
     );
   });
 
+  it('says under the prediction what the target did after a command-line run, or that it was not observed', () => {
+    const observed: AuditLogEntry = {
+      ...forgeRun,
+      id: 'aud-observed',
+      surface: 'cli',
+      context: {
+        anonymized: false,
+        contactPoints: 'kept',
+        reviewSkipped: false,
+        firedOnInsert: { flow: 1, trigger: 1, process: 0, workflowRule: 0, unread: [] },
+      },
+      orgReaction: {
+        made: [{ objectApiName: 'Task', count: 20 }],
+        late: [],
+        untied: [],
+        jobs: [
+          { jobType: 'Queueable', status: 'Failed', count: 1, errors: 1 },
+          { jobType: 'Queueable', status: 'Queued', count: 1, errors: 0 },
+        ],
+        looked: 50,
+        notLooked: 0,
+      },
+    };
+    const quiet: AuditLogEntry = {
+      ...forgeRun,
+      id: 'aud-quiet',
+      orgReaction: {
+        made: [],
+        late: [],
+        untied: [],
+        jobs: [],
+        looked: 50,
+        notLooked: 0,
+        cut: true,
+      },
+    };
+    const skipped: AuditLogEntry = {
+      ...forgeRun,
+      id: 'aud-skipped',
+      orgReaction: {
+        made: [],
+        late: [],
+        untied: [],
+        jobs: [],
+        looked: 0,
+        notLooked: 0,
+        notObserved: 'apiBudget',
+      },
+    };
+
+    render(<AuditTrailViewer entries={[observed, quiet, skipped]} />);
+
+    const said = screen.getByTestId('audit-org-reaction-aud-observed');
+    expect(said.textContent).toBe(
+      "After the run, the target's automation made: Task 20 · Apex jobs: Queueable 2 (1 failed)",
+    );
+    // Under the prediction, which it answers.
+    const context = screen.getByTestId('audit-context-aud-observed');
+    expect(context.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('audit-org-reaction-aud-quiet').textContent).toBe(
+      "After the run, the target's automation made nothing tied to the run's records · read cut at its request budget",
+    );
+    expect(screen.getByTestId('audit-org-reaction-aud-skipped').textContent).toBe(
+      'After the run: not observed',
+    );
+  });
+
+  it('says nothing after the run of an entry that keeps no such read, the panel’s among them', () => {
+    render(<AuditTrailViewer entries={[forgeRun]} />);
+
+    expect(screen.queryByTestId('audit-org-reaction-aud-forge')).toBeNull();
+  });
+
   it('says nothing fires on insert when nothing did, and what the config kept for a run that never got there', () => {
     const quiet: AuditLogEntry = {
       ...forgeRun,

@@ -440,6 +440,8 @@ Every run of the panel that writes, or that a check stops before it writes, is l
 - the decisions its configuration held, kind by kind, with the rows each kind changed;
 - the user it wrote as: `sha256:` and the first twelve characters of the SHA-256 of that user's username in lower case, never the username. Whoever knows the username can tell it from the entry. The entries of the other modules name their user the same way.
 
+A clone of the command line, of an MCP tool or of an environment that created or wrote over a record keeps too what the target did after it (`orgReaction`): what its automation made tied to the run's records, per object, and the Apex jobs the run's user queued in its window, by type and status, counts only, as the run's summary gives them under `orgReaction` and its lines say them after the summary. The read is the one `--sweep-list` makes, bounded to 50 objects and 30 requests, priced at the gate as its `observe` part, skipped and never refused when only it would take the run past the requests the target has left. A run of the panel keeps none yet.
+
 **Export as CSV** and **Export as JSON**, beside the filters, save the trail as filtered — the module, the org and the action picked — every entry they match, not only the page on screen, up to the 2 000 entries the trail keeps. The CSV has a row per entry and a column per thing it says, every cell quoted, and a cell that would start a formula in a spreadsheet written after a quote mark; the JSON keeps each entry as the trail holds it, with the filters and when the file was made.
 
 ## Refusals the run answers itself

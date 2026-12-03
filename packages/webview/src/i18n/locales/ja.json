@@ -3436,6 +3436,14 @@
     "intoOrg": "書き込み先: {{org}}",
     "fromOrg": "読み込み元: {{org}}",
     "leftBy": "{{date}} の削除で残ったレコードを対象に再開",
+    "orgReaction": {
+      "made": "実行後、ターゲット組織の自動化が作成: {{list}}",
+      "madeNothing": "実行後、ターゲット組織の自動化は実行のレコードに結び付くものを何も作成しませんでした",
+      "jobs": "Apex ジョブ: {{list}}",
+      "failed_other": "失敗 {{count}}",
+      "cut": "リクエストの予算で読み取りを打ち切りました",
+      "notObserved": "実行後: 観測されていません"
+    },
     "outcome": {
       "success": "成功",
       "partial": "一部成功",
