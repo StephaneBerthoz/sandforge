@@ -176,6 +176,31 @@ describe('SyncVerificationParts', () => {
     );
   });
 
+  it('says no record was compared, and why, of a sample none of whose records the target holds: never every field as the run wrote it', () => {
+    render(
+      <SyncVerificationParts
+        verification={{
+          ...FOUND,
+          rewritten: [
+            {
+              ...FOUND.rewritten[0],
+              compared: 0,
+              sourceChanged: 0,
+              notInTarget: 1,
+              fields: [],
+            },
+          ],
+        }}
+      />,
+    );
+
+    const fields = screen.getByTestId('sync-verification-fields').textContent ?? '';
+    expect(fields).toContain(
+      'Contact: no record compared · 1 no longer in the target, not compared',
+    );
+    expect(fields).not.toContain('every field as the run wrote it');
+  });
+
   it('says the contact points a run kept as the source holds them without a warning, and none when there are none', () => {
     const { rerender } = render(
       <SyncVerificationParts

@@ -33,6 +33,11 @@ export interface SyncRewrittenObject {
   targetChanged: number;
   /** Of the sample, those no longer in the source: not compared. */
   notInSource: number;
+  /**
+   * Of the sample, those the target no longer holds — deleted since the run,
+   * in its recycle bin or not —: not compared. Absent when there are none.
+   */
+  notInTarget?: number;
   /** The fields the target holds otherwise than the run wrote them, with how many records each. */
   fields: SyncRewrittenField[];
   /**

@@ -679,10 +679,17 @@ export class SyncRunVerifier {
       insertOrder: 0,
     };
     const differ = new Map<string, { field: string; records: number }>();
+    let notInTarget = 0;
     for (const id of sample) {
       const target = targetById.get(recordKey(id));
-      // Not there: the reading of the run's records says so.
-      if (!target) continue;
+      // Not there: the reading of the run's records says so, and this counts
+      // it as why it was not compared. Left uncounted, a sample none of whose
+      // records the target held read "0 compared, every field as the run
+      // wrote it".
+      if (!target) {
+        notInTarget++;
+        continue;
+      }
       const modified = Date.parse(String(target[MODIFIED] ?? ''));
       if (Number.isFinite(window.runEnd) && Number.isFinite(modified) && modified > window.runEnd) {
         result.targetChanged++;
@@ -739,7 +746,7 @@ export class SyncRunVerifier {
     result.fields = [...differ.values()]
       .sort((a, b) => b.records - a.records || a.field.localeCompare(b.field))
       .slice(0, NAMED_REWRITTEN_FIELDS);
-    return result;
+    return notInTarget > 0 ? { ...result, notInTarget } : result;
   }
 
   /**

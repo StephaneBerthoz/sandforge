@@ -272,6 +272,16 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
       deleted: 1,
     });
     expect(verification.verdict).toBe('partial');
+    // Of its sample, the record no longer in the target is counted apart, as
+    // why it was not compared: a sample none of whose records were there
+    // read "0 compared, every field as the run wrote it".
+    expect(verification.rewritten.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+      compared: 2,
+      notInTarget: 1,
+    });
+    expect(verification.rewritten.find((o) => o.objectApiName === 'Account')).not.toHaveProperty(
+      'notInTarget',
+    );
   });
 
   it('names a field the target rewrote as the run wrote it, on the records compared, without its value, and keeps the verdict', async () => {

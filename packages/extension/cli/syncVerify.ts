@@ -289,6 +289,7 @@ export function syncVerificationLines(verification: SyncRunVerification, target:
         continue;
       }
       const apart = [
+        (o.notInTarget ?? 0) > 0 ? `${o.notInTarget} no longer in ${target}` : '',
         o.targetChanged > 0 ? `${o.targetChanged} changed in ${target} since the run` : '',
         o.sourceChanged > 0 ? `${o.sourceChanged} changed in the source since the run began` : '',
         o.notInSource > 0 ? `${o.notInSource} no longer in the source` : '',
@@ -299,14 +300,18 @@ export function syncVerificationLines(verification: SyncRunVerification, target:
           `${o.anonymized.length} field(s) the run anonymized: ${o.anonymized.join(', ')}`,
         );
       }
+      // Nothing compared says nothing of the fields: "0 compared, every
+      // field as the run wrote it" vouched for records no one had read.
       lines.push(
-        `  ${o.objectApiName}: ${o.compared} compared` +
+        `  ${o.objectApiName}: ${o.compared === 0 ? 'none' : o.compared} compared` +
           (apart.length > 0 ? ` (not compared: ${apart.join(', ')})` : '') +
-          (o.fields.length === 0
-            ? ', every field as the run wrote it'
-            : `, ${o.fields.length} field(s) ${target} holds otherwise: ` +
-              o.fields.map((f) => `${f.field} on ${f.records}`).join(', ') +
-              " — rewritten as the run wrote them: the target's automation, or a value it sets itself"),
+          (o.compared === 0
+            ? ''
+            : o.fields.length === 0
+              ? ', every field as the run wrote it'
+              : `, ${o.fields.length} field(s) ${target} holds otherwise: ` +
+                o.fields.map((f) => `${f.field} on ${f.records}`).join(', ') +
+                " — rewritten as the run wrote them: the target's automation, or a value it sets itself"),
       );
     }
   }

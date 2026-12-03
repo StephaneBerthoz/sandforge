@@ -400,4 +400,36 @@ describe('syncVerificationLines', () => {
         'have written unreachable (Contact.Email 1)',
     );
   });
+
+  it('says none compared, and why, of an object no record of whose sample it could compare: never that every field is as the run wrote it', () => {
+    const lines = syncVerificationLines(
+      verification({
+        verdict: 'partial',
+        rewritten: [
+          {
+            objectApiName: 'Contact',
+            compared: 0,
+            sourceChanged: 0,
+            targetChanged: 0,
+            notInSource: 0,
+            notInTarget: 1,
+            fields: [],
+          },
+          {
+            objectApiName: 'Lead',
+            compared: 0,
+            sourceChanged: 0,
+            targetChanged: 2,
+            notInSource: 0,
+            fields: [],
+          },
+        ],
+      }),
+      'TGT',
+    );
+
+    expect(lines).toContain('  Contact: none compared (not compared: 1 no longer in TGT)');
+    expect(lines).toContain('  Lead: none compared (not compared: 2 changed in TGT since the run)');
+    expect(lines.join('\n')).not.toContain('every field as the run wrote it');
+  });
 });

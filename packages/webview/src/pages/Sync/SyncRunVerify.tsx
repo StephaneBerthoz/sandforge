@@ -31,7 +31,14 @@ function rewrittenParts(t: TFunction, object: SyncRewrittenObject): string[] {
   if (object.unchecked !== undefined) {
     return [t('syncVerify.objectUnchecked', { reason: object.unchecked })];
   }
-  const parts = [counted(t, 'syncVerify.compared', object.compared)];
+  const parts = [
+    object.compared === 0
+      ? t('syncVerify.noneCompared')
+      : counted(t, 'syncVerify.compared', object.compared),
+  ];
+  if (object.notInTarget !== undefined && object.notInTarget > 0) {
+    parts.push(counted(t, 'syncVerify.notInTarget', object.notInTarget));
+  }
   if (object.targetChanged > 0) {
     parts.push(counted(t, 'syncVerify.targetChanged', object.targetChanged));
   }
@@ -47,7 +54,9 @@ function rewrittenParts(t: TFunction, object: SyncRewrittenObject): string[] {
       }),
     );
   }
-  if (object.fields.length === 0) parts.push(t('syncVerify.asWritten'));
+  // Nothing compared says nothing of the fields: "0 records compared ·
+  // every field as the run wrote it" vouched for records no one had read.
+  if (object.compared > 0 && object.fields.length === 0) parts.push(t('syncVerify.asWritten'));
   for (const field of object.fields) {
     parts.push(counted(t, 'syncVerify.rewrittenField', field.records, { field: field.field }));
   }
