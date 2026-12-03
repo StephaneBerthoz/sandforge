@@ -23,7 +23,7 @@ import type {
 import { MockBridge } from './helpers';
 import { encodeGif, type GifFrame } from './helpers/gifEncoder';
 import { readPng } from './helpers/readPng';
-import { MOCK_ORGS } from './fixtures';
+import { DEV_SANDBOX, MOCK_ORGS } from './fixtures';
 import { diffObject, listEntry, readyCheckpoint, USERS } from './fixtures/checkpoints';
 import { RECOVERY_ORG } from './fixtures/recovery';
 import { VSCODE_DEFAULT_STYLES } from './fixtures/vscode-default-styles';
@@ -339,8 +339,19 @@ async function settle(page: import('@playwright/test').Page): Promise<void> {
 }
 
 const MOCK_HEALTH = {
-  healthScore: 85,
-  healthReport: null,
+  // Four signals read and OK: the score follows its badges, 100.
+  healthScore: 100,
+  orgHealthStatus: {
+    orgId: '00D000000000001',
+    overall: 'healthy',
+    score: 100,
+    apiLimitsStatus: 'ok',
+    storageStatus: 'ok',
+    failedJobs: 0,
+    failedJobsOutOf: 3,
+    recentErrorLogs: 0,
+    lastChecked: '2026-03-13T11:05:00Z',
+  },
   jobs: [
     {
       id: 'job-1',
@@ -1444,6 +1455,25 @@ test.describe('Marketplace Screenshots', () => {
         payload: { operationId: 'op-forge-1', result: { status: MOCK_FORGE_RUN.status } },
       },
     ]);
+    // The tile lists the runs this machine's audit trail keeps for the org,
+    // read again as each run ends: the same two, as Reports keeps them.
+    const ran = (id: string, module: string, minutesAgo: number) => ({
+      id,
+      action: `${module}_execute`,
+      module,
+      orgId: DEV_SANDBOX.id,
+      outcome: 'success',
+      surface: 'panel',
+      details: {},
+      timestamp: new Date(FIXED_NOW.getTime() - minutesAgo * 60_000).toISOString(),
+    });
+    await bridge.waitForMessage('reports:audit', { timeout: 10_000 });
+    await respondToAll(page, 'reports:audit', 'reports:audit:response', {
+      entries: [ran('run-forge-1', 'forge', 12), ran('run-seed-1', 'seed', 40)],
+      total: 2,
+      offset: 0,
+      facets: { modules: ['forge', 'seed'], orgs: [] },
+    });
     await page.waitForSelector('[data-testid="home-page"]');
     await page.waitForSelector('[data-testid="home-kpi-row"]');
     // Home asks each sandbox where its recovery stands; neither answers a
