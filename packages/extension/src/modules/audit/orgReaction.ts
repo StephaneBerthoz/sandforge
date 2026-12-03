@@ -412,9 +412,9 @@ function objectsWords(count: number): string {
   return `${count} object${count === 1 ? '' : 's'}`;
 }
 
-/** Records per object, as a line names them: "Task 20, FeedItem 3". */
+/** Records per object, as a sweep's lines name them: "Task: 20, FeedItem: 3". */
 function countsWords(counts: readonly ForgeRemovalLeftCount[]): string {
-  return counts.map(({ objectApiName, count }) => `${objectApiName} ${count}`).join(', ');
+  return counts.map(({ objectApiName, count }) => `${objectApiName}: ${count}`).join(', ');
 }
 
 /** The jobs of each type, with how many failed, were aborted, still run, or ended with errors. */
@@ -434,7 +434,7 @@ function jobsWords(jobs: readonly RunOrgReactionJobs[], overBound: boolean): str
       running > 0 ? `still queued or running ${running}` : '',
       errors > 0 ? `${errors} error(s) in jobs that ended` : '',
     ].filter(Boolean);
-    return `${jobType} ${sum((job) => job.count)}${said.length > 0 ? ` (${said.join(', ')})` : ''}`;
+    return `${jobType}: ${sum((job) => job.count)}${said.length > 0 ? ` (${said.join(', ')})` : ''}`;
   });
   return `${words.join(', ')}${overBound ? ` — ${ORG_REACTION_JOB_ROWS} or more` : ''}`;
 }
@@ -577,7 +577,7 @@ export function auditOrgReactionOf(reaction: RunOrgReaction): AuditOrgReaction {
 
 /**
  * The words `sandforge audit` adds to a run's line of what its entry keeps
- * of the read after it: " · after: Task 20 made by automation, 1 Apex job
+ * of the read after it: " · after: Task: 20 made by automation, 1 Apex job
  * (1 failed)"; nothing for an entry that keeps none.
  */
 export function orgReactionAuditWords(reaction: AuditOrgReaction | undefined): string {

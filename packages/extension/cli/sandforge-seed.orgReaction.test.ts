@@ -222,10 +222,10 @@ describe('sandforge seed, what the target did after the run', () => {
 
     const out = stdout.join('');
     expect(out).toContain(
-      "\n  made by the target's automation, tied to the run's records: Task 3\n",
+      "\n  made by the target's automation, tied to the run's records: Task: 3\n",
     );
     expect(out).toContain(
-      "  Apex jobs queued by that user in the run's window: Queueable 1 (failed 1); Setup > Apex " +
+      "  Apex jobs queued by that user in the run's window: Queueable: 1 (failed 1); Setup > Apex " +
         'Jobs names them\n',
     );
     // After the summary's counts, before its last line.
@@ -248,7 +248,7 @@ describe('sandforge seed, what the target did after the run', () => {
     expect(read['requests']).toBeLessThanOrEqual(ORG_REACTION_MOST);
     expect(read['notObserved']).toBeUndefined();
     expect(stderr.join('')).toContain(
-      "made by the target's automation, tied to the run's records: Task 3",
+      "made by the target's automation, tied to the run's records: Task: 3",
     );
     const [entry] = trail().slice(before);
     expect(entry.orgReaction).toMatchObject({

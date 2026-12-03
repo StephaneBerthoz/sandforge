@@ -270,7 +270,7 @@ describe('sandforge sync, what the target did after the run', () => {
     });
     expect(read['requests']).toBeLessThanOrEqual(ORG_REACTION_MOST);
     expect(err.join('')).toContain(
-      "made by the target's automation, tied to the run's records: Task 3",
+      "made by the target's automation, tied to the run's records: Task: 3",
     );
     const [entry] = trail().slice(before);
     expect(entry).toMatchObject({

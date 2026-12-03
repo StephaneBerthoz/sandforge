@@ -116,7 +116,7 @@ describe('runLine', () => {
     };
     expect(runLine({ ...entry({ orgReaction }), surface: 'cli' })).toBe(
       '2026-12-01 10:00:00 cli      seed_execute       success    TGT   12 created · 1 failed, ' +
-        '2 object(s) · after: Task 20 made by automation, 1 Apex job(s) (1 failed)',
+        '2 object(s) · after: Task: 20 made by automation, 1 Apex job(s) (1 failed)',
     );
     expect(
       runLine({

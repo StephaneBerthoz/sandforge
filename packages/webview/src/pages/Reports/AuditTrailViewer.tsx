@@ -325,7 +325,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
       jobs
         .filter((job) => job.jobType === type && (!failedOnly || job.status === 'Failed'))
         .reduce((sum, job) => sum + job.count, 0);
-    const madeWords = made.map((object) => `${object.objectApiName} ${object.count}`).join(', ');
+    const madeWords = made.map((object) => `${object.objectApiName}: ${object.count}`).join(', ');
     return [
       made.length > 0
         ? t('reports.orgReaction.made', { list: madeWords })
@@ -337,7 +337,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
                 .map((type) => {
                   const failed = ofType(type, true);
                   return (
-                    `${type} ${ofType(type, false)}` +
+                    `${type}: ${ofType(type, false)}` +
                     (failed > 0 ? ` (${t('reports.orgReaction.failed', { count: failed })})` : '')
                   );
                 })

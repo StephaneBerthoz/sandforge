@@ -219,10 +219,10 @@ describe('observeOrgReaction', () => {
 
     expect(lines).toEqual([
       'after the run (about 4 s after its last write, as the user it wrote as):',
-      "  made by the target's automation, tied to the run's records: Task 20, FeedItem 3",
-      "  also created by that user in the run's window, tied to nothing of it: Task 2",
-      "  hand work in the window, never counted as the run's: Contact 1",
-      "  Apex jobs queued by that user in the run's window: Queueable 2 (failed 1, still " +
+      "  made by the target's automation, tied to the run's records: Task: 20, FeedItem: 3",
+      "  also created by that user in the run's window, tied to nothing of it: Task: 2",
+      "  hand work in the window, never counted as the run's: Contact: 1",
+      "  Apex jobs queued by that user in the run's window: Queueable: 2 (failed 1, still " +
         'queued or running 1); Setup > Apex Jobs names them',
       '  1 job(s) still queued or running: what it makes is not counted here; sandforge seed ' +
         '--remove run.json --target T --sweep-list counts it later',
@@ -392,7 +392,7 @@ describe('orgReactionAuditWords', () => {
         looked: 50,
         notLooked: 0,
       }),
-    ).toBe(' · after: Task 20 made by automation, 1 Apex job(s) (1 failed)');
+    ).toBe(' · after: Task: 20 made by automation, 1 Apex job(s) (1 failed)');
     expect(
       orgReactionAuditWords({
         made: [],

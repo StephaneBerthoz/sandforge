@@ -296,7 +296,7 @@ describe('sandforge clone, what the target did after the run', () => {
       ORG_REACTION_MOST,
     );
     expect(errors.join('\n')).toContain(
-      "made by the target's automation, tied to the run's records: Task 1",
+      "made by the target's automation, tied to the run's records: Task: 1",
     );
     const [entry] = trail().slice(before);
     expect(entry).toMatchObject({

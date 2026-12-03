@@ -727,7 +727,7 @@ describe('AuditTrailViewer', () => {
 
     const said = screen.getByTestId('audit-org-reaction-aud-observed');
     expect(said.textContent).toBe(
-      "After the run, the target's automation made: Task 20 · Apex jobs: Queueable 2 (1 failed)",
+      "After the run, the target's automation made: Task: 20 · Apex jobs: Queueable: 2 (1 failed)",
     );
     // Under the prediction, which it answers.
     const context = screen.getByTestId('audit-context-aud-observed');
