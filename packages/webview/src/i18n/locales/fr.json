@@ -675,7 +675,7 @@
     "objects": "Objets",
     "data": {
       "title": "Données",
-      "intro": "Compare les enregistrements des deux orgs : par objet, les fonctions qui décident si un enregistrement passe (comptes personnels, devises, listes de sélection des États et pays), les types d'enregistrement qu'utilisent les enregistrements de l'org source et les lignes de chaque paramètre personnalisé. Des comptes et des noms seulement, jamais une valeur, en {{max}} requêtes au plus entre les deux orgs. N'écrit rien.",
+      "intro": "Met en regard les enregistrements des deux orgs : par objet, les fonctions qui décident si un enregistrement passe (comptes personnels, devises, listes de sélection des États et pays), les types d'enregistrement qu'utilisent les enregistrements de l'org source et les lignes de chaque paramètre personnalisé. Des comptes et des noms seulement, jamais une valeur, en {{max}} requêtes au plus entre les deux orgs. N'écrit rien.",
       "run": "Comparer les données",
       "again": "Comparer à nouveau",
       "objectsHeld_one": "{{count}} objet contient des enregistrements dans l'une des orgs.",
@@ -706,8 +706,8 @@
       "hint": {
         "personAccounts": "L'org cible ne prend aucun des comptes personnels de l'org source. Le support Salesforce les active, définitivement.",
         "multiCurrency": "La devise d'un enregistrement ne s'écrit pas dans l'org cible : ses montants y vont dans son unique devise. Setup › Company Information active les devises multiples, définitivement.",
-        "stateCountryTarget": "L'org cible ne prend que les États et pays de ses listes : un nom qu'elles n'ont pas est refusé. Setup › State and Country/Territory Picklists les liste.",
-        "stateCountrySource": "L'org cible garde les États et pays en texte : leurs codes ne s'écrivent pas. Setup › State and Country/Territory Picklists les active.",
+        "stateCountryTarget": "L'org cible ne prend que les États et pays de ses listes : un nom qu'elles n'ont pas est refusé. Configuration › Listes de sélection d’États et de pays/territoires les liste.",
+        "stateCountrySource": "L'org cible garde les États et pays en texte : leurs codes ne s'écrivent pas. Configuration › Listes de sélection d’États et de pays/territoires les active.",
         "recordTypeAbsent": "Différences, avec Record Type coché, le trouve ; Déployer depuis le diff le déploie, validé d'abord.",
         "recordTypeInactive": "Setup › Object Manager › {{object}} › Record Types l'active.",
         "customSetting": "Setup › Custom Settings › Manage le remplit dans l'org cible."

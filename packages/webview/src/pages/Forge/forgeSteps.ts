@@ -35,7 +35,7 @@ const loadDiscovery = loadOnce(() =>
 const loadReview = loadOnce(() =>
   withEnglish(
     () => import('./ForgeReview'),
-    ['adminCopy', 'automationMute', 'checkpointNotes', 'forgeRun', 'orgAutomation'],
+    ['adminCopy', 'automationMute', 'checkpointNotes', 'forgeRun', 'orgAutomation', 'recovery'],
   )().then((module) => ({
     default: module.ForgeReview,
   })),
@@ -52,7 +52,15 @@ const loadExecution = loadOnce(() =>
 const loadResults = loadOnce(() =>
   withEnglish(
     () => import('./ForgeResults'),
-    ['automationMute', 'checkpointNotes', 'forgeRun', 'list', 'orgAutomation', 'runRemoval'],
+    [
+      'automationMute',
+      'checkpointNotes',
+      'dataops',
+      'forgeRun',
+      'list',
+      'orgAutomation',
+      'runRemoval',
+    ],
   )().then((module) => ({
     default: module.ForgeResults,
   })),

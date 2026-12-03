@@ -24,7 +24,10 @@ const LoadedRunRemoval = lazy(() =>
 // The verification of what a run wrote, with Forge's words for what its
 // records come to (`forgeRun`), which it shows as Forge shows them.
 const LoadedRunVerify = lazy(() =>
-  withEnglish(() => import('./SyncRunVerify'), ['forgeRun', 'syncVerify'])().then((module) => ({
+  withEnglish(
+    () => import('./SyncRunVerify'),
+    ['dataops', 'forge', 'forgeRun', 'syncVerify'],
+  )().then((module) => ({
     default: module.SyncRunVerify,
   })),
 );

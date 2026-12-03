@@ -586,7 +586,15 @@ describe('the lines of a forge resource', () => {
         'sandforge-clone.ts',
         ...forgeVerifyLine({ summary, target: 'TGT', source: 'SRC' }),
       ]),
-    ).toEqual({ summaryPath: summary, target: 'TGT', source: 'SRC', json: true, audit: undefined });
+    ).toEqual({
+      summaryPath: summary,
+      target: 'TGT',
+      source: 'SRC',
+      json: true,
+      audit: undefined,
+      // A resource's verification reads its records back; it reads no value.
+      values: false,
+    });
   });
 
   it('refuses a line that names no record, no records and no table, and a value that reads as a flag', () => {

@@ -92,6 +92,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'dataops',
     'emptyState',
     'errors',
+    // The words of a clone's anonymization and of Verify the values, which Verify the masking shares.
+    'forgeRun',
     'howTo',
     'orgAutomation',
     'runRemoval',
@@ -147,6 +149,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'moduleSummary',
     'orgAutomation',
     'pagination',
+    // The line that names the integrations of a sandbox which still call production.
+    'recovery',
     'runRemoval',
     'runResults',
     'seed',
@@ -167,6 +171,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'migration',
     'pagination',
     'quickSync',
+    // The line that names the integrations of a sandbox which still call production.
+    'recovery',
     'runResults',
     'sync',
     'syncParts',

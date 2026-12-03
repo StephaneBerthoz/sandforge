@@ -675,7 +675,7 @@
     "objects": "Objetos",
     "data": {
       "title": "Dados",
-      "intro": "Compara os registros das duas orgs: por objeto, os recursos que decidem se um registro entra (contas pessoais, moedas, listas de seleção de estados e países), os tipos de registro que os registros da org de origem usam e as linhas de cada configuração personalizada. Apenas contagens e nomes, nunca um valor, em no máximo {{max}} solicitações entre as duas orgs. Não grava nada.",
+      "intro": "Compara os registros das duas orgs: por objeto, os recursos que decidem se um registro entra (contas pessoais, moedas, listas de opções de estados e países), os tipos de registro que os registros da org de origem usam e as linhas de cada configuração personalizada. Apenas contagens e nomes, nunca um valor, em no máximo {{max}} solicitações entre as duas orgs. Não grava nada.",
       "run": "Comparar os dados",
       "again": "Comparar de novo",
       "objectsHeld_one": "{{count}} objeto contém registros em alguma das orgs.",
@@ -696,7 +696,7 @@
       "feature": {
         "personAccounts": "Contas pessoais",
         "multiCurrency": "Várias moedas",
-        "stateCountryPicklists": "Listas de seleção de estados e países"
+        "stateCountryPicklists": "Listas de opções de estados e países"
       },
       "state": {
         "on": "ativado",
@@ -706,8 +706,8 @@
       "hint": {
         "personAccounts": "A org de destino não aceita nenhuma das contas pessoais da org de origem. O suporte da Salesforce as ativa, para sempre.",
         "multiCurrency": "A moeda de um registro não é gravada na org de destino: seus valores vão na sua única moeda. Setup › Company Information ativa várias moedas, para sempre.",
-        "stateCountryTarget": "A org de destino aceita apenas os estados e países das suas listas: um nome que elas não têm é recusado. Setup › State and Country/Territory Picklists os lista.",
-        "stateCountrySource": "A org de destino guarda estados e países como texto: os códigos deles não são gravados. Setup › State and Country/Territory Picklists os ativa.",
+        "stateCountryTarget": "A org de destino aceita apenas os estados e países das suas listas: um nome que elas não têm é recusado. Configuração › Listas de opções de estado e país/território os lista.",
+        "stateCountrySource": "A org de destino guarda estados e países como texto: os códigos deles não são gravados. Configuração › Listas de opções de estado e país/território os ativa.",
         "recordTypeAbsent": "Diferenças, com Record Type marcado, o encontra; Implantar a partir do diff o implanta, validado primeiro.",
         "recordTypeInactive": "Setup › Object Manager › {{object}} › Record Types o ativa.",
         "customSetting": "Setup › Custom Settings › Manage a preenche na org de destino."
