@@ -12,6 +12,7 @@ import {
 } from './dataopsCopies.js';
 import { commandOf, typedWord } from './invocation.js';
 import { main } from './sandforge-dataops.js';
+import { main as backupMain } from './sandforge-backup.js';
 import { loadOrg } from './sfSession.js';
 
 vi.mock('./sfSession.js', () => ({ loadOrg: vi.fn() }));
@@ -206,5 +207,153 @@ describe('sandforge dataops copies', () => {
     expect(loadOrg).not.toHaveBeenCalled();
     expect(process.exitCode ?? 0).toBe(0);
     expect(out).toContain(`delete: ${commandOf('backup')} --delete cli-op-1`);
+  });
+});
+
+/**
+ * The words a POSIX shell hands on of a line: split on spaces, a word in
+ * single quotes as typedWord quotes it read back whole, without its quotes.
+ */
+function shellWords(line: string): string[] {
+  const words: string[] = [];
+  let word = '';
+  let quoted = false;
+  let started = false;
+  for (let at = 0; at < line.length; at++) {
+    const char = line[at];
+    if (quoted) {
+      if (char === "'") quoted = false;
+      else word += char;
+    } else if (char === "'") {
+      quoted = true;
+      started = true;
+    } else if (char === '\\') {
+      word += line[++at] ?? '';
+      started = true;
+    } else if (char === ' ') {
+      if (started) words.push(word);
+      word = '';
+      started = false;
+    } else {
+      word += char;
+      started = true;
+    }
+  }
+  if (started) words.push(word);
+  return words;
+}
+
+describe('the delete lines of copies, run as printed', () => {
+  /** A snapshot's metadata and one record, under the alias `org` of the Organization Id ORG. */
+  const snapshotEntries = (id: string, org: string): Record<string, unknown> => ({
+    [`backup:${id}`]: {
+      value: JSON.stringify({
+        operationId: id,
+        orgId: org,
+        organizationId: ORG,
+        timestamp: '2026-11-19T10:00:00.000Z',
+        totalRecords: 1,
+        objects: [{ objectApiName: 'Contact', recordCount: 1 }],
+      }),
+      category: 'general',
+    },
+    [`backup:${id}:Contact`]: {
+      value: JSON.stringify([{ Id: '003xx0000000001AAA', Email: VALUE }]),
+      category: 'general',
+    },
+  });
+
+  /** Run one printed line of `sandforge backup` as a shell hands its words on, and its exit. */
+  async function runLine(line: string): Promise<{ code: number; out: string; err: string }> {
+    const command = `${commandOf('backup')} `;
+    expect(line.startsWith(command)).toBe(true);
+    let out = '';
+    let err = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      out += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      err += String(chunk);
+      return true;
+    });
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    process.exitCode = undefined;
+    let code: number;
+    try {
+      await backupMain(['node', 'sandforge-backup.ts', ...shellWords(line.slice(command.length))]);
+      code = typeof process.exitCode === 'number' ? process.exitCode : 0;
+    } catch (thrown: unknown) {
+      const exit = /^exit (\d+)$/.exec(thrown instanceof Error ? thrown.message : '');
+      if (exit === null) throw thrown;
+      code = Number(exit[1]);
+    }
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+    return { code, out, err };
+  }
+
+  it('deletes each snapshot its line names, of whatever alias the store took it under, reaching no org', async () => {
+    const root = journal();
+    const store = join(root, 'backups');
+    writeFileSync(
+      join(store, 'snapshots.json'),
+      JSON.stringify({
+        ...snapshotEntries('cli-op-1', 'DEV-SB'),
+        ...snapshotEntries('cli-op-2', 'OLD-SB'),
+      }),
+    );
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', root);
+    // Listed by the Organization Id: the copies of the org under any alias.
+    const listed = capture();
+    await runCopies({ org: ORG, json: true }, listed, { SANDFORGE_JOURNAL_DIR: root });
+    const lines = (
+      JSON.parse(listed.out.join('')) as { copies: Array<{ deleteLine?: string }> }
+    ).copies.map((copy) => copy.deleteLine ?? '');
+    expect(lines).toHaveLength(2);
+
+    for (const line of lines) {
+      const ran = await runLine(line);
+      expect(ran.err).toBe('');
+      expect(ran.code).toBe(0);
+    }
+
+    const after = capture();
+    await runCopies({ org: ORG, json: false }, after, { SANDFORGE_JOURNAL_DIR: root });
+    vi.unstubAllEnvs();
+    expect(after.out.join('')).toContain(`no copy kept under ${ORG}`);
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it('deletes a snapshot kept in a store of its own, under a folder a space is in, by the --store its line quotes', async () => {
+    const root = journal();
+    const own = join(root, 'my snapshots');
+    mkdirSync(own, { recursive: true });
+    writeFileSync(
+      join(own, 'snapshots.json'),
+      JSON.stringify(snapshotEntries('cli-op-3', 'DEV-SB')),
+    );
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', root);
+    const listed = capture();
+    await runCopies({ org: 'DEV-SB', storeDir: own, json: true }, listed, {
+      SANDFORGE_JOURNAL_DIR: root,
+    });
+    const [line] = (
+      JSON.parse(listed.out.join('')) as { copies: Array<{ deleteLine?: string }> }
+    ).copies.map((copy) => copy.deleteLine ?? '');
+
+    const ran = await runLine(line);
+
+    vi.unstubAllEnvs();
+    expect(line).toContain(`--store ${typedWord(own)}`);
+    expect(ran.code).toBe(0);
+    expect(ran.out).toContain('deleted cli-op-3');
+    const again = capture();
+    await runCopies({ org: 'DEV-SB', storeDir: own, json: false }, again, {
+      SANDFORGE_JOURNAL_DIR: root,
+    });
+    expect(again.out.join('')).toContain('no copy kept under DEV-SB');
   });
 });

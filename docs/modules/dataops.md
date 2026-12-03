@@ -1049,7 +1049,8 @@ npx sandforge dataops copies --org <alias|username|00D…> [--before 2026-11-20T
 
 It names each copy with when it was taken, its records and objects, its
 folder, and the line that deletes it: `sandforge backup --delete <id>` for a
-snapshot, with `--store` when it is not in the default store; `sandforge
+snapshot, with `--store` when it is not in the default store, and no `--org`:
+the id names the snapshot, of whatever alias it was taken under; `sandforge
 checkpoint delete --org <alias> --checkpoint <id>` for a checkpoint, the
 journals of its rewinds with it. An environment's snapshot goes with that
 environment's `sandforge env destroy`, or an apply once its resource is gone

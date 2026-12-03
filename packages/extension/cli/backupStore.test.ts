@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   defaultBackupStoreOf,
+  deletionsByOrg,
   openBackupStore,
   restoredSliceLines,
   restoreTargetOf,
@@ -227,5 +228,25 @@ describe('what a restore and a listing read of a set of slices, from the store a
       '2,3',
     ]);
     expect(valuesOf(['--slice'], '--slice')).toEqual([]);
+  });
+
+  it('groups the ids a deletion names by the org the store took each of, a slice and a set as their own, an unknown one in none', () => {
+    const dir = scratch();
+    setIn(dir);
+    const store = fileConfigStore(join(dir, 'snapshots.json'));
+    store.set('backup:op-a', { operationId: 'op-a', orgId: 'DEV', timestamp: 't' });
+    store.set('backup:op-a:Contact', [{ Id: '003xx0000000001AAA' }]);
+    store.set('backup:op-b', { operationId: 'op-b', orgId: 'OLD-DEV', timestamp: 't' });
+    store.set('backup:set-1-s0001', { operationId: 'set-1-s0001', orgId: 'ORG', origin: 'slice' });
+
+    expect(
+      deletionsByOrg(store, ['op-a', 'op-b', 'set-1', 'set-1-s0001', 'nowhere', 'op-a:Contact']),
+    ).toEqual(
+      new Map([
+        ['DEV', ['op-a']],
+        ['OLD-DEV', ['op-b']],
+        ['ORG', ['set-1', 'set-1-s0001']],
+      ]),
+    );
   });
 });

@@ -30,6 +30,7 @@
 
 import {
   defaultBackupStoreOf,
+  deletionsByOrg,
   expiredLine,
   maxAgeDaysOf,
   openBackupStore,
@@ -88,7 +89,8 @@ Usage:
 
 Required:
   --org <alias>          sf CLI alias of the org (--list: every org of the
-                         store without it)
+                         store without it; --delete: the org the store took
+                         each snapshot of)
 
 One of:
   --object <ApiName>     object to snapshot; repeat for more
@@ -105,7 +107,10 @@ One of:
                          same line puts back the rest
   --delete <id>          delete a snapshot, or a set of slices with every slice
                          and the key it holds, from the store; repeat for more.
-                         A slice is deleted with its set. It contacts no org
+                         A slice is deleted with its set. It contacts no org,
+                         and needs no --org: the id names the snapshot, of
+                         whatever alias it was taken under; with --org, only
+                         that org's are deleted
 
 Options:
   --where <Object>:<clause>
@@ -187,10 +192,16 @@ changed since the run, held back without --include-changed).
 `;
 
 /**
- * Everything the command line settled. A listing alone may name no org: it
- * then lists every org's snapshots.
+ * Everything the command line settled. A listing may name no org: it then
+ * lists every org's snapshots. A deletion neither: its ids name what it
+ * deletes, each of the org the store took it of.
  */
-type CliArgs = CommonArgs & ({ list: true; org?: string } | { list: false; org: string });
+type CliArgs = CommonArgs &
+  (
+    | { list: true; org?: string; deleteIds?: undefined }
+    | { list: false; org?: string; deleteIds: string[] }
+    | { list: false; org: string; deleteIds?: undefined }
+  );
 
 /** What the command line settles whatever it asks. */
 interface CommonArgs {
@@ -202,8 +213,6 @@ interface CommonArgs {
   restoreId?: string;
   /** Of a restore of a set of slices, the slices to put back, by their number. */
   restoreSlices?: number[];
-  /** The snapshots and sets to delete from the store. */
-  deleteIds?: string[];
   storeDir: string;
   /** The cap of records per object a snapshot reads, when the line sets one. */
   maxRecords?: number;
@@ -316,14 +325,15 @@ export function parseArgs(argv: string[]): CliArgs {
 
   const org = get('--org');
   const list = args.includes('--list');
-  // A listing reads the store alone: without --org, every org's snapshots.
-  if (!org && !list) {
-    process.stderr.write('Missing --org. Run with --help.\n');
-    process.exit(2);
-  }
   const objects = collect('--object');
   const restoreId = get('--restore');
   const deleteIds = collect('--delete');
+  // A listing reads the store alone: without --org, every org's snapshots. A
+  // deletion too: the line `sandforge dataops copies` prints names an id alone.
+  if (!org && !list && deleteIds.length === 0) {
+    process.stderr.write('Missing --org. Run with --help.\n');
+    process.exit(2);
+  }
 
   const asked = [objects.length > 0, list, restoreId !== undefined, deleteIds.length > 0].filter(
     Boolean,
@@ -395,7 +405,6 @@ export function parseArgs(argv: string[]): CliArgs {
     slices,
     restoreId,
     ...(sliceValues.length > 0 ? { restoreSlices: slicesNamed(sliceValues) } : {}),
-    ...(deleteIds.length > 0 ? { deleteIds } : {}),
     storeDir: get('--store', defaultBackupStoreOf()) ?? '',
     ...(cap !== undefined ? { maxRecords: Number(cap) } : {}),
     rewriteAll,
@@ -405,6 +414,7 @@ export function parseArgs(argv: string[]): CliArgs {
     json: args.includes('--json'),
     accord,
   };
+  if (deleteIds.length > 0) return { ...common, list: false, deleteIds, ...(org ? { org } : {}) };
   // Only a listing gets here without an org.
   if (!org) return { ...common, list: true };
   return list ? { ...common, list: true, org } : { ...common, list: false, org };
@@ -466,33 +476,45 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const posted: Array<Record<string, unknown>> = [];
 
   if (args.deleteIds) {
+    const asked = args.deleteIds;
     // From the store alone: an org deleted since, or a sandbox refreshed,
     // leaves backups no session reaches, and they are the first to go.
+    // Without --org, each id is deleted as of the org the store took it of:
+    // the line `sandforge dataops copies` prints names the id alone, and was
+    // refused for want of an org, the snapshot of another alias with it.
+    const byOrg =
+      args.org !== undefined ? new Map([[args.org, asked]]) : deletionsByOrg(configStore, asked);
     const handler = await handlerOf(args, configStore, log, posted);
-    const id = `cli-delete-${Date.now()}`;
-    await handler.handle({
-      id,
-      type: 'backup:delete',
-      payload: { orgId: args.org, operationIds: args.deleteIds },
-    } as never);
-    const answer = posted.find((message) => message.correlationId === id);
+    const deleted: string[] = [];
+    const refused: string[] = [];
+    for (const [orgId, operationIds] of byOrg) {
+      const id = `cli-delete-${Date.now()}-${posted.length}`;
+      await handler.handle({
+        id,
+        type: 'backup:delete',
+        payload: { orgId, operationIds },
+      } as never);
+      const answer = posted.find((message) => message.correlationId === id);
+      if (answer?.type !== 'backup:delete:result') {
+        refused.push(...operationIds);
+        continue;
+      }
+      const gone = (answer.payload as { deleted?: string[] } | undefined)?.deleted ?? [];
+      deleted.push(...gone.filter((each) => operationIds.includes(each)));
+    }
     if (args.json) {
       process.stdout.write(`${JSON.stringify({ tool: 'sandforge-backup', posted }, null, 2)}\n`);
     }
-    if (answer?.type !== 'backup:delete:result') {
-      process.exitCode = 1;
-      return;
-    }
-    const deleted = ((answer.payload as { deleted?: string[] } | undefined)?.deleted ?? []).filter(
-      (each) => args.deleteIds?.includes(each),
-    );
     for (const each of deleted) log(`deleted ${each}`);
-    const missing = args.deleteIds.filter((each) => !deleted.includes(each));
+    if (refused.length > 0) process.exitCode = 1;
+    const missing = asked.filter((each) => !deleted.includes(each) && !refused.includes(each));
     if (missing.length > 0) {
+      const of = args.org !== undefined ? ` of ${args.org}` : '';
       process.stderr.write(
-        `No snapshot or set ${missing.join(', ')} of ${args.org} in ${args.storeDir}: nothing ` +
-          `deleted for ${missing.length === 1 ? 'it' : 'them'}. "${commandOf('backup')} --list ` +
-          `--org ${args.org} --store ${typedWord(args.storeDir)}" names those it keeps.\n`,
+        `No snapshot or set ${missing.join(', ')}${of} in ${args.storeDir}: nothing ` +
+          `deleted for ${missing.length === 1 ? 'it' : 'them'}. "${commandOf('backup')} --list` +
+          `${args.org !== undefined ? ` --org ${args.org}` : ''} --store ` +
+          `${typedWord(args.storeDir)}" names those it keeps.\n`,
       );
       process.exitCode = 1;
     }

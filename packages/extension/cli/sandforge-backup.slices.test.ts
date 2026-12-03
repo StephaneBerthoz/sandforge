@@ -41,6 +41,7 @@ import { fileConfigStore } from './fileConfigStore.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
 import { main, parseArgs, snapshotTaken, wheresOf } from './sandforge-backup.js';
+import { typedWord } from './invocation.js';
 
 /*
  * The command line of a backup in slices and of a filtered one: `--where
@@ -230,7 +231,11 @@ describe('sandforge-backup in slices and filtered', () => {
       stderr = '';
       expect(refuse('--org', 'T', '--delete', '../x').message).toContain("Not a snapshot's id");
       stderr = '';
-      expect(refuse('--delete', 'a').code).toBe(2);
+      // The id names what it deletes: the line `sandforge dataops copies`
+      // prints gives no org, and was refused for want of one.
+      expect(parseArgs(argv('--delete', 'a'))).toMatchObject({ list: false, deleteIds: ['a'] });
+      expect(parseArgs(argv('--delete', 'a')).org).toBeUndefined();
+      expect(refuse('--object', 'Contact').message).toContain('Missing --org');
     });
   });
 
@@ -395,6 +400,40 @@ describe('sandforge-backup in slices and filtered', () => {
       expect(stderr).toContain(
         `No snapshot or set nothing-here of ORG in ${store}: nothing deleted for it.`,
       );
+    });
+
+    it('deletes by the id alone without --org, of the org the store took it of, a slice alone still refused', async () => {
+      const org = new SlicedOrg(contactsOf(250));
+      await run(org, '--org', 'ORG', '--object', 'Contact', '--max-records', '100', '--slices');
+      const setId = sets()[0]?.setId ?? '';
+      vi.mocked(loadOrg).mockClear();
+
+      expect(await run(undefined, '--delete', `${setId}-s0002`)).toBe(1);
+      expect(stdout + stderr).toContain('a slice is deleted with its set');
+      expect(sets()).toHaveLength(1);
+
+      expect(await run(undefined, '--delete', 'nothing-here')).toBe(1);
+      expect(stderr).toContain(
+        `No snapshot or set nothing-here in ${store}: nothing deleted for it. ` +
+          `"pnpm exec tsx packages/extension/cli/sandforge-backup.ts --list --store ` +
+          `${typedWord(store)}" names those it keeps.`,
+      );
+
+      expect(await run(undefined, '--delete', setId)).toBeUndefined();
+      expect(stdout).toContain(`deleted ${setId}`);
+      expect(sets()).toEqual([]);
+      expect(config().getKeysByPrefix('backup:')).toEqual([]);
+      expect(loadOrg).not.toHaveBeenCalled();
+    });
+
+    it('deletes with --org only that org’s: a snapshot of another alias is named as not found', async () => {
+      const org = new SlicedOrg(contactsOf(250));
+      await run(org, '--org', 'ORG', '--object', 'Contact', '--max-records', '100', '--slices');
+      const setId = sets()[0]?.setId ?? '';
+
+      expect(await run(undefined, '--org', 'OTHER', '--delete', setId)).toBe(1);
+      expect(stderr).toContain(`No snapshot or set ${setId} of OTHER in ${store}`);
+      expect(sets()).toHaveLength(1);
     });
   });
 

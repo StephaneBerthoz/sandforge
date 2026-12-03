@@ -289,6 +289,31 @@ export function setsOfStore(store: ConfigStore): BackupSet[] {
 }
 
 /**
+ * The ids a `--delete` names, by the org the store took each of: its snapshot,
+ * a slice, or its set of slices. The id alone names what it deletes, as the
+ * line `sandforge dataops copies` prints gives it, whatever alias the
+ * snapshot was taken under: that line, which names no org, was refused for
+ * want of one. An id the store holds nothing of is in none.
+ */
+export function deletionsByOrg(store: ConfigStore, ids: readonly string[]): Map<string, string[]> {
+  const takenOf = new Map<string, string>();
+  for (const key of store.getKeysByPrefix('backup:')) {
+    const keyId = key.slice('backup:'.length);
+    if (keyId.includes(':')) continue;
+    const meta = store.get<{ operationId?: unknown; orgId?: unknown }>(key);
+    if (typeof meta?.orgId !== 'string') continue;
+    takenOf.set(typeof meta.operationId === 'string' ? meta.operationId : keyId, meta.orgId);
+  }
+  for (const set of setsOfStore(store)) takenOf.set(set.setId, set.orgId);
+  const byOrg = new Map<string, string[]>();
+  for (const id of ids) {
+    const org = takenOf.get(id);
+    if (org !== undefined) byOrg.set(org, [...(byOrg.get(org) ?? []), id]);
+  }
+  return byOrg;
+}
+
+/**
  * When the retention removes a set, by when it last moved: its slices, its
  * manifest and its key together, an open one too. Undefined when the
  * retention keeps every backup (0 days).
