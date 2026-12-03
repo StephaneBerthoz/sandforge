@@ -174,10 +174,13 @@ jobs:
 
   # No --accept-no-state: the state kept under the sandbox's Organization Id
   # of before, on the same host, proves the refresh; a cache lost proves
-  # nothing, and the apply refuses, exit 1. --accept-user-emails: Salesforce
-  # mails each tester whose address is asked back a link to confirm it, which
-  # whoever runs the pipeline accepts. The handoff note names the testers by
-  # their usernames: published as an artifact, deleted with the run.
+  # nothing, and the apply refuses, exit 1. BeforeRefresh writes no state: the
+  # first refresh has none of before, and its run ticks acceptNoState too,
+  # once, the refresh having taken everything an apply left; its state proves
+  # the next refresh. --accept-user-emails: Salesforce mails each tester whose
+  # address is asked back a link to confirm it, which whoever runs the
+  # pipeline accepts. The handoff note names the testers by their usernames:
+  # published as an artifact, deleted with the run.
   - job: AfterRefresh
     displayName: After the sandbox refresh (sandforge env apply)
     condition: eq('${{ parameters.sandforgeEvent }}', 'sandbox-refreshed')
@@ -199,8 +202,10 @@ jobs:
           npm install -g @salesforce/cli
           sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$(uatKey.secureFilePath)" \
             --username "$(SF_UAT_USERNAME)" --instance-url "https://$(SF_SANDBOX_MY_DOMAIN).sandbox.my.salesforce.com" --alias uat
-          npx -y "$(SANDFORGE)" env plan --file sandforge.yaml --org uat --summary "$(Agent.TempDirectory)/env-plan.md"
-          npx -y "$(SANDFORGE)" env apply --file sandforge.yaml --org uat --yes \
+          NO_STATE_FLAG=""
+          [ "${{ parameters.acceptNoState }}" = "True" ] && NO_STATE_FLAG="--accept-no-state"
+          npx -y "$(SANDFORGE)" env plan --file sandforge.yaml --org uat $NO_STATE_FLAG --summary "$(Agent.TempDirectory)/env-plan.md"
+          npx -y "$(SANDFORGE)" env apply --file sandforge.yaml --org uat --yes $NO_STATE_FLAG \
             --accept-user-emails --handoff "$(Agent.TempDirectory)/handoff/handoff.md"
         displayName: Plan and apply (sandforge env plan, sandforge env apply)
         env:

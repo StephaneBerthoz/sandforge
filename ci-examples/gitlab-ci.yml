@@ -133,15 +133,19 @@ before-refresh:
 
 # No --accept-no-state: the state kept under the sandbox's Organization Id of
 # before, on the same host, proves the refresh; a cache lost proves nothing,
-# and the apply refuses, exit 1. --accept-user-emails: Salesforce mails each
-# tester whose address is asked back a link to confirm it, which whoever runs
-# the pipeline accepts. The handoff note, written outside the repository,
-# names the testers by their usernames: kept a short time.
+# and the apply refuses, exit 1. before-refresh writes no state: the first
+# refresh has none of before, and its pipeline is run with
+# ACCEPT_NO_STATE=--accept-no-state too, once, the refresh having taken
+# everything an apply left; its state proves the next refresh.
+# --accept-user-emails: Salesforce mails each tester whose address is asked
+# back a link to confirm it, which whoever runs the pipeline accepts. The
+# handoff note, written outside the repository, names the testers by their
+# usernames: kept a short time.
 after-refresh:
   extends: .env-sandbox
   script:
-    - npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat --summary env-plan.md
-    - npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes --accept-user-emails --handoff "$CI_BUILDS_DIR/handoff-$CI_JOB_ID.md"
+    - npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat $ACCEPT_NO_STATE --summary env-plan.md
+    - npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes $ACCEPT_NO_STATE --accept-user-emails --handoff "$CI_BUILDS_DIR/handoff-$CI_JOB_ID.md"
     - cp "$CI_BUILDS_DIR/handoff-$CI_JOB_ID.md" handoff.md
   artifacts:
     paths:

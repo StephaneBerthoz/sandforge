@@ -174,6 +174,24 @@ describe('the pipelines a Salesforce project copies', () => {
       expect(apply).not.toContain('--accept-no-state');
     });
 
+    it('lets a person accept no state for the first refresh, which no state of before proves, on the run they start', () => {
+      // before-refresh writes no state of the sandbox: on the first cycle the
+      // apply after the refresh found none of before, and was refused,
+      // NO_STATE, with no input that could give it the flag.
+      const joined = commandLines(source).join('\n').replace(/\\\n/g, ' ');
+      const refresh = joined
+        .split('\n')
+        .filter((line) => /npx -y "\$\(?SANDFORGE\)?" env (?:plan|apply) .*--org uat\b/.test(line));
+      expect(refresh).toHaveLength(2);
+      for (const line of refresh) expect(line).toMatch(/\$(?:NO_STATE_FLAG|ACCEPT_NO_STATE)\b/);
+      // A dispatch carries no workflow input: GitHub reads it from its payload.
+      if (pipeline === 'github-actions.yml') {
+        expect(source).toContain(
+          "ACCEPT_NO_STATE: ${{ github.event.client_payload.accept_no_state || 'false' }}",
+        );
+      }
+    });
+
     it('keeps the journal directory outside the repository that holds the file', () => {
       const outside: Record<string, RegExp> = {
         'github-actions.yml':
@@ -198,5 +216,7 @@ describe('the pipelines a Salesforce project copies', () => {
     expect(guide).toContain('`npx -y sandforge@<version> …`');
     expect(guide.match(/sandforge@\d+\.\d+\.\d+/g) ?? []).toEqual([]);
     expect(guide).not.toMatch(/Every pipeline implements the same four stages|pnpm validate/);
+    // How the first refresh, which no state of before proves, is let through.
+    expect(guide).toContain("-F 'client_payload[accept_no_state]=true'");
   });
 });

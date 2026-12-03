@@ -36,7 +36,8 @@ on:
           - 'false'
           - 'true'
   # Sent by hand (gh api repos/<owner>/<repo>/dispatches -f
-  # event_type=sandbox-refreshed) or by what starts the refresh.
+  # event_type=sandbox-refreshed) or by what starts the refresh; the first
+  # sandbox-refreshed one with -F 'client_payload[accept_no_state]=true'.
   repository_dispatch:
     types: [sandbox-refresh-planned, sandbox-refreshed]
 
@@ -255,18 +256,31 @@ jobs:
           path: ${{ runner.temp }}/sandforge
           key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
           restore-keys: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-
+      # No --accept-no-state: the state kept under the sandbox's Organization
+      # Id of before, on the same host, proves the refresh; a cache lost
+      # proves nothing, and the apply refuses, exit 1. before-refresh writes
+      # no state: the first refresh has none of before, and its dispatch
+      # carries accept_no_state, once, the refresh having taken everything an
+      # apply left. Its state proves the next refresh.
+      - name: Accept no state, once (client_payload.accept_no_state)
+        env:
+          ACCEPT_NO_STATE: ${{ github.event.client_payload.accept_no_state || 'false' }}
+        run: |
+          NO_STATE_FLAG=""
+          [ "$ACCEPT_NO_STATE" = "true" ] && NO_STATE_FLAG="--accept-no-state"
+          echo "NO_STATE_FLAG=$NO_STATE_FLAG" >> "$GITHUB_ENV"
       # Writes nothing: what the apply would set up, mask and replay, and the
       # state of before it sets aside, on the run's page.
       - name: Plan (sandforge env plan --summary)
-        run: npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat --summary "$RUNNER_TEMP/env-plan.md"
+        run: |
+          npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat $NO_STATE_FLAG \
+            --summary "$RUNNER_TEMP/env-plan.md"
       # --accept-user-emails: Salesforce mails each tester whose address is
       # asked back a link to confirm it, which whoever sends the dispatch
-      # accepts. No --accept-no-state: the state kept under the sandbox's
-      # Organization Id of before, on the same host, proves the refresh; a
-      # cache lost proves nothing, and the apply refuses, exit 1.
+      # accepts.
       - name: Apply (sandforge env apply)
         run: |
-          npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes \
+          npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes $NO_STATE_FLAG \
             --accept-user-emails --handoff "$RUNNER_TEMP/handoff.md"
       - uses: actions/cache/save@v4
         if: always()

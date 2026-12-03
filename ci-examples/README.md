@@ -117,13 +117,13 @@ Print an org's auth URL with `sf org auth show-sfdx-auth-url --target-org <alias
 
 1. Repository **Settings > Secrets and variables > Actions**: the secrets `SF_ENV_JWT_KEY` and `SF_ENV_CLIENT_ID`; on the **Variables** tab, `SF_ENV_USERNAME` (and the `SF_UAT_*` and `SF_SANDBOX_MY_DOMAIN` ones for a refresh)
 2. Copy `github-actions.yml` to `.github/workflows/sandforge.yml`
-3. Once, **Actions > SandForge environment > Run workflow** with `accept_no_state` set to `true`, when the org holds nothing of the environment and no state is kept yet
+3. Once, **Actions > SandForge environment > Run workflow** with `accept_no_state` set to `true`, when the org holds nothing of the environment and no state is kept yet; and the first `sandbox-refreshed` dispatch with `-F 'client_payload[accept_no_state]=true'`
 
 #### GitLab CI
 
 1. **Settings > CI/CD > Variables**: `SF_ENV_USERNAME`, `SF_ENV_CLIENT_ID` marked "Masked", and `SF_ENV_JWT_KEY` of type **File**
 2. Copy `gitlab-ci.yml` to `.gitlab-ci.yml` in your project root
-3. Once, **Build > Pipelines > Run pipeline** on the default branch with `ACCEPT_NO_STATE` set to `--accept-no-state`; a refresh is a pipeline run with `SANDFORGE_EVENT`
+3. Once, **Build > Pipelines > Run pipeline** on the default branch with `ACCEPT_NO_STATE` set to `--accept-no-state`; a refresh is a pipeline run with `SANDFORGE_EVENT`, the first `sandbox-refreshed` one with `ACCEPT_NO_STATE` too
 
 #### Jenkins
 
@@ -131,13 +131,13 @@ Print an org's auth URL with `sf org auth show-sfdx-auth-url --target-org <alias
 2. **Manage Jenkins > Credentials**: `sf-env-jwt-key` (Secret file) and `sf-env-client-id` (Secret text)
 3. An agent labelled `salesforce` that lives on, with `SF_ENV_USERNAME` in the job's environment: it keeps the journal directory from one build to the next
 4. Copy `Jenkinsfile` to your project root and point a multibranch Pipeline job at it
-5. Once, **Build with Parameters** with `ACCEPT_NO_STATE` ticked; a refresh is a build with `SANDFORGE_EVENT`
+5. Once, **Build with Parameters** with `ACCEPT_NO_STATE` ticked; a refresh is a build with `SANDFORGE_EVENT`, the first `sandbox-refreshed` one with `ACCEPT_NO_STATE` ticked too
 
 #### Azure DevOps
 
 1. **Pipelines > Library**: a variable group `SandForge-Credentials` with `SF_ENV_USERNAME` and `SF_ENV_CLIENT_ID` (secret), and the secure file `sf-env-server.key`
 2. Copy `azure-pipelines.yml` to your project root and create a pipeline referencing it
-3. Once, **Run pipeline** with `acceptNoState` ticked; a refresh is a run with `sandforgeEvent`
+3. Once, **Run pipeline** with `acceptNoState` ticked; a refresh is a run with `sandforgeEvent`, the first `sandbox-refreshed` one with `acceptNoState` ticked too
 
 ### 3. Try the commands locally first
 
@@ -225,7 +225,7 @@ Every file here runs the two jobs of an org kept for the tests: a plan with `--f
 After a refresh, one apply hands the sandbox back to its testers: a users resource sets up the users the copy brought, a mask resource masks what it copied, a replay resource replays what the testers had before the refresh, then a checkpoint they start from, the audits and a handoff note ([the file, and a session of each step](../docs/environments.md#after-a-sandbox-refresh)). Every file here ends with its two jobs, for a sandbox the file lists by its My Domain, `{ myDomain: acme--uat }`, which a refresh keeps. Both run the `sandforge` npm package, with no checkout of this repository.
 
 - **`before-refresh`, the day before.** It takes a checkpoint of the sandbox under the name the replay resource names, kept until deleted -- `npx -y sandforge@<version> checkpoint take --org uat --name uat-before-refresh --keep-days 0` --, and keeps the inventory of its scheduled jobs, `env audit --save`, which the audit after the refresh compares with. It writes nothing to the sandbox.
-- **`after-refresh`, once the refresh is done**, on a dispatch sent by hand or by what started the refresh (`gh api repos/<owner>/<repo>/dispatches -f event_type=sandbox-refreshed`), or on GitLab, Jenkins and Azure DevOps a run with the refresh's event. It logs in with `sf` -- a login of before that no longer holds is `sf`'s to put right --, restores the cache, plans, then applies with `--yes --accept-user-emails`: Salesforce mails each tester whose address is asked back a link to confirm it, which whoever sends the dispatch accepts. An address stays awaiting its owner's confirmation until then: the apply, the note and the plan never say more. No `--accept-no-state`: the state kept under the sandbox's Organization Id of before, on the same host, proves the refresh. A cache lost proves nothing, and the apply refuses, exit `1`, as on any sandbox with no state.
+- **`after-refresh`, once the refresh is done**, on a dispatch sent by hand or by what started the refresh (`gh api repos/<owner>/<repo>/dispatches -f event_type=sandbox-refreshed`), or on GitLab, Jenkins and Azure DevOps a run with the refresh's event. It logs in with `sf` -- a login of before that no longer holds is `sf`'s to put right --, restores the cache, plans, then applies with `--yes --accept-user-emails`: Salesforce mails each tester whose address is asked back a link to confirm it, which whoever sends the dispatch accepts. An address stays awaiting its owner's confirmation until then: the apply, the note and the plan never say more. No `--accept-no-state`: the state kept under the sandbox's Organization Id of before, on the same host, proves the refresh. A cache lost proves nothing, and the apply refuses, exit `1`, as on any sandbox with no state. `before-refresh` writes no state, so the first refresh has none of before: send its dispatch with `-F 'client_payload[accept_no_state]=true'` -- on GitLab, Jenkins and Azure DevOps, start that run with the accept-no-state input of the first apply --, once, the refresh having taken everything an apply left there. Its plan and its apply take the flag; the state it leaves proves the next refresh.
 - **The cache, keyed by the sandbox's My Domain**, which a refresh keeps, in one concurrency group. It holds the state of before and the checkpoint the replay reads, the testers' records unencrypted, and a masking's snapshots: a cache the pipeline alone reads. A checkpoint exported to an encrypted file, `sandforge checkpoint export`, its key in a repository secret, is the other way: the replay resource names it by `checkpoint: { file, keyEnv }`.
 - **The handoff note**, written where `--handoff` says, outside the repository, and kept as an artifact for three days: it names the testers by their usernames.
 - **No password is reset.** A tester asks for one with **Forgot your password?** on the sandbox's login page, once the address is confirmed; the note says so.

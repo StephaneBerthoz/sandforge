@@ -162,6 +162,10 @@ pipeline {
 
         // No --accept-no-state: the state kept under the sandbox's
         // Organization Id of before, on the same host, proves the refresh.
+        // Before refresh writes no state: the first refresh has none of
+        // before, and its build is started with ACCEPT_NO_STATE too, once,
+        // the refresh having taken everything an apply left; its state
+        // proves the next refresh.
         // --accept-user-emails: Salesforce mails each tester whose address is
         // asked back a link to confirm it, which whoever starts the build
         // accepts. The handoff note names the testers by their usernames:
@@ -177,8 +181,10 @@ pipeline {
                     sh '''
                         sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$SF_JWT_KEY_FILE" \
                           --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
-                        npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat --summary env-plan.md
-                        npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes \
+                        NO_STATE_FLAG=""
+                        [ "$ACCEPT_NO_STATE" = "true" ] && NO_STATE_FLAG="--accept-no-state"
+                        npx -y "$SANDFORGE" env plan --file sandforge.yaml --org uat $NO_STATE_FLAG --summary env-plan.md
+                        npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes $NO_STATE_FLAG \
                           --accept-user-emails --handoff "$WORKSPACE@tmp/handoff.md"
                         cp "$WORKSPACE@tmp/handoff.md" handoff.md
                     '''
