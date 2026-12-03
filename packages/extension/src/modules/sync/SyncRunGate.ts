@@ -1256,6 +1256,8 @@ const UNWRITABLE_WHY: Record<SyncUnwritableReason, (org: string, key?: string) =
   unread: (org) => `${org} did not describe it, so what it takes could not be told`,
   notAKey: (org, key) =>
     `its upsert matches on ${key ?? 'a field'}, neither an External ID nor an idLookup field in ${org}`,
+  notAMatchKey: (org, key) =>
+    `it is matched on ${key ?? 'a field'}, which ${org} cannot find a record by as the run writes it`,
 };
 
 /**
@@ -1294,13 +1296,16 @@ export function unwritableRefusal(
   // No access lifts a key the target does not match on. Where both kinds
   // stand, each way names the objects it lifts: one sentence of access for
   // all of them sent the user to give access that left the key refused.
-  const keyed = unwritable.filter(({ why }) => why === 'notAKey');
-  const closed = unwritable.filter(({ why }) => why !== 'notAKey');
+  const isKey = (why: SyncUnwritableReason): boolean => why === 'notAKey' || why === 'notAMatchKey';
+  const keyed = unwritable.filter(({ why }) => isKey(why));
+  const closed = unwritable.filter(({ why }) => !isKey(why));
   const mixed = keyed.length > 0 && closed.length > 0;
   const namesOf = (objects: typeof unwritable): string =>
     objects.map(({ objectApiName }) => objectApiName).join(' and ');
   const access = `give the user SandForge writes as access to ${mixed ? namesOf(closed) : pronoun} in ${org}`;
-  const key = `match ${mixed ? `${namesOf(keyed)} ` : ''}on an External ID field of ${org}`;
+  const key =
+    `match ${mixed ? `${namesOf(keyed)} ` : ''}on an External ID field of ${org}` +
+    (keyed.some(({ why }) => why === 'notAMatchKey') ? ' or on other fields' : '');
   const way = mixed ? `${access}, or ${key}` : keyed.length > 0 ? `or ${key}` : `or ${access}`;
   const leftOut = new Set(unwritable.map(({ objectApiName }) => objectApiName));
   const whose = ({ parent, field }: { parent: string; field: string }): string =>

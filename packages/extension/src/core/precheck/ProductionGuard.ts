@@ -383,7 +383,7 @@ export interface WriteConfirmation {
   unwritable?: Array<{
     objectApiName: string;
     rows: number;
-    why: 'notInTarget' | 'notCreateable' | 'notUpdateable' | 'unread' | 'notAKey';
+    why: 'notInTarget' | 'notCreateable' | 'notUpdateable' | 'unread' | 'notAKey' | 'notAMatchKey';
     key?: string;
   }>;
   /**

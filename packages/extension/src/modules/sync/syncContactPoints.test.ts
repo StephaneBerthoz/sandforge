@@ -49,6 +49,16 @@ describe('contactPointsOfResult', () => {
     });
   });
 
+  it('leaves every field of a key of fields as read, and neutralizes the others', () => {
+    const neutralizer = new ContactPointNeutralizer('k');
+    const row = { LastName: 'Doe', Email: 'jane@acme.com', Phone: '+1 415 555 0100' };
+
+    neutralizeSyncRows(neutralizer, 'Contact', FIELDS, [row], ['LastName', 'Email']);
+
+    expect(row.Email).toBe('jane@acme.com');
+    expect(row.Phone).not.toBe('+1 415 555 0100');
+  });
+
   it('says nothing of a run that neutralized no value', () => {
     expect(contactPointsOfResult(new ContactPointNeutralizer('k'), true)).toBeUndefined();
   });

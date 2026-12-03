@@ -30,7 +30,8 @@ import type {
   SyncObjectConfig,
   WithoutRecordTypeWhy,
 } from '@sandforge/shared';
-import { exclusiveFieldsToDrop } from '@sandforge/shared';
+import { exclusiveFieldsToDrop, syncMatchKeyOf } from '@sandforge/shared';
+import type { MatchKeyResolution } from './syncMatchKeys.js';
 import {
   accountKindOf,
   isPersonAccountRow,
@@ -50,7 +51,7 @@ import { recordTypeNameOf } from '../../core/metadata/recordTypeNames.js';
 import { namesMasterRecordType } from './RecordTypeMapper.js';
 import { mapFields } from './FieldMapping.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
-import type { TargetWriteFields } from './targetWriteFields.js';
+import type { MatchKeyField, TargetWriteFields } from './targetWriteFields.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import {
   CURRENCY_FIELD,
@@ -262,6 +263,17 @@ export interface SyncWriteRun {
    * it keeps none, and says nothing of them.
    */
   createdWithoutRecordType?: Map<string, CreatedWithoutRecordType>;
+  /**
+   * What reads the target for the key of an object matched on fields
+   * (`resolveMatchKeys`), under the run's cancel, its reads counted with the
+   * run's. Absent, such an object is refused whole, nothing sent: a write
+   * on its own, Real-time's, never matches on fields.
+   */
+  matchKeys?: (input: {
+    objectApiName: string;
+    fields: readonly MatchKeyField[];
+    rows: readonly Record<string, unknown>[];
+  }) => Promise<MatchKeyResolution>;
 }
 
 /**
@@ -396,6 +408,9 @@ export interface PrepareSyncRowsInput {
  * a delete no id at all. An insert is addressed by nothing.
  */
 export function addressedBy(config: SyncObjectConfig): string | null {
+  // Matched on fields, a row goes without the source's id: the id of the
+  // target record its key finds is set on it once read (`resolveMatchKeys`).
+  if (syncMatchKeyOf(config) !== undefined) return null;
   switch (config.operation) {
     case 'insert':
       return null;

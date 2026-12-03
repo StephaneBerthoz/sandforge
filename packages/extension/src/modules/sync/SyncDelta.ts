@@ -45,7 +45,7 @@ import type {
   SyncFullReadReason,
   SyncObjectConfig,
 } from '@sandforge/shared';
-import { sanitizeSoqlObjectName } from '@sandforge/shared';
+import { sanitizeSoqlObjectName, syncMatchKeyOf } from '@sandforge/shared';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { queryAllPages, type PagedQuerySource, type QueryPage } from '../forge/queryAllPages.js';
 import { keyBatches, simulationKey, soqlLiteral } from './SyncSimulation.js';
@@ -181,6 +181,8 @@ export function scopeFingerprint(
     objectApiName: objectConfig.objectApiName,
     operation: objectConfig.operation,
     externalIdField: blankToNull(objectConfig.externalIdField),
+    // Left out without one, so a watermark recorded before keys still reads.
+    matchKey: syncMatchKeyOf(objectConfig),
     where: blankToNull(objectConfig.where),
     fieldMappings: objectConfig.fieldMappings ?? [],
     // A mapping renames its field and the others go as read: an object's
@@ -505,12 +507,23 @@ export function deletionKeyOf(
     | 'objectApiName'
     | 'operation'
     | 'externalIdField'
+    | 'matchKey'
     | 'fieldMappings'
     | 'addOnFields'
     | 'excludedFields'
   >,
 ): { sourceField: string; keyField: string } | { refused: string } {
   const name = objectConfig.objectApiName;
+  // A key of fields is read from the rows as the run writes them, and a
+  // deleted record is never read again to give its own: no deletion of it
+  // could be tied to one target record.
+  if (syncMatchKeyOf(objectConfig) !== undefined) {
+    return {
+      refused:
+        `${name} is matched on fields, and deletions are not carried for an object matched on ` +
+        `fields: a deleted source record is not read again to find its key.`,
+    };
+  }
   if (objectConfig.operation === 'insert' || objectConfig.operation === 'delete') {
     return {
       refused:

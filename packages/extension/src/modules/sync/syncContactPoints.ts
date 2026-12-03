@@ -65,16 +65,19 @@ export function contactPointsOfResult(
  * @param objectApiName - The object written.
  * @param fields - The target's describe of it.
  * @param rows - The payloads the write sends, changed in place.
- * @param matchField - The field the write matches on, when it is not `Id`.
+ * @param matchField - The field the write matches on, when it is not `Id`;
+ *   the fields of its key, of an object matched on several
+ *   (`SyncObjectConfig.matchKey`), each left as read.
  */
 export function neutralizeSyncRows(
   neutralizer: ContactPointNeutralizer,
   objectApiName: string,
   fields: readonly FieldInfo[],
   rows: Record<string, unknown>[],
-  matchField?: string,
+  matchField?: string | readonly string[],
 ): void {
-  const written = matchField ? fields.filter((field) => field.name !== matchField) : fields;
+  const asRead = new Set(typeof matchField === 'string' ? [matchField] : (matchField ?? []));
+  const written = asRead.size > 0 ? fields.filter((field) => !asRead.has(field.name)) : fields;
   const neutralize = neutralizer.forObject(objectApiName, written);
   if (!neutralize) return;
   for (const row of rows) neutralize(row);

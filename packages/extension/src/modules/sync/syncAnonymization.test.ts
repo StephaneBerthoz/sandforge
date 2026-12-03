@@ -187,7 +187,20 @@ describe('syncAnonymizedFieldsOf', () => {
       'Badge__c',
     ]);
     // The upsert finds the target's records by it: written as read, and said.
-    expect(selected.matchedAsRead).toBe('Ext_Email__c');
+    expect(selected.matchedAsRead).toEqual(['Ext_Email__c']);
+  });
+
+  it('leaves every field of a key of fields as read, and names each', () => {
+    const selected = syncAnonymizedFieldsOf(contactConfig(), CONTACT, new Map(), [
+      'LastName',
+      'email',
+    ]);
+
+    const names = selected.fields.map((field) => field.name);
+    expect(names).not.toContain('LastName');
+    expect(names).not.toContain('Email');
+    expect(names).toContain('FirstName');
+    expect(selected.matchedAsRead).toEqual(['LastName', 'Email']);
   });
 });
 
@@ -407,6 +420,22 @@ describe('SyncRunAnonymizer', () => {
 });
 
 describe('syncAnonymizationLines', () => {
+  it('names every field of a key of fields written as read, and reads a report kept with one', () => {
+    const lines = syncAnonymizationLines({
+      fields: { Contact: ['Phone'] },
+      matchedAsRead: { Contact: ['LastName', 'Email'], Lead: 'Ext_Email__c' },
+      saltFingerprint: 'a1b2c3d4e5f6',
+      saltSource: 'file',
+    });
+
+    expect(lines).toContain(
+      "  Contact.LastName, Contact.Email: personal, written as read: the write matches the target's records on them",
+    );
+    expect(lines).toContain(
+      "  Lead.Ext_Email__c: personal, written as read: the write matches the target's records on it",
+    );
+  });
+
   it('says the fields per object, the salt and the match field written as read, and no value', () => {
     const lines = syncAnonymizationLines({
       fields: { Contact: ['Email', 'LastName'], Lead: ['Company'] },

@@ -252,11 +252,14 @@ export function classifiedTargetsOf(
   return targets;
 }
 
-/** The personal fields of one object the rows have anonymized, and its match field when personal. */
+/** The personal fields of one object the rows have anonymized, and its match fields when personal. */
 export interface SyncObjectAnonymization {
   fields: SyncAnonymizedField[];
-  /** The field the write matches on, personal, left as read. */
-  matchedAsRead?: string;
+  /**
+   * The fields the write matches on that are personal, left as read: its
+   * External ID, or the fields of its key (`SyncObjectConfig.matchKey`).
+   */
+  matchedAsRead?: string[];
 }
 
 /** Names the detector gives the fields, as Forge's discovery reads them: made once, when first asked. */
@@ -270,14 +273,17 @@ let detector: PIIDetector | undefined;
  *
  * @param target - The target's describe of the object.
  * @param classified - The target fields the source's classification reaches (`classifiedTargetsOf`).
- * @param matchField - The field the write matches on.
+ * @param matchField - The field the write matches on, or the fields of its key.
  */
 export function syncAnonymizedFieldsOf(
   objectConfig: Pick<SyncObjectConfig, 'objectApiName' | 'fieldMappings'>,
   target: Pick<TargetWriteFields, 'creatable' | 'fields'>,
   classified: ReadonlyMap<string, PiiClassification>,
-  matchField: string,
+  matchField: string | readonly string[],
 ): SyncObjectAnonymization {
+  const matched = new Set(
+    (typeof matchField === 'string' ? [matchField] : matchField).map((f) => f.toLowerCase()),
+  );
   const objectApiName = objectConfig.objectApiName;
   const candidates = (target.fields ?? []).filter(
     (field) =>
@@ -301,8 +307,8 @@ export function syncAnonymizedFieldsOf(
   for (const field of candidates) {
     const key = field.name.toLowerCase();
     if (!named.has(key) || kept.has(key)) continue;
-    if (key === matchField.toLowerCase()) {
-      result.matchedAsRead = field.name;
+    if (matched.has(key)) {
+      result.matchedAsRead = [...(result.matchedAsRead ?? []), field.name];
       continue;
     }
     result.fields.push({
@@ -425,14 +431,15 @@ export class SyncRunAnonymizer {
    * its own.
    *
    * @param target - The target's describe of the object.
-   * @param matchField - The field the write matches on, left as read.
+   * @param matchField - The field the write matches on, or the fields of its
+   *   key, left as read.
    * @throws When the target would not describe the object: which of its
    *   fields hold personal data cannot be told, and nothing of it is written.
    */
   anonymize(
     objectConfig: SyncObjectConfig,
     target: Pick<TargetWriteFields, 'creatable' | 'fields'> | null | undefined,
-    matchField: string,
+    matchField: string | readonly string[],
     rows: Record<string, unknown>[],
   ): void {
     const selected = this.selectionOf(objectConfig, target, matchField);
@@ -442,10 +449,18 @@ export class SyncRunAnonymizer {
   }
 
   /** The fields of an object the run anonymizes, chosen once. */
+  /**
+   * Of an object whose rows the run has anonymized, the fields it matches on
+   * that are personal, left as read; none before its first rows.
+   */
+  keptAsReadOf(objectApiName: string): readonly string[] {
+    return this.objects.get(objectApiName)?.matchedAsRead ?? [];
+  }
+
   private selectionOf(
     objectConfig: SyncObjectConfig,
     target: Pick<TargetWriteFields, 'creatable' | 'fields'> | null | undefined,
-    matchField: string,
+    matchField: string | readonly string[],
   ): SyncObjectAnonymization {
     const known = this.objects.get(objectConfig.objectApiName);
     if (known) return known;
@@ -488,13 +503,15 @@ export class SyncRunAnonymizer {
    */
   report(ran: boolean): SyncAnonymizationReport {
     const fields: Record<string, string[]> = {};
-    const matchedAsRead: Record<string, string> = {};
+    const matchedAsRead: Record<string, string | string[]> = {};
     const unread: string[] = [];
     for (const [objectApiName, selected] of this.objects) {
       if (selected.fields.length > 0) {
         fields[objectApiName] = selected.fields.map((field) => field.name).sort();
       }
-      if (selected.matchedAsRead) matchedAsRead[objectApiName] = selected.matchedAsRead;
+      // One field as one name, as every report kept before keys of fields.
+      const asRead = selected.matchedAsRead ?? [];
+      if (asRead.length > 0) matchedAsRead[objectApiName] = asRead.length === 1 ? asRead[0] : asRead;
       const read = this.classification?.objects.get(objectApiName);
       if (!read || read.refused !== undefined) unread.push(objectApiName);
     }
@@ -552,8 +569,10 @@ export function syncAnonymizationLines(report: SyncAnonymizationReport): string[
     `  pseudonyms keyed by the salt ${report.saltFingerprint} (${SALT_SOURCE_WORDS[report.saltSource]})`,
   );
   for (const [object, field] of Object.entries(report.matchedAsRead ?? {})) {
+    const fields = typeof field === 'string' ? [field] : field;
     lines.push(
-      `  ${object}.${field}: personal, written as read: the write matches the target's records on it`,
+      `  ${fields.map((name) => `${object}.${name}`).join(', ')}: personal, written as read: ` +
+        `the write matches the target's records on ${fields.length === 1 ? 'it' : 'them'}`,
     );
   }
   if (report.classificationUnread && report.classificationUnread.length > 0) {

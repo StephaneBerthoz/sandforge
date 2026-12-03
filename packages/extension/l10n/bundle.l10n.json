@@ -185,6 +185,7 @@
   "Left out: {0}, {1} records: the user the sync writes as may not create its records in {2}.": "Left out: {0}, {1} records: the user the sync writes as may not create its records in {2}.",
   "Left out: {0}, {1} records: the user the sync writes as may not edit its records in {2}.": "Left out: {0}, {1} records: the user the sync writes as may not edit its records in {2}.",
   "Left out: {0}, {1} records: its upsert matches on {2}, neither an External ID nor an idLookup field in {3}.": "Left out: {0}, {1} records: its upsert matches on {2}, neither an External ID nor an idLookup field in {3}.",
+  "Left out: {0}, {1} records: it is matched on {2}, which {3} cannot find a record by.": "Left out: {0}, {1} records: it is matched on {2}, which {3} cannot find a record by.",
   "Left out: {0}, {1} records: {2} did not describe it, so what it takes could not be told.": "Left out: {0}, {1} records: {2} did not describe it, so what it takes could not be told.",
   "Held back: {0}, {1} records: their {2} names {3} records left out, so none of them is written and each counts as failed.": "Held back: {0}, {1} records: their {2} names {3} records left out, so none of them is written and each counts as failed.",
   "Held back: {0}, {1} records: their {2} names {3} records held back, so none of them is written and each counts as failed.": "Held back: {0}, {1} records: their {2} names {3} records held back, so none of them is written and each counts as failed.",

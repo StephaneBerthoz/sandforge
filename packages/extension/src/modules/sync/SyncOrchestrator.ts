@@ -23,6 +23,7 @@ import {
   fieldlessTransformRefusal,
   fieldlessTransformRules,
   sanitizeSoqlObjectName,
+  syncMatchKeyOf,
   unreadablePatternRefusal,
   unreadablePatternRules,
 } from '@sandforge/shared';
@@ -32,6 +33,7 @@ import {
   notReachedOf,
   unsetOf,
   withCurrencies,
+  withMatchKey,
   type DataSync,
   type LookupsSet,
   type OperationOutcome,
@@ -44,12 +46,23 @@ import type { TransformPipeline } from './TransformPipeline';
 import type { CoreServices } from '../../services.js';
 import type { PauseGate } from './PauseGate.js';
 import {
+  matchKeyFieldsOf,
   targetAccessOf,
+  targetRefusalMessage,
   withFieldsOfItsQuery,
   withKeyAsTargetNamesIt,
+  type MatchKeyField,
   type TargetRefusal,
   type TargetWriteFields,
 } from './targetWriteFields.js';
+import {
+  MatchKeyReadCancelled,
+  matchKeyNotReadMessage,
+  matchKeyRefusedReadMessage,
+  matchKeySimulatedRefusals,
+  resolveMatchKeys,
+  type MatchKeyResolution,
+} from './syncMatchKeys.js';
 import { overwriteKeyOf, type OverwriteKeyShape } from './syncOverwrites.js';
 import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -461,6 +474,12 @@ interface RunContext {
    * configuration, whose run reads every object again.
    */
   gateReads?: GateReads;
+  /**
+   * What reads the target for the key of an object matched on fields, the
+   * run's and its simulation's alike (`SyncWriteRun.matchKeys`). Absent
+   * without a statement over the target: such an object is then refused.
+   */
+  matchKeys?: SyncWriteRun['matchKeys'];
 }
 
 /**
@@ -564,6 +583,7 @@ async function writeRunOf(
     ...(run.createdWithoutRecordType
       ? { createdWithoutRecordType: run.createdWithoutRecordType }
       : {}),
+    ...(run.matchKeys ? { matchKeys: run.matchKeys } : {}),
   };
 }
 
@@ -1491,6 +1511,8 @@ export class SyncOrchestrator {
     // The emails and phone numbers of every row made unreachable before it is
     // written, unless the configuration keeps them: see `syncContactPoints`.
     const contactPoints = contactPointsOfRun(config);
+    // What reads the target for the keys of the objects matched on fields.
+    const matchKeys = this.matchKeysOfRun();
 
     // What each write wrote or linked, added to the configuration's pairs as
     // it answers: see `idMap`.
@@ -1508,12 +1530,15 @@ export class SyncOrchestrator {
       // of the run reads its lookups and its fields against.
       const copies = this.deps.creations?.copies?.bind(this.deps.creations);
       if (!idMap && !copies) return;
-      const pairs = linkPairs(objectConfig.operation, outcomes, sourceIds);
-      if (pairs.written.length > 0) copies?.(objectConfig.objectApiName, pairs.written);
+      const pairs = linkPairs(objectConfig, outcomes, sourceIds);
+      // A record a key of fields found is the copy of its source record too:
+      // the verification compares it with that one, not one of its own id.
+      const copied = [...pairs.written, ...pairs.found];
+      if (copied.length > 0) copies?.(objectConfig.objectApiName, copied);
       if (!idMap) return;
       for (const [kept, linked] of [
         [pairs.written, false],
-        [pairs.linked, true],
+        [[...pairs.linked, ...pairs.found], true],
       ] as const) {
         if (kept.length === 0) continue;
         linksKept = linksKept.then(() =>
@@ -1826,6 +1851,7 @@ export class SyncOrchestrator {
               currencyChangesById,
               standardPricebooks,
               ...(gateReads ? { gateReads } : {}),
+              ...(matchKeys ? { matchKeys } : {}),
             },
             copied.get(objectConfig.objectApiName),
           );
@@ -1892,6 +1918,7 @@ export class SyncOrchestrator {
             ...(recordTypesUnderTheLease ? { recordTypesUnderTheLease } : {}),
             createdWithoutRecordType,
             ...(gateReads ? { gateReads } : {}),
+            ...(matchKeys ? { matchKeys } : {}),
           },
           plan ? read : undefined,
           written,
@@ -2211,6 +2238,80 @@ export class SyncOrchestrator {
    * them. A read the orgs refuse fails the object that asked, before any of
    * its records is sent: sent with the source's ids, the target refuses them.
    */
+  /**
+   * What reads the target for the key of an object matched on fields
+   * (`resolveMatchKeys`), under the run's cancel: the run's write and its
+   * simulation ask the same. Absent without a statement over the target.
+   */
+  private matchKeysOfRun(): SyncWriteRun['matchKeys'] {
+    const query = this.deps.queryTargetRows;
+    if (!query) return undefined;
+    const signal = this.deps.signal;
+    return (input) =>
+      resolveMatchKeys({ ...input, query, cancelled: () => signal?.aborted === true });
+  }
+
+  /**
+   * Of an object matched on fields, the fields of its key that hold
+   * personal data the run anonymizes, or an email or a phone number it
+   * neutralizes, which it writes as read: anonymized or neutralized, they
+   * would find no record. Asked once the object's rows are prepared, which
+   * is when the run chooses what of them it anonymizes.
+   */
+  private async keyKeptAsRead(
+    config: SyncConfig,
+    objectConfig: SyncObjectConfig,
+    run: RunContext,
+  ): Promise<string[]> {
+    const key = syncMatchKeyOf(objectConfig);
+    if (!key) return [];
+    const kept = new Set(
+      (run.anonymizer?.keptAsReadOf(objectConfig.objectApiName) ?? []).map((f) => f.toLowerCase()),
+    );
+    if (config.keepContactPoints !== true && this.deps.describeTargetFields) {
+      const target = await this.deps
+        .describeTargetFields(objectConfig.objectApiName)
+        .catch(() => undefined);
+      for (const { name } of contactPointFieldsOf(target?.fields ?? [])) {
+        kept.add(name.toLowerCase());
+      }
+    }
+    return key.filter((field) => kept.has(field.toLowerCase()));
+  }
+
+  /**
+   * What the run's read of the key of an object matched on fields would
+   * find of the rows a simulation prepared, as the run reads it, or why the
+   * run would refuse every record of it.
+   */
+  private async simulatedKeyRead(
+    objectConfig: SyncObjectConfig,
+    key: readonly string[],
+    target: TargetWriteFields | null,
+    payloads: readonly Record<string, unknown>[],
+    run: RunContext,
+  ): Promise<{ fields: MatchKeyField[]; resolution: MatchKeyResolution } | { refusal: string }> {
+    const name = objectConfig.objectApiName;
+    const fields = target ? matchKeyFieldsOf(target, key, objectConfig.excludedFields) : undefined;
+    if (fields && 'cause' in fields) {
+      return {
+        refusal: targetRefusalMessage(name, 'notAMatchKey', `${fields.field} (${fields.cause})`),
+      };
+    }
+    if (!fields || !run.matchKeys) return { refusal: matchKeyNotReadMessage(name, key) };
+    try {
+      const resolution = await run.matchKeys({
+        objectApiName: name,
+        fields: fields.fields,
+        rows: payloads,
+      });
+      return { fields: fields.fields, resolution };
+    } catch (err: unknown) {
+      if (err instanceof MatchKeyReadCancelled) throw err;
+      return { refusal: matchKeyRefusedReadMessage(name, fields.fields, err) };
+    }
+  }
+
   private recordTypesOnce(): () => Promise<SyncRecordTypes | undefined> {
     let read: Promise<SyncRecordTypes | undefined> | undefined;
     return () => {
@@ -2603,11 +2704,13 @@ export class SyncOrchestrator {
         written.push(objectConfig);
         continue;
       }
+      const keyed = syncMatchKeyOf(objectConfig);
       const access = await targetAccessOf(
         describe,
         objectConfig.objectApiName,
         objectConfig.operation,
         objectConfig.externalIdField,
+        keyed ? { fields: keyed, excluded: objectConfig.excludedFields } : undefined,
       );
       if ('refused' in access) refused.set(objectConfig.objectApiName, access.refused);
       // The fields an SFDMU import's query selects alone, when it names them:
@@ -2627,10 +2730,11 @@ export class SyncOrchestrator {
           asWritten.operation === 'upsert' ||
           asWritten.objectApiName === OPPORTUNITY_CONTACT_ROLE)
       ) {
+        // A record a key of fields finds is written over by its id.
         keys.set(
           objectConfig.objectApiName,
           overwriteKeyOf(
-            asWritten.operation === 'upsert' ? (asWritten.externalIdField ?? 'Id') : 'Id',
+            asWritten.operation === 'upsert' && !keyed ? (asWritten.externalIdField ?? 'Id') : 'Id',
             'target' in access ? access.target : undefined,
           ),
         );
@@ -2890,6 +2994,9 @@ export class SyncOrchestrator {
     // configuration compares with the target's: said once the simulation
     // reads its objects.
     const anonymizer = await this.anonymizerOf(config, ordered);
+    // What reads the target for the keys of the objects matched on fields,
+    // as the run reads it.
+    const matchKeys = this.matchKeysOfRun();
     // A simulation reads the watermarks a run would read, against what it
     // anonymizes with, and records none.
     const deltaLoad = this.deltaLoadOf(config, anonymizer);
@@ -2988,6 +3095,7 @@ export class SyncOrchestrator {
       later: laterInCycles(writeOrder),
       ...(gateReads ? { gateReads } : {}),
       ...(anonymizer ? { anonymizer } : {}),
+      ...(matchKeys ? { matchKeys } : {}),
     };
     for (const [index, objectConfig] of ordered.entries()) {
       if (this.deps.signal?.aborted) return answer({ cancelled: true });
@@ -3108,10 +3216,13 @@ export class SyncOrchestrator {
     if (!rules.some((rule) => rule.reads && rule.reads.length > 0)) return [];
     const target = await describe(objectConfig.objectApiName).catch(() => undefined);
     if (!target?.fields) return [];
-    const match = objectConfig.externalIdField;
-    return contactPointFieldsOf(
-      match ? target.fields.filter((field) => field.name !== match) : target.fields,
-    ).map(({ name, kind }) => ({ name, kind }));
+    const match = new Set(
+      syncMatchKeyOf(objectConfig) ??
+        (objectConfig.externalIdField ? [objectConfig.externalIdField] : []),
+    );
+    return contactPointFieldsOf(target.fields.filter((field) => !match.has(field.name))).map(
+      ({ name, kind }) => ({ name, kind }),
+    );
   }
 
   /**
@@ -3248,7 +3359,47 @@ export class SyncOrchestrator {
     });
     const sentRecords = rows.sentAt.map((at) => prepared.records[at]);
 
-    const keyField = targetKeyOf(objectConfig);
+    // Of an object matched on fields, what the run's read of its key finds,
+    // from the rows as the run writes them: it stands in for the lookup of
+    // the field a write is told by, never beside it. An object whose key no
+    // read could find has every record refused, as the run refuses it.
+    const keyNames = syncMatchKeyOf(objectConfig);
+    const keyRead =
+      keyNames && sentRecords.length > 0
+        ? await this.simulatedKeyRead(objectConfig, keyNames, target, rows.payloads, run)
+        : undefined;
+    if (keyRead && 'refusal' in keyRead) {
+      noteSourcesRefused(run.links, objectConfig, priced.sources);
+      const heldWith = settled ? linkWhatStoodIn(run.links, objectConfig, settled.standsFor) : [];
+      return withEncryptedLeftOut<SyncObjectSimulation>(
+        {
+          objectApiName: objectConfig.objectApiName,
+          operation: objectConfig.operation,
+          read: priced.read,
+          insert: 0,
+          update: 0,
+          delete: 0,
+          skipped: priced.alreadyCopied,
+          ...alreadyFieldsOf(priced),
+          refused: priced.records.length + heldWith.length,
+          conflicts: 0,
+          conflictFields: [],
+          notes: [keyRead.refusal],
+        },
+        priced,
+      );
+    }
+    const keyRows = keyRead?.resolution.rows;
+    const keyRefused = keyRead
+      ? matchKeySimulatedRefusals(
+          objectConfig.objectApiName,
+          keyRead.fields,
+          keyRead.resolution.rows,
+          objectConfig.operation,
+        )
+      : undefined;
+
+    const keyField = keyNames ? null : targetKeyOf(objectConfig);
     let inTarget: ReadonlyMap<string, number> = new Map();
     if (keyField !== null) {
       const keys = new Map<string, string | number | boolean>();
@@ -3265,9 +3416,12 @@ export class SyncOrchestrator {
     // What the write would do with each record sent, and of those it would
     // write, the ones the target refuses for a field of theirs: a field it
     // requires is asked only of a record it would create.
-    const simulated: SimulatedRecord[] = sentRecords.map((record) =>
-      simulateRecord(objectConfig, record, inTarget),
-    );
+    const simulated: SimulatedRecord[] = sentRecords.map((record, k) => {
+      const found = keyRows?.[k];
+      if (!found) return simulateRecord(objectConfig, record, inTarget);
+      if (keyRefused?.refusedAt.has(k)) return 'noKey';
+      return 'found' in found ? 'update' : 'insert';
+    });
     // Of an upsert's records, those whose key another carries, in the calls
     // the writer sends them in: refused in the same call, the record an
     // earlier call created updated in a later one. On the Id, the source's
@@ -3304,6 +3458,7 @@ export class SyncOrchestrator {
     const refusedAt = new Set([
       ...[...checked.refused].map((position) => writes[position]),
       ...(repeated?.refused ?? []),
+      ...(keyRefused?.refusedAt ?? []),
     ]);
 
     // Of the records it would write, those a lookup the run did not settle
@@ -3367,7 +3522,11 @@ export class SyncOrchestrator {
     });
 
     // What the run would write and refuse, by source id, for the objects after.
-    const creates = objectConfig.operation === 'insert' || objectConfig.operation === 'upsert';
+    // A row matched on fields and refused names no record the run knows.
+    const creates =
+      objectConfig.operation === 'insert' ||
+      objectConfig.operation === 'upsert' ||
+      keyNames !== undefined;
     const idOf = (at: number): string | undefined => {
       const id = prepared.sources[at]?.['Id'];
       return typeof id === 'string' && id !== '' ? id : undefined;
@@ -3385,8 +3544,10 @@ export class SyncOrchestrator {
         if (refusedAt.has(k) || REFUSED_BY_THE_TARGET.has(simulated[k])) {
           if (creates) run.links.noteRefused(id, objectConfig.objectApiName);
         } else {
-          // Nothing is written: the record stands for its copy.
-          run.links.noteWritten(id, id);
+          // Nothing is written: the record stands for its copy — or for the
+          // record of the target its key finds, which what names it names.
+          const found = keyRows?.[k];
+          run.links.noteWritten(id, found && 'found' in found ? found.found : id);
         }
       });
       // The contact each opportunity it would create goes in with, as the
@@ -3421,9 +3582,17 @@ export class SyncOrchestrator {
     // The refusals whose code the target names, as the run names them.
     const refusedFor = [
       ...(repeated?.refusedFor ?? []),
+      ...(keyRefused?.refusedFor ?? []),
       ...checked.refusedFor,
       ...unique.refusedFor,
     ];
+    const matchKey = keyRead
+      ? {
+          fields: keyRead.fields.map((field) => field.name),
+          ...keyRead.resolution.counts,
+          keptAsRead: await this.keyKeptAsRead(config, objectConfig, run),
+        }
+      : undefined;
     const withHeld: SyncObjectSimulation = {
       ...outcome,
       skipped: outcome.skipped + linkedAt.size + prepared.alreadyCopied + roles.linked,
@@ -3431,6 +3600,7 @@ export class SyncOrchestrator {
       ...(roles.linked > 0 ? { writtenByThePlatform: roles.linked } : {}),
       ...(prepared.encryptedLeftOut ? { encryptedLeftOut: [...prepared.encryptedLeftOut] } : {}),
       ...(recordTypeGiven ? { recordTypeGiven } : {}),
+      ...(matchKey ? { matchKey } : {}),
       refused: outcome.refused + rows.held.length + refusedAt.size + heldWith.length,
       ...(refusedFor.length > 0 ? { refusedFor } : {}),
       notes: [
@@ -3442,6 +3612,7 @@ export class SyncOrchestrator {
         ...(roles.linked > 0 ? [rolesLinkedNote(roles.linked)] : []),
         ...outcome.notes,
         ...(repeated?.notes ?? []),
+        ...(keyRefused?.notes ?? []),
         ...rows.notes,
         ...(heldWith.length > 0
           ? [pricesHeldWithTheirsNote(objectConfig.objectApiName, heldWith.length)]
@@ -3641,10 +3812,14 @@ export class SyncOrchestrator {
     // and out of what the write sends.
     const roles = await this.rolesWrittenWithTheirOpportunity(objectConfig, asRead, run, onWritten);
     const prepared = roles.prepared;
+    const keptAsRead = await this.keyKeptAsRead(config, objectConfig, run);
     const asCopied = (result: SyncObjectResult): SyncObjectResult =>
-      withRolesOfTheirOpportunity(
-        withEncryptedLeftOut(withAlreadyCopied(result, prepared), prepared),
-        roles.said,
+      withKeptAsRead(
+        withRolesOfTheirOpportunity(
+          withEncryptedLeftOut(withAlreadyCopied(result, prepared), prepared),
+          roles.said,
+        ),
+        keptAsRead,
       );
     if (prepared.records.length === 0) {
       return asCopied(withRowsLeftOut(createEmptyResult(objectConfig), leftOut));
@@ -3699,6 +3874,7 @@ export class SyncOrchestrator {
           writtenWithoutFields,
           lookupsToSet,
           lookupsUnset,
+          matchKey,
         } = await this.deps.dataSync.write(
           { ...objectConfig, fieldMappings: [], addOnFields: [] },
           records,
@@ -3711,16 +3887,19 @@ export class SyncOrchestrator {
         return asCopied(
           withRowsLeftOut(
             withPricesHeldWithTheirs(
-              withCurrencies(
-                buildObjectResult(
-                  objectConfig.objectApiName,
-                  objectConfig.operation,
-                  outcomes,
-                  notes,
-                  lookupsLeftOut,
-                  writtenWithoutFields,
+              withMatchKey(
+                withCurrencies(
+                  buildObjectResult(
+                    objectConfig.objectApiName,
+                    objectConfig.operation,
+                    outcomes,
+                    notes,
+                    lookupsLeftOut,
+                    writtenWithoutFields,
+                  ),
+                  currencies,
                 ),
-                currencies,
+                matchKey?.outcome,
               ),
               settled,
               heldWith,
@@ -3994,7 +4173,7 @@ export class SyncOrchestrator {
       const target = this.deps.describeTargetFields
         ? await this.deps.describeTargetFields(objectConfig.objectApiName).catch(() => null)
         : null;
-      anonymizer.anonymize(objectConfig, target, matchField, mapped);
+      anonymizer.anonymize(objectConfig, target, syncMatchKeyOf(objectConfig) ?? matchField, mapped);
     }
     const mappedRecords = mapped.map((record) =>
       this.deps.transformPipeline.transformRecord(record, objectConfig),
@@ -4182,24 +4361,37 @@ export class SyncOrchestrator {
  * finds its record by the source's id, which names it in both orgs already.
  */
 function linkPairs(
-  operation: SyncObjectConfig['operation'],
+  objectConfig: Pick<SyncObjectConfig, 'operation' | 'matchKey'>,
   outcomes: readonly OperationOutcome[],
   sourceIds: ReadonlyArray<string | undefined>,
-): { written: SyncLinkPair[]; linked: SyncLinkPair[] } {
+): { written: SyncLinkPair[]; linked: SyncLinkPair[]; found: SyncLinkPair[] } {
+  const operation = objectConfig.operation;
   const written: SyncLinkPair[] = [];
   const linked: SyncLinkPair[] = [];
-  if (operation !== 'insert' && operation !== 'upsert') return { written, linked };
+  /** Of an object matched on fields, the records the key found, which the run wrote over. */
+  const found: SyncLinkPair[] = [];
+  const keyed = syncMatchKeyOf(objectConfig) !== undefined;
+  if (operation !== 'insert' && operation !== 'upsert' && !keyed) return { written, linked, found };
   outcomes.forEach((outcome, at) => {
     const sourceId = sourceIds[at];
     if (sourceId === undefined) return;
     if (outcome.success && typeof outcome.id === 'string' && outcome.id !== '') {
-      written.push([sourceId, outcome.id]);
+      if (keyed && outcome.created !== true) found.push([sourceId, outcome.id]);
+      else written.push([sourceId, outcome.id]);
       return;
     }
     const target = linkedRecordOf(operation, outcome);
     if (target !== undefined) linked.push([sourceId, target]);
   });
-  return { written, linked };
+  return { written, linked, found };
+}
+
+/**
+ * `result`, its key's fields kept as read named, when the object is matched
+ * on fields: the run writes them as the source holds them.
+ */
+function withKeptAsRead(result: SyncObjectResult, keptAsRead: readonly string[]): SyncObjectResult {
+  return result.matchKey ? { ...result, matchKey: { ...result.matchKey, keptAsRead: [...keptAsRead] } } : result;
 }
 
 /** A record to create, without the lookups the platform fills in itself. */

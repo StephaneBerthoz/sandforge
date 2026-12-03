@@ -1585,7 +1585,15 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
                   key ?? '',
                   question.org,
                 )
-              : vscode.l10n.t(
+              : why === 'notAMatchKey'
+                ? vscode.l10n.t(
+                    'Left out: {0}, {1} records: it is matched on {2}, which {3} cannot find a record by.',
+                    objectApiName,
+                    rows,
+                    key ?? '',
+                    question.org,
+                  )
+                : vscode.l10n.t(
                   'Left out: {0}, {1} records: {2} did not describe it, so what it takes could not be told.',
                   objectApiName,
                   rows,

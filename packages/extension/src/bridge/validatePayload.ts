@@ -49,6 +49,7 @@ import {
   unreadablePatternRefusal,
   unreadablePatternRules,
   SEED_TEMPLATE_FILE_MAX_CHARS,
+  syncMatchKeyRefusal,
 } from '@sandforge/shared';
 import type {
   CheckpointScopeMode,
@@ -269,16 +270,29 @@ export const syncObjectPayloadSchema = syncObjectConfigSchema
    */
   .refine(
     (object) =>
-      object.operation !== 'upsert' || (object.externalIdField ?? 'Id').toLowerCase() !== 'id',
+      object.operation !== 'upsert' ||
+      (object.matchKey ?? []).some((field) => field.trim() !== '') ||
+      (object.externalIdField ?? 'Id').toLowerCase() !== 'id',
     {
       path: ['externalIdField'],
       error: (issue) =>
         `An upsert of "${String((issue.input as { objectApiName?: unknown }).objectApiName)}" ` +
         `needs an External ID field: matching on Id cannot work, because the id belongs to ` +
         `the source org and the target has never issued it. Name an External ID field both ` +
-        `orgs share, or set the operation to insert. The sync was not started.`,
+        `orgs share, set the operation to insert, or match on fields. The sync was not started.`,
     },
   )
+  /*
+   * The fields an upsert or an update finds its records by, when the orgs
+   * share no ids and the target has no External ID: refused here, naming the
+   * object, when they could not find one record each (`syncMatchKeyRefusal`).
+   * The run's direction is the configuration's, checked with it.
+   */
+  .superRefine((object, ctx) => {
+    const refusal = syncMatchKeyRefusal(object);
+    if (refusal === undefined) return;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['matchKey'], message: refusal });
+  })
   /*
    * A Regex replace rule whose pattern is no regular expression, the object's
    * or a field mapping's. Run, it threw JavaScript's own SyntaxError at the
@@ -361,6 +375,20 @@ export const syncConfigPayloadSchema = syncConfigSchema
           `Sync writes source to target only: direction "target_to_source" is not supported. ` +
           `Swap the source and target orgs to copy the other way. The sync was not started, ` +
           `so it cannot write into the org you meant to read from.`,
+      });
+    }
+
+    // A run that writes both ways reads the target by an External ID or the
+    // id: an object matched on fields is refused there, by its name.
+    if (config.direction === 'bidirectional') {
+      config.objects.forEach((object, index) => {
+        const refusal = syncMatchKeyRefusal(object, config.direction);
+        if (refusal === undefined || syncMatchKeyRefusal(object) !== undefined) return;
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['objects', index, 'matchKey'],
+          message: refusal,
+        });
       });
     }
 

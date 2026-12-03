@@ -2,6 +2,7 @@ import type {
   CurrencyReplaced,
   SyncLookupsLeftOut,
   SyncLookupsSetAfter,
+  SyncMatchKeyOutcome,
   SyncObjectConfig,
   SyncObjectResult,
   SyncOperation,
@@ -27,7 +28,20 @@ import {
   type SyncRunLinks,
   type SyncWriteRun,
 } from './syncRowPreparation.js';
-import { targetAccessOf, type TargetWriteFields } from './targetWriteFields.js';
+import { syncMatchKeyOf } from '@sandforge/shared';
+import {
+  matchKeyFieldsOf,
+  targetAccessOf,
+  targetRefusalMessage,
+  type MatchKeyField,
+  type TargetWriteFields,
+} from './targetWriteFields.js';
+import {
+  MatchKeyReadCancelled,
+  matchKeyNotFoundMessage,
+  matchKeyNotReadMessage,
+  matchKeyRefusedReadMessage,
+} from './syncMatchKeys.js';
 import { neutralizeSyncRows } from './syncContactPoints.js';
 import {
   unreachableFieldsOf,
@@ -168,6 +182,12 @@ export interface WriteAnswer {
    * reads them again. Absent when none.
    */
   lookupsUnset?: number;
+  /**
+   * Of an object matched on fields (`SyncObjectConfig.matchKey`): what the
+   * read of its key found, its fields kept as read left to the run to name,
+   * and the statements that read sent. Absent for any other object.
+   */
+  matchKey?: { outcome: SyncMatchKeyOutcome; requests: number };
 }
 
 /** Dependencies required by DataSync */
@@ -240,21 +260,21 @@ export class DataSync {
     sourceRecords: Record<string, unknown>[],
     run?: SyncWriteRun,
   ): Promise<SyncObjectResult> {
-    const { outcomes, notes, currencies, lookupsLeftOut, writtenWithoutFields } = await this.write(
-      config,
-      sourceRecords,
-      run,
-    );
-    return withCurrencies(
-      buildObjectResult(
-        config.objectApiName,
-        config.operation,
-        outcomes,
-        notes,
-        lookupsLeftOut,
-        writtenWithoutFields,
+    const { outcomes, notes, currencies, lookupsLeftOut, writtenWithoutFields, matchKey } =
+      await this.write(config, sourceRecords, run);
+    return withMatchKey(
+      withCurrencies(
+        buildObjectResult(
+          config.objectApiName,
+          config.operation,
+          outcomes,
+          notes,
+          lookupsLeftOut,
+          writtenWithoutFields,
+        ),
+        currencies,
       ),
-      currencies,
+      matchKey?.outcome,
     );
   }
 
@@ -302,11 +322,13 @@ export class DataSync {
     // every field of it, for the target to refuse one by one.
     let target: TargetWriteFields | null = null;
     if (this.deps.describeTargetFields) {
+      const keyed = syncMatchKeyOf(config);
       const access = await targetAccessOf(
         this.deps.describeTargetFields,
         config.objectApiName,
         config.operation,
         config.externalIdField,
+        keyed ? { fields: keyed, excluded: config.excludedFields } : undefined,
       );
       if ('refused' in access) {
         const refused = sourceRecords.map((): OperationOutcome => ({
@@ -322,23 +344,55 @@ export class DataSync {
       if ('target' in access && access.target.creatable.size > 0) target = access.target;
     }
 
+    // An object matched on fields: its key's fields as the target names them,
+    // from the describe the access was told from. Without that describe, or a
+    // run that reads the target for it, no record can be found by the key:
+    // every record is refused here, nothing sent, as an object the target
+    // takes none of. Sent as they were, every one of them would be created.
+    const keyNames = syncMatchKeyOf(config);
+    let key: readonly MatchKeyField[] | undefined;
+    if (keyNames) {
+      const fields = target ? matchKeyFieldsOf(target, keyNames, config.excludedFields) : undefined;
+      if (!fields || 'cause' in fields || !run?.matchKeys) {
+        return refusedWhole(
+          config,
+          sourceRecords,
+          run,
+          fields && 'cause' in fields
+            ? targetRefusalMessage(
+                config.objectApiName,
+                'notAMatchKey',
+                `${fields.field} (${fields.cause})`,
+              )
+            : matchKeyNotReadMessage(config.objectApiName, keyNames),
+        );
+      }
+      key = fields.fields;
+    }
+
     const prepared = prepareSyncRows({ config, records: sourceRecords, target, run });
+    // Its key's fields are never left out of a row sent again: without them
+    // it is a record the run never found, and goes in a second time.
+    const settled = key
+      ? prepared.settled.map((kept) => new Set([...kept, ...key.map((field) => field.name)]))
+      : prepared.settled;
     // What the target's automation could reach — its email and phone fields —
     // made unreachable before anything is sent, the key the write matches on
     // left as read: see `syncContactPoints`. The neutralizer counts them, and
     // the run's result says it once. A write on its own, Real-time's,
     // neutralizes with the one it was given.
     const contactPoints = run ? run.contactPoints : this.deps.contactPoints;
+    const matchedOn = key ? key.map((field) => field.name) : config.externalIdField;
     if (contactPoints && target?.fields) {
       neutralizeSyncRows(
         contactPoints,
         config.objectApiName,
         target.fields,
         prepared.payloads,
-        config.externalIdField,
+        matchedOn,
       );
     }
-    const ownerLeftOut = leaveOutRefusedOwners(prepared.payloads, prepared.settled, run);
+    const ownerLeftOut = leaveOutRefusedOwners(prepared.payloads, settled, run);
     const heldAt = new Map(prepared.held.map(({ index, reason }) => [index, reason]));
     /**
      * One outcome per record handed over, in their order: the held ones'
@@ -361,18 +415,76 @@ export class DataSync {
       return out;
     };
 
+    // Of an object matched on fields, the record of the target each row's key
+    // finds, read as the rows are written: a row found goes as an update of
+    // that record, by its id, without the fields the user may set only as a
+    // record is created; one found by none is created by an upsert, refused by
+    // an update; one whose key is empty, held by two records of the target or
+    // by another row, is refused. Refused, a row is never sent.
+    const keyRefused = new Map<Record<string, unknown>, OperationOutcome>();
+    let matchKey: WriteAnswer['matchKey'];
+    if (key && target && run?.matchKeys) {
+      let resolution;
+      try {
+        resolution = await run.matchKeys({
+          objectApiName: config.objectApiName,
+          fields: key,
+          rows: prepared.payloads,
+        });
+      } catch (err: unknown) {
+        if (err instanceof MatchKeyReadCancelled) {
+          throw new WriteCancelledError(config.objectApiName, aligned([]), prepared.notes, []);
+        }
+        // The org refused the read — a field it cannot filter, a read too
+        // long on an object too large —: nothing of the object is sent, the
+        // objects written before it stay as written.
+        return refusedWhole(
+          config,
+          sourceRecords,
+          run,
+          matchKeyRefusedReadMessage(config.objectApiName, key, err),
+        );
+      }
+      const updatable = target.updatable;
+      resolution.rows.forEach((found, k) => {
+        const payload = prepared.payloads[k];
+        if ('found' in found) {
+          payload['Id'] = found.found;
+          if (!updatable) return;
+          for (const field of Object.keys(payload)) {
+            if (field !== 'Id' && target?.creatable.has(field) && !updatable.has(field)) {
+              delete payload[field];
+            }
+          }
+        } else if ('refused' in found) {
+          keyRefused.set(payload, { success: false, errors: [found.message] });
+        } else if (config.operation === 'update') {
+          keyRefused.set(payload, {
+            success: false,
+            errors: [matchKeyNotFoundMessage(config.objectApiName, key)],
+          });
+        }
+      });
+      matchKey = {
+        outcome: { fields: key.map((f) => f.name), ...resolution.counts, keptAsRead: [] },
+        requests: resolution.requests,
+      };
+    }
+
     let outcomes: OperationOutcome[];
     // The rows to send in calls of their own first: the standard prices,
     // which the custom ones sent in the same call were refused for want of.
     const first = prepared.sentAt.filter((index) => index < (run?.standardFirst ?? 0)).length;
     const send = (payloads: Record<string, unknown>[]): Promise<OperationOutcome[]> =>
-      this.executeOperation(
-        config.objectApiName,
-        config.operation,
-        payloads,
-        config.batchSize,
-        config.externalIdField,
-      );
+      key
+        ? this.sendKeyed(config, payloads, keyRefused)
+        : this.executeOperation(
+            config.objectApiName,
+            config.operation,
+            payloads,
+            config.batchSize,
+            config.externalIdField,
+          );
     try {
       // Every record held back: nothing is sent.
       outcomes =
@@ -407,22 +519,22 @@ export class DataSync {
       );
     }
 
+    const asRead = new Set(
+      key ? key.map((field) => field.name) : config.externalIdField ? [config.externalIdField] : [],
+    );
     const retried = await this.retryRefused(
       config,
+      send,
       prepared.payloads,
       outcomes,
       target?.references ?? null,
-      prepared.settled,
+      settled,
       // The fields the rows went in unreachable, which a validation rule of
       // the target that refuses their form has sent again in another form.
       contactPoints && target?.fields
         ? {
             neutralizer: contactPoints,
-            fieldOf: unreachableFieldsOf(
-              config.externalIdField
-                ? target.fields.filter((field) => field.name !== config.externalIdField)
-                : target.fields,
-            ),
+            fieldOf: unreachableFieldsOf(target.fields.filter((field) => !asRead.has(field.name))),
           }
         : undefined,
     );
@@ -482,7 +594,79 @@ export class DataSync {
       ...(writtenWithoutFields ? { writtenWithoutFields } : {}),
       ...(across.length > 0 ? { lookupsToSet: across } : {}),
       ...(unset > 0 ? { lookupsUnset: unset } : {}),
+      ...(matchKey ? { matchKey } : {}),
     };
+  }
+
+  /**
+   * Send the rows of an object matched on fields, each as its key's read
+   * left it: a row refused there answered with its refusal, never sent; one
+   * that holds the id of the record found sent by an update; the others
+   * created, an upsert's alone. The outcomes are in the rows' order, an
+   * upsert's each saying whether it created its record or updated the one
+   * found, as an upsert by an External ID says it.
+   *
+   * The updates go first: a cancel during the creates leaves every record
+   * the write created among the outcomes, which stop at the first row not
+   * answered, and the run's removal finds them all.
+   */
+  private async sendKeyed(
+    config: SyncObjectConfig,
+    rows: Record<string, unknown>[],
+    refused: ReadonlyMap<Record<string, unknown>, OperationOutcome>,
+  ): Promise<OperationOutcome[]> {
+    const outcomes: Array<OperationOutcome | undefined> = rows.map((row) => refused.get(row));
+    const updates: number[] = [];
+    const creates: number[] = [];
+    rows.forEach((row, at) => {
+      if (outcomes[at] !== undefined) return;
+      if (typeof row['Id'] === 'string' && row['Id'] !== '') updates.push(at);
+      else creates.push(at);
+    });
+    const upsert = config.operation === 'upsert';
+    const calls: Array<[readonly number[], 'update' | 'insert']> = [
+      [updates, 'update'],
+      [creates, 'insert'],
+    ];
+    for (const [positions, operation] of calls) {
+      if (positions.length === 0) continue;
+      const answer = (outcome: OperationOutcome, position: number): void => {
+        outcomes[positions[position]] = upsert
+          ? { ...outcome, created: operation === 'insert' }
+          : outcome;
+      };
+      if (operation === 'insert' && !upsert) {
+        // An update creates none: a row found by none is refused before it
+        // is sent, so none reaches here; were one to, it is refused alike.
+        positions.forEach((at) => {
+          outcomes[at] = { success: false, errors: ['MATCH_KEY_NOT_FOUND: not written.'] };
+        });
+        continue;
+      }
+      try {
+        const answered = await this.executeOperation(
+          config.objectApiName,
+          operation,
+          positions.map((at) => rows[at]),
+          config.batchSize,
+        );
+        answered.forEach(answer);
+      } catch (err: unknown) {
+        if (!(err instanceof WriteCancelledError)) throw err;
+        err.written.forEach(answer);
+        const firstUnanswered = outcomes.findIndex((outcome) => outcome === undefined);
+        throw new WriteCancelledError(
+          config.objectApiName,
+          (firstUnanswered < 0 ? outcomes : outcomes.slice(0, firstUnanswered)) as OperationOutcome[],
+          err.notes,
+          err.lookupsLeftOut,
+          err.writtenWithoutFields,
+        );
+      }
+    }
+    return outcomes.map(
+      (outcome) => outcome ?? { success: false, errors: ['Not sent.'], heldBack: true as const },
+    );
   }
 
   /**
@@ -635,6 +819,7 @@ export class DataSync {
    */
   private async retryRefused(
     config: SyncObjectConfig,
+    send: (rows: Record<string, unknown>[]) => Promise<OperationOutcome[]>,
     records: Record<string, unknown>[],
     outcomes: OperationOutcome[],
     references: ReadonlySet<string> | null,
@@ -733,13 +918,7 @@ export class DataSync {
 
       let second: OperationOutcome[];
       try {
-        second = await this.executeOperation(
-          config.objectApiName,
-          config.operation,
-          again,
-          config.batchSize,
-          config.externalIdField,
-        );
+        second = await send(again);
       } catch (err: unknown) {
         if (!(err instanceof WriteCancelledError)) {
           notes.push(...couldNotSendAgain(failedAt, current, again, named, err));
@@ -1180,7 +1359,12 @@ function noteInRun(
   run: SyncWriteRun,
 ): void {
   if (config.operation === 'delete') return;
-  const creates = config.operation === 'insert' || config.operation === 'upsert';
+  // A row matched on fields and refused names no record of the target the
+  // run knows, whatever its operation: what hangs from it is held back.
+  const creates =
+    config.operation === 'insert' ||
+    config.operation === 'upsert' ||
+    syncMatchKeyOf(config) !== undefined;
   outcomes.forEach((outcome, index) => {
     const sourceId = run.sources[index]?.['Id'];
     if (typeof sourceId !== 'string' || sourceId === '') return;
@@ -1193,6 +1377,29 @@ function noteInRun(
       run.links.noteRefused(sourceId, config.objectApiName);
     }
   });
+}
+
+/**
+ * Every record of an object refused with `message`, nothing sent, and added
+ * to the run as refused: what hangs from them is held back.
+ */
+function refusedWhole(
+  config: SyncObjectConfig,
+  sourceRecords: readonly Record<string, unknown>[],
+  run: SyncWriteRun | undefined,
+  message: string,
+): WriteAnswer {
+  const refused = sourceRecords.map((): OperationOutcome => ({ success: false, errors: [message] }));
+  if (run) noteInRun(config, refused, run);
+  return { outcomes: refused, notes: [], currencies: [], lookupsLeftOut: [] };
+}
+
+/** `result`, with what the read of its key found when the object is matched on fields. */
+export function withMatchKey(
+  result: SyncObjectResult,
+  matchKey: SyncMatchKeyOutcome | undefined,
+): SyncObjectResult {
+  return matchKey ? { ...result, matchKey } : result;
 }
 
 /** `result`, with the rows its write sent in another currency when there are any. */

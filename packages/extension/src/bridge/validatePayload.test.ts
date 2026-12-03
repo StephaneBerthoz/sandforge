@@ -298,6 +298,69 @@ describe('syncExecutePayloadSchema', () => {
 
     expect(result.error?.issues[0]?.message).toContain('needs an External ID field');
   });
+
+  it('offers to match on fields when it refuses an upsert without an External ID', () => {
+    const config = validSyncConfig();
+    const [object] = config.objects as Array<Record<string, unknown>>;
+    Object.assign(object, { operation: 'upsert', externalIdField: undefined });
+
+    const result = syncExecutePayloadSchema.safeParse({ config });
+
+    expect(result.error?.issues[0]?.message).toContain('or match on fields');
+  });
+});
+
+describe('sync objects matched on fields', () => {
+  /** A configuration of one object, `object` set on it. */
+  const keyed = (object: Record<string, unknown>, config: Record<string, unknown> = {}) => {
+    const base = validSyncConfig();
+    const [first] = base.objects as Array<Record<string, unknown>>;
+    Object.assign(first, { operation: 'upsert', externalIdField: undefined }, object);
+    return { config: { ...base, ...config } };
+  };
+  const refusalOf = (payload: unknown): string =>
+    (syncExecutePayloadSchema.safeParse(payload).error?.issues ?? [])
+      .map((issue) => issue.message)
+      .join(' | ');
+
+  it('accepts an upsert matched on fields with no External ID, and keeps the key', () => {
+    const parsed = syncExecutePayloadSchema.safeParse(keyed({ matchKey: ['AccountNumber'] }));
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.config.objects[0].matchKey).toEqual(['AccountNumber']);
+  });
+
+  it('accepts an update matched on two fields', () => {
+    const payload = keyed({ operation: 'update', matchKey: ['AccountNumber', 'Site'] });
+    expect(syncExecutePayloadSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it.each([
+    [{ matchKey: ['AccountNumber'], externalIdField: 'Ext_Id__c' }, 'one key or the other'],
+    [{ matchKey: ['AccountNumber'], operation: 'insert' }, 'written by insert'],
+    [{ matchKey: ['AccountNumber'], operation: 'delete' }, 'written by delete'],
+    [{ matchKey: ['AccountNumber', 'Id'] }, 'cannot be matched on Id'],
+    [{ matchKey: ['A__c', 'B__c', 'C__c', 'D__c'] }, 'a key holds 3 at most'],
+    [
+      {
+        matchKey: ['AccountNumber'],
+        addOnFields: [{ fieldApiName: 'AccountNumber', value: 'X', overwriteExisting: true }],
+      },
+      'every record would hold the same key',
+    ],
+  ])('refuses %j, naming the object', (object, words) => {
+    const refusal = refusalOf(keyed(object));
+
+    expect(refusal).toContain(words);
+    expect(refusal).toContain('Account');
+    expect(refusal).toContain('The sync was not started.');
+  });
+
+  it('refuses a key on a bidirectional run', () => {
+    const refusal = refusalOf(keyed({ matchKey: ['AccountNumber'] }, { direction: 'bidirectional' }));
+
+    expect(refusal).toContain('writes both ways');
+  });
 });
 
 describe('frozenConfigSavePayloadSchema', () => {

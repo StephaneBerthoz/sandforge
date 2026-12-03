@@ -105,6 +105,19 @@ describe('scopeFingerprint', () => {
     expect(scopeFingerprint(CONFIG, account(change))).not.toBe(scopeFingerprint(CONFIG, account()));
   });
 
+  it('changes with the fields an object is matched on', () => {
+    const unkeyed = account({ operation: 'update', externalIdField: undefined });
+    const keyed = { ...unkeyed, matchKey: ['AccountNumber', 'Site'] };
+    expect(scopeFingerprint(CONFIG, keyed)).not.toBe(scopeFingerprint(CONFIG, unkeyed));
+    expect(scopeFingerprint(CONFIG, { ...keyed, matchKey: ['AccountNumber'] })).not.toBe(
+      scopeFingerprint(CONFIG, keyed),
+    );
+    // An empty key is none: the watermark of the object as it ran stays good.
+    expect(scopeFingerprint(CONFIG, { ...unkeyed, matchKey: [] })).toBe(
+      scopeFingerprint(CONFIG, unkeyed),
+    );
+  });
+
   it('changes with the conflict strategy of the run', () => {
     expect(scopeFingerprint({ ...CONFIG, conflictStrategy: 'target_wins' }, account())).not.toBe(
       scopeFingerprint(CONFIG, account()),
@@ -464,6 +477,19 @@ describe('orgDeltaReads', () => {
 });
 
 describe('deletionKeyOf', () => {
+  it('ties no deletion of an object matched on fields', () => {
+    for (const operation of ['upsert', 'update'] as const) {
+      const key = deletionKeyOf(
+        account({ operation, externalIdField: undefined, matchKey: ['AccountNumber'] }),
+      );
+      expect(key).toEqual({
+        refused: expect.stringContaining(
+          'deletions are not carried for an object matched on fields',
+        ) as string,
+      });
+    }
+  });
+
   it('ties an update by Id, and an upsert by its External ID read from the same-named field', () => {
     expect(deletionKeyOf(account({ operation: 'update', externalIdField: undefined }))).toEqual({
       sourceField: 'Id',

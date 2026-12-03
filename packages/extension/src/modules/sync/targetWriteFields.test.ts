@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { targetAccessOf, targetWriteFieldsOf, withFieldsOfItsQuery } from './targetWriteFields.js';
+import {
+  targetAccessOf,
+  targetRefusalMessage,
+  targetWriteFieldsOf,
+  withFieldsOfItsQuery,
+} from './targetWriteFields.js';
 import type { SyncObjectConfig } from '@sandforge/shared';
 
 describe('targetWriteFieldsOf', () => {
@@ -210,6 +215,85 @@ describe('targetAccessOf', () => {
         notAsked: true,
       },
     );
+  });
+});
+
+describe('a key of fields', () => {
+  /** A product's describe as the target gives it, every field filterable unless said. */
+  const product = async () =>
+    targetWriteFieldsOf({
+      name: 'Product2',
+      createable: true,
+      updateable: true,
+      fields: [
+        { name: 'Id', type: 'id', filterable: true, updateable: false, idLookup: true },
+        { name: 'ProductCode', type: 'string', createable: true, updateable: true, filterable: true },
+        { name: 'Family', type: 'picklist', createable: true, updateable: true, filterable: true },
+        { name: 'Description', type: 'textarea', createable: true, updateable: true, filterable: false },
+        { name: 'Notes__c', type: 'string', createable: true, updateable: true, filterable: false },
+        { name: 'Secret__c', type: 'encryptedstring', createable: true, updateable: true, filterable: false },
+        { name: 'Tags__c', type: 'multipicklist', createable: true, updateable: true, filterable: true },
+        { name: 'Launched__c', type: 'datetime', createable: true, updateable: true, filterable: true },
+        { name: 'Weight__c', type: 'double', scale: 2, precision: 8, createable: true, filterable: true },
+        { name: 'Units__c', type: 'double', scale: 0, precision: 8, createable: true, filterable: true },
+        { name: 'Margin__c', type: 'currency', calculated: true, createable: false, filterable: true },
+        { name: 'Pricebook__c', type: 'reference', createable: true, updateable: false, filterable: true },
+      ],
+    });
+
+  it('reads which fields a WHERE may name and which the user may edit', async () => {
+    const target = await product();
+
+    expect(target.filterable?.has('ProductCode')).toBe(true);
+    expect(target.filterable?.has('Description')).toBe(false);
+    expect(target.updatable?.has('ProductCode')).toBe(true);
+    expect(target.updatable?.has('Pricebook__c')).toBe(false);
+    // A describe that says neither leaves both untold.
+    expect(targetWriteFieldsOf({ fields: [{ name: 'Name' }] })).not.toHaveProperty('filterable');
+    expect(targetWriteFieldsOf({ fields: [{ name: 'Name' }] })).not.toHaveProperty('updatable');
+  });
+
+  it('takes an upsert matched on fields of the kinds a record can be found by, with no External ID', async () => {
+    for (const key of [['ProductCode'], ['productcode', 'Family'], ['Units__c', 'Pricebook__c']]) {
+      expect(
+        await targetAccessOf(product, 'Product2', 'upsert', undefined, { fields: key }),
+      ).not.toHaveProperty('refused');
+    }
+  });
+
+  it.each([
+    ['Description', 'a text area'],
+    ['Secret__c', 'encrypted'],
+    ['Tags__c', 'a multi-select picklist'],
+    ['Launched__c', 'a date and time'],
+    ['Margin__c', 'a formula'],
+    ['Weight__c', 'a number with decimals'],
+    ['Notes__c', 'not filterable'],
+    ['Missing__c', 'not in the target org'],
+  ])('refuses a key on %s, naming it and why: %s', async (field, cause) => {
+    const access = await targetAccessOf(product, 'Product2', 'update', undefined, {
+      fields: ['ProductCode', field],
+    });
+
+    expect(access).toMatchObject({ refused: { why: 'notAMatchKey', key: field } });
+    const message = 'refused' in access ? access.refused.message : '';
+    expect(message).toContain(`Product2 is matched on ${field}`);
+    expect(message).toContain(cause);
+    expect(message).toContain('None of its records were sent.');
+  });
+
+  it('refuses a key on a field the run leaves out of its write', async () => {
+    const access = await targetAccessOf(product, 'Product2', 'upsert', undefined, {
+      fields: ['ProductCode'],
+      excluded: ['productcode'],
+    });
+
+    expect(access).toMatchObject({ refused: { why: 'notAMatchKey', key: 'ProductCode' } });
+    expect('refused' in access ? access.refused.message : '').toContain('the run leaves it out');
+  });
+
+  it('offers to match on a field when it refuses an upsert key the target does not match on', () => {
+    expect(targetRefusalMessage('Account', 'notAKey', 'Name')).toContain('or match on it as a field');
   });
 });
 

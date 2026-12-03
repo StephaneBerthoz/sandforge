@@ -77,6 +77,9 @@ export const fieldMappingSchema = z.object({
 export const syncObjectConfigSchema = z.object({
   objectApiName: z.string().min(1),
   externalIdField: z.string().optional(),
+  // The fields an upsert or an update finds its records by: declared, or a
+  // saved file would lose them (`syncMatchKeyRefusal` says what holds).
+  matchKey: z.array(z.string()).optional(),
   operation: z.enum(['insert', 'update', 'upsert', 'delete']),
   query: z.string().optional(),
   fieldMappings: z.array(fieldMappingSchema),

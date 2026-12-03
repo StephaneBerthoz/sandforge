@@ -490,6 +490,11 @@ export {
   type CronZoneRefusalCode,
 } from './utils/cronZone.js';
 export {
+  SYNC_MATCH_KEY_MAX_FIELDS,
+  syncMatchKeyOf,
+  syncMatchKeyRefusal,
+} from './utils/sync-match-key.js';
+export {
   freeSyncConfigName,
   syncConfigNameRefused,
   syncConfigNameTaken,

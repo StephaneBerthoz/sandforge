@@ -125,9 +125,11 @@ export interface SyncAnonymizationReport {
   /**
    * Per object, the field the write matches on when it is one of its
    * personal fields: written as the source holds it, since an upsert finds
-   * the target's record by it.
+   * the target's record by it. A list for an object matched on several
+   * fields (`SyncObjectConfig.matchKey`); one name, as every entry kept
+   * before, for one field.
    */
-  matchedAsRead?: Record<ApiName, string>;
+  matchedAsRead?: Record<ApiName, string | string[]>;
   /** The values replaced, in a run. Absent from a simulation, which writes none. */
   values?: number;
   /** The fingerprint of the salt the pseudonyms are drawn with (12 hex characters). */
@@ -292,6 +294,16 @@ export interface SyncDeltaOutcome {
 export interface SyncObjectConfig {
   objectApiName: ApiName;
   externalIdField?: string;
+  /**
+   * The target fields an upsert or an update finds each record by, when the
+   * two orgs share no ids and the target has no External ID to match on: one
+   * to three, read in the target before the write, as the run writes them.
+   * A record found once is updated; one found by none is created by an
+   * upsert and refused by an update; one found twice or more is refused.
+   * Never together with `externalIdField`. Absent: the write finds its
+   * records as before.
+   */
+  matchKey?: string[];
   operation: SyncOperation;
   query?: string;
   fieldMappings: FieldMapping[];
@@ -758,6 +770,8 @@ export interface SyncObjectResult {
    * neither. Absent for the other operations.
    */
   upsertSplit?: { created: number; updated: number };
+  /** Of an object matched on fields: what the read of its key found in the target. */
+  matchKey?: SyncMatchKeyOutcome;
   /** On a delta configuration: how the object was read, and the deletions it carried. */
   delta?: SyncDeltaOutcome;
   /** On a configuration that copies files: what became of the files of the records it wrote. */
@@ -956,10 +970,37 @@ export interface SyncEncryptedFieldsMasked {
  * answers NOT_FOUND alike); that user may not create its records, for an
  * insert or an upsert, or edit them, for an update or an upsert; its
  * describe failed; or the field an upsert matches on is neither an External
- * ID nor one its describe marks `idLookup`, which every record is refused for.
+ * ID nor one its describe marks `idLookup`, which every record is refused for;
+ * or a field of the key it matches on (`SyncObjectConfig.matchKey`) is not one
+ * the target can find a record by as the run writes it.
  */
 export type SyncUnwritableReason =
-  'notInTarget' | 'notCreateable' | 'notUpdateable' | 'unread' | 'notAKey';
+  'notInTarget' | 'notCreateable' | 'notUpdateable' | 'unread' | 'notAKey' | 'notAMatchKey';
+
+/**
+ * What a write that matches on fields (`SyncObjectConfig.matchKey`) found in
+ * the target, of one object: counts and field names alone, never a value.
+ */
+export interface SyncMatchKeyOutcome {
+  /** The key's fields, as the target names them. */
+  fields: ApiName[];
+  /** Rows whose key one target record holds: updated. */
+  found: number;
+  /** Rows whose key no target record holds: created by an upsert, refused by an update. */
+  notFound: number;
+  /** Rows whose key two or more target records hold: refused, `MATCH_KEY_AMBIGUOUS`. */
+  ambiguous: number;
+  /** Rows whose key another row of the write holds too: refused, `MATCH_KEY_REPEATED`. */
+  repeated: number;
+  /** Rows a key field of which is empty as written: refused, `MATCH_KEY_EMPTY`. */
+  empty: number;
+  /**
+   * The key's fields that hold personal data or a way to reach someone,
+   * written as the source holds them: anonymized or neutralized, they would
+   * match nothing. Empty when none.
+   */
+  keptAsRead: ApiName[];
+}
 
 /**
  * What a run is held to before its first write, as the run and a simulation
@@ -1249,6 +1290,8 @@ export interface SyncObjectSimulation {
   writtenByThePlatform?: number;
   /** See {@link SyncObjectResult.encryptedLeftOut}: what a run would leave out. */
   encryptedLeftOut?: ApiName[];
+  /** Of an object matched on fields: what the read of its key found, as a run reads it. */
+  matchKey?: SyncMatchKeyOutcome;
   /**
    * The record type the target's describe says it gives the records a run
    * would create of the object without one. Absent when there is nothing to

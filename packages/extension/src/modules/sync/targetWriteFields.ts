@@ -13,6 +13,7 @@ import {
   type RecordTypeAvailability,
 } from '../../core/metadata/recordTypeAvailability.js';
 import type { SyncObjectConfig, SyncOperation, SyncUnwritableReason } from '@sandforge/shared';
+import { syncMatchKeyOf } from '@sandforge/shared';
 import { ACCOUNT, PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
@@ -62,12 +63,26 @@ export interface TargetWriteFields {
    * Absent when the describe did not say.
    */
   upsertKeys?: ReadonlySet<string>;
+  /**
+   * The fields the running user may edit, as the describe says of each:
+   * what an update may carry. A field set once, as it is created — a price's
+   * product — is creatable and not here. Absent when the describe did not say.
+   */
+  updatable?: ReadonlySet<string>;
+  /**
+   * The fields a WHERE may name, as the describe says of each: what a key of
+   * fields can be read by (`SyncObjectConfig.matchKey`). A long text is not
+   * one. Absent when the describe did not say.
+   */
+  filterable?: ReadonlySet<string>;
 }
 
 /** One field of a describe, as jsforce returns it, reduced to what is read here. */
 interface DescribedField {
   name: string;
   createable?: boolean;
+  updateable?: boolean;
+  filterable?: boolean;
   type?: string;
   queryable?: boolean;
   nillable?: boolean;
@@ -129,6 +144,8 @@ export function targetWriteFieldsOf(described: {
 }): TargetWriteFields {
   const writable = described.fields.filter((f) => f.createable === true);
   const saysKeys = described.fields.some((f) => typeof f.idLookup === 'boolean');
+  const saysEdits = described.fields.some((f) => typeof f.updateable === 'boolean');
+  const saysFilters = described.fields.some((f) => typeof f.filterable === 'boolean');
   return {
     creatable: new Set(writable.map((f) => f.name)),
     references: new Set(writable.filter((f) => f.type === 'reference').map((f) => f.name)),
@@ -152,7 +169,99 @@ export function targetWriteFieldsOf(described: {
           ),
         }
       : {}),
+    ...(saysEdits
+      ? { updatable: new Set(described.fields.filter((f) => f.updateable).map((f) => f.name)) }
+      : {}),
+    ...(saysFilters
+      ? { filterable: new Set(described.fields.filter((f) => f.filterable).map((f) => f.name)) }
+      : {}),
   };
+}
+
+/**
+ * How a key field's values are compared and written in a statement, by the
+ * field's type: text in any case, as the org compares it; a lookup by its
+ * record id; a number, a checkbox and a date by value, bare.
+ */
+export type MatchKeyKind = 'text' | 'reference' | 'number' | 'boolean' | 'date';
+
+/** The types whose values compare as text, in any case. */
+const TEXT_KEY_TYPES: ReadonlySet<string> = new Set([
+  'string',
+  'picklist',
+  'combobox',
+  'email',
+  'phone',
+  'url',
+]);
+
+/** Why the target cannot find a record by a field of its type, in a few words. */
+const NOT_A_KEY_TYPE: Readonly<Record<string, string>> = {
+  textarea: 'a text area',
+  encryptedstring: 'encrypted',
+  multipicklist: 'a multi-select picklist',
+  datetime: 'a date and time',
+};
+
+/**
+ * What a field of the target's describe is as a key of fields, or why it is
+ * none: a formula, a type a record cannot be found by — a text area, an
+ * encrypted field, a multi-select picklist, a date and time, a number with
+ * decimals, whose value a read may round —, or a type of no kind here.
+ */
+export function matchKeyKindOf(field: FieldInfo): { kind: MatchKeyKind } | { cause: string } {
+  if (field.calculated === true) return { cause: 'a formula' };
+  const type = field.type ?? 'string';
+  if (TEXT_KEY_TYPES.has(type)) return { kind: 'text' };
+  if (type === 'reference') return { kind: 'reference' };
+  if (type === 'boolean') return { kind: 'boolean' };
+  if (type === 'date') return { kind: 'date' };
+  if (type === 'int') return { kind: 'number' };
+  if (type === 'double' || type === 'currency') {
+    return field.scale === 0 ? { kind: 'number' } : { cause: 'a number with decimals' };
+  }
+  return { cause: NOT_A_KEY_TYPE[type] ?? `of type ${type}` };
+}
+
+/** A field of a key, as the target names it, with its kind. */
+export interface MatchKeyField {
+  name: string;
+  kind: MatchKeyKind;
+}
+
+/**
+ * The fields of an object's key as the target names them, each with its
+ * kind, or the first one the target cannot find a record by as the run
+ * writes it, and why: not in the target, a formula, a type of none of the
+ * kinds, not filterable, not one the running user may set, or one the run
+ * leaves out of its write.
+ *
+ * @param excluded - The fields the configuration leaves out of the write.
+ */
+export function matchKeyFieldsOf(
+  target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'filterable'>,
+  key: readonly string[],
+  excluded: readonly string[] = [],
+): { fields: MatchKeyField[] } | { field: string; cause: string } {
+  const left = new Set(excluded.map((field) => field.toLowerCase()));
+  const fields: MatchKeyField[] = [];
+  for (const given of key) {
+    const field = target.fields?.find((f) => f.name.toLowerCase() === given.toLowerCase());
+    if (!field) return { field: given, cause: 'not in the target org' };
+    const kind = matchKeyKindOf(field);
+    if ('cause' in kind) return { field: field.name, cause: kind.cause };
+    if (target.filterable && !target.filterable.has(field.name)) {
+      return { field: field.name, cause: 'not filterable, so no read can find a record by it' };
+    }
+    if (!target.creatable.has(field.name)) {
+      return { field: field.name, cause: 'not one the user the run writes as may set there' };
+    }
+    if (left.has(field.name.toLowerCase())) {
+      return { field: field.name, cause: 'the run leaves it out of its write' };
+    }
+    fields.push({ name: field.name, kind: kind.kind });
+  }
+  return { fields };
 }
 
 /** Why a run may not write any record of an object in the target. */
@@ -162,7 +271,7 @@ export type TargetRefusalReason = SyncUnwritableReason;
 export interface TargetRefusal {
   why: TargetRefusalReason;
   message: string;
-  /** Of `notAKey`: the field the upsert matches on. */
+  /** Of `notAKey`: the field the upsert matches on; of `notAMatchKey`, the key's field refused. */
   key?: string;
 }
 
@@ -201,7 +310,13 @@ export function targetRefusalMessage(
       return (
         `The upsert of ${objectApiName} matches on ${detail ?? 'a field'}, which the target org ` +
         'does not match an upsert on: it takes an External ID field, the Id, or a field its ' +
-        'describe marks idLookup. None of its records were sent.'
+        'describe marks idLookup; or match on it as a field. None of its records were sent.'
+      );
+    case 'notAMatchKey':
+      return (
+        `${objectApiName} is matched on ${detail ?? 'a field'}, which the target org cannot ` +
+        'find a record by as the run writes it. Match on another field, or on an External ID ' +
+        'field. None of its records were sent.'
       );
   }
 }
@@ -217,6 +332,15 @@ export function withKeyAsTargetNamesIt(
   objectConfig: SyncObjectConfig,
   target: Pick<TargetWriteFields, 'fields'>,
 ): SyncObjectConfig {
+  // A key of fields, each as the target names it: the rows hold them so.
+  const fields = syncMatchKeyOf(objectConfig);
+  if (fields) {
+    const named = fields.map(
+      (field) =>
+        target.fields?.find((f) => f.name.toLowerCase() === field.toLowerCase())?.name ?? field,
+    );
+    return { ...objectConfig, matchKey: named };
+  }
   const key = objectConfig.externalIdField?.trim().toLowerCase();
   if (objectConfig.operation !== 'upsert' || !key) return objectConfig;
   const named = target.fields?.find((field) => field.name.toLowerCase() === key)?.name;
@@ -252,6 +376,7 @@ export function withFieldsOfItsQuery(
     [
       ...selected.list,
       objectConfig.externalIdField ?? '',
+      ...(syncMatchKeyOf(objectConfig) ?? []),
       ...objectConfig.fieldMappings
         .filter((mapping) => MOVES_ITS_SOURCE.has(mapping.type))
         .map((mapping) => mapping.sourceField),
@@ -279,13 +404,21 @@ export function withFieldsOfItsQuery(
  * the objects before it were written, and a simulation counted them written.
  * A delete is not refused here: it sends ids alone.
  *
+ * An object matched on fields (`SyncObjectConfig.matchKey`) is refused, the
+ * field named with why, when one of them is not a field the target can find
+ * a record by as the run writes it (`matchKeyFieldsOf`): before any read,
+ * none of its records sent.
+ *
  * @param externalIdField - The field an upsert matches on; absent or blank, the Id.
+ * @param matchKey - The fields an upsert or an update matches on instead,
+ *   and those the configuration leaves out of the write.
  */
 export async function targetAccessOf(
   describe: (objectApiName: string) => Promise<TargetWriteFields>,
   objectApiName: string,
   operation: SyncOperation,
   externalIdField?: string,
+  matchKey?: { fields: readonly string[]; excluded?: readonly string[] },
 ): Promise<
   | { target: TargetWriteFields }
   | { refused: TargetRefusal; target?: TargetWriteFields }
@@ -313,6 +446,24 @@ export async function targetAccessOf(
         ? 'notUpdateable'
         : undefined;
   if (why) return { refused: { why, message: targetRefusalMessage(objectApiName, why) }, target };
+  if (matchKey && matchKey.fields.length > 0 && (operation === 'upsert' || operation === 'update')) {
+    const fields = matchKeyFieldsOf(target, matchKey.fields, matchKey.excluded);
+    if ('cause' in fields) {
+      return {
+        refused: {
+          why: 'notAMatchKey',
+          message: targetRefusalMessage(
+            objectApiName,
+            'notAMatchKey',
+            `${fields.field} (${fields.cause})`,
+          ),
+          key: fields.field,
+        },
+        target,
+      };
+    }
+    return { target };
+  }
   const key = externalIdField?.trim() || 'Id';
   if (operation === 'upsert' && target.upsertKeys && !target.upsertKeys.has(key.toLowerCase())) {
     return {
