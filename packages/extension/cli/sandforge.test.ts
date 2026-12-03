@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOOLS, dispatchOf, helpText, main, toolFile, versionOf, type Tool } from './sandforge.js';
 import { commandOf } from './invocation.js';
+import { noStateGuard } from './env/envGuards.js';
 import { PREBUILT_SEED_TEMPLATES as SEED_TEMPLATES } from '@sandforge/shared';
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
 import { AUTO_PERSONAL_TEMPLATE } from '../src/modules/dataops/automaticTemplate.js';
@@ -141,6 +142,27 @@ describe('sandforge, the scripts of this folder under one command', () => {
     ).toContain('tpl-auto-personal');
     for (const line of lines) expect(line).not.toMatch(/[<>|]/);
     expect(start).toContain('sf alias list');
+  });
+
+  it('says what a first env apply takes on the orgs DEV stands for, which the guard refuses without it', () => {
+    // It said "with env apply in place of env plan, the same line does it":
+    // typed on a Developer Edition, the first apply was refused, NO_STATE.
+    const start = helpText().split('\n\nStart here')[1] ?? '';
+    const said = start.slice(0, start.indexOf('\nUsage:')).replace(/\s+/g, ' ');
+    for (const kind of ['developer', 'sandbox'] as const) {
+      const guard = noStateGuard(
+        { alias: 'DEV', kind, organizationId: '00D000000000001AAA' },
+        'qa',
+        false,
+      );
+      expect(guard).toMatchObject({ refusal: { code: 'NO_STATE' } });
+      expect(
+        noStateGuard({ alias: 'DEV', kind, organizationId: '00D000000000001AAA' }, 'qa', true),
+      ).not.toHaveProperty('refusal');
+    }
+    expect(said).toContain(
+      'a first env apply to a Developer Edition or a sandbox takes --accept-no-state too',
+    );
   });
 
   it("opens each command's help on three examples before its usage, the first writing nothing", () => {

@@ -107,7 +107,8 @@ the sf aliases of your orgs (sf alias list names them):
     pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org DEV --template tpl-auto-personal --dry-run
   Apply the sandforge.yaml of this folder:
     pnpm exec tsx packages/extension/cli/sandforge-env.ts plan --org DEV
-Without --dry-run, or with env apply in place of env plan, the same line does it.
+Without --dry-run, or with env apply in place of env plan, the same line does it; a first env
+apply to a Developer Edition or a sandbox takes --accept-no-state too, as the plan says.
 
 Usage:
   sandforge <command> [options]
