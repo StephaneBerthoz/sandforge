@@ -53,6 +53,7 @@ import { DONE_EXIT, FAILED_EXIT } from '../exitCodes.js';
 import type { CommandRun, CommandRunner, RunnableScript } from '../scriptRunner.js';
 import { SCRATCH_STATE_KEEP_DAYS } from './envState.js';
 import { commandOf, typedWord } from '../invocation.js';
+import { withoutRecordIds } from '../relayedLines.js';
 import { StepAnswerError, countSchema, readAnswer, valueOf } from './kinds/common.js';
 
 /** The script the checkpoints are taken, previewed, rewound to and deleted by. */
@@ -359,15 +360,18 @@ export function readCheckpointDelete(stdout: string): CheckpointDeleteAnswer {
   return readAnswer(CHECKPOINT_SCRIPT, 'a deletion', deleteAnswerSchema, stdout);
 }
 
-/** The last line a script said on stderr: what a failure before its answer is. */
+/**
+ * The last line a script said on stderr: what a failure before its answer is.
+ * Each record Id in it is said as a count, as the lines relayed live say it.
+ */
 function lastLineOf(run: Pick<CommandRun, 'stderr'>): string {
-  return (
+  return withoutRecordIds(
     run.stderr
       .trim()
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
-      .at(-1) ?? 'it said nothing'
+      .at(-1) ?? 'it said nothing',
   );
 }
 

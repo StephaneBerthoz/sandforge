@@ -424,6 +424,35 @@ describe('plan and apply a frozen resource', () => {
     expect(named('Account', 'claim')).toEqual([]);
   });
 
+  it('names no record Id of a load refused in the words its answer gives: the step and the line the apply says count it', async () => {
+    const naming: CommandRunner = async (script, args, signal) => {
+      if (script !== 'sandforge-frozen' || args.includes('--dry-run')) {
+        return world.runner(script, args, signal);
+      }
+      const held = [...args];
+      held[args.indexOf('--max-total') + 1] = '1';
+      const ran = await world.runner(script, held, signal);
+      return {
+        ...ran,
+        stdout: ran.stdout.replace(
+          'nothing was written.',
+          'nothing was written, 001000000000042AAA first.',
+        ),
+      };
+    };
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner: naming });
+
+    expect(ran.code).toBe(1);
+    const [claims] = envRunResultSchema.parse(ran.answer).steps;
+    const refusal =
+      'This load would insert 4 record(s), more than the 1 it may: nothing was written, ' +
+      '[1 record Id] first.';
+    expect(claims?.refusal).toContain(refusal);
+    expect(ran.said).toContain(`claims: ${refusal}`);
+    expect(ran.said).not.toContain('001000000000042');
+  });
+
   it('applied twice writes nothing the second time: the dataset verified, both kept, the drawing resource counted exactly', async () => {
     await apply();
     const serial = (await stateOf()).state?.serial;

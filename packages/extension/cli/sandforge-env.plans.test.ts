@@ -288,6 +288,28 @@ describe('plan --out', () => {
     if (process.platform !== 'win32') expect(statSync(planFile).mode & 0o777).toBe(0o600);
   });
 
+  it('names no record Id a dry run that did not answer said on stderr: the plan and the plan kept count each one', async () => {
+    const silent: EnvCliDeps['runner'] = async (script, args, signal) =>
+      args.includes('--dry-run')
+        ? {
+            code: 1,
+            stdout: '',
+            stderr: 'the parent 001000000000042 of 003000000000042AAA could not be read\n',
+          }
+        : world.runner(script, args, signal);
+
+    const ran = await run(
+      ['plan', '--org', 'TGT', '--json', '--out', planFile, '--accept-no-state'],
+      { runner: silent },
+    );
+
+    expect(ran.code, ran.said).toBe(0);
+    const text = `${JSON.stringify(ran.answer)}${readFileSync(planFile, 'utf8')}`;
+    expect(text).toContain('exit 1: the parent [1 record Id] of [1 record Id] could not be read');
+    expect(text).not.toContain('001000000000042');
+    expect(text).not.toContain('003000000000042');
+  });
+
   it('refuses a file inside the repository that holds the file, exit 2, before any org is reached, and keeps it there with --out-in-repository', async () => {
     const inside = join(project, 'out', 'case-flow.plan.json');
     mkdirSync(join(project, 'out'));

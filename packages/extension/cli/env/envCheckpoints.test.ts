@@ -270,6 +270,14 @@ describe('the steps a plan lists', () => {
     });
   });
 
+  it('names no record Id of the last line a checkpoint script said, which an answer that does not read is', () => {
+    expect(
+      estimateReadOf(
+        ran(1, undefined, 'it could not read 001000000000042 nor 003000000000042AAA\n'),
+      ),
+    ).toEqual({ unread: 'exit 1: it could not read [1 record Id] nor [1 record Id]' });
+  });
+
   it('answers a take past its limit with the keys of the file, not the flag of the script', () => {
     const refusal = {
       code: 'TOO_MANY_RECORDS',

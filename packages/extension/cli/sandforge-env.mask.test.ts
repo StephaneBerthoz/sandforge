@@ -432,6 +432,52 @@ describe('a mask resource', () => {
     );
   });
 
+  it('names no record Id of what a masking or its verification said: its refusal, its verification unread, and the lines the apply says, each Id counted', async () => {
+    writeFile(file({ verify: true }));
+    const id = copied[0]!;
+    // Its verification said nothing, its last words naming a record.
+    const unread: CommandRunner = async (script, args, signal) => {
+      const ran = await verifiedAs('none')(script, args, signal);
+      if (script !== 'sandforge-dataops' || !args.includes('--verify')) return ran;
+      return { ...ran, stderr: `${ran.stderr}verify could not read ${id} again\n` };
+    };
+
+    const verified = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner: unread });
+
+    expect(verified.code, verified.said).toBe(3);
+    const [step] = envRunResultSchema.parse(verified.answer).steps;
+    expect(step?.verification).toEqual({ unread: 'verify could not read [1 record Id] again' });
+    expect(`${JSON.stringify(verified.answer)}${verified.said}`).not.toContain(id.slice(0, 15));
+
+    // Left partial, it is masked again: refused this time in the handler's
+    // words, which name a record.
+    const refused: CommandRunner = async (script, args, signal) => {
+      if (script !== 'sandforge-dataops' || args.includes('--dry-run'))
+        return world.runner(script, args, signal);
+      return {
+        code: 1,
+        stdout: JSON.stringify({
+          tool: 'sandforge-dataops',
+          command: 'run',
+          org: 'TGT',
+          posted: [{ type: 'dataops:error', payload: { message: `${copied[1]} is locked` } }],
+        }),
+        stderr: `${copied[1]} is locked\n`,
+      };
+    };
+
+    const failed = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner: refused });
+
+    expect(failed.code, failed.said).toBe(1);
+    const [refusedStep] = envRunResultSchema
+      .parse(failed.answer)
+      .steps.filter((one) => one.phase === 'run');
+    expect(refusedStep?.refusal).toBe('[1 record Id] is locked');
+    expect(failed.said).toContain('customers: [1 record Id] is locked');
+    // The script's own answer, kept under the step, is its JSON as it printed it.
+    expect(failed.said).not.toContain(copied[1]!.slice(0, 15));
+  });
+
   it('ends applied a masking asked to verify itself whose condition selects no record: nothing masked, nothing to verify, and the next plan keeps it', async () => {
     // The script says "Nothing to mask", answers no result and exits 0. Read
     // as a verification that said nothing, it ended partial, exit 3, the note

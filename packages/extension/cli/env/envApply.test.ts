@@ -490,6 +490,36 @@ describe('how a step ends, and what the apply then does', () => {
     expect(world.records('Asset')).toEqual([]);
   });
 
+  it('names no record Id of a refusal a script said on stderr: the step and its lines count each one', async () => {
+    // Only the lines relayed live were rid of their Ids: the step's refusal,
+    // taken from the same stderr, carried them into the answer a pipeline's
+    // log and an agent read.
+    const refusing: CommandRunner = async (script, args, signal) =>
+      !args.includes('--dry-run') && !args.includes('--remove')
+        ? {
+            code: 1,
+            stdout: '',
+            stderr:
+              'Refused: the parent 001000000000042 of 003000000000042AAA is gone. Nothing was written.\n',
+          }
+        : world.runner(script, args, signal);
+
+    const outcome = await apply(resolvedOf(), {}, { runner: refusing });
+
+    expect(outcome.exitCode).toBe(1);
+    const [step] = outcome.result.steps;
+    expect(step?.refusal).toBe(
+      'Refused: the parent [1 record Id] of [1 record Id] is gone. Nothing was written.',
+    );
+    const shown = [JSON.stringify(outcome.result), ...runResultLines(outcome.result, 'apply')];
+    for (const text of shown) {
+      expect(text).not.toContain('001000000000042');
+      expect(text).not.toContain('003000000000042');
+    }
+    // The Organization Id names the org, as the apply's own lines do.
+    expect(JSON.stringify(outcome.result)).toContain(ORG_ID);
+  });
+
   it('stops at a seed refused for the emails the org delivers, exit 1, its words in the step and nothing written', async () => {
     const message =
       'TGT delivers every email its automation sends (Setup > Deliverability: All email). ' +
@@ -622,10 +652,12 @@ describe('how a step ends, and what the apply then does', () => {
     expect(contacts).toMatchObject({ exitCode: 1, status: 'failed', objects: [] });
     // Its answer said it, as the seed's result of no object of the template.
     expect(JSON.stringify(contacts?.answer)).toContain('"objectApiName":"validation"');
+    // The Id it names is counted, as the line relayed live counts it.
+    expect(deleted).toMatch(/^001/);
     expect(contacts?.refusal).toBe(
       `1 of the 2 Account record(s) the relation on Contact.AccountId names are no longer in ` +
-        `the org: ${deleted}. Nothing was written. Run again what created them, or give the ids ` +
-        'of Account records the org holds.',
+        `the org: [1 record Id]. Nothing was written. Run again what created them, or give the ` +
+        'ids of Account records the org holds.',
     );
     expect(world.records('Contact')).toEqual([]);
   });

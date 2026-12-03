@@ -993,15 +993,19 @@ function refusalOfAnswer(
   }
 }
 
-/** The last line a script said on stderr: what a refusal before its first write is. */
+/**
+ * The last line a script said on stderr: what a refusal before its first
+ * write is. Each record Id in it is said as a count, as the lines relayed
+ * live say it: the plan reaches a pipeline's log, and `--out` keeps it.
+ */
 function lastLine(stderr: string): string {
-  return (
+  return withoutRecordIds(
     stderr
       .trim()
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
-      .at(-1) ?? 'it said nothing'
+      .at(-1) ?? 'it said nothing',
   );
 }
 

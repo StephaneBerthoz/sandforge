@@ -179,6 +179,7 @@ import {
 } from './kinds/users.js';
 import { drawnOf } from './envReferences.js';
 import { commandOf } from '../invocation.js';
+import { withoutRecordIds } from '../relayedLines.js';
 
 /** What a step runs with, beside its line: the product's own, or a test's. */
 export interface EnvStepDeps {
@@ -226,6 +227,9 @@ interface Where {
  * only its refusal (`isRefusedSummary`): live, a forge run its gate refused —
  * `The run would write 6 records, more than --max-total 5` — left the apply's
  * `--json` with its exit code alone, and the reason on the clone's stderr.
+ *
+ * Each record Id in it is said as a count, as the lines relayed live say it
+ * (`withoutRecordIds`): the answer reaches a pipeline's log and an agent.
  */
 function stepRefusalOf(
   code: number,
@@ -235,7 +239,7 @@ function stepRefusalOf(
   const ended =
     code === DONE_EXIT || code === PARTIAL_EXIT || code === UNSTABLE_EXIT || isStopCode(code);
   const said = answered ?? (ended ? undefined : reasonLineOf(stderr));
-  return said !== undefined && said !== '' ? said.slice(0, 4_000) : undefined;
+  return said !== undefined && said !== '' ? withoutRecordIds(said).slice(0, 4_000) : undefined;
 }
 
 /** A removal's answer, per object, as a step names it. */
@@ -1116,7 +1120,9 @@ async function runFrozenStep(
   const ran = await deps.runner(line.script, line.args, signal);
   const answer = answerOf(readFrozenRun, ran.stdout, deps.say);
   const count = answer !== undefined ? frozenRunCount(answer) : undefined;
-  if (count?.refusal !== undefined) deps.say(`${resource.name}: ${count.refusal}`);
+  if (count?.refusal !== undefined) {
+    deps.say(`${resource.name}: ${withoutRecordIds(count.refusal)}`);
+  }
   // Killed, it said nothing: what it wrote is in the sas, which the state names.
   const wrote =
     answer === undefined
@@ -1202,7 +1208,9 @@ async function runMaskStep(
   const ran = await deps.runner(line.script, line.args, signal);
   const answer = answerOf(readMaskRun, ran.stdout, deps.say);
   const masking = answer !== undefined ? maskRunCount(answer) : undefined;
-  if (masking?.refusal !== undefined) deps.say(`${resource.name}: ${masking.refusal}`);
+  if (masking?.refusal !== undefined) {
+    deps.say(`${resource.name}: ${withoutRecordIds(masking.refusal)}`);
+  }
   const verifies = resource.kind === 'mask' && resource.run.verify === true;
   // Asked of a masking that went through, a verification that said nothing
   // says why, in the script's last words: never taken for one verified. One
@@ -1216,7 +1224,9 @@ async function runMaskStep(
     masking.refusal === undefined &&
     !isStopCode(ran.code)
       ? (masking.verification ?? {
-          unread: (reasonLineOf(ran.stderr) ?? 'its verification said nothing').slice(0, 4_000),
+          unread: withoutRecordIds(
+            reasonLineOf(ran.stderr) ?? 'its verification said nothing',
+          ).slice(0, 4_000),
         })
       : undefined;
   if (verifies && masking !== undefined && masking.wentThrough !== true && ran.code === DONE_EXIT) {
