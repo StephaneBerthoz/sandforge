@@ -180,7 +180,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const refused = unread.code === 'EACCES' || unread.code === 'EPERM';
     process.stderr.write(
       `${unread.file} could not be read (${unread.code}): the runs it holds are not listed.` +
-        `${refused ? ' This user may not read it: make the user who runs sandforge its owner again.' : ''}\n`,
+        `${refused ? ' This user may not read it: give its ownership and its read right back to the user who runs sandforge.' : ''}\n`,
     );
     endWith(FAILED_EXIT);
   }
