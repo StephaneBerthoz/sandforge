@@ -758,6 +758,21 @@ describe('HelpPage', () => {
     }
   });
 
+  it('says Monitor’s Health Score is the Org Health Check’s and names no Governance panel, both gone, in every language', () => {
+    // The Governance panel, its Evaluate button and the gauge's factors went
+    // with the 1.87.0; Help still sent users to them.
+    for (const [lng, bundle] of Object.entries(LOCALES)) {
+      const score = bundle.help.monitorContent
+        .split('\n')
+        .find((said) => said.startsWith(`- ${bundle.monitor.health}`));
+      expect(score, lng).toContain(bundle.monitor.healthCheck.title);
+      expect(bundle.help.monitorContent, lng).not.toMatch(
+        /governance|gouvernance|gobernanza|governança|ガバナンス/i,
+      );
+    }
+    expect(en.help.monitorContent).not.toMatch(/factors|Evaluate/);
+  });
+
   it('says Reports shows the audit trail and the lineage it renders, not that they are coming', () => {
     for (const [lng, bundle] of Object.entries(LOCALES)) {
       expect(bundle.help.reportsContent, lng).toContain(bundle.reports.audit);
