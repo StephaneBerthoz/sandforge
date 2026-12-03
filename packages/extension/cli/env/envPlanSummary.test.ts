@@ -172,7 +172,7 @@ describe('writing the summary', () => {
     expect(written).toEqual([file, step]);
     expect(readFileSync(file, 'utf8')).toBe('### the plan\n');
     expect(readFileSync(step, 'utf8')).toBe('what an earlier step wrote\n\n### the plan\n');
-    expect(statSync(file).mode & 0o777).toBe(0o644);
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o644);
   });
 
   it('writes the file alone where no step summary is named', async () => {

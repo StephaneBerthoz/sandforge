@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { LocalCopy } from '@sandforge/shared';
 import {
   copiesJson,
@@ -81,7 +81,7 @@ describe('parseCopiesArgs', () => {
     ).toEqual({ org: 'DEV-SB', before: '2026-11-20T09:00:00.000Z', json: true });
     expect(parseCopiesArgs(['copies', '--org', ORG, '--store', '/s'], refuse)).toMatchObject({
       org: ORG,
-      storeDir: '/s',
+      storeDir: resolve('/s'),
     });
   });
 
@@ -211,20 +211,33 @@ describe('sandforge dataops copies', () => {
 });
 
 /**
- * The words a POSIX shell hands on of a line: split on spaces, a word in
- * single quotes as typedWord quotes it read back whole, without its quotes.
+ * The words a shell hands on from a line typedWord quoted: in single quotes,
+ * a backslash escaping outside them, as a POSIX shell reads it; in double
+ * quotes, a doubled quote standing for one and the backslashes doubled before
+ * a quote halved, as a Windows program reads its command line.
  */
-function shellWords(line: string): string[] {
+function shellWords(line: string, platform: NodeJS.Platform = process.platform): string[] {
+  const windows = platform === 'win32';
+  const quote = windows ? '"' : "'";
   const words: string[] = [];
   let word = '';
   let quoted = false;
   let started = false;
   for (let at = 0; at < line.length; at++) {
     const char = line[at];
-    if (quoted) {
-      if (char === "'") quoted = false;
-      else word += char;
-    } else if (char === "'") {
+    if (windows && char === '\\') {
+      let run = 0;
+      while (line[at + run] === '\\') run++;
+      word += '\\'.repeat(line[at + run] === '"' ? run / 2 : run);
+      at += run - 1;
+      started = true;
+    } else if (quoted) {
+      if (char !== quote) word += char;
+      else if (windows && line[at + 1] === '"') {
+        word += '"';
+        at++;
+      } else quoted = false;
+    } else if (char === quote) {
       quoted = true;
       started = true;
     } else if (char === '\\') {
@@ -242,6 +255,22 @@ function shellWords(line: string): string[] {
   if (started) words.push(word);
   return words;
 }
+
+it('reads back each word as typedWord quotes it, on a POSIX shell and on Windows', () => {
+  const words = [
+    'plain',
+    'my snapshots',
+    "it's",
+    'C:\\Users\\RUNNER~1\\a b',
+    'say "hi"',
+    'dir\\',
+    'end\\ ',
+  ];
+  for (const platform of ['linux', 'win32'] as const) {
+    const line = words.map((word) => typedWord(word, platform)).join(' ');
+    expect({ platform, read: shellWords(line, platform) }).toEqual({ platform, read: words });
+  }
+});
 
 describe('the delete lines of copies, run as printed', () => {
   /** A snapshot's metadata and one record, under the alias `org` of the Organization Id ORG. */

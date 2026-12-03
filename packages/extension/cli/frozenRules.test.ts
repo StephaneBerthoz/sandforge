@@ -6,7 +6,7 @@ import {
   rulesDraftLines,
   rulesReviewLines,
 } from './frozenRules.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 describe('rulesDraftLines', () => {
   it('says what the draft added by why, the keeps it proposed, and what it could not read', () => {
@@ -45,7 +45,7 @@ describe('rulesDraftLines', () => {
   it('names the command that approves, with the paths typed as a shell reads them', () => {
     expect(approveLine('my config.json', 'SRC')).toBe(
       'review the proposals in the rules file, or with rules alone, then approve them with ' +
-        `${commandOf('frozen')} rules --approve --config 'my config.json' --source SRC`,
+        `${commandOf('frozen')} rules --approve --config ${typedWord('my config.json')} --source SRC`,
     );
   });
 });

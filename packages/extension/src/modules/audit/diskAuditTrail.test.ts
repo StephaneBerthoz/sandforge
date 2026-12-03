@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { AuditLogEntry } from '@sandforge/shared';
 
 import {
@@ -52,7 +52,7 @@ const entry = (over: Partial<AuditLogEntry> = {}): AuditLogEntry => ({
 describe('auditTrailFolderOf', () => {
   it('is audit/ in the folder SANDFORGE_JOURNAL_DIR names, else in .sandforge of the home', () => {
     expect(auditTrailFolderOf({ SANDFORGE_JOURNAL_DIR: '/var/journals' })).toBe(
-      join('/var/journals', 'audit'),
+      join(resolve('/var/journals'), 'audit'),
     );
     expect(auditTrailFolderOf({ SANDFORGE_JOURNAL_DIR: '  ' })).toMatch(/\.sandforge[\\/]audit$/);
   });
