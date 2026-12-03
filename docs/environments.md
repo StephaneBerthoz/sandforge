@@ -1414,14 +1414,15 @@ sandforge checkpoint take --org uat --name uat-before-refresh --keep-days 0
 
 ```console
 $ sandforge env audit --file ../uat/sandforge.yaml --org uat --save
-audit of uat (sandbox acme--uat, 00Dxx0000001gPLEAY), 2026-10-25T09:03:30Z, 7 API requests
+audit of uat (sandbox acme--uat, 00Dxx0000001gPLEAY), 2026-10-25T09:03:30Z, 9 API requests
 deliverability: closed — System email only or No access: what runs there emails nobody. Which of the two, no API says.
 scheduled jobs: 2 now, nothing to compare them with: no inventory of acme--uat.sandbox.my.salesforce.com is kept on this machine
   frozen   Weekly digest (Scheduled Apex) runs as erp.integration@acme.com.uat, who is frozen: its next run, 2026-10-31T06:00:00Z, fails
   inventory saved in /home/dev/.sandforge/audits/acme--uat.sandbox.my.salesforce.com/20261025T090330000Z-00Dxx0000001gPLEAY.json, to compare with after the next refresh
 endpoints that still name production (acme.my.salesforce.com, acme.lightning.force.com, acme.my.site.com, login.salesforce.com, erp.acme.com):
-  Named Credential  ERP_API  https://erp.acme.com/api         a production host the file lists
-  Remote Site       SF_Prod  https://acme.my.salesforce.com/  production's My Domain
+  Named Credential  ERP_API             https://erp.acme.com/api         a production host the file lists
+  Remote Site       SF_Prod             https://acme.my.salesforce.com/  production's My Domain
+  Outbound message  Order.Order_To_ERP  https://erp.acme.com/ws/orders   a production host the file lists
 SandForge changes none of these: Setup, sf or your deployment put them right.
 ```
 
@@ -1454,7 +1455,7 @@ API requests: about 81, 14000 left; not counted: the requests of the run of cust
 data storage: about 0.01 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 checkpoint once applied: 'uat-baseline', about 11 records, 19 API requests, 6 s, 0.01 MB on this machine
-audits after the apply: deliverability, scheduled jobs, endpoints, about 4 to 7 API requests; then the handoff note
+audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 24 API requests; then the handoff note
 warning: uat: listed by its My Domain; its Organization Id changed since the last apply
 an apply now would be refused: testers has Salesforce email 2 people (the confirmation of 2 addresses asked back), which only the line accepts: --accept-user-emails. Nothing was written.
 ```
@@ -1488,7 +1489,7 @@ API requests: about 81, 14000 left; not counted: the requests of the run of cust
 data storage: about 0.01 MB, 5 MB left
 emails to people: 2, accepted by the line (--accept-user-emails)
 checkpoint once applied: 'uat-baseline', about 11 records, 19 API requests, 6 s, 0.01 MB on this machine
-audits after the apply: deliverability, scheduled jobs, endpoints, about 4 to 7 API requests; then the handoff note
+audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 24 API requests; then the handoff note
 warning: uat: listed by its My Domain; its Organization Id changed since the last apply
 testers: run 1 (create)
 customers: run 1 (create)
@@ -1503,18 +1504,19 @@ audits: reading the org, nothing written
       Contact: snapshot cli-dataops-anonymize-1793048670000-a1b2c3-snapshot of the values it wrote over, taken first, kept on this machine until destroy deletes it
   test-data replay 1: exit 0, applied  Account 2, Contact 2 created; 0 records kept their owner, 0 went to you
   checkpoint once applied: exit 0, taken ck-20261026-210530-a1b2
-audits: 2 scheduled job(s) no longer run, 2 endpoint(s) still name production (below)
+audits: 2 scheduled job(s) no longer run, 3 endpoint(s) still name production (below)
 handoff note: /home/dev/.sandforge/handoff/uat-after-refresh/20261026T210600000Z-00Dxx0000002AbCEAU.md
 apply: success; state serial 7
-audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:06:00Z, 7 API requests
+audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:06:00Z, 9 API requests
 deliverability: closed — System email only or No access: what runs there emails nobody. Which of the two, no API says.
 scheduled jobs: 1 now, against the inventory saved on 2026-10-25 from 00Dxx0000001gPLEAY, this sandbox before its refresh
   gone     Nightly ERP sync (Scheduled Apex, 0 0 2 * * ?): scheduled before the refresh, not since
   frozen   Weekly digest (Scheduled Apex) runs as erp.integration@acme.com.uat, who is frozen: its next run, 2026-10-31T06:00:00Z, fails
   kept     0
 endpoints that still name production (acme.my.salesforce.com, acme.lightning.force.com, acme.my.site.com, login.salesforce.com, erp.acme.com):
-  Named Credential  ERP_API  https://erp.acme.com/api         a production host the file lists
-  Remote Site       SF_Prod  https://acme.my.salesforce.com/  production's My Domain
+  Named Credential  ERP_API             https://erp.acme.com/api         a production host the file lists
+  Remote Site       SF_Prod             https://acme.my.salesforce.com/  production's My Domain
+  Outbound message  Order.Order_To_ERP  https://erp.acme.com/ws/orders   a production host the file lists
 SandForge changes none of these: Setup, sf or your deployment put them right.
 ```
 
@@ -1559,6 +1561,7 @@ SandForge resets no password: a user without one sets it by **Forgot your passwo
 1. Credentials and technical components: point them away from production.
    - Named Credential `ERP_API` names `erp.acme.com`, a production host the file lists.
    - Remote Site `SF_Prod` names `acme.my.salesforce.com`, production's My Domain.
+   - Outbound message `Order.Order_To_ERP` names `erp.acme.com`, a production host the file lists.
 2. Scheduled jobs: schedule again those gone, and give those stuck a user who can run them.
    - `Nightly ERP sync` (Scheduled Apex) was scheduled in the inventory of 2026-10-25, and is not now.
    - `Weekly digest` (Scheduled Apex) runs as `erp.integration@acme.com.uat`, who is frozen: its next run fails.
@@ -1597,7 +1600,7 @@ totals: 0 to create, 0 to replace, 0 to delete, 3 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 the whole org against the checkpoint after the last apply (ck-20261026-210530-a1b2): nothing differs among the objects and fields it compares
-audits after the apply: deliverability, scheduled jobs, endpoints, about 4 to 7 API requests; then the handoff note
+audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 24 API requests; then the handoff note
 warning: uat: listed by its My Domain
 $ echo $?
 0
@@ -1667,7 +1670,7 @@ API requests: about 30, 14000 left
 data storage: about 0.01 MB, 5 MB left
 checkpoint once applied: 'uat-baseline', about 10 records, 20 API requests, 7 s, 0.01 MB on this machine
 the whole org against the checkpoint after the last apply (ck-20261026-210530-a1b2): nothing differs among the objects and fields it compares
-audits after the apply: deliverability, scheduled jobs, endpoints, about 4 to 7 API requests; then the handoff note
+audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 24 API requests; then the handoff note
 warning: uat: listed by its My Domain
 $ echo $?
 0
@@ -1681,7 +1684,7 @@ $ echo $?
 
 - **Deliverability**: the line of Apex every module's email gate reads, which reserves an email and sends none. It tells an org that delivers all email from one that does not; whether that one is on System email only or No access, no API says.
 - **Scheduled jobs**: `CronTrigger`, with each job's owner, active or not, frozen or not. `--save` keeps them in an inventory of this machine, in `audits/` of the journal directory, filed by the org's My Domain host, which a refresh keeps: after the refresh, the audit compares with the newest inventory of the same host under another Organization Id, and says each job `gone`, `new` or `kept`, or `inactive` or `frozen`, run as a user who can no longer run it. With no inventory to compare with, it lists the jobs and gives the line that keeps one.
-- **Endpoints**: the Named Credentials and Remote Sites, and the fields `endpoints.fields` names, of Custom Metadata or Custom Settings, against the production hosts: those deduced from a sandbox's host `<domain>--<sandbox>.sandbox.my.salesforce.com` -- `<domain>.my.salesforce.com`, `<domain>.lightning.force.com`, `<domain>.my.site.com` --, `login.salesforce.com`, and the `productionHosts` the file lists. From any other host, none is deduced, and the audit says so. A URL is printed as its scheme, host and path alone: never its query, which may carry a key, nor a user and a password. External Credentials, which hold the authentication, are not read.
+- **Endpoints**: the Named Credentials, the Remote Sites, the outbound messages, and the fields `endpoints.fields` names, of Custom Metadata or Custom Settings, against the production hosts: those deduced from a sandbox's host `<domain>--<sandbox>.sandbox.my.salesforce.com` -- `<domain>.my.salesforce.com`, `<domain>.lightning.force.com`, `<domain>.my.site.com` --, `login.salesforce.com`, and the `productionHosts` the file lists. From any other host, none is deduced, and the audit says so. A URL is printed as its scheme, host and path alone: never its query, which may carry a key, nor a user and a password. External Credentials, which hold the authentication, are not read. Tooling names each outbound message and its object, and keeps its endpoint to its metadata: the audit reads it by `readMetadata`, ten a call, 100 messages at most, as it reads the URL of a Named Credential of the newer kind, whose Tooling row has none. One that could not be read is named under `not read`, with why, beside what was found.
 - **What it costs**, in API requests, is in the plan beside the apply's own, and in the audit's first line.
 - **`--fail-on-findings`** exits `3` on a job gone or run as a user who can no longer, an endpoint that names production, or a deliverability open to all email; without it, `audit` exits `0` whatever it found.
 
@@ -1691,15 +1694,16 @@ SandForge changes none of what the audits find: Setup, `sf` or the project's dep
 
 ```console
 $ sandforge env audit --file ../uat/sandforge.yaml --org uat --fail-on-findings
-audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:11:00Z, 7 API requests
+audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:11:00Z, 9 API requests
 deliverability: closed — System email only or No access: what runs there emails nobody. Which of the two, no API says.
 scheduled jobs: 1 now, against the inventory saved on 2026-10-25 from 00Dxx0000001gPLEAY, this sandbox before its refresh
   gone     Nightly ERP sync (Scheduled Apex, 0 0 2 * * ?): scheduled before the refresh, not since
   frozen   Weekly digest (Scheduled Apex) runs as erp.integration@acme.com.uat, who is frozen: its next run, 2026-10-31T06:00:00Z, fails
   kept     0
 endpoints that still name production (acme.my.salesforce.com, acme.lightning.force.com, acme.my.site.com, login.salesforce.com, erp.acme.com):
-  Named Credential  ERP_API  https://erp.acme.com/api         a production host the file lists
-  Remote Site       SF_Prod  https://acme.my.salesforce.com/  production's My Domain
+  Named Credential  ERP_API             https://erp.acme.com/api         a production host the file lists
+  Remote Site       SF_Prod             https://acme.my.salesforce.com/  production's My Domain
+  Outbound message  Order.Order_To_ERP  https://erp.acme.com/ws/orders   a production host the file lists
 SandForge changes none of these: Setup, sf or your deployment put them right.
 $ echo $?
 3

@@ -367,6 +367,19 @@ function auditedOf(users: UsersTestOrg, refreshed: boolean): FakeAuditOrgInit {
           { SiteName: 'SF_Prod', EndpointUrl: 'https://acme.my.salesforce.com/', IsActive: true },
         ],
       },
+      // Copied from production with its endpoint, which only its metadata holds.
+      WorkflowOutboundMessage: {
+        columns: ['Id', 'Name', 'EntityDefinitionId'],
+        rows: [{ Id: '04kxx0000000001', Name: 'Order_To_ERP', EntityDefinitionId: 'Order' }],
+      },
+    },
+    metadata: {
+      WorkflowOutboundMessage: [
+        {
+          fullName: 'Order.Order_To_ERP',
+          endpointUrl: 'https://erp.acme.com/ws/orders?key=abc123',
+        },
+      ],
     },
   };
 }
@@ -510,6 +523,11 @@ function sandboxOf(
         return /^\/(?:tooling\/)?query\?/.test(url) || url.startsWith('/tooling/executeAnonymous')
           ? fakeAuditOrg(auditedOf(users, refreshed)).transport.request({ method: 'GET', url })
           : conn.request(request);
+      },
+      // Its Metadata API, which holds an outbound message's endpoint.
+      metadata: {
+        read: (type: string, names: string[]) =>
+          fakeAuditOrg(auditedOf(users, refreshed)).transport.readMetadata?.(type, names),
       },
     };
     return { session, conn: read as unknown as Connection };
@@ -1948,7 +1966,12 @@ describe('a refreshed sandbox, on the page', () => {
 
     const audits = section(DOC, '## Audits and the handoff note');
     expect(audits).toContain('never its query, which may carry a key, nor a user and a password');
-    expect(DOC).toContain('Named Credential  ERP_API  https://erp.acme.com/api ');
+    expect(DOC).toContain('Named Credential  ERP_API             https://erp.acme.com/api ');
+    // An outbound message's endpoint, read from its metadata, the same.
+    expect(JSON.stringify(auditedOf(users, false))).toContain(
+      'https://erp.acme.com/ws/orders?key=abc123',
+    );
+    expect(DOC).toContain('Outbound message  Order.Order_To_ERP  https://erp.acme.com/ws/orders ');
     expect(DOC).not.toContain('abc123');
   });
 

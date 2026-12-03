@@ -50,6 +50,8 @@ const ENV_CLI = source('packages/extension/cli/sandforge-env.ts');
 const CHECKPOINT_CLI = source('packages/extension/cli/sandforge-checkpoint.ts');
 const RECOVERY_PAGE = source(`${PAGE_DIR}/RecoveryPage.tsx`);
 const SANDBOX_RECOVERY = source(`${PAGE_DIR}/SandboxRecovery.tsx`);
+const RECOVERY_FACTS = source(`${PAGE_DIR}/recoveryFacts.ts`);
+const ENDPOINTS_AUDIT = source('packages/extension/src/modules/audit/endpointsAudit.ts');
 const STEP_ROW = source(`${PAGE_DIR}/RecoveryStepRow.tsx`);
 const USERS_PANEL = source(`${PAGE_DIR}/RecoveryUsers.tsx`);
 const MONITOR_BAND = source('packages/webview/src/pages/Monitor/RefreshRecovery.tsx');
@@ -375,7 +377,13 @@ describe('docs/modules/recovery.md', () => {
       "endpoints: asked === 'endpoints' ? { productionHosts: [], fields: [] } : false,",
     );
     const line = stepLine('endpoints');
-    expect(line).toContain('lists the Named Credentials and Remote Sites');
+    expect(line).toContain('lists the Named Credentials, Remote Sites and outbound messages');
+    // The page lists an outbound message and opens its Setup page.
+    expect(RECOVERY_FACTS).toContain(
+      "outboundMessage: '/lightning/setup/WorkflowOutboundMessaging/home',",
+    );
+    expect(line).toContain('ten a call, 100 messages at most');
+    expect(ENDPOINTS_AUDIT).toContain('export const OUTBOUND_MESSAGES_READ_MOST = 100;');
     expect(line).toContain(
       'The fields of Custom Metadata or Custom Settings, and the production hosts a file lists, are read by `sandforge env audit`',
     );
