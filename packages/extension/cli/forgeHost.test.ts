@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -16,6 +16,7 @@ vi.mock(
 
 import { createForgeHost, goOn, hostVscode, type HostQuestion } from './forgeHost.js';
 import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
+import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 
 describe('hostVscode', () => {
   it('asks the caller what a modal asks, and logs the rest', async () => {
@@ -125,6 +126,37 @@ describe('createForgeHost', () => {
       expect(listed.message?.payload).toMatchObject({
         runs: [{ runId: 'run-csv', created: 1 }],
       });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the Sync runs where the extension keeps them, under its storage: a run kept there is verified and listed for its removal', async () => {
+    // Without the store, every sync:verify through the host answered
+    // NOT_KEPT, "Nothing this run wrote is kept", and the removal from
+    // History listed no run: no gate of the panel's Verify could run.
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-forge-host-sync-'));
+    try {
+      const host = await createForgeHost({ storeDir: dir, log: () => undefined, waitMs: 5_000 });
+      const recorder = nodeSyncRunCreations(host.storagePath).recorder({
+        runId: 'run-sync',
+        configId: 'cfg-1',
+        configName: 'Contacts',
+        sourceOrgId: '00D000000000009AAA',
+        targetOrgId: '00D000000000008AAA',
+      });
+      recorder.note('Contact', ['003000000000001AAA']);
+      await recorder.end({ status: 'success' });
+      expect(existsSync(join(dir, 'storage', SYNC_RUNS_DIR, 'run-sync.ndjson'))).toBe(true);
+
+      const verified = await host.request({ type: 'sync:verify', payload: { runId: 'run-sync' } });
+      const listed = await host.request({ type: 'sync:removal:list' });
+
+      // Kept: refused only as its target is no org this host knows.
+      expect(verified.outcome).toBe('failed');
+      expect(verified.message?.payload).toMatchObject({ code: 'ORG_GONE' });
+      expect(listed.outcome).toBe('answered');
+      expect(JSON.stringify(listed.message?.payload)).toContain('run-sync');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

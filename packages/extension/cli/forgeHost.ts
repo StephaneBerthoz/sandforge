@@ -39,6 +39,7 @@ import { createPanelHost } from './panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring } from './panelHost.js';
 import type { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
+import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 
 /** A question the editor would put in a modal, as this host is asked it. */
 export interface HostQuestion {
@@ -230,6 +231,17 @@ export async function createForgeHost(options: ForgeHostOptions): Promise<ForgeH
         nodeSeedRunCreations(storagePath, (run) =>
           log(
             `  the record of the Seed run ${run.runId}, started ${run.startedAt}, was dropped ` +
+              'to keep the runs kept on this machine within their bound',
+          ),
+        ),
+      );
+      // And what each Sync run wrote, kept there too: without it, every
+      // sync:verify through the host answered that nothing of the run was
+      // kept, and the History's removal of a Sync run listed none.
+      wiring.handlers.setSyncRunCreations(
+        nodeSyncRunCreations(storagePath, undefined, (run) =>
+          log(
+            `  the record of the Sync run ${run.runId}, started ${run.startedAt}, was dropped ` +
               'to keep the runs kept on this machine within their bound',
           ),
         ),
