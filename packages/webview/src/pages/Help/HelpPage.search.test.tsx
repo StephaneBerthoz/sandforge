@@ -61,10 +61,11 @@ describe('Help search, in the English the page renders', () => {
   });
 
   it('finds a word by its start, so "cli" finds the Salesforce CLI and not every "click"', () => {
-    // A substring match found every section saying "click": Monitor's text,
-    // and the how-to of almost every module.
-    expect(en.help.monitorContent).toContain('click');
-    expect(en.help.monitorContent.toLowerCase()).not.toMatch(/(?<![\p{L}\p{N}])cli(?!ck)/u);
+    // A substring match found every section saying "click": the how-to of
+    // almost every module, Monitor's among them.
+    const monitorSays = JSON.stringify([en.help.monitorContent, en.howTo.monitor]).toLowerCase();
+    expect(monitorSays).toContain('click');
+    expect(monitorSays).not.toMatch(/(?<![\p{L}\p{N}])cli(?!ck)/u);
     render(<HelpPage />);
     search('cli');
     const shown = shownSections();
