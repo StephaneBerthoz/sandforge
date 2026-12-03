@@ -33,6 +33,7 @@ import {
   uncountedWritesOf,
 } from '../src/modules/forge/storageWritten.js';
 import { main, seedInterruptedLine, seedWritePathOf } from './sandforge-seed.js';
+import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { SeedOrchestrator } from '../src/modules/seed/SeedOrchestrator.js';
 import { targetAutomationReader } from './sandforge-clone.js';
 import type { BulkJobHandle } from '../src/core/engine/BulkApiExecutor.js';
@@ -150,6 +151,32 @@ describe('a seed from the command line', () => {
   afterEach(() => {
     process.exitCode = undefined;
     vi.restoreAllMocks();
+  });
+
+  it("adds its entry to this machine's audit trail, which Reports lists, and a dry run adds none", async () => {
+    // A seed from a terminal left no entry anywhere: Reports and Home said
+    // nothing of what it wrote.
+    fakeOrg();
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const before = trail().length;
+
+    await main(argv(3, '--json'));
+    await main(argv(3, '--dry-run', '--json'));
+
+    expect(
+      trail()
+        .slice(before)
+        .map((e) => [e.action, e.module, e.outcome, e.surface, e.orgAlias, e.objects]),
+    ).toEqual([
+      [
+        'seed_execute',
+        'seed',
+        'success',
+        'cli',
+        'TGT',
+        [{ objectApiName: 'Asset', created: 3, updated: 0, deleted: 0, failed: 0 }],
+      ],
+    ]);
   });
 
   it('writes an object of more than 200 records as a Bulk API job, as the panel does', async () => {

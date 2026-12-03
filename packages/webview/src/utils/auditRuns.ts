@@ -1,0 +1,102 @@
+import type { AuditLogEntry, AuditOutcome } from '@sandforge/shared';
+import type { ModuleRoute } from '../stores/useAppStore';
+
+/**
+ * How a run ended, in the words Home's badges and the launcher's Activity
+ * line give a run: those of a run in flight, and those of a run the audit
+ * trail keeps — stopped before it wrote, or sent and left running in the org.
+ */
+export type RunStatus =
+  'success' | 'partial' | 'running' | 'failed' | 'cancelled' | 'stopped' | 'unsettled';
+
+/** The status a run the trail keeps is shown with, by how its entry says it ended. */
+const STATUS_OF_OUTCOME: Record<AuditOutcome, RunStatus> = {
+  success: 'success',
+  partial: 'partial',
+  failure: 'failed',
+  stopped: 'stopped',
+  cancelled: 'cancelled',
+  unsettled: 'unsettled',
+};
+
+/**
+ * The page a run of a module opens on, by the module its entry names: a
+ * Seed clone and a CSV import are Seed's, an emptying is DataOps'. A module
+ * no page goes by opens Reports, where its entry is.
+ */
+const ROUTE_OF_MODULE: Readonly<Record<string, ModuleRoute>> = {
+  seed: 'seed',
+  clone: 'seed',
+  csv: 'seed',
+  sync: 'sync',
+  forge: 'forge',
+  autopilot: 'autopilot',
+  dataops: 'dataops',
+  empty: 'dataops',
+  frozen: 'frozen',
+  frozendataset: 'frozen',
+  checkpoint: 'checkpoint',
+  compare: 'compare',
+  automation: 'automation',
+  recovery: 'recovery',
+};
+
+/** A run the audit trail keeps, as Home and the launcher list it. */
+export interface RecordedRun {
+  id: string;
+  /** The module its entry names. */
+  module: string;
+  /** The page a click on it opens. */
+  route: ModuleRoute;
+  /** Absent for an entry that says nothing of how it ended. */
+  status?: RunStatus;
+  /** When it ended, in epoch milliseconds. */
+  timestamp: number;
+}
+
+/** The extension's answer for the launcher's Activity line: the org asked about, and its last run, if any. */
+export interface LastRunAnswer {
+  orgId: string;
+  run?: RecordedRun;
+}
+
+const OUTCOMES: ReadonlySet<unknown> = new Set(Object.keys(STATUS_OF_OUTCOME));
+
+/**
+ * The answer `sidebar:lastRun` carries, or undefined when it is not one: the
+ * sidebar's lane is raw, and nothing else checks what it is handed.
+ */
+export function lastRunAnswerOf(payload: unknown): LastRunAnswer | undefined {
+  if (typeof payload !== 'object' || payload === null) return undefined;
+  const { orgId, run } = payload as Record<string, unknown>;
+  if (typeof orgId !== 'string') return undefined;
+  if (run === undefined) return { orgId };
+  if (typeof run !== 'object' || run === null) return undefined;
+  const { id, module, outcome, timestamp } = run as Record<string, unknown>;
+  if (typeof id !== 'string' || typeof module !== 'string' || typeof timestamp !== 'string') {
+    return undefined;
+  }
+  if (outcome !== undefined && !OUTCOMES.has(outcome)) return undefined;
+  return {
+    orgId,
+    run: recordedRunOf({
+      id,
+      module,
+      timestamp,
+      ...(outcome !== undefined ? { outcome: outcome as AuditOutcome } : {}),
+    }),
+  };
+}
+
+/** A run the audit trail keeps, as Home and the launcher list it. */
+export function recordedRunOf(
+  entry: Pick<AuditLogEntry, 'id' | 'module' | 'outcome' | 'timestamp'>,
+): RecordedRun {
+  return {
+    id: entry.id,
+    module: entry.module,
+    route: ROUTE_OF_MODULE[entry.module] ?? 'reports',
+    ...(entry.outcome !== undefined ? { status: STATUS_OF_OUTCOME[entry.outcome] } : {}),
+    timestamp: Date.parse(entry.timestamp),
+  };
+}

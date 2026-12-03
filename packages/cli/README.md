@@ -35,6 +35,7 @@ The tools, the `confirm` rule a write needs, and what each answer carries: [Sand
 
 | Command      | What it does                                                                |
 | ------------ | --------------------------------------------------------------------------- |
+| `audit`      | list the runs that wrote to an org, from this machine's audit trail         |
 | `autopilot`  | run an Autopilot copy between two orgs                                      |
 | `backup`     | take and restore DataOps snapshots                                          |
 | `checkpoint` | take a checkpoint of an org's data, and rewind the org to it                |

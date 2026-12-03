@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { loadOrg, makeConn } from './sfSession.js';
 import { main } from './sandforge-autopilot';
 import { countingConnection, largeOrg } from '../src/test/largeOrg';
+import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import {
   noteStorageBegun,
   noteStorageSaid,
@@ -108,6 +109,24 @@ describe('sandforge-autopilot — what a run is still writing, for the storage g
   afterEach(() => {
     vi.restoreAllMocks();
     process.exitCode = undefined;
+  });
+
+  it("adds its entry to this machine's audit trail, which Reports lists, and a plan alone adds none", async () => {
+    // An Autopilot copy from a terminal left no entry anywhere: Reports and
+    // Home said nothing of what it wrote.
+    orgs();
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const before = trail().length;
+
+    await main(argv('--object', 'Lead', '--plan-only'));
+    await main(argv('--object', 'Lead', '--json'));
+
+    const added = trail().slice(before);
+    expect(
+      added.map((e) => [e.action, e.module, e.outcome, e.surface, e.orgId, e.orgAlias]),
+    ).toEqual([['autopilot_execute', 'autopilot', 'success', 'cli', ORG_ID, 'TGT']]);
+    expect(added[0]?.objects?.find((o) => o.objectApiName === 'Lead')?.created).toBeGreaterThan(0);
+    expect(added[0]?.userId).toMatch(/^sha256:/);
   });
 
   it('notes before its first write what its gate let it through to write, under its run, and its end closes it', async () => {

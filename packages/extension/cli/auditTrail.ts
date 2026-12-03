@@ -1,0 +1,191 @@
+/**
+ * The runs of the command line, in this machine's audit trail on disk
+ * (`src/modules/audit/diskAuditTrail.ts`), which Reports lists beside the
+ * panel's runs and `sandforge audit` reads.
+ *
+ * A run that keeps no store of its own — a seed, a sync, an Autopilot copy, a
+ * clone without `--audit` — adds its entry with {@link auditCliRun} as it
+ * ends. A run that goes through a handler records into the command's own
+ * store (`fileConfigStore`), which is made to share what it records
+ * ({@link shareCommandLineRuns}): Frozen, DataOps, Checkpoints, Compare's
+ * deploy, an emptying, a pipeline's steps. The file `--audit <file>` names is
+ * such a store too: a copy, beside the trail.
+ *
+ * Each entry says where the run was started: a command line, a tool of the
+ * MCP server — whose scripts are told it relays their lines —, or a step of
+ * `sandforge pipeline run`.
+ */
+
+import { randomUUID } from 'node:crypto';
+import type {
+  AuditObjectCounts,
+  AuditOutcome,
+  AuditSurface,
+  SyncExecutionResult,
+} from '@sandforge/shared';
+import { auditEntryOf, type AuditDeps, type WriteRun } from '../src/modules/audit/auditTrail.js';
+import {
+  appendDiskAuditEntry,
+  auditTrailFileOf,
+  auditTrailFolderOf,
+  shareRunsOnDisk,
+} from '../src/modules/audit/diskAuditTrail.js';
+import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import { syncAuditObjects, syncAuditOutcome } from '../src/modules/sync/syncAudit.js';
+import { relayedBy } from './relayWords.js';
+
+/** Where a run of a command line is started, as its entry says. */
+export type CommandLineSurface = Exclude<AuditSurface, 'panel'>;
+
+/** Set by a command whose runs are all of one surface: `sandforge pipeline run`. */
+let surfaceOfThisProcess: CommandLineSurface | undefined;
+
+/**
+ * Have every run this process records said to be started from `surface`:
+ * what `sandforge pipeline run` says of the steps it runs in its own process.
+ */
+export function setCommandLineSurface(surface: CommandLineSurface | undefined): void {
+  surfaceOfThisProcess = surface;
+}
+
+/**
+ * Where the runs of this process are started: what it was set to, else a
+ * tool of the MCP server when the server relays this script's lines — the
+ * tool itself, or an environment it applied —, else a command line.
+ */
+export function commandLineSurface(): CommandLineSurface {
+  if (surfaceOfThisProcess !== undefined) return surfaceOfThisProcess;
+  return /\bsandforge mcp\b/.test(relayedBy() ?? '') ? 'mcp' : 'cli';
+}
+
+/**
+ * Have the runs recorded into a command's store added to this machine's
+ * trail on disk too, as started from this process's surface: what every
+ * store a command line keeps is made with (`fileConfigStore`).
+ */
+export function shareCommandLineRuns(store: object): void {
+  shareRunsOnDisk(store, commandLineSurface);
+}
+
+/** An org an entry names: the alias it was reached by, and the user the command ran as. */
+export interface AuditedOrg {
+  alias: string;
+  username: string;
+}
+
+/**
+ * The orgs a run's entry names, by their own ids: the map a command keeps of
+ * the orgs it reached, or the org it wrote to and the one it read from.
+ */
+export type AuditedOrgs =
+  ReadonlyMap<string, AuditedOrg> | { target?: AuditedOrg; source?: AuditedOrg };
+
+/** An org of `orgs` by its id, its fifteen first letters enough: an org's id is given either way. */
+function orgOf(orgs: AuditedOrgs, run: WriteRun, id: string): AuditedOrg | undefined {
+  const same = (a: string, b: string): boolean => a.slice(0, 15) === b.slice(0, 15);
+  if (orgs instanceof Map) {
+    const map = orgs as ReadonlyMap<string, AuditedOrg>;
+    const found = map.get(id);
+    if (found !== undefined) return found;
+    for (const [key, org] of map) if (same(key, id)) return org;
+    return undefined;
+  }
+  const named = orgs as { target?: AuditedOrg; source?: AuditedOrg };
+  if (same(id, run.orgId)) return named.target;
+  if (run.source?.origin === 'org' && same(id, run.source.orgId)) return named.source;
+  return undefined;
+}
+
+/**
+ * Add the entry of one run of the command line that keeps no store of its
+ * own to this machine's trail on disk: what the panel records of its own runs
+ * (`recordWriteRun`), from where it was started. What the run created and
+ * deleted is noted for the storage gates of its org apart, as it was
+ * (`noteRunWritten`). A trail that cannot be written is said on stderr; the
+ * run's outcome stands.
+ *
+ * Never throws.
+ *
+ * @param run - What the run did.
+ * @param orgs - The orgs its entry names by alias, and the user it wrote as.
+ * @param now - When it ended (injected by tests).
+ */
+export function auditCliRun(run: WriteRun, orgs: AuditedOrgs = {}, now: Date = new Date()): void {
+  const folder = auditTrailFolderOf();
+  try {
+    const deps: Pick<AuditDeps, 'orgManager'> = {
+      orgManager: { getOrg: (id) => orgOf(orgs, run, id) },
+    };
+    const entry = auditEntryOf(deps, run, now);
+    if (entry) appendDiskAuditEntry(folder, entry, commandLineSurface());
+  } catch (err: unknown) {
+    process.stderr.write(
+      `The run's entry could not be added to this machine's audit trail in ` +
+        `${auditTrailFileOf(folder)} (${extractErrorMessage(err)}).\n`,
+    );
+  }
+}
+
+/**
+ * Add the entry of a removal of a run's records by the command line
+ * (`--remove`) to this machine's trail ({@link auditCliRun}), as the panel
+ * records one: under its own operation, the run it took back named beside.
+ *
+ * @param module - Whose run it took back.
+ * @param runId - The run it took back.
+ * @param orgId - The org's own id.
+ * @param status - How the removal ended.
+ * @param objects - What it deleted, and brought back, per object.
+ * @param target - The org as the command reached it.
+ */
+export function auditRemovalRun(
+  module: 'seed' | 'sync',
+  runId: string,
+  orgId: string,
+  status: AuditOutcome,
+  objects: AuditObjectCounts[],
+  target: AuditedOrg,
+): void {
+  auditCliRun(
+    {
+      action: 'cleanup_delete',
+      module,
+      operationId: `${runId}-remove-${randomUUID()}`,
+      orgId,
+      outcome: status,
+      objects,
+      details: { runId },
+    },
+    { target },
+  );
+}
+
+/**
+ * Add the entry of a Sync run of the command line ({@link auditCliRun}), with
+ * what it did per object and how it ended in the words the panel records its
+ * own runs with (`syncAudit.ts`).
+ *
+ * @param runId - The run's id, its file's.
+ * @param orgId - The target's own id.
+ * @param result - How the run ended, partial when a bound cut a read.
+ * @param target - The target as the command reached it.
+ */
+export function auditSyncRun(
+  runId: string,
+  orgId: string,
+  result: Pick<SyncExecutionResult, 'status' | 'cancelled' | 'objectResults'>,
+  target: AuditedOrg,
+): void {
+  const objects = syncAuditObjects(result.objectResults ?? []);
+  auditCliRun(
+    {
+      action: 'sync_execute',
+      module: 'sync',
+      operationId: runId,
+      orgId,
+      outcome: syncAuditOutcome(result, objects),
+      objects,
+    },
+    { target },
+  );
+}

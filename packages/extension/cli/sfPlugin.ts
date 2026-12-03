@@ -49,6 +49,7 @@ type OrgFlagOf =
  * apart; the two that name their orgs otherwise.
  */
 const ORG_FLAG: Readonly<Record<Tool, OrgFlagOf>> = {
+  audit: { kind: 'one', flag: '--org' },
   autopilot: { kind: 'two' },
   backup: { kind: 'one', flag: '--org' },
   checkpoint: { kind: 'one', flag: '--org' },

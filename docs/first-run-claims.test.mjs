@@ -584,6 +584,7 @@ const NUMBER_WORDS = [
   'thirteen',
   'fourteen',
   'fifteen',
+  'sixteen',
 ];
 
 test('both READMEs link the command-line scripts and say what they run on', () => {

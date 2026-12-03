@@ -3850,6 +3850,12 @@
         "sandbox_refresh": "sandbox refresh",
         "deployment_complete": "deployment finished"
       }
+    },
+    "surface": {
+      "panel": "VS Code panel",
+      "cli": "Command line",
+      "mcp": "MCP tool",
+      "pipeline": "Pipeline"
     }
   },
   "settings": {
@@ -4596,7 +4602,9 @@
       "running": "Running",
       "paused": "Paused",
       "failed": "Failed",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "stopped": "Stopped",
+      "unsettled": "Left running"
     },
     "openSeed": "Open Seed",
     "openSync": "Open Sync",
@@ -4641,7 +4649,10 @@
       "validate": "This workspace declares its test data in {{file}}. Check it without reaching any org:",
       "copy": "Copy the command line",
       "copied": "Copied"
-    }
+    },
+    "runsFromThisMachine": "Runs that wrote to {{org}}, recorded on this machine",
+    "runsFromThisMachineAll": "Runs that wrote to an org, recorded on this machine",
+    "runsNotRead": "The runs recorded on this machine could not be read: Reports says why."
   },
   "commandPalette": {
     "placeholder": "Search commands...",

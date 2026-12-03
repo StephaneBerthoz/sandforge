@@ -181,7 +181,13 @@ import {
   takeCheckpointFirst,
   type EmailLimit,
 } from '../src/modules/forge/ForgeRunGate.js';
-import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
+import {
+  emptyCounts,
+  noteRunBegun,
+  noteRunWritten,
+  type WriteRun,
+} from '../src/modules/audit/auditTrail.js';
+import { auditCliRun, auditRemovalRun } from './auditTrail.js';
 import {
   NO_APEX_IN_PRODUCTION,
   readEmailDeliverability,
@@ -231,7 +237,10 @@ import {
   statusWithSetsTaken,
 } from '../src/modules/seed/seedRunSweep.js';
 import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
-import { removalStatusWithSweep } from '../src/modules/forge/removalOutcome.js';
+import {
+  removalAuditObjects,
+  removalStatusWithSweep,
+} from '../src/modules/forge/removalOutcome.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
 import { keepRunUser } from '../src/modules/sync/runUser.js';
 import {
@@ -2854,15 +2863,20 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // keeps it: noted at the end alone, it was in the org and noted nowhere.
     if (!args.dryRun && storageOrgId !== undefined) {
       const created = (await runs?.get(runId).catch(() => undefined))?.created ?? [];
-      noteRunWritten({
+      const ended: WriteRun = {
         action: 'seed_execute',
+        module: 'seed',
         orgId: storageOrgId,
         operationId: runId,
+        outcome: 'failure',
         objects: created.map(({ objectApiName, ids }) => ({
           ...emptyCounts(objectApiName),
           created: ids.length,
         })),
-      });
+      };
+      noteRunWritten(ended);
+      // Recorded failed, with what it created: what is in the org all the same.
+      auditCliRun(ended, { target: session });
     }
     // Its checkpoint kept once it sent a record, deleted when it sent none:
     // its lease refused after the take among them.
@@ -2929,15 +2943,22 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // gate noted it began, whatever it created.
   const endedIn = targetOrgId ?? (args.dryRun ? undefined : storageOrgId);
   if (endedIn !== undefined) {
-    noteRunWritten({
+    const ended: WriteRun = {
       action: 'seed_execute',
+      module: 'seed',
       orgId: endedIn,
       operationId: runId,
+      outcome: result.cancelled === true ? 'cancelled' : result.status,
       objects: result.objectResults.map((o) => ({
         ...emptyCounts(o.objectApiName),
         created: o.createdIds.length,
+        failed: o.recordsFailed,
       })),
-    });
+    };
+    noteRunWritten(ended);
+    // Its entry in this machine's audit trail, which Reports and Home read:
+    // a seed from a terminal was recorded nowhere.
+    auditCliRun(ended, { target: session });
   }
 
   /** The checkpoint as the summary gives it: the dry run's estimate, the run's checkpoint. */
@@ -4000,6 +4021,14 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       deleted: o.deleted,
     })),
   });
+  auditRemovalRun(
+    'seed',
+    run.runId,
+    org.id,
+    status,
+    removalAuditObjects(outcome.result.objects),
+    session,
+  );
   const objects = emptied.object
     ? [...outcome.result.objects, emptied.object]
     : outcome.result.objects;

@@ -24,6 +24,7 @@ import {
 import type { DataOpsEmptyHandler } from '../src/bridge/handlers/DataOpsEmptyHandler.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
+import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { ASSIGN_RIGHT_SOQL, NO_ASSIGN_RIGHT } from '../src/modules/forge/AutomationMuteLease.js';
 import {
   EMPTY_ORG_ID,
@@ -829,6 +830,31 @@ describe('sandforge-empty: a run', () => {
         details: expect.objectContaining({ empty: 'run', runId: answer.result.runId }),
       }),
     ]);
+  });
+
+  it("adds its entry to this machine's audit trail without --audit, which Reports lists, once", async () => {
+    // An emptying recorded nothing without --audit: Reports listed none of
+    // what the command deleted.
+    const h = harness();
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const before = trail().length;
+
+    const { code, stdout } = await h.run(
+      '--target',
+      'DEV',
+      '--objects',
+      'Contact',
+      '--yes',
+      '--json',
+    );
+
+    expect(code).toBe(0);
+    const answer = JSON.parse(stdout) as { result: DataOpsEmptyRunResult };
+    expect(
+      trail()
+        .slice(before)
+        .map((e) => [e.action, e.module, e.surface, e.orgAlias, e.details['runId']]),
+    ).toEqual([['cleanup_delete', 'dataops', 'cli', 'DEV', answer.result.runId]]);
   });
 
   it('gives in --json every request its dry run and its run sent, under what the estimate priced', async () => {

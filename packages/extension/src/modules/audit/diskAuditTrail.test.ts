@@ -1,0 +1,174 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AuditLogEntry } from '@sandforge/shared';
+
+import {
+  DISK_TRAIL_MAX_BYTES,
+  appendDiskAuditEntry,
+  auditTrailFileOf,
+  auditTrailFolderOf,
+  diskAuditTrail,
+  shareRunsOnDisk,
+  sharedSurfaceOf,
+} from './diskAuditTrail.js';
+
+const made: string[] = [];
+
+/** A trail's folder of the test's own, removed once it is through. */
+function folder(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'sandforge-audit-'));
+  made.push(dir);
+  return join(dir, 'audit');
+}
+
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const entry = (over: Partial<AuditLogEntry> = {}): AuditLogEntry => ({
+  id: 'e-1',
+  action: 'seed_execute',
+  module: 'seed',
+  orgId: '00D000000000001AAA',
+  orgAlias: 'target-sandbox',
+  outcome: 'success',
+  objects: [{ objectApiName: 'Account', created: 3, updated: 0, deleted: 0, failed: 0 }],
+  details: {},
+  timestamp: '2026-12-01T10:00:00.000Z',
+  ...over,
+});
+
+describe('auditTrailFolderOf', () => {
+  it('is audit/ in the folder SANDFORGE_JOURNAL_DIR names, else in .sandforge of the home', () => {
+    expect(auditTrailFolderOf({ SANDFORGE_JOURNAL_DIR: '/var/journals' })).toBe(
+      join('/var/journals', 'audit'),
+    );
+    expect(auditTrailFolderOf({ SANDFORGE_JOURNAL_DIR: '  ' })).toMatch(/\.sandforge[\\/]audit$/);
+  });
+});
+
+describe('appendDiskAuditEntry', () => {
+  it('adds one line per run, each marked by where the run was started', () => {
+    const dir = folder();
+    appendDiskAuditEntry(dir, entry({ id: 'a' }), 'cli');
+    appendDiskAuditEntry(dir, entry({ id: 'b' }), 'mcp');
+
+    const lines = readFileSync(auditTrailFileOf(dir), 'utf8').trim().split('\n');
+    expect(lines.map((line) => JSON.parse(line) as AuditLogEntry)).toEqual([
+      { ...entry({ id: 'a' }), surface: 'cli' },
+      { ...entry({ id: 'b' }), surface: 'mcp' },
+    ]);
+  });
+
+  it.runIf(process.platform !== 'win32')(
+    'keeps the folder and the file their owner’s alone: an entry names orgs and a hash of the user',
+    () => {
+      const dir = folder();
+      appendDiskAuditEntry(dir, entry(), 'cli');
+      expect(statSync(dir).mode & 0o777).toBe(0o700);
+      expect(statSync(auditTrailFileOf(dir)).mode & 0o777).toBe(0o600);
+    },
+  );
+
+  it('sets a full trail aside as the previous one and starts the next, both still read', () => {
+    const dir = folder();
+    mkdirSync(dir, { recursive: true });
+    const old = `${JSON.stringify({ ...entry({ id: 'old' }), surface: 'cli' })}\n`;
+    writeFileSync(auditTrailFileOf(dir), old.padEnd(DISK_TRAIL_MAX_BYTES + 1, ' '));
+
+    appendDiskAuditEntry(dir, entry({ id: 'new', timestamp: '2026-12-02T10:00:00.000Z' }), 'cli');
+
+    expect(readFileSync(auditTrailFileOf(dir), 'utf8').split('\n').filter(Boolean)).toHaveLength(1);
+    expect(existsSync(join(dir, 'trail.previous.jsonl'))).toBe(true);
+    expect(
+      diskAuditTrail(dir, () => undefined)
+        .read()
+        .map((e) => e.id),
+    ).toEqual(['old', 'new']);
+  });
+
+  it('adds to the full trail rather than set it aside while another process holds it', () => {
+    const dir = folder();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(auditTrailFileOf(dir), ''.padEnd(DISK_TRAIL_MAX_BYTES, '\n'));
+    writeFileSync(join(dir, 'trail.setting-aside'), '');
+
+    appendDiskAuditEntry(dir, entry(), 'cli');
+
+    expect(existsSync(join(dir, 'trail.previous.jsonl'))).toBe(false);
+    expect(diskAuditTrail(dir, () => undefined).read()).toHaveLength(1);
+  });
+});
+
+describe('diskAuditTrail', () => {
+  it('reads nothing from a folder no run wrote to', () => {
+    expect(diskAuditTrail(folder(), () => undefined).read()).toEqual([]);
+  });
+
+  it('reads the entries as their runs ended, whatever order two processes added them in', () => {
+    const dir = folder();
+    appendDiskAuditEntry(dir, entry({ id: 'later', timestamp: '2026-12-01T11:00:00.000Z' }), 'cli');
+    appendDiskAuditEntry(dir, entry({ id: 'first', timestamp: '2026-12-01T10:00:00.000Z' }), 'cli');
+
+    expect(
+      diskAuditTrail(dir, () => undefined)
+        .read()
+        .map((e) => e.id),
+    ).toEqual(['first', 'later']);
+  });
+
+  it('passes over a line that does not read as an entry, and says so once until the file changes', () => {
+    const dir = folder();
+    appendDiskAuditEntry(dir, entry({ id: 'kept' }), 'pipeline');
+    appendFileSync(auditTrailFileOf(dir), 'not json\n{"id":"x","surface":"panel"}\n');
+    const log = vi.fn();
+    const trail = diskAuditTrail(dir, log);
+
+    expect(trail.read().map((e) => e.id)).toEqual(['kept']);
+    trail.read();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]?.[0]).toMatch(/2 line\(s\) .* do not read/);
+
+    appendDiskAuditEntry(dir, entry({ id: 'next', timestamp: '2026-12-02T10:00:00.000Z' }), 'cli');
+    expect(trail.read().map((e) => e.id)).toEqual(['kept', 'next']);
+    expect(log).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses a line whose counts are not numbers: Reports renders them as counts', () => {
+    const dir = folder();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      auditTrailFileOf(dir),
+      `${JSON.stringify({
+        ...entry(),
+        surface: 'cli',
+        objects: [{ objectApiName: 'Account', created: 'many' }],
+      })}\n`,
+    );
+    expect(diskAuditTrail(dir, () => undefined).read()).toEqual([]);
+  });
+});
+
+describe('shareRunsOnDisk', () => {
+  it('marks the stores of a command line, read as each run is recorded, and no other', () => {
+    const shared = {};
+    let surface: 'cli' | 'mcp' = 'cli';
+    shareRunsOnDisk(shared, () => surface);
+
+    expect(sharedSurfaceOf(shared)).toBe('cli');
+    surface = 'mcp';
+    expect(sharedSurfaceOf(shared)).toBe('mcp');
+    expect(sharedSurfaceOf({})).toBeUndefined();
+  });
+});

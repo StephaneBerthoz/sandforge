@@ -37,6 +37,7 @@ import type {
 import { pipelineFileOrgRefs, registeredOrgType } from '@sandforge/shared';
 import { createPanelHost, type PanelHost, type PostedMessage } from './panelHost.js';
 import { fileConfigStore } from './fileConfigStore.js';
+import { setCommandLineSurface } from './auditTrail.js';
 import { journalDirOf } from './journalDir.js';
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
 import type { InfraServices } from '../src/bridge/ExtensionHandlers.js';
@@ -105,6 +106,8 @@ function declined(orgName: string | undefined, tier: SafetyTier): string | undef
  */
 export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
   const journalDir = options.journalDir ?? journalDirOf();
+  // The runs of its steps, in this machine's audit trail, are a pipeline's.
+  setCommandLineSurface('pipeline');
   const backupDir = options.backupDir ?? defaultBackupStoreOf();
   const refused = openBackupStore(backupDir);
   if (refused !== undefined) throw new Error(refused);

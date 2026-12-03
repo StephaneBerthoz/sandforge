@@ -251,6 +251,7 @@ import {
   storageCountedWords,
 } from '../src/modules/forge/ForgeRunGate.js';
 import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
+import { auditRemovalRun, auditSyncRun } from './auditTrail.js';
 import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
 import {
   NO_APEX_IN_PRODUCTION,
@@ -3216,6 +3217,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // and the run partial.
   sayReadCuts();
   const ended = statusWithReadCuts(result.status, [...readCuts.values()]);
+  if (!args.dryRun && typed)
+    auditSyncRun(kept.runId, typed.id, { ...result, status: ended }, targetSession);
 
   if (args.json) {
     process.stdout.write(
@@ -4582,6 +4585,18 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       outcome.result.undeleted ?? [],
     ),
   });
+  auditRemovalRun(
+    'sync',
+    run.runId,
+    org.id,
+    status,
+    withRestoreAudit(
+      removalAuditObjects(outcome.result.objects),
+      outcome.result.restored ?? [],
+      outcome.result.undeleted ?? [],
+    ),
+    session,
+  );
   if (args.json) for (const line of setsRefusedLines(emptied, args.target)) say(line);
   const objects = emptied.object
     ? [...outcome.result.objects, emptied.object]

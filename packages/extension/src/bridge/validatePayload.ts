@@ -2164,6 +2164,8 @@ export const reportsAuditPayloadSchema = z
   .object({
     module: z.string().min(1).max(50).optional(),
     orgId: orgIdSchema.optional(),
+    // The runs from then on: what Home counts over its last seven days.
+    since: z.iso.datetime({ offset: true }).optional(),
     // Nothing past what the trail keeps is worth asking for.
     offset: z.number().int().min(0).max(AUDIT_TRAIL_LIMIT).optional(),
     limit: z.number().int().min(1).max(AUDIT_TRAIL_LIMIT).optional(),

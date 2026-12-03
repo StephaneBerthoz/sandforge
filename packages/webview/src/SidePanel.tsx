@@ -37,6 +37,7 @@ import { useVSCodeApi } from './hooks/useVSCodeApi';
 import { useRecentOpsFeed } from './hooks/useRecentOpsFeed';
 import { useRecentOpsStore } from './stores/useRecentOpsStore';
 import type { RecentOp } from './stores/useRecentOpsStore';
+import { lastRunAnswerOf, type LastRunAnswer, type RunStatus } from './utils/auditRuns';
 import { useOrgStore } from './stores/useOrgStore';
 import { useFavoritesStore } from './stores/useFavoritesStore';
 import { isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
@@ -46,19 +47,21 @@ import type { OrgListResponse, OrgPageAction, RecoveryProgress } from '@sandforg
  * The word each status is read by: the one Home's badges print, so a status
  * reads the same on both.
  */
-const STATUS_NAME_KEYS: Record<RecentOp['status'], string> = {
+const STATUS_NAME_KEYS: Record<RunStatus, string> = {
   success: 'home.opStatus.success',
   partial: 'home.opStatus.partial',
   failed: 'home.opStatus.failed',
   running: 'home.opStatus.running',
   cancelled: 'home.opStatus.cancelled',
+  stopped: 'home.opStatus.stopped',
+  unsettled: 'home.opStatus.unsettled',
 };
 
 /**
  * Status icon of an operation, beside the word that says its status: hidden
  * from a screen reader, which reads the word.
  */
-const StatusIcon: React.FC<{ status: RecentOp['status'] }> = ({ status }) => {
+const StatusIcon: React.FC<{ status: RunStatus }> = ({ status }) => {
   const hidden = { 'aria-hidden': true } as const;
   switch (status) {
     case 'success':
@@ -69,11 +72,15 @@ const StatusIcon: React.FC<{ status: RecentOp['status'] }> = ({ status }) => {
           {...hidden}
         />
       );
+    // Partial; stopped before it wrote, or sent and left running in the org:
+    // a run the trail keeps, which neither the tick nor the cross says.
     case 'partial':
+    case 'stopped':
+    case 'unsettled':
       return (
         <AlertCircle
           className="w-3.5 h-3.5 text-status-warning"
-          data-testid="op-status-partial"
+          data-testid={`op-status-${status}`}
           {...hidden}
         />
       );
@@ -468,6 +475,12 @@ export const SidePanel: React.FC = () => {
   const [lastCheckpoint, setLastCheckpoint] = useState<LastCheckpointAnswer | null>(null);
   /** Moved on each minute, so the line's age is written again. */
   const [, setAgeTick] = useState(0);
+  /**
+   * The extension's last answer for the Activity line: the last run that
+   * wrote to the org selected, from this machine's audit trail. Shown only
+   * while it is of the org selected.
+   */
+  const [lastRun, setLastRun] = useState<LastRunAnswer | null>(null);
 
   /** Sorted orgs: connected first, then alphabetical by alias/username within each group. */
   const sortedOrgs = useMemo(() => {
@@ -580,6 +593,10 @@ export const SidePanel: React.FC = () => {
         const answer = lastCheckpointAnswerOf(msg.payload);
         if (answer) setLastCheckpoint(answer);
       }
+      if (msg.type === 'sidebar:lastRun') {
+        const answer = lastRunAnswerOf(msg.payload);
+        if (answer) setLastRun(answer);
+      }
       // The refreshed sandboxes, told with the org list and at each change.
       if (msg.type === 'sidebar:afterRefresh') {
         const told = afterRefreshOf(msg.payload);
@@ -614,6 +631,27 @@ export const SidePanel: React.FC = () => {
     lastCheckpointOffered && lastCheckpoint?.orgId === selectedOrgId
       ? lastCheckpoint.checkpoint
       : undefined;
+
+  /**
+   * The Activity line's last run is asked of the org selected, again each
+   * minute — a run of the command line shows — and each time a run of this
+   * window ends.
+   */
+  const endedHere = ops.filter((op) => op.status !== 'running').length;
+  useEffect(() => {
+    if (selectedOrgId === null) return;
+    const ask = (): void =>
+      vscodeApi.postMessage({ type: 'sidebar:requestLastRun', payload: { orgId: selectedOrgId } });
+    ask();
+    const timer = setInterval(ask, LAST_CHECKPOINT_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [selectedOrgId, endedHere, vscodeApi]);
+  /**
+   * Told by the extension, the last run of the org selected, or none; not
+   * yet told — an extension that does not answer it —, the last run this
+   * view saw.
+   */
+  const toldRun = lastRun !== null && lastRun.orgId === selectedOrgId ? lastRun : undefined;
 
   /**
    * Send navigation message to extension host via vscode API. The launcher's
@@ -666,8 +704,17 @@ export const SidePanel: React.FC = () => {
    * group copies from one org to another, and fewer than two are connected.
    */
   const needsSecondOrg = orgsLoaded && orgs.length > 0 && connectedCount < 2;
-  /** The run in flight, else the last one: one line, which opens its module. */
-  const activity = runningOp ?? lastOp;
+  /**
+   * The run in flight, else the last one that wrote to the org selected: one
+   * line, which opens its module. The last one was the last this view had
+   * seen, and the line was gone at each reload.
+   */
+  const activity: { route: ModuleRoute; status?: RunStatus; timestamp: number } | undefined =
+    runningOp
+      ? { route: runningOp.type, status: runningOp.status, timestamp: runningOp.timestamp }
+      : toldRun
+        ? toldRun.run
+        : lastOp && { route: lastOp.type, status: lastOp.status, timestamp: lastOp.timestamp };
 
   return (
     <div
@@ -1241,15 +1288,17 @@ export const SidePanel: React.FC = () => {
               'text-text-primary hover:bg-surface-2 transition-colors',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sf-accent)',
             )}
-            onClick={() => navigate(activity.type)}
-            title={t('home.openOpModule', { module: t(`nav.${activity.type}`) })}
+            onClick={() => navigate(activity.route)}
+            title={t('home.openOpModule', { module: t(`nav.${activity.route}`) })}
             data-testid={
               activity.status === 'running' ? 'sidepanel-running-op' : 'sidepanel-last-op'
             }
           >
-            <StatusIcon status={activity.status} />
+            {activity.status !== undefined && <StatusIcon status={activity.status} />}
             <span className="text-xs truncate flex-1 min-w-0">
-              {`${t(`nav.${activity.type}`)} · ${t(STATUS_NAME_KEYS[activity.status])}`}
+              {activity.status !== undefined
+                ? `${t(`nav.${activity.route}`)} · ${t(STATUS_NAME_KEYS[activity.status])}`
+                : t(`nav.${activity.route}`)}
             </span>
             {activity.status !== 'running' && (
               <span className="text-[10px] text-text-secondary shrink-0">

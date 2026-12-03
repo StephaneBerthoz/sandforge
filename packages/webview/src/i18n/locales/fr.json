@@ -3850,6 +3850,12 @@
         "sandbox_refresh": "rafraîchissement d'une sandbox",
         "deployment_complete": "déploiement terminé"
       }
+    },
+    "surface": {
+      "panel": "Panneau VS Code",
+      "cli": "Ligne de commande",
+      "mcp": "Outil MCP",
+      "pipeline": "Pipeline"
     }
   },
   "settings": {
@@ -4596,7 +4602,9 @@
       "running": "En cours",
       "paused": "En pause",
       "failed": "Échouée",
-      "cancelled": "Annulée"
+      "cancelled": "Annulée",
+      "stopped": "Arrêtée",
+      "unsettled": "Laissée en cours"
     },
     "openSeed": "Ouvrir Seed",
     "openSync": "Ouvrir Sync",
@@ -4641,7 +4649,10 @@
       "validate": "Cet espace de travail déclare ses données de test dans {{file}}. Vérifiez-le sans atteindre aucune org :",
       "copy": "Copier la ligne de commande",
       "copied": "Copié"
-    }
+    },
+    "runsFromThisMachine": "Exécutions qui ont écrit dans {{org}}, enregistrées sur cette machine",
+    "runsFromThisMachineAll": "Exécutions qui ont écrit dans une org, enregistrées sur cette machine",
+    "runsNotRead": "Les exécutions enregistrées sur cette machine n’ont pas pu être lues : Rapports dit pourquoi."
   },
   "commandPalette": {
     "placeholder": "Rechercher des commandes...",

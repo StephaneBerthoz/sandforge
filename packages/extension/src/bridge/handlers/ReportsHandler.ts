@@ -13,8 +13,18 @@ import {
   reportsLineagePayloadSchema,
   validatePayload,
 } from '../validatePayload.js';
-import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
+import { machineTrail, type MachineTrail } from '../../modules/audit/machineTrail.js';
+
+/** Where Reports reads besides the window's store. */
+export interface ReportsOptions {
+  /**
+   * The folder of this machine's trail on disk, where the command line, the
+   * MCP tools and the pipelines record their runs; by default the one the
+   * journal folder holds.
+   */
+  auditFolder?: string;
+}
 
 /** Message types handled by ReportsHandler. */
 const REPORTS_TYPES = new Set(['reports:list', 'reports:audit', 'reports:lineage']);
@@ -78,13 +88,25 @@ function forgeObjectCount(run: ForgeExecutionResult): number {
  * So the reports add no persistence, call no org, and invent no number: they
  * read two arrays and reshape them. The audit trail and the lineage are read
  * the same way, from the stores every write path records its run into when it
- * ends (`recordWriteRun`).
+ * ends (`recordWriteRun`): the audit trail of the window's, and this
+ * machine's trail on disk, where the runs of the command line, of the MCP
+ * tools and of the pipelines are, each entry marked by where it was started
+ * (`machineTrail.ts`).
  */
 export class ReportsHandler implements DomainHandler {
+  /** The runs of this machine, read again only once the trail on disk has changed. */
+  private readonly trail: MachineTrail;
+
   /** @param deps - Injected handler dependencies. */
   constructor(
     private readonly deps: Pick<HandlerDeps, 'nextId' | 'broker' | 'log' | 'configStore'>,
-  ) {}
+    options: ReportsOptions = {},
+  ) {
+    this.trail = machineTrail(deps.configStore, {
+      ...(options.auditFolder !== undefined ? { folder: options.auditFolder } : {}),
+      log: deps.log,
+    });
+  }
 
   /**
    * Handle an incoming bridge message.
@@ -109,12 +131,15 @@ export class ReportsHandler implements DomainHandler {
     }
   }
 
-  /** One page of the audit trail, newest first, for a module or an org when asked. */
+  /**
+   * One page of the audit trail, newest first, for a module, an org or a
+   * time on when asked: the window's runs and the trail on disk together.
+   */
   private handleAudit(msg: InboundRequest): void {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const query = validatePayload(reportsAuditPayloadSchema, msg, 'reports:error', this.deps);
     if (query === null) return;
-    const page = new AuditTrailStore(this.deps.configStore).list(query ?? {});
+    const page = this.trail.list(query ?? {});
     this.deps.log(`[ReportsHandler] audit trail: ${page.entries.length} of ${page.total} entries`);
     this.deps.broker.postToWebview(
       buildResponse(this.deps, msg, 'reports:audit:response', { ...page }),

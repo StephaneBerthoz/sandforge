@@ -1,5 +1,5 @@
 import type * as vscode from 'vscode';
-import type { OrgListResponse, RecoveryProgress } from '@sandforge/shared';
+import type { AuditOutcome, OrgListResponse, RecoveryProgress } from '@sandforge/shared';
 import { sidepanelLocaleSubset } from '@sandforge/shared';
 import { join } from 'node:path';
 import { buildWebviewHtml } from './webviewHtml';
@@ -19,6 +19,19 @@ export interface SidebarLastCheckpoint {
   name: string;
   /** When its take ended, on the org's clock. */
   takenAt: string;
+}
+
+/**
+ * The last run that wrote to an org, as the launcher's Activity line names
+ * it: its module, how it ended, and when. Read from this machine's audit
+ * trail, whichever surface started it, so it is still there once the window
+ * is reloaded.
+ */
+export interface SidebarLastRun {
+  id: string;
+  module: string;
+  outcome?: AuditOutcome;
+  timestamp: string;
 }
 
 /**
@@ -109,6 +122,14 @@ export type SidebarOutboundMessage =
       type: 'sidebar:lastCheckpoint';
       /** The org asked about, and its latest usable checkpoint: none, no line. */
       payload: { orgId: string; checkpoint?: SidebarLastCheckpoint };
+    }
+  | {
+      type: 'sidebar:lastRun';
+      /**
+       * The org asked about, and the last run that wrote to it, as this
+       * machine's audit trail keeps it: none, no line.
+       */
+      payload: { orgId: string; run?: SidebarLastRun };
     }
   | {
       type: 'sidebar:afterRefresh';
@@ -214,6 +235,12 @@ export class SidebarViewProvider {
      * click on SandForge's icon opens Home beside the launcher.
      */
     private onShown?: () => void,
+    /**
+     * The last run that wrote to an org, read from this machine's audit
+     * trail (`machineTrail.ts`): the launcher's Activity line once no run is
+     * in flight.
+     */
+    private lastRunGetter?: (orgId: string) => SidebarLastRun | undefined,
   ) {
     this.afterRefreshSubscription = afterRefreshSource?.onDidChange(() => this.tellAfterRefresh());
   }
@@ -340,6 +367,21 @@ export class SidebarViewProvider {
         const orgId = payload?.orgId;
         if (typeof orgId === 'string' && orgId !== '') {
           void this.answerLastCheckpoint(orgId);
+        }
+      }
+
+      // The Activity line: the last run that wrote to the org selected. A
+      // trail that cannot be read answers no run, as an org with none.
+      if (type === 'sidebar:requestLastRun' && this.lastRunGetter) {
+        const orgId = payload?.orgId;
+        if (typeof orgId === 'string' && orgId !== '') {
+          let run: SidebarLastRun | undefined;
+          try {
+            run = this.lastRunGetter(orgId);
+          } catch {
+            run = undefined;
+          }
+          this.postMessage({ type: 'sidebar:lastRun', payload: run ? { orgId, run } : { orgId } });
         }
       }
 

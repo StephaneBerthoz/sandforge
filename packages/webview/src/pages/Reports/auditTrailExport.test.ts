@@ -71,6 +71,18 @@ describe('auditTrailCsv', () => {
     expect(cells(lines[2])[0]).toBe('2026-10-06T09:00:00.000Z');
   });
 
+  it('says where each run was started in a last column, the others where a sheet reads them', () => {
+    const [header, fromCli, unsaid] = auditTrailCsv([
+      { ...forgeRun, surface: 'cli' },
+      hostile,
+    ]).split('\n');
+
+    expect(cells(header).at(-1)).toBe('Started from');
+    expect(cells(header).at(-2)).toBe('Details');
+    expect(cells(fromCli).at(-1)).toBe('cli');
+    expect(cells(unsaid).at(-1)).toBe('');
+  });
+
   it('says how the run was set up, a column each, and what it did per object', () => {
     const [header, line] = auditTrailCsv([forgeRun]).split('\n');
     const byColumn = Object.fromEntries(cells(header).map((name, i) => [name, cells(line)[i]]));

@@ -62,6 +62,9 @@ const HEADER = [
   'Objects',
   'Left by',
   'Details',
+  // Where the run was started: panel, cli, mcp or pipeline. Last, so the
+  // columns a sheet already reads keep their places.
+  'Started from',
 ];
 
 /** A yes or a no, or nothing when the entry says neither. */
@@ -140,6 +143,7 @@ function row(entry: AuditLogEntry): Array<string | number | undefined> {
     (entry.objects ?? []).map(objectCell).join('; '),
     entry.leftBy,
     detailsCell(entry.details),
+    entry.surface,
   ];
 }
 

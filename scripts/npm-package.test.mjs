@@ -140,10 +140,11 @@ test('each old name says the command that runs now, in the words a reader types,
 });
 
 test('sandforge users is the sixteenth command: an alias of its own, an sf command made from TOOLS, and a redirect', () => {
-  // 1.82.0 adds users to the fifteen of 1.81.0: every list below is made
-  // from the scripts of cli/ and the dispatcher's TOOLS, none written by hand.
+  // 1.82.0 adds users to the fifteen of 1.81.0, and 1.87.0 audit, the
+  // seventeenth: every list below is made from the scripts of cli/ and the
+  // dispatcher's TOOLS, none written by hand.
   const tools = toolNames();
-  assert.equal(tools.length, 16, `the commands: ${tools.join(', ')}`);
+  assert.equal(tools.length, 17, `the commands: ${tools.join(', ')}`);
   assert.ok(tools.includes('users'), 'positive control: 1.82.0 has sandforge users');
 
   const published = JSON.parse(readFileSync(join(built.out, 'package.json'), 'utf8'));
@@ -157,7 +158,7 @@ test('sandforge users is the sixteenth command: an alias of its own, an sf comma
     JSON.parse(readFileSync(join(built.out, 'oclif.manifest.json'), 'utf8')).commands,
   );
   const ofTools = commands.filter((id) => id !== 'sandforge' && id !== 'sandforge:hardis-commands');
-  assert.equal(ofTools.length, 16);
+  assert.equal(ofTools.length, 17);
   assert.deepEqual(ofTools.sort(), tools.map((tool) => `sandforge:${tool}`).sort());
 
   const redirect = redirects.packages.find((each) => each.tool === 'users');
@@ -169,7 +170,7 @@ test('sandforge users is the sixteenth command: an alias of its own, an sf comma
     redirectMessage('users'),
     'sandforge-users is now `npx sandforge users`. Nothing was run.\n',
   );
-  assert.equal(redirects.packages.length, 16);
+  assert.equal(redirects.packages.length, 17);
 });
 
 test('the redirects move with the version of the package, which bump-version.sh moves', () => {

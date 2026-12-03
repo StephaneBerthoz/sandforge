@@ -10,6 +10,7 @@ import {
   sidebarAfterRefreshSource,
   type SidebarAfterRefreshSource,
   type SidebarLastCheckpoint,
+  type SidebarLastRun,
 } from './SidebarViewProvider';
 import { SIDEBAR_ROUTE_COMMANDS } from '../composition/moduleCommands';
 import { MessageBroker } from '../bridge/MessageBroker';
@@ -562,6 +563,68 @@ describe('SidebarViewProvider', () => {
       expect(await ask('org-1')).toEqual({ orgId: 'org-1' });
       expect(await ask('org-1')).toEqual({ orgId: 'org-1', checkpoint: CHECKPOINT });
       expect(getter).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('the Activity line', () => {
+    const RUN: SidebarLastRun = {
+      id: 'e-1',
+      module: 'seed',
+      outcome: 'success',
+      timestamp: '2026-12-01T10:00:00.000Z',
+    };
+
+    /** A provider whose Activity line is read by `read`. */
+    function providerReading(read: (orgId: string) => SidebarLastRun | undefined) {
+      const provider = new SidebarViewProvider(
+        extensionUri,
+        uriJoinPath,
+        executeCommand,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        read,
+      );
+      provider.resolveWebviewView(mockWebviewView as never, {} as never, {} as never);
+      return provider;
+    }
+
+    /** The answers posted for the line, in order. */
+    const answers = (): unknown[] =>
+      vi
+        .mocked(mockWebview.postMessage as (message: { type: string; payload: unknown }) => void)
+        .mock.calls.map(([message]) => message)
+        .filter((message) => message.type === 'sidebar:lastRun')
+        .map((message) => message.payload);
+
+    it("answers the last run that wrote to the org, from this machine's trail, and none for an org with none", () => {
+      const read = vi.fn((orgId: string) => (orgId === 'org-1' ? RUN : undefined));
+      providerReading(read);
+
+      messageHandler!({ type: 'sidebar:requestLastRun', payload: { orgId: 'org-1' } });
+      messageHandler!({ type: 'sidebar:requestLastRun', payload: { orgId: 'org-2' } });
+      messageHandler!({ type: 'sidebar:requestLastRun', payload: {} });
+
+      expect(answers()).toEqual([{ orgId: 'org-1', run: RUN }, { orgId: 'org-2' }]);
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it('answers no run when the trail cannot be read', () => {
+      providerReading(() => {
+        throw new Error('unreadable');
+      });
+
+      messageHandler!({ type: 'sidebar:requestLastRun', payload: { orgId: 'org-1' } });
+
+      expect(answers()).toEqual([{ orgId: 'org-1' }]);
     });
   });
 

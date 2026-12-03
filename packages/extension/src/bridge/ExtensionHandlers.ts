@@ -96,6 +96,13 @@ import { SyncScheduleHandler } from './handlers/SyncScheduleHandler.js';
 import { RealtimeHandler } from './handlers/RealtimeHandler.js';
 import { FileHandler } from './handlers/FileHandler.js';
 import { ReportsHandler } from './handlers/ReportsHandler.js';
+import {
+  lastRunOf,
+  machineTrail,
+  type LastRun,
+  type MachineTrail,
+} from '../modules/audit/machineTrail.js';
+import { wireHasFilledContext } from '../modules/audit/hasFilledContext.js';
 import { SmartActionHandler } from './handlers/SmartActionHandler.js';
 import { ExecutionHandler } from './handlers/ExecutionHandler.js';
 import { I18nHandler } from './handlers/I18nHandler.js';
@@ -811,6 +818,31 @@ export class ExtensionHandlers {
    */
   latestCheckpointOf(orgId: string): Promise<LatestUsableCheckpoint | undefined> {
     return this.checkpointHandler.latestUsableOf(orgId);
+  }
+
+  /** The runs this machine recorded, the panel's and the command line's, read once asked. */
+  private machineRuns?: MachineTrail;
+
+  private runsOfThisMachine(): MachineTrail {
+    this.machineRuns ??= machineTrail(this.handlerDeps.configStore, { log: this.handlerDeps.log });
+    return this.machineRuns;
+  }
+
+  /**
+   * The last run that wrote to an org, from this machine's audit trail,
+   * whichever surface started it: the side bar's Activity line names it.
+   */
+  lastRunOf(orgId: string): LastRun | undefined {
+    return lastRunOf(this.runsOfThisMachine(), orgId);
+  }
+
+  /**
+   * Tick the walkthrough's Fill step once a seed has succeeded, from the
+   * trail or as this window records one (`sandforge.hasFilled`). Call once
+   * from extension.ts; dispose with the extension.
+   */
+  wireFillStep(): { dispose(): void } {
+    return wireHasFilledContext(this.runsOfThisMachine(), this.executeCommand);
   }
 
   /**

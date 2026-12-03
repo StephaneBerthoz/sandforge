@@ -99,6 +99,13 @@ export type AuditOutcome =
 export type GuardDecision = 'allowed' | 'confirmed' | 'declined' | 'refused';
 
 /**
+ * Where a run was started: the editor's panel, a command line typed or
+ * scripted (`sandforge seed`, `sandforge env apply`…), a tool an AI agent
+ * called through `sandforge mcp`, or a step of `sandforge pipeline run`.
+ */
+export type AuditSurface = 'panel' | 'cli' | 'mcp' | 'pipeline';
+
+/**
  * What one run did to one object of the org it wrote, in counts.
  *
  * Counts only, never a record, an id or a field value: an audit trail that
@@ -285,6 +292,13 @@ export interface AuditLogEntry {
   beforeRun?: AuditBeforeRun;
   /** Of a run whose plan was fitted to the target's storage, what the fit kept; see {@link AuditFit}. */
   fit?: AuditFit;
+  /**
+   * Where the run was started. A command line's run, an MCP tool's and a
+   * pipeline step's are kept in this machine's trail on disk, which Reports
+   * reads beside the panel's own; an entry the panel recorded says nothing
+   * here, and is listed as the panel's.
+   */
+  surface?: AuditSurface;
   details: Record<string, unknown>;
   timestamp: ISODateString;
   ipAddress?: string;

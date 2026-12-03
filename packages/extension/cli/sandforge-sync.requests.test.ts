@@ -43,6 +43,7 @@ import { makeConn } from './sfSession.js';
 import { main, syncApiRequestsJson } from './sandforge-sync.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 import { SyncOrchestrator } from '../src/modules/sync/SyncOrchestrator.js';
+import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import {
   noteStorageBegun,
   noteStorageSaid,
@@ -677,6 +678,25 @@ describe('sandforge-sync, what it writes, for the storage gates of its target', 
   afterEach(() => {
     process.exitCode = undefined;
     vi.restoreAllMocks();
+  });
+
+  it("adds its entry to this machine's audit trail, which Reports lists, with what it did per object", async () => {
+    // A sync from a terminal left no entry anywhere: Reports and Home said
+    // nothing of what it wrote.
+    orgs();
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const before = trail().length;
+
+    await main(argv('--json'));
+
+    const added = trail().slice(before);
+    expect(added.map((e) => [e.action, e.module, e.outcome, e.surface, e.orgId])).toEqual([
+      ['sync_execute', 'sync', 'success', 'cli', ORG_ID],
+    ]);
+    expect(added[0]?.objects).toEqual([
+      { objectApiName: 'Account', created: 150, updated: 0, deleted: 0, failed: 0 },
+    ]);
+    expect(added[0]?.orgAlias).toBe('TGT');
   });
 
   it('notes before its first write what its gate let it through to write, and its end closes it', async () => {

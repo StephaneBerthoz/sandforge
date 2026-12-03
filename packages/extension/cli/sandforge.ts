@@ -23,6 +23,7 @@ import { commandOf } from './invocation.js';
 
 /** Every script of this folder, by the name `sandforge` takes, with what it does. */
 export const TOOLS = {
+  audit: "list the runs that wrote to an org, from this machine's audit trail",
   autopilot: 'run an Autopilot copy between two orgs',
   backup: 'take and restore DataOps snapshots',
   checkpoint: "take a checkpoint of an org's data, and rewind the org to it",

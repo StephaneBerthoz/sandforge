@@ -12,7 +12,14 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useRecentOpsStore } from '../../stores/useRecentOpsStore';
 import { HomePage } from './HomePage';
 import { OrgSafetyTier } from '@sandforge/shared';
-import type { ApiLimit, RecoveryProgress, RecoveryStepId, SalesforceOrg } from '@sandforge/shared';
+import type {
+  ApiLimit,
+  AuditFacets,
+  AuditLogEntry,
+  RecoveryProgress,
+  RecoveryStepId,
+  SalesforceOrg,
+} from '@sandforge/shared';
 
 /* ------------------------------------------------------------------ */
 /* Mock bridge hooks                                                   */
@@ -42,6 +49,43 @@ let mockCheckpointListState = {
   refetch: mockRefetch,
 };
 
+/** What `reports:audit` answers: the runs this machine's audit trail keeps. */
+type AuditState = {
+  data: { entries: AuditLogEntry[]; total: number; offset: number; facets: AuditFacets } | null;
+  loading: boolean;
+  error: string | null;
+  refetch: () => void;
+};
+
+/** The answer to the tile's read of the newest runs. */
+let mockRecentRunsState: AuditState;
+/** The answer to the KPI's read of the last seven days (the request that gives `since`). */
+let mockWeekRunsState: AuditState;
+
+/** The trail's answer holding `entries`, `total` of them by default. */
+function auditAnswer(entries: AuditLogEntry[], total = entries.length): AuditState {
+  return {
+    data: { entries, total, offset: 0, facets: { modules: [], orgs: [] } },
+    loading: false,
+    error: null,
+    refetch: mockRefetch,
+  };
+}
+
+/** A run as the audit trail keeps it. */
+function auditEntry(over: Partial<AuditLogEntry> = {}): AuditLogEntry {
+  return {
+    id: 'e-1',
+    action: 'seed_execute',
+    module: 'seed',
+    orgId: 'org-1',
+    outcome: 'success',
+    details: {},
+    timestamp: new Date(Date.now() - 60_000).toISOString(),
+    ...over,
+  };
+}
+
 /** Request types seen by useBridgeQuery, in call order. */
 const bridgeQueryCalls: Array<{ requestType: string; payload: unknown; skip: boolean }> = [];
 
@@ -53,6 +97,9 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
   ) => {
     bridgeQueryCalls.push({ requestType, payload, skip: options?.skip ?? false });
     if (requestType === 'checkpoint:list') return mockCheckpointListState;
+    if (requestType === 'reports:audit') {
+      return payload?.['since'] !== undefined ? mockWeekRunsState : mockRecentRunsState;
+    }
     return requestType === 'monitor:refresh' ? mockMonitorState : mockOrgListState;
   },
 }));
@@ -186,6 +233,8 @@ describe('HomePage', () => {
       error: null,
       refetch: mockRefetch,
     };
+    mockRecentRunsState = auditAnswer([]);
+    mockWeekRunsState = auditAnswer([]);
     mockSmartActionState = {
       recommendation: null,
       loading: false,
@@ -602,7 +651,7 @@ describe('HomePage', () => {
           id: 'op-1',
           type: 'sync',
           label: 'Sync Accounts',
-          status: 'success',
+          status: 'running',
           timestamp: '2026-09-23T10:00:00Z' as unknown as number,
         },
       ],
@@ -616,17 +665,9 @@ describe('HomePage', () => {
 
   it('opens the page of the module that ran an operation when its row is clicked', () => {
     // A "Failed — Sync Contacts" row led nowhere: it was a plain line.
-    useRecentOpsStore.setState({
-      ops: [
-        {
-          id: 'op-1',
-          type: 'sync',
-          label: 'Sync Contacts',
-          status: 'failed',
-          timestamp: Date.now() - 60_000,
-        },
-      ],
-    });
+    mockRecentRunsState = auditAnswer([
+      auditEntry({ action: 'sync_execute', module: 'sync', outcome: 'failure' }),
+    ]);
     render(<HomePage />);
 
     const row = within(screen.getByTestId('recent-ops-card')).getByRole('button', {
@@ -641,17 +682,7 @@ describe('HomePage', () => {
   it('names a run by its module and its status in the panel’s language, not by the extension’s English', async () => {
     // "Succeeded · Executing forge operation": the extension's phrase, in
     // English and in the present, for a run that had ended.
-    useRecentOpsStore.setState({
-      ops: [
-        {
-          id: 'op-1',
-          type: 'forge',
-          label: 'Executing forge operation',
-          status: 'success',
-          timestamp: Date.now() - 60_000,
-        },
-      ],
-    });
+    mockRecentRunsState = auditAnswer([auditEntry({ action: 'forge_execute', module: 'forge' })]);
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     try {
@@ -855,37 +886,84 @@ describe('HomePage', () => {
     expect(within(health).getAllByTestId('skeleton')).toHaveLength(3);
   });
 
-  it('should display recent ops from the store', () => {
-    useRecentOpsStore.setState({
-      ops: [
-        {
-          id: 'op-1',
-          type: 'seed',
-          label: 'Seed Accounts',
-          status: 'success',
-          timestamp: Date.now() - 120000,
-          recordCount: 100,
-        },
-      ],
-    });
+  it("lists the runs this machine's audit trail keeps of the org selected, which a reload does not empty", () => {
+    // The tile read a store of the runs this panel had seen, gone at each
+    // reload: "No recent operations" beside an org SandForge had just filled.
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    mockRecentRunsState = auditAnswer([auditEntry({ surface: 'cli' })]);
     render(<HomePage />);
+
     expect(screen.getByTestId('recent-op-module').textContent).toBe('Seed');
-    expect(screen.queryByText('Seed Accounts')).toBeNull();
     expect(screen.getAllByTestId('recent-op-item').length).toBe(1);
+    expect(screen.getByTestId('recent-ops-scope').textContent).toBe(
+      'Runs that wrote to DevSandbox, recorded on this machine',
+    );
+    expect(bridgeQueryCalls).toContainEqual({
+      requestType: 'reports:audit',
+      payload: { orgId: 'org-1', limit: 5 },
+      skip: false,
+    });
   });
 
-  it('says a partial op was partial, and not a success', () => {
+  it('leads with the runs in flight in this window, which no entry holds yet', () => {
     useRecentOpsStore.setState({
       ops: [
-        {
-          id: 'op-1',
-          type: 'seed',
-          label: 'Seed Accounts',
-          status: 'partial',
-          timestamp: Date.now() - 60000,
-        },
+        { id: 'op-2', type: 'sync', label: 'Sync', status: 'running', timestamp: Date.now() },
+        { id: 'op-1', type: 'seed', label: 'Seed', status: 'success', timestamp: Date.now() },
       ],
     });
+    mockRecentRunsState = auditAnswer([auditEntry({ module: 'forge', action: 'forge_execute' })]);
+    render(<HomePage />);
+
+    expect(screen.getAllByTestId('recent-op-module').map((cell) => cell.textContent)).toEqual([
+      'Sync',
+      'Forge',
+    ]);
+  });
+
+  it('names a run of a module no page goes by as recorded, and opens Reports on it', () => {
+    mockRecentRunsState = auditAnswer([
+      auditEntry({ module: 'realtime', action: 'realtime_sync' }),
+    ]);
+    render(<HomePage />);
+
+    const row = screen.getByTestId('recent-op-item');
+    expect(within(row).getByTestId('recent-op-module').textContent).toBe('realtime');
+    fireEvent.click(row);
+    expect(useAppStore.getState().currentRoute).toBe('reports');
+  });
+
+  it('says the runs could not be read when the trail did not answer, and no zero in the KPI', () => {
+    mockRecentRunsState = { data: null, loading: false, error: 'boom', refetch: mockRefetch };
+    mockWeekRunsState = { data: null, loading: false, error: 'boom', refetch: mockRefetch };
+    render(<HomePage />);
+
+    expect(screen.getByText(/could not be read/)).toBeDefined();
+    expect(screen.queryByText('No recent operations')).toBeNull();
+    expect(within(screen.getByTestId('home-kpi-row')).getAllByText('—').length).toBeGreaterThan(0);
+  });
+
+  it('counts in its KPI the runs that wrote to the org over seven days, as the trail counts them', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    mockWeekRunsState = auditAnswer([auditEntry()], 12);
+    render(<HomePage />);
+
+    const kpi = within(screen.getByTestId('home-kpi-row'));
+    expect(kpi.getByText('12')).toBeDefined();
+    expect(kpi.getByText('Runs that wrote to DevSandbox, recorded on this machine')).toBeDefined();
+    const week = bridgeQueryCalls.find(
+      (call) =>
+        call.requestType === 'reports:audit' &&
+        call.payload !== undefined &&
+        'since' in (call.payload as object),
+    );
+    const since = Date.parse((week?.payload as { since: string }).since);
+    expect(Date.now() - since).toBeGreaterThanOrEqual(7 * 24 * 60 * 60 * 1000 - 5_000);
+    expect(Date.now() - since).toBeLessThan(7 * 24 * 60 * 60 * 1000 + 5_000);
+  });
+
+  it('says a partial run was partial, and not a success', () => {
+    mockRecentRunsState = auditAnswer([auditEntry({ outcome: 'partial' })]);
 
     render(<HomePage />);
 
@@ -893,27 +971,22 @@ describe('HomePage', () => {
     expect(badge.className).toContain('bg-status-warning');
   });
 
-  it('says a cancelled op was cancelled, in the panel’s language and not as a success', async () => {
+  it('says a run stopped before it wrote was stopped, as Reports says it', () => {
+    mockRecentRunsState = auditAnswer([auditEntry({ outcome: 'stopped' })]);
+
+    render(<HomePage />);
+
+    const badge = within(screen.getByTestId('recent-op-item')).getByText('Stopped');
+    expect(badge.className).toContain('bg-status-warning');
+  });
+
+  it('says a cancelled run was cancelled, in the panel’s language and not as a success', async () => {
     // A cancelled backup or Forge discovery used to read as a success here,
     // and every status was printed as stored, in English.
-    useRecentOpsStore.setState({
-      ops: [
-        {
-          id: 'op-2',
-          type: 'dataops',
-          label: 'Backup 3 object(s)',
-          status: 'cancelled',
-          timestamp: Date.now() - 60000,
-        },
-        {
-          id: 'op-1',
-          type: 'seed',
-          label: 'Seed Accounts',
-          status: 'success',
-          timestamp: Date.now() - 120000,
-        },
-      ],
-    });
+    mockRecentRunsState = auditAnswer([
+      auditEntry({ id: 'e-2', module: 'dataops', action: 'backup_restore', outcome: 'cancelled' }),
+      auditEntry({ id: 'e-1' }),
+    ]);
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     try {

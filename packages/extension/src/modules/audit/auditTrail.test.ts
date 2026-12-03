@@ -1,17 +1,23 @@
 import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import type { AuditLogEntry, SalesforceOrg } from '@sandforge/shared';
 
 import {
   AUDIT_TRAIL_LIMIT,
   AuditTrailStore,
+  auditEntryOf,
   auditUserKey,
   emptyCounts,
   endRunBegun,
   noteRunBegun,
+  onRunRecorded,
   recordWriteRun,
 } from './auditTrail.js';
 import type { AuditDeps, WriteRun } from './auditTrail.js';
+import { diskAuditTrail, shareRunsOnDisk } from './diskAuditTrail.js';
 import { LineageStore } from './lineage.js';
 import { uncountedWritesOf } from '../forge/storageWritten.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -106,6 +112,18 @@ describe('AuditTrailStore', () => {
 
     const bySyncOnTarget = store.list({ module: 'sync', orgId: TARGET });
     expect(bySyncOnTarget.entries.map((e) => e.id)).toEqual(['d', 'a']);
+  });
+
+  it('keeps the entries from a time on when asked, and counts those alone: what Home counts over seven days', () => {
+    const store = new AuditTrailStore(openStore());
+    store.append(entry({ id: 'week-before', timestamp: '2026-11-20T10:00:00.000Z' }));
+    store.append(entry({ id: 'this-week', timestamp: '2026-11-30T10:00:00.000Z' }));
+    store.append(entry({ id: 'today', timestamp: '2026-12-03T09:00:00.000Z' }));
+
+    const week = store.list({ since: '2026-11-26T09:00:00.000Z', limit: 1 });
+
+    expect(week.entries.map((e) => e.id)).toEqual(['today']);
+    expect(week.total).toBe(2);
   });
 
   it('pages through the matching entries', () => {
@@ -506,5 +524,89 @@ describe('recordWriteRun', () => {
 
     expect(() => recordWriteRun(deps, run())).not.toThrow();
     expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('disk full'));
+  });
+
+  it("adds a command line's run to this machine's trail on disk, marked by where it was started, and the panel's to its store alone", () => {
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-journal-'));
+    const before = process.env['SANDFORGE_JOURNAL_DIR'];
+    process.env['SANDFORGE_JOURNAL_DIR'] = folder;
+    try {
+      const commandLine = makeDeps();
+      shareRunsOnDisk(commandLine.configStore, () => 'mcp');
+      recordWriteRun(commandLine, run({ operationId: 'op-cli' }));
+      recordWriteRun(makeDeps(), run({ operationId: 'op-panel' }));
+
+      const onDisk = diskAuditTrail(join(folder, 'audit'), () => undefined).read();
+      expect(onDisk.map((e) => [e.operationId, e.surface, e.orgAlias])).toEqual([
+        ['op-cli', 'mcp', 'target-sandbox'],
+      ]);
+      // The same entry in the command's own store, which no other reads.
+      expect(new AuditTrailStore(commandLine.configStore).list().entries[0]?.id).toBe(
+        onDisk[0]?.id,
+      );
+    } finally {
+      if (before === undefined) delete process.env['SANDFORGE_JOURNAL_DIR'];
+      else process.env['SANDFORGE_JOURNAL_DIR'] = before;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the entry in the store and says so apart when the trail on disk cannot be written', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-journal-'));
+    const before = process.env['SANDFORGE_JOURNAL_DIR'];
+    // A file where the trail's folder goes: nothing can be made under it.
+    writeFileSync(join(folder, 'audit'), '');
+    process.env['SANDFORGE_JOURNAL_DIR'] = folder;
+    try {
+      const deps = makeDeps();
+      shareRunsOnDisk(deps.configStore, () => 'cli');
+      recordWriteRun(deps, run());
+
+      expect(new AuditTrailStore(deps.configStore).list().total).toBe(1);
+      expect(deps.log).toHaveBeenCalledWith(
+        expect.stringMatching(/was not added to this machine's trail/),
+      );
+      expect(deps.log).not.toHaveBeenCalledWith(expect.stringMatching(/was not recorded/));
+    } finally {
+      if (before === undefined) delete process.env['SANDFORGE_JOURNAL_DIR'];
+      else process.env['SANDFORGE_JOURNAL_DIR'] = before;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('tells each entry it keeps to whoever listens, until they stop, and a run the guard stopped unrecorded to none', () => {
+    const told: AuditLogEntry[] = [];
+    const stop = onRunRecorded((recorded) => told.push(recorded));
+    try {
+      recordWriteRun(makeDeps(), run({ action: 'seed_execute', module: 'seed' }));
+      const deps = {
+        ...makeDeps(),
+        services: { getSandforgeSetting: <T>(): T => false as T },
+      };
+      recordWriteRun(deps, run({ outcome: 'stopped', guard: 'declined' }));
+    } finally {
+      stop();
+    }
+    recordWriteRun(makeDeps(), run());
+
+    expect(told.map((e) => [e.action, e.outcome])).toEqual([['seed_execute', 'success']]);
+  });
+});
+
+describe('auditEntryOf', () => {
+  it('is the entry recordWriteRun keeps, and nothing for a run the guard stopped while decisions are not kept', () => {
+    const now = new Date('2026-12-01T10:00:00.000Z');
+    const built = auditEntryOf(makeDeps(), run(), now);
+    const deps = makeDeps();
+    recordWriteRun(deps, run(), now);
+    const kept = new AuditTrailStore(deps.configStore).list().entries[0];
+
+    expect({ ...built, id: 'x' }).toEqual({ ...kept, id: 'x' });
+    expect(
+      auditEntryOf(
+        { ...makeDeps(), services: { getSandforgeSetting: <T>(): T => false as T } },
+        run({ outcome: 'stopped', guard: 'refused' }),
+      ),
+    ).toBeUndefined();
   });
 });

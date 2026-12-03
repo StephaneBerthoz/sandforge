@@ -33,6 +33,7 @@ import {
 import { CompareHandler } from '../src/bridge/handlers/CompareHandler.js';
 import { PipelineOrchestrator } from '../src/modules/automation/PipelineOrchestrator.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 
 /*
  * A pipeline file run whole: the Automation page's handler in the command
@@ -108,6 +109,13 @@ describe('sandforge pipeline run', () => {
     };
     expect(answer.status).toBe('completed');
     expect(world.env.records('Account')).toHaveLength(2);
+    // Its seed step's run in this machine's audit trail, which Reports lists
+    // as a pipeline's: its entry was kept in the command's own store alone.
+    expect(
+      diskAuditTrail(join(dir, 'journal', 'audit'), () => undefined)
+        .read()
+        .map((e) => [e.action, e.surface, e.outcome]),
+    ).toEqual([['seed_execute', 'pipeline', 'success']]);
     const takeBack = answer.steps.find((each) => each.name === 'Fill')?.takeBack;
     expect(takeBack).toMatch(/sandforge-seed\.ts --remove [0-9a-f-]+ --target UAT$/);
 

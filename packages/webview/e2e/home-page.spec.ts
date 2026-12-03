@@ -131,6 +131,41 @@ async function answerOrgList(
   }
 }
 
+/**
+ * Answer every `reports:audit` Home has sent with `entries`: the runs this
+ * machine's audit trail keeps, which the tile and the KPI read.
+ */
+async function answerAuditTrail(
+  page: import('@playwright/test').Page,
+  entries: ReadonlyArray<Record<string, unknown>>,
+): Promise<void> {
+  const asked = async () =>
+    page.evaluate(() => {
+      const msgs = (window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? [];
+      return msgs
+        .map((m) => {
+          const e = m as Record<string, unknown>;
+          return (e.payload as Record<string, unknown> | undefined) ?? e;
+        })
+        .filter((m) => m.type === 'reports:audit')
+        .map((m) => m.id as string);
+    });
+  await expect.poll(async () => (await asked()).length).toBeGreaterThan(0);
+  for (const correlationId of await asked()) {
+    await sendExtensionMessage(page, {
+      type: 'reports:audit:response',
+      id: `resp-${correlationId}`,
+      correlationId,
+      payload: {
+        entries,
+        total: entries.length,
+        offset: 0,
+        facets: { modules: [], orgs: [] },
+      },
+    });
+  }
+}
+
 test.describe('Home page', () => {
   test.beforeEach(async ({ page }) => {
     await injectVSCodeApiMock(page);
@@ -328,16 +363,20 @@ test.describe('Home page', () => {
 
   test('a recent operation opens the page of the module that ran it', async ({ page }) => {
     await answerOrgList(page, MOCK_ORGS);
-    await sendExtensionMessage(page, {
-      type: 'operation:started',
-      id: 'op-started',
-      payload: { operationId: 'op-sync', module: 'sync', description: 'Sync Contacts' },
-    });
-    await sendExtensionMessage(page, {
-      type: 'operation:failed',
-      id: 'op-failed',
-      payload: { operationId: 'op-sync', error: 'refused', retryable: false },
-    });
+    // The runs this machine's audit trail keeps, as Reports reads them: a
+    // run of a terminal as well, and still there once the panel is reloaded.
+    await answerAuditTrail(page, [
+      {
+        id: 'e-sync',
+        action: 'sync_execute',
+        module: 'sync',
+        orgId: DEV_SANDBOX.id,
+        outcome: 'failure',
+        surface: 'cli',
+        details: {},
+        timestamp: new Date(Date.now() - 60_000).toISOString(),
+      },
+    ]);
     const row = page.getByTestId('recent-op-item');
     // Named by its module and its status, in the panel's language: the
     // extension's own label is English.

@@ -348,6 +348,7 @@ import {
   recordWriteRun,
 } from '../src/modules/audit/auditTrail.js';
 import type { AuditDeps, WriteRun } from '../src/modules/audit/auditTrail.js';
+import { auditCliRun } from './auditTrail.js';
 import {
   RUN_CANCELLED,
   auditTalliesOf,
@@ -1367,8 +1368,10 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
   --files-as-is          accept that files are copied as they are: their
                          content cannot be anonymized. Required with --files
                          when --anonymize is on.
-  --audit <file>         record the run in an audit trail kept in <file>
-                         The entry the panel keeps in Reports -> Audit trail:
+  --audit <file>         keep a copy of the run's entry in <file>: every run
+                         adds it to this machine's audit trail, flag or not
+                         (sandforge audit). The entry the panel keeps in
+                         Reports -> Audit trail:
                          per object the records created, updated and lost,
                          the orgs, the outcome, the user as a hash of the
                          username, and, for a run refused before it wrote,
@@ -1513,8 +1516,8 @@ Remove what a run created:
                          MUTE_NO_RIGHT, MUTE_FAILED), objects its user may not
                          delete (UNDELETABLE_NOT_LEFT), an org that is not the
                          one the run wrote to (OTHER_ORG, its --preview too)
-  --audit <file>         record the removal, and the sweep, in the audit trail
-                         kept in <file>
+  --audit <file>         keep a copy of the removal's entry, and the sweep's,
+                         in <file>, beside this machine's audit trail
 
 Verify what a run created:
   --verify <file>        the summary a run printed with --json, saved to a file,
@@ -1559,8 +1562,8 @@ Verify what a run created:
                          one the run wrote to, exit 1, "refused": {"code",
                          "message"}, the code its line names: refused
                          (OTHER_ORG): ...
-  --audit <file>         record the verification in the audit trail kept in
-                         <file>
+  --audit <file>         keep a copy of the verification's entry in <file>,
+                         beside this machine's audit trail
 
 Environment:
   SANDFORGE_FORGE_PAGE_SIZE=<n>
@@ -4056,11 +4059,12 @@ export function auditDepsOf(path: string, orgs: ReadonlyMap<string, AuditedOrg>)
 }
 
 /**
- * Add one run's entry to the audit trail `--audit` keeps, as the panel adds
- * its own (`recordWriteRun`); nothing without the flag. A file that can no
- * longer be written is said, and the run's own outcome stands. With the flag
- * or without, what the run created and deleted is noted for the next storage
- * gate of its org (`noteRunWritten`), as the panel notes it.
+ * Add one run's entry to this machine's audit trail (`auditTrail.ts`), as the
+ * panel adds its own (`recordWriteRun`), and to the one `--audit` keeps, a
+ * copy. A file that can no longer be written is said, and the run's own
+ * outcome stands. With the flag or without, what the run created and deleted
+ * is noted for the next storage gate of its org (`noteRunWritten`), as the
+ * panel notes it.
  */
 function recordCliRun(
   path: string | undefined,
@@ -4069,6 +4073,7 @@ function recordCliRun(
 ): void {
   if (!path) {
     noteRunWritten(run);
+    auditCliRun(run, orgs);
     return;
   }
   try {
@@ -12592,8 +12597,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // before the run has cost anything. A dry run and a listing only read.
   let targetOrgId: string | undefined;
   /**
-   * The orgs the run's entry in the audit trail names, with --audit, by their
-   * own ids: the target once typed, the source typed for it alone.
+   * The orgs the run's entry in the audit trail names, by their own ids: the
+   * target once typed, the source typed for it alone.
    */
   const audited = new Map<string, AuditedOrg>();
   let sourceOrgId: string | undefined;
@@ -12622,9 +12627,10 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     typedTarget = target;
     targetOrgId = target.id;
     audited.set(target.id, { alias: args.target, username: targetOrg.username });
-    if (args.audit && !args.rehearse) {
-      sourceOrgId = (await typeOrg(conns.get(args.source)!)).id;
-      audited.set(sourceOrgId, { alias: args.source, username: sourceOrg.username });
+    if (!args.rehearse) {
+      sourceOrgId = (await typeOrg(conns.get(args.source)!).catch(() => undefined))?.id;
+      if (sourceOrgId)
+        audited.set(sourceOrgId, { alias: args.source, username: sourceOrg.username });
     }
     const refusal = productionRefusal(args.target, target, 'clone');
     if (refusal) {

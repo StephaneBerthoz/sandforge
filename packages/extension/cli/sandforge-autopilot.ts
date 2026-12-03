@@ -142,6 +142,7 @@ import {
   type DataStorage,
 } from '../src/modules/forge/ForgeRunGate.js';
 import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
+import { auditCliRun } from './auditTrail.js';
 import { beforeRunFailedWords } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
 import { apiRequestsLine, journalDirOf, targetAutomationReader } from './sandforge-clone.js';
 import { fitOfArgs, type CliFit } from './sandforge-seed.js';
@@ -1410,6 +1411,23 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const elapsedMs = Date.now() - t0;
   const interrupted = stop.signal.aborted;
   const status = autopilotRunStatus(result);
+  // Its entry in this machine's audit trail, which Reports and Home read.
+  if (typedTarget) {
+    auditCliRun(
+      {
+        action: 'autopilot_execute',
+        module: 'autopilot',
+        orgId: typedTarget.id,
+        operationId: `sandforge-autopilot-${t0}`,
+        outcome: interrupted || result.stopped === true ? 'cancelled' : status,
+        objects: [...created].map(([objectApiName, ids]) => ({
+          ...emptyCounts(objectApiName),
+          created: ids.length,
+        })),
+      },
+      { target: targetSession },
+    );
+  }
   // A run that died, or whose every record the target refused, exited 0 as
   // one that wrote them all: it only said so on a line of its summary.
   endWith(

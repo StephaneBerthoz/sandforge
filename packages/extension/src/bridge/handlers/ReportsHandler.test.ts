@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type {
+  AuditLogEntry,
   BaseMessage,
   ForgeExecutionResult,
   ForgeGraphNode,
@@ -14,6 +18,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
+import { appendDiskAuditEntry } from '../../modules/audit/diskAuditTrail.js';
 
 type Deps = Pick<HandlerDeps, 'nextId' | 'broker' | 'log' | 'configStore'>;
 
@@ -387,6 +392,60 @@ describe('ReportsHandler — audit trail and lineage', () => {
     expect(payload.entries.map((e) => e.operationId)).toEqual(['s-1']);
     expect(payload.total).toBe(2);
     expect(payload.facets.modules).toEqual(['forge', 'sync']);
+  });
+
+  it("lists the runs of the command line, of MCP tools and of pipelines beside the panel's, each marked by where it was started", async () => {
+    const { deps, posted, store } = makeRecordingDeps();
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-reports-'));
+    try {
+      recordRun(store, { operationId: 'panel-run' });
+      const later = Date.now() + 60_000;
+      const ran = (operationId: string, minutesLater: number): AuditLogEntry => ({
+        id: operationId,
+        action: 'seed_execute',
+        module: 'seed',
+        orgId: TARGET,
+        operationId,
+        outcome: 'success',
+        objects: [{ ...emptyCounts('Contact'), created: 9 }],
+        details: {},
+        timestamp: new Date(later + minutesLater * 60_000).toISOString(),
+      });
+      appendDiskAuditEntry(folder, ran('seed-from-terminal', 2), 'cli');
+      appendDiskAuditEntry(folder, ran('clone-from-agent', 1), 'mcp');
+
+      await new ReportsHandler(deps, { auditFolder: folder }).handle(
+        request('reports:audit', { orgId: TARGET }),
+      );
+
+      const payload = (
+        posted[0] as BaseMessage & {
+          payload: { entries: AuditLogEntry[]; total: number };
+        }
+      ).payload;
+      expect(payload.entries.map((e) => [e.operationId, e.surface])).toEqual([
+        ['seed-from-terminal', 'cli'],
+        ['clone-from-agent', 'mcp'],
+        ['panel-run', 'panel'],
+      ]);
+      expect(payload.total).toBe(3);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('counts the runs from a time on when asked: what Home counts over seven days', async () => {
+    const { deps, posted, store } = makeRecordingDeps();
+    recordRun(store, { operationId: 'now' });
+
+    await new ReportsHandler(deps).handle(
+      request('reports:audit', {
+        since: new Date(Date.now() + 60_000).toISOString(),
+      }),
+    );
+
+    const payload = (posted[0] as BaseMessage & { payload: AuditPayload }).payload;
+    expect(payload.total).toBe(0);
   });
 
   it('answers an install with nothing recorded with an empty trail, not an error', async () => {

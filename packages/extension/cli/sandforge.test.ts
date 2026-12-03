@@ -147,6 +147,8 @@ describe('sandforge, the scripts of this folder under one command', () => {
     // The first line a reader copies reads the org and writes nothing to it:
     // a dry run, or where a command has none, what it runs to say a run.
     const FIRST: Partial<Record<Tool, RegExp>> = {
+      // It reads this machine's trail, and nothing of an org.
+      audit: /^/,
       autopilot: / --plan-only$/,
       backup: / --list /,
       checkpoint: / take --org /,

@@ -65,6 +65,36 @@ describe('AuditTrailViewer', () => {
     expect(screen.getByText('No audit entries')).toBeDefined();
   });
 
+  it('says where each run was started: the panel, a command line, an MCP tool, a pipeline', async () => {
+    // The runs of a terminal, of an agent and of a pipeline were listed
+    // nowhere; listed beside the panel's, each says where it came from.
+    render(
+      <AuditTrailViewer
+        entries={[
+          { ...forgeRun, id: 'from-panel', surface: 'panel' },
+          { ...forgeRun, id: 'from-cli', surface: 'cli' },
+          { ...forgeRun, id: 'from-mcp', surface: 'mcp' },
+          { ...forgeRun, id: 'from-pipeline', surface: 'pipeline' },
+          { ...forgeRun, id: 'unsaid' },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('audit-surface-from-panel').textContent).toBe('VS Code panel');
+    expect(screen.getByTestId('audit-surface-from-cli').textContent).toBe('Command line');
+    expect(screen.getByTestId('audit-surface-from-mcp').textContent).toBe('MCP tool');
+    expect(screen.getByTestId('audit-surface-from-pipeline').textContent).toBe('Pipeline');
+    expect(screen.queryByTestId('audit-surface-unsaid')).toBeNull();
+
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      expect(screen.getByTestId('audit-surface-from-cli').textContent).toBe('Ligne de commande');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('should show audit entries', () => {
     render(<AuditTrailViewer entries={entries} />);
     expect(screen.getByTestId('audit-aud-1')).toBeDefined();

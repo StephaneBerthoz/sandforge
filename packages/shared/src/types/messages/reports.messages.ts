@@ -55,10 +55,14 @@ export interface ReportsListResponse extends BaseMessage {
   };
 }
 
-/** Ask for recorded write runs, newest first, optionally for one module or org. */
+/**
+ * Ask for recorded write runs, newest first, optionally for one module or
+ * org, and from a time on (`since`, an ISO date): what Home counts over the
+ * last seven days.
+ */
 export interface ReportsAuditRequest extends BaseMessage {
   type: 'reports:audit';
-  payload?: { module?: string; orgId?: string; offset?: number; limit?: number };
+  payload?: { module?: string; orgId?: string; since?: string; offset?: number; limit?: number };
 }
 
 /** One page of the audit trail. */

@@ -405,6 +405,17 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
                               {t('reports.intoOrg', { org: target })}
                             </span>
                           )}
+                          {/* Where the run was started: the panel, a command
+                              line, an MCP tool or a pipeline step, whose
+                              entries this machine's trail on disk keeps. */}
+                          {entry.surface && (
+                            <span
+                              data-testid={`audit-surface-${entry.id}`}
+                              className="text-xs text-[var(--sf-text-primary)]"
+                            >
+                              {t(`reports.surface.${entry.surface}`)}
+                            </span>
+                          )}
                           {entry.outcome && (
                             <Badge variant={OUTCOME_VARIANTS[entry.outcome]}>
                               {t(`reports.outcome.${entry.outcome}`)}

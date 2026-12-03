@@ -10385,25 +10385,35 @@ for (const theme of STATE_THEMES) {
     test('Home recent operations, one of each status', async ({ page }) => {
       await openPanel(bridge, page, 'home', theme);
       await page.getByTestId('home-page').waitFor({ timeout: 10_000 });
-      // Each status writes its own badge; a cancelled one is the neutral pill.
-      await bridge.stream([
-        started('op-ok', 'seed', 'Seed Accounts'),
-        { type: 'operation:completed', payload: { operationId: 'op-ok', result: {} } },
-        started('op-failed', 'sync', 'Sync Contacts'),
-        {
-          type: 'operation:failed',
-          payload: { operationId: 'op-failed', error: 'refused', retryable: false },
-        },
-        started('op-cancelled', 'dataops', 'Backup 3 object(s)'),
-        {
-          type: 'operation:completed',
-          payload: { operationId: 'op-cancelled', result: { aborted: true } },
-        },
-        started('op-running', 'forge', 'Discovering object graph'),
-      ]);
+      // Each status writes its own badge; a cancelled one is the neutral
+      // pill. The run in flight is this window's; the others are the runs
+      // this machine's audit trail keeps, which Home reads as Reports does.
+      await bridge.stream([started('op-running', 'forge', 'Discovering object graph')]);
+      await bridge.waitForMessage('reports:audit', { timeout: 10_000 });
+      const ran = (id: string, module: string, outcome: string) => ({
+        id,
+        action: `${module}_execute`,
+        module,
+        orgId: DEV_SANDBOX.id,
+        outcome,
+        details: {},
+        timestamp: '2026-09-23T09:00:00.000Z',
+      });
+      await answerAll(page, 'reports:audit', 'reports:audit:response', {
+        entries: [
+          ran('e-ok', 'seed', 'success'),
+          ran('e-failed', 'sync', 'failure'),
+          ran('e-cancelled', 'dataops', 'cancelled'),
+          ran('e-stopped', 'autopilot', 'stopped'),
+        ],
+        total: 4,
+        offset: 0,
+        facets: { modules: [], orgs: [] },
+      });
       const card = page.getByTestId('recent-ops-card');
-      await expect(card.getByTestId('recent-op-item')).toHaveCount(4);
+      await expect(card.getByTestId('recent-op-item')).toHaveCount(5);
       await expect(card).toContainText('Cancelled');
+      await expect(card).toContainText('Stopped');
 
       await expectReadable(page, theme, '[data-testid="recent-ops-card"]');
     });

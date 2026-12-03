@@ -1,8 +1,6 @@
 import * as z from 'zod';
 import { assertSoqlOrderBy } from '../../core/common/soqlValidator.js';
 import type {
-  AuditObjectCounts,
-  AuditOutcome,
   CheckpointRefusal,
   GuardDecision,
   MappingType,
@@ -16,7 +14,6 @@ import type {
   SyncExecutionResult,
   SyncHistoryEntry,
   SyncObjectConfig,
-  SyncObjectResult,
   SyncOperation,
   SyncRunControlAnswer,
   SyncSimulationResult,
@@ -105,7 +102,8 @@ import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
-import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { syncAuditObjects, syncAuditOutcome } from '../../modules/sync/syncAudit.js';
 import {
   NO_APEX_IN_PRODUCTION,
   readEmailDeliverability,
@@ -311,44 +309,6 @@ export function syncGuardRequest(
     recordCount: 'unknown',
     module: 'sync',
   };
-}
-
-/**
- * What a sync did per object, for the audit trail. Each object runs one
- * operation, so its successes are created, updated or deleted — for an upsert,
- * created or updated as the org said for each record, and upserted when it
- * did not say.
- */
-function syncAuditObjects(results: readonly SyncObjectResult[]): AuditObjectCounts[] {
-  return results.map((result) => {
-    // The deletions a delta run carried for the source's are this object's
-    // deletes, beside what its operation wrote.
-    const counts = {
-      ...emptyCounts(result.objectApiName),
-      failed: result.failed + (result.delta?.deleteFailed ?? 0),
-      deleted: result.delta?.deleted ?? 0,
-    };
-    switch (result.operation) {
-      case 'insert':
-        return { ...counts, created: result.success };
-      case 'update':
-        return { ...counts, updated: result.success };
-      case 'delete':
-        return { ...counts, deleted: result.success };
-      case 'upsert': {
-        // Created and updated as the org said for each record; a record it
-        // said neither of is counted apart, not guessed into either.
-        const split = result.upsertSplit ?? { created: 0, updated: 0 };
-        const unsaid = result.success - split.created - split.updated;
-        return {
-          ...counts,
-          created: split.created,
-          updated: split.updated,
-          ...(unsaid > 0 ? { upserted: unsaid } : {}),
-        };
-      }
-    }
-  });
 }
 
 /**
@@ -1150,11 +1110,7 @@ export class SyncOpsHandler implements DomainHandler {
     emails?: RunEmailsSaid,
   ): void {
     const objects = syncAuditObjects(result.objectResults ?? []);
-    const touched = objects.some(
-      (o) => o.created + o.updated + o.deleted + o.failed + (o.upserted ?? 0) > 0,
-    );
-    const outcome: AuditOutcome =
-      result.cancelled === true ? (touched ? 'cancelled' : 'stopped') : result.status;
+    const outcome = syncAuditOutcome(result, objects);
     recordWriteRun(this.deps, {
       action: 'sync_execute',
       module: 'sync',

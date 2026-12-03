@@ -4,8 +4,9 @@ import { AnimatePresence, m } from 'framer-motion';
 import { Flame, ListChecks, Plug, Plus, Sprout } from 'lucide-react';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
+import type { ModuleRoute } from '../../stores/useAppStore';
 import { useRecentOpsStore } from '../../stores/useRecentOpsStore';
-import type { RecentOp } from '../../stores/useRecentOpsStore';
+import type { RunStatus } from '../../utils/auditRuns';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { BentoGrid, BentoTile } from '../../components/ui/BentoGrid';
@@ -25,12 +26,15 @@ import { OrgBadge } from '../../components/ui/OrgBadge';
 import { staggerContainer, fadeIn } from '../../motion/presets';
 import { cn } from '../../theme';
 import type { RecoveryStepId, SalesforceOrg } from '@sandforge/shared';
+import { orgDisplayName } from '@sandforge/shared';
 import { extractRecordId } from '../../utils/recordId';
 import { fillIntentOf, heroFor } from '../../navigation/heroFor';
 import type { Hero } from '../../navigation/heroFor';
 import { useSmartAction } from './useSmartAction';
 import { useOrgHealthSummary } from './useOrgHealthSummary';
 import { useRecoveryLeads } from './useRecoveryLeads';
+import { useOrgRuns } from './useOrgRuns';
+import { moduleName } from '../Reports/moduleName';
 import { SmartActionCard } from './SmartActionCard';
 import { CheckpointTile } from './CheckpointTile';
 import { OrgHealthCard } from './OrgHealthCard';
@@ -49,13 +53,26 @@ interface OrgListPayload {
  * language, and a stopped run could only read as one that succeeded. A
  * cancelled one has its own wording, in the neutral colour: nothing failed.
  */
-const STATUS_BADGES: Record<RecentOp['status'], { variant: BadgeVariant; labelKey: string }> = {
+const STATUS_BADGES: Record<RunStatus, { variant: BadgeVariant; labelKey: string }> = {
   success: { variant: 'success', labelKey: 'home.opStatus.success' },
   partial: { variant: 'warning', labelKey: 'home.opStatus.partial' },
   running: { variant: 'warning', labelKey: 'home.opStatus.running' },
   failed: { variant: 'error', labelKey: 'home.opStatus.failed' },
   cancelled: { variant: 'default', labelKey: 'home.opStatus.cancelled' },
+  // Stopped before it wrote, as Reports colours it; sent and left running in the org.
+  stopped: { variant: 'warning', labelKey: 'home.opStatus.stopped' },
+  unsettled: { variant: 'warning', labelKey: 'home.opStatus.unsettled' },
 };
+
+/** A row of the Recent operations tile: a run in flight in this window, or one the audit trail keeps. */
+interface RunRow {
+  id: string;
+  route: ModuleRoute;
+  /** The module's name, for a module no page goes by. */
+  module?: string;
+  status?: RunStatus;
+  timestamp: number;
+}
 
 /** The look of a hero's heading: Home's only h1, focused when the route opens. */
 const HERO_HEADING = 'text-lg font-semibold text-text-primary min-w-0 break-words';
@@ -161,18 +178,40 @@ export const HomePage: React.FC = () => {
   const recovery = useRecoveryLeads(registered);
   const hero = heroFor({ orgs: registered, selectedOrgId, afterRefresh: recovery.afterRefresh });
 
-  /** Last 5 recent operations for the tile. */
-  const recentOpsSlice = useMemo(() => recentOps.slice(0, 5), [recentOps]);
+  /**
+   * The runs that wrote to the org selected, as Reports lists them: kept on
+   * this machine across a reload, whichever surface started them. The tile
+   * leads with the runs still in flight in this window, which no entry holds
+   * yet.
+   */
+  const runs = useOrgRuns(selectedOrgId);
+  const recentOpsSlice = useMemo<RunRow[]>(
+    () =>
+      [
+        ...recentOps
+          .filter((op) => op.status === 'running')
+          .map((op) => ({ id: op.id, route: op.type, status: op.status, timestamp: op.timestamp })),
+        ...(runs.recent ?? []).map((run): RunRow => ({
+          id: run.id,
+          route: run.route,
+          // Named as recorded when no page goes by it: Reports opens on it.
+          ...(run.route === 'reports' ? { module: run.module } : {}),
+          ...(run.status !== undefined ? { status: run.status } : {}),
+          timestamp: run.timestamp,
+        })),
+      ].slice(0, 5),
+    [recentOps, runs.recent],
+  );
+  /** What the KPI and the tile count, in words: this org's runs, from this machine. */
+  const selectedAlias = connectedOrgs.find((org) => org.id === selectedOrgId);
+  const runsHint = selectedAlias
+    ? t('home.runsFromThisMachine', { org: orgDisplayName(selectedAlias) })
+    : t('home.runsFromThisMachineAll');
 
   const smartAction = useSmartAction();
 
   const showSmartAction =
     hasOrgs && smartAction.recommendation !== null && smartAction.recommendation.action !== 'none';
-
-  const opsLast7dCount = useMemo(() => {
-    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    return recentOps.filter((op) => op.timestamp >= sevenDaysAgo).length;
-  }, [recentOps]);
 
   /**
    * Real health figures for the selected org. Every field is nullable: a
@@ -293,7 +332,10 @@ export const HomePage: React.FC = () => {
               <KPICard
                 icon="history"
                 label={t('home.opsLast7d')}
-                value={opsLast7dCount}
+                // A dash while the trail is read, or when it could not be:
+                // never a zero that measured nothing.
+                value={typeof runs.lastWeek === 'number' ? runs.lastWeek : '—'}
+                hint={runsHint}
                 accentClassName="text-hue-forge"
               />
             </div>
@@ -526,12 +568,20 @@ export const HomePage: React.FC = () => {
         {/* Recent Operations Tile */}
         <BentoTile colSpan={1} rowSpan={1}>
           <div data-testid="recent-ops-tile">
-            <h3 className="text-sm font-semibold text-text-primary mb-3">
+            <h3 className="text-sm font-semibold text-text-primary mb-1">
               {t('home.recentOperations')}
             </h3>
+            <p className="mb-2 text-xs text-text-secondary" data-testid="recent-ops-scope">
+              {runsHint}
+            </p>
             <div data-testid="recent-ops-card">
-              {recentOpsSlice.length === 0 ? (
-                <EmptyState icon={<Icon name="history" />} title={t('home.noRecentOps')} />
+              {recentOpsSlice.length === 0 && runs.recent === undefined ? (
+                <Skeleton variant="rect" height="56px" />
+              ) : recentOpsSlice.length === 0 ? (
+                <EmptyState
+                  icon={<Icon name="history" />}
+                  title={t(runs.recent === null ? 'home.runsNotRead' : 'home.noRecentOps')}
+                />
               ) : (
                 <div className="space-y-1.5">
                   {/* Each opens the page of the module that ran it, where a
@@ -550,18 +600,20 @@ export const HomePage: React.FC = () => {
                         // the label fell under AA on the hover colour.
                         'hover:ring-1 hover:ring-(--sf-accent) transition-shadow',
                       )}
-                      onClick={() => navigate(op.type)}
-                      title={t('home.openOpModule', { module: t(`nav.${op.type}`) })}
+                      onClick={() => navigate(op.route)}
+                      title={t('home.openOpModule', { module: t(`nav.${op.route}`) })}
                       data-testid="recent-op-item"
                     >
-                      <Badge variant={STATUS_BADGES[op.status].variant}>
-                        {t(STATUS_BADGES[op.status].labelKey)}
-                      </Badge>
+                      {op.status !== undefined && (
+                        <Badge variant={STATUS_BADGES[op.status].variant}>
+                          {t(STATUS_BADGES[op.status].labelKey)}
+                        </Badge>
+                      )}
                       <span
                         className="flex-1 truncate text-text-primary"
                         data-testid="recent-op-module"
                       >
-                        {t(`nav.${op.type}`)}
+                        {op.module !== undefined ? moduleName(t, op.module) : t(`nav.${op.route}`)}
                       </span>
                       <span className="text-text-secondary shrink-0">
                         {formatRelativeTimeI18n(op.timestamp, t, 'home')}

@@ -1,0 +1,131 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AuditLogEntry } from '@sandforge/shared';
+
+import { lastRunOf, machineTrail } from './machineTrail.js';
+import { AuditTrailStore } from './auditTrail.js';
+import { appendDiskAuditEntry } from './diskAuditTrail.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+
+const made: string[] = [];
+
+function folder(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'sandforge-machine-'));
+  made.push(dir);
+  return join(dir, 'audit');
+}
+
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function openStore(): ConfigStore {
+  const store = new ConfigStore(new InMemoryConfigStoreBackend());
+  store.initialize();
+  return store;
+}
+
+const TARGET = '00D000000000001AAA';
+const OTHER = '00D000000000002AAA';
+
+const entry = (over: Partial<AuditLogEntry> = {}): AuditLogEntry => ({
+  id: 'e-1',
+  action: 'seed_execute',
+  module: 'seed',
+  orgId: TARGET,
+  outcome: 'success',
+  objects: [],
+  details: {},
+  timestamp: '2026-12-01T10:00:00.000Z',
+  ...over,
+});
+
+describe('machineTrail', () => {
+  it("lists the panel's runs and the command line's together, newest first, each under where it was started", () => {
+    const store = openStore();
+    const dir = folder();
+    new AuditTrailStore(store).append(
+      entry({ id: 'panel', timestamp: '2026-12-01T10:00:00.000Z' }),
+    );
+    appendDiskAuditEntry(dir, entry({ id: 'cli', timestamp: '2026-12-01T11:00:00.000Z' }), 'cli');
+    appendDiskAuditEntry(dir, entry({ id: 'mcp', timestamp: '2026-12-01T09:00:00.000Z' }), 'mcp');
+
+    const page = machineTrail(store, { folder: dir, log: () => undefined }).list();
+
+    expect(page.entries.map((e) => [e.id, e.surface])).toEqual([
+      ['cli', 'cli'],
+      ['panel', 'panel'],
+      ['mcp', 'mcp'],
+    ]);
+    expect(page.total).toBe(3);
+  });
+
+  it('lists an entry held by both stores once', () => {
+    const store = openStore();
+    const dir = folder();
+    new AuditTrailStore(store).append(entry({ id: 'same' }));
+    appendDiskAuditEntry(dir, entry({ id: 'same' }), 'cli');
+
+    expect(machineTrail(store, { folder: dir, log: () => undefined }).list().total).toBe(1);
+  });
+
+  it('filters on the org, the module and the time on, over both stores, and offers both stores’ orgs', () => {
+    const store = openStore();
+    const dir = folder();
+    new AuditTrailStore(store).append(entry({ id: 'old', timestamp: '2026-11-01T10:00:00.000Z' }));
+    appendDiskAuditEntry(dir, entry({ id: 'other-org', orgId: OTHER }), 'cli');
+    appendDiskAuditEntry(dir, entry({ id: 'sync', module: 'sync' }), 'pipeline');
+    appendDiskAuditEntry(dir, entry({ id: 'kept' }), 'cli');
+
+    const page = machineTrail(store, { folder: dir, log: () => undefined }).list({
+      orgId: TARGET,
+      module: 'seed',
+      since: '2026-11-26T00:00:00.000Z',
+    });
+
+    expect(page.entries.map((e) => e.id)).toEqual(['kept']);
+    expect(page.facets.orgs.map((o) => o.orgId).sort()).toEqual([TARGET, OTHER]);
+    expect(page.facets.modules).toEqual(['seed', 'sync']);
+  });
+
+  it('names the last run that wrote to an org, wherever it was started, and none for an org with none', () => {
+    const store = openStore();
+    const dir = folder();
+    new AuditTrailStore(store).append(
+      entry({ id: 'panel', timestamp: '2026-12-01T10:00:00.000Z' }),
+    );
+    appendDiskAuditEntry(
+      dir,
+      entry({
+        id: 'cli',
+        module: 'sync',
+        outcome: 'partial',
+        timestamp: '2026-12-02T10:00:00.000Z',
+      }),
+      'cli',
+    );
+    const trail = machineTrail(store, { folder: dir, log: () => undefined });
+
+    expect(lastRunOf(trail, TARGET)).toEqual({
+      id: 'cli',
+      module: 'sync',
+      outcome: 'partial',
+      timestamp: '2026-12-02T10:00:00.000Z',
+    });
+    expect(lastRunOf(trail, OTHER)).toBeUndefined();
+  });
+
+  it('reads the trail on disk again once a run has added to it', () => {
+    const store = openStore();
+    const dir = folder();
+    const trail = machineTrail(store, { folder: dir, log: () => undefined });
+    expect(trail.entries()).toEqual([]);
+
+    appendDiskAuditEntry(dir, entry({ id: 'later' }), 'cli');
+
+    expect(trail.entries().map((e) => e.id)).toEqual(['later']);
+  });
+});

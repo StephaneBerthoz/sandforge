@@ -22,6 +22,8 @@ const PROPER_NAMES = new Set([
   'Apex',
   'Autopilot',
   'Bulk',
+  // Of VS Code.
+  'Code',
   'Flow',
   'Flows',
   'Forge',

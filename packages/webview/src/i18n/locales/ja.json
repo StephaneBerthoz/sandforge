@@ -3599,6 +3599,12 @@
         "sandbox_refresh": "Sandbox の更新",
         "deployment_complete": "デプロイ完了"
       }
+    },
+    "surface": {
+      "panel": "VS Code パネル",
+      "cli": "コマンドライン",
+      "mcp": "MCP ツール",
+      "pipeline": "パイプライン"
     }
   },
   "settings": {
@@ -4338,7 +4344,9 @@
       "running": "実行中",
       "paused": "一時停止中",
       "failed": "失敗",
-      "cancelled": "キャンセル済み"
+      "cancelled": "キャンセル済み",
+      "stopped": "停止",
+      "unsettled": "実行中のまま"
     },
     "openSeed": "Seed を開く",
     "openSync": "Sync を開く",
@@ -4383,7 +4391,10 @@
       "validate": "このワークスペースは {{file}} でテストデータを宣言しています。組織に接続せずに確認できます:",
       "copy": "コマンドラインをコピー",
       "copied": "コピーしました"
-    }
+    },
+    "runsFromThisMachine": "{{org}} に書き込んだ実行（このマシンに記録）",
+    "runsFromThisMachineAll": "組織に書き込んだ実行（このマシンに記録）",
+    "runsNotRead": "このマシンに記録された実行を読み込めませんでした。理由はレポートに表示されます。"
   },
   "commandPalette": {
     "placeholder": "コマンドを検索...",

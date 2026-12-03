@@ -3850,6 +3850,12 @@
         "sandbox_refresh": "Sandbox-Aktualisierung",
         "deployment_complete": "Bereitstellung abgeschlossen"
       }
+    },
+    "surface": {
+      "panel": "VS-Code-Panel",
+      "cli": "Befehlszeile",
+      "mcp": "MCP-Tool",
+      "pipeline": "Pipeline"
     }
   },
   "settings": {
@@ -4596,7 +4602,9 @@
       "running": "Läuft",
       "paused": "Pausiert",
       "failed": "Fehlgeschlagen",
-      "cancelled": "Abgebrochen"
+      "cancelled": "Abgebrochen",
+      "stopped": "Angehalten",
+      "unsettled": "Läuft weiter"
     },
     "openSeed": "Seed öffnen",
     "openSync": "Sync öffnen",
@@ -4641,7 +4649,10 @@
       "validate": "Dieser Arbeitsbereich legt seine Testdaten in {{file}} fest. Prüfen Sie die Datei, ohne eine Org zu erreichen:",
       "copy": "Befehlszeile kopieren",
       "copied": "Kopiert"
-    }
+    },
+    "runsFromThisMachine": "Läufe, die in {{org}} geschrieben haben, auf diesem Rechner aufgezeichnet",
+    "runsFromThisMachineAll": "Läufe, die in eine Org geschrieben haben, auf diesem Rechner aufgezeichnet",
+    "runsNotRead": "Die auf diesem Rechner aufgezeichneten Läufe konnten nicht gelesen werden: Berichte sagt, warum."
   },
   "commandPalette": {
     "placeholder": "Befehle suchen...",

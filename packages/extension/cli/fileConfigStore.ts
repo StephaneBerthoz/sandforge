@@ -9,11 +9,16 @@
  *
  * Shared by the tools that drive a real handler, so what one run stored the
  * next run reads back, as it would between two sessions of the editor.
+ *
+ * A run a handler records into it (`recordWriteRun`) is added to this
+ * machine's audit trail on disk too (`auditTrail.ts`): the command's own
+ * store is read by no other, and Reports listed none of its runs.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import type { ConfigEntry, ConfigStoreBackend } from '../src/core/storage/ConfigStoreBackend.js';
+import { shareCommandLineRuns } from './auditTrail.js';
 
 export function fileConfigStore(path: string): ConfigStore {
   const backend: ConfigStoreBackend = {
@@ -27,5 +32,6 @@ export function fileConfigStore(path: string): ConfigStore {
   };
   const store = new ConfigStore(backend);
   store.initialize();
+  shareCommandLineRuns(store);
   return store;
 }

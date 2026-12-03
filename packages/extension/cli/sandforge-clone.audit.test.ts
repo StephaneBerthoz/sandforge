@@ -33,6 +33,7 @@ vi.mock('../src/modules/forge/RunVerifier.js', async (importOriginal) => {
 import { loadOrg, makeConn } from './sfSession.js';
 import { removeRunRecords } from '../src/modules/forge/ForgeRunRemoval.js';
 import { AuditTrailStore, auditUserKey } from '../src/modules/audit/auditTrail.js';
+import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { main, parseArgs } from './sandforge-clone';
@@ -628,6 +629,28 @@ describe('sandforge-clone --audit', () => {
     expect(await run(argv('--audit', auditPath, '--dry-run'))).toBeUndefined();
 
     expect(existsSync(auditPath)).toBe(false);
+  });
+
+  it("adds each run to this machine's audit trail, which Reports lists: --audit keeps a copy beside it", async () => {
+    // A clone recorded nothing without --audit: Reports and Home said
+    // nothing of what the command wrote.
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const before = trail().length;
+
+    withOrgs();
+    expect(await run(argv())).toBeUndefined();
+    withOrgs();
+    expect(await run(argv('--audit', auditPath))).toBeUndefined();
+    withOrgs();
+    expect(await run(argv('--dry-run'))).toBeUndefined();
+
+    const added = trail().slice(before);
+    expect(added.map((e) => [e.action, e.surface, e.orgAlias, e.sourceOrgAlias])).toEqual([
+      ['forge_execute', 'cli', 'TGT', 'SRC'],
+      ['forge_execute', 'cli', 'TGT', 'SRC'],
+    ]);
+    // The copy is the same entry, once on the trail.
+    expect(entries().map((e) => e.id)).toEqual([added[1]?.id]);
   });
 
   it('creates no file without --audit', async () => {

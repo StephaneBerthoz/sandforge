@@ -10,6 +10,7 @@ import type {
   AuditObjectCounts,
   AuditOutcome,
   AuditRunContext,
+  AuditSurface,
   ForgeVerificationVerdict,
   GuardDecision,
   LineageOrigin,
@@ -21,6 +22,7 @@ import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { Services } from '../../services.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { buildLineageGraph, LineageStore } from './lineage.js';
+import { appendDiskAuditEntry, auditTrailFolderOf, sharedSurfaceOf } from './diskAuditTrail.js';
 import {
   noteStorageBegun,
   noteStorageEnded,
@@ -45,6 +47,8 @@ const AUDIT_TRAIL_CATEGORY = 'audit';
 export interface AuditQuery {
   module?: string;
   orgId?: string;
+  /** The entries from then on, an ISO date: what Home counts over its last seven days. */
+  since?: string;
   offset?: number;
   limit?: number;
 }
@@ -92,27 +96,40 @@ export class AuditTrailStore {
    *   modules and orgs of the whole trail — which a page cannot tell.
    */
   list(query: AuditQuery = {}): AuditPage {
-    const newestFirst = this.read().reverse();
-    const matching = newestFirst.filter(
-      (entry) =>
-        (query.module === undefined || entry.module === query.module) &&
-        (query.orgId === undefined || entry.orgId === query.orgId),
-    );
-    const offset = query.offset ?? 0;
-    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
-    return {
-      entries: matching.slice(offset, offset + limit),
-      total: matching.length,
-      offset,
-      facets: facetsOf(newestFirst),
-    };
+    return pageOf(this.read().reverse(), query);
   }
 
   /** What is stored, oldest first, with anything unreadable left out. */
-  private read(): AuditLogEntry[] {
+  read(): AuditLogEntry[] {
     const raw = this.configStore.get<unknown>(AUDIT_TRAIL_KEY);
     return Array.isArray(raw) ? raw.filter(isAuditEntry) : [];
   }
+}
+
+/**
+ * Part of a trail, newest first: the entries of a module, an org and a time
+ * on, when asked, and the page asked of them.
+ *
+ * @param newestFirst - The whole trail, newest first.
+ * @returns The page, the number of entries the filter matches, and the
+ *   modules and orgs of the whole trail — which a page cannot tell.
+ */
+export function pageOf(newestFirst: readonly AuditLogEntry[], query: AuditQuery = {}): AuditPage {
+  const since = query.since !== undefined ? Date.parse(query.since) : undefined;
+  const matching = newestFirst.filter(
+    (entry) =>
+      (query.module === undefined || entry.module === query.module) &&
+      (query.orgId === undefined || entry.orgId === query.orgId) &&
+      (since === undefined || Number.isNaN(since) || Date.parse(entry.timestamp) >= since),
+  );
+  const offset = query.offset ?? 0;
+  const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+  return {
+    entries: matching.slice(offset, offset + limit),
+    total: matching.length,
+    offset,
+    facets: facetsOf(newestFirst),
+  };
 }
 
 /** Modules and orgs of the trail, an org under the alias it was last recorded with. */
@@ -366,15 +383,93 @@ export function noteRunBegun(
 }
 
 /**
+ * The entry a run is recorded with ({@link recordWriteRun}), or nothing for
+ * a run Production Guard stopped while `safety.auditLogging` is off.
+ *
+ * Nothing of the data goes in: object names and counts, the org, the
+ * outcome, the guard's decision, the user as a hash of the username
+ * ({@link auditUserKey}) and, for a path that says it, how the run was set up.
+ * Error messages stay out too, because a Salesforce error can quote the value
+ * it refused.
+ *
+ * @param deps - The org lookup, and the settings `safety.auditLogging` is read from.
+ * @param run - What the run did.
+ * @param now - When it ended (injected by tests).
+ */
+export function auditEntryOf(
+  deps: Pick<AuditDeps, 'orgManager' | 'services'>,
+  run: WriteRun,
+  now: Date = new Date(),
+): AuditLogEntry | undefined {
+  // `safety.auditLogging` is the switch a user turns off to have Production
+  // Guard's decisions recorded nowhere. Off, a run is recorded without the
+  // decision, and a run the guard stopped — nothing but its decision — is
+  // not recorded at all. A run a check of the path's own stopped is no
+  // decision of the guard's, and is recorded all the same.
+  const decisionsKept =
+    deps.services?.getSandforgeSetting?.<boolean>('safety.auditLogging', true) !== false;
+  if (!decisionsKept && run.outcome === 'stopped' && run.code === undefined) return undefined;
+
+  const target = deps.orgManager.getOrg(run.orgId);
+  const orgAlias = target ? orgDisplayName(target) : undefined;
+  const userId = auditUserKey(target?.username);
+  const sourceOrgId = run.source?.origin === 'org' ? run.source.orgId : undefined;
+  const sourceOrg = sourceOrgId !== undefined ? deps.orgManager.getOrg(sourceOrgId) : undefined;
+  const sourceOrgAlias = sourceOrg ? orgDisplayName(sourceOrg) : undefined;
+  return {
+    id: crypto.randomUUID(),
+    action: run.action,
+    module: run.module,
+    orgId: run.orgId,
+    ...(orgAlias ? { orgAlias } : {}),
+    ...(sourceOrgId !== undefined ? { sourceOrgId } : {}),
+    ...(sourceOrgAlias ? { sourceOrgAlias } : {}),
+    operationId: run.operationId,
+    outcome: run.outcome,
+    ...(decisionsKept && run.guard ? { guard: run.guard } : {}),
+    objects: [...(run.objects ?? [])],
+    ...(run.leftBy ? { leftBy: run.leftBy } : {}),
+    ...(userId ? { userId } : {}),
+    ...(run.context ? { context: run.context } : {}),
+    ...(run.verdict ? { verdict: run.verdict } : {}),
+    ...(run.muted ? { muted: run.muted } : {}),
+    ...(run.checkpointId ? { checkpointId: run.checkpointId } : {}),
+    ...(run.beforeRun ? { beforeRun: { ...run.beforeRun } } : {}),
+    ...(run.fit ? { fit: { ...run.fit } } : {}),
+    details: { ...run.details, ...(run.code ? { code: run.code } : {}) },
+    timestamp: now.toISOString(),
+  };
+}
+
+/** Told each entry this process records, once it is kept. */
+type RunRecordedListener = (entry: AuditLogEntry) => void;
+
+const recordedListeners = new Set<RunRecordedListener>();
+
+/**
+ * Be told each run this process records ({@link recordWriteRun}), once its
+ * entry is kept: what the editor ticks the walkthrough's Fill step on.
+ *
+ * @returns What stops the telling.
+ */
+export function onRunRecorded(listener: RunRecordedListener): () => void {
+  recordedListeners.add(listener);
+  return () => {
+    recordedListeners.delete(listener);
+  };
+}
+
+/**
  * Record one write run: its entry in the audit trail, and its lineage.
  *
  * The one call every path that writes to an org makes, once per run, when
  * the run ends — or when it is stopped before it starts: by Production
- * Guard, or by a check of the path's own, which names itself by `code`. Nothing
- * of the data goes in: object names and counts, the org, the outcome, the
- * guard's decision, the user as a hash of the username ({@link auditUserKey})
- * and, for a path that says it, how the run was set up. Error messages stay
- * out too, because a Salesforce error can quote the value it refused.
+ * Guard, or by a check of the path's own, which names itself by `code`. What
+ * the entry holds is {@link auditEntryOf}'s.
+ *
+ * A command line's store (`fileConfigStore`) has the entry added to this
+ * machine's trail on disk too, marked by where the run was started
+ * (`diskAuditTrail.ts`): Reports lists it beside the panel's own entries.
  *
  * Never throws. A run is over by the time it is recorded, and a failure to
  * record it is logged rather than turned into a failure of the run.
@@ -385,54 +480,23 @@ export function noteRunBegun(
  */
 export function recordWriteRun(deps: AuditDeps, run: WriteRun, now: Date = new Date()): void {
   try {
-    // `safety.auditLogging` is the switch a user turns off to have Production
-    // Guard's decisions recorded nowhere. Off, a run is recorded without the
-    // decision, and a run the guard stopped — nothing but its decision — is
-    // not recorded at all. A run a check of the path's own stopped is no
-    // decision of the guard's, and is recorded all the same.
-    const decisionsKept =
-      deps.services?.getSandforgeSetting?.<boolean>('safety.auditLogging', true) !== false;
+    const entry = auditEntryOf(deps, run, now);
     // Its end is noted all the same: what its gate noted as it let it
     // through is closed, recorded or not. Returned before it, a run the
     // guard stopped stayed "still writing" to the gates of its org.
-    if (!decisionsKept && run.outcome === 'stopped' && run.code === undefined) {
-      noteRunWritten(run, now);
-      return;
-    }
-
-    const timestamp = now.toISOString();
-    const target = deps.orgManager.getOrg(run.orgId);
-    const orgAlias = target ? orgDisplayName(target) : undefined;
-    const userId = auditUserKey(target?.username);
-    const sourceOrgId = run.source?.origin === 'org' ? run.source.orgId : undefined;
-    const sourceOrg = sourceOrgId !== undefined ? deps.orgManager.getOrg(sourceOrgId) : undefined;
-    const sourceOrgAlias = sourceOrg ? orgDisplayName(sourceOrg) : undefined;
-    const objects = run.objects ?? [];
     noteRunWritten(run, now);
+    if (!entry) return;
 
-    new AuditTrailStore(deps.configStore).append({
-      id: crypto.randomUUID(),
-      action: run.action,
-      module: run.module,
-      orgId: run.orgId,
-      ...(orgAlias ? { orgAlias } : {}),
-      ...(sourceOrgId !== undefined ? { sourceOrgId } : {}),
-      ...(sourceOrgAlias ? { sourceOrgAlias } : {}),
-      operationId: run.operationId,
-      outcome: run.outcome,
-      ...(decisionsKept && run.guard ? { guard: run.guard } : {}),
-      objects: [...objects],
-      ...(run.leftBy ? { leftBy: run.leftBy } : {}),
-      ...(userId ? { userId } : {}),
-      ...(run.context ? { context: run.context } : {}),
-      ...(run.verdict ? { verdict: run.verdict } : {}),
-      ...(run.muted ? { muted: run.muted } : {}),
-      ...(run.checkpointId ? { checkpointId: run.checkpointId } : {}),
-      ...(run.beforeRun ? { beforeRun: { ...run.beforeRun } } : {}),
-      ...(run.fit ? { fit: { ...run.fit } } : {}),
-      details: { ...run.details, ...(run.code ? { code: run.code } : {}) },
-      timestamp,
-    });
+    new AuditTrailStore(deps.configStore).append(entry);
+    const surface = sharedSurfaceOf(deps.configStore);
+    if (surface !== undefined) shareOnDisk(deps, entry, surface);
+    for (const listener of recordedListeners) {
+      try {
+        listener(entry);
+      } catch {
+        // A listener's failure is its own: the run is recorded.
+      }
+    }
 
     if (!run.source) return;
     const graph = buildLineageGraph({
@@ -444,17 +508,38 @@ export function recordWriteRun(deps: AuditDeps, run: WriteRun, now: Date = new D
           ? {
               origin: 'org',
               orgId: run.source.orgId,
-              label: sourceOrgAlias ?? run.source.orgId,
+              label: entry.sourceOrgAlias ?? run.source.orgId,
             }
           : { origin: run.source.origin, label: run.source.label ?? '' },
-      target: { label: orgAlias ?? run.orgId, orgId: run.orgId },
-      objects: carriedCounts(objects, run.carried),
-      generatedAt: timestamp,
+      target: { label: entry.orgAlias ?? run.orgId, orgId: run.orgId },
+      objects: carriedCounts(entry.objects ?? [], run.carried),
+      generatedAt: entry.timestamp,
     });
     if (graph) new LineageStore(deps.configStore).save(graph);
   } catch (err: unknown) {
     deps.log(
       `[WARN] audit trail: run ${run.operationId} was not recorded — ${extractErrorMessage(err)}`,
+    );
+  }
+}
+
+/**
+ * Add an entry a command line's store kept to this machine's trail on disk.
+ * A trail that cannot be written is said apart: the entry is kept in the
+ * store all the same.
+ */
+function shareOnDisk(
+  deps: Pick<AuditDeps, 'log'>,
+  entry: AuditLogEntry,
+  surface: Exclude<AuditSurface, 'panel'>,
+): void {
+  const folder = auditTrailFolderOf();
+  try {
+    appendDiskAuditEntry(folder, entry, surface);
+  } catch (err: unknown) {
+    deps.log(
+      `[WARN] audit trail: run ${entry.operationId ?? entry.id} was not added to this ` +
+        `machine's trail in ${folder} — ${extractErrorMessage(err)}`,
     );
   }
 }

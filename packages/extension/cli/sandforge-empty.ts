@@ -166,10 +166,11 @@ Options:
                          first delete, to rewind to (sandforge checkpoint);
                          refused past 500,000 records or the disk's room, and
                          then nothing is deleted
-${dataOpsAutomationHelp('deleted', '--dry-run')}  --audit <file>         add the run's entry, or the undo's, to the audit trail
-                         kept in <file>: the entry the panel keeps in Reports ->
-                         Audit trail, counts only. Not with --dry-run,
-                         which adds none
+${dataOpsAutomationHelp('deleted', '--dry-run')}  --audit <file>         keep a copy of the run's entry, or the undo's, in
+                         <file>: every run adds it to this machine's audit
+                         trail, flag or not (sandforge audit), the entry the
+                         panel keeps in Reports -> Audit trail, counts only.
+                         Not with --dry-run, which adds none
   --json                 print the answer as JSON on stdout, every other line on
                          stderr
   -h, --help             show this help and exit
