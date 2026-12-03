@@ -55,7 +55,10 @@ Three things stood in the way, each measured against sf 2.154.4
   will for a write: a write needs the org named by its alias, under sf as
   under npx. From 1.87.0, `-o` or `--target-org` typed under sf is read as
   the command's one org flag, `--org` or `--target`, and refused on a command
-  of two orgs: a synonym of the alias typed, never the default org.
+  of two orgs: a synonym of the alias typed, never the default org. From
+  1.88.0, a line whose step or mode reaches one org is read so too: a
+  `frozen` step (`--source` for `select`, `extract` and `rules`, `--target`
+  for `load`, `verify` and `remove`) and a `--remove` of `clone` or `sync`.
 - **`sf sandforge:hardis-commands`**, hidden, gives sfdx-hardis four menu
   entries, each read only and reaching no org: `sf sandforge --help`,
   `sf sandforge seed --list-templates`, `sf sandforge env validate` and

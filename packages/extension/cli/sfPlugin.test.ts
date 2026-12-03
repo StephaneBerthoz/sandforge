@@ -185,8 +185,61 @@ describe("sf's -o and --target-org, typed under sf", () => {
     ]);
   });
 
+  it('reads them as the one org of a frozen step: --source where it reads, --target where it works', async () => {
+    // Each step reaches one org, and the refusal told the user to name two.
+    for (const step of ['select', 'extract', 'rules']) {
+      expect(await handed('frozen', [step, '--config', 'f.json', '-o', 'DEV'])).toEqual([
+        step,
+        '--config',
+        'f.json',
+        '--source',
+        'DEV',
+      ]);
+    }
+    for (const step of ['load', 'verify', 'remove']) {
+      expect(await handed('frozen', [step, '--config', 'f.json', '--target-org', 'DEV'])).toEqual(
+        [step, '--config', 'f.json', '--target', 'DEV'],
+      );
+    }
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('reads them as --target on a removal of clone or sync, which reaches the org the run wrote to alone', async () => {
+    // Told to name --source and --target, the user met a second refusal: a
+    // removal takes no --source.
+    for (const tool of ['clone', 'sync'] as const) {
+      expect(await handed(tool, ['--remove', 'run.json', '-o', 'DEV', '--preview'])).toEqual([
+        '--remove',
+        'run.json',
+        '--target',
+        'DEV',
+        '--preview',
+      ]);
+    }
+    // A verification of a clone reads its source org too, given --source.
+    expect(await handed('clone', ['--verify', 'run.json', '-o', 'DEV'])).toBeUndefined();
+    expect(err.join('')).toContain('--source <alias> and --target <alias>');
+  });
+
+  it('refuses them on frozen with no step that reaches an org, saying which flag each step takes', async () => {
+    for (const line of [
+      ['status', '--config', 'f.json', '-o', 'DEV'],
+      ['-o', 'DEV', 'load'],
+    ]) {
+      err = [];
+      process.exitCode = undefined;
+      expect(await handed('frozen', line)).toBeUndefined();
+      expect(process.exitCode).toBe(2);
+      const said = err.join('');
+      expect(said).not.toContain('reaches two');
+      expect(said).toContain('select, extract and rules');
+      expect(said).toContain('load, verify and remove');
+      expect(said).toMatch(/Nothing was run\.\n$/);
+    }
+  });
+
   it('refuses them on a command of two orgs, on 2, naming --source and --target', async () => {
-    for (const tool of ['clone', 'sync', 'autopilot', 'compare', 'frozen'] as const) {
+    for (const tool of ['clone', 'sync', 'autopilot', 'compare'] as const) {
       err = [];
       process.exitCode = undefined;
       expect(await handed(tool, ['-o', 'DEV', '--dry-run'])).toBeUndefined();
@@ -229,15 +282,27 @@ describe("sf's -o and --target-org, typed under sf", () => {
       const source = readFileSync(join(here, `sandforge-${tool}.ts`), 'utf8');
       const help = /const HELP = `([\s\S]*?)`;/.exec(source)?.[1] ?? '';
       expect(help.length, `sandforge ${tool} has a HELP text`).toBeGreaterThan(0);
-      const line = sfLine(tool, ['-o', 'DEV']);
-      if ('argv' in line) {
-        const flag = line.argv[0] as string;
-        expect(help, `sandforge ${tool}`).toMatch(new RegExp(`${flag} <alias`));
-      } else if (line.refused.includes('--source <alias>')) {
-        expect(help, `sandforge ${tool}`).toContain('--source <alias>');
-        expect(help, `sandforge ${tool}`).toContain('--target <alias>');
-      } else {
-        expect(help, `sandforge ${tool}`).not.toMatch(/--(?:org|target) <alias>/);
+      // A frozen line reaches the org of its step: each step is read.
+      const lines =
+        tool === 'frozen'
+          ? ['select', 'extract', 'rules', 'load', 'verify', 'remove', 'status'].map((step) => [
+              step,
+              '-o',
+              'DEV',
+            ])
+          : [['-o', 'DEV']];
+      for (const typed of lines) {
+        const line = sfLine(tool, typed);
+        const said = `sandforge ${tool} ${typed.join(' ')}`;
+        if ('argv' in line) {
+          const flag = line.argv[typed.indexOf('-o')] as string;
+          expect(help, said).toMatch(new RegExp(`${flag} <alias`));
+        } else if (/--source\b/.test(line.refused) && /--target\b/.test(line.refused)) {
+          expect(help, said).toContain('--source <alias>');
+          expect(help, said).toContain('--target <alias>');
+        } else {
+          expect(help, said).not.toMatch(/--(?:org|target) <alias>/);
+        }
       }
     }
   });

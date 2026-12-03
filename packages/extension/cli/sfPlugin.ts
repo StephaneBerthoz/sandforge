@@ -41,12 +41,16 @@ const SF_ORG_WORDS = ['-o', '--target-org'] as const;
 
 /** How a command names the org `-o` would stand for. */
 type OrgFlagOf =
-  { kind: 'one'; flag: '--org' | '--target' } | { kind: 'two' } | { kind: 'none'; how: string };
+  | { kind: 'one'; flag: '--org' | '--target' | '--source' }
+  | { kind: 'two' }
+  | { kind: 'none'; how: string };
 
 /**
  * Each command's org flag: `--org`, or `--target` where the command names
  * the org it writes to so; the commands of two orgs, which `-o` cannot say
- * apart; the two that name their orgs otherwise.
+ * apart; the two that name their orgs otherwise. A frozen line reaches the
+ * one org of its step (`orgFlagOf`); this is its flag when no step that
+ * reaches one comes first.
  */
 const ORG_FLAG: Readonly<Record<Tool, OrgFlagOf>> = {
   audit: { kind: 'one', flag: '--org' },
@@ -59,7 +63,12 @@ const ORG_FLAG: Readonly<Record<Tool, OrgFlagOf>> = {
   dataops: { kind: 'one', flag: '--org' },
   empty: { kind: 'one', flag: '--target' },
   env: { kind: 'one', flag: '--org' },
-  frozen: { kind: 'two' },
+  frozen: {
+    kind: 'none',
+    how:
+      'select, extract and rules name the org they read with --source, load, verify and ' +
+      'remove the org they work on with --target, and status reaches none',
+  },
   mcp: { kind: 'none', how: 'each of its tools is given its org by the call that runs it' },
   monitor: { kind: 'one', flag: '--org' },
   pipeline: {
@@ -72,13 +81,37 @@ const ORG_FLAG: Readonly<Record<Tool, OrgFlagOf>> = {
 };
 
 /**
+ * The org each step of `frozen` reaches, by the flag it names it with, as
+ * `sandforge-frozen.ts` requires it: select, extract and rules read the
+ * source; load, verify and remove work on the target. Status reaches none.
+ */
+const FROZEN_STEP_ORG: ReadonlyMap<string, '--source' | '--target'> = new Map([
+  ['select', '--source'],
+  ['extract', '--source'],
+  ['rules', '--source'],
+  ['load', '--target'],
+  ['verify', '--target'],
+  ['remove', '--target'],
+]);
+
+/**
  * The org flag a line of `tool` reads: a checkpoint's replay names the org it
- * writes to `--target`, and never reaches the checkpoint's own org.
+ * writes to `--target`, and never reaches the checkpoint's own org. A frozen
+ * step reaches one org, the one its step names. A removal of a clone or a
+ * sync takes no `--source`: it reaches the org the run wrote to alone, as
+ * each script reads its line — a clone's `--verify` before its `--remove`, a
+ * sync's `--remove` first.
  */
 function orgFlagOf(tool: Tool, argv: readonly string[]): OrgFlagOf {
   if (tool === 'checkpoint' && (argv[0] === 'replay' || argv[0] === 'replays')) {
     return { kind: 'one', flag: '--target' };
   }
+  const step = tool === 'frozen' ? FROZEN_STEP_ORG.get(argv[0] ?? '') : undefined;
+  if (step) return { kind: 'one', flag: step };
+  const removal =
+    argv.includes('--remove') &&
+    (tool === 'sync' || (tool === 'clone' && !argv.includes('--verify')));
+  if (removal) return { kind: 'one', flag: '--target' };
   return ORG_FLAG[tool];
 }
 
