@@ -1,3 +1,4 @@
+import { readFileSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -14,6 +15,8 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import type { MaskingOfSnapshot } from '../../modules/dataops/maskingVerification.js';
+import { dataChangesFileOf } from '../../modules/checkpoint/dataChangeMarks.js';
+import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 
 // Nothing fires as a masking writes: an org without flows or triggers.
 vi.mock('../../modules/forge/TargetAutomationReader.js', () => ({
@@ -191,6 +194,7 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
 
   beforeEach(() => {
     vi.clearAllMocks();
+    rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
     store = new ConfigStore(new InMemoryConfigStoreBackend());
     store.initialize();
     let ids = 0;
@@ -278,6 +282,39 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       operationId: snapshotId,
       masking: { templateId: 'tpl-gdpr-standard', templateName: 'GDPR Standard' },
     });
+  });
+
+  it('keeps, as it ends, the fields it masked beside the org’s checkpoints, by the org’s id and with no value', async () => {
+    orgOf(contactsOf(3));
+    (deps.orgManager.getOrg as ReturnType<typeof vi.fn>).mockReturnValue({
+      alias: 'ORG',
+      orgType: 'Sandbox',
+      orgId: '00D000000000001AAA',
+    });
+
+    await maskKept();
+
+    const kept = readFileSync(
+      dataChangesFileOf(defaultCheckpointStoreRoot(), '00D000000000001AAA'),
+      'utf8',
+    );
+    const lines = kept
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { kind: string; fields: string[] });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ kind: 'masked' });
+    expect(lines[0]?.fields).toEqual([
+      'Contact.FirstName',
+      'Contact.LastName',
+      'Contact.Email',
+      'Contact.Phone',
+      'Contact.MailingStreet',
+      'Contact.MailingCity',
+      'Contact.MailingPostalCode',
+    ]);
+    expect(kept).not.toContain('corp-sample');
+    expect(kept).not.toContain('003');
   });
 
   it('verifies a complete masking to no value left, on the values the engine wrote, its descriptions redacted', async () => {

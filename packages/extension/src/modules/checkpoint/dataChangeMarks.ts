@@ -1,0 +1,298 @@
+/**
+ * What DataOps changed in an org that a rewind must not take back unasked:
+ * the fields a masking run wrote over, and the objects a subject erasure
+ * wrote to, each with when it ended. Kept on this machine beside the org's
+ * checkpoints, read by every preview and rewind of one.
+ *
+ * A checkpoint taken before a masking holds the real values, and a rewind
+ * gives back every field changed since: run for the panel's own advice — a
+ * checkpoint before a risky run, beside the masking's backups — it unmasked
+ * the org without a word, and the real values went back into field history
+ * too. A checkpoint taken before an erasure still holds the person, whom a
+ * rewind brings back from the recycle bin or makes again. An environment's
+ * rewind already refused both (`MASKED`); the Checkpoint module's did not.
+ *
+ * Every masking and every erasure goes through the DataOps handlers, which
+ * the panel, `sandforge dataops` and an environment's mask resource share:
+ * each run that wrote ends by appending one line here, in the folder of the
+ * org in the checkpoint store the panel and the command line share. A line
+ * holds a date and names — `Object.Field` of a masking, the objects of an
+ * erasure — never a value nor an Id: the request log of an erasure keeps no
+ * Id either, and what a rewind needs is when and which field.
+ *
+ * ```
+ * <store>/<organizationId>/data-changes.ndjson
+ * ```
+ *
+ * A preview and a rewind read the file of the store they use and that of the
+ * default store, where the handlers write: a checkpoint kept in a folder
+ * `--store` names is guarded the same. A line counts against a checkpoint
+ * when its run ended after the take began (`readFrom`): a run that ended
+ * while the take read may have changed rows the take read before, and the
+ * checkpoint holds those as they were. The run's end is this machine's
+ * clock, the take's the org's: a run that ended within the seconds the two
+ * clocks differ by of the take's beginning may fall on either side of it.
+ *
+ * Lines are appended, never rewritten: two runs ending at once each add
+ * theirs whole. A line that does not parse — a file another tool wrote — is
+ * left out of the reading. A masking or an erasure run from another machine
+ * is not known here, as that machine's checkpoints are not.
+ */
+
+import { appendFile, readFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import * as z from 'zod';
+import {
+  checkpointFieldKeySchema,
+  type CheckpointRefusal,
+  type OrgCheckpoint,
+  type RewindErasedSince,
+  type RewindMaskedSince,
+} from '@sandforge/shared';
+import { comparedFields } from './checkpointFields.js';
+import {
+  CHECKPOINT_FILE_MODE,
+  defaultCheckpointStoreRoot,
+  makePrivateDir,
+  organizationKey,
+  type CheckpointFolder,
+} from './OrgCheckpointStore.js';
+
+/** The file of an org's folder in the store its changes are kept in. */
+export const DATA_CHANGES_FILE = 'data-changes.ndjson';
+
+/** An object's API name, as an erasure's line names it. */
+const objectNameSchema = z
+  .string()
+  .regex(/^[A-Za-z][A-Za-z0-9_]*$/)
+  .max(80);
+
+const atSchema = z.iso.datetime({ offset: true });
+
+const markSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('masked'),
+    at: atSchema,
+    fields: z.array(checkpointFieldKeySchema).min(1).max(10_000),
+  }),
+  z.object({
+    kind: z.literal('erased'),
+    at: atSchema,
+    objects: z.array(objectNameSchema).min(1).max(1_000),
+  }),
+]);
+
+/** One run's line: when it ended and what it changed, names alone. */
+export type DataChangeMark = z.infer<typeof markSchema>;
+
+/** What a run changed, as its handler hands it in: the date is the store's to add. */
+export type DataChange =
+  { kind: 'masked'; fields: readonly string[] } | { kind: 'erased'; objects: readonly string[] };
+
+/** Where an org's changes are kept in the store at `root`. */
+export function dataChangesFileOf(root: string, organizationId: string): string {
+  return join(root, organizationKey(organizationId), DATA_CHANGES_FILE);
+}
+
+/**
+ * Keep what a masking or an erasure run changed in `organizationId`, ended
+ * now: a line appended to the org's file of the default store, its folder
+ * and file its owner's alone. Names that are not `Object.Field`, or not an
+ * object's, are left out, and a change that names none keeps nothing.
+ *
+ * @throws When the Organization Id is not one, or the file cannot be
+ *   written: the caller says the rewind will not know of the run.
+ */
+export async function markDataChange(
+  organizationId: string,
+  change: DataChange,
+  options: { root?: string; now?: Date } = {},
+): Promise<void> {
+  const at = (options.now ?? new Date()).toISOString();
+  const named =
+    change.kind === 'masked'
+      ? {
+          kind: change.kind,
+          at,
+          fields: unique(
+            change.fields.filter((f) => checkpointFieldKeySchema.safeParse(f).success),
+          ),
+        }
+      : {
+          kind: change.kind,
+          at,
+          objects: unique(change.objects.filter((o) => objectNameSchema.safeParse(o).success)),
+        };
+  const line = markSchema.safeParse(named);
+  if (!line.success) return;
+  const file = dataChangesFileOf(options.root ?? defaultCheckpointStoreRoot(), organizationId);
+  await makePrivateDir(dirname(file));
+  await appendFile(file, `${JSON.stringify(line.data)}\n`, {
+    encoding: 'utf8',
+    mode: CHECKPOINT_FILE_MODE,
+  });
+}
+
+/** Each name once, as first given. */
+function unique(names: readonly string[]): string[] {
+  return [...new Set(names)];
+}
+
+/**
+ * The changes kept for the org of a checkpoint's folder: those of the store
+ * it is kept in, and those of the default store when it is kept in another.
+ * A file that is not there holds none.
+ */
+export async function dataChangesOf(
+  folder: Pick<CheckpointFolder, 'dir' | 'organizationId'>,
+  defaultRoot: string = defaultCheckpointStoreRoot(),
+): Promise<DataChangeMark[]> {
+  const files = unique([
+    resolve(dirname(folder.dir), DATA_CHANGES_FILE),
+    resolve(defaultRoot, folder.organizationId, DATA_CHANGES_FILE),
+  ]);
+  const marks: DataChangeMark[] = [];
+  for (const file of files) marks.push(...(await marksIn(file)));
+  return marks;
+}
+
+async function marksIn(file: string): Promise<DataChangeMark[]> {
+  let text: string;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+  const marks: DataChangeMark[] = [];
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const mark = markSchema.safeParse(parsed);
+    if (mark.success) marks.push(mark.data);
+  }
+  return marks;
+}
+
+/** What DataOps changed since a checkpoint, as its preview and its rewind say it. */
+export interface ChangedSince {
+  maskedSince?: RewindMaskedSince;
+  erasedSince?: RewindErasedSince;
+}
+
+/**
+ * What of `marks` ended after `checkpoint` began to be read: the fields it
+ * compares that a masking wrote over — as the checkpoint names them, those
+ * its owner already set aside left out — and the objects an erasure wrote
+ * to, each with when the last such run ended.
+ */
+export function changedSince(
+  marks: readonly DataChangeMark[],
+  checkpoint: Pick<OrgCheckpoint, 'readFrom' | 'objects' | 'ignoredFields'>,
+): ChangedSince {
+  const from = Date.parse(checkpoint.readFrom);
+  const since = marks.filter((mark) => !(Date.parse(mark.at) <= from));
+  const compared = new Map<string, string>();
+  for (const object of checkpoint.objects) {
+    for (const field of comparedFields(
+      object.objectApiName,
+      object.fields,
+      checkpoint.ignoredFields,
+    )) {
+      compared.set(
+        `${object.objectApiName}.${field}`.toLowerCase(),
+        `${object.objectApiName}.${field}`,
+      );
+    }
+  }
+  const masked = new Set<string>();
+  let maskedAt: string | undefined;
+  const erased = new Set<string>();
+  let erasedAt: string | undefined;
+  for (const mark of since) {
+    if (mark.kind === 'masked') {
+      const held = mark.fields.flatMap((field) => {
+        const named = compared.get(field.toLowerCase());
+        return named === undefined ? [] : [named];
+      });
+      if (held.length === 0) continue;
+      for (const field of held) masked.add(field);
+      maskedAt = latest(maskedAt, mark.at);
+    } else {
+      for (const object of mark.objects) erased.add(object);
+      erasedAt = latest(erasedAt, mark.at);
+    }
+  }
+  return {
+    ...(maskedAt !== undefined
+      ? { maskedSince: { fields: [...masked].sort(), at: maskedAt } }
+      : {}),
+    ...(erasedAt !== undefined
+      ? { erasedSince: { objects: [...erased].sort(), at: erasedAt } }
+      : {}),
+  };
+}
+
+function latest(a: string | undefined, b: string): string {
+  return a === undefined || Date.parse(b) > Date.parse(a) ? b : a;
+}
+
+/**
+ * The checkpoint a preview or a rewind acts on: the fields masked since set
+ * aside with those its owner chose not to compare, unless it was asked to
+ * give them back. Never written to the checkpoint's file.
+ */
+export function withMaskedAside<T extends Pick<OrgCheckpoint, 'ignoredFields'>>(
+  checkpoint: T,
+  maskedSince: RewindMaskedSince | undefined,
+  acceptUnmask: boolean,
+): T {
+  if (maskedSince === undefined || acceptUnmask) return checkpoint;
+  return {
+    ...checkpoint,
+    ignoredFields: unique([...checkpoint.ignoredFields, ...maskedSince.fields]),
+  };
+}
+
+/** What a preview says of the fields masked since, as it was asked. */
+export function maskedSinceSaid(
+  maskedSince: RewindMaskedSince | undefined,
+  acceptUnmask: boolean,
+): RewindMaskedSince | undefined {
+  if (maskedSince === undefined) return undefined;
+  return acceptUnmask ? { ...maskedSince, givenBack: true } : maskedSince;
+}
+
+/** A moment as a line says it, to the minute, UTC. */
+function minuteOf(at: string): string {
+  return `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
+}
+
+/** What lifts the refusal of a rewind that predates an erasure, on every surface that asks. */
+export const ERASED_LIFTED_BY =
+  'accept it in the preview of the Checkpoint panel, or give --accept-erased to sandforge ' +
+  'checkpoint rewind, to rewind all the same';
+
+/**
+ * The refusal of a rewind to a checkpoint taken before an erasure, not
+ * accepted: the person's records would come back.
+ */
+export function erasedSinceRefusal(
+  orgName: string,
+  erasedSince: RewindErasedSince,
+  nothingDone: string,
+): CheckpointRefusal {
+  return {
+    code: 'REWIND_PREDATES_ERASURE',
+    message:
+      `DataOps erased a person's records from ${orgName} (${erasedSince.objects.join(', ')}) on ` +
+      `${minuteOf(erasedSince.at)}, after this checkpoint was taken: it still holds them, and a ` +
+      'rewind would bring them back from the recycle bin, make them again or give them their ' +
+      `values back. Rewind refused; ${ERASED_LIFTED_BY}. ${nothingDone}`,
+  };
+}

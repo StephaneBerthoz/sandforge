@@ -321,6 +321,12 @@ import {
   type OrgLock,
   type OrgLockHolder,
 } from './OrgCheckpointStore.js';
+import {
+  changedSince,
+  dataChangesOf,
+  erasedSinceRefusal,
+  withMaskedAside,
+} from './dataChangeMarks.js';
 import { deletedSpoolOf, liveSpoolOf, readStreams, spooledRows } from './orgStreams.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
 import { firedCount, remakeUnasked, type RemakeUnasked } from './rewindBounds.js';
@@ -903,6 +909,18 @@ export interface RewindRequest {
    * of objects the user is not proven to see whole (`RewindDiff.unseen`).
    */
   acceptUnseen: boolean;
+  /**
+   * Give back the fields a masking of DataOps wrote over since the
+   * checkpoint (`RewindDiff.maskedSince`). Not given, they are set aside:
+   * neither compared nor written back, as its owner's `ignoredFields` are.
+   */
+  acceptUnmask?: boolean;
+  /**
+   * Rewind even though a subject erasure of DataOps ended since the
+   * checkpoint (`RewindDiff.erasedSince`): not given, refused
+   * (`REWIND_PREDATES_ERASURE`) before anything is written.
+   */
+  acceptErased?: boolean;
 }
 
 /** How a rewind ended: what it did and what still differs, or the refusal it met before writing. */
@@ -1924,7 +1942,14 @@ export function counted(
  *   or the journal could not be read or written: the journal stays open, and
  *   the next rewind of the checkpoint takes it up.
  */
-export async function rewindOrg(deps: RewindDeps, request: RewindRequest): Promise<RewindOutcome> {
+export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise<RewindOutcome> {
+  // What DataOps masked and erased since: the fields masked set aside, unless
+  // it was asked to give them back, for every read and write of the rewind.
+  const changed = changedSince(await dataChangesOf(asked.folder), asked.checkpoint);
+  const request: RewindRequest = {
+    ...asked,
+    checkpoint: withMaskedAside(asked.checkpoint, changed.maskedSince, asked.acceptUnmask === true),
+  };
   const { checkpoint, orgName } = request;
   if (request.reusesPreview && request.reusesPreview.previewId !== request.previewId) {
     throw new Error('A rewind acts on the preview it names: the one given is another.');
@@ -1946,6 +1971,12 @@ export async function rewindOrg(deps: RewindDeps, request: RewindRequest): Promi
     { userId: async () => (userId = await count.org.userId()) },
   );
   if (!guard.allowed) return { rewound: false, refusal: guard.refusal };
+  if (changed.erasedSince !== undefined && request.acceptErased !== true) {
+    return {
+      rewound: false,
+      refusal: erasedSinceRefusal(orgName, changed.erasedSince, NOTHING_WRITTEN),
+    };
+  }
   const locked = deps.store.lock(checkpoint.org.organizationId, 'rewind', checkpoint.checkpointId);
   if ('busy' in locked) return { rewound: false, refusal: lockedRefusal(orgName, locked.busy) };
   const rewind = new Rewind(deps, request, count, locked.lock, guard.queryAllFiles, {

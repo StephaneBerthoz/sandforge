@@ -85,6 +85,13 @@ import {
 } from './checkpointScope.js';
 import { compositeReader, type CompositeReader } from './compositeQueries.js';
 import {
+  changedSince,
+  dataChangesOf,
+  erasedSinceRefusal,
+  maskedSinceSaid,
+  withMaskedAside,
+} from './dataChangeMarks.js';
+import {
   newFolderId,
   previewDirOf,
   type CheckpointFolder,
@@ -194,6 +201,20 @@ export interface PreviewRequest {
    * asks before its box is ticked or not.
    */
   acceptOutside?: boolean;
+  /**
+   * Whether the rewind that follows is asked to give back the fields a
+   * masking of DataOps wrote over since the checkpoint
+   * (`RewindRequest.acceptUnmask`): said, the diff compares them as the
+   * rewind then does. Absent, they are set aside, named in the diff
+   * (`RewindDiff.maskedSince`).
+   */
+  acceptUnmask?: boolean;
+  /**
+   * Whether the rewind that follows is asked to rewind all the same after an
+   * erasure of DataOps since the checkpoint (`RewindRequest.acceptErased`):
+   * not said, the refusal it would meet is that one.
+   */
+  acceptErased?: boolean;
 }
 
 /** How a preview ended, when it was not stopped and did not fail. */
@@ -337,7 +358,15 @@ export async function previewCheckpoint(
   request: PreviewRequest,
 ): Promise<PreviewOutcome> {
   const { org, signal } = deps;
-  const { checkpoint, orgName } = request;
+  const { orgName } = request;
+  // What DataOps masked and erased since: the fields masked set aside unless
+  // the rewind is to give them back, as the rewind itself sets them aside.
+  const changed = changedSince(await dataChangesOf(request.folder), request.checkpoint);
+  const checkpoint = withMaskedAside(
+    request.checkpoint,
+    changed.maskedSince,
+    request.acceptUnmask === true,
+  );
   // The user the guard reads object by object, when it does.
   let userId: string | undefined;
   const guard = await guardCheckpoint(
@@ -376,6 +405,9 @@ export async function previewCheckpoint(
     access,
     ...(signal ? { signal } : {}),
   });
+  const maskedSince = maskedSinceSaid(changed.maskedSince, request.acceptUnmask === true);
+  if (maskedSince) diff.maskedSince = maskedSince;
+  if (changed.erasedSince) diff.erasedSince = changed.erasedSince;
   const storage = budget.fileStorage;
   if (diff.files !== undefined && storage !== undefined) {
     diff.files.storage.remaining = storage.remaining * BYTES_PER_MB;
@@ -600,6 +632,8 @@ export async function previewCheckpoint(
 
   const holder = deps.store.heldBy(checkpoint.org.organizationId);
   const writing = holder === undefined ? await deps.runWriting?.(guard.org.id) : undefined;
+  // An erasure since comes last: what nothing lifts is said first, and the
+  // page's box beside the erasure lifts the one left.
   const refusal =
     holder !== undefined
       ? lockedRefusal(orgName, holder)
@@ -624,6 +658,9 @@ export async function previewCheckpoint(
                 storage?.remaining,
                 orgName,
               )
+            : undefined) ??
+          (changed.erasedSince !== undefined && request.acceptErased !== true
+            ? erasedSinceRefusal(orgName, changed.erasedSince, NOTHING_WRITTEN)
             : undefined));
   return {
     previewed: true,

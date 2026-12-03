@@ -1,0 +1,215 @@
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { OrgCheckpoint } from '@sandforge/shared';
+import { organizationKey } from './OrgCheckpointStore.js';
+import {
+  DATA_CHANGES_FILE,
+  changedSince,
+  dataChangesFileOf,
+  dataChangesOf,
+  erasedSinceRefusal,
+  markDataChange,
+  maskedSinceSaid,
+  withMaskedAside,
+  type DataChangeMark,
+} from './dataChangeMarks.js';
+
+const ORG = '00D000000000001AAA';
+/** The folder its checkpoints and its changes are filed under. */
+const KEY = organizationKey(ORG);
+const TAKEN_FROM = '2026-11-20T10:00:00.000Z';
+
+const dirs: string[] = [];
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'sandforge-marks-'));
+  dirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const checkpoint: Pick<OrgCheckpoint, 'readFrom' | 'objects' | 'ignoredFields'> = {
+  readFrom: TAKEN_FROM,
+  ignoredFields: ['Contact.Description'],
+  objects: [
+    {
+      objectApiName: 'Contact',
+      fields: ['Id', 'LastName', 'Email', 'Phone', 'Description', 'LastModifiedDate'],
+    },
+    { objectApiName: 'Account', fields: ['Id', 'Name', 'Phone'] },
+  ] as unknown as OrgCheckpoint['objects'],
+};
+
+const masked = (at: string, fields: string[]): DataChangeMark => ({ kind: 'masked', at, fields });
+
+describe('markDataChange', () => {
+  it('appends one line of names and a date to the org folder of the store, readable by its owner alone', async () => {
+    const root = tempDir();
+    await markDataChange(
+      ORG,
+      { kind: 'masked', fields: ['Contact.Email', 'Contact.Phone', 'Contact.Email'] },
+      { root, now: new Date('2026-11-21T08:00:00.000Z') },
+    );
+    await markDataChange(
+      ORG,
+      { kind: 'erased', objects: ['Contact', 'Lead'] },
+      { root, now: new Date('2026-11-22T08:00:00.000Z') },
+    );
+
+    const file = dataChangesFileOf(root, ORG);
+    expect(file).toBe(join(root, KEY, DATA_CHANGES_FILE));
+    expect(
+      readFileSync(file, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      {
+        kind: 'masked',
+        at: '2026-11-21T08:00:00.000Z',
+        fields: ['Contact.Email', 'Contact.Phone'],
+      },
+      { kind: 'erased', at: '2026-11-22T08:00:00.000Z', objects: ['Contact', 'Lead'] },
+    ]);
+    if (process.platform !== 'win32') {
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(statSync(join(root, KEY)).mode & 0o777).toBe(0o700);
+    }
+  });
+
+  it('files the 15-character form of an org under its 18-character folder, as its checkpoints are', async () => {
+    const root = tempDir();
+    await markDataChange(ORG.slice(0, 15), { kind: 'erased', objects: ['Contact'] }, { root });
+
+    expect(readFileSync(join(root, KEY, DATA_CHANGES_FILE), 'utf8')).toContain('"erased"');
+  });
+
+  it('keeps nothing of a change that names no field nor object it can keep, never a value', async () => {
+    const root = tempDir();
+    await markDataChange(ORG, { kind: 'masked', fields: ['not a field', 'Contact.'] }, { root });
+
+    await expect(
+      dataChangesOf({ dir: join(root, KEY, 'ck-x'), organizationId: KEY }, root),
+    ).resolves.toEqual([]);
+  });
+});
+
+describe('dataChangesOf', () => {
+  it('reads the store the checkpoint is kept in and the default store, each file once, and leaves out a line that does not parse', async () => {
+    const named = tempDir();
+    const fallback = tempDir();
+    await markDataChange(ORG, { kind: 'masked', fields: ['Contact.Email'] }, { root: fallback });
+    writeFileSync(
+      join(fallback, KEY, DATA_CHANGES_FILE),
+      `${readFileSync(join(fallback, KEY, DATA_CHANGES_FILE), 'utf8')}{"kind":"masked","at":"x"}\nnot json\n`,
+    );
+    await markDataChange(ORG, { kind: 'erased', objects: ['Lead'] }, { root: named });
+
+    const read = await dataChangesOf(
+      { dir: join(named, KEY, 'ck-1'), organizationId: KEY },
+      fallback,
+    );
+    expect(read.map((mark) => mark.kind).sort()).toEqual(['erased', 'masked']);
+
+    const same = await dataChangesOf({ dir: join(named, KEY, 'ck-1'), organizationId: KEY }, named);
+    expect(same).toHaveLength(1);
+  });
+
+  it('reads no change of an org nothing was kept for', async () => {
+    const root = tempDir();
+    await expect(
+      dataChangesOf({ dir: join(root, KEY, 'ck-1'), organizationId: KEY }, root),
+    ).resolves.toEqual([]);
+  });
+});
+
+describe('changedSince', () => {
+  it('names the compared fields of the checkpoint a masking that ended after the take began wrote over, as the checkpoint names them', () => {
+    const since = changedSince(
+      [
+        masked('2026-11-19T10:00:00.000Z', ['Contact.LastName']),
+        masked('2026-11-20T10:00:01.000Z', ['contact.email', 'Lead.Email', 'Contact.Description']),
+        masked('2026-11-21T10:00:00.000Z', ['Account.Phone', 'Contact.LastModifiedDate']),
+      ],
+      checkpoint,
+    );
+
+    // LastName was masked before the take began: the checkpoint holds it
+    // masked. Lead is not held, Description was set aside by its owner, and
+    // a stamp is never compared.
+    expect(since.maskedSince).toEqual({
+      fields: ['Account.Phone', 'Contact.Email'],
+      at: '2026-11-21T10:00:00.000Z',
+    });
+    expect(since.erasedSince).toBeUndefined();
+  });
+
+  it('counts a masking that ended while the take read, which may have changed rows it read before', () => {
+    const since = changedSince([masked(TAKEN_FROM, ['Contact.Email'])], checkpoint);
+    expect(since.maskedSince).toBeUndefined();
+
+    const during = changedSince(
+      [masked('2026-11-20T10:00:00.500Z', ['Contact.Email'])],
+      checkpoint,
+    );
+    expect(during.maskedSince?.fields).toEqual(['Contact.Email']);
+  });
+
+  it('names every object an erasure after the take wrote to, whatever the checkpoint holds, with the last one', () => {
+    const since = changedSince(
+      [
+        { kind: 'erased', at: '2026-11-10T00:00:00.000Z', objects: ['Case'] },
+        { kind: 'erased', at: '2026-11-22T00:00:00.000Z', objects: ['Lead'] },
+        { kind: 'erased', at: '2026-11-21T00:00:00.000Z', objects: ['Contact', 'Lead'] },
+      ],
+      checkpoint,
+    );
+
+    expect(since).toEqual({
+      erasedSince: { objects: ['Contact', 'Lead'], at: '2026-11-22T00:00:00.000Z' },
+    });
+  });
+});
+
+describe('withMaskedAside', () => {
+  const maskedSince = {
+    fields: ['Contact.Email', 'Contact.Description'],
+    at: '2026-11-21T00:00:00.000Z',
+  };
+
+  it('sets the fields masked since aside with those its owner chose, each once', () => {
+    expect(withMaskedAside(checkpoint, maskedSince, false).ignoredFields).toEqual([
+      'Contact.Description',
+      'Contact.Email',
+    ]);
+    // The checkpoint itself is left as it was.
+    expect(checkpoint.ignoredFields).toEqual(['Contact.Description']);
+  });
+
+  it('gives them back when asked, and says so', () => {
+    expect(withMaskedAside(checkpoint, maskedSince, true)).toBe(checkpoint);
+    expect(maskedSinceSaid(maskedSince, true)).toEqual({ ...maskedSince, givenBack: true });
+    expect(maskedSinceSaid(maskedSince, false)).toBe(maskedSince);
+    expect(maskedSinceSaid(undefined, true)).toBeUndefined();
+  });
+});
+
+describe('erasedSinceRefusal', () => {
+  it('refuses under its code, naming the objects, when it ended and every way to accept it', () => {
+    const refusal = erasedSinceRefusal(
+      'DEV-ED',
+      { objects: ['Contact', 'Lead'], at: '2026-11-22T08:15:42.000Z' },
+      'No record would be read or written.',
+    );
+
+    expect(refusal.code).toBe('REWIND_PREDATES_ERASURE');
+    expect(refusal.message).toContain('from DEV-ED (Contact, Lead) on 2026-11-22 08:15 UTC');
+    expect(refusal.message).toContain('--accept-erased');
+    expect(refusal.message).toContain('Checkpoint panel');
+    expect(refusal.message).toMatch(/No record would be read or written\.$/);
+  });
+});

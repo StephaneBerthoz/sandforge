@@ -32,6 +32,7 @@ import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult
 import { formatNumber } from '../../utils/formatters';
 import { RemovalOutcomeView, RemovalPlanView, plannedRecords } from './RemovalPlanView';
 import { BackupsBeforeErasure } from './BackupsBeforeErasure';
+import { CheckpointsBeforeErasure } from './CheckpointsBeforeErasure';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import {
   accordPayloadOf,
@@ -580,6 +581,11 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
               back. Offered to be deleted once anything was erased. */}
           {erase.data?.outcome && !erase.data.dryRun && erase.data.outcome.done > 0 && (
             <BackupsBeforeErasure orgId={orgId} />
+          )}
+          {/* So does each checkpoint of the org on this machine, which a
+              rewind would bring the person back from. */}
+          {erase.data?.outcome && !erase.data.dryRun && erase.data.outcome.done > 0 && (
+            <CheckpointsBeforeErasure orgId={orgId} />
           )}
 
           <DangerConfirm

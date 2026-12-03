@@ -62,9 +62,16 @@ const NOTHING_FIRES = {
 
 /** What `backup:list` answers for the org, once the erasure asks. */
 let backupsListed: { backups: Array<{ operationId: string }> } | null = null;
+/** What `checkpoint:list` answers for the org, once the erasure asks. */
+let checkpointsListed: { checkpoints: Array<{ checkpointId: string }> } | null = null;
 
 vi.mock('../../hooks/useBridgeQuery', () => ({
-  useBridgeQuery: () => ({ data: backupsListed, loading: false, error: null, refetch: vi.fn() }),
+  useBridgeQuery: (type: string) => ({
+    data: type === 'checkpoint:list' ? checkpointsListed : backupsListed,
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }));
 
 const REQUEST = '5b0a9b8c-1111-4000-8000-000000000000';
@@ -101,9 +108,11 @@ beforeEach(() => {
     review: idle(),
     erase: idle(),
     'backup:delete': idle(),
+    'checkpoint:delete': idle(),
     'dataops:automation': { ...idle(), data: NOTHING_FIRES },
   };
   backupsListed = null;
+  checkpointsListed = null;
 });
 
 function section(objects = ['Contact', 'Account'], onLogged = vi.fn()) {
@@ -541,9 +550,36 @@ describe('SubjectRequestSection', () => {
   it('offers nothing of the backups before anything was erased', () => {
     states['dataops:dsr:search'].data = found;
     backupsListed = { backups: [{ operationId: 'bk-1' }] };
+    checkpointsListed = { checkpoints: [{ checkpointId: 'ck-1' }] };
     section();
 
     expect(screen.queryByTestId('dsr-backups-before')).toBeNull();
+    expect(screen.queryByTestId('dsr-checkpoints-before')).toBeNull();
+  });
+
+  it('offers, once the erasure is done, to delete the checkpoints a rewind would bring the person back from', () => {
+    states['dataops:dsr:search'].data = found;
+    states.erase.data = {
+      requestId: REQUEST,
+      mode: 'delete',
+      dryRun: false,
+      plan: [],
+      outcome: {
+        status: 'success',
+        done: 1,
+        failed: 0,
+        objects: [{ objectApiName: 'Contact', done: 1, failed: 0 }],
+        errors: [],
+      },
+    };
+    checkpointsListed = { checkpoints: [{ checkpointId: 'ck-1' }, { checkpointId: 'ck-2' }] };
+    section();
+
+    fireEvent.click(screen.getByTestId('dsr-checkpoints-delete'));
+    fireEvent.click(screen.getByTestId('dsr-checkpoints-delete-confirm'));
+    expect(states['checkpoint:delete'].mutate).toHaveBeenCalledWith({
+      checkpointIds: ['ck-1', 'ck-2'],
+    });
   });
 
   it('says when more records matched than the ones it can act on', () => {

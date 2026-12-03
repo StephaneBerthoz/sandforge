@@ -2427,7 +2427,15 @@
       "backupsBefore_one": "This org has a backup on this machine, taken before this erasure: it holds the person's records unencrypted, and restoring it brings them back.",
       "backupsBefore_other": "This org has {{count}} backups on this machine, taken before this erasure: they hold the person's records unencrypted, and restoring one brings them back.",
       "deleteBackupsBefore_one": "Delete this backup",
-      "deleteBackupsBefore_other": "Delete these {{count}} backups"
+      "deleteBackupsBefore_other": "Delete these {{count}} backups",
+      "checkpointsBefore_one": "This org has a checkpoint on this machine, taken before this erasure: it holds the person's records unencrypted, and a rewind to it brings them back.",
+      "checkpointsBefore_other": "This org has {{count}} checkpoints on this machine, taken before this erasure: they hold the person's records unencrypted, and a rewind to one brings them back.",
+      "deleteCheckpointsBefore_one": "Delete this checkpoint",
+      "deleteCheckpointsBefore_other": "Delete these {{count}} checkpoints",
+      "checkpointsDeleteConfirm_one": "Delete the checkpoint of this org kept on this machine? The records' values it holds unencrypted are gone for good, and so is the undo of its rewinds.",
+      "checkpointsDeleteConfirm_other": "Delete the {{count}} checkpoints of this org kept on this machine? The records' values they hold unencrypted are gone for good, and so is the undo of their rewinds.",
+      "checkpointsDeleted_one": "{{count}} checkpoint deleted from this machine.",
+      "checkpointsDeleted_other": "{{count}} checkpoints deleted from this machine."
     },
     "dsrLog": {
       "title": "Request log",
@@ -8716,6 +8724,17 @@
         "files_other": "{{formatted}} files the rewind deletes are attached outside the checkpoint too — to a library, a group or a record of another object — by {{links}}: deleting them removes them from there as well."
       },
       "notCompared": "Not compared (you chose): {{fields}}",
+      "maskedSince": {
+        "title": "Masked since this checkpoint",
+        "left": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The checkpoint holds the values from before: the rewind leaves these fields masked, neither compared nor written back.",
+        "givenBack": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The rewind gives back the values from before: the org is unmasked, and they go into field history again.",
+        "accept": "Give back the values from before the masking, unmasking the org"
+      },
+      "erasedSince": {
+        "title": "Erased since this checkpoint",
+        "line": "DataOps on this machine erased a person's records from {{objects}} after this checkpoint was taken (last on {{at}}). The checkpoint still holds them: the rewind brings them back from the recycle bin, makes them again or gives them their values back.",
+        "accept": "Bring back the people erased since"
+      },
       "automation": {
         "title": "What {{org}} runs as the rewind writes",
         "loading": "Reading what {{org}} runs as the rewind writes…",

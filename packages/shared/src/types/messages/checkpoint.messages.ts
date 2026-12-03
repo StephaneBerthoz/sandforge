@@ -133,6 +133,13 @@ export interface CheckpointPreviewRequest extends BaseMessage {
      * record it would delete.
      */
     acceptOutside?: boolean;
+    /**
+     * Whether the rewind is to give back the fields a masking of DataOps
+     * wrote over since the checkpoint (`RewindDiff.maskedSince`), as
+     * `checkpoint:rewind`'s `acceptUnmask`: said, the preview compares them
+     * and counts what giving them back writes. Absent, they are set aside.
+     */
+    acceptUnmask?: boolean;
   };
 }
 
@@ -189,6 +196,18 @@ export interface CheckpointRewindRequest extends BaseMessage {
      * (`RewindDiff.unseen`). Without it, a rewind that would writes nothing.
      */
     acceptUnseen: boolean;
+    /**
+     * Give back the fields a masking of DataOps wrote over since the
+     * checkpoint (`RewindDiff.maskedSince`), unmasking the org. Absent, they
+     * are set aside: neither compared nor written back.
+     */
+    acceptUnmask?: boolean;
+    /**
+     * Rewind even though a subject erasure of DataOps ended after the
+     * checkpoint (`RewindDiff.erasedSince`), bringing the person's records
+     * back. Absent, such a rewind is refused (`REWIND_PREDATES_ERASURE`).
+     */
+    acceptErased?: boolean;
     /**
      * Set by the page, whose way past a refusal for the emails is a box. The
      * command line replays this request, and a refusal then names its flags.

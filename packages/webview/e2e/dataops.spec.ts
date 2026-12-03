@@ -711,6 +711,24 @@ test.describe('DataOps — Compliance', () => {
     await expect(page.getByTestId('removal-outcome')).toHaveText('1 record overwritten.', {
       timeout: 10_000,
     });
+    // The org's checkpoints on this machine were taken before the erasure and
+    // hold the person: offered to be deleted, as its backups are.
+    await expect
+      .poll(async () => (await outgoing(page, 'checkpoint:list')).length)
+      .toBeGreaterThan(0);
+    await respondToLast(page, 'checkpoint:list', 'checkpoint:list:response', {
+      checkpoints: [
+        {
+          checkpointId: 'ck-20261022-140512-a1b2',
+          organizationId: '00D000000000001AAA',
+          valid: true,
+        },
+      ],
+    });
+    await expect(page.getByTestId('dsr-checkpoints-before')).toContainText(
+      'This org has a checkpoint on this machine, taken before this erasure',
+      { timeout: 10_000 },
+    );
 
     // The log is asked for again, and lists the request in counts.
     await expect

@@ -43,6 +43,7 @@ import {
 } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { newArchiveKey, parseArchiveKey } from '../../modules/checkpoint/checkpointArchive.js';
+import { markDataChange } from '../../modules/checkpoint/dataChangeMarks.js';
 import { appendToRewindLedger, rewindLedgerFileOf } from '../../modules/checkpoint/rewindLedger.js';
 import { ReplayStore } from '../../modules/checkpoint/replay/replayStore.js';
 import {
@@ -2095,6 +2096,56 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     const result = resultOf(h, 'wv-rewind-2', 'checkpoint:rewind:response');
     expect(result.status).toBe('success');
     expect(h.org.all('Account').map((row) => row.Id)).not.toContain(id('001', 3));
+  });
+
+  it('hands the page’s and the command line’s acceptances of what DataOps masked and erased since to the preview and the rewind', async () => {
+    const h = harness();
+    noAutomation(h);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masked', fields: ['Account.Name'] },
+      { root: h.store.root, now: new Date(Date.now() + 60_000) },
+    );
+    await markDataChange(
+      ORG_ID,
+      { kind: 'erased', objects: ['Case'] },
+      { root: h.store.root, now: new Date(Date.now() + 60_000) },
+    );
+
+    await h.send('wv-preview-1', 'checkpoint:preview', { checkpointId });
+    const set = answerOf(h, 'wv-preview-1').payload as {
+      diff: { previewId: string; maskedSince?: unknown; erasedSince?: unknown };
+      refusal?: { code: string };
+    };
+    expect(set.diff.maskedSince).toMatchObject({ fields: ['Account.Name'] });
+    expect(set.diff.erasedSince).toMatchObject({ objects: ['Case'] });
+    expect(set.refusal?.code).toBe('REWIND_PREDATES_ERASURE');
+
+    await h.send('wv-preview-2', 'checkpoint:preview', { checkpointId, acceptUnmask: true });
+    const unmasked = answerOf(h, 'wv-preview-2').payload as {
+      diff: { previewId: string; maskedSince?: unknown };
+    };
+    expect(unmasked.diff.maskedSince).toMatchObject({ givenBack: true });
+    const before = stateOf(h.org);
+
+    await h.send(
+      'wv-rewind-1',
+      'checkpoint:rewind',
+      rewindOf(checkpointId, unmasked.diff.previewId),
+    );
+    expect(answerOf(h, 'wv-rewind-1').payload).toMatchObject({ code: 'REWIND_PREDATES_ERASURE' });
+    expect(stateOf(h.org)).toEqual(before);
+
+    h.org.ticking = true;
+    await h.send(
+      'wv-rewind-2',
+      'checkpoint:rewind',
+      rewindOf(checkpointId, unmasked.diff.previewId, { acceptUnmask: true, acceptErased: true }),
+    );
+    expect(resultOf(h, 'wv-rewind-2', 'checkpoint:rewind:response').status).toBe('success');
+    expect(h.org.all('Account').find((row) => row.Id === id('001', 1))?.Name).not.toBe('Renamed');
   });
 
   it('names every refusal a rewind’s gate meets once the org is read again: to the page in one message in its words, saying once that nothing was written, to the command line the first beside the others, each whole', async () => {

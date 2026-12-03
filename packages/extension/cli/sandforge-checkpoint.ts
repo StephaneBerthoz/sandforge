@@ -109,6 +109,7 @@ import {
   storeRefusalWords,
   type OrgCheckpointStore,
 } from '../src/modules/checkpoint/OrgCheckpointStore.js';
+import { erasedSinceRefusal } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { objectsWrittenBy } from '../src/modules/checkpoint/previewCheckpoint.js';
 import {
   acceptanceRefusal as acceptanceOf,
@@ -268,6 +269,14 @@ rewind:
                                  proven to see whole — tasks and events always: the preview names
                                  those objects, and no count holds what goes with them; without it
                                  such a rewind writes nothing, exit 1
+  --accept-unmask                give back the fields a DataOps masking on this machine wrote over
+                                 since the checkpoint was taken: it holds the values from before,
+                                 and the org is unmasked. Without it those fields are left as
+                                 they are, neither compared nor written back, and named
+  --accept-erased                rewind even though a DataOps subject erasure on this machine ended
+                                 since the checkpoint was taken: it still holds the person's
+                                 records, and the rewind brings them back. Without it such a
+                                 rewind writes nothing, exit 1
   --max-records <n>              refuse, before it writes, a rewind that would delete, give back,
                                  bring back and make again more than <n> records together, exit 1:
                                  with --yes in a cron job or a CI step, what stands in for reading
@@ -694,6 +703,8 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-recreate',
       '--accept-outside',
       '--accept-unseen',
+      '--accept-unmask',
+      '--accept-erased',
       '--refuse-when-active',
       '--yes',
     ],
@@ -832,6 +843,10 @@ export type CliArgs =
       acceptRecreate: boolean;
       acceptOutside: boolean;
       acceptUnseen: boolean;
+      /** Give back the fields a masking of DataOps wrote over since the checkpoint. */
+      acceptUnmask: boolean;
+      /** Rewind even though a subject erasure of DataOps ended since the checkpoint. */
+      acceptErased: boolean;
       /** The most records it may delete, give back, bring back and make again, all together. */
       maxRecords?: number;
       /** Refused when people other than its own writers changed the org in the hour before. */
@@ -1071,6 +1086,8 @@ export function parseArgs(argv: readonly string[], now: Date = new Date()): CliA
         acceptRecreate: args.includes('--accept-recreate'),
         acceptOutside: args.includes('--accept-outside'),
         acceptUnseen: args.includes('--accept-unseen'),
+        acceptUnmask: args.includes('--accept-unmask'),
+        acceptErased: args.includes('--accept-erased'),
         ...(maxRecords !== undefined ? { maxRecords } : {}),
         refuseWhenActive: args.includes('--refuse-when-active'),
         ignoreFields,
@@ -2169,6 +2186,36 @@ function automationLines(
 }
 
 /**
+ * What a preview says of what DataOps masked and erased in the org since the
+ * checkpoint was taken (`dataChangeMarks.ts`): the fields masked since left
+ * masked — or given back, the org unmasked —, and the objects an erasure
+ * wrote to, whose person the rewind brings back.
+ */
+export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erasedSince'>): string[] {
+  const lines: string[] = [];
+  const masked = diff.maskedSince;
+  if (masked) {
+    lines.push(
+      masked.givenBack
+        ? `  masked by DataOps since it was taken (${whenExactly(masked.at)}), given back as ` +
+            `--accept-unmask asks, the org unmasked: ${masked.fields.join(', ')}`
+        : `  masked by DataOps since it was taken (${whenExactly(masked.at)}), left masked, ` +
+            'neither compared nor written back; rewind --accept-unmask gives back the values ' +
+            `it holds from before: ${masked.fields.join(', ')}`,
+    );
+  }
+  const erased = diff.erasedSince;
+  if (erased) {
+    lines.push(
+      `  a person's records were erased by DataOps since it was taken ` +
+        `(${whenExactly(erased.at)}): ${erased.objects.join(', ')}; a rewind brings them back, ` +
+        'and is refused without --accept-erased',
+    );
+  }
+  return lines;
+}
+
+/**
  * The lines `preview` prints.
  *
  * @param user - The user the preview read the org as: who field-level
@@ -2193,6 +2240,7 @@ export function previewLines(
       `${count(totals.toBringBack)} to bring back` +
       (totals.toRecreate > 0 ? ` · ${count(totals.toRecreate)} to make again` : ''),
     ...(keptOutside ? [keptForOutsideLine(keptOutside)] : []),
+    ...changedSinceLines(diff),
   ];
   // What records outside the checkpoint hang from differs, though a rewind
   // that keeps it writes nothing there; so does what records outside the
@@ -2567,6 +2615,8 @@ export function previewJson(
     ...(answer.emailsUncounted !== undefined ? { emailsUncounted: answer.emailsUncounted } : {}),
     ...(answer.deliverability ? { deliverability: answer.deliverability } : {}),
     ...(answer.refusal ? { refusal: answer.refusal } : {}),
+    ...(answer.diff.maskedSince ? { maskedSince: answer.diff.maskedSince } : {}),
+    ...(answer.diff.erasedSince ? { erasedSince: answer.diff.erasedSince } : {}),
   };
 }
 
@@ -3465,7 +3515,7 @@ export function resultJson(
   orgName: string,
   checkpoint: Pick<OrgCheckpoint, 'checkpointId' | 'name' | 'takenAt' | 'ignoredFields'>,
   result: RewindResult,
-  diff?: Pick<RewindDiff, 'objects'>,
+  diff?: Pick<RewindDiff, 'objects' | 'maskedSince' | 'erasedSince'>,
 ): Record<string, unknown> {
   const objects = new Map<
     string,
@@ -3558,8 +3608,15 @@ export function resultJson(
       differences: sumOf(result.residual, (r) => r.count) + unread.length,
       stable: result.status !== 'unstable',
       passes: result.passes,
-      notCompared: [...checkpoint.ignoredFields],
+      notCompared: [
+        ...checkpoint.ignoredFields,
+        ...(diff?.maskedSince && diff.maskedSince.givenBack !== true
+          ? diff.maskedSince.fields
+          : []),
+      ],
     },
+    ...(diff?.maskedSince ? { maskedSince: diff.maskedSince } : {}),
+    ...(diff?.erasedSince ? { erasedSince: diff.erasedSince } : {}),
     residual: result.residual.map((r) => ({
       object: r.objectApiName,
       reason: r.reason,
@@ -4512,6 +4569,10 @@ async function rewind(
       // Its emails are those of what this rewind writes: without the flag, it
       // keeps what the records outside the checkpoint hang from.
       acceptOutside: args.acceptOutside,
+      // What it compares and refuses are this rewind's: the fields masked
+      // since given back, an erasure since accepted, as the flags say.
+      ...(args.acceptUnmask ? { acceptUnmask: true } : {}),
+      ...(args.acceptErased ? { acceptErased: true } : {}),
     },
     timeoutMs: PREVIEW_TIMEOUT_MS,
   });
@@ -4576,8 +4637,13 @@ async function rewind(
     user: org.username,
   });
   // Every refusal a rewind with these flags meets, the preview's own first,
-  // which its lines say.
-  const refused = refusalsOf(preview.refusal, gates);
+  // which its lines say; an erasure since among them, which the preview says
+  // only once nothing else refuses it.
+  const erased =
+    preview.diff.erasedSince !== undefined && !args.acceptErased
+      ? [erasedSinceRefusal(args.org, preview.diff.erasedSince, 'No record was written.')]
+      : [];
+  const refused = refusalsOf(preview.refusal, [...gates, ...erased]);
   const outsideStays = keepsOutside(checkpoint, preview.diff, args.acceptOutside);
   if (outsideStays) {
     say(
@@ -4638,6 +4704,8 @@ async function rewind(
           acceptRecreate: args.acceptRecreate,
           acceptOutside: args.acceptOutside,
           acceptUnseen: args.acceptUnseen,
+          ...(args.acceptUnmask ? { acceptUnmask: true } : {}),
+          ...(args.acceptErased ? { acceptErased: true } : {}),
         },
         timeoutMs: WRITE_TIMEOUT_MS,
       }),
@@ -4654,6 +4722,14 @@ async function rewind(
   const store = args.storeRoot !== defaultCheckpointStoreRoot() ? args.storeRoot : undefined;
   for (const line of rewindLines(args.org, checkpoint, result, preview.diff.userNames, store)) {
     say(line);
+  }
+  // Not compared, the fields masked since read as nothing that differs: said
+  // after the verify, as what the rewind left as it found it.
+  const masked = preview.diff.maskedSince;
+  if (masked && masked.givenBack !== true && result.status !== 'cancelled') {
+    say(
+      `  left masked, as DataOps masked them since '${checkpoint.name}': ${masked.fields.join(', ')}`,
+    );
   }
   for (const line of result.mutedAutomation ? muteLines(result.mutedAutomation, args.org) : []) {
     say(line);

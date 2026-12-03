@@ -2427,7 +2427,15 @@
       "backupsBefore_one": "Esta org tem um backup nesta máquina, feito antes desta exclusão: ele guarda em claro os registros da pessoa, e restaurá-lo os traz de volta.",
       "backupsBefore_other": "Esta org tem {{count}} backups nesta máquina, feitos antes desta exclusão: eles guardam em claro os registros da pessoa, e restaurar um deles os traz de volta.",
       "deleteBackupsBefore_one": "Excluir este backup",
-      "deleteBackupsBefore_other": "Excluir estes {{count}} backups"
+      "deleteBackupsBefore_other": "Excluir estes {{count}} backups",
+      "checkpointsBefore_one": "Esta org tem um ponto de verificação nesta máquina, feito antes desta exclusão: ele guarda em claro os registros da pessoa, e um retrocesso para ele os traz de volta.",
+      "checkpointsBefore_other": "Esta org tem {{count}} pontos de verificação nesta máquina, feitos antes desta exclusão: eles guardam em claro os registros da pessoa, e um retrocesso para um deles os traz de volta.",
+      "deleteCheckpointsBefore_one": "Excluir este ponto de verificação",
+      "deleteCheckpointsBefore_other": "Excluir estes {{count}} pontos de verificação",
+      "checkpointsDeleteConfirm_one": "Excluir o ponto de verificação desta org guardado nesta máquina? Os valores que ele guarda em claro somem de vez, e desfazer seus retrocessos também.",
+      "checkpointsDeleteConfirm_other": "Excluir os {{count}} pontos de verificação desta org guardados nesta máquina? Os valores que eles guardam em claro somem de vez, e desfazer seus retrocessos também.",
+      "checkpointsDeleted_one": "{{count}} ponto de verificação excluído desta máquina.",
+      "checkpointsDeleted_other": "{{count}} pontos de verificação excluídos desta máquina."
     },
     "dsrLog": {
       "title": "Log de solicitações",
@@ -8716,6 +8724,17 @@
         "files_other": "{{formatted}} arquivos que o retrocesso exclui também estão anexados fora do ponto de verificação — a uma biblioteca, um grupo ou um registro de outro objeto — por {{links}}: excluí-los os remove de lá também."
       },
       "notCompared": "Não comparados (você escolheu): {{fields}}",
+      "maskedSince": {
+        "title": "Mascarados desde este ponto de verificação",
+        "left": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O ponto de verificação guarda os valores de antes: o retrocesso deixa estes campos mascarados, sem compará-los nem regravá-los.",
+        "givenBack": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O retrocesso devolve os valores de antes: a org fica sem mascaramento, e eles voltam ao histórico de campos.",
+        "accept": "Devolver os valores de antes do mascaramento, removendo o mascaramento da org"
+      },
+      "erasedSince": {
+        "title": "Excluídos desde este ponto de verificação",
+        "line": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O ponto de verificação ainda os guarda: o retrocesso os traz de volta da lixeira, os recria ou devolve seus valores.",
+        "accept": "Trazer de volta as pessoas excluídas desde então"
+      },
       "automation": {
         "title": "O que {{org}} executa quando o retrocesso grava",
         "loading": "Lendo o que {{org}} executa quando o retrocesso grava…",

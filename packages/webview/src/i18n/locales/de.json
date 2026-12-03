@@ -2427,7 +2427,15 @@
       "backupsBefore_one": "Diese Org hat eine Sicherung auf diesem Rechner, die vor dieser Löschung erstellt wurde: Sie enthält die Datensätze der Person im Klartext, und eine Wiederherstellung bringt sie zurück.",
       "backupsBefore_other": "Diese Org hat {{count}} Sicherungen auf diesem Rechner, die vor dieser Löschung erstellt wurden: Sie enthalten die Datensätze der Person im Klartext, und die Wiederherstellung einer davon bringt sie zurück.",
       "deleteBackupsBefore_one": "Diese Sicherung löschen",
-      "deleteBackupsBefore_other": "Diese {{count}} Sicherungen löschen"
+      "deleteBackupsBefore_other": "Diese {{count}} Sicherungen löschen",
+      "checkpointsBefore_one": "Diese Org hat einen Prüfpunkt auf diesem Rechner, der vor dieser Löschung erstellt wurde: Er enthält die Datensätze der Person im Klartext, und ein Zurücksetzen darauf bringt sie zurück.",
+      "checkpointsBefore_other": "Diese Org hat {{count}} Prüfpunkte auf diesem Rechner, die vor dieser Löschung erstellt wurden: Sie enthalten die Datensätze der Person im Klartext, und ein Zurücksetzen auf einen davon bringt sie zurück.",
+      "deleteCheckpointsBefore_one": "Diesen Prüfpunkt löschen",
+      "deleteCheckpointsBefore_other": "Diese {{count}} Prüfpunkte löschen",
+      "checkpointsDeleteConfirm_one": "Den Prüfpunkt dieser Org auf diesem Rechner löschen? Die Werte, die er im Klartext enthält, sind endgültig weg, ebenso das Rückgängigmachen seiner Zurücksetzungen.",
+      "checkpointsDeleteConfirm_other": "Die {{count}} Prüfpunkte dieser Org auf diesem Rechner löschen? Die Werte, die sie im Klartext enthalten, sind endgültig weg, ebenso das Rückgängigmachen ihrer Zurücksetzungen.",
+      "checkpointsDeleted_one": "{{count}} Prüfpunkt von diesem Rechner gelöscht.",
+      "checkpointsDeleted_other": "{{count}} Prüfpunkte von diesem Rechner gelöscht."
     },
     "dsrLog": {
       "title": "Anfrageprotokoll",
@@ -8716,6 +8724,17 @@
         "files_other": "{{formatted}} Dateien, die das Zurücksetzen löscht, sind auch außerhalb des Prüfpunkts angehängt — an eine Bibliothek, eine Gruppe oder einen Datensatz eines anderen Objekts — über {{links}}: Das Löschen entfernt sie auch dort."
       },
       "notCompared": "Nicht verglichen (Ihre Wahl): {{fields}}",
+      "maskedSince": {
+        "title": "Seit diesem Prüfpunkt maskiert",
+        "left": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Der Prüfpunkt enthält die Werte von vorher: Das Zurücksetzen lässt diese Felder maskiert, ohne sie zu vergleichen oder zurückzuschreiben.",
+        "givenBack": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Das Zurücksetzen schreibt die Werte von vorher zurück: Die Org ist demaskiert, und sie landen wieder im Feldverlauf.",
+        "accept": "Die Werte von vor der Maskierung zurückschreiben und die Org demaskieren"
+      },
+      "erasedSince": {
+        "title": "Seit diesem Prüfpunkt gelöscht",
+        "line": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieses Prüfpunkts gelöscht (zuletzt am {{at}}). Der Prüfpunkt enthält sie noch: Das Zurücksetzen holt sie aus dem Papierkorb zurück, legt sie neu an oder gibt ihnen ihre Werte zurück.",
+        "accept": "Die seitdem gelöschten Personen zurückholen"
+      },
       "automation": {
         "title": "Was {{org}} ausführt, wenn das Zurücksetzen schreibt",
         "loading": "Es wird gelesen, was {{org}} ausführt, wenn das Zurücksetzen schreibt…",

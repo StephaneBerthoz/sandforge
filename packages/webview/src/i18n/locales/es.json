@@ -2427,7 +2427,15 @@
       "backupsBefore_one": "Esta org tiene un respaldo en este equipo, hecho antes de este borrado: guarda en claro los registros de la persona, y restaurarlo los trae de vuelta.",
       "backupsBefore_other": "Esta org tiene {{count}} respaldos en este equipo, hechos antes de este borrado: guardan en claro los registros de la persona, y restaurar uno los trae de vuelta.",
       "deleteBackupsBefore_one": "Eliminar este respaldo",
-      "deleteBackupsBefore_other": "Eliminar estos {{count}} respaldos"
+      "deleteBackupsBefore_other": "Eliminar estos {{count}} respaldos",
+      "checkpointsBefore_one": "Esta org tiene un punto de control en este equipo, tomado antes de este borrado: guarda en claro los registros de la persona, y un retroceso a él los trae de vuelta.",
+      "checkpointsBefore_other": "Esta org tiene {{count}} puntos de control en este equipo, tomados antes de este borrado: guardan en claro los registros de la persona, y un retroceso a uno de ellos los trae de vuelta.",
+      "deleteCheckpointsBefore_one": "Eliminar este punto de control",
+      "deleteCheckpointsBefore_other": "Eliminar estos {{count}} puntos de control",
+      "checkpointsDeleteConfirm_one": "¿Eliminar el punto de control de esta org guardado en este equipo? Los valores que guarda en claro desaparecen para siempre, y también deshacer sus retrocesos.",
+      "checkpointsDeleteConfirm_other": "¿Eliminar los {{count}} puntos de control de esta org guardados en este equipo? Los valores que guardan en claro desaparecen para siempre, y también deshacer sus retrocesos.",
+      "checkpointsDeleted_one": "{{count}} punto de control eliminado de este equipo.",
+      "checkpointsDeleted_other": "{{count}} puntos de control eliminados de este equipo."
     },
     "dsrLog": {
       "title": "Registro de solicitudes",
@@ -8716,6 +8724,17 @@
         "files_other": "{{formatted}} archivos que el retroceso elimina también están adjuntos fuera del punto de control — a una biblioteca, un grupo o un registro de otro objeto — por {{links}}: eliminarlos los quita también de allí."
       },
       "notCompared": "No comparados (usted lo eligió): {{fields}}",
+      "maskedSince": {
+        "title": "Enmascarados desde este punto de control",
+        "left": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). El punto de control guarda los valores de antes: el retroceso deja estos campos enmascarados, sin compararlos ni reescribirlos.",
+        "givenBack": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). El retroceso devuelve los valores de antes: la org queda sin enmascarar, y vuelven al historial de campos.",
+        "accept": "Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org"
+      },
+      "erasedSince": {
+        "title": "Borrados desde este punto de control",
+        "line": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este punto de control (la última vez el {{at}}). El punto de control aún los guarda: el retroceso los trae de vuelta de la papelera, los crea de nuevo o les devuelve sus valores.",
+        "accept": "Traer de vuelta a las personas borradas desde entonces"
+      },
       "automation": {
         "title": "Lo que {{org}} ejecuta cuando el retroceso escribe",
         "loading": "Leyendo lo que {{org}} ejecuta cuando el retroceso escribe…",

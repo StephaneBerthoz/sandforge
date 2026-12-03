@@ -568,6 +568,8 @@ const REWIND_FLAGS: Readonly<Record<string, string>> = {
   '--accept-recreate': 'acceptRecreate',
   '--accept-outside': 'acceptOutside',
   '--accept-unseen': 'acceptUnseen',
+  '--accept-unmask': 'acceptUnmask',
+  '--accept-erased': 'acceptErased',
 };
 
 /**
@@ -3275,7 +3277,8 @@ export const TOOLS: readonly ServedTool[] = [
       'bring back records it deletes, without acceptRecreate when records no longer in the ' +
       'recycle bin would be made again with new Ids, without acceptUnseen when, for a user ' +
       'without View All Data and Modify All Data, what it deletes takes along records the user ' +
-      'is not proven to see. ' +
+      'is not proven to see, without acceptErased when DataOps erased a person since the ' +
+      'checkpoint. Fields DataOps masked since are left masked unless acceptUnmask. ' +
       'Given objects, it rewinds those alone, never adding what they depend on: its answer names ' +
       'what it left of them, the objects to add, and what still differs in the others. A ' +
       'production org is refused.',
@@ -3316,6 +3319,15 @@ export const TOOLS: readonly ServedTool[] = [
           'takes along records of objects the user is not proven to see, tasks and events among ' +
           'them, which no count holds.',
       ),
+      acceptUnmask: acceptance(
+        'Give back the fields DataOps masked on this machine since the checkpoint: the org is ' +
+          'unmasked. Only once the person using you has asked for the values from before the ' +
+          'masking.',
+      ),
+      acceptErased: acceptance(
+        'Rewind although DataOps erased a person on this machine since the checkpoint: the ' +
+          "person's records come back. Only once the person using you has accepted it.",
+      ),
       objects: rewindObjects(),
     }),
     writesTo: (args) => args.org,
@@ -3341,6 +3353,8 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.acceptRecreate === true ? ['--accept-recreate'] : []),
         ...(args.acceptOutside === true ? ['--accept-outside'] : []),
         ...(args.acceptUnseen === true ? ['--accept-unseen'] : []),
+        ...(args.acceptUnmask === true ? ['--accept-unmask'] : []),
+        ...(args.acceptErased === true ? ['--accept-erased'] : []),
         '--json',
       ],
     }),

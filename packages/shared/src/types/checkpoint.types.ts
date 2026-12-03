@@ -1124,7 +1124,13 @@ export type CheckpointRefusalCode =
    * rewind or the undo writes sends some: written only once that is accepted
    * (`acceptEmails`). Not `EMAILS`, the daily limit, which nothing lifts.
    */
-  | 'EMAILS_DELIVERED';
+  | 'EMAILS_DELIVERED'
+  /**
+   * A person's records were erased by DataOps after the checkpoint began to
+   * be read (`RewindDiff.erasedSince`): the rewind would bring them back.
+   * Written only once that is accepted (`acceptErased`).
+   */
+  | 'REWIND_PREDATES_ERASURE';
 
 /**
  * What a rewind nobody watches is held to, in the place of the person who
@@ -1657,6 +1663,43 @@ export interface RewindDiff {
    * rewind leaves files added since where they are.
    */
   files?: RewindFilesDiff;
+  /** What DataOps masked in the org since the checkpoint was taken: see {@link RewindMaskedSince}. */
+  maskedSince?: RewindMaskedSince;
+  /** What DataOps erased in the org since the checkpoint was taken: see {@link RewindErasedSince}. */
+  erasedSince?: RewindErasedSince;
+}
+
+/**
+ * Fields of the checkpoint a masking run of DataOps on this machine wrote
+ * over after the checkpoint began to be read: the checkpoint holds the
+ * values from before the masking, and a rewind that gave them back would
+ * unmask the org. Set aside as the fields its owner chose not to compare —
+ * neither compared nor written back — unless the rewind was asked to give
+ * them back (`acceptUnmask`), when `givenBack` says so. Absent when no
+ * masking wrote over one of them since.
+ */
+export interface RewindMaskedSince {
+  /** `Object.Field`, as the checkpoint names them. */
+  fields: string[];
+  /** When the last of those maskings ended, this machine's clock. */
+  at: ISODateString;
+  /** The rewind compares them and gives their values back, as it was asked. */
+  givenBack?: true;
+}
+
+/**
+ * A subject erasure of DataOps on this machine ended after the checkpoint
+ * began to be read: the checkpoint still holds the person's records, and a
+ * rewind would bring them back from the recycle bin, make them again or give
+ * them their values back. The rewind is refused
+ * (`REWIND_PREDATES_ERASURE`) unless it was asked to all the same
+ * (`acceptErased`). Absent when none did.
+ */
+export interface RewindErasedSince {
+  /** The objects the erasures wrote to, by API name. */
+  objects: string[];
+  /** When the last of them ended, this machine's clock. */
+  at: ISODateString;
 }
 
 // ─── The result of a rewind, and of an undo ──────────────────────────────────

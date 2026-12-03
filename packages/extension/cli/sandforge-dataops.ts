@@ -1309,6 +1309,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   );
   const org = {
     alias: args.org,
+    // The Organization Id the connection answered with: what a masking run
+    // keeps beside the org's checkpoints, for a rewind to one taken before.
+    orgId: identity.orgId,
     orgType: orgTypeOf({ isSandbox: identity.isSandbox, edition: identity.orgType }),
     metadata: { apiVersion: '66.0', edition: identity.orgType },
   };

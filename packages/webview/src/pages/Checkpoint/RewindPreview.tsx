@@ -51,6 +51,7 @@ import {
 } from '../Forge/ForgeRemovalAutomation';
 import { roughSeconds, undoCannotReasonOf } from './checkpointFacts';
 import { CheckpointsLink } from './CheckpointsLink';
+import { DataChangedSince } from './DataChangedSince';
 import { RewindDeliverability, rewindEmailsAskOf } from './RewindDeliverability';
 import {
   DUPLICATE_SET_OBJECT,
@@ -154,13 +155,17 @@ const DAY_MS = 86_400_000;
  * the answer counts only the emails of what still runs.
  */
 const LIFTED_BY: Partial<
-  Record<CheckpointRefusalCode, 'automation' | 'emails' | 'noUndo' | 'recreate' | 'unseen'>
+  Record<
+    CheckpointRefusalCode,
+    'automation' | 'emails' | 'noUndo' | 'recreate' | 'unseen' | 'erased'
+  >
 > = {
   AUTOMATION: 'automation',
   EMAILS_DELIVERED: 'emails',
   NO_UNDO: 'noUndo',
   RECREATE: 'recreate',
   UNSEEN: 'unseen',
+  REWIND_PREDATES_ERASURE: 'erased',
 };
 
 /** What the preview's automation section says, as a rewind writes. */
@@ -255,6 +260,17 @@ export interface RewindAcceptances {
    * nothing. Never given by the automation's box; absent, not accepted.
    */
   acceptEmails?: true;
+  /**
+   * Give back the fields DataOps masked since the checkpoint, as the preview
+   * read with their box ticked compared them (`RewindDiff.maskedSince`);
+   * absent, they are left masked.
+   */
+  acceptUnmask?: true;
+  /**
+   * Rewind although DataOps erased a person since the checkpoint, as its box
+   * was ticked; absent, such a rewind is refused (`REWIND_PREDATES_ERASURE`).
+   */
+  acceptErased?: true;
 }
 
 /** Props for {@link RewindPreview}. */
@@ -324,6 +340,7 @@ interface Ticked {
   recreate: boolean;
   outside: boolean;
   unseen: boolean;
+  erased: boolean;
 }
 
 /** Each box of a preview as it starts. */
@@ -334,6 +351,7 @@ const NOTHING_TICKED: Ticked = {
   recreate: false,
   outside: false,
   unseen: false,
+  erased: false,
 };
 
 /**
@@ -397,6 +415,10 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
   // unticks: ticked, it asks something more of the org, which may refuse it,
   // and the preview is of what still runs.
   const [mute, setMute] = useState(startMuted);
+  // The box beside the fields DataOps masked since: give their values from
+  // before back. Ticked or not, the preview is read again, as it compares
+  // them or not.
+  const [unmask, setUnmask] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   useFocusOnChange(headingRef, checkpoint.checkpointId, { onMount: true });
@@ -413,6 +435,7 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
       // that keeps those records, where the step's deletes them.
       ...(limitedTo ? { objects: limitedTo.objects, acceptOutside: limitedTo.acceptOutside } : {}),
       ...(muteBox && mute ? { muteAutomation: true } : {}),
+      ...(unmask ? { acceptUnmask: true } : {}),
     },
     { timeoutMs: PREVIEW_TIMEOUT_MS },
   );
@@ -469,6 +492,8 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
         {...(muteBox ? { muteBox } : {})}
         mute={mute}
         onMute={setMute}
+        unmask={unmask}
+        onUnmask={setUnmask}
         {...(limitedTo ? { limitedTo } : {})}
       />
     );
@@ -581,6 +606,9 @@ interface PreviewBodyProps {
   /** Whether the box that mutes is ticked, and its toggle. */
   mute: boolean;
   onMute: (mute: boolean) => void;
+  /** Whether the fields DataOps masked since are to be given back, and its toggle. */
+  unmask: boolean;
+  onUnmask: (unmask: boolean) => void;
   limitedTo?: RewindLimit;
 }
 
@@ -597,6 +625,8 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
   muteBox,
   mute,
   onMute,
+  unmask,
+  onUnmask,
   limitedTo,
 }) => {
   const { t } = useTranslation();
@@ -623,6 +653,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
     unseen: useId(),
     automation: useId(),
     emails: useId(),
+    erased: useId(),
   } as const;
   const rewindNeedsId = useId();
   const [ticked, setTicked] = useState<Ticked>(NOTHING_TICKED);
@@ -797,6 +828,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
     unseen: t('checkpoint.preview.unseen.accept'),
     automation: t('checkpoint.preview.automation.accept'),
     emails: t('checkpoint.preview.deliverability.accept', { org: orgName }),
+    erased: t('checkpoint.preview.erasedSince.accept'),
   };
   const untickedBoxes = (
     [
@@ -805,6 +837,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
       ['unseen', unseen.length > 0],
       ['automation', writes && shown !== undefined && automationFound],
       ['emails', writes && emailsAsked],
+      ['erased', diff.erasedSince !== undefined],
     ] as const
   )
     .filter(([box, asked]) => asked && !ticked[box])
@@ -867,6 +900,10 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
       ...(selecting ? { objects: picks } : {}),
       ...(muting ? { muteAutomation: true as const } : {}),
       ...(emailsAsked && ticked.emails ? { acceptEmails: true as const } : {}),
+      // What the preview read: the masked values compared, as their box was
+      // ticked when it was read.
+      ...(diff.maskedSince?.givenBack === true ? { acceptUnmask: true as const } : {}),
+      ...(diff.erasedSince !== undefined && ticked.erased ? { acceptErased: true as const } : {}),
     });
   };
   const confirmed = (): void => {
@@ -1114,6 +1151,17 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
           })}
         </p>
       )}
+
+      <DataChangedSince
+        {...(diff.maskedSince ? { maskedSince: diff.maskedSince } : {})}
+        {...(diff.erasedSince ? { erasedSince: diff.erasedSince } : {})}
+        offer={onRewind !== undefined}
+        unmask={unmask}
+        onUnmask={onUnmask}
+        erasedBoxId={boxIds.erased}
+        erased={ticked.erased}
+        onErased={(value) => tick('erased', value)}
+      />
 
       {writes && shown && (
         <div className="flex flex-col gap-1.5">

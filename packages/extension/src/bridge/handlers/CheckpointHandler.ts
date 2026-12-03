@@ -3044,6 +3044,7 @@ export class CheckpointHandler implements DomainHandler {
           ...(this.previewsAnswered !== undefined ? { reusesPreview: true } : {}),
           ...(parsed.muteAutomation === true ? { muteAutomation: true } : {}),
           ...(parsed.acceptOutside !== undefined ? { acceptOutside: parsed.acceptOutside } : {}),
+          ...(parsed.acceptUnmask === true ? { acceptUnmask: true } : {}),
         },
       );
       if (!outcome.previewed) throw this.refusalOf(outcome.refusal);
@@ -3199,6 +3200,8 @@ export class CheckpointHandler implements DomainHandler {
               acceptRecreate: parsed.acceptRecreate,
               acceptOutside: parsed.acceptOutside,
               acceptUnseen: parsed.acceptUnseen,
+              ...(parsed.acceptUnmask === true ? { acceptUnmask: true } : {}),
+              ...(parsed.acceptErased === true ? { acceptErased: true } : {}),
             },
           );
           if (outcome.rewound) return writtenOutcome(outcome);

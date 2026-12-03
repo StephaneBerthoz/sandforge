@@ -63,6 +63,11 @@ import {
   runErasure,
 } from '../../modules/dataops/SubjectErasure.js';
 import { SubjectRequestLog } from '../../modules/dataops/SubjectRequestLog.js';
+import {
+  dataChangeOrgOfRegistry,
+  erasedObjectsOfRun,
+  keepDataChange,
+} from '../../modules/dataops/dataChangesKept.js';
 import { searchSubject } from '../../modules/dataops/SubjectSearch.js';
 import {
   HISTORY_NOT_DELETABLE,
@@ -772,6 +777,21 @@ export class DataOpsComplianceHandler implements DomainHandler {
         );
         return;
       }
+      // What it erased from is kept for the org's checkpoints: a rewind to one
+      // taken before would bring the person back, and is refused unless asked.
+      await keepDataChange(
+        dataChangeOrgOfRegistry(this.deps, orgId),
+        {
+          kind: 'erased',
+          objects: erasedObjectsOfRun(
+            result.outcome,
+            acting.map((p) => p.objectApiName),
+            result.error !== undefined,
+          ),
+        },
+        this.deps.log,
+        `dataops:dsr:erase ${result.operationId}`,
+      );
       // The fields the org classifies that the user it ran as could not see
       // were left as they are: counted with the request, as evidence of what
       // the erasure did not reach.

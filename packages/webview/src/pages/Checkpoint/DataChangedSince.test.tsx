@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import '../../i18n';
+import { useOrgStore } from '../../stores/useOrgStore';
+import {
+  developerOrg,
+  fakeHost,
+  previewAnswer,
+  previewDiff,
+  readyCheckpoint,
+} from './testing/checkpointFixtures';
+import type { FakeHost } from './testing/checkpointFixtures';
+
+const host = vi.hoisted(() => ({ current: null as null | FakeHost }));
+
+vi.mock('../../hooks/useVSCodeApi', () => ({
+  useVSCodeApi: () => host.current?.api,
+  getVscodeApi: () => host.current?.api,
+}));
+
+import { DataChangedSince } from './DataChangedSince';
+import { RewindPreview } from './RewindPreview';
+
+const ID = 'ck-20261020-140512-a1b2';
+const MASKED = { fields: ['Contact.Email', 'Contact.Phone'], at: '2026-10-21T09:30:00.000Z' };
+const ERASED = { objects: ['Contact'], at: '2026-10-21T10:00:00.000Z' };
+
+function renderPreview(withRewind = true) {
+  const onRewind = vi.fn();
+  render(
+    <RewindPreview
+      org={developerOrg()}
+      checkpoint={readyCheckpoint()}
+      onClose={vi.fn()}
+      {...(withRewind ? { onRewind } : {})}
+    />,
+  );
+  return { onRewind };
+}
+
+function answerPreview(overrides: Parameters<typeof previewAnswer>[0] = {}): void {
+  act(() =>
+    host.current?.answer(
+      'checkpoint:preview',
+      'checkpoint:preview:response',
+      previewAnswer(overrides),
+    ),
+  );
+}
+
+function confirmRewind(): void {
+  fireEvent.click(screen.getByTestId('checkpoint-preview-rewind'));
+  fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'DEV-SB' } });
+  fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+}
+
+describe('a rewind preview after DataOps masked or erased since the checkpoint', () => {
+  beforeEach(() => {
+    host.current = fakeHost();
+    useOrgStore.setState({ orgs: [developerOrg()], selectedOrgId: 'org-dev' });
+  });
+  afterEach(() => {
+    useOrgStore.setState({ orgs: [], selectedOrgId: null });
+  });
+
+  it('says the fields masked since are left masked, and rewinds without giving them back', () => {
+    const { onRewind } = renderPreview();
+    answerPreview({ diff: previewDiff({ maskedSince: MASKED }) });
+
+    const section = screen.getByTestId('checkpoint-preview-masked-since');
+    expect(section).toHaveAccessibleName('Masked since this checkpoint');
+    expect(section.textContent).toContain('masked Contact.Email and Contact.Phone');
+    expect(section.textContent).toContain('the rewind leaves these fields masked');
+    expect(screen.getByTestId('checkpoint-preview-accept-unmask')).not.toBeChecked();
+
+    confirmRewind();
+    expect(onRewind.mock.calls[0]?.[0]).not.toHaveProperty('acceptUnmask');
+  });
+
+  it('reads the preview again comparing them once their box is ticked, and rewinds giving them back', () => {
+    const { onRewind } = renderPreview();
+    answerPreview({ diff: previewDiff({ maskedSince: MASKED }) });
+
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-unmask'));
+
+    expect(host.current?.lastPayload('checkpoint:preview')).toEqual({
+      checkpointId: ID,
+      acceptUnmask: true,
+    });
+    answerPreview({
+      diff: previewDiff({ previewId: 'pv-2', maskedSince: { ...MASKED, givenBack: true } }),
+    });
+    expect(screen.getByTestId('checkpoint-preview-masked-since').textContent).toContain(
+      'the org is unmasked',
+    );
+    confirmRewind();
+    expect(onRewind).toHaveBeenCalledWith(
+      expect.objectContaining({ previewId: 'pv-2', acceptUnmask: true }),
+      expect.anything(),
+    );
+  });
+
+  it('holds Rewind after an erasure since until its box is ticked, then rewinds accepting it', () => {
+    const { onRewind } = renderPreview();
+    answerPreview({
+      diff: previewDiff({ erasedSince: ERASED }),
+      refusal: {
+        code: 'REWIND_PREDATES_ERASURE',
+        message: "DataOps erased a person's records from DEV-SB (Contact).",
+      },
+    });
+
+    expect(screen.getByTestId('checkpoint-preview-erased-since').textContent).toContain(
+      "erased a person's records from Contact",
+    );
+    const rewind = screen.getByTestId('checkpoint-preview-rewind');
+    expect(rewind).toBeDisabled();
+    fireEvent.click(screen.getByTestId('checkpoint-preview-needs-box-erased'));
+    const box = screen.getByTestId('checkpoint-preview-accept-erased');
+    expect(box).toHaveFocus();
+
+    fireEvent.click(box);
+    expect(rewind).toBeEnabled();
+    confirmRewind();
+    expect(onRewind).toHaveBeenCalledWith(
+      expect.objectContaining({ acceptErased: true }),
+      expect.anything(),
+    );
+  });
+
+  it('offers no box where the preview cannot rewind, and says the same', () => {
+    renderPreview(false);
+    answerPreview({ diff: previewDiff({ maskedSince: MASKED, erasedSince: ERASED }) });
+
+    expect(screen.getByTestId('checkpoint-preview-masked-since')).toBeInTheDocument();
+    expect(screen.getByTestId('checkpoint-preview-erased-since')).toBeInTheDocument();
+    expect(screen.queryByTestId('checkpoint-preview-accept-unmask')).toBeNull();
+    expect(screen.queryByTestId('checkpoint-preview-accept-erased')).toBeNull();
+  });
+});
+
+describe('DataChangedSince', () => {
+  it('says nothing when DataOps changed nothing since', () => {
+    const { container } = render(
+      <DataChangedSince
+        offer
+        unmask={false}
+        onUnmask={vi.fn()}
+        erasedBoxId="erased"
+        erased={false}
+        onErased={vi.fn()}
+      />,
+    );
+    expect(container.textContent).toBe('');
+  });
+});

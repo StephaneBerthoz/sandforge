@@ -161,6 +161,11 @@ import {
   refusedCount,
   sentValuesDigest,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
+import {
+  dataChangeOrgOfRegistry,
+  keepDataChange,
+  maskedFieldsOfRun,
+} from '../../modules/dataops/dataChangesKept.js';
 import type {
   MaskingCheckpoint,
   MaskingProgress,
@@ -5981,6 +5986,8 @@ export class DataOpsHandler implements DomainHandler {
     };
     /** Per object, the rows it held and what the run did with them so far. */
     const tallies: MaskingTally[] = [];
+    /** Per object, the fields it reads and writes back masked: what the org's checkpoints learn. */
+    const maskedSelect = new Map<string, string>();
     /** Per object, its rules, its counts, and how far the run got through it. */
     const work: MaskingWork[] = [];
     /** The filter the run holds the rows of its one object to, if it was given one. */
@@ -7343,6 +7350,7 @@ export class DataOpsHandler implements DomainHandler {
           this.maskingRules(objectName, objectRules, runKey),
           this.maskingRules(objectName, personRules, runKey),
         );
+        maskedSelect.set(safeObj, fields);
         failure.batchSize = MASKING_BATCH_SIZE;
 
         /**
@@ -7849,6 +7857,14 @@ export class DataOpsHandler implements DomainHandler {
         this.activeOrgOperations.delete(`backup:${payload.orgId}`);
         this.sliceRunsOn.delete(payload.orgId);
       }
+      // However it ended, what it wrote over is kept for the org's
+      // checkpoints: a rewind to one taken before sets it aside unless asked.
+      await keepDataChange(
+        dataChangeOrgOfRegistry(this.deps, payload.orgId),
+        { kind: 'masked', fields: maskedFieldsOfRun(tallies, maskedSelect) },
+        this.deps.log,
+        `dataops:anonymize ${operationId}`,
+      );
       settleRun(runError);
       pending?.release();
       signal?.removeEventListener('abort', onStepAbort);

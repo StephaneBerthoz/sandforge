@@ -10,6 +10,7 @@ import type {
 } from '@sandforge/shared';
 import {
   acceptanceRefusal,
+  changedSinceLines,
   checkpointsOf,
   defaultName,
   invalidRefusal,
@@ -202,6 +203,8 @@ describe('parseArgs', () => {
       acceptRecreate: false,
       acceptOutside: false,
       acceptUnseen: false,
+      acceptUnmask: false,
+      acceptErased: false,
       refuseWhenActive: false,
       ignoreFields: [],
       yes: false,
@@ -224,6 +227,8 @@ describe('parseArgs', () => {
           '--accept-recreate',
           '--accept-outside',
           '--accept-unseen',
+          '--accept-unmask',
+          '--accept-erased',
           '--ignore-field',
           'Case.Last_Touched__c',
           '--json',
@@ -240,6 +245,8 @@ describe('parseArgs', () => {
       acceptRecreate: true,
       acceptOutside: true,
       acceptUnseen: true,
+      acceptUnmask: true,
+      acceptErased: true,
       ignoreFields: ['Case.Last_Touched__c'],
       json: true,
     });
@@ -985,6 +992,32 @@ describe('previewTotals and orgDiffers', () => {
 describe('previewLines', () => {
   const checkpoint = { name: 'Before UAT', takenAt: '2026-10-20T14:05:31.000Z' };
   const estimate = { records: 4, apiRequests: 12, apiRequestsLeft: 14_900, seconds: 3, bytes: 0 };
+
+  it('says the fields DataOps masked since are left masked, how to give them back, and what an erasure since brings back, in the lines and the JSON', () => {
+    const maskedSince = {
+      fields: ['Contact.Email', 'Contact.Phone'],
+      at: '2026-11-21T08:00:00.000Z',
+    };
+    const erasedSince = { objects: ['Contact'], at: '2026-11-22T08:00:00.000Z' };
+    const diff = { ...diffOf([]), maskedSince, erasedSince };
+
+    const lines = previewLines('DEV-SB', checkpoint, { diff, estimate });
+
+    const masked = lines.find((line) => line.startsWith('  masked by DataOps')) ?? '';
+    expect(masked).toContain('left masked, neither compared nor written back');
+    expect(masked).toContain('rewind --accept-unmask gives back the values it holds from before');
+    expect(masked).toMatch(/: Contact\.Email, Contact\.Phone$/);
+    expect(lines.find((line) => line.includes('erased by DataOps'))).toMatch(
+      /Contact; a rewind brings them back, and is refused without --accept-erased$/,
+    );
+    expect(changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } })[0]).toContain(
+      'given back as --accept-unmask asks, the org unmasked',
+    );
+    expect(changedSinceLines({})).toEqual([]);
+    expect(
+      previewJson('DEV-SB', { checkpointId: 'ck-1', ...checkpoint }, { diff, estimate }),
+    ).toMatchObject({ maskedSince, erasedSince });
+  });
 
   it('says a field was left out by choice only when it was, not when the org lost it', () => {
     const lines = previewLines('DEV-SB', checkpoint, {
@@ -2072,6 +2105,24 @@ describe('rewindLines, undoLines and resultJson', () => {
       { object: 'Contact', deleted: 3, givenBack: 0, broughtBack: 0, refused: 0 },
       { object: 'Account', deleted: 1, givenBack: 0, broughtBack: 0, refused: 0 },
     ]);
+  });
+
+  it('counts the fields left masked among those not compared, and names what DataOps changed since, in the JSON of a rewind', () => {
+    const maskedSince = { fields: ['Contact.Email'], at: '2026-11-21T08:00:00.000Z' };
+    const diff = { objects: [], maskedSince };
+
+    const json = resultJson('rewind', 'DEV-SB', checkpoint, resultOf(), diff) as {
+      verify: { notCompared: string[] };
+      maskedSince?: unknown;
+    };
+    expect(json.verify.notCompared).toEqual(['Case.Last_Touched__c', 'Contact.Email']);
+    expect(json.maskedSince).toEqual(maskedSince);
+
+    const givenBack = resultJson('rewind', 'DEV-SB', checkpoint, resultOf(), {
+      objects: [],
+      maskedSince: { ...maskedSince, givenBack: true },
+    }) as { verify: { notCompared: string[] } };
+    expect(givenBack.verify.notCompared).toEqual(['Case.Last_Touched__c']);
   });
 
   it('names a duplicate record set its preview named and the rewind left, which no read again compares', () => {

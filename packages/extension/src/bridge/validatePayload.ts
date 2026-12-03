@@ -1743,6 +1743,8 @@ export const checkpointPreviewPayloadSchema = z.object({
   muteAutomation: z.boolean().optional(),
   // Said: what it says of the emails is of what the rewind then writes.
   acceptOutside: z.boolean().optional(),
+  // Said: the fields masked since are compared too, as the rewind then gives them back.
+  acceptUnmask: z.boolean().optional(),
 });
 // Each acceptance is said, never assumed: a rewind that deletes what Undo
 // couldn't bring back, makes records again with new Ids, fires the org's
@@ -1761,6 +1763,9 @@ export const checkpointRewindPayloadSchema = z.object({
   acceptRecreate: z.boolean(),
   acceptOutside: z.boolean(),
   acceptUnseen: z.boolean(),
+  // What a masking or an erasure of DataOps changed since: set aside, or refused, unless said.
+  acceptUnmask: z.boolean().optional(),
+  acceptErased: z.boolean().optional(),
   // Sent by the page alone: the command line replays this request and names its flags.
   fromPage: z.literal(true).optional(),
 });

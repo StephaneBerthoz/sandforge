@@ -617,6 +617,8 @@ describe('sandforge-mcp: confirm', () => {
       acceptRecreate: true,
       acceptOutside: true,
       acceptUnseen: true,
+      acceptUnmask: true,
+      acceptErased: true,
     });
     await c.call('checkpoint_rewind', { org: 'DEV', checkpoint: 'Before UAT', confirm: 'DEV' });
     await c.call('checkpoint_undo', {
@@ -724,6 +726,8 @@ describe('sandforge-mcp: confirm', () => {
           '--accept-recreate',
           '--accept-outside',
           '--accept-unseen',
+          '--accept-unmask',
+          '--accept-erased',
           '--json',
         ],
       },
@@ -964,6 +968,33 @@ describe("sandforge-mcp: a script's answer", () => {
     expect(textOf(result)).toContain("Delete 'baseline' from this machine?");
     expect(textOf(result)).toContain('It is a question for the person using you');
     expect(exitWords(2)).toContain('nothing was written');
+    await c.close();
+  });
+
+  it('names acceptErased as the parameter a rewind refused for an erasure since its checkpoint stands for', async () => {
+    const refusal =
+      "DataOps erased a person's records from DEV (Contact) on 2026-11-22 08:15 UTC, after this " +
+      'checkpoint was taken. Rewind refused; accept it in the preview of the Checkpoint panel, ' +
+      'or give --accept-erased to sandforge checkpoint rewind, to rewind all the same. No record ' +
+      'was written.';
+    const { run } = scripts(() => ({
+      code: 1,
+      stdout: JSON.stringify({ refusal: { code: 'REWIND_PREDATES_ERASURE', message: refusal } }),
+      stderr: `${refusal}\n`,
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const result = await c.call('checkpoint_rewind', {
+      org: 'DEV',
+      checkpoint: 'baseline',
+      confirm: 'DEV',
+    });
+
+    expect(textOf(result)).toContain(
+      "--accept-erased, named above, is this tool's acceptErased: true. Give it only once the " +
+        'person using you has accepted what it lets through.',
+    );
     await c.close();
   });
 

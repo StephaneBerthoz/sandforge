@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,8 @@ import type {
 } from '@sandforge/shared';
 
 import { DataOpsComplianceHandler } from './DataOpsComplianceHandler.js';
+import { dataChangesFileOf } from '../../modules/checkpoint/dataChangeMarks.js';
+import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
@@ -494,6 +496,47 @@ describe('DataOpsComplianceHandler', () => {
     });
     const erased = new SubjectRequestLogView(deps).list()[0].events[1];
     expect(erased).toMatchObject({ kind: 'erased', mode: 'anonymize', outcome: 'success' });
+  });
+
+  it('keeps, once it wrote, the objects it erased from beside the org’s checkpoints, with no value nor Id, and nothing of one the guard stopped', async () => {
+    rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+    vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+      orgType: 'Sandbox',
+      alias: 'dev',
+      orgId: '00D000000000001AAA',
+    } as never);
+    const { requestId } = await searchJane();
+
+    await handler.handle(
+      request('dataops:dsr:erase', {
+        orgId: 'org-1',
+        requestId,
+        mode: 'delete',
+        records: [{ objectApiName: 'Contact', ids: ['003000000000001AAA'] }],
+        dryRun: false,
+      }),
+    );
+
+    const file = dataChangesFileOf(defaultCheckpointStoreRoot(), '00D000000000001AAA');
+    const kept = readFileSync(file, 'utf8');
+    expect(JSON.parse(kept.trim())).toMatchObject({ kind: 'erased', objects: ['Contact'] });
+    expect(kept).not.toContain('003000000000001');
+    expect(kept).not.toContain(JANE);
+
+    rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+    deps = createDeps('Production');
+    handler = new DataOpsComplianceHandler(deps, { save } as unknown as SaveDialogAdapter);
+    const again = await searchJane();
+    await handler.handle(
+      request('dataops:dsr:erase', {
+        orgId: 'org-1',
+        requestId: again.requestId,
+        mode: 'delete',
+        records: [{ objectApiName: 'Contact', ids: ['003000000000001AAA'] }],
+        dryRun: false,
+      }),
+    );
+    expect(existsSync(file)).toBe(false);
   });
 
   it('says what the duplicate rules wrote for the records it overwrote, as a masking says it, and removes none of it', async () => {

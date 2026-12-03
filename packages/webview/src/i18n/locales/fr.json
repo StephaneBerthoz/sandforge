@@ -2427,7 +2427,15 @@
       "backupsBefore_one": "Cette org a une sauvegarde sur cette machine, prise avant cet effacement : elle conserve en clair les enregistrements de la personne, et la restaurer les fait revenir.",
       "backupsBefore_other": "Cette org a {{count}} sauvegardes sur cette machine, prises avant cet effacement : elles conservent en clair les enregistrements de la personne, et en restaurer une les fait revenir.",
       "deleteBackupsBefore_one": "Supprimer cette sauvegarde",
-      "deleteBackupsBefore_other": "Supprimer ces {{count}} sauvegardes"
+      "deleteBackupsBefore_other": "Supprimer ces {{count}} sauvegardes",
+      "checkpointsBefore_one": "Cette org a un point de contrôle sur cette machine, pris avant cet effacement : il conserve en clair les enregistrements de la personne, et un retour arrière vers lui les fait revenir.",
+      "checkpointsBefore_other": "Cette org a {{count}} points de contrôle sur cette machine, pris avant cet effacement : ils conservent en clair les enregistrements de la personne, et un retour arrière vers l'un d'eux les fait revenir.",
+      "deleteCheckpointsBefore_one": "Supprimer ce point de contrôle",
+      "deleteCheckpointsBefore_other": "Supprimer ces {{count}} points de contrôle",
+      "checkpointsDeleteConfirm_one": "Supprimer le point de contrôle de cette org conservé sur cette machine ? Les valeurs qu'il conserve en clair disparaissent pour de bon, et l'annulation de ses retours arrière aussi.",
+      "checkpointsDeleteConfirm_other": "Supprimer les {{count}} points de contrôle de cette org conservés sur cette machine ? Les valeurs qu'ils conservent en clair disparaissent pour de bon, et l'annulation de leurs retours arrière aussi.",
+      "checkpointsDeleted_one": "{{count}} point de contrôle supprimé de cette machine.",
+      "checkpointsDeleted_other": "{{count}} points de contrôle supprimés de cette machine."
     },
     "dsrLog": {
       "title": "Journal des demandes",
@@ -8716,6 +8724,17 @@
         "files_other": "{{formatted}} fichiers que le retour arrière supprime sont joints aussi hors du point de contrôle — à une bibliothèque, un groupe ou un enregistrement d'un autre objet — par {{links}} : les supprimer les en retire aussi."
       },
       "notCompared": "Non comparés (votre choix) : {{fields}}",
+      "maskedSince": {
+        "title": "Masqués depuis ce point de contrôle",
+        "left": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le point de contrôle contient les valeurs d'avant : le retour arrière laisse ces champs masqués, sans les comparer ni les réécrire.",
+        "givenBack": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le retour arrière rend les valeurs d'avant : l'org est démasquée, et elles repassent dans l'historique des champs.",
+        "accept": "Rendre les valeurs d'avant le masquage, et démasquer l'org"
+      },
+      "erasedSince": {
+        "title": "Effacés depuis ce point de contrôle",
+        "line": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le point de contrôle les contient encore : le retour arrière les fait revenir de la corbeille, les recrée ou leur rend leurs valeurs.",
+        "accept": "Faire revenir les personnes effacées depuis"
+      },
       "automation": {
         "title": "Ce que {{org}} exécute quand le retour arrière écrit",
         "loading": "Lecture de ce que {{org}} exécute quand le retour arrière écrit…",

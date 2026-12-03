@@ -1110,6 +1110,13 @@ number, or several, and **Search**. It looks in the objects the inventory read:
 - A backup taken before the erasure still holds the person's records;
   restoring it brings them back. Once anything was erased, the section says
   how many backups of the org this machine keeps and offers to delete them
+- So does a checkpoint of the org taken before it: the section says how many
+  this machine keeps and offers to delete them, with the undo of their
+  rewinds. Kept, a rewind to one is refused unless the people erased since are
+  accepted back (see [Checkpoint](checkpoint.md#the-preview)): every erasure,
+  and every masking run, keeps as it ends its date and the objects or the
+  `Object.Field` it wrote, never a value nor an Id, beside the org's
+  checkpoints
 
 **Request log.** Each request is logged on this machine: when it was opened,
 what its searches found, when it was exported and how it was erased. Counts

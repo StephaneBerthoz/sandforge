@@ -1192,6 +1192,61 @@ for (const theme of THEMES) {
       });
     });
 
+    test('says what DataOps masked and erased since the checkpoint, reads the preview again with the masked values compared once their box is ticked, and holds Rewind until the erasure is accepted', async ({
+      page,
+    }) => {
+      const checkpoint = readyCheckpoint({ checkpointId: 'ck-masked' });
+      const host = await openCheckpoints(page, theme, [listEntry(checkpoint)]);
+      await page.getByTestId('checkpoint-rewind-ck-masked').click();
+      const plain = plainPreview('ck-masked', 'pv-masked');
+      await host.answer('checkpoint:preview', {
+        ...plain,
+        diff: {
+          ...plain.diff,
+          maskedSince: { fields: ['Contact.Email', 'Contact.Phone'], at: daysFromNow(-1) },
+          erasedSince: { objects: ['Contact'], at: daysFromNow(-1) },
+        },
+        refusal: {
+          code: 'REWIND_PREDATES_ERASURE',
+          message: `DataOps erased a person's records from ${ORG} (Contact) after this checkpoint was taken.`,
+        },
+      });
+      await expect(page.getByTestId('checkpoint-preview-masked-since')).toContainText(
+        'masked Contact.Email and Contact.Phone',
+      );
+      await expect(page.getByTestId('checkpoint-preview-erased-since')).toContainText(
+        "erased a person's records from Contact",
+      );
+      await expect(page.getByTestId('checkpoint-preview-rewind')).toBeDisabled();
+      await expectReadable(page, theme, '[data-testid="checkpoint-preview"]');
+
+      await page.getByTestId('checkpoint-preview-accept-unmask').check();
+      const again = await host.answer('checkpoint:preview', {
+        ...plain,
+        diff: {
+          ...plain.diff,
+          previewId: 'pv-unmasked',
+          maskedSince: {
+            fields: ['Contact.Email', 'Contact.Phone'],
+            at: daysFromNow(-1),
+            givenBack: true,
+          },
+          erasedSince: { objects: ['Contact'], at: daysFromNow(-1) },
+        },
+        refusal: {
+          code: 'REWIND_PREDATES_ERASURE',
+          message: `DataOps erased a person's records from ${ORG} (Contact) after this checkpoint was taken.`,
+        },
+      });
+      expect(again.payload).toEqual({ checkpointId: 'ck-masked', acceptUnmask: true });
+      await expect(page.getByTestId('checkpoint-preview-masked-since')).toContainText(
+        'the org is unmasked',
+      );
+      await page.getByTestId('checkpoint-preview-accept-erased').check();
+      await expect(page.getByTestId('checkpoint-preview-rewind')).toBeEnabled();
+      await expectReadable(page, theme, '[data-testid="checkpoint-preview-erased-since"]');
+    });
+
     test('says an org holds its checkpoint’s state, gives the keyboard back to Rewind… on Back, and says a preview with nothing a rewind could write, after one that could not be read', async ({
       page,
     }) => {
