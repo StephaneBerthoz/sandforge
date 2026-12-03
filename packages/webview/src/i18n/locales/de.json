@@ -912,7 +912,8 @@
         "cancelled_other": "Abgebrochen: {{count}} vor dem Stopp importierte Datensätze bleiben in der Org",
         "tooManyRows": "Diese Datei enthält {{rows}} Zeilen; der CSV-Upload nimmt {{max}} auf einmal. Teilen Sie sie in Dateien mit höchstens {{max}} Zeilen auf und laden Sie jede hoch.",
         "tooManyColumns": "{{columns}} Spalten sind zugeordnet; der CSV-Upload nimmt {{max}} auf einmal. Lassen Sie die nicht benötigten Spalten unzugeordnet oder teilen Sie die Datei nach Spalten auf.",
-        "writeDeclined": "Sie haben den Import abgebrochen, bevor er etwas geschrieben hat. In die Ziel-Org wurde nichts geschrieben."
+        "writeDeclined": "Sie haben den Import abgebrochen, bevor er etwas geschrieben hat. In die Ziel-Org wurde nichts geschrieben.",
+        "keepContactPointsHint": "Aus: Der Import schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt."
       }
     },
     "modeSelect": {
@@ -9920,7 +9921,9 @@
   "anonymizationMode": {
     "copiedAsHeld": {
       "sync": "„Alles anonymisieren“ ist eingestellt, und Sync anonymisiert nicht: Es kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
-      "seedClone": "„Alles anonymisieren“ ist eingestellt, und ein Klon aus einer Org anonymisiert nicht: Er kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“."
+      "seedClone": "„Alles anonymisieren“ ist eingestellt, und ein Klon aus einer Org anonymisiert nicht: Er kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
+      "seedCsv": "„Alles anonymisieren“ ist eingestellt, und der CSV-Upload anonymisiert nicht: Er schreibt die personenbezogenen Daten so, wie die Datei sie hält. Um sie zu anonymisieren, maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
+      "realtime": "„Alles anonymisieren“ ist eingestellt, und eine Echtzeit-Sitzung anonymisiert nicht: Jede Änderung, die sie schreibt, trägt die personenbezogenen Daten so, wie die Quelle sie hält. Sobald die Sitzung gestoppt ist, maskieren Sie das Ziel in DataOps mit „Every personal field (automatic)“."
     }
   }
 }

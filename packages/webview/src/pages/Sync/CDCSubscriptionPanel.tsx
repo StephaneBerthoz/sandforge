@@ -8,6 +8,7 @@ import type { BadgeVariant } from '../../components/ui/Badge';
 import type { ConflictStrategy, RealTimeMatch, RealTimePublishingObject } from '@sandforge/shared';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
 import type { CDCConnectionStatus } from '../../stores/useCDCLiveStore';
+import { CopiedAsHeldNotice } from '../shared/CopiedAsHeldNotice';
 
 /** Map connection status to badge variant color. */
 const statusVariantMap: Record<CDCConnectionStatus, BadgeVariant> = {
@@ -88,6 +89,8 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
 
   const isStreaming = status === 'syncing' || status === 'connecting' || status === 'paused';
   const isConnecting = status === 'connecting';
+  /** Whether the session writes: a watched object has Auto-Sync on. */
+  const writes = watchedObjects.some((objectName) => autoSyncObjects[objectName]?.enabled);
   const byName = React.useMemo(
     () => new Map(objects.map((object) => [object.objectApiName, object])),
     [objects],
@@ -212,6 +215,12 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
             <p className="mb-2 text-xs text-text-secondary" data-testid="cdc-contact-points-hint">
               {t('sync.realtime.contactPointsHint')}
             </p>
+            {/* Anonymize everything set: a session that writes anonymizes
+                nothing, and says so before Start, as Sync and a clone from
+                an org say it before they write. */}
+            {writes && (
+              <CopiedAsHeldNotice module="realtime" testId="cdc-copied-as-held" className="mb-2" />
+            )}
             <div className="flex flex-col gap-(--sf-space-3)">
               {watchedObjects.map((objectName) => {
                 const config = autoSyncObjects[objectName];

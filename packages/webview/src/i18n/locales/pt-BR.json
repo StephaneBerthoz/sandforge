@@ -912,7 +912,8 @@
         "cancelled_other": "Cancelado: {{count}} registros importados antes da parada permanecem na org",
         "tooManyRows": "Este arquivo tem {{rows}} linhas; o Upload CSV aceita {{max}} por vez. Divida-o em arquivos de no máximo {{max}} linhas e envie cada um.",
         "tooManyColumns": "{{columns}} colunas estão mapeadas; o Upload CSV aceita {{max}} por vez. Deixe sem mapear as colunas de que não precisa ou divida o arquivo por colunas.",
-        "writeDeclined": "Você cancelou a importação antes que ela gravasse qualquer coisa. Nada foi gravado na org de destino."
+        "writeDeclined": "Você cancelou a importação antes que ela gravasse qualquer coisa. Nada foi gravado na org de destino.",
+        "keepContactPointsHint": "Desativado, a importação grava cada endereço de e-mail sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Isso não cobre os proprietários dos registros, os registros que já estão na org de destino nem um endereço que um alerta nomeie."
       }
     },
     "modeSelect": {
@@ -9920,7 +9921,9 @@
   "anonymizationMode": {
     "copiedAsHeld": {
       "sync": "Anonimizar tudo está ativado, e o Sync não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Every personal field (automatic).",
-      "seedClone": "Anonimizar tudo está ativado, e um clone a partir de uma org não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Every personal field (automatic)."
+      "seedClone": "Anonimizar tudo está ativado, e um clone a partir de uma org não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Every personal field (automatic).",
+      "seedCsv": "Anonimizar tudo está ativado, e o Upload CSV não anonimiza: ele grava os dados pessoais como o arquivo os mantém. Para anonimizá-los, mascare o destino depois no DataOps com Every personal field (automatic).",
+      "realtime": "Anonimizar tudo está ativado, e uma sessão em tempo real não anonimiza: cada alteração que ela grava leva os dados pessoais como a origem os mantém. Depois que a sessão parar, mascare o destino no DataOps com Every personal field (automatic)."
     }
   }
 }

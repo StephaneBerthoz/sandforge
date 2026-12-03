@@ -9,6 +9,7 @@ import { DataTable } from '../../../components/ui/DataTable';
 import type { DataTableColumn } from '../../../components/ui/DataTable';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
+import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { ArrowDown } from 'lucide-react';
 
 /** Large clone threshold for showing a performance warning. */
@@ -59,8 +60,6 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
 }) => {
   const { t } = useTranslation();
   const requiredWarningId = useId();
-  const keepHintId = useId();
-  const keepWarningId = useId();
 
   const totalRecords = previewResult.objects.reduce((sum, obj) => sum + obj.recordCount, 0);
   const totalRelationships = previewResult.objects.reduce(
@@ -258,33 +257,13 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
           write them. The clone used to copy them as read, and the target's
           flows and email alerts reached the real people behind them. */}
       {onKeepContactPointsChange && (
-        <div className="flex flex-col gap-1" data-testid="clone-preview-contact-points">
-          <label className="flex items-start gap-2 text-xs text-(--sf-text-primary)">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={keepContactPoints}
-              onChange={(e) => onKeepContactPointsChange(e.target.checked)}
-              aria-describedby={keepContactPoints ? keepWarningId : keepHintId}
-              data-testid="clone-keep-contact-points"
-            />
-            <span>{t('runResults.contactPoints.keep')}</span>
-          </label>
-          {keepContactPoints ? (
-            <p
-              id={keepWarningId}
-              role="alert"
-              className="rounded-sm border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-xs text-(--sf-text-primary)"
-              data-testid="clone-keep-contact-points-warning"
-            >
-              {t('runResults.contactPoints.keepWarning')}
-            </p>
-          ) : (
-            <p id={keepHintId} className="text-xs text-(--sf-text-secondary)">
-              {t('runResults.contactPoints.keepHint')}
-            </p>
-          )}
-        </div>
+        <KeepContactPointsOption
+          checked={keepContactPoints}
+          onChange={onKeepContactPointsChange}
+          hint={t('runResults.contactPoints.keepHint')}
+          testId="clone-keep-contact-points"
+          containerTestId="clone-preview-contact-points"
+        />
       )}
 
       {/* The clone's question says its cost, before anything is taken. */}

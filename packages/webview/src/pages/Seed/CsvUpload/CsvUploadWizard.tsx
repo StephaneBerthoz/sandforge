@@ -19,6 +19,9 @@ import { CsvPreview } from './CsvPreview';
 import { CsvColumnMapper } from './CsvColumnMapper';
 import { CsvValidationPanel } from './CsvValidationPanel';
 import { SeedRunRemoval } from '../SeedRunRemoval';
+import { KeepContactPointsOption } from '../KeepContactPointsOption';
+import { CopiedAsHeldNotice } from '../../shared/CopiedAsHeldNotice';
+import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useCsvImport } from './useCsvImport';
 import type { CsvImportStep } from './useCsvImport';
@@ -331,6 +334,26 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                   testId="csv-checkpoint-first"
                   className="self-stretch max-w-md mx-auto w-full"
                 />
+                {/* Off unless ticked: the file's addresses go in under
+                    .invalid and its numbers as fictional ones, as a clone
+                    from an org writes them. The import wrote them as the
+                    file held them, and the target's flows reached the real
+                    people an export of a production named. */}
+                <KeepContactPointsOption
+                  checked={csv.keepContactPoints}
+                  onChange={csv.setKeepContactPoints}
+                  hint={t('seed.csv.wizard.keepContactPointsHint')}
+                  testId="csv-keep-contact-points"
+                  containerTestId="csv-contact-points"
+                  className="self-stretch max-w-md mx-auto w-full"
+                />
+                {/* Anonymize everything set: the import anonymizes nothing,
+                    and says so with the masking that does. */}
+                <CopiedAsHeldNotice
+                  module="seedCsv"
+                  testId="csv-copied-as-held"
+                  className="max-w-md"
+                />
                 <Button
                   variant="primary"
                   size="sm"
@@ -390,6 +413,12 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                   <Badge variant="error">
                     {t('seed.csv.wizard.failed', { count: csv.executionResult.failedCount })}
                   </Badge>
+                )}
+                {/* What became of the rows' emails and phone numbers. */}
+                {csv.executionResult.contactPoints && (
+                  <div className="self-stretch max-w-md mx-auto w-full">
+                    <ForgeContactPointsResult report={csv.executionResult.contactPoints} />
+                  </div>
                 )}
                 {csv.executionResult.errors.length > 0 && (
                   <div className="flex flex-col gap-1 max-w-md">

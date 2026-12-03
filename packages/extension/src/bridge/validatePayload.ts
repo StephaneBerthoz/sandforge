@@ -886,6 +886,8 @@ export const seedCsvPayloadSchema = z.object({
   externalIdField: sfApiNameSchema.optional(),
   // Take a checkpoint of what the import writes before its first write.
   checkpointFirst: checkpointFirstPayloadSchema.optional(),
+  // Write the emails and phone numbers as the file holds them.
+  keepContactPoints: z.boolean().optional(),
 });
 
 // ── dataops:* / backup payload schemas ────────────────────────────────────

@@ -490,6 +490,13 @@ export interface CsvImportConfig {
    * (`RunCheckpointRequest`), as a seed does. Absent, no checkpoint is taken.
    */
   checkpointFirst?: RunCheckpointRequest;
+  /**
+   * Write the email addresses and phone numbers as the file holds them (Keep
+   * emails and phone numbers as they are). Absent or false, every address
+   * goes in under `.invalid` and every phone number as a fictional one, as a
+   * clone from an org writes them.
+   */
+  keepContactPoints?: boolean;
 }
 
 /** Single validation error found in CSV data. */

@@ -197,6 +197,7 @@ describe('SeedCsvHandler — an import that takes a checkpoint first', () => {
   ) {
     vi.mocked(getJsforceConnection).mockResolvedValue({
       identity,
+      describe: async () => ({ fields: [{ name: 'Name', type: 'string', createable: true }] }),
       request: vi.fn(async () => {
         steps.push('limits read');
         return {

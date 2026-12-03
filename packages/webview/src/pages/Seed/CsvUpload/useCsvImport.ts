@@ -4,6 +4,7 @@ import Papa from 'papaparse';
 import type {
   CsvColumnMapping,
   CsvValidationResult,
+  ForgeContactPointsReport,
   RunCheckpointInfo,
   SeedDescribeObjectResponse,
   SeedFieldInfo,
@@ -29,6 +30,7 @@ const REFUSED_BEFORE_WRITING: readonly (string | null)[] = [
   'CHECKPOINT_REFUSED',
   'API_BUDGET_EXCEEDED',
   'CSV_STORAGE_EXCEEDED',
+  'CSV_CONTACT_POINTS_UNREAD',
   'SEED_WRITE_DECLINED',
   'SEED_CONFIRMATION_UNAVAILABLE',
 ];
@@ -50,6 +52,11 @@ export interface CsvExecutionResult {
    * or deleted as it wrote nothing.
    */
   checkpoint?: RunCheckpointInfo;
+  /**
+   * What it did with the email addresses and phone numbers of its rows:
+   * neutralized, field by field, or written as the file holds them.
+   */
+  contactPoints?: ForgeContactPointsReport;
 }
 
 /** Return type of the useCsvImport hook. */
@@ -89,6 +96,13 @@ export interface CsvImportState {
   /** Whether the import takes a checkpoint of its object first, as its box is left: off unless ticked. */
   checkpointFirst: boolean;
   setCheckpointFirst: (first: boolean) => void;
+  /**
+   * Whether the import writes the email addresses and phone numbers as the
+   * file holds them, as its box is left: off unless ticked, every address
+   * then under `.invalid` and every number a fictional one.
+   */
+  keepContactPoints: boolean;
+  setKeepContactPoints: (keep: boolean) => void;
   /** What became of the checkpoint the last import took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
   /** Error message from the last failed step, if any. */
@@ -226,6 +240,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
   const [executionStatus, setExecutionStatus] = useState<CsvExecutionStatus>('idle');
   const [executionResult, setExecutionResult] = useState<CsvExecutionResult | null>(null);
   const [checkpointFirst, setCheckpointFirst] = useState(false);
+  const [keepContactPoints, setKeepContactPoints] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<CsvImportStep>('upload');
 
@@ -406,8 +421,12 @@ export function useCsvImport(t: TFunction): CsvImportState {
     const payload = importPayload();
     if (!payload) return;
     setExecutionStatus('executing');
-    executeMutation.mutate({ ...payload, ...(checkpointFirst ? { checkpointFirst: {} } : {}) });
-  }, [importPayload, checkpointFirst, executeMutation]);
+    executeMutation.mutate({
+      ...payload,
+      ...(checkpointFirst ? { checkpointFirst: {} } : {}),
+      ...(keepContactPoints ? { keepContactPoints: true } : {}),
+    });
+  }, [importPayload, checkpointFirst, keepContactPoints, executeMutation]);
 
   const reset = useCallback(() => {
     setFile(null);
@@ -423,6 +442,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     setExecutionStatus('idle');
     setExecutionResult(null);
     setCheckpointFirst(false);
+    setKeepContactPoints(false);
     setError(null);
     setStep('upload');
     describeMutation.reset();
@@ -446,6 +466,8 @@ export function useCsvImport(t: TFunction): CsvImportState {
     executionResult,
     checkpointFirst,
     setCheckpointFirst,
+    keepContactPoints,
+    setKeepContactPoints,
     stoppedCheckpoint,
     error,
     step,

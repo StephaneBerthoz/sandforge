@@ -365,10 +365,11 @@ describe('SeedCsvHandler', () => {
       // rows in one job, about 441 seconds at 60 rows a second read every
       // five, its results read three ways: 96 calls. Counted 15, as three
       // jobs of five calls. Then what the run reads as it writes: the limits
-      // its gate reads, who it writes as; and the read of the target's
-      // automation just before, which says it sent one.
+      // its gate reads, who it writes as; the read of the target's
+      // automation just before, which says it sent one; and the describe
+      // that finds the fields holding an email address or a phone number.
       expect(String((error.payload as { message?: string }).message)).toContain(
-        `The run takes about ${96 + 5 + 1} API requests`,
+        `The run takes about ${96 + 5 + 1 + 1} API requests`,
       );
       // The writer sends again the rows the org refuses for a lock, which no
       // estimate counts: the refusal says so, as Sync's does.
@@ -396,7 +397,7 @@ describe('SeedCsvHandler', () => {
       expect(writer.insert).not.toHaveBeenCalled();
       const [error] = posted(deps, 'seed:csv:error');
       expect(String((error.payload as { message?: string }).message)).toContain(
-        `The run takes about ${96 + 125 + 5 + AUTOMATION_READ_MOST} API requests`,
+        `The run takes about ${96 + 125 + 5 + AUTOMATION_READ_MOST + 1} API requests`,
       );
     });
 
@@ -429,7 +430,7 @@ describe('SeedCsvHandler', () => {
       expect(writer.insert).not.toHaveBeenCalled();
       const [error] = posted(deps, 'seed:csv:error');
       expect(String((error.payload as { message?: string }).message)).toContain(
-        `The run takes about ${96 + 125 + 5 + 1} API requests`,
+        `The run takes about ${96 + 125 + 5 + 1 + 1} API requests`,
       );
     });
 
@@ -461,9 +462,10 @@ describe('SeedCsvHandler', () => {
         const store = recordingStore();
         mockGetConn.mockImplementation(async () => {
           registry.abort(OPERATION_ID);
-          return { limitInfo: undefined } as unknown as Awaited<
-            ReturnType<typeof getJsforceConnection>
-          >;
+          return {
+            describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name', type: 'string' }] }),
+            limitInfo: undefined,
+          } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>;
         });
 
         await handler.handle(buildMsg('seed:csv:execute', csvPayload()));
@@ -694,9 +696,10 @@ describe('SeedCsvHandler', () => {
         // cancel: every other import wrote all of its rows.
         mockGetConn.mockImplementation(async () => {
           registry.abort(OPERATION_ID);
-          return { limitInfo: undefined } as unknown as Awaited<
-            ReturnType<typeof getJsforceConnection>
-          >;
+          return {
+            describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name', type: 'string' }] }),
+            limitInfo: undefined,
+          } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>;
         });
 
         await handler.handle(buildMsg('seed:csv:execute', csvPayload()));

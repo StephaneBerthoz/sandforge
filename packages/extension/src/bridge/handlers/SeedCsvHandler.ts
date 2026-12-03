@@ -1,4 +1,9 @@
-import type { CsvValidationResult, RunCheckpointInfo, RunCheckpointTaken } from '@sandforge/shared';
+import type {
+  CsvValidationResult,
+  ForgeContactPointsReport,
+  RunCheckpointInfo,
+  RunCheckpointTaken,
+} from '@sandforge/shared';
 import { guardTierOf, orgDisplayName } from '@sandforge/shared';
 import type {
   HandlerDeps,
@@ -53,7 +58,7 @@ import {
   readEmailDeliverability,
   runEmailsOf,
 } from '../../modules/forge/targetDeliverability.js';
-import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
+import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import { BEFORE_RUN_DELETED_WORDS } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import type { BeforeRunCheckpoints } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
@@ -83,6 +88,11 @@ import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTr
 import type { SeedRunCreations, SeedRunRecorder } from '../../modules/seed/SeedRunCreations.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { seedWriterCalls } from '../../modules/seed/seedRunCalls.js';
+import {
+  CsvContactPointsUnread,
+  readCsvContactPoints,
+  type CsvContactPoints,
+} from '../../modules/seed/csvContactPoints.js';
 
 /** Message types handled by SeedCsvHandler. */
 const SEED_CSV_TYPES = new Set(['seed:csv:validate', 'seed:csv:execute']);
@@ -141,6 +151,11 @@ interface CsvExecutionResultPayload {
    * nothing. Absent when it was not asked.
    */
   checkpoint?: RunCheckpointInfo;
+  /**
+   * What it did with the email addresses and phone numbers of its rows:
+   * see `CsvContactPoints.report`.
+   */
+  contactPoints?: ForgeContactPointsReport;
 }
 
 /**
@@ -150,7 +165,7 @@ interface CsvExecutionResultPayload {
  * extension validates against the live describe metadata (CsvValidator) and
  * writes through BulkDataWriter (REST batches / Bulk API with retry):
  *   seed:csv:validate -> seed:csv:validate:response (CsvValidationResult)
- *   seed:csv:execute  -> seed:csv:execute:response  { insertedCount, failedCount, errors, runId? }
+ *   seed:csv:execute  -> seed:csv:execute:response  { insertedCount, failedCount, errors, runId?, contactPoints? }
  * Validation failures are reported on `seed:csv:error`; execute failures on
  * `operation:failed` (same convention as seed:execute / sync:execute).
  *
@@ -444,6 +459,8 @@ export class SeedCsvHandler implements DomainHandler {
     let taken: RunCheckpointTaken | undefined;
     /** Whether the import sent a row to the org: its checkpoint is kept once it did. */
     let wrote = false;
+    /** What it does with the email addresses and phone numbers of its rows, once read. */
+    let contactPoints: CsvContactPoints | undefined;
 
     try {
       // Production guard check on target org (mirror SyncOpsHandler), and no
@@ -542,6 +559,23 @@ export class SeedCsvHandler implements DomainHandler {
         settle(new Error(message));
       };
 
+      // Which fields of the object hold an email address or a phone number,
+      // from the target's own describe, before anything is asked: the rows go
+      // in with them unreachable unless the import keeps them as the file
+      // holds them. Unread, the import is refused, nothing written.
+      try {
+        contactPoints = await readCsvContactPoints({
+          keep: parsed.keepContactPoints === true,
+          objectApiName: parsed.objectApiName,
+          describe: () => conn.describe(parsed.objectApiName),
+          ...(parsed.externalIdField ? { matchField: parsed.externalIdField } : {}),
+        });
+      } catch (err: unknown) {
+        if (!(err instanceof CsvContactPointsUnread)) throw err;
+        refuse(err.code, err.message);
+        return;
+      }
+
       // What the target's automation does as the rows go in, read once for
       // the emails and the checkpoint alike: no record read, nothing kept.
       const reader = this.targetAutomation;
@@ -558,8 +592,9 @@ export class SeedCsvHandler implements DomainHandler {
       }
       // Whether the target delivers the emails of what runs as the rows go
       // in, read only when something may send one, and asked with the
-      // import's one question. No Apex runs in a production org. The file's
-      // rows go in as they are: their addresses are not put under `.invalid`.
+      // import's one question. No Apex runs in a production org. The rows'
+      // addresses go in under `.invalid`, unless the import keeps them as the
+      // file holds them, which the question then says.
       const emailsOfRun = await runEmailsOf({
         read,
         writes,
@@ -570,7 +605,7 @@ export class SeedCsvHandler implements DomainHandler {
         accepted: false,
         target: targetName,
         run: 'seed',
-        keepsAddresses: true,
+        keepsAddresses: parsed.keepContactPoints === true,
       });
       const emailsAsked = emailsOfRun.gate.verdict === 'asks';
 
@@ -689,7 +724,7 @@ export class SeedCsvHandler implements DomainHandler {
                 perCall: this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200),
                 duplicateRules: duplicateRulesOf(read),
               },
-            ) + importRunReads(0, automationReadRequests(read)),
+            ) + importRunReads(contactPoints.describes, automationReadRequests(read)),
           ...checkpointPartOf(checkpoint?.planned),
           ...deliverabilityPartOf(emailsOfRun.ofRun),
         },
@@ -863,6 +898,14 @@ export class SeedCsvHandler implements DomainHandler {
       const writeRecords = parsed.records.map((row) =>
         buildSalesforceRecord(row, parsed.columnMappings),
       );
+      // Every row's email addresses and phone numbers made unreachable as it
+      // goes, the field an upsert matches on left as the file holds it.
+      contactPoints.neutralize(writeRecords);
+      /** The import's write of `rows`: an upsert on its external id, or an insert. */
+      const send = (rows: Record<string, unknown>[]) =>
+        parsed.externalIdField
+          ? writer.upsert(parsed.objectApiName, parsed.externalIdField, rows, defaultBatchSize)
+          : writer.insert(parsed.objectApiName, rows, defaultBatchSize);
 
       /*
        * Whether the cancel stopped the import before all its rows were
@@ -876,14 +919,7 @@ export class SeedCsvHandler implements DomainHandler {
       if (!cancelled) {
         if (writeRecords.length > 0) wrote = true;
         try {
-          outcomes = parsed.externalIdField
-            ? await writer.upsert(
-                parsed.objectApiName,
-                parsed.externalIdField,
-                writeRecords,
-                defaultBatchSize,
-              )
-            : await writer.insert(parsed.objectApiName, writeRecords, defaultBatchSize);
+          outcomes = await send(writeRecords);
         } catch (writeErr: unknown) {
           // The rows written before the cancel stay in the org, and are
           // counted. Any other error is the import's failure.
@@ -891,6 +927,20 @@ export class SeedCsvHandler implements DomainHandler {
           cancelled = true;
           outcomes = writeErr.written;
         }
+      }
+      // A row a validation rule of the target refused on an address or a
+      // number the import made unreachable goes again in its next form, and
+      // without the field once every form was refused.
+      if (!cancelled) {
+        const sent = await contactPoints.sendAgain(
+          send,
+          writeRecords,
+          outcomes,
+          () => abortController.signal.aborted,
+          this.deps.log,
+        );
+        outcomes = sent.outcomes;
+        cancelled = sent.cancelled;
       }
 
       const errors: string[] = [];
@@ -904,6 +954,12 @@ export class SeedCsvHandler implements DomainHandler {
       }
       const failedCount = outcomes.length - insertedCount;
       const reached = failedCount === 0 ? 'success' : insertedCount > 0 ? 'partial' : 'failure';
+      // What it did with the rows' emails and phone numbers, in its result
+      // and its audit entry: counts, never an address or a number.
+      const contactPointsSaid = contactPoints.report(insertedCount > 0);
+      if (contactPointsSaid) {
+        run.details = { ...run.details, ...contactPointsAudit(contactPointsSaid).details };
+      }
       /** Why the import ended failed — it wrote no row — or nothing when it did not. */
       const importFailed =
         !cancelled && reached === 'failure'
@@ -968,6 +1024,7 @@ export class SeedCsvHandler implements DomainHandler {
         ...(cancelled ? { cancelled: true } : {}),
         ...(keptAll && created > 0 ? { runId: operationId } : {}),
         ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
+        ...(contactPointsSaid ? { contactPoints: contactPointsSaid } : {}),
       };
       if (cancelled) {
         // Ended the way a cancelled Sync or Seed ends: aborted in the registry
@@ -1019,8 +1076,10 @@ export class SeedCsvHandler implements DomainHandler {
         `seed:csv:execute ${operationId}`,
       );
       if (unrecorded) {
+        const said = wrote ? contactPoints?.report(true) : undefined;
         recordWriteRun(this.deps, {
           ...run,
+          ...(said ? { details: { ...run.details, ...contactPointsAudit(said).details } } : {}),
           ...(settled?.state === 'taken' ? { checkpointId: settled.checkpointId } : {}),
         });
       }

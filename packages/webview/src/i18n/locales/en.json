@@ -912,7 +912,8 @@
         "cancelled_other": "Cancelled: {{count}} records imported before the stop stay in the org",
         "tooManyRows": "This file holds {{rows}} rows; CSV Upload takes {{max}} at a time. Split it into files of {{max}} rows or fewer, and upload each.",
         "tooManyColumns": "{{columns}} columns are mapped; CSV Upload takes {{max}} at a time. Leave the columns you do not need unmapped, or split the file by columns.",
-        "writeDeclined": "You cancelled the import before it wrote anything. Nothing was written to the target org."
+        "writeDeclined": "You cancelled the import before it wrote anything. Nothing was written to the target org.",
+        "keepContactPointsHint": "Off, the import writes every email address under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names."
       }
     },
     "modeSelect": {
@@ -9920,7 +9921,9 @@
   "anonymizationMode": {
     "copiedAsHeld": {
       "sync": "Anonymize everything is set, and Sync does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field (automatic).",
-      "seedClone": "Anonymize everything is set, and a clone from an org does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field (automatic)."
+      "seedClone": "Anonymize everything is set, and a clone from an org does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field (automatic).",
+      "seedCsv": "Anonymize everything is set, and CSV Upload does not anonymize: it writes the personal data as the file holds it. To anonymize it, mask the target afterwards in DataOps with Every personal field (automatic).",
+      "realtime": "Anonymize everything is set, and a real-time session does not anonymize: each change it writes carries the personal data as the source holds it. Once the session has stopped, mask the target in DataOps with Every personal field (automatic)."
     }
   }
 }

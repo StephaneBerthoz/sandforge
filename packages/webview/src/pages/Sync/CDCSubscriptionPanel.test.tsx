@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { RealTimePublishingObject } from '@sandforge/shared';
 import '../../i18n';
+import en from '../../i18n/locales/en.json';
 import { CDCSubscriptionPanel, defaultMatch } from './CDCSubscriptionPanel';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 
 const mockPostMessage = vi.fn();
 
@@ -50,6 +52,7 @@ function lastSent(): { type: string; payload: Record<string, unknown> } {
 describe('CDCSubscriptionPanel', () => {
   beforeEach(() => {
     useCDCLiveStore.getState().reset();
+    useAnonymizationModeStore.setState({ setting: undefined });
     mockPostMessage.mockClear();
   });
 
@@ -208,6 +211,31 @@ describe('CDCSubscriptionPanel', () => {
     expect(toggle.checked).toBe(false);
     fireEvent.click(screen.getByTestId('cdc-start-btn'));
     expect(lastSent().payload.keepContactPoints).toBe(true);
+  });
+
+  it('says before Start, in the mode everything, that a session writing changes copies the personal data as the source holds it', () => {
+    // Sync and a clone from an org said it before they wrote; a session with
+    // Auto-Sync wrote the same names, addresses and descriptions and said
+    // nothing.
+    useAnonymizationModeStore.setState({ setting: 'everything' });
+    useCDCLiveStore.getState().setWatchedObjects(['Contact']);
+    render(<CDCSubscriptionPanel objects={OBJECTS} />);
+    // Only watched, a session writes nothing.
+    expect(screen.queryByTestId('cdc-copied-as-held')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('cdc-autosync-toggle-Contact'));
+    expect(screen.getByTestId('cdc-copied-as-held').textContent).toBe(
+      en.anonymizationMode.copiedAsHeld.realtime,
+    );
+  });
+
+  it('says nothing of it in any other mode', () => {
+    useAnonymizationModeStore.setState({ setting: 'standard' });
+    useCDCLiveStore.getState().setWatchedObjects(['Contact']);
+    render(<CDCSubscriptionPanel objects={OBJECTS} />);
+    fireEvent.click(screen.getByTestId('cdc-autosync-toggle-Contact'));
+
+    expect(screen.queryByTestId('cdc-copied-as-held')).toBeNull();
   });
 
   it('stops the session it runs', () => {

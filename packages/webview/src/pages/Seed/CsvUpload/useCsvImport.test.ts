@@ -300,10 +300,37 @@ describe('useCsvImport', () => {
     expect(result.current.checkpointFirst).toBe(false);
   });
 
+  it('writes the emails and phone numbers as the file holds them only once its box is ticked, and only on the run itself', () => {
+    const { result } = renderHook(() => useCsvImport(tMock));
+    expect(result.current.keepContactPoints).toBe(false);
+    act(() => {
+      result.current.handleExecute();
+    });
+    expect(mockMutate.mock.calls[0][0]).not.toHaveProperty('keepContactPoints');
+
+    act(() => {
+      result.current.setKeepContactPoints(true);
+    });
+    act(() => {
+      result.current.handleValidate();
+    });
+    act(() => {
+      result.current.handleExecute();
+    });
+    expect(mockMutate.mock.calls[1][0]).not.toHaveProperty('keepContactPoints');
+    expect(mockMutate.mock.calls[2][0]).toMatchObject({ keepContactPoints: true });
+
+    act(() => {
+      result.current.reset();
+    });
+    expect(result.current.keepContactPoints).toBe(false);
+  });
+
   it.each([
     'CHECKPOINT_REFUSED',
     'API_BUDGET_EXCEEDED',
     'CSV_STORAGE_EXCEEDED',
+    'CSV_CONTACT_POINTS_UNREAD',
     'SEED_CONFIRMATION_UNAVAILABLE',
   ])(
     'can run again after a refusal that wrote nothing (%s): its Execute comes back, the box left as it was',

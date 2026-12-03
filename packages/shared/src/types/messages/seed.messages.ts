@@ -17,7 +17,11 @@ import type {
 } from '../seed.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
 import type { CloneConfig, ClonePreviewResult, CloneExecutionResult } from '../clone.types.js';
-import type { ForgeSweepListing, ForgeTargetAutomation } from '../forge.types.js';
+import type {
+  ForgeContactPointsReport,
+  ForgeSweepListing,
+  ForgeTargetAutomation,
+} from '../forge.types.js';
 import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
 import type { ScenarioCompileOptions, ScenarioPack } from '../scenario.types.js';
 import type { AgentDefinition, AgentTestChoice } from '../../schemas/agentTestSpec.schema.js';
@@ -488,6 +492,12 @@ export interface SeedCsvExecuteResponse extends BaseMessage {
      * before its first write: taken, or deleted as it wrote nothing.
      */
     checkpoint?: RunCheckpointInfo;
+    /**
+     * What the import did with the email addresses and phone numbers of its
+     * rows: neutralized, field by field, or written as the file holds them.
+     * Absent when it neutralized none, or kept them and wrote nothing.
+     */
+    contactPoints?: ForgeContactPointsReport;
   };
 }
 

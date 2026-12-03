@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-import { MockBridge } from './helpers';
+import { MockBridge, checkAccessibility, formatViolations } from './helpers';
 import { MOCK_ORGS, DEV_SANDBOX, QA_SANDBOX } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
@@ -269,6 +269,32 @@ test.describe('Real-time CDC — reaching the panel', () => {
     await expect(startBtn).toBeDisabled();
 
     expect(await outgoing(page, 'realtime:start')).toHaveLength(0);
+  });
+});
+
+test.describe('Real-time CDC — the personal data a session writes', () => {
+  test('says before Start, in the mode everything, that a session writing changes copies them as the source holds them, axe at 0', async ({
+    page,
+  }) => {
+    await openRealtimeTab(page);
+    await sendExtensionMessage(page, {
+      type: 'settings:response',
+      id: 'settings-everything',
+      timestamp: Date.now(),
+      payload: { settings: {}, anonymizationMode: 'everything' },
+    });
+    await page.getByTestId('cdc-object-checkbox-Account').check();
+    // Only watched, a session writes nothing.
+    await expect(page.getByTestId('cdc-copied-as-held')).toHaveCount(0);
+
+    await page.getByTestId('cdc-autosync-toggle-Account').check();
+    await expect(page.getByTestId('cdc-copied-as-held')).toHaveText(
+      'Anonymize everything is set, and a real-time session does not anonymize: each change it ' +
+        'writes carries the personal data as the source holds it. Once the session has stopped, ' +
+        'mask the target in DataOps with Every personal field (automatic).',
+    );
+    const results = await checkAccessibility(page);
+    expect(results.violations.length, formatViolations(results.violations)).toBe(0);
   });
 });
 

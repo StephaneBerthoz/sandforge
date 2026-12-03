@@ -79,7 +79,7 @@ function emailingFlow(objects: readonly string[]): ForgeTargetAutomation {
   };
 }
 
-function buildMsg(): InboundRequest {
+function buildMsg(extra: Record<string, unknown> = {}): InboundRequest {
   return inboundRequest({
     id: OPERATION_ID,
     type: 'seed:csv:execute',
@@ -91,6 +91,7 @@ function buildMsg(): InboundRequest {
       columnMappings: [
         { csvHeader: 'name', sfFieldApiName: 'Name', sfFieldType: 'string', sfFieldLength: 255 },
       ],
+      ...extra,
     },
   } as BaseMessage);
 }
@@ -142,6 +143,7 @@ describe('SeedCsvHandler — an import on the emails of what runs', () => {
     });
     vi.mocked(getJsforceConnection).mockResolvedValue({
       identity: async () => ({ user_id: '005000000000001AAA' }),
+      describe: async () => ({ fields: [{ name: 'Name', type: 'string', createable: true }] }),
       request: vi.fn(async (request: string | { url: string }) => {
         const url = typeof request === 'string' ? request : request.url;
         if (url.includes('executeAnonymous')) {
@@ -226,14 +228,18 @@ describe('SeedCsvHandler — an import on the emails of what runs', () => {
     expect(posted('seed:csv:error')[0]?.payload).toMatchObject({ code: 'SEED_WRITE_DECLINED' });
   });
 
-  it('refuses an import nobody can answer for, saying the file’s addresses go as they are', async () => {
+  it('refuses an import nobody can answer for, saying where its addresses go', async () => {
     answering('unavailable');
 
     await handler.handle(buildMsg());
+    await handler.handle(buildMsg({ keepContactPoints: true }));
 
     expect(steps).not.toContain('write');
-    expect(posted('seed:csv:error')[0]?.payload).toMatchObject({ code: 'EMAILS_NOT_ACCEPTED' });
-    expect(String(posted('seed:csv:error')[0]?.payload.message)).toContain('as they hold them');
+    const [neutralized, kept] = posted('seed:csv:error').map(({ payload }) => payload);
+    expect(neutralized).toMatchObject({ code: 'EMAILS_NOT_ACCEPTED' });
+    // Under .invalid, unless Keep emails and phone numbers as they are was ticked.
+    expect(String(neutralized?.message)).toContain('this seed writes are under .invalid');
+    expect(String(kept?.message)).toContain('as they hold them');
     expect(auditEntry()).toMatchObject({ details: { code: 'EMAILS_NOT_ACCEPTED' } });
   });
 

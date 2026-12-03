@@ -4,6 +4,7 @@ import '../../../i18n';
 import en from '../../../i18n/locales/en.json';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAppStore } from '../../../stores/useAppStore';
+import { useAnonymizationModeStore } from '../../../stores/useAnonymizationModeStore';
 import { developerOrg, productionOrg } from '../../Checkpoint/testing/checkpointFixtures';
 import type { CsvImportState } from './useCsvImport';
 
@@ -54,6 +55,8 @@ function executeStep(over: Partial<CsvImportState>): Partial<CsvImportState> {
     runRequestId: null,
     handleExecute: vi.fn(),
     setStep: vi.fn(),
+    keepContactPoints: false,
+    setKeepContactPoints: vi.fn(),
     ...over,
   };
 }
@@ -63,6 +66,71 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
     mockAbortMutate.mockClear();
     queried = {};
     asked.length = 0;
+    useAnonymizationModeStore.setState({ setting: undefined });
+  });
+
+  it('offers before Execute to keep the emails and phone numbers as the file holds them, off, and says what it does off', () => {
+    // The import wrote the file's addresses and numbers as they were: the
+    // target's flows emailed and texted the real people an export named.
+    const setKeepContactPoints = vi.fn();
+    csvState = executeStep({ setKeepContactPoints });
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+
+    const box = screen.getByRole('checkbox', { name: en.runResults.contactPoints.keep });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText(en.seed.csv.wizard.keepContactPointsHint)).toBeDefined();
+    fireEvent.click(box);
+    expect(setKeepContactPoints).toHaveBeenCalledWith(true);
+  });
+
+  it('warns once Keep emails and phone numbers as they are is ticked', () => {
+    csvState = executeStep({ keepContactPoints: true });
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+
+    expect(screen.getByTestId('csv-keep-contact-points-warning').textContent).toBe(
+      en.runResults.contactPoints.keepWarning,
+    );
+  });
+
+  it('says before Execute, in the mode everything alone, that the import writes the file’s personal data as it holds it', () => {
+    useAnonymizationModeStore.setState({ setting: 'everything' });
+    csvState = executeStep({});
+    const { unmount } = render(<CsvUploadWizard onBack={vi.fn()} />);
+    expect(screen.getByTestId('csv-copied-as-held').textContent).toBe(
+      en.anonymizationMode.copiedAsHeld.seedCsv,
+    );
+    unmount();
+
+    useAnonymizationModeStore.setState({ setting: 'standard' });
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    expect(screen.queryByTestId('csv-copied-as-held')).toBeNull();
+  });
+
+  it('says on its results what it did with the emails and phone numbers, field by field', () => {
+    csvState = executeStep({
+      executionStatus: 'complete',
+      executionResult: {
+        insertedCount: 2,
+        failedCount: 0,
+        errors: [],
+        contactPoints: {
+          neutralized: true,
+          fields: [
+            { objectApiName: 'Contact', field: 'Email', kind: 'email', values: 2 },
+            { objectApiName: 'Contact', field: 'Phone', kind: 'phone', values: 1 },
+          ],
+          values: 3,
+        },
+      },
+    });
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+
+    expect(screen.getByTestId('forge-results-contact-points-summary').textContent).toContain(
+      'Neutralized before writing: 3 values in 2 fields',
+    );
+    expect(
+      screen.getAllByTestId('forge-results-contact-points-row').map((row) => row.textContent),
+    ).toEqual(['Contact.Email — 2 values', 'Contact.Phone — 1 value']);
   });
 
   it('no longer says before Execute that SandForge cannot take back what the import writes', () => {

@@ -8,6 +8,7 @@ import {
   sentPayloads,
 } from './helpers/refusalStates';
 import { sendExtensionMessage } from './mocks/vscode-api';
+import { QA_SANDBOX } from './fixtures';
 
 /**
  * Anonymize everything by default (`sandforge.anonymization.mode`), on the
@@ -138,5 +139,123 @@ test.describe('DataOps — every personal field, by default', () => {
     const [asked] = await sentPayloads(page, 'dataops:anonymize:preview');
     expect(asked).toMatchObject({ templateId: 'tpl-gdpr-standard' });
     expect(await requestIds(page, 'anonymization:mode:ask')).toEqual([]);
+  });
+});
+
+/**
+ * Seed's CSV Upload up to its Execute step, in the mode `mode`: a file of
+ * contacts with their email, the target's Contact described as the
+ * extension sends it, every column mapped by name.
+ */
+async function openCsvExecute(page: Page, mode: string): Promise<MockBridge> {
+  const bridge = new MockBridge();
+  await openModule(bridge, page, 'seed');
+  await settingIs(page, mode);
+  await page.getByTestId('mode-card-csv').click();
+  await page
+    .getByTestId('file-drop-zone')
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: 'contacts.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('LastName,Email\nDoe,jane@example.com\nRoe,john@example.com\n'),
+    });
+  await expect(page.getByTestId('csv-preview')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('csv-org-selector').selectOption(QA_SANDBOX.id);
+  await answerOnceAsked(page, 'seed:describe-global', 'seed:describe-global:response', {
+    objects: [{ apiName: 'Contact', label: 'Contact' }],
+  });
+  await page.getByTestId('csv-object-selector').selectOption('Contact');
+  await answerOnceAsked(page, 'seed:describe-object', 'seed:describe-object:response', {
+    objectApiName: 'Contact',
+    objectLabel: 'Contact',
+    fields: [
+      {
+        fieldApiName: 'LastName',
+        label: 'Last Name',
+        type: 'string',
+        required: true,
+        picklistValues: [],
+        referenceTo: [],
+        length: 80,
+        integerDigits: 0,
+        objectApiName: 'Contact',
+      },
+      {
+        fieldApiName: 'Email',
+        label: 'Email',
+        type: 'email',
+        required: false,
+        picklistValues: [],
+        referenceTo: [],
+        length: 80,
+        integerDigits: 0,
+        objectApiName: 'Contact',
+      },
+    ],
+  });
+  await expect(page.getByTestId('csv-next-button')).toBeEnabled({ timeout: 10_000 });
+  await page.getByTestId('csv-next-button').click();
+  await page.getByTestId('csv-step-map').waitFor({ timeout: 10_000 });
+  await page.getByTestId('csv-next-button').click();
+  await answerOnceAsked(page, 'seed:csv:validate', 'seed:csv:validate:response', {
+    valid: true,
+    errors: [],
+    warningCount: 0,
+  });
+  await expect(page.getByTestId('execute-button')).toBeVisible({ timeout: 10_000 });
+  return bridge;
+}
+
+test.describe('Seed CSV Upload — the file’s emails, phone numbers and personal data', () => {
+  test('says in the mode everything that the import writes the file’s personal data as it holds it, offers to keep the emails and phones, off, axe at 0', async ({
+    page,
+  }) => {
+    const bridge = await openCsvExecute(page, 'everything');
+
+    // Both columns found their field in the describe the extension sends.
+    const [checked] = await sentPayloads(page, 'seed:csv:validate');
+    expect(
+      (checked.columnMappings as Array<{ sfFieldApiName: string }>).map((m) => m.sfFieldApiName),
+    ).toEqual(['LastName', 'Email']);
+    await expect(page.getByTestId('csv-copied-as-held')).toHaveText(
+      'Anonymize everything is set, and CSV Upload does not anonymize: it writes the personal ' +
+        'data as the file holds it. To anonymize it, mask the target afterwards in DataOps with ' +
+        'Every personal field (automatic).',
+    );
+    await expect(page.getByTestId('csv-keep-contact-points')).not.toBeChecked();
+    const results = await checkAccessibility(page);
+    expect(results.violations.length, formatViolations(results.violations)).toBe(0);
+
+    await page.getByTestId('csv-keep-contact-points').check();
+    await expect(page.getByTestId('csv-keep-contact-points-warning')).toBeVisible();
+    await page.getByTestId('execute-button').click();
+    const run = await bridge.waitForMessage('seed:csv:execute', { timeout: 10_000 });
+    expect((run.payload as Record<string, unknown>).keepContactPoints).toBe(true);
+    await sendExtensionMessage(page, {
+      type: 'seed:csv:execute:response',
+      id: 'resp-csv-kept',
+      correlationId: String(run.id),
+      payload: {
+        insertedCount: 2,
+        failedCount: 0,
+        errors: [],
+        contactPoints: { neutralized: false, fields: [], values: 0 },
+      },
+    });
+    await expect(page.getByTestId('forge-results-contact-points-kept')).toBeVisible({
+      timeout: 10_000,
+    });
+  });
+
+  test('says nothing of it in the mode standard, and sends the emails to be neutralized', async ({
+    page,
+  }) => {
+    const bridge = await openCsvExecute(page, 'standard');
+
+    await expect(page.getByTestId('csv-copied-as-held')).toHaveCount(0);
+    await page.getByTestId('execute-button').click();
+    const run = await bridge.waitForMessage('seed:csv:execute', { timeout: 10_000 });
+    expect(run.payload as Record<string, unknown>).not.toHaveProperty('keepContactPoints');
   });
 });

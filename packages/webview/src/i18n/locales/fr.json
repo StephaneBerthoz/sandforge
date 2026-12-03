@@ -912,7 +912,8 @@
         "cancelled_other": "Annulé : {{count}} enregistrements importés avant l'arrêt restent dans l'org",
         "tooManyRows": "Ce fichier contient {{rows}} lignes ; l'import CSV en prend {{max}} à la fois. Découpez-le en fichiers de {{max}} lignes au plus, et importez-les un par un.",
         "tooManyColumns": "{{columns}} colonnes sont mappées ; l'import CSV en prend {{max}} à la fois. Laissez non mappées les colonnes inutiles, ou découpez le fichier par colonnes.",
-        "writeDeclined": "Vous avez annulé l'import avant qu'il n'écrive quoi que ce soit. Rien n'a été écrit dans l'org cible."
+        "writeDeclined": "Vous avez annulé l'import avant qu'il n'écrive quoi que ce soit. Rien n'a été écrit dans l'org cible.",
+        "keepContactPointsHint": "Désactivé, l'import écrit chaque adresse e-mail sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur envoie n'atteint personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte."
       }
     },
     "modeSelect": {
@@ -9920,7 +9921,9 @@
   "anonymizationMode": {
     "copiedAsHeld": {
       "sync": "Tout anonymiser est réglé, et Sync n’anonymise pas : il copie les données personnelles telles que la source les tient. Un clone Forge anonymise ; ou masquez ensuite la cible dans DataOps avec Every personal field (automatic).",
-      "seedClone": "Tout anonymiser est réglé, et un clone depuis une org n’anonymise pas : il copie les données personnelles telles que la source les tient. Un clone Forge anonymise ; ou masquez ensuite la cible dans DataOps avec Every personal field (automatic)."
+      "seedClone": "Tout anonymiser est réglé, et un clone depuis une org n’anonymise pas : il copie les données personnelles telles que la source les tient. Un clone Forge anonymise ; ou masquez ensuite la cible dans DataOps avec Every personal field (automatic).",
+      "seedCsv": "Tout anonymiser est réglé, et l’import CSV n’anonymise pas : il écrit les données personnelles telles que le fichier les tient. Pour les anonymiser, masquez ensuite la cible dans DataOps avec Every personal field (automatic).",
+      "realtime": "Tout anonymiser est réglé, et une session temps réel n’anonymise pas : chaque changement qu’elle écrit porte les données personnelles telles que la source les tient. Une fois la session arrêtée, masquez la cible dans DataOps avec Every personal field (automatic)."
     }
   }
 }

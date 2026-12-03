@@ -19,6 +19,26 @@ describe('CopiedAsHeldNotice', () => {
     expect(said).toContain('Every personal field');
   });
 
+  it('says that CSV Upload writes the file’s personal data as it holds it, and how to mask it', () => {
+    useAnonymizationModeStore.setState({ setting: 'everything' });
+    render(<CopiedAsHeldNotice module="seedCsv" testId="notice" />);
+
+    const said = screen.getByTestId('notice').textContent ?? '';
+    expect(said).toContain('CSV Upload does not anonymize');
+    expect(said).toContain('as the file holds it');
+    expect(said).toContain('Every personal field (automatic)');
+  });
+
+  it('says that a real-time session writes each change’s personal data as the source holds it, and when to mask it', () => {
+    useAnonymizationModeStore.setState({ setting: 'everything' });
+    render(<CopiedAsHeldNotice module="realtime" testId="notice" />);
+
+    const said = screen.getByTestId('notice').textContent ?? '';
+    expect(said).toContain('a real-time session does not anonymize');
+    expect(said).toContain('Once the session has stopped');
+    expect(said).toContain('Every personal field (automatic)');
+  });
+
   it('says nothing in any other mode, which promised no such thing', () => {
     for (const setting of [undefined, 'ask', 'standard'] as const) {
       useAnonymizationModeStore.setState({ setting });

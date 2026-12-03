@@ -304,6 +304,12 @@ Before execution, the Review step shows:
   to have the objects found by their record Id or an external id written as
   the source holds them; an object found by the mapping of a saved
   configuration follows that configuration's choice (`keepContactPoints`).
+- **Personal data** -- a session anonymizes nothing: each change it writes
+  carries the names, addresses and texts as the source holds them. In the
+  mode `everything` of `sandforge.anonymization.mode`, the Auto-Sync box says
+  so before Start, once an object is written, with the way that anonymizes:
+  a DataOps masking of the target with Every personal field, once the
+  session has stopped ([Anonymize everything by default](../faq.md#anonymize-everything-by-default)).
 - **How the target record is found** -- by an external id of the target object,
   filled from the source field of the same name; by the record Id, which only
   finds the records that existed when the two orgs were copied from the same
