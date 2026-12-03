@@ -255,6 +255,7 @@ data storage: about 0.02 MB, 5 MB left
 warning: this machine keeps no state of claims-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 claims: run 1 (create)
 followers: run 1 (create)
+followers: verifying run 1
 
   claims run 1: exit 0, applied  Account 2 created; Contact 2 created
   followers run 1: exit 0, applied  Contact 2 created
@@ -336,6 +337,7 @@ data storage: about 0.02 MB, 5 MB left
 followers: taking back run 1
 claims: run 2 (replace)
 followers: run 2 (replace)
+followers: verifying run 2
 
   followers removal of run 1: exit 0, destroyed  Contact 2 deleted
   claims run 2: exit 0, applied  Account 3 created; Contact 3 created
@@ -863,7 +865,9 @@ API requests: about 21, 14000 left; not counted: what contacts draws from the re
 data storage: about 0.02 MB, 5 MB left
 warning: this machine keeps no state of case-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 accounts: run 1 (create)
+accounts: verifying run 1
 contacts: run 1 (create)
+contacts: verifying run 1
 
   accounts run 1: exit 0, applied  Account 3 created
   contacts run 1: exit 0, applied  Contact 6 created
@@ -900,7 +904,7 @@ $ echo $?
 
 ```console
 $ sandforge env state
-case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): serial 4, written 2026-10-25T09:03:00.000Z, expires 2026-11-24T09:03:00.000Z; accounts applied, contacts applied
+case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): serial 4, written 2026-10-25T09:04:00.000Z, expires 2026-11-24T09:04:00.000Z; accounts applied, contacts applied
 ```
 
 It reaches no org. `--org` keeps the states of one org, by its alias or its Organization Id, `--file` those of one file. A scratch org's state is deleted 30 days after its last write, as the scratch org is by then.
@@ -911,7 +915,7 @@ It reaches no org. `--org` keeps the states of one org, by its alias or its Orga
 
 ```console
 $ sandforge env output --file ../case-flow/sandforge.yaml --org pool-1
-case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): state serial 4, written 2026-10-25T09:03:00.000Z
+case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): state serial 4, written 2026-10-25T09:04:00.000Z
   accounts  seed, applied, run 1
     Account  001000000000000AAA 001000000000001AAA 001000000000002AAA
   contacts  seed, applied, run 1
@@ -980,7 +984,9 @@ data storage: about 0.02 MB, 5 MB left
 contacts: taking back run 1
 accounts: taking back run 1
 accounts: run 2 (replace)
+accounts: verifying run 2
 contacts: run 2 (replace)
+contacts: verifying run 2
 
   contacts removal of run 1: exit 0, destroyed  Contact 5 deleted
   accounts removal of run 1: exit 0, destroyed  Account 3 deleted
@@ -1043,9 +1049,9 @@ destroy: success; state serial 22
 $ echo $?
 0
 $ sandforge env state
-case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): serial 22, written 2026-10-25T09:12:00.000Z, expires 2026-11-24T09:12:00.000Z; accounts destroyed, contacts destroyed
+case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): serial 22, written 2026-10-25T09:14:00.000Z, expires 2026-11-24T09:14:00.000Z; accounts destroyed, contacts destroyed
 $ sandforge env output --file ../case-flow/sandforge.yaml --org pool-1
-case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): state serial 22, written 2026-10-25T09:12:00.000Z
+case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): state serial 22, written 2026-10-25T09:14:00.000Z
   accounts  seed, destroyed, run 2
     taken back by a destroy: none of the org's records is its
   contacts  seed, destroyed, run 2
@@ -1093,12 +1099,14 @@ data storage: about 0.02 MB, 5 MB left
 checkpoint once applied: 'baseline', about 9 records, 17 API requests, 5 s, 0.01 MB on this machine
 warning: this machine keeps no state of case-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 accounts: run 1 (create)
+accounts: verifying run 1
 contacts: run 1 (create)
+contacts: verifying run 1
 checkpoint once applied: taking 'baseline'
 
   accounts run 1: exit 0, applied  Account 3 created
   contacts run 1: exit 0, applied  Contact 6 created
-  checkpoint once applied: exit 0, taken ck-20261025-090230-a1b2
+  checkpoint once applied: exit 0, taken ck-20261025-090330-a1b2
 apply: success; state serial 5
 ```
 
@@ -1114,7 +1122,7 @@ A test renames one of the environment's accounts, and creates an account of its 
 $ sandforge env plan --file ../case-flow/sandforge.yaml --org pool-1 --fail-on-drift
 contacts: reading what the org holds of run 1
 accounts: reading what the org holds of run 1
-checkpoint ck-20261025-090230-a1b2: comparing the whole org with it
+checkpoint ck-20261025-090330-a1b2: comparing the whole org with it
 plan of case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY)
 state: kept on this machine, serial 5
   drifted  accounts  Account 3 in the org, 1 changed
@@ -1124,7 +1132,7 @@ state: kept on this machine, serial 5
 totals: 0 to create, 0 to replace, 0 to delete, 1 kept, 1 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
-the whole org against the checkpoint after the last apply (ck-20261025-090230-a1b2): differs, 1 to delete · 1 to give back · 0 to bring back
+the whole org against the checkpoint after the last apply (ck-20261025-090330-a1b2): differs, 1 to delete · 1 to give back · 0 to bring back
 $ echo $?
 3
 ```
@@ -1137,10 +1145,10 @@ Each resource is read back by its removal preview, as without a checkpoint; the 
 
 ```console
 $ sandforge env reset --file ../case-flow/sandforge.yaml --org pool-1 --yes
-reset: rewinding pool-1 to checkpoint ck-20261025-090230-a1b2
+reset: rewinding pool-1 to checkpoint ck-20261025-090330-a1b2
 
-  rewind to ck-20261025-090230-a1b2: exit 0, success  1 deleted, 1 given back, 0 brought back
-undo it until 2026-11-09T09:04:31.000Z, sooner if the recycle bin fills: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts undo --org pool-1 --checkpoint ck-20261025-090230-a1b2 --store /home/dev/.sandforge/checkpoints
+  rewind to ck-20261025-090330-a1b2: exit 0, success  1 deleted, 1 given back, 0 brought back
+undo it until 2026-11-09T09:05:31.000Z, sooner if the recycle bin fills: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts undo --org pool-1 --checkpoint ck-20261025-090330-a1b2 --store /home/dev/.sandforge/checkpoints
 reset: success; state serial 5
 ```
 
@@ -1174,7 +1182,7 @@ The reset gave the renamed account its name back, which dates it after the apply
 $ sandforge env plan --file ../case-flow/sandforge.yaml --org pool-1 --fail-on-drift
 contacts: reading what the org holds of run 1
 accounts: reading what the org holds of run 1
-checkpoint ck-20261025-090230-a1b2: comparing the whole org with it
+checkpoint ck-20261025-090330-a1b2: comparing the whole org with it
 plan of case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY)
 state: kept on this machine, serial 5
   keep     accounts  Account 3 in the org, 1 changed
@@ -1184,7 +1192,7 @@ state: kept on this machine, serial 5
 totals: 0 to create, 0 to replace, 0 to delete, 2 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
-the whole org against the checkpoint after the last apply (ck-20261025-090230-a1b2): nothing differs among the objects and fields it compares
+the whole org against the checkpoint after the last apply (ck-20261025-090330-a1b2): nothing differs among the objects and fields it compares
 $ echo $?
 0
 ```
@@ -1215,7 +1223,9 @@ checkpoint before the first write: 'case-flow before', about 0 records, 17 API r
 warning: this machine keeps no state of case-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 checkpoint before the first write: taking 'case-flow before'
 accounts: run 1 (create)
+accounts: verifying run 1
 contacts: run 1 (create)
+contacts: verifying run 1
 
   accounts run 1: exit 0, applied  Account 3 created
   contacts run 1: exit 0, applied  Contact 6 created
@@ -1292,7 +1302,9 @@ data storage: about 0.02 MB, 5 MB left
 warning: this machine keeps no state of case-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 the plan kept in /home/dev/case-flow.plan.json at 2026-10-25T09:01:00.000Z holds: the org, its state, the file and every count are as it planned them
 accounts: run 1 (create)
+accounts: verifying run 1
 contacts: run 1 (create)
+contacts: verifying run 1
 
   accounts run 1: exit 0, applied  Account 3 created
   contacts run 1: exit 0, applied  Contact 6 created
@@ -1331,7 +1343,7 @@ state: kept on this machine, serial 4
 totals: 0 to create, 0 to replace, 0 to delete, 2 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
-plan kept in /home/dev/case-flow.plan.json, for apply --plan until 2026-10-26T09:04:00.000Z
+plan kept in /home/dev/case-flow.plan.json, for apply --plan until 2026-10-26T09:05:00.000Z
 ```
 
 <!-- replay: then; a contact deleted -->
@@ -1979,7 +1991,7 @@ partial, or
 failed after others wrote; destroy: records left, each with why; reset and destroy --rewind:
 records still differ; plan with --fail-on-change or --fail-on-drift: changes or drift found;
 output: a resource not applied whole, or whose records cannot be read; audit with
---fail-on-findings: findings); 4 unstable (a forge run's
+--fail-on-findings: findings); 4 unstable (a seed run's, a forge run's
 or a frozen load's verification found records still changing; reset and destroy --rewind: someone
 changed records during it); 130, 143, 129 Ctrl-C, SIGTERM or SIGHUP stopped it — run it again: it
 takes up from the state.
@@ -2179,7 +2191,7 @@ The codes are those of every script ([`exitCodes.ts`](../packages/extension/cli/
 | `1`                 | Refused before it read or wrote, or nothing written: a production org, a kind of org or a sandbox the file does not allow, a protected org, a state of another org, no state without `--accept-no-state`, another apply of the org under way, a removal or a frozen load refused for automation without `--accept-automation`, more API requests, storage or emails than the org has left, emails the org delivers or would not say it withholds without `--accept-emails` (a clone's, a seed's or a load's `EMAILS_NOT_ACCEPTED`, a rewind's `EMAILS_DELIVERED`), emails to people without `--accept-user-emails` (`USERS_EMAILS_NOT_ACCEPTED`), a refusal of `sandforge users` (`USERS_*`), a checkpoint a replay names that this machine does not keep (`REPLAY_CHECKPOINT_NOT_FOUND`), a checkpoint the file asks that its script refuses, a production source without `anonymize` or `accept: { realData: true }`, no checkpoint to reset or rewind to, a rewind refused for want of `--accept-no-undo`, `--accept-unseen` or the automation acceptance, a rewind refused for people at work without `--accept-people-at-work` or past `checkpoint.reset.maxRecords`, a plan `--plan` names that no longer holds, is a day old or was refused when it was made, no state for `output` to read, a `state recover` of a state that reads, of another org or of a later SandForge, of a summary of another org or that does not read, of two runs of one rank, or of no run at all; the alias typed is not the org's |
 | `2`                 | A bad command line, a file that does not validate, a variable not set, the journal directory or a dataset inside the file's repository, `--out` or `--handoff` inside it, a file `--plan` names that is no plan, a question with no terminal (give `--yes`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `3`                 | Partial: `apply`, a resource partial, or failed after others wrote; `destroy`, records left, each with why; `reset` and `destroy --rewind`, records still differ; `plan` with `--fail-on-change` or `--fail-on-drift`, changes or drift found, the whole org against the checkpoint after the last apply included; `output`, a resource not applied whole, or whose records cannot be read; `audit` with `--fail-on-findings`, findings                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `4`                 | Unstable: a verification found records still changing. No seed run verifies, so a file of seed resources does not end with it; a forge run is verified once it ends, and a frozen load by the verification it chains; `reset` and `destroy --rewind`, someone changed records during the rewind                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `4`                 | Unstable: a verification found records still changing. A seed run and a forge run are verified once they end, and a frozen load by the verification it chains; `reset` and `destroy --rewind`, someone changed records during the rewind                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `130`, `143`, `129` | Ctrl-C, a SIGTERM or a SIGHUP stopped it: run it again, it takes up from the state                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Not yet

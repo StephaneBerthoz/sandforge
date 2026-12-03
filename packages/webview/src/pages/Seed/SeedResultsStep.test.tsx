@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type {
   RunCheckpointTaken,
   SeedExecutionResult,
@@ -271,6 +271,27 @@ describe('SeedResultsStep', () => {
     expect(asked.map((message) => message.payload)).toEqual([{ runId: 'op-1' }]);
   });
 
+  it('offers to verify what the run created, by the run’s id', async () => {
+    // The request hook as the page uses it, answered through window messages.
+    saveTemplateState.real = true;
+    render(
+      <SeedResultsStep
+        orgName="dev1"
+        executionResult={executionResult([objectResult()])}
+        onSeedAgain={vi.fn()}
+        template={seedTemplate()}
+      />,
+    );
+
+    const verify = await screen.findByTestId('seed-result-verify');
+    fireEvent.click(within(verify).getByTestId('seed-verify-run'));
+
+    const asked = mockVSCodeApi.postMessage.mock.calls
+      .map(([envelope]) => (envelope as { payload: { type: string; payload?: unknown } }).payload)
+      .filter((message) => message.type === 'seed:verify');
+    expect(asked.map((message) => message.payload)).toEqual([{ runId: 'op-1' }]);
+  });
+
   it('says what the run muted of the org’s automation, and nothing of a run not asked to', () => {
     const { rerender } = render(
       <SeedResultsStep
@@ -486,6 +507,7 @@ describe('SeedResultsStep', () => {
     );
 
     expect(mockVSCodeApi.postMessage).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('seed-result-verify')).toBeNull();
   });
 
   it('exports, per object, the records asked for, created and failed, and the ids created', () => {

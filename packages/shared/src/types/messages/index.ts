@@ -96,6 +96,9 @@ import type {
   SeedOpenRecordRequest,
   SeedOpenRecordResponse,
   SeedOpenRecordErrorResponse,
+  SeedVerifyRequest,
+  SeedVerifyResponse,
+  SeedVerifyErrorResponse,
   SeedAutomationRequest,
   SeedAutomationResponse,
   SeedAutomationErrorResponse,
@@ -725,6 +728,7 @@ export type WebViewToExtensionMessage =
   | SeedRemoveSweepRequest
   | SeedRemoveAutomationRequest
   | SeedOpenRecordRequest
+  | SeedVerifyRequest
   | SeedAutomationRequest
   | SeedDescribeGlobalRequest
   | SeedOwnObjectsRequest
@@ -1049,6 +1053,8 @@ export type ExtensionToWebViewMessage =
   | SeedRemoveSweepErrorResponse
   | SeedRemoveAutomationResponse
   | SeedRemoveAutomationErrorResponse
+  | SeedVerifyResponse
+  | SeedVerifyErrorResponse
   | SeedOpenRecordResponse
   | SeedOpenRecordErrorResponse
   | SeedAutomationResponse

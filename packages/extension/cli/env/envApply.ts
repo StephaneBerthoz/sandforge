@@ -168,7 +168,14 @@ import {
   type MaskStoreForgotten,
 } from './kinds/mask.js';
 import { REPLAY_SCRIPT, readReplayRun, replayPurgedWhole, replayRunCount } from './kinds/replay.js';
-import { readSeedRun, seedRunCount } from './kinds/seed.js';
+import {
+  SEED_SCRIPT,
+  readSeedRun,
+  readSeedVerify,
+  seedRunCount,
+  seedVerificationShortOf,
+  seedVerifyLine,
+} from './kinds/seed.js';
 import {
   USERS_SCRIPT,
   changeWords,
@@ -963,6 +970,18 @@ async function runResourceStep(
             .writeFile(where.organizationId, env, runSummaryPathOf(resource.name, n), ran.stdout)
             .then(() => runSummaryPathOf(resource.name, n))
         : undefined;
+    // What it created, read back once it ended, as a forge run's is: no seed
+    // run was verified, and a file of seed resources never ended unstable.
+    const verified =
+      ran.code === DONE_EXIT && summary !== undefined && (count?.created ?? 0) > 0
+        ? await verifySeedRun(deps, {
+            name: resource.name,
+            n,
+            summaryFile: deps.store.fileOf(where.organizationId, env, summary),
+            target: target.alias,
+            signal,
+          })
+        : undefined;
     return {
       state: current,
       script: line.script,
@@ -972,6 +991,7 @@ async function runResourceStep(
       ...(summary !== undefined ? { summary } : {}),
       wrote,
       ...(planned !== undefined ? { planned } : {}),
+      ...(verified !== undefined ? { verified } : {}),
       ...(count?.refusal !== undefined ? { answered: count.refusal } : {}),
       stderr: ran.stderr,
     };
@@ -1073,6 +1093,35 @@ async function runResourceStep(
     ...(answer?.error !== undefined ? { answered: answer.error } : {}),
     stderr: ran.stderr,
   };
+}
+
+/**
+ * Verify what a seed resource's run created, from the summary it printed
+ * (`sandforge seed --verify`): what the target holds short of it, unstable
+ * when no two readings agreed, or why the verification said nothing.
+ */
+async function verifySeedRun(
+  deps: EnvStepDeps,
+  run: { name: string; n: number; summaryFile: string; target: string; signal: AbortSignal },
+): Promise<Verified | undefined> {
+  deps.say(`${run.name}: verifying run ${run.n}`);
+  const checked = await deps.runner(
+    SEED_SCRIPT,
+    seedVerifyLine({ summary: run.summaryFile, target: run.target }),
+    run.signal,
+  );
+  const verification =
+    checked.stdout.trim() === '' ? undefined : answerOf(readSeedVerify, checked.stdout, deps.say);
+  if (verification !== undefined) {
+    const short = seedVerificationShortOf(verification);
+    return {
+      unstable: verification.result.verdict === 'unstable',
+      ...(short !== undefined ? { short } : {}),
+    };
+  }
+  return checked.code !== DONE_EXIT
+    ? { unread: `its verification ended ${checked.code} without an answer` }
+    : undefined;
 }
 
 /**

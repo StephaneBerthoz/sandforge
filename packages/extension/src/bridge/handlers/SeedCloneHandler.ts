@@ -1424,6 +1424,9 @@ export class SeedCloneHandler implements DomainHandler {
         sourceOrgId: parsed.sourceOrgId,
         startedAt: new Date(startedAt).toISOString(),
         origin: 'clone',
+        // Told to keep the emails and phone numbers as read: its
+        // verification expects some someone can be reached at.
+        ...(parsed.keepContactPoints === true ? { keepContactPoints: true as const } : {}),
       });
       // The checkpoint it took is named in its file, with its first line, and
       // the user it writes as is asked of the target, waited for by nothing.

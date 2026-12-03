@@ -29,6 +29,8 @@
  *     --relation Contact.AccountId=Account --per-parent 3
  *   pnpm exec tsx packages/extension/cli/sandforge-seed.ts \
  *     --remove <summary.json> --target TGT [--include-changed] [--accept-automation] [--json]
+ *   pnpm exec tsx packages/extension/cli/sandforge-seed.ts \
+ *     --verify <summary.json | run file | run id> --target TGT [--json]
  *
  * Run from the repository root of a checkout, after pnpm install and
  * pnpm build:shared.
@@ -222,6 +224,7 @@ import {
   SEED_RUNS_DIR,
   seedRunKept,
 } from '../src/modules/seed/SeedRunCreations.js';
+import { seedRunLinksOf } from '../src/modules/seed/seedRunLinks.js';
 import {
   droppedCleanupLine,
   droppedRunWords,
@@ -590,6 +593,35 @@ Remove what a run created:
   <summary>.removals.json, or beside the run's file, in <run id>.removal.json,
   and the next --remove of the same summary or file reads it.
 
+Verify what a run wrote:
+  pnpm exec tsx packages/extension/cli/sandforge-seed.ts \\
+    --verify <summary.json | run file | run id> --target <alias>
+    [--keep-contact-points] [--json]
+
+  --verify <file | id>   the summary a run printed with --json, or its file, or
+                         its run id, as --remove takes them. Reads back from the
+                         target, once it has settled, what the run created, less
+                         what a removal took: each record there, in the recycle
+                         bin, or out of sight; on a sample of each object, its
+                         lookups by what each points at, as the run declared
+                         them as it began — a record the run created, one the
+                         org held before it, one of those given by id —, a
+                         seed having no source to read them from; the records
+                         changed since the run; what the run's user created
+                         besides in its window; in every record, the email
+                         addresses and phone numbers someone can be reached
+                         at; and the Knowledge articles it published and the
+                         cases it linked to them. Its values are not compared.
+                         Writes nothing. Exit 0 verified, 3 partial — a record
+                         not there, a lookup that does not hold, a part not
+                         checked, a contact point someone can be reached at,
+                         fewer articles online or linked than the run said —,
+                         4 unstable: no two readings agreed
+  --target <alias>       the org the run wrote to, and no other
+  --keep-contact-points  the records hold emails and phone numbers as read:
+                         those someone can be reached at are expected
+  --json                 print the verification as JSON
+
 Write the Agentforce test file of a --scenario run:
   pnpm exec tsx packages/extension/cli/sandforge-seed.ts \\
     --test-file <run file | run id> --target <alias> --agent <API name>
@@ -662,7 +694,8 @@ Relations (with --object; the options after a --relation apply to it):
 
 Exit codes: 0 the run finished, some of its records refused included (read the
 summary for per-object failures), or the removal took every record it set out
-to, or a preview said what a removal would do, refusals included; 1 the run or
+to, or a preview said what a removal would do, refusals included, or --verify
+found what the run wrote as it wrote it; 1 the run or
 the removal could not be started, either was refused before it wrote or
 deleted anything — a production org among the reasons; for the run, more data
 storage than the org has left, more emails or API requests than it has left
@@ -672,9 +705,11 @@ removal, what the target runs as it deletes, without --accept-automation —,
 or the run produced only failures, or it stopped on an error (its file keeps
 what it created); 2 a bad command line, a template file that does not hold, a
 run id a run keeps already, or a summary or a file --remove cannot
-take a run back from; 3 the removal left records of the run in the org, or its
-sweep was refused or did not take all it was asked to (a --sweep-untied refused
-included), or the run was partial and --fail-on-partial was given; 130 a Ctrl-C
+take a run back from, or --verify read a run from; 3 the removal left records
+of the run in the org, or its sweep was refused or did not take all it was
+asked to (a --sweep-untied refused included), or the run was partial and
+--fail-on-partial was given, or --verify found the run partial; 4 --verify
+found no two readings that agreed; 130 a Ctrl-C
 stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a SIGHUP:
 its file keeps what it created.
 `;
@@ -1947,6 +1982,12 @@ export function fitJson(
 /** Run one seed from the given command line; exported so its parsing can be tested. */
 export async function main(argv: string[] = process.argv): Promise<void> {
   if (argv.slice(2).includes('--remove')) return removeMain(argv);
+  // Loaded once asked: the verification reads this file's summaries.
+  if (argv.slice(2).includes('--verify')) {
+    if (argv.slice(2).includes('--help') || argv.slice(2).includes('-h')) parseArgs(argv);
+    const { seedVerifyMain } = await import('./seedVerify.js');
+    return seedVerifyMain(argv);
+  }
   if (argv.slice(2).includes('--test-file')) {
     if (argv.slice(2).includes('--help') || argv.slice(2).includes('-h')) parseArgs(argv);
     return testFileMain(argv, testFileTarget, journalDirOf());
@@ -2561,6 +2602,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     targetAlias: args.target,
     startedAt,
     ...(typedTarget ? { targetOrganizationId: typedTarget.id } : {}),
+    // The lookups it fills, as its template declares them: what --verify
+    // checks each against, a seed having no source to read.
+    links: seedRunLinksOf(template),
   });
   // Who the run writes as, for the sweep of its removal: its file takes it
   // whenever the org says, and nothing waits for it, not even the end of the

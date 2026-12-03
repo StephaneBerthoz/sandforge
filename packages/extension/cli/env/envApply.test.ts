@@ -233,13 +233,20 @@ async function apply(
   });
 }
 
-/** The scripts' lines since `from`: runs, previews and removals as `run`, `preview`, `remove`. */
+/**
+ * The scripts' lines since `from`: runs, previews, removals and verifications
+ * as `run`, `preview`, `remove`, `verify`.
+ */
 function linesSince(from: number): string[] {
   return world.calls.slice(from).map((call) => {
     // Read with `/` whatever the platform wrote: Windows's paths have `\`.
     const file = (call.args[call.args.indexOf('--template-file') + 1] ?? '').replace(/\\/g, '/');
     const named = /templates\/([a-z-]+)\.\d+\.json$/.exec(file)?.[1];
     if (call.args.includes('--preview')) return 'preview';
+    if (call.args.includes('--verify')) {
+      const subject = (call.args[call.args.indexOf('--verify') + 1] ?? '').replace(/\\/g, '/');
+      return `verify ${/runs\/([a-z-]+)\//.exec(subject)?.[1] ?? subject}`;
+    }
     if (call.args.includes('--remove')) {
       const subject = (call.args[call.args.indexOf('--remove') + 1] ?? '').replace(/\\/g, '/');
       return `remove ${/runs\/([a-z-]+)\//.exec(subject)?.[1] ?? /env-case-flow-([a-z]+)-/.exec(subject)?.[1] ?? subject}`;
@@ -257,7 +264,7 @@ describe('applying a plan', () => {
     const seen: Array<{ status?: string; runId?: string; spawned?: string }> = [];
     const watching: CommandRunner = async (script, args, signal) => {
       const runId = args[args.indexOf('--run-id') + 1];
-      if (!args.includes('--dry-run') && !args.includes('--remove')) {
+      if (!args.includes('--dry-run') && !args.includes('--remove') && !args.includes('--verify')) {
         const onDisk = JSON.parse(
           readFileSync(join(store.folderOf(ORG_ID, 'case-flow'), 'state.json'), 'utf8'),
         ) as EnvState;
@@ -356,6 +363,78 @@ describe('applying a plan', () => {
       run?.args.slice(run.args.indexOf('--record-type'), run.args.indexOf('--record-type') + 2),
     ).toEqual(['--record-type', 'Asset=Hardware']);
     expect(world.records('Asset').map((a) => a['RecordTypeId'])).toEqual(['012000000000010AAA']);
+  });
+});
+
+describe('the verification of a seed resource’s run', () => {
+  it('verifies each seed run that ended from the summary it printed, in the org it wrote to', async () => {
+    const from = world.calls.length;
+
+    const outcome = await apply();
+
+    expect(outcome.exitCode).toBe(0);
+    expect(linesSince(from).filter((line) => !line.startsWith('dry-run'))).toEqual([
+      'run assets',
+      'verify assets',
+      'run accounts',
+      'verify accounts',
+      'run contacts',
+      'verify contacts',
+    ]);
+    const verify = world.calls.slice(from).find((call) => call.args.includes('--verify'));
+    expect(verify?.args.slice(verify.args.indexOf('--target'))).toEqual([
+      '--target',
+      'TGT',
+      '--json',
+    ]);
+    expect(said).toContain('assets: verifying run 1');
+    expect(outcome.result.steps.map((s) => [s.resource, s.status])).toEqual([
+      ['assets', 'applied'],
+      ['accounts', 'applied'],
+      ['contacts', 'applied'],
+    ]);
+  });
+
+  /** The world's runner, the verification of `resource`'s run answering `verdict` with two addresses someone reads. */
+  const answered =
+    (verdict: 'partial' | 'unstable', resource: string): CommandRunner =>
+    async (script, args, signal) => {
+      const ran = await world.runner(script, args, signal);
+      const subject = (args[args.indexOf('--verify') + 1] ?? '').replace(/\\/g, '/');
+      if (!args.includes('--verify') || !subject.includes(`/${resource}/`)) return ran;
+      const answer = JSON.parse(ran.stdout) as {
+        result: { verdict: string; contactPoints: Record<string, unknown> };
+      };
+      answer.result.verdict = verdict;
+      answer.result.contactPoints = {
+        reachable: 2,
+        fields: [{ objectApiName: 'Contact', field: 'Email', values: 2 }],
+      };
+      return { ...ran, code: verdict === 'partial' ? 3 : 4, stdout: JSON.stringify(answer) };
+    };
+
+  it('ends a run its verification finds short partial, saying what it found, exit 3', async () => {
+    const outcome = await apply(resolvedOf(), {}, { runner: answered('partial', 'contacts') });
+
+    expect(outcome.exitCode).toBe(3);
+    expect(outcome.result.steps.map((s) => [s.resource, s.status])).toEqual([
+      ['assets', 'applied'],
+      ['accounts', 'applied'],
+      ['contacts', 'partial'],
+    ]);
+    expect(said).toContain(
+      'contacts: its verification found 2 contact point(s) someone can be reached at (Contact.Email)',
+    );
+  });
+
+  it('ends a run whose verification found no two readings that agreed partial, and stops the apply, exit 4', async () => {
+    const outcome = await apply(resolvedOf(), {}, { runner: answered('unstable', 'accounts') });
+
+    expect(outcome.exitCode).toBe(4);
+    expect(outcome.result.steps.map((s) => [s.resource, s.status])).toEqual([
+      ['assets', 'applied'],
+      ['accounts', 'partial'],
+    ]);
   });
 });
 
@@ -575,7 +654,14 @@ describe('how a step ends, and what the apply then does', () => {
 
     expect(outcome.exitCode).toBe(0);
     expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) expect(line).toContain('--accept-emails');
+    // A verification writes nothing, and sends no email.
+    const [verifications, runs] = [
+      lines.filter((line) => line.includes('--verify')),
+      lines.filter((line) => !line.includes('--verify')),
+    ];
+    expect(verifications.length).toBeGreaterThan(0);
+    for (const line of runs) expect(line).toContain('--accept-emails');
+    for (const line of verifications) expect(line).not.toContain('--accept-emails');
     expect(withEmailsAccepted({ script: 'sandforge-clone', args: ['--json'] }, true).args).toEqual([
       '--json',
       '--accept-emails',

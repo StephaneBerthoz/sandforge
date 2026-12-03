@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { withEnglish } from '../../i18n/englishNamespaces';
 import type { TFunction } from 'i18next';
 import { backAfterRemoval, type SeedRunRemovalInfo, orgDisplayName } from '@sandforge/shared';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
@@ -20,6 +21,18 @@ import { RewoundMark } from '../../components/ui/RewoundMark';
  */
 const SeedRunRemoval = lazy(() =>
   import('./SeedRunRemoval').then((module) => ({ default: module.SeedRunRemoval })),
+);
+
+/*
+ * The verification of what a seed wrote, loaded when a seed is opened onto
+ * its removal, with its English and Forge's words for what its records come
+ * to (`forgeRun`), which it shows as Forge shows them.
+ */
+const SeedRunVerify = lazy(() =>
+  withEnglish(
+    () => import('./SeedRunVerify'),
+    ['dataops', 'forge', 'forgeRun', 'seedVerify'],
+  )().then((module) => ({ default: module.SeedRunVerify })),
 );
 
 /*
@@ -239,6 +252,17 @@ export const SeedRunHistory: React.FC = () => {
                           runId={run.runId}
                           onAnswered={list.refetch}
                           {...(mark ? { rewound: mark } : {})}
+                        />
+                      </Suspense>
+                    </PartBoundary>
+                  )}
+                  {/* What it wrote, read back: while records of it are left. */}
+                  {shown && !run.running && !run.runningElsewhere && run.left.length > 0 && (
+                    <PartBoundary data-testid="seed-verify-failed">
+                      <Suspense fallback={<div aria-busy="true" />}>
+                        <SeedRunVerify
+                          runId={run.runId}
+                          testId={`seed-run-history-verify-${run.runId}`}
                         />
                       </Suspense>
                     </PartBoundary>

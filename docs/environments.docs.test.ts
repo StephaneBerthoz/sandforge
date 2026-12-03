@@ -109,6 +109,7 @@ const REFERENCES = source(`${CLI_DIR}/env/envReferences.ts`);
 const FROZEN = source(`${CLI_DIR}/sandforge-frozen.ts`);
 const LOCK = source(`${CLI_DIR}/env/envLock.ts`);
 const SEED = source(`${CLI_DIR}/sandforge-seed.ts`);
+const SEED_VERIFY = source(`${CLI_DIR}/seedVerify.ts`);
 const EXIT_CODES = source(`${CLI_DIR}/exitCodes.ts`);
 const STOP_SIGNALS = source(`${CLI_DIR}/stopSignals.ts`);
 const SCHEMA = source('packages/shared/src/schemas/env.schema.ts');
@@ -1849,9 +1850,13 @@ describe('docs/environments.md', () => {
       const key = ticked(code ?? '').join(', ');
       expect(flagsIn(meaning ?? ''), key).toEqual(flagsIn(segments.get(key) ?? ''));
     }
-    // 4 comes from a verification, which no seed run makes.
+    // 4 comes from a verification: a seed run's, chained once it ended, ends so.
     expect(SEED).not.toMatch(/UNSTABLE_EXIT|exit\(4\)/);
-    expect(table.find(([code]) => code === '`4`')?.[1]).toContain('No seed run verifies');
+    expect(SEED_VERIFY).toContain('unstable: UNSTABLE_EXIT');
+    expect(APPLY).toContain('seedVerifyLine({ summary: run.summaryFile, target: run.target })');
+    expect(table.find(([code]) => code === '`4`')?.[1]).toContain(
+      'A seed run and a forge run are verified once they end',
+    );
   });
 
   it('says what this SandForge does not do yet, as the code refuses it', () => {

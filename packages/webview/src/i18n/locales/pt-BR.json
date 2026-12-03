@@ -2144,6 +2144,27 @@
     "verdictPartialReachable": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas há endereços de e-mail ou números de telefone pelos quais alguém pode ser contatado em campos que a execução deveria ter escrito inalcançáveis, como listado abaixo.",
     "verdictPartialUnchecked": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas nem todos os endereços de e-mail e números de telefone foram lidos: não está provado que sejam inalcançáveis."
   },
+  "seedVerify": {
+    "action": "Verificar o que esta execução escreveu",
+    "again": "Verificar novamente",
+    "hint": "Relê na org o que esta execução criou, depois que ela se estabiliza: cada registro, uma amostra de seus campos de pesquisa segundo aquilo para que cada um aponta, os endereços de e-mail e números de telefone pelos quais alguém pode ser contatado, e os artigos do Knowledge publicados. Seus valores não são comparados. Nada é gravado.",
+    "verifying": "Verificando: a org é relida até que duas leituras coincidam…",
+    "linksDeclared": "Campos de pesquisa verificados segundo aquilo para que cada um aponta, como a execução os declarou ao começar.",
+    "linksDescribed": "Campos de pesquisa lidos do describe da org, pois esta execução foi guardada antes que as execuções os declarassem: um campo de pesquisa para um objeto da execução vale se aponta para um registro da execução ou para um que a org já tinha antes, e um vazio não é contado.",
+    "contactPointsNoField": "Nenhum campo dos registros da execução contém endereço de e-mail ou número de telefone.",
+    "contactPointsNone_one": "Nenhum endereço de e-mail nem número de telefone pelo qual alguém possa ser contatado, no {{formatted}} registro lido.",
+    "contactPointsNone_other": "Nenhum endereço de e-mail nem número de telefone pelo qual alguém possa ser contatado, nos {{formatted}} registros lidos.",
+    "contactPointsReachable_one": "{{formatted}} endereço de e-mail ou número de telefone pelo qual alguém pode ser contatado, onde a execução gera valores que não chegam a ninguém:",
+    "contactPointsReachable_other": "{{formatted}} endereços de e-mail ou números de telefone pelos quais alguém pode ser contatado, onde a execução gera valores que não chegam a ninguém:",
+    "contactPointsKept_one": "{{formatted}} endereço de e-mail ou número de telefone pelo qual alguém pode ser contatado, mantido como lido, conforme a configuração da execução:",
+    "contactPointsKept_other": "{{formatted}} endereços de e-mail ou números de telefone pelos quais alguém pode ser contatado, mantidos como lidos, conforme a configuração da execução:",
+    "contactPointsUnchecked": "Nem todos os pontos de contato foram lidos: {{reason}}",
+    "knowledgeOnline": "Artigos do Knowledge online: {{published}} de {{articles}}.",
+    "knowledgeOnlineSaid": "Artigos do Knowledge online: {{published}} de {{articles}}, onde a execução publicou {{said}}.",
+    "knowledgeLinked": "Vínculos de casos a um artigo: {{linked}}.",
+    "knowledgeLinkedSaid": "Vínculos de casos a um artigo: {{linked}}, onde a execução vinculou {{said}}.",
+    "knowledgeUnchecked": "Artigos do Knowledge não lidos: {{reason}}"
+  },
   "migration": {
     "title": "Importação SFDMU",
     "subtitle": "Converta um export.json do SFDMU em uma configuração do Sync. A importação lê o arquivo sem alterar nada em nenhuma org; o Sync executa a configuração depois de salva e grava registros na org de destino.",
@@ -3587,6 +3608,7 @@
       "forge_execute": "Clonagem Forge",
       "forge_verify": "Verificação Forge",
       "sync_verify": "Verificação Sync",
+      "seed_verify": "Verificação Seed",
       "forge_rehearse": "Ensaio Forge",
       "seed_csv_import": "Importação CSV",
       "seed_clone": "Clonagem de registros",
@@ -5378,7 +5400,14 @@
       "changedTitle_one": "{{formatted}} registro alterado desde a execução: uma remoção o mantém, a menos que você remova também os registros alterados desde a execução.",
       "changedTitle_other": "{{formatted}} registros alterados desde a execução: uma remoção os mantém, a menos que você remova também os registros alterados desde a execução.",
       "changedRecord": "{{object}} {{record}}: alterado em {{date}}",
-      "linksUncheckedRun": "Campos de pesquisa não conferidos: {{reason}}"
+      "linksUncheckedRun": "Campos de pesquisa não conferidos: {{reason}}",
+      "pointedRun": "um registro de {{object}} criado pela execução",
+      "pointedOrg": "um registro de {{object}} que a org tinha antes da execução",
+      "pointedIds": "um dos registros de {{object}} informados pelo Id",
+      "pointedRunOrOrg": "um registro de {{object}} da execução, ou um que a org tinha antes",
+      "memberEmpty": "{{record}}: {{field}} está vazio; a execução o apontou para {{pointed}}",
+      "memberElsewhere": "{{record}}: {{field}} aponta para {{found}}; a execução o apontou para {{pointed}}",
+      "memberSetByAutomation": "{{record}}: {{field}} aponta para {{found}}, que a automação da org criou durante a execução; a execução o apontou para {{pointed}}"
     },
     "masking": {
       "action": "Verificar os valores",

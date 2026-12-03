@@ -9,6 +9,7 @@ import type {
   ForgeVerificationLink,
   ForgeVerificationObject,
   ForgeVerificationVerdict,
+  SeedLinkParents,
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
@@ -132,8 +133,30 @@ function explainsAny(verification: ForgeRunVerification): boolean {
   );
 }
 
+/** What a seed's lookup was to point at, by where its parents come from: see `ForgeVerificationLink.parents`. */
+const POINTED_KEYS: Record<SeedLinkParents, string> = {
+  run: 'forgeRun.verify.pointedRun',
+  org: 'forgeRun.verify.pointedOrg',
+  ids: 'forgeRun.verify.pointedIds',
+  'run-or-org': 'forgeRun.verify.pointedRunOrOrg',
+};
+
 /** One lookup that does not point where the run set it, and why when the target says. */
 function linkLine(t: TFunction, link: ForgeVerificationLink): string {
+  // A seed's lookup, checked by what it points at: it was set to no one id.
+  if (link.parents !== undefined) {
+    const values = {
+      record: link.recordId,
+      field: link.field,
+      found: link.found ?? '',
+      pointed: t(POINTED_KEYS[link.parents], { object: link.expected }),
+    };
+    if (link.cause === 'automation') return t('forgeRun.verify.memberSetByAutomation', values);
+    return t(
+      link.found === null ? 'forgeRun.verify.memberEmpty' : 'forgeRun.verify.memberElsewhere',
+      values,
+    );
+  }
   const values = {
     record: link.recordId,
     field: link.field,

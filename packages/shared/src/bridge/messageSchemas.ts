@@ -96,6 +96,10 @@ const SeedMessages = [
   msg('seed:remove:automation'),
   msg('seed:remove:automation:response'),
   msg('seed:remove:automation:error'),
+  // What a Seed run wrote, read back from its target once it has settled.
+  msg('seed:verify'),
+  msg('seed:verify:response'),
+  msg('seed:verify:error'),
   // A record a Seed run created, opened in the org it wrote to.
   msg('seed:open-record'),
   msg('seed:open-record:response'),

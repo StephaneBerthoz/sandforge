@@ -1459,3 +1459,188 @@ describe('RunVerifier — what the platform posted of the records the run create
     expect(verification.verdict).toBe('partial');
   });
 });
+
+/**
+ * A seed: two accounts and three contacts it created, with no source to read,
+ * each contact's AccountId declared as pointing at the run's accounts.
+ */
+function seedRun(contacts: Record<string, Record<string, unknown>> = {}) {
+  const contactRow = (n: number) =>
+    targetRow(tid('003', n), { AccountId: tid('001', ((n - 1) % 2) + 1), CreatedById: RUN_USER });
+  const target = fakeOrg({
+    Account: {
+      fields: [...ACCOUNT_FIELDS, { name: 'CreatedById', type: 'reference' }],
+      rows: new Map([
+        [tid('001', 1), targetRow(tid('001', 1))],
+        [tid('001', 2), targetRow(tid('001', 2))],
+        // An account the org held before the run.
+        [tid('001', 8), targetRow(tid('001', 8), { CreatedDate: '2026-09-01T08:00:00.000+0000' })],
+        // One another user created as the run wrote.
+        [
+          tid('001', 9),
+          targetRow(tid('001', 9), {
+            CreatedDate: '2026-10-01T09:59:59.000+0000',
+            CreatedById: OTHER_USER,
+          }),
+        ],
+      ]),
+    },
+    Contact: {
+      fields: [
+        ...CONTACT_FIELDS.map((f) =>
+          f.name === 'AccountId' ? { ...f, referenceTo: ['Account'] } : f,
+        ),
+        { name: 'CreatedById', type: 'reference' },
+      ],
+      rows: new Map(
+        [1, 2, 3].map((n) => [
+          tid('003', n),
+          { ...contactRow(n), ...(contacts[tid('003', n)] ?? {}) },
+        ]),
+      ),
+    },
+  });
+  const run: RunToVerify = {
+    records: [
+      { objectApiName: 'Account', ids: [tid('001', 1), tid('001', 2)] },
+      { objectApiName: 'Contact', ids: [tid('003', 1), tid('003', 2), tid('003', 3)] },
+    ],
+    remapTable: {},
+    runEndedAt: new Date(RUN_END),
+    runStartedAt: new Date('2026-10-01T09:59:00.000Z'),
+    linksByMembership: [
+      {
+        objectApiName: 'Contact',
+        field: 'AccountId',
+        parentObject: 'Account',
+        parents: 'run',
+        among: [tid('001', 1), tid('001', 2)],
+      },
+    ],
+  };
+  return { target, run };
+}
+
+describe('RunVerifier, lookups checked by what they point at', () => {
+  const NO_SOURCE = { unavailable: 'A seed reads no source.' };
+
+  it('verifies a seed whose every contact points at an account the run created, with no source to read', async () => {
+    const { target, run } = seedRun();
+
+    const verification = await new RunVerifier({ target, source: NO_SOURCE }).verify(run, NO_WAIT);
+
+    expect(verification.verdict).toBe('verified');
+    expect(verification.linksUnchecked).toBeUndefined();
+    expect(objectOf(verification, 'Contact')).toMatchObject({ linksChecked: 3, linksBroken: 0 });
+    // The accounts have no lookup the run declared.
+    expect(objectOf(verification, 'Account').linksChecked).toBe(0);
+  });
+
+  it('names a lookup emptied or pointed at another record since, and lowers the verdict', async () => {
+    const { target, run } = seedRun({
+      [tid('003', 2)]: { AccountId: null },
+      [tid('003', 3)]: { AccountId: tid('001', 9) },
+    });
+
+    const verification = await new RunVerifier({ target, source: NO_SOURCE }).verify(run, NO_WAIT);
+
+    expect(verification.verdict).toBe('partial');
+    const contacts = objectOf(verification, 'Contact');
+    expect(contacts).toMatchObject({ linksChecked: 3, linksBroken: 2 });
+    expect(contacts.brokenLinks).toEqual([
+      {
+        recordId: tid('003', 2),
+        field: 'AccountId',
+        expected: 'Account',
+        found: null,
+        parents: 'run',
+      },
+      {
+        recordId: tid('003', 3),
+        field: 'AccountId',
+        expected: 'Account',
+        found: tid('001', 9),
+        parents: 'run',
+      },
+    ]);
+  });
+
+  it('holds a lookup drawn from the org’s own records to one the org held before the run, and to no other', async () => {
+    const { target, run } = seedRun({
+      [tid('003', 1)]: { AccountId: tid('001', 8) },
+      [tid('003', 2)]: { AccountId: tid('001', 9) },
+    });
+    const drawn: RunToVerify = {
+      ...run,
+      linksByMembership: [
+        {
+          objectApiName: 'Contact',
+          field: 'AccountId',
+          parentObject: 'Account',
+          parents: 'org',
+          among: [],
+          heldBefore: true,
+        },
+      ],
+    };
+
+    const verification = await new RunVerifier({ target, source: NO_SOURCE }).verify(
+      drawn,
+      NO_WAIT,
+    );
+
+    const contacts = objectOf(verification, 'Contact');
+    // The third contact points at the run's own account, which the org did
+    // not hold before the run: named, as the one another user created.
+    expect(contacts).toMatchObject({ linksChecked: 3, linksBroken: 2 });
+    expect(contacts.brokenLinks.map((link) => link.found)).toEqual([tid('001', 9), tid('001', 1)]);
+  });
+
+  it('counts no empty lookup where the run had nothing to point at, or read the lookups from the describe', async () => {
+    const { target, run } = seedRun({ [tid('003', 2)]: { AccountId: null } });
+    const described: RunToVerify = {
+      ...run,
+      linksByMembership: [
+        { ...run.linksByMembership![0], parents: 'run-or-org', emptyHolds: true },
+      ],
+    };
+
+    const verification = await new RunVerifier({ target, source: NO_SOURCE }).verify(
+      described,
+      NO_WAIT,
+    );
+
+    expect(verification.verdict).toBe('verified');
+    expect(objectOf(verification, 'Contact')).toMatchObject({ linksChecked: 2, linksBroken: 0 });
+  });
+
+  it('leaves the lookups unchecked, and the verdict partial, of a field the target does not show', async () => {
+    const { target, run } = seedRun();
+    const hidden: RunToVerify = {
+      ...run,
+      linksByMembership: [{ ...run.linksByMembership![0], field: 'Hidden__c' }],
+    };
+
+    const verification = await new RunVerifier({ target, source: NO_SOURCE }).verify(
+      hidden,
+      NO_WAIT,
+    );
+
+    expect(verification.verdict).toBe('partial');
+    expect(objectOf(verification, 'Contact').linksUnchecked).toContain('Hidden__c');
+  });
+
+  it('still leaves a run with no source and no lookup declared unchecked and partial', async () => {
+    const { target, run } = seedRun();
+    const undeclared: RunToVerify = { ...run };
+    delete undeclared.linksByMembership;
+
+    const verification = await new RunVerifier({ target, source: NO_SOURCE }).verify(
+      undeclared,
+      NO_WAIT,
+    );
+
+    expect(verification.verdict).toBe('partial');
+    expect(verification.linksUnchecked).toBe('A seed reads no source.');
+  });
+});

@@ -1,5 +1,6 @@
-import React, { useCallback } from 'react';
+import React, { Suspense, lazy, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { withEnglish } from '../../i18n/englishNamespaces';
 import type {
   SeedExecutionResult,
   SeedTemplate,
@@ -12,6 +13,7 @@ import type { BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { SeedRunRemoval } from './SeedRunRemoval';
+import { PartBoundary } from '../../components/ui/PartBoundary';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { SeedOpenRecord } from './SeedOpenRecord';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine } from './SeedObjectBadge';
@@ -20,6 +22,18 @@ import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import type { ObjectLabels } from '../../utils/objectLabels';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { SeedResultAsCode } from './SeedTemplateFiles';
+
+/*
+ * The verification of what the run wrote, loaded once its results show, with
+ * its English and Forge's words for what its records come to (`forgeRun`),
+ * which it shows as Forge shows them: most seeds never open it.
+ */
+const SeedRunVerify = lazy(() =>
+  withEnglish(
+    () => import('./SeedRunVerify'),
+    ['dataops', 'forge', 'forgeRun', 'seedVerify'],
+  )().then((module) => ({ default: module.SeedRunVerify })),
+);
 
 const RESULTS_STATUS_VARIANT: Record<string, BadgeVariant> = {
   success: 'success',
@@ -247,6 +261,16 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
               until it is taken back, as the command line could. */}
           {executionResult.totalRecordsCreated > 0 && (
             <SeedRunRemoval runId={executionResult.operationId} />
+          )}
+          {/* What the run wrote, read back from the org once it has settled:
+              a seed's verdict was never said, its lookups having no source
+              to be read against. */}
+          {executionResult.totalRecordsCreated > 0 && (
+            <PartBoundary data-testid="seed-verify-failed">
+              <Suspense fallback={<div aria-busy="true" />}>
+                <SeedRunVerify runId={executionResult.operationId} testId="seed-result-verify" />
+              </Suspense>
+            </PartBoundary>
           )}
           {/* Under the removal, which takes back what the run wrote alone: the
               rewind takes back everything since, whoever did it. */}

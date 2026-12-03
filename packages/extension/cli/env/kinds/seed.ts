@@ -17,8 +17,10 @@
  *
  * It runs `sandforge-seed`: a dry run and a run of the template the
  * environment converted from its file (`--template-file`), under the run id it
- * chose (`--run-id`); the removal of that run from the summary it printed,
- * and the preview of that removal (`--remove … --preview`).
+ * chose (`--run-id`); the verification of what that run created, once it
+ * ended (`--verify`), which tells an applied resource from a partial one; the
+ * removal of that run from the summary it printed, and the preview of that
+ * removal (`--remove … --preview`).
  *
  * The answers are read with zod, off the shapes the script prints — its run
  * and dry-run summary (`main`), its preview (`removalPreviewJson`) — and an
@@ -47,6 +49,7 @@ import { seedTemplatePayloadSchema } from '../../../src/bridge/validatePayload.j
 import { LOCALE_DATA } from '../../../src/modules/seed/LocaleData.js';
 import { SeedValidator } from '../../../src/modules/seed/SeedValidator.js';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { verificationShortOf } from './forge.js';
 import {
   codesSaidIn,
   countSchema,
@@ -640,6 +643,21 @@ export function seedPreviewLine(input: SeedRemovalLine & EnvSweepAsk): string[] 
   ];
 }
 
+/**
+ * The line of the verification of what a seed resource's run created, from
+ * the summary it printed: its lookups by what each points at, its contact
+ * points and its articles, the verification alone on stdout.
+ */
+export function seedVerifyLine(input: { summary: string; target: string }): string[] {
+  return [
+    '--verify',
+    valueOf('--verify', input.summary),
+    '--target',
+    valueOf('--target', input.target),
+    '--json',
+  ];
+}
+
 // ─── The answers ─────────────────────────────────────────────────────────────
 
 /** One daily email limit the records send against, as the seed's gate counted it. */
@@ -802,7 +820,58 @@ export const seedPreviewAnswerSchema = z.object({
   elapsedMs: countSchema,
 });
 
+/**
+ * What `sandforge-seed --verify … --json` prints: what of the run's records
+ * the target holds as written, its lookups by what each points at, the
+ * contact points someone can be reached at, and its articles. Counts, field
+ * names and the ids of the run's own records: no value.
+ */
+export const seedVerifyAnswerSchema = z.object({
+  tool: z.literal(SEED_SCRIPT),
+  version: z.literal(1),
+  action: z.literal('verify'),
+  result: z.object({
+    verdict: z.enum(['verified', 'partial', 'unstable']),
+    recordsVerdict: z.enum(['verified', 'partial', 'unstable']),
+    attempts: countSchema,
+    objects: z.array(
+      z.object({
+        objectApiName: z.string().min(1),
+        expected: countSchema,
+        present: countSchema,
+        deleted: countSchema,
+        notVisible: countSchema,
+        changed: countSchema,
+        linksChecked: countSchema,
+        linksBroken: countSchema,
+        error: z.string().optional(),
+        linksUnchecked: z.string().optional(),
+        moreInTheWindow: countSchema.optional(),
+      }),
+    ),
+    contactPoints: z.object({
+      kept: z.boolean().optional(),
+      reachable: countSchema,
+      fields: z.array(
+        z.object({ objectApiName: z.string(), field: z.string(), values: countSchema }),
+      ),
+      unchecked: z.string().optional(),
+    }),
+    knowledge: z
+      .object({
+        articles: countSchema,
+        published: countSchema,
+        publishedSaid: countSchema.optional(),
+        linked: countSchema,
+        linkedSaid: countSchema.optional(),
+        unchecked: z.string().optional(),
+      })
+      .optional(),
+  }),
+});
+
 export type SeedRunAnswer = z.infer<typeof seedRunAnswerSchema>;
+export type SeedVerifyAnswer = z.infer<typeof seedVerifyAnswerSchema>;
 export type SeedDryRunAnswer = z.infer<typeof seedDryRunAnswerSchema>;
 export type SeedPreviewAnswer = z.infer<typeof seedPreviewAnswerSchema>;
 export type SeedRemovalAnswer = z.infer<typeof seedRemovalAnswerSchema>;
@@ -820,6 +889,60 @@ export function readSeedDryRun(stdout: string): SeedDryRunAnswer {
 /** What the preview of a seed run's removal printed, read: see {@link seedPreviewAnswerSchema}. */
 export function readSeedPreview(stdout: string): SeedPreviewAnswer {
   return readAnswer(SEED_SCRIPT, 'the preview of a removal', seedPreviewAnswerSchema, stdout);
+}
+
+/** What the verification of a seed run printed, read: see {@link seedVerifyAnswerSchema}. */
+export function readSeedVerify(stdout: string): SeedVerifyAnswer {
+  return readAnswer(SEED_SCRIPT, 'a verification', seedVerifyAnswerSchema, stdout);
+}
+
+/**
+ * What a verification found a seed run's records short of, in words; nothing
+ * when it holds them: the records and their lookups as a forge run's are
+ * said (`verificationShortOf`), then the contact points someone can be
+ * reached at where the run drew values that reach nobody, the lookups not
+ * checked, more records than the run wrote in its window, and the articles
+ * short of what the run said. Counts and names: no value.
+ */
+export function seedVerificationShortOf(answer: SeedVerifyAnswer): string | undefined {
+  const { result } = answer;
+  const records = verificationShortOf(answer);
+  if (result.verdict === 'unstable') return records;
+  const points = result.contactPoints;
+  const knowledge = result.knowledge;
+  const parts = [
+    ...(records !== undefined ? [records] : []),
+    ...result.objects.flatMap((object) => [
+      ...(object.error === undefined && object.linksUnchecked !== undefined
+        ? [`${object.objectApiName} lookups not checked (${object.linksUnchecked})`]
+        : []),
+      ...((object.moreInTheWindow ?? 0) > 0
+        ? [`${object.objectApiName} ${object.moreInTheWindow} more record(s) than the run wrote`]
+        : []),
+    ]),
+    ...(points.kept !== true && points.reachable > 0
+      ? [
+          `${points.reachable} contact point(s) someone can be reached at (` +
+            points.fields.map((f) => `${f.objectApiName}.${f.field}`).join(', ') +
+            ')',
+        ]
+      : []),
+    ...(points.unchecked !== undefined ? [`contact points not read (${points.unchecked})`] : []),
+    ...(knowledge?.unchecked !== undefined
+      ? [`Knowledge articles not read (${knowledge.unchecked})`]
+      : []),
+    ...(knowledge !== undefined &&
+    knowledge.unchecked === undefined &&
+    knowledge.published < (knowledge.publishedSaid ?? 0)
+      ? [`${knowledge.published} of the ${knowledge.publishedSaid} article(s) it published online`]
+      : []),
+    ...(knowledge !== undefined &&
+    knowledge.unchecked === undefined &&
+    knowledge.linked < (knowledge.linkedSaid ?? 0)
+      ? [`${knowledge.linked} of the ${knowledge.linkedSaid} case link(s) it made`]
+      : []),
+  ];
+  return parts.length > 0 ? parts.join('; ') : undefined;
 }
 
 /** What the removal of a seed run printed, read: see {@link seedRemovalAnswerSchema}. */

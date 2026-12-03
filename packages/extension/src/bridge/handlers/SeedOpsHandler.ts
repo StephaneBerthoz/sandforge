@@ -77,6 +77,7 @@ import {
 } from './seedPipeline.js';
 import { SeedTemplateStore } from '../../modules/seed/SeedTemplateStore.js';
 import { SeedTemplateManager } from '../../modules/seed/SeedTemplateManager.js';
+import { seedRunLinksOf } from '../../modules/seed/seedRunLinks.js';
 import { AIPersonaManager } from '../../modules/ai/AIPersonaManager.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -2698,6 +2699,9 @@ export class SeedOpsHandler implements DomainHandler {
         startedAt,
         ...(pipeline ? { pipeline: pipeline.pipeline } : {}),
         ...(organizationId ? { targetOrganizationId: organizationId } : {}),
+        // The lookups it fills, as its template declares them: what its
+        // verification checks each against, a seed having no source to read.
+        links: seedRunLinksOf(payload.template as unknown as SeedTemplate),
       });
       // The user it writes as, kept in its file for the sweep of its removal:
       // asked as the run begins, and waited for by nothing.

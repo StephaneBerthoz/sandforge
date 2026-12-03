@@ -56,6 +56,8 @@ import {
   IDS_PER_LINE,
   nodeSyncRunCreations,
   PIPELINE_NAME_KEPT,
+  SEED_LINK_IDS_KEPT,
+  SEED_LINKS_KEPT,
   settled,
   type SendingCall,
   type SyncRunCreations,
@@ -64,6 +66,7 @@ import {
 } from '../sync/SyncRunCreations.js';
 import type { SyncRemovalStateStore } from '../sync/SyncRunRemoval.js';
 import { nodeSeedRunsDropped, type SeedRunsDropped } from './seedRunsDropped.js';
+import type { SeedRunLink } from './seedRunLinks.js';
 
 /** Runs removed with nothing left kept at most; the oldest of them goes past it. */
 export const SEED_RUNS_KEPT = 20;
@@ -110,10 +113,52 @@ export interface SeedRunStart {
    * sweep reads it back from the creator of the run's records.
    */
   runUserId?: string;
+  /**
+   * The lookups the run fills, as its template declares them
+   * (`seedRunLinksOf`): kept in its file's first line, what its verification
+   * checks each lookup against. Absent from a CSV import and a clone, whose
+   * lookups are read from the target's describe.
+   */
+  links?: readonly SeedRunLink[];
+  /**
+   * Set for a CSV import or a clone told to keep the emails and phone
+   * numbers as read: its verification then expects some someone can be
+   * reached at.
+   */
+  keepContactPoints?: true;
 }
 
 /** A 15- or 18-character Salesforce id: what a sweep's queries take a user by. */
 const SF_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
+
+/** An API name, as a run's file reads one back. */
+const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
+
+/**
+ * The lookups a run's first line keeps, as the file reads them back: one
+ * named otherwise than an API name, or whose ids do not read as ids, left out
+ * — the first line would not read, and a run whose first line does not read
+ * cannot be taken back —, and the list cut to what the line holds.
+ */
+function linesOf(links: readonly SeedRunLink[]): SeedRunLink[] {
+  return links
+    .filter(
+      (link) =>
+        API_NAME.test(link.objectApiName) &&
+        API_NAME.test(link.field) &&
+        API_NAME.test(link.parentObject) &&
+        (link.ids ?? []).length <= SEED_LINK_IDS_KEPT &&
+        (link.ids ?? []).every((id) => SF_ID.test(id)),
+    )
+    .slice(0, SEED_LINKS_KEPT)
+    .map((link) => ({
+      objectApiName: link.objectApiName,
+      field: link.field,
+      parentObject: link.parentObject,
+      parents: link.parents,
+      ...(link.parents === 'ids' && link.ids ? { ids: [...link.ids] } : {}),
+    }));
+}
 
 /** A Seed run as its result says it ended: what `seedRunKept` reads. */
 export interface SeedRunEnded {
@@ -275,6 +320,10 @@ export class SeedRunCreations implements SyncRemovalStateStore {
       ...(start.runUserId !== undefined && SF_ID.test(start.runUserId)
         ? { runUserId: start.runUserId }
         : {}),
+      // Declared, none included: a run that fills no lookup is no run kept
+      // before runs declared them, whose lookups are read from the describe.
+      ...(start.links !== undefined ? { links: linesOf(start.links) } : {}),
+      ...(start.keepContactPoints ? { keepContactPoints: true as const } : {}),
     });
     /** The ids noted so far, by their first fifteen characters, as the file reads them back. */
     const noted = new Set<string>();

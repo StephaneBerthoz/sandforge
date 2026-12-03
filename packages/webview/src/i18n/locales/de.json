@@ -2144,6 +2144,27 @@
     "verdictPartialReachable": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Lookup-Feld hält, aber in Feldern, die der Durchlauf unerreichbar hätte schreiben sollen, stehen E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist, wie unten aufgeführt.",
     "verdictPartialUnchecked": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Lookup-Feld hält, aber die E-Mail-Adressen und Telefonnummern wurden nicht alle gelesen: Dass sie unerreichbar sind, ist nicht belegt."
   },
+  "seedVerify": {
+    "action": "Prüfen, was dieser Durchlauf geschrieben hat",
+    "again": "Erneut prüfen",
+    "hint": "Liest aus der Org zurück, was dieser Durchlauf erstellt hat, sobald sie zur Ruhe gekommen ist: jeden Datensatz, eine Stichprobe ihrer Lookup-Felder danach, worauf jedes zeigt, die E-Mail-Adressen und Telefonnummern, unter denen jemand erreichbar ist, und die veröffentlichten Knowledge-Artikel. Die Werte werden nicht verglichen. Es wird nichts geschrieben.",
+    "verifying": "Prüfung: Die Org wird erneut gelesen, bis zwei Lesungen übereinstimmen…",
+    "linksDeclared": "Lookup-Felder danach geprüft, worauf jedes zeigt, wie der Durchlauf sie zu Beginn angegeben hat.",
+    "linksDescribed": "Lookup-Felder aus dem Describe der Org gelesen, da dieser Durchlauf gespeichert wurde, bevor Durchläufe sie angaben: Ein Lookup-Feld auf ein Objekt des Durchlaufs gilt, wenn es auf einen Datensatz des Durchlaufs oder auf einen zeigt, den die Org schon vorher hatte; ein leeres wird nicht gezählt.",
+    "contactPointsNoField": "Kein Feld der Datensätze des Durchlaufs enthält eine E-Mail-Adresse oder Telefonnummer.",
+    "contactPointsNone_one": "Keine E-Mail-Adresse und keine Telefonnummer, unter der jemand erreichbar ist, in dem {{formatted}} gelesenen Datensatz.",
+    "contactPointsNone_other": "Keine E-Mail-Adresse und keine Telefonnummer, unter der jemand erreichbar ist, in den {{formatted}} gelesenen Datensätzen.",
+    "contactPointsReachable_one": "{{formatted}} E-Mail-Adresse oder Telefonnummer, unter der jemand erreichbar ist, wo der Durchlauf Werte zieht, die niemanden erreichen:",
+    "contactPointsReachable_other": "{{formatted}} E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist, wo der Durchlauf Werte zieht, die niemanden erreichen:",
+    "contactPointsKept_one": "{{formatted}} E-Mail-Adresse oder Telefonnummer, unter der jemand erreichbar ist, wie gelesen behalten, wie für den Durchlauf eingestellt:",
+    "contactPointsKept_other": "{{formatted}} E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist, wie gelesen behalten, wie für den Durchlauf eingestellt:",
+    "contactPointsUnchecked": "Kontaktpunkte nicht alle gelesen: {{reason}}",
+    "knowledgeOnline": "Knowledge-Artikel online: {{published}} von {{articles}}.",
+    "knowledgeOnlineSaid": "Knowledge-Artikel online: {{published}} von {{articles}}, wo der Durchlauf {{said}} veröffentlicht hat.",
+    "knowledgeLinked": "Verknüpfungen von Fällen mit einem Artikel: {{linked}}.",
+    "knowledgeLinkedSaid": "Verknüpfungen von Fällen mit einem Artikel: {{linked}}, wo der Durchlauf {{said}} verknüpft hat.",
+    "knowledgeUnchecked": "Knowledge-Artikel nicht gelesen: {{reason}}"
+  },
   "migration": {
     "title": "SFDMU-Import",
     "subtitle": "Konvertieren Sie eine SFDMU-export.json in eine Sync-Konfiguration. Der Import liest die Datei und ändert in keiner Org etwas; Sync führt die Konfiguration aus, sobald sie gespeichert ist, und schreibt Datensätze in die Ziel-Org.",
@@ -3587,6 +3608,7 @@
       "forge_execute": "Forge-Klon",
       "forge_verify": "Forge-Prüfung",
       "sync_verify": "Sync-Prüfung",
+      "seed_verify": "Seed-Prüfung",
       "forge_rehearse": "Forge-Testlauf im Ziel",
       "seed_csv_import": "CSV-Import",
       "seed_clone": "Datensatz-Klon",
@@ -5378,7 +5400,14 @@
       "changedTitle_one": "{{formatted}} Datensatz seit dem Durchlauf geändert: Eine Entfernung behält ihn, es sei denn, Sie entfernen auch die seit dem Durchlauf geänderten Datensätze.",
       "changedTitle_other": "{{formatted}} Datensätze seit dem Durchlauf geändert: Eine Entfernung behält sie, es sei denn, Sie entfernen auch die seit dem Durchlauf geänderten Datensätze.",
       "changedRecord": "{{object}} {{record}}: geändert am {{date}}",
-      "linksUncheckedRun": "Lookup-Felder nicht geprüft: {{reason}}"
+      "linksUncheckedRun": "Lookup-Felder nicht geprüft: {{reason}}",
+      "pointedRun": "einen vom Durchlauf erstellten {{object}}-Datensatz",
+      "pointedOrg": "einen {{object}}-Datensatz, den die Org vor dem Durchlauf hatte",
+      "pointedIds": "einen der per Id angegebenen {{object}}-Datensätze",
+      "pointedRunOrOrg": "einen {{object}}-Datensatz des Durchlaufs oder einen, den die Org schon vorher hatte",
+      "memberEmpty": "{{record}}: {{field}} ist leer; der Durchlauf hat es auf {{pointed}} gesetzt",
+      "memberElsewhere": "{{record}}: {{field}} zeigt auf {{found}}; der Durchlauf hat es auf {{pointed}} gesetzt",
+      "memberSetByAutomation": "{{record}}: {{field}} zeigt auf {{found}}, das die Automatisierung der Org während des Durchlaufs erstellt hat; der Durchlauf hat es auf {{pointed}} gesetzt"
     },
     "masking": {
       "action": "Werte prüfen",

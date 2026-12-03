@@ -585,6 +585,8 @@ export const syncRemoveAutomationPayloadSchema = z.object({
 // ── seed:removal:info / seed:remove payload schemas ─────────────────────────
 // The run is named, never its records: what is removed is what the run kept.
 export const seedRemovalInfoPayloadSchema = z.object({ runId: opaqueIdSchema });
+// What a run wrote, read back: the run is named, as its removal names it.
+export const seedVerifyPayloadSchema = z.object({ runId: opaqueIdSchema });
 export const seedRemovePayloadSchema = z.object({
   runId: opaqueIdSchema,
   includeChanged: z.boolean().optional(),

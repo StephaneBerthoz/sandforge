@@ -280,7 +280,7 @@ function linkMapping(objectConfig: SyncObjectConfig | undefined): {
  * when it will not say. The run's file dates its writes on this machine's
  * clock, the org dates its records on its own.
  */
-async function orgAhead(target: VerifiedOrg): Promise<number> {
+export async function orgAhead(target: VerifiedOrg): Promise<number> {
   const clock = target.serverTime;
   if (!clock) return 0;
   const before = Date.now();

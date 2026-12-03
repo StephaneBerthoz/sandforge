@@ -27,6 +27,7 @@ import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
 import type { ScenarioCompileOptions, ScenarioPack } from '../scenario.types.js';
 import type { AgentDefinition, AgentTestChoice } from '../../schemas/agentTestSpec.schema.js';
 import type { ScenarioCasePicklists } from './ai.messages.js';
+import type { SeedRunVerification } from '../seedVerification.types.js';
 
 /**
  * Seed messages.
@@ -370,6 +371,33 @@ export interface SeedRemoveResponse extends BaseMessage {
  */
 export interface SeedRemoveErrorResponse extends BaseMessage {
   type: 'seed:remove:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `seed:verify`. WebView -> Extension. Verify what a Seed run wrote, once its
+ * target has settled (`SeedRunVerifier`): the request names the run, never
+ * records; its file says what it created and the lookups it filled. Reads
+ * only.
+ */
+export interface SeedVerifyRequest extends BaseMessage {
+  type: 'seed:verify';
+  payload: { runId: string };
+}
+
+/** `seed:verify:response`. Extension -> WebView. */
+export interface SeedVerifyResponse extends BaseMessage {
+  type: 'seed:verify:response';
+  payload: { verification: SeedRunVerification };
+}
+
+/**
+ * `seed:verify:error`. Extension -> WebView. A verification refused before it
+ * read anything (`NOT_KEPT`, `NOTHING_TO_VERIFY`, `RUNNING`, `ORG_GONE`,
+ * `VERIFY_RUNNING`), or one that failed (`VERIFY_ERROR`).
+ */
+export interface SeedVerifyErrorResponse extends BaseMessage {
+  type: 'seed:verify:error';
   payload: { message: string; code: string; retryable: boolean };
 }
 

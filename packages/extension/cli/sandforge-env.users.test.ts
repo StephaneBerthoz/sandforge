@@ -674,6 +674,8 @@ describe('a users resource', () => {
     expect(calls.filter((call) => !call.endsWith('--dry-run') && !call.endsWith(' plan'))).toEqual([
       'sandforge-users apply',
       'sandforge-seed --target',
+      // What the seed wrote, read back once it ended: it writes nothing.
+      'sandforge-seed --verify',
     ]);
     expect(usersWrites()[0]).toEqual(expect.arrayContaining(['--accept-user-emails', '--yes']));
     expect(applied.result.plan.gates.emailsToPeople).toEqual({ count: 1, accepted: true });

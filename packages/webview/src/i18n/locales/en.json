@@ -2144,6 +2144,27 @@
     "verdictPartialReachable": "Partial: every record read back is there and every lookup checked holds, but email addresses or phone numbers someone can be reached at are in fields the run should have written unreachable, as listed below.",
     "verdictPartialUnchecked": "Partial: every record read back is there and every lookup checked holds, but the email addresses and phone numbers were not all read: they are not proven unreachable."
   },
+  "seedVerify": {
+    "action": "Verify what this run wrote",
+    "again": "Verify again",
+    "hint": "Reads back from the org what this run created, once it has settled: each record, a sample of their lookups by what each points at, the email addresses and phone numbers someone can be reached at, and the Knowledge articles it published. Its values are not compared. Nothing is written.",
+    "verifying": "Verifying: the org is read again until two readings agree…",
+    "linksDeclared": "Lookups checked by what each points at, as the run declared them when it began.",
+    "linksDescribed": "Lookups read from the org's describe, this run being kept before runs declared them: a lookup to an object of the run holds when it points at a record of the run or one the org held before it, and an empty one is not counted.",
+    "contactPointsNoField": "No field of the run's records holds an email address or a phone number.",
+    "contactPointsNone_one": "No email address or phone number someone can be reached at, in the {{formatted}} record read.",
+    "contactPointsNone_other": "No email address or phone number someone can be reached at, in the {{formatted}} records read.",
+    "contactPointsReachable_one": "{{formatted}} email address or phone number someone can be reached at, where the run draws values that reach nobody:",
+    "contactPointsReachable_other": "{{formatted}} email addresses or phone numbers someone can be reached at, where the run draws values that reach nobody:",
+    "contactPointsKept_one": "{{formatted}} email address or phone number someone can be reached at, kept as read, as the run was set to:",
+    "contactPointsKept_other": "{{formatted}} email addresses or phone numbers someone can be reached at, kept as read, as the run was set to:",
+    "contactPointsUnchecked": "Contact points not all read: {{reason}}",
+    "knowledgeOnline": "Knowledge articles online: {{published}} of {{articles}}.",
+    "knowledgeOnlineSaid": "Knowledge articles online: {{published}} of {{articles}}, where the run published {{said}}.",
+    "knowledgeLinked": "Case links to an article: {{linked}}.",
+    "knowledgeLinkedSaid": "Case links to an article: {{linked}}, where the run linked {{said}}.",
+    "knowledgeUnchecked": "Knowledge articles not read: {{reason}}"
+  },
   "migration": {
     "title": "SFDMU Import",
     "subtitle": "Convert an SFDMU export.json into a Sync configuration. Importing reads the file and changes nothing in any org; Sync runs the configuration once it is saved, and writes records to the target org.",
@@ -3587,6 +3608,7 @@
       "forge_execute": "Forge clone",
       "forge_verify": "Forge verification",
       "sync_verify": "Sync verification",
+      "seed_verify": "Seed verification",
       "forge_rehearse": "Forge rehearsal",
       "seed_csv_import": "CSV import",
       "seed_clone": "Record clone",
@@ -5378,7 +5400,14 @@
       "changedTitle_one": "{{formatted}} record changed since the run: a removal keeps it unless you also remove the records changed since the run.",
       "changedTitle_other": "{{formatted}} records changed since the run: a removal keeps them unless you also remove the records changed since the run.",
       "changedRecord": "{{object}} {{record}}: modified {{date}}",
-      "linksUncheckedRun": "Lookups not checked: {{reason}}"
+      "linksUncheckedRun": "Lookups not checked: {{reason}}",
+      "pointedRun": "a record of {{object}} the run created",
+      "pointedOrg": "a record of {{object}} the org held before the run",
+      "pointedIds": "one of the records of {{object}} it was given by Id",
+      "pointedRunOrOrg": "a record of {{object}} of the run, or one the org held before it",
+      "memberEmpty": "{{record}}: {{field}} is empty; the run set it to {{pointed}}",
+      "memberElsewhere": "{{record}}: {{field}} points at {{found}}; the run set it to {{pointed}}",
+      "memberSetByAutomation": "{{record}}: {{field}} points at {{found}}, which the org's automation created during the run; the run set it to {{pointed}}"
     },
     "masking": {
       "action": "Verify the values",

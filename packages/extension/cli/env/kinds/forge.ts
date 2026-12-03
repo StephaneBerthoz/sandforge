@@ -1096,7 +1096,7 @@ export function forgeRunCount(answer: ForgeRunAnswer): EnvRunCount {
 }
 
 /** What a verification found the run's records short of, in words; nothing when it holds them. */
-export function verificationShortOf(answer: ForgeVerifyAnswer): string | undefined {
+export function verificationShortOf(answer: Pick<ForgeVerifyAnswer, 'result'>): string | undefined {
   const { result } = answer;
   if (result.verdict === 'unstable') {
     return (

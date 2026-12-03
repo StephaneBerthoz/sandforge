@@ -37,6 +37,7 @@ import type {
   ForgeVerificationLink,
   ForgeVerificationObject,
   ForgeVerificationVerdict,
+  SeedLinkParents,
 } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -175,6 +176,42 @@ export interface RunToVerify {
    * the target held — a Sync's update — did not create.
    */
   runUserId?: string;
+  /**
+   * The lookups of a run that keeps no source to read them from, a seed's,
+   * each checked by what it points at rather than against a source record
+   * (`MembershipLink`): used when the source is unavailable, and then the
+   * lookups are checked, and the verdict may be verified. Absent, a run with
+   * no source to read leaves its lookups unchecked.
+   */
+  linksByMembership?: readonly MembershipLink[];
+}
+
+/**
+ * One lookup of a run checked by what it points at (`RunToVerify.linksByMembership`):
+ * a record among those named, or one the org held before the run began.
+ */
+export interface MembershipLink {
+  /** The object whose records the lookup is on. */
+  objectApiName: string;
+  /** The lookup, by its API name in the target. */
+  field: string;
+  /** The object a parent is a record of: what a lookup that does not hold is said to miss. */
+  parentObject: string;
+  /** Where its parents come from, as the lookup that does not hold says it. */
+  parents: SeedLinkParents;
+  /** The records it may point at, by id: the run's records of the parent object, or those named. */
+  among: readonly string[];
+  /**
+   * Whether a record the org held before the run began holds too, the run
+   * having drawn its parents from the org's own: created before the run's
+   * first write, by the org's clock.
+   */
+  heldBefore?: boolean;
+  /**
+   * Whether an empty lookup holds: one whose parents the run had none of, or
+   * one read from the describe alone, which cannot say the run set it.
+   */
+  emptyHolds?: boolean;
 }
 
 /** How a verification goes. */
@@ -222,6 +259,12 @@ interface LinkPlan {
   referenceTo?: ReadonlyMap<string, readonly string[]>;
   /** Whether the target's object says who created a record: who the run wrote as. */
   createdBy?: boolean;
+  /**
+   * The lookups checked by what they point at (`MembershipLink`), each under
+   * the target's name for its field, and the records it may point at by
+   * their first fifteen characters. Absent from a plan read from the source.
+   */
+  members?: Array<MembershipLink & { amongKeys: ReadonlySet<string> }>;
 }
 
 /** What tells a lookup the target explains from one that broke: see `RunVerifier.explaining`. */
@@ -380,6 +423,8 @@ function stableSerialize(value: unknown): string {
 export class RunVerifier {
   /** Each object described once per org. */
   private readonly describes = new Map<string, Promise<unknown>>();
+  /** When the target created each record a lookup points at outside the run, read once. */
+  private readonly createdAt = new Map<string, number>();
 
   constructor(private readonly deps: RunVerifierDeps) {}
 
@@ -401,7 +446,18 @@ export class RunVerifier {
       for (const object of run.records) {
         plans.set(object.objectApiName, await this.linkPlan(source, run, object, sampleSize));
       }
+    } else if (run.linksByMembership !== undefined) {
+      // No source to read: each lookup is checked by what it points at, as
+      // the run declared it, and the verdict may be verified. Without it a
+      // seed's verdict was partial whatever the target held.
+      for (const object of run.records) {
+        plans.set(
+          object.objectApiName,
+          await this.membershipPlan(run.linksByMembership, object, sampleSize),
+        );
+      }
     }
+    const linksUnchecked = run.linksByMembership !== undefined ? undefined : sourceUnavailable;
 
     // The target is read after a pause, then again until two readings agree:
     // what a flow or a trigger does once the run's last call is answered can
@@ -436,11 +492,11 @@ export class RunVerifier {
     const objects = (stable ?? last).map(objectResult);
     const roots = run.roots ? rootsInTheTarget(run, run.roots, stable ?? last) : undefined;
     return {
-      verdict: verdictOf(stable !== null, objects, sourceUnavailable),
+      verdict: verdictOf(stable !== null, objects, linksUnchecked),
       verifiedAt: now().toISOString(),
       attempts,
       objects,
-      ...(sourceUnavailable !== undefined ? { linksUnchecked: sourceUnavailable } : {}),
+      ...(linksUnchecked !== undefined ? { linksUnchecked } : {}),
       ...(roots ? { roots } : {}),
     };
   }
@@ -507,7 +563,12 @@ export class RunVerifier {
       emptiedByFilter,
       emptiedByTheRun,
       withTheirRecord,
-      createdByRun: new Set(Object.values(run.remapTable).map(recordKey)),
+      // Every record of the run, whether its id map names it or not: a seed
+      // keeps no map, and a lookup pointing at its own record is the run's.
+      createdByRun: new Set([
+        ...Object.values(run.remapTable).map(recordKey),
+        ...run.records.flatMap((object) => object.ids.map(recordKey)),
+      ]),
       ...(known
         ? {
             window,
@@ -693,6 +754,161 @@ export class RunVerifier {
       };
     } catch (err: unknown) {
       return { ...empty, unchecked: extractErrorMessage(err) };
+    }
+  }
+
+  /**
+   * What is checked of one object's lookups by what they point at: those of
+   * its `links`, under the target's name for each field, on a sample of the
+   * run's records. A declared lookup the target does not describe — one the
+   * user may not read — leaves the object's lookups unchecked, and says it.
+   */
+  private async membershipPlan(
+    links: readonly MembershipLink[],
+    object: ForgeRunObjectRecords,
+    sampleSize: number,
+  ): Promise<LinkPlan> {
+    const name = object.objectApiName;
+    const empty: LinkPlan = { fields: [], expected: new Map(), sample: [] };
+    const own = links.filter((link) => link.objectApiName.toLowerCase() === name.toLowerCase());
+    if (own.length === 0 || object.ids.length === 0) return empty;
+    try {
+      const target = await this.describe(this.deps.target, 'target', name);
+      const byName = new Map(target.fields.map((f) => [f.name.toLowerCase(), f]));
+      const unread = own.filter((link) => !byName.has(link.field.toLowerCase()));
+      if (unread.length > 0) {
+        return {
+          ...empty,
+          unchecked:
+            `${name} does not show ${unread.map((link) => link.field).join(', ')} to this user: ` +
+            'the lookups the run filled there cannot be read',
+        };
+      }
+      const members = own.map((link) => {
+        const field = byName.get(link.field.toLowerCase());
+        return {
+          ...link,
+          field: field?.name ?? link.field,
+          amongKeys: new Set(link.among.map(recordKey)),
+        };
+      });
+      const fields = [...new Set(members.map((member) => member.field))];
+      return {
+        fields,
+        expected: new Map(),
+        sample: object.ids.slice(0, sampleSize),
+        referenceTo: new Map(
+          fields.map(
+            (field) => [field, byName.get(field.toLowerCase())?.referenceTo ?? []] as const,
+          ),
+        ),
+        createdBy: byName.has(CREATED_BY.toLowerCase()),
+        members,
+      };
+    } catch (err: unknown) {
+      return { ...empty, unchecked: extractErrorMessage(err) };
+    }
+  }
+
+  /**
+   * Of the records lookups point at outside the records named, those the org
+   * created before `before`, by their first fifteen characters: read once
+   * each, where its key prefix says it lives. One that cannot be read is not
+   * among them.
+   */
+  private async createdBefore(
+    pointedAt: ReadonlyArray<{ field: string; id: string }>,
+    plan: LinkPlan,
+    before: number,
+  ): Promise<Set<string>> {
+    const byObject = new Map<string, string[]>();
+    for (const { field, id } of pointedAt) {
+      if (this.createdAt.has(recordKey(id))) continue;
+      const object = await this.objectOfId(plan.referenceTo?.get(field) ?? [], id);
+      if (object === undefined) continue;
+      byObject.set(object, [...(byObject.get(object) ?? []), id]);
+    }
+    for (const [object, ids] of byObject) {
+      try {
+        const rows = await readRecordsById(
+          this.deps.target,
+          object,
+          [CREATED_DATE],
+          [...new Set(ids)],
+        );
+        for (const row of rows) {
+          const id = idOf(row);
+          if (id) this.createdAt.set(recordKey(id), epochOf(row[CREATED_DATE]));
+        }
+      } catch {
+        // Unread, the lookups pointing there are judged as pointing elsewhere.
+      }
+    }
+    return new Set(
+      pointedAt
+        .map(({ id }) => recordKey(id))
+        .filter((key) => (this.createdAt.get(key) ?? Number.NaN) < before),
+    );
+  }
+
+  /**
+   * One reading of the lookups of a sample checked by what they point at: a
+   * record among those named holds; one the org held before the run, where
+   * the run drew its parents from the org's own; an empty one where nothing
+   * else could be set. Any other is broken, unless the target's automation
+   * set it (`setByAutomation`). Learnt of a seed, which reads no source: its
+   * lookups were never checked, and its verdict was always partial.
+   */
+  private async checkMembership(
+    rows: ReadonlyArray<Record<string, unknown>>,
+    plan: LinkPlan,
+    explaining: Explaining,
+    reading: ObjectReading,
+    runStartedAt: number,
+  ): Promise<void> {
+    const elsewhere: Array<{ link: ForgeVerificationLink; createdBy: unknown }> = [];
+    const outside: Array<{ link: ForgeVerificationLink; createdBy: unknown; field: string }> = [];
+    for (const row of rows) {
+      const id = idOf(row);
+      if (!id) continue;
+      for (const member of plan.members ?? []) {
+        const value = row[member.field];
+        const found = typeof value === 'string' && value !== '' ? value : null;
+        if (found === null && member.emptyHolds === true) continue;
+        reading.linksChecked++;
+        if (found !== null && member.amongKeys.has(recordKey(found))) continue;
+        const link: ForgeVerificationLink = {
+          recordId: id,
+          field: member.field,
+          expected: member.parentObject,
+          found,
+          parents: member.parents,
+        };
+        if (found === null) reading.broken.push(link);
+        else if (member.heldBefore === true) {
+          outside.push({ link, createdBy: row[CREATED_BY], field: member.field });
+        } else elsewhere.push({ link, createdBy: row[CREATED_BY] });
+      }
+    }
+    if (outside.length > 0) {
+      // A run whose first write the target did not date takes a record
+      // outside it for one the org held: nothing says otherwise.
+      const held = Number.isFinite(runStartedAt)
+        ? await this.createdBefore(
+            outside.map(({ link, field }) => ({ field, id: link.found as string })),
+            plan,
+            runStartedAt,
+          )
+        : undefined;
+      for (const candidate of outside) {
+        if (held === undefined || held.has(recordKey(candidate.link.found as string))) continue;
+        elsewhere.push(candidate);
+      }
+    }
+    if (elsewhere.length > 0) {
+      const { explained, broken } = await this.setByAutomation(elsewhere, plan, explaining);
+      reading.explained.push(...explained);
+      reading.broken.push(...broken);
     }
   }
 
@@ -967,6 +1183,16 @@ export class RunVerifier {
           plan.createdBy ? [...plan.fields, CREATED_BY] : plan.fields,
           plan.sample,
         );
+        if (plan.members !== undefined) {
+          await this.checkMembership(
+            sampled,
+            plan,
+            explaining,
+            reading,
+            run.runStartedAt?.getTime() ?? Number.NaN,
+          );
+          return reading;
+        }
         const leftOut = new Set(run.writtenWithout?.[name] ?? []);
         /** Pointing elsewhere: broken, unless the target's automation set it. */
         const elsewhere: Array<{ link: ForgeVerificationLink; createdBy: unknown }> = [];

@@ -43,6 +43,7 @@ import type {
   SyncObjectConfig,
 } from '@sandforge/shared';
 import {
+  SEED_RELATION_LIMITS,
   checkpointIdSchema,
   forgeRemovalPlanLeft,
   runCheckpointNoteCodeFields,
@@ -188,6 +189,12 @@ const dateSchema = z.string().min(1).max(40);
  */
 export const PIPELINE_NAME_KEPT = 500;
 
+/** The most lookups a run's first line names (`links`): a template declares a few. */
+export const SEED_LINKS_KEPT = 500;
+
+/** The most parents by id one lookup of a run's first line names: a relation's bound. */
+export const SEED_LINK_IDS_KEPT = SEED_RELATION_LIMITS.maxExistingParents;
+
 /** The first line of a run's file: the run, its configuration and its orgs. */
 const headSchema = z.object({
   run: z.object({
@@ -276,6 +283,33 @@ const headSchema = z.object({
      * value that does not read is left out, never the run.
      */
     matchFields: z.record(objectSchema, objectSchema).optional().catch(undefined),
+    /**
+     * The lookups a Seed run fills, as its template declares them at its
+     * start (`SeedRunStart.links`): what its verification checks each against,
+     * with no source to read (`SeedRunVerifier`). Ids only for parents named
+     * by id. A list that does not read is dropped, never the line: a run whose
+     * first line does not read cannot be taken back. Absent from a Sync run,
+     * and from a file written before.
+     */
+    links: z
+      .array(
+        z.object({
+          objectApiName: objectSchema,
+          field: objectSchema,
+          parentObject: objectSchema,
+          parents: z.enum(['run', 'org', 'ids']),
+          ids: z.array(idSchema).max(SEED_LINK_IDS_KEPT).optional(),
+        }),
+      )
+      .max(SEED_LINKS_KEPT)
+      .optional()
+      .catch(undefined),
+    /**
+     * Set for a Seed import or clone told to keep the emails and phone numbers
+     * as read (`SeedRunStart.keepContactPoints`): what its verification
+     * expects of them. Absent otherwise.
+     */
+    keepContactPoints: z.literal(true).optional().catch(undefined),
   }),
 });
 

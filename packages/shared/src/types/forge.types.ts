@@ -2550,13 +2550,28 @@ export interface ForgeVerificationLink {
   recordId: string;
   /** The lookup, by its API name in the target. */
   field: string;
-  /** The id the record's parent got in the target: what the run set the lookup to. */
+  /**
+   * The id the record's parent got in the target: what the run set the
+   * lookup to. Of a lookup checked by what it points at (`parents`), the
+   * object its parent is a record of.
+   */
   expected: string;
   /** What the target holds in it now; null when it is empty. */
   found: string | null;
   /** Why it is not broken, when the target explains it. */
   cause?: ForgeVerificationLinkCause;
+  /**
+   * Set on a lookup of a run that keeps no source to read it from, a seed's,
+   * checked by what it points at (`SeedRunVerifier`): a record the run
+   * created (`run`), one the org held before it (`org`), one of the records
+   * named by id (`ids`), or, a run that declared none, a record of the run or
+   * one the org held before it (`run-or-org`).
+   */
+  parents?: SeedLinkParents;
 }
+
+/** Where a seed's lookup was to point: see `ForgeVerificationLink.parents`. */
+export type SeedLinkParents = 'run' | 'org' | 'ids' | 'run-or-org';
 
 /**
  * The lookups of one field of one object that a lookup filter of the target

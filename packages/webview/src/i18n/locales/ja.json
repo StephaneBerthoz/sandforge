@@ -1986,6 +1986,24 @@
     "verdictPartialReachable": "一部のみ: 読み直したすべてのレコードが存在し、確認したすべての参照項目は保たれていますが、実行が届かない形で書き込むべきだった項目に、誰かに届くメールアドレスまたは電話番号があります (以下のとおり)。",
     "verdictPartialUnchecked": "一部のみ: 読み直したすべてのレコードが存在し、確認したすべての参照項目は保たれていますが、メールアドレスと電話番号をすべて読み取れませんでした。届かないことは証明されていません。"
   },
+  "seedVerify": {
+    "action": "この実行が書き込んだ内容を検証",
+    "again": "もう一度検証",
+    "hint": "組織が落ち着いた後、この実行が作成した内容を組織から読み直します。各レコード、それぞれの参照先で確かめる参照項目のサンプル、誰かに届くメールアドレスと電話番号、そして公開した Knowledge 記事を確認します。値は比較しません。何も書き込みません。",
+    "verifying": "検証中: 2 回の読み取りが一致するまで組織を読み直しています…",
+    "linksDeclared": "参照項目は、実行が開始時に宣言したとおり、それぞれの参照先で確認しました。",
+    "linksDescribed": "この実行は参照項目を宣言する前に保存されたため、参照項目は組織の describe から読み取りました。実行のオブジェクトを指す参照項目は、実行のレコードか、実行前から組織にあったレコードを指していれば有効とし、空の項目は数えません。",
+    "contactPointsNoField": "実行のレコードに、メールアドレスや電話番号を持つ項目はありません。",
+    "contactPointsNone_other": "読み取った {{formatted}} 件のレコードに、誰かに届くメールアドレスや電話番号はありません。",
+    "contactPointsReachable_other": "誰かに届くメールアドレスまたは電話番号が {{formatted}} 件あります。実行は誰にも届かない値を生成するはずの項目です:",
+    "contactPointsKept_other": "誰かに届くメールアドレスまたは電話番号が {{formatted}} 件あり、実行の設定どおり読み取ったまま保持されています:",
+    "contactPointsUnchecked": "連絡先をすべて読み取れませんでした: {{reason}}",
+    "knowledgeOnline": "公開中の Knowledge 記事: {{articles}} 件中 {{published}} 件。",
+    "knowledgeOnlineSaid": "公開中の Knowledge 記事: {{articles}} 件中 {{published}} 件 (実行が公開したのは {{said}} 件)。",
+    "knowledgeLinked": "記事へのケースのリンク: {{linked}} 件。",
+    "knowledgeLinkedSaid": "記事へのケースのリンク: {{linked}} 件 (実行がリンクしたのは {{said}} 件)。",
+    "knowledgeUnchecked": "Knowledge 記事を読み取れませんでした: {{reason}}"
+  },
   "migration": {
     "title": "SFDMU インポート",
     "subtitle": "SFDMU の export.json を Sync 設定に変換します。インポートはファイルを読み取るだけで、どの組織も変更しません。保存した設定は Sync が実行し、ターゲット組織にレコードを書き込みます。",
@@ -3353,6 +3371,7 @@
       "forge_execute": "Forge クローン",
       "forge_verify": "Forge 検証",
       "sync_verify": "Sync 検証",
+      "seed_verify": "Seed 検証",
       "forge_rehearse": "Forge リハーサル",
       "seed_csv_import": "CSV インポート",
       "seed_clone": "レコードクローン",
@@ -5087,7 +5106,14 @@
       "objectUnread": "読み取れませんでした: {{reason}}",
       "changedTitle_other": "{{formatted}} 件のレコードが実行後に変更されています: 実行後に変更されたレコードも削除するよう指定しない限り、削除ではそれらを残します。",
       "changedRecord": "{{object}} {{record}}: {{date}} に変更",
-      "linksUncheckedRun": "参照項目は未確認: {{reason}}"
+      "linksUncheckedRun": "参照項目は未確認: {{reason}}",
+      "pointedRun": "実行が作成した {{object}} レコード",
+      "pointedOrg": "実行前から組織にあった {{object}} レコード",
+      "pointedIds": "Id で指定された {{object}} レコードのいずれか",
+      "pointedRunOrOrg": "実行の {{object}} レコード、または実行前から組織にあったレコード",
+      "memberEmpty": "{{record}}: {{field}} は空です。実行は {{pointed}} を設定しました",
+      "memberElsewhere": "{{record}}: {{field}} は {{found}} を指しています。実行は {{pointed}} を設定しました",
+      "memberSetByAutomation": "{{record}}: {{field}} は {{found}} を指しています。これは実行中に組織の自動化が作成したものです。実行は {{pointed}} を設定しました"
     },
     "masking": {
       "action": "値を検証",

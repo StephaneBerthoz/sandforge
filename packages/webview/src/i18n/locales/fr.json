@@ -2144,6 +2144,27 @@
     "verdictPartialReachable": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié tient, mais des adresses e-mail ou des numéros de téléphone qui joignent quelqu'un sont dans des champs que l'exécution aurait dû rendre injoignables, comme indiqué ci-dessous.",
     "verdictPartialUnchecked": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié tient, mais les adresses e-mail et les numéros de téléphone n'ont pas tous été lus : rien ne prouve qu'ils sont injoignables."
   },
+  "seedVerify": {
+    "action": "Vérifier ce que cette exécution a écrit",
+    "again": "Vérifier à nouveau",
+    "hint": "Relit dans l'org ce que cette exécution a créé, une fois l'org stabilisée : chaque enregistrement, un échantillon de leurs champs de référence selon ce vers quoi chacun pointe, les adresses e-mail et numéros de téléphone qui joignent quelqu'un, et les articles Knowledge publiés. Ses valeurs ne sont pas comparées. Rien n'est écrit.",
+    "verifying": "Vérification : l'org est relue jusqu'à ce que deux lectures concordent…",
+    "linksDeclared": "Champs de référence vérifiés selon ce vers quoi chacun pointe, tels que l'exécution les a déclarés à son début.",
+    "linksDescribed": "Champs de référence lus dans le describe de l'org, cette exécution ayant été gardée avant que les exécutions ne les déclarent : un champ de référence vers un objet de l'exécution tient s'il pointe vers un enregistrement de l'exécution ou vers un enregistrement que l'org avait avant elle, et un champ vide n'est pas compté.",
+    "contactPointsNoField": "Aucun champ des enregistrements de l'exécution ne contient d'adresse e-mail ni de numéro de téléphone.",
+    "contactPointsNone_one": "Aucune adresse e-mail ni aucun numéro de téléphone qui joigne quelqu'un, dans l'enregistrement lu ({{formatted}}).",
+    "contactPointsNone_other": "Aucune adresse e-mail ni aucun numéro de téléphone qui joigne quelqu'un, dans les {{formatted}} enregistrements lus.",
+    "contactPointsReachable_one": "{{formatted}} adresse e-mail ou numéro de téléphone qui joint quelqu'un, là où l'exécution tire des valeurs qui ne joignent personne :",
+    "contactPointsReachable_other": "{{formatted}} adresses e-mail ou numéros de téléphone qui joignent quelqu'un, là où l'exécution tire des valeurs qui ne joignent personne :",
+    "contactPointsKept_one": "{{formatted}} adresse e-mail ou numéro de téléphone qui joint quelqu'un, gardé tel que lu, comme l'exécution en avait reçu la consigne :",
+    "contactPointsKept_other": "{{formatted}} adresses e-mail ou numéros de téléphone qui joignent quelqu'un, gardés tels que lus, comme l'exécution en avait reçu la consigne :",
+    "contactPointsUnchecked": "Points de contact pas tous lus : {{reason}}",
+    "knowledgeOnline": "Articles Knowledge en ligne : {{published}} sur {{articles}}.",
+    "knowledgeOnlineSaid": "Articles Knowledge en ligne : {{published}} sur {{articles}}, là où l'exécution en a publié {{said}}.",
+    "knowledgeLinked": "Liens de requêtes vers un article : {{linked}}.",
+    "knowledgeLinkedSaid": "Liens de requêtes vers un article : {{linked}}, là où l'exécution en a fait {{said}}.",
+    "knowledgeUnchecked": "Articles Knowledge non lus : {{reason}}"
+  },
   "migration": {
     "title": "Import SFDMU",
     "subtitle": "Convertissez un export.json SFDMU en configuration Sync. L'import lit le fichier sans rien modifier dans aucune org ; Sync exécute la configuration une fois enregistrée, et écrit des enregistrements dans l'org cible.",
@@ -3587,6 +3608,7 @@
       "forge_execute": "Clonage Forge",
       "forge_verify": "Vérification Forge",
       "sync_verify": "Vérification sync",
+      "seed_verify": "Vérification seed",
       "forge_rehearse": "Répétition Forge dans la cible",
       "seed_csv_import": "Import CSV",
       "seed_clone": "Clonage d'enregistrements",
@@ -5378,7 +5400,14 @@
       "changedTitle_one": "{{formatted}} enregistrement modifié depuis l'exécution : une suppression le conserve, sauf si vous supprimez aussi les enregistrements modifiés depuis l'exécution.",
       "changedTitle_other": "{{formatted}} enregistrements modifiés depuis l'exécution : une suppression les conserve, sauf si vous supprimez aussi les enregistrements modifiés depuis l'exécution.",
       "changedRecord": "{{object}} {{record}} : modifié le {{date}}",
-      "linksUncheckedRun": "Champs de référence non vérifiés : {{reason}}"
+      "linksUncheckedRun": "Champs de référence non vérifiés : {{reason}}",
+      "pointedRun": "un enregistrement {{object}} créé par l'exécution",
+      "pointedOrg": "un enregistrement {{object}} que l'org avait avant l'exécution",
+      "pointedIds": "l'un des enregistrements {{object}} donnés par leur Id",
+      "pointedRunOrOrg": "un enregistrement {{object}} de l'exécution, ou que l'org avait avant elle",
+      "memberEmpty": "{{record}} : {{field}} est vide ; l'exécution l'avait renseigné vers {{pointed}}",
+      "memberElsewhere": "{{record}} : {{field}} pointe vers {{found}} ; l'exécution l'avait renseigné vers {{pointed}}",
+      "memberSetByAutomation": "{{record}} : {{field}} pointe vers {{found}}, que l'automatisation de l'org a créé pendant l'exécution ; l'exécution l'avait renseigné vers {{pointed}}"
     },
     "masking": {
       "action": "Vérifier les valeurs",

@@ -49,6 +49,8 @@ export type AuditAction =
   | 'forge_verify'
   /** What a Sync run wrote, read back from its target: reads only, its counts in `details`. */
   | 'sync_verify'
+  /** What a Seed run wrote, read back from its target: reads only, its counts in `details`. */
+  | 'seed_verify'
   | 'forge_rehearse'
   | 'seed_csv_import'
   | 'seed_clone'
@@ -267,7 +269,8 @@ export interface AuditLogEntry {
   leftBy?: ISODateString;
   /**
    * Set on the verification of a run's records (`forge_verify`,
-   * `sync_verify`): what it concluded. Its counts are in `details`.
+   * `sync_verify`, `seed_verify`): what it concluded. Its counts are in
+   * `details`.
    */
   verdict?: ForgeVerificationVerdict;
   /**

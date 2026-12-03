@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -108,6 +108,70 @@ describe('SeedRunCreations', () => {
     // A file that names no user reads all the same.
     await store.record(run('op-none'));
     expect(await store.get('op-none')).not.toHaveProperty('runUserId');
+  });
+
+  it('keeps the lookups the run fills, and an import told to keep its contact points, in its first line', async () => {
+    const recorder = nodeSeedRunCreations(dir).recorder({
+      runId: 'op-links',
+      targetOrgId: 'org-target',
+      links: [
+        { objectApiName: 'Contact', field: 'AccountId', parentObject: 'Account', parents: 'run' },
+        {
+          objectApiName: 'Task',
+          field: 'WhatId',
+          parentObject: 'Account',
+          parents: 'ids',
+          ids: [fakeId('001', 7)],
+        },
+        // Not an API name: left out, never the line.
+        { objectApiName: 'Contact', field: 'Account Id', parentObject: 'Account', parents: 'run' },
+      ],
+      keepContactPoints: true,
+    });
+    recorder.note('Account', [fakeId('001', 1)]);
+    await recorder.end({ status: 'success', objectResults: [] });
+
+    const kept = await nodeSeedRunCreations(dir).get('op-links');
+    expect(kept?.links).toEqual([
+      { objectApiName: 'Contact', field: 'AccountId', parentObject: 'Account', parents: 'run' },
+      {
+        objectApiName: 'Task',
+        field: 'WhatId',
+        parentObject: 'Account',
+        parents: 'ids',
+        ids: [fakeId('001', 7)],
+      },
+    ]);
+    expect(kept?.keepContactPoints).toBe(true);
+    // A run that declares none reads as one kept before runs declared them.
+    await nodeSeedRunCreations(dir).record(run('op-plain'));
+    const plain = await nodeSeedRunCreations(dir).get('op-plain');
+    expect(plain).not.toHaveProperty('links');
+    expect(plain).not.toHaveProperty('keepContactPoints');
+  });
+
+  it('reads a run whose first line names lookups that do not read, without them', async () => {
+    const recorder = nodeSyncRunCreations(dir, SEED_RUNS_DIR).recorder({
+      runId: 'op-bad-links',
+      configId: 'sandforge-seed',
+      configName: 'sandforge-seed',
+      sourceOrgId: 'org-target',
+      targetOrgId: 'org-target',
+      links: [
+        { objectApiName: 'Contact', field: 'AccountId', parentObject: 'Account', parents: 'run' },
+      ],
+    });
+    recorder.note('Account', [fakeId('001', 1)]);
+    await recorder.end({ status: 'success' });
+    const file = join(dir, SEED_RUNS_DIR, 'op-bad-links.ndjson');
+    const [head, ...rest] = readFileSync(file, 'utf8').split('\n');
+    const broken = JSON.parse(head) as { run: Record<string, unknown> };
+    broken.run.links = [{ objectApiName: 'Contact', parents: 'elsewhere' }];
+    writeFileSync(file, [JSON.stringify(broken), ...rest].join('\n'));
+
+    const kept = await nodeSeedRunCreations(dir).get('op-bad-links');
+    expect(kept?.created).toEqual([{ objectApiName: 'Account', ids: [fakeId('001', 1)] }]);
+    expect(kept?.links).toBeUndefined();
   });
 
   it('writes each insert down as it is noted, so a run that never ended is read back with what it wrote', async () => {

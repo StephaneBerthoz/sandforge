@@ -486,7 +486,7 @@ partial, or
 failed after others wrote; destroy: records left, each with why; reset and destroy --rewind:
 records still differ; plan with --fail-on-change or --fail-on-drift: changes or drift found;
 output: a resource not applied whole, or whose records cannot be read; audit with
---fail-on-findings: findings); 4 unstable (a forge run's
+--fail-on-findings: findings); 4 unstable (a seed run's, a forge run's
 or a frozen load's verification found records still changing; reset and destroy --rewind: someone
 changed records during it); 130, 143, 129 Ctrl-C, SIGTERM or SIGHUP stopped it — run it again: it
 takes up from the state.

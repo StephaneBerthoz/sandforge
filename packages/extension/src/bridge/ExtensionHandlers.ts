@@ -55,6 +55,7 @@ import { SyncHistoryHandler } from './handlers/SyncHistoryHandler.js';
 import { SyncRemovalHandler } from './handlers/SyncRemovalHandler.js';
 import { SyncVerifyHandler } from './handlers/SyncVerifyHandler.js';
 import { SeedRemovalHandler } from './handlers/SeedRemovalHandler.js';
+import { SeedVerifyHandler } from './handlers/SeedVerifyHandler.js';
 import type { SeedRunCreations } from '../modules/seed/SeedRunCreations.js';
 import type { SyncRunCreations } from '../modules/sync/SyncRunCreations.js';
 import { SyncHistoryStore } from '../modules/sync/SyncHistoryStore.js';
@@ -212,6 +213,7 @@ export class ExtensionHandlers {
   private readonly syncRemovalHandler: SyncRemovalHandler;
   private readonly syncVerifyHandler: SyncVerifyHandler;
   private readonly seedRemovalHandler: SeedRemovalHandler;
+  private readonly seedVerifyHandler: SeedVerifyHandler;
   private readonly compareHandler: CompareHandler;
   private readonly dataOpsHandler: DataOpsHandler;
   private readonly complianceHandler: DataOpsComplianceHandler;
@@ -308,6 +310,14 @@ export class ExtensionHandlers {
     this.seedRemovalHandler = new SeedRemovalHandler(
       this.handlerDeps,
       undefined,
+      (runId) =>
+        this.seedHandler.isRunning(runId) ||
+        this.seedCsvHandler.isRunning(runId) ||
+        this.seedCloneHandler.isRunning(runId),
+    );
+    // What a seed wrote, read back from its target once it has settled.
+    this.seedVerifyHandler = new SeedVerifyHandler(
+      this.handlerDeps,
       (runId) =>
         this.seedHandler.isRunning(runId) ||
         this.seedCsvHandler.isRunning(runId) ||
@@ -688,6 +698,7 @@ export class ExtensionHandlers {
     this.seedCsvHandler.setRunCreations(store);
     this.seedCloneHandler.setRunCreations(store);
     this.seedRemovalHandler.setRunCreations(store);
+    this.seedVerifyHandler.setRunCreations(store);
     this.checkpointHandler.setRunFiles('seed', store);
   }
 
@@ -1209,6 +1220,7 @@ export class ExtensionHandlers {
       ],
       this.seedRemovalHandler,
     );
+    route(['seed:verify'], this.seedVerifyHandler);
 
     // Sync schedules (CRUD backed by SyncScheduleExecutor + SyncScheduleStore)
     route(

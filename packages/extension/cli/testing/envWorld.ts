@@ -260,13 +260,31 @@ export class EnvWorld {
         isSandbox: options.sandbox ?? true,
       }));
     }
-    // A file that runs the clone reads its verification from the memory orgs.
+    // A file that runs the clone reads its verification from the memory orgs,
+    // the target's objects described with their fields, as the org to fill
+    // describes them: a seed's verification reads the lookups it declared.
     if (vi.isMockFunction(verifiedOrg)) {
+      const target: VerifiedOrg = {
+        query: (soql) => this.org.query(soql),
+        queryAll: (soql) => this.org.queryAll(soql),
+        describe: async (objectApiName) => {
+          const described = (await this.org.describe(objectApiName)) as { fields?: unknown[] };
+          return OBJECTS[objectApiName] === undefined
+            ? described
+            : {
+                ...described,
+                fields: [
+                  ...(described.fields ?? []),
+                  ...(this.describeOf(objectApiName).fields as unknown[]),
+                ],
+              };
+        },
+        describeGlobal: () => this.org.describeGlobal(),
+        serverTime: () => this.org.serverTime(),
+      };
       vi.mocked(verifiedOrg).mockImplementation(
         (connection) =>
-          (connection === (sourceConn as unknown)
-            ? this.source
-            : this.org) as unknown as VerifiedOrg,
+          (connection === (sourceConn as unknown) ? this.source : target) as unknown as VerifiedOrg,
       );
     }
   }
@@ -310,7 +328,9 @@ export class EnvWorld {
   readonly runner: CommandRunner = async (script, args) => {
     let run: CommandRun;
     if (script === 'sandforge-seed') {
-      run = await runInProcess(() => seedMain(['node', 'sandforge-seed.ts', ...args]));
+      // A verification pauses between its readings, which in memory agree at once.
+      const seed = () => seedMain(['node', 'sandforge-seed.ts', ...args]);
+      run = await runInProcess(() => (args.includes('--verify') ? withoutPauses(seed) : seed()));
     } else if (script === 'sandforge-clone' && this.source !== undefined) {
       run = await runInProcess(() =>
         withoutPauses(() => cloneMain(['node', 'sandforge-clone.ts', ...args])),
@@ -338,6 +358,9 @@ export class EnvWorld {
     if (fields === undefined) throw new Error(`The world's org has no ${objectApiName}`);
     return {
       name: objectApiName,
+      // Labelled, as an org describes every object and field: what a
+      // verification's reading of a describe holds it to.
+      label: objectApiName,
       keyPrefix: PREFIX[objectApiName] ?? null,
       createable: true,
       // What a masking asks before it writes over a record.
@@ -350,6 +373,7 @@ export class EnvWorld {
         cascadeDelete: child.cascadeDelete ?? false,
       })),
       fields: fields.map((field) => ({
+        label: field.name,
         referenceTo: [],
         relationshipName: null,
         defaultedOnCreate: false,

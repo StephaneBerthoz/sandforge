@@ -231,6 +231,24 @@ describe('SeedRunHistory', () => {
     );
   });
 
+  it('offers, under an opened seed with records left, to verify what it wrote, by its id', async () => {
+    render(<SeedRunHistory />);
+    answer('seed:removal:list', 'seed:removal:list:response', { runs: RUNS });
+
+    expect(screen.queryByTestId('seed-run-history-verify-op-2')).toBeNull();
+    fireEvent.click(screen.getByTestId('seed-run-history-toggle-op-2'));
+    const verify = await screen.findByTestId('seed-run-history-verify-op-2');
+    fireEvent.click(within(verify).getByTestId('seed-verify-run'));
+
+    expect(sentAll('seed:verify').pop()?.payload).toEqual({ runId: 'op-2' });
+    // A seed its removal took whole has nothing left to verify.
+    fireEvent.click(screen.getByTestId('seed-run-history-toggle-op-1'));
+    await waitFor(() =>
+      expect(sentAll('seed:removal:info').pop()?.payload).toEqual({ runId: 'op-1' }),
+    );
+    expect(screen.queryByTestId('seed-run-history-verify-op-1')).toBeNull();
+  });
+
   it('says under the seed that its removal could not be fetched, the list and its other seeds up', async () => {
     // Fetched as a seed is opened onto it, its failure took the Seed page
     // down: the gallery, the other ways to seed and the list with it.
