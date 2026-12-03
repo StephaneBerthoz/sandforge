@@ -122,15 +122,16 @@ Verbs:
             run would be refused
   apply     the plan, then, when nothing refuses it, the writes in this order:
             profiles; deactivations, then activations; freezes and unfreezes;
-            permission sets and their groups; groups and queues; the addresses
-            last, so that a run stopped before has mailed nobody; then a read
-            of what it wrote. The run is kept on this machine as run <n> before
-            its first write, and again after each step
-  remove    take run <n> back: the memberships and assignments it created,
-            each by its id, then each freeze, activation and profile put back
-            as it was before the run, where the org still holds what the run
-            left. An assignment or a membership the user held before is never
-            touched
+            the permission set licenses the sets need, then permission sets
+            and their groups; groups and queues; the addresses last, so that a
+            run stopped before has mailed nobody; then a read of what it
+            wrote. The run is kept on this machine as run <n> before its first
+            write, and again after each step
+  remove    take run <n> back: the memberships, the assignments and the
+            permission set licenses it created, each by its id, then each
+            freeze, activation and profile put back as it was before the run,
+            where the org still holds what the run left. An assignment, a
+            license or a membership the user held before is never touched
 
 Required:
   --org <alias>          sf CLI alias of the sandbox, scratch org or Developer
@@ -188,7 +189,10 @@ The config, JSON:
   active, frozen         true or false; absent, left as they are
   profile                Profile.Name, exact, in the org's language for a
                          standard profile
-  permissionSets         API names, ${USERS_MAX_PERMISSION_SETS} at most
+  permissionSets         API names, ${USERS_MAX_PERMISSION_SETS} at most; a set that needs a
+                         permission set license the user lacks has it
+                         assigned first, counted against its free seats, and
+                         taken back after the set
   permissionSetGroups    API names, ${USERS_MAX_PERMISSION_SET_GROUPS} at most
   groups                 DeveloperName of a public group or a queue, ${USERS_MAX_GROUPS} at most
   defaults               the same keys but username; a key a user gives
@@ -207,18 +211,20 @@ one that will not say what it is; USERS_NO_USER, a username no user has;
 USERS_TWO_USERS, one two users have; USERS_NO_RIGHT, a connection without
 Manage Users; USERS_SELF, the user connected frozen, deactivated or given
 another profile; USERS_LICENSE, more activations or profiles than the licenses
-have free, counted on the whole plan; USERS_PROFILE_UNKNOWN,
-USERS_PERMISSION_SET_UNKNOWN, USERS_GROUP_UNKNOWN, a name the org does not
-hold, its close names listed; USERS_PERMISSION_SET_LICENSE, a permission set
-whose license the user lacks; USERS_EMAILS_NOT_ACCEPTED, USERS_EMAILS_OPEN and
+have free, or more permission set licenses than their seats, counted on the
+whole plan; USERS_PROFILE_UNKNOWN, USERS_PERMISSION_SET_UNKNOWN,
+USERS_GROUP_UNKNOWN, a name the org does not hold, its close names listed;
+USERS_PERMISSION_SET_LICENSE, a permission set whose user license the user's
+profile does not give, or whose permission set license the org does not list;
+USERS_EMAILS_NOT_ACCEPTED, USERS_EMAILS_OPEN and
 AUTOMATION_NOT_ACCEPTED, above; USERS_RUN_NOT_FOUND, a run this machine does
 not keep for the org (a refreshed sandbox answers another Organization Id);
 USERS_RUN_REPLACED, a run to replace that another run replaced already.
 
 Each run is kept in <SANDFORGE_JOURNAL_DIR, or ~/.sandforge>/users/<Organization
 Id>/run-<n>.json, its owner's alone and never inside a repository: ids,
-usernames, booleans and the names of profiles, permission sets and groups;
-never an address, never a person's name.
+usernames, booleans and the names of profiles, permission sets, their licenses
+and groups; never an address, never a person's name.
 
 Exit codes:
   0  plan: a run would go; apply: every user set up, an address awaiting its
@@ -422,6 +428,8 @@ export function changeWords(change: UsersChange): string {
       return `permission set ${change.name} ${done(change.to)}`;
     case 'permissionSetGroup':
       return `permission set group ${change.name} ${done(change.to)}`;
+    case 'permissionSetLicense':
+      return `permission set license ${change.name} ${done(change.to)}`;
     case 'group':
       return `${change.type === 'Queue' ? 'queue' : 'group'} ${change.name} ${done(change.to)}`;
   }
@@ -639,7 +647,8 @@ function planLines(
       `licenses: ${answer.licenses
         .map(
           (license) =>
-            `${license.name} ${license.used} of ${license.total} used, ${license.toUse} more`,
+            `${license.permissionSetLicense ? 'permission set license ' : ''}${license.name} ` +
+            `${license.used} of ${license.total} used, ${license.toUse} more`,
         )
         .join('; ')}`,
     );

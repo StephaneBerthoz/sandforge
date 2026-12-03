@@ -21,7 +21,8 @@
  * an org by their Ids is (`SasPathGuard`).
  *
  * A run file holds ids, usernames, booleans and the names of profiles,
- * permission sets and groups — never an address and never a person's name.
+ * permission sets, their licenses and groups — never an address and never a
+ * person's name.
  * What the org refused is kept by its code alone: its words may name the
  * person, and are said once, by the run that met them.
  */
@@ -35,6 +36,7 @@ import {
   USERS_MAX,
   USERS_MAX_GROUPS,
   USERS_MAX_PERMISSION_SET_GROUPS,
+  USERS_MAX_PERMISSION_SET_LICENSES,
   USERS_MAX_PERMISSION_SETS,
   checkpointOrganizationIdSchema,
   usersAppliedUserSchema,
@@ -74,10 +76,14 @@ const userStandingSchema = z.strictObject({
   profileId: z.string().regex(/^00e[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/),
 });
 
-/** An access the environment created and holds, by id and by the name the file gave it. */
+/**
+ * An access the environment created and holds, by id and by the name the
+ * file gave it; a permission set license by its DeveloperName, which no
+ * file gives: the set that needs it does.
+ */
 const heldAccessSchema = z.strictObject({
-  id: z.string().regex(/^(?:0Pa|011)[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/),
-  what: z.enum(['permissionSet', 'permissionSetGroup', 'group']),
+  id: z.string().regex(/^(?:0Pa|011|2LA)[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/),
+  what: z.enum(['permissionSet', 'permissionSetGroup', 'group', 'permissionSetLicense']),
   name: z
     .string()
     .regex(/^[A-Za-z][A-Za-z0-9_]*$/)
@@ -96,7 +102,12 @@ export const usersHeldUserSchema = z.strictObject({
   after: userStandingSchema,
   accesses: z
     .array(heldAccessSchema)
-    .max(USERS_MAX_PERMISSION_SETS + USERS_MAX_PERMISSION_SET_GROUPS + USERS_MAX_GROUPS),
+    .max(
+      USERS_MAX_PERMISSION_SETS +
+        USERS_MAX_PERMISSION_SET_GROUPS +
+        USERS_MAX_GROUPS +
+        USERS_MAX_PERMISSION_SET_LICENSES,
+    ),
   /**
    * Whether the file named the user in this run. One taken out of it stays
    * held while what it held could not all be put back.

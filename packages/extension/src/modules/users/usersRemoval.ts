@@ -3,10 +3,11 @@
  * takes back of a users resource, and `sandforge users remove --run <n>`.
  *
  * It reads the org, then takes back in the reverse order of a run: the
- * memberships, then the assignments the environment created, each deleted
- * by its id — what the user held before the run is never touched —, then
- * each freeze, activation and profile put back as it was before the
- * environment first changed it.
+ * memberships, then the assignments the environment created, then the
+ * permission set licenses it assigned for them, each deleted by its id —
+ * what the user held before the run is never touched —, then each freeze,
+ * activation and profile put back as it was before the environment first
+ * changed it.
  *
  * Only where the org still holds what the environment left. A user someone
  * put back already is said to have nothing to do; a profile someone changed
@@ -23,7 +24,13 @@
 
 import type { UsersChange, UsersRemoveAnswer } from '@sandforge/shared';
 
-import { inChunks, soqlList, wordsWithoutAddresses, type UsersOrg } from './usersOrg.js';
+import {
+  inChunks,
+  soqlList,
+  wordsWithoutAddresses,
+  type UsersAccessObject,
+  type UsersOrg,
+} from './usersOrg.js';
 import { noRightRefusal, type UsersOrgSummary, type UsersStanding } from './usersPlan.js';
 import { idKey, manageUsersOf } from './usersResolve.js';
 import type {
@@ -50,6 +57,8 @@ export interface UsersRemoveInput {
 export interface UsersUndo {
   leave: UsersHeldAccess[];
   unassign: UsersHeldAccess[];
+  /** The permission set licenses, taken back after the sets that need them. */
+  unassignLicense: UsersHeldAccess[];
   isFrozen?: { to: boolean; loginId: string; change: UsersChange };
   isActive?: { to: boolean; change: UsersChange };
   profileId?: { to: string; change: UsersChange };
@@ -82,9 +91,12 @@ export function undoOf(
   const selfWhy =
     `${options.connected.username} is the user connected: SandForge would lock itself out; ` +
     'connect as another to put it back';
+  const there = (what: (access: UsersHeldAccess) => boolean) =>
+    held.accesses.filter((a) => what(a) && now.present.has(idKey(a.id)));
   const undo: UsersUndo = {
-    leave: held.accesses.filter((a) => a.what === 'group' && now.present.has(idKey(a.id))),
-    unassign: held.accesses.filter((a) => a.what !== 'group' && now.present.has(idKey(a.id))),
+    leave: there((a) => a.what === 'group'),
+    unassign: there((a) => a.what === 'permissionSet' || a.what === 'permissionSetGroup'),
+    unassignLicense: there((a) => a.what === 'permissionSetLicense'),
     kept: [],
   };
 
@@ -216,16 +228,26 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     }
   }
   const present = new Set<string>();
-  const ids = (what: 'assignments' | 'memberships') =>
+  const ids = (object: UsersAccessObject) =>
     held.flatMap((user) =>
       user.accesses
-        .filter((access) => (what === 'memberships') === (access.what === 'group'))
+        .filter(
+          (access) =>
+            object ===
+            (access.what === 'group'
+              ? 'GroupMember'
+              : access.what === 'permissionSetLicense'
+                ? 'PermissionSetLicenseAssign'
+                : 'PermissionSetAssignment'),
+        )
         .map((access) => access.id),
     );
-  for (const [object, list] of [
-    ['PermissionSetAssignment', ids('assignments')],
-    ['GroupMember', ids('memberships')],
+  for (const object of [
+    'PermissionSetAssignment',
+    'GroupMember',
+    'PermissionSetLicenseAssign',
   ] as const) {
+    const list = ids(object);
     for (const part of inChunks(list, 200)) {
       for (const row of await org.query(`SELECT Id FROM ${object} WHERE Id IN ${soqlList(part)}`)) {
         present.add(idKey(String(row['Id'])));
@@ -284,10 +306,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     });
   };
 
-  const deleteAll = async (
-    object: 'GroupMember' | 'PermissionSetAssignment',
-    of: (one: Removing) => UsersHeldAccess[],
-  ) => {
+  const deleteAll = async (object: UsersAccessObject, of: (one: Removing) => UsersHeldAccess[]) => {
     const rows = removing.flatMap((one) => of(one).map((access) => ({ one, access })));
     if (rows.length === 0) return;
     const answers = await org.destroy(
@@ -327,6 +346,8 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   const steps: Array<() => Promise<void>> = [
     () => deleteAll('GroupMember', (one) => one.undo.leave),
     () => deleteAll('PermissionSetAssignment', (one) => one.undo.unassign),
+    // A license once the sets that need it are gone: the org keeps one a set still needs.
+    () => deleteAll('PermissionSetLicenseAssign', (one) => one.undo.unassignLicense),
     () =>
       updateAll('UserLogin', (one) =>
         one.undo.isFrozen

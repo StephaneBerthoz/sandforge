@@ -284,9 +284,9 @@ export function readUsersApply(stdout: string): UsersApplyAnswer {
 
 /**
  * What a removal of a users run did, as every kind's removal is read: per
- * object, the assignments and the memberships it deleted, by id, and those
- * the org refused; and, of the users, every change it put back and each it
- * kept, with why.
+ * object, the assignments, the permission set licenses and the memberships
+ * it deleted, by id, and those the org refused; and, of the users, every
+ * change it put back and each it kept, with why.
  */
 export interface UsersRemovalAnswer {
   tool: typeof USERS_SCRIPT;
@@ -305,10 +305,11 @@ export interface UsersRemovalAnswer {
 /** The object a change of an access is a record of; none for a change of the user itself. */
 function accessObjectOf(
   change: UsersChange,
-): 'PermissionSetAssignment' | 'GroupMember' | undefined {
+): 'PermissionSetAssignment' | 'PermissionSetLicenseAssign' | 'GroupMember' | undefined {
   if (change.what === 'permissionSet' || change.what === 'permissionSetGroup') {
     return 'PermissionSetAssignment';
   }
+  if (change.what === 'permissionSetLicense') return 'PermissionSetLicenseAssign';
   return change.what === 'group' ? 'GroupMember' : undefined;
 }
 
@@ -382,6 +383,8 @@ export function changeWords(change: UsersChange): string {
       return `permission set ${change.name} ${change.to === 'added' ? 'added' : 'taken back'}`;
     case 'permissionSetGroup':
       return `permission set group ${change.name} ${change.to === 'added' ? 'added' : 'taken back'}`;
+    case 'permissionSetLicense':
+      return `permission set license ${change.name} ${change.to === 'added' ? 'added' : 'taken back'}`;
     case 'group':
       return (
         `${change.type === 'Queue' ? 'queue' : 'group'} ${change.name} ` +
@@ -398,10 +401,11 @@ function toSetUp(answer: Pick<UsersPlanAnswer, 'users'>): UsersPlanAnswer['users
 /**
  * What a users plan counted, read as every kind's is: the users a run would
  * change, as the records it writes — a users run creates no record of its
- * own beside the assignments and memberships it adds, and takes no data
- * storage —, the requests it would send, and the emails Salesforce would send
- * to people. What it would be refused for is the script's own words, with
- * their codes. The licenses it takes are said beside.
+ * own beside the assignments, permission set licenses and memberships it
+ * adds, and takes no data storage —, the requests it would send, and the
+ * emails Salesforce would send to people. What it would be refused for is
+ * the script's own words, with their codes. The licenses and the permission
+ * set licenses it takes are said beside.
  */
 export function usersDryRunCount(answer: UsersDryRunAnswer): EnvDryRunCount {
   const changing = toSetUp(answer).length;
@@ -413,7 +417,9 @@ export function usersDryRunCount(answer: UsersDryRunAnswer): EnvDryRunCount {
     .map(
       (license) =>
         `${license.name}: ${license.used} of ${license.total} used, ${license.toUse} more taken ` +
-        'by the activations and the profiles',
+        (license.permissionSetLicense
+          ? 'by the permission sets that need it'
+          : 'by the activations and the profiles'),
     );
   return {
     objects: [{ object: 'User', wouldCreate: changing }],
@@ -474,9 +480,9 @@ export function usersDriftWhy(resource: string, drift: string): string {
 /**
  * What a users run did, read as every kind's run is: no `User` created —
  * the users are set up, never made —, those the org refused a change of,
- * each named with the org's code and words, and the assignments and
- * memberships it created, which a removal deletes by id. A run refused
- * before its first write says why.
+ * each named with the org's code and words, and the assignments, the
+ * permission set licenses and the memberships it created, which a removal
+ * deletes by id. A run refused before its first write says why.
  */
 export function usersRunCount(answer: UsersApplyAnswer): EnvRunCount {
   const refusedUsers = answer.users.filter((user) => (user.refused ?? []).length > 0);
@@ -485,6 +491,10 @@ export function usersRunCount(answer: UsersApplyAnswer): EnvRunCount {
     0,
   );
   const memberships = answer.users.reduce((sum, user) => sum + user.created.groupMembers.length, 0);
+  const seats = answer.users.reduce(
+    (sum, user) => sum + (user.created.permissionSetLicenseAssignments?.length ?? 0),
+    0,
+  );
   const objects: EnvRunCount['objects'] = [
     {
       object: 'User',
@@ -503,12 +513,15 @@ export function usersRunCount(answer: UsersApplyAnswer): EnvRunCount {
     ...(memberships > 0
       ? [{ object: 'GroupMember', created: memberships, refused: 0, errors: [] }]
       : []),
+    ...(seats > 0
+      ? [{ object: 'PermissionSetLicenseAssign', created: seats, refused: 0, errors: [] }]
+      : []),
   ];
   const wrote = answer.users.some((user) => user.done.length > 0);
   const refusals = answer.refusals ?? [];
   return {
     objects,
-    created: assignments + memberships,
+    created: assignments + memberships + seats,
     ...(!wrote && refusals.length > 0
       ? { refusal: refusals.map((refusal) => refusal.message).join(' ') }
       : {}),

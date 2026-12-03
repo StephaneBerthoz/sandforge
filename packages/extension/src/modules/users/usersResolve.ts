@@ -3,8 +3,9 @@
  * is and whether it may manage users, each username of the file resolved,
  * and what those users hold — their logins, the profiles and licenses a run
  * would take, the permission sets, the groups of them, the groups and the
- * queues the file names, the accesses the users hold already, and the
- * address changes asked of them within the link's life.
+ * queues the file names, the permission set licenses those sets need with
+ * their seats, the accesses the users hold already, and the address changes
+ * asked of them within the link's life.
  *
  * A username resolves without guessing. The org is read for the username as
  * given; failing that, for the usernames that are the given one followed by
@@ -108,6 +109,23 @@ export interface UsersPermissionSetRead {
   licenseId?: string;
 }
 
+/** A permission set license a permission set needs, and its seats. */
+export interface UsersPermissionSetLicenseRead {
+  id: string;
+  developerName: string;
+  /** Its `MasterLabel`, as Setup > Company Information lists it. */
+  label: string;
+  total: number;
+  used: number;
+}
+
+/** Who holds which permission set license: a `PermissionSetLicenseAssign` row. */
+export interface UsersLicenseAssignmentRead {
+  id: string;
+  assigneeId: string;
+  permissionSetLicenseId: string;
+}
+
 export interface UsersPermissionSetGroupRead {
   id: string;
   name: string;
@@ -147,6 +165,8 @@ export interface UsersOrgState {
   profiles?: UsersProfileRead[];
   licenses: UsersLicenseRead[];
   permissionSets: UsersPermissionSetRead[];
+  /** The permission set licenses the permission sets read need, as the org lists them. */
+  permissionSetLicenses: UsersPermissionSetLicenseRead[];
   permissionSetGroups: UsersPermissionSetGroupRead[];
   groups: UsersGroupRead[];
   /** Every name of each kind, read only when a name of the file was not found: what the refusal lists. */
@@ -154,7 +174,7 @@ export interface UsersOrgState {
   assignments: UsersAssignmentRead[];
   memberships: UsersMembershipRead[];
   /** Who holds which permission set license. */
-  licenseAssignments: Array<{ assigneeId: string; permissionSetLicenseId: string }>;
+  licenseAssignments: UsersLicenseAssignmentRead[];
   /** The users, by their first 15 characters, whose address was asked back and awaits its owner. */
   addressesAsked: string[];
   /** The requests the reads took. */
@@ -548,20 +568,45 @@ export async function readUsersState(
         }))
       : [];
 
-  const licenseAssignments = permissionSets.some((set) => set.licenseId?.startsWith('0PL'))
-    ? (
-        await rowsByIds(
-          org,
-          'AssigneeId, PermissionSetLicenseId',
-          'PermissionSetLicenseAssign',
-          'AssigneeId',
-          userIds,
-        )
-      ).map((row) => ({
-        assigneeId: String(row['AssigneeId']),
-        permissionSetLicenseId: String(row['PermissionSetLicenseId']),
-      }))
-    : [];
+  // The permission set licenses the sets need, with their seats: what a run
+  // assigns before a set a user lacks the license of, counted against the free ones.
+  const neededLicenses = permissionSets.flatMap((set) =>
+    set.licenseId?.startsWith('0PL') ? [set.licenseId] : [],
+  );
+  const permissionSetLicenses = (
+    await rowsByIds(
+      org,
+      'Id, DeveloperName, MasterLabel, TotalLicenses, UsedLicenses',
+      'PermissionSetLicense',
+      'Id',
+      neededLicenses,
+    )
+  ).map((row): UsersPermissionSetLicenseRead => ({
+    id: String(row['Id']),
+    developerName: String(row['DeveloperName']),
+    label: text(row['MasterLabel']) ?? String(row['DeveloperName']),
+    total: Number(row['TotalLicenses'] ?? 0),
+    used: Number(row['UsedLicenses'] ?? 0),
+  }));
+  const heldLicenses = previous.some((user) =>
+    user.accesses.some((access) => access.what === 'permissionSetLicense'),
+  );
+  const licenseAssignments =
+    neededLicenses.length > 0 || heldLicenses
+      ? (
+          await rowsByIds(
+            org,
+            'Id, AssigneeId, PermissionSetLicenseId',
+            'PermissionSetLicenseAssign',
+            'AssigneeId',
+            userIds,
+          )
+        ).map((row): UsersLicenseAssignmentRead => ({
+          id: String(row['Id']),
+          assigneeId: String(row['AssigneeId']),
+          permissionSetLicenseId: String(row['PermissionSetLicenseId']),
+        }))
+      : [];
 
   const restoring = resolutions.flatMap((resolution, at) =>
     resolution.kind === 'found' &&
@@ -581,6 +626,7 @@ export async function readUsersState(
     ...(profiles ? { profiles } : {}),
     licenses,
     permissionSets,
+    permissionSetLicenses,
     permissionSetGroups,
     groups,
     knownNames,

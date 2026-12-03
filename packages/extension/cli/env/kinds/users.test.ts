@@ -513,4 +513,67 @@ describe('what the script answers', () => {
     expect(removed.undone).toBe(2);
     expect(removed.kept).toHaveLength(1);
   });
+
+  it('counts a permission set license a run assigned and its removal took back, under its own object', () => {
+    const plan = usersDryRunCount(
+      readUsersPlan(
+        planOf({
+          licenses: [
+            { name: 'Report Builder', total: 2, used: 0, toUse: 1, permissionSetLicense: true },
+          ],
+        }),
+      ),
+    );
+    expect(plan.notes).toEqual([
+      'Report Builder: 0 of 2 used, 1 more taken by the permission sets that need it',
+    ]);
+    expect(
+      changeWords({ what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' }),
+    ).toBe('permission set license ReportBuilderPsl added');
+
+    const run = usersRunCount(
+      applied({
+        users: [
+          {
+            ...applied().users[0]!,
+            created: {
+              permissionSetAssignments: ['0Pa000000000002AAA'],
+              groupMembers: [],
+              permissionSetLicenseAssignments: ['2LA000000000001AAA'],
+            },
+          },
+        ],
+      }),
+    );
+    expect(run.objects).toContainEqual({
+      object: 'PermissionSetLicenseAssign',
+      created: 1,
+      refused: 0,
+      errors: [],
+    });
+    expect(run.created).toBe(2);
+
+    const removed = readUsersRemoval(
+      JSON.stringify({
+        org: ORG,
+        run: 3,
+        status: 'success',
+        users: [
+          {
+            username: 'jane.qa@acme.com.uat',
+            userId: JANE,
+            undone: [
+              { what: 'permissionSet', name: 'Report_Builder', to: 'removed' },
+              { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+            ],
+          },
+        ],
+        apiRequests: 4,
+      }),
+    );
+    expect(removed.result.objects.map((one) => [one.objectApiName, one.deleted])).toEqual([
+      ['PermissionSetAssignment', 1],
+      ['PermissionSetLicenseAssign', 1],
+    ]);
+  });
 });

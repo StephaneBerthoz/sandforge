@@ -283,6 +283,35 @@ describe('what an apply of sandforge users answers, and its removal', () => {
     ]);
   });
 
+  it('reads the permission set license a set needed, by its DeveloperName and its own ids, never a created one found too', () => {
+    const user = applied.users[0];
+    const licensed = (created: string[], found: string[] = []) => ({
+      ...applied,
+      users: [
+        {
+          ...user,
+          done: [
+            { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+            ...(user?.done ?? []),
+          ],
+          created: { ...user?.created, permissionSetLicenseAssignments: created },
+          found: { ...user?.found, permissionSetLicenseAssignments: found },
+        },
+      ],
+    });
+    expect(usersApplyAnswerSchema.safeParse(licensed(['2LA000000000001AAA'])).success).toBe(true);
+    // An answer written before licenses were assigned holds none: still read.
+    expect(usersApplyAnswerSchema.safeParse(applied).success).toBe(true);
+    expect(usersApplyAnswerSchema.safeParse(licensed(['0Pa000000000009AAA'])).success).toBe(false);
+    expect(
+      usersApplyAnswerSchema
+        .safeParse(licensed(['2LA000000000001AAA'], ['2LA000000000001AAA']))
+        .error?.issues.map((i) => i.message),
+    ).toEqual([
+      '2LA000000000001AAA is both created and found there before: an id is one or the other',
+    ]);
+  });
+
   it('reads a write the org refused, by its code and its words, the run partial', () => {
     const partial = {
       ...applied,

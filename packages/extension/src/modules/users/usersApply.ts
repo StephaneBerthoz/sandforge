@@ -8,13 +8,17 @@
  * 2. deactivations, then activations, so that a license given back is free
  *    for the activation after it;
  * 3. freezes and unfreezes (`UserLogin.IsFrozen`);
- * 4. permission sets and their groups, added, then those the environment
- *    holds and the file no longer names, taken back by id;
+ * 4. the permission set licenses the sets need, then permission sets and
+ *    their groups, added — a set whose license the org refused is not sent,
+ *    and is named with that refusal —, then those the environment holds
+ *    and the file no longer names, taken back by id, the sets before their
+ *    licenses;
  * 5. groups and queues, the same, the memberships read again right before
  *    any is added: the org answers a membership added twice with the id of
  *    the one there, as if created, and only what was not there is the run's;
  * 6. addresses, last: a run stopped before has mailed nobody;
- * 7. a read of what it wrote.
+ * 7. a read of what it wrote, the permission set licenses it assigned
+ *    included.
  *
  * After each step the run file says what the run holds, so that a removal
  * takes back what a run cut short created. What the org refuses at a write
@@ -41,6 +45,7 @@ import {
   inChunks,
   soqlList,
   wordsWithoutAddresses,
+  type UsersAccessObject,
   type UsersOrg,
   type UsersSaveResult,
 } from './usersOrg.js';
@@ -48,6 +53,7 @@ import {
   planUsers,
   usersPlanAnswerOf,
   type PlannedUser,
+  type UsersFound,
   type UsersOrgSummary,
   type UsersPlan,
   type UsersPlanOptions,
@@ -108,7 +114,7 @@ interface Working {
   refused: NonNullable<UsersAppliedUser['refused']>;
   /** The accesses the environment holds of the user: carried, created, or not taken back yet. */
   accesses: UsersHeldAccess[];
-  found: { permissionSetAssignments: string[]; groupMembers: string[] };
+  found: UsersFound;
   address?: UsersAddress;
 }
 
@@ -152,20 +158,38 @@ function holds(one: Working): boolean {
   );
 }
 
+/** Ids by the record they are of: the permission set licenses said only when there are some. */
+function idsOf(ids: UsersFound): NonNullable<UsersAppliedUser['found']> {
+  return {
+    permissionSetAssignments: ids.permissionSetAssignments,
+    groupMembers: ids.groupMembers,
+    ...(ids.permissionSetLicenseAssignments.length > 0
+      ? { permissionSetLicenseAssignments: ids.permissionSetLicenseAssignments }
+      : {}),
+  };
+}
+
 function appliedOf(one: Working): UsersAppliedUser {
   const found =
-    one.found.permissionSetAssignments.length > 0 || one.found.groupMembers.length > 0
-      ? { found: one.found }
+    one.found.permissionSetAssignments.length > 0 ||
+    one.found.groupMembers.length > 0 ||
+    one.found.permissionSetLicenseAssignments.length > 0
+      ? { found: idsOf(one.found) }
       : {};
+  const created = (what: (access: UsersHeldAccess) => boolean): string[] =>
+    one.accesses.filter(what).map((access) => access.id);
   return {
     username: one.planned.username,
     userId: one.userId,
     before: one.before,
     done: one.done,
-    created: {
-      permissionSetAssignments: one.accesses.filter((a) => a.what !== 'group').map((a) => a.id),
-      groupMembers: one.accesses.filter((a) => a.what === 'group').map((a) => a.id),
-    },
+    created: idsOf({
+      permissionSetAssignments: created(
+        (a) => a.what === 'permissionSet' || a.what === 'permissionSetGroup',
+      ),
+      groupMembers: created((a) => a.what === 'group'),
+      permissionSetLicenseAssignments: created((a) => a.what === 'permissionSetLicense'),
+    }),
     ...found,
     ...(one.address !== undefined ? { address: one.address } : {}),
     ...(one.refused.length > 0 ? { refused: one.refused } : {}),
@@ -198,10 +222,16 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
             standing: { ...one.current },
             done: [],
             refused: [],
-            accesses: [...one.carried, ...one.writes.unassign, ...one.writes.leave],
+            accesses: [
+              ...one.carried,
+              ...one.writes.unassign,
+              ...one.writes.unassignLicense,
+              ...one.writes.leave,
+            ],
             found: {
               permissionSetAssignments: [...one.found.permissionSetAssignments],
               groupMembers: [...one.found.groupMembers],
+              permissionSetLicenseAssignments: [...one.found.permissionSetLicenseAssignments],
             },
             ...(one.address !== undefined ? { address: one.address } : {}),
           },
@@ -241,6 +271,8 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
   const begun = await store.begin(state.connected.organizationId, bodyOf('running', false));
   const run = begun.run;
   const duplicates = new Set<Working>();
+  /** Per user, the permission set licenses the org refused, by their first 15 characters: the sets needing them are not sent. */
+  const seatsRefused = new Map<Working, Map<string, { code: string; name: string }>>();
 
   /** Update one field of each user of `rows`, as one collection: what the org took, written in. */
   const updateUsers = async (
@@ -300,10 +332,57 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
           one.standing.isFrozen = one.planned.writes.isFrozen ?? one.standing.isFrozen;
         },
       ),
-    // 4. Permission sets and their groups.
+    // 4. The permission set licenses the sets need, then the sets and their groups.
     async () => {
+      const seats = working.flatMap((one) =>
+        one.planned.writes.assignLicense.map((seat) => ({ one, seat })),
+      );
+      if (seats.length > 0) {
+        const answers = await org.create(
+          'PermissionSetLicenseAssign',
+          seats.map(({ one, seat }) => ({
+            AssigneeId: one.userId,
+            PermissionSetLicenseId: seat.licenseId,
+          })),
+        );
+        seats.forEach(({ one, seat }, at) => {
+          const answer = answers[at];
+          const change = changeOf(
+            one.planned,
+            (c) => c.what === 'permissionSetLicense' && c.name === seat.name && c.to === 'added',
+          );
+          if (answer?.success === true && answer.id !== undefined) {
+            one.accesses.push({ id: answer.id, what: 'permissionSetLicense', name: seat.name });
+            one.done.push(change);
+          } else if (answer?.errors[0]?.code === 'DUPLICATE_VALUE') {
+            // Assigned since the plan's read, by someone else: theirs, found by the read after the run.
+          } else {
+            const refused = { change, ...errorOf(answer, usernames) };
+            one.refused.push(refused);
+            const of = seatsRefused.get(one) ?? new Map<string, { code: string; name: string }>();
+            of.set(idKey(seat.licenseId), { code: refused.code, name: seat.name });
+            seatsRefused.set(one, of);
+          }
+        });
+      }
       const rows = working.flatMap((one) =>
-        one.planned.writes.assign.map((assign) => ({ one, assign })),
+        one.planned.writes.assign.flatMap((assign) => {
+          const seat =
+            assign.licenseId !== undefined
+              ? seatsRefused.get(one)?.get(idKey(assign.licenseId))
+              : undefined;
+          if (seat === undefined) return [{ one, assign }];
+          // The org refuses a set to a user without its license: not sent, named with why.
+          one.refused.push({
+            change: changeOf(
+              one.planned,
+              (c) => c.what === assign.what && c.name === assign.name && c.to === 'added',
+            ),
+            code: seat.code,
+            message: `not sent: it needs the permission set license ${seat.name}, which the org refused`,
+          });
+          return [];
+        }),
       );
       if (rows.length > 0) {
         const answers = await org.create(
@@ -331,6 +410,8 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
         });
       }
       await takeBack('PermissionSetAssignment', (one) => one.planned.writes.unassign);
+      // A license is taken back once the sets that need it are.
+      await takeBack('PermissionSetLicenseAssign', (one) => one.planned.writes.unassignLicense);
     },
     // 5. Groups and queues.
     async () => {
@@ -405,7 +486,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
 
   /** Delete by id the accesses the environment holds and the file no longer names. */
   async function takeBack(
-    object: 'PermissionSetAssignment' | 'GroupMember',
+    object: UsersAccessObject,
     of: (one: Working) => readonly UsersHeldAccess[],
   ): Promise<void> {
     const rows = working.flatMap((one) => of(one).map((access) => ({ one, access })));
@@ -458,11 +539,12 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
 }
 
 /**
- * Read what the run wrote: each user's profile, activation and address, and
- * its login where it was frozen or unfrozen. A write the org answered
- * success for and does not hold is said refused; an address asked back is
- * restored only once read without `.invalid`. The assignments the org
- * called duplicates are read for their ids: found there.
+ * Read what the run wrote: each user's profile, activation and address, its
+ * login where it was frozen or unfrozen, and the permission set licenses it
+ * was to be given. A write the org answered success for and does not hold
+ * is said refused; an address asked back is restored only once read without
+ * `.invalid`. The assignments and the licenses the org called duplicates are
+ * read for their ids: found there.
  */
 async function readBack(
   org: UsersOrg,
@@ -535,6 +617,8 @@ async function readBack(
     }
   }
 
+  await readSeatsBack(org, working);
+
   if (duplicates.size === 0) return;
   const rows = await org.query(
     'SELECT Id, AssigneeId, PermissionSetId, PermissionSetGroupId FROM PermissionSetAssignment ' +
@@ -560,6 +644,67 @@ async function readBack(
         !one.found.permissionSetAssignments.includes(id)
       ) {
         one.found.permissionSetAssignments.push(id);
+      }
+    }
+  }
+}
+
+/**
+ * Read the permission set licenses each user was to be given: one the org
+ * answered success for and does not hold is refused after all, `NOT_HELD`,
+ * and held by nothing; one it called a duplicate, assigned by someone else
+ * since the plan, is found there by its id.
+ */
+async function readSeatsBack(org: UsersOrg, working: readonly Working[]): Promise<void> {
+  const seated = working.filter((one) => one.planned.writes.assignLicense.length > 0);
+  const held = new Map<string, Array<{ id: string; licenseId: string }>>();
+  for (const part of inChunks(
+    seated.map((one) => one.userId),
+    200,
+  )) {
+    const rows = await org.query(
+      'SELECT Id, AssigneeId, PermissionSetLicenseId FROM PermissionSetLicenseAssign ' +
+        `WHERE AssigneeId IN ${soqlList(part)}`,
+    );
+    for (const row of rows) {
+      const key = idKey(String(row['AssigneeId']));
+      held.set(key, [
+        ...(held.get(key) ?? []),
+        { id: String(row['Id']), licenseId: String(row['PermissionSetLicenseId']) },
+      ]);
+    }
+  }
+  for (const one of seated) {
+    const seats = held.get(idKey(one.userId)) ?? [];
+    for (const seat of one.planned.writes.assignLicense) {
+      const row = seats.find((each) => idKey(each.licenseId) === idKey(seat.licenseId));
+      const ours = one.accesses.find(
+        (access) => access.what === 'permissionSetLicense' && access.name === seat.name,
+      );
+      if (ours !== undefined) {
+        if (row !== undefined && idKey(row.id) === idKey(ours.id)) continue;
+        one.accesses = one.accesses.filter((access) => access !== ours);
+        const at = one.done.findIndex(
+          (change) => change.what === 'permissionSetLicense' && change.name === seat.name,
+        );
+        if (at < 0) continue;
+        const [change] = one.done.splice(at, 1);
+        one.refused.push({
+          change,
+          code: 'NOT_HELD',
+          message: 'the org answered success, and its read after the run holds the user otherwise',
+        });
+        continue;
+      }
+      const refused = one.refused.some(
+        (each) => each.change.what === 'permissionSetLicense' && each.change.name === seat.name,
+      );
+      if (
+        row !== undefined &&
+        !refused &&
+        !one.found.permissionSetLicenseAssignments.includes(row.id)
+      ) {
+        one.found.permissionSetLicenseAssignments.push(row.id);
       }
     }
   }

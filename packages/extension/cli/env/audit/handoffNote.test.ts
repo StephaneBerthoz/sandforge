@@ -72,6 +72,7 @@ const USERS: UsersApplyAnswer = {
       done: [
         { what: 'email', to: 'awaiting' },
         { what: 'frozen', from: true, to: false },
+        { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
         { what: 'permissionSet', name: 'QA_Tools', to: 'added' },
         { what: 'group', name: 'QA_Team', type: 'Regular', to: 'added' },
       ],
@@ -350,7 +351,7 @@ describe('the handoff note', () => {
     const note = handoffNoteOf(input());
     expect(note).toContain(
       '- `jane.qa@acme.com.uat`: address asked back, awaiting its owner; unfrozen; permission set ' +
-        '`QA_Tools`; public group `QA_Team`.',
+        'license `ReportBuilderPsl`; permission set `QA_Tools`; public group `QA_Team`.',
     );
     expect(note).toContain(
       '- `paul.qa@acme.com.uat`: profile `QA Tester`; activated refused (LICENSE_LIMIT_EXCEEDED).',

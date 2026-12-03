@@ -229,24 +229,32 @@ export function usersDoneOf(record: UsersRunRecord, plan: UsersPlanAnswer): numb
   return done;
 }
 
-/** The object a change writes: a user's row, its login's, an assignment or a membership. */
+/** The object a change writes: a user's row, its login's, an assignment, a license or a membership. */
 function objectOfChange(change: UsersChange): string {
   if (change.what === 'frozen') return 'UserLogin';
   if (change.what === 'group') return 'GroupMember';
   if (change.what === 'permissionSet' || change.what === 'permissionSetGroup') {
     return 'PermissionSetAssignment';
   }
+  if (change.what === 'permissionSetLicense') return 'PermissionSetLicenseAssign';
   return 'User';
 }
 
 /**
  * What a run did per object, as the audit trail records it: the users and
- * logins it updated, the assignments and memberships it created and took
- * back, and what the org refused. Counts alone, never a username.
+ * logins it updated, the assignments, permission set licenses and
+ * memberships it created and took back, and what the org refused. Counts
+ * alone, never a username.
  */
 export function usersAuditObjectsOf(applied: UsersApplyAnswer): AuditObjectCounts[] {
   const counts = new Map<string, AuditObjectCounts>(
-    ['User', 'UserLogin', 'PermissionSetAssignment', 'GroupMember'].map((objectApiName) => [
+    [
+      'User',
+      'UserLogin',
+      'PermissionSetAssignment',
+      'PermissionSetLicenseAssign',
+      'GroupMember',
+    ].map((objectApiName) => [
       objectApiName,
       { objectApiName, created: 0, updated: 0, deleted: 0, failed: 0 },
     ]),
@@ -260,6 +268,8 @@ export function usersAuditObjectsOf(applied: UsersApplyAnswer): AuditObjectCount
     for (const objectApiName of updated) of(objectApiName).updated += 1;
     of('PermissionSetAssignment').created += user.created.permissionSetAssignments.length;
     of('GroupMember').created += user.created.groupMembers.length;
+    of('PermissionSetLicenseAssign').created +=
+      user.created.permissionSetLicenseAssignments?.length ?? 0;
     for (const change of user.done) {
       if ('name' in change && change.to === 'removed') of(objectOfChange(change)).deleted += 1;
     }

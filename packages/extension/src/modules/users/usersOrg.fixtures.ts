@@ -37,6 +37,13 @@
  * A delete of an access that is gone answers `ENTITY_IS_DELETED`, as a
  * permission set assignment's does; no probe has read a `GroupMember`'s.
  *
+ * A permission set license (`PermissionSetLicense`) counts its seats as
+ * `UserLicense` does, `UsedLicenses` live. No probe has written a
+ * `PermissionSetLicenseAssign` yet: the codes this org answers for one — a
+ * seat past the last free one, one the user holds already, a license taken
+ * off a user still assigned a set that needs it, a set assigned to a user
+ * without its license — stand in for the org's, which are to read.
+ *
  * A test-support file (`*.fixtures.ts`): no run ships it.
  */
 
@@ -83,6 +90,16 @@ export interface TestPermissionSet {
   ownedByProfile?: boolean;
 }
 
+/** A permission set license, its seats counted as `UserLicense`'s are. */
+export interface TestPermissionSetLicense {
+  id: string;
+  developerName: string;
+  label?: string;
+  total: number;
+  /** Seats taken by users the org holds outside `licenseAssignments`. */
+  outside?: number;
+}
+
 export interface TestPermissionSetGroup {
   id: string;
   developerName: string;
@@ -114,6 +131,13 @@ export interface TestAuditLine {
   createdDate: string;
 }
 
+/** A `PermissionSetLicenseAssign` row. */
+export interface TestLicenseAssignment {
+  id: string;
+  assigneeId: string;
+  permissionSetLicenseId: string;
+}
+
 /** A write the org was sent, row by row, in the order it came. */
 export interface TestWrite {
   kind: 'create' | 'update' | 'destroy';
@@ -137,8 +161,9 @@ export interface UsersTestOrgSetup {
   groups?: TestGroup[];
   assignments?: TestAssignment[];
   memberships?: TestMembership[];
+  permissionSetLicenses?: TestPermissionSetLicense[];
   /** `PermissionSetLicenseAssign` rows: who holds which permission set license. */
-  licenseAssignments?: Array<{ assigneeId: string; permissionSetLicenseId: string }>;
+  licenseAssignments?: Array<{ id?: string; assigneeId: string; permissionSetLicenseId: string }>;
   auditTrail?: TestAuditLine[];
   /** Rows a page of a read holds: 2,000 unless given. */
   pageSize?: number;
@@ -186,6 +211,15 @@ export const USERS_ORG_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   Group: ['Id', 'Name', 'DeveloperName', 'Type', 'RelatedId', 'Email'],
   GroupMember: ['Id', 'GroupId', 'UserOrGroupId'],
   SetupAuditTrail: ['Id', 'Action', 'Section', 'Display', 'CreatedDate', 'CreatedById'],
+  PermissionSetLicense: [
+    'Id',
+    'DeveloperName',
+    'MasterLabel',
+    'TotalLicenses',
+    'UsedLicenses',
+    'Status',
+    'ExpirationDate',
+  ],
   PermissionSetLicenseAssign: ['Id', 'AssigneeId', 'PermissionSetLicenseId'],
   UserPermissionAccess: [
     'PermissionsManageUsers',
@@ -428,6 +462,8 @@ export interface UsersTestOrg {
   users: TestUser[];
   assignments: TestAssignment[];
   memberships: TestMembership[];
+  /** Who holds which permission set license, live. */
+  licenseAssignments: TestLicenseAssignment[];
   auditTrail: TestAuditLine[];
   /** The used licenses of a license, as `UserLicense.UsedLicenses` answers it. */
   usedLicenses: (licenseId: string) => number;
@@ -451,6 +487,9 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
   const connectedUserId = setup.connectedUserId ?? users[0]?.id ?? '005000000000000AAA';
   const assignments = (setup.assignments ?? []).map((a) => ({ ...a }));
   const memberships = (setup.memberships ?? []).map((m) => ({ ...m }));
+  const licenseAssignments: TestLicenseAssignment[] = (setup.licenseAssignments ?? []).map(
+    (a, at) => ({ ...a, id: a.id ?? newId('2LA', at + 1) }),
+  );
   const auditTrail = (setup.auditTrail ?? []).map((line) => ({ ...line }));
   const columns = new Map(Object.entries(USERS_ORG_COLUMNS).map(([o, c]) => [o, [...c]]));
   const queries: string[] = [];
@@ -469,6 +508,11 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
     (setup.licenses.find((license) => same(license.id, licenseId))?.outside ?? 0) +
     users.filter((user) => user.isActive && profileOf(user.profileId)?.licenseId === licenseId)
       .length;
+  const pslOf = (id: string): TestPermissionSetLicense | undefined =>
+    (setup.permissionSetLicenses ?? []).find((license) => same(license.id, id));
+  const usedSeats = (licenseId: string): number =>
+    (pslOf(licenseId)?.outside ?? 0) +
+    licenseAssignments.filter((a) => same(a.permissionSetLicenseId, licenseId)).length;
 
   /** Each object's rows, as the org answers them, column by column. */
   const tableOf = (object: string): Array<Record<string, unknown>> => {
@@ -549,9 +593,19 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
           Display: line.display,
           CreatedDate: line.createdDate,
         }));
+      case 'PermissionSetLicense':
+        return (setup.permissionSetLicenses ?? []).map((license) => ({
+          Id: license.id,
+          DeveloperName: license.developerName,
+          MasterLabel: license.label ?? license.developerName,
+          TotalLicenses: license.total,
+          UsedLicenses: usedSeats(license.id),
+          Status: 'Active',
+          ExpirationDate: null,
+        }));
       case 'PermissionSetLicenseAssign':
-        return (setup.licenseAssignments ?? []).map((a, at) => ({
-          Id: newId('2LA', at + 1),
+        return licenseAssignments.map((a) => ({
+          Id: a.id,
           AssigneeId: a.assigneeId,
           PermissionSetLicenseId: a.permissionSetLicenseId,
         }));
@@ -736,6 +790,21 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
       (setId && (setup.permissionSets ?? []).some((s) => same(s.id, setId))) ||
       (groupId && (setup.permissionSetGroups ?? []).some((g) => same(g.id, groupId)));
     if (!known) return refused('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id');
+    const needs = setId
+      ? (setup.permissionSets ?? []).find((s) => same(s.id, setId))?.licenseId
+      : undefined;
+    if (
+      needs?.startsWith('0PL') &&
+      !licenseAssignments.some(
+        (a) => same(a.assigneeId, assigneeId) && same(a.permissionSetLicenseId, needs),
+      )
+    ) {
+      return refused(
+        'FIELD_INTEGRITY_EXCEPTION',
+        'The user does not hold the permission set license this permission set requires',
+        ['PermissionSetId'],
+      );
+    }
     const held = assignments.find(
       (a) =>
         same(a.assigneeId, assigneeId) &&
@@ -764,6 +833,37 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
     return { id, success: true, errors: [] };
   };
 
+  const createLicenseAssignment = (row: Record<string, unknown>): Answer => {
+    const assigneeId = String(row['AssigneeId'] ?? '');
+    const licenseId = String(row['PermissionSetLicenseId'] ?? '');
+    if (!users.some((u) => same(u.id, assigneeId))) {
+      return refused('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id', ['AssigneeId']);
+    }
+    const license = pslOf(licenseId);
+    if (!license) {
+      return refused('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id', [
+        'PermissionSetLicenseId',
+      ]);
+    }
+    if (
+      licenseAssignments.some(
+        (a) => same(a.assigneeId, assigneeId) && same(a.permissionSetLicenseId, licenseId),
+      )
+    ) {
+      return refused('DUPLICATE_VALUE', 'duplicate value found: PermissionSetLicenseId', [
+        'AssigneeId',
+        'PermissionSetLicenseId',
+      ]);
+    }
+    if (usedSeats(license.id) >= license.total) {
+      return refused('LICENSE_LIMIT_EXCEEDED', `License Limit Exceeded - ${license.developerName}`);
+    }
+    created += 1;
+    const id = newId('2LA', 100 + created);
+    licenseAssignments.push({ id, assigneeId, permissionSetLicenseId: license.id });
+    return { id, success: true, errors: [] };
+  };
+
   const createMembership = (row: Record<string, unknown>): Answer => {
     const groupId = String(row['GroupId'] ?? '');
     const userId = String(row['UserOrGroupId'] ?? '');
@@ -785,12 +885,34 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
         ? assignments
         : object === 'GroupMember'
           ? memberships
-          : [];
+          : object === 'PermissionSetLicenseAssign'
+            ? licenseAssignments
+            : [];
     if (object === 'User') {
       return refused('INVALID_TYPE_ON_FIELD_IN_RECORD', 'entity type cannot be deleted');
     }
     const at = table.findIndex((row) => same(row.id, id));
     if (at < 0) return refused('ENTITY_IS_DELETED', 'entity is deleted');
+    const seat = object === 'PermissionSetLicenseAssign' ? licenseAssignments[at] : undefined;
+    if (
+      seat &&
+      assignments.some(
+        (a) =>
+          same(a.assigneeId, seat.assigneeId) &&
+          a.permissionSetId !== undefined &&
+          (setup.permissionSets ?? []).some(
+            (s) =>
+              same(s.id, a.permissionSetId ?? '') &&
+              s.licenseId !== undefined &&
+              same(s.licenseId, seat.permissionSetLicenseId),
+          ),
+      )
+    ) {
+      return refused(
+        'DELETE_FAILED',
+        'The user is assigned a permission set that requires this permission set license',
+      );
+    }
     table.splice(at, 1);
     return { id, success: true, errors: [] };
   };
@@ -828,7 +950,9 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
           ? createAssignment(row)
           : object === 'GroupMember'
             ? createMembership(row)
-            : refused('INVALID_TYPE', `cannot create ${object} here`),
+            : object === 'PermissionSetLicenseAssign'
+              ? createLicenseAssignment(row)
+              : refused('INVALID_TYPE', `cannot create ${object} here`),
       ),
     update: (records: Array<Record<string, unknown>>, options?: { allOrNone?: unknown }) =>
       collection('update', object, records, options, (row) =>
@@ -867,6 +991,7 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
     users,
     assignments,
     memberships,
+    licenseAssignments,
     auditTrail,
     usedLicenses,
     confirmAddress: (userId) => {
@@ -906,6 +1031,7 @@ export const ACME = {
   permissionSets: { qaTools: '0PS000000000001AAA', reports: '0PS000000000002AAA' },
   permissionSetGroups: { support: '0PG000000000001AAA' },
   groups: { qaTeam: '00G000000000001AAA', qaQueue: '00G000000000002AAA' },
+  permissionSetLicenses: { reports: '0PL000000000001AAA', console: '0PL000000000002AAA' },
 } as const;
 
 /**
@@ -987,4 +1113,48 @@ export function acmeSetup(over: Partial<UsersTestOrgSetup> = {}): UsersTestOrgSe
     ],
     ...over,
   };
+}
+
+/**
+ * The sandbox above, with permission sets that need a permission set
+ * license: Report_Builder needs Report Builder, 2 seats, none taken;
+ * Console_Tools and Console_Reports need Console, 5 seats, 1 taken outside.
+ */
+export function acmeLicensedSetup(over: Partial<UsersTestOrgSetup> = {}): UsersTestOrgSetup {
+  return acmeSetup({
+    permissionSets: [
+      { id: ACME.permissionSets.qaTools, name: 'QA_Tools' },
+      {
+        id: ACME.permissionSets.reports,
+        name: 'Report_Builder',
+        licenseId: ACME.permissionSetLicenses.reports,
+      },
+      {
+        id: '0PS000000000003AAA',
+        name: 'Console_Tools',
+        licenseId: ACME.permissionSetLicenses.console,
+      },
+      {
+        id: '0PS000000000004AAA',
+        name: 'Console_Reports',
+        licenseId: ACME.permissionSetLicenses.console,
+      },
+    ],
+    permissionSetLicenses: [
+      {
+        id: ACME.permissionSetLicenses.reports,
+        developerName: 'ReportBuilderPsl',
+        label: 'Report Builder',
+        total: 2,
+      },
+      {
+        id: ACME.permissionSetLicenses.console,
+        developerName: 'ConsolePsl',
+        label: 'Console',
+        total: 5,
+        outside: 1,
+      },
+    ],
+    ...over,
+  });
 }

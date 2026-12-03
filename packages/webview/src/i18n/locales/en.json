@@ -9567,6 +9567,7 @@
       "nothingToChange": "nothing to change",
       "nothingChanged": "nothing changed",
       "license": "License {{name}}: {{used}} of {{total}} used, {{toUse}} more taken by this run.",
+      "permissionSetLicense": "Permission set license {{name}}: {{used}} of {{total}} used, {{toUse}} more taken by this run.",
       "refusal": {
         "USERS_LICENSE": "A license the run needs has none left free: see the licenses above.",
         "USERS_PERMISSION_SET_LICENSE": "{{username}}: a permission set needs a license that is not free for this user.",
@@ -9628,6 +9629,8 @@
         "permissionSetRemoved": "permission set {{name}} taken back",
         "permissionSetGroupAdded": "permission set group {{name}} given",
         "permissionSetGroupRemoved": "permission set group {{name}} taken back",
+        "permissionSetLicenseAdded": "permission set license {{name}} given",
+        "permissionSetLicenseRemoved": "permission set license {{name}} taken back",
         "groupAdded": "joins the group {{name}}",
         "groupRemoved": "leaves the group {{name}}",
         "queueAdded": "joins the queue {{name}}",

@@ -3,14 +3,21 @@
  * (`usersResolve.ts`) and what the file asks: a pure function, no org asked.
  *
  * Per user, the changes come in the order a run writes them: profile,
- * activation, freeze, permission sets and their groups, groups and queues,
- * and the address last — a run refused on the way has then mailed nobody.
+ * activation, freeze, the permission set licenses the sets need, permission
+ * sets and their groups, groups and queues, and the address last — a run
+ * refused on the way has then mailed nobody.
  *
  * The file adds; it never takes away. An assignment, a membership or a
  * permission set the file does not name stays, whoever gave it. What the
  * user holds already is found, never created again: a membership inserted
  * twice is answered with the id of the one there, as if created, and a
  * removal would then take back what it never gave.
+ *
+ * A permission set that needs a permission set license the user lacks has it
+ * assigned first: no key of the file asks it, the set does, and the plan
+ * says it as a change of its own, counted against the license's free seats.
+ * Once no set the file names needs it, a run that replaces another takes it
+ * back after the set, as it takes back what it added.
  *
  * A run that replaces another converges on the file from what that one
  * held: it takes back what the environment had added and the file no longer
@@ -20,10 +27,11 @@
  * Before the first write, the plan refuses what the org would refuse or what
  * would harm: a username no user or two users have, a name of profile,
  * permission set or group the org does not hold, a permission set whose
- * license the user would lack, the user connected locked out, more licenses
- * than are free — counted on the whole plan, activations and profiles of
- * every user together —, and the emails Salesforce would send to people
- * unless the line accepts them.
+ * user license the user's profile would not give, the user connected locked
+ * out, more licenses than are free — counted on the whole plan, activations
+ * and profiles of every user together, and the permission set licenses the
+ * sets take —, and the emails Salesforce would send to people unless the
+ * line accepts them.
  */
 
 import {
@@ -63,6 +71,17 @@ export interface UsersAssign {
   what: 'permissionSet' | 'permissionSetGroup';
   name: string;
   setId: string;
+  /** The permission set license the set needs, which the user holds or the run assigns first. */
+  licenseId?: string;
+}
+
+/** A permission set license a run assigns before the set that needs it. */
+export interface UsersLicenseAssign {
+  /** Its DeveloperName. */
+  name: string;
+  licenseId: string;
+  /** The first set the file names that needs it: what a refusal says to take off. */
+  forSet: string;
 }
 
 /** A group or a queue a run adds the user to. */
@@ -79,14 +98,30 @@ export interface UsersWrites {
   isFrozen?: boolean;
   /** The user's `UserLogin`, which a freeze writes. */
   loginId?: string;
+  /** Permission set licenses, assigned before the sets that need them. */
+  assignLicense: UsersLicenseAssign[];
   assign: UsersAssign[];
   /** Assignments the environment created that a run takes back, by id. */
   unassign: UsersHeldAccess[];
+  /** Permission set licenses the environment assigned that a run takes back, after the sets. */
+  unassignLicense: UsersHeldAccess[];
   join: UsersJoin[];
   /** Memberships the environment created that a run takes back, by id. */
   leave: UsersHeldAccess[];
   /** The address without `.invalid`, asked back. */
   email?: string;
+}
+
+/** What a user held already, by id: never created, never taken back. */
+export interface UsersFound {
+  permissionSetAssignments: string[];
+  groupMembers: string[];
+  permissionSetLicenseAssignments: string[];
+}
+
+/** Nothing found. */
+function noneFound(): UsersFound {
+  return { permissionSetAssignments: [], groupMembers: [], permissionSetLicenseAssignments: [] };
 }
 
 /** One user of a plan. */
@@ -111,17 +146,18 @@ export interface PlannedUser {
   target: Partial<UsersStanding>;
   writes: UsersWrites;
   /** What the user held of what the file names, which a run never takes back. */
-  found: { permissionSetAssignments: string[]; groupMembers: string[] };
+  found: UsersFound;
   /** What the run replaced created and the file still names, still there: held on. */
   carried: UsersHeldAccess[];
 }
 
-/** What the activations and the profiles of a plan take of a license. */
+/** What the activations and the profiles of a plan take of a license, or its sets of a permission set license. */
 export interface UsersLicenseUse {
   name: string;
   total: number;
   used: number;
   toUse: number;
+  permissionSetLicense?: true;
 }
 
 export interface UsersPlan {
@@ -238,7 +274,7 @@ function removedOf(access: UsersHeldAccess): UsersChange {
 
 /** An empty set of writes. */
 function noWrites(): UsersWrites {
-  return { assign: [], unassign: [], join: [], leave: [] };
+  return { assignLicense: [], assign: [], unassign: [], unassignLicense: [], join: [], leave: [] };
 }
 
 /** See the module's comment. */
@@ -262,6 +298,8 @@ export function planUsers(
     state.assignments.some((assignment) => sameId(assignment.id, id));
   const membershipPresent = (id: string): boolean =>
     state.memberships.some((membership) => sameId(membership.id, id));
+  const seatPresent = (id: string): boolean =>
+    state.licenseAssignments.some((seat) => sameId(seat.id, id));
 
   /** What the environment wants of each thing a run writes, and the writes and changes it takes. */
   const standings = (
@@ -328,10 +366,29 @@ export function planUsers(
     for (const access of accesses) {
       if (access.what === 'group') {
         if (membershipPresent(access.id)) planned.writes.leave.push(access);
+      } else if (access.what === 'permissionSetLicense') {
+        if (seatPresent(access.id)) planned.writes.unassignLicense.push(access);
       } else if (assignmentPresent(access.id)) {
         planned.writes.unassign.push(access);
       }
     }
+  };
+
+  /** The changes of what a user's writes add and take back, in the order a run writes them. */
+  const accessChanges = (planned: PlannedUser): void => {
+    const { writes, changes } = planned;
+    for (const seat of writes.assignLicense) {
+      changes.push({ what: 'permissionSetLicense', name: seat.name, to: 'added' });
+    }
+    for (const assign of writes.assign) {
+      changes.push({ what: assign.what, name: assign.name, to: 'added' });
+    }
+    for (const access of writes.unassign) changes.push(removedOf(access));
+    for (const access of writes.unassignLicense) changes.push(removedOf(access));
+    for (const join of writes.join) {
+      changes.push({ what: 'group', name: join.name, type: join.type, to: 'added' });
+    }
+    for (const access of writes.leave) changes.push(removedOf(access));
   };
 
   const planned: PlannedUser[] = [];
@@ -347,7 +404,7 @@ export function planUsers(
         emailsToPeople: 0,
         target: {},
         writes: noWrites(),
-        found: { permissionSetAssignments: [], groupMembers: [] },
+        found: noneFound(),
         carried: [],
       });
       if (resolution?.kind === 'two') {
@@ -381,7 +438,7 @@ export function planUsers(
         emailsToPeople: 0,
         target: {},
         writes: noWrites(),
-        found: { permissionSetAssignments: [], groupMembers: [] },
+        found: noneFound(),
         carried: [],
       });
       refusals.push({
@@ -402,7 +459,7 @@ export function planUsers(
       emailsToPeople: 0,
       target: {},
       writes: noWrites(),
-      found: { permissionSetAssignments: [], groupMembers: [] },
+      found: noneFound(),
       carried: [],
     };
 
@@ -450,7 +507,8 @@ export function planUsers(
         (access) => access.what === what && access.name.toLowerCase() === name.toLowerCase(),
       );
 
-    // Permission sets and their groups.
+    // Permission sets and their groups, and the permission set licenses the sets need.
+    const needed = new Map<string, { licenseId: string; forSet: string }>();
     const assignPart = (
       what: 'permissionSet' | 'permissionSetGroup',
       names: readonly string[] | undefined,
@@ -487,6 +545,12 @@ export function planUsers(
           });
           continue;
         }
+        const license = set.licenseId;
+        const seat = license?.startsWith('0PL') ? license : undefined;
+        // Before what the user holds: a set assigned already still needs its license held.
+        if (seat !== undefined && !needed.has(idKey(seat))) {
+          needed.set(idKey(seat), { licenseId: seat, forSet: name });
+        }
         const present = state.assignments.find(
           (assignment) =>
             sameId(assignment.assigneeId, found.id) &&
@@ -500,41 +564,59 @@ export function planUsers(
           else one.found.permissionSetAssignments.push(present.id);
           continue;
         }
-        const license = set.licenseId;
         if (license?.startsWith('100') && !sameId(license, licenseAfter)) {
+          // A user license comes with a profile, and with nothing else.
           const licenseName =
             state.licenses.find((each) => sameId(each.id, license))?.name ?? license;
           refusals.push({
             code: 'USERS_PERMISSION_SET_LICENSE',
             username: user.username,
             message:
-              `${found.username}: permission set ${name} needs the license ${licenseName}, which ` +
-              'this user will not have: assign the permission set license first, in Setup, or ' +
-              'take the set out',
+              `${found.username}: permission set ${name} needs the user license ${licenseName}, ` +
+              'which this user’s profile will not give: give it a profile of that license ' +
+              '(profile), or take the set out',
           });
           continue;
         }
-        if (
-          license?.startsWith('0PL') &&
-          !state.licenseAssignments.some(
-            (each) =>
-              sameId(each.assigneeId, found.id) && sameId(each.permissionSetLicenseId, license),
-          )
-        ) {
-          refusals.push({
-            code: 'USERS_PERMISSION_SET_LICENSE',
-            username: user.username,
-            message:
-              `${found.username}: permission set ${name} needs a permission set license this user ` +
-              'does not hold: assign the permission set license first, in Setup, or take the set out',
-          });
-          continue;
-        }
-        one.writes.assign.push({ what, name, setId: set.id });
+        one.writes.assign.push({
+          what,
+          name,
+          setId: set.id,
+          ...(seat !== undefined ? { licenseId: seat } : {}),
+        });
       }
     };
     assignPart('permissionSet', user.permissionSets);
     assignPart('permissionSetGroup', user.permissionSetGroups);
+
+    // Each permission set license a named set needs: held, else assigned before the set.
+    for (const { licenseId, forSet } of needed.values()) {
+      const present = state.licenseAssignments.find(
+        (seat) =>
+          sameId(seat.assigneeId, found.id) && sameId(seat.permissionSetLicenseId, licenseId),
+      );
+      if (present) {
+        const ours = heldAccesses.find(
+          (access) => access.what === 'permissionSetLicense' && sameId(access.id, present.id),
+        );
+        if (ours) one.carried.push(ours);
+        else one.found.permissionSetLicenseAssignments.push(present.id);
+        continue;
+      }
+      const license = state.permissionSetLicenses.find((each) => sameId(each.id, licenseId));
+      if (!license) {
+        refusals.push({
+          code: 'USERS_PERMISSION_SET_LICENSE',
+          username: user.username,
+          message:
+            `${found.username}: permission set ${forSet} needs the permission set license ` +
+            `${licenseId}, which the org does not list (PermissionSetLicense): assign it in ` +
+            'Setup > Users > the user > Permission Set License Assignments, or take the set out',
+        });
+        continue;
+      }
+      one.writes.assignLicense.push({ name: license.developerName, licenseId: license.id, forSet });
+    }
 
     // Groups and queues.
     for (const name of user.groups ?? []) {
@@ -562,8 +644,10 @@ export function planUsers(
       one.writes.join.push({ name, type: group.type, groupId: group.id });
     }
 
-    // What the environment holds and the file no longer names.
+    // What the environment holds and the file no longer names, or no named set needs.
+    const carried = new Set(one.carried.map((access) => idKey(access.id)));
     const named = (access: UsersHeldAccess): boolean => {
+      if (access.what === 'permissionSetLicense') return carried.has(idKey(access.id));
       const names =
         access.what === 'permissionSet'
           ? user.permissionSets
@@ -576,15 +660,7 @@ export function planUsers(
       heldAccesses.filter((access) => !named(access)),
       one,
     );
-
-    for (const assign of one.writes.assign) {
-      one.changes.push({ what: assign.what, name: assign.name, to: 'added' });
-    }
-    for (const access of one.writes.unassign) one.changes.push(removedOf(access));
-    for (const join of one.writes.join) {
-      one.changes.push({ what: 'group', name: join.name, type: join.type, to: 'added' });
-    }
-    for (const access of one.writes.leave) one.changes.push(removedOf(access));
+    accessChanges(one);
 
     // The address, last.
     if (user.email === 'keep') one.address = 'kept';
@@ -616,14 +692,12 @@ export function planUsers(
       emailsToPeople: 0,
       target: {},
       writes: noWrites(),
-      found: { permissionSetAssignments: [], groupMembers: [] },
+      found: noneFound(),
       carried: [],
     };
     standings(user, held, {}, one);
     takeBack(held.accesses, one);
-    for (const access of [...one.writes.unassign, ...one.writes.leave]) {
-      one.changes.push(removedOf(access));
-    }
+    accessChanges(one);
     planned.push(one);
   }
 
@@ -754,6 +828,17 @@ function licenseUses(
   }
 
   const answered: UsersLicenseUse[] = [];
+  const seats = new Map<string, { takes: number; takers: Map<string, string[]> }>();
+  for (const one of planned) {
+    for (const seat of one.writes.assignLicense) {
+      const key = idKey(seat.licenseId);
+      const use = seats.get(key) ?? { takes: 0, takers: new Map<string, string[]>() };
+      seats.set(key, use);
+      use.takes += 1;
+      const why = `permission set ${seat.forSet}`;
+      use.takers.set(why, [...(use.takers.get(why) ?? []), one.username]);
+    }
+  }
   for (const license of state.licenses) {
     const use = uses.get(idKey(license.id));
     const takes = use ? use.takesFirst + use.takesThen : 0;
@@ -776,6 +861,31 @@ function licenseUses(
       });
     }
   }
+  // A seat of a permission set license is taken by each user it is assigned to; none is given back first.
+  for (const license of state.permissionSetLicenses) {
+    const use = seats.get(idKey(license.id));
+    if (!use) continue;
+    answered.push({
+      name: license.label,
+      total: license.total,
+      used: license.used,
+      toUse: use.takes,
+      permissionSetLicense: true,
+    });
+    if (use.takes > license.total - license.used) {
+      const ways = [...use.takers].map(
+        ([why, usernames]) => `${why} off ${usernames.join(' or ')}`,
+      );
+      refusals.push({
+        code: 'USERS_LICENSE',
+        message:
+          `${license.label} (permission set license): ${license.used} of ${license.total} used, ` +
+          `and the file takes ${use.takes} more: take it back from a user who no longer needs it ` +
+          '(Setup > Users > the user > Permission Set License Assignments), or take ' +
+          ways.join(', or '),
+      });
+    }
+  }
   return answered;
 }
 
@@ -789,7 +899,8 @@ function callsOf(rows: number): number {
 /**
  * The requests a run of `plan` sends after its reads: each step's
  * collections, the read of the memberships right before any is added, and
- * the read of the users and their logins once written.
+ * the read of the users, their logins and the permission set licenses
+ * assigned, once written.
  */
 export function usersRunRequestsOf(plan: UsersPlan): number {
   const count = (test: (one: PlannedUser) => boolean): number => plan.users.filter(test).length;
@@ -809,14 +920,17 @@ export function usersRunRequestsOf(plan: UsersPlan): number {
     callsOf(count((one) => one.writes.isActive === false)) +
     callsOf(count((one) => one.writes.isActive === true)) +
     callsOf(frozen) +
+    callsOf(sum((one) => one.writes.assignLicense.length)) +
     callsOf(sum((one) => one.writes.assign.length)) +
     callsOf(sum((one) => one.writes.unassign.length)) +
+    callsOf(sum((one) => one.writes.unassignLicense.length)) +
     callsOf(joining) +
     callsOf(sum((one) => one.writes.join.length)) +
     callsOf(sum((one) => one.writes.leave.length)) +
     callsOf(count((one) => one.writes.email !== undefined)) +
     callsOf(written) +
-    callsOf(frozen)
+    callsOf(frozen) +
+    callsOf(count((one) => one.writes.assignLicense.length > 0))
   );
 }
 

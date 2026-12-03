@@ -47,6 +47,7 @@ import type { Connection } from 'jsforce';
 import { EMAIL_NOT_PERMITTED } from '../src/modules/forge/targetDeliverability.js';
 import {
   ACME,
+  acmeLicensedSetup,
   acmeSetup,
   usersTestOrg,
   type UsersTestOrg,
@@ -910,6 +911,28 @@ describe('a removal', () => {
     expect(org.assignments).toEqual([]);
     expect(org.memberships).toEqual([]);
     expect(stderr).toContain('removal of run 1 of the users of uat: success');
+  });
+
+  it('says the permission set license a set needs in the plan, the run and the removal, each by name', async () => {
+    const { org } = reach(acmeLicensedSetup());
+    const config = configFile({
+      users: [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
+    });
+
+    expect(await run('plan', '--org', 'uat', '--config', config)).toBe(0);
+    expect(stdout).toContain(
+      '  jane.qa@acme.com.uat (jane.qa@acme.com in the config): permission set license ' +
+        'ReportBuilderPsl added, permission set Report_Builder added',
+    );
+    expect(stdout).toContain('licenses: permission set license Report Builder 0 of 2 used, 1 more');
+    expect(await run('apply', '--org', 'uat', '--config', config, '--yes')).toBe(0);
+    expect(org.licenseAssignments).toHaveLength(1);
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--yes')).toBe(0);
+    expect(stdout).toContain(
+      '  jane.qa@acme.com.uat: permission set Report_Builder taken back, permission set license ' +
+        'ReportBuilderPsl taken back',
+    );
+    expect(org.licenseAssignments).toEqual([]);
   });
 
   it('refuses a run this machine does not keep, exit 1, asking nothing and writing nothing', async () => {

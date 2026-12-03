@@ -8,6 +8,7 @@ import { usersRemoveAnswerSchema, type UsersConfigUser } from '@sandforge/shared
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
 import {
   ACME,
+  acmeLicensedSetup,
   acmeSetup,
   usersTestOrg,
   type UsersTestOrg,
@@ -60,13 +61,13 @@ function storeOf(): UsersRunStore {
 }
 
 /** An org the testers' run was applied to, with its store. */
-async function applied(setup: UsersTestOrgSetup = acmeSetup()) {
+async function applied(setup: UsersTestOrgSetup = acmeSetup(), users = TESTERS) {
   const org = usersTestOrg(setup);
   const store = storeOf();
   const outcome = await applyUsers({
     org: usersOrgOf(org.connection),
     organization: ORG,
-    users: TESTERS,
+    users,
     store,
     acceptUserEmails: true,
     now: () => NOW,
@@ -132,6 +133,46 @@ describe('a removal', () => {
       ],
       ['erp.integration@acme.com.uat', [{ what: 'frozen', from: true, to: false }]],
     ]);
+  });
+
+  it('takes back the set, then the permission set license the run assigned for it', async () => {
+    const { org, store } = await applied(acmeLicensedSetup(), [
+      { username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] },
+    ]);
+
+    const answer = await remove(org, store);
+
+    expect(answer.status).toBe('success');
+    expect(org.writes.map((write) => [write.kind, write.object])).toEqual([
+      ['destroy', 'PermissionSetAssignment'],
+      ['destroy', 'PermissionSetLicenseAssign'],
+    ]);
+    expect(org.assignments).toEqual([]);
+    expect(org.licenseAssignments).toEqual([]);
+    expect(answer.users[0]?.undone).toEqual([
+      { what: 'permissionSet', name: 'Report_Builder', to: 'removed' },
+      { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+    ]);
+  });
+
+  it('never takes back a permission set license the user held before the run', async () => {
+    const { org, store } = await applied(
+      acmeLicensedSetup({
+        licenseAssignments: [
+          {
+            id: '2LA000000000001AAA',
+            assigneeId: ACME.users.jane,
+            permissionSetLicenseId: ACME.permissionSetLicenses.reports,
+          },
+        ],
+      }),
+      [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
+    );
+
+    await remove(org, store);
+
+    expect(org.writes.map((write) => write.object)).toEqual(['PermissionSetAssignment']);
+    expect(org.licenseAssignments.map((seat) => seat.id)).toEqual(['2LA000000000001AAA']);
   });
 
   it('never puts an address asked back under .invalid again, and deletes no user', async () => {

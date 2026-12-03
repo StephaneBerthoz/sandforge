@@ -78,6 +78,13 @@ function changeWords(
           : 'recovery.users.change.permissionSetGroupRemoved',
         { name: change.name },
       );
+    case 'permissionSetLicense':
+      return t(
+        change.to === 'added'
+          ? 'recovery.users.change.permissionSetLicenseAdded'
+          : 'recovery.users.change.permissionSetLicenseRemoved',
+        { name: change.name },
+      );
     case 'group':
       return t(
         change.type === 'Queue'
@@ -179,13 +186,21 @@ const PlanView: React.FC<{
         ))}
       </ul>
       {(plan.licenses ?? []).map((license) => (
-        <p key={license.name} className="text-xs text-text-secondary">
-          {t('recovery.users.license', {
-            name: license.name,
-            used: formatNumber(license.used),
-            total: formatNumber(license.total),
-            toUse: formatNumber(license.toUse),
-          })}
+        <p
+          key={`${license.permissionSetLicense ? 'psl' : 'user'}:${license.name}`}
+          className="text-xs text-text-secondary"
+        >
+          {t(
+            license.permissionSetLicense
+              ? 'recovery.users.permissionSetLicense'
+              : 'recovery.users.license',
+            {
+              name: license.name,
+              used: formatNumber(license.used),
+              total: formatNumber(license.total),
+              toUse: formatNumber(license.toUse),
+            },
+          )}
         </p>
       ))}
       {verdict.blocking.length > 0 && (

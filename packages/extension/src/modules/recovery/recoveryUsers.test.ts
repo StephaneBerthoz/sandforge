@@ -270,6 +270,41 @@ describe('a run of the page', () => {
     expect(JSON.stringify(objects)).not.toContain('jane');
   });
 
+  it('records the permission set licenses a run assigned and took back under their own object', () => {
+    const objects = usersAuditObjectsOf({
+      org: plan().org,
+      run: 3,
+      status: 'success',
+      users: [
+        {
+          ...held('jane.qa@acme.test.uat', JANE).applied,
+          done: [
+            { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+            { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+            { what: 'permissionSetLicense', name: 'ConsolePsl', to: 'removed' },
+          ],
+          created: {
+            permissionSetAssignments: ['0Paxx0000001235AAA'],
+            groupMembers: [],
+            permissionSetLicenseAssignments: ['2LAxx0000001234AAA'],
+          },
+        },
+      ],
+      emailsToPeople: 0,
+      apiRequests: 9,
+    });
+    expect(objects).toEqual([
+      { objectApiName: 'PermissionSetAssignment', created: 1, updated: 0, deleted: 0, failed: 0 },
+      {
+        objectApiName: 'PermissionSetLicenseAssign',
+        created: 1,
+        updated: 0,
+        deleted: 1,
+        failed: 0,
+      },
+    ]);
+  });
+
   it('is told of each run file written, as the run writes it after a step', async () => {
     const written: number[] = [];
     const observed = new ObservedUsersRunStore({ root, guard }, (each) => written.push(each.run));

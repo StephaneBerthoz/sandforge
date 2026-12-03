@@ -8,6 +8,7 @@ import { usersApplyAnswerSchema, type UsersConfigUser } from '@sandforge/shared'
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
 import {
   ACME,
+  acmeLicensedSetup,
   acmeSetup,
   usersTestOrg,
   type UsersTestOrg,
@@ -248,6 +249,145 @@ describe('what the org refuses at the write', () => {
     ]);
     expect(done.record.users[1].after.isActive).toBe(false);
     expect(done.answer.users[0].done).toHaveLength(4);
+  });
+});
+
+describe('the permission set license a permission set needs', () => {
+  const REPORTS: UsersConfigUser[] = [
+    { username: 'jane.qa@acme.com', permissionSets: ['Report_Builder', 'QA_Tools'] },
+  ];
+
+  it('assigns it before the set, keeps it by id, and a removal finds it in the run file', async () => {
+    const { org, outcome } = runOf(acmeLicensedSetup(), { users: REPORTS });
+    const done = await outcome;
+    if (done.kind !== 'applied') throw new Error('refused');
+
+    expect(org.writes.map((write) => [write.kind, write.object, write.rows])).toEqual([
+      [
+        'create',
+        'PermissionSetLicenseAssign',
+        [
+          {
+            AssigneeId: ACME.users.jane,
+            PermissionSetLicenseId: ACME.permissionSetLicenses.reports,
+          },
+        ],
+      ],
+      [
+        'create',
+        'PermissionSetAssignment',
+        [
+          { AssigneeId: ACME.users.jane, PermissionSetId: ACME.permissionSets.reports },
+          { AssigneeId: ACME.users.jane, PermissionSetId: ACME.permissionSets.qaTools },
+        ],
+      ],
+    ]);
+    const seat = org.licenseAssignments[0]?.id;
+    expect(done.answer.status).toBe('success');
+    expect(usersApplyAnswerSchema.parse(done.answer)).toEqual(done.answer);
+    expect(done.answer.users[0]?.done).toEqual([
+      { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+      { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+      { what: 'permissionSet', name: 'QA_Tools', to: 'added' },
+    ]);
+    expect(done.answer.users[0]?.created.permissionSetLicenseAssignments).toEqual([seat]);
+    expect(done.answer.users[0]?.created.permissionSetAssignments).toHaveLength(2);
+    expect(done.record.users[0]?.accesses).toContainEqual({
+      id: seat,
+      what: 'permissionSetLicense',
+      name: 'ReportBuilderPsl',
+    });
+  });
+
+  it('says a license the org answered success for and does not hold NOT_HELD, held by nothing', async () => {
+    const org = usersTestOrg(acmeLicensedSetup());
+    const sobject = org.connection.sobject.bind(org.connection);
+    // The org answers success with an id, and keeps nothing.
+    (org.connection as { sobject: unknown }).sobject = (object: string) =>
+      object === 'PermissionSetLicenseAssign'
+        ? {
+            create: async (rows: unknown[]) =>
+              rows.map(() => ({ id: '2LA000000000999AAA', success: true, errors: [] })),
+          }
+        : sobject(object);
+    const { outcome } = runOf(org, { users: REPORTS });
+    const done = await outcome;
+    if (done.kind !== 'applied') throw new Error('refused');
+
+    expect(done.answer.status).toBe('partial');
+    expect(done.answer.users[0]?.refused).toContainEqual({
+      change: { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+      code: 'NOT_HELD',
+      message: 'the org answered success, and its read after the run holds the user otherwise',
+    });
+    expect(done.answer.users[0]?.created.permissionSetLicenseAssignments ?? []).toEqual([]);
+    expect(done.record.users[0]?.accesses.map((access) => access.what)).not.toContain(
+      'permissionSetLicense',
+    );
+  });
+
+  it('sends no set whose license the org refused, naming it with the license’s refusal', async () => {
+    const setup = acmeLicensedSetup({
+      refuse: ({ object }) =>
+        object === 'PermissionSetLicenseAssign'
+          ? { code: 'LICENSE_LIMIT_EXCEEDED', message: 'License Limit Exceeded - ReportBuilderPsl' }
+          : undefined,
+    });
+    const { org, outcome } = runOf(setup, { users: REPORTS });
+    const done = await outcome;
+    if (done.kind !== 'applied') throw new Error('refused');
+
+    expect(done.answer.status).toBe('partial');
+    expect(org.writes.find((write) => write.object === 'PermissionSetAssignment')?.rows).toEqual([
+      { AssigneeId: ACME.users.jane, PermissionSetId: ACME.permissionSets.qaTools },
+    ]);
+    expect(done.answer.users[0]?.refused).toEqual([
+      {
+        change: { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+        code: 'LICENSE_LIMIT_EXCEEDED',
+        message: 'License Limit Exceeded - ReportBuilderPsl',
+      },
+      {
+        change: { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+        code: 'LICENSE_LIMIT_EXCEEDED',
+        message:
+          'not sent: it needs the permission set license ReportBuilderPsl, which the org refused',
+      },
+    ]);
+    expect(done.answer.users[0]?.done).toEqual([
+      { what: 'permissionSet', name: 'QA_Tools', to: 'added' },
+    ]);
+  });
+
+  it('takes a license the org calls a duplicate as found there, never as created', async () => {
+    const late: { org?: UsersTestOrg } = {};
+    const setup = acmeLicensedSetup({
+      refuse: ({ object }) => {
+        if (
+          object === 'PermissionSetLicenseAssign' &&
+          late.org &&
+          late.org.licenseAssignments.length === 0
+        ) {
+          late.org.licenseAssignments.push({
+            id: '2LA000000000102AAA',
+            assigneeId: ACME.users.jane,
+            permissionSetLicenseId: ACME.permissionSetLicenses.reports,
+          });
+        }
+        return undefined;
+      },
+    });
+    late.org = usersTestOrg(setup);
+    const { outcome } = runOf(late.org, { users: REPORTS });
+    const done = await outcome;
+    if (done.kind !== 'applied') throw new Error('refused');
+
+    expect(done.answer.status).toBe('success');
+    expect(done.answer.users[0]?.created.permissionSetLicenseAssignments ?? []).toEqual([]);
+    expect(done.answer.users[0]?.found?.permissionSetLicenseAssignments).toEqual([
+      '2LA000000000102AAA',
+    ]);
+    expect(done.answer.users[0]?.created.permissionSetAssignments).toHaveLength(2);
   });
 });
 

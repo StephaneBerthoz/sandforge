@@ -2,9 +2,9 @@
  * What `sandforge users` reads and writes of an org, as a jsforce connection
  * gives it: who the connection is, a read of every page of a statement, and
  * the three writes of sObject Collections it sends — `PATCH` of `User` and
- * `UserLogin` rows, `POST` and `DELETE` of `PermissionSetAssignment` and
- * `GroupMember` rows —, each with `allOrNone` false, so that every row is
- * answered on its own.
+ * `UserLogin` rows, `POST` and `DELETE` of `PermissionSetAssignment`,
+ * `PermissionSetLicenseAssign` and `GroupMember` rows —, each with
+ * `allOrNone` false, so that every row is answered on its own.
  *
  * A scratch org answered a collection of `UserLogin` rows freezing two users,
  * then one of `User` rows deactivating them, row by row; an activation past
@@ -31,7 +31,8 @@ export const USERS_COLLECTION_ROWS = 200;
 export type UsersUpdated = 'User' | 'UserLogin';
 
 /** The objects whose rows a run creates and deletes: the accesses it gives. */
-export type UsersAccessObject = 'PermissionSetAssignment' | 'GroupMember';
+export type UsersAccessObject =
+  'PermissionSetAssignment' | 'PermissionSetLicenseAssign' | 'GroupMember';
 
 /** A row as the org answers a read: its columns, a relationship as a nested row. */
 export type UsersRow = Record<string, unknown>;

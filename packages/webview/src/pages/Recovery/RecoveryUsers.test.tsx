@@ -208,6 +208,38 @@ describe('RecoveryUsers', () => {
     expect(screen.getByTestId('recovery-users-apply')).toBeDisabled();
   });
 
+  it('says the permission set license a set needs, given before it, and its seats apart from the user licenses', () => {
+    open();
+    simulateAna(
+      planOfAna({
+        users: [
+          {
+            username: ANA,
+            userId: '005xx0000010001AAA',
+            changes: [
+              { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+              { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+            ],
+          },
+        ],
+        licenses: [
+          { name: 'Report Builder', total: 2, used: 0, toUse: 1, permissionSetLicense: true },
+        ],
+        emailsToPeople: 0,
+        refusals: [],
+      }),
+    );
+
+    const plan = screen.getByTestId('recovery-users-plan');
+    expect(screen.getByTestId('recovery-users-plan-user')).toHaveTextContent(
+      'permission set license ReportBuilderPsl given · permission set Report_Builder given',
+    );
+    expect(plan).toHaveTextContent(
+      'Permission set license Report Builder: 0 of 2 used, 1 more taken by this run.',
+    );
+    expect(plan).not.toHaveTextContent('License Report Builder');
+  });
+
   it('words a refusal no acceptance lifts by its code, and keeps Apply closed', () => {
     open();
     simulateAna(

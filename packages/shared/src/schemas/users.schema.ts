@@ -8,7 +8,9 @@ import { checkpointOrganizationIdSchema } from './checkpoint.schema.js';
  * `.invalid` restored, a user activated, frozen or unfrozen, a profile, the
  * permission sets, the groups of them, the groups and the queues it is given
  * — as a `kind: users` resource of `sandforge.yaml` asks, and what the script
- * answers with `--json`.
+ * answers with `--json`. A permission set that needs a permission set
+ * license the user lacks has that license assigned first: no key asks it,
+ * the set does.
  *
  * Each answer holds ids, names and booleans, never a user's value: no
  * address, no name, no password. SandForge resets no password; once an
@@ -35,6 +37,8 @@ export const USERS_MAX_PERMISSION_SETS = 50;
 export const USERS_MAX_PERMISSION_SET_GROUPS = 20;
 /** The most groups and queues one user joins in one entry. */
 export const USERS_MAX_GROUPS = 50;
+/** The most permission set licenses one user is given in one entry: one per permission set at most. */
+export const USERS_MAX_PERMISSION_SET_LICENSES = USERS_MAX_PERMISSION_SETS;
 
 /**
  * A username, as Salesforce holds one: shaped like an email address, with no
@@ -76,6 +80,13 @@ const permissionSetAssignmentIdSchema = z
     error: 'Not a PermissionSetAssignment Id',
   });
 
+/** A PermissionSetLicenseAssign's Id: what a removal deletes, by it. */
+const permissionSetLicenseAssignIdSchema = z
+  .string()
+  .regex(/^2LA[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/, {
+    error: 'Not a PermissionSetLicenseAssign Id',
+  });
+
 /** A GroupMember's Id: what a removal deletes, by it. */
 const groupMemberIdSchema = z.string().regex(/^011[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/, {
   error: 'Not a GroupMember Id',
@@ -97,6 +108,9 @@ const permissionSetGroupNameSchema = apiNameOf(
 );
 const groupNameSchema = apiNameOf(
   'A group or a queue is named by its API name (DeveloperName), as QA_Team',
+);
+const permissionSetLicenseNameSchema = apiNameOf(
+  'A permission set license is named by its DeveloperName, as SalesConsoleUser',
 );
 
 /**
@@ -301,6 +315,12 @@ export const usersChangeSchema = z.discriminatedUnion('what', [
     name: permissionSetGroupNameSchema,
     to: accessToSchema,
   }),
+  /** The license a permission set needs, assigned before the set and taken back after it. */
+  z.strictObject({
+    what: z.literal('permissionSetLicense'),
+    name: permissionSetLicenseNameSchema,
+    to: accessToSchema,
+  }),
   z.strictObject({
     what: z.literal('group'),
     name: groupNameSchema,
@@ -322,7 +342,12 @@ export type UsersAddress = z.infer<typeof usersAddressSchema>;
 
 /** The most changes one user takes in one run: every key, every access added and taken back. */
 const USERS_MAX_CHANGES =
-  4 + 2 * (USERS_MAX_PERMISSION_SETS + USERS_MAX_PERMISSION_SET_GROUPS + USERS_MAX_GROUPS);
+  4 +
+  2 *
+    (USERS_MAX_PERMISSION_SETS +
+      USERS_MAX_PERMISSION_SET_GROUPS +
+      USERS_MAX_GROUPS +
+      USERS_MAX_PERMISSION_SET_LICENSES);
 
 /** What sets something off as a user or its login is written: a flow, a trigger, a process, a rule. */
 export const USERS_FIRED_KINDS = ['flow', 'trigger', 'process', 'workflowRule'] as const;
@@ -394,13 +419,20 @@ export const usersPlanUserSchema = z.strictObject({
   emailsToPeople: countSchema.optional(),
 });
 
-/** The licenses the activations and the profiles of a plan take, as `UserLicense` counts them. */
+/**
+ * The licenses the activations and the profiles of a plan take, as
+ * `UserLicense` counts them, and the permission set licenses its
+ * permission sets take, as `PermissionSetLicense` counts them.
+ */
 const usersLicenseSchema = z.strictObject({
+  /** A user license's `Name`; a permission set license's `MasterLabel`. */
   name: z.string().min(1).max(255),
   total: countSchema,
   used: countSchema,
   /** The licenses a run would take more. */
   toUse: countSchema,
+  /** A permission set license; absent for a user license. */
+  permissionSetLicense: z.literal(true).optional(),
 });
 
 /** What `sandforge users plan --json` answers, and the dry run of an apply: what a run would do. */
@@ -431,6 +463,11 @@ const usersAccessIdsSchema = z.strictObject({
     .array(permissionSetAssignmentIdSchema)
     .max(USERS_MAX_PERMISSION_SETS + USERS_MAX_PERMISSION_SET_GROUPS),
   groupMembers: z.array(groupMemberIdSchema).max(USERS_MAX_GROUPS),
+  /** Absent when there are none, as in the answers written before licenses were assigned. */
+  permissionSetLicenseAssignments: z
+    .array(permissionSetLicenseAssignIdSchema)
+    .max(USERS_MAX_PERMISSION_SET_LICENSES)
+    .optional(),
 });
 
 /**
@@ -470,8 +507,13 @@ export const usersAppliedUserSchema = z
     const found = new Set([
       ...(user.found?.permissionSetAssignments ?? []),
       ...(user.found?.groupMembers ?? []),
+      ...(user.found?.permissionSetLicenseAssignments ?? []),
     ]);
-    for (const id of [...user.created.permissionSetAssignments, ...user.created.groupMembers]) {
+    for (const id of [
+      ...user.created.permissionSetAssignments,
+      ...user.created.groupMembers,
+      ...(user.created.permissionSetLicenseAssignments ?? []),
+    ]) {
       if (!found.has(id)) continue;
       ctx.addIssue({
         code: 'custom',

@@ -9567,6 +9567,7 @@
       "nothingToChange": "nichts zu ändern",
       "nothingChanged": "nichts geändert",
       "license": "Lizenz {{name}}: {{used}} von {{total}} belegt, {{toUse}} weitere durch diesen Lauf.",
+      "permissionSetLicense": "Berechtigungssatzlizenz {{name}}: {{used}} von {{total}} belegt, {{toUse}} weitere durch diesen Lauf.",
       "refusal": {
         "USERS_LICENSE": "Eine Lizenz, die der Lauf braucht, hat keine freie mehr: siehe die Lizenzen oben.",
         "USERS_PERMISSION_SET_LICENSE": "{{username}}: Ein Berechtigungssatz braucht eine Lizenz, die für diesen Benutzer nicht frei ist.",
@@ -9628,6 +9629,8 @@
         "permissionSetRemoved": "Berechtigungssatz {{name}} entzogen",
         "permissionSetGroupAdded": "Berechtigungssatzgruppe {{name}} vergeben",
         "permissionSetGroupRemoved": "Berechtigungssatzgruppe {{name}} entzogen",
+        "permissionSetLicenseAdded": "Berechtigungssatzlizenz {{name}} vergeben",
+        "permissionSetLicenseRemoved": "Berechtigungssatzlizenz {{name}} entzogen",
         "groupAdded": "tritt der Gruppe {{name}} bei",
         "groupRemoved": "verlässt die Gruppe {{name}}",
         "queueAdded": "tritt der Warteschlange {{name}} bei",

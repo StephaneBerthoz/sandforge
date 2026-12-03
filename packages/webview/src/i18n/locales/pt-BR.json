@@ -9567,6 +9567,7 @@
       "nothingToChange": "nada a mudar",
       "nothingChanged": "nada mudou",
       "license": "Licença {{name}}: {{used}} de {{total}} em uso, mais {{toUse}} tomadas por esta execução.",
+      "permissionSetLicense": "Licença do conjunto de permissões {{name}}: {{used}} de {{total}} em uso, mais {{toUse}} tomadas por esta execução.",
       "refusal": {
         "USERS_LICENSE": "Uma licença de que a execução precisa não tem nenhuma livre: veja as licenças acima.",
         "USERS_PERMISSION_SET_LICENSE": "{{username}}: um conjunto de permissões precisa de uma licença que não está livre para este usuário.",
@@ -9628,6 +9629,8 @@
         "permissionSetRemoved": "conjunto de permissões {{name}} retirado",
         "permissionSetGroupAdded": "grupo de conjuntos de permissões {{name}} atribuído",
         "permissionSetGroupRemoved": "grupo de conjuntos de permissões {{name}} retirado",
+        "permissionSetLicenseAdded": "licença do conjunto de permissões {{name}} atribuída",
+        "permissionSetLicenseRemoved": "licença do conjunto de permissões {{name}} retirada",
         "groupAdded": "entra no grupo {{name}}",
         "groupRemoved": "sai do grupo {{name}}",
         "queueAdded": "entra na fila {{name}}",

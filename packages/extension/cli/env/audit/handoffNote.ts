@@ -115,6 +115,8 @@ function changeWords(change: UsersChange): string {
       return `${change.to === 'added' ? 'permission set' : 'permission set taken off:'} ${code(change.name)}`;
     case 'permissionSetGroup':
       return `${change.to === 'added' ? 'permission set group' : 'permission set group taken off:'} ${code(change.name)}`;
+    case 'permissionSetLicense':
+      return `${change.to === 'added' ? 'permission set license' : 'permission set license taken off:'} ${code(change.name)}`;
     case 'group': {
       const what = change.type === 'Queue' ? 'queue' : 'public group';
       return `${change.to === 'added' ? what : `${what} taken off:`} ${code(change.name)}`;

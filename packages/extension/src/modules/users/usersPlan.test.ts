@@ -3,6 +3,7 @@ import { usersPlanAnswerSchema, type UsersConfigUser } from '@sandforge/shared';
 
 import {
   ACME,
+  acmeLicensedSetup,
   acmeSetup,
   usersTestOrg,
   type TestUser,
@@ -120,6 +121,7 @@ describe('what a run would change', () => {
     expect(plan.users[0].found).toEqual({
       permissionSetAssignments: ['0Pa000000000101AAA'],
       groupMembers: ['011000000000101AAA'],
+      permissionSetLicenseAssignments: [],
     });
   });
 
@@ -407,33 +409,19 @@ describe('what refuses a run before its first write', () => {
     ]);
   });
 
-  it('refuses a permission set whose license the user will not have', async () => {
+  it('refuses a permission set whose user license the user’s profile will not give, naming the way out', async () => {
     const setup = acmeSetup({
       permissionSets: [
         { id: ACME.permissionSets.qaTools, name: 'QA_Tools', licenseId: ACME.licenses.salesforce },
-        {
-          id: ACME.permissionSets.reports,
-          name: 'Report_Builder',
-          licenseId: '0PL000000000001AAA',
-        },
       ],
     });
     const refused = await planOf(
-      [{ username: 'jane.qa@acme.com', permissionSets: ['QA_Tools', 'Report_Builder'] }],
+      [{ username: 'jane.qa@acme.com', permissionSets: ['QA_Tools'] }],
       setup,
     );
     const moved = await planOf(
       [{ username: 'jane.qa@acme.com', profile: 'Standard User', permissionSets: ['QA_Tools'] }],
       setup,
-    );
-    const licensed = await planOf(
-      [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
-      {
-        ...setup,
-        licenseAssignments: [
-          { assigneeId: ACME.users.jane, permissionSetLicenseId: '0PL000000000001AAA' },
-        ],
-      },
     );
 
     expect(refused.plan.refusals).toEqual([
@@ -441,19 +429,200 @@ describe('what refuses a run before its first write', () => {
         code: 'USERS_PERMISSION_SET_LICENSE',
         username: 'jane.qa@acme.com',
         message:
-          'jane.qa@acme.com.uat: permission set QA_Tools needs the license Salesforce, which this ' +
-          'user will not have: assign the permission set license first, in Setup, or take the set out',
+          'jane.qa@acme.com.uat: permission set QA_Tools needs the user license Salesforce, which ' +
+          'this user’s profile will not give: give it a profile of that license (profile), or take ' +
+          'the set out',
       },
+    ]);
+    expect(moved.plan.refusals).toEqual([]);
+  });
+});
+
+describe('the permission set license a permission set needs', () => {
+  const licensed = acmeLicensedSetup;
+
+  it('assigns it before the set, and says what it takes of the free ones', async () => {
+    const { plan, answer } = await planOf(
+      [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
+      licensed(),
+    );
+
+    expect(plan.refusals).toEqual([]);
+    expect(answer.users[0]?.changes).toEqual([
+      { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+      { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+    ]);
+    expect(answer.licenses).toEqual([
+      { name: 'Report Builder', total: 2, used: 0, toUse: 1, permissionSetLicense: true },
+    ]);
+    expect(usersPlanAnswerSchema.parse(answer)).toEqual(answer);
+    // A run adds: the license, the set, and the read of the licenses once written.
+    expect(usersRunRequestsOf(plan)).toBe(3);
+  });
+
+  it('assigns one license for two sets that need it', async () => {
+    const { answer } = await planOf(
+      [{ username: 'jane.qa@acme.com', permissionSets: ['Console_Tools', 'Console_Reports'] }],
+      licensed(),
+    );
+
+    expect(answer.users[0]?.changes).toEqual([
+      { what: 'permissionSetLicense', name: 'ConsolePsl', to: 'added' },
+      { what: 'permissionSet', name: 'Console_Tools', to: 'added' },
+      { what: 'permissionSet', name: 'Console_Reports', to: 'added' },
+    ]);
+    expect(answer.licenses).toEqual([
+      { name: 'Console', total: 5, used: 1, toUse: 1, permissionSetLicense: true },
+    ]);
+  });
+
+  it('assigns nothing to a user who holds the license already, never taking it as the run’s', async () => {
+    const { plan, answer } = await planOf(
+      [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
+      licensed({
+        licenseAssignments: [
+          {
+            id: '2LA000000000001AAA',
+            assigneeId: ACME.users.jane,
+            permissionSetLicenseId: ACME.permissionSetLicenses.reports,
+          },
+        ],
+      }),
+    );
+
+    expect(answer.users[0]?.changes).toEqual([
+      { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+    ]);
+    expect(answer.licenses).toBeUndefined();
+    expect(plan.users[0]?.found).toEqual({
+      permissionSetAssignments: [],
+      groupMembers: [],
+      permissionSetLicenseAssignments: ['2LA000000000001AAA'],
+    });
+  });
+
+  it('refuses more seats than are free, counted on the whole plan, naming each way out', async () => {
+    const { plan } = await planOf(
+      [
+        { username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] },
+        { username: 'paul.qa@acme.com', permissionSets: ['Report_Builder'] },
+      ],
+      licensed({
+        permissionSetLicenses: [
+          {
+            id: ACME.permissionSetLicenses.reports,
+            developerName: 'ReportBuilderPsl',
+            label: 'Report Builder',
+            total: 2,
+            outside: 1,
+          },
+        ],
+      }),
+    );
+
+    expect(plan.refusals).toEqual([
+      {
+        code: 'USERS_LICENSE',
+        message:
+          'Report Builder (permission set license): 1 of 2 used, and the file takes 2 more: take ' +
+          'it back from a user who no longer needs it (Setup > Users > the user > Permission Set ' +
+          'License Assignments), or take permission set Report_Builder off jane.qa@acme.com.uat or ' +
+          'paul.qa@acme.com.uat',
+      },
+    ]);
+  });
+
+  it('refuses a set whose license the org would not say, rather than guess it', async () => {
+    const { plan } = await planOf(
+      [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
+      licensed({ permissionSetLicenses: [] }),
+    );
+
+    expect(plan.refusals).toEqual([
       {
         code: 'USERS_PERMISSION_SET_LICENSE',
         username: 'jane.qa@acme.com',
         message:
-          'jane.qa@acme.com.uat: permission set Report_Builder needs a permission set license this ' +
-          'user does not hold: assign the permission set license first, in Setup, or take the set out',
+          `jane.qa@acme.com.uat: permission set Report_Builder needs the permission set license ` +
+          `${ACME.permissionSetLicenses.reports}, which the org does not list ` +
+          '(PermissionSetLicense): assign it in Setup > Users > the user > Permission Set License ' +
+          'Assignments, or take the set out',
       },
     ]);
-    expect(moved.plan.refusals).toEqual([]);
-    expect(licensed.plan.refusals).toEqual([]);
+  });
+
+  it('holds the license a run it replaces assigned while a named set needs it, and takes it back after the set once none does', async () => {
+    const previous: UsersRunRecord = {
+      version: 1,
+      organizationId: ACME.organizationId,
+      run: 1,
+      status: 'success',
+      startedAt: '2026-11-19T08:00:00.000Z',
+      endedAt: '2026-11-19T08:01:00.000Z',
+      emailsToPeople: 0,
+      users: [
+        {
+          applied: {
+            username: 'jane.qa@acme.com.uat',
+            userId: ACME.users.jane,
+            before: { isActive: true, isFrozen: true, profileId: ACME.profiles.platform },
+            done: [
+              { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+              { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+            ],
+            created: {
+              permissionSetAssignments: ['0Pa000000000201AAA'],
+              groupMembers: [],
+              permissionSetLicenseAssignments: ['2LA000000000201AAA'],
+            },
+          },
+          after: { isActive: true, isFrozen: true, profileId: ACME.profiles.platform },
+          accesses: [
+            { id: '2LA000000000201AAA', what: 'permissionSetLicense', name: 'ReportBuilderPsl' },
+            { id: '0Pa000000000201AAA', what: 'permissionSet', name: 'Report_Builder' },
+          ],
+          inFile: true,
+        },
+      ],
+    };
+    const left = licensed({
+      assignments: [
+        {
+          id: '0Pa000000000201AAA',
+          assigneeId: ACME.users.jane,
+          permissionSetId: ACME.permissionSets.reports,
+        },
+      ],
+      licenseAssignments: [
+        {
+          id: '2LA000000000201AAA',
+          assigneeId: ACME.users.jane,
+          permissionSetLicenseId: ACME.permissionSetLicenses.reports,
+        },
+      ],
+    });
+
+    const kept = await planOf(
+      [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
+      left,
+      { previous },
+    );
+    const dropped = await planOf(
+      [{ username: 'jane.qa@acme.com', permissionSets: ['QA_Tools'] }],
+      left,
+      { previous },
+    );
+
+    expect(kept.answer.users[0]?.changes).toEqual([]);
+    expect(kept.plan.users[0]?.carried.map((access) => access.id)).toEqual([
+      '0Pa000000000201AAA',
+      '2LA000000000201AAA',
+    ]);
+    expect(dropped.answer.users[0]?.changes).toEqual([
+      { what: 'permissionSet', name: 'QA_Tools', to: 'added' },
+      { what: 'permissionSet', name: 'Report_Builder', to: 'removed' },
+      { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'removed' },
+    ]);
   });
 });
 
