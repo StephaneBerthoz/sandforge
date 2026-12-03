@@ -162,8 +162,9 @@ describe('createMonitorOps', () => {
       const health = await ops.healthCheck.computeHealth('org-1');
 
       expect(health.failedJobs).toBe(10);
-      // avg(100, 100, 100, 0) = 75 -> below the healthy threshold (80).
-      expect(health.overall).toBe('degraded');
+      // Ten failed jobs make the jobs signal critical, and the org is never
+      // said better than its worst signal, whatever the three others average.
+      expect(health.overall).toBe('critical');
     });
 
     it('reports the jobs as not read when their query fails', async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { HealthCheck } from './HealthCheck';
+import { HealthCheck, bandedScore } from './HealthCheck';
 import type { HealthSignal, HealthSignalProvider } from './HealthCheck';
 
 function createSignal(overrides?: Partial<HealthSignal>): HealthSignal {
@@ -238,5 +238,49 @@ describe('HealthCheck', () => {
       expect(HealthCheck.statusFromScore(0)).toBe('critical');
       expect(HealthCheck.statusFromScore(25)).toBe('critical');
     });
+  });
+});
+
+describe('the score a signal and the org are given', () => {
+  it('gives a signal 100 while it is OK, 50 to 100 through its warning band, under 50 once critical', () => {
+    // An org at 55% of its API requests and 40% of its storage, no failed job
+    // and no error, read Degraded 76 while its four badges said OK.
+    expect(bandedScore(55, { okUpTo: 60, criticalAbove: 80, zeroAt: 100 })).toBe(100);
+    expect(bandedScore(60, { okUpTo: 60, criticalAbove: 80, zeroAt: 100 })).toBe(100);
+    expect(bandedScore(70, { okUpTo: 60, criticalAbove: 80, zeroAt: 100 })).toBe(75);
+    expect(bandedScore(80, { okUpTo: 60, criticalAbove: 80, zeroAt: 100 })).toBe(50);
+    expect(bandedScore(90, { okUpTo: 60, criticalAbove: 80, zeroAt: 100 })).toBe(25);
+    expect(bandedScore(140, { okUpTo: 60, criticalAbove: 80, zeroAt: 100 })).toBe(0);
+  });
+
+  it('says the org healthy when every signal read is OK, and never better than its worst signal', async () => {
+    const of = (...signals: HealthSignal[]) =>
+      new HealthCheck(signals.map((s) => vi.fn().mockResolvedValue(s))).computeHealth('org-1');
+
+    const allOk = await of(
+      createSignal({ name: 'apiLimits' }),
+      createSignal({ name: 'storage' }),
+      createSignal({ name: 'activeJobs', count: 0 }),
+      createSignal({ name: 'recentErrors', count: 0 }),
+    );
+    expect(allOk).toMatchObject({ overall: 'healthy', score: 100 });
+
+    // One warning among three OK signals averages above 80: the org is still
+    // degraded, as its badge says.
+    const oneWarning = await of(
+      createSignal({ name: 'apiLimits', status: 'warning', score: 90 }),
+      createSignal({ name: 'storage' }),
+      createSignal({ name: 'activeJobs', count: 0 }),
+      createSignal({ name: 'recentErrors', count: 0 }),
+    );
+    expect(oneWarning).toMatchObject({ overall: 'degraded', score: 98 });
+
+    const oneCritical = await of(
+      createSignal({ name: 'apiLimits', status: 'critical', score: 40 }),
+      createSignal({ name: 'storage' }),
+      createSignal({ name: 'activeJobs', count: 0 }),
+      createSignal({ name: 'recentErrors', count: 0 }),
+    );
+    expect(oneCritical).toMatchObject({ overall: 'critical', score: 85 });
   });
 });

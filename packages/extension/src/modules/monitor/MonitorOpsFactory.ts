@@ -20,7 +20,7 @@ import type {
   SandboxRefreshFetch,
   SeenRefreshStore,
 } from './SandboxRefreshTracker.js';
-import { HealthCheck } from './HealthCheck.js';
+import { HealthCheck, bandedScore } from './HealthCheck.js';
 import type { HealthSignalProvider } from './HealthCheck.js';
 import { JobMonitor } from './JobMonitor.js';
 import type { JobInfo } from './JobMonitor.js';
@@ -359,7 +359,7 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
       return {
         name: 'apiLimits',
         status,
-        score: 100 - pct,
+        score: bandedScore(pct, { okUpTo: 60, criticalAbove: 80, zeroAt: 100 }),
         message: `API usage at ${pct}%`,
         percent: pct,
       };
@@ -394,7 +394,7 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
       return {
         name: 'storage',
         status,
-        score: 100 - pct,
+        score: bandedScore(pct, { okUpTo: 70, criticalAbove: 85, zeroAt: 100 }),
         message: `Storage usage at ${pct}%`,
         percent: pct,
       };
@@ -425,7 +425,7 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
         message: `Unable to fetch error logs: ${unreadWhy(err)}`,
       };
     }
-    const score = Math.max(0, 100 - errorCount * 5);
+    const score = bandedScore(errorCount, { okUpTo: 3, criticalAbove: 10, zeroAt: 20 });
     const status =
       errorCount > 10
         ? ('critical' as const)
@@ -474,7 +474,7 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
     try {
       await jobMonitor.fetch(orgId);
       const stats = jobMonitor.getJobStats(orgId);
-      const score = Math.max(0, 100 - stats.failed * 10);
+      const score = bandedScore(stats.failed, { okUpTo: 0, criticalAbove: 5, zeroAt: 10 });
       const status =
         stats.failed > 5
           ? ('critical' as const)

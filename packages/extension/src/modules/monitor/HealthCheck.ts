@@ -29,6 +29,34 @@ export type HealthSignalProvider = (orgId: string) => Promise<HealthSignal>;
 const HEALTHY_THRESHOLD = 80;
 const DEGRADED_THRESHOLD = 50;
 
+/** Where a signal's warning band starts and ends, and where its score reaches 0. */
+export interface ScoreBands {
+  /** Up to this value the signal is OK and scores 100. */
+  okUpTo: number;
+  /** Above this value the signal is critical and scores under 50. */
+  criticalAbove: number;
+  /** From this value on, the signal scores 0. */
+  zeroAt: number;
+}
+
+/**
+ * A signal's score, drawn from the same bands as its status: 100 while it is
+ * OK, 100 down to 50 through its warning band, under 50 once critical. A score
+ * of 100 minus the percent used gave an org at 55% of its API requests and 40%
+ * of its storage, no failed job and no error, "Degraded 76" while its four
+ * badges said OK.
+ */
+export function bandedScore(value: number, bands: ScoreBands): number {
+  const { okUpTo, criticalAbove, zeroAt } = bands;
+  if (value <= okUpTo) return 100;
+  if (value <= criticalAbove) {
+    return Math.round(100 - (50 * (value - okUpTo)) / (criticalAbove - okUpTo));
+  }
+  return Math.max(0, Math.round(50 - (50 * (value - criticalAbove)) / (zeroAt - criticalAbove)));
+}
+
+const STATUS_RANK = { healthy: 0, degraded: 1, critical: 2 } as const;
+
 /**
  * Computes overall org health by aggregating multiple health signal providers.
  * Each provider contributes a score (0-100) and status, which are combined
@@ -46,7 +74,9 @@ export class HealthCheck {
     const signals = await Promise.all(this.providers.map((provider) => provider(orgId)));
 
     const score = HealthCheck.computeScore(signals);
-    const overall = score === null ? 'unknown' : HealthCheck.statusFromScore(score);
+    // Never better than its worst signal: an average can carry one critical
+    // signal past the healthy line, which its own badge does not hide.
+    const overall = score === null ? 'unknown' : HealthCheck.overallOf(score, signals);
 
     const apiSignal = signals.find((s) => s.name === 'apiLimits');
     const storageSignal = signals.find((s) => s.name === 'storage');
@@ -82,6 +112,18 @@ export class HealthCheck {
     }
     const total = read.reduce((sum, s) => sum + s.score, 0);
     return Math.round(total / read.length);
+  }
+
+  /** The worse of the score's status and of the worst signal read. */
+  static overallOf(score: number, signals: HealthSignal[]): 'healthy' | 'degraded' | 'critical' {
+    const fromScore = HealthCheck.statusFromScore(score);
+    const read = signals.filter((s) => s.status !== 'unknown');
+    const fromSignals = read.some((s) => s.status === 'critical')
+      ? 'critical'
+      : read.some((s) => s.status === 'warning')
+        ? 'degraded'
+        : 'healthy';
+    return STATUS_RANK[fromSignals] > STATUS_RANK[fromScore] ? fromSignals : fromScore;
   }
 
   /** Map a numeric score to a health status label */

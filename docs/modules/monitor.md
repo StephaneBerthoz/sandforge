@@ -233,20 +233,23 @@ two buttons, until its recovery is finished on the Back into service page.
 
 Computed by the extension on each dashboard refresh and sent with the rest of
 the dashboard: its score is the one the Health Score tile shows. Four signals,
-each scored out of 100:
+each scored out of 100 from the same bands as its badge: 100 while it is OK,
+from 100 down to 50 through its warning band, under 50 once critical:
 
 - API limits: daily API requests used, from `/limits` -- a warning above 60%,
   critical above 80%
 - Storage: data storage used, from `/limits` -- a warning above 70%, critical
   above 85%
 - Jobs: failed jobs among the 50 most recent `AsyncApexJob` rows the refresh
-  reads, ten points each -- a warning from one, critical above five
+  reads -- a warning from one, critical above five, 0 from ten
 - Recent errors: the `ApexLog` rows of the last 24 hours whose status is not
-  Success, counted by the refresh itself, five points each -- a warning above
-  three, critical above ten
+  Success, counted by the refresh itself -- a warning above three, critical
+  above ten, 0 from twenty
 
 The score is the average of the scores of the signals that could be read, and
-the badge its status: healthy from 80, degraded from 50, critical below. A signal whose data cannot
+the badge its status: healthy from 80, degraded from 50, critical below, and
+never better than the worst signal read -- one critical signal makes the org
+critical, one warning degraded. An org whose four signals are OK scores 100. A signal whose data cannot
 be read is left out of the average, and the badge says unknown when none could
 be read. Failed Jobs shows the number of failed jobs, with how many of the
 latest jobs they were counted among (at most 50); Recent Error Logs shows the

@@ -941,9 +941,10 @@ describe('MonitorOpsHandler', () => {
       };
       expect(response.type).toBe('monitor:data');
       expect(response.payload).not.toHaveProperty('healthReport');
-      // API 7% used, storage 40%, 4 error logs, no job: (93 + 60 + 80 + 100) / 4.
-      expect(response.payload.orgHealthStatus?.score).toBe(83);
-      expect(response.payload.healthScore).toBe(83);
+      // API 7% used and storage 40%, both OK: 100 each. 4 error logs, just
+      // into the warning band (above 3): 93. No job: 100. (100 + 100 + 93 + 100) / 4.
+      expect(response.payload.orgHealthStatus?.score).toBe(98);
+      expect(response.payload.healthScore).toBe(98);
     });
 
     it('handleRefresh includes orgHealthStatus in response', async () => {
