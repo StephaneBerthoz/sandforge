@@ -8,7 +8,7 @@ Extract a business dataset from a UAT sandbox **once**, pseudonymize it determin
 
 1. On the Extract tab, fill in Root object and click Save configuration.
 2. Pick the Source org, then click Run selection: it picks the root records there.
-3. Click Draft rules from the org, review the rules it proposes and approve the fields to keep, then click Run extraction.
+3. Click Draft rules from the org, approve the fields to keep, then click Run extraction.
 4. On the Load tab, pick the Target org (sandbox) to fill, then click Run load.
 5. Read the Post-load verification that follows the load; Verify runs it again.
 

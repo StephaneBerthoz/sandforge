@@ -7007,7 +7007,8 @@
       "pending_other": "{{count}} Vorschläge zum Behalten warten auf Genehmigung: Ihre Felder werden bis dahin geleert.",
       "objectSummary_one": "{{object}}: {{count}} Regel",
       "objectSummary_other": "{{object}}: {{count}} Regeln",
-      "objectPending": "{{count}} zu genehmigen",
+      "objectPending_one": "{{count}} zu genehmigen",
+      "objectPending_other": "{{count}} zu genehmigen",
       "columns": {
         "field": "Feld",
         "rule": "Regel",

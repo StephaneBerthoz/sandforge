@@ -7007,7 +7007,8 @@
       "pending_other": "{{count}} conservations proposées attendent une approbation : leurs champs sont vidés d'ici là.",
       "objectSummary_one": "{{object}} : {{count}} règle",
       "objectSummary_other": "{{object}} : {{count}} règles",
-      "objectPending": "{{count}} à approuver",
+      "objectPending_one": "{{count}} à approuver",
+      "objectPending_other": "{{count}} à approuver",
       "columns": {
         "field": "Champ",
         "rule": "Règle",

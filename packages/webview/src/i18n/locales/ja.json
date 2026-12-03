@@ -6592,7 +6592,7 @@
       "draftFailed": "ルールは作成されませんでした: {{reason}}",
       "pending_other": "保持の提案 {{count}} 件が承認待ちです。承認されるまで、その項目は消去されます。",
       "objectSummary_other": "{{object}}: {{count}} 件のルール",
-      "objectPending": "承認待ち {{count}} 件",
+      "objectPending_other": "承認待ち {{count}} 件",
       "columns": {
         "field": "項目",
         "rule": "ルール",

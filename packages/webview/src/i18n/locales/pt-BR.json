@@ -7007,7 +7007,8 @@
       "pending_other": "{{count}} propostas de manter aguardam aprovação: seus campos ficam vazios até lá.",
       "objectSummary_one": "{{object}}: {{count}} regra",
       "objectSummary_other": "{{object}}: {{count}} regras",
-      "objectPending": "{{count}} a aprovar",
+      "objectPending_one": "{{count}} a aprovar",
+      "objectPending_other": "{{count}} a aprovar",
       "columns": {
         "field": "Campo",
         "rule": "Regra",

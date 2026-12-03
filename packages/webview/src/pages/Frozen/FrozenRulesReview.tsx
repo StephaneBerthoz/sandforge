@@ -106,7 +106,7 @@ export const FrozenRulesReview: React.FC<FrozenRulesReviewProps> = ({
       return next;
     });
   };
-  const count = (basis: keyof FrozenRulesDraftResult['addedByBasis']): number =>
+  const howMany = (basis: keyof FrozenRulesDraftResult['addedByBasis']): number =>
     drafted?.addedByBasis[basis] ?? 0;
 
   return (
@@ -151,11 +151,11 @@ export const FrozenRulesReview: React.FC<FrozenRulesReviewProps> = ({
           </p>
           <p className="text-text-secondary" data-testid="frozen-rules-drafted-counts">
             {t('frozen.rulesReview.draftedCounts', {
-              personal: count('classification') + count('detector') + count('address'),
-              text: count('text'),
-              company: count('company'),
-              value: count('value'),
-              other: count('other'),
+              personal: howMany('classification') + howMany('detector') + howMany('address'),
+              text: howMany('text'),
+              company: howMany('company'),
+              value: howMany('value'),
+              other: howMany('other'),
             })}
           </p>
           {drafted.keptButPersonal.length > 0 && (

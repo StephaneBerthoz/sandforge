@@ -4424,7 +4424,7 @@
     "frozen": {
       "step1": "On the Extract tab, fill in Root object and click Save configuration.",
       "step2": "Pick the Source org, then click Run selection: it picks the root records there.",
-      "step3": "Click Draft rules from the org, review the rules it proposes and approve the fields to keep, then click Run extraction.",
+      "step3": "Click Draft rules from the org, approve the fields to keep, then click Run extraction.",
       "step4": "On the Load tab, pick the Target org (sandbox) to fill, then click Run load.",
       "step5": "Read the Post-load verification that follows the load; Verify runs it again.",
       "tip": "Simulate writes nothing, a load never goes into a production org, and Remove the records this load created deletes them."
@@ -7007,7 +7007,8 @@
       "pending_other": "{{count}} keeps proposed wait for approval: their fields are cleared until then.",
       "objectSummary_one": "{{object}}: {{count}} rule",
       "objectSummary_other": "{{object}}: {{count}} rules",
-      "objectPending": "{{count}} to approve",
+      "objectPending_one": "{{count}} to approve",
+      "objectPending_other": "{{count}} to approve",
       "columns": {
         "field": "Field",
         "rule": "Rule",
