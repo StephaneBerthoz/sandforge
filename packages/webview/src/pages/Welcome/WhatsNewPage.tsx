@@ -79,6 +79,38 @@ const CATEGORY_ICONS: Record<FeatureCategory, React.ReactNode> = {
  * adds no entry here shows no panel at all: from 1.44.3 on, a patch adds none.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
+  '1.87.0': [
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.proof1870',
+      descKey: 'onboarding.whatsNew.proof1870Desc',
+      navigateTo: 'sync',
+    },
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.pseudonyms1870',
+      descKey: 'onboarding.whatsNew.pseudonyms1870Desc',
+      navigateTo: 'sync',
+    },
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.asCode1870',
+      descKey: 'onboarding.whatsNew.asCode1870Desc',
+      navigateTo: 'seed',
+    },
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.hidden1870',
+      descKey: 'onboarding.whatsNew.hidden1870Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.ownObjects1870',
+      descKey: 'onboarding.whatsNew.ownObjects1870Desc',
+      navigateTo: 'seed',
+    },
+  ],
   '1.86.0': [
     {
       category: 'feature',

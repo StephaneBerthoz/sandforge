@@ -5,6 +5,54 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.87.0] - 2026-12-03
+
+Each module proves what it wrote and what it left: copies are read back against their source, anonymization reaches Sync, replays and CSV, and the panel's work becomes a file or a command line.
+
+### Added
+
+- **Forge**: Verify the values reads each copy of an anonymized run against its source record, with an attestation that holds no value nor Id.
+- **Forge**: `--owners same` keeps the owner the target holds as the same user or queue; Review chooses it, and results count owners kept or given to you.
+- **Sync**: Verify what this run wrote, in results, History and `sandforge sync --verify`: records, links, fields the target rewrote, contacts reachable.
+- **Sync**: in the mode everything, or ticked per configuration, Sync writes each personal field as a pseudonym that stays the same from run to run.
+- **Sync, Seed**: configurations and templates export and import as files, and results copy their `npx sandforge` line and their sandforge.yaml resource.
+- **Seed**: Fill opens Generate data on the org's own empty custom objects, ticked; CSV Upload writes emails under .invalid and phones as fictional.
+- **Checkpoint**: a masked replay masks what the org classifies and redacts free text where it stands, as a Forge clone does.
+- **DataOps**: after an erasure or a verified masking, every copy of the org this machine keeps in clear is listed and can be deleted; `dataops copies` too.
+- **Frozen Dataset**: Draft rules from the org writes a rule for each field and a redact for free text; the keeps it proposes are approved one by one.
+- **Compare**: Org overview's Data section and `--op data` say what the target lacks of the source's records, and open Forge on an object left empty.
+- **Forge, Autopilot, DataOps**: the automation question names what Change Data Capture publishes and the triggers and flows on its events.
+- **Back into service**: step 9 and `env audit` name the outbound messages and newer Named Credentials that still call production; a sandbox's Review too.
+- **Environments**: a mask resource takes `verify: true` and the handoff note carries its attestation; `env plan --summary` writes the plan in Markdown.
+- **Reports**: one audit trail for the panel, the command line, MCP tools and pipelines, each run saying where it started; `sandforge audit` reads it.
+- **Users**: a permission set that needs a permission set license gets it assigned first, counted, read back and taken back by remove.
+- **Organizations**: a sandbox's badge names its kind, DEV, DEV PRO, PARTIAL or FULL; a copy of production connected alone leads to Back into service.
+- **Command line**: `npx sandforge` alone opens on four first steps, each `--help` on three examples; under sf, `-o` is the command's own org flag.
+- **MCP and launcher**: `dataops_verify`; `seed_run` takes an Agentforce scenario pack; Use SandForge from your AI agent copies the `claude mcp add` line.
+
+### Changed
+
+- **Checkpoint**: a rewind leaves masked what DataOps masked since its checkpoint, and refuses to bring back a person erased since, unless accepted.
+- **Environments**: `env reset` and `destroy --rewind` refuse on a sandbox while people are at work, unless `--accept-people-at-work` is given.
+- **Environments**: `sandforge env` relays its scripts' lines with a count for each record Id, and says a refused reset once, in its own words.
+- **Home**: Ops (7 days), Recent operations and the launcher's last run read the persisted audit trail; the walkthrough's Fill step waits for a seed.
+- **Command line**: the lines a run prints to take it back run `npx -y sandforge@<version>`; the CI examples run the npm package for a Salesforce project.
+- **Autopilot**: the compliance report counts the records written, names both orgs, and says it reads nothing back: its SHA-256 is a checksum.
+
+### Fixed
+
+- **Monitor**: one health score, the Org Health Check's, which follows its badges: four OK signals read 100, and the org is never better than its worst.
+- **DataOps**: a restore reads back what it wrote and names what the org's automation set again; every delete line `dataops copies` prints runs as printed.
+- **Forge**: `sandforge clone` says how many fields it anonymizes per object, and `--json` names them.
+- **Frozen Dataset**: Redact takes the record's own names and address out of a free text.
+- **Seed**: CSV Upload lists and maps a real org's fields.
+- **Users**: a license Salesforce takes back with the last permission set that needed it is said gone already, and the removal ends a success.
+- **Back into service**: a Developer or Developer Pro sandbox's masking step says nothing was copied; step 9 lists what it read when part fails.
+
+### Removed
+
+- **Monitor**: Apex Insights, Active Sessions and Governance, whose figures were guessed or never measured; `--op sessions` and `--op apex-insights` exit 2.
+
 ## [1.86.0] - 2026-12-02
 
 Masking covers what the org really holds — its classification, free text and field history — proven after the run; a copy names the target's rules before it writes.

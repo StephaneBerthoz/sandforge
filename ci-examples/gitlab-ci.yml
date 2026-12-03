@@ -22,7 +22,7 @@ image: node:22
 
 variables:
   # The release these jobs run: the lines it prints to take a run back name it too.
-  SANDFORGE: sandforge@1.86.0
+  SANDFORGE: sandforge@1.87.0
   # Outside the repository that holds the file: inside it, every command but
   # validate refuses, exit 2. One per job, filled from the cache.
   SANDFORGE_JOURNAL_DIR: $CI_BUILDS_DIR/sandforge-journal-$CI_JOB_ID
