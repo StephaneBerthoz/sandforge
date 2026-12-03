@@ -367,16 +367,18 @@ function auditedOf(users: UsersTestOrg, refreshed: boolean): FakeAuditOrgInit {
           { SiteName: 'SF_Prod', EndpointUrl: 'https://acme.my.salesforce.com/', IsActive: true },
         ],
       },
-      // Copied from production with its endpoint, which only its metadata holds.
+      // Copied from production with its endpoint, which only its metadata
+      // holds; Tooling names it by its label, the listing by its API name.
       WorkflowOutboundMessage: {
         columns: ['Id', 'Name', 'EntityDefinitionId'],
-        rows: [{ Id: '04kxx0000000001', Name: 'Order_To_ERP', EntityDefinitionId: 'Order' }],
+        rows: [{ Id: '04kxx0000000001AAA', Name: 'Order to ERP', EntityDefinitionId: 'Order' }],
       },
     },
     metadata: {
       WorkflowOutboundMessage: [
         {
           fullName: 'Order.Order_To_ERP',
+          id: '04kxx0000000001AAA',
           endpointUrl: 'https://erp.acme.com/ws/orders?key=abc123',
         },
       ],
@@ -528,6 +530,8 @@ function sandboxOf(
       metadata: {
         read: (type: string, names: string[]) =>
           fakeAuditOrg(auditedOf(users, refreshed)).transport.readMetadata?.(type, names),
+        list: (query: { type: string }) =>
+          fakeAuditOrg(auditedOf(users, refreshed)).transport.listMetadata?.(query.type),
       },
     };
     return { session, conn: read as unknown as Connection };

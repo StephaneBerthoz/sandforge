@@ -1419,7 +1419,7 @@ sandforge checkpoint take --org uat --name uat-before-refresh --keep-days 0
 
 ```console
 $ sandforge env audit --file ../uat/sandforge.yaml --org uat --save
-audit of uat (sandbox acme--uat, 00Dxx0000001gPLEAY), 2026-10-25T09:03:30Z, 9 API requests
+audit of uat (sandbox acme--uat, 00Dxx0000001gPLEAY), 2026-10-25T09:03:30Z, 10 API requests
 deliverability: closed — System email only or No access: what runs there emails nobody. Which of the two, no API says.
 scheduled jobs: 2 now, nothing to compare them with: no inventory of acme--uat.sandbox.my.salesforce.com is kept on this machine
   frozen   Weekly digest (Scheduled Apex) runs as erp.integration@acme.com.uat, who is frozen: its next run, 2026-10-31T06:00:00Z, fails
@@ -1512,7 +1512,7 @@ audits: reading the org, nothing written
 audits: 2 scheduled job(s) no longer run, 3 endpoint(s) still name production (below)
 handoff note: /home/dev/.sandforge/handoff/uat-after-refresh/20261026T210600000Z-00Dxx0000002AbCEAU.md
 apply: success; state serial 7
-audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:06:00Z, 9 API requests
+audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:06:00Z, 10 API requests
 deliverability: closed — System email only or No access: what runs there emails nobody. Which of the two, no API says.
 scheduled jobs: 1 now, against the inventory saved on 2026-10-25 from 00Dxx0000001gPLEAY, this sandbox before its refresh
   gone     Nightly ERP sync (Scheduled Apex, 0 0 2 * * ?): scheduled before the refresh, not since
@@ -1699,7 +1699,7 @@ SandForge changes none of what the audits find: Setup, `sf` or the project's dep
 
 ```console
 $ sandforge env audit --file ../uat/sandforge.yaml --org uat --fail-on-findings
-audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:11:00Z, 9 API requests
+audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:11:00Z, 10 API requests
 deliverability: closed — System email only or No access: what runs there emails nobody. Which of the two, no API says.
 scheduled jobs: 1 now, against the inventory saved on 2026-10-25 from 00Dxx0000001gPLEAY, this sandbox before its refresh
   gone     Nightly ERP sync (Scheduled Apex, 0 0 2 * * ?): scheduled before the refresh, not since
