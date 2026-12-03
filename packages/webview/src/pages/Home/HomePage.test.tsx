@@ -919,7 +919,7 @@ describe('HomePage', () => {
     );
     expect(bridgeQueryCalls).toContainEqual({
       requestType: 'reports:audit',
-      payload: { orgId: 'org-1', limit: 5 },
+      payload: { orgId: 'org-1', writesOnly: true, limit: 5 },
       skip: false,
     });
   });
@@ -938,6 +938,47 @@ describe('HomePage', () => {
       'Sync',
       'Forge',
     ]);
+  });
+
+  it('names the runs in flight apart, under no org: a run into another org was listed under the runs that wrote to the org selected', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    useRecentOpsStore.setState({
+      ops: [
+        { id: 'op-2', type: 'forge', label: 'Forge', status: 'running', timestamp: Date.now() },
+      ],
+    });
+    mockRecentRunsState = auditAnswer([auditEntry({ module: 'sync', action: 'sync_execute' })]);
+    render(<HomePage />);
+
+    const running = screen.getByTestId('recent-ops-running');
+    expect(running.textContent).toContain('Running in this window, whatever the org');
+    expect(
+      within(running)
+        .getAllByTestId('recent-op-module')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Forge']);
+    const recorded = screen.getByTestId('recent-ops-recorded');
+    expect(within(recorded).getByTestId('recent-ops-scope').textContent).toBe(
+      'Runs that wrote to DevSandbox, recorded on this machine',
+    );
+    expect(
+      within(recorded)
+        .getAllByTestId('recent-op-module')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Sync']);
+  });
+
+  it('says the recorded runs could not be read while a run is in flight', () => {
+    useRecentOpsStore.setState({
+      ops: [{ id: 'op-2', type: 'sync', label: 'Sync', status: 'running', timestamp: Date.now() }],
+    });
+    mockRecentRunsState = { data: null, loading: false, error: 'boom', refetch: mockRefetch };
+    render(<HomePage />);
+
+    expect(
+      within(screen.getByTestId('recent-ops-recorded')).getByText(/could not be read/),
+    ).toBeDefined();
+    expect(screen.getAllByTestId('recent-op-item')).toHaveLength(1);
   });
 
   it('names a run of a module no page goes by as recorded, and opens Reports on it', () => {

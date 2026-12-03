@@ -4684,7 +4684,8 @@
     },
     "runsFromThisMachine": "Runs that wrote to {{org}}, recorded on this machine",
     "runsFromThisMachineAll": "Runs that wrote to an org, recorded on this machine",
-    "runsNotRead": "The runs recorded on this machine could not be read: Reports says why."
+    "runsNotRead": "The runs recorded on this machine could not be read: Reports says why.",
+    "runningInThisWindow": "Running in this window, whatever the org"
   },
   "commandPalette": {
     "placeholder": "Search commands...",

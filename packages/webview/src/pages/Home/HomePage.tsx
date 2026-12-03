@@ -65,6 +65,9 @@ const STATUS_BADGES: Record<RunStatus, { variant: BadgeVariant; labelKey: string
   unsettled: { variant: 'warning', labelKey: 'home.opStatus.unsettled' },
 };
 
+/** The rows the Recent operations tile lists, the runs in flight first. */
+const RECENT_ROWS = 5;
+
 /** A row of the Recent operations tile: a run in flight in this window, or one the audit trail keeps. */
 interface RunRow {
   id: string;
@@ -149,6 +152,49 @@ const AfterRefreshHero: React.FC<AfterRefreshHeroProps> = ({ hero, next, onOpen 
  * sandbox marked Staging. It is gone: the recommended action counts what the
  * org holds before it says anything.
  */
+/**
+ * The rows of the Recent operations tile, each a button that opens the page
+ * of the module that ran it, where a failed run says why and can be run
+ * again: a "Failed — Sync Contacts" row led nowhere. Each is named by its
+ * module, in the panel's language: the extension's own label is English and
+ * in the present ("Executing forge operation"), whatever became of the run.
+ */
+const RunRows: React.FC<{ rows: readonly RunRow[] }> = ({ rows }) => {
+  const { t } = useTranslation();
+  const navigate = useAppStore((s) => s.navigate);
+  return (
+    <div className="space-y-1.5">
+      {rows.map((op) => (
+        <button
+          type="button"
+          key={op.id}
+          className={cn(
+            'w-full flex items-center gap-2 py-1 px-2 rounded-sm text-xs text-left bg-surface-2',
+            // A ring, not a hover background: the time beside the label fell
+            // under AA on the hover colour.
+            'hover:ring-1 hover:ring-(--sf-accent) transition-shadow',
+          )}
+          onClick={() => navigate(op.route)}
+          title={t('home.openOpModule', { module: t(`nav.${op.route}`) })}
+          data-testid="recent-op-item"
+        >
+          {op.status !== undefined && (
+            <Badge variant={STATUS_BADGES[op.status].variant}>
+              {t(STATUS_BADGES[op.status].labelKey)}
+            </Badge>
+          )}
+          <span className="flex-1 truncate text-text-primary" data-testid="recent-op-module">
+            {op.module !== undefined ? moduleName(t, op.module) : t(`nav.${op.route}`)}
+          </span>
+          <span className="text-text-secondary shrink-0">
+            {formatRelativeTimeI18n(op.timestamp, t, 'home')}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+};
+
 export const HomePage: React.FC = () => {
   const { t } = useTranslation();
   const orgs = useOrgStore((s) => s.orgs);
@@ -183,25 +229,32 @@ export const HomePage: React.FC = () => {
    * The runs that wrote to the org selected, as Reports lists them: kept on
    * this machine across a reload, whichever surface started them. The tile
    * leads with the runs still in flight in this window, which no entry holds
-   * yet.
+   * yet, said apart: a run in flight names no org, and one into another org,
+   * or one that writes to none, was listed under "Runs that wrote to" the org
+   * selected, then gone once it ended.
    */
   const runs = useOrgRuns(selectedOrgId);
-  const recentOpsSlice = useMemo<RunRow[]>(
+  const inFlight = useMemo<RunRow[]>(
     () =>
-      [
-        ...recentOps
-          .filter((op) => op.status === 'running')
-          .map((op) => ({ id: op.id, route: op.type, status: op.status, timestamp: op.timestamp })),
-        ...(runs.recent ?? []).map((run): RunRow => ({
+      recentOps
+        .filter((op) => op.status === 'running')
+        .map((op) => ({ id: op.id, route: op.type, status: op.status, timestamp: op.timestamp }))
+        .slice(0, RECENT_ROWS),
+    [recentOps],
+  );
+  const recordedRows = useMemo<RunRow[]>(
+    () =>
+      (runs.recent ?? [])
+        .map((run): RunRow => ({
           id: run.id,
           route: run.route,
           // Named as recorded when no page goes by it: Reports opens on it.
           ...(run.route === 'reports' ? { module: run.module } : {}),
           ...(run.status !== undefined ? { status: run.status } : {}),
           timestamp: run.timestamp,
-        })),
-      ].slice(0, 5),
-    [recentOps, runs.recent],
+        }))
+        .slice(0, RECENT_ROWS - inFlight.length),
+    [runs.recent, inFlight.length],
   );
   /** What the KPI and the tile count, in words: this org's runs, from this machine. */
   const selectedAlias = connectedOrgs.find((org) => org.id === selectedOrgId);
@@ -572,57 +625,30 @@ export const HomePage: React.FC = () => {
             <h3 className="text-sm font-semibold text-text-primary mb-1">
               {t('home.recentOperations')}
             </h3>
-            <p className="mb-2 text-xs text-text-secondary" data-testid="recent-ops-scope">
-              {runsHint}
-            </p>
             <div data-testid="recent-ops-card">
-              {recentOpsSlice.length === 0 && runs.recent === undefined ? (
-                <Skeleton variant="rect" height="56px" />
-              ) : recentOpsSlice.length === 0 ? (
-                <EmptyState
-                  icon={<Icon name="history" />}
-                  title={t(runs.recent === null ? 'home.runsNotRead' : 'home.noRecentOps')}
-                />
-              ) : (
-                <div className="space-y-1.5">
-                  {/* Each opens the page of the module that ran it, where a
-                      failed run says why and can be run again: a "Failed —
-                      Sync Contacts" row led nowhere. Each is named by its
-                      module, in the panel's language: the extension's own
-                      label is English and in the present ("Executing forge
-                      operation"), whatever became of the run. */}
-                  {recentOpsSlice.map((op) => (
-                    <button
-                      type="button"
-                      key={op.id}
-                      className={cn(
-                        'w-full flex items-center gap-2 py-1 px-2 rounded-sm text-xs text-left bg-surface-2',
-                        // A ring, not a hover background: the time beside
-                        // the label fell under AA on the hover colour.
-                        'hover:ring-1 hover:ring-(--sf-accent) transition-shadow',
-                      )}
-                      onClick={() => navigate(op.route)}
-                      title={t('home.openOpModule', { module: t(`nav.${op.route}`) })}
-                      data-testid="recent-op-item"
-                    >
-                      {op.status !== undefined && (
-                        <Badge variant={STATUS_BADGES[op.status].variant}>
-                          {t(STATUS_BADGES[op.status].labelKey)}
-                        </Badge>
-                      )}
-                      <span
-                        className="flex-1 truncate text-text-primary"
-                        data-testid="recent-op-module"
-                      >
-                        {op.module !== undefined ? moduleName(t, op.module) : t(`nav.${op.route}`)}
-                      </span>
-                      <span className="text-text-secondary shrink-0">
-                        {formatRelativeTimeI18n(op.timestamp, t, 'home')}
-                      </span>
-                    </button>
-                  ))}
+              {inFlight.length > 0 && (
+                <div className="mb-2" data-testid="recent-ops-running">
+                  <p className="mb-1 text-xs text-text-secondary">
+                    {t('home.runningInThisWindow')}
+                  </p>
+                  <RunRows rows={inFlight} />
                 </div>
               )}
+              <div data-testid="recent-ops-recorded">
+                <p className="mb-2 text-xs text-text-secondary" data-testid="recent-ops-scope">
+                  {runsHint}
+                </p>
+                {runs.recent === undefined ? (
+                  <Skeleton variant="rect" height="56px" />
+                ) : runs.recent === null || recordedRows.length === 0 ? (
+                  <EmptyState
+                    icon={<Icon name="history" />}
+                    title={t(runs.recent === null ? 'home.runsNotRead' : 'home.noRecentOps')}
+                  />
+                ) : (
+                  <RunRows rows={recordedRows} />
+                )}
+              </div>
             </div>
           </div>
         </BentoTile>

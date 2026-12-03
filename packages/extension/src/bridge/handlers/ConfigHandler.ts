@@ -31,6 +31,20 @@ const ENV_FILE_EXCLUDE = '**/node_modules/**';
 /** How many files Home names at most: one is all its line plans. */
 const ENV_FILES_LISTED = 5;
 
+/** The file at the root of a workspace folder: the one `sandforge env` reads with no `--file`. */
+const ENV_FILE_AT_ROOT = 'sandforge.yaml';
+
+/**
+ * The files found, each once, in the order Home names them: the root's first,
+ * which `sandforge env` reads with no `--file`, then the shallowest, then by
+ * path. Home plans the first. Sorted by path alone, `examples/` or `.github/`
+ * came before the root's, and Home planned the example.
+ */
+function envFilesInOrder(files: readonly string[]): string[] {
+  const depth = (file: string): number => file.split(/[\\/]/).length;
+  return [...new Set(files)].sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : a > b ? 1 : 0));
+}
+
 /**
  * The workspace this window keeps its Forge templates in: its first folder,
  * the one Forge's own template store is built on (see `forgeComposition`).
@@ -101,9 +115,13 @@ export class ConfigHandler implements DomainHandler {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     try {
       const find = this.deps.services?.findWorkspaceFiles;
-      const files = find ? await find(ENV_FILE_GLOB, ENV_FILE_EXCLUDE, ENV_FILES_LISTED) : [];
+      // The file at the root is looked for apart: the search of every folder
+      // returns its matches in no set order, five at most, and could leave it out.
+      const atRoot = find ? await find(ENV_FILE_AT_ROOT, ENV_FILE_EXCLUDE, 1) : [];
+      const anywhere = find ? await find(ENV_FILE_GLOB, ENV_FILE_EXCLUDE, ENV_FILES_LISTED) : [];
+      const files = envFilesInOrder([...atRoot, ...anywhere]).slice(0, ENV_FILES_LISTED);
       this.deps.broker.postToWebview(
-        buildResponse(this.deps, msg, 'config:env-files:response', { files: [...files].sort() }),
+        buildResponse(this.deps, msg, 'config:env-files:response', { files }),
       );
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'config:env-files', 'config:error', msg, err);

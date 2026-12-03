@@ -4684,7 +4684,8 @@
     },
     "runsFromThisMachine": "Ejecuciones que escribieron en {{org}}, registradas en este equipo",
     "runsFromThisMachineAll": "Ejecuciones que escribieron en una org, registradas en este equipo",
-    "runsNotRead": "No se pudieron leer las ejecuciones registradas en este equipo: Informes dice por qué."
+    "runsNotRead": "No se pudieron leer las ejecuciones registradas en este equipo: Informes dice por qué.",
+    "runningInThisWindow": "En curso en esta ventana, sea cual sea la org"
   },
   "commandPalette": {
     "placeholder": "Buscar comandos...",

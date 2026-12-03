@@ -81,6 +81,42 @@ describe('ConfigHandler', () => {
       expect(find).toHaveBeenCalledWith('**/sandforge.yaml', '**/node_modules/**', 5);
     });
 
+    it('names the file at the root first, then the shallowest: Home planned whichever sorted first, an example before it', async () => {
+      const found = [
+        'examples/sandforge.yaml',
+        '.ci/sandforge.yaml',
+        'sandforge.yaml',
+        'sandbox/deep/sandforge.yaml',
+        'ci/sandforge.yaml',
+      ];
+      const find = vi.fn(async (include: string) =>
+        include === 'sandforge.yaml' ? ['sandforge.yaml'] : found,
+      );
+
+      expect(await envFiles(find)).toEqual({
+        files: [
+          'sandforge.yaml',
+          '.ci/sandforge.yaml',
+          'ci/sandforge.yaml',
+          'examples/sandforge.yaml',
+          'sandbox/deep/sandforge.yaml',
+        ],
+      });
+    });
+
+    it('names the file at the root though the search past it found five others first', async () => {
+      const nested = ['a', 'b', 'c', 'd', 'e'].map((folder) => `${folder}/sandforge.yaml`);
+      const find = vi.fn(async (include: string) =>
+        include === 'sandforge.yaml' ? ['sandforge.yaml'] : nested,
+      );
+
+      const { files } = await envFiles(find);
+
+      expect(files[0]).toBe('sandforge.yaml');
+      expect(files).toHaveLength(5);
+      expect(find).toHaveBeenCalledWith('sandforge.yaml', '**/node_modules/**', 1);
+    });
+
     it('names none where the window has no workspace to search', async () => {
       expect(await envFiles()).toEqual({ files: [] });
     });

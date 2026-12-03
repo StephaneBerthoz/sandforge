@@ -4423,7 +4423,8 @@
     },
     "runsFromThisMachine": "{{org}} に書き込んだ実行（このマシンに記録）",
     "runsFromThisMachineAll": "組織に書き込んだ実行（このマシンに記録）",
-    "runsNotRead": "このマシンに記録された実行を読み込めませんでした。理由はレポートに表示されます。"
+    "runsNotRead": "このマシンに記録された実行を読み込めませんでした。理由はレポートに表示されます。",
+    "runningInThisWindow": "このウィンドウで実行中（組織を問わず）"
   },
   "commandPalette": {
     "placeholder": "コマンドを検索...",
