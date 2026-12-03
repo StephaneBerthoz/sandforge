@@ -110,9 +110,7 @@ function targetOrg(extra: Array<{ object: string; record: Record<string, unknown
       const [, field, list] = /^(\w+) IN \((.*)\)$/.exec(clause) ?? [];
       const described = FIELDS[object]?.find((f) => f.name === field);
       if (described && described.filterable === false) {
-        throw new Error(
-          `INVALID_FIELD: field '${field}' can not be filtered in a query call`,
-        );
+        throw new Error(`INVALID_FIELD: field '${field}' can not be filtered in a query call`);
       }
       const values = new Set(
         [...list.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].toLowerCase()),
@@ -258,7 +256,11 @@ describe('a sync matched on fields', () => {
     }).orchestrated.execute(config([product()]));
 
     const [products] = result.objectResults;
-    expect(products).toMatchObject({ success: 5, failed: 0, upsertSplit: { created: 1, updated: 4 } });
+    expect(products).toMatchObject({
+      success: 5,
+      failed: 0,
+      upsertSplit: { created: 1, updated: 4 },
+    });
     expect(products.matchKey).toEqual({
       fields: ['ProductCode'],
       found: 4,
@@ -292,9 +294,10 @@ describe('a sync matched on fields', () => {
     const target = targetOrg();
     const kept = keepers();
 
-    await orchestrator(target, { creations: kept.creations, idMap: kept.idMap }).orchestrated.execute(
-      config([product()]),
-    );
+    await orchestrator(target, {
+      creations: kept.creations,
+      idMap: kept.idMap,
+    }).orchestrated.execute(config([product()]));
 
     const createdIds = kept.created.flatMap(({ ids }) => ids);
     expect(createdIds).toHaveLength(1);
@@ -440,5 +443,4 @@ describe('what keeps the found records apart from the created ones', () => {
     // Not read as a record of the source's own id.
     expect(remap[T(1)]).toBeUndefined();
   });
-
 });

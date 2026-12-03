@@ -39,7 +39,13 @@ export function matchKeysOfLine(
   for (const value of values) {
     const at = value.indexOf('=');
     const objectApiName = at > 0 ? value.slice(0, at) : '';
-    const fields = at > 0 ? value.slice(at + 1).split(',').map((field) => field.trim()) : [];
+    const fields =
+      at > 0
+        ? value
+            .slice(at + 1)
+            .split(',')
+            .map((field) => field.trim())
+        : [];
     if (
       !API_NAME.test(objectApiName) ||
       fields.length === 0 ||
@@ -47,7 +53,9 @@ export function matchKeysOfLine(
     ) {
       return { refusal: `${MATCH_FLAG} wants "Object=Field[,Field...]", not "${value}".` };
     }
-    const given = objects.find((o) => o.objectApiName.toLowerCase() === objectApiName.toLowerCase());
+    const given = objects.find(
+      (o) => o.objectApiName.toLowerCase() === objectApiName.toLowerCase(),
+    );
     if (!given) {
       return {
         refusal: `${MATCH_FLAG} ${objectApiName}: give the object with --object ${objectApiName} too.`,

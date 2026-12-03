@@ -200,8 +200,15 @@ describe('resolveMatchKeys', () => {
     expect(counted.requests).toBe(2);
 
     const long = fakeTarget([]);
-    const wide = Array.from({ length: 30 }, (_, at) => ({ ProductCode: `${'x'.repeat(250)}${at}` }));
-    await resolveMatchKeys({ objectApiName: 'Product2', fields: CODE, rows: wide, query: long.query });
+    const wide = Array.from({ length: 30 }, (_, at) => ({
+      ProductCode: `${'x'.repeat(250)}${at}`,
+    }));
+    await resolveMatchKeys({
+      objectApiName: 'Product2',
+      fields: CODE,
+      rows: wide,
+      query: long.query,
+    });
     expect(long.statements.length).toBeGreaterThan(1);
     for (const statement of long.statements) {
       const list = /IN \((.*)\)$/.exec(statement)?.[1] ?? '';
@@ -217,13 +224,15 @@ describe('resolveMatchKeys', () => {
       { name: 'CurrencyIsoCode', kind: 'text' },
     ];
     const book = to18('a0Cxx0000000001');
-    const rows = ['a01xx0000000001', 'a01xx0000000002', 'a01xx0000000003'].map(to18).flatMap(
-      (product) => ['USD', 'EUR'].map((CurrencyIsoCode) => ({
-        Pricebook2Id: book,
-        Product2Id: product,
-        CurrencyIsoCode,
-      })),
-    );
+    const rows = ['a01xx0000000001', 'a01xx0000000002', 'a01xx0000000003']
+      .map(to18)
+      .flatMap((product) =>
+        ['USD', 'EUR'].map((CurrencyIsoCode) => ({
+          Pricebook2Id: book,
+          Product2Id: product,
+          CurrencyIsoCode,
+        })),
+      );
 
     await resolveMatchKeys({ objectApiName: 'PricebookEntry', fields, rows, query: target.query });
 

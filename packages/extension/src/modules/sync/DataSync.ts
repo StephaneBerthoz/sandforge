@@ -657,7 +657,9 @@ export class DataSync {
         const firstUnanswered = outcomes.findIndex((outcome) => outcome === undefined);
         throw new WriteCancelledError(
           config.objectApiName,
-          (firstUnanswered < 0 ? outcomes : outcomes.slice(0, firstUnanswered)) as OperationOutcome[],
+          (firstUnanswered < 0
+            ? outcomes
+            : outcomes.slice(0, firstUnanswered)) as OperationOutcome[],
           err.notes,
           err.lookupsLeftOut,
           err.writtenWithoutFields,
@@ -1389,7 +1391,10 @@ function refusedWhole(
   run: SyncWriteRun | undefined,
   message: string,
 ): WriteAnswer {
-  const refused = sourceRecords.map((): OperationOutcome => ({ success: false, errors: [message] }));
+  const refused = sourceRecords.map((): OperationOutcome => ({
+    success: false,
+    errors: [message],
+  }));
   if (run) noteInRun(config, refused, run);
   return { outcomes: refused, notes: [], currencies: [], lookupsLeftOut: [] };
 }

@@ -1594,11 +1594,11 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
                     question.org,
                   )
                 : vscode.l10n.t(
-                  'Left out: {0}, {1} records: {2} did not describe it, so what it takes could not be told.',
-                  objectApiName,
-                  rows,
-                  question.org,
-                ),
+                    'Left out: {0}, {1} records: {2} did not describe it, so what it takes could not be told.',
+                    objectApiName,
+                    rows,
+                    question.org,
+                  ),
     );
   }
   // The rows whose lookup names a record left out, or one held back: the

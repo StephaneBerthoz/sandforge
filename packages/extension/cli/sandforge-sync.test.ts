@@ -631,7 +631,9 @@ describe('--match', () => {
     expect(upsert.objects[0].externalIdField).toBeUndefined();
 
     const update = buildConfig(
-      parseArgs(argv(...PRODUCTS, '--operation', 'update', '--match', 'Product2=ProductCode,Family')),
+      parseArgs(
+        argv(...PRODUCTS, '--operation', 'update', '--match', 'Product2=ProductCode,Family'),
+      ),
     );
     expect(update.objects[0]).toMatchObject({
       operation: 'update',

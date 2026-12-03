@@ -357,7 +357,9 @@ describe('sync objects matched on fields', () => {
   });
 
   it('refuses a key on a bidirectional run', () => {
-    const refusal = refusalOf(keyed({ matchKey: ['AccountNumber'] }, { direction: 'bidirectional' }));
+    const refusal = refusalOf(
+      keyed({ matchKey: ['AccountNumber'] }, { direction: 'bidirectional' }),
+    );
 
     expect(refusal).toContain('writes both ways');
   });

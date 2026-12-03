@@ -511,7 +511,8 @@ export class SyncRunAnonymizer {
       }
       // One field as one name, as every report kept before keys of fields.
       const asRead = selected.matchedAsRead ?? [];
-      if (asRead.length > 0) matchedAsRead[objectApiName] = asRead.length === 1 ? asRead[0] : asRead;
+      if (asRead.length > 0)
+        matchedAsRead[objectApiName] = asRead.length === 1 ? asRead[0] : asRead;
       const read = this.classification?.objects.get(objectApiName);
       if (!read || read.refused !== undefined) unread.push(objectApiName);
     }

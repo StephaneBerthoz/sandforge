@@ -4174,7 +4174,12 @@ export class SyncOrchestrator {
       const target = this.deps.describeTargetFields
         ? await this.deps.describeTargetFields(objectConfig.objectApiName).catch(() => null)
         : null;
-      anonymizer.anonymize(objectConfig, target, syncMatchKeyOf(objectConfig) ?? matchField, mapped);
+      anonymizer.anonymize(
+        objectConfig,
+        target,
+        syncMatchKeyOf(objectConfig) ?? matchField,
+        mapped,
+      );
     }
     const mappedRecords = mapped.map((record) =>
       this.deps.transformPipeline.transformRecord(record, objectConfig),
@@ -4392,7 +4397,9 @@ function linkPairs(
  * on fields: the run writes them as the source holds them.
  */
 function withKeptAsRead(result: SyncObjectResult, keptAsRead: readonly string[]): SyncObjectResult {
-  return result.matchKey ? { ...result, matchKey: { ...result.matchKey, keptAsRead: [...keptAsRead] } } : result;
+  return result.matchKey
+    ? { ...result, matchKey: { ...result.matchKey, keptAsRead: [...keptAsRead] } }
+    : result;
 }
 
 /** A record to create, without the lookups the platform fills in itself. */

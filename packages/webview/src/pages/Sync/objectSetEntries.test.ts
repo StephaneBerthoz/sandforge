@@ -28,9 +28,9 @@ describe('a key of fields', () => {
 
   it('gives the fields of an update or an upsert in the fields mode, and none otherwise', () => {
     const row = objectSetEntryOf({ objectApiName: 'Product2', operation: 'upsert' });
-    expect(matchKeyOfEntry({ ...row, keyMode: 'fields', matchKey: ' ProductCode, ,Family ' })).toEqual(
-      ['ProductCode', 'Family'],
-    );
+    expect(
+      matchKeyOfEntry({ ...row, keyMode: 'fields', matchKey: ' ProductCode, ,Family ' }),
+    ).toEqual(['ProductCode', 'Family']);
     expect(matchKeyOfEntry({ ...row, keyMode: 'externalId', matchKey: 'ProductCode' })).toBe(
       undefined,
     );

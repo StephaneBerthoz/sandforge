@@ -27,16 +27,11 @@ import type { MatchKeyField, MatchKeyKind } from './targetWriteFields.js';
 
 /** The codes a row matched on fields is refused with. */
 export type MatchKeyRefusalCode =
-  | 'MATCH_KEY_AMBIGUOUS'
-  | 'MATCH_KEY_REPEATED'
-  | 'MATCH_KEY_EMPTY'
-  | 'MATCH_KEY_NOT_FOUND';
+  'MATCH_KEY_AMBIGUOUS' | 'MATCH_KEY_REPEATED' | 'MATCH_KEY_EMPTY' | 'MATCH_KEY_NOT_FOUND';
 
 /** What the read of its key found of one row. */
 export type MatchKeyRowOutcome =
-  | { found: string }
-  | { notFound: true }
-  | { refused: MatchKeyRefusalCode; message: string };
+  { found: string } | { notFound: true } | { refused: MatchKeyRefusalCode; message: string };
 
 /** The rows of each outcome, counted. */
 export interface MatchKeyCounts {
@@ -107,7 +102,12 @@ export function keyPartOf(kind: MatchKeyKind, value: unknown): KeyPart | null {
       return { compared: String(number), literal: String(number) };
     }
     case 'boolean': {
-      const flag = value === true || value === 'true' ? true : value === false || value === 'false' ? false : null;
+      const flag =
+        value === true || value === 'true'
+          ? true
+          : value === false || value === 'false'
+            ? false
+            : null;
       return flag === null ? null : { compared: String(flag), literal: String(flag) };
     }
     case 'date':

@@ -446,7 +446,11 @@ export async function targetAccessOf(
         ? 'notUpdateable'
         : undefined;
   if (why) return { refused: { why, message: targetRefusalMessage(objectApiName, why) }, target };
-  if (matchKey && matchKey.fields.length > 0 && (operation === 'upsert' || operation === 'update')) {
+  if (
+    matchKey &&
+    matchKey.fields.length > 0 &&
+    (operation === 'upsert' || operation === 'update')
+  ) {
     const fields = matchKeyFieldsOf(target, matchKey.fields, matchKey.excluded);
     if ('cause' in fields) {
       return {

@@ -227,17 +227,73 @@ describe('a key of fields', () => {
       updateable: true,
       fields: [
         { name: 'Id', type: 'id', filterable: true, updateable: false, idLookup: true },
-        { name: 'ProductCode', type: 'string', createable: true, updateable: true, filterable: true },
+        {
+          name: 'ProductCode',
+          type: 'string',
+          createable: true,
+          updateable: true,
+          filterable: true,
+        },
         { name: 'Family', type: 'picklist', createable: true, updateable: true, filterable: true },
-        { name: 'Description', type: 'textarea', createable: true, updateable: true, filterable: false },
+        {
+          name: 'Description',
+          type: 'textarea',
+          createable: true,
+          updateable: true,
+          filterable: false,
+        },
         { name: 'Notes__c', type: 'string', createable: true, updateable: true, filterable: false },
-        { name: 'Secret__c', type: 'encryptedstring', createable: true, updateable: true, filterable: false },
-        { name: 'Tags__c', type: 'multipicklist', createable: true, updateable: true, filterable: true },
-        { name: 'Launched__c', type: 'datetime', createable: true, updateable: true, filterable: true },
-        { name: 'Weight__c', type: 'double', scale: 2, precision: 8, createable: true, filterable: true },
-        { name: 'Units__c', type: 'double', scale: 0, precision: 8, createable: true, filterable: true },
-        { name: 'Margin__c', type: 'currency', calculated: true, createable: false, filterable: true },
-        { name: 'Pricebook__c', type: 'reference', createable: true, updateable: false, filterable: true },
+        {
+          name: 'Secret__c',
+          type: 'encryptedstring',
+          createable: true,
+          updateable: true,
+          filterable: false,
+        },
+        {
+          name: 'Tags__c',
+          type: 'multipicklist',
+          createable: true,
+          updateable: true,
+          filterable: true,
+        },
+        {
+          name: 'Launched__c',
+          type: 'datetime',
+          createable: true,
+          updateable: true,
+          filterable: true,
+        },
+        {
+          name: 'Weight__c',
+          type: 'double',
+          scale: 2,
+          precision: 8,
+          createable: true,
+          filterable: true,
+        },
+        {
+          name: 'Units__c',
+          type: 'double',
+          scale: 0,
+          precision: 8,
+          createable: true,
+          filterable: true,
+        },
+        {
+          name: 'Margin__c',
+          type: 'currency',
+          calculated: true,
+          createable: false,
+          filterable: true,
+        },
+        {
+          name: 'Pricebook__c',
+          type: 'reference',
+          createable: true,
+          updateable: false,
+          filterable: true,
+        },
       ],
     });
 
@@ -293,7 +349,9 @@ describe('a key of fields', () => {
   });
 
   it('offers to match on a field when it refuses an upsert key the target does not match on', () => {
-    expect(targetRefusalMessage('Account', 'notAKey', 'Name')).toContain('or match on it as a field');
+    expect(targetRefusalMessage('Account', 'notAKey', 'Name')).toContain(
+      'or match on it as a field',
+    );
   });
 });
 
