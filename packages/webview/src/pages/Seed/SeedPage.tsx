@@ -99,7 +99,9 @@ export const SeedPage: React.FC = () => {
    * or when the org would not say, the gallery does. CRM Starter filled a
    * developer's accounts and contacts, and their own objects stayed empty.
    */
-  const fillOrgId = intent?.seedMode === 'fill' ? (intent.targetOrgId ?? '') : '';
+  const [fillOrgId, setFillOrgId] = useState(() =>
+    intent?.seedMode === 'fill' ? (intent.targetOrgId ?? '') : '',
+  );
   const fillRead = useOwnObjects(fillOrgId);
   /** Whether the fill landed, or none was asked: until then the page says it reads the org. */
   const [fillLanded, setFillLanded] = useState(fillOrgId === '');
@@ -109,7 +111,7 @@ export const SeedPage: React.FC = () => {
     if (fillLanded || !fillRead.settled) return;
     const empty = emptyOwnObjects(fillRead.objects ?? []);
     if (empty.length > 0) {
-      setGenerateStart({ orgId: fillOrgId, objects: empty });
+      setGenerateStart({ orgId: fillOrgId, objects: empty, ownObjects: fillRead.objects });
       setSeedMode('generate');
     }
     setFillLanded(true);
@@ -216,6 +218,30 @@ export const SeedPage: React.FC = () => {
       setScenario({ kind: 'picked', picked: { pack, source: { kind: 'draft' } } }),
     [],
   );
+  /*
+   * A fill asked once the page is up: the launcher's hero on a Seed panel
+   * already open, or whose page drew before the request reached it. Taken on
+   * the start with nothing under way only: a wizard opened, a template's run
+   * or a scenario keeps its place.
+   */
+  const pendingIntent = useAppStore((s) => s.navigationIntent);
+  const quickSeedIdle = quickSeed.phase === 'idle';
+  useEffect(() => {
+    if (pendingIntent === intent || pendingIntent?.route !== 'seed') return;
+    if (pendingIntent.seedMode !== 'fill' || !pendingIntent.targetOrgId) return;
+    clearNavigationIntent();
+    if (seedMode !== 'start' || !quickSeedIdle || scenario !== null || generateOpened) return;
+    setFillOrgId(pendingIntent.targetOrgId);
+    setFillLanded(false);
+  }, [
+    pendingIntent,
+    intent,
+    clearNavigationIntent,
+    seedMode,
+    quickSeedIdle,
+    scenario,
+    generateOpened,
+  ]);
   /*
    * Back from a scenario, the gallery is drawn in its place and the button
    * pressed went with it: the keyboard goes back to the card it was opened

@@ -364,6 +364,13 @@ test.describe('Module launcher', () => {
     expect(await navigatedRoutes(page)).toEqual(['seed']);
     const selected = await posted(page, 'sidebar:selectOrg');
     expect(selected.at(-1)?.payload).toEqual({ orgId: (MOCK_ORGS[0] as { id: string }).id });
+    // Seed is asked to fill it: its wizard on the org's own empty objects,
+    // which Seed reads, else its gallery.
+    const navigated = await posted(page, 'sidebar:navigate');
+    expect(navigated.at(-1)?.payload).toEqual({
+      route: 'seed',
+      intent: { seedMode: 'fill', targetOrgId: (MOCK_ORGS[0] as { id: string }).id },
+    });
   });
 
   test('with no org, the first card opens Organizations on the import or the browser login', async ({

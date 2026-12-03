@@ -98,7 +98,7 @@ const mockOrgs: SalesforceOrg[] = [
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#0070d2', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '59.0', edition: 'Developer Edition', features: [] },
+    metadata: { apiVersion: '59.0', edition: 'Developer Edition' },
     status: 'connected',
     lastConnected: '2024-01-01T00:00:00Z',
     tags: [],
@@ -208,6 +208,18 @@ describe('useSeedWizardState', () => {
     expect(result.current.selectedOrgId).toBe('org-1');
     expect(result.current.selectedObjects).toEqual(['Agency__c', 'Invoice__c']);
     expect(result.current.canGoNext).toBe(true);
+  });
+
+  it('pins the own objects the fill read, on its org, without reading them a second time', () => {
+    const own = [
+      { apiName: 'Agency__c', label: 'Agency', records: 0 },
+      { apiName: 'Payment__c', label: 'Payment', records: 12 },
+    ];
+    const { result } = renderHook(() =>
+      useSeedWizardState(mockT, { orgId: 'org-1', objects: ['Agency__c'], ownObjects: own }),
+    );
+
+    expect(result.current.ownObjects).toEqual(own);
   });
 
   it('should initialize with step 0 and empty selections', () => {

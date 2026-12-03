@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
@@ -29,7 +29,7 @@ const mockOrgs: SalesforceOrg[] = [
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#0070d2', icon: 'cloud', position: 0 },
-    metadata: { apiVersion: '59.0', edition: 'Developer Edition', features: [] },
+    metadata: { apiVersion: '59.0', edition: 'Developer Edition' },
     status: 'connected',
     lastConnected: '2024-01-01T00:00:00Z',
     tags: [],
@@ -44,7 +44,7 @@ const mockOrgs: SalesforceOrg[] = [
     authMethod: 'oauth_web',
     safetyTier: OrgSafetyTier.LOW,
     appearance: { color: '#0070d2', icon: 'cloud', position: 1 },
-    metadata: { apiVersion: '59.0', edition: 'Developer Edition', features: [] },
+    metadata: { apiVersion: '59.0', edition: 'Developer Edition' },
     status: 'connected',
     lastConnected: '2024-01-01T00:00:00Z',
     tags: [],
@@ -941,6 +941,49 @@ describe('SeedPage', () => {
 
       expect(screen.getByTestId('template-gallery')).toBeDefined();
       expect(screen.queryByTestId('seed-fill-reading')).toBeNull();
+    });
+
+    it('takes a fill asked once the page is up, on its start with nothing under way', () => {
+      useAppStore.setState({ navigationIntent: null });
+      mockOwnObjectsState = {
+        ...mockOwnObjectsState,
+        data: {
+          orgId: 'org-2',
+          objects: [{ apiName: 'Invoice__c', label: 'Invoice', records: 0 }],
+        },
+      };
+      render(<SeedPage />);
+      expect(screen.getByTestId('template-gallery')).toBeDefined();
+
+      act(() => {
+        useAppStore.getState().navigate('seed', { seedMode: 'fill', targetOrgId: 'org-2' });
+      });
+
+      expect(screen.queryByTestId('template-gallery')).toBeNull();
+      expect((screen.getByTestId('org-selector') as HTMLSelectElement).value).toBe('org-2');
+      expect(screen.getByTestId('obj-Invoice__c').getAttribute('aria-checked')).toBe('true');
+      expect(useAppStore.getState().navigationIntent).toBeNull();
+    });
+
+    it('leaves a wizard already open where it is when a fill is asked', () => {
+      useAppStore.setState({ navigationIntent: null });
+      mockOwnObjectsState = {
+        ...mockOwnObjectsState,
+        data: {
+          orgId: 'org-2',
+          objects: [{ apiName: 'Invoice__c', label: 'Invoice', records: 0 }],
+        },
+      };
+      render(<SeedPage />);
+      fireEvent.click(screen.getByTestId('mode-card-generate'));
+      fireEvent.change(screen.getByTestId('org-selector'), { target: { value: 'org-1' } });
+
+      act(() => {
+        useAppStore.getState().navigate('seed', { seedMode: 'fill', targetOrgId: 'org-2' });
+      });
+
+      expect((screen.getByTestId('org-selector') as HTMLSelectElement).value).toBe('org-1');
+      expect(useAppStore.getState().navigationIntent).toBeNull();
     });
 
     it('says it reads the org, and shows neither the gallery nor the wizard meanwhile', () => {

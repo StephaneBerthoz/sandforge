@@ -90,7 +90,7 @@ export const Step2SelectObjects: React.FC<Step2SelectObjectsProps> = ({
         <span className="text-text-primary flex-1">{obj.label}</span>
         <span className="text-text-primary">{obj.apiName}</span>
         {recordsOf.get(obj.apiName) !== undefined && (
-          <span className="text-text-secondary" data-testid={`obj-records-${obj.apiName}`}>
+          <span className="text-text-primary" data-testid={`obj-records-${obj.apiName}`}>
             {recordsLabel(recordsOf.get(obj.apiName) ?? 0)}
           </span>
         )}

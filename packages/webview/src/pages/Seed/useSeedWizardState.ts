@@ -40,6 +40,8 @@ interface SeedDraftState {
 export interface SeedWizardStart {
   orgId: string;
   objects: readonly string[];
+  /** The org's own objects as the fill read them: pinned on that org without a second read. */
+  ownObjects?: readonly OrgOwnObject[];
 }
 
 /** Return type for the useSeedWizardState hook. */
@@ -190,7 +192,10 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
   /* Sub-hooks                                                           */
   /* ------------------------------------------------------------------ */
   const orgSelection = useSeedOrgSelection();
-  const objectSelection = useSeedObjectSelection(orgSelection.selectedOrgId);
+  const objectSelection = useSeedObjectSelection(
+    orgSelection.selectedOrgId,
+    start && start.orgId === orgSelection.selectedOrgId ? start.ownObjects : undefined,
+  );
   const fieldConfig = useSeedFieldConfig(
     orgSelection.selectedOrgId,
     objectSelection.selectedObjects,

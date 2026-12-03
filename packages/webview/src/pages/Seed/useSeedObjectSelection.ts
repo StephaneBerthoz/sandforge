@@ -29,10 +29,14 @@ const NO_OWN_OBJECTS: readonly OrgOwnObject[] = [];
 
 /**
  * Hook managing object selection state for the Seed wizard.
- * Fetches the list of available objects when an org is selected.
+ * Fetches the list of available objects when an org is selected, and the
+ * org's own objects with their records unless `ownObjectsRead` gives them.
  * Selection state lives in `useSeedWizardStore`.
  */
-export function useSeedObjectSelection(selectedOrgId: string): SeedObjectSelectionState {
+export function useSeedObjectSelection(
+  selectedOrgId: string,
+  ownObjectsRead?: readonly OrgOwnObject[],
+): SeedObjectSelectionState {
   const selectedObjects = useSeedWizardStore((s) => s.selectedObjects);
   const handleToggleObject = useSeedWizardStore((s) => s.handleToggleObject);
 
@@ -50,9 +54,10 @@ export function useSeedObjectSelection(selectedOrgId: string): SeedObjectSelecti
   const loadingObjects = describeGlobalQuery.loading;
 
   // Read beside the list, which does not wait for it: the records of the
-  // org's own objects take a few calls more than their names.
-  const ownObjectsQuery = useOwnObjects(selectedOrgId);
-  const ownObjects = ownObjectsQuery.objects ?? NO_OWN_OBJECTS;
+  // org's own objects take a few calls more than their names. A fill read
+  // them already for the org it opened the wizard on.
+  const ownObjectsQuery = useOwnObjects(ownObjectsRead ? '' : selectedOrgId);
+  const ownObjects = ownObjectsRead ?? ownObjectsQuery.objects ?? NO_OWN_OBJECTS;
 
   return {
     availableObjects,
