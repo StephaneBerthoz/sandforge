@@ -142,7 +142,7 @@ import {
   type DataStorage,
 } from '../src/modules/forge/ForgeRunGate.js';
 import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
-import { auditCliRun } from './auditTrail.js';
+import { auditCliRun, stoppedRunOutcome } from './auditTrail.js';
 import { beforeRunFailedWords } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
 import { apiRequestsLine, journalDirOf, targetAutomationReader } from './sandforge-clone.js';
 import { fitOfArgs, type CliFit } from './sandforge-seed.js';
@@ -1419,7 +1419,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         module: 'autopilot',
         orgId: typedTarget.id,
         operationId: `sandforge-autopilot-${t0}`,
-        outcome: interrupted || result.stopped === true ? 'cancelled' : status,
+        // Stopped by the user: stopped when it had written and been refused
+        // nothing, as the panel records it.
+        ...(interrupted || result.stopped === true
+          ? stoppedRunOutcome(result.totalSuccess + result.totalFailure > 0)
+          : { outcome: status }),
         objects: [...created].map(([objectApiName, ids]) => ({
           ...emptyCounts(objectApiName),
           created: ids.length,

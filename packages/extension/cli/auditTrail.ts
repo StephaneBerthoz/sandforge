@@ -4,8 +4,8 @@
  * panel's runs and `sandforge audit` reads.
  *
  * A run that keeps no store of its own — a seed, a sync, an Autopilot copy, a
- * clone without `--audit` — adds its entry with {@link auditCliRun} as it
- * ends. A run that goes through a handler records into the command's own
+ * clone without `--audit`, a cleanup — adds its entry with {@link auditCliRun}
+ * as it ends. A run that goes through a handler records into the command's own
  * store (`fileConfigStore`), which is made to share what it records
  * ({@link shareCommandLineRuns}): Frozen, DataOps, Checkpoints, Compare's
  * deploy, an emptying, a pipeline's steps. The file `--audit <file>` names is
@@ -32,6 +32,7 @@ import {
 } from '../src/modules/audit/diskAuditTrail.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { syncAuditObjects, syncAuditOutcome } from '../src/modules/sync/syncAudit.js';
+import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
 import { relayedBy } from './relayWords.js';
 
 /** Where a run of a command line is started, as its entry says. */
@@ -177,15 +178,31 @@ export function auditSyncRun(
   target: AuditedOrg,
 ): void {
   const objects = syncAuditObjects(result.objectResults ?? []);
+  const outcome = syncAuditOutcome(result, objects);
   auditCliRun(
     {
       action: 'sync_execute',
       module: 'sync',
       operationId: runId,
       orgId,
-      outcome: syncAuditOutcome(result, objects),
+      outcome,
       objects,
+      // Stopped before it wrote, under the code of a cancel, as the panel
+      // records it: the entry named no reason.
+      ...(outcome === 'stopped' ? { code: RUN_CANCELLED } : {}),
     },
     { target },
   );
+}
+
+/**
+ * How a run the user stopped is recorded, by whether it had written: cancelled
+ * once it wrote a record or had one refused, else stopped, under the code of a
+ * cancel (`AuditOutcome`'s contract), as the panel records its own. The seed
+ * and Autopilot command lines recorded both cancelled, which says the run wrote.
+ *
+ * @param touched - Whether the run wrote a record, or had one refused.
+ */
+export function stoppedRunOutcome(touched: boolean): Pick<WriteRun, 'outcome' | 'code'> {
+  return touched ? { outcome: 'cancelled' } : { outcome: 'stopped', code: RUN_CANCELLED };
 }

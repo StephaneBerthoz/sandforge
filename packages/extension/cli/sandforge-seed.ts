@@ -187,7 +187,7 @@ import {
   noteRunWritten,
   type WriteRun,
 } from '../src/modules/audit/auditTrail.js';
-import { auditCliRun, auditRemovalRun } from './auditTrail.js';
+import { auditCliRun, auditRemovalRun, stoppedRunOutcome } from './auditTrail.js';
 import {
   NO_APEX_IN_PRODUCTION,
   readEmailDeliverability,
@@ -2948,7 +2948,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       module: 'seed',
       orgId: endedIn,
       operationId: runId,
-      outcome: result.cancelled === true ? 'cancelled' : result.status,
+      // Stopped by the user: stopped when it had written and been refused
+      // nothing, as the panel records it.
+      ...(result.cancelled === true
+        ? stoppedRunOutcome(
+            result.objectResults.some((o) => o.createdIds.length + o.recordsFailed > 0),
+          )
+        : { outcome: result.status }),
       objects: result.objectResults.map((o) => ({
         ...emptyCounts(o.objectApiName),
         created: o.createdIds.length,

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import {
   auditCliRun,
+  auditSyncRun,
   commandLineSurface,
   setCommandLineSurface,
   shareCommandLineRuns,
@@ -92,6 +93,31 @@ describe('auditCliRun', () => {
 
     expect(() => auditCliRun(run())).not.toThrow();
     expect(said.join('')).toMatch(/could not be added to this machine's audit trail/);
+  });
+});
+
+describe('auditSyncRun', () => {
+  const target = { alias: 'target-sandbox', username: 'u@example.test' };
+
+  it('records a Sync run stopped before it wrote under the code of a cancel, as the panel does: it named no reason', () => {
+    const dir = journal();
+    auditSyncRun(
+      'sync-1',
+      TARGET,
+      { status: 'partial', cancelled: true, objectResults: [] },
+      target,
+    );
+
+    expect(trailOf(dir).map((e) => [e.action, e.outcome, e.details['code']])).toEqual([
+      ['sync_execute', 'stopped', 'RUN_CANCELLED'],
+    ]);
+  });
+
+  it('records one that ended with no code', () => {
+    const dir = journal();
+    auditSyncRun('sync-2', TARGET, { status: 'success', objectResults: [] }, target);
+
+    expect(trailOf(dir)[0]?.details).toEqual({});
   });
 });
 

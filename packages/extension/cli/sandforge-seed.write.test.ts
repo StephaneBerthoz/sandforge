@@ -493,6 +493,41 @@ describe('a seed from the command line', () => {
     expect(process.listenerCount('SIGINT')).toBe(0);
   });
 
+  it('records a seed stopped before its first write as stopped, under the code of a cancel: it read as cancelled, which says it wrote', async () => {
+    const org = fakeOrg();
+    const execute = SeedOrchestrator.prototype.execute;
+    vi.spyOn(SeedOrchestrator.prototype, 'execute').mockImplementation(function (
+      this: SeedOrchestrator,
+      ...given: Parameters<SeedOrchestrator['execute']>
+    ) {
+      process.emit('SIGINT');
+      return execute.apply(this, given);
+    });
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const before = trail().length;
+
+    await main(argv(3, '--json'));
+
+    expect(org.restCalls).toEqual([]);
+    const added = trail().slice(before);
+    expect(added.map((e) => [e.action, e.outcome, e.details['code']])).toEqual([
+      ['seed_execute', 'stopped', 'RUN_CANCELLED'],
+    ]);
+  });
+
+  it('records a seed stopped once it wrote as cancelled', async () => {
+    const org = fakeOrg(() => {
+      if (org.restCalls.length === 0) process.emit('SIGINT');
+    });
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const before = trail().length;
+
+    await main(argv(150, '--batch-size', '50', '--json'));
+
+    const added = trail().slice(before);
+    expect(added.map((e) => [e.outcome, e.details['code']])).toEqual([['cancelled', undefined]]);
+  });
+
   it('stops at a SIGTERM, as Jenkins sends on abort or timeout, as at Ctrl-C, and exits 143', async () => {
     const org = fakeOrg(() => {
       if (org.restCalls.length === 0) process.emit('SIGTERM');

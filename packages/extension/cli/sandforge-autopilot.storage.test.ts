@@ -24,6 +24,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadOrg, makeConn } from './sfSession.js';
 import { main } from './sandforge-autopilot';
+import { AutopilotOrchestrator } from '../src/modules/autopilot/AutopilotOrchestrator.js';
 import { countingConnection, largeOrg } from '../src/test/largeOrg';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import {
@@ -127,6 +128,42 @@ describe('sandforge-autopilot — what a run is still writing, for the storage g
     ).toEqual([['autopilot_execute', 'autopilot', 'success', 'cli', ORG_ID, 'TGT']]);
     expect(added[0]?.objects?.find((o) => o.objectApiName === 'Lead')?.created).toBeGreaterThan(0);
     expect(added[0]?.userId).toMatch(/^sha256:/);
+  });
+
+  it('records a run stopped before its first write as stopped, under the code of a cancel, and one stopped once it wrote as cancelled', async () => {
+    // Both were recorded cancelled, which says the run wrote: the panel
+    // records the first stopped, as the contract of the outcomes says.
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const executePlan = AutopilotOrchestrator.prototype.executePlan;
+    const stopFirst = vi
+      .spyOn(AutopilotOrchestrator.prototype, 'executePlan')
+      .mockImplementation(function (
+        this: AutopilotOrchestrator,
+        ...given: Parameters<AutopilotOrchestrator['executePlan']>
+      ) {
+        process.emit('SIGINT');
+        return executePlan.apply(this, given);
+      });
+    orgs();
+    const before = trail().length;
+
+    await main(argv('--object', 'Lead', '--json'));
+    stopFirst.mockRestore();
+    let stopped = false;
+    orgs(() => {
+      if (!stopped) process.emit('SIGINT');
+      stopped = true;
+    });
+    await main(argv('--object', 'Lead', '--json'));
+
+    expect(
+      trail()
+        .slice(before)
+        .map((e) => [e.outcome, e.details['code']]),
+    ).toEqual([
+      ['stopped', 'RUN_CANCELLED'],
+      ['cancelled', undefined],
+    ]);
   });
 
   it('notes before its first write what its gate let it through to write, under its run, and its end closes it', async () => {
