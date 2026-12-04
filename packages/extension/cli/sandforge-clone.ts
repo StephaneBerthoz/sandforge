@@ -1332,7 +1332,8 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          By default me for a clone of a record or from
                          --query, same for whole tables and --depth all.
                          The summary counts them: owners kept, and given to
-                         the user the clone writes as, with why.
+                         the user the clone writes as, with why; a dry run
+                         of --depth all reads no record, and counts none.
   --filter <obj=where>   per-object SOQL WHERE filter (repeatable)
                          e.g. --filter "Case=Status = 'Open' AND CreatedDate > LAST_N_DAYS:30"
                          Lets BAs narrow a clone to a subset without changing

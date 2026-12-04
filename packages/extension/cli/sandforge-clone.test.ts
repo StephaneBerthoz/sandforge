@@ -292,6 +292,21 @@ describe('sandforge-clone usage text', () => {
     expect(fit).not.toContain('a quarter of that,');
   });
 
+  it('says the summary counts the owners of a run that reads its records, and that a dry run of the whole org counts none', async () => {
+    // A dry run of --depth all stops at the write gate once the source is
+    // counted, and reads no record: the help promised its summary counted
+    // the owners kept and given, and it said nothing of them.
+    expect(await run(['node', 'sandforge-clone.ts', '--help'])).toBe(0);
+
+    const owners = /\n {2}--owners <same\|me>([\s\S]*?)\n {2}--filter/
+      .exec(stdout)?.[1]
+      .replace(/\s+/g, ' ');
+    expect(owners).toContain(
+      'The summary counts them: owners kept, and given to the user the clone writes as, with ' +
+        'why; a dry run of --depth all reads no record, and counts none.',
+    );
+  });
+
   it('names no bare command anywhere in the script source', () => {
     const source = readFileSync(join(__dirname, 'sandforge-clone.ts'), 'utf8');
     expect(source.split('\n').filter((line) => BARE_COMMAND_LINE.test(line))).toEqual([]);

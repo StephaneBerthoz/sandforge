@@ -630,6 +630,17 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
   });
 
   describe('its dry run', () => {
+    it('counts no owner, reading no record, as its help says, whatever --owners asks', async () => {
+      withFakeOrgs();
+
+      expect(await run(argv('--dry-run', '--json', '--owners', 'same'))).toBeUndefined();
+
+      const summary = JSON.parse(stdout.join('')) as Record<string, unknown>;
+      expect(summary['dryRun']).toBe(true);
+      expect(summary).not.toHaveProperty('owners');
+      expect(stderr.join('')).not.toMatch(/^owners \(/m);
+    });
+
     it('stops at the write gate once the source is counted, saying what each object would take, reading no row and writing nothing', async () => {
       const orgs = withFakeOrgs();
 
