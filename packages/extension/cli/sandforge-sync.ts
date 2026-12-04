@@ -3623,9 +3623,13 @@ const runSummarySchema = z
         // The run's file: where the user the run wrote as is read from when
         // the summary does not say it.
         runFile: z.string().min(1).max(4096).optional(),
-        // The key each object matched on: what --verify does not count.
+        // The key each object matched on: what --verify does not count. Every
+        // field of a key of fields (--match), one name for an External ID.
         matchFields: z
-          .record(z.string().regex(API_NAME_RE), z.string().regex(API_NAME_RE))
+          .record(
+            z.string().regex(API_NAME_RE),
+            z.union([z.string().regex(API_NAME_RE), z.array(z.string().regex(API_NAME_RE)).min(1)]),
+          )
           .optional()
           .catch(undefined),
         objects: z.array(

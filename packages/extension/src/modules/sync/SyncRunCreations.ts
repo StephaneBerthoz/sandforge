@@ -47,6 +47,7 @@ import {
   checkpointIdSchema,
   forgeRemovalPlanLeft,
   runCheckpointNoteCodeFields,
+  syncMatchKeyOf,
 } from '@sandforge/shared';
 import {
   OWNER_ONLY_DIR_MODE,
@@ -279,10 +280,15 @@ const headSchema = z.object({
      * and phone numbers included, which its verification does not count as
      * reachable. A run of objects named on the command line
      * (`--object Contact:Email_Key__c`) keeps no configuration that would
-     * say it. Absent from a file written before, and from a Seed run's. A
-     * value that does not read is left out, never the run.
+     * say it. Of an object matched on fields (`SyncObjectConfig.matchKey`),
+     * each of them, in a list; one field stays a name, as every file written
+     * before keys of fields says it. Absent from a file written before, and
+     * from a Seed run's. A value that does not read is left out, never the run.
      */
-    matchFields: z.record(objectSchema, objectSchema).optional().catch(undefined),
+    matchFields: z
+      .record(objectSchema, z.union([objectSchema, z.array(objectSchema).min(1)]))
+      .optional()
+      .catch(undefined),
     /**
      * The lookups a Seed run fills, as its template declares them at its
      * start (`SeedRunStart.links`): what its verification checks each against,
@@ -315,19 +321,39 @@ const headSchema = z.object({
 
 /**
  * The field each object of a configuration matches its writes on, when not
- * its id: what a run's file keeps of them (`SyncRunHead.matchFields`). An
- * object or a field whose name does not read as one is left out.
+ * its id: what a run's file keeps of them (`SyncRunHead.matchFields`) — its
+ * External ID, or every field of its key of fields (`syncMatchKeyOf`), which
+ * the run writes as read too. An object or a field whose name does not read
+ * as one is left out.
  */
 export function syncMatchFieldsOf(
-  objects: ReadonlyArray<Pick<SyncObjectConfig, 'objectApiName' | 'externalIdField'>>,
-): Record<string, string> {
+  objects: ReadonlyArray<
+    Pick<SyncObjectConfig, 'objectApiName' | 'externalIdField'> &
+      Partial<Pick<SyncObjectConfig, 'operation' | 'matchKey'>>
+  >,
+): Record<string, string | string[]> {
   const named = (name: string | undefined): name is string =>
     name !== undefined && objectSchema.safeParse(name).success;
   return Object.fromEntries(
-    objects.flatMap(({ objectApiName, externalIdField }) =>
-      named(objectApiName) && named(externalIdField) ? [[objectApiName, externalIdField]] : [],
-    ),
+    objects.flatMap((object): Array<[string, string | string[]]> => {
+      if (!named(object.objectApiName)) return [];
+      const key =
+        object.operation !== undefined
+          ? syncMatchKeyOf({ operation: object.operation, matchKey: object.matchKey })
+          : undefined;
+      if (key) return key.every(named) ? [[object.objectApiName, key]] : [];
+      return named(object.externalIdField) ? [[object.objectApiName, object.externalIdField]] : [];
+    }),
   );
+}
+
+/**
+ * The fields an object's writes matched on, as a run's file names them
+ * (`SyncRunHead.matchFields`): one, several, or none.
+ */
+export function matchedFieldsOf(value: string | readonly string[] | undefined): string[] {
+  if (value === undefined) return [];
+  return typeof value === 'string' ? [value] : [...value];
 }
 
 /**

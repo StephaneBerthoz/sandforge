@@ -252,6 +252,35 @@ describe('the file a run of sandforge-sync keeps', () => {
     ).toEqual({ Contact: 'Email_Key__c' });
   });
 
+  it('keeps in its file and in its summary every field an object matched on fields was found by', async () => {
+    // `--match Contact=Email,LastName`: the key's email goes as read, and a
+    // file that kept one field per object left it to be counted reachable.
+    engine.run = async (deps, config) => {
+      deps.creations?.note('Contact', [C1]);
+      return answered(config);
+    };
+
+    await main(
+      argv(
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--object',
+        'Contact',
+        '--match',
+        'Contact=Email,LastName',
+        '--json',
+      ),
+    );
+
+    const kept = readRunFile(readFileSync(join(runsDir(), runFiles()[0]), 'utf8'));
+    expect(kept?.matchFields).toEqual({ Contact: ['Email', 'LastName'] });
+    expect(
+      (JSON.parse(stdout) as { created: { matchFields?: unknown } }).created.matchFields,
+    ).toEqual({ Contact: ['Email', 'LastName'] });
+  });
+
   it('keeps it once its target says, past the run’s first line', async () => {
     let say: (who: { user_id: string }) => void = () => undefined;
     identity = () => new Promise((resolve) => (say = resolve));

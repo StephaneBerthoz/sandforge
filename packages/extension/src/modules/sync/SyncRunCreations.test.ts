@@ -159,6 +159,42 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
     expect(read?.matchFields).toBeUndefined();
   });
 
+  it('names every field of an object matched on fields, and still reads a file that names one', async () => {
+    const { deps, files } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const matchFields = syncMatchFieldsOf([
+      {
+        objectApiName: 'Contact',
+        operation: 'upsert',
+        matchKey: ['Email', 'LastName'],
+      },
+      { objectApiName: 'Lead', operation: 'upsert', externalIdField: 'Key_Email__c' },
+      // A key of an insert is none: refused before any run, never kept.
+      { objectApiName: 'Case', operation: 'insert', matchKey: ['Subject'] },
+    ]);
+    expect(matchFields).toEqual({ Contact: ['Email', 'LastName'], Lead: 'Key_Email__c' });
+
+    const recorder = store.recorder({ ...start('run-2'), matchFields });
+    recorder.note('Contact', [fakeId('003', 2)]);
+    await recorder.flush();
+    expect((await store.get('run-2'))?.matchFields).toEqual({
+      Contact: ['Email', 'LastName'],
+      Lead: 'Key_Email__c',
+    });
+
+    // A file written before keys of fields, one field an object, reads as it did.
+    const file = path.join(DIR, 'run-2.ndjson');
+    const [head, ...rest] = (files.get(file) ?? '').split('\n');
+    const run = (JSON.parse(head) as { run: Record<string, unknown> }).run;
+    files.set(
+      file,
+      [JSON.stringify({ run: { ...run, matchFields: { Contact: 'Email_Key__c' } } }), ...rest].join(
+        '\n',
+      ),
+    );
+    expect((await store.get('run-2'))?.matchFields).toEqual({ Contact: 'Email_Key__c' });
+  });
+
   it('reads back each object once, in the order first written, each id once, and how the run ended', async () => {
     const { deps } = memoryDisk();
     const store = new SyncRunCreations(deps);

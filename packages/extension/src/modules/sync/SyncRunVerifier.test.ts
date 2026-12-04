@@ -497,6 +497,51 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     }
   });
 
+  it('counts no field of the key of an object matched on fields reachable, its file naming them all', async () => {
+    // `--match Contact=Email,LastName`: the key's email is written as read,
+    // and a verification that read one field per object counted it reachable.
+    const verification = await verify({
+      run: { matchFields: { Contact: ['Email', 'LastName'] } },
+      target: { [C1.t]: { Email: 'jane@acme.com' } },
+    });
+
+    expect(verification.contactPoints).toEqual({ records: 3, reachable: 0, fields: [] });
+    expect(verification.verdict).toBe('verified');
+  });
+
+  it('counts an email the key of fields does not hold reachable', async () => {
+    const verification = await verify({
+      run: { matchFields: { Contact: ['LastName', 'Title'] } },
+      target: { [C1.t]: { Email: 'jane@acme.com' } },
+    });
+
+    expect(verification.contactPoints.fields).toEqual([
+      { objectApiName: 'Contact', field: 'Email', values: 1 },
+    ]);
+    expect(verification.verdict).toBe('partial');
+  });
+
+  it('leaves out the fields a configuration matches on for a file kept before files named them', async () => {
+    const contact: SyncObjectConfig = {
+      objectApiName: 'Contact',
+      operation: 'upsert',
+      matchKey: ['Email', 'LastName'],
+      fieldMappings: [],
+      transformRules: [],
+      excludedFields: [],
+      addOnFields: [],
+      batchSize: 200,
+      insertOrder: 1,
+    };
+
+    const verification = await verify(
+      { target: { [C1.t]: { Email: 'jane@acme.com' } } },
+      { objects: [contact] },
+    );
+
+    expect(verification.contactPoints.reachable).toBe(0);
+  });
+
   it('counts the field a configuration matches on now when the run’s file says the run matched on none of it', async () => {
     // Its file names what the run matched on: the configuration, edited
     // since, is not what the run wrote by.

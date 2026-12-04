@@ -47,7 +47,7 @@ import type {
   SyncRunVerification,
   SyncVerifiedWrites,
 } from '@sandforge/shared';
-import { forgeRemovalPlanLeft } from '@sandforge/shared';
+import { forgeRemovalPlanLeft, syncMatchKeyOf } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
@@ -68,7 +68,12 @@ import {
 import { contactPointsInText } from '../forge/stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf } from '../forge/stages/contactPointForms.js';
 import { FieldMappingService, MOVES_ITS_SOURCE } from './FieldMapping.js';
-import { SYNC_FILE_OBJECTS, syncRestorePlan, type SyncRunKept } from './SyncRunCreations.js';
+import {
+  SYNC_FILE_OBJECTS,
+  matchedFieldsOf,
+  syncRestorePlan,
+  type SyncRunKept,
+} from './SyncRunCreations.js';
 import { TransformPipeline } from './TransformPipeline.js';
 
 /** Records of each object compared with their source records. */
@@ -461,17 +466,20 @@ export class SyncRunVerifier {
       // A file's copy is read back with the records; its body is no field to compare.
       if (SYNC_FILE_OBJECTS.includes(object.objectApiName)) continue;
       const objectConfig = configOf.get(object.objectApiName);
-      // The field the run matched on, as its file says it; the configuration's,
-      // for a file kept before files said it.
-      const matchField =
+      // The fields the run matched on, as its file says them; the
+      // configuration's, for a file kept before files said them: its
+      // External ID, or each field of its key of fields.
+      const matchFields =
         run.matchFields !== undefined
-          ? run.matchFields[object.objectApiName]
-          : objectConfig?.externalIdField;
+          ? matchedFieldsOf(run.matchFields[object.objectApiName])
+          : objectConfig
+            ? (syncMatchKeyOf(objectConfig) ?? matchedFieldsOf(objectConfig.externalIdField))
+            : [];
       let fields: ObjectFields;
       try {
         fields = await this.objectFields(object, objectConfig, sourceOrg, {
           ...(input.writtenWithout ? { writtenWithout: input.writtenWithout } : {}),
-          ...(matchField !== undefined ? { matchField } : {}),
+          matchFields,
         });
       } catch (err: unknown) {
         const reason = extractErrorMessage(err);
@@ -535,14 +543,14 @@ export class SyncRunVerifier {
    * from the source's under its configuration's mappings, exclusions and
    * add-ons — the target's own names where the source cannot be read —, each
    * a record it creates may set, or one it writes over; of them, those
-   * compared and those that hold a contact point, but `run.matchField`, the
-   * field the run matched on, which it writes as read.
+   * compared and those that hold a contact point, but `run.matchFields`, the
+   * fields the run matched on, which it writes as read.
    */
   private async objectFields(
     object: ObjectWrites,
     objectConfig: SyncObjectConfig | undefined,
     source: SourceOrg | undefined,
-    run: { writtenWithout?: SyncRunToVerify['writtenWithout']; matchField?: string },
+    run: { writtenWithout?: SyncRunToVerify['writtenWithout']; matchFields?: readonly string[] },
   ): Promise<ObjectFields> {
     const name = object.objectApiName;
     const target = describedFieldsSchema.parse(await this.deps.target.describe(name)).fields;
@@ -576,7 +584,7 @@ export class SyncRunVerifier {
       ).map(nameKey),
     );
     const leftOut = new Set((run.writtenWithout?.[name] ?? []).map(nameKey));
-    const key = run.matchField !== undefined ? nameKey(run.matchField) : undefined;
+    const keys = new Set((run.matchFields ?? []).map(nameKey));
     const writes = (f: DescribedField): boolean =>
       written.has(nameKey(f.name)) &&
       !leftOut.has(nameKey(f.name)) &&
@@ -591,7 +599,7 @@ export class SyncRunVerifier {
     const byName = (list: DescribedField[]) => new Map(list.map((f) => [nameKey(f.name), f]));
     const contactPoints = target.flatMap((f) => {
       const kind = contactPointOf(f.name, f.type);
-      if (!kind || !writes(f) || nameKey(f.name) === key) return [];
+      if (!kind || !writes(f) || keys.has(nameKey(f.name))) return [];
       if (f.createable !== true && f.updateable !== true) return [];
       const type = f.type.toLowerCase();
       return [{ field: f.name, kind, typed: type === 'email' || type === 'phone' }];

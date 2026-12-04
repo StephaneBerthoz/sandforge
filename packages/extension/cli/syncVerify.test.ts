@@ -316,6 +316,17 @@ describe('sandforge-sync --verify', () => {
     expect(verifierCalls[1]?.input.run.matchFields).toEqual({ Contact: 'Key_Phone__c' });
   });
 
+  it('hands the verifier every field of a key of fields, as the summary of a run of --match says them', async () => {
+    const created = runSummary().created as Record<string, unknown>;
+    const keyed = file(
+      runSummary({ created: { ...created, matchFields: { Contact: ['Email', 'LastName'] } } }),
+      'keyed.json',
+    );
+
+    expect(await run(['--verify', keyed, '--target', 'TGT'])).toBeUndefined();
+    expect(verifierCalls[0]?.input.run.matchFields).toEqual({ Contact: ['Email', 'LastName'] });
+  });
+
   it('verifies from the run’s file, named by its id, as --remove takes it', async () => {
     mkdirSync(join(dir, 'sync-runs'), { recursive: true });
     writeFileSync(
