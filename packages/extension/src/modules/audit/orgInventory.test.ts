@@ -1,0 +1,657 @@
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { AuditLogEntry, ForgeExecutionResult } from '@sandforge/shared';
+
+import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
+import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
+import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
+import {
+  leavesSome,
+  publicInventoryOf,
+  readOrgInventory,
+  type HeldInventory,
+  type InventoryOrg,
+  type InventoryPlaces,
+} from './orgInventory.js';
+import {
+  cloneRan,
+  envSeeded,
+  fakeId,
+  frozenLoad,
+  muteJournal,
+  removedFromJournal,
+  runFile,
+  usersRun,
+} from './orgInventory.fixtures.js';
+
+/*
+ * What SandForge left in an org, read from every store of this machine and
+ * joined by org: fixtures written as each module writes its store, in a
+ * journal folder and an editor's storage of the test's own.
+ */
+
+/** The org the inventory is asked of, as it answers now. */
+const ORG = '00D000000000001AAA';
+/** What the same sandbox answered as before its refresh. */
+const FORMER = '00D000000000009AAA';
+/** Another org of the machine. */
+const OTHER = '00D000000000002AAA';
+
+const NOW = Date.parse('2026-12-04T12:00:00.000Z');
+
+let dir: string;
+let journal: string;
+let storage: string;
+let sas: string;
+let leases: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-inventory-'));
+  journal = join(dir, 'journal');
+  storage = join(dir, 'storage');
+  sas = join(dir, 'sas');
+  leases = join(dir, 'mute-leases');
+  for (const folder of [journal, storage, sas, leases]) mkdirSync(folder, { recursive: true });
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const org = (over: Partial<InventoryOrg> = {}): InventoryOrg => ({
+  panelIds: [ORG],
+  organizationId: ORG,
+  formerOrganizationIds: [],
+  names: ['TGT'],
+  lineAlias: 'TGT',
+  ...over,
+});
+
+const places = (over: Partial<InventoryPlaces> = {}): InventoryPlaces => ({
+  journalRoot: journal,
+  sasDirs: [sas],
+  muteLeasesDir: leases,
+  trail: [],
+  now: () => NOW,
+  // No process of the fixtures runs, unless a test says so.
+  checks: { isAlive: () => false, bootedAt: () => 0, now: () => NOW },
+  guard: new SasPathGuard(findRepoRoot(process.cwd())),
+  ...over,
+});
+
+const read = (
+  over: Partial<InventoryPlaces> = {},
+  of: InventoryOrg = org(),
+): Promise<HeldInventory> => readOrgInventory(of, places(over));
+
+describe('readOrgInventory: Seed and Sync runs', () => {
+  it('lists a seed of the command line with what it left per object and the removal that takes it back', async () => {
+    const file = runFile(
+      journal,
+      'seed-runs',
+      'seed-1',
+      { targetOrgId: ORG, targetAlias: 'TGT', targetOrganizationId: ORG },
+      [
+        ['Account', [fakeId('001', 1)]],
+        ['Contact', [fakeId('003', 1), fakeId('003', 2)]],
+      ],
+    );
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'seed',
+      module: 'seed',
+      surface: 'cli',
+      runId: 'seed-1',
+      state: 'ended',
+      startedAt: '2026-12-01T10:00:00.000Z',
+      endedAt: '2026-12-01T10:05:00.000Z',
+      takeBack: {
+        command: { tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--preview'] },
+      },
+    });
+    // Children first, as a removal takes them.
+    expect(rows[0]?.objects).toEqual([
+      { objectApiName: 'Contact', left: 2 },
+      { objectApiName: 'Account', left: 1 },
+    ]);
+  });
+
+  it('finds a run filed under the alias by a command line of before, and one filed under the Organization Id', async () => {
+    runFile(journal, 'seed-runs', 'by-alias', { targetOrgId: 'TGT' }, [
+      ['Contact', [fakeId('003', 1)]],
+    ]);
+    runFile(
+      journal,
+      'sync-runs',
+      'by-id',
+      { targetOrgId: ORG, targetAlias: 'other-alias', targetOrganizationId: ORG },
+      [['Case', [fakeId('500', 1)]]],
+    );
+
+    const { rows } = await read();
+
+    expect(rows.map((row) => row.runId).sort()).toEqual(['by-alias', 'by-id']);
+  });
+
+  it('leaves out a run a removal took back whole, and the runs of another org, its alias the same', async () => {
+    runFile(
+      journal,
+      'seed-runs',
+      'settled',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [['Contact', [fakeId('003', 1)]]],
+      {
+        removal: {
+          undo: {
+            removedAt: '2026-12-02T10:00:00.000Z',
+            deleted: 1,
+            alreadyGone: 0,
+            kept: 0,
+            refused: 0,
+          },
+        },
+      },
+    );
+    runFile(
+      journal,
+      'seed-runs',
+      'elsewhere',
+      { targetOrgId: OTHER, targetAlias: 'TGT', targetOrganizationId: OTHER },
+      [['Contact', [fakeId('003', 2)]]],
+    );
+
+    expect((await read()).rows).toEqual([]);
+  });
+
+  it('counts what a removal left of a run, and of a Sync run what it wrote over and deleted that no removal gave back', async () => {
+    runFile(
+      journal,
+      'sync-runs',
+      'sync-1',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [['Contact', [fakeId('003', 1), fakeId('003', 2)]]],
+      {
+        lines: [
+          {
+            overwriting: {
+              object: 'Account',
+              backup: 'bk-1',
+              ids: [fakeId('001', 1)],
+              at: '2026-12-01T10:01:00.000Z',
+            },
+          },
+          {
+            deleted: {
+              object: 'Case',
+              ids: [fakeId('500', 1), fakeId('500', 2)],
+              at: '2026-12-01T10:02:00.000Z',
+            },
+          },
+        ],
+        removal: { removalLeft: [fakeId('003', 2)] },
+      },
+    );
+
+    const [row] = (await read()).rows;
+
+    expect(row).toMatchObject({
+      kind: 'sync',
+      objects: [{ objectApiName: 'Contact', left: 1 }],
+      restoreLeft: 1,
+      undeleteLeft: 2,
+    });
+  });
+
+  it('says a session of Real-Time as such', async () => {
+    runFile(
+      journal,
+      'sync-runs',
+      'rt-1',
+      { targetOrgId: ORG, targetOrganizationId: ORG, realtime: true },
+      [['Contact', [fakeId('003', 1)]]],
+    );
+
+    expect((await read()).rows[0]?.kind).toBe('realtime');
+  });
+
+  it('never offers the removal of a run a process at work is writing, and says one a closed window left unfinished', async () => {
+    const writer = { pid: 4242, hostStartedAt: '2026-12-04T11:00:00.000Z' };
+    runFile(
+      journal,
+      'seed-runs',
+      'running',
+      { targetOrgId: ORG, targetOrganizationId: ORG, writer },
+      [['Contact', [fakeId('003', 1)]]],
+      {
+        ended: false,
+        lines: [{ object: 'Contact', created: [fakeId('003', 2)], at: '2026-12-04T11:59:00.000Z' }],
+      },
+    );
+    runFile(
+      journal,
+      'seed-runs',
+      'stopped',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [['Contact', [fakeId('003', 3)]]],
+      {
+        ended: false,
+      },
+    );
+
+    const { rows } = await read({
+      checks: { isAlive: (pid) => pid === 4242, bootedAt: () => 0, now: () => NOW },
+    });
+
+    expect(rows.find((row) => row.runId === 'running')).toMatchObject({
+      state: 'running',
+      takeBack: { none: 'running' },
+    });
+    expect(rows.find((row) => row.runId === 'stopped')).toMatchObject({
+      state: 'unfinished',
+      takeBack: { command: { tool: 'seed' } },
+    });
+    expect(leavesSome({ state: 'running' })).toBe(false);
+    expect(leavesSome({ state: 'unfinished' })).toBe(true);
+  });
+
+  it('lists the panel’s runs by the registry’s id of the org, each taken back from its page', async () => {
+    runFile(storage, 'seed-runs', 'panel-seed', { targetOrgId: ORG }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    runFile(storage, 'sync-runs', 'panel-sync', { targetOrgId: 'another-registry-id' }, [
+      ['Account', [fakeId('001', 2)]],
+    ]);
+
+    const { rows, panelRead } = await read({ panelStorage: storage });
+
+    expect(panelRead).toBe(true);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      runId: 'panel-seed',
+      surface: 'panel',
+      takeBack: { page: 'seed' },
+    });
+  });
+
+  it('says where a run of the command line was started, from the entry its run recorded', async () => {
+    runFile(journal, 'seed-runs', 'from-mcp', { targetOrgId: ORG, targetOrganizationId: ORG }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    const entry = {
+      id: 'e',
+      action: 'seed_execute',
+      module: 'seed',
+      operationId: 'from-mcp',
+      surface: 'mcp',
+      timestamp: '2026-12-01T10:05:00.000Z',
+      details: {},
+    } as AuditLogEntry;
+
+    expect((await read({ trail: [entry] })).rows[0]?.surface).toBe('mcp');
+  });
+});
+
+describe('readOrgInventory: a refreshed sandbox', () => {
+  it('lists what the command line filed under the Organization Id of before the refresh as gone with it, never left', async () => {
+    runFile(journal, 'seed-runs', 'before', { targetOrgId: FORMER, targetOrganizationId: FORMER }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    runFile(journal, 'seed-runs', 'after', { targetOrgId: ORG, targetOrganizationId: ORG }, [
+      ['Account', [fakeId('001', 2)]],
+    ]);
+
+    const { rows } = await read({}, org({ panelIds: [FORMER], formerOrganizationIds: [FORMER] }));
+
+    expect(rows.find((row) => row.runId === 'before')).toMatchObject({
+      state: 'beforeRefresh',
+      takeBack: { none: 'beforeRefresh' },
+    });
+    expect(rows.find((row) => row.runId === 'after')?.state).toBe('ended');
+    expect(leavesSome({ state: 'beforeRefresh' })).toBe(false);
+  });
+});
+
+describe('readOrgInventory: clones', () => {
+  it('lists a clone of the command line from its journal, less what a removal of the journal took', async () => {
+    const path = await cloneRan(journal, 'sandforge-clone-1', ORG, [
+      ['Account', fakeId('001', 1)],
+      ['Contact', fakeId('003', 1)],
+    ]);
+    await removedFromJournal(journal, path, [fakeId('001', 1)]);
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'forge',
+      surface: 'cli',
+      runId: 'sandforge-clone-1',
+      state: 'ended',
+      objects: [{ objectApiName: 'Account', left: 1 }],
+      takeBack: {
+        command: { tool: 'clone', words: ['--remove', path, '--target', 'TGT', '--preview'] },
+      },
+    });
+  });
+
+  it('leaves out a clone whose journal’s removal took every record, and the clones of another org', async () => {
+    const path = await cloneRan(journal, 'removed', ORG, [['Account', fakeId('001', 1)]]);
+    await removedFromJournal(journal, path, []);
+    await cloneRan(journal, 'elsewhere', OTHER, [['Account', fakeId('001', 2)]]);
+
+    expect((await read()).rows).toEqual([]);
+  });
+
+  it('counts the panel’s clones as its history and its plans keep them, a run whose ids are in a journal gone left out', async () => {
+    const history = [
+      {
+        forgeId: 'forge-1',
+        targetOrgId: ORG,
+        timestamp: '2026-12-02T10:00:00.000Z',
+        duration: 60_000,
+        status: 'success',
+        idRemapTable: { [fakeId('001', 901)]: fakeId('001', 1) },
+        idRemapExisting: [],
+        idRemapCreated: [{ objectApiName: 'Account', sourceIds: [fakeId('001', 901)] }],
+        writtenBetween: { first: '2026-12-02T09:59:10.000Z', last: '2026-12-02T09:59:50.000Z' },
+      },
+      {
+        forgeId: 'forge-gone',
+        targetOrgId: ORG,
+        timestamp: '2026-12-02T11:00:00.000Z',
+        duration: 1,
+        status: 'success',
+        remapInJournal: true,
+        journalId: 'never-there',
+        idRemapByObject: [{ objectApiName: 'Account', created: 40, linked: 0 }],
+      },
+    ] as unknown as ForgeExecutionResult[];
+    writeFileSync(
+      join(storage, 'forge-removal-plans.json'),
+      JSON.stringify({
+        version: 1,
+        plans: [
+          {
+            forgeId: 'older',
+            targetOrgId: ORG,
+            timestamp: '2026-11-20T10:00:00.000Z',
+            duration: 1,
+            status: 'success',
+            objects: [{ objectApiName: 'Contact', ids: [fakeId('003', 1), fakeId('003', 2)] }],
+            linked: 0,
+          },
+        ],
+      }),
+    );
+
+    const { rows } = await read({ panelStorage: storage, panelForgeHistory: history });
+
+    expect(rows.map((row) => [row.runId, row.objects, row.takeBack])).toEqual([
+      ['forge-1', [{ objectApiName: 'Account', left: 1 }], { page: 'forge' }],
+      ['older', [{ objectApiName: 'Contact', left: 2 }], { page: 'forge' }],
+    ]);
+    expect(rows[0]?.until).toEqual({ at: '2026-12-02T09:59:50.000Z', clock: 'org' });
+  });
+});
+
+describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
+  it('lists a Frozen load by the records it created still mapped, not those it linked', async () => {
+    frozenLoad(sas, ORG, { 'ref-1': fakeId('001', 1) }, { 'ref-2': fakeId('001', 2) });
+    frozenLoad(sas, OTHER, { 'ref-1': fakeId('001', 3) });
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'frozen',
+      objects: [{ objectApiName: 'Account', left: 1 }],
+    });
+    expect(rows[0]?.surface).toBeUndefined();
+    expect(rows[0]?.takeBack.page).toBe('frozen');
+    expect(rows[0]?.takeBack.command?.words).toEqual([
+      'remove',
+      '--config',
+      '<frozen.json>',
+      '--sas-dir',
+      sas,
+      '--target',
+      'TGT',
+      '--preview',
+    ]);
+  });
+
+  it('lists the accesses a run of users holds, until a removal ends a success, and never a run another replaced', async () => {
+    usersRun(journal, ORG, 1, [{ id: fakeId('0Pa', 1), what: 'permissionSet' }]);
+    usersRun(
+      journal,
+      ORG,
+      2,
+      [
+        { id: fakeId('0Pa', 2), what: 'permissionSet' },
+        { id: fakeId('011', 1), what: 'group' },
+      ],
+      { replaces: 1 },
+    );
+    usersRun(journal, ORG, 3, [{ id: fakeId('0Pa', 3), what: 'permissionSet' }], {
+      removals: [
+        { at: '2026-12-01T08:00:00.000Z', status: 'success', undone: 1, kept: 0, codes: [] },
+      ],
+    });
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'users',
+      runId: 'run-2',
+      objects: [
+        { objectApiName: 'PermissionSetAssignment', left: 1 },
+        { objectApiName: 'GroupMember', left: 1 },
+      ],
+      takeBack: { command: { tool: 'users', words: ['remove', '--org', 'TGT', '--run', '2'] } },
+    });
+  });
+
+  it('lists an environment with the runs it applied under it, never twice, and leaves out one destroyed', async () => {
+    runFile(journal, 'seed-runs', 'env-seed-1', { targetOrgId: ORG, targetOrganizationId: ORG }, [
+      ['Contact', [fakeId('003', 1)]],
+    ]);
+    runFile(journal, 'seed-runs', 'env-seed-2', { targetOrgId: ORG, targetOrganizationId: ORG }, [
+      ['Contact', [fakeId('003', 2)]],
+    ]);
+    envSeeded(journal, ORG, 'qa', 'env-seed-1', 'applied');
+    envSeeded(journal, ORG, 'gone', 'env-seed-2', 'destroyed');
+
+    const { rows } = await read();
+
+    const env = rows.find((row) => row.kind === 'environment');
+    expect(env).toMatchObject({
+      runId: 'qa',
+      surface: 'env',
+      objects: [{ objectApiName: 'Contact', left: 1 }],
+      resources: [{ name: 'contacts', kind: 'seed', status: 'applied' }],
+      takeBack: { command: { tool: 'env', words: ['destroy', '--org', 'TGT'] } },
+    });
+    expect(env?.runs?.map((run) => run.runId)).toEqual(['env-seed-1']);
+    // Not listed apart: under its environment alone. The destroyed one's run is its own.
+    expect(rows.filter((row) => row.runId === 'env-seed-1')).toEqual([]);
+    expect(rows.find((row) => row.runId === 'gone')).toBeUndefined();
+  });
+
+  it('lists the assignments a mute made and no release took back, and says a lease that holds as muting now', async () => {
+    muteJournal(leases, ORG, [
+      { runId: 'dead-run', pid: 5151, live: false, created: [fakeId('0Pa', 1)] },
+      { runId: 'live-run', pid: 4343, live: true, created: [fakeId('0Pa', 2)] },
+      { runId: 'nothing', pid: 5152, live: false, created: [] },
+    ]);
+
+    const { rows } = await read({
+      checks: { isAlive: (pid) => pid === 4343, bootedAt: () => 0, now: () => NOW },
+    });
+
+    expect(rows.map((row) => [row.runId, row.state, row.takeBack])).toEqual([
+      ['dead-run', 'unfinished', { none: 'nextMute' }],
+      ['live-run', 'running', { none: 'running' }],
+    ]);
+  });
+});
+
+describe('readOrgInventory: what no store keeps, and what does not read', () => {
+  it('names an Autopilot copy, whose ids no store keeps, with the dry run of a cleanup of its day', async () => {
+    const entry = {
+      id: 'a',
+      action: 'autopilot_execute',
+      module: 'autopilot',
+      orgId: ORG,
+      outcome: 'success',
+      surface: 'cli',
+      objects: [{ objectApiName: 'Account', created: 3, updated: 0, deleted: 0, failed: 0 }],
+      timestamp: '2026-12-03T15:00:00.000Z',
+      details: {},
+    } as AuditLogEntry;
+
+    const { notTracked } = await read({ trail: [entry, { ...entry, id: 'b', orgId: OTHER }] });
+
+    expect(notTracked).toEqual([
+      {
+        module: 'autopilot',
+        surface: 'cli',
+        at: '2026-12-03T15:00:00.000Z',
+        objects: [{ objectApiName: 'Account', created: 3 }],
+        hint: {
+          tool: 'cleanup',
+          words: ['--target', 'TGT', '--since', '2026-12-03', '--objects', 'Account', '--dry-run'],
+        },
+      },
+    ]);
+  });
+
+  it('names a store that does not read by its folder and a word, and reads the others', async () => {
+    runFile(journal, 'seed-runs', 'seed-1', { targetOrgId: ORG, targetOrganizationId: ORG }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    const folder = join(journal, 'env', organizationKey(ORG), 'broken');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'state.json'), '{ not json');
+
+    const inventory = await read();
+
+    expect(inventory.rows.map((row) => row.runId)).toEqual(['seed-1']);
+    expect(inventory.unread).toEqual([
+      { store: 'env', folder: join(journal, 'env'), reason: 'does not parse' },
+    ]);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'names a run file this user may not read by its code',
+    async () => {
+      const file = runFile(
+        journal,
+        'seed-runs',
+        'shut',
+        { targetOrgId: ORG, targetOrganizationId: ORG },
+        [['Account', [fakeId('001', 1)]]],
+      );
+      chmodSync(file, 0o000);
+
+      const { unread } = await read();
+
+      expect(unread).toEqual([
+        { store: 'seed-runs', folder: join(journal, 'seed-runs'), reason: 'EACCES' },
+      ]);
+    },
+  );
+});
+
+describe('readOrgInventory: reads, and writes nothing', () => {
+  /** Every file and folder under the test's folder, with its bytes, its mode and when it was modified. */
+  function snapshot(): Map<string, string> {
+    const seen = new Map<string, string>();
+    const walk = (at: string): void => {
+      for (const entry of readdirSync(at, { withFileTypes: true })) {
+        const path = join(at, entry.name);
+        const info = statSync(path);
+        seen.set(
+          path,
+          `${info.mode}:${info.mtimeMs}:${entry.isFile() ? readFileSync(path, 'base64') : 'dir'}`,
+        );
+        if (entry.isDirectory()) walk(path);
+      }
+    };
+    walk(dir);
+    return seen;
+  }
+
+  it('leaves the stores’ bytes, modes and dates as they were', async () => {
+    runFile(journal, 'seed-runs', 'seed-1', { targetOrgId: ORG, targetOrganizationId: ORG }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    runFile(
+      storage,
+      'sync-runs',
+      'panel-1',
+      { targetOrgId: ORG },
+      [['Account', [fakeId('001', 2)]]],
+      { ended: false },
+    );
+    await cloneRan(journal, 'clone-1', ORG, [['Account', fakeId('001', 3)]]);
+    // A journal a closed window left in the panel's storage, which the Forge page takes in as it lists.
+    const journals = nodeRunJournal(storage);
+    await journals.begin('left-over', ORG, new Date('2026-12-02T09:00:00.000Z'));
+    const store = journals.open('left-over');
+    store.beginPart(new Date('2026-12-02T09:00:00.000Z'));
+    store.setMapping('created', fakeId('001', 904), fakeId('001', 4), 'Account');
+    store.close();
+    frozenLoad(sas, ORG, { 'ref-1': fakeId('001', 5) });
+    usersRun(journal, ORG, 1, [{ id: fakeId('0Pa', 1), what: 'permissionSet' }]);
+    muteJournal(leases, ORG, [
+      { runId: 'dead', pid: 5151, live: false, created: [fakeId('0Pa', 2)] },
+    ]);
+    writeFileSync(join(leases, `${ORG.slice(0, 15)}-${'005000000000002'}.json`), '{ not json');
+    // Folders an earlier version left open, which the stores' own listings shut.
+    if (process.platform !== 'win32') {
+      for (const folder of [
+        join(journal, 'seed-runs'),
+        join(storage, 'sync-runs'),
+        join(journal, 'forge-runs'),
+      ]) {
+        chmodSync(folder, 0o755);
+      }
+    }
+    const before = snapshot();
+
+    const inventory = await read({ panelStorage: storage });
+
+    expect(inventory.rows.length).toBeGreaterThanOrEqual(6);
+    expect(snapshot()).toEqual(before);
+  });
+});
+
+describe('publicInventoryOf', () => {
+  it('leaves the ids of the records behind, and keeps the counts', async () => {
+    runFile(journal, 'seed-runs', 'seed-1', { targetOrgId: ORG, targetOrganizationId: ORG }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    const held = await read();
+
+    const sent = publicInventoryOf(held);
+
+    expect(held.rows[0]?.ids.get('Account')).toEqual([fakeId('001', 1)]);
+    expect(JSON.stringify(sent)).not.toContain(fakeId('001', 1));
+    expect(sent.rows[0]?.objects).toEqual([{ objectApiName: 'Account', left: 1 }]);
+  });
+});

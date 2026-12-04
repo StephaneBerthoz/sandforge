@@ -346,6 +346,63 @@ function isLive(lease: Lease, file: string, self: LockSelf, checks: RunWriterChe
   return (checks.isAlive ?? processRunning)(lease.pid);
 }
 
+/** A lease of an org, as {@link peekMuteLeases} reads it. */
+export interface MuteLeasePeeked {
+  runId: string;
+  acquiredAt: string;
+  /** The permission set assignments it made, by id: what its release takes back. */
+  created: string[];
+  /** Whether it holds now: a run of it mutes the org's automation. */
+  live: boolean;
+}
+
+/**
+ * The leases the journals in `dir` keep of the org `organizationId`, every
+ * user's: read, and nothing more — no lock taken, nothing renamed. A journal
+ * that does not read, which acquiring would set aside, is named in `unread`
+ * by why, in a word, and the others are read. What this machine left in the
+ * org lists from it the assignments a run made and no release took back
+ * (`orgInventory.ts`).
+ */
+export async function peekMuteLeases(
+  dir: string,
+  organizationId: string,
+  options: Pick<MuteLeaseOptions, 'self' | 'checks'> = {},
+): Promise<{ leases: MuteLeasePeeked[]; unread: string[] }> {
+  const found: { leases: MuteLeasePeeked[]; unread: string[] } = { leases: [], unread: [] };
+  if (!SF_ID.test(organizationId)) return found;
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return found;
+    throw err;
+  }
+  const prefix = `${organizationId.slice(0, 15)}-`;
+  const self = options.self ?? THIS_PROCESS;
+  for (const name of names.sort()) {
+    if (!name.startsWith(prefix) || !/^[A-Za-z0-9]{15}-[A-Za-z0-9]{15}\.json$/.test(name)) continue;
+    const file = join(dir, name);
+    let journal: Journal;
+    try {
+      journal = journalSchema.parse(JSON.parse(await readFile(file, 'utf8')));
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      found.unread.push(typeof code === 'string' ? code : 'does not parse');
+      continue;
+    }
+    for (const lease of journal.leases) {
+      found.leases.push({
+        runId: lease.runId,
+        acquiredAt: lease.acquiredAt,
+        created: lease.created.map((one) => one.id),
+        live: isLive(lease, file, self, options.checks),
+      });
+    }
+  }
+  return found;
+}
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /*

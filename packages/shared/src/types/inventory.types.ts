@@ -1,0 +1,188 @@
+/**
+ * "In this org": what SandForge wrote to an org and left there, as this
+ * machine keeps it, every store read together — what Reports shows on its
+ * tab of that name and `sandforge audit --left` prints.
+ *
+ * What a run left was known to the store of its module alone, each read by
+ * its own page: the Seed, Sync and Real-Time runs in their run files, the
+ * clones in Forge's history, its removal plans and the journals of the
+ * command line, the Frozen loads in their mapping files, the runs of
+ * `sandforge users`, the environments' states, the assignments a mute made.
+ * An audit entry keeps what a run wrote, never what is still there. Nothing
+ * joined them by org: the leftovers of a day of runs were listed by hand.
+ *
+ * Counts, object names, runs and dates: never a value, never a record Id,
+ * never a username, never an Organization Id.
+ */
+
+/** What wrote what a row says is left. */
+export type InventoryKind =
+  | 'seed'
+  | 'sync'
+  /** A session of the Sync page's Real-Time tab. */
+  | 'realtime'
+  | 'forge'
+  | 'frozen'
+  | 'users'
+  /** An environment applied by `sandforge env`, the runs it applied under it. */
+  | 'environment'
+  /** The permission set assignments a run's mute of the org's automation made, and did not take back. */
+  | 'mute';
+
+/** Where a run was started from. */
+export type InventorySurface = 'panel' | 'cli' | 'mcp' | 'pipeline' | 'env';
+
+/**
+ * Where a run stands:
+ * - `ended`: it ended, whatever its outcome;
+ * - `unfinished`: it stopped as it wrote — a window or a process closed under it;
+ * - `running`: the process writing it is at work now, here or in another
+ *   window: never offered for take-back;
+ * - `beforeRefresh`: it wrote to the org before a refresh of the sandbox,
+ *   which replaced every record it had: nothing of it is left.
+ */
+export type InventoryRunState = 'ended' | 'unfinished' | 'running' | 'beforeRefresh';
+
+/** One object of a row: what is left of it, and what a recount found. */
+export interface InventoryObject {
+  objectApiName: string;
+  /** The records the run left in the org, as this machine keeps them. */
+  left: number;
+  /** Read in the org by a recount, unchanged since the run. */
+  present?: number;
+  /** Read in the org by a recount, modified since the run ended. */
+  changedSince?: number;
+  /** Not read back by a recount: deleted, or out of the sight of the user it read as. */
+  notFound?: number;
+  /** Left unread: the recount's budget of requests was spent before it. */
+  notRecounted?: number;
+}
+
+/** A command of the `sandforge` package that takes a run back. */
+export type InventoryTool = 'seed' | 'sync' | 'clone' | 'frozen' | 'users' | 'env' | 'cleanup';
+
+/** How a row is taken back, by its module's own removal: never all at once. */
+export interface InventoryTakeBack {
+  /**
+   * The command line that takes it back, as the words that follow the tool:
+   * a run of the command line, which the panel never takes back itself.
+   */
+  command?: { tool: InventoryTool; words: string[] };
+  /** The page of the panel whose list takes it back: a run of the panel. */
+  page?: 'seed' | 'sync' | 'forge' | 'frozen';
+  /**
+   * Why nothing takes it back from here: it is running; it is a mute's
+   * assignments, which the next run that mutes the org's automation takes
+   * back; it wrote before a refresh, which took it all.
+   */
+  none?: 'running' | 'nextMute' | 'beforeRefresh';
+}
+
+/** A resource of an environment that was not destroyed. */
+export interface InventoryResource {
+  name: string;
+  kind: string;
+  status: string;
+}
+
+/** One run, or one environment, and what it left. */
+export interface InventoryRow {
+  kind: InventoryKind;
+  /** The module that wrote it: `seed`, `sync`, `forge`, `frozen`, `users`, `env`. */
+  module: string;
+  /**
+   * Where it was started; absent where the store does not say: a Frozen sas
+   * is the panel's and the command line's alike.
+   */
+  surface?: InventorySurface;
+  /**
+   * The run as its store names it — its run id, its journal's, the name of
+   * an environment, the number of a run of `sandforge users` —, never a
+   * record Id.
+   */
+  runId: string;
+  /** Of a Seed run, the way it wrote: a CSV import, a clone from another org. */
+  origin?: 'csv' | 'clone';
+  /** When it began, by this machine's clock. */
+  startedAt?: string;
+  /** When it ended, by this machine's clock; absent from a run with no end. */
+  endedAt?: string;
+  state: InventoryRunState;
+  objects: InventoryObject[];
+  /** Of a Sync run: the records it wrote over that no removal gave their values back. */
+  restoreLeft?: number;
+  /** Of a Sync run: the records it deleted that no removal brought back from the recycle bin. */
+  undeleteLeft?: number;
+  /** Of an environment: its resources not destroyed. */
+  resources?: InventoryResource[];
+  /** Of an environment: the runs it applied whose stores this machine keeps, listed here alone. */
+  runs?: InventoryRow[];
+  /** Of a run of `sandforge users` a removal took back in part: how it ended, and the changes it kept. */
+  lastRemoval?: { status: string; kept: number };
+  takeBack: InventoryTakeBack;
+}
+
+/** A run that wrote records whose ids its module keeps nowhere on this machine. */
+export interface InventoryNotTracked {
+  /** The module, as its audit entry names it. */
+  module: string;
+  surface: InventorySurface;
+  /** When its entry was recorded. */
+  at: string;
+  /** What it created, per object, as its audit entry counts it. */
+  objects: Array<{ objectApiName: string; created: number }>;
+  /** The dry run of the cleanup that names the records created since that day. */
+  hint: { tool: 'cleanup'; words: string[] };
+}
+
+/** The copies of the org's records this machine keeps, counted by kind (`readLocalCopies`). */
+export interface InventoryLocalCopies {
+  checkpoints: number;
+  rewinds: number;
+  snapshots: number;
+  backups: number;
+  environments: number;
+}
+
+/** A store that could not be read: what it holds is not listed. */
+export interface InventoryUnread {
+  /** The store, in a word: `seed-runs`, `forge-runs`, `users`, `mute-leases`… */
+  store: string;
+  /** Its folder, never one named after an org. */
+  folder: string;
+  /** Why, in a word: an error code, or `does not parse`. */
+  reason: string;
+}
+
+/** What a recount read in the org. */
+export interface InventoryRecount {
+  /** The requests it sent. */
+  requests: number;
+  /** The most it was allowed. */
+  maxRequests: number;
+  /** Set when the budget ran out before every record was read. */
+  stoppedByBudget?: true;
+  /** The objects the org would not read back, by name: their records are counted not recounted. */
+  failedObjects?: string[];
+  /** When it read, by this machine's clock. */
+  at: string;
+}
+
+/** What SandForge left in one org, as this machine keeps it. */
+export interface OrgInventory {
+  /** When the stores were read, by this machine's clock. */
+  readAt: string;
+  /** Newest first; an environment's runs under it, never twice. */
+  rows: InventoryRow[];
+  localCopies?: InventoryLocalCopies;
+  notTracked: InventoryNotTracked[];
+  unread: InventoryUnread[];
+  /** Whether the runs of the panel, kept in the editor's storage, were read: never from a command line. */
+  panelRead: boolean;
+  /**
+   * Whether the org's Organization Id was known: a command line that could not
+   * ask sf for it looked for the runs filed under its alias alone.
+   */
+  organizationIdKnown: boolean;
+  recount?: InventoryRecount;
+}

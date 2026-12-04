@@ -1,0 +1,199 @@
+/**
+ * What the removals of a clone of the command line keep beside the summary or
+ * the journal they took the run back from (`sandforge clone --remove`): what
+ * they left on the run's records, when each ran, and the records still to
+ * take. In a module of its own, out of the clone script: what this machine
+ * left in an org is read from the journals and these files by `sandforge
+ * audit --left` and by Reports in the editor (`orgInventory.ts`), where the
+ * script, and all it loads, has no place.
+ */
+
+import { createHash } from 'node:crypto';
+import * as z from 'zod';
+import { forgeRunCreatedRecords, type ForgeRunObjectRecords } from '@sandforge/shared';
+import { withUnattributed, type ForgeRunJournalRead } from './ForgeRunJournal.js';
+import { MADE_KEPT_PER_OBJECT } from './sweepTies.js';
+
+/** A Salesforce id, as every id of a summary is. */
+const summaryIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/, 'not a Salesforce id');
+
+/** A date as the command writes one, `toISOString()`. */
+const summaryDateSchema = z.iso.datetime();
+
+/**
+ * Where a removal keeps what it left on the run's records, beside the summary
+ * it took the run back from — `clone-summary.removals.json` for
+ * `clone-summary.json` — and never the summary itself. Exported so it can be
+ * tested.
+ */
+export function removalsPath(summaryPath: string): string {
+  return /\.json$/i.test(summaryPath)
+    ? summaryPath.replace(/\.json$/i, '.removals.json')
+    : `${summaryPath}.removals.json`;
+}
+
+/**
+ * The run a removals file is of, by the records it created: no two runs
+ * create the same record, so the same records are the same run, however its
+ * summary was saved or laid out since. Exported so it can be tested.
+ */
+export function runKey(plan: readonly ForgeRunObjectRecords[]): string {
+  const keys = plan.flatMap((object) => object.ids.map((id) => id.slice(0, 15))).sort();
+  return createHash('sha256').update(keys.join(',')).digest('hex');
+}
+
+/**
+ * A date as the org writes one and a removal reads it back: a record's
+ * `LastModifiedDate` comes as `2026-10-01T10:00:05.000+0000`, an offset
+ * `z.iso.datetime()` refuses.
+ */
+const orgDateSchema = z
+  .string()
+  .refine(
+    (value) =>
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:?\d{2})$/.test(value) &&
+      Number.isFinite(Date.parse(value)),
+    'not a date',
+  );
+
+/**
+ * What a removal keeps beside the summary for the next one: what the
+ * removals of the run left on records they did not delete, by record id, and
+ * when each that wrote to the org ran and as which user — what the wizard
+ * keeps in a run's history entry (`removalStamps`, `removalSpans`) — and the
+ * run's records they have not taken (`removalLeft`). External input as the
+ * summary is: every id is checked for an id, every date for a date. A file
+ * written before removals kept `removalLeft` reads all the same: the next
+ * removal sets out to take every record the run created.
+ */
+const runRemovalsSchema = z.object({
+  tool: z.literal('sandforge-clone'),
+  version: z.literal(1),
+  /** The run's {@link runKey}. */
+  run: z.string(),
+  removalStamps: z.record(summaryIdSchema, orgDateSchema),
+  removalSpans: z.array(
+    z.object({ first: orgDateSchema, last: orgDateSchema, userId: summaryIdSchema }),
+  ),
+  removalLeft: z.array(summaryIdSchema).optional(),
+  /** What the sweeps run with its removals took (`ForgeSweepMark`). */
+  sweep: z
+    .object({
+      sweptAt: summaryDateSchema,
+      deleted: z.number().int().nonnegative(),
+      keptChanged: z.number().int().nonnegative(),
+      refused: z.number().int().nonnegative(),
+    })
+    .optional(),
+  /**
+   * What the sweeps of the run found made for it, by id (`SweepParts.made`):
+   * the next sweep takes them as made still, though the record of the run
+   * they were tied to is gone and the lookup that told it with it.
+   */
+  made: z
+    .array(summaryIdSchema)
+    .max(MADE_KEPT_PER_OBJECT * 100)
+    .optional(),
+  /**
+   * What the sweeps of the run found made late for it, by id
+   * (`SweepParts.late`): late still for the next sweep, which takes them with
+   * `--sweep-late`. Left by a sweep that did not take them, their tie went
+   * with the run's record, and the next sweep found them in no class.
+   */
+  late: z
+    .array(summaryIdSchema)
+    .max(MADE_KEPT_PER_OBJECT * 100)
+    .optional(),
+  /**
+   * Of a run cut and taken up, kept beside its journal: the parts a removal
+   * was asked for, by their place in the journal — the journal's own removal
+   * asks for every one. What such a removal left, the removal of another
+   * part takes once that part's own records are gone.
+   */
+  partsRemoved: z.array(z.number().int().nonnegative()).max(10_000).optional(),
+});
+
+/** What a removal keeps beside the summary for the next one. */
+export type RunRemovals = z.infer<typeof runRemovalsSchema>;
+
+/** What earlier removals of a run left on its records, for the next removal to be told. */
+export type EarlierRemovals = Pick<
+  RunRemovals,
+  'removalStamps' | 'removalSpans' | 'removalLeft' | 'sweep' | 'made' | 'late' | 'partsRemoved'
+>;
+
+/**
+ * What the removals file beside a summary says of the earlier removals of
+ * its run: nothing when there is no file; nothing either from the file of
+ * another run, as when another run's summary was saved under the same name
+ * since, which the next removal replaces; or why it cannot be read, said after
+ * the file's name — a file there that the command did not write, which it
+ * will not overwrite, or one whose ids or dates are not what they should be.
+ * Exported so it can be tested.
+ *
+ * @param text - The file's content; undefined when there is none.
+ * @param run - The {@link runKey} of the summary's run.
+ */
+export function readEarlierRemovals(
+  text: string | undefined,
+  run: string,
+): { earlier?: EarlierRemovals; otherRun?: true } | { refusal: string } {
+  if (text === undefined) return {};
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    // Not JSON: not a file the command wrote, which the header below refuses.
+  }
+  const header = z.object({ tool: z.literal('sandforge-clone'), run: z.string() }).safeParse(raw);
+  if (!header.success) {
+    return {
+      refusal:
+        'is not the record of removals sandforge clone keeps there, and is not overwritten: ' +
+        'move it, as the removal keeps there what it leaves on the records of the run.',
+    };
+  }
+  if (header.data.run !== run) return { otherRun: true };
+  const parsed = runRemovalsSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .slice(0, 5)
+      .map((issue) => `${issue.path.map(String).join('.') || 'the file'}: ${issue.message}`);
+    return { refusal: `is not a record of removals a removal can read: ${issues.join('; ')}.` };
+  }
+  const { removalStamps, removalSpans, removalLeft, sweep, made, late, partsRemoved } = parsed.data;
+  return {
+    earlier: {
+      removalStamps,
+      removalSpans,
+      ...(removalLeft ? { removalLeft } : {}),
+      ...(sweep ? { sweep } : {}),
+      ...(made ? { made } : {}),
+      ...(late ? { late } : {}),
+      ...(partsRemoved ? { partsRemoved } : {}),
+    },
+  };
+}
+
+/**
+ * The records a removal of the journal `read` sets out to take, before what
+ * earlier removals took: what `sandforge clone --remove <journal>` plans
+ * from the summary it reads the journal as (`runSummaryOfJournal`, then
+ * `removalPlan`) — every part's records in the order a removal takes them,
+ * and those a Bulk API job wrote that no row was matched to, with the rest
+ * of their object. What {@link runKey} names the run's removals file by.
+ *
+ * @param read - The journal, every part of it (`ForgeRunJournal.readAt(path, 'all')`).
+ */
+export function journalRemovalPlan(
+  read: Pick<ForgeRunJournalRead, 'remap' | 'unattributed'>,
+): ForgeRunObjectRecords[] {
+  const plan = forgeRunCreatedRecords({
+    idRemapTable: read.remap.table,
+    idRemapExisting: read.remap.linked,
+    idRemapCreated: read.remap.createdByObject,
+  });
+  return withUnattributed(plan, read.unattributed);
+}

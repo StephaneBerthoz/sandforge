@@ -1,0 +1,1090 @@
+/**
+ * What SandForge wrote to an org and left there, as this machine keeps it:
+ * every store of a module that keeps what a run created, read together and
+ * joined by org (`OrgInventory`). What Reports lists on its "In this org"
+ * tab, and `sandforge audit --left` prints.
+ *
+ * Read from this machine alone, no org asked, nothing written: each store is
+ * read through its own reading, never a path that writes — the Forge page's
+ * listing keeps the runs a closed window left and drops journals no run
+ * names, the Seed page's reads its Bulk API jobs back from the org, and the
+ * stores of the run files shut their folder's mode as they list it. A store
+ * that does not read is named, by its folder and a word, and the others read
+ * all the same.
+ *
+ * ```
+ * <panel storage>/seed-runs, sync-runs        the panel's Seed, Sync and Real-Time runs
+ * <panel storage>/forge-removal-plans.json    Forge's removal plans, with its history
+ * <panel storage>/forge-runs                  the journals of the panel's clones
+ * <journal>/seed-runs, sync-runs              sandforge seed and sandforge sync
+ * <journal>/forge-runs                        sandforge clone, and its .removals.json
+ * <sas>/referenceid-mapping.<org>.json        the Frozen loads
+ * <journal>/users/<Organization Id>/run-<n>.json        sandforge users
+ * <journal>/env/<Organization Id>/<env>/state.json      sandforge env, its runs under it
+ * <mute leases>/<Organization Id>-<User Id>.json        the assignments a mute made
+ * ```
+ *
+ * An org has three keys: the panel's runs are kept under the id the registry
+ * gave it; the command line's under the Organization Id it answered as, or,
+ * in a file written before, under the alias it was given. A sandbox refreshed
+ * since answers another Organization Id: what was filed under the one before
+ * was written to the org the refresh replaced, and is listed as such, its
+ * records gone with it.
+ *
+ * What leaves the extension is counts, object names, runs and dates
+ * (`publicInventoryOf`): the ids of what is left stay here, for a recount.
+ */
+
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import {
+  envStateSchema,
+  forgeRemovalPlanCountsLeft,
+  forgeRemovalPlanLeft,
+  forgeRunCountsLeft,
+  forgeRunRecordsLeft,
+  type AuditLogEntry,
+  type EnvState,
+  type ForgeExecutionResult,
+  type ForgeRemovalPlan,
+  type ForgeRunObjectRecords,
+  type InventoryLocalCopies,
+  type InventoryNotTracked,
+  type InventoryObject,
+  type InventoryRow,
+  type InventorySurface,
+  type InventoryUnread,
+  type LocalCopiesFound,
+  type OrgInventory,
+} from '@sandforge/shared';
+import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
+import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
+import { ForgeRemovalPlanStore } from '../forge/ForgeRemovalPlanStore.js';
+import { nodeRunJournal, withUnattributed } from '../forge/ForgeRunJournal.js';
+import {
+  journalRemovalPlan,
+  readEarlierRemovals,
+  removalsPath,
+  runKey,
+} from '../forge/cloneRunRemovals.js';
+import {
+  mappedOrgIds,
+  SasReferenceIdMappingStore,
+} from '../frozendataset/SasReferenceIdMappingStore.js';
+import { SasPathGuard } from '../frozendataset/SasPathGuard.js';
+import { SEED_RUNS_DIR } from '../seed/SeedRunCreations.js';
+import {
+  SYNC_RUNS_DIR,
+  SyncRunCreations,
+  syncRemovalPlan,
+  syncRestorePlan,
+  syncUndeletePlan,
+  type SyncRunKept,
+} from '../sync/SyncRunCreations.js';
+import {
+  THIS_HOST,
+  writtenElsewhere,
+  type RunWriterChecks,
+  type RunWriterHost,
+} from '../sync/runWriter.js';
+import { UsersRunStore, type UsersRunRecord } from '../users/usersRunStore.js';
+import { sameAuditOrg } from './auditOrgKeys.js';
+
+/** An org, as the stores of this machine name it. */
+export interface InventoryOrg {
+  /** The ids the panel keeps its runs of the org under: its registry id. None on a command line. */
+  panelIds: readonly string[];
+  /** The Organization Id the org answers as now, when known. */
+  organizationId?: string;
+  /** The Organization Ids it answered as before a refresh of the sandbox. */
+  formerOrganizationIds: readonly string[];
+  /** The names a command line filed its runs under before files named the Organization Id: an alias, a username. */
+  names: readonly string[];
+  /** What the lines to copy name the org by: its own alias, or `<alias>`, never a username. */
+  lineAlias: string;
+}
+
+/** Where the stores are read from. */
+export interface InventoryPlaces {
+  /** The command lines' folder: `SANDFORGE_JOURNAL_DIR`, or `.sandforge` in the home directory. */
+  journalRoot: string;
+  /** The editor's storage, the panel's stores in it; absent from a command line, which cannot read it. */
+  panelStorage?: string;
+  /** Forge's history in the panel (`forge:history`); absent from a command line. */
+  panelForgeHistory?: readonly ForgeExecutionResult[];
+  /** The Frozen sas folders: `~/.sandforge-sas`, and the one a project names. */
+  sasDirs: readonly string[];
+  /** The folder of the mute leases' journals (`defaultMuteLeasesDir`). */
+  muteLeasesDir: string;
+  /** This machine's audit trail, newest first: where each run was started, and the runs no store keeps. */
+  trail: readonly AuditLogEntry[];
+  /** The copies of the org's records this machine keeps (`readLocalCopies`). */
+  localCopies?: LocalCopiesFound;
+  /** Tests: the clock, the process, how a process is told alive, the repository a sas stays out of. */
+  now?: () => number;
+  self?: RunWriterHost;
+  checks?: RunWriterChecks;
+  guard?: SasPathGuard;
+}
+
+/** Of a row, the ids of what is left of each object, when this machine keeps them: what a recount reads. */
+export interface HeldRow extends Omit<InventoryRow, 'runs'> {
+  /** By object; an object absent here is left by count alone (a clone whose ids are in a journal gone). */
+  ids: ReadonlyMap<string, readonly string[]>;
+  /** When the run last wrote, and on which clock: what a record modified since is told by. */
+  until?: { at: string; clock: 'org' | 'machine' };
+  runs?: HeldRow[];
+}
+
+/** What {@link readOrgInventory} reads: the rows with the ids they leave, never sent. */
+export interface HeldInventory extends Omit<OrgInventory, 'rows'> {
+  rows: HeldRow[];
+}
+
+/** Whether a key a store files a run under is the org's now, before its refresh, or another org's. */
+type Matched = 'now' | 'before' | undefined;
+
+/** An Organization Id, 15 or 18 characters. */
+const ORGANIZATION_ID = /^00D[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?$/;
+
+/** Of an Organization Id a command line filed a run under: the org's now, of before its refresh, or another's. */
+function byOrganizationId(org: InventoryOrg, id: string): Matched {
+  if (org.organizationId !== undefined && sameAuditOrg(org.organizationId, id)) return 'now';
+  return org.formerOrganizationIds.some((former) => sameAuditOrg(former, id))
+    ? 'before'
+    : undefined;
+}
+
+/** Whether a name a command line filed a run under is one of the org's: a username whatever its case. */
+function byName(org: InventoryOrg, name: string | undefined): boolean {
+  if (name === undefined) return false;
+  return org.names.some(
+    (own) => own === name || (own.includes('@') && own.toLowerCase() === name.toLowerCase()),
+  );
+}
+
+/** Whether an id the panel filed a run under is the org's registry id. */
+function byPanelId(org: InventoryOrg, id: string): boolean {
+  return org.panelIds.some((own) => sameAuditOrg(own, id));
+}
+
+/**
+ * The org of a run file of the command line: its Organization Id when it
+ * names one — a run of another org under the same alias is that org's —,
+ * else the name it was given.
+ */
+function cliRunOf(org: InventoryOrg, run: SyncRunKept): Matched {
+  if (run.targetOrganizationId !== undefined)
+    return byOrganizationId(org, run.targetOrganizationId);
+  if (ORGANIZATION_ID.test(run.targetOrgId)) return byOrganizationId(org, run.targetOrgId);
+  return byName(org, run.targetOrgId) || byName(org, run.targetAlias) ? 'now' : undefined;
+}
+
+/** The reason a store did not read, in a word: never the error's text, which quotes the file. */
+function reasonOf(err: unknown): string {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  return typeof code === 'string' ? code : 'does not parse';
+}
+
+/** Whether an error says the file is not there. */
+function absent(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+/** The names in `dir`, none when it is not there; any other error thrown. */
+async function namesIn(dir: string): Promise<string[]> {
+  try {
+    return (await readdir(dir)).sort();
+  } catch (err: unknown) {
+    if (absent(err)) return [];
+    throw err;
+  }
+}
+
+/** What a store refuses: the inventory reads, and writes nothing. */
+const NO_WRITE = (): Promise<never> =>
+  Promise.reject(new Error('The inventory of an org reads the stores, and writes none.'));
+
+/**
+ * The run files of a folder, read and never written: the store's own reading
+ * of each file (`readRunFile`), its folder's mode left as it is — the store
+ * over Node's file system shuts it as it lists it. A file that does not read
+ * is noted in `unread`, and the others read.
+ */
+async function runFilesIn(
+  storagePath: string,
+  runsDir: string,
+  store: string,
+  unread: InventoryUnread[],
+): Promise<SyncRunKept[]> {
+  const folder = join(storagePath, runsDir);
+  let failed: string | undefined;
+  const runs = new SyncRunCreations({
+    storagePath,
+    runsDir,
+    readFile: (file) =>
+      readFile(file, 'utf8').catch((err: unknown) => {
+        if (!absent(err)) failed ??= reasonOf(err);
+        throw err;
+      }),
+    listFiles: async (dir) => {
+      const files: Array<{ name: string; size: number }> = [];
+      for (const name of await namesIn(dir)) {
+        const info = await stat(join(dir, name)).catch(() => undefined);
+        if (info?.isFile()) files.push({ name, size: info.size });
+      }
+      return files;
+    },
+    writeFile: NO_WRITE,
+    appendFile: NO_WRITE,
+    rename: NO_WRITE,
+    mkdir: NO_WRITE,
+    rm: NO_WRITE,
+  });
+  try {
+    const listed = await runs.list();
+    if (failed !== undefined) unread.push({ store, folder, reason: failed });
+    return listed;
+  } catch (err: unknown) {
+    unread.push({ store, folder, reason: reasonOf(err) });
+    return [];
+  }
+}
+
+/** Ids per object, counted, in the order a removal takes them; objects with none left out. */
+function objectsOf(records: readonly ForgeRunObjectRecords[]): {
+  objects: InventoryObject[];
+  ids: Map<string, string[]>;
+} {
+  const ids = new Map<string, string[]>();
+  for (const { objectApiName, ids: some } of records) {
+    if (some.length === 0) continue;
+    ids.set(objectApiName, [...(ids.get(objectApiName) ?? []), ...some]);
+  }
+  return {
+    objects: [...ids].map(([objectApiName, list]) => ({ objectApiName, left: list.length })),
+    ids,
+  };
+}
+
+/** Whether a run with no end is being written now: by this process, or by another one alive. */
+function isRunning(run: SyncRunKept, self: RunWriterHost, checks: RunWriterChecks): boolean {
+  if (run.end !== undefined || run.writer === undefined) return false;
+  if (run.writer.pid === self.pid && run.writer.hostStartedAt === self.startedAt) return true;
+  return writtenElsewhere(run, self, checks);
+}
+
+/** The surface an entry of this machine's trail says a run was started from, by the run's id. */
+function surfacesOf(trail: readonly AuditLogEntry[]): Map<string, InventorySurface> {
+  const surfaces = new Map<string, InventorySurface>();
+  for (const entry of trail) {
+    if (entry.operationId === undefined || entry.surface === undefined) continue;
+    if (!surfaces.has(entry.operationId)) surfaces.set(entry.operationId, entry.surface);
+  }
+  return surfaces;
+}
+
+/** What a Seed or Sync run file leaves, as a row; undefined when it leaves nothing. */
+function runFileRow(
+  run: SyncRunKept,
+  file: string,
+  matched: 'now' | 'before',
+  panel: boolean,
+  module: 'seed' | 'sync',
+  context: {
+    org: InventoryOrg;
+    surfaces: Map<string, InventorySurface>;
+    self: RunWriterHost;
+    checks: RunWriterChecks;
+  },
+): HeldRow | undefined {
+  const { objects, ids } = objectsOf(syncRemovalPlan(run));
+  const restoreLeft = syncRestorePlan(run).reduce((sum, object) => sum + object.ids.length, 0);
+  const undeleteLeft = syncUndeletePlan(run).reduce((sum, object) => sum + object.ids.length, 0);
+  // A call cut short leaves rows its file may not name: the run is still to take back.
+  const callsUnanswered =
+    run.end === undefined && (run.inFlight !== undefined || (run.jobs?.length ?? 0) > 0);
+  if (objects.length === 0 && restoreLeft === 0 && undeleteLeft === 0 && !callsUnanswered)
+    return undefined;
+  const running = isRunning(run, context.self, context.checks);
+  const state =
+    matched === 'before' ? 'beforeRefresh' : running ? 'running' : run.end ? 'ended' : 'unfinished';
+  const surface: InventorySurface = panel
+    ? run.pipeline !== undefined
+      ? 'pipeline'
+      : 'panel'
+    : (context.surfaces.get(run.runId) ?? 'cli');
+  const kind = module === 'sync' && run.realtime ? 'realtime' : module;
+  const ended = run.end?.at ?? run.lastWriteAt ?? run.lastWrittenAt;
+  return {
+    kind,
+    module,
+    surface,
+    runId: run.runId,
+    ...(run.origin !== undefined ? { origin: run.origin } : {}),
+    startedAt: run.startedAt,
+    ...(run.end?.at !== undefined ? { endedAt: run.end.at } : {}),
+    state,
+    objects,
+    ...(module === 'sync' && restoreLeft > 0 ? { restoreLeft } : {}),
+    ...(module === 'sync' && undeleteLeft > 0 ? { undeleteLeft } : {}),
+    takeBack:
+      state === 'running'
+        ? { none: 'running' }
+        : state === 'beforeRefresh'
+          ? { none: 'beforeRefresh' }
+          : panel
+            ? { page: module }
+            : {
+                command: {
+                  tool: module,
+                  // A seed's removal says first what it would take; a Sync
+                  // run's has no preview: it names what the target runs as
+                  // its records go, and writes nothing without the flag that
+                  // accepts it.
+                  words: [
+                    '--remove',
+                    file,
+                    '--target',
+                    context.org.lineAlias,
+                    ...(module === 'seed' ? ['--preview'] : []),
+                  ],
+                },
+              },
+    ids,
+    ...(ended !== undefined ? { until: { at: ended, clock: 'machine' as const } } : {}),
+  };
+}
+
+/** The Seed and Sync runs of one root: the panel's storage, or the journal folder. */
+async function runFileRows(
+  root: string,
+  panel: boolean,
+  org: InventoryOrg,
+  context: Parameters<typeof runFileRow>[5],
+  unread: InventoryUnread[],
+): Promise<HeldRow[]> {
+  const rows: HeldRow[] = [];
+  for (const [dir, module] of [
+    [SEED_RUNS_DIR, 'seed'],
+    [SYNC_RUNS_DIR, 'sync'],
+  ] as const) {
+    for (const run of await runFilesIn(root, dir, dir, unread)) {
+      const matched = panel
+        ? byPanelId(org, run.targetOrgId)
+          ? 'now'
+          : undefined
+        : cliRunOf(org, run);
+      if (matched === undefined) continue;
+      const file = join(root, dir, `${run.runId.replace(/[^A-Za-z0-9_-]/g, '_')}.ndjson`);
+      const row = runFileRow(run, file, matched, panel, module, context);
+      if (row) rows.push(row);
+    }
+  }
+  return rows;
+}
+
+/**
+ * The clones of the command line, each by its journal in `<journal>/forge-runs`
+ * and what its removals keep beside it: what `sandforge clone --remove
+ * <journal>` takes now.
+ */
+async function cliForgeRows(
+  journalRoot: string,
+  org: InventoryOrg,
+  surfaces: Map<string, InventorySurface>,
+  unread: InventoryUnread[],
+): Promise<HeldRow[]> {
+  const folder = join(journalRoot, 'forge-runs');
+  let names: string[];
+  try {
+    names = (await namesIn(folder)).filter((name) => name.endsWith('.ndjson'));
+  } catch (err: unknown) {
+    unread.push({ store: 'forge-runs', folder, reason: reasonOf(err) });
+    return [];
+  }
+  const journals = nodeRunJournal(journalRoot);
+  const rows: HeldRow[] = [];
+  let failed: string | undefined;
+  for (const name of names) {
+    const path = join(folder, name);
+    try {
+      const head = await journals.headAt(path);
+      if (!head) continue;
+      const matched = byOrganizationId(org, head.targetOrgId);
+      if (matched === undefined) continue;
+      const read = await journals.readAt(path, 'all');
+      if (!read) continue;
+      const plan = journalRemovalPlan(read);
+      let text: string | undefined;
+      try {
+        text = await readFile(removalsPath(path), 'utf8');
+      } catch (err: unknown) {
+        if (!absent(err)) throw err;
+      }
+      const earlier = readEarlierRemovals(text, runKey(plan));
+      if ('refusal' in earlier) failed ??= 'does not parse';
+      const left = forgeRemovalPlanLeft({
+        objects: plan,
+        removalLeft: 'refusal' in earlier ? undefined : earlier.earlier?.removalLeft,
+      });
+      const { objects, ids } = objectsOf(left);
+      if (objects.length === 0) continue;
+      const end = await journals.lastEndAt(path);
+      const until = end?.at ?? (await stat(path)).mtime.toISOString();
+      const state = matched === 'before' ? 'beforeRefresh' : end ? 'ended' : 'unfinished';
+      rows.push({
+        kind: 'forge',
+        module: 'forge',
+        surface: surfaces.get(read.journalId) ?? 'cli',
+        runId: read.journalId,
+        startedAt: read.startedAt,
+        ...(end?.at !== undefined ? { endedAt: end.at } : {}),
+        state,
+        objects,
+        takeBack:
+          state === 'beforeRefresh'
+            ? { none: 'beforeRefresh' }
+            : {
+                command: {
+                  tool: 'clone',
+                  words: ['--remove', path, '--target', org.lineAlias, '--preview'],
+                },
+              },
+        ids,
+        until: { at: until, clock: 'machine' },
+      });
+    } catch (err: unknown) {
+      failed ??= reasonOf(err);
+    }
+  }
+  if (failed !== undefined) unread.push({ store: 'forge-runs', folder, reason: failed });
+  return rows;
+}
+
+/**
+ * The clones of the panel: its history, the plans it keeps of the runs the
+ * history dropped, and the journals of runs a closed window left that no
+ * listing of the Forge page has taken in yet — each counted as the page
+ * counts it (`forgeRunCountsLeft`, `forgeRemovalPlanCountsLeft`), never
+ * through the page's listing, which writes.
+ */
+async function panelForgeRows(
+  storage: string,
+  history: readonly ForgeExecutionResult[],
+  org: InventoryOrg,
+  unread: InventoryUnread[],
+): Promise<HeldRow[]> {
+  let failed: string | undefined;
+  const plans = new ForgeRemovalPlanStore({
+    storagePath: storage,
+    readFile: (file) =>
+      readFile(file, 'utf8').catch((err: unknown) => {
+        if (!absent(err)) failed = reasonOf(err);
+        throw err;
+      }),
+    writeFile: NO_WRITE,
+    rename: NO_WRITE,
+    mkdir: NO_WRITE,
+  });
+  const kept: ForgeRemovalPlan[] = await plans.list();
+  if (failed !== undefined)
+    unread.push({ store: 'forge-removal-plans', folder: storage, reason: failed });
+  const journals = nodeRunJournal(storage);
+  const named = [
+    ...history.flatMap((entry) =>
+      entry.remapInJournal && entry.journalId ? [entry.journalId] : [],
+    ),
+    ...kept.flatMap((plan) => (plan.inJournal ? [plan.inJournal.journalId] : [])),
+  ];
+  let present = new Set<string>();
+  try {
+    present = await journals.present(named);
+  } catch (err: unknown) {
+    unread.push({
+      store: 'forge-runs',
+      folder: join(storage, 'forge-runs'),
+      reason: reasonOf(err),
+    });
+  }
+  const rows: HeldRow[] = [];
+  const listed = new Set<string>();
+  const row = (
+    of: Pick<ForgeExecutionResult, 'forgeId' | 'timestamp' | 'duration' | 'writtenBetween'>,
+    counts: Array<{ objectApiName: string; count: number }>,
+    records: ForgeRunObjectRecords[] | undefined,
+  ): void => {
+    const objects = counts
+      .filter(({ count }) => count > 0)
+      .map(({ objectApiName, count }) => ({ objectApiName, left: count }));
+    if (objects.length === 0) return;
+    const began = Date.parse(of.timestamp) - (of.duration || 0);
+    rows.push({
+      kind: 'forge',
+      module: 'forge',
+      surface: 'panel',
+      runId: of.forgeId,
+      startedAt: Number.isFinite(began) ? new Date(began).toISOString() : of.timestamp,
+      endedAt: of.timestamp,
+      state: 'ended',
+      objects,
+      takeBack: { page: 'forge' },
+      ids: records ? objectsOf(records).ids : new Map(),
+      until: of.writtenBetween
+        ? { at: of.writtenBetween.last, clock: 'org' }
+        : { at: of.timestamp, clock: 'machine' },
+    });
+  };
+  for (const entry of history) {
+    if (entry.targetOrgId === undefined || !byPanelId(org, entry.targetOrgId)) continue;
+    listed.add(entry.forgeId);
+    if (entry.journalId) listed.add(entry.journalId);
+    const journalGone = entry.remapInJournal && !(entry.journalId && present.has(entry.journalId));
+    row(
+      entry,
+      forgeRunCountsLeft({ ...entry, ...(journalGone ? { journalGone: true as const } : {}) }).map(
+        ({ objectApiName, count }) => ({ objectApiName, count }),
+      ),
+      entry.remapInJournal ? undefined : forgeRunRecordsLeft(entry),
+    );
+  }
+  for (const plan of kept) {
+    if (listed.has(plan.forgeId) || !byPanelId(org, plan.targetOrgId)) continue;
+    listed.add(plan.forgeId);
+    if (plan.inJournal) listed.add(plan.inJournal.journalId);
+    const journalGone = plan.inJournal !== undefined && !present.has(plan.inJournal.journalId);
+    row(
+      plan,
+      forgeRemovalPlanCountsLeft({
+        ...plan,
+        ...(journalGone ? { journalGone: true as const } : {}),
+      }),
+      plan.inJournal ? undefined : forgeRemovalPlanLeft(plan),
+    );
+  }
+  // A run a closed window left: its journal, which the Forge page takes in
+  // as it lists its runs, and offers for removal.
+  try {
+    for (const read of await journals.leftOver()) {
+      if (listed.has(read.journalId) || !byPanelId(org, read.targetOrgId)) continue;
+      const { objects, ids } = objectsOf(withUnattributed(read.created, read.unattributed));
+      if (objects.length === 0) continue;
+      rows.push({
+        kind: 'forge',
+        module: 'forge',
+        surface: 'panel',
+        runId: read.journalId,
+        startedAt: read.startedAt,
+        state: 'unfinished',
+        objects,
+        takeBack: { page: 'forge' },
+        ids,
+        until: { at: read.partStartedAt, clock: 'machine' },
+      });
+    }
+  } catch (err: unknown) {
+    unread.push({
+      store: 'forge-runs',
+      folder: join(storage, 'forge-runs'),
+      reason: reasonOf(err),
+    });
+  }
+  return rows;
+}
+
+/** The Frozen loads a sas keeps of the org, each with the records it created still mapped. */
+async function frozenRows(
+  sasDir: string,
+  org: InventoryOrg,
+  guard: SasPathGuard,
+  command: boolean,
+  unread: InventoryUnread[],
+): Promise<HeldRow[]> {
+  const rows: HeldRow[] = [];
+  try {
+    for (const key of await mappedOrgIds(sasDir, guard)) {
+      const matched: Matched = byPanelId(org, key) ? 'now' : byOrganizationId(org, key);
+      if (matched === undefined) continue;
+      const loads = await new SasReferenceIdMappingStore(sasDir, {
+        guard,
+        orgId: key,
+      }).recordedLoads();
+      for (const load of loads) {
+        // A load kept before loads said what they created cannot be told from what it linked.
+        if (!load.created) continue;
+        const records = load.created.map(({ objectApiName, referenceIds }) => ({
+          objectApiName,
+          ids: referenceIds.flatMap((reference) => load.mapping.get(reference) ?? []),
+        }));
+        const { objects, ids } = objectsOf(records);
+        if (objects.length === 0) continue;
+        const state = matched === 'before' ? 'beforeRefresh' : 'ended';
+        rows.push({
+          kind: 'frozen',
+          module: 'frozen',
+          runId: load.endedAt,
+          ...(load.startedAt !== undefined ? { startedAt: load.startedAt } : {}),
+          endedAt: load.endedAt,
+          state,
+          objects,
+          takeBack:
+            state === 'beforeRefresh'
+              ? { none: 'beforeRefresh' }
+              : {
+                  ...(byPanelId(org, key) ? { page: 'frozen' as const } : {}),
+                  ...(command
+                    ? {
+                        command: {
+                          tool: 'frozen' as const,
+                          words: [
+                            'remove',
+                            '--config',
+                            '<frozen.json>',
+                            '--sas-dir',
+                            resolve(sasDir),
+                            '--target',
+                            org.lineAlias,
+                            '--preview',
+                          ],
+                        },
+                      }
+                    : {}),
+                },
+          ids,
+          until: load.writtenBetween
+            ? { at: load.writtenBetween.last, clock: 'org' }
+            : { at: load.endedAt, clock: 'machine' },
+        });
+      }
+    }
+  } catch (err: unknown) {
+    unread.push({ store: 'sas', folder: sasDir, reason: reasonOf(err) });
+  }
+  return rows;
+}
+
+/** What a run of `sandforge users` holds, by the object of each access it created. */
+const ACCESS_OBJECT: Readonly<Record<string, string>> = {
+  permissionSet: 'PermissionSetAssignment',
+  permissionSetGroup: 'PermissionSetAssignment',
+  group: 'GroupMember',
+  permissionSetLicense: 'PermissionSetLicenseAssign',
+};
+
+/** A run of `sandforge users` as a row, or undefined when a removal took it all back. */
+function usersRow(
+  record: UsersRunRecord,
+  matched: 'now' | 'before',
+  alias: string,
+): HeldRow | undefined {
+  const last = record.removals?.at(-1);
+  if (last?.status === 'success') return undefined;
+  const ids = new Map<string, string[]>();
+  for (const access of record.users.flatMap((user) => user.accesses)) {
+    const object = ACCESS_OBJECT[access.what] ?? access.what;
+    ids.set(object, [...(ids.get(object) ?? []), access.id]);
+  }
+  if (ids.size === 0) return undefined;
+  const state =
+    matched === 'before' ? 'beforeRefresh' : record.status === 'running' ? 'unfinished' : 'ended';
+  return {
+    kind: 'users',
+    module: 'users',
+    surface: 'cli',
+    runId: `run-${record.run}`,
+    startedAt: record.startedAt,
+    ...(record.endedAt !== undefined ? { endedAt: record.endedAt } : {}),
+    state,
+    objects: [...ids].map(([objectApiName, list]) => ({ objectApiName, left: list.length })),
+    ...(last ? { lastRemoval: { status: last.status, kept: last.kept } } : {}),
+    takeBack:
+      state === 'beforeRefresh'
+        ? { none: 'beforeRefresh' }
+        : {
+            command: {
+              tool: 'users',
+              words: ['remove', '--org', alias, '--run', String(record.run)],
+            },
+          },
+    // A removal reads the users again itself: nothing of a run of users is recounted.
+    ids: new Map(),
+  };
+}
+
+/** The Organization Ids the org is filed under, each with whether it is the one it answers as now. */
+function organizationIdsOf(org: InventoryOrg): Array<{ id: string; matched: 'now' | 'before' }> {
+  return [
+    ...(org.organizationId !== undefined
+      ? [{ id: org.organizationId, matched: 'now' as const }]
+      : []),
+    ...org.formerOrganizationIds.map((id) => ({ id, matched: 'before' as const })),
+  ].filter(({ id }) => ORGANIZATION_ID.test(id));
+}
+
+/** The runs of `sandforge users` on the org, by run, newest first. */
+async function usersRows(
+  journalRoot: string,
+  org: InventoryOrg,
+  guard: SasPathGuard,
+  unread: InventoryUnread[],
+): Promise<Map<string, HeldRow>> {
+  const folder = join(journalRoot, 'users');
+  const rows = new Map<string, HeldRow>();
+  try {
+    const store = new UsersRunStore({ root: folder, guard });
+    for (const { id, matched } of organizationIdsOf(org)) {
+      const records = await store.list(id);
+      const replaced = new Set(records.flatMap((record) => record.replaces ?? []));
+      for (const record of records) {
+        // A run another took over: what it held is the other's now.
+        if (replaced.has(record.run)) continue;
+        const row = usersRow(record, matched, org.lineAlias);
+        if (row) rows.set(`${matched}:${record.run}`, row);
+      }
+    }
+  } catch (err: unknown) {
+    unread.push({ store: 'users', folder, reason: reasonOf(err) });
+  }
+  return rows;
+}
+
+/** A summary an environment keeps of a run, read as JSON; undefined when it is not there or does not read. */
+async function summaryOf(
+  stateDir: string,
+  summary: string | undefined,
+): Promise<Record<string, unknown> | undefined> {
+  if (summary === undefined) return undefined;
+  try {
+    const raw: unknown = JSON.parse(await readFile(join(stateDir, summary), 'utf8'));
+    return typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The objects of lists summed, each object once. */
+function summed(lists: ReadonlyArray<readonly InventoryObject[]>): InventoryObject[] {
+  const left = new Map<string, number>();
+  for (const objects of lists) {
+    for (const { objectApiName, left: count } of objects) {
+      left.set(objectApiName, (left.get(objectApiName) ?? 0) + count);
+    }
+  }
+  return [...left].map(([objectApiName, count]) => ({ objectApiName, left: count }));
+}
+
+/** What the inventory found before the environments took their runs. */
+interface Found {
+  seeds: HeldRow[];
+  clones: HeldRow[];
+  users: Map<string, HeldRow>;
+}
+
+/**
+ * The environments applied to the org that were not destroyed, each with the
+ * runs it applied that the stores keep: taken out of `found`, so a run is
+ * listed under its environment and nowhere else. A resource whose runs no
+ * store keeps — a replay's — is counted from the state.
+ */
+async function environmentRows(
+  journalRoot: string,
+  org: InventoryOrg,
+  found: Found,
+  guard: SasPathGuard,
+  unread: InventoryUnread[],
+): Promise<HeldRow[]> {
+  const envRoot = join(journalRoot, 'env');
+  const rows: HeldRow[] = [];
+  for (const { id, matched } of organizationIdsOf(org)) {
+    const orgFolder = join(envRoot, organizationKey(id));
+    let names: string[];
+    try {
+      names = await namesIn(orgFolder);
+    } catch (err: unknown) {
+      unread.push({ store: 'env', folder: envRoot, reason: reasonOf(err) });
+      continue;
+    }
+    for (const name of names) {
+      const stateDir = join(orgFolder, name);
+      let state: EnvState;
+      try {
+        const text = await readFile(join(stateDir, 'state.json'), 'utf8');
+        state = envStateSchema.parse(JSON.parse(text)) as EnvState;
+      } catch (err: unknown) {
+        if (absent(err)) continue;
+        unread.push({ store: 'env', folder: envRoot, reason: reasonOf(err) });
+        continue;
+      }
+      const resources = Object.entries(state.resources).filter(
+        ([, resource]) => resource.status !== 'destroyed',
+      );
+      if (resources.length === 0) continue;
+      const runs: HeldRow[] = [];
+      const counted: InventoryObject[] = [];
+      for (const [, resource] of resources) {
+        for (const run of resource.runs) {
+          const take = (rowsOf: HeldRow[], pick: (row: HeldRow) => boolean): boolean => {
+            const at = rowsOf.findIndex(pick);
+            if (at < 0) return false;
+            runs.push({ ...rowsOf[at], surface: 'env', takeBack: {} });
+            rowsOf.splice(at, 1);
+            return true;
+          };
+          if (run.script === 'sandforge-seed' && run.runId !== undefined) {
+            if (take(found.seeds, (row) => row.runId === run.runId)) continue;
+          } else if (run.script === 'sandforge-clone') {
+            const journal = (await summaryOf(stateDir, run.summary))?.['journal'];
+            if (typeof journal === 'string') {
+              const path = resolve(journal);
+              const claimed = take(found.clones, (row) => {
+                const words = row.takeBack.command?.words ?? [];
+                return words[0] === '--remove' && resolve(words[1] ?? '') === path;
+              });
+              if (claimed) continue;
+            }
+          } else if (run.script === 'sandforge-users') {
+            const number = (await summaryOf(stateDir, run.summary))?.['run'];
+            if (typeof number === 'number') {
+              const row = found.users.get(`${matched}:${number}`);
+              if (row) {
+                runs.push({ ...row, surface: 'env', takeBack: {} });
+                found.users.delete(`${matched}:${number}`);
+                continue;
+              }
+            }
+          } else if (run.script === 'sandforge-frozen' && run.sas !== undefined) {
+            const loads = await frozenRows(join(stateDir, run.sas), org, guard, false, unread);
+            runs.push(...loads.map((row) => ({ ...row, surface: 'env' as const, takeBack: {} })));
+            continue;
+          }
+          // A masking is no record left; a run taken back whole left none.
+          if (run.script === 'sandforge-dataops' || run.takenBack) continue;
+          // A run no store of this machine keeps — a replay's — counted as the state counts it.
+          for (const object of run.objects) {
+            if (object.created > 0) {
+              counted.push({ objectApiName: object.objectApiName, left: object.created });
+            }
+          }
+        }
+      }
+      const unfinished = resources.some(
+        ([, resource]) => resource.status === 'applying' || resource.status === 'destroying',
+      );
+      const started = resources
+        .flatMap(([, resource]) => resource.runs.map((run) => run.startedAt))
+        .sort()[0];
+      const objects = summed([...runs.map((run) => run.objects), counted]);
+      rows.push({
+        kind: 'environment',
+        module: 'env',
+        surface: 'env',
+        runId: state.env,
+        ...(started !== undefined ? { startedAt: started } : {}),
+        endedAt: state.updatedAt,
+        state: matched === 'before' ? 'beforeRefresh' : unfinished ? 'unfinished' : 'ended',
+        objects,
+        resources: resources.map(([resourceName, resource]) => ({
+          name: resourceName,
+          kind: resource.kind,
+          status: resource.status,
+        })),
+        runs,
+        takeBack:
+          matched === 'before'
+            ? { none: 'beforeRefresh' }
+            : { command: { tool: 'env', words: ['destroy', '--org', org.lineAlias] } },
+        ids: new Map(),
+      });
+    }
+  }
+  return rows;
+}
+
+/** The assignments the mutes of runs made on the org that no release took back. */
+async function muteRows(
+  dir: string,
+  org: InventoryOrg,
+  checks: RunWriterChecks | undefined,
+  unread: InventoryUnread[],
+): Promise<HeldRow[]> {
+  const rows: HeldRow[] = [];
+  for (const { id, matched } of organizationIdsOf(org)) {
+    try {
+      const peeked = await peekMuteLeases(dir, id, checks ? { checks } : {});
+      for (const reason of new Set(peeked.unread)) {
+        unread.push({ store: 'mute-leases', folder: dir, reason });
+      }
+      for (const lease of peeked.leases) {
+        if (lease.created.length === 0) continue;
+        const state =
+          matched === 'before' ? 'beforeRefresh' : lease.live ? 'running' : 'unfinished';
+        rows.push({
+          kind: 'mute',
+          module: 'mute',
+          runId: lease.runId,
+          startedAt: lease.acquiredAt,
+          state,
+          objects: [{ objectApiName: 'PermissionSetAssignment', left: lease.created.length }],
+          takeBack: {
+            none:
+              state === 'running'
+                ? 'running'
+                : state === 'beforeRefresh'
+                  ? 'beforeRefresh'
+                  : 'nextMute',
+          },
+          ids: new Map([['PermissionSetAssignment', lease.created]]),
+        });
+      }
+    } catch (err: unknown) {
+      unread.push({ store: 'mute-leases', folder: dir, reason: reasonOf(err) });
+    }
+  }
+  return rows;
+}
+
+/**
+ * The runs of the trail that created records no store of this machine keeps
+ * the ids of: an Autopilot copy, from the panel or the command line alike,
+ * which prints the ids it created in its `--json` alone. Each with the dry
+ * run of the cleanup of what was created since its day.
+ */
+function notTrackedOf(trail: readonly AuditLogEntry[], org: InventoryOrg): InventoryNotTracked[] {
+  return trail.flatMap((entry): InventoryNotTracked[] => {
+    if (entry.action !== 'autopilot_execute' || entry.outcome === 'stopped') return [];
+    const ofTheOrg =
+      entry.orgId !== undefined &&
+      (byPanelId(org, entry.orgId) || byOrganizationId(org, entry.orgId) === 'now');
+    if (!ofTheOrg && !byName(org, entry.orgAlias)) return [];
+    const objects = (entry.objects ?? [])
+      .filter((object) => (object.created ?? 0) > 0)
+      .map((object) => ({ objectApiName: object.objectApiName, created: object.created ?? 0 }));
+    if (objects.length === 0) return [];
+    return [
+      {
+        module: 'autopilot',
+        surface: entry.surface ?? 'panel',
+        at: entry.timestamp,
+        objects,
+        hint: {
+          tool: 'cleanup',
+          words: [
+            '--target',
+            org.lineAlias,
+            '--since',
+            entry.timestamp.slice(0, 10),
+            '--objects',
+            objects.map((object) => object.objectApiName).join(','),
+            '--dry-run',
+          ],
+        },
+      },
+    ];
+  });
+}
+
+/** The copies the machine keeps, counted by kind. */
+function localCopiesOf(found: LocalCopiesFound): InventoryLocalCopies {
+  const count = (kind: string): number => found.copies.filter((copy) => copy.kind === kind).length;
+  return {
+    checkpoints: count('checkpoint'),
+    rewinds: count('rewind'),
+    snapshots: count('snapshot'),
+    backups: count('backup'),
+    environments: count('environment'),
+  };
+}
+
+/** Newest first; a row that does not say when it began last. */
+function newestFirst(
+  a: Pick<InventoryRow, 'startedAt'>,
+  b: Pick<InventoryRow, 'startedAt'>,
+): number {
+  return Date.parse(b.startedAt ?? '') - Date.parse(a.startedAt ?? '') || 0;
+}
+
+/**
+ * What SandForge left in the org `org` names, as this machine keeps it: see
+ * the module's comment. Nothing is written and no org is asked.
+ */
+export async function readOrgInventory(
+  org: InventoryOrg,
+  places: InventoryPlaces,
+): Promise<HeldInventory> {
+  const unread: InventoryUnread[] = [];
+  const guard = places.guard ?? new SasPathGuard();
+  const context = {
+    org,
+    surfaces: surfacesOf(places.trail),
+    self: places.self ?? THIS_HOST,
+    checks: places.checks ?? {},
+  };
+  const panelRuns =
+    places.panelStorage !== undefined
+      ? await runFileRows(places.panelStorage, true, org, context, unread)
+      : [];
+  const cliRuns = await runFileRows(places.journalRoot, false, org, context, unread);
+  const found: Found = {
+    seeds: cliRuns.filter((row) => row.module === 'seed'),
+    clones: await cliForgeRows(places.journalRoot, org, context.surfaces, unread),
+    users: await usersRows(places.journalRoot, org, guard, unread),
+  };
+  const environments = await environmentRows(places.journalRoot, org, found, guard, unread);
+  const panelClones =
+    places.panelStorage !== undefined
+      ? await panelForgeRows(places.panelStorage, places.panelForgeHistory ?? [], org, unread)
+      : [];
+  const loads: HeldRow[] = [];
+  for (const sasDir of [...new Set(places.sasDirs.map((dir) => resolve(dir)))]) {
+    loads.push(...(await frozenRows(sasDir, org, guard, true, unread)));
+  }
+  const rows = [
+    ...panelRuns,
+    ...found.seeds,
+    ...cliRuns.filter((row) => row.module === 'sync'),
+    ...found.clones,
+    ...panelClones,
+    ...loads,
+    ...found.users.values(),
+    ...environments,
+    ...(await muteRows(places.muteLeasesDir, org, places.checks, unread)),
+  ].sort(newestFirst);
+  return {
+    readAt: new Date(places.now?.() ?? Date.now()).toISOString(),
+    rows,
+    ...(places.localCopies ? { localCopies: localCopiesOf(places.localCopies) } : {}),
+    notTracked: notTrackedOf(places.trail, org),
+    unread: [
+      ...unread,
+      ...(places.localCopies?.unread ?? []).map(({ folder, reason }) => ({
+        store: 'copies',
+        folder,
+        reason,
+      })),
+    ],
+    panelRead: places.panelStorage !== undefined,
+    organizationIdKnown: org.organizationId !== undefined,
+  };
+}
+
+/** A row as it leaves the extension: counts, objects and dates, the ids it holds left behind. */
+function publicRow(row: HeldRow): InventoryRow {
+  const { ids: _ids, until: _until, runs, ...rest } = row;
+  void _ids;
+  void _until;
+  return { ...rest, ...(runs ? { runs: runs.map(publicRow) } : {}) };
+}
+
+/** What leaves the extension of an inventory: never an id of a record. */
+export function publicInventoryOf(held: HeldInventory): OrgInventory {
+  return { ...held, rows: held.rows.map(publicRow) };
+}
+
+/**
+ * Whether a row leaves something in the org: a run that ended or stopped, not
+ * one running now, nor one of the org before its refresh.
+ */
+export function leavesSome(row: Pick<InventoryRow, 'state'>): boolean {
+  return row.state === 'ended' || row.state === 'unfinished';
+}
