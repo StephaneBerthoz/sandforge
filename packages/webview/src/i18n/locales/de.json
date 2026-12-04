@@ -2806,8 +2806,8 @@
         "object_one": "{{object}}: {{formatted}} Abschnitt mit höchstens {{size}} Datensätzen",
         "object_other": "{{object}}: {{formatted}} Abschnitte mit höchstens {{size}} Datensätzen",
         "approximate": "(nach der eigenen Zahl der Org, ungefähr: Sie hat das Zählen aufgegeben)",
-        "requests": "Anfragen: etwa {{requests}} (Sicherungen {{snapshots}}, Aktualisierungen {{updates}}, Lesevorgänge {{reads}}) von den {{remaining}}, die der Org heute bleiben: {{verdict}}",
-        "requestsUnread": "Anfragen: etwa {{requests}} (Sicherungen {{snapshots}}, Aktualisierungen {{updates}}, Lesevorgänge {{reads}}). Was der Org heute bleibt, wurde nicht gelesen.",
+        "requests": "Anfragen: etwa {{requests}} (Sicherungen {{nSnapshots}}, Aktualisierungen {{updates}}, Lesevorgänge {{reads}}) von den {{remaining}}, die der Org heute bleiben: {{verdict}}",
+        "requestsUnread": "Anfragen: etwa {{requests}} (Sicherungen {{nSnapshots}}, Aktualisierungen {{updates}}, Lesevorgänge {{reads}}). Was der Org heute bleibt, wurde nicht gelesen.",
         "verdict": {
           "fits": "Sie reichen.",
           "near": "knapp an dem, was bleibt.",
@@ -3931,7 +3931,64 @@
       "panel": "VS-Code-Panel",
       "cli": "Befehlszeile",
       "mcp": "MCP-Tool",
-      "pipeline": "Pipeline"
+      "pipeline": "Pipeline",
+      "env": "Umgebung"
+    },
+    "inThisOrg": {
+      "tab": "In dieser Org",
+      "header": "So, wie dieser Rechner es aufbewahrt. Läufe anderer Rechner, von CI-Jobs und Kollegen sind hier nicht enthalten.",
+      "unreadable": "Was in der Org verblieben ist, konnte nicht gelesen werden: {{error}}",
+      "nothingLeft": "In {{org}} ist nichts verblieben, so wie dieser Rechner es aufbewahrt.",
+      "summary": "In {{org}} verblieben, so wie dieser Rechner es aufbewahrt — Läufe: {{runs}}, Datensätze: {{records}}.",
+      "kinds": {
+        "seed": "Seed-Läufe",
+        "sync": "Sync-Läufe",
+        "realtime": "Real-Time-Sitzungen",
+        "forge": "Forge-Klone",
+        "frozen": "Ladevorgänge des eingefrorenen Datasets",
+        "users": "Läufe von sandforge users",
+        "environment": "Umgebungen",
+        "mute": "Zuweisungen, die eine Stummschaltung angelegt und nicht zurückgenommen hat"
+      },
+      "states": {
+        "ended": "Beendet {{ended}}",
+        "unfinished": "Begonnen {{started}}, beim Schreiben abgebrochen",
+        "running": "Läuft gerade",
+        "beforeRefresh": "Vor dem Refresh der Sandbox geschrieben, der seine Datensätze mitgenommen hat"
+      },
+      "objectLeft": "{{object}} — verblieben: {{left}}",
+      "recountOf": "vorhanden: {{present}}, seitdem geändert: {{changed}}, nicht gefunden: {{notFound}}, nicht nachgezählt: {{notRecounted}}",
+      "restoreLeft": "Überschrieben, Werte nicht zurückgegeben: {{left}}",
+      "undeleteLeft": "Gelöscht, nicht aus dem Papierkorb zurückgeholt: {{left}}",
+      "resources": "Nicht zerstörte Ressourcen: {{list}}",
+      "lastRemoval": "Seine letzte Entfernung endete mit {{status}}; behaltene Änderungen: {{kept}}",
+      "open": "In {{module}} öffnen",
+      "takeBackLine": "Aus einem Terminal zurückgenommen, das Panel führt sie nie aus:",
+      "envLine": "Führen Sie sie im Ordner der sandforge.yaml dieser Umgebung aus.",
+      "frozenLine": "Geben Sie --config die Frozen-Konfiguration, aus der geladen wurde.",
+      "usersLine": "Eine Entfernung von Benutzern liest die Org selbst: Sie wird hier nie nachgezählt.",
+      "underEnv": "Mit seiner Umgebung zurückgenommen.",
+      "none": {
+        "running": "Wird nie zurückgenommen, solange er läuft.",
+        "nextMute": "Kein Befehl nimmt sie zurück: Das tut der nächste Lauf, der die Automatisierung dieser Org stummschaltet.",
+        "beforeRefresh": "Davon ist nichts verblieben."
+      },
+      "localCopies": "Kopien der Datensätze dieser Org auf diesem Rechner — Prüfpunkte: {{nCheckpoints}}, Rewind-Journale: {{nRewinds}}, Snapshots: {{nSnapshots}}, Sicherungen: {{nBackups}}, Umgebungs-Snapshots: {{nEnvironments}}.",
+      "openCopies": "DataOps öffnen",
+      "notTrackedTitle": "Nicht erfasst",
+      "notTracked": "{{module}} ({{surface}}), {{at}}, erstellt {{objects}}: ihre IDs werden auf diesem Rechner nicht aufbewahrt.",
+      "notTrackedHint": "Der Probelauf eines Cleanups nennt, was seit diesem Tag erstellt wurde:",
+      "unreadTitle": "Nicht gelesen",
+      "unread": "{{store}}: {{reason}}. Was er enthält, ist nicht aufgeführt.",
+      "recount_one": "In der Org nachzählen (etwa {{count}} Anfrage)",
+      "recount_other": "In der Org nachzählen (etwa {{count}} Anfragen)",
+      "recountNote": "Liest die hier aufgeführten Datensätze über ihre IDs, die neuesten Läufe zuerst, höchstens {{max}} Anfragen. Schreibt nichts.",
+      "recountDone": "In der Org nachgezählt — gesendete Anfragen: {{requests}}, von {{max}} erlaubten.",
+      "recountBudget": "Das Budget ist aufgebraucht: Was nicht gelesen wurde, zählt als nicht nachgezählt.",
+      "recountFailed": "Die Org hat {{objects}} nicht zurückgelesen.",
+      "recountNotFound": "Nicht gefunden heißt: gelöscht oder für diesen Benutzer nicht sichtbar; kein Papierkorb wird gelesen.",
+      "recountUnreadable": "Das Nachzählen war nicht möglich: {{error}}",
+      "export": "Als Markdown exportieren"
     }
   },
   "settings": {

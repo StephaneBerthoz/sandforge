@@ -119,6 +119,9 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'syncParts',
   ]),
   reports: page(() => import('./pages/Reports/ReportsContainer'), 'ReportsContainer', [
+    // The copy of the line that takes a run of the command line back, on In this org.
+    'adminCopy',
+    'asCode',
     'errors',
     'howTo',
     'reports',

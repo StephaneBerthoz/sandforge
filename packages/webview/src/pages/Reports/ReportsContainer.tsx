@@ -4,9 +4,10 @@ import type {
   AuditAction,
   GeneratedReport,
   ReportsAuditResponse,
+  ReportsInventoryResponse,
   ReportsLineageResponse,
 } from '@sandforge/shared';
-import { AUDIT_TRAIL_LIMIT } from '@sandforge/shared';
+import { AUDIT_TRAIL_LIMIT, orgDisplayName } from '@sandforge/shared';
 
 import { ReportsPage } from './ReportsPage';
 import type { RunsSummary } from './ReportsPage';
@@ -18,6 +19,9 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
+import { useOrgStore } from '../../stores/useOrgStore';
+import { useAppStore } from '../../stores/useAppStore';
+import type { InThisOrgProps } from './InThisOrg';
 
 /** What `reports:list:response` carries. */
 interface ReportsPayload {
@@ -30,6 +34,9 @@ type AuditPayload = ReportsAuditResponse['payload'];
 
 /** What `reports:lineage:response` carries. */
 type LineagePayload = ReportsLineageResponse['payload'];
+
+/** What `reports:inventory:response` carries. */
+type InventoryPayload = ReportsInventoryResponse['payload'];
 
 /** Audit entries asked for at first, and added by each "show more". */
 const AUDIT_PAGE_SIZE = 100;
@@ -142,6 +149,58 @@ export const ReportsContainer: React.FC = () => {
     lineageRun !== undefined ? { operationId: lineageRun } : undefined,
   );
 
+  /*
+   * What SandForge left in the selected org, read on this machine alone; a
+   * recount, on a click, answers the same with what it read in the org, and
+   * is shown in its place until the org or the read changes.
+   */
+  const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
+  const selectedOrg = useOrgStore((s) => s.orgs.find((org) => org.id === s.selectedOrgId));
+  const navigate = useAppStore((s) => s.navigate);
+  const inventory = useBridgeQuery<InventoryPayload>(
+    'reports:inventory',
+    selectedOrgId ? { orgId: selectedOrgId } : undefined,
+    { skip: !selectedOrgId },
+  );
+  const recount = useBridgeMutation<InventoryPayload>('reports:inventory:recount', {
+    responseType: 'reports:inventory:response',
+    errorType: 'reports:error',
+    timeoutMs: 120_000,
+  });
+  // The org the last recount was asked of: one of another org is never shown as this one's.
+  const recountedOrg = useRef<string | null>(null);
+  const recounted =
+    recount.data &&
+    recountedOrg.current === selectedOrgId &&
+    recount.data.inventory.readAt >= (inventory.data?.inventory.readAt ?? '')
+      ? recount.data
+      : undefined;
+  const shownInventory = recounted ?? inventory.data;
+  const inThisOrg: InThisOrgProps | undefined =
+    selectedOrgId && selectedOrg
+      ? {
+          org: orgDisplayName(selectedOrg),
+          inventory: shownInventory?.inventory,
+          loading: inventory.loading,
+          ...(inventory.error ? { error: inventory.error } : {}),
+          onRetry: inventory.refetch,
+          recountRequests: shownInventory?.recountRequests,
+          maxRequests: shownInventory?.maxRequests,
+          recounting: recount.loading,
+          ...(recount.error ? { recountError: recount.error } : {}),
+          onRecount: () => {
+            recountedOrg.current = selectedOrgId;
+            recount.mutate({ orgId: selectedOrgId });
+          },
+          onExport: () => {
+            if (!shownInventory) return;
+            const day = shownInventory.inventory.readAt.slice(0, 10);
+            save(`sandforge-in-this-org-${day}.md`, shownInventory.markdown, ['md']);
+          },
+          onOpen: (route) => navigate(route),
+        }
+      : undefined;
+
   /** Export one report as JSON, saved by the host. */
   const handleExportReport = (id: string): void => {
     const report = data?.reports.find((r) => r.id === id);
@@ -176,6 +235,7 @@ export const ReportsContainer: React.FC = () => {
     onSelectLineageRun: setLineageRun,
     lineageError: lineage.error ?? undefined,
     lineageLoading: lineage.loading || (!lineage.data && !lineage.error),
+    inThisOrg,
   };
 
   // A failed read is not an absent producer, nor a read that found nothing:

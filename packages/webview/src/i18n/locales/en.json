@@ -2806,8 +2806,8 @@
         "object_one": "{{object}}: {{formatted}} slice of up to {{size}} records",
         "object_other": "{{object}}: {{formatted}} slices of up to {{size}} records",
         "approximate": "(from the org's own figure, approximate: it gave up counting)",
-        "requests": "Requests: about {{requests}} (backups {{snapshots}}, updates {{updates}}, reads {{reads}}) of the {{remaining}} the org has left today: {{verdict}}",
-        "requestsUnread": "Requests: about {{requests}} (backups {{snapshots}}, updates {{updates}}, reads {{reads}}). What the org has left today was not read.",
+        "requests": "Requests: about {{requests}} (backups {{nSnapshots}}, updates {{updates}}, reads {{reads}}) of the {{remaining}} the org has left today: {{verdict}}",
+        "requestsUnread": "Requests: about {{requests}} (backups {{nSnapshots}}, updates {{updates}}, reads {{reads}}). What the org has left today was not read.",
         "verdict": {
           "fits": "they fit.",
           "near": "close to what is left.",
@@ -3931,7 +3931,64 @@
       "panel": "VS Code panel",
       "cli": "Command line",
       "mcp": "MCP tool",
-      "pipeline": "Pipeline"
+      "pipeline": "Pipeline",
+      "env": "Environment"
+    },
+    "inThisOrg": {
+      "tab": "In this org",
+      "header": "As this machine keeps it. Runs of other machines, CI jobs and teammates are not here.",
+      "unreadable": "What is left in the org could not be read: {{error}}",
+      "nothingLeft": "Nothing left in {{org}}, as this machine keeps it.",
+      "summary": "Left in {{org}}, as this machine keeps it — runs: {{runs}}, records: {{records}}.",
+      "kinds": {
+        "seed": "Seed runs",
+        "sync": "Sync runs",
+        "realtime": "Real-Time sessions",
+        "forge": "Forge clones",
+        "frozen": "Frozen Dataset loads",
+        "users": "Runs of sandforge users",
+        "environment": "Environments",
+        "mute": "Assignments a mute made and did not take back"
+      },
+      "states": {
+        "ended": "Ended {{ended}}",
+        "unfinished": "Began {{started}}, stopped as it wrote",
+        "running": "Running now",
+        "beforeRefresh": "Written before the sandbox's refresh, which took its records"
+      },
+      "objectLeft": "{{object}} — left: {{left}}",
+      "recountOf": "present: {{present}}, changed since: {{changed}}, not found: {{notFound}}, not recounted: {{notRecounted}}",
+      "restoreLeft": "Written over, values not given back: {{left}}",
+      "undeleteLeft": "Deleted, not brought back from the recycle bin: {{left}}",
+      "resources": "Resources not destroyed: {{list}}",
+      "lastRemoval": "Its last removal ended {{status}}; changes kept: {{kept}}",
+      "open": "Open in {{module}}",
+      "takeBackLine": "Taken back from a terminal, the panel never runs it:",
+      "envLine": "Run it from the folder of the sandforge.yaml of this environment.",
+      "frozenLine": "Give --config the Frozen configuration the load was made from.",
+      "usersLine": "A removal of users reads the org itself: it is never recounted here.",
+      "underEnv": "Taken back with its environment.",
+      "none": {
+        "running": "Never taken back while it runs.",
+        "nextMute": "No command takes them back: the next run that mutes this org's automation does.",
+        "beforeRefresh": "Nothing of it is left."
+      },
+      "localCopies": "Copies of this org's records kept on this machine — checkpoints: {{nCheckpoints}}, rewind journals: {{nRewinds}}, snapshots: {{nSnapshots}}, backups: {{nBackups}}, environment snapshots: {{nEnvironments}}.",
+      "openCopies": "Open DataOps",
+      "notTrackedTitle": "Not tracked",
+      "notTracked": "{{module}} ({{surface}}), {{at}}, created {{objects}}: their ids are not kept on this machine.",
+      "notTrackedHint": "The dry run of a cleanup names what was created since that day:",
+      "unreadTitle": "Not read",
+      "unread": "{{store}}: {{reason}}. What it holds is not listed.",
+      "recount_one": "Recount in the org (about {{count}} request)",
+      "recount_other": "Recount in the org (about {{count}} requests)",
+      "recountNote": "Reads the records listed here by their Ids, the newest runs first, {{max}} requests at most. It writes nothing.",
+      "recountDone": "Recounted in the org — requests sent: {{requests}}, of {{max}} allowed.",
+      "recountBudget": "The budget ran out: what it did not read is counted not recounted.",
+      "recountFailed": "The org would not read back {{objects}}.",
+      "recountNotFound": "Not found is a record deleted, or out of this user's sight: no recycle bin is read.",
+      "recountUnreadable": "The recount could not be made: {{error}}",
+      "export": "Export Markdown"
     }
   },
   "settings": {

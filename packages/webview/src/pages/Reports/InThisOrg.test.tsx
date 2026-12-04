@@ -1,0 +1,241 @@
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import '../../i18n';
+import type { InventoryRow, OrgInventory } from '@sandforge/shared';
+
+import { InThisOrg } from './InThisOrg';
+import type { InThisOrgProps } from './InThisOrg';
+
+/*
+ * Reports' "In this org": what SandForge left in the selected org, as this
+ * machine keeps it, each run with how it is taken back — its page in the
+ * panel, or the line of the command line that does, copied, never run.
+ */
+
+const RUN_FILE = '/home/someone/.sandforge/seed-runs/seed-cli.ndjson';
+
+const panelSeed: InventoryRow = {
+  kind: 'seed',
+  module: 'seed',
+  surface: 'panel',
+  runId: 'seed-panel',
+  startedAt: '2026-12-01T10:00:00.000Z',
+  endedAt: '2026-12-01T10:05:00.000Z',
+  state: 'ended',
+  objects: [{ objectApiName: 'Account', left: 3 }],
+  takeBack: { page: 'seed' },
+};
+
+const cliSeed: InventoryRow = {
+  ...panelSeed,
+  surface: 'cli',
+  runId: 'seed-cli',
+  objects: [{ objectApiName: 'Contact', left: 2 }],
+  takeBack: {
+    command: { tool: 'seed', words: ['--remove', RUN_FILE, '--target', 'TGT', '--preview'] },
+  },
+};
+
+const inventory = (over: Partial<OrgInventory> = {}): OrgInventory => ({
+  readAt: '2026-12-04T12:00:00.000Z',
+  rows: [panelSeed, cliSeed],
+  localCopies: { checkpoints: 1, rewinds: 0, snapshots: 2, backups: 0, environments: 0 },
+  notTracked: [],
+  unread: [],
+  panelRead: true,
+  organizationIdKnown: true,
+  ...over,
+});
+
+const props = (over: Partial<InThisOrgProps> = {}): InThisOrgProps => ({
+  org: 'TGT',
+  inventory: inventory(),
+  loading: false,
+  onRetry: vi.fn(),
+  recountRequests: 2,
+  maxRequests: 50,
+  recounting: false,
+  onRecount: vi.fn(),
+  onExport: vi.fn(),
+  onOpen: vi.fn(),
+  ...over,
+});
+
+describe('InThisOrg', () => {
+  it('says what is left as this machine keeps it, the runs of other machines not here', () => {
+    render(<InThisOrg {...props()} />);
+
+    expect(screen.getByTestId('in-this-org-header').textContent).toContain(
+      'As this machine keeps it. Runs of other machines, CI jobs and teammates are not here.',
+    );
+    expect(screen.getByTestId('in-this-org-summary').textContent).toContain(
+      'Left in TGT, as this machine keeps it — runs: 2, records: 5.',
+    );
+    expect(screen.getByTestId('in-this-org-kind-seed').textContent).toContain('Seed runs');
+  });
+
+  it('opens the page of a run of the panel, and shows and copies the line of a run of the command line', () => {
+    const onOpen = vi.fn();
+    render(<InThisOrg {...props({ onOpen })} />);
+    const [panel, cli] = screen.getAllByTestId('in-this-org-row-seed');
+
+    fireEvent.click(within(panel as HTMLElement).getByTestId('in-this-org-row-seed-open'));
+    expect(onOpen).toHaveBeenCalledWith('seed');
+    expect(within(panel as HTMLElement).queryByTestId('in-this-org-row-seed-line')).toBeNull();
+
+    const line = within(cli as HTMLElement).getByTestId('in-this-org-row-seed-line');
+    expect(line.textContent).toContain(
+      `npx sandforge seed --remove ${RUN_FILE} --target TGT --preview`,
+    );
+    expect(within(line).getByTestId('in-this-org-row-seed-copy').textContent).toContain(
+      'Copy the command line',
+    );
+    expect(within(cli as HTMLElement).queryByTestId('in-this-org-row-seed-open')).toBeNull();
+  });
+
+  it('says the copies kept of the org and opens DataOps on them', () => {
+    const onOpen = vi.fn();
+    render(<InThisOrg {...props({ onOpen })} />);
+
+    expect(screen.getByTestId('in-this-org-copies').textContent).toContain('checkpoints: 1');
+    fireEvent.click(screen.getByTestId('in-this-org-copies-open'));
+    expect(onOpen).toHaveBeenCalledWith('dataops');
+  });
+
+  it('states the requests a recount takes before it reads, and what it found once it did', () => {
+    const onRecount = vi.fn();
+    const { rerender } = render(<InThisOrg {...props({ onRecount })} />);
+
+    expect(screen.getByTestId('in-this-org-recount').textContent).toContain(
+      'Recount in the org (about 2 requests)',
+    );
+    expect(screen.getByTestId('in-this-org-recount-note').textContent).toContain(
+      '50 requests at most',
+    );
+    fireEvent.click(screen.getByTestId('in-this-org-recount'));
+    expect(onRecount).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <InThisOrg
+        {...props({
+          inventory: inventory({
+            rows: [
+              {
+                ...cliSeed,
+                objects: [{ objectApiName: 'Contact', left: 2, present: 1, notFound: 1 }],
+              },
+            ],
+            recount: { requests: 1, maxRequests: 50, at: '2026-12-04T12:01:00.000Z' },
+          }),
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('in-this-org-recounted').textContent).toContain(
+      'Recounted in the org — requests sent: 1, of 50 allowed.',
+    );
+    expect(screen.getByTestId('in-this-org-row-seed-objects').textContent).toContain(
+      'Contact — left: 2 — present: 1, changed since: 0, not found: 1, not recounted: 0',
+    );
+    expect(screen.queryByTestId('in-this-org-recount-note')).toBeNull();
+  });
+
+  it('exports the attestation on asking', () => {
+    const onExport = vi.fn();
+    render(<InThisOrg {...props({ onExport })} />);
+
+    fireEvent.click(screen.getByTestId('in-this-org-export'));
+
+    expect(onExport).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing is left, and offers no recount of nothing', () => {
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [] }), recountRequests: 0 })} />);
+
+    expect(screen.getByTestId('in-this-org-summary').textContent).toContain(
+      'Nothing left in TGT, as this machine keeps it.',
+    );
+    expect(screen.queryByTestId('in-this-org-recount')).toBeNull();
+  });
+
+  it('never offers to take back a run that runs, and says one of before a refresh is gone', () => {
+    render(
+      <InThisOrg
+        {...props({
+          inventory: inventory({
+            rows: [
+              { ...cliSeed, runId: 'running', state: 'running', takeBack: { none: 'running' } },
+              {
+                ...cliSeed,
+                kind: 'mute',
+                module: 'mute',
+                runId: 'muted',
+                state: 'unfinished',
+                takeBack: { none: 'nextMute' },
+              },
+            ],
+          }),
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('in-this-org-row-seed-none').textContent).toContain(
+      'Never taken back while it runs.',
+    );
+    expect(screen.queryByTestId('in-this-org-row-seed-line')).toBeNull();
+    expect(screen.getByTestId('in-this-org-row-mute-none').textContent).toContain(
+      'the next run that mutes this org',
+    );
+    // A run that runs is not counted as left.
+    expect(screen.getByTestId('in-this-org-summary').textContent).toContain('runs: 1, records: 2.');
+  });
+
+  it('lists the runs no store keeps the ids of, and the stores it could not read', () => {
+    render(
+      <InThisOrg
+        {...props({
+          inventory: inventory({
+            notTracked: [
+              {
+                module: 'autopilot',
+                surface: 'cli',
+                at: '2026-12-03T15:00:00.000Z',
+                objects: [{ objectApiName: 'Account', created: 3 }],
+                hint: {
+                  tool: 'cleanup',
+                  words: ['--target', 'TGT', '--since', '2026-12-03', '--dry-run'],
+                },
+              },
+            ],
+            unread: [
+              { store: 'users', folder: '/home/someone/.sandforge/users', reason: 'EACCES' },
+            ],
+          }),
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('in-this-org-not-tracked').textContent).toContain(
+      'npx sandforge cleanup --target TGT --since 2026-12-03 --dry-run',
+    );
+    expect(screen.getByTestId('in-this-org-unread').textContent).toContain(
+      'users: EACCES. What it holds is not listed.',
+    );
+  });
+
+  it('says a read that failed, with a retry, and a read under way', () => {
+    const onRetry = vi.fn();
+    const { rerender } = render(
+      <InThisOrg {...props({ inventory: undefined, error: 'EACCES', onRetry })} />,
+    );
+
+    expect(screen.getByTestId('in-this-org-error').textContent).toContain(
+      'What is left in the org could not be read: EACCES',
+    );
+    fireEvent.click(screen.getByTestId('in-this-org-retry'));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    rerender(<InThisOrg {...props({ inventory: undefined, loading: true })} />);
+    expect(screen.getByTestId('in-this-org-loading')).toBeTruthy();
+  });
+});

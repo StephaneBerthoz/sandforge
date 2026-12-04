@@ -24,17 +24,22 @@ const PROPER_NAMES = new Set([
   'Bulk',
   // Of VS Code.
   'Code',
+  'DataOps',
   'Flow',
   'Flows',
   'Forge',
   'Grappe',
   'Harbor',
   'Id',
+  'Markdown',
   'Moniteur',
+  // The Sync page's Real-Time tab, as one word once its hyphen is read.
+  'RealTime',
   'Safe',
   'Salesforce',
   'SandForge',
   'Seed',
+  'Sync',
 ]);
 
 type Catalogue = Record<string, unknown>;

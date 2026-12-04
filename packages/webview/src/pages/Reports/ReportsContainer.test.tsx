@@ -46,6 +46,8 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
 
 import { ReportsContainer } from './ReportsContainer';
 import { useNotificationStore } from '../../stores/useNotificationStore';
+import { useOrgStore } from '../../stores/useOrgStore';
+import { useAppStore } from '../../stores/useAppStore';
 
 const answer = (type: string, data: unknown): void => {
   queries[type] = { data, loading: false, error: null };
@@ -444,5 +446,93 @@ describe('ReportsContainer', () => {
     expect(await screen.findByTestId('lineage-graph')).toBeDefined();
     fireEvent.change(screen.getByTestId('lineage-run'), { target: { value: 'op-1' } });
     expect(lastPayload('reports:lineage')).toEqual({ operationId: 'op-1' });
+  });
+});
+
+describe('ReportsContainer — in this org', () => {
+  const ORG = {
+    id: '00D000000000001AAA',
+    orgId: '00D000000000001AAA',
+    alias: 'TGT',
+    username: 'admin@example.com.test',
+  };
+  const inventoryAnswer = (readAt: string, rows: unknown[] = []) => ({
+    inventory: {
+      readAt,
+      rows,
+      notTracked: [],
+      unread: [],
+      panelRead: true,
+      organizationIdKnown: true,
+    },
+    markdown: '# What SandForge left in TGT\n',
+    recountRequests: 1,
+    maxRequests: 50,
+  });
+  const row = {
+    kind: 'seed',
+    module: 'seed',
+    surface: 'panel',
+    runId: 'seed-1',
+    state: 'ended',
+    objects: [{ objectApiName: 'Account', left: 1 }],
+    takeBack: { page: 'seed' },
+  };
+
+  beforeEach(() => {
+    for (const key of Object.keys(queries)) delete queries[key];
+    queryCalls.length = 0;
+    mockPostMessage.mockClear();
+    webviewState.value = undefined;
+    useOrgStore.setState({ orgs: [], selectedOrgId: null });
+  });
+
+  it('offers no In this org tab while no org is selected', () => {
+    render(<ReportsContainer />);
+
+    expect(screen.queryByText('In this org')).toBeNull();
+  });
+
+  it('reads what is left in the selected org, opens the page of a panel run, and recounts on asking', () => {
+    useOrgStore.setState({ orgs: [ORG as never], selectedOrgId: ORG.id });
+    answer('reports:inventory', inventoryAnswer('2026-12-04T12:00:00.000Z', [row]));
+
+    render(<ReportsContainer />);
+    fireEvent.click(screen.getByText('In this org'));
+
+    expect(lastPayload('reports:inventory')).toEqual({ orgId: ORG.id });
+    expect(screen.getByTestId('in-this-org-summary').textContent).toContain('Left in TGT');
+    fireEvent.click(screen.getByTestId('in-this-org-row-seed-open'));
+    expect(useAppStore.getState().currentRoute).toBe('seed');
+  });
+
+  it('shows the recount once it answers, in place of the read before it', () => {
+    useOrgStore.setState({ orgs: [ORG as never], selectedOrgId: ORG.id });
+    answer('reports:inventory', inventoryAnswer('2026-12-04T12:00:00.000Z', [row]));
+    render(<ReportsContainer />);
+    fireEvent.click(screen.getByText('In this org'));
+
+    fireEvent.click(screen.getByTestId('in-this-org-recount'));
+    const [asked] = posted<{ orgId: string }>('reports:inventory:recount');
+    expect(asked?.payload).toEqual({ orgId: ORG.id });
+    reply(asked as BaseMessage, 'reports:inventory:response', {
+      ...inventoryAnswer('2026-12-04T12:01:00.000Z', [
+        { ...row, objects: [{ objectApiName: 'Account', left: 1, notFound: 1, present: 0 }] },
+      ]),
+      inventory: {
+        ...inventoryAnswer('2026-12-04T12:01:00.000Z').inventory,
+        rows: [
+          { ...row, objects: [{ objectApiName: 'Account', left: 1, notFound: 1, present: 0 }] },
+        ],
+        recount: { requests: 1, maxRequests: 50, at: '2026-12-04T12:01:00.000Z' },
+      },
+    });
+
+    expect(screen.getByTestId('in-this-org-recounted').textContent).toContain(
+      'requests sent: 1, of 50 allowed',
+    );
+    expect(screen.getByTestId('in-this-org-row-seed-objects').textContent).toContain(
+      'not found: 1',
+    );
   });
 });

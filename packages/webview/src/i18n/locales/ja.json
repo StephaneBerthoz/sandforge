@@ -2588,8 +2588,8 @@
         "lead_other": "{{objects}} は 1 つのバックアップが保持できるより多くの行を持っています。「先に値を保持して、リストアで元に戻せるようにする」をオンにすると、「適用」は分割してマスクし、各分割をマスク直前にバックアップします。実行の見積もり:",
         "object_other": "{{object}}：最大 {{size}} 件の分割 {{formatted}} 個",
         "approximate": "（組織自身の概数です。組織が件数の集計を中止しました）",
-        "requests": "リクエスト: 約 {{requests}} 件（バックアップ {{snapshots}}、更新 {{updates}}、読み取り {{reads}}）。組織の本日の残り {{remaining}} 件に対して: {{verdict}}",
-        "requestsUnread": "リクエスト: 約 {{requests}} 件（バックアップ {{snapshots}}、更新 {{updates}}、読み取り {{reads}}）。組織の本日の残りは読み取れませんでした。",
+        "requests": "リクエスト: 約 {{requests}} 件（バックアップ {{nSnapshots}}、更新 {{updates}}、読み取り {{reads}}）。組織の本日の残り {{remaining}} 件に対して: {{verdict}}",
+        "requestsUnread": "リクエスト: 約 {{requests}} 件（バックアップ {{nSnapshots}}、更新 {{updates}}、読み取り {{reads}}）。組織の本日の残りは読み取れませんでした。",
         "verdict": {
           "fits": "収まります。",
           "near": "残りに近い量です。",
@@ -3673,7 +3673,63 @@
       "panel": "VS Code パネル",
       "cli": "コマンドライン",
       "mcp": "MCP ツール",
-      "pipeline": "パイプライン"
+      "pipeline": "パイプライン",
+      "env": "環境"
+    },
+    "inThisOrg": {
+      "tab": "この組織内",
+      "header": "このマシンが保持している内容です。他のマシン、CI ジョブ、チームメンバーの実行は含まれません。",
+      "unreadable": "組織に残っているものを読み取れませんでした: {{error}}",
+      "nothingLeft": "このマシンが保持する限り、{{org}} には何も残っていません。",
+      "summary": "このマシンが保持する限り {{org}} に残っているもの — 実行: {{runs}}、レコード: {{records}}。",
+      "kinds": {
+        "seed": "Seed の実行",
+        "sync": "Sync の実行",
+        "realtime": "Real-Time セッション",
+        "forge": "Forge のクローン",
+        "frozen": "凍結データセットのロード",
+        "users": "sandforge users の実行",
+        "environment": "環境",
+        "mute": "ミュートが作成し、取り消さなかった割り当て"
+      },
+      "states": {
+        "ended": "{{ended}} に終了",
+        "unfinished": "{{started}} に開始、書き込み中に停止",
+        "running": "実行中",
+        "beforeRefresh": "Sandbox のリフレッシュ前に書き込まれ、そのレコードはリフレッシュで失われました"
+      },
+      "objectLeft": "{{object}} — 残り: {{left}}",
+      "recountOf": "存在: {{present}}、その後変更: {{changed}}、見つからない: {{notFound}}、未再集計: {{notRecounted}}",
+      "restoreLeft": "上書きされ、値が戻されていない: {{left}}",
+      "undeleteLeft": "削除され、ごみ箱から戻されていない: {{left}}",
+      "resources": "破棄されていないリソース: {{list}}",
+      "lastRemoval": "最後の取り消しは {{status}} で終了、保持された変更: {{kept}}",
+      "open": "{{module}} で開く",
+      "takeBackLine": "ターミナルから取り消します。パネルはこれを実行しません:",
+      "envLine": "この環境の sandforge.yaml があるフォルダーから実行してください。",
+      "frozenLine": "--config には、ロード元の Frozen 構成を指定してください。",
+      "usersLine": "ユーザーの取り消しは組織を自ら読み取ります。ここでは再集計されません。",
+      "underEnv": "その環境とともに取り消されます。",
+      "none": {
+        "running": "実行中は取り消されません。",
+        "nextMute": "これを取り消すコマンドはありません。この組織の自動化をミュートする次の実行が取り消します。",
+        "beforeRefresh": "何も残っていません。"
+      },
+      "localCopies": "このマシンに保持されているこの組織のレコードのコピー — チェックポイント: {{nCheckpoints}}、rewind ジャーナル: {{nRewinds}}、スナップショット: {{nSnapshots}}、バックアップ: {{nBackups}}、環境のスナップショット: {{nEnvironments}}。",
+      "openCopies": "DataOps を開く",
+      "notTrackedTitle": "追跡されていない実行",
+      "notTracked": "{{module}} ({{surface}})、{{at}}、作成: {{objects}}。その ID はこのマシンに保持されていません。",
+      "notTrackedHint": "cleanup のドライランは、その日以降に作成されたものを示します:",
+      "unreadTitle": "読み取れなかったストア",
+      "unread": "{{store}}: {{reason}}。その内容は一覧にありません。",
+      "recount_other": "組織で再集計 (約 {{count}} リクエスト)",
+      "recountNote": "ここに一覧されたレコードを ID で読み取ります。新しい実行から順に、最大 {{max}} リクエストです。何も書き込みません。",
+      "recountDone": "組織で再集計しました — 送信したリクエスト: {{requests}} (上限 {{max}})。",
+      "recountBudget": "予算を使い切りました。読み取れなかったものは未再集計として数えます。",
+      "recountFailed": "組織は {{objects}} を読み返しませんでした。",
+      "recountNotFound": "見つからないとは、削除されたか、このユーザーから見えないレコードです。ごみ箱は読み取りません。",
+      "recountUnreadable": "再集計できませんでした: {{error}}",
+      "export": "Markdown でエクスポート"
     }
   },
   "settings": {

@@ -31,6 +31,8 @@ import { useHeldFailure } from '../../hooks/useHeldFailure';
 import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
 import { useAppStore } from '../../stores/useAppStore';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
+import { InThisOrg } from './InThisOrg';
+import type { InThisOrgProps } from './InThisOrg';
 
 /** The figures `reports:list` computes from the runs it lists. */
 export interface RunsSummary {
@@ -80,6 +82,11 @@ export interface ReportsPageProps {
   lineageLoading?: boolean;
   onSelectReport?: (id: string) => void;
   onExportReport?: (id: string) => void;
+  /**
+   * What SandForge left in the selected org, and what reads it: absent when
+   * no org is selected, and the tab is not offered.
+   */
+  inThisOrg?: InThisOrgProps;
 }
 
 /** What a tab shows while its producer reads what it will show. */
@@ -168,6 +175,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   onRetryReports,
   auditLoading = false,
   lineageLoading = false,
+  inThisOrg,
 }) => {
   const { t } = useTranslation();
   /*
@@ -270,6 +278,12 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       label: t('reports.lineage'),
       icon: 'project',
       fed: hasLineage || lineageLoading || lineageError !== undefined,
+    },
+    {
+      id: 'inThisOrg',
+      label: t('reports.inThisOrg.tab'),
+      icon: 'database',
+      fed: inThisOrg !== undefined,
     },
   ];
   const tabs: PageTab[] = fedTabs
@@ -459,6 +473,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                       </PartBoundary>
                     </div>
                   ))}
+                {tab.id === 'inThisOrg' && inThisOrg && <InThisOrg {...inThisOrg} />}
               </div>
             )}
           </div>

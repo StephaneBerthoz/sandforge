@@ -2806,8 +2806,8 @@
         "object_one": "{{object}}: {{formatted}} parte de no máximo {{size}} registros",
         "object_other": "{{object}}: {{formatted}} partes de no máximo {{size}} registros",
         "approximate": "(pelo número da própria org, aproximado: ela desistiu de contar)",
-        "requests": "Requisições: cerca de {{requests}} (backups {{snapshots}}, atualizações {{updates}}, leituras {{reads}}) das {{remaining}} que restam hoje à org: {{verdict}}",
-        "requestsUnread": "Requisições: cerca de {{requests}} (backups {{snapshots}}, atualizações {{updates}}, leituras {{reads}}). O que resta hoje à org não foi lido.",
+        "requests": "Requisições: cerca de {{requests}} (backups {{nSnapshots}}, atualizações {{updates}}, leituras {{reads}}) das {{remaining}} que restam hoje à org: {{verdict}}",
+        "requestsUnread": "Requisições: cerca de {{requests}} (backups {{nSnapshots}}, atualizações {{updates}}, leituras {{reads}}). O que resta hoje à org não foi lido.",
         "verdict": {
           "fits": "cabem.",
           "near": "perto do que resta.",
@@ -3931,7 +3931,64 @@
       "panel": "Painel do VS Code",
       "cli": "Linha de comando",
       "mcp": "Ferramenta MCP",
-      "pipeline": "Pipeline"
+      "pipeline": "Pipeline",
+      "env": "Ambiente"
+    },
+    "inThisOrg": {
+      "tab": "Nesta org",
+      "header": "Como esta máquina guarda. As execuções de outras máquinas, de jobs de CI e de colegas não estão aqui.",
+      "unreadable": "Não foi possível ler o que restou na org: {{error}}",
+      "nothingLeft": "Nada restou em {{org}}, como esta máquina guarda.",
+      "summary": "Restou em {{org}}, como esta máquina guarda — execuções: {{runs}}, registros: {{records}}.",
+      "kinds": {
+        "seed": "Execuções de Seed",
+        "sync": "Execuções de Sync",
+        "realtime": "Sessões de Real-Time",
+        "forge": "Clones do Forge",
+        "frozen": "Cargas do Dataset congelado",
+        "users": "Execuções de sandforge users",
+        "environment": "Ambientes",
+        "mute": "Atribuições que um silenciamento criou e não desfez"
+      },
+      "states": {
+        "ended": "Terminada em {{ended}}",
+        "unfinished": "Iniciada em {{started}}, parada enquanto gravava",
+        "running": "Em execução",
+        "beforeRefresh": "Gravada antes do refresh da sandbox, que levou seus registros"
+      },
+      "objectLeft": "{{object}} — restam: {{left}}",
+      "recountOf": "presentes: {{present}}, alterados desde então: {{changed}}, não encontrados: {{notFound}}, não recontados: {{notRecounted}}",
+      "restoreLeft": "Sobrescritos, valores não devolvidos: {{left}}",
+      "undeleteLeft": "Excluídos, não trazidos de volta da lixeira: {{left}}",
+      "resources": "Recursos não destruídos: {{list}}",
+      "lastRemoval": "Sua última remoção terminou em {{status}}; alterações mantidas: {{kept}}",
+      "open": "Abrir em {{module}}",
+      "takeBackLine": "Desfeita a partir de um terminal; o painel nunca a executa:",
+      "envLine": "Execute-a a partir da pasta do sandforge.yaml deste ambiente.",
+      "frozenLine": "Informe em --config a configuração Frozen de onde a carga partiu.",
+      "usersLine": "Uma remoção de usuários lê a org por conta própria: nunca é recontada aqui.",
+      "underEnv": "Desfeita com seu ambiente.",
+      "none": {
+        "running": "Nunca desfeita enquanto está em execução.",
+        "nextMute": "Nenhum comando as desfaz: a próxima execução que silenciar a automação desta org desfaz.",
+        "beforeRefresh": "Nada dela restou."
+      },
+      "localCopies": "Cópias dos registros desta org guardadas nesta máquina — pontos de verificação: {{nCheckpoints}}, diários de rewind: {{nRewinds}}, snapshots: {{nSnapshots}}, backups: {{nBackups}}, snapshots de ambiente: {{nEnvironments}}.",
+      "openCopies": "Abrir DataOps",
+      "notTrackedTitle": "Não rastreados",
+      "notTracked": "{{module}} ({{surface}}), {{at}}, criou {{objects}}: seus ids não são guardados nesta máquina.",
+      "notTrackedHint": "O dry run de um cleanup indica o que foi criado desde esse dia:",
+      "unreadTitle": "Não lidos",
+      "unread": "{{store}}: {{reason}}. O que ele contém não está listado.",
+      "recount_one": "Recontar na org (cerca de {{count}} solicitação)",
+      "recount_other": "Recontar na org (cerca de {{count}} solicitações)",
+      "recountNote": "Lê pelos Ids os registros listados aqui, as execuções mais recentes primeiro, no máximo {{max}} solicitações. Não grava nada.",
+      "recountDone": "Recontado na org — solicitações enviadas: {{requests}}, de {{max}} permitidas.",
+      "recountBudget": "O orçamento acabou: o que não foi lido conta como não recontado.",
+      "recountFailed": "A org não devolveu {{objects}}.",
+      "recountNotFound": "Não encontrado é um registro excluído ou fora da visão deste usuário: nenhuma lixeira é lida.",
+      "recountUnreadable": "Não foi possível fazer a recontagem: {{error}}",
+      "export": "Exportar em Markdown"
     }
   },
   "settings": {

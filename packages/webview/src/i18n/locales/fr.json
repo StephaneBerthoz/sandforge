@@ -2806,8 +2806,8 @@
         "object_one": "{{object}} : {{formatted}} tranche de {{size}} enregistrements au plus",
         "object_other": "{{object}} : {{formatted}} tranches de {{size}} enregistrements au plus",
         "approximate": "(d'après le chiffre de l'org elle-même, approximatif : elle a renoncé à compter)",
-        "requests": "Requêtes : environ {{requests}} (sauvegardes {{snapshots}}, mises à jour {{updates}}, lectures {{reads}}) sur les {{remaining}} qui restent aujourd'hui à l'org : {{verdict}}",
-        "requestsUnread": "Requêtes : environ {{requests}} (sauvegardes {{snapshots}}, mises à jour {{updates}}, lectures {{reads}}). Ce qui reste aujourd'hui à l'org n'a pas été lu.",
+        "requests": "Requêtes : environ {{requests}} (sauvegardes {{nSnapshots}}, mises à jour {{updates}}, lectures {{reads}}) sur les {{remaining}} qui restent aujourd'hui à l'org : {{verdict}}",
+        "requestsUnread": "Requêtes : environ {{requests}} (sauvegardes {{nSnapshots}}, mises à jour {{updates}}, lectures {{reads}}). Ce qui reste aujourd'hui à l'org n'a pas été lu.",
         "verdict": {
           "fits": "elles tiennent.",
           "near": "près de ce qui reste.",
@@ -3931,7 +3931,64 @@
       "panel": "Panneau VS Code",
       "cli": "Ligne de commande",
       "mcp": "Outil MCP",
-      "pipeline": "Pipeline"
+      "pipeline": "Pipeline",
+      "env": "Environnement"
+    },
+    "inThisOrg": {
+      "tab": "Dans cette org",
+      "header": "Tel que cette machine le garde. Les runs d'autres machines, des jobs de CI et des collègues n'y sont pas.",
+      "unreadable": "Ce qui reste dans l'org n'a pas pu être lu : {{error}}",
+      "nothingLeft": "Rien ne reste dans {{org}}, tel que cette machine le garde.",
+      "summary": "Reste dans {{org}}, tel que cette machine le garde — runs : {{runs}}, enregistrements : {{records}}.",
+      "kinds": {
+        "seed": "Runs de Seed",
+        "sync": "Runs de Sync",
+        "realtime": "Sessions Real-Time",
+        "forge": "Clones Forge",
+        "frozen": "Chargements du jeu de données figé",
+        "users": "Runs de sandforge users",
+        "environment": "Environnements",
+        "mute": "Affectations qu'une mise en sourdine a faites et n'a pas reprises"
+      },
+      "states": {
+        "ended": "Terminé le {{ended}}",
+        "unfinished": "Commencé le {{started}}, arrêté en cours d'écriture",
+        "running": "En cours",
+        "beforeRefresh": "Écrit avant le refresh de la sandbox, qui a emporté ses enregistrements"
+      },
+      "objectLeft": "{{object}} — reste : {{left}}",
+      "recountOf": "présents : {{present}}, modifiés depuis : {{changed}}, introuvables : {{notFound}}, non recomptés : {{notRecounted}}",
+      "restoreLeft": "Écrasés, valeurs non rendues : {{left}}",
+      "undeleteLeft": "Supprimés, non ramenés de la corbeille : {{left}}",
+      "resources": "Ressources non détruites : {{list}}",
+      "lastRemoval": "Son dernier retrait a fini en {{status}} ; changements gardés : {{kept}}",
+      "open": "Ouvrir dans {{module}}",
+      "takeBackLine": "Repris depuis un terminal, le panneau ne la lance jamais :",
+      "envLine": "Lancez-la depuis le dossier du sandforge.yaml de cet environnement.",
+      "frozenLine": "Donnez à --config la configuration Frozen dont le chargement est parti.",
+      "usersLine": "Un retrait des utilisateurs lit l'org lui-même : il n'est jamais recompté ici.",
+      "underEnv": "Repris avec son environnement.",
+      "none": {
+        "running": "Jamais repris tant qu'il tourne.",
+        "nextMute": "Aucune commande ne les reprend : le prochain run qui met en sourdine l'automatisation de cette org le fait.",
+        "beforeRefresh": "Il n'en reste rien."
+      },
+      "localCopies": "Copies des enregistrements de cette org gardées sur cette machine — points de contrôle : {{nCheckpoints}}, journaux de rewind : {{nRewinds}}, snapshots : {{nSnapshots}}, sauvegardes : {{nBackups}}, snapshots d'environnement : {{nEnvironments}}.",
+      "openCopies": "Ouvrir DataOps",
+      "notTrackedTitle": "Non suivis",
+      "notTracked": "{{module}} ({{surface}}), {{at}}, a créé {{objects}} : leurs ids ne sont pas gardés sur cette machine.",
+      "notTrackedHint": "Le dry run d'un cleanup nomme ce qui a été créé depuis ce jour :",
+      "unreadTitle": "Non lus",
+      "unread": "{{store}} : {{reason}}. Ce qu'il contient n'est pas listé.",
+      "recount_one": "Recompter dans l'org (environ {{count}} requête)",
+      "recount_other": "Recompter dans l'org (environ {{count}} requêtes)",
+      "recountNote": "Lit par leurs Ids les enregistrements listés ici, les runs les plus récents d'abord, {{max}} requêtes au plus. N'écrit rien.",
+      "recountDone": "Recompté dans l'org — requêtes envoyées : {{requests}}, sur {{max}} permises.",
+      "recountBudget": "Le budget est épuisé : ce qu'il n'a pas lu est compté non recompté.",
+      "recountFailed": "L'org n'a pas relu {{objects}}.",
+      "recountNotFound": "Introuvable : un enregistrement supprimé, ou hors de la vue de cet utilisateur ; aucune corbeille n'est lue.",
+      "recountUnreadable": "Le recomptage n'a pas pu être fait : {{error}}",
+      "export": "Exporter en Markdown"
     }
   },
   "settings": {
