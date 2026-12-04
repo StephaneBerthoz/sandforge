@@ -881,6 +881,46 @@ describe('SyncOpsHandler', () => {
           { id: 'cfg-b', name: 'Nightly contacts' },
         ]);
       });
+
+      it('gives a configuration sent without an id a new one, which its answer names, as a Seed template is given one', async () => {
+        // Saved as sent, it answered success without an id and was kept under
+        // `sync:config:undefined`, where the next one without an id replaced
+        // it; and without its dates, the list could not sort it.
+        const noId: Record<string, unknown> = validSyncConfig();
+        delete noId.id;
+        delete noId.createdAt;
+        delete noId.updatedAt;
+        await save('save-a', { ...validSyncConfig(), id: 'cfg-a', name: 'Nightly accounts' });
+
+        const first = await save('save-no-id-1', { ...noId, name: 'From a script' });
+        const second = await save('save-no-id-2', { ...noId, name: 'From a script, again' });
+
+        expect(first.payload.success).toBe(true);
+        expect(first.payload.id).toMatch(/^[0-9a-f-]{36}$/);
+        expect(second.payload.id).toMatch(/^[0-9a-f-]{36}$/);
+        expect(second.payload.id).not.toBe(first.payload.id);
+        expect(deps.configStore.has('sync:config:undefined')).toBe(false);
+        expect(await listed()).toEqual(
+          [
+            { id: 'cfg-a', name: 'Nightly accounts' },
+            { id: first.payload.id, name: 'From a script' },
+            { id: second.payload.id, name: 'From a script, again' },
+          ].sort((a, b) => (a.id < b.id ? -1 : 1)),
+        );
+      });
+
+      it('refuses a configuration sent without an id under a name taken, naming no id of its own', async () => {
+        const noId: Record<string, unknown> = validSyncConfig();
+        delete noId.id;
+        await save('save-a', { ...validSyncConfig(), id: 'cfg-a', name: 'Nightly accounts' });
+
+        const answer = await save('save-no-id', { ...noId, name: 'nightly accounts' });
+
+        // The id it would have had was never saved: an answer naming it sent
+        // the caller to a configuration that is not there.
+        expect(answer.payload).toEqual({ success: false, code: 'DUPLICATE_NAME' });
+        expect(await listed()).toEqual([{ id: 'cfg-a', name: 'Nightly accounts' }]);
+      });
     });
 
     it('handles sync:config:load and responds with config or null', async () => {

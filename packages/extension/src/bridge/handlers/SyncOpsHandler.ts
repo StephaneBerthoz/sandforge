@@ -927,7 +927,10 @@ export class SyncOpsHandler implements DomainHandler {
    * a name another saved configuration has, or a saved one renamed to it, is
    * refused by the code the page words, as Migration's save refuses it: the
    * wizard named every configuration after its pair of orgs, and Migration
-   * then refused that name as taken.
+   * then refused that name as taken. One sent without an id is given a new
+   * one, which the answer names, as a Seed template or a pipeline is, and
+   * the dates it lacks: saved as sent, it was kept under
+   * `sync:config:undefined`, where the next one replaced it.
    */
   private async handleConfigSave(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
@@ -945,11 +948,19 @@ export class SyncOpsHandler implements DomainHandler {
       return;
     }
     try {
-      const config = parsed.config as unknown as SyncConfig;
+      const sent = parsed.config as unknown as Partial<SyncConfig>;
+      const now = new Date().toISOString();
+      const config = {
+        ...sent,
+        id: sent.id ?? crypto.randomUUID(),
+        createdAt: sent.createdAt ?? now,
+        updatedAt: sent.updatedAt ?? now,
+      } as SyncConfig;
       if (syncConfigNameRefused(this.syncConfigStore.list(), config.id, config.name)) {
+        // Refused, it names the id it was sent with, never one it was not saved under.
         const refused = buildResponse(this.deps, msg, 'sync:config:save:response', {
           success: false,
-          id: config.id,
+          id: sent.id,
           code: 'DUPLICATE_NAME',
         });
         this.deps.broker.postToWebview(refused);
