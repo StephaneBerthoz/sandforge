@@ -9086,7 +9086,7 @@
       },
       "erasedSince": {
         "title": "Erased since this checkpoint",
-        "line": "DataOps on this machine erased a person's records from {{objects}} after this checkpoint was taken (last on {{at}}). The checkpoint still holds them: the rewind brings them back from the recycle bin, makes them again or gives them their values back.",
+        "line": "DataOps on this machine erased a person's records from {{objects}} after this checkpoint was taken (last on {{at}}). The checkpoint may still hold them: the rewind would bring them back from the recycle bin, make them again or give them their values back.",
         "accept": "Bring back the people erased since"
       },
       "automation": {

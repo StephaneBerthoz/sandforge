@@ -9086,7 +9086,7 @@
       },
       "erasedSince": {
         "title": "Seit diesem Prüfpunkt gelöscht",
-        "line": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieses Prüfpunkts gelöscht (zuletzt am {{at}}). Der Prüfpunkt enthält sie noch: Das Zurücksetzen holt sie aus dem Papierkorb zurück, legt sie neu an oder gibt ihnen ihre Werte zurück.",
+        "line": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieses Prüfpunkts gelöscht (zuletzt am {{at}}). Der Prüfpunkt kann sie noch enthalten: Das Zurücksetzen würde sie aus dem Papierkorb zurückholen, neu anlegen oder ihnen ihre Werte zurückgeben.",
         "accept": "Die seitdem gelöschten Personen zurückholen"
       },
       "automation": {

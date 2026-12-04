@@ -9086,7 +9086,7 @@
       },
       "erasedSince": {
         "title": "Effacés depuis ce point de contrôle",
-        "line": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le point de contrôle les contient encore : le retour arrière les fait revenir de la corbeille, les recrée ou leur rend leurs valeurs.",
+        "line": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le point de contrôle peut encore les contenir : le retour arrière les ferait revenir de la corbeille, les recréerait ou leur rendrait leurs valeurs.",
         "accept": "Faire revenir les personnes effacées depuis"
       },
       "automation": {

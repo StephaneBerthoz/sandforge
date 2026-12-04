@@ -331,7 +331,7 @@ export function erasedSinceRefusal(
     code: 'REWIND_PREDATES_ERASURE',
     message:
       `DataOps erased a person's records from ${orgName} (${erasedSince.objects.join(', ')}) on ` +
-      `${minuteOf(erasedSince.at)}, after this checkpoint was taken: it still holds them, and a ` +
+      `${minuteOf(erasedSince.at)}, after this checkpoint was taken: it may still hold them, and a ` +
       'rewind would bring them back from the recycle bin, make them again or give them their ' +
       `values back. Rewind refused; ${ERASED_LIFTED_BY}. ${nothingDone}`,
   };

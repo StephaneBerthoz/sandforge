@@ -9086,7 +9086,7 @@
       },
       "erasedSince": {
         "title": "Borrados desde este punto de control",
-        "line": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este punto de control (la última vez el {{at}}). El punto de control aún los guarda: el retroceso los trae de vuelta de la papelera, los crea de nuevo o les devuelve sus valores.",
+        "line": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este punto de control (la última vez el {{at}}). El punto de control puede guardarlos aún: el retroceso los traería de vuelta de la papelera, los crearía de nuevo o les devolvería sus valores.",
         "accept": "Traer de vuelta a las personas borradas desde entonces"
       },
       "automation": {

@@ -9086,7 +9086,7 @@
       },
       "erasedSince": {
         "title": "Excluídos desde este ponto de verificação",
-        "line": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O ponto de verificação ainda os guarda: o retrocesso os traz de volta da lixeira, os recria ou devolve seus valores.",
+        "line": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O ponto de verificação ainda pode guardá-los: o retrocesso os traria de volta da lixeira, os recriaria ou devolveria seus valores.",
         "accept": "Trazer de volta as pessoas excluídas desde então"
       },
       "automation": {

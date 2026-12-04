@@ -208,6 +208,9 @@ describe('erasedSinceRefusal', () => {
 
     expect(refusal.code).toBe('REWIND_PREDATES_ERASURE');
     expect(refusal.message).toContain('from DEV-ED (Contact, Lead) on 2026-11-22 08:15 UTC');
+    // The mark names the objects written, not what the org deleted in cascade with them, so the
+    // checkpoint may or may not hold the person: the refusal says it may.
+    expect(refusal.message).toContain('it may still hold them, and a rewind would bring them back');
     expect(refusal.message).toContain('--accept-erased');
     expect(refusal.message).toContain('Checkpoint panel');
     expect(refusal.message).toMatch(/No record would be read or written\.$/);
