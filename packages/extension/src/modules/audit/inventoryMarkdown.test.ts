@@ -101,6 +101,15 @@ describe('inventoryMarkdownOf', () => {
     expect(text).not.toMatch(/\b[0-9a][0-9A-Za-z]{14}(?:[0-9A-Za-z]{3})?\b/);
   });
 
+  it('keeps a pipe or a final backslash of a run inside its cell', () => {
+    const text = inventoryMarkdownOf(
+      inventory({ rows: [{ ...seed, runId: 'a|b\\' }], notTracked: [], unread: [] }),
+      'TGT',
+    );
+
+    expect(text).toContain('| seed | cli | a\\|b\\\\ |');
+  });
+
   it('says nothing is left when nothing is', () => {
     const text = inventoryMarkdownOf(
       inventory({ rows: [], recount: undefined, notTracked: [], unread: [] }),

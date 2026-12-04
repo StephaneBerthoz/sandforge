@@ -44,9 +44,13 @@ const VERB_OF: Readonly<Record<string, string>> = {
   env: 'sandforge env destroy',
 };
 
-/** A cell, its pipes and line breaks made harmless. */
+/**
+ * A cell, its backslashes, pipes and line breaks made harmless. The
+ * backslashes go first: one left as it is would escape the pipe escaped after
+ * it, and a text ending in one would close the cell it sits in.
+ */
 function cell(text: string): string {
-  return text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
 /** A date to the minute, in UTC. */
