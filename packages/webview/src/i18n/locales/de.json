@@ -4075,7 +4075,7 @@
       "matchKey1880": "Sync findet Datensätze über Felder",
       "matchKey1880Desc": "Teilen die Orgs keine Id und hat das Ziel keine External ID, findet ein Update oder Upsert seine Datensätze über bis zu drei ihrer Felder.",
       "inThisOrg1880": "Was SandForge in der Org ließ",
-      "inThisOrg1880Desc": "Der Reports-Tab „In dieser Org“ listet, was die Läufe dieses Rechners in der gewählten Org ließen, jeder mit der Zeile, die ihn zurücknimmt; sandforge audit --left ebenso.",
+      "inThisOrg1880Desc": "Der Tab „In dieser Org“ der Berichte listet, was die Läufe dieses Rechners in der gewählten Org ließen, jeder mit der Zeile, die ihn zurücknimmt; sandforge audit --left ebenso.",
       "reaction1880": "Was die Org nach einem Lauf tat",
       "reaction1880Desc": "Ein echter Seed-, Sync- oder Klon-Lauf in der Befehlszeile nennt, was die Automatisierung des Ziels aus seinen Datensätzen machte und welche Apex-Jobs sie einreihte; das Audit-Protokoll behält es.",
       "frozenFile1880": "Frozen, vom Panel in eine Datei",

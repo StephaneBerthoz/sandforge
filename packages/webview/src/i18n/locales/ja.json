@@ -3815,7 +3815,7 @@
       "matchKey1880": "Sync が項目でレコードを見つける",
       "matchKey1880Desc": "組織間で Id を共有せず、対象に External ID がないとき、update や upsert は最大 3 つの項目でレコードを照合します。",
       "inThisOrg1880": "SandForge が組織に残したもの",
-      "inThisOrg1880Desc": "Reports の「この組織」タブは、このマシンの実行が選んだ組織に残したものを、取り消す行と共に一覧にします。sandforge audit --left も同様です。",
+      "inThisOrg1880Desc": "レポートの「この組織内」タブは、このマシンの実行が選んだ組織に残したものを、取り消す行と共に一覧にします。sandforge audit --left も同様です。",
       "reaction1880": "実行後に組織がしたこと",
       "reaction1880Desc": "コマンドラインの実際の seed・sync・clone は、対象の自動化がレコードから作ったものと、登録した Apex ジョブを示します。監査証跡にも残ります。",
       "frozenFile1880": "Frozen をパネルからファイルへ",

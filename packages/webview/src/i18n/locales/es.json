@@ -4075,7 +4075,7 @@
       "matchKey1880": "Sync encuentra registros por sus campos",
       "matchKey1880Desc": "Cuando las orgs no comparten ningún Id y el destino no tiene External ID, un update o un upsert encuentra sus registros por hasta tres de sus campos.",
       "inThisOrg1880": "Lo que SandForge dejó en la org",
-      "inThisOrg1880Desc": "La pestaña En esta org de Reports lista lo que los runs de este equipo dejaron en la org elegida, cada uno con la línea que lo deshace; sandforge audit --left también.",
+      "inThisOrg1880Desc": "La pestaña En esta org de Informes lista lo que los runs de este equipo dejaron en la org elegida, cada uno con la línea que lo deshace; sandforge audit --left también.",
       "reaction1880": "Lo que hizo la org tras un run",
       "reaction1880Desc": "Un seed, sync o clon real en línea de comandos dice lo que la automatización del destino hizo de sus registros y los jobs de Apex que encoló; el registro de auditoría lo guarda.",
       "frozenFile1880": "Frozen, del panel a un archivo",
