@@ -962,10 +962,71 @@ describe('the codes of a refused plan', () => {
     expect(planned.actions[0]).toMatchObject({
       resource: 'cloned',
       action: 'blocked',
-      refusal: `its own dry run says a real run would be refused: ${refused.message}`,
+      // Each user's Id counted, as the line the clone said was relayed.
+      refusal:
+        'its own dry run says a real run would be refused: Owners given to users the target ' +
+        'holds inactive: [1 record Id], given the records of [1 record Id]. Nothing was read or ' +
+        'written.',
       refusalCodes: ['OWNER_MAP_INACTIVE'],
     });
     expect(planned.refusalCodes).toEqual(['OWNER_MAP_INACTIVE']);
+    expect(marked('Account')).toEqual([]);
+  });
+
+  it('names no record Id of a refusal its clone answered its dry run with: the plan and the apply, in words, in --json and in --summary, count each one', async () => {
+    const refused = {
+      code: 'ROOT_NEVER_CREATED',
+      message:
+        '--record 100000000000001AAA (a UserLicense): no user can create UserLicense records in ' +
+        'TGT, not even one with Modify All Data. No record was read or written.',
+    };
+    const runner: CommandRunner = async (script, args, signal) =>
+      args.includes('--dry-run')
+        ? {
+            code: 1,
+            stdout: refusedSummary(
+              { tool: script, source: 'SRC', target: 'TGT', dryRun: true, elapsedMs: 1 },
+              refused,
+            ),
+            stderr: `${refusedLine(refused)}\n`,
+          }
+        : world.runner(script, args, signal);
+    const summary = join(dir, 'plan.md');
+    const counted =
+      'its own dry run says a real run would be refused: --record [1 record Id] (a UserLicense)';
+
+    const planned = await run(['plan', '--org', 'TGT', '--json', '--accept-no-state'], { runner });
+    const words = await run(['plan', '--org', 'TGT', '--accept-no-state', '--summary', summary], {
+      runner,
+    });
+    // Without --json, the plan is printed on stdout.
+    const printed = stdout.join('');
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--json', '--accept-no-state'], {
+      runner,
+    });
+
+    const plan = envPlanSchema.parse(planned.answer);
+    expect(plan.actions[0]).toMatchObject({ action: 'blocked', refusalCodes: [refused.code] });
+    expect(plan.actions[0]?.refusal).toContain(counted);
+    expect(plan.refusal).toContain(counted);
+    expect(printed).toContain(`refused: ${counted}`);
+    expect(printed).toContain('an apply now would be refused: ');
+    const result = envRunResultSchema.parse(applied.answer);
+    expect(applied.code).toBe(1);
+    expect(result.refusal).toContain(counted);
+    expect(result.refusalCodes).toEqual([refused.code]);
+    expect(applied.said).toContain('apply refused: ');
+    for (const [where, text] of [
+      ['the plan --json', JSON.stringify(planned.answer)],
+      ['the plan in words', `${planned.said}${words.said}${printed}`],
+      ['the summary', readFileSync(summary, 'utf8')],
+      ['the apply --json', JSON.stringify(applied.answer)],
+      ['the apply in words', applied.said],
+    ] as const) {
+      expect(text, where).not.toContain('100000000000001');
+    }
+    // The org stays named by its Organization Id, as the plan's head names it.
+    expect(JSON.stringify(planned.answer)).toContain(ORG_ID);
     expect(marked('Account')).toEqual([]);
   });
 

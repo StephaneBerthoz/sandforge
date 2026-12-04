@@ -1129,6 +1129,53 @@ describe('the plan of a forge resource', () => {
     });
   });
 
+  it('names no record Id of what its dry run says a real run would be refused for, answered or not: the resource, the plan and its lines count each one', () => {
+    // Live, the clone refused a root of a UserLicense by its Id: the line it
+    // said counted it, the plan and the apply quoted it as the clone said it.
+    const notAnswered = planWith(forgeResolved({ organizationId: '00D000000000008AAA' }), {
+      cloned: {
+        failed: 'exit 1: refused (ROOT_NEVER_CREATED): --record [1 record Id] (a UserLicense)',
+        refused: {
+          code: 'ROOT_NEVER_CREATED',
+          message:
+            '--record 100000000000001AAA (a UserLicense): no user can create UserLicense ' +
+            'records in TGT. No record was read or written.',
+        },
+      },
+    });
+    const answered = planWith(forgeResolved({ organizationId: '00D000000000008AAA' }), {
+      cloned: dryRunOf(
+        [
+          'Owners given to users TGT holds inactive: 005000000000002AAA, given the records of ' +
+            '005000000000001AAA, 005000000000003AAA.',
+        ],
+        ['OWNER_MAP_INACTIVE'],
+      ),
+    });
+
+    expect(notAnswered.actions[0]).toMatchObject({
+      action: 'blocked',
+      refusal:
+        'its own dry run says a real run would be refused: --record [1 record Id] (a ' +
+        'UserLicense): no user can create UserLicense records in TGT. No record was read or written.',
+      refusalCodes: ['ROOT_NEVER_CREATED'],
+    });
+    expect(answered.actions[0]).toMatchObject({
+      action: 'blocked',
+      refusal:
+        'its own dry run says a real run would be refused: Owners given to users TGT holds ' +
+        'inactive: [1 record Id], given the records of [2 record Ids].',
+      refusalCodes: ['OWNER_MAP_INACTIVE'],
+    });
+    for (const plan of [notAnswered, answered]) {
+      const said = `${JSON.stringify(plan)}\n${planLines(plan).join('\n')}`;
+      expect(said).toContain('[1 record Id]');
+      expect(said).not.toMatch(/(?:100|005)0000000000\d\dAAA/);
+      // The org stays named by its Organization Id, as the plan's head names it.
+      expect(said).toContain(ORG.organizationId);
+    }
+  });
+
   it('gives a resource its dry run blocks, and the plan, the codes the clone gave what it says, and none to the plan’s own words', () => {
     const coded = planWith(forgeResolved({ organizationId: '00D000000000008AAA' }), {
       cloned: dryRunOf(

@@ -122,6 +122,7 @@ import {
 import { refreshedStateWords } from './envGuards.js';
 import { sandboxMyDomainOf } from './envTargetHost.js';
 import { nameOf } from '../invocation.js';
+import { withoutRecordIds } from '../relayedLines.js';
 
 /**
  * What a resource's own verification of its last run found, where its kind
@@ -1182,9 +1183,13 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
         : undefined;
     if (dry !== undefined && 'failed' in dry) {
       // Refused by its script, as the real run would be: said in its words,
-      // under its code, as what a dry run says a real run would meet.
+      // under its code, as what a dry run says a real run would meet. Each
+      // record Id in them is said as a count, as the line the script said
+      // live was relayed: the plan, the apply and their `--json` reach a
+      // pipeline's log, and `--out` keeps them. Live, the clone's refusal of
+      // a UserLicense root named it by its Id in both.
       if (dry.refused !== undefined && refusal === undefined) {
-        refusal = `its own dry run says a real run would be refused: ${dry.refused.message}`;
+        refusal = `its own dry run says a real run would be refused: ${withoutRecordIds(dry.refused.message)}`;
         codes = [dry.refused.code];
       }
       refusal ??= `its dry run did not answer: ${dry.failed}`;
@@ -1203,7 +1208,7 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
       };
       const own = counted.count.refusal;
       if (own !== undefined && refusal === undefined) {
-        refusal = `its own dry run says a real run would be refused: ${own}`;
+        refusal = `its own dry run says a real run would be refused: ${withoutRecordIds(own)}`;
         codes = counted.count.refusalCodes ?? [];
       }
       dryNotes = counted.count.notes ?? [];
