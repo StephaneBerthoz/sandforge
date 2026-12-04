@@ -34,6 +34,7 @@ import { makeConn } from '../../sfSession.js';
 import { removalOrg } from '../../../src/modules/forge/ForgeRunRemoval.js';
 import { MemoryRemovalOrg } from '../../../src/test/memoryRemovalOrg.js';
 import { main, parseArgs, parseRemoveArgs } from '../../sandforge-seed.js';
+import { ORG_REACTION_MOST } from '../../../src/modules/audit/orgReaction.js';
 import { ANSWER_EXCERPT_CHARS, StepAnswerError } from './common.js';
 import {
   SEED_SCRIPT,
@@ -314,10 +315,14 @@ describe('a seed resource’s answers, read off what the seed prints', () => {
       expect.objectContaining({ objectApiName: 'Asset', recordsCreated: 3, recordsFailed: 0 }),
     ]);
     // What its gates counted: three assets of 2 KB, one REST call and the
-    // reads the run sends, the limits from its gate on among them, against
+    // reads the run sends, the limits from its gate on among them, and the
+    // read of what the org did after the run, priced before it, against
     // what the org's `/limits` say — this one lists no daily requests.
     expect(answer.storage).toMatchObject({ bytes: 6_144, verdict: 'fits', remainingMB: 150 });
-    expect(answer.apiRequests).toMatchObject({ estimate: 1 + 9, verdict: 'unread' });
+    expect(answer.apiRequests).toMatchObject({
+      estimate: 1 + 9 + ORG_REACTION_MOST,
+      verdict: 'unread',
+    });
     // A dry run is not a run: read as one, it is refused.
     expect(() => readSeedRun(stdout.join(''))).toThrow(StepAnswerError);
   });
