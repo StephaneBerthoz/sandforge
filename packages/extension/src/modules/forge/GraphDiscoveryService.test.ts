@@ -140,6 +140,28 @@ describe('GraphDiscoveryService', () => {
       );
     });
 
+    it('refuses to walk from a record or a query of an object no clone writes, before it describes or counts anything', async () => {
+      // The panel's query and a Discover sent before the record's preview
+      // answered walked from a profile, and its run would insert one.
+      vi.mocked(deps.describeGlobal).mockResolvedValue([
+        { name: 'Account', keyPrefix: '001' },
+        { name: 'Profile', keyPrefix: '00e' },
+      ]);
+
+      await expect(service.discover(createConfig({ recordId: '00eXXXXXXXXXXXX' }))).rejects.toThrow(
+        'Discovery starts from Profile, and no clone writes Profile records: users and their ' +
+          'access are not data a copy carries. Start from a record of data; sandforge users ' +
+          "gives the target's users a profile, permission sets, groups and queues.",
+      );
+      await expect(
+        service.discover(
+          createConfig({ inputMode: 'soql', soqlQuery: 'SELECT Id FROM PermissionSet' }),
+        ),
+      ).rejects.toThrow('Discovery starts from PermissionSet, and no clone writes PermissionSet');
+      expect(deps.describeObject).not.toHaveBeenCalled();
+      expect(deps.queryCount).not.toHaveBeenCalled();
+    });
+
     it('should query record count for the root object', async () => {
       const config = createConfig({ recordId: '003XXXXXXXXXX' });
       vi.mocked(deps.describeObject).mockResolvedValue({

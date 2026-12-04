@@ -451,6 +451,7 @@ import {
   isNeverCopied,
   isNeverCopiedWhenPicked,
 } from '../src/modules/forge/excludedObjects.js';
+import { neverClonedRootWords } from '../src/modules/forge/neverClonedRoot.js';
 import {
   noUserCreates,
   readCreateFacts,
@@ -892,10 +893,14 @@ Usage:
   and refuses nothing: --accept-automation already covers it.
 
 Required:
-  --record <id>          Source record ID (any object type — prefix detected automatically);
+  --record <id>          Source record ID (any object a clone writes — prefix detected automatically);
                          may come from --template instead; --query (below)
                          clones the records a query chooses, --object whole
-                         tables
+                         tables. A record no clone starts from — users and
+                         their access, setup, a file —, or of an object no
+                         user can create in the target, is refused before a
+                         row is read (ROOT_NEVER_CREATED), exit 1, with what
+                         to start from
   --source <alias>       sf CLI alias of the source org
   --target <alias>       sf CLI alias of the target sandbox
 
@@ -1618,7 +1623,8 @@ Exit codes:
      could not be drawn (SAMPLE_STORAGE_UNREAD, SAMPLE_CANNOT_FIT,
      SAMPLE_TOO_LARGE), or whose draw leaves no root (SAMPLE_DRAW_EMPTY);
      a query that chooses no record (NO_ROOTS) or more than --max-roots
-     (ROOTS_EXCEEDED), records that reach more than --max-read-total
+     (ROOTS_EXCEEDED), a --record or a --query no clone starts from
+     (ROOT_NEVER_CREATED), records that reach more than --max-read-total
      (READ_BOUND_EXCEEDED); a removal of a run that still
      writes its journal, or its preview, and a --resume of it, or of a run
      whose removal is under way (RUN_WRITING)
@@ -7284,7 +7290,8 @@ export function rootsOptionsOf(
  * request of the source, two past a page, nothing of the target: a query
  * that chooses none (`NO_ROOTS`) or more than the run takes
  * (`ROOTS_EXCEEDED`) is refused there, before discovery has asked the source
- * for its describes. Read by the executor alone, the refusal came after
+ * for its describes; one of an object no clone writes (`ROOT_NEVER_CREATED`),
+ * before the statement is sent. Read by the executor alone, the refusal came after
  * discovery, the target's automation, its gaps and the preflight — 403
  * requests to the source and 74 to the target on a trap org —, in words that
  * said "refused before anything else was read". The ids read go to the
@@ -7307,6 +7314,9 @@ export async function rootsChosenFirst(
   const asked = args.roots?.query;
   if (!asked || args.resume !== undefined || plan || args.listObjects) return undefined;
   const { objectApiName, roots: rootsQuery } = asked;
+  // Of an object no clone writes, refused before its statement is sent.
+  const neverCloned = neverClonedRootRefusal([cloneRootOfQuery(objectApiName)]);
+  if (neverCloned) return { refused: neverCloned };
   const cap = args.roots?.cap ?? FORGE_ROOTS_DEFAULT;
   let rows: readonly Record<string, unknown>[];
   try {
@@ -12200,6 +12210,39 @@ export async function rootNeverCreatedRefusal(
 }
 
 /**
+ * Why a clone may not start from the record or the query of `roots`: one of
+ * an object no clone writes, whoever may create it — a profile, a permission
+ * set, a record type —, said with what to start from and where what it
+ * stands for is set up. Nothing when each may be cloned. A table of one is
+ * refused under its own code (`neverClonedTableRefusal`). Read from the
+ * object alone, before a row of either org.
+ *
+ * Only an object no user can create was refused as a root: a record of a
+ * profile, which the target lets its administrator create, gave a dry run
+ * that would insert one profile, and its environment's plan proposed to
+ * create it. Exported so it can be tested.
+ */
+export function neverClonedRootRefusal(roots: readonly CloneRoot[]): RunRefusal | undefined {
+  const env = relayedByAnEnvironment();
+  for (const root of roots) {
+    const words = neverClonedRootWords(root.objectApiName, {
+      users: env ? 'a users resource of the file' : 'sandforge users',
+      // An environment copies no file.
+      ...(env ? {} : { files: 'and give --files to copy its files' }),
+    });
+    if (words !== undefined) {
+      return { code: ROOT_NEVER_CREATED, message: `${root.named}: ${words} ${NO_RECORD_READ}` };
+    }
+  }
+  return undefined;
+}
+
+/** The root of a clone from a query: the object after its FROM. */
+function cloneRootOfQuery(objectApiName: string): CloneRoot {
+  return { objectApiName, named: `--query (FROM ${objectApiName})` };
+}
+
+/**
  * The objects a clone starts from: each table named, the object after the
  * FROM of the query that chooses its records, or the object the record is
  * of — the records named, of one object — as the source's global describe
@@ -12216,10 +12259,7 @@ async function cloneRootsOf(
       named: `--object ${objectApiName}`,
     }));
   }
-  if (args.roots?.query) {
-    const object = args.roots.query.objectApiName;
-    return [{ objectApiName: object, named: `--query (FROM ${object})` }];
-  }
+  if (args.roots?.query) return [cloneRootOfQuery(args.roots.query.objectApiName)];
   const record = args.record ?? '';
   if (record === '') return [];
   const prefix = record.slice(0, 3);
@@ -12921,15 +12961,19 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // its code before a row of either org is read, never said BLOCKING after
   // discovery read the source's reports.
   const roots = await cloneRootsOf(args, discoveryDeps.describeGlobal);
-  const rootRefused = await rootNeverCreatedRefusal(roots, args.target, {
-    createable: async (name) => (await describe(args.target, name)).createable !== false,
-    whyNot: (names) =>
-      whyNotCreatableOver(
-        (orgId, soql) => toolingAnswerOf(conns, orgId, soql),
-        async (orgId) =>
-          (await readCreateFacts(createFactsDepsOf(conns, describe, described), orgId)).facts,
-      )(args.target, names),
-  });
+  const rootRefused =
+    (await rootNeverCreatedRefusal(roots, args.target, {
+      createable: async (name) => (await describe(args.target, name)).createable !== false,
+      whyNot: (names) =>
+        whyNotCreatableOver(
+          (orgId, soql) => toolingAnswerOf(conns, orgId, soql),
+          async (orgId) =>
+            (await readCreateFacts(createFactsDepsOf(conns, describe, described), orgId)).facts,
+        )(args.target, names),
+    })) ??
+    // A record or a query of an object no clone writes, which a user may
+    // create all the same: a profile. A table of one is refused below.
+    (args.tables === undefined ? neverClonedRootRefusal(roots) : undefined);
   if (rootRefused) {
     recordClone({ outcome: 'stopped', code: rootRefused.code, context: runAudit().context() });
     process.stderr.write(`${refusedLine(rootRefused)}\n`);

@@ -913,6 +913,56 @@ describe('ForgeInput', () => {
     },
   );
 
+  it.each([
+    ['access', 'Profile', 'A users resource of sandforge.yaml'],
+    ['file', 'ContentVersion', 'Start from that record'],
+    ['other', 'RecordType', 'Start from a record of data'],
+  ])(
+    'refuses a record of an object no clone writes (%s) in the page’s words, with the way to what it stands for, and holds Discover back',
+    (rootKind, objectApiName, way) => {
+      // The command line refuses a profile to start from; the panel
+      // previewed it and Discover walked from it, to a run that would insert it.
+      render(<ForgeInput />);
+      selectOrg('forge-target-org', 'org-tgt');
+      fireEvent.change(screen.getByTestId('forge-input-record'), {
+        target: { value: '00eXXXXXXXXXXXXXXX' },
+      });
+      fireEvent.click(screen.getByTestId('forge-preview-btn'));
+      const request = mockPostMessage.mock.calls
+        .map((call) => call[0] as { payload: BaseMessage })
+        .filter((envelope) => envelope.payload.type === 'forge:preview')
+        .pop();
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'preview-root-refused',
+              type: 'forge:preview:error',
+              timestamp: Date.now(),
+              correlationId: request?.payload.id,
+              payload: {
+                code: 'ROOT_NEVER_CLONED',
+                orgName: 'DEV-SOURCE',
+                objectApiName,
+                rootKind,
+                message: 'English words of the host',
+              },
+            },
+          }),
+        );
+      });
+
+      const said = screen.getByTestId('forge-preview-error').textContent ?? '';
+      expect(said).toContain(objectApiName);
+      expect(said).toContain(way);
+      expect(said).not.toContain('English words of the host');
+      expect((screen.getByTestId('forge-discover-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByTestId('forge-discover-hint').textContent).toBe(
+        i18n.t('forge.hintRootNeverCloned'),
+      );
+    },
+  );
+
   it('should pass plain 18-char ID as-is when discovering', () => {
     render(<ForgeInput />);
 

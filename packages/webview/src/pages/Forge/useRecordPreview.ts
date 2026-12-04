@@ -20,6 +20,12 @@ export interface RecordPreviewState {
    * (`UNKNOWN_KEY_PREFIX`): a clone from it would read nothing of its root.
    */
   previewNotInSource: boolean;
+  /**
+   * The record is of an object no clone writes — a profile, a permission
+   * set, a file — (`ROOT_NEVER_CLONED`): no clone starts from it, and the
+   * extension read nothing of it.
+   */
+  previewRootNeverCloned: boolean;
   /** Fetch a preview of the record from the source org. */
   handlePreview: () => void;
   /** Clear both preview and error (used when the record input changes). */
@@ -40,6 +46,7 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewNotInSource, setPreviewNotInSource] = useState(false);
+  const [previewRootNeverCloned, setPreviewRootNeverCloned] = useState(false);
   /** The id the last preview asked for, which the words of a record not found name. */
   const requestedIdRef = useRef('');
   const { t } = useTranslation();
@@ -69,6 +76,7 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
         setPreviewLoading(false);
         setPreviewError(null);
         setPreviewNotInSource(false);
+        setPreviewRootNeverCloned(false);
       },
       [isStaleResponse],
     ),
@@ -80,7 +88,25 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
       (msg) => {
         if (isStaleResponse(msg.correlationId)) return;
         setPreviewLoading(false);
-        const { code, orgName, message } = msg.payload;
+        const { code, orgName, message, objectApiName, rootKind } = msg.payload;
+        // A record no clone starts from, said in the page's language with the
+        // way to what it stands for: users and their access, a file, setup.
+        const neverCloned = code === 'ROOT_NEVER_CLONED' && objectApiName !== undefined;
+        setPreviewRootNeverCloned(neverCloned);
+        if (neverCloned) {
+          setPreviewNotInSource(false);
+          setPreviewError(
+            t(
+              rootKind === 'access'
+                ? 'forge.previewRootUsersAccess'
+                : rootKind === 'file'
+                  ? 'forge.previewRootFile'
+                  : 'forge.previewRootNeverCloned',
+              { object: objectApiName },
+            ),
+          );
+          return;
+        }
         // A record the source does not hold is said in the page's language,
         // naming the org it was looked for in: "Record not found: 003…"
         // named none, and a record pasted from another org read as one gone.
@@ -109,6 +135,7 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
     setPreview(null);
     setPreviewError(null);
     setPreviewNotInSource(false);
+    setPreviewRootNeverCloned(false);
   }, []);
 
   /** Dismiss only the preview card (close button on the card). */
@@ -123,6 +150,7 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
     setPreviewLoading(true);
     setPreviewError(null);
     setPreviewNotInSource(false);
+    setPreviewRootNeverCloned(false);
     setPreview(null);
     requestedIdRef.current = id;
     const request = buildMessage<{ recordId: string; orgId: string }>('forge:preview', {
@@ -156,6 +184,7 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
     previewLoading,
     previewError,
     previewNotInSource,
+    previewRootNeverCloned,
     handlePreview,
     resetPreview,
     closePreview,

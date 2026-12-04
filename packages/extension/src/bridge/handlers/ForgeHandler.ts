@@ -384,6 +384,7 @@ import {
 } from '../../modules/forge/ForgeInFlight.js';
 import { forgeRunFingerprint, sameRunSetup } from '../../modules/forge/runFingerprint.js';
 import { ForgeStops, MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
+import { neverClonedRootKind, neverClonedRootWords } from '../../modules/forge/neverClonedRoot.js';
 import type { DiscoveryStop, LiveDiscovery } from '../../modules/forge/ForgeStops.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 
@@ -2688,6 +2689,25 @@ export class ForgeHandler implements DomainHandler {
           'UNKNOWN_KEY_PREFIX',
           `No object of ${orgName} has ids starting "${keyPrefix}": the record is read from the ` +
             'source org picked.',
+        );
+        return;
+      }
+      // A record of an object no clone writes — a profile, a permission set —
+      // is no root, as the command line refuses it: said before the record
+      // is read, by its kind, which the panel words with the way to what it
+      // stands for. Previewed, its fields were read and Discover walked from it.
+      const rootKind = neverClonedRootKind(sobjectInfo.name);
+      if (rootKind !== undefined) {
+        this.deps.broker.postToWebview(
+          buildResponse(this.deps, msg, 'forge:preview:error', {
+            code: 'ROOT_NEVER_CLONED',
+            orgName,
+            objectApiName: sobjectInfo.name,
+            rootKind,
+            message:
+              `The record is a ${sobjectInfo.name}, and ` +
+              (neverClonedRootWords(sobjectInfo.name, { users: 'sandforge users' }) ?? ''),
+          }),
         );
         return;
       }

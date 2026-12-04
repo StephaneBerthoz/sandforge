@@ -5572,6 +5572,63 @@ describe('ForgeHandler', () => {
       ]);
     });
 
+    /*
+     * A profile is no record to clone from: the command line refuses it, and
+     * the panel previewed it, read its fields and let Discover walk from it.
+     */
+    it('refuses a record of an object no clone writes by a code the panel words, before the record is read', async () => {
+      vi.mocked(deps.orgManager.getOrg).mockImplementation(
+        () =>
+          ({ orgType: 'Sandbox', alias: 'UAT' }) as unknown as ReturnType<
+            HandlerDeps['orgManager']['getOrg']
+          >,
+      );
+      const conn = {
+        describeGlobal: vi.fn().mockResolvedValue({
+          sobjects: [
+            { name: 'Profile', label: 'Profile', keyPrefix: '00e' },
+            { name: 'RecordType', label: 'Record Type', keyPrefix: '012' },
+            { name: 'ContentVersion', label: 'Content Version', keyPrefix: '068' },
+          ],
+        }),
+        describe: vi.fn(),
+        query: vi.fn(),
+        limitInfo: {},
+      };
+      mockGetConn.mockResolvedValue(conn as never);
+
+      for (const recordId of ['00exx000003DGb1', '012xx000003DGb1', '068xx000003DGb1']) {
+        await handler.handle(buildMsg('forge:preview', { recordId, orgId: 'org-1' }));
+      }
+
+      const errors = vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map((call) => call[0] as BaseMessage & { payload: Record<string, unknown> })
+        .filter((m) => m.type === 'forge:preview:error')
+        .map((m) => m.payload);
+      expect(errors).toEqual([
+        expect.objectContaining({
+          code: 'ROOT_NEVER_CLONED',
+          orgName: 'UAT',
+          objectApiName: 'Profile',
+          rootKind: 'access',
+        }),
+        expect.objectContaining({ objectApiName: 'RecordType', rootKind: 'other' }),
+        expect.objectContaining({ objectApiName: 'ContentVersion', rootKind: 'file' }),
+      ]);
+      expect(errors[0]?.['message']).toContain(
+        "no clone writes Profile records: users and their access are not data a copy carries. Start from a record of data; sandforge users gives the target's users a profile",
+      );
+      expect(mockQueryFallback).not.toHaveBeenCalled();
+      expect(conn.describe).not.toHaveBeenCalled();
+      expect(conn.query).not.toHaveBeenCalled();
+      expect(
+        vi
+          .mocked(deps.broker.postToWebview)
+          .mock.calls.filter((call) => (call[0] as BaseMessage).type === 'forge:preview:response'),
+      ).toHaveLength(0);
+    });
+
     it('refuses a record id carrying a quote before any query is built', async () => {
       // The Id lands inside a quoted SOQL literal. This suite used to stub the
       // escaping out, so nothing here showed a quote could not break out.

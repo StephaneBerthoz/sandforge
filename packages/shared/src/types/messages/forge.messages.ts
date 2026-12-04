@@ -507,13 +507,24 @@ export interface ForgePreviewResponse extends BaseMessage {
  * Dual emission path (see ForgeHandler.handleForgePreview): domain failures
  * are posted via buildResponse with their code (`UNKNOWN_KEY_PREFIX`, no
  * object of the org has ids so prefixed; `RECORD_NOT_FOUND`, the org holds
- * no record of the id the user connected there can see) and the name of the
- * org the record was looked for in; unexpected failures go through
- * sendHandlerError which sets `code` / `retryable`.
+ * no record of the id the user connected there can see; `ROOT_NEVER_CLONED`,
+ * the record is of an object no clone writes, named with its kind, the
+ * record left unread) and the name of the org the record was looked for in;
+ * unexpected failures go through sendHandlerError which sets `code` /
+ * `retryable`.
  */
 export interface ForgePreviewErrorMessage extends BaseMessage {
   type: 'forge:preview:error';
-  payload: { message: string; code?: string; retryable?: boolean; orgName?: string };
+  payload: {
+    message: string;
+    code?: string;
+    retryable?: boolean;
+    orgName?: string;
+    /** `ROOT_NEVER_CLONED`: the object the record is of. */
+    objectApiName?: string;
+    /** `ROOT_NEVER_CLONED`: users and their access, a file, or anything else no copy writes. */
+    rootKind?: 'access' | 'file' | 'other';
+  };
 }
 
 /** `forge:discover:response`. Extension -> WebView. The discovered dependency graph. */

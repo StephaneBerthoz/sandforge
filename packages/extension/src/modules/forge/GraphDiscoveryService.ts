@@ -10,6 +10,7 @@ import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
 import { isExcludedFromCopy } from './excludedObjects.js';
+import { neverClonedRootWords } from './neverClonedRoot.js';
 import {
   isInsertOnlyField,
   isRecordScoped,
@@ -452,6 +453,13 @@ export class GraphDiscoveryService {
     } catch (e) {
       if (e instanceof DiscoveryCancelled) return emptyGraph();
       throw e;
+    }
+    // A record or a query of an object no clone writes — a profile — is no
+    // root, as the command line refuses it before a row is read: walked
+    // from, its run would insert one.
+    const neverCloned = neverClonedRootWords(rootObject, { users: 'sandforge users' });
+    if (neverCloned !== undefined) {
+      throw new Error(`Discovery starts from ${rootObject}, and ${neverCloned}`);
     }
     const t1 = Date.now();
     if (t1 - t0 > 2_000) {

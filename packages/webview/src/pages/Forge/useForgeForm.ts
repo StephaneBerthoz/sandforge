@@ -225,6 +225,12 @@ export interface ForgeFormState {
    * its preview said: Discover is held back, with the reason.
    */
   recordNotInSource: boolean;
+  /**
+   * The record the Record tab gives is of an object no clone writes — a
+   * profile, a permission set —, as its preview said: Discover is held
+   * back, with the reason.
+   */
+  rootNeverCloned: boolean;
   handlePreview: () => void;
   resetPreview: () => void;
   closePreview: () => void;
@@ -578,6 +584,7 @@ export function useForgeForm(): ForgeFormState {
     previewLoading,
     previewError,
     previewNotInSource,
+    previewRootNeverCloned,
     handlePreview,
     resetPreview,
     closePreview,
@@ -805,6 +812,9 @@ export function useForgeForm(): ForgeFormState {
   // A clone from a record the source does not hold reads nothing of its
   // root: its preview said so, and Discover went on all the same.
   const recordNotInSource = !wholeOrg && inputMode === 'record' && previewNotInSource;
+  // A record no clone starts from — a profile — as the command line refuses
+  // it: Discover walked from it, to a run that would insert it.
+  const rootNeverCloned = !wholeOrg && inputMode === 'record' && previewRootNeverCloned;
   // A query that chooses more records than a run takes, as its read before
   // Discover said: the run is refused for them before it reads anything
   // else, and Discover is held back with the ways through, rather than walk
@@ -814,6 +824,7 @@ export function useForgeForm(): ForgeFormState {
   const canDiscover =
     hasInput() &&
     !recordNotInSource &&
+    !rootNeverCloned &&
     sourceOrgId.length > 0 &&
     targetOrgId.length > 0 &&
     !sameOrgSelected &&
@@ -1275,6 +1286,7 @@ export function useForgeForm(): ForgeFormState {
     previewLoading,
     previewError,
     recordNotInSource,
+    rootNeverCloned,
     handlePreview,
     resetPreview,
     closePreview,

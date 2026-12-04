@@ -708,15 +708,17 @@ export const ForgeInput: React.FC = () => {
                   ? t('forge.hintNoTarget')
                   : form.sameOrgSelected
                     ? t('forge.hintSameOrg')
-                    : form.recordNotInSource
-                      ? t('forge.hintRecordNotInSource')
-                      : form.rootQueryIssue
-                        ? t(issueHint)
-                        : form.rootsPastTheRun
-                          ? t('forge.hintRootsPastTheRun')
-                          : form.inputMode === 'ai'
-                            ? t('forge.hintAiUnchecked')
-                            : t('forge.hintNoInput')}
+                    : form.rootNeverCloned
+                      ? t('forge.hintRootNeverCloned')
+                      : form.recordNotInSource
+                        ? t('forge.hintRecordNotInSource')
+                        : form.rootQueryIssue
+                          ? t(issueHint)
+                          : form.rootsPastTheRun
+                            ? t('forge.hintRootsPastTheRun')
+                            : form.inputMode === 'ai'
+                              ? t('forge.hintAiUnchecked')
+                              : t('forge.hintNoInput')}
             </p>
           )}
 

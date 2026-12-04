@@ -13,6 +13,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 
 import { execFileSync } from 'node:child_process';
 import { loadOrg, makeConn } from './sfSession.js';
+import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import {
   cliRunSetup,
   cloneInputLine,
@@ -994,6 +995,90 @@ describe('sandforge-clone of whole tables', () => {
         expect(printed.join('\n')).toMatch(
           /Thing__c\s+BLOCKING: the user the run writes as may not create/,
         );
+      });
+    });
+
+    describe('of an object no clone writes, which a user may create', () => {
+      /** Objects added to both orgs' describes for one test, taken out after it. */
+      const added: string[] = [];
+      const addObject = (described: DescribeSObjectResult): void => {
+        DESCRIBES[described.name] = described;
+        added.push(described.name);
+      };
+      afterEach(() => {
+        for (const name of added.splice(0)) delete DESCRIBES[name];
+        delete process.env[RELAYED_BY_VARIABLE];
+      });
+      /** A clone of `root` from SRC to TGT, with `extra` flags. */
+      const rootArgv = (root: string[], ...extra: string[]): string[] => [
+        'node',
+        'sandforge-clone.ts',
+        ...root,
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--skip-preflight',
+        ...extra,
+      ];
+
+      it('refuses a profile to start from, told by its key prefix, with its code and the way to users and their access, before a row of either org is read', async () => {
+        // Live, a record of a profile gave a dry run that would insert one
+        // profile, and an environment's plan proposed to create it: the
+        // target lets its administrator create profiles, and only an object
+        // no user creates was refused. --object Profile was.
+        addObject(object('Profile', '00e', [{ name: 'Name' }]));
+        const orgs = withFakeOrgs();
+
+        expect(await run(rootArgv(['--record', '00e000000000001AAA'], '--dry-run', '--json'))).toBe(
+          1,
+        );
+
+        expect(stderr.join('')).toContain(
+          'refused (ROOT_NEVER_CREATED): --record 00e000000000001AAA (a Profile): no clone ' +
+            'writes Profile records: users and their access are not data a copy carries. Start ' +
+            "from a record of data; sandforge users gives the target's users a profile, " +
+            'permission sets, groups and queues. No record was read or written.',
+        );
+        expect(JSON.parse(stdout.join(''))).toMatchObject({
+          tool: 'sandforge-clone',
+          dryRun: true,
+          refused: { code: 'ROOT_NEVER_CREATED' },
+        });
+        expect(orgs.SRC.read).toEqual([]);
+        expect(orgs.TGT.read).toEqual([]);
+        expect(orgs.TGT.creates).toEqual([]);
+      });
+
+      it('refuses the records a query chooses of a permission set, and names a users resource of the file to an environment', async () => {
+        addObject(object('PermissionSet', '0PS', [{ name: 'Name' }]));
+        process.env[RELAYED_BY_VARIABLE] = 'sandforge env plan';
+        const orgs = withFakeOrgs();
+
+        expect(
+          await run(rootArgv(['--query', "SELECT Id FROM PermissionSet WHERE Name = 'QA'"])),
+        ).toBe(1);
+
+        expect(stderr.join('')).toContain(
+          'refused (ROOT_NEVER_CREATED): --query (FROM PermissionSet): no clone writes ' +
+            'PermissionSet records',
+        );
+        expect(stderr.join('')).toContain(
+          "a users resource of the file gives the target's users a profile, permission sets",
+        );
+        expect(stderr.join('')).not.toContain('sandforge users gives');
+        expect(orgs.SRC.read).toEqual([]);
+        expect(orgs.TGT.creates).toEqual([]);
+      });
+
+      it('leaves a table of one to its own refusal, under its own code', async () => {
+        addObject(object('Profile', '00e', [{ name: 'Name' }]));
+        withFakeOrgs();
+
+        expect(await run(rootArgv(['--object', 'Profile']))).toBe(2);
+
+        expect(stderr.join('')).toContain('refused (TABLE_NEVER_CLONED): --object Profile:');
+        expect(stderr.join('')).not.toContain('ROOT_NEVER_CREATED');
       });
     });
   });
