@@ -355,6 +355,13 @@ describe('SyncOrchestrator — before the first write', () => {
       message: expect.stringContaining('would be copied a second time. Nothing was written.'),
     });
     expect(target.insert).not.toHaveBeenCalled();
+
+    // Its simulation says the same refusal under the same code, for a dry run to name it.
+    const simulation = await orchestrator(target, sourceOrg(), { idMap: unreadable }).simulate(
+      config(),
+    );
+    expect(simulation.error).toContain('would be copied a second time. Nothing was written.');
+    expect(simulation.errorCode).toBe(SYNC_EARLIER_UNREAD);
   });
 
   it('hands its gate the records counted, less those an earlier run copied, and writes once let through', async () => {

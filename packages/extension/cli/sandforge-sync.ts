@@ -93,6 +93,7 @@ import {
 } from '@sandforge/shared';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from '@sandforge/shared';
 import {
+  fileStorageShortfallRefusal,
   orgFileCopyDeps,
   targetAllowsDeletes,
   type FileCopyOrg,
@@ -174,7 +175,7 @@ import {
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
-import { endWith, runExitCode } from './exitCodes.js';
+import { endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import {
   OTHER_ORG,
   RUN_WRITING,
@@ -187,7 +188,11 @@ import {
   type RunRefusal,
 } from './runRefused.js';
 import { undeletableAnswer } from './undeletableAnswer.js';
-import { SyncOrchestrator, type SourceRead } from '../src/modules/sync/SyncOrchestrator.js';
+import {
+  FILE_STORAGE_EXCEEDED,
+  SyncOrchestrator,
+  type SourceRead,
+} from '../src/modules/sync/SyncOrchestrator.js';
 import { orgDeltaReads, sourceReadWhere } from '../src/modules/sync/SyncDelta.js';
 import { DataSync } from '../src/modules/sync/DataSync.js';
 import {
@@ -406,8 +411,9 @@ Options:
   --files-as-is          with --files, accept that the files are copied as
                          the source holds them, content and name: a file
                          cannot be anonymized, and a run that anonymizes its
-                         records is refused without it, exit 1, nothing read
-                         or written                        (default: off)
+                         records is refused without it, exit 1
+                         (FILES_NOT_ACCEPTED), nothing read or written, its
+                         dry run too                       (default: off)
   --keep-contact-points  write emails and phone numbers as read. Without
                          it, as in the panel, every address is written
                          under .invalid and every phone number as a
@@ -439,6 +445,11 @@ Options:
                          "refused": {"code", "message"} instead, the code its
                          line names: refused (CODE): ..., each other reason
                          of its gate under "alsoRefused", on a line of its own.
+                         What refuses a real run before its gate — its
+                         files refused or past the file storage left, what
+                         earlier runs copied unread — a dry run names there
+                         too; one that stopped on it, or on an error a read
+                         met, exits 1.
   --fail-on-partial      exit 3, not 0, when the run wrote some records and
                          the target refused others, or read an object up to
                          --max-records-per-object, a dry run's read
@@ -673,7 +684,9 @@ before it wrote anything — a production target among the reasons; for the
 run, more data storage than the target has left, more emails or API requests
 than it has left today, emails it delivers without --accept-emails
 (EMAILS_NOT_ACCEPTED), a checkpoint asked first refused or not taken
-(CHECKPOINT_REFUSED); for the removal, what the target runs as it writes,
+(CHECKPOINT_REFUSED), files it may not copy (FILES_NOT_ACCEPTED,
+FILE_STORAGE_EXCEEDED, ...) — a dry run stopped by one, or by an error a
+read met, too; for the removal, what the target runs as it writes,
 without --accept-automation — or the run produced only failures, or it
 stopped on an error (its file keeps what it created), or --verify could not
 read an org; 2 a bad command line, or a summary or a file --remove or --verify
@@ -1704,6 +1717,28 @@ export function alreadyLinkedWords(count: number): string {
 }
 
 /**
+ * The refusals a simulation names of itself, each with the code a real run
+ * is refused with, in the order a real run meets them before its gate: its
+ * files that do not fit in the target, then the refusal it stopped on — its
+ * files refused, what earlier runs copied unread. A dry run said the one as
+ * an error under `simulation`, ended on 0 with `wouldBeRefused` null, and the
+ * real run was refused.
+ */
+export function simulationRefusals(
+  simulation: Pick<SyncSimulationResult, 'error' | 'errorCode' | 'files'>,
+): RunRefusal[] {
+  const shortfall = simulation.files?.shortfall;
+  return [
+    ...(shortfall !== undefined
+      ? [{ code: FILE_STORAGE_EXCEEDED, message: fileStorageShortfallRefusal(shortfall) }]
+      : []),
+    ...(simulation.errorCode !== undefined && simulation.error !== undefined
+      ? [{ code: simulation.errorCode, message: simulation.error }]
+      : []),
+  ];
+}
+
+/**
  * What a simulation found, as the lines the command prints.
  *
  * @param muteAssigns - Whether a real run's mute would assign permission sets
@@ -1720,6 +1755,10 @@ export function simulationLines(
   emailsRefused?: string,
 ): string[] {
   const lines = [`\nsimulation: ${simulation.objects.length} object(s), nothing written`];
+  // What refuses a real run before its gate, by the code it is refused with.
+  for (const { code, message } of simulationRefusals(simulation)) {
+    lines.push(`  a run would be refused before it writes (${code}): ${message}`);
+  }
   // The order the run writes the objects in, and what moved.
   if (simulation.writeOrder) {
     lines.push(`  write order: ${simulation.writeOrder.objects.join(', ')}`);
@@ -1846,7 +1885,8 @@ export function simulationLines(
     lines.push(`  ${line}`);
   }
   if (simulation.cancelled) lines.push('  stopped by a cancel before its last object');
-  if (simulation.error) {
+  // A refusal is said above, under its code.
+  if (simulation.error && simulation.errorCode === undefined) {
     lines.push(`  stopped at ${simulation.failedObject ?? 'an object'}: ${simulation.error}`);
   }
   return lines;
@@ -3123,6 +3163,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // run meets them, its mute then its gate's: the first is the one it is
     // refused with.
     const wouldBeRefused = [
+      ...simulationRefusals(simulation),
       muteRefused,
       unwritable.length > 0
         ? {
@@ -3142,8 +3183,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // Read as the run reads, to the same bound, the dry run copies part of
     // what the run would: under --fail-on-partial it ends on 3 as the run
     // does. It ended on 0, and a pipeline that gated its run on the dry run
-    // went on to copy part of the object.
-    endWith(runExitCode(statusWithReadCuts('success', [...readCuts.values()]), args.failOnPartial));
+    // went on to copy part of the object. Stopped where the run would stop —
+    // refused before its first write, or on an error a read met — it ends on
+    // 1 as the run does: it ended on 0, and the run it cleared was refused.
+    endWith(
+      simulation.error !== undefined && simulation.cancelled !== true
+        ? FAILED_EXIT
+        : runExitCode(statusWithReadCuts('success', [...readCuts.values()]), args.failOnPartial),
+    );
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...syncAnonymizationJson(args.anonymizationMode, anonymizes, simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,

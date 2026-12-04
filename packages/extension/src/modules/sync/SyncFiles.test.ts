@@ -87,21 +87,26 @@ describe('planRunFiles — refusals before anything is written', () => {
   it('refuses a configuration that is not saved, reading nothing', async () => {
     const d = deps(null);
 
-    await expect(
-      planRunFiles({ config, option, objects: [{ objectConfig: account }], deps: d }),
-    ).rejects.toThrow('Files are copied by a saved configuration only');
+    const planned = planRunFiles({ config, option, objects: [{ objectConfig: account }], deps: d });
+
+    await expect(planned).rejects.toThrow('Files are copied by a saved configuration only');
+    // Under the code a command line names it with.
+    await expect(planned).rejects.toMatchObject({ code: 'SYNC_FILES_NOT_SAVED' });
     expect(d.copy.remainingFileStorageMB).not.toHaveBeenCalled();
   });
 
   it('refuses when the record of copied files does not read, since it could copy them twice', async () => {
-    await expect(
-      planRunFiles({
-        config,
-        option,
-        objects: [{ objectConfig: account }],
-        deps: deps({ kind: 'unreadable', issue: 'entries.0: bad' }),
-      }),
-    ).rejects.toThrow('The record of the files this configuration copied could not be read');
+    const planned = planRunFiles({
+      config,
+      option,
+      objects: [{ objectConfig: account }],
+      deps: deps({ kind: 'unreadable', issue: 'entries.0: bad' }),
+    });
+
+    await expect(planned).rejects.toThrow(
+      'The record of the files this configuration copied could not be read',
+    );
+    await expect(planned).rejects.toMatchObject({ code: 'SYNC_FILES_RECORD_UNREAD' });
   });
 
   it("refuses when the target's file storage cannot be read", async () => {
@@ -114,9 +119,13 @@ describe('planRunFiles — refusals before anything is written', () => {
       },
     );
 
-    await expect(
-      planRunFiles({ config, option, objects: [{ objectConfig: account }], deps: d }),
-    ).rejects.toThrow(/could not be read \(REQUEST_LIMIT_EXCEEDED\).*Nothing was written\.$/);
+    const planned = planRunFiles({ config, option, objects: [{ objectConfig: account }], deps: d });
+
+    await expect(planned).rejects.toThrow(
+      /could not be read \(REQUEST_LIMIT_EXCEEDED\).*Nothing was written\.$/,
+    );
+    // The code a clone's command line names the same refusal with.
+    await expect(planned).rejects.toMatchObject({ code: 'FILE_STORAGE_UNREAD' });
     expect(d.sourceIds).not.toHaveBeenCalled();
   });
 
@@ -136,6 +145,7 @@ describe('planRunFiles — refusals before anything is written', () => {
     await expect(planned).rejects.toThrow(
       /^Account: the files of its records could not all be looked up in the source \(QUERY_TIMEOUT\)/,
     );
+    await expect(planned).rejects.toMatchObject({ code: 'FILES_UNREAD' });
   });
 
   it('refuses when the files the records gained since the last run could not be looked up', async () => {
@@ -161,6 +171,7 @@ describe('planRunFiles — refusals before anything is written', () => {
       'Account: the files its records gained since the last run could not be looked up ' +
         '(MALFORMED_QUERY). Run it again, or turn the files off. Nothing was written.',
     );
+    await expect(planned).rejects.toMatchObject({ code: 'FILES_UNREAD' });
   });
 
   it('asks, on a delta read, which records of the scope gained a file or an attachment since, within its filter', async () => {

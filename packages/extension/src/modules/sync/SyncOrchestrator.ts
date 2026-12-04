@@ -152,6 +152,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import {
   copyPlannedFiles,
+  fileStorageShortfallRefusal,
   planRunFiles,
   SyncFilesRefusedError,
   type SyncFileDeps,
@@ -937,6 +938,12 @@ function earlierUnreadRefusal(unread: string, inserts: readonly SyncObjectConfig
 export const SYNC_EARLIER_UNREAD = 'SYNC_EARLIER_UNREAD';
 
 /**
+ * The code a run is refused with when its files do not fit in the target's
+ * file storage: a clone's, for the same refusal.
+ */
+export const FILE_STORAGE_EXCEEDED = 'FILE_STORAGE_EXCEEDED';
+
+/**
  * Why a run that anonymizes its records and copies their files, the files
  * not accepted as they are, is refused: with the three places the
  * acceptance is given, and the other way through.
@@ -1349,11 +1356,15 @@ export class SyncOrchestrator {
     // The files of every object, found and measured before the first write: a
     // run whose files would not fit in the target is refused with nothing
     // written, rather than stopped once its records are there without them.
+    // Refused under the code of each reason, as a clone's files are: failed,
+    // a command line said the run stopped on an error, with no code and
+    // nothing on stdout.
     let filePlan: SyncFilePlan | undefined;
     try {
       filePlan = await this.planFiles(config, sortedObjects, deltaLoad);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
+      if (err instanceof SyncFilesRefusedError) throw refuse(message, err.code);
       throw new SyncRunFailure(
         message,
         buildResult(config.id, operationId, [], startTime, 'failure'),
@@ -1361,10 +1372,15 @@ export class SyncOrchestrator {
       );
     }
     if (filePlan?.storage.shortfall) {
-      throw new SyncRunFailure(`${filePlan.storage.shortfall} Nothing was written.`, {
-        ...buildResult(config.id, operationId, [], startTime, 'failure'),
-        files: filePlan.storage,
-      });
+      const message = fileStorageShortfallRefusal(filePlan.storage.shortfall);
+      throw new SyncRunRefused(
+        message,
+        {
+          ...buildResult(config.id, operationId, [], startTime, 'failure'),
+          files: filePlan.storage,
+        },
+        FILE_STORAGE_EXCEEDED,
+      );
     }
 
     // What the run wrote and refused, by source id, as it goes: the lookups
@@ -3007,7 +3023,11 @@ export class SyncOrchestrator {
       filePlan = await this.planFiles(config, ordered, deltaLoad);
     } catch (err: unknown) {
       if (this.deps.signal?.aborted) return answer({ cancelled: true });
-      return answer({ error: err instanceof Error ? err.message : String(err) });
+      return answer({
+        error: err instanceof Error ? err.message : String(err),
+        // The code the run is refused with, for a dry run to name it.
+        ...(err instanceof SyncFilesRefusedError ? { errorCode: err.code } : {}),
+      });
     }
     // What the run would write and refuse, object by object: the rows under
     // a record it would refuse are held back as the run holds them, record
@@ -3018,7 +3038,10 @@ export class SyncOrchestrator {
     // what earlier runs copied would copy it a second time.
     const inserts = ordered.filter((o) => o.operation === 'insert');
     if (earlier.unread !== undefined && inserts.length > 0) {
-      return answer({ error: earlierUnreadRefusal(earlier.unread, inserts) });
+      return answer({
+        error: earlierUnreadRefusal(earlier.unread, inserts),
+        errorCode: SYNC_EARLIER_UNREAD,
+      });
     }
     // The records an earlier run copied, which the run leaves as they are,
     // and what it writes, counted and measured as its gate measures them.
@@ -4275,13 +4298,14 @@ export class SyncOrchestrator {
     // them unasked, while it said every personal field was anonymized.
     const anonymizes = syncAnonymizes(config, this.deps.anonymization?.mode);
     if (fileCopyRefusal(anonymizes, option.acceptedAsIs === true) !== null) {
-      throw new SyncFilesRefusedError(SYNC_FILES_AS_IS_REFUSAL);
+      throw new SyncFilesRefusedError(SYNC_FILES_AS_IS_REFUSAL, 'FILES_NOT_ACCEPTED');
     }
     const deps = this.deps.files;
     if (!deps) {
       throw new SyncFilesRefusedError(
         'This session cannot copy files: it reads no file content or file storage. ' +
           'Nothing was read or written.',
+        'FILES_NOT_COPYABLE',
       );
     }
     return planRunFiles({

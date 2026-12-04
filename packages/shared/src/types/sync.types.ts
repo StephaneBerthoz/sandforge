@@ -1320,6 +1320,13 @@ export interface SyncSimulationResult {
   cancelled?: boolean;
   /** The error a read met. A run would stop on it too, at the same object. */
   error?: string;
+  /**
+   * When `error` is a refusal a run meets before its first write — its files
+   * refused, what earlier runs copied unread —, the code the run is refused
+   * with: what a dry run names under `wouldBeRefusedCodes`. Absent for an
+   * error a read met.
+   */
+  errorCode?: string;
   /** The object whose read failed, when one did. */
   failedObject?: ApiName;
   /** On a configuration that copies files: what they would take of the target's file storage. */

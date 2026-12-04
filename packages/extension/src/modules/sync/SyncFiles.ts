@@ -61,6 +61,7 @@ import {
   type CopiedFile,
   type FileCopyDeps,
   type FileToCopy,
+  type FilesRefusalCode,
 } from '../forge/stages/FileCopier.js';
 import type { ExecutionObjectError, InsertResult } from '../forge/ForgeExecutor.js';
 import { idLists, isRecordId } from '../dataops/RecordRemoval.js';
@@ -209,12 +210,35 @@ export interface TiedRecords {
   refused?: string;
 }
 
-/** Raised before anything is written, when a run that copies files may not go ahead. */
+/**
+ * Why a run that copies files is refused before its first write, by the code
+ * its command line and its `--json` summary name it with: a clone's codes for
+ * the same refusals (`FilesRefusalCode`), and two of Sync's own, for the
+ * record a saved configuration keeps of the files it copied — the
+ * configuration is not saved (`SYNC_FILES_NOT_SAVED`), or that record does
+ * not read (`SYNC_FILES_RECORD_UNREAD`).
+ */
+export type SyncFilesRefusalCode =
+  FilesRefusalCode | 'SYNC_FILES_NOT_SAVED' | 'SYNC_FILES_RECORD_UNREAD';
+
+/**
+ * Raised before anything is written, when a run that copies files may not go
+ * ahead, with why ({@link SyncFilesRefusalCode}): refused under it, the run
+ * said a sentence a pipeline could not tell from a crash.
+ */
 export class SyncFilesRefusedError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly code: SyncFilesRefusalCode,
+  ) {
     super(message);
     this.name = 'SyncFilesRefusedError';
   }
+}
+
+/** Why a run is refused when its files do not fit in the target's file storage. */
+export function fileStorageShortfallRefusal(shortfall: string): string {
+  return `${shortfall} Nothing was written.`;
 }
 
 /** Raised from the copy's checkpoint when the run is cancelled between two files. */
@@ -335,6 +359,7 @@ function copiedFilesOf(config: SyncConfig, store: SyncFileStore): Map<string, Sy
       'Files are copied by a saved configuration only: it keeps which file it copied where, so ' +
         'that running it again copies none of them twice. Save the configuration, then run it. ' +
         'Nothing was read or written.',
+      'SYNC_FILES_NOT_SAVED',
     );
   }
   if (load.kind === 'unreadable') {
@@ -342,6 +367,7 @@ function copiedFilesOf(config: SyncConfig, store: SyncFileStore): Map<string, Sy
       `The record of the files this configuration copied could not be read (${load.issue}), so ` +
         'a run could copy them a second time. Turn the files off, or save the configuration ' +
         'again under a new name. Nothing was read or written.',
+      'SYNC_FILES_RECORD_UNREAD',
     );
   }
   const copied = new Map<string, SyncCopiedFile>();
@@ -614,6 +640,7 @@ export async function planRunFiles(input: {
     throw new SyncFilesRefusedError(
       `The file storage the target has left could not be read (${extractErrorMessage(err)}), ` +
         'so the files could not be measured against it. Nothing was written.',
+      'FILE_STORAGE_UNREAD',
     );
   }
 
@@ -675,6 +702,7 @@ export async function planRunFiles(input: {
         throw new SyncFilesRefusedError(
           `${name}: the files its records gained since the last run could not be looked up ` +
             `(${extractErrorMessage(err)}). Run it again, or turn the files off. Nothing was written.`,
+          'FILES_UNREAD',
         );
       }
     }
@@ -694,6 +722,7 @@ export async function planRunFiles(input: {
       throw new SyncFilesRefusedError(
         `${name}: the files of its records could not all be looked up in the source ` +
           `(${[...messages].join('; ')}). Run it again, or turn the files off. Nothing was written.`,
+        'FILES_UNREAD',
       );
     }
 
@@ -746,6 +775,7 @@ export async function planRunFiles(input: {
       throw new SyncFilesRefusedError(
         `${name}: the files an earlier run copied could not be looked up ` +
           `(${extractErrorMessage(err)}), so a run could copy them twice. Nothing was written.`,
+        'FILES_UNREAD',
       );
     }
 

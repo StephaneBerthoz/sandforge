@@ -12,7 +12,7 @@ import { FieldMappingService } from './FieldMapping';
 import { TransformPipeline } from './TransformPipeline';
 import { ConflictResolver } from './ConflictResolver';
 import { SyncConfigStore } from './SyncConfigStore';
-import { SyncRunFailure } from './SyncRunFailure';
+import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure';
 import { targetWriteFieldsOf } from './targetWriteFields';
 import type { SyncDeltaReads } from './SyncDelta';
 import type { SyncFileDeps } from './SyncFiles';
@@ -765,6 +765,15 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
     await expect(run).rejects.toThrow(
       'The files to copy take 2 MB and the target has 1 MB of file storage left.',
     );
+    // Refused before its first write, under the code a clone's files that do
+    // not fit are refused with, with the numbers its result keeps.
+    await expect(run).rejects.toBeInstanceOf(SyncRunRefused);
+    await expect(run).rejects.toMatchObject({
+      code: 'FILE_STORAGE_EXCEEDED',
+      result: {
+        files: { remainingBytes: 1 * MB, shortfall: expect.stringContaining('take 2 MB') },
+      },
+    });
     expect(orgs.target.size).toBe(0);
     expect(orgs.copy.insertFile).not.toHaveBeenCalled();
   });
@@ -773,6 +782,8 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
     const run = orchestrator().execute(config({ id: 'never-saved' }));
 
     await expect(run).rejects.toThrow('Files are copied by a saved configuration only');
+    await expect(run).rejects.toBeInstanceOf(SyncRunRefused);
+    await expect(run).rejects.toMatchObject({ code: 'SYNC_FILES_NOT_SAVED' });
     expect(orgs.target.size).toBe(0);
   });
 
@@ -785,6 +796,10 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
       await expect(run).rejects.toBeInstanceOf(SyncRunFailure);
       await expect(run).rejects.toThrow(/a file cannot be anonymized/);
       await expect(run).rejects.toThrow(/turn the files off/);
+      // Refused, not failed: under the code a clone that anonymizes is
+      // refused with for the same files.
+      await expect(run).rejects.toBeInstanceOf(SyncRunRefused);
+      await expect(run).rejects.toMatchObject({ code: 'FILES_NOT_ACCEPTED' });
       expect(orgs.target.size).toBe(0);
       expect(orgs.copy.remainingFileStorageMB).not.toHaveBeenCalled();
       expect(orgs.fileQueries).toEqual([]);
@@ -801,6 +816,8 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
       const simulation = await orchestrator(everything).simulate(config());
 
       expect(simulation.error).toMatch(/a file cannot be anonymized/);
+      // With the code the run is refused with, for a dry run to name it.
+      expect(simulation.errorCode).toBe('FILES_NOT_ACCEPTED');
       expect(orgs.fileQueries).toEqual([]);
     });
 

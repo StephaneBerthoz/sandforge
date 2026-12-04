@@ -19,6 +19,7 @@ import {
   readSavedConfig,
   recordTypeGivenOfObjectsLines,
   simulationLines,
+  simulationRefusals,
   statusWithReadCuts,
   writeCheckLines,
 } from './sandforge-sync.js';
@@ -1324,6 +1325,48 @@ describe('what a dry run prints', () => {
     );
     expect(lines).toContain('      differ on: Phone');
     expect(lines).toContain('  stopped at Case: INVALID_TYPE');
+  });
+
+  it('names under its code what refuses a real run before its gate: files that do not fit, then the refusal it stopped on', () => {
+    const simulation = {
+      configId: 'cli-1',
+      operationId: 'sync-simulation-1',
+      direction: 'source_to_target' as const,
+      conflictStrategy: 'source_wins' as const,
+      objects: [],
+      duration: 5,
+      timestamp: '2026-12-04T00:00:00.000Z',
+      files: {
+        remainingBytes: 1_048_576,
+        plannedBytes: 2_097_152,
+        shortfall: 'The files to copy take 2 MB and the target has 1 MB of file storage left.',
+      },
+      error: 'What earlier runs copied could not be read. Nothing was written.',
+      errorCode: 'SYNC_EARLIER_UNREAD',
+    };
+
+    // The words a real run is refused with: its own, for the files.
+    expect(simulationRefusals(simulation)).toEqual([
+      {
+        code: 'FILE_STORAGE_EXCEEDED',
+        message:
+          'The files to copy take 2 MB and the target has 1 MB of file storage left. ' +
+          'Nothing was written.',
+      },
+      {
+        code: 'SYNC_EARLIER_UNREAD',
+        message: 'What earlier runs copied could not be read. Nothing was written.',
+      },
+    ]);
+    const lines = simulationLines(simulation);
+    expect(lines.slice(1, 3)).toEqual([
+      '  a run would be refused before it writes (FILE_STORAGE_EXCEEDED): The files to copy ' +
+        'take 2 MB and the target has 1 MB of file storage left. Nothing was written.',
+      '  a run would be refused before it writes (SYNC_EARLIER_UNREAD): What earlier runs ' +
+        'copied could not be read. Nothing was written.',
+    ]);
+    // Said once, as a refusal, and not again as where the simulation stopped.
+    expect(lines.join('\n')).not.toContain('stopped at');
   });
 });
 

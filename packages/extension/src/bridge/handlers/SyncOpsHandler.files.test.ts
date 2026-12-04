@@ -303,8 +303,12 @@ describe('a saved configuration that copies files', () => {
 
     await send(handler, 'sync:execute', 'run-unsaved', savedConfig({ id: 'not-saved' }));
 
-    const [error] = posted(deps, 'sync:error') as Array<{ payload: { message: string } }>;
+    const [error] = posted(deps, 'sync:error') as Array<{
+      payload: { message: string; code?: string };
+    }>;
     expect(error.payload.message).toMatch(/^Files are copied by a saved configuration only/);
+    // Refused before its first write, under its code, as the command line says it.
+    expect(error.payload.code).toBe('SYNC_FILES_NOT_SAVED');
     expect(orgs.requests).toEqual([]);
   });
 });
