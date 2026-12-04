@@ -60,6 +60,7 @@ import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import type { SourceOrg } from './RunVerifier.js';
+import { keepsItsNumber } from './stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf } from './stages/contactPointForms.js';
 
 /** What a verification of a clone's values reads of either org: its describes, its records by Id. */
@@ -204,8 +205,9 @@ const DIALLED_DIGITS = 7;
 /**
  * How the run wrote an anonymized field, for what makes a value it wrote the
  * value it read: `redacted`, a long text the mode `everything` redacted where
- * it stands; `number`, a field of a phone, which a value holding no number
- * leaves as it was; `addresses`, a text of an email, which a value holding no
+ * it stands; `number`, a field of a phone, which a value holding no number,
+ * or a number already of the range kept for fiction, leaves as it was
+ * (`keepsItsNumber`, as the run reads it); `addresses`, a text of an email, which a value holding no
  * address leaves as it was. Any other field the run wrote otherwise.
  */
 type WrittenAs = 'redacted' | 'number' | 'addresses';
@@ -549,7 +551,7 @@ export async function verifyCloneMasking(
         const as = plans.get(rule.objectApiName)?.writtenAs.get(rule.fieldApiName.toLowerCase());
         if (as === 'redacted') return true;
         if (typeof kept !== 'string') return false;
-        if (as === 'number') return !/\d/.test(kept);
+        if (as === 'number') return keepsItsNumber(kept);
         if (as === 'addresses') return !ADDRESS_IN_TEXT.test(kept);
         return false;
       },

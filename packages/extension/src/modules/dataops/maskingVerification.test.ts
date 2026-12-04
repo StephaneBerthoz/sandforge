@@ -367,6 +367,37 @@ describe('verifyMasking', () => {
     ]);
     expect(verified.verdict).toBe('left');
   });
+
+  it('looks for a value its rule writes as it was in no text field, its own nor another', async () => {
+    // A number of the range kept for fiction, which a Forge clone keeps as
+    // its source holds it, in its field and in the description alike.
+    const kept = [
+      { Id: ID_1, Phone: '+33 6 39 98 92 05', Description: 'Desk: +33 6 39 98 92 05' },
+      { Id: ID_2, Phone: '+33 1 23 45 67 89', Description: null },
+    ];
+    const rows = {
+      [ID_1]: { Id: ID_1, Phone: '+33 6 39 98 92 05', Description: 'Desk: +33 6 39 98 92 05' },
+      [ID_2]: { Id: ID_2, Phone: '+33 6 39 98 12 34', Description: 'Old line +33 1 23 45 67 89' },
+    };
+    const rules: MaskingRuleKept[] = [{ objectApiName: 'Contact', fieldApiName: 'Phone' }];
+    const org = orgOf(rows, { 'run-1-snapshot': kept });
+
+    const verified = await verifyMasking(org, snapshotOf(kept, rules), {
+      ...OPTIONS,
+      asItsRuleWrites: (_rule, value) => value === '+33 6 39 98 92 05',
+    });
+
+    expect(verified.objects[0]!.fields[0]).toMatchObject({
+      fieldApiName: 'Phone',
+      compared: 2,
+      left: 0,
+      asItsRuleWrites: 1,
+    });
+    // A real number the masking replaced is still looked for, and found.
+    expect(verified.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'phone', records: 1, ids: [ID_2] },
+    ]);
+  });
 });
 
 describe('verifyMasking — the field history', () => {

@@ -356,6 +356,46 @@ describe('verifyCloneMasking', () => {
     expect(phone).toMatchObject({ compared: 2, left: 1, asItsRuleWrites: 1, leftIds: [TARGET_2] });
   });
 
+  it('counts a number of the fictional range the copy holds as its source did as its rule writes it, as the run keeps such a number', async () => {
+    const source = sourceRows();
+    source[SOURCE_1]!.Phone = '+33 6 39 98 92 05';
+    source[SOURCE_2]!.Phone = '06 39 98 92 06';
+    const target = targetRows();
+    target[TARGET_1]!.Phone = '+33 6 39 98 92 05';
+    target[TARGET_2]!.Phone = '06 39 98 92 06';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source), target: orgOf(target) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    const phone = verified.objects[0]!.fields.find((f) => f.fieldApiName === 'Phone');
+    expect(phone).toMatchObject({ compared: 2, left: 0, asItsRuleWrites: 2 });
+    expect(phone?.leftIds).toBeUndefined();
+    expect(verified.totals.reachable).toBe(0);
+    expect(verified.verdict).toBe('clean');
+  });
+
+  it('counts as left a number of another range kept for fiction the copy holds as its source did, one the run replaces', async () => {
+    const source = sourceRows();
+    source[SOURCE_1]!.Phone = '+33 6 39 98 92 05';
+    source[SOURCE_2]!.Phone = '+33 1 99 00 12 34';
+    const target = targetRows();
+    target[TARGET_1]!.Phone = '+33 6 39 98 92 05';
+    target[TARGET_2]!.Phone = '+33 1 99 00 12 34';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source), target: orgOf(target) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    const phone = verified.objects[0]!.fields.find((f) => f.fieldApiName === 'Phone');
+    expect(phone).toMatchObject({ compared: 2, left: 1, asItsRuleWrites: 1, leftIds: [TARGET_2] });
+    expect(verified.verdict).toBe('left');
+  });
+
   it('reads a field the run wrote under another name by that name in the target', async () => {
     const target = targetRows();
     for (const row of Object.values(target)) {

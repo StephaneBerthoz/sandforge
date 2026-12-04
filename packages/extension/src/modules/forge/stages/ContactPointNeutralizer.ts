@@ -111,6 +111,19 @@ function isFictional(value: string): boolean {
   return /^(?:(?:00)?330?|0)63998\d{4}$/.test(value.replace(/\D/g, ''));
 }
 
+/**
+ * Whether a phone field's value is written as it is
+ * ({@link ContactPointNeutralizer.phone}): it holds no digit, so no number,
+ * or it is already a number of the range kept for fiction, which reaches
+ * nobody. A run that anonymized the field kept such a value of its source,
+ * and the verification of its values reads it so (`forgeMaskingVerify`):
+ * not a value left. A number of another range kept for fiction is replaced
+ * all the same, and counts as left when a copy still holds it.
+ */
+export function keepsItsNumber(value: string): boolean {
+  return !/\d/.test(value) || isFictional(value);
+}
+
 /** A number of the range in the one form the run keeps them taken by: `+3363998` and its last four digits. */
 function fictionalKey(value: string): string {
   return `+3363998${value.replace(/\D/g, '').slice(-4)}`;
@@ -357,13 +370,10 @@ export class ContactPointNeutralizer {
    * @returns The number to write, or null when none fits the field.
    */
   phone(value: string, maxLength?: number): string | null {
-    if (!/\d/.test(value)) return value;
-    if (isFictional(value)) {
-      // Kept as it is, and given to no other number of the run.
-      this.taken.add(fictionalKey(value));
-      return value;
-    }
-    return this.fictional(value, maxLength);
+    if (!keepsItsNumber(value)) return this.fictional(value, maxLength);
+    // Kept as it is; a number of the range is given to no other number of the run.
+    if (isFictional(value)) this.taken.add(fictionalKey(value));
+    return value;
   }
 
   /**

@@ -5,6 +5,7 @@ import {
   EMAIL_FIELD_LENGTH,
   contactPointFieldsOf,
   contactPointsInText,
+  keepsItsNumber,
   unreachableFieldsOf,
 } from './ContactPointNeutralizer.js';
 import { drawnContactPointOf } from './contactPointForms.js';
@@ -301,6 +302,32 @@ describe('ContactPointNeutralizer', () => {
       { Phone: '06 39 98 12 34' },
     ]);
     expect(neutralizer.report().values).toBe(0);
+  });
+
+  it('says of a phone value it gives back as it is, and of no other, that it keeps it', () => {
+    const values = [
+      'N/A',
+      '',
+      '+33 6 39 98 12 34',
+      '06 39 98 12 34',
+      '0033 (0)6 39 98 12 34',
+      '+33 1 99 00 12 34',
+      '(415) 555-0199',
+      '+33 1 23 45 67 89',
+      '06 39 98 12',
+    ];
+    const neutralizer = new ContactPointNeutralizer('salt');
+
+    for (const value of values) {
+      expect(keepsItsNumber(value), value).toBe(neutralizer.phone(value) === value);
+    }
+    expect(values.filter(keepsItsNumber)).toEqual([
+      'N/A',
+      '',
+      '+33 6 39 98 12 34',
+      '06 39 98 12 34',
+      '0033 (0)6 39 98 12 34',
+    ]);
   });
 
   it('writes the national form of the fictional number where the field cannot hold its country code', () => {

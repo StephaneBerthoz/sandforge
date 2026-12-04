@@ -62,7 +62,9 @@ export interface MaskingVerifiedField {
   /**
    * Of those, the records that hold it as their rule writes it: a constant
    * that was the value already, a truncation of a value no longer than what
-   * it keeps, text a redaction found nothing in. Not a value left.
+   * it keeps, text a redaction found nothing in, a number of the range kept
+   * for fiction a clone keeps as its source holds it. Not a value left, and
+   * not looked for elsewhere.
    */
   asItsRuleWrites: number;
   /** Ids of the records with a value left, the first ones: for the page, never an attestation. */

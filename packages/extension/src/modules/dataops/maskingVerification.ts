@@ -566,6 +566,12 @@ export async function verifyMasking(
           tally.out.verified += 1;
           verifiedIds.push(id);
           const leftHere = new Set<string>();
+          // A value its rule writes as it was is not one the masking took
+          // away, and is looked for nowhere else: a Forge clone keeps a
+          // number of the range kept for fiction as its source holds it, and
+          // found again in its own field or in a description, it read as
+          // found elsewhere.
+          const asWritten = new Set<string>();
           for (const field of masked) {
             const kept = valueOf(row, field.name);
             if (!isFilledValue(kept)) continue;
@@ -574,13 +580,17 @@ export async function verifyMasking(
             if (!sameValue(kept, current[field.name])) continue;
             if (writesItSo(field.rule, kept)) {
               said.asItsRuleWrites += 1;
+              asWritten.add(field.name);
               continue;
             }
             said.left += 1;
             leftHere.add(field.name);
             if ((said.leftIds ??= []).length < idsShown) said.leftIds.push(id);
           }
-          const needles = needlesOf(row, masked);
+          const needles = needlesOf(
+            row,
+            masked.filter((field) => !asWritten.has(field.name)),
+          );
           if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name) continue;
           for (const field of text) {
             if (leftHere.has(field.name)) continue;
