@@ -109,7 +109,10 @@ jobs:
     # A shard runs its third of the suite in 25 to 35 minutes; one whose
     # browsers were not in the cache spent ten more installing them, and at
     # 1 712 tests (1.65.0) the 45 minutes ran out with its tests still going.
-    timeout-minutes: 60
+    # From 1.86.0 the shards took 40 to 58 minutes, and at 2 860 tests (1.88.0)
+    # one ran out of the 60 with 800 of its 958 tests passed. The shards keep
+    # their three names, which the master ruleset requires.
+    timeout-minutes: 80
     strategy:
       # Each shard reports its own result and uploads its own report.
       fail-fast: false
