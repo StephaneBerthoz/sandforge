@@ -55,6 +55,10 @@
  * | 4, or a verification that never agreed   | `partial`              | stops                          |
  * | 129, 130, 143                            | stays `applying`       | stops; the next apply replaces it |
  *
+ * Each resource it did not run is named, with why, in its answer's `skipped`
+ * and its lines: what it depends on was not whole, or the apply stopped
+ * before it, at the step it names.
+ *
  * The apply exits with the worst of its steps (`worstExit`), but 1 only when
  * it wrote nothing: once a step wrote, the org holds part of the environment
  * and the state names it, which is partial (3). An apply whose plan holds
@@ -1729,6 +1733,15 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
     const notWhole = new Map<string, string>();
     let wrote = false;
     let stoppedCode: number | undefined;
+    /**
+     * The step a failure stopped the apply at, in words. The resources after
+     * it went unnamed, while one its dependency kept from running was named:
+     * the answer read as if the file held nothing more.
+     */
+    let stoppedAt: string | undefined;
+    const stopAt = (step: ApplyStep): void => {
+      stoppedAt = step.phase === 'remove' ? `the removal of ${step.resource}` : step.resource;
+    };
     const resources = new Map(resolved.resources.map((resource) => [resource.name, resource]));
     /** The resources this apply ran the script of. */
     const runThisApply = new Set<string>();
@@ -1790,6 +1803,13 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           skipped.push({ resource: step.resource, why: 'the apply was stopped before it' });
           continue;
         }
+        if (stoppedAt !== undefined) {
+          // Once a resource: its removal and its run are both left.
+          if (!skipped.some((skip) => skip.resource === step.resource)) {
+            skipped.push({ resource: step.resource, why: `the apply stopped at ${stoppedAt}` });
+          }
+          continue;
+        }
         const resource = resources.get(step.resource);
         const blockedBy = (resource?.dependsOn ?? []).filter((dep) => notWhole.has(dep));
         if (step.phase === 'run' && blockedBy.length > 0) {
@@ -1806,7 +1826,8 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           deps.say(checkpointActRefusal(busy).message);
           codes.push(FAILED_EXIT);
           skipped.push({ resource: step.resource, why: checkpointActRefusal(busy).message });
-          break;
+          stopAt(step);
+          continue;
         }
 
         if (step.phase === 'remove') {
@@ -1835,7 +1856,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
             continue;
           }
           codes.push(ended.code);
-          if (ended.code !== DONE_EXIT && ended.code !== PARTIAL_EXIT) break;
+          if (ended.code !== DONE_EXIT && ended.code !== PARTIAL_EXIT) stopAt(step);
           continue;
         }
 
@@ -1849,7 +1870,8 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           codes.push(FAILED_EXIT);
           skipped.push({ resource: step.resource, why: payload.refusal });
           notWhole.set(step.resource, 'not run');
-          break;
+          stopAt(step);
+          continue;
         }
         const templateFile = await deps.store.writeFile(
           where.organizationId,
@@ -1987,7 +2009,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
         if (ended.status !== 'applied') {
           notWhole.set(step.resource, ended.status);
         }
-        if (ended.stops) break;
+        if (ended.stops) stopAt(step);
       }
     } catch (err: unknown) {
       // A state that could not be written, a script that could not be

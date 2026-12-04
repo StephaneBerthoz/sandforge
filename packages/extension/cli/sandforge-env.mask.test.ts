@@ -230,6 +230,64 @@ const maskings = (): string[][] =>
     .filter((call) => call.script === 'sandforge-dataops' && !call.args.includes('--dry-run'))
     .map((call) => call.args);
 
+/** What the org runs as the records are written over, as the script refuses a masking for it. */
+const AUTOMATION_REFUSAL = {
+  code: 'AUTOMATION_NOT_ACCEPTED',
+  message:
+    'TGT runs automation on the records this masking writes over: Contact: Apex trigger ' +
+    'ContactGuard (before update). Nothing was written. Add --accept-automation to mask ' +
+    'all the same.',
+};
+
+/**
+ * The script refusing a masking asked to verify itself for what the org
+ * runs, read again at the run — none were there for the plan's dry run to
+ * read it on, or the org changed since —: it prints its answer, then its
+ * refusal, and ends 1, before it takes a snapshot or writes.
+ */
+const refusingAutomation: CommandRunner = async (script, args, signal) => {
+  if (script !== 'sandforge-dataops' || args.includes('--dry-run') || !args.includes('--verify'))
+    return world.runner(script, args, signal);
+  return {
+    code: 1,
+    stdout: JSON.stringify({
+      tool: 'sandforge-dataops',
+      command: 'run',
+      org: 'TGT',
+      anonymizationMode: 'standard',
+      posted: [
+        {
+          type: 'dataops:automation:response',
+          payload: {
+            act: 'masking',
+            objects: [],
+            lines: [],
+            emails: [],
+            refusals: [AUTOMATION_REFUSAL],
+          },
+        },
+      ],
+    }),
+    stderr: `${refusedLine(AUTOMATION_REFUSAL)}\n`,
+  };
+};
+
+/** Customers, asked to verify itself, then a masking of the org's own contact. */
+function twoMaskings() {
+  return {
+    ...file({ verify: true }),
+    resources: {
+      customers: { ...file({ verify: true }).resources.customers },
+      own: {
+        kind: 'mask',
+        rules: 'contact-points',
+        object: 'Contact',
+        where: "LastName = 'Own'",
+      },
+    },
+  };
+}
+
 describe('a mask resource', () => {
   it('plans the records its condition selects through the script’s own dry run, and writes nothing', async () => {
     const before = JSON.stringify(world.records('Contact'));
@@ -509,56 +567,13 @@ describe('a mask resource', () => {
   });
 
   it('fails, exit 1, and stops the apply at a masking asked to verify itself that its script refused before its first write, the refusal kept', async () => {
-    // What the org runs as the records are written over, read again at the
-    // run — none were there for the plan's dry run to read it on, or the org
-    // changed since —: the script prints its answer, then its refusal, and
-    // ends 1. Read as a run its verification failed, it ended partial, exit
-    // 3, no refusal kept, and the apply went on to the next resource.
-    writeFile({
-      ...file({ verify: true }),
-      resources: {
-        customers: { ...file({ verify: true }).resources.customers },
-        own: {
-          kind: 'mask',
-          rules: 'contact-points',
-          object: 'Contact',
-          where: "LastName = 'Own'",
-        },
-      },
-    });
-    const refusal = {
-      code: 'AUTOMATION_NOT_ACCEPTED',
-      message:
-        'TGT runs automation on the records this masking writes over: Contact: Apex trigger ' +
-        'ContactGuard (before update). Nothing was written. Add --accept-automation to mask ' +
-        'all the same.',
-    };
-    const refusing: CommandRunner = async (script, args, signal) => {
-      if (
-        script !== 'sandforge-dataops' ||
-        args.includes('--dry-run') ||
-        !args.includes('--verify')
-      )
-        return world.runner(script, args, signal);
-      return {
-        code: 1,
-        stdout: JSON.stringify({
-          tool: 'sandforge-dataops',
-          command: 'run',
-          org: 'TGT',
-          anonymizationMode: 'standard',
-          posted: [
-            {
-              type: 'dataops:automation:response',
-              payload: { act: 'masking', objects: [], lines: [], emails: [], refusals: [refusal] },
-            },
-          ],
-        }),
-        stderr: `${refusedLine(refusal)}\n`,
-      };
-    };
+    // Read as a run its verification failed, it ended partial, exit 3, no
+    // refusal kept, and the apply went on to the next resource.
+    writeFile(twoMaskings());
 
-    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner: refusing });
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], {
+      runner: refusingAutomation,
+    });
 
     expect(ran.code, ran.said).toBe(1);
     const result = envRunResultSchema.parse(ran.answer);
@@ -568,13 +583,15 @@ describe('a mask resource', () => {
       resource: 'customers',
       status: 'failed',
       exitCode: 1,
-      refusal: refusedLine(refusal),
+      refusal: refusedLine(AUTOMATION_REFUSAL),
     });
     expect(step?.verification).toBeUndefined();
     expect((await stateOf()).state?.resources['customers']?.status).toBe('failed');
-    // The apply stopped there: the next masking was never run.
+    // The apply stopped there: the next masking was never run, and is named.
     expect(fieldOf(own, 'Email')).toBe('own@example.com');
     expect(fieldOf(copied[0], 'Email')).toBe('ada@example.com');
+    expect(result.skipped).toEqual([{ resource: 'own', why: 'the apply stopped at customers' }]);
+    expect(ran.said).toContain('\n  own: not run, the apply stopped at customers\n');
   });
 
   it('carries a masking the script refused before its first write into the step, in the words it said on stderr', async () => {

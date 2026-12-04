@@ -2643,6 +2643,16 @@ describe('saved plans, outputs and the reason of a step, on the page', () => {
       "for a step its script refused or failed, why, in the script's own words, under `refusal`: what its answer says, or else the last line it said on stderr",
     );
   });
+
+  it('says each resource an apply did not run is named under skipped, with where it stopped, as the apply names it', () => {
+    expect(APPLY).toContain('why: `the apply stopped at ${stoppedAt}`');
+    expect(APPLY).toContain('lines.push(`  ${skip.resource}: not run, ${skip.why}`)');
+    const apply = section(DOC, '### Apply it: `apply`');
+    expect(apply).toContain('Each resource it did not run is named, with why, under `skipped`');
+    expect(apply).toContain(
+      '`not run, the apply stopped at accounts` when a step before it failed',
+    );
+  });
 });
 
 describe('state recover, on the page', () => {

@@ -513,6 +513,23 @@ describe('how a step ends, and what the apply then does', () => {
     expect(runsSince(from)).toEqual(['run assets']);
   });
 
+  it('names each resource a stopped apply did not run, in its answer and its lines, with where it stopped', async () => {
+    world.refuseCreate = () => 'A validation rule refused it';
+
+    const outcome = await apply();
+
+    expect(outcome.result.steps.map((s) => s.resource)).toEqual(['assets']);
+    expect(outcome.result.skipped).toEqual([
+      { resource: 'accounts', why: 'the apply stopped at assets' },
+      { resource: 'contacts', why: 'the apply stopped at assets' },
+    ]);
+    expect(runResultLines(outcome.result, 'apply').slice(-3)).toEqual([
+      '  accounts: not run, the apply stopped at assets',
+      '  contacts: not run, the apply stopped at assets',
+      `apply: failure; state serial ${outcome.result.state.serial}`,
+    ]);
+  });
+
   it('1 once another step wrote: failed, the apply stops, and is partial, exit 3', async () => {
     world.refuseCreate = (object) => (object === 'Account' ? 'Refused' : undefined);
 
@@ -784,6 +801,11 @@ describe('how a step ends, and what the apply then does', () => {
     expect(removal?.answer).toBeUndefined();
     expect(removal?.refusal).toMatch(/^--remove .+gone\.summary\.json cannot be read: ENOENT/);
     expect(outcome.exitCode).toBe(1);
+    // Each resource named once, its removal and its run both left.
+    expect(outcome.result.skipped).toEqual([
+      { resource: 'accounts', why: 'the apply stopped at the removal of contacts' },
+      { resource: 'contacts', why: 'the apply stopped at the removal of contacts' },
+    ]);
   });
 
   it('blocks a resource whose dry run did not answer, and the apply with it, before any write', async () => {
@@ -1070,6 +1092,11 @@ describe('refused before its first step', () => {
       expect(outcome.exitCode).toBe(1);
       expect(said.join('\n')).toContain('A checkpoint rewind of this org is under way');
       expect(world.records('Asset')).toEqual([]);
+      expect(outcome.result.skipped?.map((s) => [s.resource, s.why.slice(0, 27)])).toEqual([
+        ['assets', 'A checkpoint rewind of this'],
+        ['accounts', 'the apply stopped at assets'],
+        ['contacts', 'the apply stopped at assets'],
+      ]);
     } finally {
       held.lock.release();
     }
