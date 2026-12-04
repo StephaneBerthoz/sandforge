@@ -600,6 +600,66 @@ describe('a saved configuration on the command line', () => {
     );
   });
 
+  it('says the point a delta read started from, and the watermark it is earlier than', () => {
+    const read = {
+      read: 'delta' as const,
+      since: '2026-12-03T23:56:00.000Z',
+      readFrom: '2026-12-03T23:51:52Z',
+      changed: 3,
+      deletionsChecked: false,
+      deleted: 0,
+      deleteFailed: 0,
+      recorded: '2026-12-04T00:01:00.000Z',
+    };
+    // A contact saved at 23:56:00 sharp was counted in a line that said
+    // "changed since 23:56:00": the read started at 23:51:52.
+    expect(deltaLine(read)).toBe(
+      'delta: 3 record(s) changed since 2026-12-03T23:51:52Z, before the watermark ' +
+        '2026-12-03T23:56:00.000Z to catch saves that landed during the last read; ' +
+        'watermark recorded',
+    );
+    // Started at the watermark itself, the line names it once.
+    expect(deltaLine({ ...read, readFrom: '2026-12-03T23:56:00Z' })).toBe(
+      'delta: 3 record(s) changed since 2026-12-03T23:56:00Z; watermark recorded',
+    );
+  });
+
+  it("says a simulation's read as the run's, with what it would delete and no watermark recorded", () => {
+    expect(
+      deltaLine(
+        {
+          read: 'delta',
+          since: '2026-12-03T23:56:00.000Z',
+          readFrom: '2026-12-03T23:51:52Z',
+          changed: 2,
+          deletionsChecked: true,
+          deleted: 1,
+          deleteFailed: 0,
+        },
+        true,
+      ),
+    ).toBe(
+      'delta: 2 record(s) changed since 2026-12-03T23:51:52Z, before the watermark ' +
+        '2026-12-03T23:56:00.000Z to catch saves that landed during the last read, 1 would be ' +
+        'deleted as the source deleted them; a dry run records no watermark',
+    );
+    expect(
+      deltaLine(
+        {
+          read: 'full',
+          reason: 'anonymization_changed',
+          changed: 22,
+          deletionsChecked: false,
+          deleted: 0,
+          deleteFailed: 0,
+        },
+        true,
+      ),
+    ).toBe(
+      'delta: read whole (anonymization_changed), 22 record(s); a dry run records no watermark',
+    );
+  });
+
   it('says why the watermark of an object stayed when the run left lookups it was to set', () => {
     expect(
       deltaLine({
@@ -1248,6 +1308,48 @@ describe('what a dry run prints', () => {
       '\nsimulation: 1 object(s), nothing written',
       '  Account (upsert): 3 read, would insert 1, update 1, delete 0, skip 0, refuse 1',
       '      1 record(s) carry no value in Ext_Id__c: an upsert matches on it.',
+    ]);
+  });
+
+  it('says how each object of a delta configuration would be read, as the run says it', () => {
+    const lines = simulationLines({
+      configId: 'cli-1',
+      operationId: 'sync-simulation-1',
+      direction: 'source_to_target',
+      conflictStrategy: 'source_wins',
+      objects: [
+        {
+          objectApiName: 'Contact',
+          operation: 'upsert',
+          read: 22,
+          insert: 0,
+          update: 22,
+          delete: 0,
+          skipped: 0,
+          refused: 0,
+          conflicts: 0,
+          conflictFields: [],
+          notes: [],
+          delta: {
+            read: 'full',
+            reason: 'anonymization_changed',
+            changed: 22,
+            deletionsChecked: false,
+            deleted: 0,
+            deleteFailed: 0,
+          },
+        },
+      ],
+      duration: 5,
+      timestamp: '2026-12-04T00:00:00.000Z',
+    });
+
+    // The reason was in --json alone.
+    expect(lines).toEqual([
+      '\nsimulation: 1 object(s), nothing written',
+      '  Contact (upsert): 22 read, would insert 0, update 22, delete 0, skip 0, refuse 0',
+      '      delta: read whole (anonymization_changed), 22 record(s); a dry run records no ' +
+        'watermark',
     ]);
   });
 

@@ -671,6 +671,8 @@ describe('deltaOutcomeOf', () => {
     ).toEqual({
       read: 'delta',
       since: '2026-10-13T09:00:00.000Z',
+      // No time read with the watermark, kept before 1.88.0: five minutes before it.
+      readFrom: '2026-10-13T08:55:00Z',
       changed: 3,
       deletionsChecked: true,
       deleted: 1,
@@ -685,5 +687,42 @@ describe('deltaOutcomeOf', () => {
       deleted: 0,
       deleteFailed: 0,
     });
+  });
+
+  it('says beside the watermark the point the read started from, the earlier of the two', () => {
+    const fingerprint = 'f'.repeat(64);
+    // Read at 09:02:30, the watermark at 09:00:00: the read starts five
+    // minutes before the read, at 08:57:30. Said as the watermark alone, a
+    // record saved at 08:58 read as one changed after the line's time.
+    expect(
+      deltaOutcomeOf(
+        {
+          read: 'delta',
+          since: '2026-10-13T09:00:00.000Z',
+          readAt: '2026-10-13T09:02:30.000Z',
+          fingerprint,
+        },
+        3,
+      ),
+    ).toMatchObject({
+      since: '2026-10-13T09:00:00.000Z',
+      readFrom: '2026-10-13T08:57:30Z',
+    });
+    // A watermark long before its read: the read starts at the watermark.
+    expect(
+      deltaOutcomeOf(
+        {
+          read: 'delta',
+          since: '2026-10-13T09:00:00.000Z',
+          readAt: '2026-10-13T12:00:00.000Z',
+          fingerprint,
+        },
+        0,
+      ),
+    ).toMatchObject({ readFrom: '2026-10-13T09:00:00Z' });
+    // A full read starts from nowhere.
+    expect(
+      deltaOutcomeOf({ read: 'full', reason: 'first_run', fingerprint }, 5).readFrom,
+    ).toBeUndefined();
   });
 });

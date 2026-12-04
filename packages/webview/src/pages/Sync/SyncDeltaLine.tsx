@@ -26,7 +26,10 @@ export const SyncDeltaLine: React.FC<SyncDeltaLineProps> = ({ delta, simulated, 
 
   const parts: string[] = [];
   if (delta.read === 'delta') {
-    parts.push(t('sync.delta.since', { time: time(delta.since ?? '') }));
+    // The point the read started from, earlier than the watermark for saves
+    // that landed during the last read; the watermark alone for a result kept
+    // before the point was.
+    parts.push(t('sync.delta.since', { time: time(delta.readFrom ?? delta.since ?? '') }));
   } else {
     parts.push(t(`sync.delta.full.${delta.reason ?? 'first_run'}`));
   }

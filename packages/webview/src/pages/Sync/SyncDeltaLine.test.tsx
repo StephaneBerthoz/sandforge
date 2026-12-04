@@ -37,6 +37,13 @@ describe('SyncDeltaLine', () => {
     expect(text).toMatch(/The next run reads the changes since 2026-10-13 \d\d:00:00\./);
   });
 
+  it('says the point the read started from, not the watermark it is earlier than', () => {
+    // Read five minutes before the last read, for saves that landed during
+    // it: "since 09:00:00" counted a record saved at 08:58.
+    const text = lineText(outcome({ readFrom: '2026-10-13T08:57:30Z' }));
+    expect(text).toMatch(/^Delta since 2026-10-13 \d\d:57:30 · 3 changed/);
+  });
+
   it('leaves deletions unsaid when the configuration does not carry them', () => {
     expect(lineText(outcome())).not.toContain('deleted');
   });

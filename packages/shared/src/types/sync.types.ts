@@ -258,6 +258,13 @@ export interface SyncDeltaOutcome {
   read: 'delta' | 'full';
   /** On a delta read: the watermark of the last good run the read started from. */
   since?: ISODateString;
+  /**
+   * On a delta read: the point the read started from, to the second — the
+   * earlier of `since` and five minutes before the org's time when that
+   * watermark was read, for saves that landed during the read. Absent on a
+   * full read, and in a result kept before 1.88.0.
+   */
+  readFrom?: string;
   /** On a full read: why. */
   reason?: SyncFullReadReason;
   /** Rows the source read returned: on a delta read, the records changed since `since`. */

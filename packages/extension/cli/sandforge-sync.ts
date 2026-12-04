@@ -1853,6 +1853,9 @@ export function simulationLines(
           `${o.files.unchanged} unchanged, ${o.files.tooLarge + o.files.pastRunCap} skipped past the caps`,
       );
     }
+    // How a delta object would be read, as the run says it: why it would be
+    // read whole was in --json alone.
+    if (o.delta) lines.push(`      ${deltaLine(o.delta, true)}`);
     for (const note of o.notes) lines.push(`      ${note}`);
     // What the counts above cannot say: a record one of these refuses is
     // counted as written.
@@ -2095,18 +2098,34 @@ export function objectPriceLines(
   ];
 }
 
-/** How an object of a delta configuration was read, as the line the command prints. */
-export function deltaLine(delta: SyncDeltaOutcome): string {
+/**
+ * How an object of a delta configuration was read, as the line the command
+ * prints: from the point the read started at, and the watermark when that
+ * point is earlier. It said the watermark alone, and a record saved a minute
+ * before it read as one changed since.
+ *
+ * @param simulated - A dry run's line: what it would delete, and no watermark recorded.
+ */
+export function deltaLine(delta: SyncDeltaOutcome, simulated = false): string {
+  const from = delta.readFrom ?? delta.since;
+  const earlier =
+    delta.readFrom !== undefined &&
+    delta.since !== undefined &&
+    Date.parse(delta.readFrom) < Math.floor(Date.parse(delta.since) / 1000) * 1000;
   const read =
     delta.read === 'delta'
-      ? `delta: ${delta.changed} record(s) changed since ${delta.since ?? 'the last run'}`
+      ? `delta: ${delta.changed} record(s) changed since ${from ?? 'the last run'}` +
+        (earlier
+          ? `, before the watermark ${delta.since} to catch saves that landed during the last read`
+          : '')
       : `delta: read whole (${delta.reason ?? 'no watermark'}), ${delta.changed} record(s)`;
   const deletions = delta.deletionsChecked
-    ? `, ${delta.deleted} deleted as the source deleted them` +
+    ? `, ${delta.deleted} ${simulated ? 'would be deleted' : 'deleted'} as the source deleted them` +
       (delta.deleteFailed > 0 ? `, ${delta.deleteFailed} refused` : '')
     : '';
-  const mark =
-    delta.recorded !== undefined
+  const mark = simulated
+    ? '; a dry run records no watermark'
+    : delta.recorded !== undefined
       ? '; watermark recorded'
       : '; watermark kept as it was: the next run reads from the same point';
   // Why it stayed, when the run left records without a lookup it was to set:

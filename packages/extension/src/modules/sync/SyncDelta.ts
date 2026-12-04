@@ -693,7 +693,11 @@ export function deltaOutcomeOf(
 ): SyncDeltaOutcome {
   return {
     read: plan.read,
-    ...(plan.read === 'delta' ? { since: plan.since } : { reason: plan.reason }),
+    // The watermark, and the point the read started from: the line said the
+    // watermark alone, and counted as changed after it a record saved before.
+    ...(plan.read === 'delta'
+      ? { since: plan.since, readFrom: changedSinceLiteral(plan.since, plan.readAt) }
+      : { reason: plan.reason }),
     changed,
     deletionsChecked: deletions !== undefined,
     deleted: deletions?.deleted ?? 0,
