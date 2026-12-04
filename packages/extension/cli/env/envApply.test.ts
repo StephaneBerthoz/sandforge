@@ -427,6 +427,21 @@ describe('the verification of a seed resource’s run', () => {
     );
   });
 
+  it('says what a verification found of the resource, never of the first object its run wrote', async () => {
+    const outcome = await apply(resolvedOf(), {}, { runner: answered('partial', 'accounts') });
+
+    const step = outcome.result.steps.find((s) => s.resource === 'accounts');
+    const found =
+      'its verification found 2 contact point(s) someone can be reached at (Contact.Email)';
+    expect(step?.reason).toBe(found);
+    expect(step?.objects.map((object) => [object.object, object.reason])).toEqual([
+      ['Account', undefined],
+    ]);
+    const lines = runResultLines(outcome.result, 'apply');
+    expect(lines).toContain(`      accounts: ${found}`);
+    expect(lines.filter((line) => line.includes(found))).toHaveLength(1);
+  });
+
   it('ends a run whose verification found no two readings that agreed partial, and stops the apply, exit 4', async () => {
     const outcome = await apply(resolvedOf(), {}, { runner: answered('unstable', 'accounts') });
 
@@ -459,7 +474,7 @@ describe('how a step ends, and what the apply then does', () => {
       ['assets', 'applied'],
       ['accounts', 'partial'],
     ]);
-    expect(outcome.result.steps[1]?.objects[0]?.reason).toBe(
+    expect(outcome.result.steps[1]?.reason).toBe(
       'it created 2 record(s) of the 5 its dry run counted',
     );
     expect(outcome.result.skipped).toEqual([
@@ -1075,7 +1090,7 @@ describe('what an apply says', () => {
       '',
       '  assets run 1: exit 0, applied  Asset 1 created',
       '  accounts run 1: exit 0, partial  Account 2 created',
-      '      Account: it created 2 record(s) of the 5 its dry run counted',
+      '      accounts: it created 2 record(s) of the 5 its dry run counted',
       '  contacts: not run, it depends on accounts (partial)',
       `apply: partial; state serial ${outcome.result.state.serial}`,
     ]);

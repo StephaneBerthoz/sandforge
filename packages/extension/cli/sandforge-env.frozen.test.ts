@@ -541,7 +541,7 @@ describe('plan and apply a frozen resource', () => {
     expect(applied.code, applied.said).toBe(3);
     const step = applied.result.steps.find((each) => each.resource === 'claims');
     expect(step).toMatchObject({ status: 'partial', exitCode: 3 });
-    expect(step?.objects[0]?.reason).toBe('its verification found Contact FAILED (1 of 2 found)');
+    expect(step?.reason).toBe('its verification found Contact FAILED (1 of 2 found)');
     expect((await stateOf()).state?.resources['claims']?.status).toBe('partial');
   });
 

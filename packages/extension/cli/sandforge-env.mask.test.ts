@@ -406,7 +406,7 @@ describe('a mask resource', () => {
       exitCode: 1,
       verification: { verdict: 'left', attestation: { totals: { valuesLeft: 1 } } },
     });
-    expect(step?.objects[0]?.reason).toBe(
+    expect(step?.reason).toBe(
       'its verification found 1 value(s) left in the fields it masked, 0 found elsewhere in ' +
         'its records: personal data is still in the org',
     );
@@ -427,7 +427,7 @@ describe('a mask resource', () => {
       status: 'partial',
       verification: { unread: 'verify refused (BACKUP_NOT_FOUND): no snapshot of it here' },
     });
-    expect(step?.objects[0]?.reason).toBe(
+    expect(step?.reason).toBe(
       'not verified: verify refused (BACKUP_NOT_FOUND): no snapshot of it here',
     );
   });

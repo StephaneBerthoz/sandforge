@@ -933,6 +933,12 @@ export interface EnvStepResult {
    * says why.
    */
   refusal?: string;
+  /**
+   * Why a run its script ended is partial all the same, in the apply's words:
+   * what its verification found, or a count short of its dry run's. Of the
+   * resource, never of one of its objects.
+   */
+  reason?: string;
   /** A masking run asked to verify itself (`verify: true`): what its verification found. */
   verification?: EnvStepVerification;
 }

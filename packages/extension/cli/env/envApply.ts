@@ -1951,12 +1951,13 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           exitCode: outcome.code,
           status: ended.status,
           ...(outcome.summary !== undefined ? { summary: outcome.summary } : {}),
-          objects:
-            ended.short !== undefined && objects[0] !== undefined
-              ? [{ ...objects[0], reason: ended.short }, ...objects.slice(1)]
-              : objects,
+          objects,
           ...(outcome.answer !== undefined ? { answer: outcome.answer } : {}),
           ...(refusal !== undefined ? { refusal } : {}),
+          // The resource's, said under its name. Put on its first object, a
+          // seed's "Contact 4 lookup(s) that do not hold" read as Account's,
+          // and took the place of what the org refused of Account.
+          ...(ended.short !== undefined ? { reason: ended.short.slice(0, 4_000) } : {}),
           ...(outcome.verification !== undefined ? { verification: outcome.verification } : {}),
         });
         if (ended.short !== undefined) deps.say(`${step.resource}: ${ended.short}`);
@@ -2110,6 +2111,7 @@ function usersStepLines(step: EnvStepResult): string[] {
       lines.push(head);
     }
     if (step.refusal !== undefined) lines.push(`      ${step.refusal}`);
+    if (step.reason !== undefined) lines.push(`      ${step.resource}: ${step.reason}`);
     for (const object of step.objects) {
       if (object.reason !== undefined) lines.push(`      ${object.object}: ${object.reason}`);
     }
@@ -2181,6 +2183,7 @@ function replayStepLines(step: EnvStepResult): string[] {
       (said !== '' ? `  ${said}` : ''),
   ];
   if (step.refusal !== undefined) lines.push(`      ${step.refusal}`);
+  if (step.reason !== undefined) lines.push(`      ${step.resource}: ${step.reason}`);
   for (const object of step.objects) {
     if (object.reason !== undefined) lines.push(`      ${object.object}: ${object.reason}`);
   }
@@ -2220,6 +2223,7 @@ export function runResultLines(
           `${step.status}${masked ? `  ${masked}` : ''}`,
       );
       if (step.refusal !== undefined) lines.push(`      ${step.refusal}`);
+      if (step.reason !== undefined) lines.push(`      ${step.resource}: ${step.reason}`);
       for (const object of step.objects) {
         if (object.reason !== undefined) lines.push(`      ${object.object}: ${object.reason}`);
       }
@@ -2238,6 +2242,7 @@ export function runResultLines(
     );
     // The script's own words, as it refused or failed the step.
     if (step.refusal !== undefined) lines.push(`      ${step.refusal}`);
+    if (step.reason !== undefined) lines.push(`      ${step.resource}: ${step.reason}`);
     for (const object of step.objects) {
       if (object.reason !== undefined) lines.push(`      ${object.object}: ${object.reason}`);
     }

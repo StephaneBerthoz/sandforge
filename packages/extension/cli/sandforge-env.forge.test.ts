@@ -470,7 +470,7 @@ describe('plan and apply a forge resource', () => {
     expect(applied.code).toBe(3);
     const step = envRunResultSchema.parse(applied.answer).steps.at(-1);
     expect(step).toMatchObject({ status: 'partial', exitCode: 0 });
-    expect(step?.objects[0]?.reason).toBe('its verification found Contact 1 of 2 not there');
+    expect(step?.reason).toBe('its verification found Contact 1 of 2 not there');
     expect((await stateOf())?.resources['cloned']?.status).toBe('partial');
   });
 

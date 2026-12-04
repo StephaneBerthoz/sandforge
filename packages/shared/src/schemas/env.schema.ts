@@ -2101,6 +2101,12 @@ export const envStepResultSchema = z.strictObject({
   answer: z.unknown().optional(),
   /** What refused or failed the step, in its script's own words. */
   refusal: z.string().min(1).max(4_000).optional(),
+  /**
+   * Why a run its script ended is partial all the same, in the apply's words:
+   * what its verification found, or a count short of its dry run's. Of the
+   * resource, never of one of its objects.
+   */
+  reason: z.string().min(1).max(4_000).optional(),
   /** A masking run asked to verify itself (`verify: true`): what its verification found. */
   verification: envStepVerificationSchema.optional(),
 });
