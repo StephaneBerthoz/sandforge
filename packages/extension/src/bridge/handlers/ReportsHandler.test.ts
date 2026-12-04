@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,9 +7,11 @@ import type {
   BaseMessage,
   ForgeExecutionResult,
   ForgeGraphNode,
+  ReportsInventoryResponse,
   SalesforceOrg,
   SyncHistoryEntry,
 } from '@sandforge/shared';
+import { fakeId, runFile } from '../../modules/audit/orgInventory.fixtures.js';
 
 import { ReportsHandler, summarise } from './ReportsHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -639,5 +641,182 @@ describe('summarise', () => {
       avgDuration: 0,
       errorRate: 0,
     });
+  });
+});
+
+describe('ReportsHandler — in this org', () => {
+  const ORG = '00D000000000001AAA';
+  const BEFORE = '00D000000000009AAA';
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-reports-inventory-'));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** A window whose registry holds the org under `registryId`, with what a test asks of it. */
+  function windowOf(
+    registryId: string,
+    over: {
+      refreshedTo?: string;
+      connect?: () => Promise<{
+        query: (
+          soql: string,
+        ) => Promise<{ totalSize: number; records: Array<Record<string, unknown>> }>;
+      }>;
+    } = {},
+  ): { handler: ReportsHandler; posted: BaseMessage[] } {
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    const posted: BaseMessage[] = [];
+    const org = {
+      id: registryId,
+      orgId: registryId,
+      alias: 'TGT',
+      username: 'admin@example.com.test',
+    };
+    const deps = {
+      nextId: () => 'resp-1',
+      log: vi.fn(),
+      broker: { postToWebview: (m: BaseMessage) => posted.push(m) },
+      configStore: store,
+      orgManager: {
+        getOrg: (id: string) => (id === registryId ? org : undefined),
+        getAllOrgs: () => [org],
+      },
+      ...(over.refreshedTo !== undefined
+        ? {
+            sandboxRefreshes: {
+              organizationIdsOf: (id: string) =>
+                id === registryId ? [over.refreshedTo as string, registryId] : [],
+            },
+          }
+        : {}),
+    } as unknown as Deps;
+    const handler = new ReportsHandler(deps, {
+      auditFolder: join(dir, 'journal', 'audit'),
+      journalRoot: join(dir, 'journal'),
+      sasDirs: [join(dir, 'sas')],
+      muteLeasesDir: join(dir, 'mute-leases'),
+      ...(over.connect ? { connect: over.connect } : {}),
+    });
+    handler.setPanelStorage(join(dir, 'storage'));
+    return { handler, posted };
+  }
+
+  const ask = (type: string, payload: unknown): InboundRequest =>
+    inboundRequest({ id: 'req-9', type, timestamp: 1, payload } as BaseMessage);
+
+  type InventoryPayload = ReportsInventoryResponse['payload'];
+
+  it('answers what the panel’s and the command line’s runs left in the org, with the attestation, and never an Id', async () => {
+    runFile(join(dir, 'storage'), 'seed-runs', 'panel-seed', { targetOrgId: ORG }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    const file = runFile(
+      join(dir, 'journal'),
+      'seed-runs',
+      'cli-seed',
+      { targetOrgId: ORG, targetAlias: 'TGT', targetOrganizationId: ORG },
+      [['Contact', [fakeId('003', 1), fakeId('003', 2)]]],
+    );
+    const { handler, posted } = windowOf(ORG);
+
+    expect(await handler.handle(ask('reports:inventory', { orgId: ORG }))).toBe(true);
+
+    expect(posted[0]?.type).toBe('reports:inventory:response');
+    const payload = (posted[0] as BaseMessage & { payload: InventoryPayload }).payload;
+    expect(payload.inventory.panelRead).toBe(true);
+    expect(payload.inventory.rows.map((row) => [row.runId, row.surface, row.takeBack])).toEqual([
+      ['panel-seed', 'panel', { page: 'seed' }],
+      [
+        'cli-seed',
+        'cli',
+        { command: { tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--preview'] } },
+      ],
+    ]);
+    expect(payload.recountRequests).toBe(2);
+    expect(payload.maxRequests).toBe(50);
+    expect(payload.markdown).toContain('# What SandForge left in TGT');
+    const sent = JSON.stringify(payload);
+    expect(sent).not.toContain(fakeId('001', 1));
+    expect(sent).not.toContain(fakeId('003', 1));
+    expect(sent).not.toContain('admin@example.com.test');
+  });
+
+  it('files a refreshed sandbox’s runs of before the refresh as gone with it', async () => {
+    runFile(
+      join(dir, 'journal'),
+      'seed-runs',
+      'before',
+      { targetOrgId: BEFORE, targetOrganizationId: BEFORE },
+      [['Contact', [fakeId('003', 1)]]],
+    );
+    runFile(
+      join(dir, 'journal'),
+      'seed-runs',
+      'after',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [['Contact', [fakeId('003', 2)]]],
+    );
+    const { handler, posted } = windowOf(BEFORE, { refreshedTo: ORG });
+
+    await handler.handle(ask('reports:inventory', { orgId: BEFORE }));
+
+    const { inventory } = (posted[0] as BaseMessage & { payload: InventoryPayload }).payload;
+    expect(new Map(inventory.rows.map((row) => [row.runId, row.state]))).toEqual(
+      new Map([
+        ['before', 'beforeRefresh'],
+        ['after', 'ended'],
+      ]),
+    );
+  });
+
+  it('recounts on asking alone, within the budget asked', async () => {
+    runFile(
+      join(dir, 'journal'),
+      'seed-runs',
+      'cli-seed',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [['Contact', [fakeId('003', 1), fakeId('003', 2)]]],
+    );
+    const sent: string[] = [];
+    const connect = vi.fn(() =>
+      Promise.resolve({
+        query: (soql: string) => {
+          sent.push(soql);
+          return Promise.resolve({ totalSize: 1, records: [{ Id: fakeId('003', 1) }] });
+        },
+      }),
+    );
+    const { handler, posted } = windowOf(ORG, { connect });
+
+    await handler.handle(ask('reports:inventory', { orgId: ORG }));
+    expect(connect).not.toHaveBeenCalled();
+    await handler.handle(ask('reports:inventory:recount', { orgId: ORG, maxRequests: 3 }));
+
+    expect(sent).toHaveLength(1);
+    const { inventory } = (posted[1] as BaseMessage & { payload: InventoryPayload }).payload;
+    expect(inventory.recount).toMatchObject({ requests: 1, maxRequests: 3 });
+    expect(inventory.rows[0]?.objects).toEqual([
+      { objectApiName: 'Contact', left: 2, present: 1, notFound: 1 },
+    ]);
+  });
+
+  it('refuses an org the window does not hold, and a payload that is not one', async () => {
+    const { handler, posted } = windowOf(ORG);
+
+    await handler.handle(ask('reports:inventory', { orgId: '00D000000000005AAA' }));
+    await handler.handle(ask('reports:inventory', { orgId: 42 }));
+
+    expect(
+      posted.map((m) => [m.type, (m as BaseMessage & { payload: { code: string } }).payload.code]),
+    ).toEqual([
+      ['reports:error', 'ORG_NOT_FOUND'],
+      ['reports:error', 'INVALID_PAYLOAD'],
+    ]);
   });
 });

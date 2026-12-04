@@ -685,6 +685,8 @@ export class ExtensionHandlers {
     this.dataOpsHandler.setSyncRuns(store);
     // A take refuses an org a run whose file has no end still writes to.
     this.checkpointHandler.setRunFiles('sync', store);
+    // "In this org" reads the run files and Forge's plans under the same storage.
+    this.reportsHandler.setPanelStorage(store.storagePath);
   }
 
   /**
@@ -1532,7 +1534,16 @@ export class ExtensionHandlers {
     // Smart Action
     route(['smart-action:analyze'], this.smartActionHandler);
     route(['file:save'], this.fileHandler);
-    route(['reports:list', 'reports:audit', 'reports:lineage'], this.reportsHandler);
+    route(
+      [
+        'reports:list',
+        'reports:audit',
+        'reports:lineage',
+        'reports:inventory',
+        'reports:inventory:recount',
+      ],
+      this.reportsHandler,
+    );
 
     // Execution lifecycle: abort a running background operation
     if (this.executionHandler) {

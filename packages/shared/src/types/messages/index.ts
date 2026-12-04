@@ -76,6 +76,9 @@ import type {
   ReportsAuditResponse,
   ReportsLineageRequest,
   ReportsLineageResponse,
+  ReportsInventoryRequest,
+  ReportsInventoryRecountRequest,
+  ReportsInventoryResponse,
   ReportsErrorMessage,
 } from './reports.messages.js';
 import type {
@@ -710,6 +713,8 @@ export type WebViewToExtensionMessage =
   | ReportsListRequest
   | ReportsAuditRequest
   | ReportsLineageRequest
+  | ReportsInventoryRequest
+  | ReportsInventoryRecountRequest
   // Org
   | OrgListRequest
   | OrgConnectRequest
@@ -1004,6 +1009,7 @@ export type ExtensionToWebViewMessage =
   | ReportsListResponse
   | ReportsAuditResponse
   | ReportsLineageResponse
+  | ReportsInventoryResponse
   | ReportsErrorMessage
   // Org
   | OrgListResponse

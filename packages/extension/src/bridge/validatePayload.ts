@@ -2217,6 +2217,11 @@ export const reportsAuditPayloadSchema = z
 export const reportsLineagePayloadSchema = z
   .object({ operationId: opaqueIdSchema.optional() })
   .optional();
+/** What SandForge left in the org, by its registry id; a recount's budget, as the command line's. */
+export const reportsInventoryPayloadSchema = z.object({
+  orgId: orgIdSchema,
+  maxRequests: z.number().int().min(1).max(1_000).optional(),
+});
 
 // ── config:* payload schemas ──────────────────────────────────────────────
 // Mirror what ConfigProfilePanel posts.

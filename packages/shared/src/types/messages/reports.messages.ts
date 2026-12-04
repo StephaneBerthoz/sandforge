@@ -6,6 +6,7 @@ import type {
   GeneratedReport,
   LineageRunSummary,
 } from '../reporting.types.js';
+import type { OrgInventory } from '../inventory.types.js';
 
 /**
  * Execution reporting.
@@ -106,6 +107,39 @@ export interface ReportsLineageResponse extends BaseMessage {
     lineage: DataLineageGraph | null;
     /** Newest first. */
     runs: LineageRunSummary[];
+  };
+}
+
+/**
+ * Ask what SandForge left in an org, as this machine keeps it: every store
+ * of a module that keeps what its runs created, read on this machine alone.
+ * The org is named by its registry id.
+ */
+export interface ReportsInventoryRequest extends BaseMessage {
+  type: 'reports:inventory';
+  payload: { orgId: string };
+}
+
+/**
+ * Ask the same, then read in the org the records it names, by their Ids,
+ * at most `maxRequests` requests: read only, on a click.
+ */
+export interface ReportsInventoryRecountRequest extends BaseMessage {
+  type: 'reports:inventory:recount';
+  payload: { orgId: string; maxRequests?: number };
+}
+
+/** What is left in the org, and what the panel offers with it. */
+export interface ReportsInventoryResponse extends BaseMessage {
+  type: 'reports:inventory:response';
+  payload: {
+    inventory: OrgInventory;
+    /** The attestation of it in Markdown, which Export saves: no Id, no path, no username. */
+    markdown: string;
+    /** The requests a recount would send, with no budget. */
+    recountRequests: number;
+    /** The most a recount sends. */
+    maxRequests: number;
   };
 }
 

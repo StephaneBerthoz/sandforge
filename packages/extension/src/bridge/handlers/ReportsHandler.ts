@@ -1,21 +1,41 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type {
   BaseMessage,
   ForgeExecutionResult,
   GeneratedReport,
+  SalesforceOrg,
   SyncHistoryEntry,
 } from '@sandforge/shared';
-import { leftOutAsEmptyTable, objectsBeyondTheGraph } from '@sandforge/shared';
+import { aliasWordOf, leftOutAsEmptyTable, objectsBeyondTheGraph } from '@sandforge/shared';
 
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError } from './HandlerTypes.js';
 import {
   reportsAuditPayloadSchema,
+  reportsInventoryPayloadSchema,
   reportsLineagePayloadSchema,
   validatePayload,
 } from '../validatePayload.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
 import { machineTrail, type MachineTrail } from '../../modules/audit/machineTrail.js';
-import { auditOrgKeysOf, orgFacetsOf } from '../../modules/audit/auditOrgKeys.js';
+import { auditOrgKeysOf, orgFacetsOf, sameAuditOrg } from '../../modules/audit/auditOrgKeys.js';
+import {
+  publicInventoryOf,
+  readOrgInventory,
+  type HeldInventory,
+  type InventoryOrg,
+} from '../../modules/audit/orgInventory.js';
+import {
+  RECOUNT_DEFAULT_REQUESTS,
+  recountInventory,
+  recountRequestsOf,
+} from '../../modules/audit/inventoryRecount.js';
+import { inventoryMarkdownOf } from '../../modules/audit/inventoryMarkdown.js';
+import { journalRootOf, orgNamesOf, readLocalCopies } from '../../modules/dataops/localCopies.js';
+import { orgSession, type OrgSession } from '../../modules/dataops/RecordRemoval.js';
+import { defaultMuteLeasesDir } from '../../modules/forge/AutomationMuteLease.js';
 
 /** Where Reports reads besides the window's store. */
 export interface ReportsOptions {
@@ -25,10 +45,25 @@ export interface ReportsOptions {
    * journal folder holds.
    */
   auditFolder?: string;
+  /** The command lines' folder (`journalRootOf`), the Frozen sas folders and the mute leases' folder: a test's own. */
+  journalRoot?: string;
+  sasDirs?: string[];
+  muteLeasesDir?: string;
+  /** A session on the org a recount reads, a test's own in place of the window's connection. */
+  connect?: (orgId: string) => Promise<Pick<OrgSession, 'query'>>;
 }
 
 /** Message types handled by ReportsHandler. */
-const REPORTS_TYPES = new Set(['reports:list', 'reports:audit', 'reports:lineage']);
+const REPORTS_TYPES = new Set([
+  'reports:list',
+  'reports:audit',
+  'reports:lineage',
+  'reports:inventory',
+  'reports:inventory:recount',
+]);
+
+/** An Organization Id, 15 or 18 characters. */
+const ORGANIZATION_ID = /^00D[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?$/;
 
 /** Where Forge and Sync already keep their runs. */
 const FORGE_HISTORY_KEY = 'forge:history';
@@ -97,6 +132,8 @@ function forgeObjectCount(run: ForgeExecutionResult): number {
 export class ReportsHandler implements DomainHandler {
   /** The runs of this machine, read again only once the trail on disk has changed. */
   private readonly trail: MachineTrail;
+  /** The editor's storage, where the panel's run files are kept: "In this org" reads them. */
+  private panelStorage: string | undefined;
 
   /**
    * @param deps - Injected handler dependencies. The registry and the refresh
@@ -105,13 +142,22 @@ export class ReportsHandler implements DomainHandler {
    */
   constructor(
     private readonly deps: Pick<HandlerDeps, 'nextId' | 'broker' | 'log' | 'configStore'> &
-      Partial<Pick<HandlerDeps, 'orgManager' | 'sandboxRefreshes'>>,
-    options: ReportsOptions = {},
+      Partial<Pick<HandlerDeps, 'orgManager' | 'sandboxRefreshes' | 'orgRegistry'>>,
+    private readonly options: ReportsOptions = {},
   ) {
     this.trail = machineTrail(deps.configStore, {
       ...(options.auditFolder !== undefined ? { folder: options.auditFolder } : {}),
       log: deps.log,
     });
+  }
+
+  /**
+   * The editor's storage, which the panel's Seed, Sync and Real-Time run
+   * files and Forge's removal plans and journals are kept under: read, never
+   * written, by "In this org".
+   */
+  setPanelStorage(storagePath: string): void {
+    this.panelStorage = storagePath;
   }
 
   /**
@@ -132,9 +178,119 @@ export class ReportsHandler implements DomainHandler {
       case 'reports:lineage':
         this.handleLineage(msg);
         return true;
+      case 'reports:inventory':
+        await this.handleInventory(msg, false);
+        return true;
+      case 'reports:inventory:recount':
+        await this.handleInventory(msg, true);
+        return true;
       default:
         return false;
     }
+  }
+
+  /**
+   * What SandForge left in the org asked for, as this machine keeps it
+   * (`orgInventory.ts`): read from the stores alone, nothing written, no org
+   * asked — but by a recount, on a click, which reads the records it names by
+   * their Ids, within its budget, a production org's too. What crosses to the
+   * page is counts, objects, runs and dates (`publicInventoryOf`), and the
+   * Markdown attestation of them, which Export saves.
+   */
+  private async handleInventory(msg: InboundRequest, recount: boolean): Promise<void> {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const query = validatePayload(reportsInventoryPayloadSchema, msg, 'reports:error', this.deps);
+    if (query === null) return;
+    const org = this.deps.orgManager?.getOrg(query.orgId);
+    if (!org) {
+      sendHandlerError(
+        this.deps,
+        msg.type,
+        'reports:error',
+        msg,
+        new Error('The org asked for is not registered in this window.'),
+        { code: 'ORG_NOT_FOUND' },
+      );
+      return;
+    }
+    try {
+      const held = await this.inventoryOf(query.orgId, org);
+      const maxRequests = query.maxRequests ?? RECOUNT_DEFAULT_REQUESTS;
+      const read = recount
+        ? await recountInventory(held, await this.connect(query.orgId), { maxRequests })
+        : held;
+      const inventory = publicInventoryOf(read);
+      const alias = aliasWordOf(org);
+      for (const store of inventory.unread) {
+        this.deps.log(
+          `[WARN] ${msg.type}: ${store.store} in ${store.folder} not read (${store.reason})`,
+        );
+      }
+      this.deps.log(
+        `[ReportsHandler] in this org: ${inventory.rows.length} run(s)` +
+          (inventory.recount ? `, recounted in ${inventory.recount.requests} request(s)` : ''),
+      );
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'reports:inventory:response', {
+          inventory,
+          markdown: inventoryMarkdownOf(inventory, alias === '<alias>' ? 'the org' : alias),
+          recountRequests: recountRequestsOf(held),
+          maxRequests,
+        }),
+      );
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, msg.type, 'reports:error', msg, err);
+    }
+  }
+
+  /**
+   * The org as the stores of this machine file it: the panel's runs under its
+   * registry id; the command line's under the Organization Id it answers as
+   * now, and, of a refreshed sandbox, those it answered as before, whose
+   * records the refresh took; a file of before under its alias or username.
+   */
+  private async inventoryOf(orgId: string, org: SalesforceOrg): Promise<HeldInventory> {
+    const sources = {
+      orgManager: this.deps.orgManager as NonNullable<typeof this.deps.orgManager>,
+      sandboxRefreshes: this.deps.sandboxRefreshes,
+    };
+    const refreshed = this.deps.sandboxRefreshes?.organizationIdsOf(orgId) ?? [];
+    const current = refreshed[0] ?? org.orgId;
+    const inventoryOrg: InventoryOrg = {
+      panelIds: [orgId],
+      ...(ORGANIZATION_ID.test(current) ? { organizationId: current } : {}),
+      formerOrganizationIds: auditOrgKeysOf(orgId, sources).filter(
+        (key) => ORGANIZATION_ID.test(key) && !sameAuditOrg(key, current),
+      ),
+      names: [org.alias, org.username].filter(
+        (name): name is string => name !== undefined && name !== '',
+      ),
+      lineAlias: aliasWordOf(org),
+    };
+    const journalRoot = this.options.journalRoot ?? journalRootOf();
+    return readOrgInventory(inventoryOrg, {
+      journalRoot,
+      ...(this.panelStorage !== undefined ? { panelStorage: this.panelStorage } : {}),
+      panelForgeHistory: this.deps.configStore.get<ForgeExecutionResult[]>(FORGE_HISTORY_KEY) ?? [],
+      sasDirs: this.options.sasDirs ?? [join(homedir(), '.sandforge-sas')],
+      muteLeasesDir: this.options.muteLeasesDir ?? defaultMuteLeasesDir(),
+      trail: this.trail.entries(),
+      localCopies: await readLocalCopies(orgNamesOf(orgId, org, refreshed), {
+        journalRoot,
+        window: this.deps.configStore,
+      }),
+    });
+  }
+
+  /** A session on the org for a recount: the window's connection, read only. */
+  private async connect(orgId: string): Promise<Pick<OrgSession, 'query'>> {
+    if (this.options.connect) return this.options.connect(orgId);
+    const { orgRegistry, orgManager } = this.deps;
+    if (!orgRegistry || !orgManager) throw new Error('No connection to the org in this window.');
+    return orgSession(
+      await getJsforceConnection(orgId, orgRegistry, orgManager),
+      'inventory recount',
+    );
   }
 
   /**

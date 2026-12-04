@@ -646,6 +646,10 @@ const SettingsMessages = [
   msg('reports:audit:response'),
   msg('reports:lineage'),
   msg('reports:lineage:response'),
+  // What SandForge left in an org, as this machine keeps it, and its recount.
+  msg('reports:inventory'),
+  msg('reports:inventory:recount'),
+  msg('reports:inventory:response'),
   // A malformed audit or lineage request (INVALID_PAYLOAD).
   msg('reports:error'),
   msg('file:save'),
