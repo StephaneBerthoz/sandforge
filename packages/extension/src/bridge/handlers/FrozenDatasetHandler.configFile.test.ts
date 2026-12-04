@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { BaseMessage, FrozenProjectConfig } from '@sandforge/shared';
+import { commandLineOf, type BaseMessage, type FrozenProjectConfig } from '@sandforge/shared';
 
 import { frozenDatasetDigest } from '../../modules/frozendataset/datasetDigest.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -282,7 +282,8 @@ describe('frozen:asCode', () => {
       places: ['sasDir'],
     });
     expect(code?.['line']).toBe(
-      `npx sandforge frozen load --dry-run --config case.sandforge-frozen.json --target dev-1 --sas-dir ${sas}`,
+      // The folder as the line quotes it: whole, a Windows path's backslashes included.
+      `npx sandforge frozen load --dry-run --config case.sandforge-frozen.json --target dev-1 --sas-dir ${commandLineOf([sas])}`,
     );
     expect(String(code?.['yaml'])).toContain(`digest: "${digest}"`);
     expect(String(code?.['yaml'])).toContain('env: "SANDFORGE_FROZEN_DATASET"');
@@ -304,7 +305,7 @@ describe('frozen:asCode', () => {
     expect(code?.['places']).toEqual(['datasetDir']);
     expect(code?.['line']).toBe(
       'npx sandforge frozen load --dry-run --config case.sandforge-frozen.json --target dev-1 ' +
-        `--dataset ${datasetDir}`,
+        `--dataset ${commandLineOf([datasetDir])}`,
     );
   });
 
