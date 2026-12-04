@@ -491,7 +491,9 @@ Run a saved configuration:
                          source changed since its last good run. A transform
                          rule that names no field is refused before any org is
                          reached, exit 1: it would change every field of every
-                         record.
+                         record. A file that cannot be read, or that these
+                         checks refuse, is refused before any org is reached,
+                         exit 2.
   --store <dir>          where the configuration is kept between runs, with
                          its watermarks, the files it copied and which record
                          of the target each source record it wrote became, as
@@ -689,8 +691,10 @@ FILE_STORAGE_EXCEEDED, ...) — a dry run stopped by one, or by an error a
 read met, too; for the removal, what the target runs as it writes,
 without --accept-automation — or the run produced only failures, or it
 stopped on an error (its file keeps what it created), or --verify could not
-read an org; 2 a bad command line, or a summary or a file --remove or --verify
-cannot read a run from; 3 the removal
+read an org; 2 a bad command line, a --config-file that cannot be read or
+holds no configuration a run takes (its refusal names where: a match key beside
+an External ID, say), or a summary or a file --remove or --verify cannot read a
+run from; 3 the removal
 left records of the run in the target, or its sweep was refused or did not
 take all it was asked to (a --sweep-untied refused included), or the run was
 partial — records refused, or an object read up to --max-records-per-object,
@@ -2381,6 +2385,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       );
       process.exit(2);
     }
+    // A file that does not hold is a bad line, as a seed's template file is:
+    // exit 2, before any org is reached, as the help says.
     const read = readSavedConfig(text, args);
     if ('refusal' in read) {
       process.stderr.write(`--config-file ${args.configFile} ${read.refusal}\n`);

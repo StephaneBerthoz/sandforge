@@ -462,6 +462,40 @@ describe('sandforge-sync --config-file', () => {
     expect(makeConn).not.toHaveBeenCalled();
   });
 
+  it('refuses a file whose match key its checks refuse, exit 2, the exit its help gives a file that does not hold', async () => {
+    const [account] = SAVED.objects;
+    writeFileSync(
+      file,
+      JSON.stringify({ ...SAVED, objects: [{ ...account, matchKey: ['Name'] }] }),
+    );
+    let stderr = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    vi.mocked(loadOrg).mockClear();
+
+    await expect(run()).rejects.toThrow('exit 2');
+
+    expect(stderr).toContain('keep one key or the other');
+    expect(loadOrg).not.toHaveBeenCalled();
+
+    stdout = '';
+    await expect(main(argv('--help'))).rejects.toThrow('exit 0');
+    const exits = stdout.slice(stdout.indexOf('Exit codes')).replace(/\s+/g, ' ');
+    expect(exits).toContain(
+      '2 a bad command line, a --config-file that cannot be read or holds no configuration ' +
+        'a run takes',
+    );
+    expect(stdout.replace(/\s+/g, ' ')).toContain(
+      'A file that cannot be read, or that these checks refuse, is refused before any org is ' +
+        'reached, exit 2.',
+    );
+  });
+
   it('refuses a transform rule that names no field, exit 1, before any org is contacted', async () => {
     // Run on every field, an Uppercase with no field upper-cased the records'
     // RecordTypeId with their names.
