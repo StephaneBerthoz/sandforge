@@ -56,7 +56,7 @@ pipeline {
 
     environment {
         // The release these stages run: the lines it prints to take a run back name it too.
-        SANDFORGE = 'sandforge@1.87.0'
+        SANDFORGE = 'sandforge@1.88.0'
         // On the agent, outside every workspace: inside the repository that
         // holds the file, every command but validate refuses, exit 2. It stays
         // from one build to the next, of every branch and pull request alike,

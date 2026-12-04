@@ -5,6 +5,51 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.88.0] - 2026-12-04
+
+Every module reads back what it did: Seed verifies its runs, Sync finds records by their fields, a run says what the org did after it, and Reports lists what SandForge left in each org.
+
+### Added
+
+- **Seed**: Verify what this run wrote reads a seed back, from its results, History, `sandforge seed --verify` and `env apply`: each record and its lookups.
+- **Sync**: an update or an upsert matches the target's records on up to three of its fields when the orgs share no Id; `sandforge sync --match Object=Field`.
+- **Reports**: In this org lists what SandForge left in the selected org, each run with its take-back line; `sandforge audit --left` too.
+- **Seed, Sync, Forge**: a real command-line run says what the target's automation made tied to its records and the Apex jobs it queued; the audit trail keeps it.
+- **Frozen Dataset**: Export and Import configuration, without this machine's folders; results copy the `sandforge frozen load` line and a resource pinned by digest.
+- **Forge**: Export choices… writes Review's choices of a whole-org clone for `--config`; its copied line carries the sample, owners and assignment rules.
+
+### Changed
+
+- **Forge**: `--owners same` on whole tables and the whole org keeps a queue by its name and a user by their username, not only by Id.
+- **Sync**: a delta that starts anonymizing, or changes salt, reads each object whole once; a delta read starts five minutes before the last read, at the latest.
+- **Sync**: a run that anonymizes and copies files is refused until the files are accepted as they are: a box, `files.acceptedAsIs` or `--files-as-is`.
+- **Copied command lines**: an org with no alias of its own is `<alias>`, never your login, with the `sf alias set` line that gives it one.
+- **Command line**: under sf, `-o` names the org of a frozen step and of `clone` or `sync --remove`.
+- **Environments**: a seed resource is verified once its run ends, as a forge resource is: a short verdict leaves it partial, an unstable one exits 4.
+- **Environments**: `--json` gives a step's short reason under `steps[].reason` and a masking's snapshot under `steps[].snapshot`, no longer under its first object.
+
+### Fixed
+
+- **Forge**: a run copied as a line or a sandforge.yaml resource replays it as it went: its anonymization mode, and `--anonymize` for a whole org.
+- **Forge**: Verify the values compares a field `--map` renamed and a parent read outside the graph, and counts a number already fictional as masked.
+- **Forge**: a clone refuses to start from a profile, a permission set or any record no clone writes, before reading it, and says what to start from.
+- **Sync**: Verify counts no email or phone key the run matched on as reachable; the panel says Partial as the command line does.
+- **Sync**: a run refused for its files names its code in `--json` and on its line; a configuration saved without an id is given one.
+- **Sync, Seed**: `sync --verify` and `seed --verify` add their verification to the audit trail, counts only, as the panel's Verify does.
+- **Seed**: CSV Upload writes a phone number with no space as a fictional one; Import keeps the file's id, so a teammate's file replaces its template.
+- **Frozen Dataset**: the rules draft gives an assistant's name, a web form's company, a custom address part and a birthdate their pseudonym.
+- **Frozen Dataset**: Redact takes the record's personal values and record Ids out of a free text, within its field's length; the control checks both.
+- **Checkpoint**: a rewind that keeps fields masked leaves in the recycle bin, named, the records deleted before the masking, which would come back unmasked.
+- **DataOps**: the offer to delete an org's local copies no longer counts another org's checkpoints kept under the same alias.
+- **Back into service**: counts a `sandforge dataops` masking once its snapshot is deleted, and one finished with `--resume`.
+- **Users**: a run that takes a permission set back says the license the org took with it, sends no delete of it, and the audit trail counts it apart.
+- **Environments**: `verify: true` with nothing to mask ends applied; a masking refused before it writes fails; an apply that stops names what it did not run.
+- **Environments**: refusals, plans and `--summary` name no record Id nor login; a plan never cites a snapshot a refused masking did not take.
+- **Home and Reports**: Ops and Recent operations count only the runs that wrote, a refreshed sandbox's included; an unreadable trail file is named, never empty.
+- **Command line**: `sandforge cleanup` writes its audit entry; a seed or Autopilot run stopped before writing is recorded stopped.
+- **Help and pipelines**: Help no longer describes Monitor's Governance panel; a pipeline's Restore or Delete step is refused, saying it runs from DataOps.
+- **CI examples**: the after-refresh job accepts no state on the first refresh, from the input a person gives.
+
 ## [1.87.0] - 2026-12-03
 
 Each module proves what it wrote and what it left: copies are read back against their source, anonymization reaches Sync, replays and CSV, and the panel's work becomes a file or a command line.
