@@ -25,6 +25,7 @@ import type {
   SeedRunVerification,
 } from '@sandforge/shared';
 
+import { auditVerifyRun } from './auditTrail.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { elapsedSince } from './elapsedSince.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
@@ -44,7 +45,11 @@ import { typeTarget } from './targetKind.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { verifiedOrg } from '../src/modules/forge/RunVerifier.js';
 import { SEED_RUNS_DIR } from '../src/modules/seed/SeedRunCreations.js';
-import { SeedRunVerifier, seedRunLeft } from '../src/modules/seed/SeedRunVerifier.js';
+import {
+  SeedRunVerifier,
+  seedRunLeft,
+  seedVerificationTotals,
+} from '../src/modules/seed/SeedRunVerifier.js';
 import {
   nodeSyncRunCreations,
   readRemovalState,
@@ -371,7 +376,8 @@ export async function seedVerifyMain(argv: string[] = process.argv): Promise<voi
   }
 
   say(`sandforge seed --verify  ${args.subject}  in ${args.target}`);
-  const conn = makeConn(await loadOrg(args.target));
+  const session = await loadOrg(args.target);
+  const conn = makeConn(session);
   const org = await typeTarget(conn);
   if (
     subject.targetOrgId !== undefined &&
@@ -387,13 +393,28 @@ export async function seedVerifyMain(argv: string[] = process.argv): Promise<voi
     );
     process.exit(FAILED_EXIT);
   }
-  const verification = await new SeedRunVerifier({
-    target: verifiedOrg(conn, 'sandforge seed --verify'),
-  }).verify({
-    run,
-    ...(subject.knowledge ? { knowledge: subject.knowledge } : {}),
-    ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
-  });
+  // Its entry in this machine's audit trail, as the panel's Verify records
+  // one: the command line's recorded none, and Reports said nothing of it.
+  let verification: SeedRunVerification;
+  try {
+    verification = await new SeedRunVerifier({
+      target: verifiedOrg(conn, 'sandforge seed --verify'),
+    }).verify({
+      run,
+      ...(subject.knowledge ? { knowledge: subject.knowledge } : {}),
+      ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
+    });
+  } catch (err: unknown) {
+    auditVerifyRun('seed', run.runId, org.id, undefined, session);
+    throw err;
+  }
+  auditVerifyRun(
+    'seed',
+    run.runId,
+    org.id,
+    { verdict: verification.verdict, totals: seedVerificationTotals(verification) },
+    session,
+  );
 
   if (args.json) {
     process.stdout.write(

@@ -22,6 +22,7 @@ import type {
   AuditOrgReaction,
   AuditOutcome,
   AuditSurface,
+  ForgeVerificationVerdict,
   SyncExecutionResult,
 } from '@sandforge/shared';
 import { auditEntryOf, type AuditDeps, type WriteRun } from '../src/modules/audit/auditTrail.js';
@@ -157,6 +158,46 @@ export function auditRemovalRun(
       outcome: status,
       objects,
       details: { runId },
+    },
+    { target },
+  );
+}
+
+/**
+ * Add the entry of a verification of a run by the command line (`--verify`)
+ * to this machine's trail ({@link auditCliRun}), as the panel records its own
+ * (`SyncVerifyHandler`, `SeedVerifyHandler`) and `sandforge clone --verify`
+ * records a clone's: its verdict and its counts, the run it read named
+ * beside, never a record id nor a value. A verification reads alone: Home
+ * counts no run that wrote of it (`wroteToOrg`).
+ *
+ * @param module - Whose run it read.
+ * @param runId - The run it read.
+ * @param orgId - The org's own id.
+ * @param verified - Its verdict and counts (`syncVerificationTotals`,
+ *   `seedVerificationTotals`), or nothing when it could not run.
+ * @param target - The org as the command reached it.
+ */
+export function auditVerifyRun(
+  module: 'seed' | 'sync',
+  runId: string,
+  orgId: string,
+  verified: { verdict: ForgeVerificationVerdict; totals: Record<string, number> } | undefined,
+  target: AuditedOrg,
+): void {
+  auditCliRun(
+    {
+      action: module === 'seed' ? 'seed_verify' : 'sync_verify',
+      module,
+      operationId: `${module}-verify-${randomUUID()}`,
+      orgId,
+      ...(verified === undefined
+        ? { outcome: 'failure', details: { runId } }
+        : {
+            outcome: verified.verdict === 'verified' ? 'success' : 'partial',
+            verdict: verified.verdict,
+            details: { runId, ...verified.totals },
+          }),
     },
     { target },
   );

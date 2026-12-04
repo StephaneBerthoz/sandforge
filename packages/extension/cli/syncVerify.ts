@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { SyncObjectConfig, SyncRunVerification } from '@sandforge/shared';
 
+import { auditVerifyRun } from './auditTrail.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { elapsedSince } from './elapsedSince.js';
 import { DONE_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
@@ -50,6 +51,7 @@ import {
 import {
   SyncRunVerifier,
   syncRunWrites,
+  syncVerificationTotals,
   type SyncRunToVerify,
 } from '../src/modules/sync/SyncRunVerifier.js';
 
@@ -404,7 +406,8 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
   }
 
   say(`sandforge sync --verify  ${args.subject}  in ${args.target}`);
-  const conn = makeConn(await loadOrg(args.target));
+  const session = await loadOrg(args.target);
+  const conn = makeConn(session);
   const org = await typeTarget(conn);
   if (
     subject.targetOrgId !== undefined &&
@@ -438,10 +441,25 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
     ...(configurationUnknown !== undefined ? { configurationUnknown } : {}),
     keepContactPoints,
   };
-  const verification = await new SyncRunVerifier({
-    target: verifiedOrg(conn, 'sandforge sync --verify'),
-    source,
-  }).verify(input);
+  // Its entry in this machine's audit trail, as the panel's Verify records
+  // one: the command line's recorded none, and Reports said nothing of it.
+  let verification: SyncRunVerification;
+  try {
+    verification = await new SyncRunVerifier({
+      target: verifiedOrg(conn, 'sandforge sync --verify'),
+      source,
+    }).verify(input);
+  } catch (err: unknown) {
+    auditVerifyRun('sync', run.runId, org.id, undefined, session);
+    throw err;
+  }
+  auditVerifyRun(
+    'sync',
+    run.runId,
+    org.id,
+    { verdict: verification.verdict, totals: syncVerificationTotals(verification) },
+    session,
+  );
 
   if (args.json) {
     process.stdout.write(

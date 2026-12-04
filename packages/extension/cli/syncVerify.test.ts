@@ -14,6 +14,8 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 /** What the verifier was built with and asked. */
 const verifierCalls: Array<{ deps: unknown; input: SyncRunToVerify }> = [];
 let verifierAnswer: SyncRunVerification;
+/** What the verification throws, when it is to fail. */
+let verifierError: Error | undefined;
 // The verification is tested on its own: here, what the command hands it and
 // what it makes of the answer.
 vi.mock('../src/modules/sync/SyncRunVerifier.js', async (importOriginal) => {
@@ -24,6 +26,7 @@ vi.mock('../src/modules/sync/SyncRunVerifier.js', async (importOriginal) => {
       constructor(private readonly deps: unknown) {}
       async verify(input: SyncRunToVerify): Promise<SyncRunVerification> {
         verifierCalls.push({ deps: this.deps, input });
+        if (verifierError) throw verifierError;
         return verifierAnswer;
       }
     },
@@ -36,6 +39,9 @@ vi.mock('../src/modules/forge/RunVerifier.js', async (importOriginal) => {
 
 import { loadOrg, makeConn } from './sfSession.js';
 import type { SyncRunToVerify } from '../src/modules/sync/SyncRunVerifier.js';
+import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
+import { wroteToOrg } from '../src/modules/audit/auditTrail.js';
+import { syncVerificationTotals } from '../src/modules/sync/SyncRunVerifier.js';
 import { main } from './sandforge-sync';
 import { syncVerificationLines } from './syncVerify';
 
@@ -149,6 +155,7 @@ describe('sandforge-sync --verify', () => {
     vi.clearAllMocks();
     verifierCalls.length = 0;
     verifierAnswer = verification();
+    verifierError = undefined;
     dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-verify-'));
     journal = process.env.SANDFORGE_JOURNAL_DIR;
     process.env.SANDFORGE_JOURNAL_DIR = dir;
@@ -390,6 +397,62 @@ describe('sandforge-sync --verify', () => {
 
     verifierAnswer = verification({ verdict: 'unstable' });
     expect(await run(['--verify', path, '--target', 'TGT'])).toBe(4);
+  });
+  it('adds each verification to this machine’s audit trail as the panel records one: its verdict and counts, no record id, no run that wrote', async () => {
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const path = file(runSummary());
+    const partial = verification({
+      verdict: 'partial',
+      contactPoints: {
+        records: 3,
+        reachable: 1,
+        fields: [{ objectApiName: 'Contact', field: 'Email', values: 1 }],
+      },
+    });
+    verifierAnswer = partial;
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBe(3);
+    verifierAnswer = verification();
+    expect(await run(['--verify', path, '--target', 'TGT', '--json'])).toBeUndefined();
+    verifierError = new Error('INVALID_SESSION_ID: Session expired or invalid');
+    expect(await run(['--verify', path, '--target', 'TGT'])).toEqual(verifierError);
+
+    const entries = trail();
+    expect(
+      entries.map((e) => [
+        e.action,
+        e.module,
+        e.surface,
+        e.orgId,
+        e.orgAlias,
+        e.outcome,
+        e.verdict,
+      ]),
+    ).toEqual([
+      ['sync_verify', 'sync', 'cli', TARGET_ORG, 'TGT', 'partial', 'partial'],
+      ['sync_verify', 'sync', 'cli', TARGET_ORG, 'TGT', 'success', 'verified'],
+      ['sync_verify', 'sync', 'cli', TARGET_ORG, 'TGT', 'failure', undefined],
+    ]);
+    expect(entries[0]?.details).toEqual({
+      runId: 'sandforge-sync-1',
+      ...syncVerificationTotals(partial),
+    });
+    expect(entries[0]?.details).toMatchObject({ reachableContactPoints: 1 });
+    expect(entries[2]?.details).toEqual({ runId: 'sandforge-sync-1' });
+    // A verification reads alone: Home counts no run that wrote of it.
+    expect(entries.filter(wroteToOrg)).toEqual([]);
+    const kept = JSON.stringify(entries);
+    for (const id of [fakeId('003', 1), fakeId('003', 2), fakeId('003', 3)]) {
+      expect(kept).not.toContain(id);
+    }
+  });
+
+  it('adds nothing to the audit trail for a summary it refuses, nor for a run that left nothing to verify', async () => {
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    expect(await run(['--verify', file(runSummary({ dryRun: true })), '--target', 'TGT'])).toBe(2);
+    organization = { Id: OTHER_ORG_ID, IsSandbox: true };
+    expect(await run(['--verify', file(runSummary()), '--target', 'TGT'])).toBe(1);
+
+    expect(trail()).toEqual([]);
   });
 });
 

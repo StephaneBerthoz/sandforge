@@ -535,6 +535,7 @@ describe('docs/modules/sync.md', () => {
     expect(SYNC_VERIFY_CLI).toContain('partial: PARTIAL_EXIT,');
     expect(SYNC_VERIFY_CLI).toContain('unstable: UNSTABLE_EXIT,');
     expect(SYNC_VERIFY_HANDLER).toContain("action: 'sync_verify'");
+    expect(SYNC_VERIFY_CLI).toMatch(/auditVerifyRun\(\s*'sync',/);
     expect(SYNC_CLI).toContain("includes('--verify')");
 
     expect(DOC).toContain('on a sample of twenty records per object');
