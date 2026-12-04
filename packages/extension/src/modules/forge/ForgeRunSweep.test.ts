@@ -386,6 +386,70 @@ describe('sweepParts, what it takes and what it leaves', () => {
   });
 });
 
+describe('listSweep: the direct relation of a contact', () => {
+  const USER_ID = '005000000000001AAA';
+  const ACCOUNT_HELD = '001000000000001AAA';
+  const ACCOUNT_OTHER = '001000000000002AAA';
+  const CONTACT = '003000000000001AAA';
+  const FIRST = '2026-09-20T10:00:00.000Z';
+  const LAST = '2026-09-20T10:05:00.000Z';
+  const IN_THE_RUN = '2026-09-20T10:04:59.000+0000';
+  const made = (recordId: string, more: Record<string, unknown> = {}) => ({
+    Id: recordId,
+    CreatedById: USER_ID,
+    CreatedDate: IN_THE_RUN,
+    LastModifiedDate: IN_THE_RUN,
+    LastModifiedById: USER_ID,
+    SystemModstamp: IN_THE_RUN,
+    ...more,
+  });
+
+  it('counts no direct account-contact relation, which the platform writes with its contact, as made for the run', async () => {
+    // Live, the read after a seed of contacts under accounts said
+    // "AccountContactRelation: 3" made by the target's automation, where the
+    // clone of the same says them written by the platform with their contact.
+    const org = tiedTargetOrg(USER_ID);
+    org.shape('Contact', {
+      references: { AccountId: ['Account'] },
+      children: [
+        { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
+      ],
+    });
+    org.shape('AccountContactRelation', {
+      fields: [
+        'Id',
+        'IsDirect',
+        'CreatedById',
+        'CreatedDate',
+        'LastModifiedDate',
+        'LastModifiedById',
+      ],
+      references: { AccountId: ['Account'], ContactId: ['Contact'] },
+    });
+    org.shape('Account', {});
+    org.add('Contact', made(CONTACT, { AccountId: ACCOUNT_HELD }));
+    org.add(
+      'AccountContactRelation',
+      // The platform's, written with the contact and its account.
+      made('07k000000000001AAA', { IsDirect: true, AccountId: ACCOUNT_HELD, ContactId: CONTACT }),
+      // A flow's, joining the contact to another account.
+      made('07k000000000002AAA', { IsDirect: false, AccountId: ACCOUNT_OTHER, ContactId: CONTACT }),
+    );
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), {
+      writtenBetween: { first: FIRST, last: LAST },
+      created: [{ objectApiName: 'Contact', ids: [CONTACT] }],
+      remap: new Set([CONTACT.slice(0, 15)]),
+      automation: { creates: [] },
+      runUserId: USER_ID,
+      ties: {},
+    });
+
+    expect(listing.found).toMatchObject([{ objectApiName: 'AccountContactRelation', count: 1 }]);
+    expect(listing.unread).toEqual([]);
+  });
+});
+
 describe('listSweep', () => {
   it('lists, per object, what the run’s user created in the window that the run’s remap does not hold', async () => {
     const org = orgAfterRun();
@@ -438,8 +502,12 @@ describe('listSweep', () => {
       {
         objectApiName: 'ContentDocumentLink',
         reason: expect.stringContaining('keeps no creator or creation date'),
+        undated: true,
       },
     ]);
+    // Said not looked at, it is not also named among the objects looked at:
+    // no read by creator and date ever covers it.
+    expect(listing.looked).not.toContain('ContentDocumentLink');
   });
 
   it('refuses a run whose writes the target did not date, and reads nothing more', async () => {

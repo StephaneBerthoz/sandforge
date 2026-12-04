@@ -1177,6 +1177,22 @@ export interface SyncWriteCheck {
      * left: the run goes without it, and `estimate` leaves it out.
      */
     observeSkipped?: true;
+    /**
+     * `estimate` said apart, as seed's and clone's `--json` give it: the
+     * run's own requests, then the checkpoint taken first, the mute's lease,
+     * the read-backs, the deliverability read and `observe`, the command
+     * line's read of what the target's automation did after the run. Absent
+     * when the run's own are all there is.
+     */
+    parts?: {
+      run: number;
+      checkpoint?: number;
+      mute?: number;
+      readBack?: number;
+      deliverability?: number;
+      fit?: number;
+      observe?: number;
+    };
   };
   /**
    * What the run comes to before it writes, asked from the page: it writes,

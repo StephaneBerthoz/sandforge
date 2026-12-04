@@ -77,6 +77,10 @@ import type {
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import {
+  ACCOUNT_CONTACT_RELATION,
+  directAccountContactRelations,
+} from '../../core/common/platformRecords.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import { readOtherColumns, wideStatement } from '../../core/common/wideRead.js';
 import { emptyCounts } from '../audit/auditTrail.js';
@@ -621,11 +625,14 @@ function childLookedAt(listed: ListedObject): boolean {
   );
 }
 
-/** How a sweep reads an object, or why it cannot. */
+/**
+ * How a sweep reads an object, or why it cannot: `undated` when no read by
+ * creator and date ever covers it, which is the object's doing, not the read's.
+ */
 async function sweptObjectOf(
   objectApiName: string,
   describeOf: (objectApiName: string) => Promise<DescribedObject>,
-): Promise<SweptObject | { reason: string }> {
+): Promise<SweptObject | { reason: string; undated?: true }> {
   let described;
   try {
     described = await describeOf(objectApiName);
@@ -642,6 +649,7 @@ async function sweptObjectOf(
       reason:
         'It keeps no creator or creation date to tell what the run’s user created in the ' +
         'window: its records go with the records they belong to.',
+      undated: true,
     };
   }
   const modified = fields.has('LastModifiedDate')
@@ -656,6 +664,54 @@ async function sweptObjectOf(
     ...(fields.has('LastModifiedById') ? { modifiedBy: 'LastModifiedById' } : {}),
     ...(nameField && nameField !== 'Id' ? { nameField } : {}),
     references: tieFieldsOf(described),
+  };
+}
+
+/** Whether two API names name the same object, whatever their case. */
+function sameName(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/**
+ * Of the account-contact relations a sweep found, those but the direct ones:
+ * the relation the platform writes with each contact for its account, read
+ * as a clone reads it (`directAccountContactRelations`). Written with their
+ * contact by no automation, they go with it, and a clone's id map holds them
+ * as written by the platform with their contact. Live, the read after a seed
+ * of contacts under accounts counted three of them as made by the target's
+ * automation, where the clone of the same said them the platform's.
+ */
+async function withoutDirectRelations(
+  org: RemovalOrg,
+  rows: TiedRow[],
+): Promise<{ rows: TiedRow[] } | { reason: string }> {
+  const lookup = (row: TiedRow, field: string): string | undefined =>
+    row.references.find((reference) => reference.field === field)?.key;
+  let direct: Map<number, string>;
+  try {
+    direct = await directAccountContactRelations(
+      async (soql) =>
+        (await org.query(soql)).records.filter(
+          (record): record is Record<string, unknown> =>
+            typeof record === 'object' && record !== null,
+        ),
+      rows.map((row) => ({
+        AccountId: lookup(row, 'AccountId'),
+        ContactId: lookup(row, 'ContactId'),
+      })),
+    );
+  } catch (err: unknown) {
+    return {
+      reason:
+        `Which of its records the platform wrote with their contact could not be read ` +
+        `(${extractErrorMessage(err)}).`,
+    };
+  }
+  return {
+    rows: rows.filter((row, at) => {
+      const platforms = direct.get(at);
+      return platforms === undefined || recordKey(platforms) !== recordKey(row.id);
+    }),
   };
 }
 
@@ -1324,10 +1380,17 @@ async function findTied(
     if (stopped()) return halt();
     // An object the org would not count is said in the sweep's words when its
     // describe tells why — no creator to tell what the run's user created —,
-    // in the org's otherwise.
+    // in the org's otherwise. One that keeps no creator by its nature is no
+    // object looked at either: live, every sweep and every read after a run
+    // named ContentDocumentLink both looked at and not, whatever the run.
     const swept = await sweptObjectOf(objectApiName, describes.of);
     if ('reason' in swept) {
-      listing.unread.push({ objectApiName, reason: swept.reason });
+      listing.unread.push({
+        objectApiName,
+        reason: swept.reason,
+        ...(swept.undated ? { undated: true as const } : {}),
+      });
+      if (swept.undated) listing.looked = listing.looked.filter((name) => name !== objectApiName);
       continue;
     }
     if (typeof count === 'object') {
@@ -1340,6 +1403,14 @@ async function findTied(
       continue;
     }
     if (read.stopped) return halt();
+    if (!read.overBound && sameName(objectApiName, ACCOUNT_CONTACT_RELATION)) {
+      const own = await withoutDirectRelations(org, read.rows);
+      if ('reason' in own) {
+        listing.unread.push({ objectApiName, reason: own.reason });
+        continue;
+      }
+      read.rows = own.rows;
+    }
     if (read.overBound) {
       overBound.push({
         objectApiName,

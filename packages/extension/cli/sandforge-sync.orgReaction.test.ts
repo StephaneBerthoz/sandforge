@@ -290,6 +290,22 @@ describe('sandforge sync, what the target did after the run', () => {
     expect(tied.queries.some((soql) => soql.includes('AsyncApexJob'))).toBe(false);
   });
 
+  it('gives the parts of its price in --json as seed and clone do, the read after the run among them', async () => {
+    orgs();
+
+    await main(argv('--dry-run', '--json'));
+
+    const priced = summary()['apiRequests'] as {
+      estimate: number;
+      parts?: Record<string, number>;
+    };
+    expect(priced.parts).toMatchObject({ observe: ORG_REACTION_MOST });
+    // Every part together is the price.
+    expect(Object.values(priced.parts ?? {}).reduce((sum, part) => sum + part, 0)).toBe(
+      priced.estimate,
+    );
+  });
+
   it('goes without the read when only the read takes the run past the requests the org has left', async () => {
     orgs();
     await main(argv('--json'));

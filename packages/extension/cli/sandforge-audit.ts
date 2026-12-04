@@ -65,6 +65,7 @@ import { inventoryMarkdownOf } from '../src/modules/audit/inventoryMarkdown.js';
 import { readLocalCopies } from '../src/modules/dataops/localCopies.js';
 import type { OrgSession } from '../src/modules/dataops/RecordRemoval.js';
 import { defaultMuteLeasesDir } from '../src/modules/forge/AutomationMuteLease.js';
+import { INCLUDE_CHANGED_WORDS } from '../src/modules/forge/cloneRunRemovals.js';
 
 const HELP = `sandforge audit — list the runs that wrote to an org from this machine's command line, and with --left what they left there.
 
@@ -357,6 +358,8 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       lines.push(`${pad}  --config naming the Frozen configuration the load was made from`);
     if (take.command.tool === 'users')
       lines.push(`${pad}  a removal of users reads the org itself: never recounted here`);
+    if (take.command.tool === 'clone' && take.command.words.includes('--include-changed'))
+      lines.push(`${pad}  --include-changed: ${INCLUDE_CHANGED_WORDS}`);
   } else if (take.page) {
     lines.push(`${pad}take back: in the VS Code panel, its ${take.page} page`);
   } else if (take.none === 'nextMute') {

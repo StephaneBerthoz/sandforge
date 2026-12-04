@@ -44,6 +44,7 @@ import {
   forgeRunCountsLeft,
   forgeRunRecordsLeft,
   type AuditLogEntry,
+  type EnvRun,
   type EnvState,
   type ForgeExecutionResult,
   type ForgeRemovalPlan,
@@ -431,6 +432,9 @@ async function cliForgeRows(
       });
       const { objects, ids } = objectsOf(left);
       if (objects.length === 0) continue;
+      // A removal that kept records changed since the run asks, the next
+      // time, what its plan said takes them: its line asks it too.
+      const last = 'refusal' in earlier ? undefined : earlier.earlier?.lastRemoval;
       const end = await journals.lastEndAt(path);
       const until = end?.at ?? (await stat(path)).mtime.toISOString();
       const state = matched === 'before' ? 'beforeRefresh' : end ? 'ended' : 'unfinished';
@@ -443,13 +447,21 @@ async function cliForgeRows(
         ...(end?.at !== undefined ? { endedAt: end.at } : {}),
         state,
         objects,
+        ...(last ? { lastRemoval: { status: last.status, kept: last.keptChanged } } : {}),
         takeBack:
           state === 'beforeRefresh'
             ? { none: 'beforeRefresh' }
             : {
                 command: {
                   tool: 'clone',
-                  words: ['--remove', path, '--target', org.lineAlias, '--preview'],
+                  words: [
+                    '--remove',
+                    path,
+                    '--target',
+                    org.lineAlias,
+                    '--preview',
+                    ...(last ? ['--include-changed'] : []),
+                  ],
                 },
               },
         ids,
@@ -785,7 +797,11 @@ interface Found {
  * The environments applied to the org that were not destroyed, each with the
  * runs it applied that the stores keep: taken out of `found`, so a run is
  * listed under its environment and nowhere else. A resource whose runs no
- * store keeps — a replay's — is counted from the state.
+ * store keeps — a replay's — is counted from the state. A run the
+ * environment took back — its resource destroyed, or the run taken back
+ * whole by a replace or a removal — is taken out of `found` too, and listed
+ * nowhere: its removal is filed in the environment's folder, never beside
+ * the run's own file, which read alone says all the run created is left.
  */
 async function environmentRows(
   journalRoot: string,
@@ -816,50 +832,57 @@ async function environmentRows(
         unread.push({ store: 'env', folder: envRoot, reason: reasonOf(err) });
         continue;
       }
-      const resources = Object.entries(state.resources).filter(
-        ([, resource]) => resource.status !== 'destroyed',
-      );
+      /** The row a store keeps of one of the environment's runs, taken out of `found`. */
+      const claim = async (run: EnvRun): Promise<HeldRow | undefined> => {
+        const take = (rowsOf: HeldRow[], pick: (row: HeldRow) => boolean): HeldRow | undefined => {
+          const at = rowsOf.findIndex(pick);
+          return at < 0 ? undefined : rowsOf.splice(at, 1)[0];
+        };
+        if (run.script === 'sandforge-seed' && run.runId !== undefined) {
+          return take(found.seeds, (row) => row.runId === run.runId);
+        }
+        if (run.script === 'sandforge-clone') {
+          const journal = (await summaryOf(stateDir, run.summary))?.['journal'];
+          if (typeof journal !== 'string') return undefined;
+          const path = resolve(journal);
+          return take(found.clones, (row) => {
+            const words = row.takeBack.command?.words ?? [];
+            return words[0] === '--remove' && resolve(words[1] ?? '') === path;
+          });
+        }
+        if (run.script === 'sandforge-users') {
+          const number = (await summaryOf(stateDir, run.summary))?.['run'];
+          if (typeof number !== 'number') return undefined;
+          const row = found.users.get(`${matched}:${number}`);
+          found.users.delete(`${matched}:${number}`);
+          return row;
+        }
+        return undefined;
+      };
+      const all = Object.entries(state.resources);
+      for (const [, resource] of all) {
+        for (const run of resource.runs) {
+          if (resource.status === 'destroyed' || run.takenBack === true) await claim(run);
+        }
+      }
+      const resources = all.filter(([, resource]) => resource.status !== 'destroyed');
       if (resources.length === 0) continue;
       const runs: HeldRow[] = [];
       const counted: InventoryObject[] = [];
       for (const [, resource] of resources) {
         for (const run of resource.runs) {
-          const take = (rowsOf: HeldRow[], pick: (row: HeldRow) => boolean): boolean => {
-            const at = rowsOf.findIndex(pick);
-            if (at < 0) return false;
-            runs.push({ ...rowsOf[at], surface: 'env', takeBack: {} });
-            rowsOf.splice(at, 1);
-            return true;
-          };
-          if (run.script === 'sandforge-seed' && run.runId !== undefined) {
-            if (take(found.seeds, (row) => row.runId === run.runId)) continue;
-          } else if (run.script === 'sandforge-clone') {
-            const journal = (await summaryOf(stateDir, run.summary))?.['journal'];
-            if (typeof journal === 'string') {
-              const path = resolve(journal);
-              const claimed = take(found.clones, (row) => {
-                const words = row.takeBack.command?.words ?? [];
-                return words[0] === '--remove' && resolve(words[1] ?? '') === path;
-              });
-              if (claimed) continue;
-            }
-          } else if (run.script === 'sandforge-users') {
-            const number = (await summaryOf(stateDir, run.summary))?.['run'];
-            if (typeof number === 'number') {
-              const row = found.users.get(`${matched}:${number}`);
-              if (row) {
-                runs.push({ ...row, surface: 'env', takeBack: {} });
-                found.users.delete(`${matched}:${number}`);
-                continue;
-              }
-            }
-          } else if (run.script === 'sandforge-frozen' && run.sas !== undefined) {
+          if (run.script === 'sandforge-frozen' && run.sas !== undefined) {
             const loads = await frozenRows(join(stateDir, run.sas), org, guard, false, unread);
             runs.push(...loads.map((row) => ({ ...row, surface: 'env' as const, takeBack: {} })));
             continue;
           }
           // A masking is no record left; a run taken back whole left none.
           if (run.script === 'sandforge-dataops' || run.takenBack) continue;
+          const claimed = await claim(run);
+          if (claimed) {
+            runs.push({ ...claimed, surface: 'env', takeBack: {} });
+            continue;
+          }
           // A run no store of this machine keeps — a replay's — counted as the state counts it.
           for (const object of run.objects) {
             if (object.created > 0) {

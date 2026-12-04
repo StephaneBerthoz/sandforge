@@ -1821,6 +1821,13 @@ export interface ForgeSweepClasses {
 export interface ForgeSweepUnread {
   objectApiName: string;
   reason: string;
+  /**
+   * Set when no read by creator and date ever covers the object: it keeps
+   * neither (`ContentDocumentLink`), and its records go with the records they
+   * belong to. A fact of the object, not a read that failed: live, every
+   * sweep and every read after a run named it, whatever the run.
+   */
+  undated?: true;
 }
 
 /**
@@ -1954,6 +1961,12 @@ export interface RunOrgReaction {
   notLooked: number;
   /** Objects that could not be looked at, and why. */
   unread: ForgeSweepUnread[];
+  /**
+   * Objects no read by creator and date covers, said apart from `unread`:
+   * they keep no creator or creation date, and their records go with the
+   * records they belong to (`ForgeSweepUnread.undated`). Absent when none.
+   */
+  undated?: string[];
   /** What the run's mute kept quiet and what still ran. */
   muted?: ForgeSweepListing['muted'];
   /** Requests the read sent the target. */

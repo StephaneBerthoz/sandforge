@@ -113,6 +113,20 @@ const runRemovalsSchema = z.object({
    * part takes once that part's own records are gone.
    */
   partsRemoved: z.array(z.number().int().nonnegative()).max(10_000).optional(),
+  /**
+   * How the last removal of the run's records ended when it kept records of
+   * the run changed since the run, and how many: what a removal with
+   * `--include-changed` takes, which the line that takes the run back then
+   * asks for. Absent once a removal kept none. Live, a removal ended
+   * PARTIAL, an account kept as changed since the run, and `sandforge audit
+   * --left` gave the same line as before it, without `--include-changed`.
+   */
+  lastRemoval: z
+    .object({
+      status: z.enum(['partial', 'failure', 'cancelled']),
+      keptChanged: z.number().int().positive(),
+    })
+    .optional(),
 });
 
 /** What a removal keeps beside the summary for the next one. */
@@ -121,8 +135,32 @@ export type RunRemovals = z.infer<typeof runRemovalsSchema>;
 /** What earlier removals of a run left on its records, for the next removal to be told. */
 export type EarlierRemovals = Pick<
   RunRemovals,
-  'removalStamps' | 'removalSpans' | 'removalLeft' | 'sweep' | 'made' | 'late' | 'partsRemoved'
+  | 'removalStamps'
+  | 'removalSpans'
+  | 'removalLeft'
+  | 'sweep'
+  | 'made'
+  | 'late'
+  | 'partsRemoved'
+  | 'lastRemoval'
 >;
+
+/** What a removal with `--include-changed` does, as its plan says it and the line that takes a run back. */
+export const INCLUDE_CHANGED_WORDS =
+  'records changed since the run go too, and what was added to them since';
+
+/**
+ * What a removal keeps of how it ended (`RunRemovals.lastRemoval`): its
+ * status and the records of the run it kept as changed since the run; nothing
+ * when it kept none, or ended a success.
+ */
+export function lastRemovalOf(
+  status: 'success' | 'partial' | 'failure' | 'cancelled',
+  objects: ReadonlyArray<{ keptChanged: number }>,
+): RunRemovals['lastRemoval'] {
+  const keptChanged = objects.reduce((sum, object) => sum + Math.max(0, object.keptChanged), 0);
+  return status !== 'success' && keptChanged > 0 ? { status, keptChanged } : undefined;
+}
 
 /**
  * What the removals file beside a summary says of the earlier removals of
@@ -163,7 +201,8 @@ export function readEarlierRemovals(
       .map((issue) => `${issue.path.map(String).join('.') || 'the file'}: ${issue.message}`);
     return { refusal: `is not a record of removals a removal can read: ${issues.join('; ')}.` };
   }
-  const { removalStamps, removalSpans, removalLeft, sweep, made, late, partsRemoved } = parsed.data;
+  const { removalStamps, removalSpans, removalLeft, sweep, made, late, partsRemoved, lastRemoval } =
+    parsed.data;
   return {
     earlier: {
       removalStamps,
@@ -173,6 +212,7 @@ export function readEarlierRemovals(
       ...(made ? { made } : {}),
       ...(late ? { late } : {}),
       ...(partsRemoved ? { partsRemoved } : {}),
+      ...(lastRemoval ? { lastRemoval } : {}),
     },
   };
 }

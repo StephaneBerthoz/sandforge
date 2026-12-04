@@ -44,20 +44,23 @@ import {
  * side objects, what its flows create and the hand-work objects first, then
  * the children of the run's objects. A sweep looks at up to
  * {@link SWEEP_LOOK_BOUND}; the read after every run looks at fewer, and
- * says how many it left. Fifty counts go in ten composites. To be set from
- * probe P2 (the requests a 20-account seed's read sends with 50 and with
- * 300), not yet run.
+ * says how many it left. Measured on a scratch org with the bound at 50, a
+ * run of accounts reached 63 objects and left 13 of them unread, its read
+ * sending 18 to 22 requests (a seed of 20 accounts, a clone and a sync of
+ * 5); five counts go in a composite, so the 13 others come to about three
+ * requests more. At 70 a run of accounts is looked at whole, still under
+ * {@link ORG_REACTION_MOST}, which cuts the read anyway.
  */
-export const ORG_REACTION_LOOK_BOUND = 50;
+export const ORG_REACTION_LOOK_BOUND = 70;
 
 /**
  * The most requests the read sends the target, its window's dates and the
  * jobs among them: at the bound it stops, what it read kept and said cut.
- * Counted by a 20-account seed on paper — 2 to date its window, 1 for the
- * jobs, 3 for the org's objects, its Automated Process users and the
- * account's describe, 10 composites of counts, 2 for each object found and
- * 3 for what ties them — about 21. To be set from probe P2, not yet run.
- * Priced before the run, as its `observe` part (`RunRequestParts`).
+ * Measured on a scratch org, the read after a seed of 20 accounts sent 22
+ * — 18 when the target made nothing —, a clone of 5 accounts 20, a sync of
+ * 5 accounts 22, each looking at 50 objects; the `--sweep-list` of the same
+ * seed's removal, looking at up to 300, took 39 with the removal's own
+ * reads. Priced before the run, as its `observe` part (`RunRequestParts`).
  */
 export const ORG_REACTION_MOST = 30;
 
@@ -358,9 +361,15 @@ export async function observeOrgReaction(
       };
     }
     const overBound = listing.found.filter((found) => found.overBound === true);
+    // An object no read by creator and date covers is said apart: counted
+    // among what it could not read, it kept the one line of a run that made
+    // nothing from ever being printed.
+    const undated = listing.unread
+      .filter((unread) => unread.undated === true)
+      .map(({ objectApiName }) => objectApiName);
     const unread: ForgeSweepUnread[] = [
       ...listing.unread
-        .filter(({ reason }) => !reason.includes(CUT_WORDS))
+        .filter((one) => one.undated !== true && !one.reason.includes(CUT_WORDS))
         .map(({ objectApiName, reason }) => ({ objectApiName, reason: withoutIds(reason) })),
       ...overBound.map(({ objectApiName }) => ({
         objectApiName,
@@ -378,6 +387,7 @@ export async function observeOrgReaction(
       looked: listing.looked.length,
       notLooked: listing.notLooked?.length ?? 0,
       unread,
+      ...(undated.length > 0 ? { undated } : {}),
       ...(listing.muted ? { muted: listing.muted } : {}),
       requests: budgeted.spent(),
       ...(cut ? { cutAt: most } : {}),
@@ -407,9 +417,27 @@ export function orgReactionStopped(): RunOrgReaction {
   return notObserved('stopped', SKIP_WORDS.stopped);
 }
 
-/** "50 objects", "1 object". */
+/** "70 objects", "1 object". */
 function objectsWords(count: number): string {
   return `${count} object${count === 1 ? '' : 's'}`;
+}
+
+/**
+ * The objects no read by creator and date covers, said once: "ContentDocumentLink
+ * not looked at: it keeps no creator or creation date, and its records go with
+ * the records they belong to".
+ */
+function undatedWords(names: readonly string[]): string {
+  const one = names.length === 1;
+  return (
+    `${names.join(', ')} not looked at: ${one ? 'it keeps' : 'they keep'} no creator or ` +
+    `creation date, and ${one ? 'its' : 'their'} records go with the records they belong to`
+  );
+}
+
+/** The child objects past the bound, as both forms of the lines say them. */
+function notLookedWords(notLooked: number): string {
+  return `${notLooked} child objects not looked at`;
 }
 
 /** Records per object, as a sweep's lines name them: "Task: 20, FeedItem: 3". */
@@ -470,10 +498,20 @@ export function orgReactionLines(reaction: RunOrgReaction, later?: string): stri
     reaction.jobsUnread === undefined &&
     reaction.unread.length === 0 &&
     reaction.cutAt === undefined;
+  const undated = reaction.undated ?? [];
   if (quiet) {
+    // One line, which still says what it did not look at: the child objects
+    // past its bound, and those no read by creator and date covers.
+    const scope = [
+      `${objectsWords(reaction.looked)} looked at`,
+      ...(reaction.notLooked > 0
+        ? [`${notLookedWords(reaction.notLooked)}: --sweep-list looks at up to ${SWEEP_LOOK_BOUND}`]
+        : []),
+      ...(undated.length > 0 ? [undatedWords(undated)] : []),
+    ];
     return [
       "after the run: the target's automation made nothing tied to the run's records, and the " +
-        `run's user queued no Apex job in its window (${objectsWords(reaction.looked)} looked at)`,
+        `run's user queued no Apex job in its window (${scope.join('; ')})`,
     ];
   }
   const running = jobsStillRunning(reaction);
@@ -518,9 +556,10 @@ export function orgReactionLines(reaction: RunOrgReaction, later?: string): stri
             reaction.unread.map(({ objectApiName }) => objectApiName).join(', '),
         ]
       : []),
+    ...(undated.length > 0 ? [`  ${undatedWords(undated)}`] : []),
     `  looked at ${objectsWords(reaction.looked)}` +
       (reaction.notLooked > 0
-        ? `; ${reaction.notLooked} child objects not looked at (--sweep-list looks at up to ` +
+        ? `; ${notLookedWords(reaction.notLooked)} (--sweep-list looks at up to ` +
           `${SWEEP_LOOK_BOUND})`
         : ''),
     ...(reaction.cutAt !== undefined

@@ -1025,6 +1025,9 @@ export async function measureSyncWrite(
             ...('observeSkipped' in api && api.observeSkipped
               ? { observeSkipped: true as const }
               : {}),
+            // Said apart as seed and clone say it: the read after the run
+            // was in the price, and nothing showed what of it was that read.
+            ...(api.parts ? { parts: { ...api.parts } } : {}),
           },
         }
       : {}),

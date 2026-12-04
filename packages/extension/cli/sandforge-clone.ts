@@ -335,6 +335,8 @@ import {
 } from '../src/modules/forge/ForgeRunSweep.js';
 import { madeKept } from '../src/modules/forge/sweepTies.js';
 import {
+  INCLUDE_CHANGED_WORDS,
+  lastRemovalOf,
   readEarlierRemovals,
   removalsPath,
   runKey,
@@ -8324,7 +8326,7 @@ export function removalPlanLines(
     ...quoteCopiesLines(plan),
     heldRecordsStayLine(summary),
     args.includeChanged
-      ? 'records changed since the run go too, and what was added to them since'
+      ? INCLUDE_CHANGED_WORDS
       : 'records changed since the run stay, as do those records added since depend on ' +
         `(${ownOptionWords('--include-changed', 'removal')} takes them)`,
   ];
@@ -9569,6 +9571,9 @@ const RECORDS_LEFT_EXIT = 3;
  *   with what earlier sweeps found ({@link madeKept}).
  * @param late - What it found made late for the run, kept the same way.
  * @param sweptGone - What it said gone (`SweepParts.gone`): kept no more.
+ * @param ended - How this removal of the run's records ended, when one ran
+ *   (`lastRemovalOf`): kept while it kept records changed since the run, for
+ *   the line that takes the run back to ask `--include-changed`.
  */
 export function removalsAfter(
   run: string,
@@ -9579,6 +9584,7 @@ export function removalsAfter(
   made: Iterable<string> = [],
   late: Iterable<string> = [],
   sweptGone: Iterable<string> = [],
+  ended?: { last: RunRemovals['lastRemoval'] },
 ): RunRemovals | undefined {
   const gone = new Set(outcome.gone ?? []);
   const said = [...sweptGone];
@@ -9587,12 +9593,14 @@ export function removalsAfter(
   const findsChanged =
     kept.join() !== (earlier?.made ?? []).join() ||
     keptLate.join() !== (earlier?.late ?? []).join();
+  const last = ended ? ended.last : earlier?.lastRemoval;
   if (
     Object.keys(outcome.stamps).length === 0 &&
     !outcome.span &&
     gone.size === 0 &&
     !sweep &&
-    !findsChanged
+    !findsChanged &&
+    JSON.stringify(last) === JSON.stringify(earlier?.lastRemoval)
   ) {
     return undefined;
   }
@@ -9612,6 +9620,7 @@ export function removalsAfter(
     ...(kept.length > 0 ? { made: kept } : {}),
     ...(keptLate.length > 0 ? { late: keptLate } : {}),
     ...(earlier?.partsRemoved ? { partsRemoved: earlier.partsRemoved } : {}),
+    ...(last ? { lastRemoval: last } : {}),
   };
 }
 
@@ -10796,6 +10805,11 @@ async function removeUnderItsLock(
   // be written is said, and the removal's own outcome stands: the next one may
   // then read what this one wrote as changes since the run.
   const swept = sweep && sweepMarkOf(sweep, new Date().toISOString(), earlier?.sweep);
+  const objects = mergedUndoObjects(
+    outcome?.objects ?? [],
+    ...afterOwn.map((done) => done.objects),
+  );
+  const cancelled = outcome?.cancelled === true || afterOwn.some((done) => done.cancelled);
   const removals = removalsAfter(
     run,
     earlier,
@@ -10805,6 +10819,7 @@ async function removeUnderItsLock(
     parts?.made ?? [],
     parts?.late ?? [],
     parts?.gone ?? [],
+    outcome ? { last: lastRemovalOf(removalStatus(objects, cancelled), objects) } : undefined,
   );
   // The journal's own removal asks for every part of the run, as one.
   if (removals && inParts && !ofTheRun) {
@@ -10844,11 +10859,6 @@ async function removeUnderItsLock(
       );
     }
   }
-  const objects = mergedUndoObjects(
-    outcome?.objects ?? [],
-    ...afterOwn.map((done) => done.objects),
-  );
-  const cancelled = outcome?.cancelled === true || afterOwn.some((done) => done.cancelled);
   const status = removalStatusWithSweep(
     outcome ? removalStatus(objects, cancelled) : 'success',
     sweep,

@@ -1590,6 +1590,38 @@ describe('sandforge-clone --remove', () => {
       },
     );
 
+    it('keeps that it kept records changed since the run, for the line that takes the run back, until a removal takes them', async () => {
+      const path = file(runSummary());
+      vi.mocked(removeRunRecords).mockResolvedValueOnce({
+        objects: [
+          objectResult('Contact', 2),
+          objectResult('Account', 1, { deleted: 0, keptChanged: 1 }),
+        ],
+        cancelled: false,
+        gone: [TGT('003', 2), TGT('003', 1)],
+        left: noneLeft,
+        stamps: FIRST_STAMPS,
+        span: FIRST_SPAN,
+      });
+
+      expect(await run(['--remove', path, '--target', 'TGT'])).toBe(3);
+      expect(removalsOf(path)).toMatchObject({
+        removalLeft: [TGT('001', 1)],
+        lastRemoval: { status: 'partial', keptChanged: 1 },
+      });
+
+      vi.mocked(removeRunRecords).mockResolvedValueOnce({
+        objects: [objectResult('Account', 1)],
+        cancelled: false,
+        gone: [TGT('001', 1)],
+        left: noneLeft,
+        stamps: {},
+        span: SECOND_SPAN,
+      });
+      expect(await run(['--remove', path, '--target', 'TGT', '--include-changed'])).toBeUndefined();
+      expect(removalsOf(path)).not.toHaveProperty('lastRemoval');
+    });
+
     it("hands a second removal of the summary what the first left, as the wizard hands it a run's history", async () => {
       // Told nothing, the second removal reads the account the first dated,
       // deleting its contacts, as changed since the run, and keeps it.

@@ -375,6 +375,27 @@ describe('--left', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('gives a clone whose last removal kept records changed since the run --include-changed, and says what it takes', async () => {
+    const clone = await cloneRan(dir, 'clone-1', ORG, [
+      ['Account', fakeId('001', 1)],
+      ['Contact', fakeId('003', 1)],
+    ]);
+    await removedFromJournal(dir, clone, [fakeId('001', 1)], {
+      status: 'partial',
+      keptChanged: 1,
+    });
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    expect(out).toContain('its last removal ended partial, 1 change(s) kept');
+    expect(out).toContain(
+      `take back: ${takeBackLine({ tool: 'clone', words: ['--remove', clone, '--target', 'TGT', '--preview', '--include-changed'] })}`,
+    );
+    expect(out).toContain(
+      '--include-changed: records changed since the run go too, and what was added to them since',
+    );
+  });
+
   it('says nothing is left, exit 0, once the runs were taken back', async () => {
     runFile(
       dir,

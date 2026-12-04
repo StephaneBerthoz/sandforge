@@ -251,6 +251,131 @@ describe('observeOrgReaction', () => {
     ]);
   });
 
+  it('still says in one line that nothing happened when an object it looks at keeps no creator or creation date', async () => {
+    // Live, with the flow and the trigger off, the read made nothing and no
+    // job, and still printed its block: ContentDocumentLink, a side object
+    // every sweep looks at, keeps neither, so no dated read ever covers it.
+    const org = tiedTargetOrg(RUN_USER);
+    org.shape('Account', {});
+    org.shape('ContentDocumentLink', {
+      fields: ['Id', 'LinkedEntityId', 'ContentDocumentId', 'SystemModstamp'],
+    });
+    org.shape('AsyncApexJob', {
+      fields: ['Id', 'JobType', 'Status', 'NumberOfErrors', 'CreatedById', 'CreatedDate'],
+    });
+    org.shape('User', { fields: ['Id', 'UserType', 'CreatedById', 'CreatedDate'] });
+    org.add('Account', row(ACCOUNT, RUN_USER, DURING));
+
+    const reaction = await observeOrgReaction(
+      sweepOrg(org),
+      inputOf({ automation: { creates: [] } }),
+      options,
+    );
+
+    expect(reaction.unread).toEqual([]);
+    expect(reaction.undated).toEqual(['ContentDocumentLink']);
+    expect(reaction.looked).toBe(1);
+    expect(orgReactionLines(reaction)).toEqual([
+      "after the run: the target's automation made nothing tied to the run's records, and the " +
+        "run's user queued no Apex job in its window (1 object looked at; ContentDocumentLink " +
+        'not looked at: it keeps no creator or creation date, and its records go with the ' +
+        'records they belong to)',
+    ]);
+  });
+
+  it('says once, apart from what it could not read, the objects no dated read covers', () => {
+    const lines = orgReactionLines({
+      readAfterMs: 2_000,
+      made: [{ objectApiName: 'Task', count: 3 }],
+      late: [],
+      untied: [],
+      handWork: [],
+      jobs: [],
+      looked: 62,
+      notLooked: 0,
+      unread: [{ objectApiName: 'Asset', reason: 'INSUFFICIENT_ACCESS' }],
+      undated: ['ContentDocumentLink'],
+      requests: 24,
+    });
+
+    expect(lines.filter((line) => line.includes('ContentDocumentLink'))).toEqual([
+      '  ContentDocumentLink not looked at: it keeps no creator or creation date, and its ' +
+        'records go with the records they belong to',
+    ]);
+    expect(lines).toContain('  could not look at 1 object(s): Asset');
+  });
+
+  it('names the child objects it left in its one line, when it left some', () => {
+    expect(
+      orgReactionLines({
+        readAfterMs: 2_000,
+        made: [],
+        late: [],
+        untied: [],
+        handWork: [],
+        jobs: [],
+        looked: 70,
+        notLooked: 12,
+        unread: [],
+        requests: 22,
+      }),
+    ).toEqual([
+      "after the run: the target's automation made nothing tied to the run's records, and the " +
+        "run's user queued no Apex job in its window (70 objects looked at; 12 child objects " +
+        'not looked at: --sweep-list looks at up to 300)',
+    ]);
+  });
+
+  it("counts no contact's direct relation, which the platform writes with it, as made by the target's automation", async () => {
+    const CONTACT = id('003', 1);
+    const org = tiedTargetOrg(RUN_USER);
+    org.shape('Contact', {
+      references: { AccountId: ['Account'] },
+      children: [
+        { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
+      ],
+    });
+    org.shape('AccountContactRelation', {
+      fields: [
+        'Id',
+        'IsDirect',
+        'CreatedById',
+        'CreatedDate',
+        'LastModifiedDate',
+        'LastModifiedById',
+      ],
+      references: { AccountId: ['Account'], ContactId: ['Contact'] },
+    });
+    org.shape('Account', {});
+    org.shape('AsyncApexJob', {
+      fields: ['Id', 'JobType', 'Status', 'NumberOfErrors', 'CreatedById', 'CreatedDate'],
+    });
+    org.shape('User', { fields: ['Id', 'UserType', 'CreatedById', 'CreatedDate'] });
+    org.add('Contact', row(CONTACT, RUN_USER, DURING, { AccountId: ACCOUNT }));
+    org.add(
+      'AccountContactRelation',
+      row(id('07k', 1), RUN_USER, DURING, {
+        IsDirect: true,
+        AccountId: ACCOUNT,
+        ContactId: CONTACT,
+      }),
+    );
+
+    const reaction = await observeOrgReaction(
+      sweepOrg(org),
+      inputOf({
+        created: [{ objectApiName: 'Contact', ids: [CONTACT] }],
+        remap: new Set([CONTACT.slice(0, 15)]),
+        automation: { creates: [] },
+      }),
+      options,
+    );
+
+    expect(reaction.made).toEqual([]);
+    expect(reaction.unread).toEqual([]);
+    expect(orgReactionLines(reaction)).toHaveLength(1);
+  });
+
   it('keeps the jobs and says it cut when its budget of requests runs out', async () => {
     const org = orgAfterRun();
 
@@ -269,14 +394,16 @@ describe('observeOrgReaction', () => {
   });
 
   it('looks at no more objects than its bound, and counts those it left', async () => {
-    const org = orgAfterRun(80);
+    const org = orgAfterRun(100);
 
     const reaction = await observeOrgReaction(sweepOrg(org), inputOf(), {
       ...options,
       most: 1_000,
     });
 
-    expect(ORG_REACTION_LOOK_BOUND).toBe(50);
+    // Measured live: a run of accounts reaches 63 objects, which 70 holds whole.
+    expect(ORG_REACTION_LOOK_BOUND).toBe(70);
+    expect(ORG_REACTION_MOST).toBe(30);
     expect(reaction.looked).toBe(ORG_REACTION_LOOK_BOUND);
     expect(reaction.notLooked).toBeGreaterThan(30);
     expect(org.queries.filter((soql) => soql.startsWith('SELECT COUNT()'))).toHaveLength(

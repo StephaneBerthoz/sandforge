@@ -1916,7 +1916,9 @@ function soqlLiteral(value: unknown): string {
  * again it is refused — "the contact already has a relationship with this
  * account" — and the refusal names no record to link to. The payloads carry
  * target ids already; a relation is direct when the target holds one for the
- * same account and contact.
+ * same account and contact. An id is matched by its first fifteen
+ * characters, the same record whichever length it is written in: a sweep
+ * keeps the lookups of what it found so.
  */
 export async function directAccountContactRelations(
   query: SoqlQuery,
@@ -1931,6 +1933,8 @@ export async function directAccountContactRelations(
     ),
   ];
   if (contactIds.length === 0) return found;
+  const pairOf = (account: unknown, contact: unknown): string =>
+    `${String(account).slice(0, 15)}|${String(contact).slice(0, 15)}`;
   const byPair = new Map<string, string>();
   for (let i = 0; i < contactIds.length; i += DIRECT_RELATION_CHUNK) {
     const inList = contactIds
@@ -1943,12 +1947,12 @@ export async function directAccountContactRelations(
     );
     for (const row of rows) {
       if (typeof row['Id'] === 'string') {
-        byPair.set(`${String(row['AccountId'])}|${String(row['ContactId'])}`, row['Id']);
+        byPair.set(pairOf(row['AccountId'], row['ContactId']), row['Id']);
       }
     }
   }
   records.forEach((r, i) => {
-    const id = byPair.get(`${String(r['AccountId'])}|${String(r['ContactId'])}`);
+    const id = byPair.get(pairOf(r['AccountId'], r['ContactId']));
     if (id) found.set(i, id);
   });
   return found;

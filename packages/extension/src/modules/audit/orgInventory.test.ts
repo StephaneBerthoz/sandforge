@@ -348,6 +348,31 @@ describe('readOrgInventory: clones', () => {
     });
   });
 
+  it('gives a clone whose last removal kept records changed since the run the line that removal asks for, with --include-changed', async () => {
+    // Live, the removal ended PARTIAL, "Account: 1 kept, changed since the
+    // run", and --left printed the same --preview line as before it.
+    const path = await cloneRan(journal, 'sandforge-clone-1', ORG, [
+      ['Account', fakeId('001', 1)],
+      ['Contact', fakeId('003', 1)],
+    ]);
+    await removedFromJournal(journal, path, [fakeId('001', 1)], {
+      status: 'partial',
+      keptChanged: 1,
+    });
+
+    const { rows } = await read();
+
+    expect(rows[0]).toMatchObject({
+      lastRemoval: { status: 'partial', kept: 1 },
+      takeBack: {
+        command: {
+          tool: 'clone',
+          words: ['--remove', path, '--target', 'TGT', '--preview', '--include-changed'],
+        },
+      },
+    });
+  });
+
   it('leaves out a clone whose journal’s removal took every record, and the clones of another org', async () => {
     const path = await cloneRan(journal, 'removed', ORG, [['Account', fakeId('001', 1)]]);
     await removedFromJournal(journal, path, []);
@@ -487,9 +512,51 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
       takeBack: { command: { tool: 'env', words: ['destroy', '--org', 'TGT'] } },
     });
     expect(env?.runs?.map((run) => run.runId)).toEqual(['env-seed-1']);
-    // Not listed apart: under its environment alone. The destroyed one's run is its own.
+    // Not listed apart: under its environment alone. The destroyed one's run
+    // went with it, and is no run of the command line either.
     expect(rows.filter((row) => row.runId === 'env-seed-1')).toEqual([]);
     expect(rows.find((row) => row.runId === 'gone')).toBeUndefined();
+    expect(rows.filter((row) => row.runId === 'env-seed-2')).toEqual([]);
+  });
+
+  it('never lists the run of an environment destroyed as a run of the command line, its removal kept by the environment', async () => {
+    // Live, the seed of a destroyed environment came back as a seed of the
+    // command line, all it created "left", the removal that took it filed in
+    // the environment's folder and not beside the run's file.
+    runFile(
+      journal,
+      'seed-runs',
+      'env-seed-gone',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [
+        ['Contact', [fakeId('003', 1)]],
+        ['Account', [fakeId('001', 1)]],
+      ],
+    );
+    envSeeded(journal, ORG, 'gone', 'env-seed-gone', 'destroyed', { takenBack: true });
+
+    const { rows } = await read();
+
+    expect(rows.filter((row) => row.runId === 'env-seed-gone')).toEqual([]);
+    expect(rows.find((row) => row.kind === 'environment')).toBeUndefined();
+    expect(rows.filter(leavesSome)).toEqual([]);
+  });
+
+  it('leaves out a run of an environment its replace took back, and lists the one that holds', async () => {
+    runFile(journal, 'seed-runs', 'env-seed-old', { targetOrgId: ORG, targetOrganizationId: ORG }, [
+      ['Contact', [fakeId('003', 1)]],
+    ]);
+    runFile(journal, 'seed-runs', 'env-seed-new', { targetOrgId: ORG, targetOrganizationId: ORG }, [
+      ['Contact', [fakeId('003', 2)]],
+    ]);
+    envSeeded(journal, ORG, 'qa', 'env-seed-new', 'applied', { replaced: 'env-seed-old' });
+
+    const { rows } = await read();
+
+    const env = rows.find((row) => row.kind === 'environment');
+    expect(env?.runs?.map((run) => run.runId)).toEqual(['env-seed-new']);
+    expect(env?.objects).toEqual([{ objectApiName: 'Contact', left: 1 }]);
+    expect(rows.filter((row) => row.runId === 'env-seed-old')).toEqual([]);
   });
 
   it('lists the assignments a mute made and no release took back, and says a lease that holds as muting now', async () => {

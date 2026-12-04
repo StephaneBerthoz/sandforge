@@ -99,11 +99,15 @@ export async function cloneRan(
   return journals.pathOf(journalId);
 }
 
-/** What `sandforge clone --remove <journal>` keeps beside the journal once it left `left`. */
+/**
+ * What `sandforge clone --remove <journal>` keeps beside the journal once it
+ * left `left`, and, when it kept records changed since the run, how it ended.
+ */
 export async function removedFromJournal(
   root: string,
   path: string,
   left: string[],
+  lastRemoval?: { status: 'partial' | 'failure'; keptChanged: number },
 ): Promise<void> {
   const read = await nodeRunJournal(root).readAt(path, 'all');
   if (!read) throw new Error(`${path} is no journal`);
@@ -116,6 +120,7 @@ export async function removedFromJournal(
       removalStamps: {},
       removalSpans: [],
       removalLeft: left,
+      ...(lastRemoval ? { lastRemoval } : {}),
     }),
   );
 }
@@ -181,13 +186,18 @@ export function usersRun(
   );
 }
 
-/** An environment's state in `<journal>/env`, one seed resource whose run is `runId`. */
+/**
+ * An environment's state in `<journal>/env`, one seed resource whose run is
+ * `runId`: taken back whole when `takenBack` says so, as a destroy marks it,
+ * and after `replaced`, an earlier run of the resource its replace took back.
+ */
 export function envSeeded(
   journal: string,
   organizationId: string,
   env: string,
   runId: string,
   status: 'applied' | 'destroyed',
+  more: { takenBack?: true; replaced?: string } = {},
 ): void {
   const folder = join(journal, 'env', organizationKey(organizationId), env);
   mkdirSync(folder, { recursive: true });
@@ -213,14 +223,29 @@ export function envSeeded(
         dependsOn: [],
         status,
         runs: [
+          ...(more.replaced !== undefined
+            ? [
+                {
+                  n: 1,
+                  script: 'sandforge-seed',
+                  runId: more.replaced,
+                  startedAt: '2026-12-01T09:00:00.000Z',
+                  endedAt: '2026-12-01T09:05:00.000Z',
+                  exitCode: 0,
+                  objects: [{ objectApiName: 'Contact', created: 1, refused: 0 }],
+                  takenBack: true,
+                },
+              ]
+            : []),
           {
-            n: 1,
+            n: more.replaced !== undefined ? 2 : 1,
             script: 'sandforge-seed',
             runId,
             startedAt: '2026-12-01T10:00:00.000Z',
             endedAt: '2026-12-01T10:05:00.000Z',
             exitCode: 0,
             objects: [{ objectApiName: 'Contact', created: 1, refused: 0 }],
+            ...(more.takenBack ? { takenBack: true } : {}),
           },
         ],
       },
