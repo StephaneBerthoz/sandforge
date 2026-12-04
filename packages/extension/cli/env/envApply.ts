@@ -1512,22 +1512,19 @@ function maskEnd(
   return ran === DONE_EXIT ? { status: 'applied', counts: DONE_EXIT, stops: false } : ended;
 }
 
-/** A masking's step objects: per object what it masked, what the org refused, and the snapshot it took first. */
+/**
+ * A masking's step objects: per object what it masked and what the org
+ * refused. The snapshot it took first is the step's (`snapshot`): put on its
+ * first object, it read as that object's alone.
+ */
 function maskObjects(masking: MaskRunCount | undefined): EnvStepObject[] {
-  return (masking?.objects ?? []).map((object, i) => ({
+  return (masking?.objects ?? []).map((object) => ({
     object: object.object,
     created: 0,
     refused: object.refused,
     deleted: 0,
     kept: 0,
     masked: object.masked,
-    ...(i === 0 && masking?.snapshotId !== undefined
-      ? {
-          reason:
-            `snapshot ${masking.snapshotId} of the values it wrote over, taken first, kept on ` +
-            'this machine until destroy deletes it',
-        }
-      : {}),
   }));
 }
 
@@ -1980,6 +1977,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           // seed's "Contact 4 lookup(s) that do not hold" read as Account's,
           // and took the place of what the org refused of Account.
           ...(ended.short !== undefined ? { reason: ended.short.slice(0, 4_000) } : {}),
+          ...(masking?.snapshotId !== undefined ? { snapshot: masking.snapshotId } : {}),
           ...(outcome.verification !== undefined ? { verification: outcome.verification } : {}),
         });
         if (ended.short !== undefined) deps.say(`${step.resource}: ${ended.short}`);
@@ -2246,6 +2244,12 @@ export function runResultLines(
       );
       if (step.refusal !== undefined) lines.push(`      ${step.refusal}`);
       if (step.reason !== undefined) lines.push(`      ${step.resource}: ${step.reason}`);
+      if (step.snapshot !== undefined) {
+        lines.push(
+          `      ${step.resource}: snapshot ${step.snapshot} of the values it wrote over, taken ` +
+            'first, kept on this machine until destroy deletes it',
+        );
+      }
       for (const object of step.objects) {
         if (object.reason !== undefined) lines.push(`      ${object.object}: ${object.reason}`);
       }

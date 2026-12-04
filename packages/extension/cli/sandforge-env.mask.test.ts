@@ -342,22 +342,22 @@ describe('a mask resource', () => {
     });
     expect(run?.snapshotId).toMatch(/-snapshot$/);
     expect(snapshotsIn(await storeDirOf())).toEqual([run?.snapshotId]);
+    // The snapshot is the resource's, never its first object's.
     expect(applied.result.steps).toEqual([
       expect.objectContaining({
         resource: 'customers',
         phase: 'run',
         script: 'sandforge-dataops',
         status: 'applied',
-        objects: [
-          expect.objectContaining({
-            object: 'Contact',
-            created: 0,
-            masked: 2,
-            reason: `snapshot ${run?.snapshotId} of the values it wrote over, taken first, kept on this machine until destroy deletes it`,
-          }),
-        ],
+        snapshot: run?.snapshotId,
+        objects: [{ object: 'Contact', created: 0, refused: 0, deleted: 0, kept: 0, masked: 2 }],
       }),
     ]);
+    expect(applied.said).toContain(
+      `\n      customers: snapshot ${run?.snapshotId} of the values it wrote over, taken first, ` +
+        'kept on this machine until destroy deletes it\n',
+    );
+    expect(applied.said).not.toContain('Contact: snapshot');
     // The rules it was given, in the store of the resource, the line naming both.
     expect(maskings()).toEqual([
       expect.arrayContaining(['--rules', '--store', await storeDirOf(), '--yes', '--json']),

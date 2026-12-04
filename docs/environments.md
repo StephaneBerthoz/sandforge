@@ -456,7 +456,7 @@ warning: this machine keeps no state of uat-masked on uat: records an earlier ap
 customers: run 1 (create)
 
   customers masking 1: exit 0, applied  Contact 3 masked
-      Contact: snapshot cli-dataops-anonymize-1792918860000-a1b2c3-snapshot of the values it wrote over, taken first, kept on this machine until destroy deletes it
+      customers: snapshot cli-dataops-anonymize-1792918860000-a1b2c3-snapshot of the values it wrote over, taken first, kept on this machine until destroy deletes it
 apply: success; state serial 2
 ```
 
@@ -508,7 +508,7 @@ data storage: about 0 MB, 5 MB left
 customers: run 2 (replace)
 
   customers masking 2: exit 0, applied  Contact 4 masked
-      Contact: snapshot cli-dataops-anonymize-1792918980000-a1b2c3-snapshot of the values it wrote over, taken first, kept on this machine until destroy deletes it
+      customers: snapshot cli-dataops-anonymize-1792918980000-a1b2c3-snapshot of the values it wrote over, taken first, kept on this machine until destroy deletes it
 apply: success; state serial 4
 ```
 
@@ -874,7 +874,7 @@ contacts: verifying run 1
 apply: success; state serial 4
 ```
 
-It plans first, then, on a terminal, asks for the org's alias to be typed exactly as `--org` gives it -- `Type pool-1 to apply case-flow to it as planned:` --; with no terminal and no `--yes`, as in a CI step, it stops at the question, exit `2`, having written nothing. `--org` takes the org's alias, or the username it stands for, as `sf` does; an org `sf` does not know is refused before anything is read from it (`sf does not know …`), exit `1`. Before each run starts, the state names it; once it ends, the state says how. With `--json`, each step of the answer carries its script's exit code and its own `--json` answer, and, for a step its script refused or failed, why, in the script's own words, under `refusal`: what its answer says, or else the last line it said on stderr -- a clone its count gate refuses before its first write says it there alone. Each resource it did not run is named, with why, under `skipped` and in its last lines: `not run, it depends on accounts (partial)` when what it depends on was not applied whole, `not run, the apply stopped at accounts` when a step before it failed or was refused and the apply stopped there. Applied again, it writes nothing:
+It plans first, then, on a terminal, asks for the org's alias to be typed exactly as `--org` gives it -- `Type pool-1 to apply case-flow to it as planned:` --; with no terminal and no `--yes`, as in a CI step, it stops at the question, exit `2`, having written nothing. `--org` takes the org's alias, or the username it stands for, as `sf` does; an org `sf` does not know is refused before anything is read from it (`sf does not know …`), exit `1`. Before each run starts, the state names it; once it ends, the state says how. With `--json`, each step of the answer carries its script's exit code and its own `--json` answer, and, for a step its script refused or failed, why, in the script's own words, under `refusal`: what its answer says, or else the last line it said on stderr -- a clone its count gate refuses before its first write says it there alone. Each resource it did not run is named, with why, under `skipped` and in its last lines: `not run, it depends on accounts (partial)` when what it depends on was not applied whole, `not run, the apply stopped at accounts` when a step before it failed or was refused and the apply stopped there. A masking's step names the snapshot it took first under `snapshot`. Applied again, it writes nothing:
 
 <!-- replay: then -->
 
@@ -1518,7 +1518,7 @@ audits: reading the org, nothing written
       jane.qa@acme.com.uat: address awaiting its owner's confirmation — Salesforce sent the link to it; until it is clicked (72 h), the address stays .invalid
       paul.qa@acme.com.uat: address awaiting its owner's confirmation — Salesforce sent the link to it; until it is clicked (72 h), the address stays .invalid
   customers masking 1: exit 0, applied  Contact 4 masked
-      Contact: snapshot cli-dataops-anonymize-1793048670000-a1b2c3-snapshot of the values it wrote over, taken first, kept on this machine until destroy deletes it
+      customers: snapshot cli-dataops-anonymize-1793048670000-a1b2c3-snapshot of the values it wrote over, taken first, kept on this machine until destroy deletes it
   test-data replay 1: exit 0, applied  Account 2, Contact 2 created; 0 records kept their owner, 0 went to you
   checkpoint once applied: exit 0, taken ck-20261026-210530-a1b2
 audits: 2 scheduled job(s) no longer run, 3 endpoint(s) still name production (below)

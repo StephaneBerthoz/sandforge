@@ -939,6 +939,12 @@ export interface EnvStepResult {
    * resource, never of one of its objects.
    */
   reason?: string;
+  /**
+   * A masking run's: the snapshot of the values it wrote over, taken before
+   * its first write, kept on this machine until destroy deletes it. Of the
+   * resource, never of one of its objects.
+   */
+  snapshot?: string;
   /** A masking run asked to verify itself (`verify: true`): what its verification found. */
   verification?: EnvStepVerification;
 }

@@ -2652,11 +2652,15 @@ describe('saved plans, outputs and the reason of a step, on the page', () => {
   it('says each resource an apply did not run is named under skipped, with where it stopped, as the apply names it', () => {
     expect(APPLY).toContain('why: `the apply stopped at ${stoppedAt}`');
     expect(APPLY).toContain('lines.push(`  ${skip.resource}: not run, ${skip.why}`)');
+    expect(APPLY).toContain(
+      '...(masking?.snapshotId !== undefined ? { snapshot: masking.snapshotId } : {}),',
+    );
     const apply = section(DOC, '### Apply it: `apply`');
     expect(apply).toContain('Each resource it did not run is named, with why, under `skipped`');
     expect(apply).toContain(
       '`not run, the apply stopped at accounts` when a step before it failed',
     );
+    expect(apply).toContain("A masking's step names the snapshot it took first under `snapshot`");
   });
 });
 
