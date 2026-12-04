@@ -1027,6 +1027,52 @@ describe('what the plan and the destroy say', () => {
       "it masks again what its condition selects, the records it masked before a second time, and takes nothing back first: the values they held before any masking stay only in snapshot s1-snapshot, run 1's, which destroy deletes",
     );
   });
+
+  describe('of runs that answered without a snapshot', () => {
+    /** A run that ended as `exitCode` says, its answer kept, naming `snapshotId` if given. */
+    const ran = (n: number, exitCode: number, snapshotId?: string) => ({
+      n,
+      script: 'sandforge-dataops' as const,
+      startedAt: `2026-10-25T09:0${n}:00.000Z`,
+      exitCode,
+      summary: `runs/customers/${n}.summary.json`,
+      ...(snapshotId !== undefined ? { snapshotId } : {}),
+      objects: [],
+    });
+
+    it('names no snapshot after a run refused before its first write, and says the run was refused', () => {
+      const refused = { runs: [ran(1, 1)] };
+      expect(maskReplaceWords(refused)).toBe(
+        'it masks what its condition selects, which no run of it masked: run 1 was refused before its first write, and took no snapshot',
+      );
+      expect(maskDeleteWhy('destroy', 'customers', refused, { alias: 'pool-1', store: '/s' })).toBe(
+        'taken back by destroy: no run of it masked a record (run 1 was refused before its first write, and took no snapshot), and its store, /s, is deleted from this machine',
+      );
+    });
+
+    it('says a run that found no record to mask took no snapshot', () => {
+      expect(maskReplaceWords({ runs: [ran(1, 0)] })).toBe(
+        'it masks what its condition selects, which no run of it masked: run 1 found no record to mask, and took no snapshot',
+      );
+    });
+
+    it('names the snapshot of the first run that took one, past a run refused before it', () => {
+      const runs = { runs: [ran(1, 1), ran(2, 0, 's2-snapshot')] };
+      expect(maskReplaceWords(runs)).toContain(
+        "the values they held before any masking stay only in snapshot s2-snapshot, run 2's",
+      );
+      expect(maskDeleteWhy('apply', 'customers', runs, { alias: 'pool-1', store: '/s' })).toContain(
+        '--restore s2-snapshot --store /s',
+      );
+    });
+
+    it('still names the snapshot a run stopped or unanswered may have left in its store', () => {
+      const { n, script, startedAt, exitCode, objects } = ran(1, 1);
+      const unanswered = { n, script, startedAt, exitCode, objects };
+      expect(maskReplaceWords({ runs: [unanswered] })).toContain('the snapshot run 1 took');
+      expect(maskReplaceWords({ runs: [ran(1, 130)] })).toContain('the snapshot run 1 took');
+    });
+  });
 });
 
 describe('the store a destroy deletes', () => {

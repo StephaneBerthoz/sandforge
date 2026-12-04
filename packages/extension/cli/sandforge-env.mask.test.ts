@@ -594,6 +594,25 @@ describe('a mask resource', () => {
     expect(ran.said).toContain('\n  own: not run, the apply stopped at customers\n');
   });
 
+  it('plans again a masking refused before its first write as one that took no snapshot, never naming one', async () => {
+    writeFile(twoMaskings());
+    await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner: refusingAutomation });
+    const run1 = (await stateOf()).state?.resources['customers']?.runs[0];
+    expect(run1).toMatchObject({ n: 1, exitCode: 1, objects: [] });
+    expect(run1?.snapshotId).toBeUndefined();
+    expect(snapshotsIn(await storeDirOf())).toEqual([]);
+
+    const { plan: planned } = await plan();
+
+    const customers = planned.actions.find((action) => action.resource === 'customers');
+    expect(customers).toMatchObject({ action: 'replace' });
+    expect(customers?.why).toBe(
+      'replaced: its last masking failed; it masks what its condition selects, which no run of ' +
+        'it masked: run 1 was refused before its first write, and took no snapshot',
+    );
+    expect(customers?.why).not.toMatch(/snapshot run|stay only in/);
+  });
+
   it('carries a masking the script refused before its first write into the step, in the words it said on stderr', async () => {
     // A store that cannot be opened: the script refuses before it reads a record.
     const blocked = join(dir, 'not-a-folder');

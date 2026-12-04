@@ -81,6 +81,8 @@ import { attestationJson, attestationOf } from '../../../src/modules/dataops/mas
 import type { RunnableScript } from '../../scriptRunner.js';
 import { isMaskingVerification } from '../../verificationWords.js';
 import { commandOf, typedWord } from '../../invocation.js';
+import { DONE_EXIT } from '../../exitCodes.js';
+import { STOP_SIGNALS, stopExitCode } from '../../stopSignals.js';
 import {
   canonicalJson,
   codesSaidIn,
@@ -1114,11 +1116,49 @@ export function maskNotes(
   ];
 }
 
-/** The first run of a resource not taken back: the one whose snapshot holds the values before any masking. */
+/**
+ * Whether a run took no snapshot, as the state says it. The script's answer
+ * names the snapshot a run took, its failure's too: a run that answered,
+ * ended, and named none took none, and wrote nothing — refused before its
+ * first write, or with no record to mask. One that never answered, or that a
+ * stop ended, may have left one in its store.
+ */
+function tookNoSnapshot(run: EnvRun): boolean {
+  return (
+    run.snapshotId === undefined &&
+    run.summary !== undefined &&
+    run.exitCode !== undefined &&
+    !STOP_SIGNALS.some((signal) => stopExitCode(signal) === run.exitCode)
+  );
+}
+
+/**
+ * The first run of a resource not taken back that took a snapshot, or may
+ * have: the one whose snapshot holds the values before any masking. A run
+ * refused before its first write took none, and is never it.
+ */
 function firstRunOf(
   kept: Pick<EnvResourceState, 'runs'>,
 ): EnvResourceState['runs'][number] | undefined {
-  return kept.runs.find((run) => run.takenBack !== true);
+  return kept.runs.find((run) => run.takenBack !== true && !tookNoSnapshot(run));
+}
+
+/**
+ * Of a resource none of whose runs took a snapshot, what its last came to:
+ * the plan after a masking refused before its first write named "the
+ * snapshot run 1 took", which nobody took.
+ */
+function noSnapshotWords(kept: Pick<EnvResourceState, 'runs'>): string | undefined {
+  const runs = kept.runs.filter((run) => run.takenBack !== true);
+  const last = runs.at(-1);
+  if (last === undefined || !runs.every(tookNoSnapshot)) return undefined;
+  return (
+    `run ${last.n} ` +
+    (last.exitCode === DONE_EXIT
+      ? 'found no record to mask'
+      : 'was refused before its first write') +
+    ', and took no snapshot'
+  );
 }
 
 /** The snapshot the first run of a resource took, as a plan names it. */
@@ -1133,9 +1173,14 @@ function firstSnapshotOf(kept: Pick<EnvResourceState, 'runs'>): string {
 
 /**
  * What a replace of a mask resource keeps, said after why: it masks again,
- * over what it masked, and takes nothing back first.
+ * over what it masked, and takes nothing back first. One none of whose runs
+ * masked a record masks for the first time, and no snapshot is named.
  */
 export function maskReplaceWords(kept: Pick<EnvResourceState, 'runs'>): string {
+  const none = noSnapshotWords(kept);
+  if (none !== undefined) {
+    return `it masks what its condition selects, which no run of it masked: ${none}`;
+  }
   return (
     'it masks again what its condition selects, the records it masked before a second time, ' +
     'and takes nothing back first: the values they held before any masking stay only in ' +
@@ -1186,6 +1231,14 @@ export function maskDeleteWhy(
   place: MaskPlace,
 ): string {
   const first = firstRunOf(kept)?.snapshotId;
+  const none = noSnapshotWords(kept);
+  if (none !== undefined) {
+    return (
+      `${verb === 'destroy' ? 'taken back by destroy' : 'in the state, gone from the file'}: ` +
+      `no run of it masked a record (${none}), and its store, ${storeWords(resource, place)}, ` +
+      'is deleted from this machine'
+    );
+  }
   return (
     `${verb === 'destroy' ? 'taken back by destroy, which never unmasks' : 'in the state, gone from the file'}: ` +
     `its records stay masked, and its store, ${storeWords(resource, place)}, is deleted from ` +

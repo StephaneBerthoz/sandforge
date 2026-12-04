@@ -2425,6 +2425,11 @@ describe('the mask resource, on the page', () => {
       ],
       [
         MASK_KIND,
+        "'was refused before its first write'",
+        'A run refused before its first write took no snapshot: the plan says so, and names none',
+      ],
+      [
+        MASK_KIND,
         'await rm(dir, { recursive: true, force: true });',
         'delete its store, its snapshots with it',
       ],
