@@ -2806,8 +2806,8 @@
         "object_one": "{{object}}: {{formatted}} Abschnitt mit höchstens {{size}} Datensätzen",
         "object_other": "{{object}}: {{formatted}} Abschnitte mit höchstens {{size}} Datensätzen",
         "approximate": "(nach der eigenen Zahl der Org, ungefähr: Sie hat das Zählen aufgegeben)",
-        "requests": "Anfragen: etwa {{requests}} (Sicherungen {{nSnapshots}}, Aktualisierungen {{updates}}, Lesevorgänge {{reads}}) von den {{remaining}}, die der Org heute bleiben: {{verdict}}",
-        "requestsUnread": "Anfragen: etwa {{requests}} (Sicherungen {{nSnapshots}}, Aktualisierungen {{updates}}, Lesevorgänge {{reads}}). Was der Org heute bleibt, wurde nicht gelesen.",
+        "requests": "Anfragen: etwa {{requests}} (Sicherungen {{snapshots}}, Aktualisierungen {{updates}}, Lesevorgänge {{reads}}) von den {{remaining}}, die der Org heute bleiben: {{verdict}}",
+        "requestsUnread": "Anfragen: etwa {{requests}} (Sicherungen {{snapshots}}, Aktualisierungen {{updates}}, Lesevorgänge {{reads}}). Was der Org heute bleibt, wurde nicht gelesen.",
         "verdict": {
           "fits": "Sie reichen.",
           "near": "knapp an dem, was bleibt.",

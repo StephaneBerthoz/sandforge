@@ -2806,8 +2806,8 @@
         "object_one": "{{object}} : {{formatted}} tranche de {{size}} enregistrements au plus",
         "object_other": "{{object}} : {{formatted}} tranches de {{size}} enregistrements au plus",
         "approximate": "(d'après le chiffre de l'org elle-même, approximatif : elle a renoncé à compter)",
-        "requests": "Requêtes : environ {{requests}} (sauvegardes {{nSnapshots}}, mises à jour {{updates}}, lectures {{reads}}) sur les {{remaining}} qui restent aujourd'hui à l'org : {{verdict}}",
-        "requestsUnread": "Requêtes : environ {{requests}} (sauvegardes {{nSnapshots}}, mises à jour {{updates}}, lectures {{reads}}). Ce qui reste aujourd'hui à l'org n'a pas été lu.",
+        "requests": "Requêtes : environ {{requests}} (sauvegardes {{snapshots}}, mises à jour {{updates}}, lectures {{reads}}) sur les {{remaining}} qui restent aujourd'hui à l'org : {{verdict}}",
+        "requestsUnread": "Requêtes : environ {{requests}} (sauvegardes {{snapshots}}, mises à jour {{updates}}, lectures {{reads}}). Ce qui reste aujourd'hui à l'org n'a pas été lu.",
         "verdict": {
           "fits": "elles tiennent.",
           "near": "près de ce qui reste.",

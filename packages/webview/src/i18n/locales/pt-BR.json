@@ -2806,8 +2806,8 @@
         "object_one": "{{object}}: {{formatted}} parte de no máximo {{size}} registros",
         "object_other": "{{object}}: {{formatted}} partes de no máximo {{size}} registros",
         "approximate": "(pelo número da própria org, aproximado: ela desistiu de contar)",
-        "requests": "Requisições: cerca de {{requests}} (backups {{nSnapshots}}, atualizações {{updates}}, leituras {{reads}}) das {{remaining}} que restam hoje à org: {{verdict}}",
-        "requestsUnread": "Requisições: cerca de {{requests}} (backups {{nSnapshots}}, atualizações {{updates}}, leituras {{reads}}). O que resta hoje à org não foi lido.",
+        "requests": "Requisições: cerca de {{requests}} (backups {{snapshots}}, atualizações {{updates}}, leituras {{reads}}) das {{remaining}} que restam hoje à org: {{verdict}}",
+        "requestsUnread": "Requisições: cerca de {{requests}} (backups {{snapshots}}, atualizações {{updates}}, leituras {{reads}}). O que resta hoje à org não foi lido.",
         "verdict": {
           "fits": "cabem.",
           "near": "perto do que resta.",

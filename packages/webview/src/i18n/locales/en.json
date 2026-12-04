@@ -2806,8 +2806,8 @@
         "object_one": "{{object}}: {{formatted}} slice of up to {{size}} records",
         "object_other": "{{object}}: {{formatted}} slices of up to {{size}} records",
         "approximate": "(from the org's own figure, approximate: it gave up counting)",
-        "requests": "Requests: about {{requests}} (backups {{nSnapshots}}, updates {{updates}}, reads {{reads}}) of the {{remaining}} the org has left today: {{verdict}}",
-        "requestsUnread": "Requests: about {{requests}} (backups {{nSnapshots}}, updates {{updates}}, reads {{reads}}). What the org has left today was not read.",
+        "requests": "Requests: about {{requests}} (backups {{snapshots}}, updates {{updates}}, reads {{reads}}) of the {{remaining}} the org has left today: {{verdict}}",
+        "requestsUnread": "Requests: about {{requests}} (backups {{snapshots}}, updates {{updates}}, reads {{reads}}). What the org has left today was not read.",
         "verdict": {
           "fits": "they fit.",
           "near": "close to what is left.",

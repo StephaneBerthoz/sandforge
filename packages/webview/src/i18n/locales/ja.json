@@ -2588,8 +2588,8 @@
         "lead_other": "{{objects}} は 1 つのバックアップが保持できるより多くの行を持っています。「先に値を保持して、リストアで元に戻せるようにする」をオンにすると、「適用」は分割してマスクし、各分割をマスク直前にバックアップします。実行の見積もり:",
         "object_other": "{{object}}：最大 {{size}} 件の分割 {{formatted}} 個",
         "approximate": "（組織自身の概数です。組織が件数の集計を中止しました）",
-        "requests": "リクエスト: 約 {{requests}} 件（バックアップ {{nSnapshots}}、更新 {{updates}}、読み取り {{reads}}）。組織の本日の残り {{remaining}} 件に対して: {{verdict}}",
-        "requestsUnread": "リクエスト: 約 {{requests}} 件（バックアップ {{nSnapshots}}、更新 {{updates}}、読み取り {{reads}}）。組織の本日の残りは読み取れませんでした。",
+        "requests": "リクエスト: 約 {{requests}} 件（バックアップ {{snapshots}}、更新 {{updates}}、読み取り {{reads}}）。組織の本日の残り {{remaining}} 件に対して: {{verdict}}",
+        "requestsUnread": "リクエスト: 約 {{requests}} 件（バックアップ {{snapshots}}、更新 {{updates}}、読み取り {{reads}}）。組織の本日の残りは読み取れませんでした。",
         "verdict": {
           "fits": "収まります。",
           "near": "残りに近い量です。",

@@ -2806,8 +2806,8 @@
         "object_one": "{{object}}: {{formatted}} tramo de {{size}} registros como máximo",
         "object_other": "{{object}}: {{formatted}} tramos de {{size}} registros como máximo",
         "approximate": "(según la cifra propia de la org, aproximada: dejó de contar)",
-        "requests": "Solicitudes: unas {{requests}} (respaldos {{nSnapshots}}, actualizaciones {{updates}}, lecturas {{reads}}) de las {{remaining}} que le quedan hoy a la org: {{verdict}}",
-        "requestsUnread": "Solicitudes: unas {{requests}} (respaldos {{nSnapshots}}, actualizaciones {{updates}}, lecturas {{reads}}). No se leyó lo que le queda hoy a la org.",
+        "requests": "Solicitudes: unas {{requests}} (respaldos {{snapshots}}, actualizaciones {{updates}}, lecturas {{reads}}) de las {{remaining}} que le quedan hoy a la org: {{verdict}}",
+        "requestsUnread": "Solicitudes: unas {{requests}} (respaldos {{snapshots}}, actualizaciones {{updates}}, lecturas {{reads}}). No se leyó lo que le queda hoy a la org.",
         "verdict": {
           "fits": "caben.",
           "near": "cerca de lo que queda.",
