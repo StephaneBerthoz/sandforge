@@ -6,7 +6,7 @@
     "packages/extension/cli/sandforge-sync.ts": 4879,
     "packages/extension/cli/sandforge-seed.ts": 4546,
     "packages/extension/src/modules/forge/ForgeExecutor.ts": 20468,
-    "packages/extension/src/bridge/handlers/ForgeHandler.ts": 10351,
+    "packages/extension/src/bridge/handlers/ForgeHandler.ts": 10353,
     "packages/extension/src/bridge/handlers/DataOpsHandler.ts": 8700,
     "packages/extension/src/bridge/handlers/FrozenDatasetHandler.ts": 7660,
     "packages/extension/src/modules/frozendataset/FrozenDatasetLoader.ts": 7219,
