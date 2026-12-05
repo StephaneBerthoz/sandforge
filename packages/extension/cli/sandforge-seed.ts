@@ -69,6 +69,7 @@ import {
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../src/core/engine/RetryableOperation.js';
 import { seedInsert, type SeedInsertConnection } from '../src/modules/seed/seedInsert.js';
+import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
 import { ACCOUNT, leftOutForAccountKind } from '../src/core/common/platformRecords.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
 import { LOCALE_DATA } from '../src/modules/seed/LocaleData.js';
@@ -2700,6 +2701,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     retry: new RetryableOperation({ retryConfig: robustness.retry, signal: stop.signal }),
     signal: stop.signal,
     label: 'sandforge seed',
+    ...splitAllowanceAnswerOf(storage.api),
     log: (line) => log(`  ${line}`),
     onProgress: (processed, total, step) => {
       const tenth = total > 0 ? Math.floor((processed / total) * 10) : 10;

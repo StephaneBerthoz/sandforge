@@ -4,7 +4,7 @@
     "packages/extension/cli/sandforge-clone.ts": 8722,
     "packages/extension/cli/sandforge-mcp.ts": 5515,
     "packages/extension/cli/sandforge-sync.ts": 4868,
-    "packages/extension/cli/sandforge-seed.ts": 4544,
+    "packages/extension/cli/sandforge-seed.ts": 4546,
     "packages/extension/src/modules/forge/ForgeExecutor.ts": 20391,
     "packages/extension/src/bridge/handlers/ForgeHandler.ts": 10350,
     "packages/extension/src/bridge/handlers/DataOpsHandler.ts": 8671,

@@ -104,6 +104,7 @@ import {
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { seedInsert, type SeedInsertConnection } from '../../modules/seed/seedInsert.js';
+import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { InsertResult, SeedProgressEvent } from '../../modules/seed/SeedOrchestrator.js';
@@ -435,6 +436,12 @@ interface SeedCleared {
   warnings: string[];
   /** The checkpoint the seed takes first, as its question showed it; absent when not asked. */
   checkpoint?: SeedCheckpointPlanned;
+  /**
+   * The smaller calls its gate allows the run when the target's automation
+   * refuses a call for a Salesforce limit (`splitAllowanceAnswerOf`): absent
+   * when the gate could not read the org's requests.
+   */
+  splitAllowance?: number;
 }
 
 /**
@@ -2371,6 +2378,7 @@ export class SeedOpsHandler implements DomainHandler {
       orgName,
       warnings,
       ...(checkpoint ? { checkpoint } : {}),
+      ...splitAllowanceAnswerOf(storage.api),
     };
   }
 
@@ -2420,6 +2428,7 @@ export class SeedOpsHandler implements DomainHandler {
       pipeline,
       scenario,
       cleared.checkpoint,
+      cleared.splitAllowance,
     );
     return { abortController, execution };
   }
@@ -2649,6 +2658,7 @@ export class SeedOpsHandler implements DomainHandler {
     pipeline?: SeedPipelineRun,
     scenario?: ScenarioSeedRun,
     checkpoint?: SeedCheckpointPlanned,
+    splitAllowance?: number,
   ): Promise<{ status: 'failure' } | void> {
     const robustnessConfig = robustnessConfigOf(this.deps);
     const startedAt = new Date().toISOString();
@@ -2727,6 +2737,9 @@ export class SeedOpsHandler implements DomainHandler {
         retry: retryOp,
         signal: abortController.signal,
         label: `seed:execute ${operationId}`,
+        // What a limit of the target's automation may cost in smaller calls,
+        // out of what the gate read the org has left, as a clone's.
+        ...(splitAllowance !== undefined ? { splitAllowance } : {}),
         log: (line) => this.deps.log(line),
         onProgress: reportInsertProgress,
         // Kept call by call, before each goes — a job with its id once the
