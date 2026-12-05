@@ -801,8 +801,9 @@ test('the publish is bounded, retried, and confirmed against the Marketplace', (
   // The job limit has to hold the worst case, not the usual one: a runner kill
   // mid-poll leaves the tag pushed and the release a draft with no error said.
   // Everything before the publish measured 6.2 minutes on a real release run;
-  // eight leaves room for a slower validate.
-  const beforePublishSeconds = 8 * 60;
+  // ten leaves room for a slower validate and for the Chromium the render of
+  // the pages needs, downloaded by the job before it validates.
+  const beforePublishSeconds = 10 * 60;
   const attempts = Number(
     steps[publish].body
       .match(/for\s+\w+\s+in\s+([\d\s]+);/)?.[1]
@@ -1530,5 +1531,20 @@ test('the package job installs Chromium before `pnpm package` renders the VSIX',
   assert.ok(
     install !== -1 && install < pack,
     'the package job packages without Chromium installed, and the render of the VSIX fails',
+  );
+});
+
+test('the release job installs Chromium before `pnpm validate` and `pnpm package` render the pages', () => {
+  // Both end in check-webview-renders.mjs. Without the browser the release
+  // stops at Validate, after its commit and tag were made and before the push:
+  // a dispatch lost on release day, the day this exists to keep quiet.
+  const steps = stepsOf(workflow('release.yml'));
+  const install = steps.findIndex(installsChromium);
+  const validate = steps.findIndex((step) => /\bpnpm validate\b/.test(step.body));
+  const pack = steps.findIndex((step) => /\bpnpm package\b/.test(step.body));
+  assert.ok(validate !== -1 && pack !== -1, 'the release job no longer validates and packages');
+  assert.ok(
+    install !== -1 && install < validate && install < pack,
+    'the release job validates or packages without Chromium installed first',
   );
 });

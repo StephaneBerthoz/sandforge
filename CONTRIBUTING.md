@@ -21,6 +21,9 @@ review stays fast.
 git clone https://github.com/StephaneBerthoz/sandforge.git
 cd sandforge
 pnpm install          # also installs the git pre-commit hook (prepare script)
+(cd packages/webview && npx playwright install chromium)
+                      # the browser `validate` and `package` open the built pages in,
+                      # and the E2E suite runs in
 pnpm validate         # the gates CI runs, bar the Playwright E2E suite and mutation testing
                       # (the list is the `validate` script in package.json)
 ```
