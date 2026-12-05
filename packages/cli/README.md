@@ -31,6 +31,14 @@ claude mcp add sandforge -- npx -y sandforge mcp
 
 The tools, the `confirm` rule a write needs, and what each answer carries: [SandForge for AI agents](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md).
 
+`confirm` is the model's to give. To hold the server to the orgs an agent may write to, name them where the client starts it, out of the model's reach:
+
+```sh
+claude mcp add sandforge -- npx -y sandforge mcp --write-orgs DEV,SCRATCH
+```
+
+A call that writes to another org is then refused before any script runs, `confirm` or not (`ORG_NOT_ALLOWED`); `--read-only` refuses every write (`READ_ONLY`). Dry runs, previews, plans and reads of any org still run. The variables `SANDFORGE_MCP_WRITE_ORGS` and `SANDFORGE_MCP_READ_ONLY=1` do the same for a client whose configuration sets variables, a project's `.mcp.json` among them: [the orgs it writes to](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md#the-orgs-it-writes-to).
+
 ## Commands
 
 | Command      | What it does                                                                |

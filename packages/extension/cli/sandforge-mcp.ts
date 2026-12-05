@@ -15,12 +15,17 @@
  * under way — and none of them is written a second time here. This file
  * decides which script runs, with which line, and nothing a run may do.
  *
- * The one rule it adds is `confirm`: a call that writes to an org names that
+ * Its own rule is `confirm`: a call that writes to an org names that
  * org's alias a second time, exactly, or it is refused before any script
  * runs, so before anything is read. A script that asks a question has no
  * terminal to answer it on: it stops at its question, exit 2, having written
  * nothing, and the question comes back in its own words as the call's error,
  * for the person using the agent to answer. Nothing here answers one.
+ *
+ * The person who starts it may hold it to some orgs (`--write-orgs`) or to
+ * none (`--read-only`), out of the model's reach: a call that writes to
+ * another org is refused before any script runs, `confirm` or not
+ * (`mcpWriteOrgs.ts`).
  *
  * The extension gives the model no tool, and this server is no part of it:
  * `.vscodeignore` leaves `cli/` out of the VSIX, which
@@ -104,6 +109,18 @@ import {
   sweepClonePlans,
   type ClonePlanReceipt,
 } from './mcpClonePlans.js';
+import {
+  ANY_ORG,
+  READ_ONLY_FLAG,
+  READ_ONLY_VARIABLE,
+  WRITE_ORGS_FLAG,
+  WRITE_ORGS_VARIABLE,
+  writeOrgsInstructions,
+  writeOrgsLog,
+  writeOrgsOf,
+  writeRefusalOf,
+  type WriteOrgs,
+} from './mcpWriteOrgs.js';
 import { makePrivateDir } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import { parseArchiveKey } from '../src/modules/checkpoint/checkpointArchive.js';
 
@@ -4932,6 +4949,8 @@ export interface ServeOptions {
   holdMs?: number;
   /** This machine's clock. */
   now?: () => Date;
+  /** The orgs a call may write to: `--write-orgs`, `--read-only`, or any (`mcpWriteOrgs.ts`). */
+  writeOrgs?: WriteOrgs;
 }
 
 export interface Serving {
@@ -4958,6 +4977,8 @@ export function serve(options: ServeOptions): Serving {
   const log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
   const journalDir = options.journalDir ?? journalDirOf();
   const now = options.now ?? (() => new Date());
+  const writeOrgs = options.writeOrgs ?? ANY_ORG;
+  const instructions = INSTRUCTIONS + writeOrgsInstructions(writeOrgs);
   const runs = new McpRuns<ToolResult>({
     dir: runsDirOf(journalDir),
     holdMs: options.holdMs ?? holdMsOf(),
@@ -5029,7 +5050,7 @@ export function serve(options: ServeOptions): Serving {
         protocolVersion: agreed,
         capabilities: { tools: {} },
         serverInfo: SERVER_INFO,
-        instructions: INSTRUCTIONS,
+        instructions,
       },
     };
   };
@@ -5063,6 +5084,9 @@ export function serve(options: ServeOptions): Serving {
         return { result: completed(era, { ...refused(read.refusal.code, read.refusal.message) }) };
       }
       const { call } = read;
+      // Before confirm: no agreement asked for a write this server may not make.
+      const barred = writeRefusalOf(writeOrgs, served, call.writesTo);
+      if (barred) return { result: completed(era, { ...refused(barred.code, barred.message) }) };
       if (call.writesTo !== undefined && call.confirm !== call.writesTo) {
         return {
           result: completed(era, {
@@ -5219,7 +5243,7 @@ export function serve(options: ServeOptions): Serving {
           result: completed(era, {
             supportedVersions: [PROTOCOL_VERSION],
             capabilities: { tools: {} },
-            instructions: INSTRUCTIONS,
+            instructions,
             ttlMs: TOOL_LIST_TTL_MS,
             cacheScope: 'public',
           }),
@@ -5367,7 +5391,7 @@ replay into another org, the environments of a sandforge.yaml and the plan of an
 pipeline, as tools for an AI agent, over the Model Context Protocol on stdio.
 
 Usage:
-  pnpm exec tsx packages/extension/cli/sandforge-mcp.ts
+  pnpm exec tsx packages/extension/cli/sandforge-mcp.ts [${WRITE_ORGS_FLAG} <aliases> | ${READ_ONLY_FLAG}]
 
   An MCP client starts it: it reads JSON-RPC messages on stdin, one a line, and answers on
   stdout; every other line goes to stderr. Run from the repository root of a checkout, after
@@ -5395,6 +5419,14 @@ checkpoint_replay replays a .sfcheckpoint file a teammate sent with the key the 
 names holds in this server's environment: a key is never an argument. pipeline_plan plans a
 pipeline and writes nothing; no tool runs one.
 
+The orgs it writes to, set where the client starts it, out of the model's reach:
+  ${WRITE_ORGS_FLAG} <aliases>        the orgs a call may write to, by alias, separated by commas:
+                                a call that writes to another is refused (ORG_NOT_ALLOWED) before
+                                any script runs, confirm or not
+  ${READ_ONLY_FLAG}                   no call writes to any org (READ_ONLY)
+  Either way, a dry run, a preview, a plan or a read of any org still runs. Neither given, a call
+  writes to any org its confirm names, a production refused.
+
 Environment:
   SANDFORGE_JOURNAL_DIR=<dir>   where the scripts keep their run files, journals and
                                 checkpoints (default: ~/.sandforge), as each script's --help says
@@ -5402,6 +5434,10 @@ Environment:
                                 how long a call holds its script before it hands its run back,
                                 0 to 55 seconds (default: 45), under the minute a client gives
                                 a call before it cancels it
+  ${WRITE_ORGS_VARIABLE}=<aliases>
+                                as ${WRITE_ORGS_FLAG}, for a client whose configuration sets
+                                variables; the line decides when it gives either flag
+  ${READ_ONLY_VARIABLE}=1     as ${READ_ONLY_FLAG}
 
   --help                        this text
 `;
@@ -5413,7 +5449,12 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
     process.stdout.write(HELP);
     return;
   }
-  refuseUnreadArguments(args, { switches: [], values: [] });
+  refuseUnreadArguments(args, { switches: [READ_ONLY_FLAG], values: [WRITE_ORGS_FLAG] });
+  const writeOrgs = writeOrgsOf(args);
+  if ('refusal' in writeOrgs) {
+    process.stderr.write(`${writeOrgs.refusal} Run with --help.\n`);
+    process.exit(2);
+  }
   const send = claimStdout(process.stdout, process.stderr);
   // What servers before this one left past its day goes first: plans no run
   // will write, and the files of runs whose journal is gone.
@@ -5424,7 +5465,7 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
     new Date(),
     (line) => void process.stderr.write(`${line}\n`),
   );
-  const serving = serve({ input: process.stdin, send, journalDir });
+  const serving = serve({ input: process.stdin, send, journalDir, writeOrgs: writeOrgs.writeOrgs });
   // A client that went away reads no answer: the scripts still running are
   // stopped as Ctrl-C stops them, and the server ends.
   process.stdout.on('error', () => {
@@ -5437,6 +5478,7 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
     `sandforge mcp: ${TOOLS.length} tools on stdio, MCP ${PROTOCOL_VERSION} (and ` +
       `${HANDSHAKE_VERSIONS.join(', ')} by initialize)\n`,
   );
+  for (const line of writeOrgsLog(writeOrgs)) process.stderr.write(`${line}\n`);
   await serving.done;
   release();
 }

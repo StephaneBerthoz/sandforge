@@ -24,6 +24,22 @@ const DOC = source('docs/mcp.md');
 const SERVER = source('packages/extension/cli/sandforge-mcp.ts');
 /** What starts and stops the scripts the server runs. */
 const RUNNER = source('packages/extension/cli/scriptRunner.ts');
+/** The orgs the server may write to, as the person who starts it sets them. */
+const WRITE_ORGS = source('packages/extension/cli/mcpWriteOrgs.ts');
+
+/** A constant of the write-orgs module, as it declares it. */
+function writeOrgsConstant(name: string): string {
+  const value = new RegExp(`export const ${name} = '([^']+)';`).exec(WRITE_ORGS)?.[1];
+  if (!value) throw new Error(`mcpWriteOrgs.ts declares ${name} otherwise: re-point this test`);
+  return value;
+}
+
+/** The codes the write-orgs module refuses a call with. */
+function writeRefusalCodes(): string[] {
+  const codes = /export const WRITE_REFUSAL_CODES = \{([^}]+)\}/.exec(WRITE_ORGS)?.[1];
+  if (!codes) throw new Error('mcpWriteOrgs.ts names its codes otherwise: re-point this test');
+  return [...codes.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1] as string);
+}
 
 /** A section of the guide, from its heading to the next one of its level. */
 function section(heading: string): string {
@@ -387,6 +403,7 @@ describe('docs/mcp.md', () => {
     const thrown = new Set([
       ...[...SERVER.matchAll(/refused\(\s*'([A-Z_]+)'/g)].map((m) => m[1] as string),
       ...[...SERVER.matchAll(/\bcode: '([A-Z_]+)'/g)].map((m) => m[1] as string),
+      ...writeRefusalCodes(),
     ]);
     const answers = section('What a call answers');
     const listed = answers.slice(answers.indexOf('A call refused by the server'));
@@ -396,10 +413,71 @@ describe('docs/mcp.md', () => {
         .filter((code) => code !== 'VERIFIED'),
     );
 
-    // Positive control: the codes of the confirm rule and of a plan gone.
+    // Positive control: the codes of the confirm rule, of a plan gone and of the orgs it writes to.
     expect(thrown).toContain('CONFIRM');
     expect(thrown).toContain('PLAN_GONE');
+    expect(thrown).toContain('ORG_NOT_ALLOWED');
     expect(named).toEqual(thrown);
+  });
+
+  it('says how the person holds the server to some orgs or to none, as the server reads its line and environment', () => {
+    const orgs = section('The orgs it writes to');
+    const flag = writeOrgsConstant('WRITE_ORGS_FLAG');
+    const readOnly = writeOrgsConstant('READ_ONLY_FLAG');
+    const listVariable = writeOrgsConstant('WRITE_ORGS_VARIABLE');
+    const readOnlyVariable = writeOrgsConstant('READ_ONLY_VARIABLE');
+
+    expect(orgs).toContain(
+      `\`${flag} DEV,SCRATCH\` on its line, or \`${listVariable}=DEV,SCRATCH\``,
+    );
+    expect(orgs).toContain(`\`${readOnly}\` on its line, or \`${readOnlyVariable}=1\``);
+    for (const code of writeRefusalCodes()) expect(orgs).toContain(`the code \`${code}\``);
+    expect(orgs).toContain('is refused before any script runs, `confirm` or not');
+    expect(orgs).toContain('Set nowhere, the server writes to any org a call confirms');
+    // The line it gives adds the server as the guide's first line does, then holds it.
+    expect(orgs).toContain(`claude mcp add sandforge -- npx -y sandforge mcp ${flag} DEV,SCRATCH`);
+    expect(section('Add it to Claude Code')).toContain(
+      '[the orgs it writes to](#the-orgs-it-writes-to)',
+    );
+    // The server reads both flags, says them in its help, and refuses before confirm.
+    expect(SERVER).toContain('switches: [READ_ONLY_FLAG], values: [WRITE_ORGS_FLAG]');
+    expect(SERVER).toContain('${WRITE_ORGS_FLAG} <aliases>');
+    expect(SERVER).toContain('${READ_ONLY_VARIABLE}=1');
+    const barred = SERVER.indexOf('writeRefusalOf(writeOrgs, served, call.writesTo)');
+    expect(barred).toBeGreaterThan(-1);
+    expect(barred).toBeLessThan(SERVER.indexOf("refused('CONFIRM'"));
+  });
+
+  it('shows the .mcp.json entry held to some orgs, the same command as the plain one with the flag after it', () => {
+    const file = section("Add it to a project's .mcp.json");
+    const flag = writeOrgsConstant('WRITE_ORGS_FLAG');
+    type Entry = { type: string; command: string; args: string[] };
+    const entries = [...file.matchAll(/```json\n([\s\S]*?)```/g)].map(
+      (m) => (JSON.parse(m[1] ?? '') as { mcpServers: Record<string, Entry> }).mcpServers.sandforge,
+    );
+    const held = entries.find((entry) => entry?.args.includes(flag));
+    const plain = entries.find((entry) => entry !== undefined && !entry.args.includes(flag));
+    if (!held || !plain) throw new Error('the guide no longer shows both entries: re-point');
+
+    expect(held.type).toBe(plain.type);
+    expect(held.command).toBe(plain.command);
+    expect(held.args).toEqual([...plain.args, flag, 'DEV,SCRATCH']);
+    expect(file).toContain(
+      `"env": { "${writeOrgsConstant('WRITE_ORGS_VARIABLE')}": "DEV,SCRATCH" }`,
+    );
+    expect(file).toContain(`"${writeOrgsConstant('READ_ONLY_VARIABLE')}": "1"`);
+  });
+
+  it("gives the npm package's README the line that holds the server to some orgs, and links the guide's section", () => {
+    const readme = source('packages/cli/README.md');
+    const server = readme.slice(readme.indexOf('## The MCP server'), readme.indexOf('## Commands'));
+
+    expect(server).toContain(
+      `claude mcp add sandforge -- npx -y sandforge mcp ${writeOrgsConstant('WRITE_ORGS_FLAG')} DEV,SCRATCH`,
+    );
+    for (const code of writeRefusalCodes()) expect(server).toContain(`(\`${code}\`)`);
+    expect(server).toContain('docs/mcp.md#the-orgs-it-writes-to');
+    expect(DOC).toContain('\n## The orgs it writes to\n');
   });
 
   it('says how a clone of the whole org goes, that it is always anonymized, and where a person copies personal data as it is', () => {
