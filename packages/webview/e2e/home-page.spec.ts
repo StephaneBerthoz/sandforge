@@ -166,6 +166,58 @@ async function answerAuditTrail(
   }
 }
 
+/** The ids of the requests of `type` Home has sent; with `limitOne`, those asking one entry. */
+async function requestIds(
+  page: import('@playwright/test').Page,
+  type: string,
+  limitOne = false,
+): Promise<string[]> {
+  return page.evaluate(
+    ({ wanted, one }) => {
+      const msgs = (window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? [];
+      return msgs
+        .map((m) => {
+          const e = m as Record<string, unknown>;
+          return (e.payload as Record<string, unknown> | undefined) ?? e;
+        })
+        .filter(
+          (m) =>
+            m.type === wanted &&
+            (!one || (m.payload as { limit?: unknown } | undefined)?.limit === 1),
+        )
+        .map((m) => m.id as string);
+    },
+    { wanted: type, one: limitOne },
+  );
+}
+
+/**
+ * Answer what the hero reads of the one org to fill before it leads with
+ * anything: its last run that wrote, the trail's read of one entry, and its
+ * checkpoints. Until both are in, the hero waits rather than say "Fill" and
+ * give way.
+ */
+async function answerHeroHistory(
+  page: import('@playwright/test').Page,
+  entries: ReadonlyArray<Record<string, unknown>> = [],
+): Promise<void> {
+  await expect
+    .poll(async () => (await requestIds(page, 'reports:audit', true)).length)
+    .toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await requestIds(page, 'checkpoint:list')).length)
+    .toBeGreaterThan(0);
+  await answerAuditTrail(page, entries);
+  for (const correlationId of await requestIds(page, 'checkpoint:list')) {
+    await sendExtensionMessage(page, {
+      type: 'checkpoint:list:response',
+      id: `resp-${correlationId}`,
+      correlationId,
+      payload: { checkpoints: [] },
+    });
+  }
+}
+
 test.describe('Home page', () => {
   test.beforeEach(async ({ page }) => {
     await injectVSCodeApiMock(page);
@@ -192,6 +244,9 @@ test.describe('Home page', () => {
     page,
   }) => {
     await answerOrgList(page, [{ ...DEV_SANDBOX, orgType: 'Developer' }]);
+    // Nothing filled it yet, nor any checkpoint taken of it.
+    await expect(page.getByTestId('home-hero-loading')).toBeVisible();
+    await answerHeroHistory(page);
     const hero = page.getByTestId('fill-hero-card');
     await expect(hero.getByRole('heading', { level: 1 })).toHaveText(
       `Fill ${DEV_SANDBOX.alias} with demo data`,

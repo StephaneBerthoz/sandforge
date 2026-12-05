@@ -272,7 +272,7 @@ describe('SidePanel', () => {
     /** The extension's two answers for the org selected: its last run that wrote, its latest checkpoint. */
     function tell(
       run: Record<string, unknown> | undefined,
-      checkpoint: Record<string, unknown> | undefined,
+      checkpoint: Record<string, unknown> | undefined | 'unread',
     ): void {
       fromExtension({
         type: 'sidebar:lastRun',
@@ -280,17 +280,28 @@ describe('SidePanel', () => {
       });
       fromExtension({
         type: 'sidebar:lastCheckpoint',
-        payload: checkpoint ? { orgId: 'org-1', checkpoint } : { orgId: 'org-1' },
+        payload:
+          checkpoint === 'unread'
+            ? { orgId: 'org-1', unread: true }
+            : checkpoint
+              ? { orgId: 'org-1', checkpoint }
+              : { orgId: 'org-1' },
       });
     }
+    /** A checkpoint id, as the store names a take from this machine's clock as it begins (UTC). */
+    const idAt = (machine: number): string => {
+      const iso = new Date(machine).toISOString();
+      return `ck-${iso.slice(0, 10).replace(/-/g, '')}-${iso.slice(11, 19).replace(/:/g, '')}-a1b2`;
+    };
     const SEEDED = {
       id: 'e-seed',
+      action: 'seed_execute',
       module: 'seed',
       outcome: 'success',
       timestamp: new Date(FILLED_AT).toISOString(),
     };
     const AFTER_FILL = {
-      checkpointId: 'ck-after-fill',
+      checkpointId: idAt(FILLED_AT + 60_000),
       name: 'After CRM Starter',
       takenAt: new Date(FILLED_AT + 60_000).toISOString(),
     };
@@ -348,6 +359,7 @@ describe('SidePanel', () => {
       tell(
         {
           id: 'e-rewind',
+          action: 'checkpoint_rewind',
           module: 'checkpoint',
           outcome: 'success',
           timestamp: new Date().toISOString(),
@@ -357,21 +369,48 @@ describe('SidePanel', () => {
       expect(screen.getByTestId('sidepanel-rewind-hero')).toBeInTheDocument();
     });
 
-    it('keeps offering the fill until both answers are in, and after a fill that failed', () => {
+    /** Every hero the launcher may lead with, by its testid. */
+    const anyHero = (): HTMLElement[] =>
+      screen.queryAllByTestId(/^sidepanel-(seed|take-checkpoint|rewind)-hero$/);
+
+    it('leads with nothing until both answers are in: the fill showed, then gave way at each reveal', () => {
       render(<SidePanel />);
       deliverOrgs([mockOrg], 'org-1');
+      expect(anyHero()).toEqual([]);
       fromExtension({ type: 'sidebar:lastRun', payload: { orgId: 'org-1', run: SEEDED } });
+      expect(anyHero()).toEqual([]);
+
+      fromExtension({ type: 'sidebar:lastCheckpoint', payload: { orgId: 'org-1' } });
+      expect(screen.getByTestId('sidepanel-take-checkpoint-hero')).toBeInTheDocument();
+    });
+
+    it('offers the fill after a fill that failed, and after its removal', () => {
+      render(<SidePanel />);
+      deliverOrgs([mockOrg], 'org-1');
+      tell({ ...SEEDED, outcome: 'failure' }, undefined);
       expect(screen.getByTestId('sidepanel-seed-hero')).toBeInTheDocument();
 
-      tell({ ...SEEDED, outcome: 'failure' }, undefined);
+      // A removal files under Seed, as the seed it takes back.
+      tell({ ...SEEDED, id: 'e-removal', action: 'cleanup_delete' }, undefined);
       expect(screen.getByTestId('sidepanel-seed-hero')).toBeInTheDocument();
     });
 
-    it('reads neither answer of another org', () => {
+    it('offers the fill, as Home does, when the store of checkpoints could not be read', () => {
+      render(<SidePanel />);
+      deliverOrgs([mockOrg], 'org-1');
+      tell(SEEDED, 'unread');
+      expect(screen.getByTestId('sidepanel-seed-hero')).toBeInTheDocument();
+      expect(screen.queryByTestId('sidepanel-take-checkpoint-hero')).toBeNull();
+    });
+
+    it('reads neither answer of another org, and waits on those of the org selected', () => {
       render(<SidePanel />);
       deliverOrgs([mockOrg], 'org-1');
       fromExtension({ type: 'sidebar:lastRun', payload: { orgId: 'org-2', run: SEEDED } });
       fromExtension({ type: 'sidebar:lastCheckpoint', payload: { orgId: 'org-2' } });
+      expect(anyHero()).toEqual([]);
+
+      tell(undefined, undefined);
       expect(screen.getByTestId('sidepanel-seed-hero')).toBeInTheDocument();
     });
   });
@@ -965,6 +1004,7 @@ describe('SidePanel', () => {
       deliverOrgs([mockOrg], 'org-1');
       const seeded = {
         id: 'e-seed',
+        action: 'seed_execute',
         module: 'seed',
         outcome: 'success',
         timestamp: new Date(Date.now() - 600_000).toISOString(),
@@ -980,7 +1020,11 @@ describe('SidePanel', () => {
         type: 'sidebar:lastCheckpoint',
         payload: {
           orgId: 'org-1',
-          checkpoint: { checkpointId: 'ck-1', name: 'After', takenAt: new Date().toISOString() },
+          checkpoint: {
+            checkpointId: `ck-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}-a1b2`,
+            name: 'After',
+            takenAt: new Date().toISOString(),
+          },
         },
       });
       expect(screen.getByTestId('sidepanel-rewind-hero-compact')).toBeInTheDocument();

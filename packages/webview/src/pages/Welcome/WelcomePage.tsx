@@ -428,31 +428,37 @@ function WelcomePageView(
               style={{ color: 'var(--sf-text-primary)' }}
               data-testid="welcome-suggestion"
             >
-              {hero.kind === 'none' || hero.kind === 'firstOrg'
-                ? t('onboarding.connectFirst')
-                : hero.kind === 'reconnect'
-                  ? t('onboarding.reconnectFirst', { alias: hero.alias })
-                  : hero.kind === 'addSandbox'
-                    ? t('onboarding.addSandboxFirst', { alias: hero.alias })
-                    : hero.kind === 'copy'
-                      ? t('onboarding.copyFirst', { alias: hero.alias })
-                      : hero.kind === 'takeCheckpoint'
-                        ? t('home.hero.takeCheckpoint', { alias: hero.alias })
-                        : hero.kind === 'rewind'
-                          ? t('home.hero.checkpointTaken', {
-                              alias: hero.alias,
-                              age:
-                                formatStoredDate(
-                                  Math.min(Date.parse(hero.takenAt), Date.now()),
-                                  (d) => formatRelativeTime(d),
-                                ) ?? t('common.dateUnknown'),
-                            })
-                          : t('onboarding.suggestSeedFor', {
-                              alias: hero.kind === 'seed' ? hero.alias : orgDisplayName(fillTarget),
-                            })}
+              {/* The orgs are the store's, always in: no hero yet is what the
+                  org selected received, still read. Nothing is suggested
+                  before it is known. */}
+              {hero.kind === 'none'
+                ? ''
+                : hero.kind === 'firstOrg'
+                  ? t('onboarding.connectFirst')
+                  : hero.kind === 'reconnect'
+                    ? t('onboarding.reconnectFirst', { alias: hero.alias })
+                    : hero.kind === 'addSandbox'
+                      ? t('onboarding.addSandboxFirst', { alias: hero.alias })
+                      : hero.kind === 'copy'
+                        ? t('onboarding.copyFirst', { alias: hero.alias })
+                        : hero.kind === 'takeCheckpoint'
+                          ? t('home.hero.takeCheckpoint', { alias: hero.alias })
+                          : hero.kind === 'rewind'
+                            ? t('home.hero.checkpointTaken', {
+                                alias: hero.alias,
+                                age:
+                                  formatStoredDate(
+                                    Math.min(Date.parse(hero.takenAt), Date.now()),
+                                    (d) => formatRelativeTime(d),
+                                  ) ?? t('common.dateUnknown'),
+                              })
+                            : t('onboarding.suggestSeedFor', {
+                                alias:
+                                  hero.kind === 'seed' ? hero.alias : orgDisplayName(fillTarget),
+                              })}
             </p>
             <div className="flex flex-wrap gap-3 justify-center mb-4">
-              {(hero.kind === 'none' || hero.kind === 'firstOrg') && (
+              {hero.kind === 'firstOrg' && (
                 <Button
                   variant="primary"
                   onClick={handleConnectOrg}

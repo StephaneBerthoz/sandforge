@@ -2223,6 +2223,17 @@ for (const theme of SCANNED_THEMES) {
     }) => {
       await navigateToModule(bridge, page, 'home', 'home-page', { theme });
       await bridge.seedOrgs([{ ...DEV_SANDBOX, orgType: 'Developer' }]);
+      // What the org received, read before the hero leads with anything:
+      // nothing filled it, no checkpoint was taken of it.
+      await postedMessage(page, 'reports:audit', (m) => m.limit === 1);
+      await answerAll(page, 'reports:audit', 'reports:audit:response', {
+        entries: [],
+        total: 0,
+        offset: 0,
+        facets: { modules: [], orgs: [] },
+      });
+      await bridge.waitForMessage('checkpoint:list', { timeout: 10_000 });
+      await answerAll(page, 'checkpoint:list', 'checkpoint:list:response', { checkpoints: [] });
       await expect(
         page.getByTestId('fill-hero-card').getByRole('heading', { level: 1 }),
       ).toHaveText(`Fill ${DEV_SANDBOX.alias} with demo data`);
@@ -2236,6 +2247,12 @@ for (const theme of SCANNED_THEMES) {
       await navigateToModule(bridge, page, 'home', 'home-page', { theme });
       await bridge.seedOrgs([{ ...DEV_SANDBOX, orgType: 'Developer' }]);
       const filledAt = Date.now() - 10 * 60_000;
+      // The store's id, from this machine's clock as the take begins (UTC): the
+      // hero orders the take and the fill by it, both on this machine's clock.
+      const checkpointIdAt = (at: number): string => {
+        const iso = new Date(at).toISOString();
+        return `ck-${iso.slice(0, 10).replace(/-/g, '')}-${iso.slice(11, 19).replace(/:/g, '')}-a1b2`;
+      };
       // The hero's read of the last run that wrote to the org.
       await postedMessage(page, 'reports:audit', (m) => m.limit === 1);
       await answerAll(page, 'reports:audit', 'reports:audit:response', {
@@ -2258,7 +2275,7 @@ for (const theme of SCANNED_THEMES) {
       await answerAll(page, 'checkpoint:list', 'checkpoint:list:response', {
         checkpoints: [
           {
-            checkpointId: 'ck-after-fill',
+            checkpointId: checkpointIdAt(filledAt + 60_000),
             organizationId: '00Dxx0000001234AAA',
             checkpoint: {
               name: 'After CRM Starter',
@@ -7300,6 +7317,19 @@ for (const theme of SCANNED_THEMES) {
           },
         },
       ]);
+      // What the org received, told before the hero leads with anything:
+      // nothing wrote to it, no checkpoint was taken of it.
+      await page.waitForFunction(() =>
+        ['sidebar:requestLastRun', 'sidebar:requestLastCheckpoint'].every((wanted) =>
+          ((window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? []).some(
+            (m) => (m as { type?: unknown }).type === wanted,
+          ),
+        ),
+      );
+      await bridge.stream([
+        { type: 'sidebar:lastRun', payload: { orgId: DEV_SANDBOX.id } },
+        { type: 'sidebar:lastCheckpoint', payload: { orgId: DEV_SANDBOX.id } },
+      ]);
       const hero = page.getByTestId('sidepanel-seed-hero');
       await expect(hero).toContainText('Fill with demo data');
       await expect(page.getByTestId('sidepanel-seed-hero-alias')).toHaveText(DEV_SANDBOX.alias);
@@ -7454,6 +7484,12 @@ for (const theme of SCANNED_THEMES) {
         ),
       );
       const filledAt = Date.now() - 3 * 3_600_000;
+      // The store's id, from this machine's clock as the take begins (UTC): the
+      // hero orders the take and the fill by it, both on this machine's clock.
+      const checkpointIdAt = (at: number): string => {
+        const iso = new Date(at).toISOString();
+        return `ck-${iso.slice(0, 10).replace(/-/g, '')}-${iso.slice(11, 19).replace(/:/g, '')}-a1b2`;
+      };
       await bridge.stream([
         {
           type: 'sidebar:lastRun',
@@ -7461,6 +7497,7 @@ for (const theme of SCANNED_THEMES) {
             orgId: DEV_SANDBOX.id,
             run: {
               id: 'e-seed',
+              action: 'seed_execute',
               module: 'seed',
               outcome: 'success',
               timestamp: new Date(filledAt).toISOString(),
@@ -7472,7 +7509,7 @@ for (const theme of SCANNED_THEMES) {
           payload: {
             orgId: DEV_SANDBOX.id,
             checkpoint: {
-              checkpointId: 'ck-after-fill',
+              checkpointId: checkpointIdAt(filledAt + 3_600_000),
               name: 'After CRM Starter',
               takenAt: new Date(filledAt + 3_600_000).toISOString(),
             },
@@ -7518,6 +7555,19 @@ for (const theme of SCANNED_THEMES) {
               selectedOrgId: DEV_SANDBOX.id,
             },
           },
+        ]);
+        // What the org received, told before the hero leads with anything:
+        // nothing wrote to it, no checkpoint was taken of it.
+        await page.waitForFunction(() =>
+          ['sidebar:requestLastRun', 'sidebar:requestLastCheckpoint'].every((wanted) =>
+            ((window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? []).some(
+              (m) => (m as { type?: unknown }).type === wanted,
+            ),
+          ),
+        );
+        await bridge.stream([
+          { type: 'sidebar:lastRun', payload: { orgId: DEV_SANDBOX.id } },
+          { type: 'sidebar:lastCheckpoint', payload: { orgId: DEV_SANDBOX.id } },
         ]);
         const hero = page.getByTestId('sidepanel-seed-hero');
         const verb = hero.getByText('Mit Demodaten füllen', { exact: true });

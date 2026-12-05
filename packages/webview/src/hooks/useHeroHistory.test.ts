@@ -60,7 +60,8 @@ describe('useHeroHistory', () => {
       limit: 1,
     });
     expect(host.current?.lastPayload('checkpoint:list')).toEqual({ orgId: 'org-dev' });
-    expect(result.current).toBeUndefined();
+    // Asked, not answered: the hero waits rather than say "Fill" and give way.
+    expect(result.current).toEqual({ orgId: 'org-dev', pending: true });
 
     act(() =>
       host.current?.answer('checkpoint:list', 'checkpoint:list:response', {
@@ -68,7 +69,7 @@ describe('useHeroHistory', () => {
       }),
     );
     // One answer in: nothing is said of the org yet.
-    expect(result.current).toBeUndefined();
+    expect(result.current).toEqual({ orgId: 'org-dev', pending: true });
 
     act(() =>
       host.current?.answer('reports:audit', 'reports:audit:response', {
@@ -113,10 +114,12 @@ describe('useHeroHistory', () => {
         listEntry(),
       ],
     );
-    expect(result.current?.checkpoint?.checkpointId).toBe('ck-20261020-140512-a1b2');
+    expect(result.current).toMatchObject({
+      checkpoint: { checkpointId: 'ck-20261020-140512-a1b2' },
+    });
   });
 
-  it('says nothing when either could not be read: the hero then offers the fill', () => {
+  it('says nothing once either could not be read: the hero then offers the fill', () => {
     const { result } = renderHook(() => useHeroHistory(developerOrg()));
     act(() => {
       host.current?.answer('reports:audit', 'reports:error', {
@@ -143,6 +146,28 @@ describe('useHeroHistory', () => {
     }
     expect(host.current?.sent('reports:audit')).toEqual([]);
     expect(host.current?.sent('checkpoint:list')).toEqual([]);
+  });
+
+  it('says of another org only what was answered for it: what it had of the org before is not its', () => {
+    const { result, rerender } = renderHook(({ org }) => useHeroHistory(org), {
+      initialProps: { org: developerOrg() },
+    });
+    answer([SEEDED]);
+    expect(result.current).toMatchObject({ orgId: 'org-dev', lastRun: { action: 'seed_execute' } });
+
+    rerender({ org: developerOrg({ id: 'org-other', alias: 'OTHER' }) });
+    expect(result.current).toEqual({ orgId: 'org-other', pending: true });
+    expect(host.current?.lastPayload('checkpoint:list')).toEqual({ orgId: 'org-other' });
+
+    answer([], []);
+    expect(result.current).toEqual({ orgId: 'org-other' });
+  });
+
+  it('keeps what it read while it reads again, rather than wait again', () => {
+    const { result } = renderHook(() => useHeroHistory(developerOrg()));
+    answer([SEEDED]);
+    act(() => host.current?.push('operation:completed', { operationId: 'op-1', result: {} }));
+    expect(result.current).toMatchObject({ orgId: 'org-dev', lastRun: { action: 'seed_execute' } });
   });
 
   it('reads both again as a run ends, the fill among them', () => {

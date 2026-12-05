@@ -166,21 +166,32 @@ describe('CheckpointTile', () => {
     });
   });
 
-  describe('while Home’s hero leads with the take or the rewind of the org', () => {
-    it('says neither, and nothing at all when nothing else is to say', () => {
-      const { container, rerender } = render(<CheckpointTile org={developerOrg()} heroLeads />);
+  describe('while Home’s hero says the take or the rewind of the org', () => {
+    it('says the take once, the hero’s, and nothing at all when nothing else is to say', () => {
+      const { container } = render(<CheckpointTile org={developerOrg()} heroSays="take" />);
       answerList([]);
       expect(screen.queryByTestId('checkpoint-tile-take')).toBeNull();
       expect(container).toBeEmptyDOMElement();
+    });
 
-      rerender(<CheckpointTile org={developerOrg()} heroLeads />);
+    it('says the rewind to the latest once, the hero’s', () => {
+      const { container } = render(<CheckpointTile org={developerOrg()} heroSays="rewind" />);
       answerList([listEntry()]);
       expect(screen.queryByTestId('checkpoint-tile-rewind')).toBeNull();
       expect(container).toBeEmptyDOMElement();
     });
 
+    it('keeps Rewind… to an older checkpoint while the hero says only the take: the hero says no rewind', () => {
+      render(<CheckpointTile org={developerOrg()} heroSays="take" />);
+      answerList([listEntry()]);
+      expect(screen.getByTestId('checkpoint-tile-latest').textContent).toBe(
+        'Last checkpoint: “Before UAT”, 2 days ago',
+      );
+      expect(screen.getByTestId('checkpoint-tile-rewind')).toBeInTheDocument();
+    });
+
     it('keeps what only the tile says: a checkpoint about to expire, and one of before a refresh', () => {
-      render(<CheckpointTile org={developerOrg({ orgType: 'Sandbox' })} heroLeads />);
+      render(<CheckpointTile org={developerOrg({ orgType: 'Sandbox' })} heroSays="rewind" />);
       answerList([
         listEntry(
           readyCheckpoint({ name: 'Clean baseline', expiresAt: '2026-10-24T14:06:03.000Z' }),

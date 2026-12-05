@@ -289,7 +289,11 @@ export const HomePage: React.FC = () => {
   const hasOrgs = connectedOrgs.length > 0;
 
   const recovery = useRecoveryLeads(registered);
-  /** What the org selected has received: the hero moves on from filling it once it is filled. */
+  /**
+   * What the org selected has received: the hero moves on from filling it
+   * once it is filled, and waits while it is read (rule 0), so neither "Fill"
+   * nor the counts behind it are shown, or asked of the org, to give way.
+   */
   const history = useHeroHistory(registered?.find((org) => org.id === selectedOrgId));
   const hero = heroFor({
     orgs: registered,
@@ -297,8 +301,9 @@ export const HomePage: React.FC = () => {
     afterRefresh: recovery.afterRefresh,
     history,
   });
-  /** The hero leads with the checkpoint of the org: the Checkpoints tile does not say it again. */
-  const heroLeadsCheckpoint = hero.kind === 'takeCheckpoint' || hero.kind === 'rewind';
+  /** What the hero says of the org's checkpoints: the Checkpoints tile does not say it again. */
+  const heroSays =
+    hero.kind === 'takeCheckpoint' ? 'take' : hero.kind === 'rewind' ? 'rewind' : undefined;
 
   /**
    * The runs that wrote to the org selected, as Reports lists them: kept on
@@ -746,7 +751,7 @@ export const HomePage: React.FC = () => {
         {/* Checkpoints of the selected org: none on a production org. */}
         <CheckpointTile
           org={connectedOrgs.find((org) => org.id === selectedOrgId)}
-          heroLeads={heroLeadsCheckpoint}
+          heroSays={heroSays}
         />
 
         {/* The workspace's sandforge.yaml, planned on the selected org. */}

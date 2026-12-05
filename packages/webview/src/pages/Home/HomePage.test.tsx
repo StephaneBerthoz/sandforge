@@ -11,6 +11,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useRecentOpsStore } from '../../stores/useRecentOpsStore';
 import { HomePage } from './HomePage';
+import type { HeroHistory, HeroPending } from '../../navigation/heroFor';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type {
   ApiLimit,
@@ -125,6 +126,15 @@ let mockRecovery = {
 /** The org lists Home asked the refreshes of, in render order. */
 const recoveryAskedOf: Array<readonly SalesforceOrg[] | undefined> = [];
 
+/**
+ * What the org selected has received, as `useHeroHistory` says it; its reads
+ * on the real bridge are proven in its own test and in HomePage.history.test.
+ */
+let mockHeroHistory: HeroHistory | HeroPending | undefined;
+vi.mock('../../hooks/useHeroHistory', () => ({
+  useHeroHistory: () => mockHeroHistory,
+}));
+
 vi.mock('./useRecoveryLeads', () => ({
   useRecoveryLeads: (orgs: readonly SalesforceOrg[] | undefined) => {
     recoveryAskedOf.push(orgs);
@@ -236,6 +246,7 @@ describe('HomePage', () => {
       refetch: mockRefetch,
     };
     mockRecovery = { afterRefresh: [], next: {} };
+    mockHeroHistory = undefined;
     recoveryAskedOf.length = 0;
     mockSendBridge.mockClear();
   });
@@ -1097,18 +1108,41 @@ describe('HomePage', () => {
     return [...seen].filter(([, count]) => count > 1).map(([to]) => to);
   }
 
-  /** The one org to fill, filled by its last run, and its checkpoints as listed. */
+  /**
+   * The one org to fill, filled by its last run, and its checkpoints as
+   * listed: what the hero reads, and the Checkpoints tile beside it.
+   */
   function filledOrg(checkpoints: CheckpointListEntry[]): void {
     useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
     mockRecentRunsState = auditAnswer([auditEntry()]);
     mockCheckpointListState.data = { checkpoints };
+    const [latest] = checkpoints;
+    mockHeroHistory = {
+      orgId: 'org-1',
+      lastRun: {
+        action: 'seed_execute',
+        status: 'success',
+        timestamp: Date.parse(auditEntry().timestamp),
+      },
+      ...(latest?.checkpoint
+        ? {
+            checkpoint: {
+              checkpointId: latest.checkpointId,
+              name: latest.checkpoint.name,
+              takenAt: latest.checkpoint.takenAt,
+            },
+          }
+        : {}),
+    };
   }
 
-  /** A checkpoint of the org a rewind reaches, taken `minutesAfterFill` after the fill ended. */
+  /** A checkpoint of the org a rewind reaches, its take begun `minutesAfterFill` after the fill ended. */
   function checkpointAfterFill(minutesAfterFill: number): CheckpointListEntry {
     const filledAt = Date.parse(auditEntry().timestamp);
+    const began = new Date(filledAt + minutesAfterFill * 60_000).toISOString();
     return {
-      checkpointId: 'ck-after-fill',
+      // The store's id, from this machine's clock as the take begins (UTC).
+      checkpointId: `ck-${began.slice(0, 10).replace(/-/g, '')}-${began.slice(11, 19).replace(/:/g, '')}-a1b2`,
       organizationId: '00D000000000001',
       valid: true,
       checkpoint: {
@@ -1245,7 +1279,7 @@ describe('HomePage', () => {
     fireEvent.click(within(hero).getByTestId('home-rewind-btn'));
     expect(useAppStore.getState().navigationIntent).toEqual({
       route: 'checkpoint',
-      previewCheckpointId: 'ck-after-fill',
+      previewCheckpointId: checkpointAfterFill(5).checkpointId,
     });
     fireEvent.click(within(hero).getByTestId('home-fill-again-btn'));
     expect(useAppStore.getState().navigationIntent).toEqual({
@@ -1255,19 +1289,25 @@ describe('HomePage', () => {
     });
   });
 
-  it('offers a new checkpoint after a fill that came after the last one', () => {
+  it('offers a new checkpoint after a fill that came after the last one, and keeps the rewind to that one', () => {
+    // The tile hid its Rewind… to the older checkpoint, which the hero does
+    // not offer: Home had no way back left.
     filledOrg([checkpointAfterFill(-60)]);
     render(<HomePage />);
     expect(screen.getByTestId('home-take-checkpoint-hero')).toBeDefined();
+    expect(screen.getByTestId('checkpoint-tile-rewind')).toBeDefined();
+    expect(screen.queryByTestId('checkpoint-tile-take')).toBeNull();
     expect(twoCallsForOneIntent()).toEqual([]);
   });
 
-  it('keeps offering the fill while what the org received is not read', () => {
+  it('waits, saying neither the fill nor its counts, while what the org received is read', () => {
     useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
-    mockRecentRunsState = auditAnswer([auditEntry()]);
-    // The checkpoint list not in yet.
+    mockHeroHistory = { orgId: 'org-1', pending: true };
     render(<HomePage />);
-    expect(screen.getByTestId('fill-hero-card')).toBeDefined();
+    expect(screen.getByTestId('home-hero-loading')).toBeDefined();
+    expect(screen.queryByTestId('fill-hero-card')).toBeNull();
+    const analyses = bridgeQueryCalls.filter((call) => call.requestType === 'smart-action:analyze');
+    expect(analyses.every((call) => call.skip)).toBe(true);
   });
 });
 

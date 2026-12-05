@@ -1,5 +1,10 @@
 import type * as vscode from 'vscode';
-import type { AuditOutcome, OrgListResponse, RecoveryProgress } from '@sandforge/shared';
+import type {
+  AuditAction,
+  AuditOutcome,
+  OrgListResponse,
+  RecoveryProgress,
+} from '@sandforge/shared';
 import { sidepanelLocaleSubset } from '@sandforge/shared';
 import { join } from 'node:path';
 import { buildWebviewHtml } from './webviewHtml';
@@ -29,6 +34,8 @@ export interface SidebarLastCheckpoint {
  */
 export interface SidebarLastRun {
   id: string;
+  /** What the run did: a removal files under the module of the run it takes back. */
+  action?: AuditAction;
   module: string;
   outcome?: AuditOutcome;
   timestamp: string;
@@ -120,8 +127,12 @@ export type SidebarOutboundMessage =
     }
   | {
       type: 'sidebar:lastCheckpoint';
-      /** The org asked about, and its latest usable checkpoint: none, no line. */
-      payload: { orgId: string; checkpoint?: SidebarLastCheckpoint };
+      /**
+       * The org asked about, and its latest usable checkpoint: none, no line.
+       * `unread` when the store could not be read, which says nothing of
+       * whether the org has one.
+       */
+      payload: { orgId: string; checkpoint?: SidebarLastCheckpoint; unread?: true };
     }
   | {
       type: 'sidebar:lastRun';
@@ -443,11 +454,17 @@ export class SidebarViewProvider {
   /**
    * Answer the line under Checkpoints for `orgId`: from what was read within
    * {@link LAST_CHECKPOINT_CACHE_MS}, else from the store. A read that fails
-   * answers no checkpoint, and is not kept: the next request reads again.
+   * is said unread, apart from an org with none, and is not kept: the next
+   * request reads again. It answered "no checkpoint", and the launcher's hero
+   * offered a take of an org whose store it could not read. With no store to
+   * read it answers unread too: the hero waits on the answer.
    */
   private async answerLastCheckpoint(orgId: string): Promise<void> {
     const getter = this.lastCheckpointGetter;
-    if (!getter) return;
+    if (!getter) {
+      this.postMessage({ type: 'sidebar:lastCheckpoint', payload: { orgId, unread: true } });
+      return;
+    }
     this.lastCheckpointOrg = orgId;
     const kept = this.lastCheckpoints.get(orgId);
     let checkpoint: SidebarLastCheckpoint | undefined;
@@ -465,7 +482,11 @@ export class SidebarViewProvider {
       // The checkpoints changed while this read listed them: it may be of
       // the store before, and the read the change began answers in its place.
       if (generation !== this.lastCheckpointGeneration) return;
-      if (!failed) this.lastCheckpoints.set(orgId, { readAt, checkpoint });
+      if (failed) {
+        this.postMessage({ type: 'sidebar:lastCheckpoint', payload: { orgId, unread: true } });
+        return;
+      }
+      this.lastCheckpoints.set(orgId, { readAt, checkpoint });
     }
     this.postMessage({
       type: 'sidebar:lastCheckpoint',

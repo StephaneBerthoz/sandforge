@@ -556,19 +556,43 @@ describe('SidebarViewProvider', () => {
       expect(getter).toHaveBeenCalledTimes(2);
     });
 
-    it('answers no checkpoint when the store cannot be read, and reads it again the next time', async () => {
+    it('says the store could not be read, apart from an org with no checkpoint, and reads it again the next time', async () => {
+      // Answered as "no checkpoint", the launcher offered a take of an org it
+      // could not read, where Home, told of the failure, offered the fill.
       held.set('org-1', CHECKPOINT);
       getter.mockRejectedValueOnce(new Error('The checkpoints cannot be kept in the store'));
 
-      expect(await ask('org-1')).toEqual({ orgId: 'org-1' });
+      expect(await ask('org-1')).toEqual({ orgId: 'org-1', unread: true });
       expect(await ask('org-1')).toEqual({ orgId: 'org-1', checkpoint: CHECKPOINT });
       expect(getter).toHaveBeenCalledTimes(2);
     });
   });
 
+  it('says it read no checkpoint when it has no store to read, so the launcher does not wait on it', async () => {
+    const bare = new SidebarViewProvider(extensionUri, uriJoinPath, executeCommand);
+    const view = createMockView();
+    bare.resolveWebviewView(view as never, {} as never, {} as never);
+    const posted = (): unknown[] =>
+      vi
+        .mocked(
+          (view.webview as Record<string, unknown>).postMessage as (message: {
+            type: string;
+            payload: unknown;
+          }) => void,
+        )
+        .mock.calls.map(([message]) => message)
+        .filter((message) => message.type === 'sidebar:lastCheckpoint')
+        .map((message) => message.payload);
+
+    messageHandler!({ type: 'sidebar:requestLastCheckpoint', payload: { orgId: 'org-1' } });
+
+    await vi.waitFor(() => expect(posted()).toEqual([{ orgId: 'org-1', unread: true }]));
+  });
+
   describe('the Activity line', () => {
     const RUN: SidebarLastRun = {
       id: 'e-1',
+      action: 'seed_execute',
       module: 'seed',
       outcome: 'success',
       timestamp: '2026-12-01T10:00:00.000Z',

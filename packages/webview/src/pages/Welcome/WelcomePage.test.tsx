@@ -92,7 +92,10 @@ const CONNECTED_PROD = {
 /* What the org selected has received, as Home and the tour read it: the
    rule moves on from filling an org once it is filled. */
 const mockHistory = vi.hoisted(() => ({
-  current: undefined as import('../../navigation/heroFor').HeroHistory | undefined,
+  current: undefined as
+    | import('../../navigation/heroFor').HeroHistory
+    | import('../../navigation/heroFor').HeroPending
+    | undefined,
   askedOf: [] as Array<string | undefined>,
 }));
 vi.mock('../../hooks/useHeroHistory', () => ({
@@ -328,11 +331,12 @@ describe('WelcomePage', () => {
       mockOrgState.selectedOrgId = CONNECTED_DEV.id;
       mockHistory.current = {
         orgId: CONNECTED_DEV.id,
-        lastRun: { route: 'seed', status: 'success', timestamp: SEEDED_AT },
+        lastRun: { action: 'seed_execute', status: 'success', timestamp: SEEDED_AT },
         ...(checkpointTakenAt
           ? {
               checkpoint: {
-                checkpointId: 'ck-after-fill',
+                // The store's id, from this machine's clock as the take begins.
+                checkpointId: 'ck-20261205-090100-a1b2',
                 name: 'After CRM Starter',
                 takenAt: checkpointTakenAt,
               },
@@ -346,6 +350,18 @@ describe('WelcomePage', () => {
       mockOrgState.selectedOrgId = CONNECTED_DEV.id;
       render(<WelcomePage onComplete={onComplete} />);
       expect(mockHistory.askedOf.at(-1)).toBe(CONNECTED_DEV.id);
+    });
+
+    it('suggests nothing, and asks for no org, while what the org received is read', () => {
+      mockOrgState.orgs = [CONNECTED_DEV];
+      mockOrgState.selectedOrgId = CONNECTED_DEV.id;
+      mockHistory.current = { orgId: CONNECTED_DEV.id, pending: true };
+      render(<WelcomePage onComplete={onComplete} />);
+      toLastStep();
+
+      expect(screen.getByTestId('welcome-suggestion').textContent).toBe('');
+      expect(screen.queryByTestId('welcome-connect-org-btn')).toBeNull();
+      expect(screen.queryByTestId('welcome-open-seed-btn')).toBeNull();
     });
 
     it('suggests a checkpoint of it before testing, and leaves for the take, not for Seed', () => {
@@ -373,7 +389,7 @@ describe('WelcomePage', () => {
       expect(screen.queryByTestId('welcome-open-seed-btn')).toBeNull();
       fireEvent.click(screen.getByTestId('welcome-rewind-btn'));
       expect(mockNavigate).toHaveBeenCalledWith('checkpoint', {
-        previewCheckpointId: 'ck-after-fill',
+        previewCheckpointId: 'ck-20261205-090100-a1b2',
       });
       fireEvent.click(screen.getByTestId('welcome-fill-again-btn'));
       expect(mockNavigate).toHaveBeenCalledWith('seed', {

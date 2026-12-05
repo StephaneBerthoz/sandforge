@@ -31,7 +31,9 @@ import {
   type FillIntent,
   type Hero,
   type HeroHistory,
+  type HeroPending,
 } from './navigation/heroFor';
+import { canFill } from './utils/orgToFill';
 import type { ModuleRoute } from './stores/useAppStore';
 import { cn } from './theme';
 import { ORG_TYPE_STYLES, ORG_TYPE_STYLE_DEFAULT } from './theme/orgStyles';
@@ -219,10 +221,15 @@ interface LastCheckpoint {
   takenAt: string;
 }
 
-/** The extension's answer for the line under Checkpoints: the org asked about, and its checkpoint, if any. */
+/**
+ * The extension's answer for the line under Checkpoints: the org asked about,
+ * and its checkpoint, if any; `unread` when the store could not be read,
+ * which says nothing of whether it has one.
+ */
 interface LastCheckpointAnswer {
   orgId: string;
   checkpoint?: LastCheckpoint;
+  unread?: true;
 }
 
 /**
@@ -239,8 +246,9 @@ const LAST_CHECKPOINT_LINE_ID = 'sidepanel-last-checkpoint';
 /** The answer `sidebar:lastCheckpoint` carries, or undefined when it is not one. */
 function lastCheckpointAnswerOf(payload: unknown): LastCheckpointAnswer | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined;
-  const { orgId, checkpoint } = payload as Record<string, unknown>;
+  const { orgId, checkpoint, unread } = payload as Record<string, unknown>;
   if (typeof orgId !== 'string') return undefined;
+  if (unread === true) return { orgId, unread };
   if (checkpoint === undefined) return { orgId };
   if (typeof checkpoint !== 'object' || checkpoint === null) return undefined;
   const { checkpointId, name, takenAt } = checkpoint as Record<string, unknown>;
@@ -742,23 +750,28 @@ export const SidePanel: React.FC = () => {
    */
   const toldRun = lastRun !== null && lastRun.orgId === selectedOrgId ? lastRun : undefined;
   /**
-   * What the org selected has received, once both answers are in: its last
-   * run that wrote and its latest checkpoint. The hero moves on from filling
-   * the org once a fill succeeded.
+   * What the org selected has received, read from the two answers of that
+   * org: pending until both are in, so the hero does not say "Fill" and then
+   * give way; nothing when the store of checkpoints could not be read, as
+   * Home says nothing of a read that failed. Asked of an org a fill is
+   * offered to, as Home asks it.
    */
-  const history: HeroHistory | undefined =
-    selectedOrgId !== null &&
-    toldRun !== undefined &&
-    lastCheckpointOffered &&
-    lastCheckpoint?.orgId === selectedOrgId
-      ? {
-          orgId: selectedOrgId,
-          ...(toldRun.run !== undefined ? { lastRun: toldRun.run } : {}),
-          ...(lastCheckpoint.checkpoint !== undefined
-            ? { checkpoint: lastCheckpoint.checkpoint }
-            : {}),
-        }
-      : undefined;
+  const toldCheckpoint =
+    lastCheckpointOffered && lastCheckpoint?.orgId === selectedOrgId ? lastCheckpoint : undefined;
+  const history: HeroHistory | HeroPending | undefined =
+    selectedOrg === undefined || !canFill(selectedOrg)
+      ? undefined
+      : toldRun === undefined || toldCheckpoint === undefined
+        ? { orgId: selectedOrg.id, pending: true }
+        : toldCheckpoint.unread
+          ? undefined
+          : {
+              orgId: selectedOrg.id,
+              ...(toldRun.run !== undefined ? { lastRun: toldRun.run } : {}),
+              ...(toldCheckpoint.checkpoint !== undefined
+                ? { checkpoint: toldCheckpoint.checkpoint }
+                : {}),
+            };
 
   /**
    * Send navigation message to extension host via vscode API. The launcher's
