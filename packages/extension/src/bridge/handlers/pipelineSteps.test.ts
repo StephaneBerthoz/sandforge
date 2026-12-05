@@ -831,6 +831,24 @@ describe('registerPipelineSteps', () => {
       );
     });
 
+    it('says in its summary and its output that the snapshot was read as a user without View All Data', async () => {
+      flows.backup = vi.fn(async (request) => ({
+        ...snapshot(request.operationId, [['Account', 3]]),
+        readAs: { viewAllData: false },
+      }));
+      const result = await executor.execute(
+        step('backup', { orgId: 'org-a', objects: ['Account'] }),
+        context(),
+      );
+
+      expect(result.status).toBe('completed');
+      expect(result.summary).toBe(
+        'Backed up 3 records of 1 object from uat. The user SandForge reads uat as has no View ' +
+          'All Data: what that user cannot see is neither counted nor copied.',
+      );
+      expect(result.output).toMatchObject({ readAs: { viewAllData: false } });
+    });
+
     it('takes a new snapshot on each retry, as DataOps refuses an id it has seen', async () => {
       flows.backup = vi
         .fn()

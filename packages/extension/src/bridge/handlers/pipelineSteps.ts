@@ -39,6 +39,7 @@ import {
 } from '@sandforge/shared';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { readAsSentence } from '../../core/metadata/readAs.js';
 import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import { grantRefusalWords, type GrantRefusal } from '../../modules/automation/RewindGrants.js';
 import { mutedOfError, muteLines } from '../../modules/forge/AutomationMuteLease.js';
@@ -582,12 +583,16 @@ function backupHandler(runners: PipelineStepRunners): StepHandler {
     const cut = taken.objects.filter((o) => o.truncated).map((o) => o.objectApiName);
     // A partial snapshot is still the step's work, and still better than none,
     // but the history says what it is not.
+    // Read as a user without View All Data, it holds what that user saw: a
+    // step nobody watches says it in its history, not only in the log.
+    const bound = readAsSentence(taken.readAs, org);
     const summary =
       `Backed up ${counted(taken.totalRecords, 'record')} of ` +
       `${counted(taken.objects.length, 'object')} from ${org}` +
       (cut.length > 0
         ? `; only part of ${cut.join(', ')}: the org holds more rows than one backup reads.`
-        : '.');
+        : '.') +
+      (bound !== undefined ? ` ${bound}` : '');
     return completed(
       step,
       startTime,
@@ -597,6 +602,7 @@ function backupHandler(runners: PipelineStepRunners): StepHandler {
         objects: taken.objects,
         totalRecords: taken.totalRecords,
         partial: taken.partial,
+        ...(taken.readAs ? { readAs: taken.readAs } : {}),
       },
       summary,
     );
