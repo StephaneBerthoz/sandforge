@@ -47,7 +47,7 @@
  * pnpm build:shared.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import type { Connection } from 'jsforce';
@@ -197,6 +197,7 @@ import {
 } from '../src/modules/frozendataset/otherSasLoads.js';
 import { loadEmailsLines } from '../src/modules/frozendataset/loadEmails.js';
 import { loadAutomationLines } from '../src/modules/frozendataset/loadAutomation.js';
+import { makeSasFolderSync } from '../src/modules/frozendataset/sasFolder.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf } from './invocation.js';
 import {
@@ -2839,7 +2840,9 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
     : typeof config.sasDir === 'string'
       ? config.sasDir
       : join(homedir(), '.sandforge-sas');
-  if (!replay) mkdirSync(sasDir, { recursive: true });
+  // Its owner's alone when this run makes it (`sasFolder.ts`): a sas it is
+  // given that is there keeps its mode, the default one is shut.
+  if (!replay) makeSasFolderSync(sasDir);
   const configStore = fileConfigStore(
     replay ? replay.auditStore : (args.storePath ?? join(sasDir, 'cli-store.json')),
   );

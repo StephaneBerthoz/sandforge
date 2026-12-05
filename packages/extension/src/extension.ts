@@ -70,6 +70,7 @@ import { catalogueTextOf, uiLocaleOf } from './core/i18n/catalogueText.js';
 import type { SupportedLocaleCode } from './core/i18n/localeBundles.js';
 import { parseHttpsUrl } from './core/common/parseHttpsUrl.js';
 import { formatPinoLine } from './adapters/telemetry/formatPinoLine.js';
+import { withoutSecrets } from './core/common/withoutSecrets.js';
 
 let router: MessageRouter | undefined;
 let broker: MessageBroker | undefined;
@@ -204,7 +205,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const outputChannel = vscode.window.createOutputChannel('SandForge');
   const startTs = Date.now();
   const log = (msg: string): void => {
-    outputChannel.appendLine(`[+${Date.now() - startTs}ms] ${msg}`);
+    outputChannel.appendLine(`[+${Date.now() - startTs}ms] ${withoutSecrets(msg)}`);
   };
   // Wire the singleton logger (used across core modules) to the same channel —
   // without this its warn/error lines are silently dropped.
@@ -218,7 +219,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const services = createServices(context, {
     pinoDestination: {
       write: (chunk: string): void => {
-        outputChannel.appendLine(formatPinoLine(chunk));
+        outputChannel.appendLine(withoutSecrets(formatPinoLine(chunk)));
       },
     },
   });
