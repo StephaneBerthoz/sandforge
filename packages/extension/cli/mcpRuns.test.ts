@@ -10,8 +10,11 @@ import {
   McpRuns,
   RUN_HANDLE,
   TAIL_LINES,
+  answerPathOf,
   holdMsOf,
   isRunHandle,
+  keepAnswer,
+  readAnswer,
   readRunSummary,
   runsDirOf,
   stampedId,
@@ -328,6 +331,45 @@ describe('a run of a tool', () => {
   });
 });
 
+describe('a whole answer, kept once its call answered it cut', () => {
+  const whole = (answer: string) => ({
+    answer,
+    tool: 'clone_org_plan',
+    keptAt: '2026-12-05T10:00:00.000Z',
+    text: 'ran: pnpm exec tsx packages/extension/cli/sandforge-clone.ts\nexit 0: done',
+    structuredContent: { exitCode: 0, answer: { wholeOrg: { leftOut: { objects: [1, 2, 3] } } } },
+    isError: false,
+  });
+
+  it('is kept by the handle of its call in the runs folder, its owner’s alone, and read back as it was', async () => {
+    const handle = stampedId('mr');
+
+    const file = await keepAnswer(dir, whole(handle));
+
+    expect(file).toBe(join(dir, `${handle}.answer.json`));
+    expect(answerPathOf(dir, handle)).toBe(file);
+    expect(await readAnswer(dir, handle)).toEqual(whole(handle));
+    if (process.platform !== 'win32') {
+      expect((await stat(dir)).mode & 0o777).toBe(0o700);
+      expect((await stat(file)).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it('is nothing for a handle that keeps none, is not one, or whose file names another answer', async () => {
+    const handle = stampedId('mr');
+    const other = stampedId('mr');
+    await keepAnswer(dir, whole(other));
+    await writeFile(answerPathOf(dir, handle), JSON.stringify(whole(other)));
+
+    expect(await readAnswer(dir, stampedId('mr'))).toBeUndefined();
+    expect(await readAnswer(dir, '../mr-20261205-100000-abcd')).toBeUndefined();
+    expect(await readAnswer(dir, handle)).toBeUndefined();
+    await writeFile(answerPathOf(dir, other), '{"answer":');
+    expect(await readAnswer(dir, other)).toBeUndefined();
+    expect(() => answerPathOf(dir, '../x')).toThrow(/Not the handle of a run/);
+  });
+});
+
 describe('the end of the server', () => {
   it('stops every run still running and settles once each has ended', async () => {
     const runs = registry(10);
@@ -372,6 +414,34 @@ describe('a run another server handed back', () => {
     });
     expect(await later.readOnDisk(stampedId('mr'))).toBeUndefined();
     expect(await later.readOnDisk('../../etc/passwd')).toBeUndefined();
+  });
+
+  it('forgets a whole answer a day after it was kept, whatever the runs, and keeps a younger one', async () => {
+    const now = Date.now();
+    const runs = registry(10, () => new Date(now));
+    const kept = (answer: string) =>
+      keepAnswer(dir, {
+        answer,
+        tool: 'clone_org_plan',
+        keptAt: new Date(now).toISOString(),
+        text: 'ran: …',
+        structuredContent: { exitCode: 0 },
+        isError: false,
+      });
+    const old = runs.newHandle();
+    const young = runs.newHandle();
+    await utimes(
+      await kept(old),
+      new Date(now - 24 * 60 * 60_000 - 1_000),
+      new Date(now - 24 * 60 * 60_000 - 1_000),
+    );
+    await kept(young);
+
+    // A run's count: the answers are no run.
+    expect(await runs.sweep()).toBe(0);
+    expect(await readdir(dir)).toEqual([`${young}.answer.json`]);
+    expect(await readAnswer(dir, old)).toBeUndefined();
+    expect(await readAnswer(dir, young)).toMatchObject({ answer: young });
   });
 
   it('is forgotten a day on once its journal is gone, or it named none; kept while its journal is there', async () => {

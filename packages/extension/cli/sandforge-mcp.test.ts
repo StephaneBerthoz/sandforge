@@ -1,5 +1,13 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +32,7 @@ import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import { runInProcess } from './testing/envWorld.js';
 import { undeletableRefusal } from './undeletableAnswer.js';
 import { commandOf } from './invocation.js';
+import { STRUCTURED_BUDGET, TEXT_BUDGET } from './mcpAnswerDigest.js';
 
 import {
   ERROR,
@@ -304,7 +313,7 @@ describe('sandforge-mcp: the protocol', () => {
 });
 
 describe('sandforge-mcp: the tools', () => {
-  it('lists the twenty-six tools in one order every time, the reads read-only and what deletes or writes over destructive', async () => {
+  it('lists the twenty-seven tools in one order every time, the reads read-only and what deletes or writes over destructive', async () => {
     const c = client();
     await c.initialized();
 
@@ -326,6 +335,7 @@ describe('sandforge-mcp: the tools', () => {
       'run_remove',
       'run_status',
       'run_stop',
+      'answer_read',
       'checkpoint_list',
       'checkpoint_preview',
       'checkpoint_take',
@@ -348,6 +358,8 @@ describe('sandforge-mcp: the tools', () => {
     for (const name of [
       'seed_templates',
       'run_status',
+      // It reads an answer this machine kept.
+      'answer_read',
       'checkpoint_list',
       'checkpoint_preview',
       'empty_preview',
@@ -2603,7 +2615,7 @@ describe('sandforge-mcp over the pipes of a process of its own', () => {
     expect(lines).toHaveLength(4);
     for (const line of lines) expect(JSON.parse(line)).toMatchObject({ jsonrpc: '2.0' });
     // Its own lines, and the script's, on stderr.
-    expect(stderr).toContain('sandforge mcp: 26 tools on stdio');
+    expect(stderr).toContain('sandforge mcp: 27 tools on stdio');
     expect(stderr).toContain('No checkpoint of DEV is kept in');
   }, 60_000);
 });
@@ -4366,5 +4378,145 @@ describe('sandforge-mcp: the plan of a pipeline', () => {
     );
     expect(textOf(result)).toContain('This plan had no terminal: an Approval step it says');
     await c.close();
+  });
+});
+
+describe('sandforge-mcp: an answer past what an agent’s context takes', () => {
+  /** A dry run of a clone of the whole of a test org, as a live gate kept it, every record planned. */
+  const kept = readFileSync(join(__dirname, 'testing', 'allDryRuns.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map(
+      (line) =>
+        JSON.parse(line) as { name: string; answer: Record<string, unknown>; stderr: string },
+    )
+    .find((run) => run.name === 'every record');
+  if (!kept) throw new Error('testing/allDryRuns.jsonl holds no dry run of every record');
+  const leftOut = (kept.answer.wholeOrg as { leftOut: { objects: unknown[] } }).leftOut.objects;
+  const bytes = (text: string) => Buffer.byteLength(text);
+
+  it('answers a plan of the whole org cut to the budget, its plan and question whole, and answer_read reads the rest', async () => {
+    const journalDir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-cut-'));
+    try {
+      const { ran, run } = scripts(() => ({
+        stdout: `${JSON.stringify(kept.answer, null, 2)}\n`,
+        stderr: kept.stderr,
+      }));
+      const c = client(run, { journalDir });
+      await c.initialized();
+
+      const result = await c.call('clone_org_plan', { source: 'SRC', target: 'SB' });
+
+      const [text, json] = result.content.map((each) => each.text);
+      expect(bytes(text ?? '')).toBeLessThanOrEqual(TEXT_BUDGET);
+      expect(bytes(json ?? '')).toBeLessThanOrEqual(STRUCTURED_BUDGET);
+      expect(json).toBe(JSON.stringify(result.structuredContent));
+      const structured = result.structuredContent as {
+        plan?: { id: string; question?: string; records: number };
+        answer: { wholeOrg: { question: string; leftOut: { objects: unknown } } };
+        cut: { answer: string; file: string; at: Array<{ path: string; count: number }> };
+      };
+      const question = (kept.answer.wholeOrg as { question: string }).question;
+      expect(structured.plan).toMatchObject({
+        question,
+        records: (kept.answer.writePlan as { totalRows: number }).totalRows,
+      });
+      expect(structured.answer.wholeOrg.question).toBe(question);
+      expect(text).toContain(
+        `Its question, which a terminal would ask before the first write: ${question}`,
+      );
+      expect(text).toContain(
+        `clone_org with plan "${structured.plan?.id}" and confirm "SB" writes it`,
+      );
+      expect(structured.answer.wholeOrg.leftOut.objects).toMatchObject({
+        count: leftOut.length,
+        truncated: true,
+      });
+      expect(structured.cut.answer).toMatch(/^mr-\d{8}-\d{6}-[a-z0-9]{4}$/);
+      expect(structured.cut.file).toBe(
+        join(journalDir, 'mcp-runs', `${structured.cut.answer}.answer.json`),
+      );
+      if (process.platform !== 'win32') {
+        expect(statSync(structured.cut.file).mode & 0o777).toBe(0o600);
+      }
+
+      const items: unknown[] = [];
+      let offset: number | undefined = 0;
+      while (offset !== undefined) {
+        const slice = await c.call('answer_read', {
+          answer: structured.cut.answer,
+          path: '/answer/wholeOrg/leftOut/objects',
+          offset,
+        });
+        expect(slice.isError, textOf(slice)).toBe(false);
+        expect(bytes(slice.content[1]?.text ?? '')).toBeLessThanOrEqual(STRUCTURED_BUDGET);
+        items.push(...(slice.structuredContent.slice as unknown[]));
+        offset = slice.structuredContent.next as number | undefined;
+      }
+      expect(items).toEqual(leftOut);
+      // answer_read runs no script: the dry run alone ran.
+      expect(ran).toHaveLength(1);
+      await c.close();
+    } finally {
+      rmSync(journalDir, { recursive: true, force: true });
+    }
+  });
+
+  it('answers an answer that fits as it was, keeping nothing', async () => {
+    const journalDir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-cut-'));
+    try {
+      const c = client(scripts(() => ({ stdout: '{"result":{"successCount":3}}' })).run, {
+        journalDir,
+      });
+      await c.initialized();
+
+      const result = await c.call('clone_record', {
+        source: 'SRC',
+        target: 'SB',
+        recordId: '001000000000001AAA',
+        dryRun: true,
+      });
+
+      expect(result.structuredContent).toEqual({
+        exitCode: 0,
+        answer: { result: { successCount: 3 } },
+      });
+      expect(existsSync(join(journalDir, 'mcp-runs'))).toBe(false);
+      await c.close();
+    } finally {
+      rmSync(journalDir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to read an answer no call kept, running no script', async () => {
+    const journalDir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-cut-'));
+    try {
+      const { ran, run } = scripts();
+      const c = client(run, { journalDir });
+      await c.initialized();
+
+      const read = await c.call('answer_read', {
+        answer: 'mr-20261205-101500-abcd',
+        path: 'lines',
+      });
+      const badPath = await c.call('answer_read', {
+        answer: 'mr-20261205-101500-abcd',
+        path: 'answer.wholeOrg',
+      });
+
+      expect(read).toMatchObject({
+        isError: true,
+        structuredContent: { refusal: { code: 'ANSWER_UNKNOWN' } },
+      });
+      expect(textOf(read)).toContain('A call keeps its whole answer only when it answered it cut');
+      expect(badPath).toMatchObject({
+        isError: true,
+        structuredContent: { refusal: { code: 'ARGUMENTS' } },
+      });
+      expect(ran).toEqual([]);
+      await c.close();
+    } finally {
+      rmSync(journalDir, { recursive: true, force: true });
+    }
   });
 });

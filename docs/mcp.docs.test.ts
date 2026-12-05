@@ -26,6 +26,16 @@ const SERVER = source('packages/extension/cli/sandforge-mcp.ts');
 const RUNNER = source('packages/extension/cli/scriptRunner.ts');
 /** The orgs the server may write to, as the person who starts it sets them. */
 const WRITE_ORGS = source('packages/extension/cli/mcpWriteOrgs.ts');
+/** What a call answers past what an agent's context takes, and answer_read. */
+const DIGEST = source('packages/extension/cli/mcpAnswerDigest.ts');
+
+/** The keys of a set the digest module declares, as it declares them. */
+function digestKeys(name: string): string[] {
+  const start = DIGEST.indexOf(`const ${name}: ReadonlySet<string> = new Set([`);
+  if (start === -1) throw new Error(`mcpAnswerDigest.ts declares ${name} otherwise: re-point`);
+  const keys = DIGEST.slice(start, DIGEST.indexOf(']);', start));
+  return [...keys.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1] as string);
+}
 
 /** A constant of the write-orgs module, as it declares it. */
 function writeOrgsConstant(name: string): string {
@@ -404,6 +414,8 @@ describe('docs/mcp.md', () => {
       ...[...SERVER.matchAll(/refused\(\s*'([A-Z_]+)'/g)].map((m) => m[1] as string),
       ...[...SERVER.matchAll(/\bcode: '([A-Z_]+)'/g)].map((m) => m[1] as string),
       ...writeRefusalCodes(),
+      // answer_read's own, declared beside the cut it reads.
+      ...[...DIGEST.matchAll(/\bcode: '([A-Z_]+)'/g)].map((m) => m[1] as string),
     ]);
     const answers = section('What a call answers');
     const listed = answers.slice(answers.indexOf('A call refused by the server'));
@@ -417,7 +429,41 @@ describe('docs/mcp.md', () => {
     expect(thrown).toContain('CONFIRM');
     expect(thrown).toContain('PLAN_GONE');
     expect(thrown).toContain('ORG_NOT_ALLOWED');
+    expect(thrown).toContain('PATH_UNKNOWN');
     expect(named).toEqual(thrown);
+  });
+
+  it('says past which size an answer is cut, what is never cut, and that answer_read reads the rest, as the digest module holds them', () => {
+    const answers = section('What a call answers');
+    const cut = answers.slice(answers.indexOf("**An answer too long for an agent's context**"));
+    const text = /export const TEXT_BUDGET = ([\d_]+);/.exec(DIGEST)?.[1];
+    const json = /export const STRUCTURED_BUDGET = ([\d_]+);/.exec(DIGEST)?.[1];
+    if (!text || !json) throw new Error('mcpAnswerDigest.ts says its budget otherwise: re-point');
+    const kB = (bytes: string) => Number(bytes.replace(/_/g, '')) / 1000;
+    const whole = [...digestKeys('KEPT_WHOLE'), ...digestKeys('KEPT_WHOLE_ON_TOP')];
+    const never = cut.slice(cut.indexOf('Never cut'));
+
+    expect(cut).toContain(`past ${kB(text)} kB of text or ${kB(json)} kB of JSON`);
+    expect(DIGEST).toContain(
+      'export const BUDGET_WORDS = `${TEXT_BUDGET / 1000} kB of text or ${STRUCTURED_BUDGET / 1000} kB of JSON`;',
+    );
+    // Positive control: the refusals, the question and the server's own are among them.
+    expect(whole).toEqual(expect.arrayContaining(['wouldBeRefusedCodes', 'question', 'plan']));
+    for (const key of whole.filter((each) => each !== 'cut')) {
+      expect(never, key).toContain(`\`${key}\``);
+    }
+    expect(cut).toContain('`{count, first, truncated: true}`');
+    expect(cut).toContain('`mcp-runs/<handle>.answer.json`');
+    expect(cut).toContain('kept on this machine a day at least');
+    // The revision's own words, which keep both forms of an answer.
+    expect(cut).toContain('both forms stay, each of them cut');
+    expect(DIGEST).toContain('SHOULD also return\n * the serialized JSON in a TextContent block');
+    // The model is told, and the person reading --help.
+    expect(SERVER).toContain('answer_read gives the rest.');
+    expect(SERVER).toContain('its whole is kept there a day at least, for\nanswer_read.');
+    expect(section('What leaves this machine')).toContain(
+      'the whole of each answer a call gave cut',
+    );
   });
 
   it('says how the person holds the server to some orgs or to none, as the server reads its line and environment', () => {

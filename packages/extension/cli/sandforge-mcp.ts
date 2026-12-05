@@ -86,6 +86,14 @@ import { journalDirOf } from './journalDir.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { attestedVerificationOf } from './mcpDataopsVerify.js';
 import {
+  ANSWER_READ,
+  BUDGET_WORDS,
+  answerRead,
+  answered,
+  boundedAnswer,
+  type ToolResult,
+} from './mcpAnswerDigest.js';
+import {
   HOLD_SECONDS_VARIABLE,
   McpRuns,
   RUN_HANDLE,
@@ -183,7 +191,9 @@ export const INSTRUCTIONS =
   'to that write, after a dry run, a preview or a plan has said what it would do. The ' +
   'acceptances (acceptAutomation and the others) are theirs to give too. A production org is ' +
   "refused by every tool that writes to an org. Each answer carries the script's own JSON, its " +
-  'exit code and its lines. A clone of the whole org, or of a sample of it that fits the ' +
+  `exit code and its lines; one past ${BUDGET_WORDS} is cut to fit, each part cut reading ` +
+  '{count, first, truncated: true}, never a refusal, a question, a total, a cost or a journal: ' +
+  'answer_read gives the rest. A clone of the whole org, or of a sample of it that fits the ' +
   'target: clone_org_plan, show the person the question its plan comes back with, then ' +
   'clone_org with that plan and confirm; its personal fields are always anonymized. A call ' +
   `still running after ${Math.round(holdMsOf() / 1000)} seconds hands back a run: run_status ` +
@@ -3236,6 +3246,12 @@ export const TOOLS: readonly ServedTool[] = [
     run: (args) => ({ local: (context) => runStop(context, args.run) }),
   }),
   tool({
+    name: 'answer_read',
+    readOnly: true,
+    ...ANSWER_READ,
+    run: (args) => ({ local: (context) => answerRead(context.runs.dir, args) }),
+  }),
+  tool({
     name: 'checkpoint_list',
     title: 'List checkpoints',
     description:
@@ -4430,29 +4446,6 @@ async function seedTemplates(): Promise<ToolResult> {
 
 // ─── What a call answers ─────────────────────────────────────────────────────
 
-/** A `tools/call` result, before the revision's fields are put on it. */
-interface ToolResult {
-  content: Array<{ type: 'text'; text: string }>;
-  structuredContent: Record<string, unknown>;
-  isError: boolean;
-}
-
-/** A result of lines and of what they say as JSON, the JSON following the lines. */
-function answered(
-  lines: readonly string[],
-  structured: Record<string, unknown>,
-  isError: boolean,
-): ToolResult {
-  return {
-    content: [
-      { type: 'text', text: lines.join('\n') },
-      { type: 'text', text: JSON.stringify(structured) },
-    ],
-    structuredContent: structured,
-    isError,
-  };
-}
-
 /** A call refused before anything ran, as the scripts' own refusals are shaped. */
 function refused(code: string, message: string): ToolResult {
   return answered([message], { refusal: { code, message } }, true);
@@ -5038,6 +5031,10 @@ export function serve(options: ServeOptions): Serving {
     options.send(JSON.stringify({ jsonrpc: '2.0', ...message }));
   };
 
+  /** A call's answer as an agent's context takes it: cut past the budget, its whole kept. */
+  const bounded = (handle: string, served: ServedTool, answer: ToolResult) =>
+    boundedAnswer(answer, { dir: runs.dir, handle, tool: served.definition.name, now, log });
+
   /** A result as the revision of its request lays it out. */
   const completed = (era: Era, result: Record<string, unknown>): Record<string, unknown> =>
     era === 'perRequest'
@@ -5110,7 +5107,7 @@ export function serve(options: ServeOptions): Serving {
         };
       }
       if ('local' in call.run) {
-        const answer = await call.run.local(context);
+        const answer = await bounded(handle, served, await call.run.local(context));
         return cancelled.has(id) ? undefined : { result: completed(era, { ...answer }) };
       }
       return await runScript(id, era, served, call, call.run, launch);
@@ -5192,7 +5189,7 @@ export function serve(options: ServeOptions): Serving {
       }
       if (answer !== undefined) {
         finals.delete(handle);
-        return { result: completed(era, { ...answer }) };
+        return { result: completed(era, { ...(await bounded(handle, served, answer)) }) };
       }
       // Kept in memory whatever the disk says: the handle answered is what
       // follows the run and stops it; the files are for a later server.
@@ -5431,7 +5428,10 @@ for a day, in mcp-plans/ under the journal directory, its owner's alone; clone_o
 plan and nothing else, its personal fields always anonymized. A call whose script still runs
 after the hold answers with the handle of its run, which goes on: run_status follows it,
 run_stop stops it, and the server stops it as it ends. What a later server reads of it is kept
-in mcp-runs/ under the journal directory.
+in mcp-runs/ under the journal directory. An answer past ${BUDGET_WORDS} is cut to fit
+an agent's context, each long list kept as {count, first, truncated: true} and never a refusal,
+a question, a total, a cost or a journal; its whole is kept there a day at least, for
+answer_read.
 
 checkpoint_replay replays a .sfcheckpoint file a teammate sent with the key the variable keyEnv
 names holds in this server's environment: a key is never an argument. pipeline_plan plans a

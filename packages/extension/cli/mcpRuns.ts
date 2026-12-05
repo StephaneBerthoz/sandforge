@@ -16,6 +16,10 @@
  * the summary its script rewrites as it goes (`<handle>.json`, its
  * `--summary`), which names its journal. The folder is its owner's alone:
  * a summary holds the source ids of what was written.
+ *
+ * An answer cut to fit an agent's context (`mcpAnswerDigest.ts`) is kept
+ * there whole, a day at least, by the handle of the call that gave it
+ * (`<handle>.answer.json`), for `answer_read` to give the rest of.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -105,6 +109,62 @@ export function summaryPathOf(dir: string, handle: string): string {
 /** The file that says what a run handed back was. */
 function metaPathOf(dir: string, handle: string): string {
   return join(dir, `${handle}.meta.json`);
+}
+
+// ─── A whole answer, kept ────────────────────────────────────────────────────
+
+/** A call's whole answer, kept once what the call answered was cut to fit an agent's context. */
+export interface AnswerKept {
+  /** Its id: the handle of the call that gave it. */
+  answer: string;
+  /** The tool the call was of. */
+  tool: string;
+  /** When it was kept, an ISO date. */
+  keptAt: string;
+  /** Its text, every line of it. */
+  text: string;
+  /** Its structured content, whole. */
+  structuredContent: Record<string, unknown>;
+  isError: boolean;
+}
+
+const answerKeptSchema = z.object({
+  answer: z.string().regex(RUN_HANDLE),
+  tool: z.string().min(1),
+  keptAt: z.iso.datetime(),
+  text: z.string(),
+  structuredContent: z.record(z.string(), z.unknown()),
+  isError: z.boolean(),
+}) satisfies z.ZodType<AnswerKept>;
+
+/** The name of a whole answer's file, its handle first. */
+const ANSWER_FILE = /^(.+)\.answer\.json$/;
+
+/** The file the whole answer of the call `handle` is kept in. */
+export function answerPathOf(dir: string, handle: string): string {
+  if (!isRunHandle(handle)) throw new Error(`Not the handle of a run: ${handle}`);
+  return join(dir, `${handle}.answer.json`);
+}
+
+/** Keep a call's whole answer, its owner's alone, never half written: the file it is in. */
+export async function keepAnswer(dir: string, kept: AnswerKept): Promise<string> {
+  const file = answerPathOf(dir, kept.answer);
+  await makePrivateDir(dir);
+  await writePrivate(file, `${JSON.stringify(kept)}\n`);
+  return file;
+}
+
+/** The whole answer kept by `handle`: nothing when none is, the handle is not one, or its file reads otherwise. */
+export async function readAnswer(dir: string, handle: string): Promise<AnswerKept | undefined> {
+  if (!isRunHandle(handle)) return undefined;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(answerPathOf(dir, handle), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  const parsed = answerKeptSchema.safeParse(raw);
+  return parsed.success && parsed.data.answer === handle ? parsed.data : undefined;
 }
 
 // ─── The last lines a script said ────────────────────────────────────────────
@@ -347,6 +407,11 @@ export class McpRuns<Final = unknown> {
     return this.options.holdMs;
   }
 
+  /** The folder of the runs handed back, and of the whole answers kept. */
+  get dir(): string {
+    return this.options.dir;
+  }
+
   /** A handle for the next run, made before it starts: its summary's file is named by it. */
   newHandle(): string {
     return stampedId('mr', this.now());
@@ -490,7 +555,7 @@ export class McpRuns<Final = unknown> {
    * Remove the files of the runs handed back a day ago or more whose
    * journal is gone, or that named none: what a later server could still
    * say of them is said by nothing on disk any more. A run this server
-   * holds is kept.
+   * holds is kept. The whole answers kept a day ago or more go too.
    *
    * @returns How many runs' files were removed.
    */
@@ -504,6 +569,15 @@ export class McpRuns<Final = unknown> {
     const now = this.now().getTime();
     let removed = 0;
     for (const name of names) {
+      const answered = ANSWER_FILE.exec(name)?.[1];
+      if (answered !== undefined) {
+        const file = join(this.options.dir, name);
+        const kept = await stat(file).catch(() => undefined);
+        if (isRunHandle(answered) && kept && now - kept.mtimeMs >= RUN_FILES_KEPT_MS) {
+          await rm(file, { force: true });
+        }
+        continue;
+      }
       const handle = name.replace(/\.meta\.json$/, '');
       if (handle === name || !isRunHandle(handle) || this.runs.has(handle)) continue;
       const meta = metaPathOf(this.options.dir, handle);
