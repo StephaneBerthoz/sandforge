@@ -209,10 +209,10 @@ const ROWS: Array<RefusalRow & { org?: MaskedOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: false,
-    // Finding L15-C9: the dry run says nothing of it and ends on 0; the run
+    // Finding: the dry run says nothing of it and ends on 0; the run
     // is refused by its guard, "refused: TGT is taken for a production org…"
     // then "Operation cancelled by user (confirmation declined)", no code
-    // under "refused". Finding L15-C10 for its --json.
+    // under "refused"; its --json as the next row says.
     known: [
       'dry run: exit 0, where the table says 1',
       'dry run --json: exit 0, where the table says 1',
@@ -228,7 +228,7 @@ const ROWS: Array<RefusalRow & { org?: MaskedOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding L15-C10: its lines say the code, its --json carries it only in
+    // Finding: its lines say the code, its --json carries it only in
     // the messages it posted, never under "refused" or "wouldBeRefusedCodes".
     known: [
       'dry run --json: wouldBeRefusedCodes null does not hold AUTOMATION_NOT_ACCEPTED',

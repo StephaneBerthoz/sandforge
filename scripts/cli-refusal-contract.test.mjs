@@ -237,6 +237,41 @@ export function exitCodeGapsOf(name, help, source, table) {
   return gaps;
 }
 
+/**
+ * A finding named by the plan of the work it came from — the number of a
+ * batch of it, then of the finding —, which a reader of the public
+ * repository cannot look up: a row says what it finds.
+ */
+const PLAN_NAME = /\bL\d+-C\d+\b/g;
+
+/** Each place `text` names a finding by its plan's name, as `<file>:<line>: <name>`. */
+export function planNamesIn(file, text) {
+  return text
+    .split('\n')
+    .flatMap((line, at) =>
+      [...line.matchAll(PLAN_NAME)].map(([name]) => `${file}:${at + 1}: ${name}`),
+    );
+}
+
+test('the tables and the helper say each finding in words, never by a name of the plan it came from', () => {
+  const files = [
+    ...COMMANDS.map((command) => join(cli, `sandforge-${command}.refusalContract.test.ts`)),
+    join(cli, 'testing', 'refusalContract.ts'),
+    join(cli, 'testing', 'refusalContract.test.ts'),
+  ];
+
+  // Put together, so that this file says none.
+  const [first, second] = [['L1', 'C11'].join('-'), ['L1', 'C12'].join('-')];
+  assert.deepEqual(
+    planNamesIn('x.ts', `// Finding ${first}, and ${second}: the plan refuses\n// a plan, step 2`),
+    [`x.ts:1: ${first}`, `x.ts:1: ${second}`],
+  );
+  assert.deepEqual(
+    files.flatMap((path) => planNamesIn(path.slice(root.length + 1), readFileSync(path, 'utf8'))),
+    [],
+  );
+});
+
 test('each of the six commands has its table of refusals, played by the helper', () => {
   for (const command of COMMANDS) {
     const path = join(cli, `sandforge-${command}.refusalContract.test.ts`);

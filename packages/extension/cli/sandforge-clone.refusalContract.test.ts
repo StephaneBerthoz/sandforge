@@ -216,8 +216,8 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     // Read all the same, which only reads, and named, as a seed's dry run names it.
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: false,
-    // Finding L15-C4: the dry run does not type the target, names nothing a
-    // real run would be refused for and ends on 0. Finding L15-C5: the real
+    // Finding: the dry run does not type the target, names nothing a
+    // real run would be refused for and ends on 0. Finding: the real
     // run's refusal is said in a sentence no code is noted for, read as FAILED.
     known: [
       'dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET',
@@ -293,7 +293,7 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding L15-C13: the dry run says the file and the storage left, and
+    // Finding: the dry run says the file and the storage left, and
     // nothing of the refusal the real run meets on them; it ends on 0.
     known: [
       'dry run: no "would be refused (FILE_STORAGE_EXCEEDED): …" line',

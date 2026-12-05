@@ -258,7 +258,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     // Read all the same, as a seed's dry run reads one, and named.
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: false,
-    // Finding L15-C1: the dry run reads a production target, names nothing a
+    // Finding: the dry run reads a production target, names nothing a
     // real run would be refused for and ends on 0; the real run is refused.
     known: ['dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET'],
   },
@@ -271,7 +271,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     // Refused as the real run is, as a seed's dry run refuses one.
     dryRun: { as: 'refused', exit: FAILED_EXIT },
     coded: false,
-    // Finding L15-C2: the dry run goes on, says nothing of it and ends on 0.
+    // Finding: the dry run goes on, says nothing of it and ends on 0.
     known: [
       'dry run: exit 0, where the table says 1',
       'dry run --json: exit 0, where the table says 1',
@@ -286,7 +286,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding L15-C3: under --json a dry run says none of it on stderr.
+    // Finding: under --json a dry run says none of it on stderr.
     known: ['dry run --json: no "would be refused (FILES_NOT_ACCEPTED): …" line on stderr'],
   },
   {
@@ -298,7 +298,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding L15-C3: under --json a dry run says none of it on stderr.
+    // Finding: under --json a dry run says none of it on stderr.
     known: ['dry run --json: no "would be refused (SYNC_TARGET_UNWRITABLE): …" line on stderr'],
   },
   {
@@ -310,7 +310,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding L15-C3: under --json a dry run says none of it on stderr.
+    // Finding: under --json a dry run says none of it on stderr.
     known: ['dry run --json: no "would be refused (SYNC_STORAGE_EXCEEDED): …" line on stderr'],
   },
   {
@@ -322,7 +322,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding L15-C3: under --json a dry run says none of it on stderr.
+    // Finding: under --json a dry run says none of it on stderr.
     known: ['dry run --json: no "would be refused (API_BUDGET_EXCEEDED): …" line on stderr'],
   },
 ];

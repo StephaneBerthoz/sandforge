@@ -266,7 +266,7 @@ const ROWS: Array<
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: false,
-    // Finding L15-C11: a plan and an apply refused at the plan say "refusal"
+    // Finding: a plan and an apply refused at the plan say "refusal"
     // as a sentence, the code under "refusalCodes" beside it: read as
     // ci-examples/README.md reads it, `(.refused // .refusal).code` fails.
     known: [
@@ -283,7 +283,7 @@ const ROWS: Array<
     // A plan answers 0 whatever it found, unless --fail-on-change.
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding L15-C11, and L15-C12: the plan's own storage gate refuses the
+    // Finding, as above; and the plan's own storage gate refuses the
     // apply in a sentence with no code anywhere, the seed's own code under
     // its resource's refusalCodes alone; no line names a code.
     known: [

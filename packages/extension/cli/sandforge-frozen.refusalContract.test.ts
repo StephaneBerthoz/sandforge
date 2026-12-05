@@ -191,7 +191,7 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: false,
-    // Finding L15-C6: Production Guard's refusal goes as the panel's error,
+    // Finding: Production Guard's refusal goes as the panel's error,
     // GUARD_REFUSED under `posted`, no "refused" and no line with its code,
     // its dry run refused the same way, exit 1, nothing under its refusals.
     known: [
@@ -207,7 +207,7 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding L15-C7: a load's dry run names it under refusalCodes alone.
+    // Finding: a load's dry run names it under refusalCodes alone.
     known: ['dry run --json: wouldBeRefusedCodes null does not hold AUTOMATION_NOT_ACCEPTED'],
   },
   {
@@ -218,7 +218,7 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding L15-C7: a load's dry run names it under refusalCodes alone.
+    // Finding: a load's dry run names it under refusalCodes alone.
     known: ['dry run --json: wouldBeRefusedCodes null does not hold FROZEN_STORAGE_EXCEEDED'],
   },
   {
@@ -229,7 +229,7 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding L15-C7 for its dry run; finding L15-C8: the real run says it as
+    // Finding: its dry run as above; the real run says it as
     // the panel's error, "! frozen:load:error: … [MAX_RECORDS]", no
     // "refused" and no "refused (MAX_RECORDS): …" line.
     known: [
