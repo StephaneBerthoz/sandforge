@@ -2546,21 +2546,24 @@ describe('messageLines', () => {
     );
   });
 
-  it('says under what it froze that the source was read as a user without View All Data', () => {
+  it('says under what it froze that the source, by the name it was given, was read as a user without View All Data', () => {
     const extracted = (readAs: unknown) =>
-      messageLines({
-        type: 'frozen:extract:response',
-        payload: {
-          recordCount: 5,
-          datasetDir: '/sas/dataset',
-          manifest: { version: '1.0.0', volumetry: { measured: {} } },
-          readAs,
+      messageLines(
+        {
+          type: 'frozen:extract:response',
+          payload: {
+            recordCount: 5,
+            datasetDir: '/sas/dataset',
+            manifest: { version: '1.0.0', volumetry: { measured: {} } },
+            readAs,
+          },
         },
-      });
+        { source: 'SRC' },
+      );
 
     expect(extracted({ viewAllData: false })[1]).toBe(
-      'the user SandForge reads the source as has no View All Data: what that user cannot see ' +
-        'is neither counted nor copied',
+      'the user SandForge reads SRC as has no View All Data: what that user cannot see is ' +
+        'neither counted nor copied',
     );
     expect(extracted({ viewAllData: true }).join('\n')).not.toContain('View All Data');
   });

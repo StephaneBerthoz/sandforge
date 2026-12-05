@@ -1474,7 +1474,7 @@ describe('what a dry run prints', () => {
 });
 
 describe('what a run says before its first write', () => {
-  it('says under the count that the source is read as a user without View All Data, and nothing of one with it', () => {
+  it('says under the count that the source, by the name it was given, is read as a user without View All Data, and nothing of one with it', () => {
     const check: SyncWriteCheck = {
       objects: [{ objectApiName: 'Contact', rows: 4 }],
       total: 4,
@@ -1484,10 +1484,21 @@ describe('what a run says before its first write', () => {
       verdict: 'writes',
     };
 
-    expect(writeCheckLines({ ...check, readAs: { viewAllData: false } }, 'TGT')).toContain(
-      '  the user SandForge reads the source as has no View All Data: what that user cannot see ' +
-        'is neither counted nor copied',
+    expect(writeCheckLines({ ...check, readAs: { viewAllData: false } }, 'TGT', 'SRC')).toContain(
+      '  the user SandForge reads SRC as has no View All Data: what that user cannot see is ' +
+        'neither counted nor copied',
     );
+    // And so does a simulation, given the source.
+    expect(
+      simulationLines(
+        { objects: [], writeCheck: { ...check, readAs: { viewAllData: false } } } as never,
+        'TGT',
+        false,
+        undefined,
+        undefined,
+        'SRC',
+      ).join('\n'),
+    ).toContain('the user SandForge reads SRC as has no View All Data');
     expect(
       writeCheckLines({ ...check, readAs: { viewAllData: true } }, 'TGT').join('\n'),
     ).not.toContain('View All Data');

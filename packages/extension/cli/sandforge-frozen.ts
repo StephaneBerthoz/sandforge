@@ -1644,11 +1644,11 @@ function writtenBeforeStopLines(
  * @param take - What the sweep asked with a reload takes beside what it ties
  *   to the loads it replaces (`--sweep-late`, `--sweep-untied`): its dry run's
  *   list counted none of it as going, and named the option given as the one
- *   that would take it.
+ *   that would take it; and the source by the name the line was given it under.
  */
 export function messageLines(
   message: Posted,
-  take: SweepClassArgs = {},
+  take: SweepClassArgs & { source?: string } = {},
   words: FrozenWords = DATASET_WORDS,
 ): string[] {
   const type = String(message.type ?? '');
@@ -1779,7 +1779,7 @@ export function messageLines(
         };
       };
       const discovery = p.discovery as FrozenDiscoveryOrigin | undefined;
-      const readAs = readAsLine(p.readAs as ReadAs | undefined, 'the source');
+      const readAs = readAsLine(p.readAs as ReadAs | undefined, take.source ?? 'the source');
       return [
         `frozen ${String(p.recordCount)} record(s) as version ${m.version} in ${String(p.datasetDir)}`,
         // Read as a user without View All Data, the dataset holds what that user saw.

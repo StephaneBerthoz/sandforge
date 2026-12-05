@@ -1547,9 +1547,10 @@ export function syncApiRequestsJson(
  * What the command says of the records a run writes, before its first write
  * or in a simulation: how many per object, the records an earlier run copied
  * left as they are, the data storage they take, and the emails the target's
- * automation sends for them, against what the target has left.
+ * automation sends for them, against what the target has left; and the
+ * source by the name the line was given it under (`source`).
  */
-export function writeCheckLines(check: SyncWriteCheck, target: string): string[] {
+export function writeCheckLines(check: SyncWriteCheck, target: string, source?: string): string[] {
   const notWritten = check.notWritten ?? 0;
   // A simulation that would write none of what it counts says 0 as its
   // total, and what it counted as not written.
@@ -1562,7 +1563,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string): string[]
     lines.push(`  ${object.objectApiName.padEnd(42)}${String(object.rows).padStart(8)}`);
   }
   // Read as a user without View All Data, the count is of what that user sees.
-  const readAs = readAsLine(check.readAs, 'the source');
+  const readAs = readAsLine(check.readAs, source ?? 'the source');
   if (readAs !== undefined) lines.push(`  ${readAs}`);
   if (notWritten > 0) {
     lines.push(
@@ -1768,6 +1769,7 @@ export function simulationRefusals(
  * @param checkpointRefused - Why a real run's checkpoint would be refused, in the command's words.
  * @param emailsRefused - Why a real run would be refused for the emails it makes the target send:
  *   the emails the target delivers, which no other flag than --accept-emails lifts.
+ * @param source - The source, as the line names it.
  */
 export function simulationLines(
   simulation: SyncSimulationResult,
@@ -1775,6 +1777,7 @@ export function simulationLines(
   muteAssigns = false,
   checkpointRefused?: string,
   emailsRefused?: string,
+  source?: string,
 ): string[] {
   const lines = [`\nsimulation: ${simulation.objects.length} object(s), nothing written`];
   // What refuses a real run before its gate, by the code it is refused with.
@@ -1795,7 +1798,8 @@ export function simulationLines(
     }
   }
   if (simulation.writeCheck) {
-    for (const line of writeCheckLines(simulation.writeCheck, target)) lines.push(`  ${line}`);
+    for (const line of writeCheckLines(simulation.writeCheck, target, source))
+      lines.push(`  ${line}`);
     // What the checkpoint a real run takes first would hold and cost.
     for (const line of simulation.checkpoint
       ? checkpointEstimateLines(simulation.checkpoint)
@@ -2862,7 +2866,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       });
       gateCheck = measured.check;
       log('');
-      for (const line of writeCheckLines(measured.check, args.target)) log(line);
+      for (const line of writeCheckLines(measured.check, args.target, args.source)) log(line);
       for (const line of measured.checkpoint ? checkpointEstimateLines(measured.checkpoint) : []) {
         say(line);
       }
@@ -3249,6 +3253,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       muteAssigns,
       checkpointRefused,
       emailsRefused?.message,
+      args.source,
     )) {
       log(line);
     }
