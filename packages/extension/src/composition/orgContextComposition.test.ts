@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { OrgSafetyTier } from '@sandforge/shared';
-import { HAS_ORG_CONTEXT, wireHasOrgContext, type ExecuteCommand } from './orgContextComposition';
+import {
+  HAS_ORG_CONTEXT,
+  HAS_TWO_ORGS_CONTEXT,
+  wireHasOrgContext,
+  type ExecuteCommand,
+} from './orgContextComposition';
 import { OrgManager } from '../core/connection/OrgManager';
 import { OrgRegistry } from '../core/connection/OrgRegistry';
 import { ConfigStore } from '../core/storage/ConfigStore';
@@ -36,10 +41,10 @@ function vault(): SecretVault {
   });
 }
 
-/** The values the context key was set to, in order. */
-function contextValues(executeCommand: Mock<ExecuteCommand>): unknown[] {
+/** The values a context key was set to, in order. */
+function contextValues(executeCommand: Mock<ExecuteCommand>, of = HAS_ORG_CONTEXT): unknown[] {
   return executeCommand.mock.calls
-    .filter(([command, key]) => command === 'setContext' && key === HAS_ORG_CONTEXT)
+    .filter(([command, key]) => command === 'setContext' && key === of)
     .map((call) => call[2]);
 }
 
@@ -115,5 +120,50 @@ describe('the context the Connect step of Get Started completes on', () => {
     } finally {
       process.off('unhandledRejection', unhandled);
     }
+  });
+});
+
+describe('the context the Forge step of Get Started shows on', () => {
+  let configStore: ConfigStore;
+  let orgManager: OrgManager;
+  let registry: OrgRegistry;
+  let executeCommand: Mock<ExecuteCommand>;
+
+  beforeEach(() => {
+    configStore = new ConfigStore(new InMemoryConfigStoreBackend());
+    configStore.initialize();
+    orgManager = new OrgManager();
+    registry = new OrgRegistry(configStore, vault(), orgManager);
+    executeCommand = vi.fn<ExecuteCommand>(() => Promise.resolve(undefined));
+  });
+
+  it('is false at activation with one org, which Forge has nothing to copy into', async () => {
+    await registry.saveOrg(org('org-1', 'Dev'));
+    wireHasOrgContext(orgManager, executeCommand);
+
+    expect(contextValues(executeCommand, HAS_TWO_ORGS_CONTEXT)).toEqual([false]);
+  });
+
+  it('turns true with a second org registered, and false when one of the two goes', async () => {
+    wireHasOrgContext(orgManager, executeCommand);
+
+    await registry.saveOrg(org('org-1', 'Dev'));
+    expect(contextValues(executeCommand, HAS_TWO_ORGS_CONTEXT)).toEqual([false]);
+    await registry.saveOrg(org('org-2', 'Uat'));
+    await registry.saveOrg(org('org-3', 'Qa'));
+    expect(contextValues(executeCommand, HAS_TWO_ORGS_CONTEXT)).toEqual([false, true]);
+
+    await registry.removeOrg('org-3');
+    await registry.removeOrg('org-2');
+    expect(contextValues(executeCommand, HAS_TWO_ORGS_CONTEXT)).toEqual([false, true, false]);
+  });
+
+  it('stops following the registry once disposed', async () => {
+    wireHasOrgContext(orgManager, executeCommand).dispose();
+
+    await registry.saveOrg(org('org-1', 'Dev'));
+    await registry.saveOrg(org('org-2', 'Uat'));
+
+    expect(contextValues(executeCommand, HAS_TWO_ORGS_CONTEXT)).toEqual([false]);
   });
 });

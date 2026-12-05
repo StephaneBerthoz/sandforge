@@ -17,17 +17,23 @@ import { AuthProvider } from '../core/connection/AuthProvider';
 import type { SfdxBridge } from '../core/connection/SfdxBridge';
 import { appendDiskAuditEntry } from '../modules/audit/diskAuditTrail';
 import { emptyCounts, recordWriteRun } from '../modules/audit/auditTrail';
-import { HAS_FILLED_CONTEXT } from '../modules/audit/hasFilledContext';
+import {
+  HAS_FILLED_CONTEXT,
+  HAS_RUN_OUTSIDE_EDITOR_CONTEXT,
+} from '../modules/audit/hasFilledContext';
+import { HAS_CHECKPOINT_CONTEXT } from '../modules/checkpoint/hasCheckpointContext';
 
 /*
  * What the window reads of this machine's audit trail beside Reports: the
- * side bar's Activity line and the walkthrough's Fill step.
+ * side bar's Activity line and the walkthrough's steps a run completes; and
+ * of its checkpoints, the walkthrough's Checkpoint step.
  */
 
 const ORG = '00D000000000001AAA';
 
 describe('ExtensionHandlers — the runs of this machine', () => {
   let handlers: ExtensionHandlers;
+  let broker: MessageBroker;
   let configStore: ConfigStore;
   let executeCommand: Mock<CommandExecutor>;
   let journal: string;
@@ -37,7 +43,7 @@ describe('ExtensionHandlers — the runs of this machine', () => {
   beforeEach(() => {
     journal = mkdtempSync(join(tmpdir(), 'sandforge-handlers-'));
     process.env['SANDFORGE_JOURNAL_DIR'] = journal;
-    const broker = new MessageBroker();
+    broker = new MessageBroker();
     orgManager = new OrgManager();
     configStore = new ConfigStore(new InMemoryConfigStoreBackend());
     configStore.initialize();
@@ -136,6 +142,56 @@ describe('ExtensionHandlers — the runs of this machine', () => {
     );
 
     expect(executeCommand).toHaveBeenCalledWith('setContext', HAS_FILLED_CONTEXT, true);
+    wired.dispose();
+  });
+
+  it('ticks the command line step from a terminal’s run the trail on disk holds', async () => {
+    appendDiskAuditEntry(
+      join(journal, 'audit'),
+      {
+        id: 'from-terminal',
+        action: 'seed_execute',
+        module: 'seed',
+        orgId: ORG,
+        outcome: 'success',
+        details: {},
+        timestamp: new Date().toISOString(),
+      },
+      'cli',
+    );
+    const wired = handlers.wireFillStep();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(executeCommand).toHaveBeenCalledWith('setContext', HAS_RUN_OUTSIDE_EDITOR_CONTEXT, true);
+    wired.dispose();
+  });
+
+  it('ticks the Checkpoint step as the first view opens, from the latest checkpoint of a registered org', async () => {
+    orgManager.addOrg({
+      id: ORG,
+      orgId: ORG,
+      alias: 'DEV',
+      username: 'admin@example.test.dev',
+      instanceUrl: 'https://example--dev.sandbox.my.salesforce.com',
+      orgType: 'Sandbox',
+    } as unknown as SalesforceOrg);
+    const latest = vi
+      .spyOn(handlers, 'latestCheckpointOf')
+      .mockResolvedValue({ checkpointId: 'ck-20261205-101500-a1b2', name: 'Start', takenAt: '' });
+    const wired = handlers.wireFillStep();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(latest).not.toHaveBeenCalled();
+
+    broker.registerPanel(
+      {
+        webview: { onDidReceiveMessage: vi.fn(), postMessage: vi.fn() },
+      } as unknown as Parameters<MessageBroker['registerPanel']>[0],
+      { inbound: false },
+    );
+    await vi.waitFor(() =>
+      expect(executeCommand).toHaveBeenCalledWith('setContext', HAS_CHECKPOINT_CONTEXT, true),
+    );
+    expect(latest).toHaveBeenCalledWith(ORG);
     wired.dispose();
   });
 });

@@ -23,7 +23,16 @@
  * `l10n/bundle.l10n.pt-br.json`, which is why the locale list here is read off
  * those manifest files rather than hardcoded.
  *
- * So this gate asserts, for every step the manifest declares and every locale
+ * Its steps ticked on the command that opens a page: Forge, Monitor and
+ * Settings were done once their page was opened, nothing cloned and nothing
+ * learnt, and "Tune your settings" closed the walkthrough on nothing a newcomer
+ * needs. Each step now completes on a fact the extension says through a
+ * context key (`setContext`): an org registered, a seed that succeeded, a
+ * checkpoint kept, a run started outside the editor, a Forge clone that
+ * succeeded; and Forge, which copies from one org into another, shows once two
+ * orgs are registered. The first two tests below pin it.
+ *
+ * And this gate asserts, for every step the manifest declares and every locale
  * the extension claims:
  *
  *   - the `<name>.nls.<locale>.md` sibling exists and is not empty;
@@ -83,6 +92,89 @@ const commandLinks = (text) => [...text.matchAll(/\]\(command:([\w.]+)\)/g)].map
 
 const listItems = (text) =>
   text.split('\n').filter((line) => /^\s*(?:[-*]|\d+\.)\s+\S/.test(line)).length;
+
+/** The steps of the Get Started walkthrough, manifest order. */
+function getStartedSteps() {
+  const walkthrough = (manifest().contributes?.walkthroughs ?? []).find(
+    (w) => w.id === 'sandforge.gettingStarted',
+  );
+  assert.ok(walkthrough, 'the gettingStarted walkthrough is gone — re-read this gate');
+  return walkthrough.steps ?? [];
+}
+
+test('every Get Started step completes on a fact, never on opening a page', () => {
+  // A step with no completion event is ticked by VS Code as soon as one of its
+  // buttons is clicked: an `onCommand:` of the button, by another name.
+  const offenders = [];
+  const steps = getStartedSteps();
+  assert.ok(steps.length >= 4, 'fewer than four steps read — re-read this gate');
+  for (const step of steps) {
+    const events = step.completionEvents ?? [];
+    if (events.length === 0) offenders.push(`${step.id}: ticked as soon as its button is clicked`);
+    for (const event of events) {
+      if (!/^onContext:sandforge\.\w+$/.test(event)) {
+        offenders.push(`${step.id}: completes on ${event}, not on a key the extension sets`);
+      }
+    }
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    'these steps tick without anything done:\n  ' + offenders.join('\n  '),
+  );
+});
+
+test('Get Started connects, fills, keeps a checkpoint and runs from a terminal, and offers Forge with two orgs', () => {
+  const steps = getStartedSteps().map((step) => ({
+    id: step.id,
+    completionEvents: step.completionEvents,
+    ...(step.when !== undefined ? { when: step.when } : {}),
+  }));
+  assert.deepEqual(steps, [
+    { id: 'sandforge.connectOrg', completionEvents: ['onContext:sandforge.hasOrg'] },
+    { id: 'sandforge.fillOrg', completionEvents: ['onContext:sandforge.hasFilled'] },
+    { id: 'sandforge.checkpoint', completionEvents: ['onContext:sandforge.hasCheckpoint'] },
+    {
+      id: 'sandforge.commandLine',
+      completionEvents: ['onContext:sandforge.hasRunOutsideEditor'],
+    },
+    {
+      id: 'sandforge.forgeClone',
+      completionEvents: ['onContext:sandforge.hasCloned'],
+      when: 'sandforge.hasTwoOrgs',
+    },
+  ]);
+});
+
+/** The production sources of the extension, as text. */
+function extensionSources(dir = join(extensionDir, 'src'), out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) extensionSources(full, out);
+    else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+      out.push(readFileSync(full, 'utf8'));
+    }
+  }
+  return out;
+}
+
+test('every key a Get Started step shows or completes on is one the extension sets', () => {
+  // A `when` nothing sets hides its step for ever; a completion key nothing
+  // sets leaves it outstanding for ever (`manifest-contracts.test.mjs` holds
+  // the second for every walkthrough, this the first).
+  const setters = extensionSources().filter((source) => source.includes("'setContext'"));
+  const unset = [];
+  let read = 0;
+  for (const step of getStartedSteps()) {
+    const said = [step.when ?? '', ...(step.completionEvents ?? [])].join(' ');
+    for (const [key] of said.matchAll(/sandforge\.\w+/g)) {
+      read += 1;
+      if (!setters.some((source) => source.includes(`'${key}'`))) unset.push(`${step.id}: ${key}`);
+    }
+  }
+  assert.ok(read >= 6, `only ${read} keys read — re-read this gate`);
+  assert.deepEqual(unset, [], 'nothing sets these keys:\n  ' + unset.join('\n  '));
+});
 
 test('the manifest still ships localizable walkthrough bodies', () => {
   const steps = walkthroughMarkdownPaths();
@@ -174,7 +266,7 @@ test('a translated body is translated, not copied', () => {
 
 test('the French walkthrough is written with its accents', () => {
   // Same watch list as scripts/check-i18n-parity.ts section 5, blocking here:
-  // four files are a small enough corpus that a false positive is not a risk.
+  // five files are a small enough corpus that a false positive is not a risk.
   const unaccented =
     /\b(Termines?|Crees?|Donnees|Parametres?|Selectionn|executions?|operations?|Echec|reussi|genere|requetes?|deja|apres|securite|defaut|Modeles?|Delai|Etapes?|Executer|qualite|Durees?|Apercu|regles?|Resultats?|dependances?|premieres?|systemes?|reelle?s?|developpement)\b/i;
   const offenders = [];

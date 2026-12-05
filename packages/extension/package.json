@@ -264,36 +264,37 @@
             ]
           },
           {
+            "id": "sandforge.checkpoint",
+            "title": "%walkthrough.step.checkpoint.title%",
+            "description": "%walkthrough.step.checkpoint.description%",
+            "media": {
+              "markdown": "walkthrough/checkpoint.md"
+            },
+            "completionEvents": [
+              "onContext:sandforge.hasCheckpoint"
+            ]
+          },
+          {
+            "id": "sandforge.commandLine",
+            "title": "%walkthrough.step.commandLine.title%",
+            "description": "%walkthrough.step.commandLine.description%",
+            "media": {
+              "markdown": "walkthrough/command-line.md"
+            },
+            "completionEvents": [
+              "onContext:sandforge.hasRunOutsideEditor"
+            ]
+          },
+          {
             "id": "sandforge.forgeClone",
             "title": "%walkthrough.step.forgeClone.title%",
             "description": "%walkthrough.step.forgeClone.description%",
+            "when": "sandforge.hasTwoOrgs",
             "media": {
               "markdown": "walkthrough/forge-clone.md"
             },
             "completionEvents": [
-              "onCommand:sandforge.openForge"
-            ]
-          },
-          {
-            "id": "sandforge.monitorLimits",
-            "title": "%walkthrough.step.monitorLimits.title%",
-            "description": "%walkthrough.step.monitorLimits.description%",
-            "media": {
-              "markdown": "walkthrough/monitor-limits.md"
-            },
-            "completionEvents": [
-              "onCommand:sandforge.openMonitor"
-            ]
-          },
-          {
-            "id": "sandforge.exploreSettings",
-            "title": "%walkthrough.step.exploreSettings.title%",
-            "description": "%walkthrough.step.exploreSettings.description%",
-            "media": {
-              "markdown": "walkthrough/settings.md"
-            },
-            "completionEvents": [
-              "onCommand:sandforge.openSettings"
+              "onContext:sandforge.hasCloned"
             ]
           }
         ]

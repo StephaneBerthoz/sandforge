@@ -104,7 +104,9 @@ import {
   type MachineTrail,
 } from '../modules/audit/machineTrail.js';
 import { auditOrgKeysOf } from '../modules/audit/auditOrgKeys.js';
-import { wireHasFilledContext } from '../modules/audit/hasFilledContext.js';
+import { watchDiskTrail, wireHasFilledContext } from '../modules/audit/hasFilledContext.js';
+import { auditTrailFolderOf } from '../modules/audit/diskAuditTrail.js';
+import { wireHasCheckpointContext } from '../modules/checkpoint/hasCheckpointContext.js';
 import { SmartActionHandler } from './handlers/SmartActionHandler.js';
 import { ExecutionHandler } from './handlers/ExecutionHandler.js';
 import { I18nHandler } from './handlers/I18nHandler.js';
@@ -870,12 +872,36 @@ export class ExtensionHandlers {
   }
 
   /**
-   * Tick the walkthrough's Fill step once a seed has succeeded, from the
-   * trail or as this window records one (`sandforge.hasFilled`). Call once
-   * from extension.ts; dispose with the extension.
+   * Tick the walkthrough's steps a run or a checkpoint completes. Fill, Forge
+   * and the command line, from this machine's audit trail: read after
+   * activation, as this window records a run, and as the trail on disk
+   * changes once a SandForge view has opened (`hasFilledContext.ts`).
+   * Checkpoint, from the checkpoints this machine keeps: read as the first
+   * view opens and as this window keeps one (`hasCheckpointContext.ts`).
+   * Call once from extension.ts; dispose with the extension.
    */
   wireFillStep(): { dispose(): void } {
-    return wireHasFilledContext(this.runsOfThisMachine(), this.executeCommand);
+    const onFirstView = (callback: () => void): void =>
+      this.handlerDeps.broker.onFirstWebview(callback);
+    const runs = wireHasFilledContext(this.runsOfThisMachine(), this.executeCommand, {
+      watch: watchDiskTrail(auditTrailFolderOf()),
+      onFirstView,
+    });
+    const checkpoints = wireHasCheckpointContext(
+      {
+        orgIds: () => this.handlerDeps.orgManager.getAllOrgs().map((org) => org.id),
+        latestOf: (orgId) => this.latestCheckpointOf(orgId),
+        onChanged: (listener) => this.onCheckpointsChanged(listener),
+        onFirstView,
+      },
+      this.executeCommand,
+    );
+    return {
+      dispose: () => {
+        runs.dispose();
+        checkpoints.dispose();
+      },
+    };
   }
 
   /**

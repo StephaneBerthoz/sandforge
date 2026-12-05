@@ -1,8 +1,22 @@
 import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AuditLogEntry, SalesforceOrg } from '@sandforge/shared';
 
-import { HAS_FILLED_CONTEXT, filledAnOrg, wireHasFilledContext } from './hasFilledContext.js';
+import {
+  HAS_CLONED_CONTEXT,
+  HAS_FILLED_CONTEXT,
+  HAS_RUN_OUTSIDE_EDITOR_CONTEXT,
+  clonedIntoAnOrg,
+  filledAnOrg,
+  ranOutsideTheEditor,
+  watchDiskTrail,
+  wireHasFilledContext,
+  type TrailWatching,
+} from './hasFilledContext.js';
 import { emptyCounts, recordWriteRun, type WriteRun } from './auditTrail.js';
+import { appendDiskAuditEntry } from './diskAuditTrail.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 
@@ -109,5 +123,200 @@ describe('wireHasFilledContext', () => {
 
     expect(executeCommand).toHaveBeenCalledTimes(1);
     wired.dispose();
+  });
+});
+
+/** The keys set, in order. */
+const keysSet = (executeCommand: ReturnType<typeof vi.fn>): unknown[] =>
+  executeCommand.mock.calls
+    .filter(([command, , value]) => command === 'setContext' && value === true)
+    .map(([, key]) => key);
+
+/** A watch of the trail the test moves by hand, the first view told by hand too. */
+function handWatch(): TrailWatching & {
+  change(): void;
+  showFirstView(): void;
+  watching(): boolean;
+  started: number;
+} {
+  let onChange: (() => void) | undefined;
+  let firstView: (() => void) | undefined;
+  const hand = {
+    started: 0,
+    watch: (listener: () => void) => {
+      hand.started += 1;
+      onChange = listener;
+      return () => {
+        onChange = undefined;
+      };
+    },
+    onFirstView: (callback: () => void) => {
+      firstView = callback;
+    },
+    change: () => onChange?.(),
+    showFirstView: () => firstView?.(),
+    watching: () => onChange !== undefined,
+  };
+  return hand;
+}
+
+describe('clonedIntoAnOrg', () => {
+  it('is a Forge clone that succeeded, and nothing else', () => {
+    expect(clonedIntoAnOrg(entry({ action: 'forge_execute', module: 'forge' }))).toBe(true);
+    expect(clonedIntoAnOrg(entry({ action: 'forge_execute', outcome: 'partial' }))).toBe(false);
+    expect(clonedIntoAnOrg(entry({ action: 'forge_rehearse' }))).toBe(false);
+    expect(clonedIntoAnOrg(entry({ action: 'forge_verify' }))).toBe(false);
+    expect(clonedIntoAnOrg(entry())).toBe(false);
+  });
+});
+
+describe('ranOutsideTheEditor', () => {
+  it('is a run a command line, an MCP tool or a pipeline step started that succeeded', () => {
+    expect(ranOutsideTheEditor(entry({ surface: 'cli' }))).toBe(true);
+    expect(ranOutsideTheEditor(entry({ surface: 'mcp' }))).toBe(true);
+    expect(ranOutsideTheEditor(entry({ surface: 'pipeline', action: 'sync_execute' }))).toBe(true);
+    expect(ranOutsideTheEditor(entry({ surface: 'cli', outcome: 'stopped' }))).toBe(false);
+    expect(ranOutsideTheEditor(entry({ surface: 'cli', outcome: 'failure' }))).toBe(false);
+  });
+
+  it('is never a run of the panel, whether its entry says so or says nothing', () => {
+    expect(ranOutsideTheEditor(entry({ surface: 'panel' }))).toBe(false);
+    expect(ranOutsideTheEditor(entry())).toBe(false);
+  });
+});
+
+describe('wireHasFilledContext — the Forge and command line steps', () => {
+  it('sets each key whose run the trail holds once read, and only those', async () => {
+    const executeCommand = vi.fn();
+    const wired = wireHasFilledContext(
+      {
+        entries: () => [
+          entry({ action: 'forge_execute', module: 'forge', surface: 'cli' }),
+          entry({ outcome: 'failure' }),
+        ],
+      },
+      executeCommand,
+    );
+    await afterActivation();
+
+    expect(keysSet(executeCommand)).toEqual([HAS_CLONED_CONTEXT, HAS_RUN_OUTSIDE_EDITOR_CONTEXT]);
+    wired.dispose();
+  });
+
+  it('sets the Forge key on a clone this window records, and never the command line one', async () => {
+    const executeCommand = vi.fn();
+    const wired = wireHasFilledContext({ entries: () => [] }, executeCommand);
+    await afterActivation();
+
+    record(seed({ action: 'forge_execute', module: 'forge', outcome: 'partial' }));
+    expect(keysSet(executeCommand)).toEqual([]);
+    record(seed({ action: 'forge_execute', module: 'forge' }));
+    record(seed({ action: 'forge_execute', module: 'forge', operationId: 'op-2' }));
+
+    expect(keysSet(executeCommand)).toEqual([HAS_CLONED_CONTEXT]);
+    wired.dispose();
+  });
+
+  it('watches the trail on disk from the first view, and sets the key of a terminal’s run as it lands', async () => {
+    const executeCommand = vi.fn();
+    let held: AuditLogEntry[] = [];
+    const hand = handWatch();
+    const wired = wireHasFilledContext({ entries: () => held }, executeCommand, hand);
+    await afterActivation();
+    // Nothing is watched in a window that never shows SandForge.
+    expect(hand.watching()).toBe(false);
+
+    hand.showFirstView();
+    expect(hand.watching()).toBe(true);
+    held = [entry({ action: 'sync_execute', module: 'sync', surface: 'cli' })];
+    hand.change();
+
+    expect(keysSet(executeCommand)).toEqual([HAS_RUN_OUTSIDE_EDITOR_CONTEXT]);
+    wired.dispose();
+  });
+
+  it('stops watching once every key is set, and starts no watch when the trail held them all', async () => {
+    const executeCommand = vi.fn();
+    let held: AuditLogEntry[] = [entry(), entry({ action: 'forge_execute', module: 'forge' })];
+    const hand = handWatch();
+    const wired = wireHasFilledContext({ entries: () => held }, executeCommand, hand);
+    await afterActivation();
+    hand.showFirstView();
+    expect(hand.watching()).toBe(true);
+
+    held = [entry({ surface: 'cli' })];
+    hand.change();
+
+    expect(keysSet(executeCommand)).toEqual([
+      HAS_FILLED_CONTEXT,
+      HAS_CLONED_CONTEXT,
+      HAS_RUN_OUTSIDE_EDITOR_CONTEXT,
+    ]);
+    expect(hand.watching()).toBe(false);
+
+    const again = handWatch();
+    const all = vi.fn();
+    const rewired = wireHasFilledContext(
+      { entries: () => [entry({ surface: 'cli' }), entry({ action: 'forge_execute' })] },
+      all,
+      again,
+    );
+    await afterActivation();
+    again.showFirstView();
+    expect(again.started).toBe(0);
+    wired.dispose();
+    rewired.dispose();
+  });
+
+  it('stops watching once disposed, and starts no watch at a first view after it', async () => {
+    const hand = handWatch();
+    const wired = wireHasFilledContext({ entries: () => [] }, vi.fn(), hand);
+    await afterActivation();
+    hand.showFirstView();
+    expect(hand.watching()).toBe(true);
+    wired.dispose();
+    expect(hand.watching()).toBe(false);
+
+    const late = handWatch();
+    wireHasFilledContext({ entries: () => [] }, vi.fn(), late).dispose();
+    late.showFirstView();
+    expect(late.started).toBe(0);
+  });
+
+  it('keeps a context the editor failed to set from reaching the host as a rejection', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const wired = wireHasFilledContext({ entries: () => [entry()] }, () =>
+        Promise.reject(new Error('no editor')),
+      );
+      await afterActivation();
+      await afterActivation();
+      expect(unhandled).not.toHaveBeenCalled();
+      wired.dispose();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+});
+
+describe('watchDiskTrail', () => {
+  it('tells of a run a command line adds to the trail on disk, and stops telling once stopped', async () => {
+    const folder = join(mkdtempSync(join(tmpdir(), 'sandforge-trail-watch-')), 'audit');
+    try {
+      const told = vi.fn();
+      const stop = watchDiskTrail(folder, 10)(told);
+      // The trail's file does not exist yet: a first run makes it.
+      appendDiskAuditEntry(folder, entry({ id: 'from-terminal' }), 'cli');
+      await vi.waitFor(() => expect(told).toHaveBeenCalled(), { timeout: 2000, interval: 10 });
+
+      stop();
+      told.mockClear();
+      appendDiskAuditEntry(folder, entry({ id: 'after-stop' }), 'cli');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(told).not.toHaveBeenCalled();
+    } finally {
+      rmSync(join(folder, '..'), { recursive: true, force: true });
+    }
   });
 });
