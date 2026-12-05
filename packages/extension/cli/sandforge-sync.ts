@@ -2634,10 +2634,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     signal: controller.signal,
     onProgress: (processed, total, label) => log(`  ${label}: ${processed}/${total}`),
     log,
-    // Each call as it goes and as it answers, a Bulk API job with its id once
-    // the org opened it, as the panel's run keeps them (`syncWriterCalls`),
-    // and what each call writes over kept before it goes.
+    // Each call as it goes and as it answers, a Bulk API job with its id once the org opened it,
+    // as the panel's run keeps them (`syncWriterCalls`), and what each call writes over kept first.
     calls: syncWriterCalls(recorder, keeper),
+    splitOnLimits: true,
   });
 
   /**

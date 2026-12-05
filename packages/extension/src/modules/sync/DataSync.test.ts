@@ -1081,6 +1081,7 @@ describe('DataSync.write — what the limits of the target’s automation cost i
         },
       }),
     };
+    // As the panel and the command line build a Sync run's writer.
     const writer = new BulkDataWriter({
       connection: connection as unknown as Connection,
       bulkExecutor: new BulkApiExecutor(200),
@@ -1088,6 +1089,7 @@ describe('DataSync.write — what the limits of the target’s automation cost i
       retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
       onProgress: () => {},
       log: () => {},
+      splitOnLimits: true,
     });
     const dataSync = new DataSync(
       createDeps({

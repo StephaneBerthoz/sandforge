@@ -2790,6 +2790,9 @@ export class SyncOpsHandler implements DomainHandler {
         // `syncWriterCalls`. The object's write notes what no call answered
         // once it returns (`noteUnanswered`).
         ...(creations ? { calls: syncWriterCalls(creations, keeper) } : {}),
+        // A call a limit of the target's automation refuses goes again
+        // smaller, within what the run's gate allows (`writerOfTheRun`).
+        splitOnLimits: true,
       });
       writerOfTheRun = writer;
 

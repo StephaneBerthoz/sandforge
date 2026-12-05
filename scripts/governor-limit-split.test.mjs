@@ -27,6 +27,13 @@ import { join } from 'node:path';
  * empty, and an exemption whose writer has since learnt it goes: the list
  * stays what the code is. A first list of five files named by hand missed two
  * writers of Seed and put Autopilot's exemption on a file that writes nothing.
+ *
+ * BulkDataWriter, which Sync, Frozen, the CSV import, the clone from another
+ * org and Realtime write through, splits only once built with
+ * `splitOnLimits`: a writer that splits needs a gate that bounds the calls it
+ * may cost and a result that says them, which a Sync run's alone have. The
+ * files that build one so are listed too (`SPLITTING_CONSTRUCTORS`), and held
+ * to the code.
  */
 
 const ROOT = join(import.meta.dirname, '..');
@@ -80,16 +87,18 @@ export const WRITERS = [
     file: 'packages/extension/src/bridge/handlers/SeedCloneHandler.ts',
     writes: 'the lookups a clone from another org owes, through Forge’s second pass',
     exempt:
-      'The clone’s records go through BulkDataWriter, below, which splits; its second pass is ' +
-      'handed no allowance (`patchCycleFkUpdates`, which splits only when given one), a ' +
-      'change of the clone made with its tests.',
+      'The clone’s records go through a BulkDataWriter built without `splitOnLimits`, and its ' +
+      'second pass is handed no allowance (`patchCycleFkUpdates`, which splits only when given ' +
+      'one): neither splits, a change of the clone made with its tests, its gate bounding the ' +
+      'calls the split may cost and its result saying them.',
   },
   {
     module: 'Sync',
     file: 'packages/extension/src/modules/sync/BulkDataWriter.ts',
     writes:
       'the REST calls of Sync, Frozen, the CSV import, the clone and Realtime, and the rows a ' +
-      'Bulk API job of theirs was refused for a limit, sent again by REST',
+      'Bulk API job of theirs was refused for a limit, sent again by REST: split only for the ' +
+      'writers built with `splitOnLimits` (`SPLITTING_CONSTRUCTORS`), Sync’s',
   },
   {
     module: 'Sync',
@@ -114,9 +123,10 @@ export const WRITERS = [
     file: 'packages/extension/src/modules/frozendataset/FrozenDatasetLoader.ts',
     writes: 'the records of a frozen dataset, through Sync’s writer (`BulkDmlWriterAdapter`)',
     exempt:
-      'Its records go through BulkDataWriter, which splits and tells each smaller call’s rows ' +
-      'by their places, as the load’s journal reads them; what a limit cost reaches the ' +
-      'writer’s log but not the load’s result, a change of the loader made with its tests.',
+      'Its records go through a BulkDataWriter built without `splitOnLimits` ' +
+      '(`FrozenDatasetHandler`): a call a limit refused stays refused. Splitting it is a change ' +
+      'of the load made with its tests, its gate bounding the calls the split may cost and its ' +
+      'result saying them.',
   },
   {
     module: 'Autopilot',
@@ -135,6 +145,23 @@ export const WRITERS = [
       'of splitting is not built in a module on its way out.',
   },
 ];
+
+/**
+ * The files that build a BulkDataWriter which splits a call a limit refused
+ * (`splitOnLimits`): a Sync run's, the panel's and the command line's, whose
+ * gate bounds the smaller calls by what the target has left and whose result
+ * says what they cost. Frozen, the CSV import, the clone from another org
+ * and Realtime build theirs without it: none hands its writer such a bound
+ * or says the cost, and Realtime builds a writer for each write, which would
+ * pay the refused call, the record on its own and the halves every time.
+ */
+export const SPLITTING_CONSTRUCTORS = [
+  'packages/extension/cli/sandforge-sync.ts',
+  'packages/extension/src/bridge/handlers/SyncOpsHandler.ts',
+];
+
+/** What a BulkDataWriter's construction says to split on limits. */
+const SPLITS_ON_LIMITS = /\bsplitOnLimits\s*:\s*true\b/;
 
 /** The fewest words a reason holds: a name or a word is no reason. */
 const REASON_WORDS = 8;
@@ -241,6 +268,60 @@ export function offendersOf(writers, files, read) {
   return offenders;
 }
 
+/**
+ * The constructions of a BulkDataWriter in `text`, comments apart: each from
+ * `new BulkDataWriter(` to the parenthesis that closes it.
+ */
+export function writerConstructions(text) {
+  const code = codeOf(text);
+  const found = [];
+  const pattern = /\bnew\s+BulkDataWriter\s*\(/g;
+  let match;
+  while ((match = pattern.exec(code)) !== null) {
+    let depth = 0;
+    let end = match.index + match[0].length - 1;
+    for (; end < code.length; end++) {
+      if (code[end] === '(') depth++;
+      else if (code[end] === ')' && --depth === 0) break;
+    }
+    found.push(code.slice(match.index, end + 1));
+  }
+  return found;
+}
+
+/**
+ * What is wrong with `listed` against the files `files` names, each read by
+ * `read`: a file that builds a BulkDataWriter which splits on limits and is
+ * not listed, a listed one that builds one which does not, or none, and a
+ * listed file gone.
+ */
+export function splittingConstructorOffenders(listed, files, read) {
+  const offenders = [];
+  for (const file of files) {
+    const built = writerConstructions(read(file) ?? '');
+    const splitting = built.filter((call) => SPLITS_ON_LIMITS.test(call));
+    if (listed.includes(file)) {
+      if (built.length === 0 || splitting.length < built.length) {
+        offenders.push(
+          `${file}: listed among the writers that split on limits, but builds a ` +
+            'BulkDataWriter without `splitOnLimits: true`: set it, or take the file off the list',
+        );
+      }
+    } else if (splitting.length > 0) {
+      offenders.push(
+        `${file}: builds a BulkDataWriter that splits on limits and is not listed: list it ` +
+          'once its gate bounds the smaller calls and its result says them, with its tests',
+      );
+    }
+  }
+  for (const file of listed) {
+    if (!files.includes(file)) {
+      offenders.push(`${file}: no such file; the list names it where it is now`);
+    }
+  }
+  return offenders;
+}
+
 /** A tracked file's text, or undefined when it is not there. */
 function readFromRoot(file) {
   const path = join(ROOT, file);
@@ -249,6 +330,49 @@ function readFromRoot(file) {
 
 test('every writer of records of Seed, Sync, Frozen and Autopilot is listed, and splits a call a limit refused or says why not', () => {
   assert.deepEqual(offendersOf(WRITERS, sourceFiles(), readFromRoot), []);
+});
+
+test('BulkDataWriter splits a call a limit refused for a Sync run’s writers alone, the panel’s and the command line’s', () => {
+  assert.deepEqual(
+    splittingConstructorOffenders(SPLITTING_CONSTRUCTORS, sourceFiles(), readFromRoot),
+    [],
+  );
+});
+
+test('reads a writer that splits on limits and is not listed, and a listed one that does not, as wrong', () => {
+  const splits =
+    'const writer = new BulkDataWriter({\n  connection,\n  // what it keeps (`calls`)\n' +
+    '  calls: syncWriterCalls(recorder),\n  splitOnLimits: true,\n});\n';
+  const plain = 'const writer = new BulkDataWriter({ connection, log: (line) => out(line) });\n';
+  const named = '// new BulkDataWriter({ splitOnLimits: true }) is what a sync builds\n';
+  const files = {
+    'sync.ts': splits,
+    'panel.ts': splits + plain,
+    'frozen.ts': plain,
+    'csv.ts': splits,
+    'comment.ts': named,
+    'none.ts': 'export const nothing = 1;\n',
+  };
+  const read = (file) => files[file];
+
+  assert.equal(writerConstructions(splits).length, 1);
+  assert.match(writerConstructions(splits)[0], /splitOnLimits: true,\n\}\)$/);
+  assert.deepEqual(writerConstructions(named), []);
+  assert.deepEqual(splittingConstructorOffenders(['sync.ts'], ['sync.ts', 'frozen.ts'], read), []);
+  const offenders = splittingConstructorOffenders(
+    ['sync.ts', 'panel.ts', 'frozen.ts', 'none.ts', 'gone.ts'],
+    Object.keys(files),
+    read,
+  );
+  assert.equal(offenders.length, 5);
+  assert.match(offenders[0], /^panel\.ts: listed .* without `splitOnLimits: true`/);
+  assert.match(offenders[1], /^frozen\.ts: listed /);
+  assert.match(
+    offenders[2],
+    /^csv\.ts: builds a BulkDataWriter that splits on limits and is not listed/,
+  );
+  assert.match(offenders[3], /^none\.ts: listed /);
+  assert.match(offenders[4], /^gone\.ts: no such file/);
 });
 
 test('each of the four modules has its writers listed', () => {

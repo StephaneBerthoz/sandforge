@@ -1279,8 +1279,21 @@ describe('BulkDataWriter', () => {
       const outcomes = await h.writer.delete('Account', ids, 5000);
 
       expect(streaming.executeChunked).not.toHaveBeenCalled();
-      // A REST call takes 200 records at most, whatever the batch size asks:
-      // the org's collection calls take no more, and jsforce sends a longer
+      expect(h.sobject.destroy).toHaveBeenCalledTimes(3);
+      expect(outcomes).toHaveLength(ids.length);
+    });
+
+    it("sends a REST call of 200 records at most, whatever the batch size asks, once built to split on limits as Sync's writer is", async () => {
+      const h = createHarness();
+      h.sobject.destroy.mockImplementation(async (batch: string[]) =>
+        batch.map((id) => ({ success: true, id })),
+      );
+      const writer = new BulkDataWriter({ ...h.deps, splitOnLimits: true });
+      const ids = Array.from({ length: STREAMING_THRESHOLD + 1 }, (_, i) => `001${i}`);
+
+      const outcomes = await writer.delete('Account', ids, 5000);
+
+      // The org's collection calls take no more, and jsforce sends a longer
       // list whole.
       expect(h.sobject.destroy).toHaveBeenCalledTimes(51);
       expect(
@@ -1811,8 +1824,12 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     return { connection, rest, jobs, written, hooks };
   }
 
-  /** The writer a Sync run builds over `org`, with what `extra` sets. */
-  function limitWriter(org: ReturnType<typeof limitOrg>, extra: Partial<BulkDataWriterDeps> = {}) {
+  /**
+   * The writer Frozen, the CSV import, the clone from another org and
+   * Realtime build over `org`, with what `extra` sets: without
+   * `splitOnLimits`.
+   */
+  function writerOver(org: ReturnType<typeof limitOrg>, extra: Partial<BulkDataWriterDeps> = {}) {
     const logged: string[] = [];
     const writer = new BulkDataWriter({
       connection: org.connection as unknown as Connection,
@@ -1824,6 +1841,11 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
       ...extra,
     });
     return { writer, logged };
+  }
+
+  /** The writer a Sync run builds over `org`, the panel's and the command line's: it splits on limits. */
+  function limitWriter(org: ReturnType<typeof limitOrg>, extra: Partial<BulkDataWriterDeps> = {}) {
+    return writerOver(org, { splitOnLimits: true, ...extra });
   }
 
   /** `count` accounts, each named by its place after `prefix`. */
@@ -1861,6 +1883,43 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     };
   }
 
+  it('sends a REST call a limit refused no more once built without splitOnLimits, as Frozen, the CSV import, the clone and Realtime build it: the refusal stays as the org gave it', async () => {
+    const org = limitOrg();
+    const { writer, logged } = writerOver(org);
+
+    const outcomes = await writer.insert('Account', accounts(200), 200);
+
+    // No record on its own, no halves: the call of 200, answered as it was.
+    expect(org.rest).toEqual([200]);
+    expect(org.written).toEqual([]);
+    expect(outcomes).toHaveLength(200);
+    expect(
+      outcomes.every(
+        (outcome) =>
+          !outcome.success &&
+          outcome.errors[0] === `${LIMIT_REFUSAL.statusCode}: ${LIMIT_REFUSAL.message}`,
+      ),
+    ).toBe(true);
+    expect(writer.limitNotes('Account', ['insert'])).toEqual([]);
+    expect(logged).toEqual([]);
+  });
+
+  it('sends no row of a Bulk API job refused for a limit again once built without splitOnLimits: the job answers them', async () => {
+    const org = limitOrg();
+    const { writer, logged } = writerOver(org);
+
+    const outcomes = await writer.insert('Account', accounts(250), 200);
+
+    expect(org.jobs).toEqual([250]);
+    expect(org.rest).toEqual([]);
+    expect(outcomes.slice(0, 200).every((outcome) => outcome.errors[0] === JOB_LIMIT_REFUSAL)).toBe(
+      true,
+    );
+    expect(outcomes.slice(200).every((outcome) => outcome.success)).toBe(true);
+    expect(writer.limitNotes('Account', ['insert'])).toEqual([]);
+    expect(logged).toEqual([]);
+  });
+
   it('writes every row of a REST call of 200 the trigger refused for the limit: one on its own, then in calls of 100', async () => {
     const org = limitOrg();
     const { writer, logged } = limitWriter(org);
@@ -1871,14 +1930,16 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     expect(org.rest).toEqual([200, 1, 100, 99]);
     expect(eachRowWrittenOnceAtItsPlace(org, rows, outcomes)).toBe(true);
     expect(writer.limitNotes('Account', ['insert'])).toEqual([`${SENT_AT_100}, 3 calls more.`]);
+    // The refusal as it came, then what it cost once the write ended.
     expect(logged).toEqual([
       '[WARN] insert Account: Ledger_Trigger hit Too many SOQL queries on a call of 200',
+      `[WARN] insert Account: ${SENT_AT_100}, 3 calls more.`,
     ]);
   });
 
   it('sends the next rows of the object at the size the limit called for, and its other operations at 200', async () => {
     const org = limitOrg();
-    const { writer } = limitWriter(org);
+    const { writer, logged } = limitWriter(org);
 
     await writer.insert('Account', accounts(200), 200);
     const again = await writer.insert('Account', accounts(200, 'Next'), 200);
@@ -1890,6 +1951,13 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     expect(writer.limitNotes('Account', ['insert'])).toEqual([`${SENT_AT_100}, 4 calls more.`]);
     expect(writer.limitNotes('Account', ['update'])).toEqual([]);
     expect(writer.limitNotes('Contact', ['insert', 'update'])).toEqual([]);
+    // Each insert says what the limit has cost so far once it ends, the
+    // second at the size the first called for; the update met none.
+    expect(logged).toEqual([
+      '[WARN] insert Account: Ledger_Trigger hit Too many SOQL queries on a call of 200',
+      `[WARN] insert Account: ${SENT_AT_100}, 3 calls more.`,
+      `[WARN] insert Account: ${SENT_AT_100}, 4 calls more.`,
+    ]);
   });
 
   it('splits an upsert, an update and a delete refused for the limit as it splits an insert', async () => {
@@ -1930,9 +1998,10 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     // The job's answer, then each call by the place of its first row, and how many.
     expect(places).toEqual([undefined, [0, 1], [1, 100], [101, 99]]);
     expect(writer.limitNotes('Account', ['insert'])).toEqual([`${SENT_AT_100}, 3 calls more.`]);
-    expect(logged).toContain(
+    expect(logged).toEqual([
       '[WARN] insert Account: Ledger_Trigger hit Too many SOQL queries on a call of 200',
-    );
+      `[WARN] insert Account: ${SENT_AT_100}, 3 calls more.`,
+    ]);
   });
 
   it('sends no row of a job again for a limit that its second try, for a duplicate rule, met already', async () => {
@@ -1954,7 +2023,9 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
       ),
     );
 
-    const outcomes = await h.writer.insert('Account', makeRecords(3), 200);
+    const writer = new BulkDataWriter({ ...h.deps, splitOnLimits: true });
+
+    const outcomes = await writer.insert('Account', makeRecords(3), 200);
 
     // The three again for the rule, refused for the limit: the first on its
     // own, the other two together, then each on its own. The second, refused
@@ -2029,9 +2100,13 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
       'Ledger_Trigger hit Too many SOQL queries on a call of 200.',
       '200 not sent in smaller calls: what the org has left today allowed the run none.',
     ]);
-    // The log says the refusal, and promises no smaller call the allowance does not pay for.
+    // The log says the refusal, promising no smaller call the allowance does
+    // not pay for, then, once the write ended, the rows it left refused and why.
     expect(logged).toEqual([
       '[WARN] insert Account: Ledger_Trigger hit Too many SOQL queries on a call of 200',
+      '[WARN] insert Account: Ledger_Trigger hit Too many SOQL queries on a call of 200.',
+      '[WARN] insert Account: 200 not sent in smaller calls: what the org has left today ' +
+        'allowed the run none.',
     ]);
   });
 
@@ -2072,7 +2147,7 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     org.hooks.answering = (rows) => {
       if (rows === 100) stop.abort();
     };
-    const { writer } = limitWriter(org, { signal: stop.signal });
+    const { writer, logged } = limitWriter(org, { signal: stop.signal });
 
     const thrown = await writer.insert('Account', accounts(200), 200).catch((err: unknown) => err);
 
@@ -2084,6 +2159,39 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     // The 99 the half not sent held: refused by the call of 200, sent no more.
     expect(
       written.slice(101).every((outcome) => outcome.errors[0]?.includes('Too many SOQL queries')),
+    ).toBe(true);
+    // A write the cancel ended says what the limit cost it all the same.
+    expect(logged.at(-1)).toMatch(
+      /^\[WARN\] insert Account: Ledger_Trigger hit .* sent 100 at a time/,
+    );
+  });
+
+  it('stops sending again the rows a job refused for the limit once the run is cancelled: those not sent keep the job’s refusal, none is written twice', async () => {
+    const org = limitOrg();
+    const stop = new AbortController();
+    org.hooks.answering = (rows) => {
+      if (rows === 100) stop.abort();
+    };
+    const { writer } = limitWriter(org, { signal: stop.signal });
+    const rows = accounts(250);
+
+    const outcomes = await writer.insert('Account', rows, 200);
+
+    // The job, its row on its own, the first half; the second half not sent.
+    expect(org.jobs).toEqual([250]);
+    expect(org.rest).toEqual([1, 100]);
+    expect(outcomes).toHaveLength(250);
+    const idOf = new Map(org.written.map(({ id, row }) => [row['Name'], id]));
+    expect(org.written).toHaveLength(151);
+    expect(idOf.size).toBe(151);
+    // The row on its own, the half and the job's chunk of 50, each at its row.
+    const written = [...rows.keys()].filter((i) => i < 101 || i >= 200);
+    expect(
+      written.every((i) => outcomes[i].success && outcomes[i].id === idOf.get(rows[i]['Name'])),
+    ).toBe(true);
+    // The 99 the half not sent held: the job's refusal, sent no more.
+    expect(
+      outcomes.slice(101, 200).every((outcome) => outcome.errors[0] === JOB_LIMIT_REFUSAL),
     ).toBe(true);
   });
 
