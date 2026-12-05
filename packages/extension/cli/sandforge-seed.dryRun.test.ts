@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Connection } from 'jsforce';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', () => ({
+  loadOrg: vi.fn(async (alias: string) => ({ alias })),
+  makeConn: vi.fn(),
+}));
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: vi.fn(() => ({
+    read: async () => ({ objectsRead: [], objects: [], unread: [] }),
+  })),
+}));
+
+import { makeConn } from './sfSession.js';
+import { main } from './sandforge-seed.js';
+
+/*
+ * A seed's dry run types the org a real run would write to, as the real run
+ * does before anything else: it read a production org and answered as if a
+ * real run would go, exit 0 and nothing under `wouldBeRefused`, and the real
+ * run after it was refused before its first read. It reads a production org
+ * all the same, which only reads; an org that will not say what it is
+ * refuses it as it refuses the real run.
+ */
+
+/** Asset, as the fake org describes it: a name to fill, nothing else required. */
+const ASSET = {
+  name: 'Asset',
+  createable: true,
+  recordTypeInfos: [],
+  fields: [
+    { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
+    { name: 'Name', type: 'string', createable: true, nillable: false, length: 80 },
+  ].map((f) => ({ referenceTo: [], defaultedOnCreate: false, picklistValues: [], ...f })),
+};
+
+/**
+ * An org that describes Asset, holds nothing, and says of itself `kind` — or
+ * fails the read of its Organization record with `failure`. Every write it
+ * is sent is counted.
+ */
+function fakeOrg(kind: Record<string, unknown>, failure?: Error) {
+  const writes: unknown[] = [];
+  const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+  const conn = {
+    sobject: () => ({
+      describe: async () => ASSET,
+      create: async (sent: unknown[]) => {
+        writes.push(sent);
+        return [];
+      },
+    }),
+    describe: async () => ASSET,
+    describeGlobal: async () => ({ sobjects: [{ name: 'Asset', createable: true }] }),
+    query: async (soql: string) => {
+      if (!soql.includes('FROM Organization')) return page([]);
+      if (failure) throw failure;
+      return page([{ Id: '00D000000000002AAA', ...kind }]);
+    },
+    tooling: { query: async () => page([]) },
+    request: async () => ({}),
+  };
+  vi.mocked(makeConn).mockReturnValue(conn as unknown as Connection);
+  return { writes };
+}
+
+/** A dry run of ten assets into TGT, with `extra` flags. */
+const argv = (...extra: string[]): string[] => [
+  'node',
+  'sandforge-seed.ts',
+  '--target',
+  'TGT',
+  '--object',
+  'Asset:10',
+  '--locale',
+  'en_US',
+  '--seed',
+  '7',
+  '--dry-run',
+  ...extra,
+];
+
+const PRODUCTION =
+  'TGT is a production org (its Organization record says IsSandbox false, edition ' +
+  'Enterprise Edition): sandforge seed writes to sandboxes and Developer Edition orgs only. ' +
+  'Nothing was written; --dry-run, which only reads, runs against it.';
+
+describe('a seed’s dry run against the org a real run would write to', () => {
+  let stdout: string;
+  let stderr: string;
+
+  beforeEach(() => {
+    stdout = '';
+    stderr = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr += String(chunk);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+  });
+
+  it('gives PRODUCTION_TARGET under wouldBeRefused for a production org, which it reads all the same, exit 0', async () => {
+    const org = fakeOrg({ IsSandbox: false, OrganizationType: 'Enterprise Edition' });
+
+    await main(argv('--json'));
+
+    const summary = JSON.parse(stdout) as {
+      dryRun: boolean;
+      wouldBeRefused?: string[];
+      wouldBeRefusedCodes?: string[];
+    };
+    expect(summary.dryRun).toBe(true);
+    expect(summary.wouldBeRefusedCodes?.[0]).toBe('PRODUCTION_TARGET');
+    expect(summary.wouldBeRefused?.[0]).toBe(PRODUCTION);
+    expect(stderr).toContain(`a real run would be refused (PRODUCTION_TARGET): ${PRODUCTION}`);
+    expect(process.exitCode).toBeUndefined();
+    expect(org.writes).toEqual([]);
+  });
+
+  it('says it on its lines without --json, before what it would write', async () => {
+    fakeOrg({ IsSandbox: false, OrganizationType: 'Enterprise Edition' });
+
+    await main(argv());
+
+    expect(stdout).toContain(`a real run would be refused (PRODUCTION_TARGET): ${PRODUCTION}`);
+    expect(stdout).toContain('[dry-run] Asset: 10 record(s) (REST)');
+  });
+
+  it('says nothing of it for a sandbox or a Developer Edition org', async () => {
+    for (const kind of [
+      { IsSandbox: true },
+      { IsSandbox: false, OrganizationType: 'Developer Edition' },
+    ]) {
+      stdout = '';
+      fakeOrg(kind);
+
+      await main(argv('--json'));
+
+      expect(JSON.parse(stdout)).not.toHaveProperty('wouldBeRefusedCodes');
+    }
+  });
+
+  it('is refused, as the real run is, for an org that will not say what it is, under ORG_UNTYPED, exit 1', async () => {
+    const org = fakeOrg({}, new Error('socket hang up'));
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+
+    await expect(main(argv('--json'))).rejects.toThrow('exit 1');
+
+    expect(stderr).toContain(
+      'refused (ORG_UNTYPED): TGT did not say what org it is (socket hang up), and sandforge ' +
+        'seed writes to no org it cannot tell from a production one. Nothing was written.',
+    );
+    expect(JSON.parse(stdout)).toMatchObject({
+      tool: 'sandforge-seed',
+      dryRun: true,
+      refused: { code: 'ORG_UNTYPED' },
+    });
+    expect(org.writes).toEqual([]);
+  });
+});

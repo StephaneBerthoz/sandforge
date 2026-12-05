@@ -113,6 +113,7 @@ import { loadOrg, makeConn } from './sfSession.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
 import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
 import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
+import { typeDryRunTarget } from './dryRunTarget.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { ownOptionWords, relayTakes, relayedBy } from './relayWords.js';
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
@@ -381,6 +382,10 @@ Options:
                          before its next call, or aborts the job still open,
                          and the summary says what it wrote
   --dry-run              build and map, write nothing      (default: off)
+                         It types the org as a run does: a production org is
+                         read all the same, PRODUCTION_TARGET first under
+                         wouldBeRefused; one that will not say what it is
+                         refuses it as it refuses a run, ORG_UNTYPED, exit 1
   --mute-automation      mute the target's automation for the run through
                          its own bypass: assign the user the run writes as,
                          for the run alone, the permission sets holding the
@@ -2074,14 +2079,20 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Refused before anything is read on a production org, or one that will
   // not say what it is: the seed went from the session to its writes, and
   // its own --remove refuses such an org, so what it wrote there stayed. A
-  // dry run only reads.
-  const typedTarget = args.dryRun
-    ? undefined
-    : await refuseProductionTarget(conn, args.target, {
-        tool: 'sandforge seed',
-        action: 'write',
-        readOnly: '--dry-run',
-      });
+  // dry run only reads: it reads a production org, and says the refusal a
+  // real run meets there with the rest of its gate's.
+  const refusing = { tool: 'sandforge seed', action: 'write', readOnly: '--dry-run' } as const;
+  const dryRunTarget = args.dryRun
+    ? await typeDryRunTarget(conn, args.target, refusing, {
+        json: args.json,
+        tool: 'sandforge-seed',
+        elapsedMs: () => elapsedSince(t0),
+      })
+    : undefined;
+  const typedTarget = dryRunTarget
+    ? dryRunTarget.org
+    : await refuseProductionTarget(conn, args.target, refusing);
+  if (dryRunTarget?.production) log(`  ${wouldBeRefusedLine(dryRunTarget.production)}`);
   // Drawn in the org's own locale unless --locale says otherwise, as the
   // panel draws.
   const locale = await seedLocaleOf(args.locale, conn);
@@ -2606,6 +2617,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
    * `wouldBeRefused` took a seed past them for one that would write.
    */
   const gateRefusals: RunRefusal[] = [
+    ...(dryRunTarget?.production ? [dryRunTarget.production] : []),
     ...(muteRefused !== undefined ? [muteRefused] : []),
     ...checkpointRefusals,
     ...(fitRefused !== undefined ? [fitRefused] : []),
