@@ -667,17 +667,19 @@ describe('--left --release-mute', () => {
       runId: string;
       pid: number;
       created: Array<{ id: string; setId: string; set: string }>;
+      assigning?: string[];
     }>,
+    userId: string = org.userId,
   ): string {
     mkdirSync(leases, { recursive: true });
-    const file = join(leases, `${ORG.slice(0, 15)}-${org.userId.slice(0, 15)}.json`);
+    const file = join(leases, `${ORG.slice(0, 15)}-${userId.slice(0, 15)}.json`);
     writeFileSync(
       file,
       JSON.stringify({
         version: 1,
         organizationId: ORG,
-        userId: org.userId,
-        leases: runs.map(({ runId, pid, created }) => ({
+        userId,
+        leases: runs.map(({ runId, pid, created, assigning }) => ({
           runId,
           host: hostname(),
           pid,
@@ -685,7 +687,7 @@ describe('--left --release-mute', () => {
           acquiredAt: '2026-12-04T11:30:00.000Z',
           endsAt: '2099-01-01T00:00:00.000Z',
           needs: created.map((one) => one.setId),
-          assigning: [],
+          assigning: assigning ?? [],
           created: created.map((one) => ({
             id: one.id,
             permissionSetId: one.setId,
@@ -736,9 +738,14 @@ describe('--left --release-mute', () => {
 
     await main(argv('--org', 'TGT', '--left', '--release-mute'), given);
 
-    expect(out).toContain('What the mutes of runs that ended left assigned in TGT');
+    expect(out).toContain("What the mutes of this machine's runs that ended left assigned in TGT");
     expect(out).toContain('  killed-run  muted 2026-12-04 11:30: PS_BypassFlow');
-    expect(out).toContain('1 run(s) mute TGT now: never touched');
+    expect(out).toContain('1 run(s) of this machine mute TGT now: never touched');
+    // Said before the question: what this machine does not see.
+    expect(out).toContain(
+      'A run that mutes TGT from another machine, a CI job or another SANDFORGE_MUTE_LEASES_DIR ' +
+        'is not seen from here: one that counts on these assignments loses them.',
+    );
     expect(given.ask).toHaveBeenCalledWith('Type TGT to take them back:');
     expect(org.writes).toEqual([{ kind: 'delete', id: killed }]);
     expect(org.assignments().map((a) => a.id)).toEqual([atWork]);
@@ -834,6 +841,8 @@ describe('--left --release-mute', () => {
         },
       ],
       kept: 1,
+      otherUser: [],
+      endedSince: [],
       failed: [],
     });
     expect(out + err).not.toContain('@');
@@ -854,10 +863,100 @@ describe('--left --release-mute', () => {
 
     await main(argv('--org', 'TGT', '--left', '--release-mute'), given);
 
-    expect(out).toContain('No mute of a run that ended left anything assigned in TGT');
+    expect(out).toContain(
+      'No mute of a run of this machine that ended left anything assigned in TGT',
+    );
     expect(given.muteOrgOf).not.toHaveBeenCalled();
     expect(given.ask).not.toHaveBeenCalled();
     expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('exits 3 when the org would not look up the set a killed run was assigning, and keeps its lease', async () => {
+    const found = org.assign(SET_FLOW);
+    journalOf([{ runId: 'killed-run', pid: 5151, created: [], assigning: [SET_FLOW] }]);
+    const lease = muteOrgOf(org.connection);
+
+    await main(
+      argv('--org', 'TGT', '--left', '--release-mute', '--yes'),
+      deps({
+        muteOrgOf: () =>
+          Promise.resolve({
+            org: {
+              ...lease,
+              query: (soql: string) =>
+                /FROM PermissionSetAssignment/.test(soql)
+                  ? Promise.reject(
+                      new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.'),
+                    )
+                  : lease.query(soql),
+            },
+            username: 'qa@example.com.test',
+          }),
+      }),
+    );
+
+    expect(out).toContain(
+      '  killed-run: the set its process was assigning as it ended could not be looked up by ' +
+        'user and set (REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.): its lease stays, ' +
+        'and --release-mute run again tries again',
+    );
+    expect(org.assignments().map((a) => a.id)).toEqual([found]);
+    expect(process.exitCode).toBe(3);
+  });
+
+  it('takes back only what was muted as the user the session signs in as, and names another user’s, exit 3', async () => {
+    const OTHER_USER = '005xx0000000009AAA';
+    const { killed } = aKilledRunAndOneAtWork();
+    const theirs = org.assign(SET_FLOW, OTHER_USER);
+    journalOf(
+      [
+        {
+          runId: 'their-run',
+          pid: 5152,
+          created: [{ id: theirs, setId: SET_FLOW, set: 'PS_BypassFlow' }],
+        },
+      ],
+      OTHER_USER,
+    );
+    const given = deps();
+
+    await main(argv('--org', 'TGT', '--left', '--release-mute'), given);
+
+    expect(out).toContain(
+      '  their-run  muted 2026-12-04 11:30: muted as another user: run it with the alias that ' +
+        'signs in as that user',
+    );
+    expect(given.ask).toHaveBeenCalledTimes(1);
+    expect(org.writes).toEqual([{ kind: 'delete', id: killed }]);
+    expect(org.assignments().map((a) => a.id)).toContain(theirs);
+    expect(process.exitCode).toBe(3);
+  });
+
+  /*
+   * A run that died while the question waited had its bypass taken back,
+   * unsaid, under a line that said it was never touched.
+   */
+  it('takes back none of a run that ended while the question waited, and says it ended since, exit 3', async () => {
+    const { killed, atWork } = aKilledRunAndOneAtWork();
+    let alive = true;
+    const given = deps({
+      checks: { isAlive: (pid) => alive && pid === AT_WORK, bootedAt: () => 0 },
+      ask: () => {
+        alive = false;
+        return Promise.resolve('TGT');
+      },
+    });
+
+    await main(argv('--org', 'TGT', '--left', '--release-mute'), given);
+
+    expect(out).toContain('1 run(s) of this machine mute TGT now: never touched');
+    expect(org.writes).toEqual([{ kind: 'delete', id: killed }]);
+    expect(org.assignments().map((a) => a.id)).toEqual([atWork]);
+    expect(out).toContain(
+      '  run-at-work: ended since this list was said: run --release-mute again to take it back',
+    );
+    expect(out).not.toContain('run-at-work: taken back');
+    expect(process.exitCode).toBe(3);
   });
 
   it('exits 3 when the org would not delete an assignment, and says the lease stays for the next try', async () => {
@@ -895,7 +994,8 @@ describe('--left --release-mute', () => {
     });
     expect(out).toContain(`take back: ${line}`);
     expect(out).toContain(
-      'it says them and asks first, and leaves assigned what a run that mutes TGT now needs',
+      'it says them and asks first, and leaves assigned what a run of this machine that mutes ' +
+        'TGT now needs',
     );
     expect(out).not.toContain('no command takes them back');
     expect(

@@ -7,8 +7,8 @@
  * Every command that writes adds its entry to the trail kept in `audit/` of
  * the journal folder (`auditTrail.ts`): what Reports lists in the editor,
  * beside the runs of the panel, which are kept in the editor's storage and
- * which this command cannot read. It reads that file and nothing else: no
- * org is contacted, nothing is written.
+ * which this command cannot read. Without `--left` it reads that file and
+ * nothing else: no org is contacted, nothing is written.
  *
  * An entry keeps what a run wrote, never what is still there. `--left` reads
  * the stores each module keeps of what its runs created — the run files of
@@ -17,6 +17,9 @@
  * (`orgInventory.ts`), with the line that takes each run back. It asks sf
  * for the org's Organization Id, which those stores are filed under; only
  * `--recount` reads records, by their Ids, within `--max-requests`.
+ * `--release-mute` is the one that writes to the org: once asked, it deletes
+ * the permission set assignments the mutes of this machine's runs that
+ * ended left there, as the user the session signs in as.
  *
  * Usage:
  *   pnpm exec tsx packages/extension/cli/sandforge-audit.ts --org TGT
@@ -107,10 +110,11 @@ Options:
                          its owner's alone: runs, objects, counts and dates, never an
                          Id, a path, a username or a value
   --release-mute         with --left, take back from the org the permission set
-                         assignments that the mute of a run that ended left
-                         there: only those its lease created, never one a run
-                         that mutes the org now needs; asks for the alias to be
-                         typed first, and refuses a production org
+                         assignments that the mute of a run of this machine
+                         that ended left there: only those its lease created,
+                         never one a run of this machine that mutes the org now
+                         needs; asks for the alias to be typed first, and
+                         refuses a production org
   --yes                  with --release-mute, take them back without the question
   --json                 print the entries as JSON on stdout
   -h, --help             this text
@@ -151,15 +155,20 @@ Only --recount reads records, at most --max-requests requests, the newest runs
 first; what it does not reach is said not recounted. Without --release-mute it
 writes nothing to the org, and nothing on this machine but --out.
 
---release-mute takes back what the mutes of runs that ended left assigned: a
-lease past its end, whose process is gone, or that never finished assigning
-its sets, by the rules each run's mute keeps — an assignment its lease created
-goes, one a lease that holds needs stays for that run, which takes it back as
-it ends, and a lease that holds is never touched. It says them first, types
-the org, refuses a production org, and deletes nothing until the alias is
-typed, or --yes. A set a run was assigning as its process ended is looked up by
-user and set, and said: had an admin assigned it to that user since, theirs
-goes with it.
+--release-mute takes back what the mutes of this machine's runs that ended
+left assigned: a lease past its end, whose process is gone, or that never
+finished assigning its sets, by the rules each run's mute keeps — an
+assignment its lease created goes, one a lease of this machine that holds
+needs stays for that run, which takes it back as it ends, and a lease that
+holds is never touched. A run that mutes the org from another machine, a CI
+job or another SANDFORGE_MUTE_LEASES_DIR is not seen from here: one that
+counts on such an assignment loses it. Only the mutes made as the user the
+session signs in as are taken back; another user's are named, for the alias
+that signs in as that user. It says them first, types the org, refuses a
+production org, and deletes nothing until the alias is typed, or --yes; a
+lease that ends while the question waits is not taken, and said. A set a run
+was assigning as its process ended is looked up by user and set, and said:
+had an admin assigned it to that user since, theirs goes with it.
 
 Exit codes: 0 the trail was read, whatever it holds — with --left, nothing is
 left; with --release-mute, nothing that ended is left assigned; 1 a file of the
@@ -167,8 +176,9 @@ trail is there and could not be read, named on stderr — with --left, something
 is left; with --release-mute, refused or not confirmed, nothing deleted; 2 a bad
 command line, or no terminal to ask on without --yes; 3 with --left, a store
 could not be read, or --recount stopped at its budget, and nothing left was
-found in what was read; with --release-mute, an assignment the org would not
-delete, or a journal that could not be used.
+found in what was read; with --release-mute, something that ended is still
+assigned: an assignment the org would not delete or look up, another user's,
+one that ended while the question waited, or a journal that could not be used.
 `;
 
 /** Everything the command line settled. */
@@ -438,7 +448,7 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       lines.push(`${pad}  --include-changed: ${INCLUDE_CHANGED_WORDS}`);
     if (take.command.tool === 'audit')
       lines.push(
-        `${pad}  it says them and asks first, and leaves assigned what a run that mutes ${org} now needs`,
+        `${pad}  it says them and asks first, and leaves assigned what a run of this machine that mutes ${org} now needs`,
       );
   } else if (take.page) {
     lines.push(`${pad}take back: in the VS Code panel, its ${take.page} page`);
@@ -645,28 +655,34 @@ function releasedLines(released: EndedMuteReleased, org: string): string[] {
   }
   if (released.passed.length > 0) {
     lines.push(
-      `  ${released.runId}: ${released.passed.join(', ')} stays assigned for a run that mutes ` +
-        `${org} now, which takes it back as it ends`,
+      `  ${released.runId}: ${released.passed.join(', ')} stays assigned for a run of this ` +
+        `machine that mutes ${org} now, which takes it back as it ends`,
     );
   }
   for (const left of released.notTakenBack) {
     lines.push(
-      `  ${released.runId}: ${left.permissionSet} could not be taken back (${left.why}): its ` +
-        'lease stays, and --release-mute run again tries again',
+      `  ${released.runId}: ` +
+        (left.permissionSet !== undefined
+          ? `${left.permissionSet} could not be taken back (${left.why})`
+          : left.why) +
+        ': its lease stays, and --release-mute run again tries again',
     );
   }
   return lines;
 }
 
 /**
- * `--left --release-mute`: take back what the mutes of the runs that ended
- * left assigned in the org. Said first, from this machine's journals alone;
- * then the org is typed — a production org, one that will not say what it
+ * `--left --release-mute`: take back what the mutes of this machine's runs
+ * that ended left assigned in the org. Nothing ended, it reaches no org.
+ * Else the org is typed — a production org, one that will not say what it
  * is, or another org than the journals', refused, nothing deleted —, the
- * alias asked for unless `--yes`, and the leases that no longer hold released
- * by the lease's own rules ({@link releaseEndedMutes}), under each journal's
- * lock. A lease that holds, and what it needs, is never touched. The release
- * is added to this machine's audit trail as a write: counts alone.
+ * user the session signs in as asked; the mutes made as that user are said,
+ * another user's named for that user's alias, and the alias asked for unless
+ * `--yes`. Then the leases said, and they alone, are released by the lease's
+ * own rules ({@link releaseEndedMutes}), under each journal's lock. A lease
+ * that holds, and what it needs, is never touched; a run of another machine
+ * is not seen, and that is said before the question. The release is added to
+ * this machine's audit trail as a write: counts alone.
  */
 export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promise<void> {
   const given = args.org as string;
@@ -719,32 +735,19 @@ export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS)
   const holdingLine =
     holding.length > 0
       ? [
-          `${holding.length} run(s) mute ${label} now: never touched, each takes its own back as it ends.`,
+          `${holding.length} run(s) of this machine mute ${label} now: never touched, each takes ` +
+            'its own back as it ends.',
         ]
       : [];
   if (ended.length === 0) {
     say(
-      `No mute of a run that ended left anything assigned in ${label}, as this machine keeps them in ${dir}.`,
+      `No mute of a run of this machine that ended left anything assigned in ${label}, as it keeps them in ${dir}.`,
     );
     for (const line of holdingLine) say(line);
     json({ released: [], kept: holding.length, failed: unread });
     if (unread.length > 0) endWith(PARTIAL_EXIT);
     return;
   }
-  say(
-    `What the mutes of runs that ended left assigned in ${label}, as this machine keeps them in ${dir}:`,
-  );
-  for (const lease of ended) {
-    const sets = lease.sets.length > 0 ? lease.sets.join(', ') : 'nothing it named';
-    say(
-      `  ${lease.runId}  muted ${minute(lease.acquiredAt)}: ${sets}` +
-        (lease.assigning
-          ? '; and the set it was assigning as its process ended, looked up by user and set: had an admin assigned it to that user since, theirs goes with it'
-          : ''),
-    );
-  }
-  for (const line of holdingLine) say(line);
-  say(`An assignment a run that mutes ${label} now needs stays assigned for it.`);
 
   let reached: { org: MuteOrg; username: string };
   try {
@@ -764,6 +767,61 @@ export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS)
     refused(refusal);
     return;
   }
+  // A mute's assignments are taken back from the session of the user it was
+  // made as: another user's session read the look-up of them as finding
+  // nothing, and its deletes as of assignments gone.
+  let userId: string;
+  try {
+    userId = (await reached.org.identity()).user_id;
+  } catch (err: unknown) {
+    refused({
+      code: 'MUTE_FAILED',
+      message:
+        `${label} would not say which user the session signs in as (${err instanceof Error ? err.message.split('\n')[0] : String(err)}): ` +
+        "a mute's assignments are taken back from the session of its own user. Nothing was deleted.",
+    });
+    return;
+  }
+  const own = (lease: { userId: string }): boolean =>
+    lease.userId.slice(0, 15) === userId.slice(0, 15);
+  const mine = ended.filter(own);
+  const others = ended.filter((lease) => !own(lease));
+  const otherLines = others.map(
+    (lease) =>
+      `  ${lease.runId}  muted ${minute(lease.acquiredAt)}: muted as another user: run it with ` +
+      'the alias that signs in as that user',
+  );
+  const named = (list: ReadonlyArray<{ runId: string; acquiredAt: string }>) =>
+    list.map(({ runId, acquiredAt }) => ({ runId, acquiredAt }));
+  if (mine.length === 0) {
+    say(
+      `What the mutes of this machine's runs that ended left assigned in ${label}, as it keeps them in ${dir}:`,
+    );
+    for (const line of otherLines) say(line);
+    say('None was made as the user the session signs in as: nothing was deleted.');
+    json({ released: [], kept: holding.length, otherUser: named(others), failed: unread });
+    endWith(PARTIAL_EXIT);
+    return;
+  }
+  say(
+    `What the mutes of this machine's runs that ended left assigned in ${label}, as it keeps them in ${dir}:`,
+  );
+  for (const lease of mine) {
+    const sets = lease.sets.length > 0 ? lease.sets.join(', ') : 'nothing it named';
+    say(
+      `  ${lease.runId}  muted ${minute(lease.acquiredAt)}: ${sets}` +
+        (lease.assigning
+          ? '; and the set it was assigning as its process ended, looked up by user and set: had an admin assigned it to that user since, theirs goes with it'
+          : ''),
+    );
+  }
+  for (const line of otherLines) say(line);
+  for (const line of holdingLine) say(line);
+  say(`An assignment a run of this machine that mutes ${label} now needs stays assigned for it.`);
+  say(
+    `A run that mutes ${label} from another machine, a CI job or another ` +
+      'SANDFORGE_MUTE_LEASES_DIR is not seen from here: one that counts on these assignments loses them.',
+  );
   if (!args.yes) {
     const word = given.includes('@') ? 'the username --org names' : given;
     const answer = await (deps.ask ?? ((question: string) => typed(question)))(
@@ -776,7 +834,13 @@ export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS)
       return;
     }
   }
-  const answer = await releaseEndedMutes(reached.org, organizationId, { dir, ...checks });
+  // What was said before the question is all that may go: a lease that ended
+  // while it waited stays, and is said.
+  const answer = await releaseEndedMutes(reached.org, organizationId, {
+    dir,
+    ...checks,
+    announced: named(mine),
+  });
   if ('refused' in answer) {
     refused(answer.refused);
     return;
@@ -784,13 +848,23 @@ export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS)
   for (const released of answer.released) {
     for (const line of releasedLines(released, label)) say(line);
   }
+  for (const lease of answer.endedSince) {
+    say(
+      `  ${lease.runId}: ended since this list was said: run --release-mute again to take it back`,
+    );
+  }
   for (const failed of answer.failed) say(`  not taken back: ${failed}`);
   const takenBack = answer.released.reduce((sum, one) => sum + one.takenBack.length, 0);
   const notTakenBack = answer.released.reduce((sum, one) => sum + one.notTakenBack.length, 0);
-  const partial = notTakenBack > 0 || answer.failed.length > 0 || unread.length > 0;
+  const partial =
+    notTakenBack > 0 ||
+    answer.failed.length > 0 ||
+    unread.length > 0 ||
+    answer.otherUser.length > 0 ||
+    answer.endedSince.length > 0;
   say(
     `Taken back: ${takenBack} assignment(s) of ${answer.released.length} mute(s) that ended` +
-      (notTakenBack > 0 ? `; ${notTakenBack} the org would not delete` : '') +
+      (notTakenBack > 0 ? `; ${notTakenBack} not taken back` : '') +
       '.',
   );
   if (takenBack > 0 || notTakenBack > 0) {
@@ -818,6 +892,8 @@ export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS)
   json({
     released: answer.released,
     kept: answer.kept.length,
+    otherUser: answer.otherUser,
+    endedSince: answer.endedSince,
     failed: [...unread, ...answer.failed],
   });
   if (partial) endWith(PARTIAL_EXIT);
