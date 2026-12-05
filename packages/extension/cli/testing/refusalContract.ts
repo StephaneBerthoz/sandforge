@@ -24,8 +24,10 @@
  *   `--json`, where stdout carries the document alone; anywhere in a run's
  *   output without it;
  * - no record Id in what it said of the refusal — its lines that say one,
- *   the last line it said on stderr, and under `--json` the words of the
- *   document's refusals; a summary may hold those its documentation names
+ *   the last line it said on stderr, and under `--json` every word the
+ *   document says under a key of a refusal, at any depth (the environment's
+ *   `refusal` and those of its actions and steps included); a summary may
+ *   hold those its documentation names
  *   (a clone's `roots.ids`), a masking's preview the records it shows —,
  *   read by `withoutRecordIds`, as the environment relays a script's line;
  *   and nothing written to the fake orgs.
@@ -338,21 +340,27 @@ function refusedCodeOf(answer: Record<string, unknown>): unknown {
 }
 
 /**
- * The words of the refusals a document says: its refusal's message, those of
- * what else refused it, and what a real run would be refused for.
+ * A key a document says a refusal under: `refused`, `alsoRefused`,
+ * `wouldBeRefused`, a Frozen load's `refusals`, the environment's `refusal`.
  */
-function refusalWordsOf(answer: Record<string, unknown>): string[] {
-  const messageOf = (refusal: unknown): string[] => {
-    const message = (refusal as { message?: unknown } | null)?.message;
-    return typeof message === 'string' ? [message] : [];
-  };
-  const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-  return [
-    ...messageOf(answer['refused']),
-    ...messageOf(answer['refusal']),
-    ...listOf(answer['alsoRefused']).flatMap(messageOf),
-    ...listOf(answer['wouldBeRefused']).filter((words) => typeof words === 'string'),
-  ];
+const REFUSAL_KEY = /refus/i;
+
+/**
+ * The words of the refusals a document says: every string under a key that
+ * says one, at any depth, in whatever shape — `refused.message`, the
+ * sentence the environment's plan and apply say under `refusal`, at their
+ * head and under each of their `actions` and `steps`, a Frozen load's
+ * `refusals`. Read under `refused` and `wouldBeRefused` alone, the plan's
+ * refusal went unread: a dry run's refusal it quoted with a UserLicense's
+ * Id, the defect a real gate of the 1.88.0 found, held every row green.
+ */
+function refusalWordsOf(value: unknown, under = false): string[] {
+  if (typeof value === 'string') return under ? [value] : [];
+  if (Array.isArray(value)) return value.flatMap((item) => refusalWordsOf(item, under));
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, held]) =>
+    refusalWordsOf(held, under || REFUSAL_KEY.test(key)),
+  );
 }
 
 /** A string to search a line for, its regular expression's characters said as themselves. */

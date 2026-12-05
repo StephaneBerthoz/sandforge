@@ -198,6 +198,40 @@ describe('what a play is held to', () => {
     expect(recordIdsIn(`${id}, ${id} and the org 00D000000000001AAA`)).toBe(2);
   });
 
+  it('counts the record Ids of every refusal a document says, in whatever shape it says it', () => {
+    const id = '100000000000001AAA';
+    const said = `its own dry run says a real run would be refused: --record ${id} (a UserLicense)`;
+    const asked: RefusalRow = { ...GATED, coded: false, dryRun: { as: 'refused', exit: 1 } };
+    const breachesFor = (answer: Record<string, unknown>) =>
+      breachesOf(
+        'sandforge-env',
+        asked,
+        playOf('real run --json', { stdout: JSON.stringify(answer), stderr: '' }),
+      ).filter((breach) => breach.includes('record Id'));
+
+    // The environment's plan and apply, as the real gate read them: a sentence under "refusal".
+    expect(breachesFor({ refusal: said, refusalCodes: ['ROOT_NEVER_CREATED'] })).toEqual([
+      'real run --json: 1 record Id(s) in what it said of the refusal',
+    ]);
+    expect(breachesFor({ actions: [{ resource: 'cloned', refusal: said }] })).toEqual([
+      'real run --json: 1 record Id(s) in what it said of the refusal',
+    ]);
+    expect(breachesFor({ steps: [{ refusal: said }], refusal: said })).toEqual([
+      'real run --json: 2 record Id(s) in what it said of the refusal',
+    ]);
+    // A Frozen load's dry run, its refusals in words.
+    expect(breachesFor({ refusals: [`--record ${id} is refused`] })).toEqual([
+      'real run --json: 1 record Id(s) in what it said of the refusal',
+    ]);
+    // Neither a summary's Ids nor a refusal said as a count.
+    expect(
+      breachesFor({
+        roots: { ids: [{ source: id }] },
+        refusal: said.replace(id, '[1 record Id]'),
+      }),
+    ).toEqual([]);
+  });
+
   it('names what the orgs were sent', () => {
     expect(
       breachesOf('sandforge-seed', GATED, playOf('real run', {}, ['sobject(Contact).create'])),

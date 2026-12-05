@@ -35,6 +35,8 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
+import { refusedLine, refusedSummary } from './runRefused.js';
+import type { CommandRun } from './scriptRunner.js';
 import { main } from './sandforge-env.js';
 import { DEVELOPER_LIMITS, EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
 import {
@@ -84,36 +86,77 @@ function envOrg(over: EnvOrg = {}): ArrangedOrgs {
   return { writes };
 }
 
-/** The file: two accounts seeded. */
-function writeEnvFile(over: Record<string, unknown> = {}): void {
+/** The file: two accounts seeded, or the file `whole` says. */
+function writeEnvFile(over: Record<string, unknown> = {}, whole?: Record<string, unknown>): void {
   writeFileSync(
     join(project, 'sandforge.yaml'),
-    JSON.stringify({
-      version: 1,
-      name: 'contract',
-      resources: {
-        accounts: {
-          kind: 'seed',
-          seed: 1,
-          objects: [
-            {
-              object: 'Account',
-              count: 2,
-              fields: [
-                {
-                  fieldApiName: 'Name',
-                  ruleType: 'static',
-                  config: { staticValue: 'SFENV account' },
-                },
-              ],
-            },
-          ],
-          ...over,
+    JSON.stringify(
+      whole ?? {
+        version: 1,
+        name: 'contract',
+        resources: {
+          accounts: {
+            kind: 'seed',
+            seed: 1,
+            objects: [
+              {
+                object: 'Account',
+                count: 2,
+                fields: [
+                  {
+                    fieldApiName: 'Name',
+                    ruleType: 'static',
+                    config: { staticValue: 'SFENV account' },
+                  },
+                ],
+              },
+            ],
+            ...over,
+          },
         },
       },
-    }),
+    ),
   );
 }
+
+/** The UserLicense a clone is asked to copy, by the Id no line may say. */
+const LICENSE_ID = '100000000000001AAA';
+
+/**
+ * The clone's refusal of a root no user can create, as it answered its dry
+ * run on a real org: by the root's Id. Relayed as the plan's refusal, that
+ * Id reached the plan's and the apply's `--json` whole.
+ */
+const ROOT_REFUSED = {
+  code: 'ROOT_NEVER_CREATED',
+  message:
+    `--record ${LICENSE_ID} (a UserLicense): no user can create UserLicense records in TGT, ` +
+    'not even one with Modify All Data. No record was read or written.',
+};
+
+/** A file that clones that UserLicense from the uat role's org. */
+const CLONES_A_LICENSE = {
+  version: 1,
+  name: 'contract',
+  orgs: { uat: { alias: 'SRC' } },
+  resources: { license: { kind: 'forge', source: 'uat', record: { id: LICENSE_ID } } },
+};
+
+/** The clone's dry run, refused as above; every other run of a script left to the world. */
+function cloneRefusesItsRoot(script: string, args: readonly string[]): CommandRun | undefined {
+  if (script !== 'sandforge-clone' || !args.includes('--dry-run')) return undefined;
+  return {
+    code: FAILED_EXIT,
+    stdout: refusedSummary(
+      { tool: script, source: 'SRC', target: 'TGT', dryRun: true, elapsedMs: 1 },
+      ROOT_REFUSED,
+    ),
+    stderr: `${refusedLine(ROOT_REFUSED)}\n`,
+  };
+}
+
+/** What stands in for a script's run in the row being played, when one does. */
+let standIn: typeof cloneRefusesItsRoot | undefined;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'sandforge-env-contract-'));
@@ -125,6 +168,7 @@ beforeEach(() => {
   // No sf on the PATH: a test that reached it would fail, never run it.
   vi.stubEnv('PATH', dir);
   writeEnvFile();
+  standIn = undefined;
 });
 
 afterEach(() => {
@@ -133,10 +177,11 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** `env`'s `main`, its scripts run in this process against the world. */
+/** `env`'s `main`, its scripts run in this process against the world, unless one stands in. */
 const run = (argv: string[]): Promise<void> =>
   main(argv, {
-    runner: (script, args, signal, options) => world.runner(script, args, signal, options),
+    runner: async (script, args, signal, options) =>
+      standIn?.(script, args) ?? world.runner(script, args, signal, options),
     journalDir,
     locksDir,
     onStop: () => () => undefined,
@@ -150,7 +195,17 @@ const applyOf = (...extra: string[]) => ({
 });
 
 /** The table: each refusal an apply meets before its first write, with the org it meets it on. */
-const ROWS: Array<RefusalRow & { org?: EnvOrg; file?: Record<string, unknown> }> = [
+const ROWS: Array<
+  RefusalRow & {
+    org?: EnvOrg;
+    /** What the seed resource of the file sets, over the two accounts. */
+    file?: Record<string, unknown>;
+    /** The file, whole, in place of the seed's. */
+    fileIs?: Record<string, unknown>;
+    /** What stands in for a script's run, as one answered on a real org. */
+    standsIn?: typeof cloneRefusesItsRoot;
+  }
+> = [
   {
     name: 'a flag it does not read',
     code: 'USAGE',
@@ -240,11 +295,35 @@ const ROWS: Array<RefusalRow & { org?: EnvOrg; file?: Record<string, unknown> }>
       'real run --json: no "refused (SEED_STORAGE_EXCEEDED): …" line on stderr',
     ],
   },
+  {
+    // The plan quotes the refusal its clone's dry run answered, which named
+    // the root by its Id: each Id is said as a count, in the plan's words,
+    // in its --json and in the apply's, as the line relayed live says it.
+    name: 'a root no user can create, its clone’s dry run refused by the root’s Id',
+    code: 'ROOT_NEVER_CREATED',
+    ...applyOf(),
+    fileIs: CLONES_A_LICENSE,
+    org: { world: { source: { alias: 'SRC' } } },
+    standsIn: cloneRefusesItsRoot,
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    // The line that names its code is the clone's, relayed live by the
+    // runner that spawns it (`envStepRunner`), which a runner in this
+    // process is not; the plan's own words name none, as with the storage
+    // above.
+    coded: false,
+    // As the plan refused for no state, the code under "refusalCodes" alone.
+    known: [
+      'dry run --json: wouldBeRefusedCodes null does not hold ROOT_NEVER_CREATED',
+      'real run --json: refused.code null, where the table says ROOT_NEVER_CREATED',
+    ],
+  },
 ];
 
 describe('sandforge env apply, refused before its first write, the four ways a pipeline meets it', () => {
   it.each(ROWS)('$name: $code', async (row) => {
-    if (row.file !== undefined) writeEnvFile(row.file);
+    if (row.file !== undefined || row.fileIs !== undefined) writeEnvFile(row.file, row.fileIs);
+    standIn = row.standsIn;
     const org = row.org ?? {};
 
     const breaches = await playRefusal(
