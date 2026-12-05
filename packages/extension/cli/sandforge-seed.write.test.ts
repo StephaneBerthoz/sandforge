@@ -591,8 +591,11 @@ describe('a seed from the command line', () => {
       wouldBeRefusedCodes?: string[];
     };
     // The production org first, which a real run is refused for before its mute.
-    expect(summary.wouldBeRefusedCodes?.[0]).toBe('PRODUCTION_TARGET');
-    expect(summary.wouldBeRefused?.slice(1)).toEqual([
+    expect(summary.wouldBeRefusedCodes).toEqual(['PRODUCTION_TARGET', 'MUTE_PRODUCTION']);
+    expect(summary.wouldBeRefused).toEqual([
+      'TGT is a production org (its Organization record says IsSandbox false, edition ' +
+        'Enterprise Edition): sandforge seed writes to sandboxes and Developer Edition orgs ' +
+        'only. Nothing was written; --dry-run, which only reads, runs against it.',
       'The target is a production org: its automation is never muted there, whatever the ' +
         'setting says. Nothing was assigned; run without the option.',
     ]);

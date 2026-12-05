@@ -133,9 +133,10 @@ export interface SeedWritePath {
    */
   bulkThreshold?: number;
   /**
-   * Whether the run reads what its target is before it writes, as the
-   * command line does to refuse a production org (`refuseProductionTarget`):
-   * a dry run reads none of it, and says what a run would send.
+   * Whether the reads that type the target are priced again on top of what
+   * was sent before the gate (`refuseProductionTarget`). The command line's
+   * dry run types its org too, those reads counted among what it sent, and
+   * prices them again: its estimate stands two requests above the run's.
    */
   typedFirst?: boolean;
   /**

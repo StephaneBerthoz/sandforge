@@ -2372,7 +2372,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         operationId: runId,
         request: args.checkpointFirst,
         session,
-        org: checkpointOrgOf(session, typedTarget ?? (await typeTarget(conn))),
+        org: checkpointOrgOf(session, typedTarget),
         connect: (org) => {
           const own = makeConn(org);
           requestCounts.push(countRequests(own));
@@ -2411,15 +2411,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // user the run writes as, before the gates count its requests. A seed
   // writes the addresses its template holds, those the faker draws on
   // reserved domains, none under .invalid. No Apex runs in a production org,
-  // which a dry run reads: it is typed for it here.
+  // which a dry run reads, typed as the command began like a real run's.
   const emails = await runEmailsOf({
     read,
     ...(mute?.plan ? { plan: mute.plan } : {}),
     writes,
     readDeliverability: async () =>
-      isProductionTarget(typedTarget ?? (await typeTarget(conn)))
-        ? NO_APEX_IN_PRODUCTION
-        : readEmailDeliverability(conn),
+      isProductionTarget(typedTarget) ? NO_APEX_IN_PRODUCTION : readEmailDeliverability(conn),
     accepted: args.acceptEmails === true,
     target: args.target,
     run: 'seed',
