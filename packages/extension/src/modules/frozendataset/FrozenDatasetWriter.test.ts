@@ -145,6 +145,30 @@ describe('FrozenDatasetWriter', () => {
     ]);
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'makes the dataset, its data folder and each file it writes their owner’s alone, and leaves a dataset folder it is given with its mode',
+    async () => {
+      const modeOf = (target: string): number => fs.statSync(target).mode & 0o777;
+      const dir = makeTmpDir();
+      const { frozen, control, manifest } = runPipeline();
+      const writer = new FrozenDatasetWriter(new SasPathGuard(path.join(dir, 'fake-repo')));
+      const given = path.join(dir, 'team-dataset');
+      fs.mkdirSync(given, { mode: 0o755 });
+      fs.chmodSync(given, 0o755);
+
+      const made = await writer.write(path.join(dir, 'dataset'), frozen, manifest, control);
+      const inGiven = await writer.write(given, frozen, manifest, control);
+
+      expect(modeOf(made.dir)).toBe(0o700);
+      expect(modeOf(path.join(made.dir, 'data'))).toBe(0o700);
+      expect(modeOf(given)).toBe(0o755);
+      expect(modeOf(path.join(given, 'data'))).toBe(0o700);
+      const files = [...made.files, ...inGiven.files];
+      expect(files.length).toBeGreaterThanOrEqual(12);
+      for (const file of files) expect([file, modeOf(file)]).toEqual([file, 0o600]);
+    },
+  );
+
   it('writes a dataset whole: an object an earlier version carried is gone', async () => {
     // The loader reads every file of data/: one left by an earlier version
     // would be loaded as part of this one.

@@ -66,6 +66,7 @@ import {
 } from '../forge/stages/ScopeResolver.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { SasPathGuard } from './SasPathGuard.js';
+import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
 import { renderQueryTemplate } from './queryTemplates.js';
 import type { ExtractedDataset, ExtractedRecord, RecordTypeMapEntry } from './types.js';
 
@@ -623,9 +624,9 @@ export class FrozenDatasetExtractor {
 
     const recordTypeMap = await this.pullRecordTypes(options);
 
-    await fs.mkdir(sasDir, { recursive: true });
+    await makeSasFolder(sasDir);
     const rtMapPath = guard.assertOutsideRepo(path.join(sasDir, RT_MAP_FILE_NAME));
-    await fs.writeFile(rtMapPath, `${JSON.stringify(recordTypeMap, null, 2)}\n`, 'utf8');
+    await fs.writeFile(rtMapPath, `${JSON.stringify(recordTypeMap, null, 2)}\n`, SAS_FILE_WRITE);
 
     return {
       objects,

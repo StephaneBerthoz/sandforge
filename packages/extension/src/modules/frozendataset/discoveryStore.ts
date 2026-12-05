@@ -25,6 +25,7 @@ import * as z from 'zod';
 import type { ForgeGraph } from '@sandforge/shared';
 import type { ObjectDescribe } from '../forge/GraphDiscoveryService.js';
 import { SasPathGuard } from './SasPathGuard.js';
+import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
 
 /** File name of the kept discovery inside the sas directory. */
 export const DISCOVERY_FILE_NAME = 'discovery.json';
@@ -109,9 +110,9 @@ export async function writeDiscoveryToSas(
   guard: SasPathGuard = new SasPathGuard(),
 ): Promise<string> {
   const dir = guard.assertOutsideRepo(sasDir);
-  await fs.mkdir(dir, { recursive: true });
+  await makeSasFolder(dir);
   const filePath = guard.assertOutsideRepo(path.join(dir, DISCOVERY_FILE_NAME));
-  await fs.writeFile(filePath, `${JSON.stringify(kept)}\n`, 'utf8');
+  await fs.writeFile(filePath, `${JSON.stringify(kept)}\n`, SAS_FILE_WRITE);
   return filePath;
 }
 

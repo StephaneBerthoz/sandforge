@@ -8,6 +8,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { SasPathGuard } from './SasPathGuard.js';
 import type { CoverageSelectionResult } from './CoverageMatrixSelector.js';
+import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
 
 /** File name of the selection inside the sas directory. */
 export const SELECTION_FILE_NAME = 'selection.json';
@@ -33,10 +34,10 @@ export async function writeSelectionToSas(
 ): Promise<string> {
   const effectiveGuard = guard ?? new SasPathGuard();
   const dir = effectiveGuard.assertOutsideRepo(sasDir);
-  await fs.mkdir(dir, { recursive: true });
+  await makeSasFolder(dir);
   const filePath = effectiveGuard.assertOutsideRepo(path.join(dir, SELECTION_FILE_NAME));
   const envelope: SelectionFile = { fileVersion: 1, selection };
-  await fs.writeFile(filePath, `${JSON.stringify(envelope, null, 2)}\n`, 'utf8');
+  await fs.writeFile(filePath, `${JSON.stringify(envelope, null, 2)}\n`, SAS_FILE_WRITE);
   return filePath;
 }
 

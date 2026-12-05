@@ -47,6 +47,28 @@ describe('selectionStore', () => {
     await expect(readSelectionFromSas(dir, guard)).resolves.toEqual(sampleSelection);
   });
 
+  // The list holds the source org's record Ids: no other local user reads it.
+  it.skipIf(process.platform === 'win32')(
+    'makes the sas and the list their owner’s alone, and leaves a sas it is given with its mode',
+    async () => {
+      const modeOf = (target: string): number => fs.statSync(target).mode & 0o777;
+      const dir = makeTmpDir();
+      const guard = new SasPathGuard(path.join(dir, 'fake-repo'));
+      const made = path.join(dir, 'sas');
+      const given = path.join(dir, 'team-sas');
+      fs.mkdirSync(given, { mode: 0o755 });
+      fs.chmodSync(given, 0o755);
+
+      const inMade = await writeSelectionToSas(made, sampleSelection, guard);
+      const inGiven = await writeSelectionToSas(given, sampleSelection, guard);
+
+      expect(modeOf(made)).toBe(0o700);
+      expect(modeOf(inMade)).toBe(0o600);
+      expect(modeOf(given)).toBe(0o755);
+      expect(modeOf(inGiven)).toBe(0o600);
+    },
+  );
+
   it('refuses to write the ID list inside the repository', async () => {
     const guard = new SasPathGuard();
     const insideRepo = path.join(guard.repoRoot, 'frozen-export');

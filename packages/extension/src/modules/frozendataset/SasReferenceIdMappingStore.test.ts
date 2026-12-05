@@ -1432,6 +1432,44 @@ describe('SasReferenceIdMappingStore', () => {
       expect(loadOfJournal(line)).toBeUndefined();
     });
 
+    // Both pair the source org's records with the target's: no other local
+    // user reads them, on a shared runner as on a laptop.
+    it.skipIf(process.platform === 'win32')(
+      'makes the sas, the mapping and the journal of a load their owner’s alone, and leaves a sas it is given with its mode',
+      async () => {
+        const modeOf = (target: string): number => fs.statSync(target).mode & 0o777;
+        const dir = makeTmpDir();
+        const made = path.join(dir, 'sas');
+        const given = path.join(dir, 'team-sas');
+        fs.mkdirSync(given, { mode: 0o755 });
+        fs.chmodSync(given, 0o755);
+
+        for (const sasDir of [made, given]) {
+          const store = storeOf(sasDir);
+          const journal = store.journal(KILLED);
+          journal.created('Account', [['Account-000002', ACCOUNT]]);
+          await journal.flush();
+          const journalFile = path.join(
+            sasDir,
+            `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`,
+          );
+          expect(modeOf(journalFile)).toBe(0o600);
+          await journal.close();
+          await store.persist(new Map([['Account-000001', FIRST_ACCOUNT]]));
+          expect(modeOf(store.filePath)).toBe(0o600);
+        }
+
+        expect(modeOf(made)).toBe(0o700);
+        expect(modeOf(given)).toBe(0o755);
+
+        // A mapping written with no journal before it makes the sas itself.
+        const persisted = storeOf(path.join(dir, 'persisted-sas'));
+        await persisted.persist(new Map([['Account-000001', FIRST_ACCOUNT]]));
+        expect(modeOf(path.join(dir, 'persisted-sas'))).toBe(0o700);
+        expect(modeOf(persisted.filePath)).toBe(0o600);
+      },
+    );
+
     it('leaves no journal of a load that created nothing, and keeps the one of a load whose mapping was never written', async () => {
       const dir = makeTmpDir();
       const store = storeOf(dir);

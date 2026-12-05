@@ -274,6 +274,28 @@ describe('FrozenDatasetExtractor', () => {
     expect(result.asOf).toBe(AS_OF);
   });
 
+  // The map holds the source org's record type Ids beside their names.
+  it.skipIf(process.platform === 'win32')(
+    'makes the sas and rt-map.json their owner’s alone after an extraction, and leaves a sas it is given with its mode',
+    async () => {
+      const modeOf = (target: string): number => fs.statSync(target).mode & 0o777;
+      const dir = makeTmpDir();
+      const made = path.join(dir, 'sas');
+      const given = path.join(dir, 'team-sas');
+      fs.mkdirSync(given, { mode: 0o755 });
+      fs.chmodSync(given, 0o755);
+      const extractor = new FrozenDatasetExtractor(buildDeps([]));
+
+      await extractor.extract(makeOptions(made, []));
+      await extractor.extract(makeOptions(given, []));
+
+      expect(modeOf(made)).toBe(0o700);
+      expect(modeOf(path.join(made, RT_MAP_FILE_NAME))).toBe(0o600);
+      expect(modeOf(given)).toBe(0o755);
+      expect(modeOf(path.join(given, RT_MAP_FILE_NAME))).toBe(0o600);
+    },
+  );
+
   it('keeps in rt-map the namespace of a package’s record type, and none where a template reads none', async () => {
     // A package can install on Account a record type carrying the
     // DeveloperName of the org's own: the namespace is what tells them apart

@@ -77,6 +77,28 @@ describe('the counting contract', () => {
     expect(readCountingContract(guard, intoB).orgId).toBe('org-b');
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'makes the sas and the contract their owner’s alone, and leaves a sas it is given with its mode',
+    () => {
+      const modeOf = (target: string): number => fs.statSync(target).mode & 0o777;
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-contract-test-'));
+      tmpDirs.push(dir);
+      const guard = new SasPathGuard(repoRoot);
+      const made = path.join(dir, 'sas');
+      const given = path.join(dir, 'team-sas');
+      fs.mkdirSync(given, { mode: 0o755 });
+      fs.chmodSync(given, 0o755);
+
+      const inMade = writeCountingContract(guard, made, contract());
+      const inGiven = writeCountingContract(guard, given, contract());
+
+      expect(modeOf(made)).toBe(0o700);
+      expect(modeOf(inMade)).toBe(0o600);
+      expect(modeOf(given)).toBe(0o755);
+      expect(modeOf(inGiven)).toBe(0o600);
+    },
+  );
+
   it('refuses an org id that would name a file outside the sas', () => {
     const guard = new SasPathGuard(repoRoot);
     expect(() => countingContractPath(guard, os.tmpdir(), '../elsewhere')).toThrow(/Not an org id/);

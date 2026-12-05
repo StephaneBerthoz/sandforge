@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import type { NonReidentificationReport } from './NonReidentificationControl.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { serializeManifest, type FrozenManifest } from './manifest.js';
+import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
 import type { FrozenDataset } from './types.js';
 
 /**
@@ -72,7 +73,10 @@ export class FrozenDatasetWriter {
     }
     const dir = this.guard.assertOutsideRepo(outputDir);
     const dataDir = this.guard.assertOutsideRepo(path.join(dir, 'data'));
-    await fs.mkdir(dataDir, { recursive: true });
+    // Its folders and files are their owner's alone, as the sas's it lies in
+    // by default (`sasFolder.ts`); the folder of a dataset it is given keeps
+    // its mode.
+    await makeSasFolder(dataDir);
     // A dataset is written whole. The loader reads every file of this
     // directory, so a file an earlier version left for an object this one no
     // longer carries would be loaded as part of it.
@@ -87,12 +91,12 @@ export class FrozenDatasetWriter {
     // where the manifest keeps the indentation a reader needs.
     const writeJson = async (absPath: string, payload: unknown): Promise<void> => {
       const validated = this.guard.assertOutsideRepo(absPath);
-      await fs.writeFile(validated, `${JSON.stringify(payload)}\n`, 'utf8');
+      await fs.writeFile(validated, `${JSON.stringify(payload)}\n`, SAS_FILE_WRITE);
       files.push(validated);
     };
 
     const manifestPath = this.guard.assertOutsideRepo(path.join(dir, 'manifest.json'));
-    await fs.writeFile(manifestPath, serializeManifest(manifest), 'utf8');
+    await fs.writeFile(manifestPath, serializeManifest(manifest), SAS_FILE_WRITE);
     files.push(manifestPath);
 
     for (const objectData of dataset.objects) {

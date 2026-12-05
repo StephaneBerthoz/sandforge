@@ -33,6 +33,7 @@ import * as z from 'zod';
 import type { ForgeRemovalSpan, ForgeUndoMark, ForgeWrittenBetween } from '@sandforge/shared';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
 import { SasPathGuard, orgFileKey } from './SasPathGuard.js';
+import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
 import type {
   LoadCreatedRecords,
   LoadJournal,
@@ -659,7 +660,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         try {
           if (!begun) {
             begun = true;
-            await fs.mkdir(path.dirname(file), { recursive: true });
+            await makeSasFolder(path.dirname(file));
             const head = {
               journal: {
                 startedAt: startedAt.toISOString(),
@@ -667,9 +668,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
                 ...(runUserId ? { runUserId } : {}),
               },
             };
-            await fs.appendFile(file, `${JSON.stringify(head)}\n`, 'utf8');
+            await fs.appendFile(file, `${JSON.stringify(head)}\n`, SAS_FILE_WRITE);
           }
-          await fs.appendFile(file, `${JSON.stringify(line)}\n`, 'utf8');
+          await fs.appendFile(file, `${JSON.stringify(line)}\n`, SAS_FILE_WRITE);
         } catch (err: unknown) {
           failure = err instanceof Error ? err.message : String(err);
         }
@@ -928,8 +929,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    */
   private async write(payload: MappingFilePayload): Promise<void> {
     const filePath = this.filePath;
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+    await makeSasFolder(path.dirname(filePath));
+    await fs.writeFile(filePath, `${JSON.stringify(payload, null, 2)}\n`, SAS_FILE_WRITE);
     const single = this.singleFilePath;
     if (single === undefined) return;
     try {

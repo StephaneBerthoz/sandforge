@@ -124,6 +124,27 @@ describe('the discovery kept in the sas', () => {
     });
   });
 
+  // The graph names the source org's objects and its key prefixes, under its org id.
+  it.skipIf(process.platform === 'win32')(
+    'makes the sas and the graph their owner’s alone, and leaves a sas it is given with its mode',
+    async () => {
+      const modeOf = (target: string): number => fs.statSync(target).mode & 0o777;
+      const dir = sas();
+      const made = path.join(dir, 'sas');
+      const given = path.join(dir, 'team-sas');
+      fs.mkdirSync(given, { mode: 0o755 });
+      fs.chmodSync(given, 0o755);
+
+      const inMade = await writeDiscoveryToSas(made, kept(), guard);
+      const inGiven = await writeDiscoveryToSas(given, kept(), guard);
+
+      expect(modeOf(made)).toBe(0o700);
+      expect(modeOf(inMade)).toBe(0o600);
+      expect(modeOf(given)).toBe(0o755);
+      expect(modeOf(inGiven)).toBe(0o600);
+    },
+  );
+
   it('is refused inside the repository, as every file of the sas', async () => {
     const inside = path.join(findRepoRoot(process.cwd()) ?? process.cwd(), 'sas-inside');
     await expect(writeDiscoveryToSas(inside, kept(), guard)).rejects.toThrow(InsideRepoPathError);

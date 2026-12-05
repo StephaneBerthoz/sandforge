@@ -9,6 +9,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { SasPathGuard, orgFileKey } from './SasPathGuard.js';
+import { SAS_FILE_WRITE, makeSasFolderSync } from './sasFolder.js';
 
 /** File name of the counting contract of the last load into one registered org. */
 export function countingContractFileName(orgId: string): string {
@@ -75,8 +76,8 @@ export function writeCountingContract(
   contract: CountingContract,
 ): string {
   const filePath = countingContractPath(guard, sasDir, contract.orgId);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(contract, null, 2)}\n`, 'utf8');
+  makeSasFolderSync(path.dirname(filePath));
+  fs.writeFileSync(filePath, `${JSON.stringify(contract, null, 2)}\n`, SAS_FILE_WRITE);
   return filePath;
 }
 
