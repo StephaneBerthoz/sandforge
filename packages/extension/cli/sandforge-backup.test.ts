@@ -46,6 +46,7 @@ import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js
 import { main, parseArgs, snapshotListing, snapshotTaken } from './sandforge-backup.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { typedWord } from './invocation.js';
+import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 
 /** One day, in milliseconds. */
 const DAY = 24 * 60 * 60_000;
@@ -190,11 +191,16 @@ function contactsOf(count: number): Array<Record<string, unknown>> {
  */
 function orgOf(
   rows: Array<Record<string, unknown>>,
-  organization: { id: string } = { id: '00D000000000001AAA' },
+  organization: { id: string; viewAllData?: boolean } = { id: '00D000000000001AAA' },
 ) {
   const query = vi.fn(async (soql: string) => {
     if (soql === 'SELECT Id FROM Organization') {
       return { records: [{ Id: organization.id }], done: true, totalSize: 1 };
+    }
+    // Its user holds View All Data unless told, as UserPermissionAccess answers it.
+    if (soql === 'SELECT PermissionsViewAllData FROM UserPermissionAccess') {
+      const held = organization.viewAllData ?? true;
+      return { records: [{ PermissionsViewAllData: held }], done: true, totalSize: 1 };
     }
     if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
     if (soql.startsWith('SELECT COUNT() '))
@@ -690,6 +696,55 @@ describe('against an org', () => {
             objects: [{ objectApiName: 'Contact', recordCount: 2 }],
           },
         ],
+      });
+    });
+  });
+
+  it('lists a snapshot taken as a user without View All Data, and a set of slices kept so, as holding what that user could see, in words and in --json', async () => {
+    await inStore(async (store) => {
+      orgIs('Developer Edition');
+      orgOf(contactsOf(2), { id: '00D000000000001AAA', viewAllData: false });
+      const backup = await run(store, '--org', 'ORG', '--object', 'Contact');
+      const taken = snapshotOf(backup.posted);
+      expect(
+        backup.posted.find((m) => m.type === 'dataops:backup:response')?.payload,
+      ).toMatchObject({ readAs: { viewAllData: false } });
+      new BackupSetStore(fileConfigStore(join(store, 'snapshots.json'))).save({
+        setId: 'set-1',
+        kind: 'backup',
+        orgId: 'ORG',
+        size: 100,
+        state: 'done',
+        startedAt: '2026-10-22T08:00:00.000Z',
+        lastActivityAt: '2026-10-22T08:00:00.000Z',
+        requestsSpent: 3,
+        readAs: { unread: 'REQUEST_LIMIT_EXCEEDED' },
+        objects: [{ objectApiName: 'Contact', done: true, slices: [] }],
+      });
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      const listed = async (...args: string[]): Promise<string> => {
+        let out = '';
+        const stdout = vi
+          .spyOn(process.stdout, 'write')
+          .mockImplementation((chunk: string | Uint8Array) => {
+            out += String(chunk);
+            return true;
+          });
+        await main(argv('--org', 'ORG', '--list', '--store', store, ...args));
+        stdout.mockRestore();
+        return out;
+      };
+
+      const words = (await listed()).split('\n');
+      expect(words.find((line) => line.startsWith(taken))).toMatch(
+        /\s{2}read as a user without View All Data: it holds what that user could see$/,
+      );
+      expect(words.find((line) => line.trim().startsWith('set-1'))).toMatch(
+        /\s{2}permissions not read \(REQUEST_LIMIT_EXCEEDED\): it holds what the user it was read as could see$/,
+      );
+      expect(JSON.parse(await listed('--json'))).toMatchObject({
+        snapshots: [{ operationId: taken, readAs: { viewAllData: false } }],
+        sets: [{ setId: 'set-1', readAs: { unread: 'REQUEST_LIMIT_EXCEEDED' } }],
       });
     });
   });

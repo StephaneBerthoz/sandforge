@@ -50,6 +50,7 @@ import type {
   BackupSetSummary,
   DataOpsAutomationAnswer,
   DataOpsWriteAccord,
+  ReadAs,
   SliceSetResult,
 } from '@sandforge/shared';
 import { BACKUP_MAX_RECORDS_PER_OBJECT, orgTypeOf } from '@sandforge/shared';
@@ -77,6 +78,7 @@ import { AuthProvider } from '../src/core/connection/AuthProvider.js';
 import type { ReplacedOrgRestoreQuestion } from '../src/bridge/handlers/HandlerTypes.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, typedWord } from './invocation.js';
+import { readAsListed } from '../src/core/metadata/readAs.js';
 
 const HELP = `sandforge backup — take and restore DataOps snapshots, without the editor.
 
@@ -487,7 +489,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
     for (const line of snapshots.map(snapshotLine)) log(line);
     if (sets.length > 0) log('sets of slices, each restored and deleted whole:');
-    for (const set of sets) log(`  ${setLine(set, days)}`);
+    for (const set of sets)
+      log(`  ${[setLine(set, days), readAsListed(set.readAs)].filter(Boolean).join('  ')}`);
     return;
   }
 
@@ -796,6 +799,8 @@ interface ListedSnapshot {
   status?: string;
   /** `slice` for a slice of a set, listed with its set. */
   origin?: string;
+  /** Whether the user it read the org as held View All Data; absent from those kept before. */
+  readAs?: ReadAs;
   objects: Array<{
     objectApiName: string;
     recordCount: number;
@@ -837,9 +842,11 @@ function snapshotLine(meta: ListedSnapshot): string {
       (o.stoppedAt !== undefined ? `/${o.orgCount ?? '?'}(${o.stoppedAt})` : '') +
       (o.where !== undefined ? `(where ${o.where})` : ''),
   );
+  const bound = readAsListed(meta.readAs);
   return (
     `${meta.operationId}  ${meta.timestamp}  ${meta.orgId ?? '?'}  ${meta.totalRecords} record(s)` +
-    `${meta.status === 'failed' ? ' failed part-way' : ''}  ${held.join(' ')}`
+    `${meta.status === 'failed' ? ' failed part-way' : ''}  ${held.join(' ')}` +
+    (bound !== undefined ? `  ${bound}` : '')
   );
 }
 
@@ -897,6 +904,7 @@ export function snapshotListing(
       ...(meta.organizationId !== undefined ? { organizationId: meta.organizationId } : {}),
       totalRecords: meta.totalRecords,
       ...(meta.status !== undefined ? { status: meta.status } : {}),
+      ...(meta.readAs !== undefined ? { readAs: meta.readAs } : {}),
       objects: meta.objects,
     })),
   };
