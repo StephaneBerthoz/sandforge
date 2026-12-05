@@ -483,7 +483,7 @@ describe('ReviewAutomationTab', () => {
     );
 
     expect(screen.getByTestId('automation-not-read').textContent).toBe(
-      'The start conditions of 1217 flows were not read: the read takes 500 at most. ' +
+      'The start conditions of 1,217 flows were not read: the read takes 500 at most. ' +
         'Left unread on Contact (1,200), Task (17).',
     );
   });

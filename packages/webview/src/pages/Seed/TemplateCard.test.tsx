@@ -49,7 +49,7 @@ describe('TemplateCard', () => {
     render(<TemplateCard item={mockItem} onUseThis={vi.fn()} />);
 
     expect(screen.getByText('7 objects')).toBeDefined();
-    expect(screen.getByText('7601 records')).toBeDefined();
+    expect(screen.getByText('7,601 records')).toBeDefined();
   });
 
   it('names its button after the template, as the visible words start it', () => {
