@@ -306,6 +306,10 @@ describe('watchDiskTrail', () => {
     try {
       const told = vi.fn();
       const stop = watchDiskTrail(folder, 10)(told);
+      // `watchFile` takes its first reading of the file asynchronously: a file
+      // made before it would be its starting point, and no change. A window
+      // watches long before a terminal's run; the test waits as long.
+      await new Promise((resolve) => setTimeout(resolve, 100));
       // The trail's file does not exist yet: a first run makes it.
       appendDiskAuditEntry(folder, entry({ id: 'from-terminal' }), 'cli');
       await vi.waitFor(() => expect(told).toHaveBeenCalled(), { timeout: 2000, interval: 10 });
