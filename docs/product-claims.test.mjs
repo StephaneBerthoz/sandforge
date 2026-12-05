@@ -2457,8 +2457,20 @@ const WORKSPACE_PACKAGES = [
   'sandforge',
 ];
 
-/** All `packages/cli` holds, but what its build writes and what pnpm links. */
-const NPM_PACKAGE_FILES = ['README.md', 'package.json'];
+/**
+ * All `packages/cli` holds, but what its build writes and what pnpm links: the
+ * manifest, the README, and the data the package ships for agents (the guide
+ * `sandforge agents` prints, the MCP registry entry, a Claude Code plugin and
+ * its skill). None of it is code esbuild could inline.
+ */
+const NPM_PACKAGE_FILES = [
+  '.claude-plugin/plugin.json',
+  'AGENTS.md',
+  'README.md',
+  'package.json',
+  'server.json',
+  'skills/sandforge/SKILL.md',
+];
 
 /**
  * Where a tool definition can sit as data rather than as code: beside the
@@ -3050,11 +3062,13 @@ function assertScanReadsShippedCode(scan) {
       'inlined into dist/extension.js and read by nothing here; add its sources to SHIPPED_ROOTS',
   );
   assert.deepEqual(
-    readdirSync(join(packagesDir, 'cli'))
-      .filter((name) => name !== 'dist' && name !== 'node_modules')
+    readdirSync(join(packagesDir, 'cli'), { recursive: true })
+      .map((name) => name.split('\\').join('/'))
+      .filter((name) => !/^(?:dist|node_modules)(?:\/|$)/.test(name))
+      .filter((name) => statSync(join(packagesDir, 'cli', name)).isFile())
       .sort(),
     NPM_PACKAGE_FILES,
-    'packages/cli holds more than the manifest and README of the npm package: a source there ' +
+    'packages/cli holds more than the manifest, README and agent data of the npm package: a source there ' +
       'could be inlined into dist/extension.js and read by nothing here',
   );
 

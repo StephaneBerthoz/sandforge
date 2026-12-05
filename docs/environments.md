@@ -543,7 +543,7 @@ customers: its records stay masked — destroy never unmasks —, and its snapsh
 every record of uat-masked is taken back from uat, and what it masked left masked: the state keeps it as destroyed, and the next apply creates it again
 
   customers store deleted, destroyed  Contact 4 left masked
-      Contact: left masked, as destroy leaves a masking; snapshots cli-dataops-anonymize-1792918860000-a1b2c3-snapshot, cli-dataops-anonymize-1792918980000-a1b2c3-snapshot deleted
+      customers: left masked, as destroy leaves a masking; snapshots cli-dataops-anonymize-1792918860000-a1b2c3-snapshot, cli-dataops-anonymize-1792918980000-a1b2c3-snapshot deleted
 destroy: success; state serial 8
 $ sandforge env output --file ../uat-masked/sandforge.yaml --org uat
 uat-masked on uat (sandbox, 00Dxx0000001gPLEAY): state serial 8, written 2026-10-25T09:03:30.000Z

@@ -221,12 +221,11 @@ describe('the setting as it is described', () => {
   });
 
   it.each(['', '.nls.fr', '.nls.de', '.nls.es', '.nls.ja', '.nls.pt-br'])(
-    'the Get Started steps on Forge and on the settings name it (%s)',
+    'the Get Started step on Forge names it (%s)',
     (suffix) => {
-      for (const step of ['forge-clone', 'settings']) {
-        const body = readFileSync(join(EXTENSION, 'walkthrough', `${step}${suffix}.md`), 'utf8');
-        expect(namesTheNumber(body), `${step}${suffix}.md`).toBe(true);
-      }
+      // Get Started has no settings step since 1.89.0: the Forge step alone says it.
+      const body = readFileSync(join(EXTENSION, 'walkthrough', `forge-clone${suffix}.md`), 'utf8');
+      expect(namesTheNumber(body), `forge-clone${suffix}.md`).toBe(true);
     },
   );
 });
