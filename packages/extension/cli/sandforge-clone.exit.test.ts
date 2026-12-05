@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,10 +17,23 @@ import { pipelineRunLockFileOf } from '../src/modules/automation/PipelineRunLock
  * `--resume` refused once it held the lock did the same, and the lock file
  * stayed, read as the run still writing as long as its number named a live
  * process. A probe (`testing/lockExitProbe.ts`), run under tsx's loader as
- * the scripts run, takes a Forge journal's lock and a pipeline's, then exits.
+ * the scripts run, takes a Forge journal's lock and a pipeline's, then exits;
+ * the command itself is run too, on a removal that exits holding the lock
+ * before any org is reached.
  */
 
 const PROBE = join(__dirname, 'testing', 'lockExitProbe.ts');
+const CLONE = join(__dirname, 'sandforge-clone.ts');
+/**
+ * Loaded before the command: the listener that lets the locks go at the exit
+ * is never set, as before it was. What the command leaves without it is what
+ * the listener takes away.
+ */
+const WITHOUT_EXIT_RELEASE = `data:text/javascript,${encodeURIComponent(
+  'const once = process.once.bind(process);' +
+    "process.once = (event, listener) => event === 'exit' && listener.name === 'letGoAtExit'" +
+    ' ? process : once(event, listener);',
+)}`;
 /** Long enough for tsx to start on a loaded Windows runner. */
 const STARTS_WITHIN = 120_000;
 
@@ -97,6 +110,85 @@ describe('the locks a command holds, as it ends with process.exit', () => {
           pipelineRunLockFileOf(join(dir, 'pipelines'), 'nightly'),
         ].sort(),
       );
+    },
+    STARTS_WITHIN,
+  );
+});
+
+describe('a removal from the command line, which exits holding the lock of the run’s journal', () => {
+  /**
+   * `sandforge-clone --remove` of a summary that names no org id and another
+   * org than `--target`: refused with exit 2 once the journal's lock is taken,
+   * before any org is reached. The command runs in a process of its own, with
+   * no Salesforce CLI on its path and the journals in the test's folder.
+   */
+  function removeInItsOwnProcess(
+    dir: string,
+    journal: string,
+    loaded: string[] = [],
+  ): { code: number | null; stderr: string } {
+    const summary = join(dir, 'run.summary.json');
+    writeFileSync(
+      summary,
+      JSON.stringify({
+        tool: 'sandforge-clone',
+        version: 1,
+        source: 'SRC',
+        target: 'OTHER',
+        dryRun: false,
+        elapsedMs: 1_000,
+        journal,
+        part: 0,
+        result: {
+          remapTable: {},
+          existingSourceIds: [],
+          updatedSourceIds: [],
+          createdByObject: [],
+        },
+      }),
+    );
+    const noSf = join(dir, 'no-sf');
+    mkdirSync(noSf);
+    const env: NodeJS.ProcessEnv = { ...process.env, SANDFORGE_JOURNAL_DIR: dir };
+    // Windows names it Path: every spelling goes, so the child reads this one alone.
+    for (const name of Object.keys(env)) if (name.toUpperCase() === 'PATH') delete env[name];
+    env['PATH'] = noSf;
+    const ran = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', ...loaded, CLONE, '--remove', summary, '--target', 'TGT'],
+      { cwd: __dirname, encoding: 'utf8', env, timeout: STARTS_WITHIN, windowsHide: true },
+    );
+    if (ran.error) throw ran.error;
+    return { code: ran.status, stderr: ran.stderr };
+  }
+
+  it(
+    'leaves no lock file once it exited',
+    () => {
+      const { dir, journal } = journalIn();
+
+      const ended = removeInItsOwnProcess(dir, journal);
+
+      expect(ended.stderr).toContain(
+        'The run wrote to OTHER, and its records are removed from that org only',
+      );
+      expect(ended.code).toBe(2);
+      expect(locksLeftIn(dir)).toEqual([]);
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'left it, the listener of the exit not set',
+    () => {
+      // Positive control: the command does exit holding the lock, which a
+      // test whose exit throws lets go in the `finally` the real exit skips.
+      const { dir, journal } = journalIn();
+
+      const ended = removeInItsOwnProcess(dir, journal, ['--import', WITHOUT_EXIT_RELEASE]);
+
+      expect(ended.code).toBe(2);
+      expect(locksLeftIn(dir)).toEqual([forgeRunLockFileOf(journal)]);
     },
     STARTS_WITHIN,
   );
