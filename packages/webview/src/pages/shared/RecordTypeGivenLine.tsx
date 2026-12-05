@@ -9,6 +9,7 @@ import type {
   RecordTypeNamed,
   WithoutRecordTypeWhy,
 } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 
 /**
@@ -134,10 +135,15 @@ function lineOf(
   const [first, ...others] = readBack.types;
   if (!first)
     return { text: t('runResults.recordTypeGiven.noneFound', { count, lead }), warn: true };
+  // Written as the count the line opens on is: "1,240 … read back on 200 of
+  // 1,240", never 1240 beside it.
   const read =
     readBack.read < count
-      ? t('runResults.recordTypeGiven.readOf', { read: readBack.read, rows: entry.rows })
-      : String(readBack.read);
+      ? t('runResults.recordTypeGiven.readOf', {
+          read: formatNumber(readBack.read),
+          rows: formatNumber(entry.rows),
+        })
+      : formatNumber(readBack.read);
   if (others.length === 0 && first.developerName === (predicted?.developerName ?? MASTER)) {
     return {
       text: t('runResults.recordTypeGiven.readBack', { count, lead, type: typeName(first), read }),
@@ -152,7 +158,10 @@ function lineOf(
       ? typeName(first)
       : list(
           readBack.types.map((type) =>
-            t('runResults.recordTypeGiven.held', { rows: type.rows, type: typeName(type) }),
+            t('runResults.recordTypeGiven.held', {
+              rows: formatNumber(type.rows),
+              type: typeName(type),
+            }),
           ),
         );
   const said = predicted ? typeName(predicted) : MASTER;

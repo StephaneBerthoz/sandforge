@@ -169,10 +169,34 @@ describe('RecordTypeGivenLine', () => {
       'written',
     );
 
+    // The count the line opens on and the rows it was read back on are one
+    // number, written once: "1,240 … read back on 200 of 1,240".
     expect(screen.getByTestId('line').textContent).toBe(
-      '1240 Opportunity records created without a record type, on Master in the source: they ' +
-        'went in as SFX_Retail (SFX Retail), read back on 200 of 1240.',
+      '1,240 Opportunity records created without a record type, on Master in the source: they ' +
+        'went in as SFX_Retail (SFX Retail), read back on 200 of 1,240.',
     );
+  });
+
+  it('writes the records read back, and those each type holds, as it writes the count', () => {
+    line(
+      {
+        ...written({
+          read: 1500,
+          types: [
+            { ...RETAIL, rows: 1200 },
+            { developerName: 'SFX_Wholesale', label: 'SFX Wholesale', rows: 300 },
+          ],
+        }),
+        rows: 1500,
+        why: { masterInSource: 1500 },
+      },
+      'written',
+    );
+
+    const text = screen.getByTestId('line').textContent ?? '';
+    expect(text).toContain('1,500 Opportunity records created');
+    expect(text).toContain('read back on 1,500, 1,200 with SFX_Retail (SFX Retail)');
+    expect(text).not.toMatch(/\b1500\b|\b1200\b/);
   });
 
   it('says what the records hold where the target set another type than was predicted, and that its automation did', () => {
