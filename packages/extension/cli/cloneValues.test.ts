@@ -166,6 +166,21 @@ describe('valuesOfSummary', () => {
     expect((read as { values: object }).values).not.toHaveProperty('asWrittenUnsaid');
   });
 
+  it('reads the short texts the run read, an object it anonymized no field of among them', () => {
+    const summary = runSummary({
+      anonymizedFields: { Contact: [] },
+      result: {
+        ...(runSummary().result as object),
+        anonymizedAsWritten: [],
+        shortTexts: [{ objectApiName: 'Case', fields: ['Subject'] }],
+      },
+    });
+
+    expect(valuesOfSummary(summary, 'clone-summary.json')).toMatchObject({
+      values: { anonymized: { Contact: [] }, shortTexts: { Case: ['Subject'] } },
+    });
+  });
+
   it('says a summary printed before the run named what it anonymized as it wrote', () => {
     const summary = runSummary();
     delete (summary.result as Record<string, unknown>).anonymizedAsWritten;

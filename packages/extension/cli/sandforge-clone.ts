@@ -171,6 +171,7 @@ import {
   runAnonymization,
   type PIIFieldInfo,
 } from '../src/modules/forge/ForgeAnonymizer.js';
+import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
 import { whySkippedRowsIgnored } from '../src/modules/forge/stages/RunDecisions.js';
 import type {
   ExecuteOptions,
@@ -1966,6 +1967,7 @@ export function summaryLines(
     `skipped: ${summary.skippedCount}`,
     `remaps:  ${summary.remapCount}`,
     ...keysAsReadSummaryLines(summary.keysAsRead, dryRun),
+    ...shortTextsSummaryLines(summary.shortTexts, dryRun),
     // Counted as the run sent them; discovery's describes and counts before
     // it are not among them.
     ...(summary.apiCalls !== undefined
@@ -2722,6 +2724,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     // from outside the graph among them, which anonymizedFields leaves out:
     // what --verify --values compares.
     ...(summary.anonymizedAsWritten ? { anonymizedAsWritten: summary.anonymizedAsWritten } : {}),
+    // In the mode everything, per object the short texts it read: what --values reads too.
+    ...(summary.shortTexts ? { shortTexts: summary.shortTexts } : {}),
     // Whose the records went in as (--owners): kept, or given to the user the
     // clone writes as, by reason; only when a record it sent has an owner.
     ...(summary.owners ? { owners: summary.owners } : {}),

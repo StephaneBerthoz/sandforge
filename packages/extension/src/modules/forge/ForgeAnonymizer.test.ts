@@ -975,9 +975,39 @@ describe('ForgeAnonymizer', () => {
       expect(row.Reference__c).toBe(`${String(row.FirstName)} ${String(row.LastName)}`);
     });
 
+    it('writes a made-up name where an email was sent from a person, as in the name a web form supplied', () => {
+      const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
+      const [row] = anonymizer.anonymize({
+        objectApiName: 'EmailMessage',
+        records: [{ FromName: 'Ottoline Quenneville', SuppliedName: 'Ottoline Quenneville' }],
+        sourceIds: ['02s000000000001AAA'],
+        fields: [
+          { name: 'FromName', type: 'string', length: 1000 },
+          { name: 'SuppliedName', type: 'string', length: 80 },
+        ],
+        methods: {},
+        everything: true,
+      });
+
+      // Emptied, the message lost who wrote it; it takes the method of a name.
+      expect(row.FromName).not.toBeNull();
+      expect(row.FromName).not.toBe('Ottoline Quenneville');
+      expect(String(row.FromName)).toMatch(/^fake_[0-9a-f]{8}$/);
+      expect(String(row.SuppliedName)).toMatch(/^fake_[0-9a-f]{8}$/);
+      for (const name of ['FromName', 'AssistantName', 'PersonAssistantName', 'Suffix']) {
+        expect(anonymizer.categorizeField(name, 'string'), name).toBe('name');
+      }
+    });
+
     it('says what it reads short texts for, what it does not recognize there, and what finds it', () => {
       expect(SHORT_TEXTS_LINE).toMatch(/^anonymize, mode everything: /);
-      expect(SHORT_TEXTS_LINE).toContain('a name the record does not hold stays as written');
+      expect(SHORT_TEXTS_LINE).toContain(
+        'an IBAN, a card or a social security number whose check holds, a number after its country code',
+      );
+      // What is not proven is not promised: a number of any other kind stays.
+      expect(SHORT_TEXTS_LINE).toContain('any other code or number stays as read');
+      expect(SHORT_TEXTS_LINE).not.toContain('a number, an identifier');
+      expect(SHORT_TEXTS_LINE).toContain('a name the record does not hold');
       expect(SHORT_TEXTS_LINE).toContain('--verify --values');
     });
   });

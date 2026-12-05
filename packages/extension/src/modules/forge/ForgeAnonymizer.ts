@@ -24,6 +24,7 @@ import { knowsItsFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
 import {
   everythingKindOf,
+  namesAPerson,
   personalFieldsOfMode,
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
@@ -114,9 +115,10 @@ export interface ForgeRunAnonymization {
  */
 export const SHORT_TEXTS_LINE =
   'anonymize, mode everything: each text field of one line no rule names is read for an ' +
-  "address, a number, an identifier or a value of the record's own, each replaced where it " +
-  'stands; a name the record does not hold stays as written, and --verify --values looks for ' +
-  'the full names of the run in the copies';
+  'address, an IBAN, a card or a social security number whose check holds, a number after ' +
+  "its country code and the record's name, email or phone, each replaced where it stands; " +
+  'any other code or number stays as read, and so does a name the record does not hold: ' +
+  '--verify --values looks for the full names of the run in the copies';
 
 /** A source field as the pass over short texts reads it: an executor's describe gives each. */
 export interface ShortTextField {
@@ -428,7 +430,8 @@ export class ForgeAnonymizer {
       lowerName.includes('firstname') ||
       lowerName.includes('lastname') ||
       lowerName === 'name' ||
-      isPersonNameField(fieldName)
+      isPersonNameField(fieldName) ||
+      namesAPerson(fieldName)
     )
       return 'name';
     // A company's name is a name, made up as one: a lead's is required, and

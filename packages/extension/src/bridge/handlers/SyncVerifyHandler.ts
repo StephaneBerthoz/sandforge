@@ -16,6 +16,7 @@ import {
   syncVerificationTotals,
 } from '../../modules/sync/SyncRunVerifier.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
+import { rewrittenFieldsOf } from '../../modules/sync/syncAnonymization.js';
 
 /** Message types handled by SyncVerifyHandler. */
 const SYNC_VERIFY_TYPES = new Set(['sync:verify']);
@@ -138,8 +139,8 @@ export class SyncVerifyHandler implements DomainHandler {
       }
       const keepContactPoints =
         config?.keepContactPoints === true || entry?.result.contactPoints?.neutralized === false;
-      // The fields it anonymized hold its pseudonyms: not compared with the source.
-      const anonymized = entry?.result.anonymization?.fields;
+      // Its pseudonyms and its redacted short texts: not compared with the source.
+      const anonymized = rewrittenFieldsOf(entry?.result.anonymization);
       // The pairs a saved configuration keeps between its runs: a file kept
       // before files named their copies falls back on them.
       let earlierCopies: Record<string, string> | undefined;

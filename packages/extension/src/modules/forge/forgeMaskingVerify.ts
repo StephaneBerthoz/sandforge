@@ -19,8 +19,11 @@
  *   full name of any person of the run — a first and a last name, or a name
  *   whole, the run anonymized on a record — in a text field of any copy the
  *   run did not write whole: a case's subject naming a contact of the run,
- *   which no redaction of the case could know (`RunFullNames`). The name of
- *   someone the run did not copy is found by nothing;
+ *   which no redaction of the case could know (`RunFullNames`). The name a
+ *   copy holds now is no other's, and a field nobody writes is not read — a
+ *   source anonymized before holds names drawn from the same names, and a
+ *   contact's composed `Name` read as another copy's. The name of someone
+ *   the run did not copy is found by nothing;
  * - a contact point that still reaches someone: an address under no domain
  *   kept from resolving, a number out of the range kept for fiction, in an
  *   email or a phone field the run anonymized — in every one when it
@@ -66,7 +69,12 @@ import {
   type MaskingRuleKept,
 } from '../dataops/maskingVerification.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
-import { RunFullNames, WHOLE_NAME_FIELDS } from '../dataops/runFullNames.js';
+import {
+  RunFullNames,
+  WHOLE_NAME_FIELDS,
+  fieldsSomeoneWrites,
+  fullNameOf,
+} from '../dataops/runFullNames.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
@@ -90,6 +98,13 @@ export interface CloneToVerify {
   remapTable: Readonly<Record<string, string>>;
   /** Per object, the source fields the run anonymized. */
   anonymized: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Per object, the short texts the mode `everything` read for the personal
+   * data they hold (`ExecutionSummary.shortTexts`), by source name: compared
+   * as the run wrote them, as a long text it redacted is, and read for a name
+   * of the run — an object it anonymized no field of among them.
+   */
+  shortTexts?: Readonly<Record<string, readonly string[]>>;
   /** What it anonymized: in `everything`, long texts are redacted where they stand. */
   mode: RunAnonymizationMode;
   /** Whether it neutralized every address and phone number, as it does unless told to keep them. */
@@ -325,10 +340,14 @@ export async function verifyCloneMasking(
   const notRecorded = new Set((clone.fieldsNotRecorded ?? []).map((o) => o.toLowerCase()));
   for (const { objectApiName, ids } of clone.records) {
     const named = ofObject(clone.anonymized, objectApiName) ?? [];
+    // The short texts read besides, each once: written as a redacted long text is.
+    const texts = (ofObject(clone.shortTexts, objectApiName) ?? []).filter(
+      (text) => !named.some((name) => name.toLowerCase() === text.toLowerCase()),
+    );
     if (plans.has(objectApiName) || unread.some((o) => o.objectApiName === objectApiName)) {
       continue;
     }
-    if (named.length === 0) {
+    if (named.length === 0 && texts.length === 0) {
       if (notRecorded.has(objectApiName.toLowerCase())) {
         unread.push({
           objectApiName,
@@ -400,6 +419,17 @@ export async function verifyCloneMasking(
         plan.writtenAs.set(target.toLowerCase(), 'addresses');
       }
       rules.push({ objectApiName, fieldApiName: target, ...(method ? { method } : {}) });
+    }
+    for (const name of texts) {
+      const field = byName.get(name.toLowerCase());
+      if (described && !field) {
+        plan.unseen.push(targetName(name));
+        continue;
+      }
+      const target = targetName(field?.name ?? name);
+      plan.columns.push({ source: field?.name ?? name, target });
+      plan.writtenAs.set(target.toLowerCase(), 'redacted');
+      rules.push({ objectApiName, fieldApiName: target, method: 'redact' });
     }
     plan.modifiedField = ['LastModifiedDate', 'SystemModstamp'].find((f) =>
       byName.has(f.toLowerCase()),
@@ -524,17 +554,27 @@ export async function verifyCloneMasking(
     }
   }
 
+  /** Per copy, by its first fifteen characters, the full name it holds in the target. */
+  const pseudonymOf = new Map<string, string>();
   /**
    * Count a copy's texts that hold a full name of the run. A text holding the
    * copy's own name is left to the masking verification, which looks for it
-   * there and counts it: counted here too, the copy was counted twice.
+   * there and counts it: counted here too, the copy was counted twice. The
+   * name the copy holds now is no other's: a source anonymized before holds
+   * names drawn from the same names as the copies' (`holdsAnotherThan`).
    */
   const namesIn = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
     const own = ownName.get(keyOf(id));
+    const valueIn = (lower: string): unknown =>
+      row[Object.keys(row).find((key) => key.toLowerCase() === lower) ?? ''];
+    const held = fullNameOf(valueIn('firstname'), valueIn('lastname'));
+    if (held !== undefined) pseudonymOf.set(keyOf(id), held);
+    const pseudonym = pseudonymOf.get(keyOf(id));
     for (const [key, value] of Object.entries(row)) {
       const field = plan.searched.get(key.toLowerCase());
       if (field === undefined || typeof value !== 'string' || value === '') continue;
       const found = names.foundIn(value);
+      if (pseudonym !== undefined) found.delete(pseudonym);
       if (found.size === 0 || (own !== undefined && found.has(own))) continue;
       const counted = plan.namesFound.get(field) ?? {
         found: { fieldApiName: field, as: 'name' as const, records: 0 },
@@ -556,13 +596,15 @@ export async function verifyCloneMasking(
         const plan = plans.get(objectApiName);
         if (plan) {
           const anonymized = new Set(plan.columns.map((c) => c.target.toLowerCase()));
+          const written = fieldsSomeoneWrites(described);
           for (const field of fieldsOf(described)) {
             const type = field.type.toLowerCase();
             const lower = field.name.toLowerCase();
-            // Read for a name of the run: a text the run did not write whole.
+            // Read for a name of the run: a text someone writes, the run not whole.
             if (
               named.length > 0 &&
               TEXT_TYPES.has(type) &&
+              written.has(lower) &&
               (!anonymized.has(lower) || plan.writtenAs.get(lower) === 'redacted')
             ) {
               plan.searched.set(lower, field.name);

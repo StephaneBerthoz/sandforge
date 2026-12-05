@@ -67,6 +67,15 @@ const PERSON_NAMES: ReadonlySet<string> = new Set([
   'PersonAssistantName',
 ]);
 
+/**
+ * Whether the platform's field of that name holds a person's name, or a part
+ * of one: what Forge puts in the category of a name, whose method writes a
+ * made-up one where `other` emptied an email's sender.
+ */
+export function namesAPerson(fieldName: string): boolean {
+  return PERSON_NAMES.has(fieldName);
+}
+
 /** Fields that hold a company's name, whatever the object. */
 const COMPANY_NAMES: ReadonlySet<string> = new Set(['Company', 'CompanyName', 'SuppliedCompany']);
 

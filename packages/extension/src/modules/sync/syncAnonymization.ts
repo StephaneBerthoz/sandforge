@@ -298,6 +298,34 @@ export type SyncAnonymizationReportWithTexts = SyncAnonymizationReport & {
   shortTexts?: Record<string, string[]>;
 };
 
+/**
+ * Per object, every field a run's anonymization wrote a value of its own in:
+ * the fields it anonymized and the short texts it redacted (`shortTexts`),
+ * each once. What a verification of the run leaves out of its comparison
+ * with the source: a short text redacted was read as one the target's
+ * automation rewrote.
+ *
+ * @param report - The run's report, as its summary or its history entry keeps it.
+ */
+export function rewrittenFieldsOf(
+  report: { fields?: Record<string, string[]>; shortTexts?: unknown } | undefined,
+): Record<string, string[]> | undefined {
+  if (!report) return undefined;
+  const rewritten: Record<string, string[]> = {};
+  const texts = report.shortTexts;
+  const shortTexts =
+    texts !== null && typeof texts === 'object' ? (texts as Record<string, unknown>) : {};
+  for (const [object, names] of [
+    ...Object.entries(report.fields ?? {}),
+    ...Object.entries(shortTexts),
+  ]) {
+    if (!Array.isArray(names)) continue;
+    const strings = names.filter((name): name is string => typeof name === 'string');
+    rewritten[object] = [...new Set([...(rewritten[object] ?? []), ...strings])];
+  }
+  return rewritten;
+}
+
 /** Names the detector gives the fields, as Forge's discovery reads them: made once, when first asked. */
 let detector: PIIDetector | undefined;
 
@@ -688,8 +716,9 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
     const count = texts.reduce((sum, [, names]) => sum + names.length, 0);
     lines.push(
       `  ${count} short text(s) of ${texts.length} object(s) no rule names, read for an address, ` +
-        "a number, an identifier or a value of the row's own, each replaced where it stands; " +
-        'a name the row does not hold stays as written (--json names each)',
+        'an IBAN, a card or a social security number whose check holds, a number after its ' +
+        "country code and the row's name, email or phone, each replaced where it stands; any " +
+        'other code or number, and a name the row does not hold, stay as read (--json names each)',
     );
   }
   lines.push(

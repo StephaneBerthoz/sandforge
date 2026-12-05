@@ -120,11 +120,15 @@ export class RunFullNames {
   }
 
   /**
-   * Whether a text holds a name of the run other than `own`: the name of the
-   * record the text is on, which its own verification looks for.
+   * Whether a text holds a name of the run other than those set aside: `own`,
+   * the name of the record the text is on, which its own verification looks
+   * for, and the name the record holds now, its first and last name as read
+   * back. That one is a pseudonym, drawn from the names a masking writes: a
+   * sandbox masked before holds such names, and a record that drew the one
+   * another record held read as holding that record's.
    */
-  holdsAnotherThan(text: string, own: string | undefined): boolean {
-    for (const key of this.foundIn(text)) if (key !== own) return true;
+  holdsAnotherThan(text: string, ...aside: ReadonlyArray<string | undefined>): boolean {
+    for (const key of this.foundIn(text)) if (!aside.includes(key)) return true;
     return false;
   }
 
@@ -150,6 +154,30 @@ export class RunFullNames {
       if (WHOLE_NAME_FIELDS.has(field)) this.add(nameKeyOf(valueOf(field)));
     return own;
   }
+}
+
+/**
+ * The fields of a describe someone writes, by name lower-cased: those it says
+ * are created or updated by a user, or says neither of. A field nobody writes
+ * holds what the record's other fields hold — a contact's `Name`, which the
+ * org composes of its first and last name — and is not read for a name of
+ * the run: the copy's own name read there as another record's.
+ */
+export function fieldsSomeoneWrites(described: unknown): Set<string> {
+  const written = new Set<string>();
+  const fields = (described as { fields?: unknown } | null)?.fields;
+  if (!Array.isArray(fields)) return written;
+  for (const field of fields as unknown[]) {
+    const { name, createable, updateable } = (field ?? {}) as {
+      name?: unknown;
+      createable?: unknown;
+      updateable?: unknown;
+    };
+    if (typeof name === 'string' && (createable !== false || updateable !== false)) {
+      written.add(name.toLowerCase());
+    }
+  }
+  return written;
 }
 
 /** The values a masking kept, `size` records at a time: `VerifyReads.kept`. */

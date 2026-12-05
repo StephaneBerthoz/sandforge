@@ -91,12 +91,13 @@ export const syncWatermarkSchema = z.object({
   readAt: z.iso.datetime().optional(),
   /**
    * What the run that recorded it anonymized with ({@link anonymizedWithOf}):
-   * the fingerprint of the salt kept where it ran, never the salt, or `run`.
-   * Absent when it wrote the personal data as read.
+   * the fingerprint of the salt kept where it ran, never the salt, or `run`,
+   * then the rule it anonymized by. Absent when it wrote the personal data as
+   * read.
    */
   anonymizedWith: z
     .string()
-    .regex(/^(?:run|[0-9a-f]{12})$/)
+    .regex(/^(?:run|[0-9a-f]{12})(?:\+[a-z]+)?$/)
     .optional(),
 });
 
@@ -204,16 +205,27 @@ export type ObjectReadPlan =
   | { read: 'full'; reason: SyncFullReadReason; fingerprint: string };
 
 /**
+ * What a run anonymizes besides its fields, recorded beside its salt:
+ * `texts`, the short texts no rule names, read for the personal data they
+ * hold (`shortTextsOf`). A watermark recorded by a run that copied them as
+ * read, that of SandForge 1.88.0, names no rule: the records a delta read
+ * would pass over keep in the target what that run wrote, and the object is
+ * read whole once.
+ */
+const ANONYMIZATION_RULE = 'texts';
+
+/**
  * What a run anonymizes with, as a watermark records it: the fingerprint of
  * the salt kept where it runs, or `run` for a salt drawn for it alone, whose
- * pseudonyms change from one run to the next whatever the watermark says.
- * `undefined` for a run that writes the personal data as read.
+ * pseudonyms change from one run to the next whatever the watermark says,
+ * then the rule it anonymizes by ({@link ANONYMIZATION_RULE}). `undefined`
+ * for a run that writes the personal data as read.
  */
 export function anonymizedWithOf(
   salt: { saltFingerprint: string; saltSource: string } | undefined,
 ): string | undefined {
   if (!salt) return undefined;
-  return salt.saltSource === 'run' ? 'run' : salt.saltFingerprint;
+  return `${salt.saltSource === 'run' ? 'run' : salt.saltFingerprint}+${ANONYMIZATION_RULE}`;
 }
 
 /**

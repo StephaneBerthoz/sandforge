@@ -322,6 +322,7 @@ import {
   type UpsertOfThePage,
 } from './uniquePersonalFields.js';
 import { keepPartialSummary } from './interruptedRun.js';
+import { AnonymizedAsWritten } from './anonymizedAsWritten.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
 import {
@@ -1861,6 +1862,12 @@ export interface ExecutionSummary {
    */
   anonymizedAsWritten?: ForgeFieldsAnonymized[];
   /**
+   * Per object, the short texts the mode `everything` read for the personal
+   * data they hold in the rows it sent, under their source names
+   * (`ForgeRunAnonymization.shortTextsOf`). Absent when it read none.
+   */
+  shortTexts?: ForgeFieldsAnonymized[];
+  /**
    * Per object, the personal External IDs the run wrote as read, each the key
    * an upsert matched rows by (`KeysAsRead`). Absent when it wrote none so.
    */
@@ -2761,8 +2768,8 @@ interface ExecutionState {
   readonly contactPoints: ContactPointNeutralizer | null;
   /** Per object no node knows the fields of, the personal fields the detector named. */
   readonly detectedPersonalFields: Map<string, string[]>;
-  /** Per object, the fields anonymized in the rows the run sent, by their source names. */
-  readonly anonymizedAsWritten: Map<string, Set<string>>;
+  /** Per object, the fields anonymized and the short texts read in the rows the run sent. */
+  readonly anonymizedAsWritten: AnonymizedAsWritten;
   /** The key each page of a run that upserts goes by, and the personal ones written as read. */
   readonly keysAsRead: KeysAsRead;
   /**
@@ -5742,11 +5749,7 @@ export class ForgeExecutor {
     const texts =
       anonymization.shortTextsOf?.(objectApiName, fieldInfos, rename, write.targetFields) ?? [];
     if (selected.length === 0 && texts.length === 0) return rows;
-    if (rows.length > 0) {
-      const kept = state.anonymizedAsWritten.get(objectApiName) ?? new Set<string>();
-      for (const name of selected) kept.add(name);
-      state.anonymizedAsWritten.set(objectApiName, kept);
-    }
+    if (rows.length > 0) state.anonymizedAsWritten.note(objectApiName, selected, texts, rename);
     const described = new Map(fieldInfos.map((f) => [f.name, f]));
     const classes = anonymization.classes?.[objectApiName];
     return state.anonymize({
@@ -6095,7 +6098,7 @@ export class ForgeExecutor {
         ? null
         : new ContactPointNeutralizer(undefined, { upsertKeys: config.upsertMode === 'auto' }),
       detectedPersonalFields: new Map<string, string[]>(),
-      anonymizedAsWritten: new Map<string, Set<string>>(),
+      anonymizedAsWritten: new AnonymizedAsWritten(),
       keysAsRead: new KeysAsRead(),
       fileScope: new Map<string, string[]>(),
       files: null,
@@ -12372,14 +12375,7 @@ export class ForgeExecutor {
       // What it anonymized as it wrote, the detector's choices included: the
       // graph alone names none of a parent read from outside it, and the
       // verification of the values left its copies unread and uncounted.
-      ...(state.anonymize
-        ? {
-            anonymizedAsWritten: [...state.anonymizedAsWritten].map(([objectApiName, fields]) => ({
-              objectApiName,
-              fields: [...fields].sort(),
-            })),
-          }
-        : {}),
+      ...(state.anonymize ? state.anonymizedAsWritten.report() : {}),
       ...state.keysAsRead.report(),
       ...ownersOrNothing(
         ownersReportOf(state.config.owners, state.ownersSent, state.sameOwners !== undefined),

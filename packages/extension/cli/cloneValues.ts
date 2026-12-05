@@ -10,8 +10,9 @@
  * the fields it anonymized, is refused, and the records can still be
  * verified without `--values`. The fields its graph selected, those it
  * anonymized as it wrote — a parent read from outside the graph, which its
- * detector chose the fields of — and the fields `--map` renamed, each
- * compared under the name the run wrote it, as the panel compares it.
+ * detector chose the fields of —, the short texts the mode `everything` read
+ * (`result.shortTexts`), and the fields `--map` renamed, each compared under
+ * the name the run wrote it, as the panel compares it.
  */
 
 import { basename } from 'node:path';
@@ -34,6 +35,14 @@ import {
 /** An API name, as a summary names an object or a field. */
 const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
 
+/** Per object, fields by API name, as a run's result lists them. */
+const fieldsOfObjectsSchema = z.array(
+  z.object({
+    objectApiName: z.string().regex(API_NAME),
+    fields: z.array(z.string().regex(API_NAME)),
+  }),
+);
+
 /** What `--values` reads of a summary, beside what a removal reads. */
 const valuesSummarySchema = z.object({
   anonymize: z.boolean().optional(),
@@ -51,15 +60,9 @@ const valuesSummarySchema = z.object({
     .object({
       contactPoints: z.object({ neutralized: z.boolean() }).optional().catch(undefined),
       // Unread, it is unsaid: the copies it would name are counted apart.
-      anonymizedAsWritten: z
-        .array(
-          z.object({
-            objectApiName: z.string().regex(API_NAME),
-            fields: z.array(z.string().regex(API_NAME)),
-          }),
-        )
-        .optional()
-        .catch(undefined),
+      anonymizedAsWritten: fieldsOfObjectsSchema.optional().catch(undefined),
+      // The short texts the mode everything read: compared as the run wrote them.
+      shortTexts: fieldsOfObjectsSchema.optional().catch(undefined),
     })
     .optional(),
 });
@@ -112,7 +115,15 @@ export function valuesOfSummary(
   }
   const asWritten = summary.result?.anonymizedAsWritten;
   const anonymized = anonymizedOfRun(summary.anonymizedFields, asWritten);
-  if (Object.values(anonymized).every((fields) => fields.length === 0)) {
+  const shortTexts = Object.fromEntries(
+    (summary.result?.shortTexts ?? [])
+      .filter(({ fields }) => fields.length > 0)
+      .map(({ objectApiName, fields }) => [objectApiName, fields]),
+  );
+  if (
+    Object.values(anonymized).every((fields) => fields.length === 0) &&
+    Object.keys(shortTexts).length === 0
+  ) {
     return {
       refusal: `is of a run that anonymized no field: there is nothing of it to compare. ${without}`,
     };
@@ -122,6 +133,7 @@ export function valuesOfSummary(
     values: {
       runId: basename(summaryPath),
       anonymized,
+      ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
       mode: summary.anonymizationMode ?? 'standard',
       contactPointsNeutralized: summary.result?.contactPoints?.neutralized === true,
       ...(summary.fieldMappings && Object.keys(summary.fieldMappings).length > 0

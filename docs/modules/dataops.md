@@ -447,27 +447,36 @@ mask:
 - **Short texts, in a copy.** A Forge clone in the mode `everything` and a
   Sync run that anonymizes read, besides,
   each text field of one line that no rule names -- a reference, a subject,
-  a title -- for the personal data it holds, and replace it where it
-  stands, as Redact does in a long text, held to the field's length. A value
-  written as one word is a code more often than a text -- an order number of
-  ten digits, a product's reference, a barcode -- and is replaced only where
-  it proves what it is: an email address in it, an IBAN whose check digits
-  hold, a French social security number of fifteen characters whose key
-  holds, a US one as it is written, a card number of fifteen to nineteen
-  digits that passes Luhn, a number written after its country code, or a
-  value the record holds in a field the run masks. A text of several words
-  is read as a long text is: ten digits or more read as a phone there. Never
+  a title -- for the personal data it holds, and replace what proves to be
+  someone's where it stands, as Redact replaces it in a long text, held to
+  the field's length. A short text holds codes more often than sentences --
+  an order, an invoice or a build number, a product's reference, a barcode,
+  a SIRET -- which a long text's shapes read as a phone, a card or a social
+  security number: in a short text, of one word or several, only this is
+  replaced: an email address, an IBAN whose check digits hold, a French
+  social security number of fifteen characters whose key holds, a US one as
+  it is written, a card number of fifteen to nineteen digits that passes
+  Luhn, a number written after its country code (`+`), and the name, the
+  email or the phone the run wrote over on the record -- a phone in any
+  layout, `04.98.76.54.32` among them, by its last eight digits. Any other
+  number stays as read, with or without separators, and so does a part of
+  the record's address, a value the run empties and one of fewer than three
+  characters: a country code `IT` took "Head of IT" for the record's. Never
   read: an External ID, a field the org holds unique, the fields a Sync
   matches on or may match on (a field the describe marks `idLookup`), a
   field a clone's target holds unique or as an External ID, a picklist, a
   field the org computes, and a field you took out of a clone's selection.
-  What it does not recognize stays as written, the name of someone the
-  record does not hold among it: the verification of a clone's values looks
-  for the full names of the run in the copies ([Verify the values of a run
-  that anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),
-  and a clone's command line says so before the run. Sync's command line
-  says how many such fields it read, and `--json` names them in its
-  `anonymization`, under `shortTexts`. DataOps masks in place and reads no
+  The name of someone the record does not hold stays as written: the
+  verification of a clone's values looks for the full names of the run in
+  the copies ([Verify the values of a run that
+  anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),
+  and a clone's command line says so before the run. A clone's results name
+  the short texts it read after the run (`short texts read: Contact.Title,
+…`), and `--json` per object under `shortTexts`; Sync's command line says
+  how many such fields it read, and `--json` names them in its
+  `anonymization`, under `shortTexts`. A Sync delta configuration whose
+  watermarks were recorded before 1.89.0, which copied its short texts as
+  read, reads each object whole once. DataOps masks in place and reads no
   short text so: its verification looks for the full names a masking
   anonymized in every record it reads (see [Verifying a
   masking](#verifying-a-masking))
@@ -994,8 +1003,15 @@ those values. It writes nothing.
   last name it masked on one record, or a name whole it masked (the name a
   web form supplied, the name an email was sent from, an assistant's) --,
   read from the values it kept, on this machine, with no request more to the
-  org. A record is counted once per field. The name of someone the masking
-  did not anonymize is found by nothing
+  org. A record is counted once per field. A name equal to the one the
+  record now holds, its first and last name as read back, is not counted: a
+  sandbox masked before holds names drawn from the names a masking writes.
+  Nor is a field nobody writes read for one, a contact's `Name`, which the
+  org composes of its first and last name. A generic contact's name --
+  "Customer Service" -- found in another record's title is counted: the
+  verdict says left, and the field and the count say where, for you to
+  judge. The name of someone the masking did not anonymize is found by
+  nothing
 - **Field history.** For each object, the lines of its field history that
   still hold a value of a masked field for the records read back, counted
   200 records a request, as [Field history](#field-history) counts them: a

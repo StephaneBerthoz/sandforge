@@ -1,7 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
-import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
+import type {
+  ExecuteOptions,
+  ExecutionSummary,
+  FieldInfo,
+  ForgeExecutorDeps,
+} from './ForgeExecutor.js';
 import { runAnonymization } from './ForgeAnonymizer.js';
 import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
 
@@ -78,8 +83,11 @@ const GRAPH: ForgeGraph = {
   estimatedDurationSeconds: 0,
 };
 
-/** A run of `GRAPH` in `mode`, and the rows the target was sent. */
-async function run(mode: 'standard' | 'everything'): Promise<Row[]> {
+/** A run of `graph` in `mode`: the rows the target was sent, and what the run said. */
+async function runOf(
+  graph: ForgeGraph,
+  mode: 'standard' | 'everything',
+): Promise<{ sent: Row[]; summary: ExecutionSummary }> {
   const sent: Row[] = [];
   const deps: ForgeExecutorDeps = {
     describeFields: vi.fn(async () => FIELDS),
@@ -98,10 +106,21 @@ async function run(mode: 'standard' | 'everything'): Promise<Row[]> {
     ),
   };
   const options: ExecuteOptions = {
-    anonymization: runAnonymization(true, GRAPH, {}, () => [], mode),
+    anonymization: runAnonymization(true, graph, {}, () => [], mode),
   };
-  await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, options);
-  return sent;
+  const summary = await new ForgeExecutor(deps).execute(
+    graph,
+    'src',
+    'tgt',
+    () => undefined,
+    options,
+  );
+  return { sent, summary };
+}
+
+/** A run of `GRAPH` in `mode`, and the rows the target was sent. */
+async function run(mode: 'standard' | 'everything'): Promise<Row[]> {
+  return (await runOf(GRAPH, mode)).sent;
 }
 
 describe('a clone in the mode everything', () => {
@@ -113,6 +132,32 @@ describe('a clone in the mode everything', () => {
     expect(row.Order_Number__c).toBe('0123456789');
     expect(row.Legacy_Key__c).toBe('jo@corp-sample.test');
     expect(row.Badge__c).toBe('FR7630006000011234567890189');
+  });
+
+  it('names apart in its result the short texts it read, by object, under their source names', async () => {
+    const { summary } = await runOf(GRAPH, 'everything');
+
+    expect(summary.shortTexts).toEqual([
+      { objectApiName: 'Contact', fields: ['Order_Number__c', 'Reference__c'] },
+    ]);
+    expect(summary.anonymizedAsWritten).toEqual([
+      { objectApiName: 'Contact', fields: ['LastName'] },
+    ]);
+    expect((await runOf(GRAPH, 'standard')).summary).not.toHaveProperty('shortTexts');
+  });
+
+  it('keeps no empty entry of an object it anonymized no field of, whose short texts it read', async () => {
+    const graph: ForgeGraph = {
+      ...GRAPH,
+      nodes: [{ ...NODE, piiFields: [], anonymizeFields: [] }],
+    };
+    const { sent, summary } = await runOf(graph, 'everything');
+
+    expect(sent[0]?.Reference__c).toBe('[IBAN] Quenneville');
+    expect(summary.anonymizedAsWritten).toEqual([]);
+    expect(summary.shortTexts).toEqual([
+      { objectApiName: 'Contact', fields: ['Order_Number__c', 'Reference__c'] },
+    ]);
   });
 
   it('leaves a short text as read in the mode standard', async () => {

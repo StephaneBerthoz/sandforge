@@ -276,11 +276,34 @@ describe('planObjectRead', () => {
 
 describe('anonymizedWithOf', () => {
   it("names a kept salt by its fingerprint, a run's own as run, and nothing when the run does not anonymize", () => {
-    expect(anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'environment' })).toBe(
-      'a1b2c3d4e5f6',
+    expect(
+      anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'environment' }),
+    ).toMatch(/^a1b2c3d4e5f6\b/);
+    expect(anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'run' })).toMatch(
+      /^run\b/,
     );
-    expect(anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'run' })).toBe('run');
     expect(anonymizedWithOf(undefined)).toBeUndefined();
+  });
+
+  it('names beside the salt that the run reads its short texts, which a run of 1.88.0 copied as read', () => {
+    const kept = anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'file' });
+    expect(kept).toBe('a1b2c3d4e5f6+texts');
+    expect(anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'run' })).toBe(
+      'run+texts',
+    );
+    const stored = (anonymizedWith: string) => ({
+      kind: 'stored' as const,
+      state: { version: 1 as const, entries: [watermark({ anonymizedWith })] },
+    });
+    // Recorded under the same salt by a run that copied its short texts as read: read whole once.
+    expect(planObjectRead(CONFIG, account(), stored('a1b2c3d4e5f6'), kept)).toMatchObject({
+      read: 'full',
+      reason: 'anonymization_changed',
+    });
+    expect(planObjectRead(CONFIG, account(), stored(kept!), kept)).toMatchObject({ read: 'delta' });
+    expect(
+      readDeltaState({ version: 1, entries: [watermark({ anonymizedWith: kept })] }),
+    ).toMatchObject({ kind: 'stored' });
   });
 
   it('reads back as a watermark records it', () => {

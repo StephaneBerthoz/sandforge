@@ -611,9 +611,10 @@ describe('SyncRunAnonymizer', () => {
     });
     expect(report.fields).toEqual({});
     expect(syncAnonymizationLines(report)).toContain(
-      '  2 short text(s) of 1 object(s) no rule names, read for an address, a number, an ' +
-        "identifier or a value of the row's own, each replaced where it stands; a name the row " +
-        'does not hold stays as written (--json names each)',
+      '  2 short text(s) of 1 object(s) no rule names, read for an address, an IBAN, a card or ' +
+        'a social security number whose check holds, a number after its country code and the ' +
+        "row's name, email or phone, each replaced where it stands; any other code or number, " +
+        'and a name the row does not hold, stay as read (--json names each)',
     );
   });
 

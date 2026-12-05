@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
+import { realDescribe } from '../../test/realDescribes.js';
 import type { BackupRecord } from './BackupRecordStore.js';
 import {
   BACKUP_NOT_FOUND,
@@ -269,6 +270,27 @@ describe('verifyMasking', () => {
     expect(verified.verdict).toBe('left');
     // Read from the values kept on this machine: no request more to the org.
     expect(org.soql).toHaveLength(1);
+  });
+
+  it('counts no name of the masking a record holds as its own pseudonym, nor in a field nobody writes', async () => {
+    // A sandbox masked before: the first contact drew the name the second held.
+    const contact = realDescribe('Contact');
+    if (!contact) throw new Error('The catalogue holds no describe of Contact');
+    const fields = Object.entries(contact.fields).map(([name, [type, ...flags]]) => ({
+      name,
+      type: type ?? '',
+      createable: flags.includes('create'),
+      updateable: flags.includes('update'),
+    }));
+    const rows = maskedRows();
+    rows[ID_1] = { ...rows[ID_1]!, FirstName: 'Paul', LastName: 'Okafor', Name: 'Paul Okafor' };
+    rows[ID_1]!.Title = 'Paul Okafor';
+    const org = orgOf(rows, { 'run-1-snapshot': KEPT }, { fields });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.objects[0]!.elsewhere).toEqual([]);
+    expect(verified.verdict).toBe('clean');
   });
 
   it('looks for no address a masking wrote before, which is nobody’s', async () => {

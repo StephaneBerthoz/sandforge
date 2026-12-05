@@ -17,7 +17,10 @@
  *   too many records hold one that is nobody's. The full name of anyone the
  *   masking anonymized is looked for in every record it reads, read from the
  *   values it kept (`keptFullNames`): a case's subject naming another
- *   record's contact kept the name; a clone's are read from its source.
+ *   record's contact kept the name; a clone's are read from its source. The
+ *   name a record holds now is not one, nor is a field nobody writes read:
+ *   a sandbox masked before holds names drawn from the names a masking
+ *   writes, and a contact's composed `Name` read as another record's.
  * A record the org no longer gives back by Id, and one not read, are counted
  * apart, never as verified.
  *
@@ -55,7 +58,7 @@ import { RECORDS_PER_CALL, isRecordId, readRecordsById, type OrgSession } from '
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
 import { isFilledValue } from './personalDataFields.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
-import { fullNameOf, keptFullNames } from './runFullNames.js';
+import { fieldsSomeoneWrites, fullNameOf, keptFullNames } from './runFullNames.js';
 import { lateRowsOf, type BackupSet } from './slices/backupSet.js';
 import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 
@@ -481,6 +484,8 @@ export async function verifyMasking(
       continue;
     }
     const byName = new Map(described.map((f) => [f.name.toLowerCase(), f]));
+    // A field nobody writes is read for no name of the run: a contact's Name.
+    const written = fieldsSomeoneWrites(describe);
 
     // The fields masked: the rules', or the columns the values were kept in.
     let named = toVerify.rules.filter(
@@ -610,6 +615,8 @@ export async function verifyMasking(
           const own = needles.name
             ? fullNameOf(valueOf(row, 'FirstName'), valueOf(row, 'LastName'))
             : undefined;
+          // The name the record holds now: drawn from the names a masking writes.
+          const now = fullNameOf(valueOf(current, 'FirstName'), valueOf(current, 'LastName'));
           for (const field of text) {
             if (leftHere.has(field.name)) continue;
             const value = current[field.name];
@@ -619,7 +626,8 @@ export async function verifyMasking(
             if (
               others &&
               !found.includes('name') &&
-              runNames?.holdsAnotherThan(value, own) === true
+              written.has(field.name.toLowerCase()) &&
+              runNames?.holdsAnotherThan(value, own, now) === true
             ) {
               found.push('name');
             }

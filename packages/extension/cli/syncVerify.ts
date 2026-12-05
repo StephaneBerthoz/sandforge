@@ -54,6 +54,7 @@ import {
   syncVerificationTotals,
   type SyncRunToVerify,
 } from '../src/modules/sync/SyncRunVerifier.js';
+import { rewrittenFieldsOf } from '../src/modules/sync/syncAnonymization.js';
 
 /** What `--verify` reads of its line. */
 const VERIFY_FLAGS: CommandFlags = {
@@ -222,8 +223,10 @@ function subjectOfSummary(path: string): VerifySubject {
     if (fields.length > 0) writtenWithout[object.objectApiName] = fields;
   }
   const neutralized = result.success ? result.data.result.contactPoints?.neutralized : undefined;
-  // The fields it anonymized hold its pseudonyms: not compared with the source.
-  const anonymized = result.success ? result.data.result.anonymization?.fields : undefined;
+  // Its pseudonyms and its redacted short texts: not compared with the source.
+  const anonymized = result.success
+    ? rewrittenFieldsOf(result.data.result.anonymization)
+    : undefined;
   const runUserId = (raw as { result?: { runUserId?: unknown } }).result?.runUserId;
   if (typeof runUserId === 'string' && run.runUserId === undefined) run = { ...run, runUserId };
   return {

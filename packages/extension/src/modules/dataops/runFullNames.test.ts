@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { RunFullNames, fullNameOf, keptFullNames, nameKeyOf } from './runFullNames.js';
+import { realDescribe } from '../../test/realDescribes.js';
+import {
+  RunFullNames,
+  fieldsSomeoneWrites,
+  fullNameOf,
+  keptFullNames,
+  nameKeyOf,
+} from './runFullNames.js';
 
 describe('RunFullNames', () => {
   const names = new RunFullNames();
@@ -63,6 +70,47 @@ describe('RunFullNames.takeFrom', () => {
     expect(new RunFullNames().takeFrom({ FirstName: 'Jeanne', LastName: 'M' }, ['FirstName'])).toBe(
       undefined,
     );
+  });
+});
+
+describe('RunFullNames.holdsAnotherThan', () => {
+  it('sets aside the copy’s own pseudonym, a name of the run drawn from the same names', () => {
+    const names = new RunFullNames();
+    names.add(fullNameOf('Robin', 'Hale'));
+    names.add(fullNameOf('Jeanne', 'Martinez'));
+    const pseudonym = fullNameOf('Robin', 'Hale');
+
+    expect(names.holdsAnotherThan('Robin Hale', undefined, pseudonym)).toBe(false);
+    expect(
+      names.holdsAnotherThan('Robin Hale, for Jeanne Martinez', 'jeanne martinez', pseudonym),
+    ).toBe(false);
+    expect(names.holdsAnotherThan('Robin Hale, for Jeanne Martinez', undefined, pseudonym)).toBe(
+      true,
+    );
+  });
+});
+
+describe('fieldsSomeoneWrites', () => {
+  it('leaves out a field nobody writes, the Name a real org composes of a contact’s names', () => {
+    const contact = realDescribe('Contact');
+    if (!contact) throw new Error('The catalogue holds no describe of Contact');
+    const written = fieldsSomeoneWrites({
+      fields: Object.entries(contact.fields).map(([name, [type, ...flags]]) => ({
+        name,
+        type,
+        createable: flags.includes('create'),
+        updateable: flags.includes('update'),
+      })),
+    });
+
+    expect(written.has('name')).toBe(false);
+    expect(written.has('title')).toBe(true);
+    expect(written.has('firstname')).toBe(true);
+    // A describe that does not say reads as written, as Forge reads one.
+    expect(fieldsSomeoneWrites({ fields: [{ name: 'Title', type: 'string' }] }).has('title')).toBe(
+      true,
+    );
+    expect(fieldsSomeoneWrites(null).size).toBe(0);
   });
 });
 

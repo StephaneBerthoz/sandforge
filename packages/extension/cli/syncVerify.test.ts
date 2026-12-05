@@ -284,6 +284,30 @@ describe('sandforge-sync --verify', () => {
     expect(verifierCalls[0]?.input.anonymized).toEqual({ Contact: ['Email', 'LastName'] });
   });
 
+  it('leaves out of the comparison the short texts a run redacted, beside the fields it anonymized', async () => {
+    // A title the run redacted read as one the target's automation rewrote.
+    const summary = runSummary();
+    const path = file({
+      ...summary,
+      result: {
+        ...(summary.result as Record<string, unknown>),
+        anonymization: {
+          fields: { Contact: ['Email', 'LastName'] },
+          shortTexts: { Contact: ['Reference__c', 'Title'], Lead: ['Title'] },
+          saltFingerprint: 'a1b2c3d4e5f6',
+          saltSource: 'run',
+        },
+      },
+    });
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+
+    expect(verifierCalls[0]?.input.anonymized).toEqual({
+      Contact: ['Email', 'LastName', 'Reference__c', 'Title'],
+      Lead: ['Title'],
+    });
+  });
+
   it('hands the verifier the field each object matched on, as the summary of a run of the line says it, and as its file says it when there is one', async () => {
     // `--object Contact:Email_Key__c`: no configuration is kept of a run of
     // the line, and the key it wrote as read was counted reachable.

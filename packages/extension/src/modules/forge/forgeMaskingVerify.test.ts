@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import { FIELDS_NOT_RECORDED, type ForgeGraph, type ForgeGraphNode } from '@sandforge/shared';
 
+import { realDescribe } from '../../test/realDescribes.js';
 import {
   anonymizedFieldsOfGraph,
   anonymizedOfRun,
@@ -612,6 +613,129 @@ describe('verifyCloneMasking', () => {
     expect(source.soql).toHaveLength(4);
     expect(source.soql[0]).toMatch(/^SELECT Id, SuppliedName FROM Case /);
     expect(source.soql[1]).toMatch(/^SELECT Id, FirstName, LastName FROM Contact /);
+  });
+
+  it('reads the copies of an object it anonymized no field of, whose short texts the run read, for the names of the run', async () => {
+    const CASE_SOURCE = '500S00000000001AAA';
+    const CASE_TARGET = '500T00000000001AAA';
+    const fields = [...CONTACT_FIELDS, { name: 'Subject', type: 'string' }];
+    const sourceHeld: Record<string, Record<string, unknown>> = {
+      ...sourceRows(),
+      [CASE_SOURCE]: {
+        Id: CASE_SOURCE,
+        Subject: 'Refund for Paul Okafor',
+        LastModifiedDate: BEFORE_RUN,
+      },
+    };
+    const targetHeld: Record<string, Record<string, unknown>> = {
+      ...targetRows(),
+      [CASE_TARGET]: { Id: CASE_TARGET, Subject: 'Refund for Paul Okafor' },
+    };
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceHeld, { fields }), target: orgOf(targetHeld, { fields }) },
+      cloneOf({
+        mode: 'everything',
+        records: [
+          { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
+          { objectApiName: 'Case', ids: [CASE_TARGET] },
+        ],
+        remapTable: { [SOURCE_1]: TARGET_1, [SOURCE_2]: TARGET_2, [CASE_SOURCE]: CASE_TARGET },
+        anonymized: { Contact: ['FirstName', 'LastName', 'Email', 'Phone', 'Title'] },
+        shortTexts: { Case: ['Subject'] },
+      }),
+      OPTIONS,
+    );
+
+    const ofCase = verified.objects.find((o) => o.objectApiName === 'Case');
+    expect(ofCase?.verified).toBe(1);
+    expect(ofCase?.elsewhere).toEqual([
+      { fieldApiName: 'Subject', as: 'name', records: 1, ids: [CASE_TARGET] },
+    ]);
+    // A short text redacted is written as the run writes it: no value left.
+    expect(ofCase?.fields).toEqual([
+      expect.objectContaining({ fieldApiName: 'Subject', method: 'redact', left: 0 }),
+    ]);
+    expect(verified.verdict).toBe('left');
+  });
+
+  describe('a source SandForge anonymized before, its names drawn from the names the copies take', () => {
+    /** Contact's standard fields as a real org describes them, its composed Name among them. */
+    const realContact = (): typeof CONTACT_FIELDS => {
+      const contact = realDescribe('Contact');
+      if (!contact) throw new Error('The catalogue holds no describe of Contact');
+      return Object.entries(contact.fields).map(([name, [type, ...flags]]) => ({
+        name,
+        type: type ?? '',
+        createable: flags.includes('create'),
+        updateable: flags.includes('update'),
+      }));
+    };
+    /** Two contacts of a sandbox anonymized before: their names are pseudonyms. */
+    const source = (): Record<string, Record<string, unknown>> => ({
+      [SOURCE_1]: {
+        Id: SOURCE_1,
+        FirstName: 'Avery',
+        LastName: 'Lane',
+        LastModifiedDate: BEFORE_RUN,
+      },
+      [SOURCE_2]: {
+        Id: SOURCE_2,
+        FirstName: 'Robin',
+        LastName: 'Hale',
+        LastModifiedDate: BEFORE_RUN,
+      },
+    });
+    /** The copies: the first drew the name the second contact held, as the org composes its Name. */
+    const copies = (): Record<string, Record<string, unknown>> => ({
+      [TARGET_1]: { Id: TARGET_1, FirstName: 'Robin', LastName: 'Hale', Name: 'Robin Hale' },
+      [TARGET_2]: { Id: TARGET_2, FirstName: 'Kim', LastName: 'Park', Name: 'Kim Park' },
+    });
+    const clone = cloneOf({ anonymized: { Contact: ['FirstName', 'LastName'] } });
+
+    it('reads no field nobody writes for a name of the run: the Name the org composes of the copy’s', async () => {
+      const fields = realContact();
+      const verified = await verifyCloneMasking(
+        { source: orgOf(source(), { fields }), target: orgOf(copies(), { fields }) },
+        clone,
+        OPTIONS,
+      );
+
+      expect(verified.objects[0]!.elsewhere).toEqual([]);
+      expect(verified.verdict).toBe('clean');
+    });
+
+    it('does not count the copy’s own pseudonym in a text the run wrote it in', async () => {
+      // The pass over short texts wrote the copy's name where the source's stood.
+      const rows = copies();
+      rows[TARGET_1]!.Title = 'Robin Hale';
+      const verified = await verifyCloneMasking(
+        { source: orgOf(source()), target: orgOf(rows) },
+        clone,
+        OPTIONS,
+      );
+
+      expect(verified.objects[0]!.elsewhere).toEqual([]);
+      expect(verified.verdict).toBe('clean');
+    });
+
+    it('counts a generic contact’s name in another copy’s text, the field and the copies named', async () => {
+      // "Customer Service" may be a team: the verdict counts it, the field says where.
+      const rows = copies();
+      rows[TARGET_2]!.Title = 'Customer Service desk';
+      const held = source();
+      held[SOURCE_1] = { ...held[SOURCE_1], FirstName: 'Customer', LastName: 'Service' };
+      const verified = await verifyCloneMasking(
+        { source: orgOf(held), target: orgOf(rows) },
+        clone,
+        OPTIONS,
+      );
+
+      expect(verified.objects[0]!.elsewhere).toEqual([
+        { fieldApiName: 'Title', as: 'name', records: 1, ids: [TARGET_2] },
+      ]);
+      expect(verified.verdict).toBe('left');
+    });
   });
 
   it('leaves out, all the same, an object the record names as anonymized of no field', async () => {
