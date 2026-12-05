@@ -3,7 +3,14 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
 import { themeContrastShortfalls } from './helpers/theme-contrast';
-import { DEV_SANDBOX, MOCK_ORGS, QA_SANDBOX, type MockOrg } from './fixtures';
+import {
+  DEV_SANDBOX,
+  MOCK_ORGS,
+  QA_SANDBOX,
+  createReportContextResponse,
+  createReviewClaimResponse,
+  type MockOrg,
+} from './fixtures';
 import {
   daysFromNow,
   listEntry,
@@ -10566,6 +10573,55 @@ function quickSeedResult(operationId: string): Record<string, unknown> {
   };
 }
 
+/** The run of the small demo that wrote every record it set out to. */
+function quickSeedSuccess(operationId: string): Record<string, unknown> {
+  return {
+    templateId: 'prebuilt-minimal-demo',
+    operationId,
+    status: 'success',
+    objectResults: [
+      {
+        objectApiName: 'Account',
+        recordsCreated: 50,
+        recordsFailed: 0,
+        createdIds: ['001000000000001AAA', '001000000000002AAA'],
+        errors: [],
+      },
+      {
+        objectApiName: 'Contact',
+        recordsCreated: 100,
+        recordsFailed: 0,
+        createdIds: [],
+        errors: [],
+      },
+    ],
+    totalRecordsCreated: 150,
+    totalRecordsFailed: 0,
+    duration: 3_000,
+    timestamp: '2026-10-01T10:00:00.000Z',
+  };
+}
+
+/**
+ * "Report this run" under `testId`, drawn by a part fetched the first time a
+ * page draws it, and filled by the host's two answers: one at once, one once
+ * the CLI has said its version.
+ */
+async function expectReportLinkFilled(
+  bridge: MockBridge,
+  page: Page,
+  testId: string,
+): Promise<void> {
+  const link = page.getByTestId(testId);
+  await link.waitFor({ state: 'visible', timeout: 10_000 });
+  await expect
+    .poll(async () => (await bridge.getMessages('report:context')).length, { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(2);
+  await answerAll(page, 'report:context', 'report:context:response', createReportContextResponse());
+  await expect(link).toHaveAttribute('href', /[?&]vscode=1\.106\.0&os=Linux&/);
+  await expect(link).toHaveAttribute('href', /[?&]sfcli=%40salesforce%2Fcli%2F2\.159\.7\+wsl-x64/);
+}
+
 /**
  * Open the Seed wizard's select step with a contact ticked: the common objects
  * pinned above the others, the contact's account offered, the persona folded.
@@ -14652,6 +14708,61 @@ for (const theme of STATE_THEMES) {
       await answerAll(page, 'seed:removal:info', 'seed:removal:info:response', { info: null });
       await page.getByTestId('btn-seed-open-record').waitFor({ timeout: 10_000 });
       await expect(page.getByTestId('quick-seed-checkpoint-now')).toBeVisible();
+      // A run that partly failed offers Report this run, in a part of its own.
+      await expectReportLinkFilled(bridge, page, 'quick-seed-result-report-link');
+
+      await expectReadable(page, theme, '[data-testid="quick-seed-results"]');
+    });
+
+    test('Seed Quick Seed failed: Report this run under the error banner', async ({ page }) => {
+      const operationId = await openQuickSeedRunning(bridge, page, theme);
+      await sendExtensionMessage(page, {
+        type: 'seed:error',
+        id: 'seed-failed',
+        correlationId: operationId,
+        payload: {
+          message: 'REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]',
+          retryable: false,
+        },
+      });
+      await page.getByTestId('quick-seed-error').waitFor({ timeout: 10_000 });
+      await expectReportLinkFilled(bridge, page, 'quick-seed-error-report-link');
+      // The code the catalogue read in the error, and nothing of its message.
+      const href =
+        (await page.getByTestId('quick-seed-error-report-link').getAttribute('href')) ?? '';
+      expect(new URL(href).searchParams.get('title')).toBe(
+        '[Bug]: Seed run failed (REQUIRED_FIELD_MISSING)',
+      );
+      expect(href).not.toContain('LastName');
+
+      await expectReadable(page, theme, '[data-testid="quick-seed-error"]');
+    });
+
+    test('Seed Quick Seed results of a fill that worked: Worked on your org?, said once', async ({
+      page,
+    }) => {
+      const operationId = await openQuickSeedRunning(bridge, page, theme);
+      await answerAll(page, 'seed:execute', 'seed:execute:response', quickSeedSuccess(operationId));
+      await page.getByTestId('quick-seed-results').waitFor({ timeout: 10_000 });
+      await answerAll(page, 'seed:removal:info', 'seed:removal:info:response', { info: null });
+      await expect
+        .poll(async () => (await bridge.getMessages('report:review:claim')).length, {
+          timeout: 10_000,
+        })
+        .toBeGreaterThanOrEqual(1);
+      await answerAll(
+        page,
+        'report:review:claim',
+        'report:review:claim:response',
+        createReviewClaimResponse(true),
+      );
+      const line = page.getByTestId('quick-seed-result-review');
+      await line.waitFor({ state: 'visible', timeout: 10_000 });
+      await expect(line.getByTestId('quick-seed-result-review-discussions')).toHaveAttribute(
+        'href',
+        'https://github.com/StephaneBerthoz/sandforge/discussions',
+      );
+      await expect(page.getByTestId('quick-seed-result-report')).toHaveCount(0);
 
       await expectReadable(page, theme, '[data-testid="quick-seed-results"]');
     });

@@ -179,6 +179,24 @@ export function createAutopilotCompletedResponse(
   };
 }
 
+/**
+ * What the extension host says of itself to "Report this run": VS Code's
+ * version, the system, and the CLI's line as `sf --version` printed it on a
+ * machine of the project, in WSL 2.
+ */
+export function createReportContextResponse(): { vscode: string; os: string; sfcli: string } {
+  return {
+    vscode: '1.106.0',
+    os: 'Linux',
+    sfcli: '@salesforce/cli/2.159.7 wsl-x64 node-v24.23.0',
+  };
+}
+
+/** The extension's answer to whether to say "Worked on your org?": yes once per machine. */
+export function createReviewClaimResponse(offer: boolean): { offer: boolean } {
+  return { offer };
+}
+
 // ---------------------------------------------------------------------------
 // Critical-flow fixtures
 // ---------------------------------------------------------------------------

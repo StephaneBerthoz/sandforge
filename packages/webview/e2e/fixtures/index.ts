@@ -17,6 +17,8 @@ export {
   createPlanReadyResponse,
   createNodeProgressResponse,
   createAutopilotCompletedResponse,
+  createReportContextResponse,
+  createReviewClaimResponse,
   ACCOUNT_DESCRIBE_FIELDS,
   CONTACT_DESCRIBE_FIELDS,
   // Critical-flow fixtures
