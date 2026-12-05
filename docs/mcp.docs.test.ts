@@ -453,6 +453,24 @@ describe('docs/mcp.md', () => {
       expect(never, key).toContain(`\`${key}\``);
     }
     expect(cut).toContain('`{count, first, truncated: true}`');
+    // Positive control: the refusals of a removal's preview are among them.
+    expect(whole).toEqual(expect.arrayContaining(['refusals', 'refusalCodes']));
+    const alsoMost = /const ALSO_MOST = (\d+);/.exec(DIGEST)?.[1];
+    const firstLeast = /const FIRST_LEAST = (\d+);/.exec(DIGEST)?.[1];
+    if (!alsoMost || !firstLeast) throw new Error('mcpAnswerDigest.ts bounds its cut otherwise');
+    expect(firstLeast).toBe('1');
+    expect(cut).toContain(`kept under \`also\`, by where it is (\`at\`), ${alsoMost} at most`);
+    expect(cut).toContain('each list keeps its first item');
+    expect(DIGEST).toContain(
+      'const PAST_WORDS = `Cut as far as it goes, it still passes ${BUDGET_WORDS}: what is never cut holds more.`;',
+    );
+    expect(cut).toContain('still passes the budget, and says so in its last line');
+    expect(cut).toContain('only a refusal by its code and a question');
+    const answerRead = section('The tools')
+      .split('\n')
+      .find((line) => line.startsWith('| `answer_read`'));
+    expect(answerRead).toContain('`"lines/N"` the characters of its line N');
+    expect(DIGEST).toContain('"lines/N" the characters of its line N');
     expect(cut).toContain('`mcp-runs/<handle>.answer.json`');
     expect(cut).toContain('kept on this machine a day at least');
     // The revision's own words, which keep both forms of an answer.

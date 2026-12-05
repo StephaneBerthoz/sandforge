@@ -68,6 +68,13 @@ export const STRUCTURED_BUDGET = 16_000;
 /** The budget, as the server's instructions and its help say it. */
 export const BUDGET_WORDS = `${TEXT_BUDGET / 1000} kB of text or ${STRUCTURED_BUDGET / 1000} kB of JSON`;
 
+/**
+ * What an answer cut says when it still passes the budget: what is never cut
+ * — refusals, a question, costs —, or objects of no more keys than a record
+ * holds inside one another, hold more than it.
+ */
+const PAST_WORDS = `Cut as far as it goes, it still passes ${BUDGET_WORDS}: what is never cut holds more.`;
+
 /** What the text keeps free for the lines that say the answer is cut, and where the rest is. */
 const NOTE_ROOM = 1_600;
 
@@ -80,6 +87,20 @@ const STRING_MOST = 1_000;
 /** The most keys an object holds before it reads as a list, keyed: cut as a list is. */
 const KEYS_MOST = 50;
 
+/**
+ * The first items each list keeps when what is never cut passes the budget
+ * alone: emptying the lists would not bring the answer under it, and would
+ * leave them saying nothing of what they hold.
+ */
+const FIRST_LEAST = 1;
+
+/**
+ * The items past the first ones that hold a refusal a list shows under
+ * `also`: past them, their count. Every item of a list of 2 000 refused
+ * records was shown, and the answer cut was longer than the whole.
+ */
+const ALSO_MOST = 10;
+
 /** The paths cut that `cut.at` names, and that the text names. */
 const CUTS_NAMED = 12;
 const CUTS_SAID = 3;
@@ -89,15 +110,19 @@ const PATH_SAID_MOST = 160;
 
 /**
  * The keys whose value is never cut, wherever they are: what a run would be
- * refused for and with which code, the question a plan asks, what the target
- * did after a run, what a run costs — API requests, storage, emails —, and
- * the journal a run is taken up or back from. A total (`totalRows`,
- * `failedCount`) is a number, which nothing cuts; a checkpoint's id, name and
- * path are strings, cut only past {@link STRING_MOST} characters.
+ * refused for and with which code — a removal's preview, a pipeline's plan
+ * and Autopilot's write gate say them under `refusals` and `refusalCodes` —,
+ * the question a plan asks, what the target did after a run, what a run
+ * costs — API requests, storage, emails —, and the journal a run is taken up
+ * or back from. A total (`totalRows`, `failedCount`) is a number, which
+ * nothing cuts; a checkpoint's id, name and path are strings, cut only past
+ * {@link STRING_MOST} characters.
  */
 export const KEPT_WHOLE: ReadonlySet<string> = new Set([
   'refused',
   'refusal',
+  'refusals',
+  'refusalCodes',
   'alsoRefused',
   'wouldBeRefused',
   'wouldBeRefusedCodes',
@@ -125,14 +150,22 @@ const KEPT_WHOLE_ON_TOP: ReadonlySet<string> = new Set([
   'cut',
 ]);
 
-/** The keys of a refusal, whose value says one when it is not a count. */
+/**
+ * The keys of a refusal, whose value says one: words, a code, a list of
+ * them, a flag set or a count past 0. With them `reasons`, the org's words
+ * for what it refused: a pass of `empty_run` says a delete the org refused
+ * as `refused: 1` and the reason it gave.
+ */
 const REFUSAL_KEYS: ReadonlySet<string> = new Set([
   'refused',
   'refusal',
+  'refusals',
+  'refusalCodes',
   'alsoRefused',
   'wouldBeRefused',
   'wouldBeRefusedCodes',
   'emailsRefused',
+  'reasons',
 ]);
 
 /** A key that reads as a total, kept among the entries of an object cut. */
@@ -183,10 +216,11 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 /** A key as a JSON Pointer writes it (RFC 6901). */
 const token = (key: string): string => key.replace(/~/g, '~0').replace(/\//g, '~1');
 
-/** Whether a value says a refusal: words, a code, a list of them, or a flag set. */
+/** Whether a value says a refusal: words, a code, a list of them, a flag set, or a count past 0. */
 function saysRefusal(value: unknown): boolean {
   if (Array.isArray(value)) return value.length > 0;
   if (isObject(value)) return typeof value.code === 'string';
+  if (typeof value === 'number') return value > 0;
   return value === true || (typeof value === 'string' && value !== '');
 }
 
@@ -216,17 +250,28 @@ function cutValue(value: unknown, path: string, walk: Walk): unknown {
     const item = (each: unknown, at: number) => cutValue(each, `${path}/${at}`, walk);
     if (value.length <= walk.most) return value.map(item);
     const first = value.slice(0, walk.most).map(item);
-    // A refusal past the first items is shown too, by where it is.
-    const also = value.flatMap((each, at) =>
-      at >= walk.most && holdsRefusal(each) ? [{ at, item: item(each, at) }] : [],
+    // A refusal past the first items is shown too, by where it is: a few of
+    // them, then their count.
+    const refused = value.flatMap((each, at) =>
+      at >= walk.most && holdsRefusal(each) ? [at] : [],
     );
+    const also = refused.slice(0, ALSO_MOST).map((at) => ({ at, item: item(value[at], at) }));
     walk.cuts.push({
       path,
       count: value.length,
       shown: first.length + also.length,
       of: 'items',
     });
-    return { count: value.length, first, truncated: true, ...(also.length > 0 ? { also } : {}) };
+    return {
+      count: value.length,
+      first,
+      truncated: true,
+      ...(refused.length > ALSO_MOST
+        ? { also: { count: refused.length, first: also, truncated: true } }
+        : also.length > 0
+          ? { also }
+          : {}),
+    };
   }
   if (isObject(value)) {
     const entries = Object.entries(value);
@@ -265,10 +310,11 @@ function widest(value: unknown): number {
 /**
  * The most first items every list may keep, `top` at most, for `fits` to
  * hold, found by halves: the more each list keeps, the longer the JSON. When
- * nothing fits, none is kept.
+ * nothing fits, `least`.
  */
-function mostThatFits(top: number, fits: (most: number) => boolean): number {
+function mostThatFits(top: number, fits: (most: number) => boolean, least = 0): number {
   if (fits(top)) return top;
+  if (!fits(0)) return Math.min(least, top);
   let low = 0;
   let high = top;
   while (high - low > 1) {
@@ -323,28 +369,13 @@ function cutLines(
     return { lines: capped, ...(shortened > 0 ? { said: { count, shown: count, ...short } } : {}) };
   }
   const size = capped.map((line) => bytesOf(line) + 1);
-  const decisive = capped.map((line) => DECISIVE_LINES.some((re) => re.test(line)));
-  // Past the room alone, only the refusals and questions stay sure of a place.
-  const fixedOf = (marks: readonly boolean[]) =>
-    marks.reduce((sum, on, at) => sum + (on ? (size[at] ?? 0) : 0), 0);
-  const always = fixedOf(decisive) <= room ? decisive : capped.map((line) => keepWhole(line));
   const marker = (from: number, to: number) =>
     `[… ${to - from} lines left out` +
     ('answer' in kept
       ? `: answer_read with path "lines", offset ${from} and limit ${to - from} gives them]`
       : ']');
-  const build = (share: number): string[] => {
-    const keep = [...always];
-    let tail = Math.floor(share * 0.6);
-    for (let at = count - 1; at >= 0 && tail >= (size[at] ?? 0); at--) {
-      if (!keep[at]) tail -= size[at] ?? 0;
-      keep[at] = true;
-    }
-    let head = share - Math.floor(share * 0.6);
-    for (let at = 0; at < count && head >= (size[at] ?? 0); at++) {
-      if (!keep[at]) head -= size[at] ?? 0;
-      keep[at] = true;
-    }
+  // The lines kept, each stretch left out between them a line of its own.
+  const linesOf = (keep: readonly boolean[]): string[] => {
     const out: string[] = [];
     let gap: number | undefined;
     for (let at = 0; at <= count; at++) {
@@ -358,12 +389,28 @@ function cutLines(
     }
     return out;
   };
-  let share = Math.max(0, room - fixedOf(always));
-  let out = build(share);
-  for (let tries = 0; tries < 40 && share > 0 && bytesOf(out.join('\n')) > room; tries++) {
-    share = Math.max(0, share - (bytesOf(out.join('\n')) - room) - 64);
-    out = build(share);
-  }
+  const fits = (keep: readonly boolean[]) => bytesOf(linesOf(keep).join('\n')) <= room;
+  // Scattered, the lines kept wherever they are and those that stand for each
+  // stretch between them took three times the room, a refusal counted on one
+  // line of twelve: past the room, only the refusals by their code and the
+  // questions stay sure of a place.
+  const decisive = capped.map((line) => DECISIVE_LINES.some((re) => re.test(line)));
+  const always = fits(decisive) ? decisive : capped.map((line) => keepWhole(line));
+  const build = (share: number): boolean[] => {
+    const keep = [...always];
+    let tail = Math.floor(share * 0.6);
+    for (let at = count - 1; at >= 0 && tail >= (size[at] ?? 0); at--) {
+      if (!keep[at]) tail -= size[at] ?? 0;
+      keep[at] = true;
+    }
+    let head = share - Math.floor(share * 0.6);
+    for (let at = 0; at < count && head >= (size[at] ?? 0); at++) {
+      if (!keep[at]) head -= size[at] ?? 0;
+      keep[at] = true;
+    }
+    return keep;
+  };
+  const out = linesOf(build(mostThatFits(room, (share) => fits(build(share)))));
   const shown = out.filter((line) => !/^\[… \d+ lines left out/.test(line)).length;
   return { lines: out, said: { count, shown, ...short } };
 }
@@ -379,14 +426,17 @@ function noteLines(
   lines: { count: number; shown: number } | undefined,
   cuts: readonly CutAt[],
   rehearsed: boolean,
+  past: boolean,
 ): string[] {
   const listed = namedCuts(cuts);
+  const still = past ? [PAST_WORDS] : [];
   if (!('answer' in kept)) {
     return [
       `This answer is cut to fit an agent's context, each part cut reading {count, first, ` +
         `truncated: true}, and its whole, ${bytes} bytes, could not be kept on this machine ` +
         `(${kept.unkept}): what is cut is said nowhere else.` +
         (rehearsed ? ' Its line, a dry run, says it whole run again on a terminal.' : ''),
+      ...still,
     ];
   }
   const paths = [
@@ -404,6 +454,7 @@ function noteLines(
       `offset and limit: ${paths.join('; ')}` +
       (others > 0 ? `; cut.at in the structured content names ${others} more` : '') +
       '.',
+    ...still,
   ];
 }
 
@@ -449,12 +500,19 @@ export function digestAnswer(answer: ToolResult, kept: WholeKept): ToolResult {
   const most = mostThatFits(
     widest(structured),
     (each) => bytesOf(JSON.stringify(made(each).structured)) <= STRUCTURED_BUDGET,
+    FIRST_LEAST,
   );
   const { cuts, structured: cut } = made(most);
   // Only a line that writes nothing is one to run again for what is lost.
   const rehearsed = /^ran: [^\n]* --(?:dry-run|preview)(?=[\s\n]|$)/.test(text);
-  const note = noteLines(kept, bytes, said, cuts, rehearsed);
-  return answered([...lines, '', ...note], cut, answer.isError);
+  const noted = (past: boolean) =>
+    answered(
+      [...lines, '', ...noteLines(kept, bytes, said, cuts, rehearsed, past)],
+      cut,
+      answer.isError,
+    );
+  const digest = noted(false);
+  return fitsWhole(digest) ? digest : noted(true);
 }
 
 /** Where `boundedAnswer` keeps a whole answer, and what it says it was. */
@@ -508,7 +566,15 @@ async function cutAndKept(answer: ToolResult, keeping: Keeping): Promise<ToolRes
     keeping.log(`sandforge mcp: the whole answer of ${tool} (${handle}) could not be kept: ${why}`);
     kept = { unkept: why };
   }
-  return digestAnswer(answer, kept);
+  const digest = digestAnswer(answer, kept);
+  if (!fitsWhole(digest)) {
+    keeping.log(
+      `sandforge mcp: the answer of ${tool} (${handle}), cut, still passes ${BUDGET_WORDS}: ` +
+        `${bytesOf(digest.content[0]?.text ?? '')} bytes of text and ` +
+        `${bytesOf(JSON.stringify(digest.structuredContent))} of JSON`,
+    );
+  }
+  return digest;
 }
 
 // ─── answer_read ─────────────────────────────────────────────────────────────
@@ -534,7 +600,8 @@ export const ANSWER_READ = {
     'truncated: true}, and structuredContent.cut names the answer (cut.answer) and the paths ' +
     'cut (cut.at). The refusals and their codes, the question of a plan, the totals, the ' +
     'costs, the journal and orgReaction are never cut. path "lines" reads the lines of its ' +
-    'text; a JSON Pointer as cut.at names one reads that part of its structured content ' +
+    'text, and "lines/N" the characters of its line N, one too long for a slice; a JSON ' +
+    'Pointer as cut.at names one reads that part of its structured content ' +
     '("/answer/wholeOrg/leftOut/objects"; "" is the whole of it). offset is the first item, ' +
     'entry, line or character, limit the most of them; as many as fit by default, and the ' +
     'answer names the offset of the next. Reads this machine alone.',
@@ -546,10 +613,14 @@ export const ANSWER_READ = {
     path: z
       .string()
       .max(2_000)
-      .regex(/^(?:lines|\/[^\r\n]*|)$/, '"lines", or a JSON Pointer: "" or starting with "/"')
+      .regex(
+        /^(?:lines(?:\/(?:0|[1-9]\d*))?|\/[^\r\n]*|)$/,
+        '"lines", "lines/N", or a JSON Pointer: "" or starting with "/"',
+      )
       .describe(
-        '"lines" for the lines of its text, or a JSON Pointer into its structured content, ' +
-          'as cut.at names one: "/answer/wholeOrg/leftOut/objects"; "" for the whole of it.',
+        '"lines" for the lines of its text, "lines/12" for the characters of its line 12, ' +
+          'or a JSON Pointer into its structured content, as cut.at names one: ' +
+          '"/answer/wholeOrg/leftOut/objects"; "" for the whole of it.',
       ),
     offset: z
       .number()
@@ -626,15 +697,33 @@ export function answerSlice(kept: AnswerKept, ask: AnswerReadArgs): ToolResult |
   if (ask.path === 'lines') {
     const all = kept.text.split('\n');
     const room = TEXT_BUDGET - NOTE_ROOM;
-    const lines = asFit(all.slice(offset), room, ask.limit, bytesOf).map((line) =>
+    const shownOfLong = room / 4;
+    // A line too long for a slice is read by its characters, from where this one stops.
+    const lines = asFit(all.slice(offset), room, ask.limit, bytesOf).map((line, at) =>
       bytesOf(line) <= room
         ? line
-        : `${line.slice(0, room / 4)} […${line.length - room / 4} characters left out]`,
+        : `${line.slice(0, shownOfLong)} […${line.length - shownOfLong} characters left out: ` +
+          `answer_read with path "lines/${offset + at}" and offset ${shownOfLong} gives them]`,
     );
     return slice(kept, ask.path, 'lines', all.length, offset, lines, [
       `answer_read: ${of}, its lines ${rangeWords(offset, lines.length, all.length)}`,
       ...lines,
     ]);
+  }
+  const line = /^lines\/(\d+)$/.exec(ask.path);
+  if (line) {
+    const all = kept.text.split('\n');
+    const at = Number(line[1]);
+    const text = all[at];
+    if (text === undefined) {
+      return {
+        code: 'PATH_UNKNOWN',
+        message:
+          `answer_read: "${ask.path}" names nothing in ${of}: its text has ${all.length} ` +
+          'lines, the first "lines/0". Nothing was read but this machine.',
+      };
+    }
+    return charactersOf(kept, ask, text, `"${ask.path}", its line ${at}`);
   }
   const found = valueAt(kept.structuredContent, ask.path);
   if (!found) {
@@ -678,19 +767,29 @@ export function answerSlice(kept: AnswerKept, ask: AnswerReadArgs): ToolResult |
       words('entries', entries.length, all.length),
     ]);
   }
-  if (typeof value === 'string') {
-    let text = value.slice(offset, offset + (ask.limit ?? room));
-    while (bytesOf(JSON.stringify(text)) > room)
-      text = text.slice(0, Math.floor(text.length * 0.9));
-    return slice(kept, ask.path, 'characters', value.length, offset, text, [
-      words('characters', text.length, value.length),
-    ]);
-  }
+  if (typeof value === 'string') return charactersOf(kept, ask, value, `"${ask.path}"`);
   return answered(
     [`answer_read: ${of}, "${ask.path}": a value, whole; it follows as JSON.`],
     { answer: kept.answer, tool: kept.tool, path: ask.path, of: 'value', slice: value },
     false,
   );
+}
+
+/** A slice of the characters of a string, or of a line, as `answer_read` gives it. */
+function charactersOf(
+  kept: AnswerKept,
+  ask: AnswerReadArgs,
+  value: string,
+  where: string,
+): ToolResult {
+  const offset = ask.offset ?? 0;
+  const room = STRUCTURED_BUDGET - 600 - bytesOf(ask.path) * 2;
+  let text = value.slice(offset, offset + (ask.limit ?? room));
+  while (bytesOf(JSON.stringify(text)) > room) text = text.slice(0, Math.floor(text.length * 0.9));
+  return slice(kept, ask.path, 'characters', value.length, offset, text, [
+    `answer_read: answer "${kept.answer}" of ${kept.tool}, ${where}: its characters ` +
+      `${rangeWords(offset, text.length, value.length)}; they follow as JSON.`,
+  ]);
 }
 
 /** Which of `count` a slice gives, from `offset`. */

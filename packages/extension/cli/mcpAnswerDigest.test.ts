@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  ANSWER_READ,
+  BUDGET_WORDS,
   STRUCTURED_BUDGET,
   TEXT_BUDGET,
   answerRead,
@@ -20,16 +22,21 @@ import { readAnswer, runsDirOf, stampedId, type AnswerKept } from './mcpRuns.js'
 
 /*
  * What a call of the MCP server answers, held to what an agent's context
- * takes. The dry runs of a clone of the whole of a test org that a live gate
+ * takes. The dry runs of a clone of the whole of a test org that live gates
  * kept (`testing/allDryRuns.jsonl`, its aliases and paths made generic) are
- * 100 kB of JSON each; a synthetic dry run stands for the real orgs, where
- * one answered 350 kB after 166 kB of lines.
+ * 100 kB of JSON each, one of them refused past --max-total as the server
+ * answered it; a synthetic dry run stands for the real orgs, where one
+ * answered 350 kB after 166 kB of lines.
  */
 
 interface Kept {
   name: string;
   answer: Record<string, unknown>;
   stderr: string;
+  /** Of an answer kept as the server gave it: its exit code, the line that says it, and the server's own lines. */
+  exitCode?: number;
+  exit?: string;
+  added?: string[];
 }
 
 const ALL_DRY_RUNS: Kept[] = readFileSync(join(__dirname, 'testing', 'allDryRuns.jsonl'), 'utf8')
@@ -42,19 +49,29 @@ const jsonBytes = (result: ToolResult): number =>
   Buffer.byteLength(JSON.stringify(result.structuredContent));
 
 /** A dry run as the server answers it: the line it ran, its exit, the script's lines, its JSON. */
-function served(answer: Record<string, unknown>, stderr: string, added: string[] = []): ToolResult {
+function served(
+  answer: Record<string, unknown>,
+  stderr: string,
+  added: string[] = [],
+  exitCode = 0,
+  exit = 'exit 0: done',
+): ToolResult {
   return answered(
     [
       'ran: pnpm exec tsx packages/extension/cli/sandforge-clone.ts --source SRC --target SB --depth all --dry-run --json',
-      'exit 0: done',
+      exit,
       '',
       stderr.trimEnd(),
       ...(added.length > 0 ? ['', ...added] : []),
     ],
-    { exitCode: 0, answer },
-    false,
+    { exitCode, answer },
+    exitCode === 1 || exitCode === 2,
   );
 }
+
+/** A dry run kept by a live gate, as the server answered it. */
+const servedRun = (run: Kept): ToolResult =>
+  served(run.answer, run.stderr, run.added, run.exitCode, run.exit);
 
 const ID = 'mr-20261205-101500-abcd';
 const KEPT = { answer: ID, file: `/journal/mcp-runs/${ID}.answer.json` };
@@ -195,10 +212,19 @@ describe('an answer that fits', () => {
 });
 
 describe('the dry run of a clone of the whole of a test org', () => {
+  it('is kept once as a real run would be refused for it, by its code', () => {
+    const refused = ALL_DRY_RUNS.filter(
+      (run) => ((run.answer.wouldBeRefusedCodes as unknown[] | undefined) ?? []).length > 0,
+    );
+
+    expect(refused.map((run) => run.answer.wouldBeRefusedCodes)).toEqual([['MAX_TOTAL_EXCEEDED']]);
+    expect(refused[0]?.exitCode).toBe(1);
+  });
+
   it.each(ALL_DRY_RUNS.map((run) => [run.name, run] as const))(
-    '(%s) is cut to the budget, its question, totals, costs and requests whole',
+    '(%s) is cut to the budget, its refusals, question, totals, costs and requests whole',
     (_name, run) => {
-      const whole = served(run.answer, run.stderr);
+      const whole = servedRun(run);
 
       const result = digestAnswer(whole, KEPT);
 
@@ -222,15 +248,21 @@ describe('the dry run of a clone of the whole of a test org', () => {
         ['source'],
         ['target'],
         ['dryRun'],
+        ['wouldBeRefused'],
+        ['wouldBeRefusedCodes'],
       ]) {
         expect(at(answer, ...path), path.join('.')).toEqual(at(run.answer, ...path));
       }
+      for (const code of (run.answer.wouldBeRefusedCodes as string[] | undefined) ?? []) {
+        expect(result.content[0]?.text).toContain(`a real run would be refused (${code}): `);
+      }
+      expect(result.isError).toBe(whole.isError);
       const leftOut = at(run.answer, 'wholeOrg', 'leftOut', 'objects') as unknown[];
       const cut = at(answer, 'wholeOrg', 'leftOut', 'objects') as Json;
       expect(cut).toMatchObject({ count: leftOut.length, truncated: true });
       expect(cut.first).toEqual(leftOut.slice(0, (cut.first as unknown[]).length));
       expect((cut.first as unknown[]).length).toBeGreaterThan(0);
-      expect(result.structuredContent.exitCode).toBe(0);
+      expect(result.structuredContent.exitCode).toBe(run.exitCode ?? 0);
       expect(at(result.structuredContent, 'cut')).toMatchObject({
         answer: ID,
         file: KEPT.file,
@@ -343,7 +375,7 @@ describe('the dry run of a clone of a real org', () => {
     expect(ofAWrite).not.toContain('run again');
   });
 
-  it('keeps a refusal whole even when it alone passes the budget', () => {
+  it('keeps a refusal whole even when it alone passes the budget, each list its first item, and says it still passes', () => {
     const refusals = Array.from(
       { length: 200 },
       (_, r) => `refusal ${r} ${'of many words '.repeat(10)}`,
@@ -351,6 +383,356 @@ describe('the dry run of a clone of a real org', () => {
     const result = digestAnswer(served({ ...bigDryRun(), wouldBeRefused: refusals }, 'done'), KEPT);
 
     expect(at(result.structuredContent, 'answer', 'wouldBeRefused')).toEqual(refusals);
+    // Emptying the lists would not bring it under the budget: they keep their first item.
+    expect(jsonBytes(result)).toBeGreaterThan(STRUCTURED_BUDGET);
+    expect(at(result.structuredContent, 'answer', 'writePlan', 'objects')).toMatchObject({
+      count: 120,
+      first: [{ objectApiName: 'Object0__c' }],
+      truncated: true,
+    });
+    expect(result.content[0]?.text).toContain(
+      `Cut as far as it goes, it still passes ${BUDGET_WORDS}: what is never cut holds more.`,
+    );
+  });
+});
+
+/** The neutralized words of a delete the org refused, as an empty_run pass gives them. */
+const DELETE_REFUSED =
+  'DELETE_FAILED: Your attempt to delete A record could not be completed because it is associated with the following entitlements.: Another record\n';
+
+/**
+ * What empty_run answered on a test org, its shape kept and its words
+ * neutralized: 204 passes, the 198th refused one delete in the org's words,
+ * beside a preview of 1116 objects left out.
+ */
+function emptyRun(): Json {
+  const objects = Array.from({ length: 204 }, (_, i) => (i === 197 ? 'Account' : `Object${i}__c`));
+  return {
+    tool: 'sandforge-empty',
+    target: 'SB',
+    action: 'empty',
+    dryRun: false,
+    preview: {
+      mode: 'org',
+      deleteMode: 'recycle',
+      passes: objects.map((objectApiName) => ({
+        objectApiName,
+        records: { records: 0 },
+        sent: { records: 0 },
+      })),
+      leftOut: Array.from({ length: 1_116 }, (_, i) => ({
+        objectApiName: `Setup${i}`,
+        reason: 'setup',
+      })),
+      refusals: [
+        { code: 'standardPriceBook', objectApiName: 'Pricebook2', records: { records: 1 } },
+      ],
+    },
+    result: {
+      runId: 'em-20261205-101500-abcd',
+      status: 'partial',
+      passes: objects.map((objectApiName, i) =>
+        i === 197
+          ? {
+              objectApiName,
+              planned: 7,
+              deleted: 6,
+              gone: 0,
+              refused: 1,
+              reasons: [DELETE_REFUSED],
+            }
+          : { objectApiName, planned: 0, deleted: 0, gone: 0, refused: 0, reasons: [] },
+      ),
+      totals: { deleted: 10_214, gone: 0, refused: 1, notReached: 0 },
+    },
+  };
+}
+
+/**
+ * A preview of the removal of a clone that wrote 240 objects, each changed
+ * since by 50 users, with what its sweep would take, refused with each of the
+ * 3 codes a removal is refused with: its refusal of the objects the user may
+ * not delete names each of them.
+ */
+function removalPreview(): Json {
+  const objects = Array.from({ length: 240 }, (_, i) => `Object${i}__c`);
+  const user = (n: number) => `005${String(n).padStart(12, '0')}AAA`;
+  const refused = {
+    PRODUCTION_TARGET:
+      'SB is a production org: a removal is refused there. Nothing was read or deleted.',
+    AUTOMATION_NOT_ACCEPTED:
+      'What SB runs as the records go deletes or creates other records: accept it (--accept-automation) or mute it.',
+    UNDELETABLE_NOT_LEFT:
+      `The user SandForge connects as may not delete the records of ` +
+      `${objects.map((name) => `${name} (40 records)`).join(', ')} in SB: a removal stops before ` +
+      'its first delete, unless given --leave-undeletable, which removes the rest and leaves those.',
+  };
+  const codes = Object.keys(refused);
+  return {
+    tool: 'sandforge-clone',
+    version: 1,
+    action: 'remove-preview',
+    summary: '/journal/clone-runs/clone-20261205.summary.json',
+    target: 'SB',
+    includeChanged: false,
+    preview: {
+      planned: 9_600,
+      objects: objects.map((objectApiName, i) => ({
+        objectApiName,
+        planned: 40,
+        toDelete: 38,
+        alreadyGone: 1,
+        changedSince: 1,
+        keptChanged: 1,
+        changedBy: Object.fromEntries(Array.from({ length: 50 }, (_, u) => [user(i * 100 + u), 1])),
+        undeletable: 0,
+        notVisible: 0,
+        unread: 0,
+        reasons: [],
+      })),
+      undeletable: objects.map((objectApiName) => ({ objectApiName, records: 40 })),
+      userNames: Object.fromEntries(Array.from({ length: 300 }, (_, u) => [user(u), `User ${u}`])),
+    },
+    sweepListing: {
+      looked: objects,
+      found: objects.map((objectApiName) => ({
+        objectApiName,
+        count: 12,
+        // A record's name runs to 255 characters.
+        names: Array.from(
+          { length: 20 },
+          (_, n) => `${n}: ${'a record the run made, '.repeat(10)}`,
+        ),
+        classes: { made: 10, madeOver: 1, late: 1, untied: 0 },
+      })),
+      unread: objects.map((objectApiName) => ({
+        objectApiName,
+        reason: `INVALID_TYPE: ${'sObject type is not supported by this API. '.repeat(22)}`,
+      })),
+      handWork: objects.map((objectApiName) => ({ objectApiName, count: 3 })),
+    },
+    refusals: Object.values(refused),
+    refusalCodes: codes,
+    notes: Array.from(
+      { length: 12 },
+      (_, n) => `${n}: ${'what the removal reads first '.repeat(32)}`,
+    ),
+    elapsedMs: 4_000,
+  };
+}
+
+describe('a refusal past the first items of a list, or under a removal’s keys', () => {
+  it('keeps a pass of empty_run that the org refused a delete of under also, the org’s words with it', () => {
+    const run = emptyRun();
+    const result = digestAnswer(served(run, 'done', [], 3, 'exit 3: partial'), KEPT);
+
+    expect(jsonBytes(served(run, 'done'))).toBeGreaterThan(STRUCTURED_BUDGET);
+    expect(jsonBytes(result)).toBeLessThanOrEqual(STRUCTURED_BUDGET);
+    const passes = at(result.structuredContent, 'answer', 'result', 'passes') as Json;
+    expect(passes).toMatchObject({ count: 204, truncated: true });
+    // Positive control: the pass refused is past the first ones.
+    expect((passes.first as unknown[]).length).toBeLessThan(197);
+    // A pass that refused nothing and gave no reason stays left out.
+    expect(passes.also).toEqual([
+      {
+        at: 197,
+        item: {
+          objectApiName: 'Account',
+          planned: 7,
+          deleted: 6,
+          gone: 0,
+          refused: 1,
+          reasons: [DELETE_REFUSED],
+        },
+      },
+    ]);
+    expect(at(result.structuredContent, 'answer', 'result', 'totals')).toEqual({
+      deleted: 10_214,
+      gone: 0,
+      refused: 1,
+      notReached: 0,
+    });
+  });
+
+  it('takes for a refusal a count past 0 under a key of refusal, and the org’s reasons, each alone', () => {
+    const items = Array.from({ length: 400 }, (_, i) => ({
+      objectApiName: `Object${i}__c`,
+      planned: 10,
+      deleted: 10,
+      refused: 0,
+      reasons: [] as string[],
+      ...(i === 300 ? { deleted: 8, refused: 2 } : {}),
+      ...(i === 350 ? { reasons: ['ENTITY_IS_LOCKED: the record is locked for approval'] } : {}),
+    }));
+
+    const cut = at(
+      digestAnswer(served({ tool: 'sandforge-empty', passes: items }, 'done'), KEPT)
+        .structuredContent,
+      'answer',
+      'passes',
+    ) as Json;
+
+    expect(cut).toMatchObject({ count: 400, truncated: true });
+    expect((cut.first as unknown[]).length).toBeLessThan(300);
+    expect(cut.also).toEqual([
+      { at: 300, item: items[300] },
+      { at: 350, item: items[350] },
+    ]);
+  });
+
+  it('keeps every refusal of a removal preview and its code whole, its 240 heavy objects cut', () => {
+    const preview = removalPreview();
+
+    const result = digestAnswer(served(preview, 'done'), KEPT);
+
+    expect(jsonBytes(result)).toBeLessThanOrEqual(STRUCTURED_BUDGET);
+    const answer = result.structuredContent.answer as Json;
+    expect(answer.refusals).toEqual(preview.refusals);
+    expect(answer.refusalCodes).toEqual(preview.refusalCodes);
+    // Positive controls: a list of as many items as there are codes would be
+    // cut, and a refusal naming each object is past the longest string kept.
+    const notes = answer.notes as Json;
+    expect(notes).toMatchObject({ count: 12, truncated: true });
+    expect((notes.first as unknown[]).length).toBeLessThan(3);
+    expect(String((preview.refusals as string[])[2]).length).toBeGreaterThan(5_000);
+  });
+
+  it('shows a few of the items past the first that hold a refusal, with their count, and fits', () => {
+    const items = Array.from({ length: 2_000 }, (_, i) => ({
+      objectApiName: `Object${i}__c`,
+      refused: `the org refused the record of Object${i}__c, a rule of its own`,
+    }));
+
+    const result = digestAnswer(served({ tool: 'sandforge-seed', items }, 'done'), KEPT);
+
+    expect(jsonBytes(result)).toBeLessThanOrEqual(STRUCTURED_BUDGET);
+    const cut = at(result.structuredContent, 'answer', 'items') as Json;
+    const first = (cut.first as unknown[]).length;
+    expect(cut.also).toMatchObject({ count: 2_000 - first, truncated: true });
+    expect(at(cut, 'also', 'first')).toEqual(
+      Array.from({ length: 10 }, (_, i) => ({ at: first + i, item: items[first + i] })),
+    );
+  });
+});
+
+describe('the lines of an answer', () => {
+  /** 3000 lines of a run on many objects, one in `every` a line kept wherever it is. */
+  const scattered = (every: number, says: (i: number) => string): string =>
+    [
+      'ran: pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target SB --json',
+      'exit 3: partial',
+      '',
+      ...Array.from({ length: 3_000 }, (_, i) =>
+        i % every === 0
+          ? says(i)
+          : `Object${i}__c: deleting what the run planned, ${'a line of progress '.repeat(3)}`,
+      ),
+      'done in 81000ms',
+    ].join('\n');
+  const asAnswer = (text: string): ToolResult => ({
+    content: [{ type: 'text', text }],
+    structuredContent: { exitCode: 3, answer: { tool: 'sandforge-empty' } },
+    isError: false,
+  });
+
+  it.each([
+    [
+      'a refusal counted in one line of 12',
+      12,
+      (i: number) => `Object${i}__c: 6 deleted, 1 refused`,
+    ],
+    ['the storage in one line of 20', 20, (i: number) => `Object${i}__c: storage 2 MB`],
+  ])(
+    'stay under the budget when the lines kept wherever they are lie scattered: %s',
+    (_name, every, says) => {
+      const text = scattered(every, says);
+
+      const result = digestAnswer(asAnswer(text), KEPT);
+
+      const cut = result.content[0]?.text ?? '';
+      expect(Buffer.byteLength(text)).toBeGreaterThan(TEXT_BUDGET);
+      expect(textBytes(result)).toBeLessThanOrEqual(TEXT_BUDGET);
+      expect(cut.startsWith('ran: pnpm exec tsx packages/extension/cli/sandforge-empty.ts')).toBe(
+        true,
+      );
+      expect(cut).toContain('\ndone in 81000ms\n');
+      expect(cut).toMatch(/\[… \d+ lines left out: answer_read with path "lines"/);
+    },
+  );
+
+  it('keeps a refusal by its code among them, wherever it is', () => {
+    const text = scattered(12, (i) =>
+      i === 1_500
+        ? 'a real run would be refused (MAX_TOTAL_EXCEEDED): past --max-total 10000.'
+        : `Object${i}__c: 6 deleted, 1 refused`,
+    );
+
+    const cut = digestAnswer(asAnswer(text), KEPT).content[0]?.text ?? '';
+
+    expect(Buffer.byteLength(cut)).toBeLessThanOrEqual(TEXT_BUDGET);
+    expect(cut).toContain(
+      '\na real run would be refused (MAX_TOTAL_EXCEEDED): past --max-total 10000.\n',
+    );
+  });
+});
+
+describe('an answer it cannot cut under the budget', () => {
+  let journal: string;
+  beforeEach(async () => {
+    journal = await mkdtemp(join(tmpdir(), 'mcp-digest-'));
+  });
+  afterEach(async () => {
+    await rm(journal, { recursive: true, force: true });
+  });
+
+  it('is said so on stderr and in its text, its objects of a record’s keys kept as they are', async () => {
+    // Objects of 50 keys, as many as a record holds, inside one another: nothing reads as a list.
+    const record = (depth: number): Json =>
+      Object.fromEntries(
+        Array.from({ length: depth === 0 ? 5 : 50 }, (_, k) => [
+          `Field${k}__c`,
+          depth === 0 ? 'a value' : record(depth - 1),
+        ]),
+      );
+    const said: string[] = [];
+
+    const result = await boundedAnswer(
+      served({ tool: 'sandforge-seed', nested: record(2) }, 'done'),
+      {
+        dir: runsDirOf(journal),
+        handle: ID,
+        tool: 'seed_run',
+        now: () => new Date(),
+        log: (line) => said.push(line),
+      },
+    );
+
+    expect(jsonBytes(result)).toBeGreaterThan(STRUCTURED_BUDGET);
+    expect(at(result.structuredContent, 'cut', 'at')).toEqual([]);
+    expect(result.content[0]?.text).toContain(
+      `Cut as far as it goes, it still passes ${BUDGET_WORDS}: what is never cut holds more.`,
+    );
+    expect(said).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `^sandforge mcp: the answer of seed_run \\(${ID}\\), cut, still passes ${BUDGET_WORDS}: \\d+ bytes of text and \\d+ of JSON$`,
+        ),
+      ),
+    ]);
+  });
+
+  it('says nothing on stderr of an answer the cut brings under the budget', async () => {
+    const said: string[] = [];
+
+    await boundedAnswer(served(bigDryRun(), bigStderr()), {
+      dir: runsDirOf(journal),
+      handle: ID,
+      tool: 'clone_org_plan',
+      now: () => new Date(),
+      log: (line) => said.push(line),
+    });
+
+    expect(said).toEqual([]);
   });
 });
 
@@ -484,6 +866,44 @@ describe('a slice of a whole answer', () => {
     expect(answerSlice(whole, { answer: ID, path: '/answer/a~1b/y' })).toMatchObject({
       structuredContent: { of: 'value', slice: 2 },
     });
+  });
+
+  it('reads a line too long for a slice of lines by its characters, as the slice says, path "lines/N"', () => {
+    const long = `graph: left out ${'Object__c, '.repeat(4_000)}`;
+    const whole = kept({ answer: {} }, `ran: x\n${long}\nexit 0: done`);
+
+    // The slice before it stops short of it; the next one gives it, shortened.
+    const before = answerSlice(whole, { answer: ID, path: 'lines' }) as ToolResult;
+    const lines = answerSlice(whole, { answer: ID, path: 'lines', offset: 1 }) as ToolResult;
+    const shown = (lines.structuredContent.slice as string[])[0] ?? '';
+    const said =
+      /\[…\d+ characters left out: answer_read with path "lines\/1" and offset (\d+) gives them\]$/.exec(
+        shown,
+      );
+    expect(before.structuredContent).toMatchObject({ shown: 1, next: 1 });
+    expect(lines.structuredContent).toMatchObject({ shown: 1, next: 2 });
+    expect(said).not.toBeNull();
+    const from = Number(said?.[1]);
+    expect(shown.startsWith(long.slice(0, from))).toBe(true);
+    let read = long.slice(0, from);
+    let offset: number | undefined = from;
+    let slices = 0;
+    while (offset !== undefined) {
+      const slice = answerSlice(whole, { answer: ID, path: 'lines/1', offset }) as ToolResult;
+      expect(textBytes(slice)).toBeLessThanOrEqual(TEXT_BUDGET);
+      expect(jsonBytes(slice)).toBeLessThanOrEqual(STRUCTURED_BUDGET);
+      expect(slice.structuredContent).toMatchObject({ of: 'characters', count: long.length });
+      read += slice.structuredContent.slice as string;
+      offset = slice.structuredContent.next as number | undefined;
+      slices++;
+    }
+    expect(read).toBe(long);
+    expect(slices).toBeGreaterThan(1);
+    expect(answerSlice(whole, { answer: ID, path: 'lines/3' })).toMatchObject({
+      code: 'PATH_UNKNOWN',
+    });
+    expect(ANSWER_READ.args.safeParse({ answer: ID, path: 'lines/1' }).success).toBe(true);
+    expect(ANSWER_READ.args.safeParse({ answer: ID, path: 'lines/01' }).success).toBe(false);
   });
 
   it('says nothing follows past the end, and cuts an item too long for one slice to fit, its own lists read further on', () => {
