@@ -173,7 +173,20 @@ function importsIn(tree: ts.SourceFile): FileImports {
   return found;
 }
 
-const importsOf = (file: string): FileImports => importsIn(source(file));
+/*
+ * A file is read once: the walks below visit the same files from every part,
+ * and the parts' graphs overlap, so each file's imports and namespaces are
+ * kept as first read.
+ */
+const imported = new Map<string, FileImports>();
+const importsOf = (file: string): FileImports => {
+  let imports = imported.get(file);
+  if (imports === undefined) {
+    imports = importsIn(source(file));
+    imported.set(file, imports);
+  }
+  return imports;
+};
 
 /** The namespaces whose keys a source spells. */
 function namespacesIn(tree: ts.SourceFile): Set<string> {
@@ -204,8 +217,15 @@ function namespacesIn(tree: ts.SourceFile): Set<string> {
   return namespaces;
 }
 
-const namespacesSpelledIn = (file: string): Set<string> =>
-  NOT_CATALOGUE_KEYS.has(file) ? new Set() : namespacesIn(source(file));
+const spelled = new Map<string, ReadonlySet<string>>();
+const namespacesSpelledIn = (file: string): ReadonlySet<string> => {
+  let namespaces = spelled.get(file);
+  if (namespaces === undefined) {
+    namespaces = NOT_CATALOGUE_KEYS.has(file) ? new Set() : namespacesIn(source(file));
+    spelled.set(file, namespaces);
+  }
+  return namespaces;
+};
 
 function sharedSources(dir = SHARED_SRC, acc: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -265,7 +285,17 @@ interface CatalogueGraph {
  * loads with English of their own (`withEnglish`), which are parts of their
  * own ({@link nestedParts}).
  */
+const reached = new Map<string, CatalogueGraph>();
 function reach(entry: string, followDynamic: boolean): CatalogueGraph {
+  const key = `${followDynamic ? 'dynamic' : 'static'}:${entry}`;
+  const known = reached.get(key);
+  if (known !== undefined) return known;
+  const graph = reachOnce(entry, followDynamic);
+  reached.set(key, graph);
+  return graph;
+}
+
+function reachOnce(entry: string, followDynamic: boolean): CatalogueGraph {
   const files = new Set<string>();
   const shared = new Set<string>();
   const queue = [entry];

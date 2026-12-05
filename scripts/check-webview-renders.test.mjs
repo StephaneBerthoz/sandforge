@@ -320,7 +320,7 @@ test('the shells come from the providers, rooted at webview-dist, on the filesâ€
       assert.match(policy, new RegExp(`style-src ${origin} 'unsafe-inline'`), name);
       const nonce = /script-src 'nonce-([^']+)'/.exec(policy)?.[1];
       assert.ok(nonce, `${name}: the CSP allows scripts by no nonce`);
-      const scripts = [...shell.html.matchAll(/<script([^>]*)>/g)].map((match) => match[1]);
+      const scripts = [...shell.html.matchAll(/<script([^>]*)>/gi)].map((match) => match[1]);
       assert.equal(scripts.length, 2, name);
       for (const attributes of scripts) assert.match(attributes, new RegExp(`nonce="${nonce}"`));
       // The sidebar has no entry in the list, and preloads nothing.
