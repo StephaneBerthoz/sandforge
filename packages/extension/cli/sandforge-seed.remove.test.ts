@@ -1259,6 +1259,181 @@ describe('sandforge-seed --remove', () => {
     expect(org.deletes).toEqual([]);
   });
 
+  describe('of a run killed during a REST call', () => {
+    // As a seed killed during a REST call leaves its file: the call under
+    // way, the org's ids of what it took never given, no end. The removal
+    // read the Bulk API jobs alone, and said nothing of the call: up to 200
+    // records of the run stayed in the org after a removal that ended 0.
+    const runId = 'sandforge-seed-killed-rest';
+    let runFile: string;
+    /** When the call went, five minutes ago, on this machine's clock and the org's. */
+    let at: string;
+
+    /** Write the run's file: its head, then `lines`, and no end. */
+    const cut = (...lines: unknown[]): void => {
+      const runs = join(dir, 'journal', 'seed-runs');
+      mkdirSync(runs, { recursive: true });
+      runFile = join(runs, `${runId}.ndjson`);
+      const head = {
+        run: {
+          runId,
+          configId: 'sandforge-seed',
+          configName: 'sandforge-seed',
+          sourceOrgId: 'TGT',
+          targetOrgId: 'TGT',
+          targetOrganizationId: ORG_ID,
+          startedAt: at,
+          answersNameJobs: true,
+        },
+      };
+      writeFileSync(
+        runFile,
+        [head, ...lines].map((line) => JSON.stringify(line)).join('\n') + '\n',
+      );
+    };
+    /** What the run's file says now, its last line first. */
+    const lastLine = (): unknown =>
+      JSON.parse(readFileSync(runFile, 'utf8').trim().split('\n').at(-1) ?? '');
+    /** A listing that looked at Account and Contact from `from` to `to`, epoch milliseconds. */
+    const listingOf = (from: number, to: number): ForgeSweepListing => ({
+      window: {
+        from: new Date(from).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        to: new Date(to).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      },
+      looked: ['Account', 'Contact', 'Task'],
+      found: [],
+      unread: [],
+      handWork: [],
+    });
+
+    beforeEach(() => {
+      at = new Date(Date.now() - 5 * 60_000).toISOString();
+      cut(
+        { sending: { object: 'Account', rows: 1, at } },
+        { object: 'Account', created: [A1], at },
+        { sending: { object: 'Contact', rows: 3, at } },
+      );
+    });
+
+    it('says the call, whose records are not in its file, and gives it under inFlightCall', async () => {
+      const exit = stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+
+      const line =
+        '  the run stopped during a call of 3 Contact row(s): those TGT took are not in its ' +
+        "file, and stay; --sweep-list shows what the run's user created in the run's window";
+      expect(exit.stderr()).toContain(line);
+      expect(JSON.parse(stdout)).toMatchObject({
+        action: 'remove',
+        inFlightCall: { objectApiName: 'Contact', rows: 3, at },
+        result: { status: 'success' },
+      });
+      // What the file names goes all the same.
+      expect(org.deletes).toEqual([{ objectApiName: 'Account', ids: [A1] }]);
+
+      stdout = '';
+      await main(argv('--remove', runFile, '--target', 'TGT'));
+      expect(stdout).toContain(line);
+    });
+
+    it('never says that a run killed during its first call created nothing', async () => {
+      cut({ sending: { object: 'Account', rows: 3, at } });
+      const exit = stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+
+      expect(exit.stderr()).not.toContain('The run created nothing');
+      expect(exit.stderr()).toContain(
+        "The run's file names nothing it created: there is nothing of it to remove from the file.",
+      );
+      expect(exit.stderr()).toContain(
+        '  the run stopped during a call of 3 Account row(s): those TGT took are not in its file',
+      );
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: { objectApiName: 'Account', rows: 3, at },
+      });
+    });
+
+    it('dates the window of its listing by the call too, which its records end before', async () => {
+      vi.mocked(listSweep).mockResolvedValue(listingOf(Date.parse(at) - 5_000, Date.now()));
+      stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+      const input = vi.mocked(listSweep).mock.calls[0][1];
+      expect(Date.parse(input.writtenBetween?.last ?? '')).toBeGreaterThanOrEqual(
+        Date.parse(at) - 1_000,
+      );
+    });
+
+    it('settles the call once --sweep-list looked through its window: the line and the key come back no more', async () => {
+      vi.mocked(listSweep).mockResolvedValue(
+        listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),
+      );
+      const exit = stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+      expect(exit.stderr()).toContain(
+        '  the call of 3 Contact row(s) the run stopped during is settled: this listing looked ' +
+          "at Contact through the call's window",
+      );
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(lastLine()).toMatchObject({
+        callSettled: { object: 'Contact', at, by: 'sweep-list' },
+      });
+      expect(org.deletes).toEqual([]);
+
+      stdout = '';
+      const saidBefore = exit.stderr().length;
+      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+      expect(exit.stderr().slice(saidBefore)).not.toContain('the run stopped during a call');
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+    });
+
+    it('keeps naming the call when the listing did not look through its window, and says why', async () => {
+      vi.mocked(listSweep).mockResolvedValue(
+        listingOf(Date.parse(at) - 5_000, Date.parse(at) + 20_000),
+      );
+      const exit = stubExit();
+      const before = readFileSync(runFile, 'utf8');
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+      expect(exit.stderr()).toContain(
+        "  the call of 3 Contact row(s) the run stopped during stays named: the sweep's window " +
+          'does not reach a minute past the call',
+      );
+      expect(JSON.parse(stdout)).toMatchObject({
+        action: 'sweep-list',
+        inFlightCall: { objectApiName: 'Contact', rows: 3, at },
+      });
+      expect(readFileSync(runFile, 'utf8')).toBe(before);
+    });
+
+    it('settles the call once --sweep looked through its window, and says no more of it', async () => {
+      const covering = listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000);
+      vi.mocked(sweepParts).mockImplementation((sweptOrg, input, options) => ({
+        ...partsAnswering({ status: 'success', objects: [], unread: [], handWork: [] })(
+          sweptOrg,
+          input,
+          options,
+        ),
+        listing: covering,
+      }));
+      const exit = stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json'));
+
+      expect(exit.stderr()).toContain(
+        '  the call of 3 Contact row(s) the run stopped during is settled: this sweep looked',
+      );
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(lastLine()).toMatchObject({ callSettled: { object: 'Contact', by: 'sweep' } });
+    });
+  });
+
   it('refuses a run another process is still writing under its code, its preview too, deleting nothing', async () => {
     // Refused so, it said a sentence with no code on stderr and left stdout
     // empty, its preview as well.

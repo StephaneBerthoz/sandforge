@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -12,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
-import type { ForgeTargetAutomation, MutedAutomation } from '@sandforge/shared';
+import type { ForgeSweepListing, ForgeTargetAutomation, MutedAutomation } from '@sandforge/shared';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
 import {
@@ -20,7 +21,7 @@ import {
   noteStorageWritten,
   uncountedWritesOf,
 } from '../src/modules/forge/storageWritten.js';
-import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
+import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 
 vi.mock('../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -46,6 +47,15 @@ vi.mock('./sandforge-clone.js', async (original) => ({
   ...(await original<typeof import('./sandforge-clone.js')>()),
   targetAutomationReader: vi.fn(() => ({ read: automationRead })),
 }));
+// The sweep as it is, unless a test says what its listing found.
+vi.mock('../src/modules/forge/ForgeRunSweep.js', async (original) => {
+  const actual = await original<typeof import('../src/modules/forge/ForgeRunSweep.js')>();
+  return {
+    ...actual,
+    listSweep: vi.fn(actual.listSweep),
+    sweepParts: vi.fn(actual.sweepParts),
+  };
+});
 // The mute as it is, unless a test says how the org refuses it.
 vi.mock('../src/modules/forge/AutomationMuteLease.js', async (original) => {
   const actual = await original<typeof import('../src/modules/forge/AutomationMuteLease.js')>();
@@ -55,6 +65,7 @@ vi.mock('../src/modules/forge/AutomationMuteLease.js', async (original) => {
 import { makeConn } from './sfSession.js';
 import { MuteRefusedError, muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { listSweep, sweepParts } from '../src/modules/forge/ForgeRunSweep.js';
 import {
   bothRecorders,
   cliAllowsDeletes,
@@ -1255,6 +1266,146 @@ describe('sandforge-sync --remove', () => {
       expect(result.objects.filter((o) => o.objectApiName === 'DuplicateRecordSet')).toEqual([
         expect.objectContaining({ planned: 1, deleted: 0, keptChanged: 1, platformCopies: 1 }),
       ]);
+    });
+  });
+
+  describe('of a run killed during a REST call', () => {
+    // As a run killed during a REST call leaves its file: the call under way,
+    // the org's ids of what it took never given, no end.
+    const runId = 'sandforge-sync-killed-rest';
+    let runFile: string;
+    /** When the call went, five minutes ago. */
+    let at: string;
+
+    /** Write the run's file: its head, then `lines`, and no end. */
+    const cut = (...lines: unknown[]): void => {
+      const runs = join(dir, 'journal', SYNC_RUNS_DIR);
+      mkdirSync(runs, { recursive: true });
+      runFile = join(runs, `${runId}.ndjson`);
+      const head = {
+        run: {
+          runId,
+          configId: 'sandforge-sync',
+          configName: 'sandforge-sync',
+          sourceOrgId: 'SRC',
+          targetOrgId: 'TGT',
+          targetOrganizationId: ORG_ID,
+          startedAt: at,
+          answersNameJobs: true,
+        },
+      };
+      writeFileSync(
+        runFile,
+        [head, ...lines].map((line) => JSON.stringify(line)).join('\n') + '\n',
+      );
+    };
+    /** A listing that looked at Account and Contact from `from` to `to`, epoch milliseconds. */
+    const listingOf = (from: number, to: number): ForgeSweepListing => ({
+      window: {
+        from: new Date(from).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        to: new Date(to).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      },
+      looked: ['Account', 'Contact', 'Task'],
+      found: [],
+      unread: [],
+      handWork: [],
+    });
+
+    beforeEach(() => {
+      vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+      at = new Date(Date.now() - 5 * 60_000).toISOString();
+      cut(
+        { sending: { object: 'Account', rows: 1, at } },
+        // An account nothing of the org's hangs from.
+        { object: 'Account', created: [A2], at },
+        { sending: { object: 'Contact', rows: 3, at } },
+      );
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('gives the call under inFlightCall, beside the line it says', async () => {
+      const exit = stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+
+      expect(exit.stderr()).toContain(
+        '  the run stopped during a call of 3 Contact row(s): those TGT took are not in its file',
+      );
+      expect(JSON.parse(stdout)).toMatchObject({
+        action: 'remove',
+        inFlightCall: { objectApiName: 'Contact', rows: 3, at },
+      });
+    });
+
+    it('never says that a run killed during its first call created nothing', async () => {
+      cut({ sending: { object: 'Account', rows: 3, at } });
+      vi.mocked(makeConn).mockClear();
+
+      await main(argv('--remove', runFile, '--target', 'TGT'));
+
+      expect(stdout).not.toContain('The run created nothing');
+      expect(stdout).toContain(
+        "The run's file names nothing it created: there is nothing of it to remove from the file.",
+      );
+      expect(stdout).toContain('the run stopped during a call of 3 Account row(s)');
+      expect(makeConn).not.toHaveBeenCalled();
+    });
+
+    it('settles the call once --sweep-list looked through its window: the line and the key come back no more', async () => {
+      vi.mocked(listSweep).mockResolvedValueOnce(
+        listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),
+      );
+      const exit = stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+      expect(exit.stderr()).toContain(
+        '  the call of 3 Contact row(s) the run stopped during is settled: this listing looked ' +
+          "at Contact through the call's window",
+      );
+      expect(JSON.parse(stdout)).toMatchObject({ action: 'sweep-list' });
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(
+        JSON.parse(readFileSync(runFile, 'utf8').trim().split('\n').at(-1) ?? ''),
+      ).toMatchObject({ callSettled: { object: 'Contact', at, by: 'sweep-list' } });
+      expect(org.deletes).toEqual([]);
+
+      stdout = '';
+      const saidBefore = exit.stderr().length;
+      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+      expect(exit.stderr().slice(saidBefore)).not.toContain('the run stopped during a call');
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+    });
+
+    it('settles the call once --sweep looked through its window', async () => {
+      // A sweep that read a listing through the call's window and takes nothing.
+      const listing = listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000);
+      vi.mocked(sweepParts).mockImplementationOnce(() => ({
+        automationMade: new Set<string>(),
+        made: new Set<string>(),
+        late: new Set<string>(),
+        gone: new Set<string>(),
+        ask: vi.fn(async () => undefined),
+        listing,
+        takes: [],
+        first: vi.fn(async () => false),
+        afterRemoval: vi.fn(async () => false),
+        result: () => ({ status: 'success', objects: [], unread: [], handWork: [] }),
+      }));
+      const exit = stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json'));
+
+      expect(exit.stderr()).toContain(
+        '  the call of 3 Contact row(s) the run stopped during is settled: this sweep looked',
+      );
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(
+        JSON.parse(readFileSync(runFile, 'utf8').trim().split('\n').at(-1) ?? ''),
+      ).toMatchObject({ callSettled: { object: 'Contact', at, by: 'sweep' } });
     });
   });
 

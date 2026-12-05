@@ -401,6 +401,31 @@ const sendingSchema = z.object({
 });
 
 /**
+ * A line a removal adds to the file of a run that stopped during a REST call
+ * — the call under way, whose records the org never gave the ids of — once a
+ * sweep, or its listing, looked through the call's window, on the call's
+ * object, as the run's user: what the call left was said then, and the run
+ * names the call under way no more. Only the call of its object and its date
+ * is settled; a Bulk API job is read back by its id, never settled so. Without
+ * it, nothing but an answer of the same object took the call off the run, and
+ * every removal and listing named it again.
+ */
+const callSettledSchema = z.object({
+  callSettled: z.object({
+    object: objectSchema,
+    /** The date of the call it settles, as the call's own line gives it. */
+    at: dateSchema,
+    /** What looked through the call's window: a sweep, or its listing. */
+    by: z.enum(['sweep', 'sweep-list']),
+    /** When, on this machine's clock. */
+    settledAt: dateSchema,
+  }),
+});
+
+/** What looked through the window of the call a run stopped during: a sweep, or its listing. */
+export type CallSettledBy = z.infer<typeof callSettledSchema>['callSettled']['by'];
+
+/**
  * A line for a call to the target that creates none of the run's — an
  * update, a delete — as it goes and as it answers: nothing of it is the run's
  * to take back, so it names no call under way, but it is a write the
@@ -956,6 +981,19 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
         ...(upsert ? { upsert } : {}),
       };
       if (job !== undefined) jobs.set(job, inFlight);
+      continue;
+    }
+    const callSettled = callSettledSchema.safeParse(value);
+    if (callSettled.success) {
+      const { object, at } = callSettled.data.callSettled;
+      if (
+        inFlight !== undefined &&
+        inFlight.job === undefined &&
+        inFlight.objectApiName === object &&
+        Date.parse(inFlight.at) === Date.parse(at)
+      ) {
+        inFlight = undefined;
+      }
       continue;
     }
     const touched = touchedSchema.safeParse(value);
@@ -1864,6 +1902,36 @@ export class SyncRunCreations {
     }
     // On a line of its own: the window that closed may have cut its last one short.
     await this.deps.appendFile(file, `\n${lines.join('\n')}\n`);
+    return true;
+  }
+
+  /**
+   * Settle the REST call a run stopped during (`SyncRunKept.inFlight`) once a
+   * sweep, or its listing, looked through its window: a line added to the
+   * run's file (`callSettledSchema`), after which the run names no call under
+   * way. Only for a run no window writes any more.
+   *
+   * @param settledAt - When, on this machine's clock.
+   * @returns Whether the run's file was there to add to.
+   */
+  async settleInFlight(
+    runId: string,
+    call: Pick<SyncRunCall, 'objectApiName' | 'at'>,
+    by: CallSettledBy,
+    settledAt: string,
+  ): Promise<boolean> {
+    const line = callSettledSchema.safeParse({
+      callSettled: { object: call.objectApiName, at: call.at, by, settledAt },
+    });
+    if (!line.success) return false;
+    const file = this.runPath(runId);
+    try {
+      await this.deps.readFile(file);
+    } catch {
+      return false;
+    }
+    // On a line of its own, as an answer read back is.
+    await this.deps.appendFile(file, `\n${JSON.stringify(line.data)}\n`);
     return true;
   }
 

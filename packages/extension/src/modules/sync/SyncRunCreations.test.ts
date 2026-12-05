@@ -370,6 +370,107 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
     expect(other?.lastWrittenAt).toBeUndefined();
   });
 
+  describe('the REST call a run stopped during, once a sweep looked through its window', () => {
+    /** A run that created an account, then stopped during a call of three contacts. */
+    async function cutDuringACall() {
+      const disk = memoryDisk();
+      const store = new SyncRunCreations(disk.deps);
+      const cut = store.recorder(start('run-cut'));
+      cut.sending?.('Account', 1);
+      cut.answered?.('Account', [fakeId('001', 1)]);
+      cut.sending?.('Contact', 3);
+      await cut.flush();
+      const call = (await store.get('run-cut'))?.inFlight;
+      if (!call) throw new Error('the run names no call under way');
+      return { ...disk, store, call };
+    }
+
+    it('is settled by a line of its own, and the run then names no call under way', async () => {
+      const { files, store, call } = await cutDuringACall();
+      const lastWriteAt = (await store.get('run-cut'))?.lastWriteAt;
+
+      expect(
+        await store.settleInFlight('run-cut', call, 'sweep-list', '2026-10-14T09:00:00.000Z'),
+      ).toBe(true);
+
+      const lines = (files.get(path.join(DIR, 'run-cut.ndjson')) ?? '').trim().split('\n');
+      expect(JSON.parse(lines.at(-1) ?? '')).toEqual({
+        callSettled: {
+          object: 'Contact',
+          at: call.at,
+          by: 'sweep-list',
+          settledAt: '2026-10-14T09:00:00.000Z',
+        },
+      });
+      const run = await store.get('run-cut');
+      expect(run?.inFlight).toBeUndefined();
+      // Settling writes nothing to the org: the run's dates stay its own.
+      expect(run?.lastWriteAt).toBe(lastWriteAt);
+      expect(run?.created).toEqual([{ objectApiName: 'Account', ids: [fakeId('001', 1)] }]);
+    });
+
+    it('settles only the call of its object and its date, never another', () => {
+      const text = [
+        JSON.stringify({ run: start('run-other') }),
+        JSON.stringify({ sending: { object: 'Contact', rows: 3, at: '2026-10-14T08:00:06.000Z' } }),
+        // Of another object, and of the same object at another date.
+        JSON.stringify({
+          callSettled: {
+            object: 'Lead',
+            at: '2026-10-14T08:00:06.000Z',
+            by: 'sweep',
+            settledAt: '2026-10-14T09:00:00.000Z',
+          },
+        }),
+        JSON.stringify({
+          callSettled: {
+            object: 'Contact',
+            at: '2026-10-14T08:00:05.000Z',
+            by: 'sweep',
+            settledAt: '2026-10-14T09:00:00.000Z',
+          },
+        }),
+      ].join('\n');
+
+      expect(readRunFile(text)?.inFlight).toEqual({
+        objectApiName: 'Contact',
+        rows: 3,
+        at: '2026-10-14T08:00:06.000Z',
+      });
+    });
+
+    it('never settles a Bulk API job, which is read back by its id', () => {
+      const text = [
+        JSON.stringify({ run: { ...start('run-job'), answersNameJobs: true } }),
+        JSON.stringify({
+          sending: { object: 'Contact', rows: 300, at: '2026-10-14T08:00:06.000Z', job: JOB },
+        }),
+        JSON.stringify({
+          callSettled: {
+            object: 'Contact',
+            at: '2026-10-14T08:00:06.000Z',
+            by: 'sweep',
+            settledAt: '2026-10-14T09:00:00.000Z',
+          },
+        }),
+      ].join('\n');
+
+      const run = readRunFile(text);
+      expect(run?.inFlight).toMatchObject({ objectApiName: 'Contact', job: JOB });
+      expect(run?.jobs?.map((job) => job.job)).toEqual([JOB]);
+    });
+
+    it('is not written for a run whose file is gone', async () => {
+      const { files, store, call } = await cutDuringACall();
+      files.delete(path.join(DIR, 'run-cut.ndjson'));
+
+      expect(await store.settleInFlight('run-cut', call, 'sweep', '2026-10-14T09:00:00.000Z')).toBe(
+        false,
+      );
+      expect(files.has(path.join(DIR, 'run-cut.ndjson'))).toBe(false);
+    });
+  });
+
   it('dates its last write by the records it wrote again after its last creation, creating nothing more', () => {
     // The accounts of a cycle are given their contacts' copies once the
     // contacts are in: dated by the creation alone, the removal read them as

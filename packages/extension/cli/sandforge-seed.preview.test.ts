@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -687,6 +687,77 @@ describe('sandforge-seed --remove --preview', () => {
     expect(JSON.parse(stdout)).toMatchObject({
       preview: { planned: 0, objects: [] },
       notes: [expect.stringContaining('removed already'), PREVIEW_UNREAD],
+    });
+  });
+
+  describe('of a run killed during a REST call', () => {
+    // Its file names the call and none of the records it may have left: the
+    // preview counted what the file holds, and said nothing of the call.
+    const runId = 'sandforge-seed-killed-rest';
+    let runFile: string;
+    let at: string;
+
+    /** Write the run's file under the journal: its head, then `lines`, and no end. */
+    const cut = (...lines: unknown[]): void => {
+      const runs = join(dir, 'journal', 'seed-runs');
+      mkdirSync(runs, { recursive: true });
+      runFile = join(runs, `${runId}.ndjson`);
+      const head = {
+        run: {
+          runId,
+          configId: 'sandforge-seed',
+          configName: 'sandforge-seed',
+          sourceOrgId: 'TGT',
+          targetOrgId: 'TGT',
+          targetOrganizationId: ORG_ID,
+          startedAt: at,
+          answersNameJobs: true,
+        },
+      };
+      writeFileSync(
+        runFile,
+        [head, ...lines].map((line) => JSON.stringify(line)).join('\n') + '\n',
+      );
+    };
+
+    beforeEach(() => {
+      vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+      at = new Date(Date.now() - 5 * 60_000).toISOString();
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('notes the call beside what the file holds, and gives it under inFlightCall', async () => {
+      cut(
+        { object: 'Account', created: [A1], at },
+        { sending: { object: 'Contact', rows: 3, at } },
+      );
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--preview', '--json'));
+
+      const answer = JSON.parse(stdout) as { notes: string[]; inFlightCall?: unknown };
+      expect(answer.inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
+      expect(answer.notes).toContain(
+        'the run stopped during a call of 3 Contact row(s): those TGT took are not in its ' +
+          "file, and stay; --sweep-list shows what the run's user created in the run's window",
+      );
+      expect(org.deletes).toEqual([]);
+    });
+
+    it('never says that a run killed during its first call created nothing', async () => {
+      cut({ sending: { object: 'Account', rows: 3, at } });
+      vi.mocked(makeConn).mockClear();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--preview'));
+
+      expect(stdout).not.toContain('The run created nothing');
+      expect(stdout).toContain(
+        "The run's file names nothing it created: there is nothing of it to remove from the file.",
+      );
+      expect(stdout).toContain('the run stopped during a call of 3 Account row(s)');
+      expect(makeConn).not.toHaveBeenCalled();
     });
   });
 

@@ -91,6 +91,17 @@ import {
 import { answerJobsInFlight, type IngestJobReading } from '../src/modules/sync/inFlightJob.js';
 import { writtenElsewhere } from '../src/modules/sync/runWriter.js';
 import {
+  callAfterSweep,
+  callWrites,
+  inFlightCallJson,
+  inFlightCallLine,
+  nothingToRemoveLines,
+  orgClock,
+  restCallUnderWay,
+  type InFlightCall,
+  type OrgClock,
+} from './inFlightCall.js';
+import {
   jobLines,
   removalRefusal,
   removalSummaryLines,
@@ -496,11 +507,14 @@ Remove what a run created:
                          killed, stopped or ended by an error is taken back
                          too: a Bulk API job it had under way, which ran on in
                          the org, is read back by its id first, and its
-                         records go with the rest. The id of a run whose file
-                         the bound on the runs' files dropped, its records
-                         still in the org, is refused (NOT_KEPT, exit 2) with
-                         what it left and the sandforge cleanup line that
-                         lists them, deleting nothing.
+                         records go with the rest. A REST call it had under
+                         way is said, its records not in the file, and with
+                         --json named under inFlightCall, until --sweep-list
+                         or --sweep looked through its window. The id of a
+                         run whose file the bound on the runs' files dropped,
+                         its records still in the org, is refused (NOT_KEPT,
+                         exit 2) with what it left and the sandforge cleanup
+                         line that lists them, deleting nothing.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org.
   --preview              say what the removal would do, and do nothing: per
@@ -3675,6 +3689,7 @@ async function seedRemovalSweepInput(
   organizationId: string,
   run: SyncRunKept,
   subject: Pick<RemovalSubject, 'earlier' | 'muted' | 'runUserId'>,
+  clock: OrgClock,
   signal?: AbortSignal,
 ): Promise<SweepInput> {
   const { earlier } = subject;
@@ -3699,12 +3714,19 @@ async function seedRemovalSweepInput(
     ...(earlier?.madeEarlier ? { made: earlier.madeEarlier } : {}),
     ...(earlier?.lateEarlier ? { late: earlier.lateEarlier } : {}),
   });
+  const removal = removalOrg(conn, 'sandforge seed --sweep');
   return seedSweepInput(
-    removalOrg(conn, 'sandforge seed --sweep'),
+    removal,
     run.created,
     automation,
     signal,
-    undefined,
+    // A run that stopped during a REST call is dated by its file's writes
+    // too: its records end the window a minute after the last of them, and
+    // the call came after it.
+    callWrites(
+      run,
+      clock.of(() => removal.serverTime()),
+    ),
     [],
     { ...(subject.runUserId ? { runUserId: subject.runUserId } : {}), ties },
   );
@@ -3752,6 +3774,10 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   }
   if (args.preview) return previewRemoval(args, subject, run, say, t0);
 
+  /** The REST call the run stopped during, until a sweep looks through its window. */
+  let call: InFlightCall | undefined = restCallUnderWay(run);
+  /** The org's clock, as the sweep reads it: what the call's date is set in its window by. */
+  const clock = orgClock();
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
   let sweepListing: ForgeSweepListing | undefined;
   const output = (
@@ -3770,6 +3796,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             summary: args.summaryPath,
             target: args.target,
             includeChanged: args.includeChanged,
+            ...inFlightCallJson(call),
             result: {
               status,
               planned,
@@ -3799,11 +3826,10 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // A sweep, or its listing, still has the run's window to look in; a job
   // no line answers, the records it created.
   if (syncRemovalPlan(run).length === 0 && !jobsUnanswered && !args.sweep && !args.sweepList) {
-    say(
-      earlier?.undo
-        ? `what the run created was removed already, on ${earlier.undo.removedAt}`
-        : 'The run created nothing: there is nothing of it to remove.',
-    );
+    const words = sweepOptionWords('--sweep-list');
+    for (const line of nothingToRemoveLines(earlier?.undo?.removedAt, call, args.target, words)) {
+      say(line);
+    }
     output('success', [], 0);
     return;
   }
@@ -3838,9 +3864,12 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     for (const line of jobLines(answered, args.target)) say(line);
     if (answered.some((job) => job.answered)) run = (await runs.get(run.runId)) ?? run;
   }
+  // A call the run had under way when it stopped that no job id names: a
+  // REST call, whose records the org gave no id of before the run stopped.
+  if (call) say(inFlightCallLine(call, args.target, sweepOptionWords('--sweep-list')));
   const plan = syncRemovalPlan(run);
   const sweepInput = (signal?: AbortSignal) =>
-    seedRemovalSweepInput(conn, args.target, org.id, run, subject, signal);
+    seedRemovalSweepInput(conn, args.target, org.id, run, subject, clock, signal);
 
   if (args.sweepList) {
     // What a sweep would delete, read and said; nothing is deleted, the
@@ -3853,6 +3882,15 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     // Read before a sweep, with what --sweep-late and --sweep-untied would
     // take: on stderr with --json, stdout carrying the listing alone.
     for (const line of sweepListingLines(listing, args.target, args, true)) say(line);
+    call = await callAfterSweep({
+      store: subject.runs,
+      runId: run.runId,
+      call,
+      listing,
+      clock,
+      by: 'sweep-list',
+      say,
+    });
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify(
@@ -3861,6 +3899,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             action: 'sweep-list',
             summary: args.summaryPath,
             target: args.target,
+            ...inFlightCallJson(call),
             listing,
             elapsedMs: elapsedSince(t0),
           },
@@ -4128,6 +4167,18 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const objects = emptied.object
     ? [...outcome.result.objects, emptied.object]
     : outcome.result.objects;
+  if (parts) {
+    const listing = sweepListing ?? parts.listing;
+    call = await callAfterSweep({
+      store: subject.runs,
+      runId: run.runId,
+      call,
+      listing,
+      clock,
+      by: 'sweep',
+      say,
+    });
+  }
   // Its total is the sum of its lines, as the clone's removal counts it: the
   // run's records alone, it said 2 planned beside lines that counted 3
   // deletes, the duplicate record set the removal took among them.
@@ -4182,6 +4233,8 @@ export function removalPreviewJson(answer: {
   elapsedMs: number;
   /** With `--sweep`, what the sweep would take, as `--sweep-list` lists it. */
   sweepListing?: ForgeSweepListing;
+  /** The REST call the run stopped during, whose records its file does not name. */
+  inFlightCall?: InFlightCall;
 }): string {
   return `${JSON.stringify(
     {
@@ -4190,6 +4243,7 @@ export function removalPreviewJson(answer: {
       summary: answer.summary,
       target: answer.target,
       includeChanged: answer.includeChanged,
+      ...inFlightCallJson(answer.inFlightCall),
       preview: answer.preview,
       ...(answer.sweepListing ? { sweepListing: answer.sweepListing } : {}),
       refusals: answer.refusals.map(({ message }) => message),
@@ -4264,6 +4318,9 @@ async function previewRemoval(
   const notes: string[] = [];
   /** With --sweep, what the sweep would take, once read. */
   let sweepListing: ForgeSweepListing | undefined;
+  /** The REST call the run stopped during: a preview names it, and settles nothing. */
+  const call = restCallUnderWay(run);
+  const listingWords = sweepOptionWords('--sweep-list');
   // A Bulk API job the run's file names that no line of it answers: a
   // removal reads it back into the file first. A preview writes no file.
   const jobs = subject.runs !== undefined ? (run.jobs ?? []).length : 0;
@@ -4287,6 +4344,7 @@ async function previewRemoval(
           notes,
           elapsedMs: elapsedSince(t0),
           ...(sweepListing ? { sweepListing } : {}),
+          ...(call ? { inFlightCall: call } : {}),
         }),
       );
       return;
@@ -4301,14 +4359,14 @@ async function previewRemoval(
   say(`sandforge seed --remove  ${args.summaryPath}  --preview  of ${args.target}`);
   // A sweep still has the run's window to look in.
   if (plan.length === 0 && !args.sweep) {
+    const removedAt = subject.earlier?.undo?.removedAt;
     notes.push(
-      subject.earlier?.undo
-        ? `what the run created was removed already, on ${subject.earlier.undo.removedAt}`
-        : 'The run created nothing: there is nothing of it to remove.',
+      ...nothingToRemoveLines(removedAt, call, args.target, listingWords).map((l) => l.trim()),
     );
     answer({ planned: 0, objects: [], userNames: {} }, []);
     return;
   }
+  if (call) notes.push(inFlightCallLine(call, args.target, listingWords).trim());
 
   const session = await loadOrg(args.target);
   const conn = makeConn(session);
@@ -4348,7 +4406,7 @@ async function previewRemoval(
   if (args.sweep) {
     sweepListing = await listSweep(
       sweepOrgOf(conn, 'sandforge seed --remove --preview --sweep'),
-      await seedRemovalSweepInput(conn, args.target, org.id, run, subject),
+      await seedRemovalSweepInput(conn, args.target, org.id, run, subject, orgClock()),
       subject.earlier?.removalSpans ?? [],
     );
     say('');

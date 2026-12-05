@@ -154,6 +154,15 @@ import { storeOverwriteBackup, syncOverwriteKeeper } from '../src/modules/sync/s
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
 import { answerJobsInFlight, type IngestJobReading } from '../src/modules/sync/inFlightJob.js';
+import {
+  callAfterSweep,
+  inFlightCallJson,
+  inFlightCallLine,
+  nothingToRemoveLines,
+  orgClock,
+  restCallUnderWay,
+  type InFlightCall,
+} from './inFlightCall.js';
 import { writtenElsewhere } from '../src/modules/sync/runWriter.js';
 import {
   maskedEncryptedFields,
@@ -531,7 +540,10 @@ Remove what a run created:
                          stopped or ended by an error is taken back too: a
                          Bulk API job it had under way, which ran on in the
                          target, is read back by its id first, and its
-                         records go with the rest.
+                         records go with the rest. A REST call it had under
+                         way is said, its records not in the file, and with
+                         --json named under inFlightCall, until --sweep-list
+                         or --sweep looked through its window.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org.
   --include-changed      remove also the records changed since the run, which
@@ -4270,6 +4282,10 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     });
   }
 
+  /** The REST call the run stopped during, until a sweep looks through its window. */
+  let call: InFlightCall | undefined = restCallUnderWay(run);
+  /** The org's clock, as the sweep reads it: what the call's date is set in its window by. */
+  const clock = orgClock();
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
   let sweepListing: ForgeSweepListing | undefined;
   const output = (
@@ -4291,6 +4307,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             summary: args.summaryPath,
             target: args.target,
             includeChanged: args.includeChanged,
+            ...inFlightCallJson(call),
             result: {
               status,
               planned,
@@ -4335,11 +4352,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     !args.sweepList
   ) {
     const removedAt = earlier?.undo?.removedAt ?? earlier?.restoredAt ?? earlier?.undeletedAt;
-    say(
-      removedAt !== undefined
-        ? `what the run created was removed already, on ${removedAt}`
-        : 'The run created nothing: there is nothing of it to remove.',
-    );
+    const words = sweepOptionWords('--sweep-list');
+    for (const line of nothingToRemoveLines(removedAt, call, args.target, words)) say(line);
     output('success', [], 0);
     return;
   }
@@ -4376,13 +4390,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   }
   // A call the run had under way when it stopped that no job id names: a
   // REST call, whose records the org gave no id of before the run stopped.
-  if (!run.end && run.inFlight && run.inFlight.job === undefined) {
-    say(
-      `  the run stopped during a call of ${run.inFlight.rows} ${run.inFlight.objectApiName} ` +
-        `row(s): those ${args.target} took are not in its file, and stay; ` +
-        `${sweepOptionWords('--sweep-list')} shows what the run's user created in the run's window`,
-    );
-  }
+  if (call) say(inFlightCallLine(call, args.target, sweepOptionWords('--sweep-list')));
   const plan = syncRemovalPlan(run);
   /**
    * What a sweep is told: the records the run created read back for its
@@ -4423,7 +4431,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       ...(earlier?.lateEarlier ? { late: earlier.lateEarlier } : {}),
     });
     // From the run's first write to its last, as the panel's sweep looks: an
-    // update before its first creation or after its last is the run's too.
+    // update before its first creation or after its last is the run's too,
+    // and so is the call it stopped during.
     return seedSweepInput(
       removal,
       run.created,
@@ -4433,7 +4442,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
         ? {
             at: run.firstWrittenAt,
             ...(run.lastWriteAt !== undefined ? { lastAt: run.lastWriteAt } : {}),
-            serverTime: () => removal.serverTime(),
+            serverTime: clock.of(() => removal.serverTime()),
           }
         : undefined,
       run.overwritten ?? [],
@@ -4452,6 +4461,15 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     // Read before a sweep, with what --sweep-late and --sweep-untied would
     // take: on stderr with --json, stdout carrying the listing alone.
     for (const line of sweepListingLines(listing, args.target, args, true)) say(line);
+    call = await callAfterSweep({
+      store: subject.runs,
+      runId: run.runId,
+      call,
+      listing,
+      clock,
+      by: 'sweep-list',
+      say,
+    });
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify(
@@ -4460,6 +4478,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             action: 'sweep-list',
             summary: args.summaryPath,
             target: args.target,
+            ...inFlightCallJson(call),
             listing,
             elapsedMs: Date.now() - t0,
           },
@@ -4804,6 +4823,18 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const objects = emptied.object
     ? [...outcome.result.objects, emptied.object]
     : outcome.result.objects;
+  if (parts) {
+    const listing = sweepListing ?? parts.listing;
+    call = await callAfterSweep({
+      store: subject.runs,
+      runId: run.runId,
+      call,
+      listing,
+      clock,
+      by: 'sweep',
+      say,
+    });
+  }
   // Its total is the sum of its lines, as the clone's removal counts it: the
   // run's records alone, it left out the duplicate record sets it took.
   output(
