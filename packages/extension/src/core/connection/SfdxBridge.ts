@@ -7,6 +7,7 @@ import {
 } from '@sandforge/shared';
 import * as z from 'zod';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { withoutSecrets } from '../common/withoutSecrets.js';
 import { typeTarget } from '../precheck/orgKindLive.js';
 import type { TypedTarget } from '../precheck/orgKindLive.js';
 import { isUsableAccessToken, refreshTokenViaCli } from './ConnectionHelper.js';
@@ -358,7 +359,11 @@ function extractJson(raw: string): string {
   const stripped = raw.replace(/\u001b\[[0-9;]*m/g, '');
   const start = stripped.search(/[{[]/);
   if (start === -1) {
-    throw new Error(`No JSON found in output (${raw.length} chars): ${raw.slice(0, 200)}`);
+    // What `sf` printed reaches the panel and the Output channel: without
+    // the access tokens a CLI before 2.150 printed for each org.
+    throw new Error(
+      `No JSON found in output (${raw.length} chars): ${withoutSecrets(raw).slice(0, 200)}`,
+    );
   }
   return stripped.slice(start);
 }
@@ -1026,7 +1031,7 @@ export class SfdxBridge {
       const execErr = err as ExecError;
       stdout = String(execErr.stdout ?? '');
       if (!stdout) {
-        throw new Error(`SF CLI failed with no output: ${execErr.message}`);
+        throw new Error(`SF CLI failed with no output: ${withoutSecrets(execErr.message)}`);
       }
     }
     if (stdout.trim() === '') {
@@ -1048,7 +1053,7 @@ export class SfdxBridge {
     } catch (parseErr: unknown) {
       throw new Error(
         `Failed to parse SF CLI JSON: ${parseErr instanceof Error ? parseErr.message : parseErr}. ` +
-          `Output starts with: ${stdout.slice(0, 300)}`,
+          `Output starts with: ${withoutSecrets(stdout).slice(0, 300)}`,
       );
     }
 

@@ -6,12 +6,18 @@
  * Both run the script that already does the work rather than its modules in
  * their own process: every guard of the script holds as it holds on a
  * terminal, and none of them is written a second time by whoever runs it.
+ *
+ * What a runner keeps of a script is the answer an MCP client reads, and
+ * what it relays ends in the log of a CI job or of that client: neither
+ * holds a secret the script said (`withoutSecrets`), an access token an
+ * error of `sf` quoted, an SFDX auth URL.
  */
 
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { ANONYMIZATION_ENV } from '@sandforge/shared';
+import { withoutSecrets } from '../src/core/common/withoutSecrets.js';
 import { FAILED_EXIT } from './exitCodes.js';
 import { bothRelays, lineRelay, type RelayLine } from './relayedLines.js';
 import { STOP_CHANNEL_VARIABLE, STOP_MESSAGE, STOP_SIGNALS, stopExitCode } from './stopSignals.js';
@@ -53,14 +59,16 @@ export interface RunOptions {
    */
   relayedBy?: string;
   /**
-   * Hears what the script says on stderr as it says it, a piece at a time:
-   * a run that goes on past its call follows its lines by it.
+   * Hears what the script says on stderr as it says it, a whole line at a
+   * time, without its secrets: a run that goes on past its call follows its
+   * lines by it.
    */
   onStderr?: (text: string) => void;
   /**
    * What this run's lines are relayed as, before the runner's own
    * ({@link SpawnOptions.relayLine}): a line the command says itself in its
-   * own words held back. Kept as said for the answer all the same.
+   * own words held back. Kept as said, its secrets left out, for the answer
+   * all the same.
    */
   relayLine?: RelayLine;
 }
@@ -107,9 +115,9 @@ export interface SpawnOptions {
   /** The command whose output relays the script's lines ({@link RELAYED_BY_VARIABLE}). */
   relayedBy?: string;
   /**
-   * What every script's lines are relayed as, a whole line at a time
-   * (`relayedLines.ts`); as they come, a piece at a time, without it. Kept as
-   * said for the answer all the same.
+   * What every script's lines are relayed as (`relayedLines.ts`), once their
+   * secrets are left out. Kept as said, its secrets left out, for the answer
+   * all the same.
    */
   relayLine?: RelayLine;
 }
@@ -117,8 +125,9 @@ export interface SpawnOptions {
 /**
  * Run a script of this folder in a process of its own, under the runtime this
  * process runs under, from the folder it was started in. It has no terminal: a
- * question it asks stops it. Its lines go on to this process's stderr as they
- * come, for whoever reads it, and are kept for the answer.
+ * question it asks stops it. Its lines go on to this process's stderr a whole
+ * line at a time as they come, for whoever reads it, and are kept for the
+ * answer, without the secrets either way.
  *
  * On POSIX it leads a process group of its own: a Ctrl-C typed at the
  * terminal that started this process reaches this process alone, which stops
@@ -158,26 +167,29 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
       );
       const out: Buffer[] = [];
       const err: Buffer[] = [];
-      // Whole characters only: a chunk may end inside one.
-      const said = run.onStderr !== undefined ? new StringDecoder('utf8') : undefined;
-      const relayLines =
+      const ownRelay =
         run.relayLine !== undefined && options.relayLine !== undefined
           ? bothRelays(run.relayLine, options.relayLine)
           : (run.relayLine ?? options.relayLine);
-      const relayed =
-        relayLines !== undefined
-          ? {
-              text: new StringDecoder('utf8'),
-              lines: lineRelay((text) => process.stderr.write(text), relayLines),
-            }
+      // Whole characters, as a chunk may end inside one, and whole lines, as
+      // it may end inside a secret: the part of it the next chunk holds would
+      // be let out.
+      const relayed = {
+        text: new StringDecoder('utf8'),
+        lines: lineRelay(
+          (text) => process.stderr.write(text),
+          ownRelay !== undefined ? bothRelays(withoutSecrets, ownRelay) : withoutSecrets,
+        ),
+      };
+      const heard =
+        run.onStderr !== undefined
+          ? { text: new StringDecoder('utf8'), lines: lineRelay(run.onStderr, withoutSecrets) }
           : undefined;
       child.stdout?.on('data', (chunk: Buffer) => out.push(chunk));
       child.stderr?.on('data', (chunk: Buffer) => {
         err.push(chunk);
-        if (relayed !== undefined) relayed.lines.write(relayed.text.write(chunk));
-        else process.stderr.write(chunk);
-        const text = said?.write(chunk);
-        if (text) run.onStderr?.(text);
+        relayed.lines.write(relayed.text.write(chunk));
+        heard?.lines.write(heard.text.write(chunk));
       });
       const stop = (): void => {
         if (!windows || !child.connected) {
@@ -196,17 +208,16 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
       });
       child.on('close', (code, ended) => {
         signal.removeEventListener('abort', stop);
-        if (relayed !== undefined) {
-          relayed.lines.write(relayed.text.end());
-          relayed.lines.end();
+        for (const each of [relayed, heard]) {
+          if (each === undefined) continue;
+          each.lines.write(each.text.end());
+          each.lines.end();
         }
-        const rest = said?.end();
-        if (rest) run.onStderr?.(rest);
         const bySignal = STOP_SIGNALS.find((each) => each === ended);
         resolve({
           code: code ?? (bySignal !== undefined ? stopExitCode(bySignal) : FAILED_EXIT),
-          stdout: Buffer.concat(out).toString('utf8'),
-          stderr: Buffer.concat(err).toString('utf8'),
+          stdout: withoutSecrets(Buffer.concat(out).toString('utf8')),
+          stderr: withoutSecrets(Buffer.concat(err).toString('utf8')),
         });
       });
     });

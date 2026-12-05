@@ -461,6 +461,61 @@ describe('SfdxBridge', () => {
 
       await expect(bridge.listOrgs()).rejects.toThrow('SF CLI failed with no output');
     });
+
+    /**
+     * A CLI before 2.150 printed each org's access token in `sf org list
+     * --json`, and what the import cannot read is quoted in an error the panel
+     * shows and the Output channel keeps. The token below is made up, on the
+     * `xx` pod of Salesforce's documentation.
+     */
+    describe('what an error quotes of what sf printed', () => {
+      const FAKE_SESSION = '00Dxx0000000001!AQfake.session.for.tests_only';
+
+      async function failureOf(): Promise<string> {
+        return bridge.listOrgs().then(
+          () => 'resolved',
+          (err: unknown) => (err instanceof Error ? err.message : String(err)),
+        );
+      }
+
+      it('quotes a document it cannot parse without the access token in it, its org id kept', async () => {
+        mockExec.mockResolvedValueOnce({
+          stdout: `{"result":{"nonScratchOrgs":[{"orgId":"00Dxx0000000001EAA","accessToken":"${FAKE_SESSION}"`,
+          stderr: '',
+        } as never);
+
+        const message = await failureOf();
+
+        expect(message).toContain('Failed to parse SF CLI JSON');
+        expect(message).not.toContain('AQfake');
+        expect(message).toContain('"orgId":"00Dxx0000000001EAA","accessToken":"<token>"');
+      });
+
+      it('quotes output that holds no document without the access token in it', async () => {
+        mockExec.mockResolvedValueOnce({
+          stdout: `Warning: session ${FAKE_SESSION} for 00Dxx0000000001EAA\nno document`,
+          stderr: '',
+        } as never);
+
+        const message = await failureOf();
+
+        expect(message).toContain('No JSON found in output');
+        expect(message).not.toContain('AQfake');
+        expect(message).toContain('session <token> for 00Dxx0000000001EAA');
+      });
+
+      it('quotes the error of an sf that printed nothing without the access token in it', async () => {
+        const err = new Error(`Command failed: sf org list --json\nsession ${FAKE_SESSION}`);
+        Object.assign(err, { stdout: '', stderr: `session ${FAKE_SESSION}` });
+        mockExec.mockRejectedValueOnce(err as never);
+
+        const message = await failureOf();
+
+        expect(message).toContain('SF CLI failed with no output');
+        expect(message).not.toContain('AQfake');
+        expect(message).toContain('session <token>');
+      });
+    });
   });
 
   /**

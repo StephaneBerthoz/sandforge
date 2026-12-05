@@ -160,6 +160,28 @@ describe('withoutPersonalDetails', () => {
     ).toBe('No authorization for <username>, token <token>');
   });
 
+  // Each of them made up for the test, and saying so.
+  it('hides an SFDX auth URL whole, an Authorization header’s value and an API key, as the log does', () => {
+    const shown = withoutPersonalDetails(
+      'sf said force://FakeConsumerKey0::fake0refresh0token@example.my.salesforce.com; ' +
+        'Authorization: OAuth fake0header0value0for0tests; key sk-ant-fake0key-for_tests0only',
+      '/home/jdoe',
+      'jdoe',
+    );
+
+    expect(shown).toBe('sf said force://<token>; Authorization: OAuth <token>; key <token>');
+  });
+
+  it('leaves an org id and a path outside the home folder as they are', () => {
+    expect(
+      withoutPersonalDetails(
+        '/opt/sf/bin/sf failed for 00Dxx0000000001EAA in /srv/runs/00Dxx0000000001',
+        '/home/jdoe',
+        'jdoe',
+      ),
+    ).toBe('/opt/sf/bin/sf failed for 00Dxx0000000001EAA in /srv/runs/00Dxx0000000001');
+  });
+
   it('replaces nothing for a user name or home folder too short to be told apart', () => {
     expect(withoutPersonalDetails('C:\\a\\b\\sf.cmd', 'C:\\', 'a')).toBe('C:\\a\\b\\sf.cmd');
   });

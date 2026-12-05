@@ -219,6 +219,113 @@ describe('what a runner relays of a script’s lines', () => {
   );
 });
 
+/*
+ * What a runner keeps of a script is the answer of an MCP tool, and what it
+ * relays ends in the log of a CI job or of an MCP client: neither is the
+ * place of a session id. Each secret below is made up, on the `xx` pod of
+ * Salesforce's documentation, and says it is fake.
+ */
+describe('what a runner lets out of a script’s secrets', () => {
+  const FAKE_SESSION = '00Dxx0000000001!AQfake.session.for.tests_only';
+  const FAKE_AUTH_URL = 'force://FakeConsumerKey0::fake0refresh0token@example.my.salesforce.com';
+  const ORG_ID = '00Dxx0000000001EAA';
+  const SAS_FILE = join('/home', 'someone', '.sandforge-sas', `referenceid-mapping.${ORG_ID}.json`);
+  /** Its first line is cut in two inside the session id (`say`, `testing/stopProbe.ts`). */
+  const SAID = [`session ${FAKE_SESSION} kept`, `signed in with ${FAKE_AUTH_URL}`, SAS_FILE];
+  const SAID_WITHOUT = ['session <token> kept', 'signed in with force://<token>', SAS_FILE];
+
+  function expectNoSecret(text: string): void {
+    for (const part of ['AQfa', 'tests_only', 'FakeConsumerKey0', 'fake0refresh0token']) {
+      expect(text).not.toContain(part);
+    }
+  }
+
+  /** What the runner writes to this process's stderr while `ran` runs. */
+  async function relayedWhile(ran: () => Promise<CommandRun>): Promise<[string, CommandRun]> {
+    let relayed = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+      relayed += String(chunk);
+      return true;
+    }) as typeof process.stderr.write);
+    const run = await ran();
+    vi.restoreAllMocks();
+    return [relayed, run];
+  }
+
+  it(
+    'keeps the answer without a secret the script printed, its org ids and paths as printed',
+    async () => {
+      const run = spawnRunner({ platform: process.platform, scriptPath: () => PROBE });
+
+      const ran = await run(
+        'sandforge-seed',
+        ['exit', ...SAID, ORG_ID],
+        new AbortController().signal,
+      );
+
+      expectNoSecret(ran.stdout);
+      expect(JSON.parse(ran.stdout)).toMatchObject({ args: [...SAID_WITHOUT, ORG_ID] });
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'relays a script’s lines without a secret, one cut across two pieces included, and keeps its stderr without them',
+    async () => {
+      const run = spawnRunner({ platform: process.platform, scriptPath: () => PROBE });
+
+      const [relayed, ran] = await relayedWhile(() =>
+        run('sandforge-checkpoint', ['say', ...SAID], new AbortController().signal),
+      );
+
+      expectNoSecret(relayed);
+      expectNoSecret(ran.stderr);
+      expect(relayed).toBe(`${SAID_WITHOUT.join('\n')}\n`);
+      expect(ran.stderr).toBe(`${SAID_WITHOUT.join('\n')}\n`);
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'relays them without a secret through a relay of the runner’s and of the run’s own',
+    async () => {
+      const run = spawnRunner({
+        platform: process.platform,
+        scriptPath: () => PROBE,
+        relayLine: (line) => `> ${line}`,
+      });
+
+      const [relayed] = await relayedWhile(() =>
+        run('sandforge-env', ['say', ...SAID], new AbortController().signal, {
+          relayLine: (line) => line,
+        }),
+      );
+
+      expectNoSecret(relayed);
+      expect(relayed).toBe(SAID_WITHOUT.map((line) => `> ${line}\n`).join(''));
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'hands the run what the script says without a secret, a whole line at a time, as it keeps it',
+    async () => {
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      const heard: string[] = [];
+      const run = spawnRunner({ platform: process.platform, scriptPath: () => PROBE });
+
+      const ran = await run('sandforge-seed', ['say', ...SAID], new AbortController().signal, {
+        onStderr: (text) => heard.push(text),
+      });
+
+      expectNoSecret(heard.join(''));
+      expect(heard).toEqual(SAID_WITHOUT.map((line) => `${line}\n`));
+      expect(heard.join('')).toBe(ran.stderr);
+    },
+    STARTS_WITHIN,
+  );
+});
+
 describe('the scripts a runner starts', () => {
   /** Every script the runner may be asked for: the type refuses a name missing here. */
   const RUNNABLE: Record<RunnableScript, true> = {

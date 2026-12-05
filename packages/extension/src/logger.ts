@@ -1,3 +1,5 @@
+import { withoutSecrets } from './core/common/withoutSecrets.js';
+
 /** Log level for SandForge extension */
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -42,10 +44,15 @@ class Logger {
     this.log('error', message, meta);
   }
 
+  /**
+   * The channel is read by whoever opens it, and pasted into issues: what a
+   * caller hands it, an error that quotes what `sf` printed included, goes
+   * without the secrets it may hold.
+   */
   private log(level: LogLevel, message: string, meta?: LogMeta): void {
     const timestamp = new Date().toISOString();
     const metaStr = meta ? ` ${JSON.stringify(meta)}` : '';
-    const line = `[${timestamp}] [${level.toUpperCase()}] ${message}${metaStr}`;
+    const line = `[${timestamp}] [${level.toUpperCase()}] ${withoutSecrets(`${message}${metaStr}`)}`;
     this.channel?.appendLine(line);
   }
 }

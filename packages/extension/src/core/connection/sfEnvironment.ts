@@ -1,4 +1,5 @@
 import { homedir, userInfo } from 'node:os';
+import { withoutSecrets } from '../common/withoutSecrets.js';
 
 /**
  * Variables VS Code keeps out of a terminal it opens, by the rules of its own
@@ -101,7 +102,10 @@ function escapeForPattern(value: string): string {
 /**
  * `text` fit to be shown or pasted into a public issue: the home folder as
  * `~`, the machine's user name as `<user>` where it is a folder of a path, an
- * email-shaped username as `<username>` and an access token as `<token>`.
+ * email-shaped username as `<username>`, and each secret the log keeps out —
+ * an access token, an SFDX auth URL — as `<token>` ({@link withoutSecrets}).
+ * The secrets go first: the refresh token and host of an auth URL read as an
+ * email, and its consumer key would have stayed.
  *
  * @param home - The home folder to hide.
  * @param user - The user name to hide.
@@ -122,9 +126,7 @@ export function withoutPersonalDetails(
       '<user>',
     );
   }
-  return out
-    .replace(/00D\w{12,15}![\w.]+/g, '<token>')
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<username>');
+  return withoutSecrets(out).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<username>');
 }
 
 /** The first line of `text` that holds anything, trimmed, or undefined. */
