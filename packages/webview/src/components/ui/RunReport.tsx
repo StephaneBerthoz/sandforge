@@ -20,10 +20,15 @@ export interface ReportRunLinkProps {
 }
 
 /**
- * The extension host takes a few seconds to read the CLI's version on a
- * managed laptop: the link is drawn at once, and filled further when it says.
+ * The extension host took 13 s to read the CLI's version on a managed laptop,
+ * and gives it 30: the link is drawn at once, filled with the editor's version
+ * and the system by an answer that does not wait for the CLI, and with the
+ * CLI's version by one that does.
  */
 const HOST_ANSWER_MS = 45_000;
+
+/** The ask that waits for the CLI's version; the other is answered at once. */
+const WITH_CLI = { cli: true };
 
 /** A link the browser opens, in the text's colour: the theme's link blue fails on an error's tint. */
 const OutLink: React.FC<{ href: string; testId: string; children: React.ReactNode }> = ({
@@ -53,10 +58,11 @@ const OutLink: React.FC<{ href: string; testId: string; children: React.ReactNod
  */
 export const ReportRunLink: React.FC<ReportRunLinkProps> = ({ facts, testId, className }) => {
   const { t } = useTranslation();
-  const host = useBridgeQuery<ReportHost>('report:context', undefined, {
+  const atOnce = useBridgeQuery<ReportHost>('report:context');
+  const withCli = useBridgeQuery<ReportHost>('report:context', WITH_CLI, {
     timeoutMs: HOST_ANSWER_MS,
   });
-  const href = issueUrlOf(facts, host.data ?? {}, __APP_VERSION__);
+  const href = issueUrlOf(facts, { ...atOnce.data, ...withCli.data }, __APP_VERSION__);
   return (
     <p className={cn('text-xs text-text-secondary', className)} data-testid={testId}>
       <OutLink href={href} testId={`${testId}-link`}>

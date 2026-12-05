@@ -139,6 +139,18 @@ describe('SfdxBridge', () => {
 
       expect(result).toBe(false);
     });
+
+    it('keeps the first line sf --version printed, and nothing before it ran', async () => {
+      expect(bridge.cliVersionLine()).toBeUndefined();
+      mockExec.mockResolvedValueOnce({
+        stdout: '@salesforce/cli/2.159.7 wsl-x64 node-v24.23.0\n',
+        stderr: '',
+      } as never);
+
+      await bridge.isCliAvailable();
+
+      expect(bridge.cliVersionLine()).toBe('@salesforce/cli/2.159.7 wsl-x64 node-v24.23.0');
+    });
   });
 
   describe('listOrgs', () => {

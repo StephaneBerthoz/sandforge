@@ -15,10 +15,17 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => vscodeApi,
 }));
 
+/** A request the panel posted, unwrapped from its envelope. */
+interface Posted {
+  id: string;
+  type: string;
+  payload?: Record<string, unknown>;
+}
+
 /** The requests posted of `type`, unwrapped from their envelope. */
-function posted(type: string): Array<{ id: string; type: string }> {
+function posted(type: string): Posted[] {
   return mockPostMessage.mock.calls
-    .map(([envelope]) => (envelope as { payload: { id: string; type: string } }).payload)
+    .map(([envelope]) => (envelope as { payload: Posted }).payload)
     .filter((message) => message.type === type);
 }
 
@@ -42,6 +49,33 @@ beforeEach(() => {
 });
 
 describe('ReportRunLink', () => {
+  it('fills the editor version and the system from the answer that does not wait for the CLI', async () => {
+    render(<ReportRunLink facts={{ module: 'Seed', outcome: 'failed' }} testId="run-report" />);
+    await screen.findByTestId('run-report-link');
+    const asked = posted('report:context');
+    // One answer at once, one once the CLI has said its version.
+    expect(asked.map((request) => request.payload?.cli === true).sort()).toEqual([false, true]);
+    const atOnce = asked.find((request) => request.payload?.cli !== true);
+    answer('report:context:response', atOnce?.id ?? '', { vscode: '1.106.0', os: 'Linux' });
+    const query = new URL(screen.getByTestId('run-report-link').getAttribute('href') ?? '')
+      .searchParams;
+    expect(query.get('vscode')).toBe('1.106.0');
+    expect(query.get('os')).toBe('Linux');
+    expect(query.get('sfcli')).toBeNull();
+
+    const withCli = asked.find((request) => request.payload?.cli === true);
+    answer('report:context:response', withCli?.id ?? '', {
+      vscode: '1.106.0',
+      os: 'Linux',
+      sfcli: '@salesforce/cli/2.159.7 wsl-x64 node-v24.23.0',
+    });
+    expect(
+      new URL(screen.getByTestId('run-report-link').getAttribute('href') ?? '').searchParams.get(
+        'sfcli',
+      ),
+    ).toBe('@salesforce/cli/2.159.7 wsl-x64 node-v24.23.0');
+  });
+
   it('fills the form with what the host says of itself once it answers', async () => {
     render(
       <ReportRunLink

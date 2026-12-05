@@ -820,6 +820,15 @@ export class SfdxBridge {
   }
 
   /**
+   * The first line `sf --version` printed at the last {@link isCliAvailable},
+   * without personal details: '' when it printed nothing, undefined before
+   * it ran. Read by "Report this run", which then starts no CLI of its own.
+   */
+  cliVersionLine(): string | undefined {
+    return this.versionAnswer;
+  }
+
+  /**
    * The orgs `sf org list --json` lists as connected, deduped by org id, each
    * with an access token that can be used.
    *

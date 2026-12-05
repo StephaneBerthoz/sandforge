@@ -1,16 +1,9 @@
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse } from './HandlerTypes.js';
 import { OnboardingService } from '../../core/onboarding/OnboardingService.js';
-import { sfChildEnv } from '../../core/connection/sfEnvironment.js';
 
 /** Message types handled by ReportHandler. */
 const REPORT_TYPES = new Set(['report:context', 'report:review:claim']);
-
-/**
- * How long `sf --version` may take: on a managed laptop it took 13 s started
- * by the editor, as the connection's own check found.
- */
-const SF_VERSION_TIMEOUT_MS = 30_000;
 
 /** The systems the bug form lists, by the platform Node names. */
 const FORM_SYSTEMS: Readonly<Record<string, 'Windows' | 'macOS' | 'Linux'>> = {
@@ -36,26 +29,15 @@ export interface ReportHostFacts {
   editorVersion: () => Promise<string | undefined>;
   /** The extension's version, recorded as the one that asked for the review. */
   extensionVersion: () => string | undefined;
-  /** What `sf --version` printed, or undefined when it did not answer. */
-  sfVersionOutput: () => Promise<string | undefined>;
+  /**
+   * The first line `sf --version` printed at the connection's last check of
+   * the CLI, as the connection keeps it; undefined before any check.
+   */
+  keptCliLine: () => string | undefined;
+  /** The connection's check of the CLI, which keeps the line it printed. */
+  checkCli: () => Promise<unknown>;
   /** Where the review's ask is recorded on the machine; undefined when nowhere. */
   globalState: () => GlobalStateSlice | undefined;
-}
-
-/** What `sf --version` prints, run as every `sf` of the extension runs. */
-async function readSfVersionOutput(): Promise<string | undefined> {
-  const { exec } = await import('child_process');
-  const { promisify } = await import('util');
-  try {
-    const { stdout } = await promisify(exec)('sf --version', {
-      timeout: SF_VERSION_TIMEOUT_MS,
-      windowsHide: true,
-      env: sfChildEnv(),
-    });
-    return String(stdout);
-  } catch {
-    return undefined;
-  }
 }
 
 /** The host as the extension runs in it, VS Code's API loaded on first use. */
@@ -74,9 +56,18 @@ function hostFactsOf(deps: HandlerDeps): ReportHostFacts {
       const version: unknown = deps.services?.context.extension.packageJSON?.version;
       return typeof version === 'string' ? version : undefined;
     },
-    sfVersionOutput: readSfVersionOutput,
+    keptCliLine: () => deps.sfdxBridge.cliVersionLine(),
+    checkCli: () => deps.sfdxBridge.isCliAvailable(),
     globalState: () => deps.services?.context.globalState,
   };
+}
+
+/** Whether the request asks for an answer that waits for the CLI's line. */
+function waitsForCli(msg: InboundRequest): boolean {
+  const payload = 'payload' in msg ? msg.payload : undefined;
+  return typeof payload === 'object' && payload !== null && 'cli' in payload
+    ? payload.cli === true
+    : false;
 }
 
 /**
@@ -87,14 +78,19 @@ function hostFactsOf(deps: HandlerDeps): ReportHostFacts {
  * the CLI's version, which the bug form asks for and a person had to look
  * up. Nothing of an org, a path or a user: the panel checks each field
  * against the form's own list or shape again before it puts it in the
- * address, and the address is only opened, never sent.
+ * address, and nothing is published until the person submits the form.
+ * Asked plainly, it answers at once, with the CLI's line only when the
+ * connection has already read it; asked with `cli: true`, it waits for the
+ * line. One answer waited for the CLI, which took 13 s to say its version on
+ * a managed laptop: a click in the meantime opened the form without the
+ * editor's version and the system, which it requires and the host knows.
  *
  * `report:review:claim` answers yes once on the machine — recorded in the
  * global state, which stays on it — and no ever after, from any window.
  */
 export class ReportHandler implements DomainHandler {
   private readonly facts: ReportHostFacts;
-  private sfLine: Promise<string | undefined> | undefined;
+  private cliCheck: Promise<void> | undefined;
   private onboarding: OnboardingService | undefined;
 
   /**
@@ -121,27 +117,39 @@ export class ReportHandler implements DomainHandler {
     return true;
   }
 
+  /** The CLI's line the connection kept, when it is one. */
+  private knownCliLine(): string | undefined {
+    try {
+      const line = this.facts.keptCliLine()?.trim();
+      return line !== undefined && SF_CLI_LINE.test(line) ? line : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   /**
-   * The CLI's line, read once for the window: a report shown after each
-   * failed run would start a process each time.
+   * The CLI's line. The connection's check, which reads it, runs at most
+   * once for the window when the connection kept none: a report shown after
+   * each failed run would start a process each time.
    */
-  private cliLine(): Promise<string | undefined> {
-    this.sfLine ??= this.facts.sfVersionOutput().then(
-      (output) =>
-        output
-          ?.split(/\r?\n/)
-          .map((line) => line.trim())
-          .find((line) => SF_CLI_LINE.test(line)),
-      () => undefined,
-    );
-    return this.sfLine;
+  private async cliLine(): Promise<string | undefined> {
+    const known = this.knownCliLine();
+    if (known) return known;
+    this.cliCheck ??= Promise.resolve()
+      .then(() => this.facts.checkCli())
+      .then(
+        () => undefined,
+        () => undefined,
+      );
+    await this.cliCheck;
+    return this.knownCliLine();
   }
 
   private async handleContext(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const [vscode, sfcli] = await Promise.all([
       this.facts.editorVersion().catch(() => undefined),
-      this.cliLine(),
+      waitsForCli(msg) ? this.cliLine() : this.knownCliLine(),
     ]);
     const os = FORM_SYSTEMS[this.facts.platform];
     const response = buildResponse(this.deps, msg, 'report:context:response', {

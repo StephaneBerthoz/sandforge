@@ -142,9 +142,12 @@ export interface WhatsNewShowMessage extends BaseMessage {
  * What a run's "Report this run" link fills the bug form with, of the
  * extension host: VS Code's version, the system the host runs on, the first
  * line of `sf --version`. Asked by the link as it shows; nothing of an org.
+ * Answered at once, with the CLI's line only when the connection has already
+ * read it; with `cli: true`, once the CLI has said its version.
  */
 export interface ReportContextRequest extends BaseMessage {
   type: 'report:context';
+  payload?: { cli?: boolean };
 }
 
 /**
