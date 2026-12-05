@@ -1,0 +1,19 @@
+{
+  "name": "EventRelation",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "EventId": ["reference", "create", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "IsOrganizer": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "RelationId": ["reference", "create", "filter", "group", "sort"],
+    "RespondedDate": ["datetime", "create", "update", "filter", "sort"],
+    "Response": ["string", "create", "update", "filter", "group", "sort"],
+    "Status": ["picklist", "create", "update", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

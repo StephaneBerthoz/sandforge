@@ -1,0 +1,20 @@
+{
+  "name": "ApexClass",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "ApiVersion": ["double", "create", "update", "filter", "sort"],
+    "Body": ["textarea", "create", "update"],
+    "BodyCrc": ["double", "create", "update", "filter", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsValid": ["boolean", "create", "update", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "LengthWithoutComments": ["int", "create", "update", "filter", "group", "sort"],
+    "Name": ["string", "create", "update", "filter", "group", "sort"],
+    "NamespacePrefix": ["string", "filter", "group", "sort"],
+    "Status": ["picklist", "create", "update", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

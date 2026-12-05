@@ -87,11 +87,25 @@
  * the protected hooks `rowsFor`, `statementRefusal`, `removed` and
  * `undeleted`; a file's org (`memoryFileOrg.ts`) is one.
  *
+ * Once its own refusals are passed, a read and an update ask the real org's
+ * describes (`realDescribes.ts`) whether the org would take them: a column
+ * the object does not have, one it will not filter or sort by, a field no
+ * user may change. Unless told (`describes`), it counts what the org would
+ * refuse and answers as before; told `refuse`, it refuses as the org does. A
+ * subclass that writes asks the same of each record ({@link
+ * MemoryRemovalOrg.realWriteRefusal}).
+ *
  * Lives under `src/test/`: a helper, not a suite.
  */
 
 import type { RemovalOrg } from '../modules/forge/ForgeRunRemoval.js';
-import { parseSoql, selectFrom } from './memorySoql.js';
+import { namedIn, parseSoql, selectFrom } from './memorySoql.js';
+import {
+  asTheOrg,
+  readRefusal,
+  writeAsTheOrg,
+  type RealDescribesOptions,
+} from './realDescribes.js';
 
 /** A row of the fake org. */
 export type MemoryRow = Record<string, unknown> & { Id: string };
@@ -248,6 +262,11 @@ export interface MemoryOrgOptions {
   pageSize?: number | ((page: number, soql: string) => number);
   /** Open cursors past which a new one releases the oldest: none unless given. */
   cursorLimit?: number;
+  /**
+   * What it does with a read or a write the real org's describes refuse:
+   * counts it and answers as before unless told `refuse` (`realDescribes.ts`).
+   */
+  describes?: RealDescribesOptions;
 }
 
 /** A page of a query, as jsforce answers it. */
@@ -435,6 +454,8 @@ export class MemoryRemovalOrg implements RemovalOrg {
   protected readonly now: () => number;
   private readonly pageSize: (page: number, soql: string) => number;
   private readonly cursorLimit: number;
+  /** How it asks the real org's describes: see {@link MemoryOrgOptions.describes}. */
+  protected readonly realDescribes: RealDescribesOptions;
   /** Records whose delete the org refuses, with its answer. */
   readonly refuse = new Map<string, string>();
   /** Every delete asked, object and ids, in order. */
@@ -515,6 +536,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
     const pageSize = options.pageSize ?? PAGE_SIZE;
     this.pageSize = typeof pageSize === 'number' ? () => pageSize : pageSize;
     this.cursorLimit = options.cursorLimit ?? Number.POSITIVE_INFINITY;
+    this.realDescribes = options.describes ?? {};
   }
 
   /** The live rows of an object, by key. */
@@ -723,6 +745,8 @@ export class MemoryRemovalOrg implements RemovalOrg {
       /\bIN\s*\(\s*(SELECT\s+(\w+)\s+FROM\s+(\w+)(?:\s+WHERE\s+[^()]+)?)\s*\)/gi,
       (_whole, inner: string, column: string, object: string) => {
         const statement = parseSoql(inner);
+        const refused = this.realReadRefusal(statement);
+        if (refused) throw refused;
         const values = selectFrom(this.rowsFor(object, scanAll, inner), statement)
           .map((row) => row[column])
           .filter((value): value is string => typeof value === 'string');
@@ -755,6 +779,8 @@ export class MemoryRemovalOrg implements RemovalOrg {
         );
       }
     }
+    const real = this.realReadRefusal(statement);
+    if (real) throw real;
     const selected = selectFrom(this.rowsFor(statement.object, scanAll, soql), statement);
     const columns = statement.columns;
     if (columns === null) return { totalSize: selected.length, done: true, records: [] };
@@ -957,9 +983,37 @@ export class MemoryRemovalOrg implements RemovalOrg {
     };
   }
 
-  async update(_objectApiName: string, _records: Array<Record<string, unknown>>): Promise<unknown> {
+  /**
+   * What the real org's describes say of a read: its refusal to throw when
+   * told to refuse, nothing once counted otherwise.
+   */
+  private realReadRefusal(statement: ReturnType<typeof parseSoql>): Error | undefined {
+    return asTheOrg(
+      readRefusal(namedIn(statement), this.realDescribes.functions),
+      this.realDescribes,
+    );
+  }
+
+  /**
+   * What the real org's describes say of one record of an insert or an
+   * update: the error a REST collection answers for it when told to refuse,
+   * nothing once counted otherwise. What a subclass that writes asks first.
+   */
+  protected realWriteRefusal(
+    objectApiName: string,
+    kind: 'create' | 'update',
+    record: Readonly<Record<string, unknown>>,
+  ): { statusCode: string; message: string; fields: string[] } | undefined {
+    return writeAsTheOrg(objectApiName, kind, record, this.realDescribes);
+  }
+
+  /** An update that writes nothing, but answers a field the org refuses to write. */
+  async update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown> {
     this.requests++;
-    return [];
+    return records.flatMap((record) => {
+      const refused = this.realWriteRefusal(objectApiName, 'update', record);
+      return refused ? [{ id: record.Id, success: false, errors: [refused] }] : [];
+    });
   }
 
   async serverTime(): Promise<string> {

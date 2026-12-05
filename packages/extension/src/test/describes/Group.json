@@ -1,0 +1,21 @@
+{
+  "name": "Group",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Description": ["textarea", "create", "update", "filter", "sort"],
+    "DeveloperName": ["string", "create", "update", "filter", "group", "sort"],
+    "DoesIncludeBosses": ["boolean", "create", "update", "filter", "group", "sort"],
+    "DoesSendEmailToMembers": ["boolean", "create", "update", "filter", "group", "sort"],
+    "Email": ["email", "create", "update", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "Name": ["string", "create", "update", "filter", "group", "sort"],
+    "OwnerId": ["reference", "filter", "group", "sort"],
+    "RelatedId": ["reference", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "Type": ["picklist", "create", "filter", "group", "sort"]
+  }
+}

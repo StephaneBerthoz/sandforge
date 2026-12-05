@@ -20,10 +20,23 @@
  * Every read and every write is noted in order (`events`), as a write path's
  * order test counts them.
  *
+ * Its shapes give an object columns the real one may lack: every object keeps
+ * {@link TIED_DEFAULT_FIELDS} unless told. So once its own refusals are
+ * passed, a read and an update ask the real org's describes
+ * (`realDescribes.ts`) whether the org would take them; unless told
+ * (`describes`), it counts what the org would refuse and answers as before,
+ * and told `refuse`, it refuses as the org does.
+ *
  * Lives under `src/test/`: a helper, not a suite.
  */
 
 import { compositeOver } from './compositeOver.js';
+import {
+  asTheOrg,
+  readRefusal,
+  writeAsTheOrg,
+  type RealDescribesOptions,
+} from './realDescribes.js';
 
 /** A record of the fake org. */
 export type TiedRow = Record<string, unknown> & { Id: string };
@@ -89,7 +102,21 @@ export interface TiedOrgState {
 /** The org, its connection as a host gets it, and what a test reads of it. */
 export type TiedTargetOrg = TiedOrgState & { conn: ReturnType<typeof connOf> };
 
-function connOf(org: TiedOrgState, shapes: Map<string, TiedShape>, user: string) {
+/** How a tied org is set up. */
+export interface TiedOrgOptions {
+  /**
+   * What it does with a read or an update the real org's describes refuse:
+   * counts it and answers as before unless told `refuse` (`realDescribes.ts`).
+   */
+  describes?: RealDescribesOptions;
+}
+
+function connOf(
+  org: TiedOrgState,
+  shapes: Map<string, TiedShape>,
+  user: string,
+  describes: RealDescribesOptions,
+) {
   const fieldsOf = (object: string): string[] => {
     const shape = shapes.get(object) ?? {};
     return [...(shape.fields ?? TIED_DEFAULT_FIELDS), ...Object.keys(shape.references ?? {})];
@@ -147,6 +174,16 @@ function connOf(org: TiedOrgState, shapes: Map<string, TiedShape>, user: string)
         return op === '>=' ? time >= Date.parse(raw) : time <= Date.parse(raw);
       });
     }
+    // Asked once its own refusals are passed: what the survey counts is what it let through.
+    const filters = (where ? where.split(' AND ') : []).flatMap((term) => /^\w+/.exec(term) ?? []);
+    const real = asTheOrg(
+      readRefusal(
+        { object, select: names, where: filters, orderBy: ordered ? ['Id'] : [] },
+        describes.functions,
+      ),
+      describes,
+    );
+    if (real) throw real;
     if (ordered) kept.sort((a, b) => a.Id.localeCompare(b.Id));
     if (limit) kept = kept.slice(0, Number(limit));
     if (columns === 'COUNT()') return { totalSize: kept.length, done: true, records: [] };
@@ -274,6 +311,8 @@ function connOf(org: TiedOrgState, shapes: Map<string, TiedShape>, user: string)
       update: async (records: Array<Record<string, unknown>>) => {
         org.events.push('write');
         return records.map((record) => {
+          const refused = writeAsTheOrg(object, 'update', record, describes);
+          if (refused) return { id: record.Id, success: false, errors: [refused] };
           const row = (org.rows.get(object) ?? []).find((r) => r.Id === record.Id);
           if (row) {
             Object.assign(row, record, {
@@ -350,7 +389,7 @@ export function addSyncedQuote(org: TiedOrgState, user: string, at: string): Syn
 /**
  * An empty fake org whose session writes as `user`.
  */
-export function tiedTargetOrg(user: string): TiedTargetOrg {
+export function tiedTargetOrg(user: string, options: TiedOrgOptions = {}): TiedTargetOrg {
   const shapes = new Map<string, TiedShape>();
   const org: TiedOrgState = {
     rows: new Map(),
@@ -374,5 +413,5 @@ export function tiedTargetOrg(user: string): TiedTargetOrg {
       return (org.rows.get(object) ?? []).find((row) => row.Id === recordId);
     },
   };
-  return { ...org, conn: connOf(org, shapes, user) };
+  return { ...org, conn: connOf(org, shapes, user, options.describes ?? {}) };
 }

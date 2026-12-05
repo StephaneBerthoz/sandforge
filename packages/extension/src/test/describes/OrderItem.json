@@ -1,0 +1,27 @@
+{
+  "name": "OrderItem",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "AvailableQuantity": ["double", "filter", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CurrencyIsoCode": ["picklist", "filter", "group", "sort"],
+    "Description": ["string", "create", "update", "filter", "group", "sort"],
+    "EndDate": ["date", "create", "update", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "ListPrice": ["currency", "create", "filter", "sort"],
+    "OrderId": ["reference", "create", "filter", "group", "sort"],
+    "OrderItemNumber": ["string", "filter", "sort"],
+    "OriginalOrderItemId": ["reference", "create", "filter", "group", "sort"],
+    "PricebookEntryId": ["reference", "create", "filter", "group", "sort"],
+    "Product2Id": ["reference", "create", "filter", "group", "sort"],
+    "Quantity": ["double", "create", "update", "filter", "sort"],
+    "ServiceDate": ["date", "create", "update", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "TotalPrice": ["currency", "filter", "sort"],
+    "UnitPrice": ["currency", "create", "update", "filter", "sort"]
+  }
+}

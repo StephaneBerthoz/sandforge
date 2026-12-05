@@ -1,0 +1,17 @@
+{
+  "name": "OrderStatus",
+  "can": ["query"],
+  "fields": {
+    "ApiName": ["string", "filter", "group", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDefault": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "MasterLabel": ["string", "filter", "group", "sort"],
+    "SortOrder": ["int", "filter", "group", "sort"],
+    "StatusCode": ["picklist", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

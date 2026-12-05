@@ -1,0 +1,21 @@
+{
+  "name": "ObjectPermissions",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "ParentId": ["reference", "create", "filter", "group", "sort"],
+    "PermissionsCreate": ["boolean", "create", "update", "filter"],
+    "PermissionsDelete": ["boolean", "create", "update", "filter"],
+    "PermissionsEdit": ["boolean", "create", "update", "filter"],
+    "PermissionsModifyAllRecords": ["boolean", "create", "update", "filter"],
+    "PermissionsRead": ["boolean", "create", "update", "filter"],
+    "PermissionsViewAllFields": ["boolean", "create", "update", "filter"],
+    "PermissionsViewAllRecords": ["boolean", "create", "update", "filter"],
+    "SobjectType": ["picklist", "create", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

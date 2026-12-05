@@ -1,0 +1,28 @@
+{
+  "name": "FeedComment",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CommentBody": ["textarea", "create", "update", "filter", "sort"],
+    "CommentType": ["picklist", "create", "filter", "group", "sort"],
+    "CreatedById": ["reference", "create", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "create", "filter", "sort"],
+    "FeedItemId": ["reference", "create", "filter", "group", "sort"],
+    "HasEntityLinks": ["boolean", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "InsertedById": ["reference", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "IsRichText": ["boolean", "create", "update", "filter", "group", "sort"],
+    "IsVerified": ["boolean", "filter", "group", "sort"],
+    "LastEditById": ["reference", "create", "filter", "group", "sort"],
+    "LastEditDate": ["datetime", "create", "filter", "sort"],
+    "ParentId": ["reference", "filter", "group", "sort"],
+    "RelatedRecordId": ["reference", "create", "group", "sort"],
+    "Revision": ["int", "create", "filter", "group", "sort"],
+    "Status": ["picklist", "create", "update", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "ThreadChildrenCount": ["int", "create", "filter", "group", "sort"],
+    "ThreadLastUpdatedDate": ["datetime", "create", "filter", "sort"],
+    "ThreadLevel": ["int", "create", "filter", "group", "sort"],
+    "ThreadParentId": ["reference", "create", "filter", "group", "sort"]
+  }
+}

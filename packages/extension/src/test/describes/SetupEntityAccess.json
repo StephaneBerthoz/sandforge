@@ -1,0 +1,11 @@
+{
+  "name": "SetupEntityAccess",
+  "can": ["query", "create", "delete"],
+  "fields": {
+    "Id": ["id", "filter", "group", "sort"],
+    "ParentId": ["reference", "create", "filter", "group", "sort"],
+    "SetupEntityId": ["reference", "create", "filter", "group", "sort"],
+    "SetupEntityType": ["picklist", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

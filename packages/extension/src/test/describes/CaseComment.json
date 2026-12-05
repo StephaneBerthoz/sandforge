@@ -1,0 +1,17 @@
+{
+  "name": "CaseComment",
+  "can": ["query", "create", "update", "delete", "undelete"],
+  "fields": {
+    "CommentBody": ["textarea", "create", "update", "filter", "sort"],
+    "CommentBodyRichtext": ["textarea", "create", "update"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "IsPublished": ["boolean", "create", "update", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "ParentId": ["reference", "create", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

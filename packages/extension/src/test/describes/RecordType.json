@@ -1,0 +1,20 @@
+{
+  "name": "RecordType",
+  "can": ["query", "create", "update"],
+  "fields": {
+    "BusinessProcessId": ["reference", "create", "update", "filter", "group", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Description": ["string", "create", "update", "filter", "group", "sort"],
+    "DeveloperName": ["string", "create", "update", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsActive": ["boolean", "update", "filter", "group", "sort"],
+    "IsPersonType": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "Name": ["string", "create", "update", "filter", "group", "sort"],
+    "NamespacePrefix": ["string", "filter", "group", "sort"],
+    "SobjectType": ["picklist", "create", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

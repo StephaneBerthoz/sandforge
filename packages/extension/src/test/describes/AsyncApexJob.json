@@ -1,0 +1,22 @@
+{
+  "name": "AsyncApexJob",
+  "can": ["query"],
+  "fields": {
+    "ApexClassId": ["reference", "filter", "group", "sort"],
+    "CompletedDate": ["datetime", "filter", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CronTriggerId": ["reference", "filter", "group", "sort"],
+    "ExtendedStatus": ["string", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "JobItemsProcessed": ["int", "filter", "group", "sort"],
+    "JobType": ["picklist", "filter", "group", "sort"],
+    "LastProcessed": ["string", "filter", "group", "sort"],
+    "LastProcessedOffset": ["int", "filter", "group", "sort"],
+    "MethodName": ["string", "filter", "group", "sort"],
+    "NumberOfErrors": ["int", "filter", "group", "sort"],
+    "ParentJobId": ["reference", "filter", "group", "sort"],
+    "Status": ["picklist", "filter", "group", "sort"],
+    "TotalJobItems": ["int", "filter", "group", "sort"]
+  }
+}

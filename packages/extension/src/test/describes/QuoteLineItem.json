@@ -1,0 +1,30 @@
+{
+  "name": "QuoteLineItem",
+  "can": ["query", "create", "update", "delete", "undelete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CurrencyIsoCode": ["picklist", "filter", "group", "sort"],
+    "Description": ["string", "create", "update", "filter", "group", "sort"],
+    "Discount": ["percent", "create", "update", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "LastReferencedDate": ["datetime", "filter", "sort"],
+    "LastViewedDate": ["datetime", "filter", "sort"],
+    "LineNumber": ["string", "filter", "sort"],
+    "ListPrice": ["currency", "filter", "sort"],
+    "OpportunityLineItemId": ["reference", "create", "filter", "group", "sort"],
+    "PricebookEntryId": ["reference", "create", "filter", "group", "sort"],
+    "Product2Id": ["reference", "create", "filter", "group", "sort"],
+    "Quantity": ["double", "create", "update", "filter", "sort"],
+    "QuoteId": ["reference", "create", "filter", "group", "sort"],
+    "ServiceDate": ["date", "create", "update", "filter", "group", "sort"],
+    "SortOrder": ["int", "create", "update", "filter", "group", "sort"],
+    "Subtotal": ["currency", "filter", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "TotalPrice": ["currency", "filter", "sort"],
+    "UnitPrice": ["currency", "create", "update", "filter", "sort"]
+  }
+}

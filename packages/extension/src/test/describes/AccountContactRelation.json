@@ -1,0 +1,21 @@
+{
+  "name": "AccountContactRelation",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "AccountId": ["reference", "create", "filter", "group", "sort"],
+    "ContactId": ["reference", "create", "filter", "group", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CurrencyIsoCode": ["picklist", "create", "update", "filter", "group", "sort"],
+    "EndDate": ["date", "create", "update", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsActive": ["boolean", "create", "update", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "IsDirect": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "Roles": ["multipicklist", "create", "update", "filter"],
+    "StartDate": ["date", "create", "update", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

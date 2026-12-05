@@ -1,0 +1,22 @@
+{
+  "name": "PricebookEntry",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CurrencyIsoCode": ["picklist", "create", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsActive": ["boolean", "create", "update", "filter", "group", "sort"],
+    "IsArchived": ["boolean", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "Name": ["string", "filter", "group", "sort"],
+    "Pricebook2Id": ["reference", "create", "filter", "group", "sort"],
+    "Product2Id": ["reference", "create", "filter", "group", "sort"],
+    "ProductCode": ["string", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "UnitPrice": ["currency", "create", "update", "filter", "sort"],
+    "UseStandardPrice": ["boolean", "create", "update", "filter", "group", "sort"]
+  }
+}

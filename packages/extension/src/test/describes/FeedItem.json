@@ -1,0 +1,32 @@
+{
+  "name": "FeedItem",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "BestCommentId": ["reference", "filter", "group", "sort"],
+    "Body": ["textarea", "create", "update", "sort"],
+    "CommentCount": ["int", "filter", "group", "sort"],
+    "CreatedById": ["reference", "create", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "create", "filter", "sort"],
+    "HasContent": ["boolean", "filter", "group", "sort"],
+    "HasFeedEntity": ["boolean", "filter", "group", "sort"],
+    "HasLink": ["boolean", "filter", "group", "sort"],
+    "HasVerifiedComment": ["boolean", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "InsertedById": ["reference", "filter", "group", "sort"],
+    "IsClosed": ["boolean", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "IsRichText": ["boolean", "create", "update", "filter", "group", "sort"],
+    "LastEditById": ["reference", "create", "filter", "group", "sort"],
+    "LastEditDate": ["datetime", "create", "filter", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "LikeCount": ["int", "filter", "group", "sort"],
+    "LinkUrl": ["url", "create", "sort"],
+    "ParentId": ["reference", "create", "filter", "group", "sort"],
+    "RelatedRecordId": ["reference", "create", "group", "sort"],
+    "Revision": ["int", "create", "filter", "group", "sort"],
+    "Status": ["picklist", "create", "update", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "Title": ["string", "create", "update", "filter", "group", "sort"],
+    "Type": ["picklist", "create", "filter", "group", "sort"]
+  }
+}

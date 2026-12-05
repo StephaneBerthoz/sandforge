@@ -1,0 +1,21 @@
+{
+  "name": "Attachment",
+  "can": ["query", "create", "update", "delete", "undelete"],
+  "fields": {
+    "Body": ["base64", "create", "update"],
+    "BodyLength": ["int", "filter", "group", "sort"],
+    "ContentType": ["string", "create", "update", "filter", "group", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Description": ["textarea", "create", "update", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "IsPrivate": ["boolean", "create", "update", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "Name": ["string", "create", "update", "filter", "group", "sort"],
+    "OwnerId": ["reference", "create", "update", "filter", "group", "sort"],
+    "ParentId": ["reference", "create", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

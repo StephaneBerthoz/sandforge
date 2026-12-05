@@ -1,0 +1,16 @@
+{
+  "name": "EmailMessageRelation",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "EmailMessageId": ["reference", "create", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "RelationAddress": ["string", "create", "filter", "group", "sort"],
+    "RelationId": ["reference", "create", "update", "filter", "group", "sort"],
+    "RelationObjectType": ["string", "filter", "group", "sort"],
+    "RelationType": ["picklist", "create", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

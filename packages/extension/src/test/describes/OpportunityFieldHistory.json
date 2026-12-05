@@ -1,0 +1,15 @@
+{
+  "name": "OpportunityFieldHistory",
+  "can": ["query"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "DataType": ["picklist", "filter", "group", "sort"],
+    "Field": ["picklist", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "NewValue": ["anyType", "sort"],
+    "OldValue": ["anyType", "sort"],
+    "OpportunityId": ["reference", "filter", "group", "sort"]
+  }
+}

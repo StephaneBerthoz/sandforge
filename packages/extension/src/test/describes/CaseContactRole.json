@@ -1,0 +1,16 @@
+{
+  "name": "CaseContactRole",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CasesId": ["reference", "create", "filter", "group", "sort"],
+    "ContactId": ["reference", "create", "update", "filter", "group", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "Role": ["picklist", "create", "update", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

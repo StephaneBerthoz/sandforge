@@ -1,0 +1,29 @@
+{
+  "name": "OpportunityLineItem",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CurrencyIsoCode": ["picklist", "filter", "group", "sort"],
+    "Description": ["string", "create", "update", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "LastReferencedDate": ["datetime", "filter", "sort"],
+    "LastSyncTime": ["datetime", "filter", "sort"],
+    "LastViewedDate": ["datetime", "filter", "sort"],
+    "ListPrice": ["currency", "filter", "sort"],
+    "Name": ["string", "filter", "sort"],
+    "OpportunityId": ["reference", "create", "filter", "group", "sort"],
+    "PricebookEntryId": ["reference", "create", "filter", "group", "sort"],
+    "Product2Id": ["reference", "create", "filter", "group", "sort"],
+    "ProductCode": ["string", "filter", "group", "sort"],
+    "Quantity": ["double", "create", "update", "filter", "sort"],
+    "ServiceDate": ["date", "create", "update", "filter", "group", "sort"],
+    "SortOrder": ["int", "create", "update", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "TotalPrice": ["currency", "create", "update", "filter", "sort"],
+    "UnitPrice": ["currency", "create", "update", "filter", "sort"]
+  }
+}

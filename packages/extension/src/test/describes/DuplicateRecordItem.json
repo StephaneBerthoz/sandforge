@@ -1,0 +1,17 @@
+{
+  "name": "DuplicateRecordItem",
+  "can": ["query", "create", "update", "delete", "undelete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CurrencyIsoCode": ["picklist", "create", "update", "filter", "group", "sort"],
+    "DuplicateRecordSetId": ["reference", "create", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "Name": ["string", "filter", "sort"],
+    "RecordId": ["reference", "create", "update", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

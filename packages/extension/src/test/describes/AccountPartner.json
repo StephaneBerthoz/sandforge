@@ -1,0 +1,19 @@
+{
+  "name": "AccountPartner",
+  "can": ["query", "create", "delete"],
+  "fields": {
+    "AccountFromId": ["reference", "create", "filter", "group", "sort"],
+    "AccountToId": ["reference", "create", "filter", "group", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "IsPrimary": ["boolean", "create", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "OpportunityId": ["reference", "create", "filter", "group", "sort"],
+    "ReversePartnerId": ["reference", "filter", "group", "sort"],
+    "Role": ["picklist", "create", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "DatedConversionRate",
+  "can": ["query"],
+  "fields": {
+    "ConversionRate": ["double", "filter", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsoCode": ["picklist", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "NextStartDate": ["date", "filter", "group", "sort"],
+    "StartDate": ["date", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

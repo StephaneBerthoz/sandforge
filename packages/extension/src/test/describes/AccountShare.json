@@ -1,0 +1,17 @@
+{
+  "name": "AccountShare",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "AccountAccessLevel": ["picklist", "create", "update", "filter", "group", "sort"],
+    "AccountId": ["reference", "create", "filter", "group", "sort"],
+    "CaseAccessLevel": ["picklist", "create", "update", "filter", "group", "sort"],
+    "ContactAccessLevel": ["picklist", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "OpportunityAccessLevel": ["picklist", "create", "update", "filter", "group", "sort"],
+    "RowCause": ["picklist", "create", "filter", "group", "sort"],
+    "UserOrGroupId": ["reference", "create", "filter", "group", "sort"]
+  }
+}

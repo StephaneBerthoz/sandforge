@@ -1,0 +1,17 @@
+{
+  "name": "CaseTeamMember",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "MemberId": ["reference", "create", "filter", "group", "sort"],
+    "ParentId": ["reference", "create", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "TeamRoleId": ["reference", "create", "update", "filter", "group", "sort"],
+    "TeamTemplateId": ["reference", "filter", "group", "sort"],
+    "TeamTemplateMemberId": ["reference", "filter", "group", "sort"]
+  }
+}

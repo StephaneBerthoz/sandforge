@@ -1,0 +1,21 @@
+{
+  "name": "DuplicateRule",
+  "can": ["query"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "DeveloperName": ["string", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsActive": ["boolean", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "Language": ["picklist", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "LastViewedDate": ["datetime", "filter", "sort"],
+    "MasterLabel": ["string", "filter", "group", "sort"],
+    "NamespacePrefix": ["string", "filter", "group", "sort"],
+    "SobjectSubtype": ["picklist", "filter", "group", "sort"],
+    "SobjectType": ["picklist", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

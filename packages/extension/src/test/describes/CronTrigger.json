@@ -1,0 +1,20 @@
+{
+  "name": "CronTrigger",
+  "can": ["query"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CronExpression": ["string", "filter", "group", "sort"],
+    "CronJobDetailId": ["reference", "filter", "group", "sort"],
+    "EndTime": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "NextFireTime": ["datetime", "filter", "sort"],
+    "OwnerId": ["reference", "filter", "group", "sort"],
+    "PreviousFireTime": ["datetime", "filter", "sort"],
+    "StartTime": ["datetime", "filter", "sort"],
+    "State": ["string", "filter", "group", "sort"],
+    "TimeZoneSidKey": ["picklist", "filter", "group", "sort"],
+    "TimesTriggered": ["int", "filter", "group", "sort"]
+  }
+}

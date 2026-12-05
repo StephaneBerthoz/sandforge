@@ -1,0 +1,433 @@
+/**
+ * What a real org refuses, from its describes: one table of facts the fake
+ * orgs of the tests consult, rather than each knowing its own part of
+ * Salesforce.
+ *
+ * The fake orgs were written by hand and accepted what Salesforce refuses
+ * unless a test said otherwise. A file link keeps no creator and no creation
+ * date: one fake knew it, the read after a run's test did not, and the line
+ * that says the target's automation made nothing could never be printed on a
+ * real org. A feed item keeps no last modifier: a read that asked for it
+ * passed every test and fell back, live, to a stamp that kept 404
+ * opportunities a removal had to give back.
+ *
+ * `describes/` holds the describes of the standard objects the modules read
+ * and write, captured once by `scripts/capture-describes.mjs` from a scratch
+ * org with person accounts and multiple currencies, at the API version its
+ * `index.json` names; an object that org did not have is listed there as
+ * absent. Each keeps its standard fields only, as its type followed by the
+ * flags it holds (`create`, `update`, `filter`, `group`, `sort`). From them a
+ * read or a write is refused as the org refuses it:
+ *
+ * - a standard column the object does not have, `INVALID_FIELD`, in any
+ *   clause of a read and in a write;
+ * - a field the org will not filter, sort or group by, in that clause;
+ * - a field it will not let a user set at an insert, or change at an update,
+ *   `INVALID_FIELD_FOR_INSERT_UPDATE`, every such field of the record named.
+ *
+ * It judges no custom field (a name with `__`), no relationship path and no
+ * object the catalogue does not hold: a fake org's custom objects and fields
+ * are the test's to say. The fields that come with an org function — person
+ * accounts, multiple currencies, state and country picklists — are switches,
+ * on unless told: what one org has another may not, and it refuses only what
+ * no org accepts. The state and country codes are not in the catalogue, whose
+ * org had no such picklists: a code is read as its text field is written,
+ * wherever the object holds the text.
+ *
+ * A fake org consults it in one of two modes. In `refuse`, it answers the
+ * org's refusal. In `survey`, the mode of every fake org unless a test says
+ * otherwise, it answers as it did and counts what the org would have refused,
+ * against the test file it served (`surveyed`), and, when
+ * `SANDFORGE_DESCRIBES_SURVEY` names a file, adds a line there for each: what
+ * a run of many test files reads to say, by file, how many refusals each
+ * would have met. A fake consults it once its own refusals are passed, so
+ * what the survey counts is what the fake accepted and the org would not.
+ *
+ * Lives under `src/test/`: a helper, not a suite.
+ */
+
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { expect } from 'vitest';
+
+/** A flag of a field, as the catalogue words its describe's key. */
+export type RealFieldFlag = 'create' | 'update' | 'filter' | 'group' | 'sort';
+
+/** An object of the catalogue: what a user may do with its records, and its standard fields. */
+export interface RealDescribe {
+  readonly name: string;
+  readonly can: readonly string[];
+  /** By field name: its type, then the flags it holds. */
+  readonly fields: Readonly<Record<string, readonly string[]>>;
+}
+
+/** The org functions some standard fields come with. */
+export interface OrgFunctions {
+  readonly personAccounts: boolean;
+  readonly multiCurrency: boolean;
+  readonly stateAndCountryPicklists: boolean;
+}
+
+/** Every function on: an org that has them all refuses only what no org accepts. */
+const EVERY_FUNCTION: OrgFunctions = {
+  personAccounts: true,
+  multiCurrency: true,
+  stateAndCountryPicklists: true,
+};
+
+/** What a fake org does with what the org would refuse. */
+export type RealDescribesMode = 'survey' | 'refuse';
+
+/** The mode of every fake org unless a test tells it otherwise. */
+export const REAL_DESCRIBES_MODE: RealDescribesMode = 'survey';
+
+/** How a fake org consults the catalogue. */
+export interface RealDescribesOptions {
+  readonly mode?: RealDescribesMode;
+  readonly functions?: Partial<OrgFunctions>;
+}
+
+/** Where a field meets the org: a clause of a read, or a write. */
+export type RealClause = 'select' | 'where' | 'orderBy' | 'groupBy' | 'create' | 'update';
+
+/** What a read names, clause by clause. */
+export interface RealRead {
+  readonly object: string;
+  readonly select: readonly string[];
+  readonly where?: readonly string[];
+  readonly orderBy?: readonly string[];
+  readonly groupBy?: readonly string[];
+}
+
+/** A refusal the org would answer, in its words. */
+export interface RealRefusal {
+  readonly object: string;
+  readonly fields: readonly string[];
+  readonly meets: RealClause;
+  readonly errorCode: string;
+  readonly message: string;
+}
+
+/** A refusal a fake org let pass, as the survey counts it. */
+export interface SurveyedRefusal {
+  /** The test file it served, from the package's folder, with `/`. */
+  readonly testFile: string;
+  readonly object: string;
+  readonly fields: readonly string[];
+  readonly meets: RealClause;
+  readonly errorCode: string;
+}
+
+/** The variable that names the file a survey adds its lines to. */
+export const SURVEY_FILE_VARIABLE = 'SANDFORGE_DESCRIBES_SURVEY';
+
+/** The most refusals {@link surveyed} keeps: a file of thousands of reads would hold them all. */
+const SURVEY_KEPT = 1_000;
+
+const CATALOGUE = join(__dirname, 'describes');
+const PACKAGE = join(__dirname, '..', '..');
+
+/** The catalogue's index: the objects it holds, and those its org did not have. */
+interface CatalogueIndex {
+  readonly objects: readonly string[];
+}
+
+/** A field as a check reads it: its name as described, its type and its flags. */
+interface HeldField {
+  readonly name: string;
+  readonly type: string;
+  readonly flags: ReadonlySet<string>;
+}
+
+/** An object as a check reads it: its describe and its fields by lower-cased name. */
+interface HeldObject {
+  readonly describe: RealDescribe;
+  readonly fields: ReadonlyMap<string, HeldField>;
+}
+
+let index: ReadonlyMap<string, string> | undefined;
+const held = new Map<string, HeldObject>();
+const survey: SurveyedRefusal[] = [];
+
+/** The objects of the catalogue, by lower-cased name. */
+function objectNames(): ReadonlyMap<string, string> {
+  if (!index) {
+    const read = JSON.parse(readFileSync(join(CATALOGUE, 'index.json'), 'utf8')) as CatalogueIndex;
+    index = new Map(read.objects.map((name) => [name.toLowerCase(), name]));
+  }
+  return index;
+}
+
+/** An object of the catalogue as a check reads it, or none. */
+function heldObject(object: string): HeldObject | undefined {
+  const name = objectNames().get(object.toLowerCase());
+  if (name === undefined) return undefined;
+  let found = held.get(name);
+  if (!found) {
+    const file = join(CATALOGUE, `${name}.json`);
+    if (!existsSync(file)) return undefined;
+    const describe = JSON.parse(readFileSync(file, 'utf8')) as RealDescribe;
+    found = {
+      describe,
+      fields: new Map(
+        Object.entries(describe.fields).map(([fieldName, [type, ...flags]]) => [
+          fieldName.toLowerCase(),
+          { name: fieldName, type, flags: new Set(flags) },
+        ]),
+      ),
+    };
+    held.set(name, found);
+  }
+  return found;
+}
+
+/** The describe of a standard object as a real org answered it, or none when the catalogue lacks it. */
+export function realDescribe(object: string): RealDescribe | undefined {
+  return heldObject(object)?.describe;
+}
+
+/** The fields of Account that come with person accounts beside those named `Person…`. */
+const PERSON_ACCOUNT_FIELDS = new Set([
+  'ispersonaccount',
+  'firstname',
+  'lastname',
+  'middlename',
+  'suffix',
+  'salutation',
+]);
+
+/** The objects that come with multiple currencies. */
+const CURRENCY_OBJECTS = new Set(['currencytype', 'datedconversionrate']);
+
+/** The org function a standard field comes with, or none. */
+function functionOf(object: string, field: string): keyof OrgFunctions | undefined {
+  const lower = field.toLowerCase();
+  if (lower === 'currencyisocode') return 'multiCurrency';
+  const owner = object.toLowerCase();
+  if (owner === 'account' && (lower.startsWith('person') || PERSON_ACCOUNT_FIELDS.has(lower))) {
+    return 'personAccounts';
+  }
+  if (owner === 'contact' && lower === 'ispersonaccount') return 'personAccounts';
+  if (owner === 'recordtype' && lower === 'ispersontype') return 'personAccounts';
+  return undefined;
+}
+
+/**
+ * A field of `found` as the org with `functions` holds it, or none: one of
+ * its describe unless the function it comes with is off, or a state or
+ * country code where the object holds its text and the picklists are on.
+ */
+function fieldOf(found: HeldObject, field: string, functions: OrgFunctions): HeldField | undefined {
+  const known = found.fields.get(field.toLowerCase());
+  if (known) {
+    const needs = functionOf(found.describe.name, known.name);
+    return needs === undefined || functions[needs] ? known : undefined;
+  }
+  const code = /^(.*(?:State|Country))Code$/i.exec(field);
+  const text = code ? found.fields.get(code[1].toLowerCase()) : undefined;
+  if (!text || !functions.stateAndCountryPicklists) return undefined;
+  const needs = functionOf(found.describe.name, text.name);
+  if (needs !== undefined && !functions[needs]) return undefined;
+  const writes = [...text.flags].filter((flag) => flag === 'create' || flag === 'update');
+  return {
+    name: field,
+    type: 'picklist',
+    flags: new Set([...writes, 'filter', 'group', 'sort']),
+  };
+}
+
+/** Whether a field is one the catalogue judges: standard, and no path or function. */
+function judged(field: string): boolean {
+  return !field.includes('__') && !field.includes('.') && !field.includes('(');
+}
+
+/** The words of the org's refusal of a column an object does not have, in a read. */
+function noSuchColumn(object: string, field: string): string {
+  return (
+    `No such column '${field}' on entity '${object}'. If you are attempting to use a custom ` +
+    "field, be sure to append the '__c' after the custom field name. Please reference your " +
+    'WSDL or the describe call for the appropriate names.'
+  );
+}
+
+/** The flag a clause of a read asks of a field, and the org's words when it lacks it. */
+const CLAUSE_FLAGS: ReadonlyArray<{
+  clause: 'where' | 'orderBy' | 'groupBy';
+  flag: RealFieldFlag;
+  words: (field: string) => string;
+}> = [
+  {
+    clause: 'where',
+    flag: 'filter',
+    words: (f) => `field '${f}' can not be filtered in query call`,
+  },
+  {
+    clause: 'orderBy',
+    flag: 'sort',
+    words: (f) => `field '${f}' can not be sorted in a query call`,
+  },
+  {
+    clause: 'groupBy',
+    flag: 'group',
+    words: (f) => `field '${f}' can not be grouped in a query call`,
+  },
+];
+
+/**
+ * The org's refusal of a read, or none: the first it meets, as the org
+ * answers one. See the module's comment for what it judges.
+ */
+export function readRefusal(
+  read: RealRead,
+  functions: Partial<OrgFunctions> = {},
+): RealRefusal | undefined {
+  const org = { ...EVERY_FUNCTION, ...functions };
+  if (CURRENCY_OBJECTS.has(read.object.toLowerCase()) && !org.multiCurrency) {
+    return {
+      object: read.object,
+      fields: [],
+      meets: 'select',
+      errorCode: 'INVALID_TYPE',
+      message: `sObject type '${read.object}' is not supported.`,
+    };
+  }
+  const found = heldObject(read.object);
+  if (!found) return undefined;
+  const clauses: Array<[RealClause, readonly string[]]> = [
+    ['select', read.select],
+    ['where', read.where ?? []],
+    ['orderBy', read.orderBy ?? []],
+    ['groupBy', read.groupBy ?? []],
+  ];
+  for (const [meets, fields] of clauses) {
+    for (const field of fields.filter(judged)) {
+      const known = fieldOf(found, field, org);
+      if (!known) {
+        return {
+          object: read.object,
+          fields: [field],
+          meets,
+          errorCode: 'INVALID_FIELD',
+          message: noSuchColumn(read.object, field),
+        };
+      }
+      const asked = CLAUSE_FLAGS.find((one) => one.clause === meets);
+      if (asked && !known.flags.has(asked.flag)) {
+        return {
+          object: read.object,
+          fields: [field],
+          meets,
+          errorCode: 'INVALID_FIELD',
+          message: asked.words(field),
+        };
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The org's refusal of one record of an insert or an update, or none: a
+ * column the object does not have first, then every field it will not let a
+ * user write so, named together. An update's `Id` and a record's `attributes`
+ * are not fields it writes.
+ */
+export function writeRefusal(
+  object: string,
+  kind: 'create' | 'update',
+  record: Readonly<Record<string, unknown>>,
+  functions: Partial<OrgFunctions> = {},
+): RealRefusal | undefined {
+  const found = heldObject(object);
+  if (!found) return undefined;
+  const org = { ...EVERY_FUNCTION, ...functions };
+  const written = Object.keys(record).filter(
+    (field) => field !== 'attributes' && !(kind === 'update' && field === 'Id') && judged(field),
+  );
+  const unknown = written.find((field) => !fieldOf(found, field, org));
+  if (unknown !== undefined) {
+    return {
+      object,
+      fields: [unknown],
+      meets: kind,
+      errorCode: 'INVALID_FIELD',
+      message: `No such column '${unknown}' on sobject of type ${object}`,
+    };
+  }
+  const flag: RealFieldFlag = kind;
+  const readOnly = written.filter((field) => !fieldOf(found, field, org)?.flags.has(flag));
+  if (readOnly.length === 0) return undefined;
+  return {
+    object,
+    fields: readOnly,
+    meets: kind,
+    errorCode: 'INVALID_FIELD_FOR_INSERT_UPDATE',
+    message:
+      `Unable to create/update fields: ${readOnly.join(', ')}. Please check the security ` +
+      'settings of this field and verify that it is read/write for your profile or permission set.',
+  };
+}
+
+/** The test file running now, from the package's folder, with `/`; `unknown` outside a test. */
+function testFileNow(): string {
+  const path = expect.getState().testPath;
+  return path ? relative(PACKAGE, path).split(sep).join('/') : 'unknown';
+}
+
+/**
+ * What a fake org does with `refusal` in `options`' mode: in `refuse`, the
+ * error to throw, as jsforce rejects with the org's — its code on `errorCode`
+ * and `name`, and in `data`; in `survey`, nothing, once the refusal is
+ * counted.
+ */
+export function asTheOrg(
+  refusal: RealRefusal | undefined,
+  options: RealDescribesOptions = {},
+): Error | undefined {
+  if (!refusal) return undefined;
+  if ((options.mode ?? REAL_DESCRIBES_MODE) === 'refuse') {
+    const { errorCode, message } = refusal;
+    return Object.assign(new Error(message), {
+      name: errorCode,
+      errorCode,
+      data: { errorCode, message },
+    });
+  }
+  const line: SurveyedRefusal = {
+    testFile: testFileNow(),
+    object: refusal.object,
+    fields: refusal.fields,
+    meets: refusal.meets,
+    errorCode: refusal.errorCode,
+  };
+  if (survey.length < SURVEY_KEPT) survey.push(line);
+  const file = process.env[SURVEY_FILE_VARIABLE];
+  if (file) appendFileSync(file, `${JSON.stringify(line)}\n`);
+  return undefined;
+}
+
+/**
+ * What a fake org answers for one record of a write, in `options`' mode: the
+ * org's error for that record in `refuse`, as a REST collection names it;
+ * nothing in `survey`, once counted, or when the org takes it.
+ */
+export function writeAsTheOrg(
+  object: string,
+  kind: 'create' | 'update',
+  record: Readonly<Record<string, unknown>>,
+  options: RealDescribesOptions = {},
+): { statusCode: string; message: string; fields: string[] } | undefined {
+  const refusal = writeRefusal(object, kind, record, options.functions);
+  if (!asTheOrg(refusal, options) || !refusal) return undefined;
+  return { statusCode: refusal.errorCode, message: refusal.message, fields: [...refusal.fields] };
+}
+
+/** The refusals the fake orgs let pass since {@link forgetSurvey}, in order, up to a thousand. */
+export function surveyed(): readonly SurveyedRefusal[] {
+  return [...survey];
+}
+
+/** Forget the refusals counted so far. */
+export function forgetSurvey(): void {
+  survey.length = 0;
+}

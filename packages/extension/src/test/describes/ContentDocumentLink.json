@@ -1,0 +1,13 @@
+{
+  "name": "ContentDocumentLink",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "ContentDocumentId": ["reference", "create", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "LinkedEntityId": ["reference", "create", "filter", "group", "sort"],
+    "ShareType": ["picklist", "create", "update", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "Visibility": ["picklist", "create", "update", "filter", "group", "sort"]
+  }
+}

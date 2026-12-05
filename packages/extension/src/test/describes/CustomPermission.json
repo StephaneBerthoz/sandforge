@@ -1,0 +1,21 @@
+{
+  "name": "CustomPermission",
+  "can": ["query"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Description": ["textarea", "filter", "group", "sort"],
+    "DeveloperName": ["string", "filter", "group", "sort"],
+    "ExternalClientApplicationId": ["reference", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "IsLicensed": ["boolean", "filter", "group", "sort"],
+    "IsProtected": ["boolean", "filter", "group", "sort"],
+    "Language": ["picklist", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "MasterLabel": ["string", "filter", "group", "sort"],
+    "NamespacePrefix": ["string", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

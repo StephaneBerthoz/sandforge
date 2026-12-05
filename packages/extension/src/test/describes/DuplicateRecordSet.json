@@ -1,0 +1,19 @@
+{
+  "name": "DuplicateRecordSet",
+  "can": ["query", "create", "update", "delete", "undelete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CurrencyIsoCode": ["picklist", "create", "update", "filter", "group", "sort"],
+    "DuplicateRuleId": ["reference", "create", "update", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "LastReferencedDate": ["datetime", "filter", "sort"],
+    "LastViewedDate": ["datetime", "filter", "sort"],
+    "Name": ["string", "filter", "sort"],
+    "RecordCount": ["int", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

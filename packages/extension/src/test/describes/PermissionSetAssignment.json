@@ -1,0 +1,14 @@
+{
+  "name": "PermissionSetAssignment",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "AssigneeId": ["reference", "create", "filter", "group", "sort"],
+    "ExpirationDate": ["datetime", "create", "update", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsActive": ["boolean", "filter", "group", "sort"],
+    "IsRevoked": ["boolean", "update", "filter", "group", "sort"],
+    "PermissionSetGroupId": ["reference", "create", "filter", "group", "sort"],
+    "PermissionSetId": ["reference", "create", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

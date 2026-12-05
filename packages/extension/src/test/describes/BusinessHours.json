@@ -1,0 +1,31 @@
+{
+  "name": "BusinessHours",
+  "can": ["query", "create", "update"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "FridayEndTime": ["time", "create", "update", "filter", "sort"],
+    "FridayStartTime": ["time", "create", "update", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsActive": ["boolean", "create", "update", "filter", "group", "sort"],
+    "IsDefault": ["boolean", "create", "update", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "LastViewedDate": ["datetime", "filter", "sort"],
+    "MondayEndTime": ["time", "create", "update", "filter", "sort"],
+    "MondayStartTime": ["time", "create", "update", "filter", "sort"],
+    "Name": ["string", "create", "update", "filter", "group", "sort"],
+    "SaturdayEndTime": ["time", "create", "update", "filter", "sort"],
+    "SaturdayStartTime": ["time", "create", "update", "filter", "sort"],
+    "SundayEndTime": ["time", "create", "update", "filter", "sort"],
+    "SundayStartTime": ["time", "create", "update", "filter", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "ThursdayEndTime": ["time", "create", "update", "filter", "sort"],
+    "ThursdayStartTime": ["time", "create", "update", "filter", "sort"],
+    "TimeZoneSidKey": ["picklist", "create", "update", "filter", "group", "sort"],
+    "TuesdayEndTime": ["time", "create", "update", "filter", "sort"],
+    "TuesdayStartTime": ["time", "create", "update", "filter", "sort"],
+    "WednesdayEndTime": ["time", "create", "update", "filter", "sort"],
+    "WednesdayStartTime": ["time", "create", "update", "filter", "sort"]
+  }
+}

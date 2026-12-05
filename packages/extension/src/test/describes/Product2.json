@@ -1,0 +1,28 @@
+{
+  "name": "Product2",
+  "can": ["query", "create", "update", "delete", "undelete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "CurrencyIsoCode": ["picklist", "create", "update", "filter", "group", "sort"],
+    "Description": ["textarea", "create", "update", "filter", "sort"],
+    "DisplayUrl": ["url", "create", "update", "filter", "sort"],
+    "ExternalDataSourceId": ["reference", "create", "update", "filter", "group", "sort"],
+    "ExternalId": ["string", "create", "update", "filter", "group", "sort"],
+    "Family": ["picklist", "create", "update", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsActive": ["boolean", "create", "update", "filter", "group", "sort"],
+    "IsArchived": ["boolean", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "IsSerialized": ["boolean", "create", "update", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "LastReferencedDate": ["datetime", "filter", "sort"],
+    "LastViewedDate": ["datetime", "filter", "sort"],
+    "Name": ["string", "create", "update", "filter", "group", "sort"],
+    "ProductCode": ["string", "create", "update", "filter", "group", "sort"],
+    "QuantityUnitOfMeasure": ["picklist", "create", "update", "filter", "group", "sort"],
+    "StockKeepingUnit": ["string", "create", "update", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "GroupMember",
+  "can": ["query", "create", "delete"],
+  "fields": {
+    "GroupId": ["reference", "create", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "UserOrGroupId": ["reference", "create", "filter", "group", "sort"]
+  }
+}

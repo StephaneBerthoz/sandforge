@@ -1,0 +1,17 @@
+{
+  "name": "CurrencyType",
+  "can": ["query", "create", "update"],
+  "fields": {
+    "ConversionRate": ["double", "create", "update", "filter", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "DecimalPlaces": ["int", "create", "update", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsActive": ["boolean", "create", "update", "filter", "group", "sort"],
+    "IsCorporate": ["boolean", "create", "update", "filter", "group", "sort"],
+    "IsoCode": ["picklist", "create", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

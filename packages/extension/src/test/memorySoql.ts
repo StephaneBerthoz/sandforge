@@ -21,8 +21,14 @@
  * `LastModifiedDate >= 2026-11-13` with `INVALID_FIELD`, in the words kept
  * here.
  *
+ * A statement names its fields clause by clause (`filters`, `orderBy`), for
+ * a fake org to ask of the real org's describes (`realDescribes.ts`, through
+ * {@link namedIn}) whether the org would read it at all.
+ *
  * Lives under `src/test/`: a helper, not a suite.
  */
+
+import type { RealRead } from './realDescribes.js';
 
 /** A row as the memory org holds it, field by field. */
 export type SoqlRow = Readonly<Record<string, unknown>>;
@@ -35,6 +41,8 @@ export interface SoqlStatement {
   readonly columns: readonly string[] | null;
   /** Whether a row is selected. */
   readonly where: (row: SoqlRow) => boolean;
+  /** The fields its WHERE clause compares, in the order it names them. */
+  readonly filters: readonly string[];
   /** The fields its rows are ordered by, the first deciding first. */
   readonly orderBy: ReadonlyArray<{ readonly field: string; readonly descending: boolean }>;
   /** The most rows it answers. */
@@ -211,6 +219,7 @@ export function parseSoql(soql: string): SoqlStatement {
   };
 
   type RowTest = (row: SoqlRow) => boolean;
+  const filters: string[] = [];
   const term = (): RowTest => {
     if (peek() === '(') {
       take();
@@ -219,6 +228,7 @@ export function parseSoql(soql: string): SoqlStatement {
       return inner;
     }
     const field = identifier();
+    filters.push(field);
     let operator = take().toUpperCase();
     if (operator === 'NOT') {
       expect('IN');
@@ -313,7 +323,17 @@ export function parseSoql(soql: string): SoqlStatement {
     limit = Number(count);
   }
   if (at !== tokens.length) throw new Error(`Unread tail from ${tokens[at]}: ${soql}`);
-  return { object, columns, where, orderBy, ...(limit === undefined ? {} : { limit }) };
+  return { object, columns, where, filters, orderBy, ...(limit === undefined ? {} : { limit }) };
+}
+
+/** What `statement` names, clause by clause, as the real org's describes judge a read. */
+export function namedIn(statement: SoqlStatement): RealRead {
+  return {
+    object: statement.object,
+    select: statement.columns ?? [],
+    where: statement.filters,
+    orderBy: statement.orderBy.map(({ field }) => field),
+  };
 }
 
 /**

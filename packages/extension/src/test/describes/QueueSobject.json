@@ -1,0 +1,11 @@
+{
+  "name": "QueueSobject",
+  "can": ["query", "create", "delete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "QueueId": ["reference", "create", "filter", "group", "sort"],
+    "SobjectType": ["picklist", "create", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}
