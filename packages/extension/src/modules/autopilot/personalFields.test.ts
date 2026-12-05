@@ -354,25 +354,29 @@ describe('every personal field, the mode everything', () => {
       field('BillingCity', 'string'),
       field('BillingPostalCode', 'string'),
       field('PersonBirthdate', 'date'),
+      field('Birth_Date__c', 'date'),
+      field('Spouse_Birth_Date__c', 'datetime'),
       field('Description', 'textarea'),
       field('AnnualRevenue', 'currency'),
       field('ParentId', 'reference', { referenceTo: ['Account'] }),
     ],
   };
 
-  it('adds the names, the address, the birthdate and the long text the detector leaves, each with the product’s method', () => {
+  /** The birthdates of the fixture: the detector names each by the words of its API name. */
+  const BIRTHDATES = ['PersonBirthdate', 'Birth_Date__c', 'Spouse_Birth_Date__c'];
+
+  it('adds the names, the address and the long text the detector leaves, each with the product’s method', () => {
     const describes = new Map([['Account', ACCOUNT]]);
     const standard = detectPersonalFields(new PIIDetector(), describes);
     const everything = detectPersonalFields(new PIIDetector(), describes, undefined, true);
 
     const methods = Object.fromEntries(everything.map((d) => [d.fieldApiName, d.suggestedMethod]));
-    for (const added of ['Name', 'BillingCity', 'PersonBirthdate', 'Description']) {
+    for (const added of ['Name', 'BillingCity', 'Description']) {
       expect(standard.map((d) => d.fieldApiName)).not.toContain(added);
     }
     expect(methods).toMatchObject({
       Name: 'fake',
       BillingCity: 'fake',
-      PersonBirthdate: 'nullify',
       Description: 'redact',
     });
     // The anonymizer keeps no prefix of a value: a postal code is emptied.
@@ -392,5 +396,34 @@ describe('every personal field, the mode everything', () => {
     const rules = engine.generateRules(engine.buildProfile('every_personal_field', detected));
     expect(rules.map((r) => r.fieldApiName)).toEqual(detected.map((d) => d.fieldApiName));
     expect(engine.generateRules(engine.buildProfile('none', detected))).toEqual([]);
+  });
+
+  it('empties a birthdate the detector names, in either mode, rather than writing a made-up token into a date', () => {
+    // The detector names a date by the words of its API name: the method its
+    // category suggests for a person's data made up `fake_…`, which no date
+    // takes, and the target refuses the record with it.
+    const describes = new Map([['Account', ACCOUNT]]);
+    for (const everything of [false, true]) {
+      const detected = detectPersonalFields(new PIIDetector(), describes, undefined, everything);
+      const engine = new ComplianceEngine();
+      const framework = everything ? 'every_personal_field' : 'custom';
+      const rules = engine.generateRules(engine.buildProfile(framework, detected));
+      const records: Array<Record<string, unknown>> = [
+        {
+          Id: '001xx000001',
+          PersonBirthdate: '1980-04-02',
+          Birth_Date__c: '1980-04-02',
+          Spouse_Birth_Date__c: '1982-07-14T09:00:00.000+0000',
+        },
+      ];
+      new SmartAnonymizer(undefined, 'birth-salt').anonymize(records, rules, 'Account');
+      expect(records[0]).toMatchObject({
+        PersonBirthdate: null,
+        Birth_Date__c: null,
+        Spouse_Birth_Date__c: null,
+      });
+      const methods = Object.fromEntries(detected.map((d) => [d.fieldApiName, d.suggestedMethod]));
+      for (const name of BIRTHDATES) expect(methods[name]).toBe('nullify');
+    }
   });
 });

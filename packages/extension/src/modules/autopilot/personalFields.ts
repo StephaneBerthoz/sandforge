@@ -58,6 +58,22 @@ const SUGGESTED: Readonly<Record<PIICategory, AnonymizationMethod>> = {
   NONE: 'fake',
 };
 
+/**
+ * The types no method of the anonymizer writes a value into: it makes up a
+ * token (`fake_…`), a mask or a digest, and a date takes none of them.
+ */
+const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
+
+/**
+ * The method a detection suggests for a field of a type: a date is emptied,
+ * whatever its category suggests. The detector names a birthdate by the words
+ * of its API name (`Birth_Date__c`), and `fake` wrote `fake_…` into it, which
+ * the target refuses with the record.
+ */
+function suggestedFor(category: PIICategory, type: string): AnonymizationMethod {
+  return DATE_TYPES.has(type.toLowerCase()) ? 'nullify' : SUGGESTED[category];
+}
+
 /** How the detector found a field, in the profile's words. */
 const METHOD: Readonly<Record<PIIField['detectionMethod'], PIIFieldDetection['detectionMethod']>> =
   {
@@ -170,7 +186,7 @@ export function detectPersonalFields(
         piiCategory: category,
         detectionMethod: METHOD[detection.detectionMethod],
         confidence: detection.confidence,
-        suggestedMethod: SUGGESTED[category],
+        suggestedMethod: suggestedFor(category, field.type),
       });
     }
     for (const field of written) {
@@ -201,7 +217,7 @@ export function detectPersonalFields(
         piiCategory: category,
         detectionMethod: 'org_classification',
         confidence: ORG_CLASSIFICATION_CONFIDENCE,
-        suggestedMethod: SUGGESTED[category],
+        suggestedMethod: suggestedFor(category, field.type),
       });
     }
     for (const field of everything ? written : []) {
