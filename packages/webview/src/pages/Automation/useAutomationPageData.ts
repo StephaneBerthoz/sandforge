@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, startTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type {
@@ -26,13 +26,7 @@ import type {
   TriggerType,
   PipelineHistoryEntry,
 } from '@sandforge/shared';
-import {
-  guardTierOf,
-  isPipelineStepType,
-  isRetiredPipelineStepType,
-  isTriggeredRun,
-  orgDisplayName,
-} from '@sandforge/shared';
+import { guardTierOf, isTriggeredRun, orgDisplayName } from '@sandforge/shared';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
@@ -45,7 +39,13 @@ import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
 import type { PipelineExecutionData, PipelineExecutionStep } from './PipelineExecutionView';
 import type { HistoryOutsidePipeline } from './PipelineHistoryView';
 import { resumedPipeline } from './pipelineOutside';
-import { blockedSteps, paletteBlocker } from './stepRunnability';
+import {
+  blockedSteps,
+  paletteBlocker,
+  readsStepRules,
+  stepsReadStepRules,
+} from './stepRunnability';
+import { loadedStepRules, stepRules, useStepRulesWhen, whenStepRules } from './stepRulesLoader';
 import { newStepName } from './stepTypeLabel';
 import type { BlockedStep, StepPlace, TemplateStepInfo } from './stepRunnability';
 import type { TriggerSandbox } from './TriggerConfigPanel';
@@ -186,6 +186,9 @@ function toCondition(raw: unknown): PipelineCondition | undefined {
  * gone. An unknown trigger string is dropped instead of poisoning the trigger
  * panel.
  *
+ * Read with the rules of pipeline steps, which load on their own: called
+ * once they are (`whenStepRules`).
+ *
  * @param raw - The `pipeline` payload of the AI response.
  * @param fallbackName - Name to use when the generator returned none.
  */
@@ -193,6 +196,7 @@ function toPipelineDefinition(
   raw: Record<string, unknown>,
   fallbackName: string,
 ): { pipeline: PipelineDefinition; leftOut: string[] } {
+  const { isPipelineStepType, isRetiredPipelineStepType } = stepRules();
   const now = new Date().toISOString();
 
   const triggers: PipelineDefinition['triggers'] = [];
@@ -367,6 +371,7 @@ export interface MarketplaceTemplate {
  * schema's words.
  */
 function runFailureMessage(t: TFunction, run: Record<string, unknown>): string | undefined {
+  const { isPipelineStepType, isRetiredPipelineStepType } = stepRules();
   const steps = Array.isArray(run.stepResults) ? run.stepResults.map(asRecord) : [];
   const unknown = steps.find(
     (result) =>
@@ -494,7 +499,9 @@ export interface AutomationPageData {
   /**
    * Whether the pipelines list is loading with nothing yet to show. The list is
    * asked for again after a save and after a run a trigger started: the page
-   * keeps showing what it has meanwhile, rather than a skeleton.
+   * keeps showing what it has meanwhile, rather than a skeleton. A list whose
+   * verdicts read the rules of pipeline steps loads until they are here too:
+   * it shows with each pipeline that cannot run marked, never without.
    */
   pipelinesLoading: boolean;
   /** Saved pipelines from the bridge query. */
@@ -586,11 +593,15 @@ export interface AutomationPageData {
   resumedFrom: PipelineOutsideRunner | undefined;
   /** Whether the save mutation is in progress. */
   savingPipeline: boolean;
-  /** Marketplace template list query loading state. */
+  /**
+   * Whether the Marketplace templates are loading: the list, and the rules of
+   * pipeline steps when its cards' verdicts read them, which hold the cards
+   * until they are here.
+   */
   marketplaceLoading: boolean;
   /** Marketplace template list query error. */
   marketplaceError: string | null;
-  /** Marketplace templates array. */
+  /** Marketplace templates array: none while {@link marketplaceLoading} holds them. */
   marketplaceTemplates: MarketplaceTemplate[];
   /** Pipeline generator mutation (AI feature). */
   pipelineGen: ReturnType<typeof usePipelineGenerator>;
@@ -1012,10 +1023,31 @@ export function useAutomationPageData(): AutomationPageData {
       tierOf,
     ],
   );
+  // The verdicts on the steps on the canvas read the rules of pipeline steps
+  // when one of them is an Approval, Checkpoint or Rewind step, or of a type
+  // that neither runs nor writes. The page waits for those rules then, as it
+  // waits for its own chunk, rather than show the pipeline without its
+  // verdict; a page that opens on no such step paints without them, and they
+  // come once it has.
+  const rulesNow = useStepRulesWhen(pipeline !== undefined && stepsReadStepRules(pipeline.steps));
   const runBlockers = useMemo(
     () => (pipeline ? blockedSteps(pipeline.steps, orgIds, stepAround) : []),
     [pipeline, orgIds, stepAround],
   );
+  // The saved pipelines and the Marketplace cards are each marked as their
+  // steps would run: a list that came before the rules its verdicts read is
+  // held with its skeleton until they are here, rather than shown unmarked
+  // or the whole page taken away to wait.
+  const savedListHeld =
+    rulesNow === undefined && savedPipelines.some((saved) => stepsReadStepRules(saved.steps));
+  const templates = marketplaceList.data?.templates ?? [];
+  const templatesHeld =
+    rulesNow === undefined &&
+    templates.some((template) =>
+      template.steps
+        ? stepsReadStepRules(template.steps)
+        : (template.stepTypes ?? []).some(readsStepRules),
+    );
 
   // The execution view while running: each step as the host last reported
   // it, pending until it starts.
@@ -1200,13 +1232,17 @@ export function useAutomationPageData(): AutomationPageData {
       return;
     }
     if (run.status !== 'failed') return;
-    const message = runFailureMessage(t, run);
-    if (message === undefined) return;
-    setError(message);
-    addNotification({
-      level: 'error',
-      title: t('automation.title'),
-      message,
+    // A step of a type no release has is told apart by the rules of pipeline
+    // steps, which load on their own.
+    whenStepRules(() => {
+      const message = runFailureMessage(t, run);
+      if (message === undefined) return;
+      setError(message);
+      addNotification({
+        level: 'error',
+        title: t('automation.title'),
+        message,
+      });
     });
   });
   useEffect(() => {
@@ -1263,7 +1299,8 @@ export function useAutomationPageData(): AutomationPageData {
   useEffect(() => {
     const generated = pipelineGen.data;
     if (!generated) return;
-    adoptGenerated.current(generated);
+    // Its steps are read by the rules of pipeline steps, which load on their own.
+    whenStepRules(() => adoptGenerated.current(generated));
   }, [pipelineGen.data, adoptGenerated]);
 
   // Same shape as the generator effect above: the answer decides, not the click.
@@ -1290,7 +1327,7 @@ export function useAutomationPageData(): AutomationPageData {
   useEffect(() => {
     const installed = installMutation.data;
     if (!installed) return;
-    adoptInstalled.current(installed);
+    whenStepRules(() => adoptInstalled.current(installed));
   }, [installMutation.data, adoptInstalled]);
 
   /** A pipeline with nothing in it yet, under a name no saved pipeline has. */
@@ -1442,11 +1479,17 @@ export function useAutomationPageData(): AutomationPageData {
       config: {},
       continueOnError: false,
     };
-    setPipeline({
-      ...current,
-      steps: [...current.steps, newStep],
-      updatedAt: new Date().toISOString(),
-    });
+    const added = (): void =>
+      setPipeline({
+        ...current,
+        steps: [...current.steps, newStep],
+        updatedAt: new Date().toISOString(),
+      });
+    // A step whose verdict reads the rules of pipeline steps, picked before
+    // they are here, comes with its verdict once they are: the page stays as
+    // it is meanwhile, where a render that waited would have taken it away.
+    if (readsStepRules(type) && loadedStepRules() === undefined) startTransition(added);
+    else added();
   };
 
   const handleRemoveStep = (stepId: string) => {
@@ -1577,7 +1620,7 @@ export function useAutomationPageData(): AutomationPageData {
     error,
     clearError: () => setError(null),
     isRunning,
-    pipelinesLoading: pipelinesQuery.loading && pipelinesQuery.data === null,
+    pipelinesLoading: (pipelinesQuery.loading && pipelinesQuery.data === null) || savedListHeld,
     savedPipelines,
     syncConfigs,
     seedTemplates,
@@ -1611,9 +1654,9 @@ export function useAutomationPageData(): AutomationPageData {
     handleResumeSchedule,
     resumedFrom: resumed && resumed.pipelineId === pipeline?.id ? resumed.runner : undefined,
     savingPipeline: saveMutation.loading,
-    marketplaceLoading: marketplaceList.loading,
+    marketplaceLoading: marketplaceList.loading || templatesHeld,
     marketplaceError: marketplaceList.error,
-    marketplaceTemplates: marketplaceList.data?.templates ?? [],
+    marketplaceTemplates: templatesHeld ? [] : templates,
     pipelineGen,
     draftSuggestions: draft && draft.pipelineId === pipeline?.id ? draft.suggestions : [],
     stepCount,

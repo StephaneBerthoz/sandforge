@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { renderHook, act } from '@testing-library/react';
@@ -14,6 +14,11 @@ import {
   useAutomationPageData,
   nextTriggerRefreshDelay,
 } from './useAutomationPageData';
+import { loadStepRules } from './stepRulesLoader';
+
+// The rules of pipeline steps load on their own, once the page has painted
+// (stepRulesLoader.ts): these tests read the verdicts with them loaded.
+beforeAll(() => loadStepRules());
 
 /** Options captured from every useBridgeMutation call, keyed by request type. */
 const mutationOptions = new Map<string, Record<string, unknown> | undefined>();

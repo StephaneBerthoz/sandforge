@@ -8,16 +8,8 @@ import type {
   PipelineStepType,
   PipelineSyncConfigInfo,
 } from '@sandforge/shared';
-import {
-  approvalDefect,
-  conditionDefect,
-  conditionSourceDefect,
-  isRetiredPipelineStepType,
-  pipelineCheckpointStepConfigSchema,
-  pipelineRewindStepConfigSchema,
-  pipelineWriteVerdict,
-  rewindGrantDigest,
-} from '@sandforge/shared';
+import { conditionDefect, conditionSourceDefect, pipelineWriteVerdict } from '@sandforge/shared';
+import { stepRules } from './stepRulesLoader';
 
 /**
  * The step types a pipeline built on this page can run.
@@ -55,6 +47,37 @@ const RUNNABLE_STEP_TYPES: ReadonlySet<string> = new Set<PipelineStepType>([
  * Production Guard stops or asks before a write to a production org.
  */
 const WRITES_TO_AN_ORG: ReadonlySet<string> = new Set<PipelineStepType>(['restore', 'delete']);
+
+/**
+ * The step types whose verdict reads the rules of pipeline steps
+ * (stepRules.ts): Approval for what its configuration may say, Checkpoint
+ * and Rewind for their schemas and a Rewind step's confirmation.
+ */
+const READ_BY_STEP_RULES: ReadonlySet<string> = new Set<PipelineStepType>([
+  'approval',
+  'checkpoint',
+  'rewind',
+]);
+
+/**
+ * Whether the verdict on a step of `type` may read the rules of pipeline
+ * steps, which load on their own (stepRulesLoader.ts): an Approval,
+ * Checkpoint or Rewind step, and a type that neither runs nor writes — one
+ * SandForge no longer has, or never had, which the rules tell apart. Read
+ * from the type alone, and not from how far a verdict goes, so that it holds
+ * whatever the org, the templates and the saved steps say later: a step
+ * whose org is not connected yet reads no schema until it is.
+ */
+export function readsStepRules(type: string): boolean {
+  return (
+    READ_BY_STEP_RULES.has(type) || (!RUNNABLE_STEP_TYPES.has(type) && !WRITES_TO_AN_ORG.has(type))
+  );
+}
+
+/** Whether a verdict on any of `steps` may read the rules of pipeline steps ({@link readsStepRules}). */
+export function stepsReadStepRules(steps: readonly { type: string }[]): boolean {
+  return steps.some((step) => readsStepRules(step.type));
+}
 
 /** The checks a Pre-check step can run: the Monitor's health signals. */
 export const PRECHECK_CHECKS = ['apiLimits', 'storage', 'recentErrors', 'failedJobs'] as const;
@@ -189,12 +212,13 @@ function listed(value: unknown): unknown[] | undefined {
  * label for — the types SandForge no longer has, and those it does not have
  * at all, which a later release or a hand wrote. Such a step was said to be
  * one that "cannot run in a pipeline yet", as if a release to come would run
- * it.
+ * it. The types that write come before the rules are asked: no retired type
+ * writes, and the palette, whose every type runs or writes, reads no rule.
  */
 export function typeBlocker(type: string): StepBlocker | undefined {
   if (RUNNABLE_STEP_TYPES.has(type)) return undefined;
-  if (isRetiredPipelineStepType(type)) return 'noLongerSupported';
-  return WRITES_TO_AN_ORG.has(type) ? 'writesToOrg' : 'unknownType';
+  if (WRITES_TO_AN_ORG.has(type)) return 'writesToOrg';
+  return stepRules().isRetiredPipelineStepType(type) ? 'noLongerSupported' : 'unknownType';
 }
 
 /** Why the palette will not add a step of `type`: its type cannot run. */
@@ -358,7 +382,7 @@ function checkpointBlocker(
   if (place?.tierOf?.(String(config['orgId'])) === 'production') {
     return 'checkpointRefusedOnProduction';
   }
-  const parsed = pipelineCheckpointStepConfigSchema.safeParse(config);
+  const parsed = stepRules().pipelineCheckpointStepConfigSchema.safeParse(config);
   if (parsed.success) return undefined;
   return parsed.error.issues.some((issue) => issue.path[0] === 'objects')
     ? 'checkpointNeedsObjects'
@@ -381,8 +405,9 @@ const REWIND_CHECKPOINT_BLOCKERS: Readonly<
 
 /** The digest of a Rewind step's configuration, or undefined when it does not read as one. */
 function rewindDigestOf(config: unknown): string | undefined {
-  const parsed = pipelineRewindStepConfigSchema.safeParse(config ?? {});
-  return parsed.success ? rewindGrantDigest(parsed.data) : undefined;
+  const rules = stepRules();
+  const parsed = rules.pipelineRewindStepConfigSchema.safeParse(config ?? {});
+  return parsed.success ? rules.rewindGrantDigest(parsed.data) : undefined;
 }
 
 /**
@@ -401,7 +426,8 @@ function rewindBlocker(
   const org = orgBlocker(config['orgId'], orgIds);
   if (org) return org;
   if (place?.tierOf?.(String(config['orgId'])) === 'production') return 'writeRefusedOnProduction';
-  const parsed = pipelineRewindStepConfigSchema.safeParse(config);
+  const rules = stepRules();
+  const parsed = rules.pipelineRewindStepConfigSchema.safeParse(config);
   if (!parsed.success) {
     const paths = parsed.error.issues.map((issue) => issue.path[0]);
     if (text(config['checkpointId']) === undefined || paths.includes('checkpointId')) {
@@ -417,7 +443,7 @@ function rewindBlocker(
   // The confirmation is of the step as saved: one changed here, or never
   // saved, is no step the extension would find confirmed.
   const saved = place.savedSteps?.find((candidate) => candidate.id === step.id);
-  if (!saved || rewindDigestOf(saved.config) !== rewindGrantDigest(parsed.data)) {
+  if (!saved || rewindDigestOf(saved.config) !== rules.rewindGrantDigest(parsed.data)) {
     return 'rewindNotSaved';
   }
   const info = place.rewindSteps?.find((candidate) => candidate.stepId === step.id);
@@ -474,7 +500,7 @@ export function stepBlocker(
     case 'condition':
       return conditionBlocker(step, place);
     case 'approval': {
-      const defect = approvalDefect(config);
+      const defect = stepRules().approvalDefect(config);
       if (defect === 'timeout') return 'approvalTimeout';
       return defect === 'message' ? 'approvalMessageTooLong' : undefined;
     }

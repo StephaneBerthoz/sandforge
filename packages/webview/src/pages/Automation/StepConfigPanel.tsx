@@ -14,14 +14,7 @@ import type {
   PipelineSyncConfigInfo,
   SalesforceOrg,
 } from '@sandforge/shared';
-import {
-  APPROVAL_DEFAULT_TIMEOUT_MINUTES,
-  APPROVAL_MAX_MESSAGE_LENGTH,
-  APPROVAL_MAX_TIMEOUT_MINUTES,
-  CHECKPOINT_STEP_DEFAULT_KEEP_DAYS,
-  CHECKPOINT_STEP_MAX_KEEP_DAYS,
-  orgDisplayName,
-} from '@sandforge/shared';
+import { orgDisplayName } from '@sandforge/shared';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
@@ -31,7 +24,14 @@ import { cn } from '../../theme';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { CategorySelector } from '../Compare/CategorySelector';
-import { MAX_NOTIFICATION_LENGTH, MAX_STEP_TIMEOUT_MS, PRECHECK_CHECKS } from './stepRunnability';
+import {
+  MAX_NOTIFICATION_LENGTH,
+  MAX_STEP_TIMEOUT_MS,
+  PRECHECK_CHECKS,
+  readsStepRules,
+} from './stepRunnability';
+import { stepRules, useStepRulesWhen } from './stepRulesLoader';
+import type { StepRules } from './stepRulesLoader';
 import type { StepBlocker } from './stepRunnability';
 import {
   CONDITION_KINDS,
@@ -106,25 +106,6 @@ interface ConfigField {
 const STEP_CONFIG_FIELDS: Partial<Record<PipelineStepType, ConfigField[]>> = {
   // The org, then the template the Seed page saved or SandForge ships, chosen below.
   seed: [{ key: 'orgId', labelKey: 'automation.stepConfigOrg', type: 'org' }],
-  // Who answers is whoever is at the VS Code window: the step asks for what
-  // it says with its question, and how long it waits.
-  approval: [
-    {
-      key: 'message',
-      labelKey: 'automation.stepConfigApprovalMessage',
-      type: 'text',
-      maxLength: APPROVAL_MAX_MESSAGE_LENGTH,
-    },
-    {
-      key: 'timeoutMinutes',
-      labelKey: 'automation.stepConfigApprovalTimeout',
-      type: 'number',
-      optional: true,
-      min: 1,
-      max: APPROVAL_MAX_TIMEOUT_MINUTES,
-      placeholder: String(APPROVAL_DEFAULT_TIMEOUT_MINUTES),
-    },
-  ],
   // What DataOps's Backup request takes: the org, and the objects it reads.
   backup: [
     { key: 'orgId', labelKey: 'automation.stepConfigOrg', type: 'org' },
@@ -151,6 +132,31 @@ const STEP_CONFIG_FIELDS: Partial<Record<PipelineStepType, ConfigField[]>> = {
   // The org, then the checkpoint, its bounds and its confirmation, below.
   rewind: [{ key: 'orgId', labelKey: 'automation.stepConfigOrg', type: 'org' }],
 };
+
+/**
+ * An Approval step's fields, held to the bounds the extension reads its
+ * configuration by. Who answers is whoever is at the VS Code window: the step
+ * asks for what it says with its question, and how long it waits.
+ */
+function approvalFields(rules: StepRules): ConfigField[] {
+  return [
+    {
+      key: 'message',
+      labelKey: 'automation.stepConfigApprovalMessage',
+      type: 'text',
+      maxLength: rules.APPROVAL_MAX_MESSAGE_LENGTH,
+    },
+    {
+      key: 'timeoutMinutes',
+      labelKey: 'automation.stepConfigApprovalTimeout',
+      type: 'number',
+      optional: true,
+      min: 1,
+      max: rules.APPROVAL_MAX_TIMEOUT_MINUTES,
+      placeholder: String(rules.APPROVAL_DEFAULT_TIMEOUT_MINUTES),
+    },
+  ];
+}
 
 /**
  * The steps that take their time and count toward the run's limit,
@@ -668,6 +674,7 @@ interface CheckpointFieldsProps {
  */
 const CheckpointFields: React.FC<CheckpointFieldsProps> = ({ stepId, config, onConfig }) => {
   const { t } = useTranslation();
+  const { CHECKPOINT_STEP_DEFAULT_KEEP_DAYS, CHECKPOINT_STEP_MAX_KEEP_DAYS } = stepRules();
   const mode = config['mode'] === 'picked' ? 'picked' : 'everything';
   return (
     <>
@@ -912,6 +919,9 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({
   const { t } = useTranslation();
   const orgs = useOrgStore((s) => s.orgs);
   const checksLabelId = useId();
+  // The fields of an Approval or a Checkpoint step are held to the rules the
+  // extension reads them by, which load on their own.
+  useStepRulesWhen(step !== undefined && readsStepRules(step.type));
 
   if (!step) {
     return (
@@ -924,7 +934,8 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({
     );
   }
 
-  const configFields = STEP_CONFIG_FIELDS[step.type] ?? [];
+  const configFields =
+    step.type === 'approval' ? approvalFields(stepRules()) : (STEP_CONFIG_FIELDS[step.type] ?? []);
   // A step read back from storage may carry no config at all.
   const config: Record<string, unknown> = step.config ?? {};
 

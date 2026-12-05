@@ -292,13 +292,17 @@ export const PAGE_FIRST_PAINT_BUDGET = 970_000;
  * filter's WHERE and ORDER BY, the status of an object in a run's progress
  * and the stop of a run at its gate, now read without zod, and a template
  * file picked, whose reader comes with the Template tab.
+ *
+ * Automation was listed, for a Checkpoint or Rewind step's configuration it
+ * checks against the schema the extension runs it by, and parsed zod with
+ * the schemas behind it, 137 kB of its 960, on every visit: the shared module
+ * that holds those schemas also holds the bounds of an Approval step its
+ * step editor shows. The rules of pipeline steps are now a chunk of their own
+ * (pages/Automation/stepRules.ts), fetched once the page has painted, and
+ * before it paints only when it reopens on a step whose verdict reads them.
  */
 export const PAGES_THAT_VALIDATE = new Map([
   ['migration', 'the configuration the user edits, against the Sync configuration schema'],
-  [
-    'automation',
-    "a Checkpoint or Rewind step's configuration, against the schema the extension runs it by",
-  ],
 ]);
 
 /** The name zod gives its base schema class, a string any minifier keeps. */

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import type {
   GuardTier,
   PipelineRewindStepInfo,
@@ -16,6 +16,11 @@ import {
   typeBlocker,
 } from './stepRunnability';
 import type { StepPlace } from './stepRunnability';
+import { loadStepRules } from './stepRulesLoader';
+
+// The rules of pipeline steps load on their own, once the page has painted
+// (stepRulesLoader.ts): these tests read the verdicts with them loaded.
+beforeAll(() => loadStepRules());
 
 function step(
   type: PipelineStepType,

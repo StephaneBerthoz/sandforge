@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import '../../i18n';
 import type { PipelineStep } from '@sandforge/shared';
@@ -16,6 +16,11 @@ import {
   readyCheckpoint,
 } from '../Checkpoint/testing/checkpointFixtures';
 import type { FakeHost } from '../Checkpoint/testing/checkpointFixtures';
+import { loadStepRules } from './stepRulesLoader';
+
+// The rules of pipeline steps load on their own, once the page has painted
+// (stepRulesLoader.ts): these tests read the verdicts with them loaded.
+beforeAll(() => loadStepRules());
 
 const host = vi.hoisted(() => ({ current: null as null | FakeHost }));
 

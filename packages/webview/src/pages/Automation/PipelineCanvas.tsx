@@ -4,8 +4,9 @@ import type { PipelineStep, PipelineStepType, PipelineSyncConfigInfo } from '@sa
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
-import { stepBlocker } from './stepRunnability';
+import { stepBlocker, stepsReadStepRules } from './stepRunnability';
 import type { StepPlace } from './stepRunnability';
+import { useStepRulesWhen } from './stepRulesLoader';
 import { isNewStepName, stepTypeLabel } from './stepTypeLabel';
 
 /** PipelineCanvas component props. */
@@ -70,6 +71,8 @@ export const PipelineCanvas: React.FC<PipelineCanvasProps> = ({
   onBrowseTemplates,
 }) => {
   const { t } = useTranslation();
+  // A step is marked as the extension reads it, by rules that load on their own.
+  useStepRulesWhen(stepsReadStepRules(steps));
 
   // It said "Drag a step to the canvas / Connect steps to define flow": the
   // page has no drag and drop, nothing connects steps, and before a pipeline
