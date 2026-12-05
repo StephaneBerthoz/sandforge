@@ -461,6 +461,83 @@ describe('RunVerifier', () => {
     expect(source.asked.queries).toHaveLength(1);
   });
 
+  describe('the records whose lookups are checked', () => {
+    /**
+     * A run of 500 contacts under one account, each written with its account
+     * but the last: a second pass, or the resume of a run, writes the end of
+     * an object, and left its lookup empty there.
+     */
+    function fiveHundred() {
+      const ids = Array.from({ length: 500 }, (_, i) => i + 1);
+      const target = fakeOrg({
+        Contact: {
+          fields: CONTACT_FIELDS,
+          rows: new Map(
+            ids.map((n) => [
+              tid('003', n),
+              targetRow(tid('003', n), { AccountId: n === 500 ? null : tid('001', 1) }),
+            ]),
+          ),
+        },
+      });
+      const source = fakeOrg({
+        Contact: {
+          fields: CONTACT_FIELDS,
+          rows: new Map(
+            ids.map((n) => [sid('003', n), { Id: sid('003', n), AccountId: sid('001', 1) }]),
+          ),
+        },
+      });
+      const run: RunToVerify = {
+        records: [{ objectApiName: 'Contact', ids: ids.map((n) => tid('003', n)) }],
+        remapTable: Object.fromEntries([
+          [sid('001', 1), tid('001', 1)],
+          ...ids.map((n) => [sid('003', n), tid('003', n)]),
+        ]),
+        runEndedAt: new Date(RUN_END),
+      };
+      return { target, source, run };
+    }
+
+    /** The source ids a verification read the lookups of, in the order it asked. */
+    const sampledIn = (source: ReturnType<typeof fakeOrg>): string[] =>
+      [...source.asked.queries[0].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+
+    it('sees a lookup left empty on the last record of 500, where the first twenty never looked', async () => {
+      const { target, source, run } = fiveHundred();
+
+      const verification = await new RunVerifier({ target, source }).verify(run, NO_WAIT);
+
+      expect(verification.verdict).toBe('partial');
+      const contact = objectOf(verification, 'Contact');
+      expect(contact.linksChecked).toBe(20);
+      expect(contact.brokenLinks).toEqual([
+        { recordId: tid('003', 500), field: 'AccountId', expected: tid('001', 1), found: null },
+      ]);
+      // As many records as before, read in one query.
+      expect(source.asked.queries).toHaveLength(1);
+    });
+
+    it('takes the first record, the last, and the others at even steps between, the same each time', async () => {
+      const { target, source, run } = fiveHundred();
+      await new RunVerifier({ target, source }).verify(run, NO_WAIT);
+      const again = fiveHundred();
+      await new RunVerifier({ target: again.target, source: again.source }).verify(
+        again.run,
+        NO_WAIT,
+      );
+
+      const sampled = sampledIn(source);
+      expect(sampled).toHaveLength(20);
+      expect(sampled[0]).toBe(sid('003', 1));
+      expect(sampled.at(-1)).toBe(sid('003', 500));
+      const positions = sampled.map((id) => Number(id.slice(3, 15)));
+      const steps = positions.slice(1).map((at, i) => at - positions[i]);
+      expect(Math.max(...steps) - Math.min(...steps)).toBeLessThanOrEqual(1);
+      expect(sampledIn(again.source)).toEqual(sampled);
+    });
+  });
+
   it('lists the records modified since the run, with who did, and keeps the verdict on what is there', async () => {
     const { source, run } = scenario();
     const touched = fakeOrg({

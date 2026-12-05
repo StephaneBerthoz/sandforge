@@ -208,6 +208,41 @@ describe('SeedRunVerifier', () => {
     ]);
   });
 
+  it('sees a lookup the target rewrote on the last of 500 contacts, past the first twenty', async () => {
+    // A seed writes an object in calls of two hundred: the last call's
+    // records were never among the first twenty the check used to read.
+    const contacts = Array.from({ length: 500 }, (_, i) => id('003', i + 1));
+    const target = targetOf();
+    target.Contact.rows = contacts.map((contact, i) =>
+      ofTheRun(contact, { AccountId: i === 499 ? id('001', 8) : id('001', 1) }),
+    );
+
+    const verification = await new SeedRunVerifier({ target: fakeOrg(target) }).verify(
+      {
+        run: seed({
+          created: [
+            { objectApiName: 'Account', ids: [id('001', 1), id('001', 2)] },
+            { objectApiName: 'Contact', ids: contacts },
+          ],
+        }),
+      },
+      NO_WAIT,
+    );
+
+    expect(verification.verdict).toBe('partial');
+    const contact = verification.objects.find((o) => o.objectApiName === 'Contact');
+    expect(contact).toMatchObject({ expected: 500, present: 500, linksChecked: 20 });
+    expect(contact?.brokenLinks).toEqual([
+      {
+        recordId: id('003', 500),
+        field: 'AccountId',
+        expected: 'Account',
+        found: id('001', 8),
+        parents: 'run',
+      },
+    ]);
+  });
+
   it('counts an address someone can be reached at, field by field, and lowers the verdict the records alone reached', async () => {
     const verification = await new SeedRunVerifier({
       target: fakeOrg(targetOf([{ Id: id('003', 2), Email: 'someone@company.fr' }])),

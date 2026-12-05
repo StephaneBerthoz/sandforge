@@ -47,6 +47,7 @@ import { idLists, orgSession, readRecordsById } from '../dataops/RecordRemoval.j
 import { RECORD_CREATED_POST } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
+import { evenlyKept } from './fitBudget.js';
 import { OPPORTUNITY_OBJECT, SYNCED_QUOTE_FIELD } from './stages/SyncedQuoteLines.js';
 
 /** Default pause before the first reading, and between two readings (ms). */
@@ -365,6 +366,18 @@ function recordKey(id: string): string {
 /** The key prefix of a record's id, which every record of its object shares. */
 function prefixOf(id: string): string {
   return id.slice(0, 3);
+}
+
+/**
+ * The records of an object whose lookups are checked: `size` of `ids`, the
+ * first, the last, and the others at even steps between (`evenlyKept`), the
+ * same records for the same ids. It used to be the first `size`, the records
+ * of the run's first call: a lookup left empty at the end of an object, where
+ * a second pass or a resume writes, was never read.
+ */
+function linkSampleOf(ids: readonly string[], size: number): string[] {
+  if (ids.length === 0 || size < 1) return [];
+  return [ids[0], ...evenlyKept(ids.length - 1, size - 1).map((at) => ids[at + 1])];
 }
 
 /** An instant as a SOQL date-time literal, to the second, as the org compares its dates. */
@@ -718,7 +731,10 @@ export class RunVerifier {
         sourceOf.set(recordKey(targetId), sourceId);
         targetOf.set(recordKey(sourceId), targetId);
       }
-      const sample = object.ids.slice(0, sampleSize).filter((id) => sourceOf.has(recordKey(id)));
+      const sample = linkSampleOf(
+        object.ids.filter((id) => sourceOf.has(recordKey(id))),
+        sampleSize,
+      );
       if (sample.length === 0) return empty;
       const rows = await readRecordsById(
         source,
@@ -796,7 +812,7 @@ export class RunVerifier {
       return {
         fields,
         expected: new Map(),
-        sample: object.ids.slice(0, sampleSize),
+        sample: linkSampleOf(object.ids, sampleSize),
         referenceTo: new Map(
           fields.map(
             (field) => [field, byName.get(field.toLowerCase())?.referenceTo ?? []] as const,
