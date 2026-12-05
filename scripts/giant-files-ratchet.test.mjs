@@ -12,8 +12,11 @@
  *
  * `giant-files.json` gives each the most lines it may hold. A file over its
  * ceiling fails here: what it would gain goes in a module of its own, which
- * the file calls. A ceiling is lowered when its file shrinks, and raised only
- * with the reason in the commit that raises it.
+ * the file calls. A ceiling is raised only with the reason in the commit that
+ * raises it, and lowered at a release to what its file has shrunk to: a
+ * change that takes lines out of a file is not made to touch the list. A
+ * ceiling may then sit above what its file holds, never above both what the
+ * file held when the list was made and what it holds now.
  *
  * Run: node --test scripts/giant-files-ratchet.test.mjs
  */
@@ -54,6 +57,54 @@ export function overCeilings(ceilings, read) {
   return over;
 }
 
+/**
+ * The files the list was made for, with the lines each held then, the clone
+ * script counted after its removal, its sweep and the reading of its command
+ * line went to modules of their own. The list names these ten, and no other.
+ */
+export const LISTED = {
+  'packages/extension/cli/sandforge-clone.ts': 8722,
+  'packages/extension/cli/sandforge-mcp.ts': 5497,
+  'packages/extension/cli/sandforge-sync.ts': 4837,
+  'packages/extension/cli/sandforge-seed.ts': 4467,
+  'packages/extension/src/modules/forge/ForgeExecutor.ts': 20391,
+  'packages/extension/src/bridge/handlers/ForgeHandler.ts': 10350,
+  'packages/extension/src/bridge/handlers/DataOpsHandler.ts': 8671,
+  'packages/extension/src/bridge/handlers/FrozenDatasetHandler.ts': 7653,
+  'packages/extension/src/modules/frozendataset/FrozenDatasetLoader.ts': 7219,
+  'packages/extension/src/modules/checkpoint/rewindOrg.ts': 5115,
+};
+
+/**
+ * What is wrong with the list itself, each said as a line: a file of `listed`
+ * it leaves out, one it names besides, and a ceiling that is no whole number
+ * above zero, or that stands above both the lines its file held when the list
+ * was made and those it holds now. A ceiling of 99 999 would let its file
+ * grow unseen.
+ */
+export function ceilingFaults(ceilings, listed, read) {
+  const faults = [];
+  for (const path of Object.keys(listed)) {
+    if (!(path in ceilings)) faults.push(`${path}: left out of the list`);
+  }
+  for (const [path, ceiling] of Object.entries(ceilings)) {
+    if (!(path in listed)) {
+      faults.push(`${path}: not one of the files the list was made for`);
+      continue;
+    }
+    if (!Number.isInteger(ceiling) || ceiling <= 0) {
+      faults.push(`${path}: ${JSON.stringify(ceiling)} is no ceiling`);
+      continue;
+    }
+    const text = read(path);
+    const most = Math.max(listed[path], text === null ? 0 : linesOf(text));
+    if (ceiling > most) {
+      faults.push(`${path}: a ceiling of ${ceiling}, past the ${most} lines it held or holds`);
+    }
+  }
+  return faults;
+}
+
 /** A file of the repository, or null when there is none. */
 function readFromRoot(path) {
   const file = join(root, ...path.split('/'));
@@ -70,16 +121,29 @@ test('no giant file holds more lines than its ceiling', () => {
   );
 });
 
-test('the list holds the files the extension and its command line grew around', () => {
-  // Guard the guard: an emptied list, or one read under another key, would
-  // make the gate above pass by measuring nothing.
-  for (const path of [
-    'packages/extension/cli/sandforge-clone.ts',
-    'packages/extension/src/modules/forge/ForgeExecutor.ts',
-    'packages/extension/src/bridge/handlers/DataOpsHandler.ts',
-  ]) {
-    assert.ok(Number.isInteger(CEILINGS[path]) && CEILINGS[path] > 0, `${path} has no ceiling`);
-  }
+test('the list names the ten files it was made for, each under a ceiling it held or holds', () => {
+  // Guard the guard: a list emptied, cut short or given a ceiling no file
+  // reaches would make the gate above pass by measuring nothing.
+  const faults = ceilingFaults(CEILINGS, LISTED, readFromRoot);
+  assert.deepEqual(faults, [], `scripts/giant-files.json:\n  ${faults.join('\n  ')}`);
+});
+
+test('a file left out, a file added, and a ceiling of no number, of zero or past both counts are faults', () => {
+  const listed = { 'a.ts': 4, 'b.ts': 10 };
+  const files = { 'a.ts': 'one\ntwo\nthree\nfour\nfive\nsix\n', 'b.ts': 'one\n' };
+  const read = (path) => files[path] ?? null;
+  assert.deepEqual(ceilingFaults({ 'a.ts': 6, 'b.ts': 10 }, listed, read), []);
+  assert.deepEqual(ceilingFaults({ 'a.ts': 4 }, listed, read), ['b.ts: left out of the list']);
+  assert.deepEqual(ceilingFaults({ 'a.ts': 6, 'b.ts': 10, 'c.ts': 5 }, listed, read), [
+    'c.ts: not one of the files the list was made for',
+  ]);
+  assert.deepEqual(ceilingFaults({ 'a.ts': 99_999, 'b.ts': 10 }, listed, read), [
+    'a.ts: a ceiling of 99999, past the 6 lines it held or holds',
+  ]);
+  assert.deepEqual(ceilingFaults({ 'a.ts': 0, 'b.ts': '10' }, listed, read), [
+    'a.ts: 0 is no ceiling',
+    'b.ts: "10" is no ceiling',
+  ]);
 });
 
 test('a line past the ceiling fails, as does a file the list names and the tree has not', () => {
