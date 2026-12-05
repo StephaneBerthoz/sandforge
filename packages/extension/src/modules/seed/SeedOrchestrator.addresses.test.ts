@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MINIMAL_DEMO } from '@sandforge/shared';
+import type { FieldRule, SeedRow, SeedTemplate } from '@sandforge/shared';
 import { SeedOrchestrator } from './SeedOrchestrator';
 import type { InsertFn, InsertedRow, SeedOrchestratorDependencies } from './SeedOrchestrator';
 import { SeedValidator } from './SeedValidator';
@@ -9,76 +10,35 @@ import { FakerFallback } from './FakerFallback';
 import { AIDataGenerator } from './AIDataGenerator';
 import { ReferenceLinker } from './ReferenceLinker';
 import { GEO_DATA } from './GeoCoherentGenerator';
-import { describedFieldsOf, type SeedDescribe } from './describedFields';
+import { describedFieldsOf, type SeedDescribe, type SeedDescribeField } from './describedFields';
 import {
   LISTED_COUNTRIES,
   LISTED_STATES,
   addressFields,
+  addressRefusal,
   addressTextFields,
 } from './addressPicklists.fixtures';
 
-/** The address of each object of the template the org holds to its picklists. */
-const ADDRESS_OF: Readonly<Record<string, string>> = { Account: 'Billing', Contact: 'Mailing' };
-
-const STATE_REFUSAL =
-  "There's a problem with this state, even though it may appear correct. Please select a " +
-  'state from the list of valid states.';
-const COUNTRY_REFUSAL =
-  "There's a problem with this country, even though it may appear correct. Please select a " +
-  'country/territory from the list of valid countries.';
-
-/** The code of the country the org lists under `label`, as it matches a text field's value. */
-function countryByLabel(label: unknown): string | undefined {
-  return LISTED_COUNTRIES.find(([, listed]) => listed === label)?.[0];
-}
-
-/**
- * Why an org with state and country picklists refuses a record's address, as
- * a Developer Edition with them answered: a state its country does not list
- * is refused, whether it comes by its code or by its text — the text matched
- * to the state's label, which an org that never changed them holds as its
- * integration value. Its states are those the fixture decoded apart, not
- * what the code under test reads off `validFor`.
- */
-function addressRefusal(record: Record<string, unknown>, prefix: string): InsertedRow | undefined {
-  const refused = (field: string, message: string): InsertedRow => ({
-    error: `FIELD_INTEGRITY_EXCEPTION: ${message}`,
-    errorDetails: [{ statusCode: 'FIELD_INTEGRITY_EXCEPTION', message, fields: [field] }],
-  });
-  let country: string | undefined;
-  const code = record[`${prefix}CountryCode`];
-  if (code !== undefined) {
-    if (!LISTED_COUNTRIES.some(([listed]) => listed === code)) {
-      return refused(`${prefix}CountryCode`, COUNTRY_REFUSAL);
-    }
-    country = code as string;
-  }
-  const text = record[`${prefix}Country`];
-  if (text !== undefined) {
-    const byText = countryByLabel(text);
-    if (!byText || (country !== undefined && byText !== country)) {
-      return refused(`${prefix}Country`, COUNTRY_REFUSAL);
-    }
-    country = byText;
-  }
-  const listed = LISTED_STATES.filter(([, , of]) => of === country);
-  const stateCode = record[`${prefix}StateCode`];
-  if (stateCode !== undefined && !listed.some(([listedCode]) => listedCode === stateCode)) {
-    return refused(`${prefix}StateCode`, STATE_REFUSAL);
-  }
-  const stateText = record[`${prefix}State`];
-  if (stateText !== undefined && !listed.some(([, label]) => label === stateText)) {
-    return refused(`${prefix}State`, STATE_REFUSAL);
-  }
-  return undefined;
-}
+/** The addresses of each object of the template the org holds to its picklists. */
+const ADDRESSES_OF: Readonly<Record<string, readonly string[]>> = {
+  Account: ['Billing', 'PersonMailing'],
+  Contact: ['Mailing'],
+};
 
 /**
  * A target answering per row, as the REST path does, that keeps every row it
  * is sent. With the picklists, it refuses an address they do not take; its
- * describe gives an account's and a contact's address with them or without.
+ * describe gives an account's and a contact's addresses with them or without.
+ *
+ * @param fieldsOf - The fields of an address the describe gives, the
+ *   picklists' or the text fields alone.
  */
-function target(options: { picklists: boolean }) {
+function target(
+  options: { picklists: boolean },
+  fieldsOf: (prefix: string) => SeedDescribeField[] = options.picklists
+    ? (prefix) => addressFields(prefix)
+    : addressTextFields,
+) {
   const sent = new Map<string, Record<string, unknown>[]>();
   let next = 0;
   const insert = vi.fn<InsertFn>(async (_orgId, objectApiName, records) => {
@@ -86,10 +46,11 @@ function target(options: { picklists: boolean }) {
       ...(sent.get(objectApiName) ?? []),
       ...records.map((r) => ({ ...r })),
     ]);
-    const prefix = ADDRESS_OF[objectApiName];
+    const prefixes = options.picklists ? (ADDRESSES_OF[objectApiName] ?? []) : [];
     const rows = records.map((record): InsertedRow => {
-      const refusal =
-        options.picklists && prefix !== undefined ? addressRefusal(record, prefix) : undefined;
+      const refusal = prefixes
+        .map((prefix) => addressRefusal(record, prefix))
+        .find((found) => found !== undefined);
       return refusal ?? { id: `a0X${String(++next).padStart(15, '0')}` };
     });
     return {
@@ -98,18 +59,14 @@ function target(options: { picklists: boolean }) {
       rows,
     };
   });
-  const describe = vi.fn(async (objectApiName: string): Promise<SeedDescribe> => {
-    const prefix = ADDRESS_OF[objectApiName];
-    if (prefix === undefined) return { fields: [] };
-    return {
-      fields: options.picklists ? addressFields(prefix) : addressTextFields(prefix),
-    };
-  });
+  const describe = vi.fn(async (objectApiName: string): Promise<SeedDescribe> => ({
+    fields: (ADDRESSES_OF[objectApiName] ?? []).flatMap(fieldsOf),
+  }));
   return { insert, describe, sent };
 }
 
 function seedDeps(
-  org: ReturnType<typeof target>,
+  org: Pick<ReturnType<typeof target>, 'insert' | 'describe'>,
   locale: string,
   withAddresses = true,
 ): SeedOrchestratorDependencies {
@@ -137,6 +94,59 @@ function resultOf(result: Awaited<ReturnType<SeedOrchestrator['execute']>>, name
   if (!found) throw new Error(`no result for ${name}`);
   return found;
 }
+
+const faker = (fieldApiName: string, fakerMethod: string): FieldRule => ({
+  fieldApiName,
+  ruleType: 'faker',
+  config: { fakerMethod },
+});
+
+/** The rules the built-in templates give an account's billing address. */
+const BILLING_RULES: FieldRule[] = [
+  faker('Name', 'company'),
+  faker('BillingCity', 'city'),
+  faker('BillingState', 'state'),
+  faker('BillingCountry', 'country'),
+];
+
+/** The random picks the wizard gives the two picklists of an address, among every value listed. */
+function picksOf(prefix: string): FieldRule[] {
+  return [
+    {
+      fieldApiName: `${prefix}CountryCode`,
+      ruleType: 'picklist_random',
+      config: { picklistValues: LISTED_COUNTRIES.map(([code]) => code) },
+    },
+    {
+      fieldApiName: `${prefix}StateCode`,
+      ruleType: 'picklist_random',
+      config: { picklistValues: LISTED_STATES.map(([code]) => code) },
+    },
+  ];
+}
+
+/** A template of accounts alone, with `rules`, and the rows that give some of their values. */
+function accounts(count: number, rules: FieldRule[], rows?: SeedRow[]): SeedTemplate {
+  return {
+    ...MINIMAL_DEMO,
+    objects: [
+      {
+        objectApiName: 'Account',
+        recordCount: count,
+        fieldRules: rules,
+        excludedFields: [],
+        insertOrder: 0,
+        batchSize: 200,
+        ...(rows ? { rows } : {}),
+      },
+    ],
+    relations: [],
+  };
+}
+
+const REPLACED =
+  'BillingCountryCode and BillingStateCode set from the rest of the address, in place of ' +
+  "their random picks: this org takes a state only from the list of the record's country.";
 
 describe('SeedOrchestrator — an org with state and country picklists', () => {
   it.each(['fr_FR', 'de_DE', 'es_ES', 'en_US', 'pt_BR', 'ja_JP'])(
@@ -186,55 +196,127 @@ describe('SeedOrchestrator — an org with state and country picklists', () => {
   });
 
   it('writes every account of a wizard template, whose picklists of the address it picks at random', async () => {
-    // The rules the wizard gives an account's address on such an org: the
-    // text fields drawn together, the two picklists each a random pick among
-    // every value the org lists.
-    const wizardAccounts = {
-      objectApiName: 'Account',
-      recordCount: 30,
-      fieldRules: [
-        { fieldApiName: 'Name', ruleType: 'faker', config: { fakerMethod: 'company' } },
-        { fieldApiName: 'BillingCity', ruleType: 'faker', config: { fakerMethod: 'city' } },
-        { fieldApiName: 'BillingState', ruleType: 'faker', config: { fakerMethod: 'state' } },
-        { fieldApiName: 'BillingCountry', ruleType: 'faker', config: { fakerMethod: 'country' } },
-        {
-          fieldApiName: 'BillingCountryCode',
-          ruleType: 'picklist_random',
-          config: { picklistValues: LISTED_COUNTRIES.map(([code]) => code) },
-        },
-        {
-          fieldApiName: 'BillingStateCode',
-          ruleType: 'picklist_random',
-          config: { picklistValues: LISTED_STATES.map(([code]) => code) },
-        },
-      ],
-      excludedFields: [],
-      insertOrder: 0,
-      batchSize: 200,
-    } as (typeof MINIMAL_DEMO)['objects'][number];
     const org = target({ picklists: true });
     const result = await new SeedOrchestrator(seedDeps(org, 'en_US')).execute(
-      { ...MINIMAL_DEMO, objects: [wizardAccounts], relations: [] },
+      accounts(30, [...BILLING_RULES, ...picksOf('Billing')]),
       'org',
     );
 
     expect(resultOf(result, 'Account')).toMatchObject({ recordsCreated: 30, recordsFailed: 0 });
+    expect(resultOf(result, 'Account').errors).toEqual([REPLACED]);
+  });
+
+  it('writes every account of a wizard template whose state the user fixed', async () => {
+    const org = target({ picklists: true });
+    const result = await new SeedOrchestrator(seedDeps(org, 'en_US')).execute(
+      accounts(20, [
+        faker('Name', 'company'),
+        faker('BillingCountry', 'country'),
+        { fieldApiName: 'BillingState', ruleType: 'static', config: { staticValue: 'California' } },
+        ...picksOf('Billing'),
+      ]),
+      'org',
+    );
+
+    expect(resultOf(result, 'Account')).toMatchObject({ recordsCreated: 20, recordsFailed: 0 });
+    for (const account of org.sent.get('Account') ?? []) {
+      expect(account).toMatchObject({ BillingCountryCode: 'US', BillingStateCode: 'CA' });
+    }
+  });
+
+  it('writes every account whose row or rule gives its country, what the faker drew following it', async () => {
+    // A row names the country by its code or by its text, or a rule sets its
+    // code: the faker's French country and region went beside it, and the
+    // org refused the record.
+    const rows: SeedRow[] = [
+      { key: 'a', values: { Name: 'Code', BillingCountryCode: 'FR' } },
+      { key: 'b', values: { Name: 'Text', BillingCountry: 'France' } },
+      { key: 'c', values: { Name: 'Elsewhere', BillingCountry: 'United States' } },
+      { key: 'd', values: { Name: 'Drawn' } },
+    ];
+    const byRow = target({ picklists: true });
+    const fromRows = await new SeedOrchestrator(seedDeps(byRow, 'fr_FR')).execute(
+      accounts(4, BILLING_RULES, rows),
+      'org',
+    );
+    const byRule = target({ picklists: true });
+    const fromRule = await new SeedOrchestrator(seedDeps(byRule, 'de_DE')).execute(
+      accounts(10, [
+        ...BILLING_RULES,
+        { fieldApiName: 'BillingCountryCode', ruleType: 'static', config: { staticValue: 'DE' } },
+      ]),
+      'org',
+    );
+
+    expect(resultOf(fromRows, 'Account')).toMatchObject({ recordsCreated: 4, recordsFailed: 0 });
+    expect(byRow.sent.get('Account')).toEqual([
+      expect.objectContaining({ BillingCountryCode: 'FR' }),
+      expect.objectContaining({ BillingCountry: 'France' }),
+      expect.objectContaining({ BillingCountry: 'United States' }),
+      expect.objectContaining({ BillingCountryCode: 'FR' }),
+    ]);
+    expect(resultOf(fromRule, 'Account')).toMatchObject({ recordsCreated: 10, recordsFailed: 0 });
+  });
+
+  it('writes the random picks of a person account’s mailing address only where they agree', async () => {
+    // The wizard leaves the texts blank and picks the two picklists at
+    // random: a country and a state of another, refused together.
+    const org = target({ picklists: true });
+    const result = await new SeedOrchestrator(seedDeps(org, 'en_US')).execute(
+      accounts(40, [
+        faker('Name', 'company'),
+        { fieldApiName: 'PersonMailingCountry', ruleType: 'static', config: {} },
+        { fieldApiName: 'PersonMailingState', ruleType: 'static', config: {} },
+        ...picksOf('PersonMailing'),
+      ]),
+      'org',
+    );
+
+    expect(resultOf(result, 'Account')).toMatchObject({ recordsCreated: 40, recordsFailed: 0 });
+    expect(resultOf(result, 'Account').errors[0]).toMatch(
+      /^Drawn without PersonMailingState on \d+ records: this org takes a state only from its picklist \(PersonMailingStateCode\)/,
+    );
+  });
+
+  it('writes the accounts of a country the org does not list without it, and says so', async () => {
+    const noFrance = (prefix: string): SeedDescribeField[] =>
+      addressFields(prefix).map((field) =>
+        field.name === `${prefix}CountryCode`
+          ? {
+              ...field,
+              picklistValues: (field.picklistValues ?? []).map((value) =>
+                value.value === 'FR' ? { ...value, active: false } : value,
+              ),
+            }
+          : field,
+      );
+    const org = target({ picklists: true }, noFrance);
+    const result = await new SeedOrchestrator(seedDeps(org, 'fr_FR')).execute(
+      accounts(5, [...BILLING_RULES, ...picksOf('Billing')]),
+      'org',
+    );
+
+    // The fake org still lists France; what is checked is what went.
+    expect(resultOf(result, 'Account')).toMatchObject({ recordsCreated: 5, recordsFailed: 0 });
+    for (const account of org.sent.get('Account') ?? []) {
+      expect(Object.keys(account).filter((key) => /Billing(Country|State)/.test(key))).toEqual([]);
+    }
     expect(resultOf(result, 'Account').errors).toEqual([
-      'Written with BillingCountryCode and BillingStateCode from the address drawn, in place ' +
-        "of their random picks: this org takes a state only from the list of the record's country.",
+      "Drawn without BillingCountry or BillingState on 5 records: this org's picklist " +
+        '(BillingCountryCode) does not list France (5).',
     ]);
   });
 
-  it('says on each object how many records went without their state, and for which country', async () => {
+  it('says on each object how many records were drawn without their state, and for which country', async () => {
     const org = target({ picklists: true });
     const result = await new SeedOrchestrator(seedDeps(org, 'de_DE')).execute(MINIMAL_DEMO, 'org');
 
     expect(resultOf(result, 'Account').errors).toContain(
-      'Written without BillingState on 50 records: this org takes a state only from its ' +
+      'Drawn without BillingState on 50 records: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for Germany (50).',
     );
     expect(resultOf(result, 'Contact').errors).toContain(
-      'Written without MailingState on 100 records: this org takes a state only from its ' +
+      'Drawn without MailingState on 100 records: this org takes a state only from its ' +
         'picklist (MailingStateCode), which lists no state for Germany (100).',
     );
   });
@@ -247,13 +329,11 @@ describe('SeedOrchestrator — an org with state and country picklists', () => {
     expect(resultOf(result, 'Contact').errors).toEqual([]);
   });
 
-  it('says it on a dry run too, whose insert answers every record and checks none', async () => {
-    // The command line's dry run drives the same run with an insert that
-    // writes nothing and answers each record with an id of its own.
+  it('says it on a run whose insert answers every record and checks none, as a dry run does', async () => {
     let next = 0;
     const dry = target({ picklists: true });
     const dryRun = {
-      ...dry,
+      describe: dry.describe,
       insert: vi.fn<InsertFn>(async (_o, _n, records) => {
         const ids = records.map(() => `dry-${next++}`);
         return { successIds: ids, errors: [], rows: ids.map((id) => ({ id })) };
@@ -265,7 +345,7 @@ describe('SeedOrchestrator — an org with state and country picklists', () => {
     );
 
     expect(resultOf(result, 'Account').errors).toEqual([
-      'Written without BillingState on 50 records: this org takes a state only from its ' +
+      'Drawn without BillingState on 50 records: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for France (50).',
     ]);
   });

@@ -74,3 +74,67 @@ export function addressTextFields(prefix: string): SeedDescribeField[] {
     { name: `${prefix}State`, type: 'string', createable: true, length: 80 },
   ];
 }
+
+const STATE_REFUSAL =
+  "There's a problem with this state, even though it may appear correct. Please select a " +
+  'state from the list of valid states.';
+const COUNTRY_REFUSAL =
+  "There's a problem with this country, even though it may appear correct. Please select a " +
+  'country/territory from the list of valid countries.';
+
+/** How such an org answers a record it refuses: as the REST path gives a row. */
+export interface AddressRefusal {
+  error: string;
+  errorDetails: Array<{ statusCode: string; message: string; fields: string[] }>;
+}
+
+/**
+ * Why an org with state and country picklists refuses a record's address, as
+ * a Developer Edition with them answered: a country it does not list, a code
+ * and a text that name two countries, and a state its country does not list,
+ * by its code or by its text — a text matched to the label, which an org
+ * that never changed them holds as its integration value. An empty value
+ * sets nothing. Its states are those the fixture decoded apart, not what the
+ * code under test reads off `validFor`.
+ *
+ * @param prefix - What the address's fields begin with: `Billing`, `Mailing`, nothing for a lead.
+ */
+export function addressRefusal(
+  record: Readonly<Record<string, unknown>>,
+  prefix: string,
+): AddressRefusal | undefined {
+  const refused = (field: string, message: string): AddressRefusal => ({
+    error: `FIELD_INTEGRITY_EXCEPTION: ${message}`,
+    errorDetails: [{ statusCode: 'FIELD_INTEGRITY_EXCEPTION', message, fields: [field] }],
+  });
+  const valueOf = (field: string): unknown => {
+    const value = record[`${prefix}${field}`];
+    return value === null || value === '' ? undefined : value;
+  };
+  let country: string | undefined;
+  const code = valueOf('CountryCode');
+  if (code !== undefined) {
+    if (!LISTED_COUNTRIES.some(([listed]) => listed === code)) {
+      return refused(`${prefix}CountryCode`, COUNTRY_REFUSAL);
+    }
+    country = String(code);
+  }
+  const text = valueOf('Country');
+  if (text !== undefined) {
+    const byText = LISTED_COUNTRIES.find(([, label]) => label === text)?.[0];
+    if (!byText || (country !== undefined && byText !== country)) {
+      return refused(`${prefix}Country`, COUNTRY_REFUSAL);
+    }
+    country = byText;
+  }
+  const listed = LISTED_STATES.filter(([, , of]) => of === country);
+  const stateCode = valueOf('StateCode');
+  if (stateCode !== undefined && !listed.some(([listedCode]) => listedCode === stateCode)) {
+    return refused(`${prefix}StateCode`, STATE_REFUSAL);
+  }
+  const stateText = valueOf('State');
+  if (stateText !== undefined && !listed.some(([, label]) => label === stateText)) {
+    return refused(`${prefix}State`, STATE_REFUSAL);
+  }
+  return undefined;
+}

@@ -1,7 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { FieldRule, SeedRow } from '@sandforge/shared';
 import { addressFittingOf, addressPicklistsOf, type AddressPicklist } from './addressPicklists';
-import { LISTED_STATES, addressFields, addressTextFields } from './addressPicklists.fixtures';
+import {
+  LISTED_STATES,
+  addressFields,
+  addressRefusal,
+  addressTextFields,
+} from './addressPicklists.fixtures';
 
 const faker = (fieldApiName: string, fakerMethod: string): FieldRule => ({
   fieldApiName,
@@ -80,6 +85,23 @@ describe('addressPicklistsOf — the states each country lists, read off a real 
     });
   });
 
+  it('reads every address the describe holds to picklists, a person account’s and a quote’s too', () => {
+    const fields = ['PersonMailing', 'PersonOther', 'QuoteTo', 'Additional'].flatMap((prefix) =>
+      addressFields(prefix),
+    );
+    expect(
+      addressPicklistsOf(fields).map((picklist) => [
+        picklist.countryField,
+        picklist.stateCodeField,
+      ]),
+    ).toEqual([
+      ['PersonMailingCountry', 'PersonMailingStateCode'],
+      ['PersonOtherCountry', 'PersonOtherStateCode'],
+      ['QuoteToCountry', 'QuoteToStateCode'],
+      ['AdditionalCountry', 'AdditionalStateCode'],
+    ]);
+  });
+
   it('finds none on an org without state and country picklists', () => {
     expect(addressPicklistsOf(addressTextFields('Billing'))).toEqual([]);
   });
@@ -115,6 +137,29 @@ describe('addressPicklistsOf — the states each country lists, read off a real 
   });
 });
 
+const random = (fieldApiName: string, values: string[]): FieldRule => ({
+  fieldApiName,
+  ruleType: 'picklist_random',
+  config: { picklistValues: values },
+});
+
+const fixed = (fieldApiName: string, staticValue?: string): FieldRule => ({
+  fieldApiName,
+  ruleType: 'static',
+  config: staticValue === undefined ? {} : { staticValue },
+});
+
+/** The random picks the wizard gives an account's two address picklists. */
+const BILLING_PICKS: FieldRule[] = [
+  random('BillingCountryCode', ['AQ', 'FR', 'US']),
+  random('BillingStateCode', ['CA', 'SP', 'TO']),
+];
+
+/** What the org answers each record: nothing for a record it takes. */
+function answers(records: ReadonlyArray<Record<string, unknown>>, prefix = 'Billing') {
+  return records.map((record) => addressRefusal(record, prefix)?.errorDetails[0].fields);
+}
+
 describe('addressFittingOf — the addresses a seed draws, written as the org lists them', () => {
   it('writes a French address by its country code, its region left out and counted', async () => {
     const fitting = await billingFitting();
@@ -130,8 +175,9 @@ describe('addressFittingOf — the addresses a seed draws, written as the org li
       { BillingCity: 'Lyon', BillingCountryCode: 'FR' },
       { BillingCity: 'Munich', BillingCountryCode: 'DE' },
     ]);
+    expect(answers(records)).toEqual([undefined, undefined, undefined]);
     expect(fitting.notes()).toEqual([
-      'Written without BillingState on 3 records: this org takes a state only from its ' +
+      'Drawn without BillingState on 3 records: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for France (2), Germany (1).',
     ]);
   });
@@ -152,6 +198,28 @@ describe('addressFittingOf — the addresses a seed draws, written as the org li
       { BillingCountryCode: 'US', BillingStateCode: 'TX' },
       { BillingCountryCode: 'JP', BillingStateCode: '13' },
     ]);
+    expect(answers(records)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(fitting.notes()).toEqual([]);
+  });
+
+  it('knows a state by its code as well as by its label, case and accents aside', async () => {
+    // A text "California" went in on such an org before the fitting: a state
+    // named by its code, or in capitals, is not lost for want of the label.
+    const fitting = await billingFitting();
+    const records: Record<string, unknown>[] = [
+      { BillingState: 'tx', BillingCountry: 'United States' },
+      { BillingState: 'CALIFORNIA', BillingCountry: 'united states' },
+      { BillingState: 'SÃO PAULO', BillingCountry: 'Brazil' },
+      { BillingState: 'sp', BillingCountry: 'Brazil' },
+    ];
+    fitting.fit(records, undefined, 0);
+
+    expect(records).toEqual([
+      { BillingCountryCode: 'US', BillingStateCode: 'TX' },
+      { BillingCountryCode: 'US', BillingStateCode: 'CA' },
+      { BillingCountryCode: 'BR', BillingStateCode: 'SP' },
+      { BillingCountryCode: 'BR', BillingStateCode: 'SP' },
+    ]);
     expect(fitting.notes()).toEqual([]);
   });
 
@@ -165,7 +233,7 @@ describe('addressFittingOf — the addresses a seed draws, written as the org li
 
     expect(records).toEqual([{ BillingCountryCode: 'US' }, { BillingCountryCode: 'FR' }]);
     expect(fitting.notes()).toEqual([
-      'Written without BillingState on 2 records: this org takes a state only from its ' +
+      'Drawn without BillingState on 2 records: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for France (1), and none of the ' +
         'states drawn for United States (1).',
     ]);
@@ -177,7 +245,7 @@ describe('addressFittingOf — the addresses a seed draws, written as the org li
     fitting.fit([{ BillingState: 'Saxony', BillingCountry: 'Germany' }], undefined, 1);
 
     expect(fitting.notes()).toEqual([
-      'Written without BillingState on 2 records: this org takes a state only from its ' +
+      'Drawn without BillingState on 2 records: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for Germany (2).',
     ]);
   });
@@ -196,22 +264,75 @@ describe('addressFittingOf — the addresses a seed draws, written as the org li
     expect(fitting.notes()[0]).toContain('no state for Frankreich (1)');
   });
 
-  it('leaves the address a row gives as the row gives it', async () => {
+  it('makes what the faker drew follow the country a row gives, the row’s value as it gives it', async () => {
+    // A row names the country by its code or by its text: the faker's
+    // country and region of a French seed went beside it, and the org
+    // refused "France, Provence-Alpes-Cote d'Azur" as it refused it alone.
     const fitting = await billingFitting();
     const rows: SeedRow[] = [
-      { key: 'a', values: { BillingState: 'Ile-de-France' } },
-      { key: 'b', values: { Name: 'No address given' } },
+      { key: 'a', values: { BillingCountryCode: 'FR' } },
+      { key: 'b', values: { BillingCountry: 'France' } },
+      { key: 'c', values: { BillingCountry: 'United States' } },
+      { key: 'd', values: { Name: 'No address given' } },
     ];
+    // As the run hands them over: drawn in French, each row's values over them.
     const records: Record<string, unknown>[] = [
-      { BillingState: 'Ile-de-France', BillingCountry: 'France' },
-      { BillingState: 'Bretagne', BillingCountry: 'France' },
+      { BillingState: 'Bretagne', BillingCountry: 'France', BillingCountryCode: 'FR' },
+      { BillingState: "Provence-Alpes-Cote d'Azur", BillingCountry: 'France' },
+      { BillingState: 'Occitanie', BillingCountry: 'United States' },
+      { Name: 'No address given', BillingState: 'Bretagne', BillingCountry: 'France' },
     ];
     fitting.fit(records, rows, 0);
 
     expect(records).toEqual([
-      { BillingState: 'Ile-de-France', BillingCountry: 'France' },
       { BillingCountryCode: 'FR' },
+      { BillingCountry: 'France' },
+      { BillingCountry: 'United States' },
+      { Name: 'No address given', BillingCountryCode: 'FR' },
     ]);
+    expect(answers(records)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(fitting.notes()).toEqual([
+      'Drawn without BillingState on 4 records: this org takes a state only from its ' +
+        'picklist (BillingStateCode), which lists no state for France (3), and none of the ' +
+        'states drawn for United States (1).',
+    ]);
+  });
+
+  it('writes the state drawn in the form of the country a row gives as a text', async () => {
+    const fitting = await billingFitting();
+    const rows: SeedRow[] = [{ key: 'a', values: { BillingCountry: 'United States' } }];
+    const records: Record<string, unknown>[] = [
+      { BillingState: 'texas', BillingCountry: 'United States' },
+    ];
+    fitting.fit(records, rows, 0);
+
+    expect(records).toEqual([{ BillingCountry: 'United States', BillingState: 'Texas' }]);
+    expect(answers(records)).toEqual([undefined]);
+  });
+
+  it('writes a state a row gives by its code, beside the country the faker drew', async () => {
+    const fitting = await billingFitting();
+    const rows: SeedRow[] = [{ key: 'a', values: { BillingState: 'Texas' } }];
+    const records: Record<string, unknown>[] = [
+      { BillingState: 'Texas', BillingCountry: 'United States' },
+    ];
+    fitting.fit(records, rows, 0);
+
+    expect(records).toEqual([{ BillingCountryCode: 'US', BillingStateCode: 'TX' }]);
+    expect(answers(records)).toEqual([undefined]);
+  });
+
+  it('leaves a row that gives the whole address as it gives it', async () => {
+    const fitting = await billingFitting();
+    const rows: SeedRow[] = [
+      { key: 'a', values: { BillingCountry: 'United States', BillingState: 'Texas' } },
+    ];
+    const records: Record<string, unknown>[] = [
+      { BillingCountry: 'United States', BillingState: 'Texas' },
+    ];
+    fitting.fit(records, rows, 0);
+
+    expect(records).toEqual([{ BillingCountry: 'United States', BillingState: 'Texas' }]);
   });
 
   it('reads the rows from the slice’s place among the object’s', async () => {
@@ -225,40 +346,26 @@ describe('addressFittingOf — the addresses a seed draws, written as the org li
     ];
     fitting.fit(records, rows, 1);
 
-    expect(records).toEqual([{ BillingState: 'Bretagne', BillingCountry: 'France' }]);
+    expect(records).toEqual([{ BillingCountry: 'France' }]);
+    expect(answers(records)).toEqual([undefined]);
   });
 
-  it('leaves a country the org does not list as it is drawn, for the org to say', async () => {
-    const [noFrance] = addressPicklistsOf(addressFields('Billing')).map((picklist) => ({
-      ...picklist,
-      countries: picklist.countries.filter((country) => country.code !== 'FR'),
-    }));
-    const fitting = await billingFitting(BILLING_RULES, [noFrance]);
+  it('makes what the faker drew follow the country a rule sets', async () => {
+    const fitting = await billingFitting([...BILLING_RULES, fixed('BillingCountryCode', 'DE')]);
     const records: Record<string, unknown>[] = [
-      { BillingState: 'Bretagne', BillingCountry: 'France' },
+      { BillingState: 'Saxony', BillingCountry: 'Germany', BillingCountryCode: 'DE' },
+      { BillingState: 'Bretagne', BillingCountry: 'France', BillingCountryCode: 'US' },
     ];
     fitting.fit(records, undefined, 0);
 
-    expect(records).toEqual([{ BillingState: 'Bretagne', BillingCountry: 'France' }]);
-    expect(fitting.notes()).toEqual([]);
+    expect(records).toEqual([{ BillingCountryCode: 'DE' }, { BillingCountryCode: 'US' }]);
+    expect(answers(records)).toEqual([undefined, undefined]);
   });
 
-  it('writes the codes of the address drawn in place of the random picks the wizard gives its picklists, and says so', async () => {
+  it('sets the random picks of the wizard to the rest of the address, and says so', async () => {
     // The wizard gives every picklist it describes a random pick among the
     // org's values: a country and a state drawn apart from the city.
-    const fitting = await billingFitting([
-      ...BILLING_RULES,
-      {
-        fieldApiName: 'BillingCountryCode',
-        ruleType: 'picklist_random',
-        config: { picklistValues: ['AQ', 'FR', 'US'] },
-      },
-      {
-        fieldApiName: 'BillingStateCode',
-        ruleType: 'picklist_random',
-        config: { picklistValues: ['CA', 'SP'] },
-      },
-    ]);
+    const fitting = await billingFitting([...BILLING_RULES, ...BILLING_PICKS]);
     const records: Record<string, unknown>[] = [
       {
         BillingState: 'Bavaria',
@@ -279,23 +386,120 @@ describe('addressFittingOf — the addresses a seed draws, written as the org li
       { BillingCountryCode: 'DE' },
       { BillingCountryCode: 'US', BillingStateCode: 'TX' },
     ]);
+    expect(answers(records)).toEqual([undefined, undefined]);
     expect(fitting.notes()).toEqual([
-      'Written without BillingState on 1 record: this org takes a state only from its ' +
+      'Drawn without BillingState on 1 record: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for Germany (1).',
-      'Written with BillingCountryCode and BillingStateCode from the address drawn, in place ' +
-        "of their random picks: this org takes a state only from the list of the record's country.",
+      'BillingCountryCode and BillingStateCode set from the rest of the address, in place of ' +
+        "their random picks: this org takes a state only from the list of the record's country.",
     ]);
   });
 
-  it('fits nothing when the user gives a picklist of the address a value of their own', async () => {
-    const fitting = await addressFittingOf(
+  it('sets the random picks to a state the user fixed, beside the country the faker drew', async () => {
+    const fitting = await billingFitting([
+      faker('BillingCountry', 'location.country'),
+      fixed('BillingState', 'California'),
+      ...BILLING_PICKS,
+    ]);
+    const records: Record<string, unknown>[] = [
+      {
+        BillingState: 'California',
+        BillingCountry: 'United States',
+        BillingCountryCode: 'AQ',
+        BillingStateCode: 'TO',
+      },
+    ];
+    fitting.fit(records, undefined, 0);
+
+    expect(records).toEqual([{ BillingCountryCode: 'US', BillingStateCode: 'CA' }]);
+    expect(answers(records)).toEqual([undefined]);
+    expect(fitting.notes()).toEqual([
+      'BillingCountryCode and BillingStateCode set from the rest of the address, in place of ' +
+        "their random picks: this org takes a state only from the list of the record's country.",
+    ]);
+  });
+
+  it('never leaves two random picks side by side: a state is kept only where its country lists it', async () => {
+    // The wizard leaves a person account's mailing address blank and picks
+    // its two picklists at random: France and São Paulo, refused together.
+    const [mailing] = addressPicklistsOf(addressFields('PersonMailing'));
+    const fitting = await billingFitting(
       [
-        ...BILLING_RULES,
-        { fieldApiName: 'BillingCountryCode', ruleType: 'static', config: { staticValue: 'FR' } },
+        fixed('PersonMailingCountry'),
+        fixed('PersonMailingState'),
+        random('PersonMailingCountryCode', ['FR', 'BR', 'US']),
+        random('PersonMailingStateCode', ['SP']),
       ],
-      async () => [BILLING],
+      [mailing],
     );
-    expect(fitting).toBeUndefined();
+    const blank = { PersonMailingCountry: null, PersonMailingState: null };
+    const records: Record<string, unknown>[] = [
+      { ...blank, PersonMailingCountryCode: 'FR', PersonMailingStateCode: 'SP' },
+      { ...blank, PersonMailingCountryCode: 'BR', PersonMailingStateCode: 'SP' },
+      { ...blank, PersonMailingCountryCode: 'US', PersonMailingStateCode: 'SP' },
+    ];
+    fitting.fit(records, undefined, 0);
+
+    expect(records).toEqual([
+      { ...blank, PersonMailingCountryCode: 'FR' },
+      { ...blank, PersonMailingCountryCode: 'BR', PersonMailingStateCode: 'SP' },
+      { ...blank, PersonMailingCountryCode: 'US' },
+    ]);
+    expect(answers(records, 'PersonMailing')).toEqual([undefined, undefined, undefined]);
+    expect(fitting.notes()).toEqual([
+      'Drawn without PersonMailingState on 2 records: this org takes a state only from its ' +
+        'picklist (PersonMailingStateCode), which lists no state for France (1), and none of ' +
+        'the states drawn for United States (1).',
+    ]);
+  });
+
+  it('draws no address part of a country the org does not list, and says so', async () => {
+    const [noFrance] = addressPicklistsOf(addressFields('Billing')).map((picklist) => ({
+      ...picklist,
+      countries: picklist.countries.filter((country) => country.code !== 'FR'),
+    }));
+    const fitting = await billingFitting([...BILLING_RULES, ...BILLING_PICKS], [noFrance]);
+    const records: Record<string, unknown>[] = [
+      {
+        BillingCity: 'Rennes',
+        BillingState: 'Bretagne',
+        BillingCountry: 'France',
+        BillingCountryCode: 'US',
+        BillingStateCode: 'CA',
+      },
+    ];
+    fitting.fit(records, undefined, 0);
+
+    expect(records).toEqual([{ BillingCity: 'Rennes' }]);
+    expect(fitting.notes()).toEqual([
+      "Drawn without BillingCountry or BillingState on 1 record: this org's picklist " +
+        '(BillingCountryCode) does not list France (1).',
+    ]);
+  });
+
+  it('leaves what the user gave for the org to judge, what the seed drew of it taken out', async () => {
+    const fitting = await billingFitting([
+      fixed('BillingCountry', 'Atlantis'),
+      faker('BillingState', 'location.state'),
+    ]);
+    const states = await billingFitting([
+      faker('BillingCountry', 'location.country'),
+      fixed('BillingState', 'Bavaria'),
+    ]);
+    const records: Record<string, unknown>[] = [
+      { BillingCountry: 'Atlantis', BillingState: 'Bretagne' },
+    ];
+    const bavaria: Record<string, unknown>[] = [
+      { BillingCountry: 'Germany', BillingState: 'Bavaria' },
+    ];
+    fitting.fit(records, undefined, 0);
+    states.fit(bavaria, undefined, 0);
+
+    expect(records).toEqual([{ BillingCountry: 'Atlantis' }]);
+    expect(answers(records)).toEqual([['BillingCountry']]);
+    expect(bavaria).toEqual([{ BillingCountryCode: 'DE', BillingState: 'Bavaria' }]);
+    expect(answers(bavaria)).toEqual([['BillingState']]);
+    expect(fitting.notes()).toEqual([]);
   });
 
   it('fits the country alone when no rule names the state', async () => {
@@ -306,22 +510,32 @@ describe('addressFittingOf — the addresses a seed draws, written as the org li
     expect(records).toEqual([{ BillingCountryCode: 'ES' }]);
   });
 
-  it('fits nothing when a rule other than the faker’s gives the state: the value is the user’s', async () => {
-    const read = vi.fn(async () => [BILLING]);
-    const fitting = await addressFittingOf(
-      [
-        faker('BillingCountry', 'location.country'),
-        { fieldApiName: 'BillingState', ruleType: 'static', config: { staticValue: 'Bavaria' } },
-      ],
-      read,
-    );
-    expect(fitting).toBeUndefined();
+  it('folds the org’s lists once, not again for each record', async () => {
+    const fitting = await billingFitting();
+    const records = Array.from({ length: 1000 }, () => ({
+      BillingState: 'Texas',
+      BillingCountry: 'United States',
+    }));
+    const normalize = vi.spyOn(String.prototype, 'normalize');
+    try {
+      fitting.fit(records, undefined, 0);
+      // Each record folds its own country and state: two names, not the
+      // 235 countries and the 51 states of its country.
+      expect(normalize.mock.calls.length).toBeLessThanOrEqual(2 * records.length);
+    } finally {
+      normalize.mockRestore();
+    }
   });
 
-  it('reads no describe for an object whose rules draw no country', async () => {
+  it('reads no describe for an object whose rules draw no part of an address', async () => {
     const read = vi.fn(async () => [BILLING]);
-    const fitting = await addressFittingOf([faker('Name', 'company.name')], read);
-    expect(fitting).toBeUndefined();
+    expect(await addressFittingOf([faker('Name', 'company.name')], read)).toBeUndefined();
+    expect(
+      await addressFittingOf(
+        [fixed('BillingCountry', 'France'), fixed('BillingCountryCode', 'FR')],
+        read,
+      ),
+    ).toBeUndefined();
     expect(read).not.toHaveBeenCalled();
   });
 
