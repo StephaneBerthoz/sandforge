@@ -25,6 +25,7 @@ const read = (relativePath: string): string =>
 
 const QUICKSTART = read('docs/forge-quickstart.md');
 const GETTING_STARTED = read('docs/getting-started.md');
+const CONNECTING_ORGS = read('docs/connecting-orgs.md');
 
 /** Each `sandforge-cleanup.ts` call in the guide, with its continued lines. */
 const cleanupCalls = (source: string): string[] =>
@@ -65,13 +66,18 @@ describe('docs/getting-started.md', () => {
     expect(GETTING_STARTED).toContain('pnpm exec tsx');
     expect(GETTING_STARTED).toContain('pnpm build:shared');
   });
+});
 
+describe('docs/connecting-orgs.md', () => {
   it('names the Salesforce CLI import as the way to add an org on another Salesforce cloud', () => {
     // OAuth Web and Username/Password refuse any host outside the Salesforce
     // login hosts, so an org on another cloud has exactly one way in: the
-    // import, named as the Organizations page labels it.
-    const section = GETTING_STARTED.split('## Connect Your Org')[1]?.split('\n## ')[0] ?? '';
-    const paragraph = section.split('\n\n').find((p) => /another Salesforce cloud/.test(p));
+    // import, named as the Organizations page labels it. Getting Started
+    // said it until the ways to connect moved to a page of their own.
+    const section = CONNECTING_ORGS.split('\n## The Organizations page\n')[1] ?? '';
+    const paragraph = section
+      .split('\n\n')
+      .find((p) => !p.startsWith('#') && /another Salesforce cloud/.test(p));
 
     expect(paragraph).toBeDefined();
     expect(paragraph).toContain('sf org login web --instance-url');
