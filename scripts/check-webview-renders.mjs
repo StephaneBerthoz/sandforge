@@ -305,7 +305,7 @@ export function hostScript({ answers, orgs }) {
     setTimeout(() => window.dispatchEvent(new MessageEvent('message', { data, origin: '' })), 0);
   let state;
   let answered = 0;
-  window.acquireVsCodeApi = () => ({
+  const api = {
     postMessage(message) {
       // Panels post an envelope with the request under `payload`; the
       // sidebar posts its own messages bare.
@@ -325,7 +325,15 @@ export function hostScript({ answers, orgs }) {
     setState: (next) => {
       state = next;
     },
-  });
+  };
+  // VS Code hands the API out once per webview and throws on a second call,
+  // with this message: a bundle that acquires it twice breaks there, so here.
+  let acquired = false;
+  window.acquireVsCodeApi = () => {
+    if (acquired) throw new Error('An instance of the VS Code API has already been acquired');
+    acquired = true;
+    return api;
+  };
 }
 
 /** Fake VS Code URIs over a folder: what the providers join and resolve. */

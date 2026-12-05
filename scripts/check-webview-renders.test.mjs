@@ -257,6 +257,28 @@ test('the host in the page answers the org list a panel and the sidebar ask for'
   }
 });
 
+test('the host in the page hands its API out once, and throws on a second acquire as VS Code does', () => {
+  // VS Code's own acquireVsCodeApi throws when called again in the same
+  // webview: a bundle that acquires twice must fail here as it would there.
+  const saved = { window: globalThis.window, document: globalThis.document };
+  globalThis.window = new EventTarget();
+  globalThis.document = new EventTarget();
+  try {
+    hostScript({ answers: HOST_ANSWERS, orgs: RENDER_ORGS });
+    const api = globalThis.window.acquireVsCodeApi();
+    assert.throws(
+      () => globalThis.window.acquireVsCodeApi(),
+      /^Error: An instance of the VS Code API has already been acquired$/,
+    );
+    api.setState({ kept: true });
+    assert.deepEqual(api.getState(), { kept: true });
+  } finally {
+    Object.assign(globalThis, saved);
+    if (saved.window === undefined) delete globalThis.window;
+    if (saved.document === undefined) delete globalThis.document;
+  }
+});
+
 test('the shells come from the providers, rooted at webview-dist, on the files’ origin', async () => {
   // The providers run against plain objects standing for VS Code's: a
   // provider that starts calling something these do not have breaks here,
