@@ -12,15 +12,64 @@ import { readColumnsApart } from './wideRead.js';
 const DEFAULT_MAX_RECORDS = 50_000;
 
 /**
+ * A read the org holds more rows of than its bound: `queryAll` stops there
+ * rather than hand back the first rows as though they were all of them.
+ *
+ * It used to answer the first 50,000 rows and nothing else, and whoever read
+ * them went on with part of the object as though it were all of it: a Frozen
+ * extraction, a seed's reads of its target, a clone's reads of the relations
+ * its events hold — which, when it read one page alone, sent again every
+ * relation past the cut. A read that may stop short on purpose is
+ * `queryAllBounded`, which says it did.
+ *
+ * The message names the object and the bound, and never a value of the
+ * statement: a `WHERE` can hold what the org holds.
+ */
+export class ReadCutShortError extends Error {
+  readonly code = 'READ_CUT_SHORT';
+
+  /**
+   * @param objectApiName - The object the statement reads, when it names one.
+   * @param bound - The most rows the read takes.
+   */
+  constructor(
+    readonly objectApiName: string | undefined,
+    readonly bound: number,
+  ) {
+    const what = objectApiName === undefined ? 'The read' : `The read of ${objectApiName}`;
+    super(
+      `READ_CUT_SHORT: ${what} reached its bound of ${bound.toLocaleString('en-US')} rows ` +
+        'with more left in the org, and stopped rather than go on with part of them. ' +
+        'Filter what it reads, or split it into smaller reads.',
+    );
+    this.name = 'ReadCutShortError';
+  }
+}
+
+/** The object a statement reads: the `FROM` of the statement itself, not of a sub-query. */
+function objectReadBy(soql: string): string | undefined {
+  let outer = soql;
+  let before: string;
+  do {
+    before = outer;
+    outer = outer.replace(/\([^()]*\)/g, '');
+  } while (outer !== before);
+  return /\bFROM\s+([A-Za-z]\w*)/i.exec(outer)?.[1];
+}
+
+/**
  * Execute a SOQL query and automatically paginate through all results
  * using `queryMore` when the response indicates more records are available.
  *
  * @param conn - The jsforce Connection to query against.
  * @param soql - The SOQL query string.
- * @param maxRecords - Safety cap on the total number of records to fetch (default: 50000).
+ * @param maxRecords - The most rows the read takes (default: 50000).
  * @param signal - Once aborted, no further page is asked for: the read
  *   rejects with the signal's reason.
- * @returns All records across all pages, capped at maxRecords.
+ * @returns Every record across all pages.
+ * @throws {ReadCutShortError} When the org holds more rows than `maxRecords`:
+ *   the read stops there rather than answer part of them. A read that may
+ *   stop short on purpose is {@link queryAllBounded}.
  */
 export async function queryAll<T extends Record<string, unknown>>(
   conn: Connection,
@@ -28,7 +77,9 @@ export async function queryAll<T extends Record<string, unknown>>(
   maxRecords: number = DEFAULT_MAX_RECORDS,
   signal?: AbortSignal,
 ): Promise<T[]> {
-  return (await queryAllBounded<T>(conn, soql, maxRecords, signal)).records;
+  const { records, moreLeft } = await walkPages<T>(conn, soql, maxRecords, signal);
+  if (moreLeft) throw new ReadCutShortError(objectReadBy(soql), maxRecords);
+  return records;
 }
 
 /** Rows read from the org, and whether a bound cut the read short. */
@@ -38,27 +89,16 @@ export interface BoundedRecords<T> {
 }
 
 /**
- * The same read, saying whether a bound cut it short.
- *
- * `queryAll` answers with an array and nothing else, so a caller cannot tell
- * a complete read from one that stopped at the cap — or at a `LIMIT` the
- * caller itself put in the statement, which is how DataOps took a backup of
- * the first two thousand rows of an object and called it done. For a backup
- * that is the worst of the failures available: it is the thing a user relies
- * on before doing something destructive, and a partial one looks exactly like
- * a complete one.
- *
- * `truncated` is true when the page walk stopped with more to come, or when
- * the rows reached the cap exactly — the statement's own `LIMIT` lands there,
- * and a read that stopped precisely on a bound is not one anybody should
- * assume is complete.
+ * The pages of a statement, followed until the org has none left or the rows
+ * reach `maxRecords`, and whether the org held rows past them: a page still
+ * waiting, or a last page that carried the read past the bound.
  */
-export async function queryAllBounded<T extends Record<string, unknown>>(
+async function walkPages<T extends Record<string, unknown>>(
   conn: Connection,
   soql: string,
-  maxRecords: number = DEFAULT_MAX_RECORDS,
-  signal?: AbortSignal,
-): Promise<BoundedRecords<T>> {
+  maxRecords: number,
+  signal: AbortSignal | undefined,
+): Promise<{ records: T[]; moreLeft: boolean }> {
   signal?.throwIfAborted();
   let result: QueryResult<T> = await conn.query<T>(soql);
   const records: T[] = [...result.records];
@@ -71,12 +111,38 @@ export async function queryAllBounded<T extends Record<string, unknown>>(
 
   // More pages were waiting when the walk stopped.
   const stoppedEarly = !result.done && Boolean(result.nextRecordsUrl);
+  return { records, moreLeft: stoppedEarly || records.length > maxRecords };
+}
+
+/**
+ * The same read, saying whether a bound cut it short: the read for a caller
+ * that may stop short on purpose, a list the panel says is cut.
+ *
+ * An array alone does not tell a complete read from one that stopped at the
+ * cap — or at a `LIMIT` the caller itself put in the statement, which is how
+ * DataOps took a backup of the first two thousand rows of an object and
+ * called it done. For a backup that is the worst of the failures available:
+ * it is the thing a user relies on before doing something destructive, and a
+ * partial one looks exactly like a complete one.
+ *
+ * `truncated` is true when the page walk stopped with more to come, or when
+ * the rows reached the cap exactly — the statement's own `LIMIT` lands there,
+ * and a read that stopped precisely on a bound is not one anybody should
+ * assume is complete.
+ */
+export async function queryAllBounded<T extends Record<string, unknown>>(
+  conn: Connection,
+  soql: string,
+  maxRecords: number = DEFAULT_MAX_RECORDS,
+  signal?: AbortSignal,
+): Promise<BoundedRecords<T>> {
+  const { records, moreLeft } = await walkPages<T>(conn, soql, maxRecords, signal);
 
   if (records.length > maxRecords) {
     return { records: records.slice(0, maxRecords), truncated: true };
   }
 
-  return { records, truncated: stoppedEarly || records.length === maxRecords };
+  return { records, truncated: moreLeft || records.length === maxRecords };
 }
 
 /**

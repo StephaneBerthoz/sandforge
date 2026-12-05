@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Connection, QueryResult } from 'jsforce';
 import {
+  ReadCutShortError,
   queryAll,
   queryAllBounded,
   queryWithFieldsFallback,
@@ -515,6 +516,109 @@ describe('queryAllBounded — saying when a bound cut the read', () => {
     } as unknown as Connection;
 
     await expect(queryAll(conn, 'SELECT Id FROM Account')).resolves.toEqual([{ Id: '1' }]);
+  });
+});
+
+/**
+ * A connection over `total` rows answered `pageSize` at a time, as the org's
+ * cursor hands them: each page names the next until the last.
+ */
+function pagedConnection(total: number, pageSize = 2_000) {
+  const page = (from: number) => {
+    const to = Math.min(total, from + pageSize);
+    const records = Array.from({ length: to - from }, (_, i) => ({ Id: `row-${from + i + 1}` }));
+    return to < total
+      ? { records, done: false, nextRecordsUrl: `/next-${to}`, totalSize: total }
+      : { records, done: true, totalSize: total };
+  };
+  const queryMore = vi.fn(async (url: string) => page(Number(url.slice('/next-'.length))));
+  const query = vi.fn(async () => page(0));
+  return { conn: { query, queryMore } as unknown as Connection, query, queryMore };
+}
+
+describe('queryAll — a read the org holds more rows of than its bound', () => {
+  it('names the object and the bound of a read of 50,001 rows, and the way out, rather than hand back 50,000', async () => {
+    // Asked for an object of 50,001 rows, queryAll answered the first 50,000
+    // and nothing else: a Frozen extraction, a target a seed wrote over, a
+    // clone's reads of event relations went on with part of the object as
+    // though it were all of it.
+    const { conn, queryMore } = pagedConnection(50_001);
+
+    const outcome = await queryAll(conn, 'SELECT Id FROM Account').catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(outcome).toBeInstanceOf(ReadCutShortError);
+    const error = outcome as ReadCutShortError;
+    expect(error.code).toBe('READ_CUT_SHORT');
+    expect(error.objectApiName).toBe('Account');
+    expect(error.bound).toBe(50_000);
+    expect(error.message).toMatch(/^READ_CUT_SHORT: /);
+    expect(error.message).toContain('Account');
+    expect(error.message).toContain('50,000');
+    expect(error.message).toMatch(/filter/i);
+    expect(error.message).toMatch(/split/i);
+    // Twenty-five pages of 2,000 reach the bound: none is asked past it.
+    expect(queryMore).toHaveBeenCalledTimes(24);
+  });
+
+  it('answers every row of a read that ends on its bound exactly', async () => {
+    const { conn } = pagedConnection(50_000);
+
+    const rows = await queryAll(conn, 'SELECT Id FROM Account');
+
+    expect(rows).toHaveLength(50_000);
+    expect(rows.at(-1)).toEqual({ Id: 'row-50000' });
+  });
+
+  it('stops at a bound the caller gave, and says that one', async () => {
+    const { conn } = pagedConnection(5, 2);
+
+    await expect(queryAll(conn, 'SELECT Id FROM Contact', 3)).rejects.toMatchObject({
+      code: 'READ_CUT_SHORT',
+      objectApiName: 'Contact',
+      bound: 3,
+    });
+  });
+
+  it('stops when the last page carries the read past its bound', async () => {
+    // Two pages of two, the second the last: four rows for a bound of three.
+    const { conn } = pagedConnection(4, 2);
+
+    await expect(queryAll(conn, 'SELECT Id FROM Contact', 3)).rejects.toBeInstanceOf(
+      ReadCutShortError,
+    );
+  });
+
+  it('names the object the statement reads, not one of its sub-queries', async () => {
+    const { conn } = pagedConnection(5, 2);
+
+    await expect(
+      queryAll(conn, 'SELECT Id, (SELECT Id FROM Contacts) FROM Account WHERE Name != null', 3),
+    ).rejects.toMatchObject({ objectApiName: 'Account' });
+  });
+
+  it('carries no value of the statement, only its object and its bound', async () => {
+    const { conn } = pagedConnection(5, 2);
+    const held = '001000000000001AAA';
+
+    const outcome = await queryAll(
+      conn,
+      `SELECT Id FROM Contact WHERE AccountId = '${held}'`,
+      3,
+    ).catch((reason: unknown) => reason);
+
+    expect(outcome).toBeInstanceOf(ReadCutShortError);
+    expect((outcome as ReadCutShortError).message).not.toContain(held);
+  });
+
+  it('leaves a bounded read answering the first rows and saying it was cut', async () => {
+    const { conn } = pagedConnection(50_001);
+
+    const read = await queryAllBounded(conn, 'SELECT Id FROM Account');
+
+    expect(read.records).toHaveLength(50_000);
+    expect(read.truncated).toBe(true);
   });
 });
 
