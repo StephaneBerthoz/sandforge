@@ -5649,6 +5649,8 @@
         "leaveObject": "Laisser {{object}} hors du clonage",
         "objectLeftOut": "Laissé hors du clonage",
         "compareAgain": "Comparer à nouveau",
+        "requests_one": "Comparé en {{count}} requête en plus des describes : {{target}} vers l'org cible, pour les champs que son describe omet, et {{source}} vers l'org source, pour View All Data.",
+        "requests_other": "Comparé en {{count}} requêtes en plus des describes : {{target}} vers l'org cible, pour les champs que son describe omet, et {{source}} vers l'org source, pour View All Data.",
         "admin": {
           "grantFieldEdit": "Donner à l'utilisateur sous lequel SandForge écrit le droit de modification sur {{field}} de {{object}} (Configuration > son profil ou un ensemble d'autorisations > Paramètres d'objet > {{object}} > Autorisations de champ)."
         },

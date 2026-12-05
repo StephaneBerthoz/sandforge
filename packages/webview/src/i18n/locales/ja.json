@@ -5338,6 +5338,7 @@
         "leaveObject": "{{object}} をクローンから除外",
         "objectLeftOut": "クローンから除外済み",
         "compareAgain": "もう一度比較",
+        "requests_other": "describe とは別に {{count}} 件のリクエストで比較しました。ターゲット組織に {{target}} 件（describe に含まれない項目のため）、ソース組織に {{source}} 件（View All Data のため）。",
         "admin": {
           "grantFieldEdit": "SandForge が書き込むユーザーに {{object}} の {{field}} の編集権限を付与する (設定 > そのユーザーのプロファイルまたは権限セット > オブジェクト設定 > {{object}} > 項目の権限)。"
         },

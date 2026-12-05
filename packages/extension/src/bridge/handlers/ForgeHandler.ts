@@ -121,7 +121,7 @@ import type { PendingStart } from '../../core/engine/BackgroundOperationRegistry
 import type { ForgePlanGenerator } from '../../modules/forge/ForgePlanGenerator.js';
 import type { ForgeComplianceService } from '../../modules/forge/ForgeComplianceService.js';
 import type { ForgeMetadataDiff } from '../../modules/forge/ForgeMetadataDiff.js';
-import { compareForReview } from '../../modules/forge/reviewOrgReads.js';
+import { reviewComparison } from '../../modules/forge/reviewOrgReads.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { TargetGapReader } from '../../modules/forge/TargetGapReader.js';
 import type { ForgeTemplateStore } from '../../modules/forge/ForgeTemplateStore.js';
@@ -9432,12 +9432,13 @@ export class ForgeHandler implements DomainHandler {
     if (!parsed) return;
     const { objectApiNames } = parsed;
     const operationId = `forge-metadata-diff-${this.deps.nextId()}`;
+    const review = reviewComparison(this.metadataDiff, parsed, this.deps);
     sendOperationStarted(this.deps, operationId, 'forge', 'Comparing metadata schemas');
     try {
       logger.info('Forge metadata diff started');
       const compared = await new TimeoutManager(METADATA_DIFF_TIMEOUT_MS).withTimeout(
         'forge:metadata-diff',
-        () => compareForReview(this.metadataDiff!, parsed, this.deps),
+        (signal) => review.compare(signal),
       );
       const response = buildResponse(this.deps, msg, 'forge:metadata-diff:response', compared);
       this.deps.broker.postToWebview(response);
@@ -9456,6 +9457,7 @@ export class ForgeHandler implements DomainHandler {
       sendHandlerError(this.deps, 'forge:metadata-diff', 'forge:metadata-diff:error', msg, error, {
         code: isTimeout ? 'TIMEOUT' : 'METADATA_DIFF_ERROR',
         retryable: isTimeout,
+        extraPayload: { readAs: await review.readAs() },
       });
       sendOperationCompleted(this.deps, operationId, { status: 'failure' });
     }

@@ -69,9 +69,26 @@ export interface DefinitionsPage {
   records: unknown[];
 }
 
+/** A statement of a read handed over with the others, and what becomes of its answer. */
+export interface DefinitionStatement {
+  soql: string;
+  /** The rows the org answered it with, all of them. */
+  take(records: readonly unknown[]): void;
+  /** Why it was not read: the org's answer, or why it was not sent. */
+  refused(reason: string): void;
+}
+
 /** Where the statements go: the Tooling API of the org whose fields are asked about. */
 export interface DefinitionsReader {
   tooling(soql: string): Promise<DefinitionsPage>;
+  /**
+   * Every statement of a read at once, sent as the reader can — several a
+   * request, a few requests at a time, within a bound of requests and of
+   * time — each answered through `take` or `refused`; and the requests it
+   * sent. Without it, the statements go a request each, one after the other:
+   * a clone's hundred objects then took a hundred requests in a row.
+   */
+  readAll?(statements: readonly DefinitionStatement[]): Promise<number>;
 }
 
 /** Whether a field is a custom one: `__c`, a person account's `__pc`, or a part `__s` of a compound one. */
@@ -200,7 +217,8 @@ export interface FieldsGoneOptions {
   /**
    * Whether an error the read throws is the caller's stop, which ends the
    * read rather than leaves its fields uncertain. Without it, nothing the
-   * read meets ends it.
+   * read meets ends it. A reader that takes the statements together
+   * (`readAll`) stops its own read, and says why of each it did not send.
    */
   stops?: (err: unknown) => boolean;
 }
@@ -260,6 +278,11 @@ interface AskedDefinition {
  * (`fromAnotherOrg`), every field is asked so. Nothing is refused for it,
  * and every field gone is named in one of the three.
  *
+ * The statements go a request each, one after the other, or all to a reader
+ * that sends them together (`DefinitionsReader.readAll`): a statement it did
+ * not read, or answered with no rows to take, leaves its fields uncertain
+ * with why.
+ *
  * @param missing - By object, the fields its describe does not list.
  * @returns By object, how its fields came out; and the requests it sent.
  * @throws What the read threw that `options.stops` says is the caller's stop.
@@ -299,29 +322,67 @@ export async function fieldsGoneOf(
       of.fields.push({ objectApiName, field });
     }
   }
-  let requests = 0;
-  const uncertain = new Map<string, { fields: string[]; reasons: string[] }>();
-  for (const [entity, names] of asked) {
-    const listed = new Set<string>();
-    const refused = new Map<string, string>();
-    const statements = definitionStatements(
+  // Each object's statements, and what their answers list or why they were not read.
+  const reads = [...asked].map(([entity, names]) => ({
+    names,
+    statements: definitionStatements(
       entity,
       [...names.values()].map(({ name }) => name),
+    ),
+    listed: new Set<string>(),
+    refused: new Map<string, string>(),
+  }));
+  let requests = 0;
+  if (reader.readAll) {
+    // Handed over together: the reader sends them as it can, and says why of
+    // each it did not read. One it answers neither way stays uncertain too,
+    // never absent for want of an answer.
+    const answered = new Set<string>();
+    const statements: DefinitionStatement[] = reads.flatMap(
+      ({ statements: own, listed, refused }) =>
+        own.map(({ soql, names }) => {
+          const refuse = (reason: string): void => {
+            answered.add(soql);
+            for (const name of names) refused.set(name.toLowerCase(), reason);
+          };
+          return {
+            soql,
+            take: (records) => {
+              const rows = fieldDefinitionsSchema.safeParse(records);
+              if (!rows.success) return refuse('FieldDefinition answered rows with no field name');
+              answered.add(soql);
+              for (const row of rows.data) listed.add(row.QualifiedApiName.toLowerCase());
+            },
+            refused: refuse,
+          };
+        }),
     );
+    requests = await reader.readAll(statements);
     for (const statement of statements) {
-      requests++;
-      try {
-        const page = await reader.tooling(statement.soql);
-        if (!page.done) throw new Error('FieldDefinition answered more than one page');
-        const rows = fieldDefinitionsSchema.safeParse(page.records);
-        if (!rows.success) throw new Error('FieldDefinition answered rows with no field name');
-        for (const row of rows.data) listed.add(row.QualifiedApiName.toLowerCase());
-      } catch (err: unknown) {
-        if (options.stops?.(err) === true) throw err;
-        const reason = extractErrorMessage(err);
-        for (const name of statement.names) refused.set(name.toLowerCase(), reason);
+      if (!answered.has(statement.soql)) {
+        statement.refused('FieldDefinition gave no answer to its statement');
       }
     }
+  } else {
+    for (const { statements, listed, refused } of reads) {
+      for (const statement of statements) {
+        requests++;
+        try {
+          const page = await reader.tooling(statement.soql);
+          if (!page.done) throw new Error('FieldDefinition answered more than one page');
+          const rows = fieldDefinitionsSchema.safeParse(page.records);
+          if (!rows.success) throw new Error('FieldDefinition answered rows with no field name');
+          for (const row of rows.data) listed.add(row.QualifiedApiName.toLowerCase());
+        } catch (err: unknown) {
+          if (options.stops?.(err) === true) throw err;
+          const reason = extractErrorMessage(err);
+          for (const name of statement.names) refused.set(name.toLowerCase(), reason);
+        }
+      }
+    }
+  }
+  const uncertain = new Map<string, { fields: string[]; reasons: string[] }>();
+  for (const { names, listed, refused } of reads) {
     for (const [key, { fields, unlistedUntold }] of names) {
       const reason = refused.get(key);
       for (const { objectApiName, field } of fields) {

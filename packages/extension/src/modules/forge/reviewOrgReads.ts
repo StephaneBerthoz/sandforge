@@ -6,6 +6,17 @@
  * the source as holds View All Data, without which what discovery counted and
  * the run copies is what that user sees.
  *
+ * Both are bounded, and counted. `FieldDefinition` is asked one object a
+ * statement: sent a request each, one after the other, a source with several
+ * currencies against a target with one sent a hundred in a row, one for each
+ * object of the graph, and the comparison's minute ran out with the whole
+ * Metadata row failed. They now go five a Tooling composite, two composites
+ * in flight, within a bound of requests and of time; a field not read by then
+ * is said unclassified, with why. The read of the source waits on nothing and
+ * holds nothing: a source that does not answer holds the comparison no longer
+ * than its own bound, and Review is told how the source is read whatever
+ * became of the comparison.
+ *
  * In a module of its own so that the handler only calls it.
  */
 
@@ -14,21 +25,169 @@ import type { ForgeMetadataDiffEntry, ReadAs } from '@sandforge/shared';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import type { OrgManager } from '../../core/connection/OrgManager.js';
 import type { OrgRegistry } from '../../core/connection/OrgRegistry.js';
-import type { DefinitionsReader } from '../../core/metadata/fieldDefinitions.js';
+import type {
+  DefinitionStatement,
+  DefinitionsReader,
+} from '../../core/metadata/fieldDefinitions.js';
 import { readAsOf, readAsSaid, type ReadAsConnection } from '../../core/metadata/readAs.js';
 import type { ForgeMetadataDiff } from './ForgeMetadataDiff.js';
+import { readInComposites, type CompositeConnection } from './TargetAutomationReader.js';
+import { toolingQueriesOver, type ToolingQueries } from './TargetGapReader.js';
 
-/** What the reads need of an org's connection: a query, and a query of its Tooling API. */
-export interface ReviewReadConnection extends ReadAsConnection {
+/**
+ * The most Tooling composites a comparison sends `FieldDefinition`: two
+ * hundred statements at five a composite, twice the hundred objects Review
+ * compares at most, one statement an object, which leaves room for the
+ * queries an org halts and runs again.
+ */
+export const DEFINITION_REQUESTS_MOST = 40;
+
+/**
+ * Composites in flight at a time: Review reads the target's automation at the
+ * same moment, four requests at a time (`TargetAutomationReader`), and two
+ * more keep the target under the six a Forge pass keeps in flight against an
+ * org.
+ */
+export const DEFINITION_REQUESTS_IN_FLIGHT = 2;
+
+/** How long the comparison's reads may take, from the moment it starts. */
+export interface ReviewReadLimits {
+  /**
+   * Past it, `FieldDefinition` is sent nothing more, and each field not read
+   * is said unclassified: within the minute the handler gives the whole
+   * comparison, so that the describes, then who may create each object, are
+   * read in time too.
+   */
+  definitionsWithinMs: number;
+  /** Past it, the source is said read with permissions not read, and the comparison answers. */
+  readAsWithinMs: number;
+}
+
+/** The bounds Review reads within. */
+export const REVIEW_READ_LIMITS: ReviewReadLimits = {
+  definitionsWithinMs: 40_000,
+  readAsWithinMs: 10_000,
+};
+
+/** What the reads need of an org's connection: a query, its Tooling API, and its composites. */
+export interface ReviewReadConnection extends ReadAsConnection, CompositeConnection {
   tooling: { query(soql: string): PromiseLike<{ done: boolean; records: unknown[] }> };
+}
+
+/** When a read of `FieldDefinition` stops sending, and what it tells of what it sends. */
+export interface DefinitionReadBounds {
+  /** When it sends nothing more, in milliseconds since the epoch; and why a statement not read by then is not. */
+  by?: { at: number; late: string };
+  /** The caller's stop, past which it sends nothing more either. */
+  signal?: AbortSignal;
+  /** Told of each request it sends, once the connection is open. */
+  sent?: () => void;
+}
+
+/** Why a statement the caller's stop left unsent is not read. */
+const STOPPED = 'not read: the comparison was stopped';
+
+/** Why a statement past {@link DEFINITION_REQUESTS_MOST} is not read. */
+const PAST_THE_MOST = `not read: past the ${DEFINITION_REQUESTS_MOST} requests a comparison sends FieldDefinition`;
+
+/** A span of milliseconds in seconds, as the reasons say it. */
+function secondsOf(ms: number): string {
+  return `${ms / 1000} s`;
+}
+
+/**
+ * Every statement of a read of `FieldDefinition` in Tooling composites
+ * (`readInComposites`, `send`): five a composite,
+ * {@link DEFINITION_REQUESTS_IN_FLIGHT} in flight,
+ * {@link DEFINITION_REQUESTS_MOST} at most, and nothing sent once `bounds.by`
+ * is past or the caller has stopped. Each statement is answered once: its
+ * rows, the org's refusal, or why it was not read — by then, a statement
+ * still without an answer, its request in flight included. An answer that
+ * comes after is not taken.
+ *
+ * @returns The composites handed to `send`.
+ */
+export async function readDefinitionsInComposites(
+  statements: readonly DefinitionStatement[],
+  send: ToolingQueries,
+  bounds: DefinitionReadBounds = {},
+): Promise<number> {
+  let sent = 0;
+  let stopped: string | undefined;
+  const settled = new Set<DefinitionStatement>();
+  const sentSoqls = new Set<string>();
+  const settle = (statement: DefinitionStatement, answer: () => void): void => {
+    if (settled.has(statement)) return;
+    settled.add(statement);
+    answer();
+  };
+  let release = (): void => undefined;
+  const stoppedNow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const stop = (why: string): void => {
+    stopped ??= why;
+    release();
+  };
+  const { by, signal } = bounds;
+  const timer =
+    by !== undefined ? setTimeout(() => stop(by.late), Math.max(0, by.at - Date.now())) : undefined;
+  const onAbort = (): void => stop(STOPPED);
+  if (signal?.aborted === true) onAbort();
+  else signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    await Promise.race([
+      readInComposites(
+        async (soqls) => {
+          if (stopped === undefined && by !== undefined && Date.now() >= by.at) stop(by.late);
+          if (stopped !== undefined) return soqls.map(() => ({ refused: stopped as string }));
+          sent++;
+          for (const soql of soqls) sentSoqls.add(soql);
+          return send(soqls);
+        },
+        [
+          {
+            queries: statements.map((statement) => ({
+              soql: statement.soql,
+              take: (records) => settle(statement, () => statement.take(records)),
+              // One never sent was left out by the bound of requests, or by
+              // the stop; one sent, by the org.
+              refused: (reason) =>
+                settle(statement, () =>
+                  statement.refused(
+                    sentSoqls.has(statement.soql) ? reason : (stopped ?? PAST_THE_MOST),
+                  ),
+                ),
+            })),
+            requests: DEFINITION_REQUESTS_MOST,
+          },
+        ],
+        DEFINITION_REQUESTS_IN_FLIGHT,
+      ),
+      stoppedNow,
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+  for (const statement of statements) {
+    settle(statement, () => statement.refused(stopped ?? PAST_THE_MOST));
+  }
+  return sent;
 }
 
 /** Review's reads of the orgs `connect` opens. */
 export interface ReviewOrgReads {
-  /** The reads of the `FieldDefinition` of `orgId`, a page each, as the org answers it. */
-  definitionsOf(orgId: string): DefinitionsReader;
-  /** How `orgId` is read, in one query. Never throws: a read refused is permissions not read. */
-  readAsOf(orgId: string): Promise<ReadAs>;
+  /**
+   * The reads of the `FieldDefinition` of `orgId`: a statement alone, as the
+   * org pages it, or all of a read in Tooling composites, within `bounds`.
+   */
+  definitionsOf(orgId: string, bounds?: DefinitionReadBounds): DefinitionsReader;
+  /**
+   * How `orgId` is read, in one query, `sent` told as it goes. Never throws: a
+   * read refused is permissions not read.
+   */
+  readAsOf(orgId: string, sent?: () => void): Promise<ReadAs>;
 }
 
 /** Review's reads of the orgs `connect` opens: see the module's comment. */
@@ -36,13 +195,34 @@ export function reviewOrgReads(
   connect: (orgId: string) => Promise<ReviewReadConnection>,
 ): ReviewOrgReads {
   return {
-    definitionsOf: (orgId) => ({
+    definitionsOf: (orgId, bounds = {}) => ({
       tooling: async (soql) => {
-        const page = await (await connect(orgId)).tooling.query(soql);
+        const conn = await connect(orgId);
+        bounds.sent?.();
+        const page = await conn.tooling.query(soql);
         return { done: page.done, records: page.records };
       },
+      readAll: async (statements) =>
+        readDefinitionsInComposites(
+          statements,
+          async (soqls) => {
+            const conn = await connect(orgId);
+            bounds.sent?.();
+            return toolingQueriesOver(conn)(soqls);
+          },
+          bounds,
+        ),
     }),
-    readAsOf: (orgId) => readAsSaid(async () => readAsOf(await connect(orgId))),
+    readAsOf: (orgId, sent) =>
+      readAsSaid(async () => {
+        const conn = await connect(orgId);
+        return readAsOf({
+          query: (soql) => {
+            sent?.();
+            return conn.query(soql);
+          },
+        });
+      }),
   };
 }
 
@@ -59,30 +239,93 @@ export interface OrgsHeld {
   orgManager: OrgManager;
 }
 
+/** What Review's comparison answers: the payload of `forge:metadata-diff:response`, as it is sent. */
+export type ReviewCompared = {
+  diffs: ForgeMetadataDiffEntry[];
+  readAs: ReadAs;
+  /**
+   * The requests it sent beside the describes: the target's `FieldDefinition`
+   * composites, and the read of how the source is read.
+   */
+  requests: { source: number; target: number };
+};
+
+/** One comparison of Review, the read of the source started with it. */
+export interface ReviewComparisonRun {
+  /**
+   * The two orgs' schemas compared, each field the target's describe leaves
+   * out told by the target's `FieldDefinition`, with how the source is read
+   * and what it sent. Throws what the comparison throws; `signal` stops its
+   * reads of `FieldDefinition`.
+   */
+  compare(signal?: AbortSignal): Promise<ReviewCompared>;
+  /**
+   * How the source is read, whatever became of the comparison: started with
+   * it, and said not read past its bound. Never throws.
+   */
+  readAs(): Promise<ReadAs>;
+}
+
+/** `read`, or `late` once `ms` have gone by without it. */
+async function within<T>(read: Promise<T>, ms: number, late: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      read,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(late), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Review's comparison of the two orgs' schemas, each field the target's
- * describe leaves out told by the target's `FieldDefinition`, and how the
- * source is read, read beside it. Throws what the comparison throws; the read
- * of the source never does.
+ * Review's comparison of the two orgs' schemas, and how the source is read,
+ * within `limits` from the moment it starts: see the module's comment.
  *
  * @param connect - What opens an org's connection, or the orgs whose
  *   connections the extension opens.
  */
-export async function compareForReview(
+export function reviewComparison(
   diff: Pick<ForgeMetadataDiff, 'compare'>,
   { sourceOrgId, targetOrgId, objectApiNames }: ReviewComparison,
   connect: ((orgId: string) => Promise<ReviewReadConnection>) | OrgsHeld,
-): Promise<{ diffs: ForgeMetadataDiffEntry[]; readAs: ReadAs }> {
+  limits: ReviewReadLimits = REVIEW_READ_LIMITS,
+): ReviewComparisonRun {
   const reads = reviewOrgReads(
     typeof connect === 'function'
       ? connect
       : (orgId) => getJsforceConnection(orgId, connect.orgRegistry, connect.orgManager),
   );
-  const [diffs, readAs] = await Promise.all([
-    diff.compare(sourceOrgId, targetOrgId, objectApiNames, {
-      definitions: reads.definitionsOf(targetOrgId),
-    }),
-    reads.readAsOf(sourceOrgId),
-  ]);
-  return { diffs, readAs };
+  const requests = { source: 0, target: 0 };
+  let readAs: Promise<ReadAs> | undefined;
+  const readAsBounded = (): Promise<ReadAs> =>
+    (readAs ??= within(
+      reads.readAsOf(sourceOrgId, () => {
+        requests.source++;
+      }),
+      limits.readAsWithinMs,
+      { unread: `no answer within ${secondsOf(limits.readAsWithinMs)}` },
+    ));
+  return {
+    readAs: readAsBounded,
+    compare: async (signal) => {
+      const asked = readAsBounded();
+      const diffs = await diff.compare(sourceOrgId, targetOrgId, objectApiNames, {
+        definitions: reads.definitionsOf(targetOrgId, {
+          by: {
+            at: Date.now() + limits.definitionsWithinMs,
+            late: `not read within ${secondsOf(limits.definitionsWithinMs)}`,
+          },
+          ...(signal !== undefined ? { signal } : {}),
+          sent: () => {
+            requests.target++;
+          },
+        }),
+      });
+      return { diffs, readAs: await asked, requests: { ...requests } };
+    },
+  };
 }

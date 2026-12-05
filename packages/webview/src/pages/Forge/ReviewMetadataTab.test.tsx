@@ -529,4 +529,79 @@ describe('ReviewMetadataTab', () => {
       }
     });
   });
+
+  describe('what the comparison sent beside the describes', () => {
+    const SENT = { source: 1, target: 20 };
+    const HIDDEN: MetadataDiffEntry = {
+      objectApiName: 'Account',
+      fieldApiName: 'Region__c',
+      issue: 'hidden',
+      severity: 'warning',
+      details: 'x',
+    };
+
+    // Review read the target's FieldDefinition, up to one request an object,
+    // and the source's View All Data at each comparison, and the Metadata row
+    // said none of it, where Gaps and Automation each say their requests.
+    it('says what it sent each org, with differences and without', () => {
+      mockDiffs = [HIDDEN];
+      const { unmount } = render(<ReviewMetadataTab requests={SENT} />);
+      expect(screen.getByTestId('metadata-requests').textContent).toBe(
+        'Compared in 21 requests beside the describes: 20 to the target org, for the fields its describe leaves out, and 1 to the source org, for View All Data.',
+      );
+      unmount();
+
+      mockDiffs = [];
+      render(<ReviewMetadataTab requests={{ source: 1, target: 0 }} />);
+      expect(screen.getByTestId('no-diffs')).toBeDefined();
+      expect(screen.getByTestId('metadata-requests').textContent).toBe(
+        'Compared in 1 request beside the describes: 0 to the target org, for the fields its describe leaves out, and 1 to the source org, for View All Data.',
+      );
+    });
+
+    it('says nothing of requests while the comparison runs, once it failed, or of a comparison that sent none', () => {
+      mockDiffs = [HIDDEN];
+      const pending = render(<ReviewMetadataTab pending requests={SENT} />);
+      expect(screen.queryByTestId('metadata-requests')).toBeNull();
+      pending.unmount();
+
+      const failed = render(<ReviewMetadataTab error="Request timed out" requests={SENT} />);
+      expect(screen.queryByTestId('metadata-requests')).toBeNull();
+      failed.unmount();
+
+      const none = render(<ReviewMetadataTab requests={{ source: 0, target: 0 }} />);
+      expect(screen.queryByTestId('metadata-requests')).toBeNull();
+      none.unmount();
+
+      render(<ReviewMetadataTab />);
+      expect(screen.queryByTestId('metadata-requests')).toBeNull();
+    });
+
+    it('says it in the page’s language', async () => {
+      mockDiffs = [HIDDEN];
+      try {
+        await act(async () => {
+          i18n.addResourceBundle('fr', 'translation', fr, true, true);
+          await i18n.changeLanguage('fr');
+        });
+        const french = render(<ReviewMetadataTab requests={SENT} />);
+        expect(screen.getByTestId('metadata-requests').textContent).toBe(
+          "Comparé en 21 requêtes en plus des describes : 20 vers l'org cible, pour les champs que son describe omet, et 1 vers l'org source, pour View All Data.",
+        );
+        french.unmount();
+        await act(async () => {
+          i18n.addResourceBundle('ja', 'translation', ja, true, true);
+          await i18n.changeLanguage('ja');
+        });
+        render(<ReviewMetadataTab requests={SENT} />);
+        expect(screen.getByTestId('metadata-requests').textContent).toBe(
+          'describe とは別に 21 件のリクエストで比較しました。ターゲット組織に 20 件（describe に含まれない項目のため）、ソース組織に 1 件（View All Data のため）。',
+        );
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage('en');
+        });
+      }
+    });
+  });
 });

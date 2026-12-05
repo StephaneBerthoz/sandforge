@@ -5649,6 +5649,8 @@
         "leaveObject": "Dejar {{object}} fuera de la clonación",
         "objectLeftOut": "Fuera de la clonación",
         "compareAgain": "Comparar de nuevo",
+        "requests_one": "Comparado con {{count}} solicitud además de los describes: {{target}} a la org de destino, por los campos que su describe omite, y {{source}} a la org de origen, por View All Data.",
+        "requests_other": "Comparado con {{count}} solicitudes además de los describes: {{target}} a la org de destino, por los campos que su describe omite, y {{source}} a la org de origen, por View All Data.",
         "admin": {
           "grantFieldEdit": "Dar al usuario con el que escribe SandForge el permiso de edición sobre {{field}} de {{object}} (Configuración > su perfil o un conjunto de permisos > Configuración de objetos > {{object}} > Permisos de campo)."
         },

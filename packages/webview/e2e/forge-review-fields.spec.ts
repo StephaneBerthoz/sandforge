@@ -36,18 +36,26 @@ const DIFFS = [
   },
 ];
 
-/** Open Review on a discovery, the comparison answered with `readAs`, every other read with nothing. */
-async function openReview(page: Page, readAs: object): Promise<void> {
+/**
+ * Open Review on a discovery, the comparison answered with `readAs` and what
+ * it sent each org — or failed, `readAs` coming with its error —, every
+ * other read with nothing.
+ */
+async function openReview(page: Page, readAs: object, failed?: string): Promise<void> {
   const bridge = new MockBridge();
   await openModule(bridge, page, 'forge');
   await discoverFromQuery(page);
   await page.getByTestId('forge-execute-btn').click();
   await page.getByTestId('forge-review').waitFor({ timeout: 10_000 });
   await bridge.waitForMessage('forge:metadata-diff:request', { timeout: 10_000 });
-  await answerAll(page, 'forge:metadata-diff:request', 'forge:metadata-diff:response', {
-    diffs: DIFFS,
-    readAs,
-  });
+  await answerAll(
+    page,
+    'forge:metadata-diff:request',
+    failed !== undefined ? 'forge:metadata-diff:error' : 'forge:metadata-diff:response',
+    failed !== undefined
+      ? { message: failed, code: 'TIMEOUT', retryable: true, readAs }
+      : { diffs: DIFFS, readAs, requests: { source: 1, target: 1 } },
+  );
   await answerOnceAsked(page, 'forge:automation:request', 'forge:automation:response', {
     automation: {
       objectsRead: ['Account', 'Contact', 'Opportunity', 'Case'],
@@ -85,6 +93,11 @@ test.describe('Forge Review: the fields the target does not show, and how the so
     await expect(page.getByTestId('diff-2')).not.toContainText('Deploy');
     // A user who sees every record: nothing to say of the read.
     await expect(page.getByTestId('review-read-as')).toHaveCount(0);
+    // What the comparison sent beside the describes, as Gaps and Automation say theirs.
+    await expect(page.getByTestId('metadata-requests')).toHaveText(
+      'Compared in 2 requests beside the describes: 1 to the target org, for the fields its ' +
+        'describe leaves out, and 1 to the source org, for View All Data.',
+    );
   });
 
   test('says under what discovery counted that the source is read as a user without View All Data', async ({
@@ -97,5 +110,17 @@ test.describe('Forge Review: the fields the target does not show, and how the so
     await expect(note).toHaveText(
       /^The user SandForge reads .+ as has no View All Data: what that user cannot see is neither counted nor copied\.$/,
     );
+  });
+
+  test('says how the source is read when the comparison fails', async ({ page }) => {
+    // Sent with the comparison's answer alone, the note was lost to a
+    // comparison whose time ran out on a large graph.
+    await openReview(page, { viewAllData: false }, 'forge:metadata-diff timed out after 60000ms');
+
+    await expect(page.getByTestId('review-read-as')).toHaveText(
+      /^The user SandForge reads .+ as has no View All Data/,
+    );
+    await page.getByTestId('tab-metadata').click();
+    await expect(page.getByTestId('metadata-error')).toContainText('timed out');
   });
 });

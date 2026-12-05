@@ -5649,6 +5649,8 @@
         "leaveObject": "Leave {{object}} out of the clone",
         "objectLeftOut": "Left out of the clone",
         "compareAgain": "Compare again",
+        "requests_one": "Compared in {{count}} request beside the describes: {{target}} to the target org, for the fields its describe leaves out, and {{source}} to the source org, for View All Data.",
+        "requests_other": "Compared in {{count}} requests beside the describes: {{target}} to the target org, for the fields its describe leaves out, and {{source}} to the source org, for View All Data.",
         "admin": {
           "grantFieldEdit": "Give the user SandForge writes as Edit on {{field}} of {{object}} (Setup > their profile or a permission set > Object Settings > {{object}} > Field Permissions)."
         },

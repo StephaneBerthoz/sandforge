@@ -5,6 +5,7 @@ import {
   definitionOf,
   fieldsGoneOf,
   standardAddressOf,
+  type DefinitionStatement,
   type DefinitionsPage,
 } from './fieldDefinitions.js';
 
@@ -372,5 +373,107 @@ describe('fieldsGoneOf from another org’s describe: what a clone’s target do
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+describe('fieldsGoneOf through a reader that sends the statements together', () => {
+  /**
+   * The org of `definitionsReader`, read through `readAll`: every statement
+   * handed over at once, each answered or refused through its own callbacks,
+   * those of an object in `unanswered` neither. Each hand-over is kept.
+   */
+  function togetherReader(
+    defined: Record<string, readonly string[]>,
+    refused: Record<string, string> = {},
+    unanswered: readonly string[] = [],
+  ) {
+    const one = definitionsReader(defined);
+    const handed: string[][] = [];
+    return {
+      handed,
+      tooling: (soql: string): Promise<DefinitionsPage> =>
+        Promise.reject(new Error(`asked alone: ${soql}`)),
+      readAll: async (statements: readonly DefinitionStatement[]): Promise<number> => {
+        handed.push(statements.map(({ soql }) => soql));
+        for (const statement of statements) {
+          const entity = /EntityDefinition\.QualifiedApiName = '(\w+)'/.exec(statement.soql)?.[1];
+          if (entity === undefined || unanswered.includes(entity)) continue;
+          const reason = refused[entity];
+          if (reason !== undefined) statement.refused(reason);
+          else statement.take((await one.tooling(statement.soql)).records);
+        }
+        return 2;
+      },
+    };
+  }
+
+  it('hands the reader every statement of the read at once, none asked alone, and counts the requests it says it sent', async () => {
+    // One statement an object, sent one after the other: a hundred objects
+    // took a hundred requests in a row, and the comparison waiting on them
+    // ran out of time whole.
+    const reader = togetherReader({ Account: ['Region__c'], Contact: [] });
+
+    const { gone, requests } = await fieldsGoneOf(
+      reader,
+      new Map([
+        ['Account', ['Region__c', 'Rating']],
+        ['Contact', ['Score__c']],
+      ]),
+      ACROSS,
+    );
+
+    expect(reader.handed).toHaveLength(1);
+    expect(reader.handed[0]).toHaveLength(2);
+    expect(gone.get('Account')).toEqual({ removed: ['Rating'], hidden: ['Region__c'] });
+    expect(gone.get('Contact')).toEqual({ removed: ['Score__c'], hidden: [] });
+    expect(requests).toBe(2);
+  });
+
+  it('leaves uncertain, with why, the fields of a statement the reader refused or never answered, and never says them absent', async () => {
+    const reader = togetherReader(
+      { Account: [], Contact: [], Case: [] },
+      { Contact: 'not read within 40 s' },
+      ['Case'],
+    );
+
+    const { gone } = await fieldsGoneOf(
+      reader,
+      new Map([
+        ['Account', ['Due__c']],
+        ['Contact', ['Score__c']],
+        ['Case', ['Tier__c']],
+      ]),
+      ACROSS,
+    );
+
+    expect(gone.get('Account')).toEqual({ removed: ['Due__c'], hidden: [] });
+    expect(gone.get('Contact')).toEqual({
+      removed: [],
+      hidden: [],
+      uncertain: { fields: ['Score__c'], reason: 'not read within 40 s' },
+    });
+    expect(gone.get('Case')).toEqual({
+      removed: [],
+      hidden: [],
+      uncertain: { fields: ['Tier__c'], reason: 'FieldDefinition gave no answer to its statement' },
+    });
+  });
+
+  it('leaves uncertain the fields of an answer whose rows name no field, rather than say them absent', async () => {
+    const reader = {
+      tooling: (): Promise<DefinitionsPage> => Promise.reject(new Error('asked alone')),
+      readAll: (statements: readonly DefinitionStatement[]): Promise<number> => {
+        for (const statement of statements) statement.take([{ Name: 'Due__c' }]);
+        return Promise.resolve(1);
+      },
+    };
+
+    const { gone } = await fieldsGoneOf(reader, new Map([['Account', ['Due__c']]]), ACROSS);
+
+    expect(gone.get('Account')).toEqual({
+      removed: [],
+      hidden: [],
+      uncertain: { fields: ['Due__c'], reason: 'FieldDefinition answered rows with no field name' },
+    });
   });
 });

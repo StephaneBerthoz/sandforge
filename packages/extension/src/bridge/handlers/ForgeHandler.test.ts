@@ -23,6 +23,7 @@ import type {
 import type { ForgePlanGenerator } from '../../modules/forge/ForgePlanGenerator.js';
 import type { ForgeComplianceService } from '../../modules/forge/ForgeComplianceService.js';
 import type { ForgeMetadataDiff } from '../../modules/forge/ForgeMetadataDiff.js';
+import type { DefinitionStatement } from '../../core/metadata/fieldDefinitions.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { DiscoveryOptions } from '../../modules/forge/GraphDiscoveryService.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
@@ -5334,7 +5335,11 @@ describe('ForgeHandler', () => {
         .mocked(deps.broker.postToWebview)
         .mock.calls.map((call) => call[0] as BaseMessage & { payload: unknown })
         .find((message) => message.type === 'forge:metadata-diff:response');
-      expect(response?.payload).toEqual({ diffs: [], readAs: { viewAllData: false } });
+      expect(response?.payload).toEqual({
+        diffs: [],
+        readAs: { viewAllData: false },
+        requests: { source: 1, target: 1 },
+      });
       expect(sent.src).toEqual({
         query: ['SELECT PermissionsViewAllData FROM UserPermissionAccess'],
         tooling: [],
@@ -5417,6 +5422,98 @@ describe('ForgeHandler', () => {
       expect(errPayload.code).toBe('METADATA_DIFF_ERROR');
       expect(errPayload.retryable).toBe(false);
       expect(endOfTheOperation()).toEqual([{ status: 'failure' }]);
+    });
+
+    /** The source's connection, read without View All Data, and the target's, which answers no field. */
+    function sourceReadBounded(): void {
+      mockGetConn.mockImplementation(
+        async (orgId: string) =>
+          ({
+            query: async () => ({ records: [{ PermissionsViewAllData: orgId === 'tgt' }] }),
+            tooling: { query: async () => ({ done: true, records: [] }) },
+          }) as never,
+      );
+    }
+
+    /** The one `forge:metadata-diff:error` posted, by its payload. */
+    function diffErrorPayload(): Record<string, unknown> | undefined {
+      return vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map((call) => call[0] as BaseMessage & { payload: Record<string, unknown> })
+        .find((message) => message.type === 'forge:metadata-diff:error')?.payload;
+    }
+
+    it('says with the error how the source is read: a comparison that fails still tells Review the read is bounded', async () => {
+      // The note was sent with the comparison's answer alone: a comparison
+      // that failed left Review silent on a source read without View All Data.
+      sourceReadBounded();
+      const metadataDiff = {
+        compare: vi.fn().mockRejectedValue(new Error('diff failed')),
+      } as unknown as ForgeMetadataDiff;
+      handler.setForgeOrchestrator(orchestrator, { metadataDiff });
+
+      await handler.handle(
+        buildMsg('forge:metadata-diff:request', {
+          sourceOrgId: 'src',
+          targetOrgId: 'tgt',
+          objectApiNames: ['Account'],
+        }),
+      );
+
+      expect(diffErrorPayload()).toMatchObject({
+        code: 'METADATA_DIFF_ERROR',
+        readAs: { viewAllData: false },
+      });
+    });
+
+    it('stops the comparison’s reads of FieldDefinition as its time runs out, and says with the timeout how the source is read', async () => {
+      vi.useFakeTimers();
+      try {
+        sourceReadBounded();
+        let definitions:
+          { readAll?: (statements: readonly DefinitionStatement[]) => Promise<number> } | undefined;
+        const metadataDiff = {
+          compare: vi.fn(
+            (
+              _source: string,
+              _target: string,
+              _objects: string[],
+              reads: { definitions: NonNullable<typeof definitions> },
+            ) => {
+              definitions = reads.definitions;
+              return new Promise(() => undefined);
+            },
+          ),
+        } as unknown as ForgeMetadataDiff;
+        handler.setForgeOrchestrator(orchestrator, { metadataDiff });
+
+        const handled = handler.handle(
+          buildMsg('forge:metadata-diff:request', {
+            sourceOrgId: 'src',
+            targetOrgId: 'tgt',
+            objectApiNames: ['Account'],
+          }),
+        );
+        await vi.advanceTimersByTimeAsync(60_000);
+        await handled;
+
+        expect(diffErrorPayload()).toMatchObject({
+          code: 'TIMEOUT',
+          readAs: { viewAllData: false },
+        });
+        const refused: string[] = [];
+        const sent = await definitions?.readAll?.([
+          {
+            soql: 'SELECT QualifiedApiName FROM FieldDefinition',
+            take: () => undefined,
+            refused: (reason) => refused.push(reason),
+          },
+        ]);
+        expect(sent).toBe(0);
+        expect(refused).toEqual(['not read: the comparison was stopped']);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

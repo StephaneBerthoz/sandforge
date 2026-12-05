@@ -122,6 +122,14 @@ function adminText(t: TFunction, diffs: readonly MetadataDiffEntry[]): string {
   return [t('forgeRun.gaps.admin.heading'), '', ...steps.map((step) => `- ${step}`)].join('\n');
 }
 
+/** What the comparison sent each org beside the describes (`forge:metadata-diff:response`). */
+export interface MetadataRequests {
+  /** The read of View All Data of the user the source is read as. */
+  source: number;
+  /** The reads of the target's `FieldDefinition`, for the fields its describe leaves out. */
+  target: number;
+}
+
 /** Props for {@link ReviewMetadataTab}. */
 export interface ReviewMetadataTabProps {
   /** True while ForgeReview's forge:metadata-diff:request is still in flight. */
@@ -130,7 +138,29 @@ export interface ReviewMetadataTabProps {
   error?: string | null;
   /** Compare the two orgs' schemas again: an object one of them would not describe. */
   onCompareAgain?: () => void;
+  /** What the comparison sent each org beside the describes, once it answered. */
+  requests?: MetadataRequests;
 }
+
+/**
+ * The line of what the comparison sent beside the describes, as the Gaps and
+ * Automation rows say theirs: the target's `FieldDefinition` took up to a
+ * request an object, at each comparison, and nothing said so. Nothing of a
+ * comparison that sent none.
+ */
+const RequestsLine: React.FC<{ requests?: MetadataRequests }> = ({ requests }) => {
+  const { t } = useTranslation();
+  if (!requests || requests.source + requests.target === 0) return null;
+  return (
+    <p data-testid="metadata-requests" className="text-xs text-text-secondary">
+      {t('forgeRun.review.metadata.requests', {
+        count: requests.source + requests.target,
+        source: requests.source,
+        target: requests.target,
+      })}
+    </p>
+  );
+};
 
 /**
  * Metadata tab within the Forge Review phase.
@@ -151,6 +181,7 @@ export const ReviewMetadataTab: React.FC<ReviewMetadataTabProps> = ({
   pending = false,
   error = null,
   onCompareAgain,
+  requests,
 }) => {
   const { t } = useTranslation();
   const diffs = useForgeStore((s) => s.metadataDiffs);
@@ -188,6 +219,7 @@ export const ReviewMetadataTab: React.FC<ReviewMetadataTabProps> = ({
         <p data-testid="no-diffs" className="text-xs text-text-secondary text-center">
           {t('forgeRun.review.noDiffs', 'No metadata differences detected.')}
         </p>
+        <RequestsLine requests={requests} />
       </div>
     );
   }
@@ -293,6 +325,7 @@ export const ReviewMetadataTab: React.FC<ReviewMetadataTabProps> = ({
           </div>
         );
       })}
+      <RequestsLine requests={requests} />
     </div>
   );
 };

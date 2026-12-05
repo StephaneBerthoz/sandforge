@@ -27,7 +27,7 @@ import { ForgeViewToggle } from './ForgeViewToggle';
 import { ReviewPlanTab } from './ReviewPlanTab';
 import { ReviewAnonymizationTab } from './ReviewAnonymizationTab';
 import { ReviewComplianceTab } from './ReviewComplianceTab';
-import { ReviewMetadataTab } from './ReviewMetadataTab';
+import { ReviewMetadataTab, type MetadataRequests } from './ReviewMetadataTab';
 import { ReviewAutomationTab, forgeRunMuteOffer } from './ReviewAutomationTab';
 import { muteOffered } from '../../utils/muteOffer';
 import { ReviewGapsTab, useUndecidedBlockingGaps } from './ReviewGapsTab';
@@ -239,6 +239,8 @@ export const ForgeReview: React.FC = () => {
   const [metadataError, setMetadataError] = useState<string | null>(null);
   /** How the source is read, read with the comparison of the two orgs. */
   const [readAs, setReadAs] = useState<ReadAs | undefined>(undefined);
+  /** What the comparison sent each org beside the describes. */
+  const [metadataRequests, setMetadataRequests] = useState<MetadataRequests | undefined>();
   const metadataRequested = useRef(false);
   const [automation, setAutomation] = useState<ForgeTargetAutomation | null>(null);
   const [automationError, setAutomationError] = useState<string | null>(null);
@@ -365,12 +367,17 @@ export const ForgeReview: React.FC = () => {
     [automation, leftOut],
   );
 
-  useMessageListener<BaseMessage & { payload: { diffs: MetadataDiffEntry[]; readAs?: ReadAs } }>(
+  useMessageListener<
+    BaseMessage & {
+      payload: { diffs: MetadataDiffEntry[]; readAs?: ReadAs; requests?: MetadataRequests };
+    }
+  >(
     'forge:metadata-diff:response',
     useCallback(
       (msg) => {
         setMetadataDiffs(msg.payload.diffs);
         setReadAs(msg.payload.readAs);
+        setMetadataRequests(msg.payload.requests);
         setMetadataPending(false);
         setMetadataError(null);
       },
@@ -379,11 +386,14 @@ export const ForgeReview: React.FC = () => {
   );
 
   // NOT_INITIALIZED (no diff service configured) is a plausible steady state,
-  // so without this the tab would sit on its loading text forever.
-  useMessageListener<BaseMessage & { payload: { message: string } }>(
+  // so without this the tab would sit on its loading text forever. How the
+  // source is read comes with the error too: a comparison whose time ran out
+  // on a large graph left the bounded read unsaid.
+  useMessageListener<BaseMessage & { payload: { message: string; readAs?: ReadAs } }>(
     'forge:metadata-diff:error',
     useCallback((msg) => {
       setMetadataError(msg.payload.message);
+      if (msg.payload.readAs !== undefined) setReadAs(msg.payload.readAs);
       setMetadataPending(false);
     }, []),
   );
@@ -742,6 +752,7 @@ export const ForgeReview: React.FC = () => {
               pending={metadataPending}
               error={metadataError}
               onCompareAgain={compareMetadataAgain}
+              requests={metadataRequests}
             />
           </ReviewRow>
           <ReviewRow

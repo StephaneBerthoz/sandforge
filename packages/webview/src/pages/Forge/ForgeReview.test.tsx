@@ -831,6 +831,35 @@ describe('ForgeReview', () => {
       expect(screen.queryByTestId('review-read-as')).toBeNull();
     });
 
+    // Sent with the comparison's answer alone, the note was lost to a
+    // comparison that failed, its time run out on a large graph.
+    it('says how the source is read when the comparison fails, the note sent with the error', () => {
+      render(<ForgeReview />);
+      sendFromExtension('forge:metadata-diff:error', {
+        message: 'forge:metadata-diff timed out after 60000ms',
+        code: 'TIMEOUT',
+        readAs: { viewAllData: false },
+      });
+
+      expect(screen.getByTestId('review-read-as').textContent).toMatch(
+        /^The user SandForge reads .+ as has no View All Data/,
+      );
+    });
+
+    it('says on the Metadata row what the comparison sent each org beside the describes', () => {
+      render(<ForgeReview />);
+      fireEvent.click(screen.getByTestId('tab-metadata'));
+      sendFromExtension('forge:metadata-diff:response', {
+        diffs: [],
+        readAs: { viewAllData: true },
+        requests: { source: 1, target: 20 },
+      });
+
+      expect(screen.getByTestId('metadata-requests').textContent).toBe(
+        'Compared in 21 requests beside the describes: 20 to the target org, for the fields its describe leaves out, and 1 to the source org, for View All Data.',
+      );
+    });
+
     it('should surface forge:metadata-diff:error instead of loading forever', () => {
       render(<ForgeReview />);
       fireEvent.click(screen.getByTestId('tab-metadata'));
