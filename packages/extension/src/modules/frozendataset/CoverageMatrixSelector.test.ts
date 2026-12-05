@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ReadCutShortError } from '../../core/common/soqlQueryHelper.js';
+import { ScopedDossierHealthChecker } from './ScopedDossierHealthChecker.js';
 import {
   CoverageMatrixSelector,
   DEFAULT_BUDGET_MAX_RECORDS,
@@ -234,6 +236,70 @@ describe('CoverageMatrixSelector', () => {
         'Coverage__c 2624',
         'PolicyCoverage__c 831',
       ],
+    });
+  });
+
+  describe('a measure whose read reached its bound', () => {
+    // 50,001 feed items under one dossier: the read stops at 50,000
+    // (READ_CUT_SHORT). Measured on that cut, the selection used to refuse
+    // the budget, naming FeedItem; turned into a lame candidate, it measured
+    // every candidate again and kept none, and the extraction then said the
+    // selection was empty.
+    const cut = () => new ReadCutShortError('FeedItem', 50_000);
+
+    it('refuses the budget, naming the object cut, at the first candidate', async () => {
+      const measure = vi.fn<ScopeVolumetryFn>(async () => {
+        throw cut();
+      });
+      const selector = new CoverageMatrixSelector({
+        query: buildQuery(org),
+        checkHealth: new ScopedDossierHealthChecker(measure, []),
+        measureVolumetry: measure,
+        now: () => NOW,
+      });
+
+      const refusal = await selector.select(baseConfig).then(
+        () => new Error('the selection was not refused'),
+        (err: unknown) => err as Error,
+      );
+
+      expect(refusal).toBeInstanceOf(VolumetryBudgetExceededError);
+      expect(refusal).toMatchObject({ heaviest: ['FeedItem 50000'], budgetMax: 2_500 });
+      expect(refusal.message).toContain('excludedObjects (["FeedItem"])');
+      expect(measure).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses the budget when the roots it kept are cut only once measured together', async () => {
+      const measure = vi.fn<ScopeVolumetryFn>(async (rootIds) => {
+        if (rootIds.length > 1) throw cut();
+        return { Dossier__c: 1, FeedItem: 400 };
+      });
+      const selector = new CoverageMatrixSelector({
+        query: buildQuery(org),
+        checkHealth: new ScopedDossierHealthChecker(measure, []),
+        measureVolumetry: measure,
+        now: () => NOW,
+      });
+
+      await expect(selector.select(baseConfig)).rejects.toMatchObject({
+        name: 'VolumetryBudgetExceededError',
+        heaviest: ['FeedItem 50000'],
+      });
+    });
+
+    it('stops on the cut read itself when the budget is above the bound, which it cannot judge', async () => {
+      const selector = new CoverageMatrixSelector({
+        query: buildQuery(org),
+        checkHealth: new ScopedDossierHealthChecker(async () => {
+          throw cut();
+        }, []),
+        measureVolumetry: volumetry(1),
+        now: () => NOW,
+      });
+
+      await expect(
+        selector.select({ ...baseConfig, budgetMaxRecords: 100_000 }),
+      ).rejects.toBeInstanceOf(ReadCutShortError);
     });
   });
 

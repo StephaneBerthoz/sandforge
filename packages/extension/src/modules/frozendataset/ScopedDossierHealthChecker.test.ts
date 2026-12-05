@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { ReadCutShortError } from '../../core/common/soqlQueryHelper.js';
 import { ScopedDossierHealthChecker } from './ScopedDossierHealthChecker.js';
 
 describe('ScopedDossierHealthChecker', () => {
@@ -41,6 +42,17 @@ describe('ScopedDossierHealthChecker', () => {
   it('is healthy with no expected object at all', async () => {
     const checker = new ScopedDossierHealthChecker(async () => ({ Opportunity: 1 }), []);
     expect((await checker.check('id')).healthy).toBe(true);
+  });
+
+  it('lets a measure cut short at its bound through, never calling the dossier lame for it', async () => {
+    // Lame, the candidate was dropped and the next one measured as heavily,
+    // and the selection that kept none never reached its budget.
+    const cut = new ReadCutShortError('FeedItem', 50_000);
+    const checker = new ScopedDossierHealthChecker(async () => {
+      throw cut;
+    }, []);
+
+    await expect(checker.check('id')).rejects.toBe(cut);
   });
 
   it('is lame, not crashed, when the extraction throws', async () => {

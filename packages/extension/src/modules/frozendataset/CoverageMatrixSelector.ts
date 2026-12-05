@@ -27,6 +27,7 @@
  */
 
 import type { FrozenSelectProgress, FrozenSelectionStop } from '@sandforge/shared';
+import { ReadCutShortError } from '../../core/common/soqlQueryHelper.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { renderQueryTemplate } from './queryTemplates.js';
 
@@ -245,6 +246,30 @@ export class VolumetryBudgetExceededError extends Error {
   }
 }
 
+/**
+ * A measure whose read of one object reached its bound (`READ_CUT_SHORT`):
+ * that object alone holds more records than the bound, so a budget no
+ * higher than the bound is gone past, and refused as any measure past it is,
+ * the object named the heaviest. Before reads stopped at their bound, the
+ * measure counted the first 50,000 records of it and was refused so. A
+ * budget above the bound cannot be judged on the cut: the read's own error
+ * stops the selection, as it would stop the extraction.
+ */
+async function cutAsOverBudget<T>(
+  work: Promise<T>,
+  budgetMax: number,
+  rootObject: string,
+): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (!(error instanceof ReadCutShortError) || error.bound < budgetMax) throw error;
+    const measured =
+      error.objectApiName === undefined ? {} : { [error.objectApiName]: error.bound };
+    throw new VolumetryBudgetExceededError(measured, error.bound, budgetMax, rootObject);
+  }
+}
+
 /** Error thrown for malformed axis query results. */
 export class CoverageSelectionError extends Error {
   constructor(message: string) {
@@ -378,6 +403,9 @@ export class CoverageMatrixSelector {
     const { rootObject, budgetMax, candidateLimit, signal, tell } = context;
     const { roots, uncovered, ownMeasures, at } = found;
     const step = <T>(work: Promise<T>): Promise<T> => untilStopped(work, signal);
+    /** A measure, a read of it that reached its bound refused on the budget. */
+    const measuring = <T>(work: Promise<T>): Promise<T> =>
+      cutAsOverBudget(work, budgetMax, rootObject);
 
     // 1. Enumerate the observed values of every axis, and the type of the
     // field each filters on, which says how a probe writes its values.
@@ -422,6 +450,7 @@ export class CoverageMatrixSelector {
       at.pending = at.pending.filter((pending) => pending !== key);
       return this.pickHealthyRoot(rootObject, where, candidateLimit, config.tokens, {
         step,
+        measuring,
         onCandidate: (candidate) => {
           at.candidate = candidate;
           tell({ phase: 'candidate', combinationKey: key, candidate, candidates: candidateLimit });
@@ -489,7 +518,7 @@ export class CoverageMatrixSelector {
     const measured =
       roots.length === 0
         ? {}
-        : await step(this.deps.measureVolumetry(roots.map((r) => r.rootRecordId)));
+        : await step(measuring(this.deps.measureVolumetry(roots.map((r) => r.rootRecordId))));
     const total = Object.values(measured).reduce((sum, n) => sum + n, 0);
     if (total > budgetMax) {
       throw new VolumetryBudgetExceededError(measured, total, budgetMax, rootObject);
@@ -542,6 +571,8 @@ export class CoverageMatrixSelector {
     tokens: Record<string, string> | undefined,
     run: {
       step: <T>(work: Promise<T>) => Promise<T>;
+      /** A candidate's health, measured: a read of it cut at its bound refused on the budget. */
+      measuring: <T>(work: Promise<T>) => Promise<T>;
       onCandidate: (candidate: number) => void;
     },
   ): Promise<PickResult> {
@@ -560,7 +591,7 @@ export class CoverageMatrixSelector {
       }
       probed++;
       run.onCandidate(probed);
-      const health = await run.step(this.deps.checkHealth.check(id));
+      const health = await run.step(run.measuring(this.deps.checkHealth.check(id)));
       if (health.healthy) {
         return { id, probed, ...(health.measured ? { measured: health.measured } : {}) };
       }

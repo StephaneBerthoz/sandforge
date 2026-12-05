@@ -18,6 +18,7 @@
  * dossier is judged on exactly the read the dataset will be made of.
  */
 
+import { ReadCutShortError } from '../../core/common/soqlQueryHelper.js';
 import type {
   DossierHealth,
   DossierHealthChecker,
@@ -41,6 +42,11 @@ export class ScopedDossierHealthChecker implements DossierHealthChecker {
     try {
       measured = await this.measure([rootRecordId]);
     } catch (error) {
+      // A read that reached its bound says the dossier is too heavy, not
+      // lame: the selection refuses it on its budget. Called lame, the
+      // candidate was dropped, the next measured as heavily, and a selection
+      // that kept none never reached its budget.
+      if (error instanceof ReadCutShortError) throw error;
       return {
         healthy: false,
         reason: `extraction failed: ${error instanceof Error ? error.message : String(error)}`,
