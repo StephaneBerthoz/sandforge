@@ -205,6 +205,9 @@ const NUMBER_METHODS: ReadonlySet<AnonymizationMethod> = new Set([
   'shuffle',
 ]);
 
+/** The Salesforce types of a number: a field held unique of one of them takes no pseudonym of letters. */
+const NUMBER_TYPES: ReadonlySet<string> = new Set(['int', 'long', 'double', 'currency', 'percent']);
+
 /**
  * An anonymized value an email field will take, under a domain no address is
  * ever delivered to.
@@ -487,7 +490,8 @@ export class ForgeAnonymizer {
    * instead, distinct for distinct values (`DistinctPseudonyms`); emptied
    * where the method empties the field, an empty value repeating without a
    * refusal. An empty value stays so: `redact` wrote `[REDACTED]` in every
-   * one. A value that is no text is left as the method left it.
+   * one. A number is emptied, or a value that is no text: no pseudonym of
+   * letters fits the field, and `redact` wrote `[REDACTED]` in every row.
    */
   private unique(
     objectApiName: string,
@@ -497,7 +501,7 @@ export class ForgeAnonymizer {
   ): unknown {
     const now = anonymized[field.name];
     if (held === null || held === undefined || held === '') return held;
-    if (typeof held !== 'string') return now;
+    if (typeof held !== 'string' || NUMBER_TYPES.has(field.type.toLowerCase())) return null;
     if (now === null || now === undefined || now === '') return null;
     return this.distinct.of(objectApiName, field.name, held, field.length, field.type);
   }

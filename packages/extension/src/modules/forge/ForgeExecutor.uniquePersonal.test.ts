@@ -99,12 +99,10 @@ function anonymization(): ExecuteOptions['anonymization'] {
  * `DUPLICATE_VALUE`, naming that record; an upsert writes over the record its
  * key matches, and creates one otherwise.
  */
-function uniqueTarget(keyed: boolean) {
+function uniqueTarget(keyed: boolean, fields: readonly FieldInfo[] = contactFields(keyed)) {
   const records = new Map<string, Row>();
   let created = 0;
-  const unique = contactFields(keyed)
-    .filter((f) => f.unique === true)
-    .map((f) => f.name);
+  const unique = fields.filter((f) => f.unique === true).map((f) => f.name);
   const holderOf = (row: Row): { field: string; id: string } | undefined => {
     for (const name of unique) {
       const value = row[name];
@@ -153,17 +151,27 @@ function uniqueTarget(keyed: boolean) {
   };
 }
 
+/** The contacts of a source: their fields as it describes them — and the target, when it differs —, and its rows. */
+interface Contacts {
+  fields: FieldInfo[];
+  target?: FieldInfo[];
+  rows: Row[];
+}
+
 /** A run of `GRAPH` from the source above into `target`, with its own executor: its own key. */
 async function run(
   target: ReturnType<typeof uniqueTarget>,
   keyed: boolean,
   options: ExecuteOptions = {},
   more: Partial<ForgeExecutorDeps> = {},
+  contacts: Contacts = { fields: contactFields(keyed), rows: SOURCE },
 ) {
   const deps: ForgeExecutorDeps = {
-    describeFields: vi.fn(async () => contactFields(keyed)),
+    describeFields: vi.fn(async (org: string) =>
+      org === 'tgt' && contacts.target ? contacts.target : contacts.fields,
+    ),
     queryRecords: vi.fn(async (org: string, soql: string) => {
-      if (org === 'src') return SOURCE.map((row) => ({ ...row }));
+      if (org === 'src') return contacts.rows.map((row) => ({ ...row }));
       // A simulation asks the target whether it holds a row's unique value.
       const asked = /^SELECT (\w+) FROM Contact WHERE \1 IN \((.*)\)$/.exec(soql);
       if (!asked) return [];
@@ -229,7 +237,7 @@ describe('a personal field the target holds unique', () => {
     expect(summary.failedCount).toBe(2);
     expect(events.map((e) => e.message)).toContainEqual(
       expect.stringMatching(
-        /^\[dry-run\] Contact: 2 would be refused, the value the anonymization wrote in Customer_SSN__c/,
+        /^\[dry-run\] Contact: 2 would be refused, the value the run wrote in Customer_SSN__c, anonymized or cut/,
       ),
     );
   });
@@ -262,5 +270,176 @@ describe('a personal External ID a run upserts by', () => {
     expect(second.summary.successCount).toBe(0);
     expect(second.summary.updatedCount).toBe(3);
     expect(target.records.size).toBe(3);
+  });
+});
+
+describe('the key of a run that upserts, chosen on the rows as read', () => {
+  /** The contacts with an External ID that is not personal beside the social security number, `legacy` by name. */
+  const withLegacy = (legacy: string): Contacts => ({
+    fields: [...contactFields(true), field(legacy, { length: 20, unique: true, externalId: true })],
+    rows: SOURCE.map((row, i) => ({ ...row, [legacy]: `L-${i + 1}` })),
+  });
+
+  it.each(['Legacy_Id__c', 'A_Legacy_Id__c'])(
+    'upserts by %s, a key that is no person’s, and anonymizes the social security number',
+    async (legacy) => {
+      const contacts = withLegacy(legacy);
+      const target = uniqueTarget(true, contacts.fields);
+
+      const { summary } = await run(target, true, { upsertMode: 'auto' }, {}, contacts);
+
+      expect(target.upsertRecords.mock.calls[0]?.[2]).toBe(legacy);
+      const written = [...target.records.values()].map((r) => r['Customer_SSN__c']);
+      expect(new Set(written).size).toBe(3);
+      for (const value of written) expect(SSNS).not.toContain(value);
+      expect(summary.keysAsRead).toBeUndefined();
+      expect(summary.anonymizedAsWritten).toEqual([
+        { objectApiName: 'Contact', fields: ['Customer_SSN__c', 'LastName'] },
+      ]);
+    },
+  );
+
+  it('anonymizes a personal External ID on the rows it inserts, no key matching them', async () => {
+    // Not unique, one value twice and one row without: no key, and the rows
+    // went in with the numbers as read, the copy of three people's data.
+    const fields = [
+      field('Id', { createable: false, updateable: false, type: 'id' }),
+      field('LastName'),
+      field('Customer_SSN__c', { length: 11, externalId: true }),
+    ];
+    const rows = [SSNS[0], SSNS[0], null].map((ssn, i) => ({
+      Id: contactId('S', i + 1),
+      LastName: `Person ${i + 1}`,
+      Customer_SSN__c: ssn,
+    }));
+    const target = uniqueTarget(true, fields);
+
+    const { summary } = await run(target, true, { upsertMode: 'auto' }, {}, { fields, rows });
+
+    expect(target.upsertRecords).not.toHaveBeenCalled();
+    expect(target.records.size).toBe(3);
+    for (const record of target.records.values()) {
+      expect(record['Customer_SSN__c']).not.toBe(SSNS[0]);
+    }
+    expect(summary.keysAsRead).toBeUndefined();
+    expect(summary.anonymizedAsWritten).toEqual([
+      { objectApiName: 'Contact', fields: ['Customer_SSN__c', 'LastName'] },
+    ]);
+  });
+
+  it('keys each page of an object read a page at a time by the key judged on every row read', async () => {
+    const target = uniqueTarget(true);
+    const paged = { upsertMode: 'auto', stream: { pageSize: 2 } } as const;
+
+    const first = await run(target, true, paged);
+    const second = await run(target, true, paged);
+
+    expect(target.upsertRecords.mock.calls.map((call) => [call[2], call[3].length])).toEqual([
+      ['Customer_SSN__c', 2],
+      ['Customer_SSN__c', 1],
+      ['Customer_SSN__c', 2],
+      ['Customer_SSN__c', 1],
+    ]);
+    expect(first.summary.keysAsRead).toEqual([
+      { objectApiName: 'Contact', fields: ['Customer_SSN__c'] },
+    ]);
+    expect(second.summary.updatedCount).toBe(3);
+    expect(target.records.size).toBe(3);
+  });
+
+  it('anonymizes the personal External ID on every page when a value of it repeats across pages', async () => {
+    // Unique on each page of two, not over the three rows read: no key, and
+    // every page inserted with the numbers anonymized.
+    const fields = [
+      field('Id', { createable: false, updateable: false, type: 'id' }),
+      field('LastName'),
+      field('Customer_SSN__c', { length: 11, externalId: true }),
+    ];
+    const rows = SOURCE.map((row, i) => (i === 2 ? { ...row, Customer_SSN__c: SSNS[0] } : row));
+    const target = uniqueTarget(true, fields);
+
+    const { summary } = await run(
+      target,
+      true,
+      { upsertMode: 'auto', stream: { pageSize: 2 } },
+      {},
+      { fields, rows },
+    );
+
+    expect(target.upsertRecords).not.toHaveBeenCalled();
+    expect(target.records.size).toBe(3);
+    for (const record of target.records.values()) {
+      expect(SSNS).not.toContain(record['Customer_SSN__c']);
+    }
+    expect(summary.keysAsRead).toBeUndefined();
+  });
+
+  it('names the personal key it wrote as read, on a dry run as on the run', async () => {
+    const dry = await run(uniqueTarget(true), true, { upsertMode: 'auto', dryRun: true });
+    const ran = await run(uniqueTarget(true), true, { upsertMode: 'auto' });
+
+    for (const { summary } of [dry, ran]) {
+      expect(summary.keysAsRead).toEqual([
+        { objectApiName: 'Contact', fields: ['Customer_SSN__c'] },
+      ]);
+    }
+  });
+});
+
+describe('a row the target refuses for a unique value the anonymization wrote', () => {
+  it('is never linked to the record of the row whose value it repeats: the dry run and the run agree', async () => {
+    // Held unique by the target alone, the source holding one number twice:
+    // the same pseudonym twice, the second refused naming the first's record.
+    const contacts: Contacts = {
+      fields: [
+        field('Id', { createable: false, updateable: false, type: 'id' }),
+        field('LastName'),
+        field('Customer_SSN__c', { length: 11 }),
+      ],
+      target: contactFields(false),
+      rows: [SSNS[0], SSNS[0], SSNS[2]].map((ssn, i) => ({
+        Id: contactId('S', i + 1),
+        LastName: `Person ${i + 1}`,
+        Customer_SSN__c: ssn,
+      })),
+    };
+
+    const dry = await run(uniqueTarget(false), false, { dryRun: true }, {}, contacts);
+    const target = uniqueTarget(false);
+    const ran = await run(target, false, {}, {}, contacts);
+
+    expect(dry.summary).toMatchObject({ wouldInsertCount: 2, linkedCount: 0, failedCount: 1 });
+    expect(ran.summary).toMatchObject({ successCount: 2, linkedCount: 0, failedCount: 1 });
+    expect(target.records.size).toBe(2);
+    expect(JSON.stringify(ran.summary.errors)).toContain(
+      'Not linked to the record the target names',
+    );
+  });
+
+  it('is never linked to a record an earlier run wrote whose value a pseudonym met', async () => {
+    // One character: 36 pseudonyms, twenty taken by the first run, and twenty
+    // more drawn by the second with another key. Four at least meet one of
+    // the first's: each was linked to the copy of another person.
+    const fields = [
+      field('Id', { createable: false, updateable: false, type: 'id' }),
+      field('LastName'),
+      field('Customer_SSN__c', { length: 1, unique: true }),
+    ];
+    const people = (prefix: string, org: 'S' | 'T'): Row[] =>
+      Array.from({ length: 20 }, (_, i) => ({
+        Id: contactId(org, i + 1),
+        LastName: `${prefix} ${i}`,
+        Customer_SSN__c: `${prefix}-${i}`,
+      }));
+    const target = uniqueTarget(false, fields);
+
+    const first = await run(target, false, {}, {}, { fields, rows: people('A', 'S') });
+    const second = await run(target, false, {}, {}, { fields, rows: people('B', 'T') });
+
+    expect(first.summary.successCount).toBe(20);
+    expect(second.summary.linkedCount).toBe(0);
+    expect(second.summary.failedCount).toBeGreaterThanOrEqual(4);
+    expect(second.summary.successCount + second.summary.failedCount).toBe(20);
+    expect(target.records.size).toBe(20 + second.summary.successCount);
   });
 });

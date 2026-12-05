@@ -15,9 +15,15 @@
  *   value, derived from the value read, the same throughout the run and never
  *   the same for two values (`DistinctPseudonyms`); emptied when its method
  *   empties it, as an empty value repeats without a refusal.
- * - Under `--upsert`, a personal External ID is written as read, and named
- *   before the run: the writer may match the target's records on it
- *   (`upsertKeysAsRead`).
+ * - Under `--upsert`, the key of a page is chosen on its rows as read, before
+ *   the anonymization, an External ID that is not personal first (`KeysAsRead`). A
+ *   personal one goes as read on the rows it keys, and on those alone: every
+ *   personal External ID went as read, the key or not, and on rows inserted
+ *   for want of a key. Named before the run, and in its summary.
+ * - A row the target refuses as a duplicate is linked to the record the
+ *   refusal names only on a value the run wrote as read
+ *   (`refusedOnAValueWritten`): a pseudonym that meets a value the target
+ *   holds names another person.
  * - The detector, told which fields are keys, sets some aside (the words of
  *   their name alone, a name in another language, a French social security
  *   number). Forge names them all the same (`personalFieldsWithKeys`): copied
@@ -26,10 +32,14 @@
 
 import { createHmac } from 'node:crypto';
 
-import type { ForgeGraphNode } from '@sandforge/shared';
+import {
+  ALREADY_EXISTS_ERROR,
+  type ForgeFieldsAnonymized,
+  type ForgeGraphNode,
+} from '@sandforge/shared';
 
 import type { ForgeProgressEvent } from './ForgeExecutor.js';
-import type { BatchWriteResult } from './stages/BatchWriter.js';
+import type { BatchWriteResult, TableUpsertKeys } from './stages/BatchWriter.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
 
 /** A field as a describe gives it, with whether it is a key. */
@@ -85,16 +95,16 @@ export interface UpsertCandidate {
 }
 
 /**
- * Of the personal fields a run anonymizes on an object, those it writes as
- * read because it upserts: the External IDs the writer picks its key among
- * (`BatchWriter.pickUpsertField`), createable and written under their own
- * name — a renamed one is no key. None when the run does not upsert.
+ * Of the personal fields a run anonymizes on an object, the External IDs the
+ * writer may upsert by (`BatchWriter.pickUpsertField`): createable, and
+ * written under their own name — a renamed one is no key. Each goes as read
+ * on the rows an upsert matches by it, and on those alone (`KeysAsRead`).
  *
  * @param selected - The personal fields the run anonymizes, by source name.
  * @param fields - The object's fields, as the source describes them.
  * @param rename - Source to target field names.
  */
-export function upsertKeysAsRead(
+export function personalExternalIds(
   selected: readonly string[],
   fields: readonly UpsertCandidate[],
   rename: Readonly<Record<string, string>> = {},
@@ -109,17 +119,16 @@ export function upsertKeysAsRead(
   return selected.filter((name) => keys.has(name));
 }
 
-/** A personal field a run writes as read under `--upsert`, by object. */
+/** A personal External ID a run that upserts may write as read, by object. */
 export interface PersonalUpsertKey {
   objectApiName: string;
   field: string;
 }
 
 /**
- * The personal External IDs a run that upserts writes as read, of each object
- * it writes: what it names before it writes. An object whose fields cannot be
- * read names none: its key, if any, is anonymized, and the writer then upserts
- * by no key it did not write as read (`BatchWriter.pickUpsertField`).
+ * The personal External IDs a run that upserts may write as read, of each
+ * object it writes: what it names before it writes. An object whose fields
+ * cannot be read names none.
  *
  * @param graph - The graph the run executes, each node with its fields to anonymize.
  * @param fieldsOf - An object's fields, as the source describes them.
@@ -134,7 +143,7 @@ export async function personalUpsertKeysOf(
   const keys = await Promise.all(
     nodes.map(async ({ objectApiName, anonymizeFields }) => {
       const fields = await fieldsOf(objectApiName).catch(() => []);
-      return upsertKeysAsRead(anonymizeFields, fields, rename[objectApiName]).map((field) => ({
+      return personalExternalIds(anonymizeFields, fields, rename[objectApiName]).map((field) => ({
         objectApiName,
         field,
       }));
@@ -144,17 +153,17 @@ export async function personalUpsertKeysOf(
 }
 
 /**
- * The graph with the keys a run writes as read out of each node's fields to
- * anonymize: what the run says it anonymized (`anonymizedFields`), and what a
- * verification of its values compares, as the run writes them as read.
+ * The graph with the keys a run wrote as read out of each node's fields to
+ * anonymize (`ExecutionSummary.keysAsRead`): what the run says it anonymized
+ * (`anonymizedFields`), and what a verification of its values compares.
  */
 export function graphWithoutUpsertKeys<G extends { nodes: readonly ForgeGraphNode[] }>(
   graph: G,
-  keys: readonly PersonalUpsertKey[],
+  keys: readonly ForgeFieldsAnonymized[] = [],
 ): G {
   if (keys.length === 0) return graph;
   const isKey = (object: string, name: string): boolean =>
-    keys.some((key) => key.objectApiName === object && key.field === name);
+    keys.some((key) => key.objectApiName === object && key.fields.includes(name));
   return {
     ...graph,
     nodes: graph.nodes.map((node) =>
@@ -170,27 +179,195 @@ export function graphWithoutUpsertKeys<G extends { nodes: readonly ForgeGraphNod
   };
 }
 
-/** Per object, the keys written as read: the `keysAsRead` of a summary. */
-export function keysAsReadOf(keys: readonly PersonalUpsertKey[]): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const { objectApiName, field } of keys) {
-    out[objectApiName] = [...(out[objectApiName] ?? []), field];
-  }
-  return out;
+/** Per object, the keys a run wrote as read: the `keysAsRead` of its summary, when it wrote any. */
+export function keysAsReadOf(keys: readonly ForgeFieldsAnonymized[] | undefined): {
+  keysAsRead?: Record<string, string[]>;
+} {
+  if (keys === undefined || keys.length === 0) return {};
+  return {
+    keysAsRead: Object.fromEntries(
+      keys.map(({ objectApiName, fields }) => [objectApiName, fields]),
+    ),
+  };
 }
 
-/** What a run that upserts says before it writes of the personal keys it writes as read. */
+/**
+ * What a run that upserts says before it writes of the personal External IDs
+ * it may write as read: on the rows the upsert matches by one of them, no
+ * External ID that is not personal matching them, and on no other row.
+ */
 export function upsertKeysAsReadLines(
   keys: readonly PersonalUpsertKey[],
   target: string,
 ): string[] {
   if (keys.length === 0) return [];
-  const one = keys.length === 1;
   return [
     `anonymize: ${keys.map((key) => `${key.objectApiName}.${key.field}`).join(', ')}: personal, ` +
-      `written as read: --upsert matches the records of ${target} on ${one ? 'it' : 'them'}, ` +
-      `and ${one ? 'it' : 'they'} would match nothing anonymized`,
+      `${keys.length === 1 ? '' : 'each '}written as read on the rows --upsert matches the ` +
+      `records of ${target} by it — when no External ID that is not personal matches them —, ` +
+      'anonymized on the rest',
   ];
+}
+
+/** What a run's summary says of the personal keys it wrote as read (`ExecutionSummary.keysAsRead`). */
+export function keysAsReadSummaryLines(
+  keys: readonly ForgeFieldsAnonymized[] | undefined,
+  dryRun = false,
+): string[] {
+  const named = (keys ?? []).flatMap(({ objectApiName, fields }) =>
+    fields.map((field) => `${objectApiName}.${field}`),
+  );
+  if (named.length === 0) return [];
+  return [
+    `${dryRun ? 'would be written as read' : 'written as read'}: ${named.join(', ')} ` +
+      `(personal: the key${named.length === 1 ? '' : 's'} the upsert ` +
+      `${dryRun ? 'would match' : 'matched'} the target's records by)`,
+  ];
+}
+
+/** Why a page of an upsert goes by no key: see {@link upsertKeyOfRows}. */
+export type NoUpsertKey =
+  | { key?: undefined; why: 'no-candidate' | 'none-unique' | 'none-unique-over-the-table' }
+  | { key?: undefined; why: 'empty-or-repeated' | 'sent-before'; field: string };
+
+/**
+ * The key a page of an upsert is matched by, of `candidates` in the order
+ * given: the first whose value every row holds, none of them twice. Of a node
+ * written a page at a time (`table`), the first unique over every row the run
+ * reads of it, as long as the page's rows each hold a value of it neither
+ * another row of the page nor an earlier page sent; the page is inserted
+ * otherwise. What the writer picks its key by, and what a run that
+ * anonymizes picks it by before it anonymizes, on the rows as read.
+ */
+export function upsertKeyOfRows(
+  candidates: readonly string[],
+  rows: ReadonlyArray<Record<string, unknown>>,
+  table?: Pick<TableUpsertKeys, 'unique' | 'sent'>,
+): { key: string } | NoUpsertKey {
+  if (table) {
+    const key = candidates.find((name) => table.unique.has(name));
+    if (key === undefined) {
+      return { why: candidates.length > 0 ? 'none-unique-over-the-table' : 'no-candidate' };
+    }
+    const values = new Set<string>();
+    for (const row of rows) {
+      const value = row[key];
+      if (typeof value !== 'string' || value.length === 0 || values.has(value)) {
+        return { why: 'empty-or-repeated', field: key };
+      }
+      if (table.sent.has(value)) return { why: 'sent-before', field: key };
+      values.add(value);
+    }
+    return { key };
+  }
+  if (candidates.length === 0) return { why: 'no-candidate' };
+  const key = candidates.find((name) => {
+    const seen = new Set<string>();
+    return rows.every((row) => {
+      const value = row[name];
+      if (typeof value !== 'string' || value.length === 0 || seen.has(value)) return false;
+      seen.add(value);
+      return true;
+    });
+  });
+  return key === undefined ? { why: 'none-unique' } : { key };
+}
+
+/** What one page of an object goes with under `--upsert`: see {@link KeysAsRead.page}. */
+export interface UpsertOfThePage {
+  /**
+   * Of the personal fields the run anonymizes on the object, the key the page
+   * is upserted by when it is one of them: written as read, on this page
+   * alone, and noted so. Chosen on `rows` as read — before the anonymization
+   * — as the writer chooses it, an External ID that is not personal first. None when
+   * the page goes by a key that is not personal, or by none: every personal field is
+   * then anonymized.
+   *
+   * @param personal - The personal fields the run anonymizes, by source name.
+   * @param fields - The object's fields, as the source describes them.
+   * @param rename - Source to target field names: a renamed field is no key.
+   */
+  keyAsRead(
+    personal: readonly string[],
+    rows: ReadonlyArray<Record<string, unknown>>,
+    fields: readonly UpsertCandidate[],
+    rename: Readonly<Record<string, string>>,
+  ): string | undefined;
+  /** What the writer is told: the personal key it upserts the page by, when one was chosen. */
+  writes(): { upsertKey?: string };
+}
+
+/**
+ * The personal keys a run that upserts writes as read, per object, and the
+ * key each page goes by. One per run.
+ *
+ * Every personal External ID went as read under `--upsert`, the key or not:
+ * one whose values repeated, or that came after another in the alphabet, was
+ * no key, and the copies held the social security numbers of the source. The
+ * key is chosen on the rows as read, before the anonymization, as the writer
+ * chooses it, an External ID that is not personal first; a personal one is written as
+ * read on the page it keys, and the writer is told to upsert by it.
+ */
+export class KeysAsRead {
+  /** Per object, the personal keys written as read. */
+  private readonly written = new Map<string, Set<string>>();
+
+  /**
+   * What one page of `objectApiName` goes with.
+   *
+   * @param options.upserts - Whether the run upserts: no key goes as read otherwise.
+   * @param options.creatable - The fields the target lets the write set.
+   * @param options.cut - The fields the run cuts to the target's length: none is a key.
+   * @param options.table - Of a node read a page at a time, the keys judged on every row read.
+   */
+  page(
+    objectApiName: string,
+    options: {
+      upserts: boolean;
+      creatable: ReadonlySet<string>;
+      cut?: ReadonlySet<string>;
+      table?: Pick<TableUpsertKeys, 'unique' | 'sent'>;
+    },
+  ): UpsertOfThePage {
+    let chosen: string | undefined;
+    return {
+      keyAsRead: (personal, rows, fields, rename) => {
+        if (!options.upserts) return undefined;
+        const mine = new Set(personal);
+        const candidates = fields
+          .filter(
+            (f) =>
+              f.externalId === true &&
+              f.createable !== false &&
+              options.creatable.has(f.name) &&
+              rename[f.name] === undefined &&
+              options.cut?.has(f.name) !== true,
+          )
+          .map((f) => f.name)
+          .sort((a, b) => Number(mine.has(a)) - Number(mine.has(b)) || a.localeCompare(b));
+        const { key } = upsertKeyOfRows(candidates, rows, options.table);
+        if (key === undefined || !mine.has(key)) return undefined;
+        chosen = key;
+        if (rows.length > 0) {
+          const kept = this.written.get(objectApiName) ?? new Set<string>();
+          this.written.set(objectApiName, kept.add(key));
+        }
+        return key;
+      },
+      writes: () => (chosen === undefined ? {} : { upsertKey: chosen }),
+    };
+  }
+
+  /** What the run's summary says of them: nothing when it wrote none as read. */
+  report(): { keysAsRead?: ForgeFieldsAnonymized[] } {
+    if (this.written.size === 0) return {};
+    return {
+      keysAsRead: [...this.written].map(([objectApiName, fields]) => ({
+        objectApiName,
+        fields: [...fields].sort(),
+      })),
+    };
+  }
 }
 
 /** The longest pseudonym written in a unique field: 20 characters of 36, over 100 bits. */
@@ -206,11 +383,35 @@ const UNDELIVERABLE_DOMAIN = '@example.invalid';
 const DRAWS = 64;
 
 /**
+ * From how many characters a pseudonym is drawn once, and no value of its
+ * field remembered: two of 36^16 (over 82 bits) meet among ten million values
+ * with a chance under one in 10^11, and a meeting is a row the target refuses,
+ * never one linked to another's record (`refusedOnAValueWritten`). Remembered,
+ * each value cost its field some 130 bytes for the whole run.
+ */
+const DRAWN_ONCE_FROM = 16;
+
+/**
+ * The most values of one field whose pseudonyms a run remembers, when they
+ * are shorter: what the values of a run past it are drawn against without
+ * being remembered, two of them free to meet. A field of 15 characters or
+ * fewer holding over a million values in one run is rare; a map of more than
+ * 2^24 entries throws.
+ */
+const REMEMBERED = 1 << 20;
+
+/**
  * Pseudonyms for the values of fields a target holds unique: derived from the
  * value read and the run's key, the same for the same value throughout the
  * run, and never the same for two values of one field — a draw that meets
  * another value's pseudonym is drawn again. Held to the field's length; under
  * `.invalid` in an email field. One per run.
+ *
+ * A short pseudonym meets another often — some seven pairs among 5 000 values
+ * at four characters — and its field's values are remembered, up to
+ * {@link REMEMBERED} of them; a
+ * pseudonym of {@link DRAWN_ONCE_FROM} characters or more is drawn once, its
+ * field's values never remembered.
  */
 export class DistinctPseudonyms {
   /** Per object and field, the pseudonym each value was given. */
@@ -219,8 +420,14 @@ export class DistinctPseudonyms {
   /** Per object and field, the pseudonyms given. */
   private readonly taken = new Map<string, Set<string>>();
 
-  /** @param key - The key the pseudonyms are drawn with: the run's. */
-  constructor(private readonly key: string) {}
+  /**
+   * @param key - The key the pseudonyms are drawn with: the run's.
+   * @param most - The most values of one field remembered.
+   */
+  constructor(
+    private readonly key: string,
+    private readonly most = REMEMBERED,
+  ) {}
 
   /**
    * The pseudonym of `value` in the field. Null when no form of one fits the
@@ -238,31 +445,43 @@ export class DistinctPseudonyms {
     type?: string,
   ): string | null {
     const scope = `${objectApiName}.${field}`;
-    const given = this.given.get(scope) ?? new Map<string, string | null>();
-    this.given.set(scope, given);
-    const known = given.get(value);
-    if (known !== undefined) return known;
-    const taken = this.taken.get(scope) ?? new Set<string>();
-    this.taken.set(scope, taken);
     const email = type?.toLowerCase() === 'email';
     const room =
       length !== undefined && length > 0
         ? length - (email ? UNDELIVERABLE_DOMAIN.length : 0)
         : PSEUDONYM_LENGTH;
     const size = Math.min(room, PSEUDONYM_LENGTH);
-    let pseudonym: string | null = null;
-    for (let draw = 0; size > 0 && draw < DRAWS && pseudonym === null; draw++) {
+    if (size <= 0) return null;
+    const draw = (n: number): string => {
       const digest = createHmac('sha256', this.key)
-        .update(`unique|${scope}|${draw}|${value}`)
+        .update(`unique|${scope}|${n}|${value}`)
         .digest();
       let drawn = '';
       for (let i = 0; i < size; i++) drawn += ALPHABET[digest[i] % ALPHABET.length];
-      const written = email ? `${drawn}${UNDELIVERABLE_DOMAIN}` : drawn;
+      return email ? `${drawn}${UNDELIVERABLE_DOMAIN}` : drawn;
+    };
+    if (size >= DRAWN_ONCE_FROM) return draw(0);
+    const given = this.given.get(scope) ?? new Map<string, string | null>();
+    this.given.set(scope, given);
+    const known = given.get(value);
+    if (known !== undefined) return known;
+    const taken = this.taken.get(scope) ?? new Set<string>();
+    this.taken.set(scope, taken);
+    let pseudonym: string | null = null;
+    for (let n = 0; n < DRAWS && pseudonym === null; n++) {
+      const written = draw(n);
       if (!taken.has(written)) pseudonym = written;
     }
-    if (pseudonym !== null) taken.add(pseudonym);
-    given.set(value, pseudonym);
+    if (given.size < this.most) {
+      if (pseudonym !== null) taken.add(pseudonym);
+      given.set(value, pseudonym);
+    }
     return pseudonym;
+  }
+
+  /** How many values of the field the run remembers the pseudonym of. */
+  remembered(objectApiName: string, field: string): number {
+    return this.given.get(`${objectApiName}.${field}`)?.size ?? 0;
   }
 }
 
@@ -282,14 +501,14 @@ export function heldUnique(
     : {};
 }
 
-/** What a simulation does with a row whose unique value the anonymization wrote and another row holds. */
+/** What a simulation does with a row whose unique value the run wrote and another row holds. */
 export interface AnonymizedRepeat {
   /**
-   * Whether the row meets another's value of `field` with a value the
-   * anonymization wrote — not the value read —: then counted refused, as the
-   * target refuses it, and never linked to the record of the row it repeats,
-   * another person's. False for a value as read, which meets another as it
-   * did without anonymization, and when there is no field.
+   * Whether the row meets another's value of `field` with a value the run
+   * wrote — anonymized, or cut —, not the value read: then counted refused,
+   * as the writer leaves it (`refusedOnAValueWritten`), never linked to the
+   * record of the row it repeats. False for a value as read, which meets
+   * another as it did without anonymization, and when there is no field.
    */
   refused(
     payload: Record<string, unknown>,
@@ -305,32 +524,26 @@ export interface AnonymizedRepeat {
 }
 
 /**
- * What a simulation does with a row whose unique value, as anonymized, meets
- * another: a dry run counted the second of two rows given `[REDACTED]` linked
- * to the first's record, as the writer links a row the target refuses as a
- * duplicate. That was two people merged into one record, said "linked".
+ * What a simulation does with a row whose unique value, as the run wrote it,
+ * meets another's: a dry run counted the second of two rows given
+ * `[REDACTED]` linked to the first's record, as the writer linked a row the
+ * target refused as a duplicate: two people merged into one record, said
+ * "linked". The writer links no such row now, and the dry run counts it
+ * refused, as the run leaves it.
  *
- * @param anonymized - The fields the run anonymized on the object, by source name.
  * @param objectApiName - The object.
- * @param rename - Source to target field names.
  * @param tally - Where the refusal is counted, with a sample.
  * @param summarize - What a sample says of the row.
  */
-export function anonymizedRepeat(
-  anonymized: ReadonlySet<string> | undefined,
-  options: {
-    objectApiName: string;
-    rename?: Readonly<Record<string, string>>;
-    tally: Pick<BatchWriteResult, 'failureCount' | 'errorSamples'>;
-    summarize: (payload: Record<string, unknown>) => string;
-  },
-): AnonymizedRepeat {
-  const written = new Set([...(anonymized ?? [])].map((name) => options.rename?.[name] ?? name));
+export function anonymizedRepeat(options: {
+  objectApiName: string;
+  tally: Pick<BatchWriteResult, 'failureCount' | 'errorSamples'>;
+  summarize: (payload: Record<string, unknown>) => string;
+}): AnonymizedRepeat {
   const under = new Map<string, number>();
   return {
     refused: (payload, built, field) => {
-      if (field === undefined || !written.has(field)) return false;
-      if (payload[field] === built.cleaned[field]) return false;
+      if (field === undefined || payload[field] === built.cleaned[field]) return false;
       under.set(field, (under.get(field) ?? 0) + 1);
       const { tally } = options;
       tally.failureCount++;
@@ -338,8 +551,9 @@ export function anonymizedRepeat(
         tally.errorSamples.push({
           recordSummary: options.summarize(payload),
           messages: [
-            `DUPLICATE_VALUE: the value the anonymization wrote in ${field} repeats another ` +
-              "row's, and the target holds the field unique",
+            `DUPLICATE_VALUE: the value the run wrote in ${field}, anonymized or cut, repeats ` +
+              "another row's, and the target holds the field unique",
+            notLinkedNote(field),
           ],
         });
       }
@@ -353,11 +567,56 @@ export function anonymizedRepeat(
         status: 'running',
         progress: 0,
         message:
-          `[dry-run] ${options.objectApiName}: ${rows} would be refused, the value the ` +
-          `anonymization wrote in ${[...under.keys()].join(', ')} repeating another row's, ` +
-          'which the target holds unique: none is linked to the record of the row it repeats, ' +
-          'another person',
+          `[dry-run] ${options.objectApiName}: ${rows} would be refused, the value the run ` +
+          `wrote in ${[...under.keys()].join(', ')}, anonymized or cut, repeating another ` +
+          "row's, which the target holds unique: a row is linked to the record holding its " +
+          'value only on a value written as read',
       });
     },
   };
+}
+
+/** A field's API name, as a refusal quotes it: nothing a pattern would read otherwise. */
+const API_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+/** What a row the target refused for a value the run wrote, and the writer did not link, says of it. */
+export function notLinkedNote(field: string): string {
+  return (
+    `Not linked to the record the target names: the value of ${field} it repeats is one the ` +
+    "run wrote, anonymized or cut, and not the source's; a row is linked only on a value " +
+    'written as read, a written one naming no one.'
+  );
+}
+
+/**
+ * The field of a row whose value the target refused as a duplicate and the
+ * run did not write as read — anonymized, or cut —, when its refusal names
+ * one: by the fields it lists, or by the API name its message quotes.
+ * Undefined when it names none such, and the row is linked as before.
+ *
+ * The writer linked every row refused `DUPLICATE_VALUE` to the record the
+ * refusal names. A pseudonym that met a value the target held — a run before
+ * this one drew it with another key, or a short field holds few — linked one
+ * person to another's record, children and all: 22 of 150 rows of a field of
+ * two characters, on a second run. A value the run wrote names no one.
+ *
+ * @param errors - The row's errors, as the writers format them.
+ * @param payload - The row as sent.
+ * @param read - The row as read and cleaned, before the anonymization.
+ */
+export function refusedOnAValueWritten(
+  errors: readonly string[],
+  payload: Readonly<Record<string, unknown>>,
+  read: Readonly<Record<string, unknown>> | undefined,
+): string | undefined {
+  if (read === undefined) return undefined;
+  const refusals = errors.filter((error) => error.includes(ALREADY_EXISTS_ERROR));
+  if (refusals.length === 0) return undefined;
+  return Object.keys(payload).find((field) => {
+    const value = payload[field];
+    if (typeof value !== 'string' && typeof value !== 'number') return false;
+    if (value === '' || value === read[field] || !API_NAME.test(field)) return false;
+    const named = new RegExp(`(?<![A-Za-z0-9_])${field}(?![A-Za-z0-9_])`, 'i');
+    return refusals.some((error) => named.test(error));
+  });
 }

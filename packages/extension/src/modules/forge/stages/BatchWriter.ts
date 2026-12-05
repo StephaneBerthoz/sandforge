@@ -124,6 +124,7 @@ import {
   type UnreachableField,
 } from './contactPointForms.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
+import { notLinkedNote, refusedOnAValueWritten, upsertKeyOfRows } from '../uniquePersonalFields.js';
 import type { PicklistField } from './RecordTypePicklists.js';
 import type { IdRemapper } from '../IdRemapper.js';
 
@@ -304,6 +305,12 @@ export interface WriteNodeInput {
    * page sent, is inserted. Absent, the key is picked on the rows handed.
    */
   tableKeys?: TableUpsertKeys;
+  /**
+   * The key the run chose on the rows as read, before their anonymization,
+   * when it is a personal External ID: written as read for it alone
+   * (`KeysAsRead`). The rows are upserted by it, or by none.
+   */
+  upsertKey?: string;
   /** ID of the target Salesforce org. */
   targetOrgId: string;
   /**
@@ -1251,6 +1258,7 @@ export class BatchWriter {
       input.upsertMode === 'auto' && this.deps.upsertRecords ? 'auto' : 'off',
       input.tableKeys,
       cleanedRecords.map((built) => built.cleaned),
+      input.upsertKey,
     );
     const write: NodeWrite = {
       objectApiName: node.objectApiName,
@@ -2297,7 +2305,13 @@ export class BatchWriter {
     this.rememberRefusedValues(write, result, payload);
     this.rememberRefusedOwners(write, result, payload);
     const existing = existingRecordOf(result, write.targetKeyPrefix);
-    if (existing.kind === 'linked') {
+    // Refused for a value the run wrote — a pseudonym, a value cut —, the
+    // record named holds it by chance: another person's, never linked.
+    const written =
+      existing.kind === 'linked'
+        ? refusedOnAValueWritten(result.errors, payload, built?.cleaned)
+        : undefined;
+    if (existing.kind === 'linked' && written === undefined) {
       // The target refused the row because it holds it, and said which
       // record that is. The children link to it; nothing is written to
       // it — no update, and no pass-2 patch of its lookups, which would
@@ -2385,8 +2399,11 @@ export class BatchWriter {
     if (existing.kind === 'unidentified') tally.unidentifiedExistingCount++;
     // Counted apart because it says something different from a failure:
     // the target already holds the row, so nothing downstream of it is
-    // orphaned. See `isAlreadyExistsError`.
-    if (result.errors.every((m) => isAlreadyExistsError(m))) tally.alreadyExistsCount++;
+    // orphaned. See `isAlreadyExistsError`. Not one the run wrote the value of:
+    // the record named is another's, and the row's is nowhere.
+    if (written === undefined && result.errors.every((m) => isAlreadyExistsError(m))) {
+      tally.alreadyExistsCount++;
+    }
     this.sample(tally, {
       // The row as first sent, which the fields left out cannot hide.
       recordSummary: summarizeRecordForError(row.payload),
@@ -2396,6 +2413,7 @@ export class BatchWriter {
       // value from the start, when it did.
       messages: [
         ...result.errors,
+        ...(written !== undefined ? [notLinkedNote(written)] : []),
         ...sentAgainNotes(row.refusals),
         ...(locked
           ? [
@@ -2877,7 +2895,14 @@ export class BatchWriter {
    * another record and the upsert wrote over it, and a value drawn with the
    * run's own key matched nothing the next run wrote: it duplicated every row.
    *
+   * A run that anonymizes chooses the key itself, the same way, before it
+   * anonymizes, an External ID that is not personal first (`KeysAsRead`): a personal
+   * one it chose is the one candidate (`only`), as it went as read for it.
+   * No clean winner falls back to an insert rather than to the first
+   * candidate, which DUPLICATE_EXTERNAL_ID refused at run time.
+   *
    * @param read - The rows as read, before the anonymization, index-aligned with `records`.
+   * @param only - The personal key the run chose, when it chose one.
    */
   private pickUpsertField(
     fieldInfos: FieldInfo[],
@@ -2886,6 +2911,7 @@ export class BatchWriter {
     mode: 'auto' | 'off',
     table: TableUpsertKeys | undefined,
     read: ReadonlyArray<Record<string, unknown>>,
+    only?: string,
   ): string | undefined {
     if (mode === 'off' || !this.deps.upsertRecords) return undefined;
     const asRead = (name: string): boolean => {
@@ -2898,98 +2924,45 @@ export class BatchWriter {
       return written;
     };
     const candidates = fieldInfos
-      .filter((f) => f.externalId && creatable.has(f.name) && asRead(f.name))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    if (table) return this.tableKeyOfThePage(candidates, records, table);
-    if (candidates.length === 0) return undefined;
-    // Prefer a candidate with non-null + unique values across the batch.
-    for (const c of candidates) {
-      const seen = new Set<string>();
-      let ok = true;
-      for (const r of records) {
-        const v = r[c.name];
-        if (typeof v !== 'string' || v.length === 0) {
-          ok = false;
-          break;
-        }
-        if (seen.has(v)) {
-          ok = false;
-          break;
-        }
-        seen.add(v);
-      }
-      if (ok) {
-        // Log the chosen field so the user can attribute
-        // upsert-related errors to the picked external Id without
-        // having to re-derive it from describe metadata.
-        logger.info(
-          `[forge] upsert: using "${c.name}" as external Id (unique across ${records.length} records)`,
-        );
-        return c.name;
-      }
-    }
-    // No clean winner → fall BACK TO INSERT instead of the
-    // alphabetically-first candidate. The previous behavior produced
-    // DUPLICATE_EXTERNAL_ID errors at run time when the chosen field
-    // wasn't actually unique; falling back to a plain insert lets the
-    // user see DUPLICATE_VALUE per-record (more actionable) and avoids
-    // truncated batches in jsforce's bulk upsert path.
-    logger.warn(
-      `[forge] upsert: no externalId candidate is non-null+unique across batch ` +
-        `(${candidates.map((c) => c.name).join(', ')}) — falling back to insert`,
-    );
-    return undefined;
-  }
-
-  /**
-   * The key one page of a node written a page at a time is upserted by: the
-   * first candidate unique over every row the run reads of the node, as long
-   * as the page's rows, as written, each hold a value of it that neither
-   * another row of the page nor an earlier page sent. Such a page is inserted
-   * instead: a cleaned value no longer the source's (cut to the target's
-   * length, neutralized, anonymized) can meet another, and upserted it would
-   * write over the record that other value went in as.
-   */
-  private tableKeyOfThePage(
-    candidates: readonly FieldInfo[],
-    records: ReadonlyArray<Record<string, unknown>>,
-    table: TableUpsertKeys,
-  ): string | undefined {
-    const key = candidates.find((c) => table.unique.has(c.name))?.name;
-    if (key === undefined) {
-      if (candidates.length > 0) {
+      .filter(
+        (f) =>
+          f.externalId &&
+          creatable.has(f.name) &&
+          (only === undefined || f.name === only) &&
+          asRead(f.name),
+      )
+      .map((f) => f.name)
+      .sort((a, b) => a.localeCompare(b));
+    const chosen = upsertKeyOfRows(candidates, records, table);
+    if (chosen.key === undefined) {
+      if (chosen.why === 'empty-or-repeated' || chosen.why === 'sent-before') {
         logger.warn(
-          `[forge] upsert: no externalId candidate is non-null+unique across the rows read ` +
-            `(${candidates.map((c) => c.name).join(', ')}) — falling back to insert`,
+          chosen.why === 'sent-before'
+            ? `[forge] upsert: a row of this page repeats a "${chosen.field}" an earlier page sent — inserting the page`
+            : `[forge] upsert: a row of this page leaves "${chosen.field}" empty or repeats it — inserting the page`,
+        );
+      } else if (chosen.why !== 'no-candidate') {
+        logger.warn(
+          `[forge] upsert: no externalId candidate is non-null+unique across ` +
+            `${table ? 'the rows read' : 'batch'} (${candidates.join(', ')}) — falling back to insert`,
         );
       }
       return undefined;
     }
-    const values = new Set<string>();
-    for (const record of records) {
-      const value = record[key];
-      if (typeof value !== 'string' || value.length === 0 || values.has(value)) {
-        logger.warn(
-          `[forge] upsert: a row of this page leaves "${key}" empty or repeats it — inserting the page`,
-        );
-        return undefined;
-      }
-      if (table.sent.has(value)) {
-        logger.warn(
-          `[forge] upsert: a row of this page repeats a "${key}" an earlier page sent — inserting the page`,
-        );
-        return undefined;
-      }
-      values.add(value);
+    if (!table) {
+      logger.info(
+        `[forge] upsert: using "${chosen.key}" as external Id (unique across ${records.length} records)`,
+      );
+      return chosen.key;
     }
     // Said once for the object, as its first page goes.
     if (table.sent.size === 0) {
       logger.info(
-        `[forge] upsert: using "${key}" as external Id (unique across the rows read of the object)`,
+        `[forge] upsert: using "${chosen.key}" as external Id (unique across the rows read of the object)`,
       );
     }
-    for (const value of values) table.sent.add(value);
-    return key;
+    for (const record of records) table.sent.add(String(record[chosen.key]));
+    return chosen.key;
   }
 }
 

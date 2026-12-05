@@ -727,6 +727,60 @@ describe('the choices of a replay', () => {
     expect(contact?.fields.AccountId).toBe(ref('Account', A1));
   });
 
+  it('masks a personal field the other org holds unique by a pseudonym per value, never one value in every record', async () => {
+    // Masked as any identifier, both contacts went with [REDACTED]: the other
+    // org refused the second, or linked it to the first's record.
+    const C5 = idOf('003', 5);
+    const base = sandboxCheckpoint();
+    const spec: CheckpointSpec = {
+      ...base,
+      objects: base.objects.map((object) =>
+        object.objectApiName === 'Contact'
+          ? {
+              ...object,
+              rows: [
+                ...object.rows.map((row) =>
+                  row.Id === C1 ? { ...row, Customer_SSN__c: '123-45-6789' } : row,
+                ),
+                {
+                  Id: C5,
+                  LastName: 'Five',
+                  AccountId: A1,
+                  OwnerId: KEPT,
+                  IsPersonAccount: false,
+                  Customer_SSN__c: '987-65-4321',
+                },
+              ],
+            }
+          : object,
+      ),
+    };
+    const target = scratchTarget().withObject('Contact', [
+      ...describedFields({ personAccounts: true, multiCurrency: true }).Contact,
+      {
+        name: 'Customer_SSN__c',
+        type: 'string',
+        createable: true,
+        nillable: true,
+        defaultedOnCreate: false,
+        length: 11,
+        unique: true,
+      },
+    ]);
+
+    const { conversion } = await converted(spec, target, { mask: true });
+
+    const written = [C1, C5].map(
+      (id) => recordOf(conversion.dataset, 'Contact', id)?.fields.Customer_SSN__c,
+    );
+    expect(conversion.summary.masked.fields).toContain('Contact.Customer_SSN__c');
+    expect(new Set(written).size).toBe(2);
+    for (const value of written) {
+      expect(value).toMatch(/^[a-z0-9]{11}$/);
+      expect(['123-45-6789', '987-65-4321']).not.toContain(value);
+    }
+  });
+
   it('sets up a list setting’s rows the other org lacks and a hierarchy’s org-wide and profile rows, never over one there', async () => {
     const LIST = 'Lst__c';
     const HIER = 'Hier__c';

@@ -315,10 +315,11 @@ import {
   type ForgeRunAnonymization,
 } from './ForgeAnonymizer.js';
 import {
+  KeysAsRead,
   anonymizedRepeat,
   heldUnique,
   keyedFieldOf,
-  upsertKeysAsRead,
+  type UpsertOfThePage,
 } from './uniquePersonalFields.js';
 import { keepPartialSummary } from './interruptedRun.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
@@ -1860,6 +1861,11 @@ export interface ExecutionSummary {
    */
   anonymizedAsWritten?: ForgeFieldsAnonymized[];
   /**
+   * Per object, the personal External IDs the run wrote as read, each the key
+   * an upsert matched rows by (`KeysAsRead`). Absent when it wrote none so.
+   */
+  keysAsRead?: ForgeFieldsAnonymized[];
+  /**
    * Whose the records the run sent went in as (`ExecuteOptions.owners`),
    * counted by record: kept, or given to the user the run writes as, with why.
    * Absent when the run sent no record whose object has an owner it writes.
@@ -2757,6 +2763,8 @@ interface ExecutionState {
   readonly detectedPersonalFields: Map<string, string[]>;
   /** Per object, the fields anonymized in the rows the run sent, by their source names. */
   readonly anonymizedAsWritten: Map<string, Set<string>>;
+  /** The key each page of a run that upserts goes by, and the personal ones written as read. */
+  readonly keysAsRead: KeysAsRead;
   /**
    * Per object, the source ids of the rows read to be cloned: the records
    * whose files the run copies, when it is asked to. Empty otherwise.
@@ -5711,8 +5719,8 @@ export class ForgeExecutor {
    * @param fieldInfos - The object's source fields, for their types.
    * @param rename - Source to target field names: a renamed field is
    *   anonymized under the name the row holds it by.
-   * @param write - Upserted, a personal External ID goes as read; a field the
-   *   target holds unique takes a pseudonym per value (`uniquePersonalFields.ts`).
+   * @param write - Upserted, the personal key a page goes by goes as read; a
+   *   field the target holds unique takes a pseudonym per value (`uniquePersonalFields.ts`).
    */
   private anonymizeRows(
     state: ExecutionState,
@@ -5721,15 +5729,15 @@ export class ForgeExecutor {
     sourceIds: string[],
     fieldInfos: FieldInfo[],
     rename: Record<string, string>,
-    write: { upserts?: boolean; targetFields?: readonly FieldInfo[] } = {},
+    write: { upsert?: UpsertOfThePage; targetFields?: readonly FieldInfo[] } = {},
   ): Record<string, unknown>[] {
     const anonymization = state.config.anonymization;
     if (!state.anonymize || !anonymization) return rows;
     const named =
       anonymization.fields[objectApiName] ??
       this.detectedPersonalFields(state, anonymization, objectApiName, fieldInfos);
-    const keys = write.upserts === true ? upsertKeysAsRead(named, fieldInfos, rename) : [];
-    const selected = named.filter((name) => !keys.includes(name));
+    const key = write.upsert?.keyAsRead(named, rows, fieldInfos, rename);
+    const selected = named.filter((name) => name !== key);
     if (selected.length === 0) return rows;
     if (rows.length > 0) {
       const kept = state.anonymizedAsWritten.get(objectApiName) ?? new Set<string>();
@@ -6084,6 +6092,7 @@ export class ForgeExecutor {
         : new ContactPointNeutralizer(undefined, { upsertKeys: config.upsertMode === 'auto' }),
       detectedPersonalFields: new Map<string, string[]>(),
       anonymizedAsWritten: new Map<string, Set<string>>(),
+      keysAsRead: new KeysAsRead(),
       fileScope: new Map<string, string[]>(),
       files: null,
       fileContentFieldsLeftOut: new Map<string, Set<string>>(),
@@ -12367,6 +12376,7 @@ export class ForgeExecutor {
             })),
           }
         : {}),
+      ...state.keysAsRead.report(),
       ...ownersOrNothing(
         ownersReportOf(state.config.owners, state.ownersSent, state.sameOwners !== undefined),
       ),
@@ -18649,13 +18659,8 @@ export class ForgeExecutor {
     /** Of them, those the rows linked to a row counted inserted before them repeat, and how many. */
     const repeatedUnder = new Set<string>();
     let linkedToOwn = 0;
-    /** A unique value the anonymization wrote, met again: no person is linked to another's record. */
-    const repeats = anonymizedRepeat(state.anonymizedAsWritten.get(objectApiName), {
-      objectApiName,
-      rename: state.config.fieldMappings[objectApiName],
-      tally,
-      summarize: summarizeRecordForError,
-    });
+    /** A unique value the run wrote, met again: no row is linked by it, as the writer links none. */
+    const repeats = anonymizedRepeat({ objectApiName, tally, summarize: summarizeRecordForError });
     onProgress({
       objectName: objectApiName,
       status: 'running',
@@ -18685,7 +18690,6 @@ export class ForgeExecutor {
       const id = simulated.idFor(keyPrefix);
       const sourceId = typeof built.source['Id'] === 'string' ? built.source['Id'] : undefined;
       const linkedUnderField = linkedByTheirValue.get(payload);
-      if (repeats.refused(payload, built, linkedUnderField)) continue;
       if (linkedUnderField !== undefined) {
         tally.linkedExistingCount++;
         linkedHere++;
@@ -19925,7 +19929,13 @@ export class ForgeExecutor {
 
       // Step 2b: anonymize the fields selected on the node, each with the
       // method Review holds for its category. After the rename, under the
-      // name the field is written by.
+      // name the field is written by. The key of an upsert is chosen first.
+      const upsert = state.keysAsRead.page(node.objectApiName, {
+        upserts: config.upsertMode === 'auto' && this.deps.upsertRecords !== undefined,
+        creatable: effectiveCreatableSet,
+        cut: config.decisions.truncatedFieldsOf(node.objectApiName),
+        ...(page?.tableKeys ? { table: page.tableKeys } : {}),
+      });
       recordsToInsert = this.anonymizeRows(
         state,
         node.objectApiName,
@@ -19933,7 +19943,7 @@ export class ForgeExecutor {
         cleanedRecords.map((c) => String(c.source['Id'] ?? '')),
         fieldInfos,
         config.fieldMappings[node.objectApiName] ?? {},
-        { upserts: config.upsertMode === 'auto', targetFields },
+        { upsert, targetFields },
       );
 
       // The texts the user chose to cut, cut to the target's length: last, on
@@ -20100,6 +20110,7 @@ export class ForgeExecutor {
               upsertMode: config.upsertMode,
               // One key for every page of an object read page by page.
               ...(page?.tableKeys ? { tableKeys: page.tableKeys } : {}),
+              ...upsert.writes(),
               targetOrgId,
               targetKeyPrefix: targetObject?.keyPrefix,
               // What tells the writer which picklists' refused values it may

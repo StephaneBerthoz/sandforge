@@ -15,6 +15,7 @@ import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import { logger } from '../../../logger.js';
 import { toSaveOutcome } from '../../../core/common/existingRecordMatch.js';
 import { flagsNotKeptNote } from '../../../core/common/platformRecords.js';
+import { notLinkedNote } from '../uniquePersonalFields.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 import type { PicklistField } from './RecordTypePicklists.js';
 import type {
@@ -643,6 +644,56 @@ describe('BatchWriter', () => {
       });
     });
 
+    it('never links a row the target refuses for a value the run wrote: the record it names is another person’s', async () => {
+      // A pseudonym met a value the target held, drawn by an earlier run with
+      // another key: the row was linked to that record, children and all.
+      const deps = refusedWith([
+        `DUPLICATE_VALUE: duplicate value found: Customer_SSN__c duplicates value on record with id: ${EXISTING_15}`,
+      ]);
+      const input = accountInput({
+        records: [{ Name: 'Acme', Customer_SSN__c: 'k3v9q0x1m2z' }],
+        cleanedRecords: [
+          {
+            source: { Id: SOURCE_ID, Name: 'Acme', Customer_SSN__c: '123-45-6789' },
+            cleaned: { Name: 'Acme', Customer_SSN__c: '123-45-6789' },
+            nullifiedFks: [],
+          },
+        ],
+      });
+
+      const result = await new BatchWriter(deps).writeNode(input);
+
+      expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+      expect(result).toMatchObject({
+        linkedExistingCount: 0,
+        failureCount: 1,
+        // Not one the target holds: its children are left without it.
+        alreadyExistsCount: 0,
+      });
+      expect(result.errorSamples[0]?.messages).toContain(notLinkedNote('Customer_SSN__c'));
+    });
+
+    it('links a row refused for a value it holds as read, beside one the run wrote', async () => {
+      const deps = refusedWith([
+        `DUPLICATE_VALUE: duplicate value found: ExternalKey__c duplicates value on record with id: ${EXISTING_15}`,
+      ]);
+      const input = accountInput({
+        records: [{ Name: 'Acme', ExternalKey__c: 'K-1', Customer_SSN__c: 'k3v9q0x1m2z' }],
+        cleanedRecords: [
+          {
+            source: { Id: SOURCE_ID, Name: 'Acme' },
+            cleaned: { Name: 'Acme', ExternalKey__c: 'K-1', Customer_SSN__c: '123-45-6789' },
+            nullifiedFks: [],
+          },
+        ],
+      });
+
+      const result = await new BatchWriter(deps).writeNode(input);
+
+      expect(input.remapper.get(SOURCE_ID)).toBe(EXISTING_18);
+      expect(result.linkedExistingCount).toBe(1);
+    });
+
     it('never queues a pass-2 update against a record the run did not create', async () => {
       const deps = refusedWith([
         `DUPLICATE_VALUE: duplicate value found: ExternalKey__c duplicates value on record with id: ${EXISTING_15}`,
@@ -991,6 +1042,35 @@ describe('BatchWriter', () => {
 
       expect(upsertRecords).not.toHaveBeenCalled();
       expect(deps.insertRecords).toHaveBeenCalledTimes(1);
+    });
+
+    it('upserts by the personal key the run chose, and by no other candidate, as it went as read for it alone', async () => {
+      // A_Key__c comes first in the alphabet and is unique on these rows: the
+      // run chose on a whole object's rows, and the key it wrote as read is
+      // the one the rows go by, or none.
+      const upsertRecords = vi.fn<UpsertFn>().mockResolvedValue([]);
+      const deps: WriterDeps = { ...makeDeps(), upsertRecords };
+      const other: FieldInfo = { ...keyField, name: 'A_Key__c' };
+      const rows = [
+        { Id: '001OLD0', A_Key__c: 'A-1', ExternalKey__c: 'KEY-1' },
+        { Id: '001OLD1', A_Key__c: 'A-2', ExternalKey__c: 'KEY-2' },
+      ];
+      const input = (upsertKey?: string): WriteNodeInput =>
+        makeInput(rows, {
+          records: rows.map(({ A_Key__c, ExternalKey__c }) => ({ A_Key__c, ExternalKey__c })),
+          fieldInfos: [...FIELDS, other, keyField],
+          creatableFields: new Set(['A_Key__c', 'ExternalKey__c']),
+          upsertMode: 'auto',
+          ...(upsertKey ? { upsertKey } : {}),
+        });
+
+      await new BatchWriter(deps).writeNode(input('ExternalKey__c'));
+      await new BatchWriter(deps).writeNode(input());
+
+      expect(upsertRecords.mock.calls.map((call) => call[2])).toEqual([
+        'ExternalKey__c',
+        'A_Key__c',
+      ]);
     });
 
     it('inserts a page of a node read a page at a time whose key the anonymization wrote', async () => {

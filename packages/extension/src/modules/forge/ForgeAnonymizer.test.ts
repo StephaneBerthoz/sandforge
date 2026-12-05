@@ -742,6 +742,25 @@ describe('ForgeAnonymizer', () => {
       expect(ssns(new ForgeAnonymizer(), undefined)).not.toEqual(first);
     });
 
+    it('empties a unique number, which no pseudonym of letters fits, rather than write one value in every row', () => {
+      const anonymize = (type: string, values: unknown[]) =>
+        new ForgeAnonymizer()
+          .anonymize({
+            objectApiName: 'Contact',
+            records: values.map((value) => ({ SSN__c: value })),
+            sourceIds: values.map((_, i) => `00300000000000${i}AAA`),
+            fields: [{ name: 'SSN__c', type, unique: true }],
+            methods: {},
+          })
+          .map((row) => row['SSN__c']);
+
+      // redact wrote [REDACTED] in both: refused as text, and as the second.
+      expect(anonymize('double', [123456789, 987654321])).toEqual([null, null]);
+      // Read as text from a number field, it is still a number the field takes.
+      expect(anonymize('double', ['123456789', '987654321'])).toEqual([null, null]);
+      expect(anonymize('double', [null, 0])).toEqual([null, null]);
+    });
+
     it('leaves an empty value empty, and an address in a unique email field under .invalid', () => {
       const [row] = new ForgeAnonymizer().anonymize({
         objectApiName: 'Contact',

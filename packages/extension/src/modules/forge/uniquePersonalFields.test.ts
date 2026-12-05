@@ -2,14 +2,19 @@ import { describe, it, expect } from 'vitest';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import {
   DistinctPseudonyms,
+  KeysAsRead,
   anonymizedRepeat,
   graphWithoutUpsertKeys,
   heldUnique,
   keyedFieldOf,
   keysAsReadOf,
+  keysAsReadSummaryLines,
+  notLinkedNote,
+  personalExternalIds,
   personalFieldsWithKeys,
   personalUpsertKeysOf,
-  upsertKeysAsRead,
+  refusedOnAValueWritten,
+  upsertKeyOfRows,
   upsertKeysAsReadLines,
   type KeyedField,
   type UpsertCandidate,
@@ -66,7 +71,7 @@ describe('personalFieldsWithKeys', () => {
   });
 });
 
-describe('upsertKeysAsRead', () => {
+describe('personalExternalIds', () => {
   const fields = [
     { name: 'Customer_SSN__c', externalId: true, createable: true },
     { name: 'Legacy_Key__c', externalId: true, createable: false },
@@ -74,15 +79,17 @@ describe('upsertKeysAsRead', () => {
     { name: 'LastName', createable: true },
   ];
 
-  it('keeps as read the personal External IDs the writer may upsert by, and only those', () => {
+  it('names the personal External IDs the writer may upsert by, and only those', () => {
     expect(
-      upsertKeysAsRead(['Customer_SSN__c', 'Legacy_Key__c', 'Renamed_Key__c', 'LastName'], fields, {
-        Renamed_Key__c: 'Other_Key__c',
-      }),
+      personalExternalIds(
+        ['Customer_SSN__c', 'Legacy_Key__c', 'Renamed_Key__c', 'LastName'],
+        fields,
+        { Renamed_Key__c: 'Other_Key__c' },
+      ),
     ).toEqual(['Customer_SSN__c']);
   });
 
-  it('names them per object before the run, and leaves them out of what it anonymizes', async () => {
+  it('names them per object before the run, and leaves out of what it anonymized those it wrote as read', async () => {
     const graph = {
       nodes: [
         {
@@ -108,14 +115,25 @@ describe('upsertKeysAsRead', () => {
     });
 
     expect(keys).toEqual([{ objectApiName: 'Contact', field: 'Customer_SSN__c' }]);
-    expect(keysAsReadOf(keys)).toEqual({ Contact: ['Customer_SSN__c'] });
     // A field --map renames is no key.
     expect(
       await personalUpsertKeysOf(graph, async () => fields, {
         Contact: { Customer_SSN__c: 'SSN__c' },
       }),
     ).toEqual([{ objectApiName: 'Case', field: 'Customer_SSN__c' }]);
-    const stripped = graphWithoutUpsertKeys(graph, keys);
+    expect(upsertKeysAsReadLines(keys, 'target-org')).toEqual([
+      'anonymize: Contact.Customer_SSN__c: personal, written as read on the rows --upsert ' +
+        'matches the records of target-org by it — when no External ID that is not personal matches ' +
+        'them —, anonymized on the rest',
+    ]);
+    expect(upsertKeysAsReadLines([], 'target-org')).toEqual([]);
+
+    // What the run wrote as read leaves what it says it anonymized.
+    const written = [{ objectApiName: 'Contact', fields: ['Customer_SSN__c'] }];
+    expect(keysAsReadOf(written)).toEqual({ keysAsRead: { Contact: ['Customer_SSN__c'] } });
+    expect(keysAsReadOf([])).toEqual({});
+    expect(keysAsReadOf(undefined)).toEqual({});
+    const stripped = graphWithoutUpsertKeys(graph, written);
     expect(stripped.nodes.map((n) => n.anonymizeFields)).toEqual([
       ['LastName'],
       ['Name'],
@@ -125,11 +143,148 @@ describe('upsertKeysAsRead', () => {
     // A node with no key is handed back as it came, and the graph with no key too.
     expect(stripped.nodes[1]).toBe(graph.nodes[1]);
     expect(graphWithoutUpsertKeys(graph, [])).toBe(graph);
-    expect(upsertKeysAsReadLines(keys, 'target-org')).toEqual([
-      'anonymize: Contact.Customer_SSN__c: personal, written as read: --upsert matches the ' +
-        'records of target-org on it, and it would match nothing anonymized',
+    expect(graphWithoutUpsertKeys(graph)).toBe(graph);
+    expect(keysAsReadSummaryLines(written)).toEqual([
+      "written as read: Contact.Customer_SSN__c (personal: the key the upsert matched the target's records by)",
     ]);
-    expect(upsertKeysAsReadLines([], 'target-org')).toEqual([]);
+    expect(keysAsReadSummaryLines(written, true)).toEqual([
+      "would be written as read: Contact.Customer_SSN__c (personal: the key the upsert would match the target's records by)",
+    ]);
+    expect(keysAsReadSummaryLines(undefined)).toEqual([]);
+  });
+});
+
+describe('upsertKeyOfRows', () => {
+  const rows = [
+    { A__c: 'a1', B__c: 'b1', C__c: 'c1' },
+    { A__c: 'a1', B__c: 'b2', C__c: 'c2' },
+    { A__c: 'a3', B__c: '', C__c: 'c3' },
+  ];
+
+  it('takes the first candidate, in the order given, whose value every row holds once', () => {
+    expect(upsertKeyOfRows(['A__c', 'B__c', 'C__c'], rows)).toEqual({ key: 'C__c' });
+    expect(upsertKeyOfRows(['A__c', 'B__c'], rows)).toEqual({ why: 'none-unique' });
+    expect(upsertKeyOfRows([], rows)).toEqual({ why: 'no-candidate' });
+  });
+
+  it('takes, of a node read a page at a time, the first unique over the table, or inserts the page', () => {
+    const sent = new Set(['c9']);
+    const table = { unique: new Set(['B__c', 'C__c']), sent };
+    expect(upsertKeyOfRows(['C__c', 'B__c'], rows, table)).toEqual({ key: 'C__c' });
+    // The first unique over the table is the key, and its page goes by it or by none.
+    expect(upsertKeyOfRows(['B__c', 'C__c'], rows, table)).toEqual({
+      why: 'empty-or-repeated',
+      field: 'B__c',
+    });
+    sent.add('c2');
+    expect(upsertKeyOfRows(['C__c'], rows, table)).toEqual({ why: 'sent-before', field: 'C__c' });
+    expect(upsertKeyOfRows(['A__c'], rows, table)).toEqual({ why: 'none-unique-over-the-table' });
+    expect(upsertKeyOfRows([], rows, table)).toEqual({ why: 'no-candidate' });
+    // Nothing is noted as sent: the writer notes what it sends.
+    expect([...sent]).toEqual(['c9', 'c2']);
+  });
+});
+
+describe('KeysAsRead', () => {
+  const ssn = { name: 'Customer_SSN__c', externalId: true, createable: true };
+  const legacy = { name: 'Legacy_Id__c', externalId: true, createable: true };
+  const creatable = new Set(['Customer_SSN__c', 'Legacy_Id__c', 'LastName']);
+  const rows = [
+    { Customer_SSN__c: '123-45-6789', Legacy_Id__c: 'L-1' },
+    { Customer_SSN__c: '987-65-4321', Legacy_Id__c: 'L-2' },
+  ];
+
+  it('chooses an External ID that is not personal first, whatever the alphabet says, and writes no personal one as read', () => {
+    const keys = new KeysAsRead();
+    const page = keys.page('Contact', { upserts: true, creatable });
+
+    expect(page.keyAsRead(['Customer_SSN__c'], rows, [ssn, legacy], {})).toBeUndefined();
+    expect(page.writes()).toEqual({});
+    expect(keys.report()).toEqual({});
+  });
+
+  it('writes the personal key as read when no other keys the rows, tells the writer, and names it', () => {
+    const keys = new KeysAsRead();
+    const repeated = rows.map((row) => ({ ...row, Legacy_Id__c: 'L-1' }));
+    const page = keys.page('Contact', { upserts: true, creatable });
+
+    expect(page.keyAsRead(['Customer_SSN__c'], repeated, [ssn, legacy], {})).toBe(
+      'Customer_SSN__c',
+    );
+    expect(page.writes()).toEqual({ upsertKey: 'Customer_SSN__c' });
+    expect(keys.report()).toEqual({
+      keysAsRead: [{ objectApiName: 'Contact', fields: ['Customer_SSN__c'] }],
+    });
+  });
+
+  it('writes none as read on a page no key matches, of a run that does not upsert, or of a key cut or renamed', () => {
+    const keys = new KeysAsRead();
+    const twice = rows.map(() => ({ Customer_SSN__c: '123-45-6789' }));
+    const choose = (
+      options: Parameters<KeysAsRead['page']>[1],
+      given: ReadonlyArray<Record<string, unknown>> = rows,
+      rename: Record<string, string> = {},
+    ) => keys.page('Contact', options).keyAsRead(['Customer_SSN__c'], given, [ssn], rename);
+
+    expect(choose({ upserts: true, creatable }, twice)).toBeUndefined();
+    expect(choose({ upserts: false, creatable })).toBeUndefined();
+    expect(choose({ upserts: true, creatable: new Set() })).toBeUndefined();
+    expect(choose({ upserts: true, creatable, cut: new Set(['Customer_SSN__c']) })).toBeUndefined();
+    expect(choose({ upserts: true, creatable }, rows, { Customer_SSN__c: 'SSN__c' })).toBe(
+      undefined,
+    );
+    // A page of a node read a page at a time goes by the table's key.
+    const table = { unique: new Set(['Customer_SSN__c']), sent: new Set(['123-45-6789']) };
+    expect(choose({ upserts: true, creatable, table })).toBeUndefined();
+    // A page with no row writes nothing as read: the run names nothing of it.
+    choose({ upserts: true, creatable }, []);
+    expect(keys.report()).toEqual({});
+  });
+});
+
+describe('refusedOnAValueWritten', () => {
+  const refusal = (field: string): string =>
+    `DUPLICATE_VALUE: duplicate value found: ${field} duplicates value on record with id: 003000000000001AAA`;
+
+  it('names the field of a duplicate refusal whose value the run wrote, by the API name it quotes', () => {
+    const read = { Customer_SSN__c: '123-45-6789', LastName: 'Doe' };
+    const sent = { Customer_SSN__c: 'k3v9q0x1m2z', LastName: 'Person 1' };
+
+    expect(refusedOnAValueWritten([refusal('Customer_SSN__c')], sent, read)).toBe(
+      'Customer_SSN__c',
+    );
+    // In the fields the error lists, whatever the language of its message.
+    expect(
+      refusedOnAValueWritten(
+        ['DUPLICATE_VALUE: valeur en double trouvée [customer_ssn__c]'],
+        sent,
+        read,
+      ),
+    ).toBe('Customer_SSN__c');
+  });
+
+  it('names none of a value as read, another field, another refusal, or no row read', () => {
+    const read = { Customer_SSN__c: '123-45-6789', Key__c: 'K-1' };
+    const sent = { Customer_SSN__c: 'k3v9q0x1m2z', Key__c: 'K-1' };
+
+    expect(refusedOnAValueWritten([refusal('Key__c')], sent, read)).toBeUndefined();
+    expect(refusedOnAValueWritten([refusal('Other__c')], sent, read)).toBeUndefined();
+    expect(refusedOnAValueWritten([refusal('Customer_SSN__cX')], sent, read)).toBeUndefined();
+    expect(
+      refusedOnAValueWritten(['FIELD_CUSTOM_VALIDATION_EXCEPTION: Customer_SSN__c'], sent, read),
+    ).toBeUndefined();
+    expect(refusedOnAValueWritten([refusal('Customer_SSN__c')], sent, undefined)).toBeUndefined();
+    expect(
+      refusedOnAValueWritten([refusal('Customer_SSN__c')], { Customer_SSN__c: '' }, read),
+    ).toBeUndefined();
+  });
+
+  it('says why such a row is not linked', () => {
+    expect(notLinkedNote('Customer_SSN__c')).toBe(
+      'Not linked to the record the target names: the value of Customer_SSN__c it repeats is ' +
+        "one the run wrote, anonymized or cut, and not the source's; a row is linked only on a " +
+        'value written as read, a written one naming no one.',
+    );
   });
 });
 
@@ -176,6 +331,37 @@ describe('DistinctPseudonyms', () => {
     expect(one).toMatch(/^[a-z0-9]{20}$/);
   });
 
+  it('remembers no value of a field whose pseudonym is 16 characters or more, the same value given the same one', () => {
+    // A million values cost a field some 130 MB remembered, and a map throws
+    // past 2^24 of them.
+    const pseudonyms = new DistinctPseudonyms('run-key');
+    const given = Array.from({ length: 200 }, (_, i) =>
+      pseudonyms.of('Contact', 'Passport__c', `P-${i}`, 16),
+    );
+
+    expect(pseudonyms.remembered('Contact', 'Passport__c')).toBe(0);
+    expect(new Set(given).size).toBe(200);
+    expect(pseudonyms.of('Contact', 'Passport__c', 'P-7', 16)).toBe(given[7]);
+    expect(given[0]).toMatch(/^[a-z0-9]{16}$/);
+    expect(pseudonyms.of('Contact', 'Login__c', 'a@b.com', 80, 'email')).toMatch(
+      /^[a-z0-9]{20}@example\.invalid$/,
+    );
+    expect(pseudonyms.remembered('Contact', 'Login__c')).toBe(0);
+  });
+
+  it('remembers the values of a shorter one up to its bound, a value past it given the same pseudonym each time', () => {
+    const pseudonyms = new DistinctPseudonyms('run-key', 10);
+    const first = Array.from({ length: 30 }, (_, i) =>
+      pseudonyms.of('Contact', 'Customer_SSN__c', `V-${i}`, 11),
+    );
+
+    expect(pseudonyms.remembered('Contact', 'Customer_SSN__c')).toBe(10);
+    // The first ten keep theirs; a value past the bound is drawn the same again.
+    expect(pseudonyms.of('Contact', 'Customer_SSN__c', 'V-3', 11)).toBe(first[3]);
+    expect(pseudonyms.of('Contact', 'Customer_SSN__c', 'V-25', 11)).toBe(first[25]);
+    expect(pseudonyms.remembered('Contact', 'Customer_SSN__c')).toBe(10);
+  });
+
   it('writes an address under .invalid in an email field, within its length', () => {
     const pseudonyms = new DistinctPseudonyms('run-key');
 
@@ -214,9 +400,9 @@ describe('anonymizedRepeat', () => {
     errorSamples: [],
   });
 
-  it('counts refused a row whose anonymized unique value repeats another, and says so', () => {
+  it('counts refused a row whose unique value, as the run wrote it, repeats another, and says so', () => {
     const counted = tally();
-    const repeats = anonymizedRepeat(new Set(['Customer_SSN__c']), {
+    const repeats = anonymizedRepeat({
       objectApiName: 'Contact',
       tally: counted,
       summarize: () => 'Contact',
@@ -225,7 +411,11 @@ describe('anonymizedRepeat', () => {
 
     expect(repeats.refused({ Customer_SSN__c: '[REDACTED]' }, read, 'Customer_SSN__c')).toBe(true);
     expect(counted.failureCount).toBe(1);
-    expect(counted.errorSamples[0]?.messages[0]).toMatch(/^DUPLICATE_VALUE: /);
+    expect(counted.errorSamples[0]?.messages).toEqual([
+      'DUPLICATE_VALUE: the value the run wrote in Customer_SSN__c, anonymized or cut, repeats ' +
+        "another row's, and the target holds the field unique",
+      notLinkedNote('Customer_SSN__c'),
+    ]);
     const told: unknown[] = [];
     repeats.say((event) => told.push(event));
     expect(told).toEqual([
@@ -234,31 +424,31 @@ describe('anonymizedRepeat', () => {
         status: 'running',
         progress: 0,
         message:
-          '[dry-run] Contact: 1 would be refused, the value the anonymization wrote in ' +
-          "Customer_SSN__c repeating another row's, which the target holds unique: none is " +
-          'linked to the record of the row it repeats, another person',
+          '[dry-run] Contact: 1 would be refused, the value the run wrote in Customer_SSN__c, ' +
+          "anonymized or cut, repeating another row's, which the target holds unique: a row is " +
+          'linked to the record holding its value only on a value written as read',
       },
     ]);
   });
 
-  it('leaves a value as read, a field not anonymized, and no field to the link the target makes', () => {
+  it('leaves a value as read, and no field, to the link the target makes', () => {
     const counted = tally();
-    const repeats = anonymizedRepeat(new Set(['Customer_SSN__c']), {
+    const repeats = anonymizedRepeat({
       objectApiName: 'Contact',
-      rename: { Customer_SSN__c: 'SSN__c' },
       tally: counted,
       summarize: () => '',
     });
     const read = { cleaned: { SSN__c: 'same', Name: 'x' } };
 
     expect(repeats.refused({ SSN__c: 'same' }, read, 'SSN__c')).toBe(false);
-    expect(repeats.refused({ Name: 'y' }, read, 'Name')).toBe(false);
     expect(repeats.refused({ SSN__c: 'other' }, read, undefined)).toBe(false);
     expect(repeats.refused({ SSN__c: 'other' }, read, 'SSN__c')).toBe(true);
-    expect(counted.failureCount).toBe(1);
+    // Cut to the target's length, a value is no longer the one read either.
+    expect(repeats.refused({ Name: 'y' }, read, 'Name')).toBe(true);
+    expect(counted.failureCount).toBe(2);
     const told: unknown[] = [];
-    anonymizedRepeat(undefined, { objectApiName: 'X', tally: tally(), summarize: () => '' }).say(
-      (event) => told.push(event),
+    anonymizedRepeat({ objectApiName: 'X', tally: tally(), summarize: () => '' }).say((event) =>
+      told.push(event),
     );
     expect(told).toEqual([]);
   });
