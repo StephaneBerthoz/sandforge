@@ -83,6 +83,17 @@ and **Delete**:
   SandForge connects as lacks View Encrypted Data, which the API answers
   masked: the Backups tab names it per object, and a restore leaves it as the
   org holds it. Kept, the mask was written back over the real value
+- A backup holds what the user SandForge connects as sees. Once it holds its
+  rows, it asks the org, in one request more, whether that user has View All
+  Data; without it, the backup says "the user SandForge reads <org> as has no
+  View All Data: what that user cannot see is neither counted nor copied" --
+  in the log, on the command line, in a pipeline step's summary -- and keeps
+  the mark with it, or with its set of slices, whose requests count it: the
+  Backups tab and `sandforge backup --list` say it holds what that user could
+  see. `--json` answers `readAs`: `{"viewAllData": false}`,
+  `{"viewAllData": true}` for a user who sees every record, or
+  `{"unread": "<why>"}` when the org would not say, said as permissions not
+  read. It is never a refusal: the backup goes on
 - Each page is written to disk before the next is read, one record to a
   line, so a backup holds one page in memory whatever the object's size
 - An object of hundreds of fields, too many for one query, is read in

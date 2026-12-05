@@ -451,7 +451,14 @@ Before execution, the Review step shows:
   left, and whether the run writes, asks first or is refused. When it would
   write none of the records a run counts, it says it has nothing to write:
   with `--json`, `writeCheck.total` is `0` and `writeCheck.verdict` is
-  `nothing`, unless a run would be asked or refused first. It
+  `nothing`, unless a run would be asked or refused first. It asks the
+  source, in one request more, whether the user SandForge reads it as has View
+  All Data; without it, it says under the count "the user SandForge reads
+  <source> as has no View All Data: what that user cannot see is neither
+  counted nor copied", on Review and on the command line, and `--json`
+  answers `writeCheck.readAs` -- `{"viewAllData": false}`, or
+  `{"unread": "<why>"}` when the source would not say, said as permissions
+  not read. It is never a refusal, nor part of the verdict. It
   reads whether the target delivers those emails as a run does, one or two
   requests, and says so; with **Checkpoint first**
   ticked, what the checkpoint would hold and cost, and the refusal a run would
