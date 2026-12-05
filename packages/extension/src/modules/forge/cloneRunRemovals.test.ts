@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nodeRunJournal } from './ForgeRunJournal.js';
 import {
   journalRemovalPlan,
+  journalRemovalsAfter,
   readEarlierRemovals,
   removalsPath,
   runKey,
@@ -78,5 +79,82 @@ describe('the removals file', () => {
     expect(readEarlierRemovals(readFileSync(file, 'utf8'), 'another run')).toEqual({
       otherRun: true,
     });
+  });
+});
+
+/*
+ * A removal of a run's summary kept what it did beside the summary alone,
+ * unless the run was cut and taken up: what this machine left in the org is
+ * read from the journal and the file beside it, and a run taken back from a
+ * summary saved elsewhere read as left, every record of it.
+ */
+describe('journalRemovalsAfter', () => {
+  const CREATED = [
+    { objectApiName: 'Contact', ids: [fakeId('003', 1), fakeId('003', 2)] },
+    { objectApiName: 'Account', ids: [fakeId('001', 1)] },
+  ];
+  const STAMPS = { [fakeId('001', 1)]: '2026-12-02T10:00:07.000+0000' };
+  const SPAN = {
+    first: '2026-12-02T10:00:00.000Z',
+    last: '2026-12-02T10:00:20.000Z',
+    userId: '005000000000001AAA',
+  };
+
+  it('keeps beside the journal what a removal of the summary took, the records still to take and how it ended', () => {
+    expect(
+      journalRemovalsAfter(
+        { key: 'the-run', created: CREATED },
+        {
+          stamps: STAMPS,
+          span: SPAN,
+          gone: [fakeId('003', 1), fakeId('003', 2)],
+          lastRemoval: { status: 'partial', keptChanged: 1 },
+        },
+      ),
+    ).toEqual({
+      tool: 'sandforge-clone',
+      version: 1,
+      run: 'the-run',
+      removalStamps: STAMPS,
+      removalSpans: [SPAN],
+      removalLeft: [fakeId('001', 1)],
+      lastRemoval: { status: 'partial', keptChanged: 1 },
+    });
+  });
+
+  it('takes from what earlier removals left only what this one took, an id told by its first fifteen letters', () => {
+    const earlier = {
+      removalStamps: { [fakeId('003', 9)]: '2026-12-01T09:00:00.000+0000' },
+      removalSpans: [
+        { ...SPAN, first: '2026-12-01T09:00:00.000Z', last: '2026-12-01T09:00:01.000Z' },
+      ],
+      removalLeft: [fakeId('003', 2), fakeId('001', 1)],
+      made: [fakeId('00T', 1)],
+      lastRemoval: { status: 'partial' as const, keptChanged: 2 },
+    };
+
+    const after = journalRemovalsAfter(
+      { key: 'the-run', created: CREATED, earlier },
+      { stamps: STAMPS, span: SPAN, gone: [fakeId('003', 2).slice(0, 15)], lastRemoval: undefined },
+    );
+
+    expect(after).toEqual({
+      tool: 'sandforge-clone',
+      version: 1,
+      run: 'the-run',
+      removalStamps: { ...earlier.removalStamps, ...STAMPS },
+      removalSpans: [...earlier.removalSpans, SPAN],
+      removalLeft: [fakeId('001', 1)],
+      made: [fakeId('00T', 1)],
+    });
+  });
+
+  it('adds nothing for a removal that stamped nothing, took nothing, did not say when it ran and ended as the last did', () => {
+    expect(
+      journalRemovalsAfter(
+        { key: 'the-run', created: CREATED },
+        { stamps: {}, gone: [], lastRemoval: undefined },
+      ),
+    ).toBeUndefined();
   });
 });

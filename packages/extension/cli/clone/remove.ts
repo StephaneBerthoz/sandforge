@@ -78,6 +78,8 @@ import {
 import { madeKept } from '../../src/modules/forge/sweepTies.js';
 import {
   INCLUDE_CHANGED_WORDS,
+  journalRemovalPlan,
+  journalRemovalsAfter,
   lastRemovalOf,
   readEarlierRemovals,
   removalsPath,
@@ -85,6 +87,7 @@ import {
   type EarlierRemovals,
   type RunRemovals,
 } from '../../src/modules/forge/cloneRunRemovals.js';
+import { nameOf } from '../invocation.js';
 import { noteRunWritten, recordWriteRun } from '../../src/modules/audit/auditTrail.js';
 import type { AuditDeps, WriteRun } from '../../src/modules/audit/auditTrail.js';
 import { auditCliRun } from '../auditTrail.js';
@@ -903,6 +906,58 @@ export function writeWhole(path: string, value: unknown, ownerOnly = false): str
       // Left where it is: the removals file itself is untouched.
     }
     return err instanceof Error ? err.message : String(err);
+  }
+}
+
+/**
+ * Keep beside the journal of a run of one part what a removal of one of its
+ * summaries took ({@link journalRemovalsAfter}), as the removal of the journal
+ * keeps it there: what this machine left in the org is read from the
+ * journals and the file beside each (`sandforge audit --left`, Reports), and
+ * the run, taken back from a summary saved anywhere, read as left. Nothing
+ * for a summary that names no journal, or one not on this machine, nor for
+ * the journal's own removal, whose file it is. Says why it could not, or
+ * nothing once it is kept. Exported so it can be tested.
+ *
+ * @param journal - The journal the summary names.
+ * @param removalsFile - The file the removal kept what it did in, beside what it was given.
+ * @param taken - What it stamped, when it ran, what it deleted or found gone, and how it ended.
+ */
+export async function keepBesideItsJournal(
+  journal: string | undefined,
+  removalsFile: string,
+  taken: Parameters<typeof journalRemovalsAfter>[1],
+  journals: Pick<ForgeRunJournal, 'readAt'> = nodeRunJournal(journalDirOf()),
+): Promise<string | undefined> {
+  if (journal === undefined || !existsSync(journal)) return undefined;
+  const file = removalsPath(journal);
+  if (resolvePath(file) === resolvePath(removalsFile)) return undefined;
+  const notKept = (why: string): string =>
+    `What this removal took could not be kept beside the run's journal, in ${file} (${why}): ` +
+    `${nameOf('sandforge-audit')} --left and a --remove of the journal read the run's records ` +
+    'as still there.';
+  try {
+    const read = await journals.readAt(journal, 'all');
+    if (!read) return notKept('the journal does not read');
+    const created = journalRemovalPlan(read);
+    const key = runKey(created);
+    let text: string | undefined;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') throw err;
+    }
+    const before = readEarlierRemovals(text, key);
+    // A file there the command did not write is not overwritten, as beside a summary.
+    if ('refusal' in before) return `${file} ${before.refusal}`;
+    const after = journalRemovalsAfter(
+      { key, created, ...(before.earlier ? { earlier: before.earlier } : {}) },
+      taken,
+    );
+    const failure = after ? writeWhole(file, after, true) : undefined;
+    return failure !== undefined ? notKept(failure) : undefined;
+  } catch (err: unknown) {
+    return notKept(extractErrorMessage(err));
   }
 }
 
@@ -1818,6 +1873,17 @@ async function removeUnderItsLock(
       );
     }
   }
+  // Of a run of one part, what it took is kept beside the run's journal too,
+  // where what this machine left in the org is read from.
+  if (!inParts && outcome && !outcome.stoppedForUndeletable) {
+    const notKept = await keepBesideItsJournal(summary.journal, removalsFile, {
+      stamps: outcome.stamps,
+      ...(outcome.span ? { span: outcome.span } : {}),
+      gone: outcome.gone,
+      lastRemoval: lastRemovalOf(removalStatus(objects, cancelled), objects),
+    });
+    if (notKept !== undefined) process.stderr.write(`${notKept}\n`);
+  }
   const status = removalStatusWithSweep(
     outcome ? removalStatus(objects, cancelled) : 'success',
     sweep,
@@ -2000,7 +2066,12 @@ async function previewRemoval(
     say(`\ndone in ${elapsedSince(t0)}ms`);
   };
 
-  say(`sandforge clone --remove  ${args.summaryPath}  --preview  of ${args.target}`);
+  // The flag that changes what the plan below counts, named with it: a preview
+  // with --include-changed read, in a log, as one without.
+  say(
+    `sandforge clone --remove  ${args.summaryPath}  --preview` +
+      `${args.includeChanged ? ' --include-changed' : ''}  of ${args.target}`,
+  );
   if (summary.targetOrgId === undefined && summary.target !== args.target) {
     process.stderr.write(
       `The run wrote to ${summary.target}, and its records are read in that org only: ` +

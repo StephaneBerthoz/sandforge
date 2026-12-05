@@ -10,8 +10,13 @@
 
 import { createHash } from 'node:crypto';
 import * as z from 'zod';
-import { forgeRunCreatedRecords, type ForgeRunObjectRecords } from '@sandforge/shared';
+import {
+  forgeRunCreatedRecords,
+  type ForgeRemovalSpan,
+  type ForgeRunObjectRecords,
+} from '@sandforge/shared';
 import { withUnattributed, type ForgeRunJournalRead } from './ForgeRunJournal.js';
+import { spansOf } from './removalOutcome.js';
 import { MADE_KEPT_PER_OBJECT } from './sweepTies.js';
 
 /** A Salesforce id, as every id of a summary is. */
@@ -214,6 +219,67 @@ export function readEarlierRemovals(
       ...(partsRemoved ? { partsRemoved } : {}),
       ...(lastRemoval ? { lastRemoval } : {}),
     },
+  };
+}
+
+/**
+ * What the file beside a run's journal holds once a removal of one of the
+ * run's summaries has run, for a run of one part: what earlier removals of
+ * the run kept there, with this one's stamps over theirs, when it ran, the
+ * run's records still to take — those they left, or every record the run
+ * created, less what this one deleted or found gone, told by the first
+ * fifteen letters of their ids — and how it ended (`lastRemovalOf`). The
+ * removal of the journal reads it, and so does what lists what this machine
+ * left in the org (`orgInventory.ts`), which read the journal's file alone: a
+ * run taken back from its summary, saved anywhere, read as left, every record
+ * of it. Nothing when this removal stamped nothing, took nothing, did not say
+ * when it ran and ended as the last one did. A run cut and taken up keeps it
+ * there as its removals take each part (`runRemovalsAfter`).
+ *
+ * @param journal - The run as its journal names it: the {@link runKey} of the
+ *   journal's plan ({@link journalRemovalPlan}), that plan, and what the file
+ *   beside the journal says earlier removals left, when it is the run's.
+ * @param taken - What the removal of the summary stamped, when it ran, what
+ *   it deleted or found gone, and how it ended.
+ */
+export function journalRemovalsAfter(
+  journal: {
+    key: string;
+    created: readonly ForgeRunObjectRecords[];
+    earlier?: EarlierRemovals;
+  },
+  taken: {
+    stamps: Readonly<Record<string, string>>;
+    span?: ForgeRemovalSpan;
+    gone: readonly string[];
+    lastRemoval: RunRemovals['lastRemoval'];
+  },
+): RunRemovals | undefined {
+  const earlier = journal.earlier;
+  if (
+    Object.keys(taken.stamps).length === 0 &&
+    !taken.span &&
+    taken.gone.length === 0 &&
+    JSON.stringify(taken.lastRemoval) === JSON.stringify(earlier?.lastRemoval)
+  ) {
+    return undefined;
+  }
+  const gone = new Set(taken.gone.map((id) => id.slice(0, 15)));
+  const left = (earlier?.removalLeft ?? journal.created.flatMap((object) => object.ids)).filter(
+    (id) => !gone.has(id.slice(0, 15)),
+  );
+  return {
+    tool: 'sandforge-clone',
+    version: 1,
+    run: journal.key,
+    removalStamps: { ...earlier?.removalStamps, ...taken.stamps },
+    removalSpans: spansOf(earlier?.removalSpans, taken.span ? [taken.span] : []),
+    removalLeft: left,
+    ...(earlier?.sweep ? { sweep: earlier.sweep } : {}),
+    ...(earlier?.made ? { made: earlier.made } : {}),
+    ...(earlier?.late ? { late: earlier.late } : {}),
+    ...(earlier?.partsRemoved ? { partsRemoved: earlier.partsRemoved } : {}),
+    ...(taken.lastRemoval ? { lastRemoval: taken.lastRemoval } : {}),
   };
 }
 
