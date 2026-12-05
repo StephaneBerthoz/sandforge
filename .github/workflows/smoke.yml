@@ -18,6 +18,8 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # A branch's three systems, before its pull request.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
