@@ -87,13 +87,14 @@
  * the protected hooks `rowsFor`, `statementRefusal`, `removed` and
  * `undeleted`; a file's org (`memoryFileOrg.ts`) is one.
  *
- * Once its own refusals are passed, a read and an update ask the real org's
- * describes (`realDescribes.ts`) whether the org would take them: a column
- * the object does not have, one it will not filter or sort by, a field no
- * user may change. Unless told (`describes`), it counts what the org would
- * refuse and answers as before; told `refuse`, it refuses as the org does. A
- * subclass that writes asks the same of each record ({@link
- * MemoryRemovalOrg.realWriteRefusal}).
+ * Once its own refusals are passed, a read — a semi-join's inner statement
+ * with it — and an update ask the real org's describes (`realDescribes.ts`)
+ * whether the org would take them: a column the object does not have, one it
+ * will not filter or sort by, a field no user may change. Unless told
+ * (`describes`, or the run's mode), it counts what the org would refuse and
+ * answers as before; told `refuse`, it refuses as the org does. A subclass
+ * that writes asks the same of each record, once its own refusals are passed
+ * too ({@link MemoryRemovalOrg.realWriteRefusal}).
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -267,7 +268,8 @@ export interface MemoryOrgOptions {
   cursorLimit?: number;
   /**
    * What it does with a read or a write the real org's describes refuse:
-   * counts it and answers as before unless told `refuse` (`realDescribes.ts`).
+   * counts it and answers as before unless told `refuse`, here or for the
+   * whole run (`realDescribesMode`).
    */
   describes?: RealDescribesOptions;
 }
@@ -741,15 +743,20 @@ export class MemoryRemovalOrg implements RemovalOrg {
   /**
    * `soql` with each semi-join, `IN (SELECT Column FROM Object [WHERE …])`,
    * read as the list of what its inner statement selects of the rows it
-   * sees, through the recycle bin when the outer statement reads it.
+   * sees, through the recycle bin when the outer statement reads it; each
+   * inner statement is added to `inners`, for the real org's describes to be
+   * asked of once the outer statement's own refusals are passed.
    */
-  private withSemiJoinsRead(soql: string, scanAll: boolean): string {
+  private withSemiJoinsRead(
+    soql: string,
+    scanAll: boolean,
+    inners: Array<ReturnType<typeof parseSoql>>,
+  ): string {
     return soql.replace(
       /\bIN\s*\(\s*(SELECT\s+(\w+)\s+FROM\s+(\w+)(?:\s+WHERE\s+[^()]+)?)\s*\)/gi,
       (_whole, inner: string, column: string, object: string) => {
         const statement = parseSoql(inner);
-        const refused = this.realReadRefusal(statement);
-        if (refused) throw refused;
+        inners.push(statement);
         const values = selectFrom(this.rowsFor(object, scanAll, inner), statement)
           .map((row) => row[column])
           .filter((value): value is string => typeof value === 'string');
@@ -762,7 +769,8 @@ export class MemoryRemovalOrg implements RemovalOrg {
 
   /** The first page of what `soql` selects, a cursor kept for the rest. */
   private run(soql: string, scanAll: boolean): MemoryQueryPage {
-    const statement = parseSoql(this.withSemiJoinsRead(soql, scanAll));
+    const inners: Array<ReturnType<typeof parseSoql>> = [];
+    const statement = parseSoql(this.withSemiJoinsRead(soql, scanAll, inners));
     const refusal = this.refuseRead.get(statement.object);
     if (refusal) throw orgError(refusal.errorCode, refusal.message);
     if (
@@ -782,8 +790,12 @@ export class MemoryRemovalOrg implements RemovalOrg {
         );
       }
     }
-    const real = this.realReadRefusal(statement);
-    if (real) throw real;
+    // Asked once the outer statement's own refusals are passed, each
+    // semi-join's inner statement first, as the read was written.
+    for (const asked of [...inners, statement]) {
+      const real = this.realReadRefusal(asked);
+      if (real) throw real;
+    }
     const selected = selectFrom(this.rowsFor(statement.object, scanAll, soql), statement);
     const columns = statement.columns;
     if (columns === null) return { totalSize: selected.length, done: true, records: [] };
@@ -1001,7 +1013,8 @@ export class MemoryRemovalOrg implements RemovalOrg {
   /**
    * What the real org's describes say of one record of an insert or an
    * update: the error a REST collection answers for it when told to refuse,
-   * nothing once counted otherwise. What a subclass that writes asks first.
+   * nothing once counted otherwise. What a subclass that writes asks once its
+   * own refusals are passed, just before it writes.
    */
   protected realWriteRefusal(
     objectApiName: string,

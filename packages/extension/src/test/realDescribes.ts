@@ -27,24 +27,37 @@
  *
  * It judges no custom field (a name with `__`), no relationship path and no
  * object the catalogue does not hold: a fake org's custom objects and fields
- * are the test's to say. The fields that come with an org function — person
- * accounts, multiple currencies, state and country picklists — are switches,
- * on unless told: what one org has another may not, and it refuses only what
- * no org accepts. The state and country codes are not in the catalogue, whose
- * org had no such picklists: a code is read as its text field is written,
- * wherever the object holds the text.
+ * are the test's to say.
+ *
+ * The catalogue is one org's configuration, not what every org has: a column
+ * another configuration adds is missing from it, and a flag is that of the
+ * user who captured it. So what comes with a configuration is not judged as
+ * that org answered it:
+ *
+ * - the fields of an org function are switches ({@link OrgFunctions}): person
+ *   accounts, multiple currencies and state and country picklists on unless
+ *   told, since an org that has them refuses less; the audit fields a user may
+ *   set at an insert off, since most users may not. The state and country
+ *   codes are not in the catalogue, whose org had no such picklists: a code is
+ *   read as its text field is written, wherever the object holds the text;
+ * - a configuration column the catalogue's object lacks is not judged at all
+ *   ({@link CONFIGURATION_COLUMNS}): a record type on an object that org gave
+ *   none, a territory, a partner account, the counts of shared activities.
  *
  * A fake org consults it in one of two modes. In `refuse`, it answers the
  * org's refusal, and describes an object it gives default columns with those
  * the real one keeps ({@link realColumns}): a module that decides from a
  * describe — no creator, no read by creator — decides as on a real org. In
- * `survey`, the mode of every fake org unless a test says
- * otherwise, it answers as it did and counts what the org would have refused,
- * against the test file it served (`surveyed`), and, when
+ * `survey`, the mode of every fake org unless a test, or
+ * `SANDFORGE_DESCRIBES_MODE` for a whole run, says otherwise
+ * ({@link realDescribesMode}), it answers as it did and counts what the org
+ * would have refused, against the test file it served (`surveyed`), and, when
  * `SANDFORGE_DESCRIBES_SURVEY` names a file, adds a line there for each: what
  * a run of many test files reads to say, by file, how many refusals each
- * would have met. A fake consults it once its own refusals are passed, so
- * what the survey counts is what the fake accepted and the org would not.
+ * would have met. A fake consults it once its own refusals are passed, just
+ * before it would read or write, so what the survey counts is what the fake
+ * accepted and the org would not, and a refusal a test told the fake to answer
+ * is the one it answers.
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -64,25 +77,86 @@ export interface RealDescribe {
   readonly fields: Readonly<Record<string, readonly string[]>>;
 }
 
-/** The org functions some standard fields come with. */
+/** The org functions some standard fields, or their flags, come with. */
 export interface OrgFunctions {
   readonly personAccounts: boolean;
   readonly multiCurrency: boolean;
   readonly stateAndCountryPicklists: boolean;
+  /**
+   * Whether the user may set a record's creator, last modifier and their
+   * dates at its insert: the org's setting to let them, and the user's Set
+   * Audit Fields upon Record Creation. Never at an update. Both orgs' flags
+   * are what Forge reads before it copies audit dates (`auditDatesCopied`).
+   */
+  readonly auditFieldsOnInsert: boolean;
 }
 
-/** Every function on: an org that has them all refuses only what no org accepts. */
-const EVERY_FUNCTION: OrgFunctions = {
+/**
+ * The functions of an org unless a test says otherwise: those whose fields an
+ * org without them refuses on, and the audit fields off, which the user who
+ * captured the catalogue could not set and most users cannot.
+ */
+const DEFAULT_FUNCTIONS: OrgFunctions = {
   personAccounts: true,
   multiCurrency: true,
   stateAndCountryPicklists: true,
+  auditFieldsOnInsert: false,
+};
+
+/** The fields a user who may set audit fields sets at an insert. */
+const AUDIT_FIELDS: ReadonlySet<string> = new Set([
+  'createddate',
+  'createdbyid',
+  'lastmodifieddate',
+  'lastmodifiedbyid',
+]);
+
+/**
+ * The columns a configuration adds to an object, by object (`*` for every
+ * object), which the catalogue does not judge where its own object lacks
+ * them. Its org had record types on Account and Opportunity alone, no
+ * territories, no partner or customer portal and no shared activities, so the
+ * catalogue refused `RecordTypeId` on Contact, Case, Lead, Task and Campaign,
+ * `Opportunity.Territory2Id`, `Account.IsPartner` and `Task.WhoCount`, which
+ * an org with those has; the rest of each list comes with the same function.
+ */
+export const CONFIGURATION_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  '*': ['RecordTypeId'],
+  Account: ['IsPartner', 'IsCustomerPortal'],
+  Event: ['WhoCount', 'WhatCount'],
+  Lead: ['PartnerAccountId'],
+  Opportunity: ['Territory2Id', 'IsExcludedFromTerritory2Filter', 'PartnerAccountId'],
+  Task: ['WhoCount', 'WhatCount'],
 };
 
 /** What a fake org does with what the org would refuse. */
 export type RealDescribesMode = 'survey' | 'refuse';
 
-/** The mode of every fake org unless a test tells it otherwise. */
+/** The mode of every fake org unless a test, or {@link MODE_VARIABLE}, tells it otherwise. */
 export const REAL_DESCRIBES_MODE: RealDescribesMode = 'survey';
+
+/**
+ * The variable that puts every fake org of a run in a mode, `survey` or
+ * `refuse`, but those a test tells otherwise: what the switch to refusal is
+ * measured with on every test file before {@link REAL_DESCRIBES_MODE} moves.
+ */
+export const MODE_VARIABLE = 'SANDFORGE_DESCRIBES_MODE';
+
+/**
+ * The mode a fake org told `options` answers in: the test's word, else the
+ * run's ({@link MODE_VARIABLE}), else {@link REAL_DESCRIBES_MODE}. Every fake
+ * reads it here, for what it refuses as for what it describes.
+ *
+ * @throws Error when the variable names another mode: a run meant to refuse
+ *   must not survey unseen.
+ */
+export function realDescribesMode(options: RealDescribesOptions): RealDescribesMode {
+  if (options.mode) return options.mode;
+  const run = process.env[MODE_VARIABLE];
+  if (run === undefined || run === '') return REAL_DESCRIBES_MODE;
+  if (run === 'survey' || run === 'refuse') return run;
+  throw new Error(`${MODE_VARIABLE} must be survey or refuse, not '${run}'`);
+}
 
 /** How a fake org consults the catalogue. */
 export interface RealDescribesOptions {
@@ -232,14 +306,17 @@ function functionOf(object: string, field: string): keyof OrgFunctions | undefin
 
 /**
  * A field of `found` as the org with `functions` holds it, or none: one of
- * its describe unless the function it comes with is off, or a state or
- * country code where the object holds its text and the picklists are on.
+ * its describe unless the function it comes with is off, an audit field
+ * creatable where the user may set them, or a state or country code where
+ * the object holds its text and the picklists are on.
  */
 function fieldOf(found: HeldObject, field: string, functions: OrgFunctions): HeldField | undefined {
   const known = found.fields.get(field.toLowerCase());
   if (known) {
     const needs = functionOf(found.describe.name, known.name);
-    return needs === undefined || functions[needs] ? known : undefined;
+    if (needs !== undefined && !functions[needs]) return undefined;
+    const audit = functions.auditFieldsOnInsert && AUDIT_FIELDS.has(known.name.toLowerCase());
+    return audit ? { ...known, flags: new Set([...known.flags, 'create']) } : known;
   }
   const code = /^(.*(?:State|Country))Code$/i.exec(field);
   const text = code ? found.fields.get(code[1].toLowerCase()) : undefined;
@@ -254,9 +331,24 @@ function fieldOf(found: HeldObject, field: string, functions: OrgFunctions): Hel
   };
 }
 
-/** Whether a field is one the catalogue judges: standard, and no path or function. */
-function judged(field: string): boolean {
-  return !field.includes('__') && !field.includes('.') && !field.includes('(');
+/** {@link CONFIGURATION_COLUMNS} by lower-cased object, each as lower-cased names. */
+const CONFIGURED: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.entries(CONFIGURATION_COLUMNS).map(([object, columns]) => [
+    object.toLowerCase(),
+    new Set(columns.map((column) => column.toLowerCase())),
+  ]),
+);
+
+/**
+ * Whether the catalogue judges `field` on `found`: a standard field, no path
+ * or function, and not a configuration column the object lacks there.
+ */
+function judged(found: HeldObject, field: string): boolean {
+  if (field.includes('__') || field.includes('.') || field.includes('(')) return false;
+  const lower = field.toLowerCase();
+  if (found.fields.has(lower)) return true;
+  const configured = (object: string): boolean => CONFIGURED.get(object)?.has(lower) === true;
+  return !configured('*') && !configured(found.describe.name.toLowerCase());
 }
 
 /** The words of the org's refusal of a column an object does not have, in a read. */
@@ -268,7 +360,11 @@ function noSuchColumn(object: string, field: string): string {
   );
 }
 
-/** The flag a clause of a read asks of a field, and the org's words when it lacks it. */
+/**
+ * The flag a clause of a read asks of a field, and the org's words when it
+ * lacks it. Those words were never seen on an org: a test holds such a
+ * refusal to its code and its field, not to them.
+ */
 const CLAUSE_FLAGS: ReadonlyArray<{
   clause: 'where' | 'orderBy' | 'groupBy';
   flag: RealFieldFlag;
@@ -299,7 +395,7 @@ export function readRefusal(
   read: RealRead,
   functions: Partial<OrgFunctions> = {},
 ): RealRefusal | undefined {
-  const org = { ...EVERY_FUNCTION, ...functions };
+  const org = { ...DEFAULT_FUNCTIONS, ...functions };
   if (CURRENCY_OBJECTS.has(read.object.toLowerCase()) && !org.multiCurrency) {
     return {
       object: read.object,
@@ -318,7 +414,7 @@ export function readRefusal(
     ['groupBy', read.groupBy ?? []],
   ];
   for (const [meets, fields] of clauses) {
-    for (const field of fields.filter(judged)) {
+    for (const field of fields.filter((one) => judged(found, one))) {
       const known = fieldOf(found, field, org);
       if (!known) {
         return {
@@ -347,8 +443,9 @@ export function readRefusal(
 /**
  * The org's refusal of one record of an insert or an update, or none: a
  * column the object does not have first, then every field it will not let a
- * user write so, named together. An update's `Id` and a record's `attributes`
- * are not fields it writes.
+ * user write so, named together. An update's `Id`, a record's `attributes`
+ * and a field whose value is `undefined`, which the JSON a write sends leaves
+ * out, are not fields it writes.
  */
 export function writeRefusal(
   object: string,
@@ -358,9 +455,13 @@ export function writeRefusal(
 ): RealRefusal | undefined {
   const found = heldObject(object);
   if (!found) return undefined;
-  const org = { ...EVERY_FUNCTION, ...functions };
+  const org = { ...DEFAULT_FUNCTIONS, ...functions };
   const written = Object.keys(record).filter(
-    (field) => field !== 'attributes' && !(kind === 'update' && field === 'Id') && judged(field),
+    (field) =>
+      field !== 'attributes' &&
+      !(kind === 'update' && field === 'Id') &&
+      record[field] !== undefined &&
+      judged(found, field),
   );
   const unknown = written.find((field) => !fieldOf(found, field, org));
   if (unknown !== undefined) {
@@ -399,8 +500,10 @@ export function realColumns(
 ): string[] {
   const found = heldObject(object);
   if (!found) return [...columns];
-  const org = { ...EVERY_FUNCTION, ...functions };
-  return columns.filter((column) => !judged(column) || fieldOf(found, column, org) !== undefined);
+  const org = { ...DEFAULT_FUNCTIONS, ...functions };
+  return columns.filter(
+    (column) => !judged(found, column) || fieldOf(found, column, org) !== undefined,
+  );
 }
 
 /** The test file running now, from the package's folder, with `/`; `unknown` outside a test. */
@@ -410,7 +513,8 @@ function testFileNow(): string {
 }
 
 /**
- * What a fake org does with `refusal` in `options`' mode: in `refuse`, the
+ * What a fake org does with `refusal` in `options`' mode
+ * ({@link realDescribesMode}): in `refuse`, the
  * error to throw, as jsforce rejects with the org's — its code on `errorCode`
  * and `name`, and in `data`; in `survey`, nothing, once the refusal is
  * counted.
@@ -421,7 +525,7 @@ export function asTheOrg(
   asked: AskedBy,
 ): Error | undefined {
   if (!refusal) return undefined;
-  if ((options.mode ?? REAL_DESCRIBES_MODE) === 'refuse') {
+  if (realDescribesMode(options) === 'refuse') {
     const { errorCode, message } = refusal;
     return Object.assign(new Error(message), {
       name: errorCode,

@@ -24,9 +24,9 @@
  * {@link TIED_DEFAULT_FIELDS} unless told. So once its own refusals are
  * passed, a read and an update ask the real org's describes
  * (`realDescribes.ts`) whether the org would take them; unless told
- * (`describes`), it counts what the org would refuse and answers as before;
- * told `refuse`, it refuses as the org does, and gives an object it was told
- * no columns of those of its defaults the real one keeps.
+ * (`describes`, or the run's mode), it counts what the org would refuse and
+ * answers as before; told `refuse`, it refuses as the org does, and gives an
+ * object it was told no columns of those of its defaults the real one keeps.
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -36,6 +36,7 @@ import {
   asTheOrg,
   readRefusal,
   realColumns,
+  realDescribesMode,
   writeAsTheOrg,
   type RealDescribesOptions,
 } from './realDescribes.js';
@@ -108,7 +109,8 @@ export type TiedTargetOrg = TiedOrgState & { conn: ReturnType<typeof connOf> };
 export interface TiedOrgOptions {
   /**
    * What it does with a read or an update the real org's describes refuse:
-   * counts it and answers as before unless told `refuse` (`realDescribes.ts`).
+   * counts it and answers as before unless told `refuse`, here or for the
+   * whole run (`realDescribesMode`).
    */
   describes?: RealDescribesOptions;
 }
@@ -121,11 +123,12 @@ function connOf(
 ) {
   /**
    * The columns an object keeps beside its lookups: as told, or the defaults,
-   * those of them the real object keeps when told to refuse as the org does.
+   * those of them the real object keeps when it refuses as the org does — the
+   * mode it refuses in, whether a test or the run set it.
    */
   const columnsOf = (object: string): readonly string[] =>
     shapes.get(object)?.fields ??
-    (describes.mode === 'refuse'
+    (realDescribesMode(describes) === 'refuse'
       ? realColumns(object, TIED_DEFAULT_FIELDS, describes.functions)
       : TIED_DEFAULT_FIELDS);
   const fieldsOf = (object: string): string[] => {
@@ -325,16 +328,17 @@ function connOf(
       update: async (records: Array<Record<string, unknown>>) => {
         org.events.push('write');
         return records.map((record) => {
+          const row = (org.rows.get(object) ?? []).find((r) => r.Id === record.Id);
+          if (!row) return { id: record.Id, success: false, errors: [] };
+          // Asked once the row is found, just before the write: a row it does
+          // not hold is its own refusal, which the survey does not count.
           const refused = writeAsTheOrg(object, 'update', record, describes, { fake: 'tied' });
           if (refused) return { id: record.Id, success: false, errors: [refused] };
-          const row = (org.rows.get(object) ?? []).find((r) => r.Id === record.Id);
-          if (row) {
-            Object.assign(row, record, {
-              LastModifiedDate: new Date().toISOString(),
-              LastModifiedById: user,
-            });
-          }
-          return { id: record.Id, success: row !== undefined, errors: [] };
+          Object.assign(row, record, {
+            LastModifiedDate: new Date().toISOString(),
+            LastModifiedById: user,
+          });
+          return { id: record.Id, success: true, errors: [] };
         });
       },
     }),

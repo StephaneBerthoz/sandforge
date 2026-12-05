@@ -1,16 +1,20 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MemoryFileOrg } from './memoryFileOrg.js';
 import { MemoryRemovalOrg } from './memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from './memoryRestoreOrg.js';
 import { parseSoql } from './memorySoql.js';
 import {
+  MODE_VARIABLE,
   REAL_DESCRIBES_MODE,
   SURVEY_FILE_VARIABLE,
   forgetSurvey,
   readRefusal,
   realDescribe,
+  realDescribesMode,
   surveyed,
   writeRefusal,
 } from './realDescribes.js';
@@ -19,8 +23,24 @@ import { tiedTargetOrg } from './tiedTargetOrg.js';
 const FEED_ITEM = '0D5000000000001AAA';
 const LINK = '06A000000000001AAA';
 const ACCOUNT = '001000000000001AAA';
+const OTHER_ACCOUNT = '001000000000002AAA';
 const USER = '005000000000001AAA';
+const FILE = '069000000000001AAA';
+const RECORD_TYPE = '012000000000001AAA';
 const THIS_FILE = 'src/test/realDescribes.test.ts';
+const AT = '2026-01-01T00:00:00Z';
+
+/** A validation rule a test gives an org: it refuses every record. */
+const VALIDATION = {
+  statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+  message: 'A rule of the org refuses it',
+};
+
+/** A read an org refuses whole, as a test tells a memory org to. */
+const READ_REFUSED = {
+  errorCode: 'INSUFFICIENT_ACCESS',
+  message: 'insufficient access rights on object id',
+};
 
 beforeEach(() => forgetSurvey());
 
@@ -42,6 +62,81 @@ describe('the catalogue of real describes', () => {
 
   it('starts as a survey: the fake orgs count what the org would refuse and refuse nothing more', () => {
     expect(REAL_DESCRIBES_MODE).toBe('survey');
+  });
+});
+
+describe('the mode every fake org answers in', () => {
+  let held: string | undefined;
+
+  beforeEach(() => {
+    held = process.env[MODE_VARIABLE];
+    delete process.env[MODE_VARIABLE];
+  });
+
+  afterEach(() => {
+    if (held === undefined) delete process.env[MODE_VARIABLE];
+    else process.env[MODE_VARIABLE] = held;
+  });
+
+  it("is the survey, unless its variable says to refuse, and a test's own word comes first", () => {
+    expect(realDescribesMode({})).toBe('survey');
+    process.env[MODE_VARIABLE] = 'refuse';
+    expect(realDescribesMode({})).toBe('refuse');
+    expect(realDescribesMode({ mode: 'survey' })).toBe('survey');
+    process.env[MODE_VARIABLE] = 'refused';
+    expect(() => realDescribesMode({})).toThrow(/survey or refuse/);
+  });
+
+  it('switched to refusal for every fake org, a tied org refuses as the org does and describes the object as the org does', async () => {
+    process.env[MODE_VARIABLE] = 'refuse';
+    const org = tiedTargetOrg(USER);
+    org.shape('ContentDocumentLink', {});
+    const memory = new MemoryRemovalOrg();
+    memory.add('ContentDocumentLink', { Id: LINK });
+
+    const described = await org.conn.describe('ContentDocumentLink');
+
+    expect((described.fields as Array<{ name: string }>).map(({ name }) => name)).toEqual([
+      'Id',
+      'SystemModstamp',
+    ]);
+    await expect(
+      org.conn.query('SELECT Id, CreatedById FROM ContentDocumentLink'),
+    ).rejects.toMatchObject({ errorCode: 'INVALID_FIELD' });
+    await expect(
+      memory.query('SELECT Id, CreatedById FROM ContentDocumentLink'),
+    ).rejects.toMatchObject({ errorCode: 'INVALID_FIELD' });
+    expect(surveyed()).toEqual([]);
+  });
+});
+
+describe('the configuration of the org the catalogue was captured from', () => {
+  it('judges no record type of an object that org gave none, nor a territory, partner or shared-activity column', () => {
+    for (const object of ['Contact', 'Case', 'Lead', 'Task', 'Campaign']) {
+      expect(
+        readRefusal({ object, select: ['Id', 'RecordTypeId'], where: ['RecordTypeId'] }),
+      ).toBeUndefined();
+      expect(writeRefusal(object, 'create', { RecordTypeId: RECORD_TYPE })).toBeUndefined();
+      expect(
+        writeRefusal(object, 'update', { Id: ACCOUNT, RecordTypeId: RECORD_TYPE }),
+      ).toBeUndefined();
+    }
+    expect(readRefusal({ object: 'Opportunity', select: ['Territory2Id'] })).toBeUndefined();
+    expect(readRefusal({ object: 'Account', select: ['IsPartner'] })).toBeUndefined();
+    expect(readRefusal({ object: 'Task', select: ['WhoCount'] })).toBeUndefined();
+  });
+
+  it('judges a record type where that org held one, and still refuses a column no configuration gives', () => {
+    expect(
+      writeRefusal('Account', 'create', { Name: 'Acme', RecordTypeId: RECORD_TYPE }),
+    ).toBeUndefined();
+    expect(readRefusal({ object: 'Task', select: ['Name'] })).toMatchObject({
+      fields: ['Name'],
+      errorCode: 'INVALID_FIELD',
+    });
+    expect(readRefusal({ object: 'Contact', select: ['Territory2Id'] })).toMatchObject({
+      fields: ['Territory2Id'],
+    });
   });
 });
 
@@ -86,28 +181,19 @@ describe('readRefusal', () => {
     expect(readRefusal({ object: 'Thing__c', select: ['Anything'] })).toBeUndefined();
   });
 
+  // The org's words for these three are not probed yet: the refusal is held
+  // to its code and its field, not to a sentence written from memory.
   it('refuses a field the org will not filter, sort or group by in that clause only', () => {
     expect(readRefusal({ object: 'Account', select: ['Description'] })).toBeUndefined();
     expect(
       readRefusal({ object: 'Account', select: ['Id'], where: ['Description'] }),
-    ).toMatchObject({
-      fields: ['Description'],
-      meets: 'where',
-      errorCode: 'INVALID_FIELD',
-      message: "field 'Description' can not be filtered in query call",
-    });
+    ).toMatchObject({ fields: ['Description'], meets: 'where', errorCode: 'INVALID_FIELD' });
     expect(
       readRefusal({ object: 'Account', select: ['Id'], orderBy: ['Description'] }),
-    ).toMatchObject({
-      meets: 'orderBy',
-      message: "field 'Description' can not be sorted in a query call",
-    });
+    ).toMatchObject({ fields: ['Description'], meets: 'orderBy', errorCode: 'INVALID_FIELD' });
     expect(
       readRefusal({ object: 'Account', select: ['Id'], groupBy: ['CreatedDate'] }),
-    ).toMatchObject({
-      meets: 'groupBy',
-      message: "field 'CreatedDate' can not be grouped in a query call",
-    });
+    ).toMatchObject({ fields: ['CreatedDate'], meets: 'groupBy', errorCode: 'INVALID_FIELD' });
   });
 
   it('accepts a person account field and a currency by default, and refuses each in an org without them', () => {
@@ -192,6 +278,39 @@ describe('writeRefusal', () => {
     });
     expect(writeRefusal('Account', 'create', { Region__c: 'EMEA' })).toBeUndefined();
     expect(writeRefusal('Thing__c', 'create', { Anything: 1 })).toBeUndefined();
+  });
+
+  it('lets a user set the audit fields at an insert where the org lets them, and never at an update', () => {
+    const dated = {
+      Name: 'Acme',
+      CreatedDate: AT,
+      CreatedById: USER,
+      LastModifiedDate: AT,
+      LastModifiedById: USER,
+    };
+    const audit = { auditFieldsOnInsert: true };
+
+    expect(writeRefusal('Account', 'create', dated)).toMatchObject({
+      fields: ['CreatedDate', 'CreatedById', 'LastModifiedDate', 'LastModifiedById'],
+      errorCode: 'INVALID_FIELD_FOR_INSERT_UPDATE',
+    });
+    expect(writeRefusal('Account', 'create', dated, audit)).toBeUndefined();
+    expect(
+      writeRefusal('Account', 'update', { Id: ACCOUNT, CreatedDate: AT }, audit),
+    ).toMatchObject({ fields: ['CreatedDate'] });
+    expect(
+      writeRefusal('Account', 'create', { Name: 'Acme', SystemModstamp: AT }, audit),
+    ).toMatchObject({ fields: ['SystemModstamp'] });
+    expect(writeRefusal('ContentDocumentLink', 'create', { CreatedDate: AT }, audit)).toMatchObject(
+      { errorCode: 'INVALID_FIELD' },
+    );
+  });
+
+  it('judges no field a record holds as undefined, which the JSON a write sends leaves out', () => {
+    expect(
+      writeRefusal('Account', 'create', { Name: 'A', CreatedDate: undefined }),
+    ).toBeUndefined();
+    expect(writeRefusal('Task', 'update', { Id: ACCOUNT, Name: undefined })).toBeUndefined();
   });
 
   it("writes a state code as its state's text writes, where the org's picklists hold it", () => {
@@ -311,6 +430,54 @@ describe('the fake orgs, told to refuse as the org does', () => {
     expect(
       surveyed().map(({ fake, object, fields, meets }) => [fake, object, fields, meets]),
     ).toEqual([['memory', 'Account', ['CreatedDate'], 'create']]);
+  });
+
+  it("a restore org answers its own refusal of a write before the catalogue's", async () => {
+    const org = new MemoryRestoreOrg({}, { describes: { mode: 'refuse' } });
+    org.add('Account', { Id: ACCOUNT, Name: 'Acme' });
+    org.refuseCreate = () => VALIDATION;
+    org.refuseUpdate.set(ACCOUNT, VALIDATION);
+
+    const made = await org.create('Account', [{ Name: 'Made', CreatedDate: AT }]);
+    const changed = await org.update('Account', [{ Id: ACCOUNT, SystemModstamp: AT }]);
+
+    expect(made).toEqual([{ success: false, errors: [VALIDATION] }]);
+    expect(changed).toEqual([{ id: ACCOUNT, success: false, errors: [VALIDATION] }]);
+  });
+
+  it("a file org refuses a link's write the object never lets a user make, and makes none of it", async () => {
+    const org = new MemoryFileOrg({}, { describes: { mode: 'refuse' } });
+    org.add('Account', { Id: ACCOUNT });
+    org.add('Account', { Id: OTHER_ACCOUNT });
+    org.addFile({ documentId: FILE, title: 'Plan', links: [{ id: LINK, entityId: ACCOUNT }] });
+
+    const made = await org.create('ContentDocumentLink', [
+      { ContentDocumentId: FILE, LinkedEntityId: OTHER_ACCOUNT, ShareType: 'V', CreatedDate: AT },
+    ]);
+    const changed = await org.update('ContentDocumentLink', [
+      { Id: LINK, LinkedEntityId: OTHER_ACCOUNT, Visibility: 'AllUsers' },
+    ]);
+
+    expect(made).toEqual([
+      { success: false, errors: [expect.objectContaining({ statusCode: 'INVALID_FIELD' })] },
+    ]);
+    expect(changed).toEqual([
+      {
+        id: LINK,
+        success: false,
+        errors: [
+          expect.objectContaining({
+            statusCode: 'INVALID_FIELD_FOR_INSERT_UPDATE',
+            fields: ['LinkedEntityId'],
+          }),
+        ],
+      },
+    ]);
+    const links = await org.query(
+      `SELECT Id, LinkedEntityId, ShareType FROM ContentDocumentLink WHERE ContentDocumentId = '${FILE}'`,
+    );
+    expect(links.records).toContainEqual({ Id: LINK, LinkedEntityId: ACCOUNT, ShareType: 'V' });
+    expect(links.records.some((link) => link.LinkedEntityId === OTHER_ACCOUNT)).toBe(false);
   });
 
   it('a tied org refuses a feed item last modifier and a file link creator, though its shapes give every object both', async () => {
@@ -439,6 +606,66 @@ describe('the survey', () => {
     expect(surveyed()).toEqual([]);
   });
 
+  it("counts nothing of a semi-join's inner statement when the org refuses the outer one on its own", async () => {
+    const org = new MemoryRemovalOrg();
+    org.refuseRead.set('Account', READ_REFUSED);
+    org.add('Account', { Id: ACCOUNT });
+    org.add('ContentDocumentLink', { Id: LINK, LinkedEntityId: ACCOUNT });
+
+    await expect(
+      org.query(
+        'SELECT Id FROM Account WHERE Id IN (SELECT LinkedEntityId FROM ContentDocumentLink ' +
+          `WHERE CreatedById = '${USER}')`,
+      ),
+    ).rejects.toMatchObject({ errorCode: READ_REFUSED.errorCode });
+    expect(surveyed()).toEqual([]);
+  });
+
+  it('counts nothing of a write a restore org refuses on its own: what it measures is what the fake org lets through', async () => {
+    const org = new MemoryRestoreOrg();
+    org.add('Account', { Id: ACCOUNT, Name: 'Acme' });
+    org.refuseCreate = () => VALIDATION;
+    org.refuseUpdate.set(ACCOUNT, VALIDATION);
+
+    const made = await org.create('Account', [{ Name: 'Made', CreatedDate: AT }]);
+    const changed = await org.update('Account', [{ Id: ACCOUNT, SystemModstamp: AT }]);
+    const gone = await org.update('Account', [{ Id: '001000000000009AAA', CreatedDate: AT }]);
+
+    expect(made).toEqual([{ success: false, errors: [VALIDATION] }]);
+    expect(changed).toEqual([{ id: ACCOUNT, success: false, errors: [VALIDATION] }]);
+    expect(gone).toEqual([
+      expect.objectContaining({
+        success: false,
+        errors: [expect.objectContaining({ statusCode: 'ENTITY_IS_DELETED' })],
+      }),
+    ]);
+    expect(surveyed()).toEqual([]);
+  });
+
+  it('counts nothing of an update of a row a tied org does not hold', async () => {
+    const org = tiedTargetOrg(USER);
+    org.shape('Task', {});
+
+    const answers = await org.conn
+      .sobject('Task')
+      .update([{ Id: '00T000000000009AAA', Name: 'Call back' }]);
+
+    expect(answers).toEqual([{ id: '00T000000000009AAA', success: false, errors: [] }]);
+    expect(surveyed()).toEqual([]);
+  });
+
+  it("counts a file org's link writes the org would refuse, as the memory org's", async () => {
+    const org = new MemoryFileOrg();
+    org.add('Account', { Id: ACCOUNT });
+    org.addFile({ documentId: FILE, title: 'Plan', links: [{ id: LINK, entityId: ACCOUNT }] });
+
+    await org.update('ContentDocumentLink', [{ Id: LINK, ContentDocumentId: FILE }]);
+
+    expect(
+      surveyed().map(({ fake, object, fields, meets }) => [fake, object, fields, meets]),
+    ).toEqual([['memory', 'ContentDocumentLink', ['ContentDocumentId'], 'update']]);
+  });
+
   it('counts the reads and the updates of a tied org, which answers them all', async () => {
     const org = tiedTargetOrg(USER);
     org.shape('Task', {});
@@ -510,32 +737,86 @@ describe('the survey', () => {
 });
 
 /**
- * The fake orgs of this folder that answer reads, and whether each consults
- * the catalogue: itself, through the memory org it extends, or through one it
- * holds and answers with. Those that do not yet are listed, until there are
+ * The fake orgs whose reads do not consult the catalogue yet. What this
+ * measures is the read: a fake that imports the catalogue, or extends or
+ * holds a fake org that does, reads through it. Whether each of its writes
+ * does is the next list's. Those that do not yet are listed, until there are
  * none; the switch from survey to refusal goes through each.
  */
-const NOT_YET_CONSULTING = [
+const READS_NOT_YET_CONSULTING = [
   'compositeOrg.ts',
   'deliverabilityOrg.ts',
   'duplicateRuleOrg.ts',
   'emptyFixtureOrg.ts',
+  'fakeSoql.ts',
   'fitOrg.ts',
   'largeOrg.ts',
   'lockedParentOrg.ts',
   'memoryPermissionOrg.ts',
   'queryRootsOrg.ts',
+  'sampleSource.ts',
   'sampleSourceOrg.ts',
   'slicedOrg.ts',
   'teamSellingOrg.ts',
 ];
 
+/**
+ * The write paths of the fake orgs that do not consult the catalogue yet,
+ * judged path by path rather than by import: a fake that reads through the
+ * catalogue may still write past it. A write path is a method, or a property
+ * of an object a connection hands out, named for a write that carries fields
+ * (`create`, `update`, `upsert`, `insert`): `file: Class.method` for a
+ * method of a class, `file: name` for the property.
+ */
+const WRITES_NOT_YET_CONSULTING = [
+  'duplicateRuleOrg.ts: create',
+  'duplicateRuleOrg.ts: update',
+  'duplicateRuleOrg.ts: upsert',
+  'lockedParentOrg.ts: create',
+  'lockedParentOrg.ts: update',
+  'lockedParentOrg.ts: upsert',
+  'memoryKnowledgeOrg.ts: MemoryKnowledgeOrg.create',
+  'memoryKnowledgeOrg.ts: create',
+  'memoryPermissionOrg.ts: create',
+  'slicedOrg.ts: update',
+  'slicedOrg.ts: upsert',
+  'teamSellingOrg.ts: TeamSellingOrg.insert',
+];
+
+/** Paths named for a write that no module sends: a test's own row, added as another session adds one. */
+const NOT_A_MODULE_WRITE: ReadonlySet<string> = new Set(['slicedOrg.ts: SlicedOrg.insert']);
+
+/** The writes that carry fields, as a write path is named for one. */
+const WRITE_NAMES: ReadonlySet<string> = new Set(['create', 'update', 'upsert', 'insert']);
+
+/** A call that asks the catalogue of a write. */
+const WRITE_CONSULTATION = /\b(?:realWriteRefusal|writeAsTheOrg)\(/;
+
+/** A write path as the gate reads it. */
+interface WritePath {
+  readonly file: string;
+  /** The class it is a method of, or whose method hands out the object it is a property of. */
+  readonly owner: string | undefined;
+  /** Whether it is a method of its class, rather than a property. */
+  readonly method: boolean;
+  readonly name: string;
+  readonly body: string;
+}
+
 describe('the fake orgs that do not consult the catalogue yet', () => {
   const folder = __dirname;
-  const fakes = readdirSync(folder).filter(
-    (name) => /Orgs?\.ts$/.test(name) && !name.endsWith('.test.ts'),
-  );
   const source = (name: string): string => readFileSync(join(folder, name), 'utf8');
+  /**
+   * The fake orgs of this folder: a file named for one, or one whose first
+   * comment calls it an org in miniature (`fakeSoql.ts`, `sampleSource.ts`).
+   */
+  const fakes = readdirSync(folder).filter(
+    (name) =>
+      name.endsWith('.ts') &&
+      !name.endsWith('.test.ts') &&
+      (/Orgs?\.ts$/.test(name) ||
+        /\borg in miniature\b/i.test(/\/\*\*[\s\S]*?\*\//.exec(source(name))?.[0] ?? '')),
+  );
   /** Whether each fake consults the catalogue, as worked out once. */
   const known = new Map<string, boolean>();
   /**
@@ -566,10 +847,94 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
     return answer;
   };
 
-  it('lists them, so that the list shrinks to none as each starts to', () => {
+  /** The write paths of each fake, read once from its syntax tree. */
+  const pathsByFile = new Map<string, WritePath[]>();
+  const writePaths = (file: string): WritePath[] => {
+    const held = pathsByFile.get(file);
+    if (held) return held;
+    const tree = ts.createSourceFile(file, source(file), ts.ScriptTarget.Latest, true);
+    const paths: WritePath[] = [];
+    const visit = (node: ts.Node, owner: string | undefined): void => {
+      const within = ts.isClassDeclaration(node) && node.name ? node.name.text : owner;
+      if (
+        (ts.isMethodDeclaration(node) || ts.isPropertyAssignment(node)) &&
+        ts.isIdentifier(node.name) &&
+        WRITE_NAMES.has(node.name.text)
+      ) {
+        const name = node.name.text;
+        if (ts.isMethodDeclaration(node) && node.body) {
+          const method = ts.isClassDeclaration(node.parent);
+          paths.push({ file, owner: within, method, name, body: node.body.getText(tree) });
+        } else if (
+          ts.isPropertyAssignment(node) &&
+          (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
+        ) {
+          const body = node.initializer.body.getText(tree);
+          paths.push({ file, owner: within, method: false, name, body });
+        }
+      }
+      ts.forEachChild(node, (child) => visit(child, within));
+    };
+    visit(tree, undefined);
+    pathsByFile.set(file, paths);
+    return paths;
+  };
+  /** Each class of the fakes: its file, and the class it extends. */
+  const classes = new Map<string, { file: string; parent: string | undefined }>();
+  for (const file of fakes) {
+    for (const [, name, parent] of source(file).matchAll(/\bclass (\w+)(?: extends (\w+))?/g)) {
+      classes.set(name, { file, parent });
+    }
+  }
+  /** The methods named `name` of a class: its own, or those of the nearest class it extends. */
+  const methodsOf = (owner: string | undefined, name: string): WritePath[] => {
+    for (let at = owner; at !== undefined; at = classes.get(at)?.parent) {
+      const held = classes.get(at);
+      if (!held) return [];
+      const own = writePaths(held.file).filter(
+        (path) => path.method && path.owner === at && path.name === name,
+      );
+      if (own.length > 0) return own;
+    }
+    return [];
+  };
+  /**
+   * Whether a write path consults the catalogue: it asks it itself, or it
+   * answers no record of its own (no `success: true`) and hands every write
+   * to a path that does — its parent class's (`super.update(`), another of
+   * its class's (`this.create(`), or that of the org it holds
+   * (`this.org.create(`, the class its `org` is declared as). A path that
+   * asks is taken to ask on each of its branches: the tests of the fake orgs
+   * told to refuse prove those that matter.
+   */
+  const consultsWrite = (path: WritePath, seen: ReadonlySet<WritePath> = new Set()): boolean => {
+    if (WRITE_CONSULTATION.test(path.body)) return true;
+    if (/\bsuccess: true\b/.test(path.body) || seen.has(path)) return false;
+    const writes = (pattern: RegExp): string[][] =>
+      [...path.body.matchAll(pattern)]
+        .map((found) => found.slice(1))
+        .filter((names) => WRITE_NAMES.has(names[names.length - 1]));
+    const heldAs = (field: string): string | undefined =>
+      new RegExp(`\\b${field}: (\\w+)`).exec(source(path.file))?.[1];
+    const targets = [
+      ...writes(/\bsuper\.(\w+)\(/g).flatMap(([name]) =>
+        methodsOf(classes.get(path.owner ?? '')?.parent, name),
+      ),
+      ...writes(/\bthis\.(\w+)\(/g).flatMap(([name]) =>
+        methodsOf(path.owner, name).filter((target) => target !== path),
+      ),
+      ...writes(/\bthis\.(\w+)\.(\w+)\(/g).flatMap(([field, name]) =>
+        methodsOf(heldAs(field), name),
+      ),
+    ];
+    const along = new Set([...seen, path]);
+    return targets.length > 0 && targets.every((target) => consultsWrite(target, along));
+  };
+
+  it('lists those whose reads do not, so that the list shrinks to none as each starts to', () => {
     const consulting = fakes.filter((name) => consults(name));
 
-    expect(fakes.filter((name) => !consults(name)).sort()).toEqual(NOT_YET_CONSULTING);
+    expect(fakes.filter((name) => !consults(name)).sort()).toEqual(READS_NOT_YET_CONSULTING);
     expect([...consulting].sort()).toEqual([
       'memoryEmptyOrg.ts',
       'memoryFileOrg.ts',
@@ -579,6 +944,34 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
       'replayOrgs.ts',
       'rewindTestOrg.ts',
       'tiedTargetOrg.ts',
+    ]);
+  });
+
+  it('lists the write paths that do not, path by path: a fake that reads through the catalogue may write past it', () => {
+    const judged = new Map<string, boolean>();
+    for (const path of fakes.flatMap(writePaths)) {
+      const label = `${path.file}: ${path.method ? `${path.owner}.` : ''}${path.name}`;
+      if (NOT_A_MODULE_WRITE.has(label)) continue;
+      judged.set(label, (judged.get(label) ?? true) && consultsWrite(path));
+    }
+    const labels = (asks: boolean): string[] =>
+      [...judged]
+        .filter(([, held]) => held === asks)
+        .map(([label]) => label)
+        .sort();
+
+    expect(labels(false)).toEqual(WRITES_NOT_YET_CONSULTING);
+    expect(labels(true)).toEqual([
+      'memoryEmptyOrg.ts: MemoryEmptyOrg.update',
+      'memoryFileOrg.ts: MemoryFileOrg.create',
+      'memoryFileOrg.ts: MemoryFileOrg.update',
+      'memoryRemovalOrg.ts: MemoryRemovalOrg.update',
+      'memoryRestoreOrg.ts: MemoryRestoreOrg.create',
+      'memoryRestoreOrg.ts: MemoryRestoreOrg.update',
+      'replayOrgs.ts: insert',
+      'replayOrgs.ts: update',
+      'rewindTestOrg.ts: RewindTestOrg.update',
+      'tiedTargetOrg.ts: update',
     ]);
   });
 });

@@ -422,8 +422,9 @@ export class MemoryFileOrg extends MemoryRestoreOrg {
   /**
    * Insert records, links among them: a link under a new Id, once its file
    * and its record are live, its file not stamped (P-A3, P-A4); one between a
-   * file and a record a live link ties already is refused. The rest as the
-   * restore org makes them, in one call.
+   * file and a record a live link ties already is refused. A link past those
+   * refusals asks the real org's describes, as the restore org asks of the
+   * rest, which it makes in one call.
    */
   override async create(
     objectApiName: string,
@@ -467,6 +468,8 @@ export class MemoryFileOrg extends MemoryRestoreOrg {
           ],
         };
       }
+      const real = this.realWriteRefusal(objectApiName, 'create', record);
+      if (real) return { success: false, errors: [real] };
       const id = this.hold(
         documentId,
         entityId,
@@ -485,7 +488,8 @@ export class MemoryFileOrg extends MemoryRestoreOrg {
   /**
    * Update records, links among them: a link's sharing set in place and the
    * link stamped, but the sharing type of a link to an account, which the org
-   * refuses (P-A3). The rest as the restore org updates them, in one call.
+   * refuses (P-A3). A link past those refusals asks the real org's describes,
+   * as the restore org asks of the rest, which it updates in one call.
    */
   override async update(
     objectApiName: string,
@@ -511,6 +515,8 @@ export class MemoryFileOrg extends MemoryRestoreOrg {
       ) {
         return { id, success: false, errors: [SHARE_TYPE_REFUSAL] };
       }
+      const real = this.realWriteRefusal(objectApiName, 'update', record);
+      if (real) return { id, success: false, errors: [real] };
       if (typeof record.ShareType === 'string') held.ShareType = record.ShareType;
       if (typeof record.Visibility === 'string') held.Visibility = record.Visibility;
       held.SystemModstamp = this.stampOfNow();
