@@ -17,7 +17,11 @@ import { canFill } from '../utils/orgToFill';
 
 /** What the hero shows; the first rule that holds wins. */
 export type Hero =
-  /** Rule 0: the org list is not in yet. */
+  /**
+   * Rule 0: what the hero is read from is not in yet: the org list, or what
+   * the one org to fill has received ({@link HeroPending}). "Fill <alias>
+   * with demo data" showed, then gave way, at each opening of a filled org.
+   */
   | { kind: 'none' }
   /** Rule 1: no org registered: the card that connects the first. */
   | { kind: 'firstOrg' }
@@ -66,9 +70,18 @@ export interface HeroCheckpoint {
 export interface HeroHistory {
   orgId: string;
   /** The last run that wrote to it; none when no run of SandForge did. */
-  lastRun?: Pick<RecordedRun, 'route' | 'status' | 'timestamp'>;
+  lastRun?: Pick<RecordedRun, 'action' | 'status' | 'timestamp'>;
   /** Its latest checkpoint a rewind reaches; none when it has none. */
   checkpoint?: HeroCheckpoint;
+}
+
+/**
+ * What an org has received, asked and not yet answered. A read that failed is
+ * no longer pending: it is said by no history at all, and the fill is offered.
+ */
+export interface HeroPending {
+  orgId: string;
+  pending: true;
 }
 
 /** What {@link heroFor} reads. */
@@ -78,15 +91,37 @@ export interface HeroInput {
   selectedOrgId: string | null | undefined;
   /** The sandboxes whose refresh was noticed, as `sidebar:afterRefresh` says them. */
   afterRefresh?: readonly RecoveryProgress[];
-  /** What the org selected has received; undefined until both answers are in. */
-  history?: HeroHistory;
+  /**
+   * What the org selected has received: pending while it is read, undefined
+   * when it is not asked, or could not be read.
+   */
+  history?: HeroHistory | HeroPending;
 }
 
 /**
- * The pages a run that fills an org is of: those the launcher lists under
- * "Fill an org", Seed and Frozen dataset.
+ * The runs that fill an org: a seed and a load of a Frozen dataset, the two
+ * modules the launcher lists under "Fill an org". Read from the action: a
+ * removal files under the module of the run it takes back, and was read as
+ * the fill it emptied.
  */
-const FILL_ROUTES: ReadonlySet<string> = new Set(['seed', 'frozen']);
+const FILL_ACTIONS: ReadonlySet<string> = new Set(['seed_execute', 'frozen_load']);
+
+/** A checkpoint id: `ck-20261022-140512-a1b2`, from this machine's clock in UTC. */
+const CHECKPOINT_ID = /^ck-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-/;
+
+/**
+ * When the take of a checkpoint began, on this machine's clock, read from its
+ * id; undefined when the id says no time. Its `takenAt` is on the org's
+ * clock, a few minutes off this machine's, which dates the runs: a take two
+ * minutes after a fill read as before it, and one before it as after.
+ */
+function takeBeganAt(checkpointId: string): number | undefined {
+  const parts = CHECKPOINT_ID.exec(checkpointId);
+  if (!parts) return undefined;
+  const [, year, month, day, hour, minute, second] = parts.map(Number);
+  const at = Date.UTC(year, month - 1, day, hour, minute, second);
+  return Number.isNaN(at) ? undefined : at;
+}
 
 /**
  * Rule 4 told what the org received: after a fill, a checkpoint of it; once
@@ -94,21 +129,29 @@ const FILL_ROUTES: ReadonlySet<string> = new Set(['seed', 'frozen']);
  * moves the hero on from filling it.
  *
  * Only the last run that wrote is told, so a run of a test after the
- * checkpoint, or a rewind to it, keeps the line of state: Rewind… is what
- * undoes it. A checkpoint of an org no run of SandForge wrote to leaves the
- * fill offered.
+ * checkpoint, a rewind to it, or a removal of the fill keeps the line of
+ * state: Rewind… is what undoes it. A removal with no checkpoint leaves the
+ * fill offered, as does a checkpoint of an org no run of SandForge wrote to.
+ * While what the org received is read, the hero waits: rule 0.
  */
 function afterFill(
   org: { orgId: string; alias: string },
-  history: HeroHistory | undefined,
+  history: HeroHistory | HeroPending | undefined,
 ): Hero | undefined {
   if (history === undefined || history.orgId !== org.orgId) return undefined;
+  if ('pending' in history) return { kind: 'none' };
   const { lastRun, checkpoint } = history;
   if (lastRun === undefined) return undefined;
-  const filled = FILL_ROUTES.has(lastRun.route) && lastRun.status === 'success';
-  // A date that does not read is not one of after the fill.
+  const filled =
+    lastRun.action !== undefined &&
+    FILL_ACTIONS.has(lastRun.action) &&
+    lastRun.status === 'success';
+  // Both on this machine's clock, to the second the id keeps: a take begun
+  // within the second the fill ended is of after it. An id that says no time
+  // is not known to be of after the fill.
+  const began = checkpoint !== undefined ? takeBeganAt(checkpoint.checkpointId) : undefined;
   const takenAfterFill =
-    checkpoint !== undefined && Date.parse(checkpoint.takenAt) >= lastRun.timestamp;
+    began !== undefined && began >= Math.floor(lastRun.timestamp / 1000) * 1000;
   if (checkpoint !== undefined && (!filled || takenAfterFill)) {
     const { checkpointId, name, takenAt } = checkpoint;
     return { kind: 'rewind', ...org, checkpointId, name, takenAt };

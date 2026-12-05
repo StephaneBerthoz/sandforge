@@ -5,8 +5,6 @@ import { OrgSafetyTier } from '@sandforge/shared';
 import type { RecoveryProgress, SalesforceOrg } from '@sandforge/shared';
 
 import type { RunStatus } from '../utils/auditRuns';
-import { ALL_ROUTES } from '../stores/useAppStore';
-import { NAV_GROUPS } from './navGroups';
 import { afterRefreshOf, fillIntentOf, heroFor } from './heroFor';
 import type { HeroHistory, HeroInput } from './heroFor';
 
@@ -217,125 +215,219 @@ describe('heroFor', () => {
   });
 
   describe('rule 4 after a fill: what the one org to fill has received', () => {
+    /** When the fill ended, on this machine's clock, as the audit trail dates it. */
     const FILL_ENDED = Date.parse('2026-12-05T09:00:00.000Z');
-    const minutes = (n: number): string => new Date(FILL_ENDED + n * 60_000).toISOString();
-    const run = (route: string, status?: RunStatus, timestamp = FILL_ENDED) =>
-      ({ route, ...(status !== undefined ? { status } : {}), timestamp }) as HeroHistory['lastRun'];
-    const checkpointAt = (takenAt: string) => ({
-      checkpointId: 'ck-1',
+    const MINUTE = 60_000;
+    /**
+     * The page each run's entry opens, as `recordedRunOf` reads it from its
+     * module: a removal files under the module of the run it takes back.
+     */
+    const ROUTE_OF: Record<string, string> = {
+      seed_execute: 'seed',
+      cleanup_delete: 'seed',
+      frozen_load: 'frozen',
+      checkpoint_rewind: 'checkpoint',
+      delete_execute: 'dataops',
+    };
+    const run = (action: string, status?: RunStatus, timestamp = FILL_ENDED, route?: string) =>
+      ({
+        action,
+        route: route ?? ROUTE_OF[action] ?? 'reports',
+        ...(status !== undefined ? { status } : {}),
+        timestamp,
+      }) as HeroHistory['lastRun'];
+    /** A checkpoint id, as the store names a take from this machine's clock as it begins (UTC). */
+    const idAt = (machine: number): string => {
+      const iso = new Date(machine).toISOString();
+      return `ck-${iso.slice(0, 10).replace(/-/g, '')}-${iso.slice(11, 19).replace(/:/g, '')}-a1b2`;
+    };
+    /**
+     * A checkpoint whose take began `minutes` after the fill ended, on this
+     * machine's clock, on an org whose clock runs `orgAhead` minutes ahead.
+     */
+    const checkpointAt = (minutes: number, orgAhead = 0) => ({
+      checkpointId: idAt(FILL_ENDED + minutes * MINUTE),
       name: 'After CRM Starter',
-      takenAt,
+      takenAt: new Date(FILL_ENDED + (minutes + orgAhead) * MINUTE).toISOString(),
     });
     const told = (history: Omit<HeroHistory, 'orgId'>, orgId = 'org-uat'): HeroInput => ({
       orgs: [uat],
       selectedOrgId: 'org-uat',
       history: { orgId, ...history },
     });
-    const rewind = (takenAt: string) => ({
+    const rewind = (checkpoint: ReturnType<typeof checkpointAt>) => ({
       kind: 'rewind',
       orgId: 'org-uat',
       alias: 'UAT',
-      checkpointId: 'ck-1',
-      name: 'After CRM Starter',
-      takenAt,
+      ...checkpoint,
     });
+    const TAKE = { kind: 'takeCheckpoint', orgId: 'org-uat', alias: 'UAT' };
 
     it.each<[string, HeroInput, unknown]>([
       ['nothing told yet', { orgs: [uat], selectedOrgId: 'org-uat' }, { kind: 'seed' }],
       ['no run wrote to it, no checkpoint', told({}), { kind: 'seed' }],
       [
         'a fill that succeeded, no checkpoint',
-        told({ lastRun: run('seed', 'success') }),
-        { kind: 'takeCheckpoint', orgId: 'org-uat', alias: 'UAT' },
+        told({ lastRun: run('seed_execute', 'success') }),
+        TAKE,
       ],
       [
         'a fill that succeeded, its checkpoint taken after it',
-        told({ lastRun: run('seed', 'success'), checkpoint: checkpointAt(minutes(2)) }),
-        rewind(minutes(2)),
+        told({ lastRun: run('seed_execute', 'success'), checkpoint: checkpointAt(2) }),
+        rewind(checkpointAt(2)),
       ],
       [
-        'a fill that succeeded, the checkpoint taken as it ended',
-        told({ lastRun: run('seed', 'success'), checkpoint: checkpointAt(minutes(0)) }),
-        rewind(minutes(0)),
+        'a fill that succeeded, the checkpoint begun the second it ended',
+        told({
+          lastRun: run('seed_execute', 'success', FILL_ENDED + 400),
+          checkpoint: checkpointAt(0),
+        }),
+        rewind(checkpointAt(0)),
       ],
       [
         'a fill that succeeded after the latest checkpoint',
-        told({ lastRun: run('seed', 'success'), checkpoint: checkpointAt(minutes(-60)) }),
-        { kind: 'takeCheckpoint', orgId: 'org-uat', alias: 'UAT' },
+        told({ lastRun: run('seed_execute', 'success'), checkpoint: checkpointAt(-60) }),
+        TAKE,
       ],
       [
-        'a fill that succeeded, a checkpoint whose date does not read',
-        told({ lastRun: run('seed', 'success'), checkpoint: checkpointAt('soon') }),
-        { kind: 'takeCheckpoint', orgId: 'org-uat', alias: 'UAT' },
+        'a fill, then a checkpoint 2 minutes later, on an org whose clock runs 3 minutes behind this machine',
+        told({ lastRun: run('seed_execute', 'success'), checkpoint: checkpointAt(2, -3) }),
+        rewind(checkpointAt(2, -3)),
+      ],
+      [
+        'a checkpoint, then a fill 2 minutes later, on an org whose clock runs 3 minutes ahead of this machine',
+        told({ lastRun: run('seed_execute', 'success'), checkpoint: checkpointAt(-2, 3) }),
+        TAKE,
+      ],
+      [
+        'a fill that succeeded, a checkpoint whose id says no time',
+        told({
+          lastRun: run('seed_execute', 'success'),
+          checkpoint: { ...checkpointAt(2), checkpointId: 'ck-imported' },
+        }),
+        TAKE,
       ],
       [
         'a Frozen dataset loaded, the other way to fill an org',
-        told({ lastRun: run('frozen', 'success') }),
-        { kind: 'takeCheckpoint', orgId: 'org-uat', alias: 'UAT' },
+        told({ lastRun: run('frozen_load', 'success') }),
+        TAKE,
       ],
       [
         'a partial fill, no checkpoint',
-        told({ lastRun: run('seed', 'partial') }),
+        told({ lastRun: run('seed_execute', 'partial') }),
         { kind: 'seed' },
       ],
-      ['a failed fill, no checkpoint', told({ lastRun: run('seed', 'failed') }), { kind: 'seed' }],
+      [
+        'a failed fill, no checkpoint',
+        told({ lastRun: run('seed_execute', 'failed') }),
+        { kind: 'seed' },
+      ],
       [
         'a fill that says nothing of how it ended',
-        told({ lastRun: run('seed') }),
+        told({ lastRun: run('seed_execute') }),
         { kind: 'seed' },
+      ],
+      [
+        'a removal of the fill, filed under Seed, and no checkpoint',
+        told({ lastRun: run('cleanup_delete', 'success') }),
+        { kind: 'seed' },
+      ],
+      [
+        'a removal of the fill after a checkpoint',
+        told({ lastRun: run('cleanup_delete', 'success'), checkpoint: checkpointAt(-30) }),
+        rewind(checkpointAt(-30)),
       ],
       [
         'a failed fill after a checkpoint, which a rewind undoes',
-        told({ lastRun: run('seed', 'failed'), checkpoint: checkpointAt(minutes(-30)) }),
-        rewind(minutes(-30)),
+        told({ lastRun: run('seed_execute', 'failed'), checkpoint: checkpointAt(-30) }),
+        rewind(checkpointAt(-30)),
       ],
       [
         'a rewind to its checkpoint',
-        told({ lastRun: run('checkpoint', 'success'), checkpoint: checkpointAt(minutes(-30)) }),
-        rewind(minutes(-30)),
+        told({ lastRun: run('checkpoint_rewind', 'success'), checkpoint: checkpointAt(-30) }),
+        rewind(checkpointAt(-30)),
       ],
       [
         'a test run that wrote after its checkpoint',
-        told({ lastRun: run('dataops', 'success'), checkpoint: checkpointAt(minutes(-30)) }),
-        rewind(minutes(-30)),
+        told({ lastRun: run('delete_execute', 'success'), checkpoint: checkpointAt(-30) }),
+        rewind(checkpointAt(-30)),
       ],
       [
         'a checkpoint, and no run of SandForge ever wrote to it',
-        told({ checkpoint: checkpointAt(minutes(-30)) }),
+        told({ checkpoint: checkpointAt(-30) }),
         { kind: 'seed' },
       ],
       [
         'what another org received',
-        told({ lastRun: run('seed', 'success') }, 'org-qa'),
+        told({ lastRun: run('seed_execute', 'success') }, 'org-qa'),
+        { kind: 'seed' },
+      ],
+      [
+        'what the org received, still being read',
+        { orgs: [uat], selectedOrgId: 'org-uat', history: { orgId: 'org-uat', pending: true } },
+        { kind: 'none' },
+      ],
+      [
+        'what another org received, still being read',
+        { orgs: [uat], selectedOrgId: 'org-qa', history: { orgId: 'org-qa', pending: true } },
         { kind: 'seed' },
       ],
     ])('%s', (_case, input, expected) => {
-      expect(heroFor(input)).toMatchObject(expected as object);
+      expect(heroFor(input)).toEqual(
+        typeof expected === 'object' && expected !== null && 'orgId' in expected
+          ? expected
+          : expect.objectContaining(expected as object),
+      );
     });
 
-    it('counts as a fill a success of each module the launcher lists under Fill an org, and of no other', () => {
-      const fillGroup = NAV_GROUPS.find((group) => group.id === 'fill');
-      const fills = new Set<string>(fillGroup?.items.map((item) => item.id));
-      expect(fills.size).toBeGreaterThan(0);
-      for (const route of ALL_ROUTES) {
-        expect(heroFor(told({ lastRun: run(route, 'success') })).kind).toBe(
-          fills.has(route) ? 'takeCheckpoint' : 'seed',
-        );
+    it('counts as a fill a seed or a Frozen load that succeeded, and no other run that wrote', () => {
+      // The writes of the audit trail (auditTrail.ts, WRITING_ACTIONS).
+      const writes = [
+        'seed_execute',
+        'sync_execute',
+        'backup_restore',
+        'delete_execute',
+        'forge_execute',
+        'seed_csv_import',
+        'seed_clone',
+        'autopilot_execute',
+        'frozen_load',
+        'realtime_sync',
+        'subject_erase',
+        'cleanup_delete',
+        'empty_undo',
+        'checkpoint_rewind',
+        'checkpoint_undo',
+        'checkpoint_replay',
+        'anonymize_execute',
+        'metadata_deploy',
+        'users_apply',
+      ];
+      const filled = writes.filter(
+        // Each filed under Seed, the module a removal of a seed is filed under.
+        (action) =>
+          heroFor(told({ lastRun: run(action, 'success', FILL_ENDED, 'seed') })).kind ===
+          'takeCheckpoint',
+      );
+      expect(filled).toEqual(['seed_execute', 'frozen_load']);
+    });
+
+    it('leaves every other rule as it was, whatever the org received or is still reading', () => {
+      const filled = { lastRun: run('seed_execute', 'success'), checkpoint: checkpointAt(2) };
+      const pending = { orgId: 'org-uat', pending: true } as const;
+      for (const history of [{ orgId: 'org-uat', ...filled }, pending]) {
+        const input = { ...told({}), history };
+        expect(heroFor({ ...input, orgs: [uat, qa] })).toEqual({ kind: 'forge' });
+        expect(heroFor({ ...input, orgs: [{ ...uat, sandboxType: 'Full' }] })).toMatchObject({
+          kind: 'copy',
+        });
+        expect(heroFor({ ...input, orgs: [{ ...uat, status: 'expired' }] })).toMatchObject({
+          kind: 'reconnect',
+        });
+        expect(heroFor({ ...input, afterRefresh: [refreshed('org-uat')] })).toMatchObject({
+          kind: 'afterRefresh',
+        });
       }
-    });
-
-    it('leaves every other rule as it was, whatever the org received', () => {
-      const filled = { lastRun: run('seed', 'success'), checkpoint: checkpointAt(minutes(2)) };
-      expect(heroFor({ ...told(filled), orgs: [uat, qa] })).toEqual({ kind: 'forge' });
-      expect(heroFor({ ...told(filled), orgs: [{ ...uat, sandboxType: 'Full' }] })).toMatchObject({
-        kind: 'copy',
-      });
-      expect(heroFor({ ...told(filled), orgs: [{ ...uat, status: 'expired' }] })).toMatchObject({
-        kind: 'reconnect',
-      });
-      expect(heroFor({ ...told(filled), afterRefresh: [refreshed('org-uat')] })).toMatchObject({
-        kind: 'afterRefresh',
-      });
     });
   });
 

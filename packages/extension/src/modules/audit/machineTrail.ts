@@ -14,7 +14,7 @@
  * disk, and are not here: what this lists is this machine's.
  */
 
-import type { AuditLogEntry, AuditOutcome } from '@sandforge/shared';
+import type { AuditAction, AuditLogEntry, AuditOutcome } from '@sandforge/shared';
 import { AUDIT_TRAIL_LIMIT } from '@sandforge/shared';
 
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -83,6 +83,12 @@ export function machineTrail(
 /** The last run that wrote to an org, as the launcher's Activity line names it. */
 export interface LastRun {
   id: string;
+  /**
+   * What the run did. The module alone does not say it: a removal files
+   * under the module of the run it takes back, and the launcher's hero read
+   * the removal of a seed as a seed.
+   */
+  action: AuditAction;
   module: string;
   outcome?: AuditOutcome;
   timestamp: string;
@@ -106,6 +112,7 @@ export function lastRunOf(
   if (!last) return undefined;
   return {
     id: last.id,
+    action: last.action,
     module: last.module,
     ...(last.outcome ? { outcome: last.outcome } : {}),
     timestamp: last.timestamp,

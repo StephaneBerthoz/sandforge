@@ -44,6 +44,12 @@ const ROUTE_OF_MODULE: Readonly<Record<string, ModuleRoute>> = {
 /** A run the audit trail keeps, as Home and the launcher list it. */
 export interface RecordedRun {
   id: string;
+  /**
+   * What the run did, as its entry names it (`seed_execute`, `cleanup_delete`,
+   * …); absent when the extension did not say. The module alone does not say
+   * it: a removal files under the module of the run it takes back.
+   */
+  action?: string;
   /** The module its entry names. */
   module: string;
   /** The page a click on it opens. */
@@ -72,17 +78,19 @@ export function lastRunAnswerOf(payload: unknown): LastRunAnswer | undefined {
   if (typeof orgId !== 'string') return undefined;
   if (run === undefined) return { orgId };
   if (typeof run !== 'object' || run === null) return undefined;
-  const { id, module, outcome, timestamp } = run as Record<string, unknown>;
+  const { id, action, module, outcome, timestamp } = run as Record<string, unknown>;
   if (typeof id !== 'string' || typeof module !== 'string' || typeof timestamp !== 'string') {
     return undefined;
   }
   if (outcome !== undefined && !OUTCOMES.has(outcome)) return undefined;
+  if (action !== undefined && typeof action !== 'string') return undefined;
   return {
     orgId,
     run: recordedRunOf({
       id,
       module,
       timestamp,
+      ...(action !== undefined ? { action } : {}),
       ...(outcome !== undefined ? { outcome: outcome as AuditOutcome } : {}),
     }),
   };
@@ -90,10 +98,11 @@ export function lastRunAnswerOf(payload: unknown): LastRunAnswer | undefined {
 
 /** A run the audit trail keeps, as Home and the launcher list it. */
 export function recordedRunOf(
-  entry: Pick<AuditLogEntry, 'id' | 'module' | 'outcome' | 'timestamp'>,
+  entry: Pick<AuditLogEntry, 'id' | 'module' | 'outcome' | 'timestamp'> & { action?: string },
 ): RecordedRun {
   return {
     id: entry.id,
+    ...(entry.action !== undefined ? { action: entry.action } : {}),
     module: entry.module,
     route: ROUTE_OF_MODULE[entry.module] ?? 'reports',
     ...(entry.outcome !== undefined ? { status: STATUS_OF_OUTCOME[entry.outcome] } : {}),

@@ -28,6 +28,11 @@ describe('recordedRunOf', () => {
     expect(recordedRunOf(entry({ outcome: undefined }))).not.toHaveProperty('status');
   });
 
+  it('keeps what the run did: a removal files under the module of the run it takes back', () => {
+    expect(recordedRunOf(entry()).action).toBe('seed_execute');
+    expect(recordedRunOf(entry({ action: 'cleanup_delete' })).action).toBe('cleanup_delete');
+  });
+
   it('dates it in epoch milliseconds, as a run in flight is dated', () => {
     expect(recordedRunOf(entry()).timestamp).toBe(Date.parse('2026-12-01T10:00:00.000Z'));
   });
@@ -56,6 +61,25 @@ describe('lastRunAnswerOf', () => {
       },
     });
     expect(lastRunAnswerOf({ orgId: 'org-2' })).toEqual({ orgId: 'org-2' });
+    // What the run did, when the extension says it; a word that is not one is no answer.
+    expect(
+      lastRunAnswerOf({
+        orgId: 'org-1',
+        run: {
+          id: 'e-2',
+          action: 'cleanup_delete',
+          module: 'seed',
+          outcome: 'success',
+          timestamp: '2026-12-01T11:00:00.000Z',
+        },
+      })?.run,
+    ).toMatchObject({ action: 'cleanup_delete', route: 'seed' });
+    expect(
+      lastRunAnswerOf({
+        orgId: 'org-1',
+        run: { id: 'e-2', action: 7, module: 'seed', timestamp: '2026-12-01T11:00:00.000Z' },
+      }),
+    ).toBeUndefined();
     expect(lastRunAnswerOf({ orgId: 7 })).toBeUndefined();
     expect(lastRunAnswerOf({ orgId: 'org-1', run: { id: 'e-1', module: 'seed' } })).toBeUndefined();
     expect(

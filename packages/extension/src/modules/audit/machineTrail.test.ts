@@ -111,6 +111,7 @@ describe('machineTrail', () => {
 
     expect(lastRunOf(trail, [TARGET])).toEqual({
       id: 'cli',
+      action: 'seed_execute',
       module: 'sync',
       outcome: 'partial',
       timestamp: '2026-12-02T10:00:00.000Z',
@@ -145,6 +146,24 @@ describe('machineTrail', () => {
 
     expect(lastRunOf(trail, [TARGET, OTHER.slice(0, 15)])?.id).toBe('cli');
     expect(lastRunOf(trail, [TARGET])?.id).toBe('panel');
+  });
+
+  it('names the action of the last run, so a removal of a seed is not read as a seed', () => {
+    // A removal files under the module of the run it takes back: the module
+    // alone said "seed" of the run that emptied the org again.
+    const store = openStore();
+    const dir = folder();
+    new AuditTrailStore(store).append(entry({ id: 'seed', timestamp: '2026-12-01T10:00:00.000Z' }));
+    new AuditTrailStore(store).append(
+      entry({ id: 'removal', action: 'cleanup_delete', timestamp: '2026-12-01T11:00:00.000Z' }),
+    );
+    const trail = machineTrail(store, { folder: dir, log: () => undefined });
+
+    expect(lastRunOf(trail, [TARGET])).toMatchObject({
+      id: 'removal',
+      action: 'cleanup_delete',
+      module: 'seed',
+    });
   });
 
   it('reads the trail on disk again once a run has added to it', () => {
