@@ -128,6 +128,13 @@ import type {
   GraphDiscoveryDeps,
   ObjectDescribe,
 } from '../src/modules/forge/GraphDiscoveryService.js';
+import {
+  graphWithoutUpsertKeys,
+  keysAsReadOf,
+  keysAsReadSummaryLines,
+  personalUpsertKeysOf,
+  upsertKeysAsReadLines,
+} from '../src/modules/forge/uniquePersonalFields.js';
 import { ForgePlanGenerator } from '../src/modules/forge/ForgePlanGenerator.js';
 import { forgeExecuteOptions } from '../src/modules/forge/ForgeOrchestrator.js';
 import type { GlobalObject } from '../src/modules/checkpoint/checkpointScope.js';
@@ -1475,6 +1482,9 @@ export function adaptDescribe(raw: DescribeSObjectResult): ObjectDescribe {
       // order would wait on it again.
       createable: f.createable !== false,
       updateable: f.updateable !== false,
+      // What the detector is told of a key (`personalFieldsWithKeys`).
+      ...(f.externalId === true ? { externalId: true } : {}),
+      ...(f.unique === true ? { unique: true } : {}),
     })),
     childRelationships: raw.childRelationships.map((c) => ({
       childSObject: c.childSObject,
@@ -1950,6 +1960,7 @@ export function summaryLines(
       (summary.failedReads.length > 0 ? ` (read failed: ${summary.failedReads.join(', ')})` : ''),
     `skipped: ${summary.skippedCount}`,
     `remaps:  ${summary.remapCount}`,
+    ...keysAsReadSummaryLines(summary.keysAsRead, dryRun),
     // Counted as the run sent them; discovery's describes and counts before
     // it are not among them.
     ...(summary.apiCalls !== undefined
@@ -6203,6 +6214,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const graph = classification ? withForgeClassification(shaped, classification, true) : shaped;
   if (classification) for (const line of forgeClassificationLines(classification)) say(line);
   if (args.anonymize) say(anonymizedFieldsLine(anonymizedFieldsOf(graph)));
+  // Under --upsert, a personal External ID goes as read on the rows it keys alone.
+  if (args.upsert && args.anonymize) {
+    const fieldsOf = async (object: string) => (await describe(args.source, object)).fields;
+    const keys = await personalUpsertKeysOf(graph, fieldsOf, args.fieldMappings);
+    for (const line of upsertKeysAsReadLines(keys, args.target)) say(line);
+  }
   const plan = new ForgePlanGenerator().generate(graph);
   say(
     wholeOrg
@@ -7896,7 +7913,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     dryRun: args.dryRun,
     // What the run anonymized, and in which mode (`sandforge.anonymization.mode`):
     // said of a clone of the whole org alone, it went unsaid of a record's.
-    ...anonymizationJson(args, graph),
+    // The personal keys --upsert wrote as read are out of it, named apart.
+    ...anonymizationJson(args, graphWithoutUpsertKeys(graph, counted.keysAsRead)),
+    ...keysAsReadOf(counted.keysAsRead),
     upsert: args.upsert,
     expandOrphans: args.expandOrphans,
     // Whether the run's writes let the target's assignment rules apply.
