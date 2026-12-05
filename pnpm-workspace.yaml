@@ -45,6 +45,12 @@ allowBuilds:
 # jsx-a11y take as a default import: 9.x and 10.x move to 11, whose named export they use,
 # and 3.x stays, for the patterns of this repository's own lint config alone.
 # glob >=14.0.2: GHSA-3g3m-2fjr-6pw4, reached by @vscode/test-cli, mocha and c8 only.
+# minimatch >=11.0.10 since 1.89.0: GHSA-cf2h-pxjq-68xw (quadratic compile, <=11.0.6)
+# and GHSA-c859-jr93-m5j4 (escape() output, <=11.0.7); the 3.x line is out of
+# their range. glob >=14.0.7 <15: GHSA-qxr8-q827-836c (ignore patterns without
+# the braceExpandMax limit, <=14.0.5); 15 is a major nothing here asks for.
+# cross-spawn >=7.1.2 <8: GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh, command
+# and argument injection on Windows batch files; dev only (eslint, execa, foreground-child).
 # rollup >=4.59.0: sourcemap-injection in older 4.x. flatted >=3.4.2: prototype
 # pollution. picomatch, minimatch, rollup, flatted and lodash are devDep-only —
 # they don't ship in the marketplace VSIX. lodash used to: Recharts 2 depended
@@ -54,15 +60,19 @@ overrides:
   'picomatch@<4.0.4': '>=4.0.4'
   'lodash@<4.18.0': '>=4.18.0'
   'minimatch@<3.1.4': '>=3.1.4 <4'
-  'minimatch@>=9.0.0 <11.0.1': '>=11.0.1'
-  'glob@>=9.0.0 <14.0.2': '>=14.0.2'
+  'minimatch@>=9.0.0 <11.0.10': '>=11.0.10'
+  'glob@>=9.0.0 <14.0.7': '>=14.0.7 <15'
+  'cross-spawn@>=7.0.0 <7.1.2': '>=7.1.2 <8'
   'rollup@>=4.0.0 <4.59.0': '>=4.59.0'
   'flatted@<3.4.2': '>=3.4.2'
   # Critical, and it SHIPS: jsforce -> faye -> faye-websocket pulls this in,
   # and esbuild bundles the whole stack into dist/jsforceEntry.js (29 hits on
   # `Sec-WebSocket`, 3 on `/meta/handshake`). Every other advisory in the tree
-  # is dev-only; this one reaches users.
-  'websocket-driver@<0.7.5': '>=0.7.5'
+  # is dev-only; this one reaches users. 0.8.3 since 1.89.0 closes six more,
+  # all server-side (GHSA-9g4r-f5gq-qjrr, -v36f-rjg3-3v46, -c4gv-fww2-jp3r,
+  # -v674-7268-hvqh, -7487-9gcw-9w8w, -j7r2-xppq-m353); faye-websocket 0.11.4
+  # takes websocket-driver >=0.5.1, so faye and jsforce stay where they are.
+  'websocket-driver@<0.8.3': '>=0.8.3'
   # Also shipped, via jsforce's HTTP layer. Patch bump, no API change.
   'form-data@>=4.0.0 <4.0.6': '>=4.0.6'
   'csv-parse@<7.0.2': '>=7.0.2'
