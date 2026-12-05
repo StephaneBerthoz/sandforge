@@ -6,7 +6,10 @@ import { ForgeResults } from './ForgeResults';
 
 /* `t` echoes its key, so any label still hardcoded in the component shows up
    as English prose instead of a key. */
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  // The real module for the rest: the catalogue the error banner's report
+  // part loads its English through starts i18n with it.
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     t: (key: string) => key,
     i18n: { changeLanguage: vi.fn(), language: 'en' },
