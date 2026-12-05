@@ -625,6 +625,35 @@ test('both READMEs link the command-line scripts and say what they run on', () =
   );
 });
 
+/**
+ * Getting Started called the clone and the cleanup "two TypeScript scripts",
+ * the rest "the eight other scripts", and its last line sent readers to "the
+ * ten scripts", while `packages/extension/cli` held sixteen beside the MCP
+ * server and the README said sixteen. No gate read the guide's counts. A count
+ * of the guide, or of the two pages it sends readers to, is the folder's.
+ */
+test('Getting Started counts the command-line scripts as packages/extension/cli holds them', () => {
+  const total = scripts().length;
+  const count = NUMBER_WORDS[total];
+  assert.ok(count, 'more scripts than this gate can spell — extend NUMBER_WORDS');
+  const COUNTED = /\b([A-Za-z]+|\d+)(?: other)?(?: TypeScript| command-line| headless)? scripts\b/g;
+  for (const page of ['getting-started.md', 'launcher-and-home.md', 'connecting-orgs.md']) {
+    const counted = [...read('docs', page).matchAll(COUNTED)]
+      .map((m) => m[1].toLowerCase())
+      .filter((word) => NUMBER_WORDS.includes(word) || /^\d+$/.test(word));
+    assert.deepEqual(
+      counted.filter((word) => word !== count && word !== String(total)),
+      [],
+      `docs/${page} counts the scripts otherwise than the ${count} there are`,
+    );
+  }
+  assert.match(
+    read('docs', 'getting-started.md'),
+    new RegExp(`\\b${count} command-line scripts\\b`),
+    'Getting Started does not say how many command-line scripts there are',
+  );
+});
+
 test('each script row of ci-examples names every flag its --help lists, and no other', () => {
   const table = read('ci-examples', 'README.md');
   const offenders = [];
@@ -884,13 +913,15 @@ test('the guides name the Salesforce CLI import and the Organizations page as th
       });
   }
   assert.deepEqual(offenders, [], `labels no screen shows:\n  ${offenders.join('\n  ')}`);
-  for (const page of ['docs/getting-started.md', 'docs/faq.md']) {
+  for (const page of ['docs/getting-started.md', 'docs/connecting-orgs.md', 'docs/faq.md']) {
     assert.ok(
       read(...page.split('/')).includes(`**${label('auth.sfdxImport')}**`),
       `${page} does not name the import as the page labels it`,
     );
   }
-  assert.ok(read('docs', 'getting-started.md').includes(`The ${label('org.title')} page`));
+  // The steps on the page itself moved out of the guide, to the page on connecting orgs.
+  assert.ok(read('docs', 'connecting-orgs.md').includes(`The ${label('org.title')} page`));
+  assert.ok(read('docs', 'getting-started.md').includes(`the ${label('org.title')} page`));
 });
 
 /**

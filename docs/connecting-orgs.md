@@ -1,0 +1,36 @@
+# Connecting orgs
+
+Every SandForge panel works on the orgs registered on its Organizations page. [Getting Started](getting-started.md) connects the first one from the launcher; this page has every way in, and what an org's card says once it is there.
+
+## The Organizations page
+
+1. Open **Organizations** from the tools at the foot of the launcher, or pick **New organization...** at the bottom of the org switcher
+2. The Organizations page shows a connection banner with its two ways to connect, Username/Password, JWT and Device Flow folded under **More methods** (JWT and Device Flow need a connected app of your own). As the page opens it says whether the Salesforce CLI answers on this machine, which Import from Salesforce CLI and Log in with your browser both run on:
+   - **Import from Salesforce CLI** -- Imports orgs already authenticated via Salesforce CLI (fastest option)
+   - **Log in with your browser** -- Opens a browser window for the standard OAuth web flow. The alias is optional: without one, the org is named by its own name, or its Organization Id, never by your username
+   - **Username/Password** -- Direct login with username, password, and security token
+   - **JWT** -- JWT bearer flow through `sf org login jwt`: the consumer key of a connected app or external client app that holds your certificate, a username pre-authorized on it, and the path of the private key file
+   - **Device Flow** -- OAuth device flow: SandForge shows a code, opens the Salesforce page to enter it on, and waits up to ten minutes for your approval. It needs your own external client app with the device flow enabled
+3. Click **Import from Salesforce CLI** to import your existing CLI-authenticated orgs automatically. When the CLI holds no org, the page says so and opens the Log in with your browser form instead
+4. After the first org connects, a card offers to fill it with demo data (Seed on that org, as the launcher's **Fill** opens it) or to clone a record into it from another org (Forge). A Partial Copy, a Full sandbox or one you marked **Staging** is offered **Bring \<alias\> back into service** in place of the demo data
+5. Once connected, your org appears as a card with its alias, type badge, and status dot; the card of the current org, the one every panel works on, reads **Current org**, and a sandbox whose refresh SandForge noticed offers **Bring back into service**, which opens Back into service on it. The badge reads PROD, SCRATCH or DEVELOPER (a Developer Edition org), STAGING (a sandbox you marked **Staging** in its **Edit** dialog, where Production Guard asks before every delete), the kind of a sandbox (DEV, DEV PRO, PARTIAL or FULL, or SANDBOX when the kind is not known; read as the sandbox connects and as the first SandForge view of a window checks it, from the list of sandboxes of its production org when that org is connected too, else deduced from its data storage, which the card then says), or, for a sandbox or a Developer Edition org, an environment tag you gave it such as UAT or QA
+
+> **Tip:** Forge refuses to write to a Production org, or to any org it cannot tell is a sandbox, a scratch org or a Developer Edition org; so do a Frozen Dataset load and Checkpoints. The writes of Seed, Sync, Autopilot and DataOps go through Production Guard, which asks for your confirmation before any write to a Production org and blocks DELETE there.
+
+## Login URL and My Domain
+
+Log in with your browser, Username/Password, JWT and Device Flow log in through `login.salesforce.com` or `test.salesforce.com`, picked in **Login URL**. For an org that blocks both, pick **Custom domain (My Domain)…** and type its login URL, as Setup → My Domain shows it (for example `https://yourcompany--uat.sandbox.my.salesforce.com`).
+
+A My Domain host (`*.my.salesforce.com`) and `*.force.com` or `*.cloudforce.com` hosts are accepted, the domain alone, with nothing after it. The page says why it refuses any other address before anything is sent, and the extension checks it again.
+
+## JWT and Device Flow
+
+JWT and Device Flow leave the session with the Salesforce CLI, as Import from Salesforce CLI does: SandForge adds the one org you signed in to, and the CLI refreshes its session from then on. For JWT, SandForge passes the path of the private key file to `sf org login jwt` and never opens the file; the path must be absolute.
+
+The Salesforce CLI has had no device command since 2.119.8, and Salesforce blocks the device flow for the CLI's own connected app, so SandForge asks Salesforce for the code itself, then hands the approved session to the CLI with `sf org login sfdx-url`. The app must grant the `refresh_token` scope and accept the refresh token without the consumer secret, since the CLI refreshes the session with the consumer key alone.
+
+Salesforce no longer lets a connected app enable the device flow, and from 30 November 2026 accepts it only from a local external client app with a localhost callback URL. **Cancel sign-in** stops the wait.
+
+## An org on another Salesforce cloud
+
+An org on another Salesforce cloud (for example Government Cloud Plus, on `salesforce.mil`) is added in two steps: authenticate it with `sf org login web --instance-url <url>`, then click **Import from Salesforce CLI**.

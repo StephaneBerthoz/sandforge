@@ -5,17 +5,19 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Documentation gate for the "First Launch" section.
+ * Documentation gate for Getting Started and the two pages it sends readers
+ * to: the launcher and Home, and the ways to connect an org.
  *
- * The section described a Home dashboard with a bento grid, quick actions and
- * a getting-started card — a surface that has no launcher entry and no
- * `sandforge.open*` command, so no reader ever saw it on first click. Nothing
- * failed, because prose is not compiled. This file compiles it: the section is
- * checked against the two sources of truth it paraphrases — the launcher's own
- * lists and the module command table — so the next module added to the
- * sidebar, or the day `home` finally gets a command, breaks the doc loudly.
+ * The guide was a reference: 3,807 words, a paragraph of 475 on Home alone,
+ * and two counts of the command-line scripts that had gone stale, linked
+ * first from the README, Help and the site. It now walks a first fill in ten
+ * minutes, and what it no longer says lives in `launcher-and-home.md` and
+ * `connecting-orgs.md`. This file holds the guide to that length, and holds
+ * those two pages to the sources they paraphrase — the launcher's own lists,
+ * the hero's rule and the labels the panel shows — so the next module added to
+ * the sidebar, or a hero that words its step otherwise, breaks the doc loudly.
  *
- * `docs/` is not a workspace package, so this sits beside the document it
+ * `docs/` is not a workspace package, so this sits beside the documents it
  * guards rather than in a package suite — which also means `pnpm test` does
  * not sweep it up. Run it explicitly, from the repo root:
  *
@@ -31,11 +33,24 @@ const read = (relativePath: string): string =>
   readFileSync(resolve(REPO_ROOT, relativePath), 'utf8').replace(/\r\n/g, '\n');
 
 const GUIDE = read('docs/getting-started.md');
+const LAUNCHER = read('docs/launcher-and-home.md');
+const CONNECTING = read('docs/connecting-orgs.md');
+const PAGES = {
+  'docs/getting-started.md': GUIDE,
+  'docs/launcher-and-home.md': LAUNCHER,
+  'docs/connecting-orgs.md': CONNECTING,
+};
 const SIDE_PANEL = read('packages/webview/src/SidePanel.tsx');
+const HOME_PAGE = read('packages/webview/src/pages/Home/HomePage.tsx');
+const HERO_FOR = read('packages/webview/src/navigation/heroFor.ts');
 const NAV_GROUPS_SRC = read('packages/webview/src/navigation/navGroups.tsx');
 const EN = JSON.parse(read('packages/webview/src/i18n/locales/en.json')) as {
   nav: Record<string, string>;
   sidePanel: { group: Record<string, string>; needsSecondOrg: string };
+  home: {
+    hero: Record<string, string>;
+    checkpoint: Record<string, string>;
+  };
 };
 const MODULE_COMMANDS_SRC = read('packages/extension/src/composition/moduleCommands.ts');
 const SHORTCUTS_SRC = read('packages/webview/src/hooks/useGlobalShortcuts.ts');
@@ -113,11 +128,11 @@ const labelsFor = (arrayName: string): string[] =>
     return label;
   });
 
-/** The body of a `## ` section, up to the next one. */
-function section(heading: string): string {
-  const start = GUIDE.indexOf(`## ${heading}\n`);
+/** The body of a page's `## ` section, up to the next one. */
+function section(page: string, heading: string): string {
+  const start = page.indexOf(`## ${heading}\n`);
   expect(start, `"## ${heading}" section missing`).toBeGreaterThan(-1);
-  const rest = GUIDE.slice(start);
+  const rest = page.slice(start);
   const end = rest.indexOf('\n## ', 1);
   return end === -1 ? rest : rest.slice(0, end);
 }
@@ -125,139 +140,277 @@ function section(heading: string): string {
 /** The bullet whose label is `- **<name>**`. */
 function bullet(body: string, name: string): string {
   const line = body.split('\n').find((l) => l.startsWith(`- **${name}**`));
-  expect(line, `"- **${name}**" bullet missing from the First Launch section`).toBeDefined();
+  expect(line, `"- **${name}**" bullet missing from the launcher section`).toBeDefined();
   return line as string;
 }
 
+/**
+ * A label of the catalogue as a page writes it: an interpolation
+ * (`{{alias}}`) as the placeholder a reader replaces (`\<alias\>`).
+ */
+const asWritten = (label: string): string => label.replace(/\{\{(\w+)\}\}/g, '\\<$1\\>');
+
+/** The anchor GitHub gives a heading, as `doc-links.test.mjs` computes it. */
+const slugOf = (heading: string): string =>
+  heading
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*`]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M}\p{Pc} -]/gu, '')
+    .replace(/ /g, '-');
+
+/** The longest a paragraph or a list item of the guide may run, in words. */
+const LONGEST_PARAGRAPH = 80;
+
+/** The most words the guide may hold, code left out: about ten minutes of reading. */
+const MOST_WORDS = 850;
+
+/** The words a reader reads: link targets, code blocks and list markers left out. */
+const wordsOf = (text: string): string[] =>
+  text
+    .replace(/\]\([^)]*\)/g, ']')
+    .split(/\s+/)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word));
+
+/**
+ * The guide's paragraphs and list items, each a block a reader takes in one
+ * go: headings, images, rules and code blocks left out.
+ */
+function paragraphsOf(page: string): string[] {
+  const blocks = page
+    .replace(/^```[\s\S]*?^```/gm, '')
+    .split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .filter((block) => block !== '' && !/^(?:#|!\[|---$|\|)/.test(block));
+  return blocks.flatMap((block) =>
+    /^(?:[-*]|\d+\.) /.test(block)
+      ? block.split(/\n(?=(?:[-*]|\d+\.) )/).map((item) => item.replace(/^(?:[-*]|\d+\.) /, ''))
+      : [block],
+  );
+}
+
 describe('docs/getting-started.md', () => {
-  it('references only screenshots that exist on disk', () => {
-    const referenced = [...GUIDE.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => m[1]);
-    expect(referenced.length).toBeGreaterThan(0);
-    const dangling = referenced.filter((rel) => !existsSync(resolve(DOCS_DIR, rel)));
+  it('references only screenshots that exist on disk, as do the two pages it sends readers to', () => {
+    const referenced = Object.entries(PAGES).flatMap(([page, text]) =>
+      [...text.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => ({ page, image: m[1] })),
+    );
+    // Positive control: the guide and the launcher's page show what they describe.
+    expect(new Set(referenced.map(({ page }) => page)).size).toBe(2);
+    const dangling = referenced.filter(({ image }) => !existsSync(resolve(DOCS_DIR, image)));
     expect(dangling).toEqual([]);
   });
 
-  describe('First Launch', () => {
-    const body = section('First Launch');
+  it('reads in about ten minutes: no paragraph past 80 words, the page within 850', () => {
+    // A paragraph of 475 words on Home and one of 211 on the hero made it a
+    // reference; what they said is on the launcher's page now.
+    const paragraphs = paragraphsOf(GUIDE);
+    // Positive control: the walk reads the steps one by one.
+    expect(paragraphs.some((p) => p.startsWith('Click **Execute Forge**'))).toBe(true);
+    const long = paragraphs
+      .map((p) => ({ words: wordsOf(p).length, opens: p.slice(0, 60) }))
+      .filter(({ words }) => words > LONGEST_PARAGRAPH);
+    expect(long).toEqual([]);
+    const words = wordsOf(GUIDE.replace(/^```[\s\S]*?^```/gm, '').replace(/^!\[.*$/gm, ''));
+    expect(words.length).toBeLessThanOrEqual(MOST_WORDS);
+  });
 
-    it('lists the launcher’s groups in its order, each with its modules in theirs', () => {
-      // Positive control: the launcher draws its modules from NAV_GROUPS.
-      expect(SIDE_PANEL).toMatch(/NAV_GROUPS\.map\(/);
-      const groups = navGroups();
-      expect(groups).toHaveLength(5);
-      const at = groups.map((group) => {
-        const heading = EN.sidePanel.group[group.id];
-        expect(heading, `sidePanel.group.${group.id} missing from en.json`).toBeDefined();
-        const line = bullet(body, heading);
-        const positions = group.rows.map(({ id }) => {
-          const label = NAV_LABELS[id];
-          expect(label, `nav.${id} missing from en.json`).toBeDefined();
-          expect(line, `module "${label}" missing from the ${heading} group`).toContain(label);
-          return line.indexOf(label);
-        });
-        expect(positions).toEqual([...positions].sort((a, b) => a - b));
-        return body.indexOf(line);
-      });
-      expect(at).toEqual([...at].sort((a, b) => a - b));
-    });
+  it('sends the reader to the launcher’s page and the connection page', () => {
+    expect(section(GUIDE, 'Connect Your Org')).toContain('](connecting-orgs.md)');
+    expect(section(GUIDE, 'Connect Your Org')).toContain('](launcher-and-home.md)');
+    expect(LAUNCHER).toContain('](getting-started.md)');
+    expect(CONNECTING).toContain('](getting-started.md)');
+  });
 
-    it('says when a module is listed only under a condition', () => {
-      const conditioned = navGroups().flatMap((group) =>
-        group.rows
-          .filter((row) => row.shownWhen !== undefined)
-          .map((row) => ({ group: group.id, ...row })),
-      );
-      // Positive control: Back into service, once a sandbox is registered.
-      expect(conditioned.map((row) => row.id)).toContain('recovery');
-      for (const row of conditioned) {
-        expect(row.shownWhen).toBe('sandboxRegistered');
-        expect(bullet(body, EN.sidePanel.group[row.group])).toMatch(
-          new RegExp(`${NAV_LABELS[row.id]}, listed once a sandbox is registered`),
-        );
-      }
-    });
+  it('keeps the anchors Help and the other pages link to', () => {
+    // Help's Organizations section has linked #connect-your-org since 1.4x,
+    // and every published version still does; the FAQ links the fill.
+    const HELP = read('packages/webview/src/pages/Help/HelpPage.tsx');
+    const linked = new Set(
+      [HELP, read('docs/faq.md'), read('README.md'), LAUNCHER, CONNECTING].flatMap((text) =>
+        [...text.matchAll(/getting-started\.md#([\w-]+)/g)].map((m) => m[1]),
+      ),
+    );
+    // Positive control: Help's link is read.
+    expect(linked).toContain('connect-your-org');
+    expect(linked).toContain('one-empty-org-fill-it-with-seed');
+    const anchors = [...GUIDE.matchAll(/^#{1,6} +(.+?) *$/gm)].map((m) => slugOf(m[1]));
+    expect([...linked].filter((anchor) => !anchors.includes(anchor))).toEqual([]);
+  });
 
-    it('says what stands under Copy between orgs while fewer than two orgs are connected', () => {
-      expect(SIDE_PANEL).toContain("t('sidePanel.needsSecondOrg')");
-      expect(bullet(body, EN.sidePanel.group.copy)).toContain(`**${EN.sidePanel.needsSecondOrg}**`);
-    });
-
-    it('says what stands under Fill an org and under Automate beside their modules', () => {
-      const ROWS = read('packages/webview/src/navigation/launcherRows.tsx');
-      // Positive control: the launcher draws each row under its group, with these words.
-      expect(SIDE_PANEL).toMatch(/group\.id === 'fill' && \(\s*<AgentforceTestDataRow/);
-      expect(SIDE_PANEL).toMatch(/group\.id === 'automate' && <AgentSetupRow \/>/);
-      expect(ROWS).toContain("t('sidePanel.agentforceTestData')");
-      expect(ROWS).toContain("t('sidePanel.agent.title')");
-      const strings = EN.sidePanel as unknown as {
-        agentforceTestData: string;
-        agent: { title: string };
-      };
-
-      expect(bullet(body, EN.sidePanel.group.fill)).toContain(`**${strings.agentforceTestData}**`);
-      expect(bullet(body, EN.sidePanel.group.automate)).toContain(`**${strings.agent.title}**`);
-      expect(bullet(body, EN.sidePanel.group.automate)).toContain('(mcp.md)');
-    });
-
-    it('names no section the launcher no longer has', () => {
-      for (const gone of [
-        'Advanced',
-        'Modules',
-        'Orgs / Ops',
-        'Open Full UI',
-        'Running / Last Operation',
-      ]) {
-        expect(body, gone).not.toContain(`- **${gone}**`);
-      }
-      expect(body).not.toContain('Open Full UI');
-      expect(body).not.toContain(NAV_LABELS.grappe);
-    });
-
-    it('lists every tool the launcher renders', () => {
-      const line = bullet(body, 'Tools');
-      for (const label of labelsFor('TOOL_ITEMS')) {
-        expect(line, `tool "${label}" missing`).toContain(label);
-      }
-    });
-
-    it('presents Home as the button beside the mark, which the launcher draws there', () => {
-      // Positive control: the button beside the mark is named nav.home.
-      expect(SIDE_PANEL).toMatch(
-        /data-testid="sidepanel-brand"[\s\S]*?\{t\('nav\.home'\)\}[\s\S]*?<\/div>/,
-      );
-      expect(bullet(body, NAV_LABELS.home)).toContain('Beside the SandForge mark');
-      expect(bullet(body, 'Tools')).not.toContain(NAV_LABELS.home);
-    });
-
-    it('documents the Ctrl+K route for as long as `home` has no module command', () => {
-      const hasHomeCommand = /moduleId: 'home'/.test(MODULE_COMMANDS_SRC);
-      if (hasHomeCommand) {
-        // `home` became a real command: the "in-panel only" wording is now a
-        // lie and the section has to be rewritten around the new entry point.
-        expect(body).not.toMatch(/in-panel view only/);
-      } else {
-        expect(body).toMatch(/\bHome\b/);
-        expect(body).toMatch(/Ctrl\+K/);
-        // Both in-panel routes, not just the palette. The section called the
-        // palette "the one way in" while the chord map has bound `h` to home
-        // since chords existed, so the sentence sent readers the long way
-        // round and the gate did not notice: it only looked for "Ctrl+K".
-        const chordsHome = /\bh:\s*'home'/.test(SHORTCUTS_SRC);
-        if (chordsHome) {
-          expect(body).not.toMatch(/the one way in/);
-          expect(body).toMatch(/`G`/);
-        }
-      }
-    });
+  it('says what the launcher and Home offer once the seed is done, as they word it', () => {
+    // Positive control: the launcher draws both steps with these keys.
+    expect(SIDE_PANEL).toContain("t('home.hero.takeCheckpoint', { alias: hero.alias })");
+    expect(SIDE_PANEL).toContain("t('home.hero.checkpointTaken', { alias: hero.alias, age })");
+    const step = GUIDE.split('\n').find((line) => /^5\. /.test(line)) ?? '';
+    for (const label of [
+      EN.home.hero.takeCheckpoint,
+      EN.home.hero.checkpointTaken,
+      EN.home.checkpoint.rewind,
+      EN.home.hero.fillAgain,
+    ]) {
+      expect(step).toContain(`**${asWritten(label)}**`);
+    }
   });
 });
 
-describe('the org card of "Connect Your Org"', () => {
+describe('docs/launcher-and-home.md', () => {
+  const body = section(LAUNCHER, 'The launcher');
+
+  it('lists the launcher’s groups in its order, each with its modules in theirs', () => {
+    // Positive control: the launcher draws its modules from NAV_GROUPS.
+    expect(SIDE_PANEL).toMatch(/NAV_GROUPS\.map\(/);
+    const groups = navGroups();
+    expect(groups).toHaveLength(5);
+    const at = groups.map((group) => {
+      const heading = EN.sidePanel.group[group.id];
+      expect(heading, `sidePanel.group.${group.id} missing from en.json`).toBeDefined();
+      const line = bullet(body, heading);
+      const positions = group.rows.map(({ id }) => {
+        const label = NAV_LABELS[id];
+        expect(label, `nav.${id} missing from en.json`).toBeDefined();
+        expect(line, `module "${label}" missing from the ${heading} group`).toContain(label);
+        return line.indexOf(label);
+      });
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
+      return body.indexOf(line);
+    });
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it('says when a module is listed only under a condition', () => {
+    const conditioned = navGroups().flatMap((group) =>
+      group.rows
+        .filter((row) => row.shownWhen !== undefined)
+        .map((row) => ({ group: group.id, ...row })),
+    );
+    // Positive control: Back into service, once a sandbox is registered.
+    expect(conditioned.map((row) => row.id)).toContain('recovery');
+    for (const row of conditioned) {
+      expect(row.shownWhen).toBe('sandboxRegistered');
+      expect(bullet(body, EN.sidePanel.group[row.group])).toMatch(
+        new RegExp(`${NAV_LABELS[row.id]}, listed once a sandbox is registered`),
+      );
+    }
+  });
+
+  it('says what stands under Copy between orgs while fewer than two orgs are connected', () => {
+    expect(SIDE_PANEL).toContain("t('sidePanel.needsSecondOrg')");
+    expect(bullet(body, EN.sidePanel.group.copy)).toContain(`**${EN.sidePanel.needsSecondOrg}**`);
+  });
+
+  it('says what stands under Fill an org and under Automate beside their modules', () => {
+    const ROWS = read('packages/webview/src/navigation/launcherRows.tsx');
+    // Positive control: the launcher draws each row under its group, with these words.
+    expect(SIDE_PANEL).toMatch(/group\.id === 'fill' && \(\s*<AgentforceTestDataRow/);
+    expect(SIDE_PANEL).toMatch(/group\.id === 'automate' && <AgentSetupRow \/>/);
+    expect(ROWS).toContain("t('sidePanel.agentforceTestData')");
+    expect(ROWS).toContain("t('sidePanel.agent.title')");
+    const strings = EN.sidePanel as unknown as {
+      agentforceTestData: string;
+      agent: { title: string };
+    };
+
+    expect(bullet(body, EN.sidePanel.group.fill)).toContain(`**${strings.agentforceTestData}**`);
+    expect(bullet(body, EN.sidePanel.group.automate)).toContain(`**${strings.agent.title}**`);
+    expect(bullet(body, EN.sidePanel.group.automate)).toContain('(mcp.md)');
+  });
+
+  it('names no section the launcher no longer has', () => {
+    for (const gone of [
+      'Advanced',
+      'Modules',
+      'Orgs / Ops',
+      'Open Full UI',
+      'Running / Last Operation',
+    ]) {
+      expect(body, gone).not.toContain(`- **${gone}**`);
+    }
+    expect(body).not.toContain('Open Full UI');
+    expect(body).not.toContain(NAV_LABELS.grappe);
+  });
+
+  it('lists every tool the launcher renders', () => {
+    const line = bullet(body, 'Tools');
+    for (const label of labelsFor('TOOL_ITEMS')) {
+      expect(line, `tool "${label}" missing`).toContain(label);
+    }
+  });
+
+  it('presents Home as the button beside the mark, which the launcher draws there', () => {
+    // Positive control: the button beside the mark is named nav.home.
+    expect(SIDE_PANEL).toMatch(
+      /data-testid="sidepanel-brand"[\s\S]*?\{t\('nav\.home'\)\}[\s\S]*?<\/div>/,
+    );
+    expect(bullet(body, NAV_LABELS.home)).toContain('Beside the SandForge mark');
+    expect(bullet(body, 'Tools')).not.toContain(NAV_LABELS.home);
+  });
+
+  it('says the hero moves on from the fill as heroFor reads it, in the launcher’s words', () => {
+    const hero = section(LAUNCHER, 'The hero');
+    // The runs that fill an org, as the rule reads them from the last run's action.
+    const fills = /const FILL_ACTIONS: ReadonlySet<string> = new Set\(\[([^\]]*)\]\)/.exec(
+      HERO_FOR,
+    )?.[1];
+    expect(fills, 'FILL_ACTIONS moved — re-point this test').toBeDefined();
+    expect([...(fills ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1])).toEqual([
+      'seed_execute',
+      'frozen_load',
+    ]);
+    expect(hero).toContain('a Seed or a Frozen Dataset load');
+    for (const label of [
+      EN.home.hero.takeCheckpoint,
+      EN.home.hero.checkpointTaken,
+      EN.home.checkpoint.rewind,
+      EN.home.hero.fillAgain,
+    ]) {
+      expect(hero).toContain(`**${asWritten(label)}**`);
+    }
+    // Rule 0: nothing in its place while what the org received is read.
+    expect(HERO_FOR).toContain("if ('pending' in history) return { kind: 'none' };");
+    expect(hero).toMatch(/While that is read, no hero shows/);
+  });
+
+  it('says the hero’s why where Home shows it, and no recommendation card', () => {
+    // Positive control: Home draws the why under the fill and under Forge.
+    expect(HOME_PAGE.match(/\{why && <SmartActionWhy recommendation=\{why\} \/>\}/g)).toHaveLength(
+      2,
+    );
+    expect(HOME_PAGE).not.toMatch(/<SmartActionCard\b/);
+    const home = section(LAUNCHER, 'Home');
+    expect(home).toMatch(/- \*\*Why\*\*, under \*\*Fill \\<alias\\> with demo data\*\*/);
+    expect(LAUNCHER).not.toMatch(/Recommended action|Its recommendation offers/);
+  });
+
+  it('documents the Ctrl+K route for as long as `home` has no module command', () => {
+    const home = section(LAUNCHER, 'Home');
+    const hasHomeCommand = /moduleId: 'home'/.test(MODULE_COMMANDS_SRC);
+    if (hasHomeCommand) {
+      // `home` became a real command: the "in-panel only" wording is now a
+      // lie and the section has to be rewritten around the new entry point.
+      expect(home).not.toMatch(/in-panel view only/);
+    } else {
+      expect(home).toMatch(/\bHome\b/);
+      expect(home).toMatch(/Ctrl\+K/);
+    }
+    // Both in-panel routes, not just the palette. The section called the
+    // palette "the one way in" while the chord map has bound `h` to home
+    // since chords existed, so the sentence sent readers the long way
+    // round and the gate did not notice: it only looked for "Ctrl+K".
+    if (/\bh:\s*'home'/.test(SHORTCUTS_SRC)) {
+      expect(home).not.toMatch(/the one way in/);
+      expect(home).toMatch(/`G`/);
+      expect(home).toMatch(/Ctrl\+K/);
+    }
+  });
+});
+
+describe('the org card of docs/connecting-orgs.md', () => {
   /** The labels a type badge can read, as `orgTypeLabel` takes them from the catalogue. */
   const BADGES = Object.values(
     (
       JSON.parse(read('packages/webview/src/i18n/locales/en.json')) as {
-        sidePanel: { orgType: Record<string, string> };
+        common: { orgType: Record<string, string> };
       }
     ).common.orgType,
   );
@@ -273,7 +426,7 @@ describe('the org card of "Connect Your Org"', () => {
   it('names every badge the card can show, and no other', () => {
     // The guide promised "PROD/SBX": no badge reads SBX, and a sandbox is
     // shown by its kind.
-    const step = GUIDE.split('\n').find((line) => /^\d\. Once connected/.test(line));
+    const step = CONNECTING.split('\n').find((line) => /^\d\. Once connected/.test(line));
     expect(step, 'the step that shows the org card').toBeDefined();
     expect(TAGS.length).toBeGreaterThan(3);
 

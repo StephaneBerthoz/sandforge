@@ -131,3 +131,31 @@ test('every relative link of the published pages reaches its file and its anchor
   assert.ok(followed > 100, `only ${followed} links followed — the walk reads no link`);
   assert.deepEqual(broken, [], `links that land nowhere:\n  ${broken.join('\n  ')}`);
 });
+
+/**
+ * Help ends each of its sections on a page of these docs, at times on a
+ * heading of it, and every published version of the extension keeps the link
+ * it shipped with: Organizations has sent readers to Getting Started's
+ * "Connect Your Org" since Help linked the docs. Help's own test reads these
+ * links too, but in the webview's suite, which a change to the docs alone does
+ * not run: a heading renamed here would send the readers of every version to
+ * the top of the page.
+ */
+test('every page and heading Help links to is there', () => {
+  const help = readFileSync(
+    join(repoRoot, 'packages', 'webview', 'src', 'pages', 'Help', 'HelpPage.tsx'),
+    'utf8',
+  );
+  const guides = [...help.matchAll(/\bguide: '([^']+)'/g)].map((m) => m[1]);
+  // Positive control: the sections' guides are read, the anchored one among them.
+  assert.ok(guides.length > 10, `only ${guides.length} guides read — re-point this gate`);
+  assert.ok(guides.includes('getting-started.md#connect-your-org'), 'Help links elsewhere now');
+  const broken = [];
+  for (const guide of guides) {
+    const [path, anchor] = guide.split('#');
+    const target = join(docsDir, path);
+    if (!existsSync(target)) broken.push(`${guide}: no such file`);
+    else if (anchor && !anchorsOf(target).has(anchor)) broken.push(`${guide}: no such heading`);
+  }
+  assert.deepEqual(broken, [], `Help links that land nowhere:\n  ${broken.join('\n  ')}`);
+});
