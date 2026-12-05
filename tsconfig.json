@@ -1,13 +1,7 @@
 {
-  "extends": "./packages/extension/tsconfig.scripts.json",
-  "include": [
-    "packages/extension/cli/**/*.ts",
-    "packages/extension/tools/**/*.ts",
-    "packages/extension/src/**/*.ts"
-  ],
+  "extends": "./tsconfig.base.json",
+  "files": [],
   "compilerOptions": {
-    "rootDir": ".",
-    "typeRoots": ["./packages/extension/node_modules/@types"],
     "paths": {
       "@sandforge/shared": ["./packages/shared/src/index.ts"]
     }
