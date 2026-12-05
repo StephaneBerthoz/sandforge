@@ -12,11 +12,16 @@
  *
  * Here:
  * - each of the six commands has its table;
- * - every class the modules sync, seed, forge, frozendataset and dataops
- *   export for a refusal — its name says it refuses (`Refused`, `Refusal`,
- *   `Gate`, `Guard`, `Exceeded`, `NotPassed`), or it extends one that does —
- *   is played by a row (`refusalClass: '<Class>'`) or exempted with why
- *   (`EXEMPT_REFUSAL_CLASSES`); a name no module exports is neither;
+ * - every error class the modules sync, seed, forge, frozendataset and
+ *   dataops export — one that extends `Error`, or a class that does — is
+ *   played by a row (`refusalClass: '<Class>'`), exempted as a refusal no
+ *   table plays (`EXEMPT_REFUSAL_CLASSES`), or named no refusal
+ *   (`NOT_REFUSAL_CLASSES`), with why, and in one of the three alone; a class
+ *   whose name says it refuses (`Refused`, `Refusal`, `Gate`, `Guard`,
+ *   `Exceeded`, `NotPassed`) is never named no refusal; a name no module
+ *   exports is in none. Read by those words alone, 11 of the 40 were found:
+ *   a reload refused before it wrote, a load's configuration, a sample past
+ *   what it holds were refusals no row played and no exemption named;
  * - each script ends an error thrown out of its `main` as the helper ends a
  *   run in this process;
  * - the codes the "Exit codes" of each script's `--help` lists are codes of
@@ -79,35 +84,78 @@ export function refusalClassesOf(classes) {
   return refusing;
 }
 
+/** The errors of the language a class may extend. */
+const LANGUAGE_ERRORS = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+  'AggregateError',
+]);
+
+/**
+ * The classes of `classes` that are errors: each that extends one of the
+ * language's, a class named as an error (`SfSessionError`), or one that is
+ * itself an error here.
+ */
+export function errorClassesOf(classes) {
+  const errors = new Set();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const { name, parent } of classes) {
+      if (errors.has(name)) continue;
+      if (LANGUAGE_ERRORS.has(parent) || /Error$/.test(parent) || errors.has(parent)) {
+        errors.add(name);
+        grew = true;
+      }
+    }
+  }
+  return errors;
+}
+
+/**
+ * Each error class neither played, exempted nor named no refusal, each named
+ * in two of them, each named no refusal whose name says it refuses, and each
+ * name no module exports as an error class, as a line.
+ */
+export function unaccountedOf(errors, refusing, { played, exempt, notRefusal }) {
+  const said = [];
+  for (const name of [...errors].sort()) {
+    const lists = [
+      played.has(name) && 'a row plays it',
+      exempt.has(name) && 'EXEMPT_REFUSAL_CLASSES exempts it',
+      notRefusal.has(name) && 'NOT_REFUSAL_CLASSES names it no refusal',
+    ].filter(Boolean);
+    if (lists.length === 0) {
+      said.push(
+        `${name}: no row plays it, EXEMPT_REFUSAL_CLASSES does not say why no table does, ` +
+          'and NOT_REFUSAL_CLASSES does not say why it is no refusal',
+      );
+    } else if (lists.length > 1) {
+      said.push(`${name}: ${lists.join(', and ')}`);
+    }
+    if (notRefusal.has(name) && refusing.has(name)) {
+      said.push(`${name}: its name says it refuses, and NOT_REFUSAL_CLASSES names it no refusal`);
+    }
+  }
+  for (const name of [...new Set([...played, ...exempt, ...notRefusal])].sort()) {
+    if (!errors.has(name)) said.push(`${name}: no module exports an error class of that name`);
+  }
+  return said;
+}
+
 /** The classes the rows of a table play. */
 export function playedClassesOf(text) {
   return [...text.matchAll(/refusalClass: '(\w+)'/g)].map(([, name]) => name);
 }
 
-/** The classes `EXEMPT_REFUSAL_CLASSES` exempts, by the keys of its object. */
-export function exemptClassesOf(text) {
-  const start = text.indexOf('export const EXEMPT_REFUSAL_CLASSES');
+/** The classes `EXEMPT_REFUSAL_CLASSES`, or another such object, names, by its keys. */
+export function exemptClassesOf(text, object = 'EXEMPT_REFUSAL_CLASSES') {
+  const start = text.indexOf(`export const ${object}:`);
   if (start === -1) return [];
   const body = text.slice(text.indexOf('{', start), text.indexOf('\n};', start));
   return [...body.matchAll(/^ {2}(\w+):/gm)].map(([, name]) => name);
-}
-
-/** Each class that refuses and is neither played nor exempted, and each name that is no such class, as a line. */
-export function unplayedOf(refusing, played, exempt) {
-  const said = [];
-  for (const name of [...refusing].sort()) {
-    if (!played.has(name) && !exempt.has(name)) {
-      said.push(`${name}: no row of a table plays it, and EXEMPT_REFUSAL_CLASSES does not say why`);
-    }
-    if (played.has(name) && exempt.has(name)) {
-      said.push(`${name}: a row plays it, and EXEMPT_REFUSAL_CLASSES exempts it too`);
-    }
-  }
-  for (const name of [...new Set([...played, ...exempt])].sort()) {
-    if (!refusing.has(name))
-      said.push(`${name}: no module exports a class of that name that refuses`);
-  }
-  return said;
 }
 
 /** The codes of the table at the head of `exitCodes.ts`: ` *   0  …`, ` *   129, 130, 143  …`. */
@@ -203,12 +251,13 @@ test('each of the six commands has its table of refusals, played by the helper',
   }
 });
 
-test('every refusal class the modules export is played by a row, or exempted with why', () => {
+test('every error class the modules export is played by a row, exempted, or named no refusal, with why', () => {
   const classes = MODULES.flatMap((module) =>
     sourcesUnder(join(extension, 'src', 'modules', module)).flatMap((path) =>
       exportedClasses(readFileSync(path, 'utf8')),
     ),
   );
+  const errors = errorClassesOf(classes);
   const refusing = refusalClassesOf(classes);
   const played = new Set(
     COMMANDS.flatMap((command) =>
@@ -217,15 +266,16 @@ test('every refusal class the modules export is played by a row, or exempted wit
       ),
     ),
   );
-  const exempt = new Set(
-    exemptClassesOf(readFileSync(join(cli, 'testing', 'refusalContract.ts'), 'utf8')),
-  );
+  const helper = readFileSync(join(cli, 'testing', 'refusalContract.ts'), 'utf8');
+  const exempt = new Set(exemptClassesOf(helper));
+  const notRefusal = new Set(exemptClassesOf(helper, 'NOT_REFUSAL_CLASSES'));
 
-  assert.ok(
-    refusing.size >= 10,
-    `only ${refusing.size} refusal classes found: the scan reads nothing`,
-  );
-  assert.deepEqual(unplayedOf(refusing, played, exempt), []);
+  // Named by what they say, the refusals were 11 of the 40 error classes:
+  // a reload refused before it wrote, a load's configuration, the salt of a
+  // pseudonymization, a sample past what it holds went unread.
+  assert.ok(errors.size >= 40, `only ${errors.size} error classes found: the scan reads nothing`);
+  assert.ok(refusing.size >= 10, `only ${refusing.size} of them say they refuse`);
+  assert.deepEqual(unaccountedOf(errors, refusing, { played, exempt, notRefusal }), []);
 });
 
 test('each script ends an error thrown out of its main as the helper ends a run in this process', () => {
@@ -288,17 +338,50 @@ test('reads the classes that refuse, by their name or the class they extend', ()
   assert.deepEqual([...refusalClassesOf(classes)], ['ForgeRunGateError', 'SampleDrawInvalid']);
 });
 
-test('names a class no row plays, one played and exempted, and a name no module exports', () => {
+test('reads every error class, whatever its name says, by the class it extends', () => {
+  const classes = exportedClasses(
+    [
+      'export class ReloadTakesAlongError extends Error {',
+      'export class SampleTooLarge extends Error {',
+      'export class SyncRunFailure extends Error {',
+      'export class SyncRunRefused extends SyncRunFailure {',
+      'export class SessionGone extends SfSessionError {',
+      'export class ForgeOrchestrator extends TypedEventEmitter {',
+    ].join('\n'),
+  );
+
+  assert.deepEqual([...errorClassesOf(classes)].sort(), [
+    'ReloadTakesAlongError',
+    'SampleTooLarge',
+    'SessionGone',
+    'SyncRunFailure',
+    'SyncRunRefused',
+  ]);
+});
+
+test('names an error class in no list, one in two, a refusal named none, and a name no module exports', () => {
   assert.deepEqual(
-    unplayedOf(
-      new Set(['ForgeRunGateError', 'MuteRefusedError', 'SyncRunRefused']),
-      new Set(['ForgeRunGateError', 'SyncRunRefused', 'GoneError']),
-      new Set(['SyncRunRefused']),
+    unaccountedOf(
+      new Set([
+        'ForgeRunGateError',
+        'ReloadTakesAlongError',
+        'SyncRunRefused',
+        'WriteCancelledError',
+      ]),
+      new Set(['ForgeRunGateError', 'SyncRunRefused']),
+      {
+        played: new Set(['ForgeRunGateError', 'SyncRunRefused', 'GoneError']),
+        exempt: new Set(['SyncRunRefused']),
+        notRefusal: new Set(['ForgeRunGateError', 'WriteCancelledError']),
+      },
     ),
     [
-      'MuteRefusedError: no row of a table plays it, and EXEMPT_REFUSAL_CLASSES does not say why',
-      'SyncRunRefused: a row plays it, and EXEMPT_REFUSAL_CLASSES exempts it too',
-      'GoneError: no module exports a class of that name that refuses',
+      'ForgeRunGateError: a row plays it, and NOT_REFUSAL_CLASSES names it no refusal',
+      'ForgeRunGateError: its name says it refuses, and NOT_REFUSAL_CLASSES names it no refusal',
+      'ReloadTakesAlongError: no row plays it, EXEMPT_REFUSAL_CLASSES does not say why no table ' +
+        'does, and NOT_REFUSAL_CLASSES does not say why it is no refusal',
+      'SyncRunRefused: a row plays it, and EXEMPT_REFUSAL_CLASSES exempts it',
+      'GoneError: no module exports an error class of that name',
     ],
   );
 });
@@ -318,6 +401,16 @@ test('reads the rows’ classes and the exempted ones', () => {
     ),
     ['MuteRefusedError', 'SampleDrawInvalid'],
   );
+  const both = [
+    'export const EXEMPT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {',
+    "  MuteRefusedError: 'x',",
+    '};',
+    'export const NOT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {',
+    "  WriteCancelledError: 'a cancel',",
+    '};',
+  ].join('\n');
+  assert.deepEqual(exemptClassesOf(both, 'NOT_REFUSAL_CLASSES'), ['WriteCancelledError']);
+  assert.deepEqual(exemptClassesOf(both), ['MuteRefusedError']);
 });
 
 test('reads the codes a help lists, in a sentence or a column, and those a source ends with', () => {

@@ -3,6 +3,7 @@ import { noteRefusal, PRODUCTION_TARGET } from '../jsonFailure.js';
 import {
   BAD_LINE_EXIT,
   EXEMPT_REFUSAL_CLASSES,
+  NOT_REFUSAL_CLASSES,
   asItExits,
   breachesOf,
   endingAs,
@@ -471,6 +472,14 @@ describe('the classes no table plays', () => {
     for (const [name, why] of Object.entries(EXEMPT_REFUSAL_CLASSES)) {
       expect(name).toMatch(/^[A-Z]\w+$/);
       expect(why.length).toBeGreaterThan(40);
+    }
+  });
+
+  it('each named no refusal says what it is, and none is named both', () => {
+    for (const [name, why] of Object.entries(NOT_REFUSAL_CLASSES)) {
+      expect(name).toMatch(/^[A-Z]\w+$/);
+      expect(why.length).toBeGreaterThan(20);
+      expect(EXEMPT_REFUSAL_CLASSES).not.toHaveProperty(name);
     }
   });
 });

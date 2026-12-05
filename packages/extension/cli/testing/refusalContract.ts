@@ -57,8 +57,13 @@ import { runInProcess } from './envWorld.js';
 export const BAD_LINE_EXIT = 2;
 
 /**
- * The refusal classes the modules export that no table plays, each with why:
- * what `scripts/cli-refusal-contract.test.mjs` reads beside the rows' own.
+ * The refusals the modules export that no table plays, each with why — one
+ * that needs what no table's org holds, one no command meets, one of a step
+ * that writes no org —: what `scripts/cli-refusal-contract.test.mjs` reads
+ * beside the rows' own. Every error class those modules export is a row's,
+ * one of these, or one of {@link NOT_REFUSAL_CLASSES}: read by the words of
+ * its name alone, the refusals of a reload, of a load's configuration and of
+ * a sample past what it holds went unread.
  */
 export const EXEMPT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
   MuteRefusedError:
@@ -72,12 +77,89 @@ export const EXEMPT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
   SampleDrawInvalid:
     'the same sample, its --fit-window, --fit-where or --fit-strata refused: ' +
     'sandforge-clone.draw.test.ts plays SAMPLE_DRAW_INVALID on its line and under refused, exit 2',
+  SampleTooLarge:
+    'thrown inside the drawing of that sample, past the million records it holds at once: a ' +
+    'run meets it as the executor words it, a SampleRefusedError under SAMPLE_TOO_LARGE ' +
+    '(ForgeExecutor.sample.test.ts)',
+  SamplePlanError:
+    'a sample whose plan is no longer on this machine or as its run wrote it: it needs a ' +
+    'sample drawn before it; sandforge-clone.sample.test.ts plays SAMPLE_PLAN_GONE',
+  RootPlanError:
+    'a --roots-plan no longer on this machine or as its dry run wrote it: it needs a dry run ' +
+    'before it; sandforge-clone.roots.test.ts plays ROOTS_PLAN_GONE on its line and under ' +
+    'refused',
+  ReloadTakesAlongError:
+    'a reload whose purge would take along records the target holds under those a load ' +
+    'before it created: it needs that load and those records; ' +
+    'FrozenDatasetHandler.reloadPurge.test.ts plays REPLACE_LEAVES_RECORDS',
+  LoadConfigError:
+    'a dataset that leaves empty a field the target requires, which the memory org of ' +
+    'testing/envWorld.ts describes none of, or record types the target cannot tell apart: ' +
+    'FrozenDatasetHandler.test.ts plays LOAD_CONFIG; it is thrown too for a placeholder the ' +
+    'target refused once the load wrote',
+  ManifestError:
+    'a dataset whose manifest does not read as one, refused as the load reads the dataset, ' +
+    'before the target: manifest.test.ts holds each of its rules',
+  InsideRepoPathError:
+    'a sas folder or a dataset inside the repository the command runs from: a row would play ' +
+    'it in this checkout, where the load makes the sas folder (makeSasFolderSync) before the ' +
+    'handler’s guard refuses it',
+  CsvContactPointsUnread:
+    'an import of a CSV file by the Seed panel (SeedCsvHandler.ts), which no command line runs',
+  ScenarioCompileError:
+    'a scenario pack the Seed panel compiles: seed --scenario reads the pack’s issues first ' +
+    '(prepareScenario) and refuses on them, exit 2, before it compiles it',
+  MissingHashSaltError:
+    'no command meets it: the DataOps handler gives every hash rule the key of its run ' +
+    '(ruleConfig); it guards the engine against a caller that gives none ' +
+    '(AnonymizationEngine.test.ts)',
+  EmptyJournalDamaged:
+    'the journal of an emptying, on this machine, that does not read: sandforge-empty, which ' +
+    'no table plays, says its run gone (RUN_GONE, emptyAct.ts)',
   VolumetryBudgetExceededError:
     'it refuses a Frozen selection, which writes nothing to an org: there is no first write ' +
     'for it to come before',
   ControlNotPassedError:
     'it refuses to write a Frozen dataset into a folder of this machine, never to an org: ' +
     'there is no first write for it to come before',
+  MissingSaltError:
+    'it refuses a Frozen extraction (FrozenSalt.forExtraction), which writes a dataset on this ' +
+    'machine, never to an org',
+  RulesFileError:
+    'it refuses the rules file of a Frozen extraction or of its draft, which write nothing to ' +
+    'an org',
+  QueryTemplateError:
+    'it refuses a query template of a Frozen extraction, which writes nothing to an org',
+  FrozenExtractionError:
+    'it refuses the inputs of a Frozen extraction, which writes nothing to an org',
+};
+
+/**
+ * The error classes the modules export that are no refusal, each with why: a
+ * cancel, a failure once the run wrote, the end of a dry run, a fault in what
+ * a source answered, a sweep of old plans on this machine. A class whose name
+ * says it refuses is never one of them.
+ */
+export const NOT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
+  SyncRunFailure:
+    'a sync that failed once it ran, with what it copied; its refusal before the first write ' +
+    'is SyncRunRefused, which a row plays',
+  MatchKeyReadCancelled: 'a sync cancelled between two reads of a key',
+  WriteCancelledError: 'a write cancelled between two batches, with what it wrote',
+  BulkJobLostError: 'a Bulk job closed whose rows the org may have written',
+  WholeOrgDryRunStop:
+    'the end of a dry run of the whole org at its write gate, which answers what it counted',
+  ForgeAbortedError: 'a clone the user stopped',
+  RehearsalNotRolledBackError: 'a rehearsal call the target committed: its records stay',
+  RehearsalCancelledError: 'a rehearsal stopped by its signal',
+  DiscoveryCancelled: 'a discovery stopped by its signal',
+  SampleCancelled: 'a drawing stopped by its signal',
+  SamplePlanSweepError: 'a sweep of the sample plans past their day, on this machine',
+  RootPlanSweepError: 'a sweep of the plans of roots past their day, on this machine',
+  FrozenLoadCancelledError: 'a load cancelled between two writes',
+  FrozenLoadFailedError: 'a load that failed once it wrote',
+  CoverageSelectionError:
+    'a fault in what the source answered a Frozen selection’s axis query, which writes nothing',
 };
 
 /** One of the four ways a row is played. */
