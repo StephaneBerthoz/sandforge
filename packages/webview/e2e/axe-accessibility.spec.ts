@@ -14955,14 +14955,19 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
-    test('Frozen first screen: a skeleton while its status is read, then, nothing frozen yet, what to do, Extract open and the salt folded under it', async ({
+    test('Frozen first screen: a skeleton while its status is read, then, nothing frozen yet, what to do, Extract open, how a teammate gets the salt in sight and its fingerprint folded', async ({
       page,
     }) => {
       await openPanel(bridge, page, 'frozen', theme);
       await bridge.seedOrgs(MOCK_ORGS);
-      // Unread: no tab selected, the first one in the keyboard's reach, and
-      // a skeleton where nothing was drawn.
-      await page.getByTestId('frozen-tab-loading').waitFor({ timeout: 10_000 });
+      // Unread: no tab selected, the first one in the keyboard's reach, and,
+      // once the read outlasts the panel's wait, a skeleton where nothing was
+      // drawn.
+      await page
+        .getByTestId('frozen-tab-loading')
+        .getByTestId('skeleton')
+        .first()
+        .waitFor({ timeout: 10_000 });
       await expect(page.getByTestId('page-tab-extract')).toHaveAttribute('tabindex', '0');
       await expect(page.getByTestId('frozen-status-strip')).toHaveCount(0);
       await expectReadable(page, theme);
@@ -14993,8 +14998,19 @@ for (const theme of STATE_THEMES) {
         ).toBeGreaterThan(0);
       }
 
-      await page.getByTestId('frozen-salt-details').locator('summary').click();
+      // How a teammate's salt is taken, needed before the first extraction,
+      // is read with the fold closed; the fold holds the fingerprint and
+      // where it is kept.
+      await expect(page.getByTestId('frozen-salt-details')).not.toHaveAttribute('open');
       await expect(page.getByTestId('frozen-salt-hint')).toBeVisible();
+      await expect(page.getByTestId('frozen-salt-source')).toBeHidden();
+      await toMiddle(page, 'frozen-salt-hint');
+      await expectReadable(page, theme, '[data-testid="frozen-salt-hint"]');
+
+      await page.getByTestId('frozen-salt-details').locator('summary').click();
+      await expect(page.getByTestId('frozen-salt-source')).toHaveText(
+        'Made and kept on the first extraction',
+      );
       await toMiddle(page, 'frozen-salt-details');
       await expectReadable(page, theme, '[data-testid="frozen-salt-details"]');
     });

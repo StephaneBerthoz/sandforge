@@ -357,3 +357,66 @@ describe('FrozenPage — what an extraction kept in clear text with no rule', ()
     );
   });
 });
+
+/*
+ * A status read again sets the query's error aside until it is answered. The
+ * page took that wait for its first read: the strip it had shown since the
+ * status could not be read went, and came back with the answer, up to the
+ * query's 30 seconds later.
+ */
+describe('FrozenPage — a status read again after it could not be read', () => {
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    useOrgStore.setState({ orgs: [DEV], selectedOrgId: DEV.id });
+    useFrozenStore.setState({
+      tab: null,
+      status: null,
+      lastError: null,
+      controlReport: null,
+      selection: {
+        combinations: [{ combinationKey: 'stage=Won', axisValues: { stage: 'Won' } }],
+        uncovered: [],
+        volumetry: { measured: { Opportunity: 1 }, total: 1, budgetMax: 2500 },
+        selectedAt: '2026-09-24T09:00:00.000Z',
+        selectionPath: '/sas/selection.json',
+      },
+    });
+  });
+
+  it('keeps the strip while an extraction that answered reads the status again', () => {
+    render(<FrozenPage />);
+    const [first] = sentAll('frozen:status');
+    if (!first) throw new Error("no 'frozen:status' was sent");
+    answer(first, 'frozen:error', { message: 'The dataset folder could not be read.' });
+    expect(screen.getByTestId('frozen-extract-tab')).toBeDefined();
+    expect(screen.getByTestId('frozen-status-strip')).toBeDefined();
+    // The configuration saved, which the runs read.
+    const config = sentAll('frozen:config:get').pop();
+    if (!config) throw new Error("no 'frozen:config:get' was sent");
+    answer(config, 'frozen:config:get:response', {
+      config: { rootObject: 'Opportunity', axes: [], edgeCases: [], budgetMaxRecords: 2500 },
+      sasDir: '/sas',
+      datasetDir: '/sas/dataset',
+    });
+
+    fireEvent.click(screen.getByTestId('frozen-extract-run'));
+    const extract = sentAll('frozen:extract').pop();
+    if (!extract) throw new Error("no 'frozen:extract' was sent");
+    answer(extract, 'frozen:extract:response', {
+      datasetDir: '/sas/dataset',
+      files: ['manifest.json'],
+      recordCount: 3,
+      manifest: STATUS.manifest,
+    });
+
+    // Asked again, not answered yet.
+    const reads = sentAll('frozen:status');
+    expect(reads).toHaveLength(2);
+    expect(screen.getByTestId('frozen-status-strip')).toBeDefined();
+    expect(screen.queryByTestId('frozen-first-screen')).toBeNull();
+    expect(screen.queryByTestId('frozen-tab-loading')).toBeNull();
+
+    answer(reads[1], 'frozen:status:response', { status: { ...STATUS } });
+    expect(screen.getByTestId('frozen-status-strip').textContent).toContain('v1.0.0');
+  });
+});

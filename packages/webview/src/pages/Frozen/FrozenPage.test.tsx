@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
@@ -183,10 +184,16 @@ describe('FrozenPage', () => {
 
     // After a refresh, the dataset waiting to be loaded was one tab away, and
     // the page opened on Extract every time.
-    it('opens on Load once the status says a dataset is frozen on this machine', async () => {
+    // The first test of this file to open Load, before its chunk is fetched:
+    // nothing at all stood under the bar while it was.
+    it('opens on Load once the status says a dataset is frozen on this machine, a skeleton standing while its chunk is fetched', async () => {
       render(<FrozenPage />);
       act(() => useFrozenStore.setState({ status: statusFixture() }));
+      const fetching = screen.getByTestId('frozen-tab-loading');
+      expect(fetching.getAttribute('aria-busy')).toBe('true');
+      expect(within(fetching).getByRole('status').textContent).toBe(en.common.loading);
       await loadTabShown();
+      expect(screen.queryByTestId('frozen-tab-loading')).toBeNull();
       expect(screen.getByTestId('page-tab-load').getAttribute('aria-selected')).toBe('true');
       expect(screen.queryByTestId('frozen-extract-tab')).toBeNull();
     });
@@ -334,22 +341,34 @@ describe('FrozenPage', () => {
       expect(screen.getByTestId('frozen-status-strip').textContent).toContain('Failed');
     });
 
-    it('while the status is read: a skeleton under the bar, no strip, and a tab the keyboard reaches', () => {
-      render(<FrozenPage />);
+    // From a local disk the status is read in a few milliseconds: drawn at
+    // once, the skeleton flashed before the tab, as the panel's own wait for
+    // a page's chunk says.
+    it('while the status is read: a skeleton under the bar once the read outlasts 300 ms, no strip, and a tab the keyboard reaches', () => {
+      vi.useFakeTimers();
+      try {
+        render(<FrozenPage />);
 
-      const loading = screen.getByTestId('frozen-tab-loading');
-      expect(loading.getAttribute('aria-busy')).toBe('true');
-      expect(within(loading).getAllByTestId('skeleton').length).toBeGreaterThan(0);
-      expect(within(loading).getByRole('status').textContent).toBe(en.frozen.firstScreen.reading);
-      expect(screen.queryByTestId('frozen-status-strip')).toBeNull();
-      expect(screen.queryByTestId('frozen-first-screen')).toBeNull();
-      const stops = screen
-        .getAllByRole('tab')
-        .filter((tab) => tab.getAttribute('tabindex') === '0');
-      expect(stops.map((tab) => tab.id)).toEqual(['page-tab-btn-extract']);
+        const loading = screen.getByTestId('frozen-tab-loading');
+        expect(loading.getAttribute('aria-busy')).toBe('true');
+        expect(within(loading).getByRole('status').textContent).toBe(en.frozen.firstScreen.reading);
+        expect(within(loading).queryAllByTestId('skeleton')).toHaveLength(0);
+        act(() => vi.advanceTimersByTime(299));
+        expect(within(loading).queryAllByTestId('skeleton')).toHaveLength(0);
+        act(() => vi.advanceTimersByTime(1));
+        expect(within(loading).getAllByTestId('skeleton').length).toBeGreaterThan(0);
+        expect(screen.queryByTestId('frozen-status-strip')).toBeNull();
+        expect(screen.queryByTestId('frozen-first-screen')).toBeNull();
+        const stops = screen
+          .getAllByRole('tab')
+          .filter((tab) => tab.getAttribute('tabindex') === '0');
+        expect(stops.map((tab) => tab.id)).toEqual(['page-tab-btn-extract']);
 
-      act(() => useFrozenStore.setState({ status: statusFixture({ manifest: null }) }));
-      expect(screen.queryByTestId('frozen-tab-loading')).toBeNull();
+        act(() => useFrozenStore.setState({ status: statusFixture({ manifest: null }) }));
+        expect(screen.queryByTestId('frozen-tab-loading')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     // A status that cannot be read says nothing of what is frozen, which the
@@ -698,12 +717,19 @@ describe('FrozenPage', () => {
     });
   });
 
-  it('says beside the extraction where its salt comes from and how a teammate gets it', () => {
+  // Folded with the fingerprint, how a teammate's salt is taken was read
+  // only by whoever opened the fold: it is needed before the first
+  // extraction, which makes this editor's own.
+  it('says beside the extraction, the salt fold closed, where its salt comes from and how a teammate gets it', () => {
     render(<FrozenPage />);
-    const hint = screen.getByTestId('frozen-salt-hint').textContent ?? '';
-    expect(hint).toContain('made on the first extraction');
-    expect(hint).toContain('SandForge: Use a Frozen Dataset Salt');
-    expect(hint).toContain('SandForge: Copy Frozen Dataset Salt');
+    const hint = screen.getByTestId('frozen-salt-hint');
+    expect((screen.getByTestId('frozen-salt-details') as HTMLDetailsElement).open).toBe(false);
+    expect(hint).toBeVisible();
+    expect(hint.closest('details')).toBeNull();
+    const text = hint.textContent ?? '';
+    expect(text).toContain('made on the first extraction');
+    expect(text).toContain('SandForge: Use a Frozen Dataset Salt');
+    expect(text).toContain('SandForge: Copy Frozen Dataset Salt');
   });
 
   it('renders the retained combinations after a selection', () => {
@@ -2109,6 +2135,27 @@ describe('FrozenPage', () => {
       expect(screen.getByTestId('frozen-page').textContent).not.toContain('2026-08-01T10:00:00Z');
     });
 
+    // Under 1024 pixels the third card sat alone at half width on a second
+    // row, a hole beside it, in the split editor of 480 to 640 pixels above
+    // all. Three columns from 640 pixels cut German's "Fehlgeschlagen", 211
+    // pixels, in cards of 195 to 215 (Chromium, 05/12): they start at 768,
+    // where it fits, and below it the third card takes the second row whole.
+    it('lays its three cards out with no hole: three columns from 768 pixels, the third card a row of its own below', () => {
+      useFrozenStore.setState({ status: statusFixture() });
+      render(<FrozenPage />);
+      const strip = screen.getByTestId('frozen-status-strip');
+      expect(strip.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(['grid-cols-2', 'md:grid-cols-3']),
+      );
+      const cards = within(strip).getAllByTestId('kpi-card');
+      expect(cards.map((card) => card.className.split(/\s+/).includes('col-span-2'))).toEqual([
+        false,
+        false,
+        true,
+      ]);
+      expect(cards[2].className.split(/\s+/)).toContain('md:col-span-1');
+    });
+
     it('says the date in the language the panel is set to', async () => {
       useFrozenStore.setState({ status: statusFixture() });
       i18n.addResourceBundle('fr', 'translation', fr, true, true);
@@ -2199,7 +2246,9 @@ describe('FrozenPage', () => {
         '0123456789ab',
       );
       expect(details.querySelector('summary')?.textContent).toContain('Salt fingerprint');
-      expect(within(details).getByTestId('frozen-salt-hint')).toBeDefined();
+      // Folded: where it comes from. Not folded: how a teammate's is taken.
+      expect(within(details).getByTestId('frozen-salt-source')).not.toBeVisible();
+      expect(within(details).queryByTestId('frozen-salt-hint')).toBeNull();
       expect(
         within(screen.getByTestId('frozen-extract-tab')).getByTestId('frozen-salt-details'),
       ).toBe(details);

@@ -62,21 +62,37 @@ function askedLanding(
   };
 }
 
+/** How long a read is waited for before its skeleton is drawn: the panel's wait for a page. */
+const SKELETON_SHOWN_AFTER_MS = 300;
+
 /**
  * What stands under the tab bar while there is nothing to draw yet: the
  * status being read, before the page knows which tab to open, or the Load
  * tab's chunk being fetched. Nothing at all was drawn there, with no sign of
- * anything coming.
+ * anything coming. From a local disk either takes a few milliseconds: drawn
+ * at once, the skeleton flashed before the tab, so it waits as the panel's
+ * own wait for a page's chunk does.
  */
-const TabLoading: React.FC<{ label: string }> = ({ label }) => (
-  <div className="flex flex-col gap-3" aria-busy="true" data-testid="frozen-tab-loading">
-    <span role="status" className="sr-only">
-      {label}
-    </span>
-    <Skeleton variant="rect" height="120px" />
-    <Skeleton variant="rect" height="80px" />
-  </div>
-);
+const TabLoading: React.FC<{ label: string }> = ({ label }) => {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), SKELETON_SHOWN_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="flex flex-col gap-3" aria-busy="true" data-testid="frozen-tab-loading">
+      <span role="status" className="sr-only">
+        {label}
+      </span>
+      {shown && (
+        <>
+          <Skeleton variant="rect" height="120px" />
+          <Skeleton variant="rect" height="80px" />
+        </>
+      )}
+    </div>
+  );
+};
 
 /**
  * Frozen Reference Dataset page — extract a pseudonymized reference dataset
@@ -121,6 +137,16 @@ export const FrozenPage: React.FC = () => {
    * Until then neither is drawn: drawn first, Extract went as the answer came.
    */
   const statusFailed = statusQuery.error !== null;
+  /*
+   * Read again — after a selection, an extraction, a load — the query sets
+   * its error aside until it is answered. Only the first read is waited for:
+   * taken for it, a read again after one that failed hid the strip until the
+   * answer came, up to the query's 30 seconds.
+   */
+  const [statusFailedOnce, setStatusFailedOnce] = useState(false);
+  useEffect(() => {
+    if (statusFailed) setStatusFailedOnce(true);
+  }, [statusFailed]);
   useEffect(() => {
     if (tab !== null) return;
     if (status !== null) setTab(status.manifest ? 'load' : 'extract');
@@ -194,7 +220,7 @@ export const FrozenPage: React.FC = () => {
    * of what there is: the strip waits for the status, and when it cannot be
    * read it shows as it did.
    */
-  const statusPending = status === null && !statusFailed;
+  const statusPending = status === null && !statusFailed && !statusFailedOnce;
   const nothingYet =
     status !== null &&
     status.manifest == null &&
@@ -229,9 +255,11 @@ export const FrozenPage: React.FC = () => {
           here, on both tabs: it was an ISO string under the Extract tab
           alone. The salt, which a load never needs, is under Extract, where
           the extraction makes it; a salt that is not the dataset's is said
-          above, on both tabs. */}
+          above, on both tabs. Three columns from 768 pixels, where German's
+          failed verdict fits its card; below, the last card takes the second
+          row whole, where it sat at half width beside a hole. */}
       {!statusPending && !nothingYet && (
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3" data-testid="frozen-status-strip">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3" data-testid="frozen-status-strip">
           <KPICard
             icon="database"
             label={t('frozen.status.dataset')}
@@ -261,6 +289,7 @@ export const FrozenPage: React.FC = () => {
             value={lastVerify ? t(`frozen.verify.status.${lastVerify.status}`) : '—'}
             subtitle={targetAlias}
             variant={lastVerify?.status === 'passed' ? 'success' : lastVerify ? 'error' : 'default'}
+            className="col-span-2 md:col-span-1"
           />
         </div>
       )}

@@ -860,13 +860,18 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
             heldBy={heldBy(saveFirst && ids.saveFirst, noSource && ids.pickSource)}
             onChanged={onRefetchStatus}
           />
+          {/* Where the salt comes from and how a teammate gets it: it is made
+              on the first extraction, and nothing else said so. Said before
+              that extraction, it stays out of the fold below. */}
+          <p className="text-xs text-text-secondary" data-testid="frozen-salt-hint">
+            {t('frozen.extract.saltHint')}
+          </p>
           {/* The salt every pseudonym is drawn with, named on its fold with
-              its fingerprint, and under it where it comes from and how a
-              teammate gets it: it is made on the first extraction, and nothing
-              else said so. Its card led the page's first screen, before
-              anything of what to do; a load never needs it. It used to read
-              "Salt missing", in warning colours, until an environment
-              variable was set before VS Code started: none yet is no fault. */}
+              its fingerprint, and under it where the one in use is kept. Its
+              card led the page's first screen, before anything of what to
+              do; a load never needs it. It used to read "Salt missing", in
+              warning colours, until an environment variable was set before
+              VS Code started: none yet is no fault. */}
           <details data-testid="frozen-salt-details">
             <summary className="cursor-pointer text-xs text-text-primary">
               <span className="font-medium">{t('frozen.status.salt')}</span>
@@ -883,20 +888,15 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
                 </>
               )}
             </summary>
-            <div className="mt-1 flex flex-col gap-1">
-              {status && (
-                <p className="text-xs text-text-secondary" data-testid="frozen-salt-source">
-                  {status.salt.source === 'environment'
-                    ? t('frozen.status.saltFromEnvironment')
-                    : status.salt.present
-                      ? t('frozen.status.saltKept')
-                      : t('frozen.status.saltMadeOnExtraction')}
-                </p>
-              )}
-              <p className="text-xs text-text-secondary" data-testid="frozen-salt-hint">
-                {t('frozen.extract.saltHint')}
+            {status && (
+              <p className="mt-1 text-xs text-text-secondary" data-testid="frozen-salt-source">
+                {status.salt.source === 'environment'
+                  ? t('frozen.status.saltFromEnvironment')
+                  : status.salt.present
+                    ? t('frozen.status.saltKept')
+                    : t('frozen.status.saltMadeOnExtraction')}
               </p>
-            </div>
+            )}
           </details>
           {extractMutation.error && (
             <ErrorBanner message={extractMutation.error} code={extractMutation.errorCode} />
