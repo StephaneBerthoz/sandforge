@@ -212,7 +212,7 @@ const READS: Array<{ tool: string; args: Record<string, unknown> }> = [
   { tool: 'dataops_verify', args: { org: 'SB', backup: 'bk-1' } },
 ];
 
-const SCRATCH_ONLY: WriteOrgs = { kind: 'listed', orgs: ['SCRATCH'], setBy: 'line' };
+const SCRATCH_ONLY: WriteOrgs = { kind: 'listed', orgs: ['SCRATCH'], setBy: ['--write-orgs'] };
 
 describe('sandforge-mcp: the orgs it may write to', () => {
   it('holds every tool that writes to an org, as the server declares them', () => {
@@ -253,7 +253,7 @@ describe('sandforge-mcp: the orgs it may write to', () => {
   it('refuses every write of a read-only server, confirmed, and runs no script', async () => {
     const run = scripts();
     const dir = journal();
-    const c = client(run, { kind: 'none', setBy: 'environment' }, dir);
+    const c = client(run, { kind: 'none', setBy: [READ_ONLY_VARIABLE], why: 'readOnly' }, dir);
     await c.initialized();
 
     for (const { tool, org, args } of writes(await planInto(dir, 'SB'))) {
@@ -271,7 +271,7 @@ describe('sandforge-mcp: the orgs it may write to', () => {
   it('runs each write to an org it lists, once confirmed, as a server set nowhere does', async () => {
     const run = scripts();
     const dir = journal();
-    const c = client(run, { kind: 'listed', orgs: ['DEV', 'SB'], setBy: 'line' }, dir);
+    const c = client(run, { kind: 'listed', orgs: ['DEV', 'SB'], setBy: ['--write-orgs'] }, dir);
     await c.initialized();
 
     for (const { tool, org, args } of writes(await planInto(dir, 'SB'))) {
@@ -285,7 +285,10 @@ describe('sandforge-mcp: the orgs it may write to', () => {
   });
 
   it('runs every dry run, preview, plan and read of any org, read-only or listed', async () => {
-    for (const writeOrgs of [SCRATCH_ONLY, { kind: 'none', setBy: 'line' } as const]) {
+    for (const writeOrgs of [
+      SCRATCH_ONLY,
+      { kind: 'none', setBy: ['--read-only'], why: 'readOnly' } as const,
+    ]) {
       const run = scripts();
       const c = client(run, writeOrgs);
       await c.initialized();
@@ -304,7 +307,7 @@ describe('sandforge-mcp: the orgs it may write to', () => {
 
   it('refuses a write to an org it does not list before asking for confirm, and asks it of one it lists', async () => {
     const run = scripts();
-    const c = client(run, { kind: 'listed', orgs: ['DEV'], setBy: 'line' });
+    const c = client(run, { kind: 'listed', orgs: ['DEV'], setBy: ['--write-orgs'] });
     await c.initialized();
 
     const elsewhere = await c.call('empty_run', { org: 'UAT', objects: ['Contact'] });
@@ -323,7 +326,11 @@ describe('sandforge-mcp: the orgs it may write to', () => {
         'io.modelcontextprotocol/clientCapabilities': {},
       },
     };
-    const writeOrgs: WriteOrgs = { kind: 'listed', orgs: ['DEV', 'SB'], setBy: 'environment' };
+    const writeOrgs: WriteOrgs = {
+      kind: 'listed',
+      orgs: ['DEV', 'SB'],
+      setBy: [WRITE_ORGS_VARIABLE],
+    };
     const listed = client(scripts(), writeOrgs);
     const plain = client(scripts(), undefined);
 
@@ -404,8 +411,8 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     },
   };
 
-  it('takes --write-orgs over the variables, says so on stderr, and refuses a write elsewhere', async () => {
-    const { code, answers, stderr } = await started(
+  it('takes the read-only variable over --write-orgs, refusing a write to an org the line lists, and says so on stderr', async () => {
+    const { code, answers, stdout, stderr } = await started(
       ['--write-orgs', 'SB'],
       { [READ_ONLY_VARIABLE]: '1' },
       [
@@ -415,10 +422,10 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
           params: {
             name: 'seed_run',
             arguments: {
-              org: 'DEV',
+              org: 'SB',
               template: 'prebuilt-crm-starter',
               dryRun: false,
-              confirm: 'DEV',
+              confirm: 'SB',
             },
           },
         },
@@ -426,26 +433,36 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     );
 
     expect(code, stderr).toBe(0);
-    expect(answers[0]?.result?.instructions).toContain(' This server writes to SB alone');
+    expect(answers[0]?.result?.instructions).toContain(' This server writes to no org');
     expect(answers[1]?.result).toMatchObject({
       isError: true,
-      structuredContent: { refusal: { code: 'ORG_NOT_ALLOWED' } },
+      structuredContent: { refusal: { code: 'READ_ONLY' } },
     });
-    expect(stderr).toContain('sandforge mcp: writes to SB alone (--write-orgs on its line)');
-    expect(stderr).toContain(`sandforge mcp: ${READ_ONLY_VARIABLE} is set and not read`);
+    expect(stderr).toContain(
+      `sandforge mcp: writes to no org (${READ_ONLY_VARIABLE} in its environment)`,
+    );
+    expect(stderr).toContain(
+      'sandforge mcp: --write-orgs on its line is not applied: read-only wins over any list of orgs',
+    );
+    // What it retained is said on stderr alone: stdout holds the two answers.
+    expect(stdout.trim().split('\n')).toHaveLength(2);
   }, 60_000);
 
-  it('reads the orgs from its environment when its line names none', async () => {
-    const { code, answers, stderr } = await started([], { [WRITE_ORGS_VARIABLE]: 'SB, SCRATCH' }, [
-      INITIALIZE,
-      {
-        method: 'tools/call',
-        params: {
-          name: 'empty_run',
-          arguments: { org: 'DEV', objects: ['Contact'], confirm: 'DEV' },
+  it('writes to the orgs both its line and its environment name', async () => {
+    const { code, answers, stderr } = await started(
+      ['--write-orgs', 'SB,DEV'],
+      { [WRITE_ORGS_VARIABLE]: 'SB, SCRATCH' },
+      [
+        INITIALIZE,
+        {
+          method: 'tools/call',
+          params: {
+            name: 'empty_run',
+            arguments: { org: 'DEV', objects: ['Contact'], confirm: 'DEV' },
+          },
         },
-      },
-    ]);
+      ],
+    );
 
     expect(code, stderr).toBe(0);
     const refusal = answers[1]?.result?.structuredContent as {
@@ -453,12 +470,17 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     };
     expect(refusal.refusal?.code).toBe('ORG_NOT_ALLOWED');
     expect(refusal.refusal?.message).toContain(
-      `This server writes to SB and SCRATCH alone, as ${WRITE_ORGS_VARIABLE} in its environment`,
+      `This server writes to SB alone, as --write-orgs on its line and ${WRITE_ORGS_VARIABLE} in ` +
+        'its environment set it, the orgs both name',
+    );
+    expect(stderr).toContain(
+      `sandforge mcp: writes to SB alone (--write-orgs on its line and ${WRITE_ORGS_VARIABLE} in ` +
+        'its environment, the orgs both name)',
     );
   }, 60_000);
 
-  it('writes to no org with --read-only', async () => {
-    const { code, answers, stderr } = await started(['--read-only'], {}, [
+  it('writes to no org with --read-only, a list on the same line not applied', async () => {
+    const { code, answers, stderr } = await started(['--read-only', '--write-orgs', 'DEV'], {}, [
       INITIALIZE,
       {
         method: 'tools/call',
@@ -474,18 +496,20 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     expect(answers[1]?.result).toMatchObject({
       structuredContent: { refusal: { code: 'READ_ONLY' } },
     });
+    expect(stderr).toContain('sandforge mcp: writes to no org (--read-only on its line)');
+    expect(stderr).toContain('sandforge mcp: --write-orgs on its line is not applied');
   }, 60_000);
 
-  it('does not start on both flags, or on a list that names no org, saying why on stderr alone', async () => {
-    const both = await started(['--read-only', '--write-orgs', 'SB'], {}, [INITIALIZE]);
+  it('does not start on a list that names no org, or a read-only variable it cannot read, saying why on stderr alone', async () => {
     const empty = await started([], { [WRITE_ORGS_VARIABLE]: ' , ' }, [INITIALIZE]);
+    const unread = await started(['--read-only'], { [READ_ONLY_VARIABLE]: 'yes' }, [INITIALIZE]);
 
-    expect(both.code).toBe(2);
-    expect(both.stdout).toBe('');
-    expect(both.stderr).toContain('--read-only and --write-orgs are both given');
-    expect(both.stderr).toContain('Run with --help.');
     expect(empty.code).toBe(2);
     expect(empty.stdout).toBe('');
     expect(empty.stderr).toContain(`${WRITE_ORGS_VARIABLE} names no org`);
+    expect(empty.stderr).toContain('Run with --help.');
+    expect(unread.code).toBe(2);
+    expect(unread.stdout).toBe('');
+    expect(unread.stderr).toContain(`${READ_ONLY_VARIABLE} is "yes"`);
   }, 60_000);
 });

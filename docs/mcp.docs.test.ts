@@ -434,6 +434,15 @@ describe('docs/mcp.md', () => {
     for (const code of writeRefusalCodes()) expect(orgs).toContain(`the code \`${code}\``);
     expect(orgs).toContain('is refused before any script runs, `confirm` or not');
     expect(orgs).toContain('Set nowhere, the server writes to any org a call confirms');
+    // The strictest setting wins: a variable exported in a shell once lost to the line.
+    expect(orgs).toContain(
+      'The strictest setting wins, wherever it is set: read-only, on the line or in the ' +
+        'environment, over any list; a list on the line and one in the environment, the orgs ' +
+        'both name, and no org at all when they name none in common',
+    );
+    expect(orgs).toContain('stderr says as it starts what it retained and why');
+    expect(orgs).not.toContain('The line decides');
+    expect(SERVER).toContain('The strictest setting\n  wins, on the line or in the environment');
     // The line it gives adds the server as the guide's first line does, then holds it.
     expect(orgs).toContain(`claude mcp add sandforge -- npx -y sandforge mcp ${flag} DEV,SCRATCH`);
     expect(section('Add it to Claude Code')).toContain(
@@ -477,6 +486,7 @@ describe('docs/mcp.md', () => {
     );
     for (const code of writeRefusalCodes()) expect(server).toContain(`(\`${code}\`)`);
     expect(server).toContain('docs/mcp.md#the-orgs-it-writes-to');
+    expect(server).toContain('the strictest setting wins: read-only over any list');
     expect(DOC).toContain('\n## The orgs it writes to\n');
   });
 

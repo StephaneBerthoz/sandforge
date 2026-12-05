@@ -5424,8 +5424,10 @@ The orgs it writes to, set where the client starts it, out of the model's reach:
                                 a call that writes to another is refused (ORG_NOT_ALLOWED) before
                                 any script runs, confirm or not
   ${READ_ONLY_FLAG}                   no call writes to any org (READ_ONLY)
-  Either way, a dry run, a preview, a plan or a read of any org still runs. Neither given, a call
-  writes to any org its confirm names, a production refused.
+  Either way, a dry run, a preview, a plan or a read of any org still runs. The strictest setting
+  wins, on the line or in the environment: read-only over any list, and of two lists the orgs both
+  name, none when they share none; stderr says what it retained as the server starts. Neither
+  given, a call writes to any org its confirm names, a production refused.
 
 Environment:
   SANDFORGE_JOURNAL_DIR=<dir>   where the scripts keep their run files, journals and
@@ -5436,7 +5438,7 @@ Environment:
                                 a call before it cancels it
   ${WRITE_ORGS_VARIABLE}=<aliases>
                                 as ${WRITE_ORGS_FLAG}, for a client whose configuration sets
-                                variables; the line decides when it gives either flag
+                                variables
   ${READ_ONLY_VARIABLE}=1     as ${READ_ONLY_FLAG}
 
   --help                        this text

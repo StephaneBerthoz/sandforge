@@ -15,8 +15,8 @@ import {
 
 /*
  * The orgs the MCP server may write to, as the person who starts it sets
- * them: read off its line and its environment, said to the model, and the
- * refusal of a call that writes elsewhere.
+ * them: read off its line and its environment, the strictest setting
+ * winning, said to the model, and the refusal of a call that writes elsewhere.
  */
 
 /** What `writeOrgsOf` read, or the test fails with the refusal it gave. */
@@ -41,11 +41,11 @@ const SEED = {
 
 describe('writeOrgsOf: what the server is started with', () => {
   it('writes to any org, as before, with neither flag nor variable', () => {
-    expect(read([], {})).toEqual({ writeOrgs: ANY_ORG, unread: [] });
-    expect(read([], { [READ_ONLY_VARIABLE]: '0' })).toEqual({ writeOrgs: ANY_ORG, unread: [] });
+    expect(read([], {})).toEqual({ writeOrgs: ANY_ORG, overridden: [] });
+    expect(read([], { [READ_ONLY_VARIABLE]: '0' })).toEqual({ writeOrgs: ANY_ORG, overridden: [] });
     expect(read([], { [READ_ONLY_VARIABLE]: 'false' })).toEqual({
       writeOrgs: ANY_ORG,
-      unread: [],
+      overridden: [],
     });
   });
 
@@ -53,53 +53,93 @@ describe('writeOrgsOf: what the server is started with', () => {
     expect(read([WRITE_ORGS_FLAG, 'DEV,SB']).writeOrgs).toEqual({
       kind: 'listed',
       orgs: ['DEV', 'SB'],
-      setBy: 'line',
+      setBy: [WRITE_ORGS_FLAG],
     });
     expect(
       read([WRITE_ORGS_FLAG, ' DEV , ci+dev@example.com,', WRITE_ORGS_FLAG, 'SB,DEV']).writeOrgs,
-    ).toEqual({ kind: 'listed', orgs: ['DEV', 'ci+dev@example.com', 'SB'], setBy: 'line' });
+    ).toEqual({
+      kind: 'listed',
+      orgs: ['DEV', 'ci+dev@example.com', 'SB'],
+      setBy: [WRITE_ORGS_FLAG],
+    });
   });
 
   it('writes to no org with --read-only', () => {
-    expect(read([READ_ONLY_FLAG]).writeOrgs).toEqual({ kind: 'none', setBy: 'line' });
+    expect(read([READ_ONLY_FLAG]).writeOrgs).toEqual({
+      kind: 'none',
+      setBy: [READ_ONLY_FLAG],
+      why: 'readOnly',
+    });
   });
 
-  it('reads the variables when the line sets neither', () => {
+  it('reads the variables as it reads the flags', () => {
     expect(read([], { [WRITE_ORGS_VARIABLE]: 'DEV, SCRATCH' }).writeOrgs).toEqual({
       kind: 'listed',
       orgs: ['DEV', 'SCRATCH'],
-      setBy: 'environment',
+      setBy: [WRITE_ORGS_VARIABLE],
     });
     for (const on of ['1', 'true', 'TRUE', ' 1 ']) {
       expect(read([], { [READ_ONLY_VARIABLE]: on }).writeOrgs, on).toEqual({
         kind: 'none',
-        setBy: 'environment',
+        setBy: [READ_ONLY_VARIABLE],
+        why: 'readOnly',
       });
     }
   });
 
-  it('takes the line over the variables, and names those it did not read', () => {
-    const env = { [READ_ONLY_VARIABLE]: '1', [WRITE_ORGS_VARIABLE]: 'UAT' };
-
-    expect(read([WRITE_ORGS_FLAG, 'DEV'], env)).toEqual({
-      writeOrgs: { kind: 'listed', orgs: ['DEV'], setBy: 'line' },
-      unread: [READ_ONLY_VARIABLE, WRITE_ORGS_VARIABLE],
+  it('takes read-only over any list, wherever each is set, and names the lists it did not apply', () => {
+    // A variable exported in a shell is as much the person's as the line a
+    // project's file gives: the line once won, and --write-orgs DEV wrote to
+    // DEV under SANDFORGE_MCP_READ_ONLY=1.
+    expect(read([WRITE_ORGS_FLAG, 'DEV'], { [READ_ONLY_VARIABLE]: '1' })).toEqual({
+      writeOrgs: { kind: 'none', setBy: [READ_ONLY_VARIABLE], why: 'readOnly' },
+      overridden: [WRITE_ORGS_FLAG],
     });
     expect(read([READ_ONLY_FLAG], { [WRITE_ORGS_VARIABLE]: 'UAT' })).toEqual({
-      writeOrgs: { kind: 'none', setBy: 'line' },
-      unread: [WRITE_ORGS_VARIABLE],
+      writeOrgs: { kind: 'none', setBy: [READ_ONLY_FLAG], why: 'readOnly' },
+      overridden: [WRITE_ORGS_VARIABLE],
     });
-    // A variable the line overrides is not read, so not refused either.
-    expect(read([READ_ONLY_FLAG], { [READ_ONLY_VARIABLE]: 'yes' }).writeOrgs.kind).toBe('none');
+    expect(read([READ_ONLY_FLAG, WRITE_ORGS_FLAG, 'DEV'])).toEqual({
+      writeOrgs: { kind: 'none', setBy: [READ_ONLY_FLAG], why: 'readOnly' },
+      overridden: [WRITE_ORGS_FLAG],
+    });
+    expect(read([], { [READ_ONLY_VARIABLE]: '1', [WRITE_ORGS_VARIABLE]: 'DEV' })).toEqual({
+      writeOrgs: { kind: 'none', setBy: [READ_ONLY_VARIABLE], why: 'readOnly' },
+      overridden: [WRITE_ORGS_VARIABLE],
+    });
+    expect(
+      read([READ_ONLY_FLAG, WRITE_ORGS_FLAG, 'DEV'], {
+        [READ_ONLY_VARIABLE]: 'true',
+        [WRITE_ORGS_VARIABLE]: 'DEV',
+      }),
+    ).toEqual({
+      writeOrgs: { kind: 'none', setBy: [READ_ONLY_FLAG, READ_ONLY_VARIABLE], why: 'readOnly' },
+      overridden: [WRITE_ORGS_FLAG, WRITE_ORGS_VARIABLE],
+    });
   });
 
-  it('refuses the two together, on the line or in the environment', () => {
-    expect(refusalOf([READ_ONLY_FLAG, WRITE_ORGS_FLAG, 'DEV'])).toContain(
-      '--read-only and --write-orgs are both given',
-    );
-    expect(refusalOf([], { [READ_ONLY_VARIABLE]: '1', [WRITE_ORGS_VARIABLE]: 'DEV' })).toContain(
-      `${READ_ONLY_VARIABLE} and ${WRITE_ORGS_VARIABLE} are both set`,
-    );
+  it('writes to the orgs both lists name when the line and the environment each give one', () => {
+    expect(
+      read([WRITE_ORGS_FLAG, 'SB,DEV,UAT'], { [WRITE_ORGS_VARIABLE]: 'UAT, SCRATCH, SB' }),
+    ).toEqual({
+      writeOrgs: {
+        kind: 'listed',
+        orgs: ['SB', 'UAT'],
+        setBy: [WRITE_ORGS_FLAG, WRITE_ORGS_VARIABLE],
+      },
+      overridden: [],
+    });
+  });
+
+  it('writes to no org when the two lists name none in common, and says why', () => {
+    expect(read([WRITE_ORGS_FLAG, 'DEV'], { [WRITE_ORGS_VARIABLE]: 'SB' })).toEqual({
+      writeOrgs: {
+        kind: 'none',
+        setBy: [WRITE_ORGS_FLAG, WRITE_ORGS_VARIABLE],
+        why: 'noOrgInCommon',
+      },
+      overridden: [],
+    });
   });
 
   it('refuses a list that names no org rather than writing to every one', () => {
@@ -121,22 +161,30 @@ describe('writeOrgsOf: what the server is started with', () => {
       `${WRITE_ORGS_VARIABLE} names "DEV;rm"`,
     );
     expect(refusalOf([WRITE_ORGS_FLAG, '-DEV'])).toContain('names "-DEV"');
+    // Read whatever the line gives: a setting the person wrote is never passed over.
+    expect(refusalOf([READ_ONLY_FLAG], { [WRITE_ORGS_VARIABLE]: 'DEV;rm' })).toContain(
+      `${WRITE_ORGS_VARIABLE} names "DEV;rm"`,
+    );
   });
 
-  it('refuses a value of the read-only variable it cannot read as on or off', () => {
+  it('refuses a value of the read-only variable it cannot read as on or off, whatever the line gives', () => {
     expect(refusalOf([], { [READ_ONLY_VARIABLE]: 'yes' })).toContain(
+      `${READ_ONLY_VARIABLE} is "yes"`,
+    );
+    expect(refusalOf([READ_ONLY_FLAG], { [READ_ONLY_VARIABLE]: 'yes' })).toContain(
       `${READ_ONLY_VARIABLE} is "yes"`,
     );
   });
 });
 
 describe('writeRefusalOf: a call that writes', () => {
-  const listed: WriteOrgs = { kind: 'listed', orgs: ['DEV', 'SB'], setBy: 'line' };
+  const listed: WriteOrgs = { kind: 'listed', orgs: ['DEV', 'SB'], setBy: [WRITE_ORGS_FLAG] };
+  const readOnly: WriteOrgs = { kind: 'none', setBy: [READ_ONLY_FLAG], why: 'readOnly' };
 
   it('lets every call through when the server writes to any org, or the call writes nothing', () => {
     expect(writeRefusalOf(ANY_ORG, SEED, 'UAT')).toBeUndefined();
     expect(writeRefusalOf(listed, SEED, undefined)).toBeUndefined();
-    expect(writeRefusalOf({ kind: 'none', setBy: 'line' }, SEED, undefined)).toBeUndefined();
+    expect(writeRefusalOf(readOnly, SEED, undefined)).toBeUndefined();
   });
 
   it('lets a write to a listed org through, the alias exactly as listed', () => {
@@ -161,7 +209,7 @@ describe('writeRefusalOf: a call that writes', () => {
 
   it('names the variable when the environment set the orgs', () => {
     const refusal = writeRefusalOf(
-      { kind: 'listed', orgs: ['DEV', 'SB', 'SCRATCH'], setBy: 'environment' },
+      { kind: 'listed', orgs: ['DEV', 'SB', 'SCRATCH'], setBy: [WRITE_ORGS_VARIABLE] },
       { definition: { name: 'checkpoint_delete' } },
       'UAT',
     );
@@ -176,34 +224,75 @@ describe('writeRefusalOf: a call that writes', () => {
     expect(refusal?.message).not.toContain('still runs');
   });
 
+  it('names both lists when the orgs are those both name', () => {
+    const refusal = writeRefusalOf(
+      { kind: 'listed', orgs: ['SB'], setBy: [WRITE_ORGS_FLAG, WRITE_ORGS_VARIABLE] },
+      SEED,
+      'DEV',
+    );
+
+    expect(refusal?.message).toContain(
+      'This server writes to SB alone, as --write-orgs on its line and SANDFORGE_MCP_WRITE_ORGS ' +
+        'in its environment set it, the orgs both name,',
+    );
+    expect(refusal?.message).toContain(
+      'adds it to --write-orgs and SANDFORGE_MCP_WRITE_ORGS where their MCP client',
+    );
+  });
+
   it('refuses every write of a read-only server, saying how the person lifts it', () => {
-    const line = writeRefusalOf({ kind: 'none', setBy: 'line' }, SEED, 'DEV');
-    const env = writeRefusalOf({ kind: 'none', setBy: 'environment' }, SEED, 'DEV');
+    const line = writeRefusalOf(readOnly, SEED, 'DEV');
+    const env = writeRefusalOf(
+      { kind: 'none', setBy: [READ_ONLY_VARIABLE], why: 'readOnly' },
+      SEED,
+      'DEV',
+    );
 
     expect(line?.code).toBe('READ_ONLY');
     expect(line?.message).toContain(
       'This server writes to no org, as --read-only on its line sets it',
     );
     expect(line?.message).toContain(
-      'the person using you starts this server without --read-only, or with --write-orgs DEV',
+      'the person using you takes off --read-only where their MCP client starts this server, ' +
+        'then starts it again, DEV named in --write-orgs and SANDFORGE_MCP_WRITE_ORGS where ' +
+        'either is given.',
     );
     expect(env?.code).toBe('READ_ONLY');
     expect(env?.message).toContain(`as ${READ_ONLY_VARIABLE} in its environment sets it`);
-    expect(env?.message).toContain(
-      `without ${READ_ONLY_VARIABLE}, or with ${WRITE_ORGS_VARIABLE}=DEV`,
-    );
+    expect(env?.message).toContain(`takes off ${READ_ONLY_VARIABLE} where their MCP client`);
     expect(env?.message).toMatch(/Refused: nothing was read or written\.$/);
+  });
+
+  it('refuses every write when the two lists name no org in common, saying so', () => {
+    const refusal = writeRefusalOf(
+      { kind: 'none', setBy: [WRITE_ORGS_FLAG, WRITE_ORGS_VARIABLE], why: 'noOrgInCommon' },
+      SEED,
+      'DEV',
+    );
+
+    expect(refusal?.code).toBe('READ_ONLY');
+    expect(refusal?.message).toContain(
+      'This server writes to no org: --write-orgs on its line and SANDFORGE_MCP_WRITE_ORGS in ' +
+        'its environment name no org in common,',
+    );
+    expect(refusal?.message).toContain(
+      'the person using you names it in both --write-orgs and SANDFORGE_MCP_WRITE_ORGS',
+    );
   });
 });
 
 describe('writeOrgsInstructions and writeOrgsLog: what the model and stderr are told', () => {
   it('adds nothing when the server writes to any org', () => {
     expect(writeOrgsInstructions(ANY_ORG)).toBe('');
-    expect(writeOrgsLog({ writeOrgs: ANY_ORG, unread: [] })).toEqual([]);
+    expect(writeOrgsLog({ writeOrgs: ANY_ORG, overridden: [] })).toEqual([]);
   });
 
   it('tells the model the orgs it may write to, and the code of a refusal', () => {
-    const words = writeOrgsInstructions({ kind: 'listed', orgs: ['DEV'], setBy: 'environment' });
+    const words = writeOrgsInstructions({
+      kind: 'listed',
+      orgs: ['DEV'],
+      setBy: [WRITE_ORGS_VARIABLE],
+    });
 
     expect(words).toMatch(/^ This server writes to DEV alone/);
     expect(words).toContain('(ORG_NOT_ALLOWED)');
@@ -211,25 +300,55 @@ describe('writeOrgsInstructions and writeOrgsLog: what the model and stderr are 
     expect(words).toContain('a dry run, a preview, a plan or a read of any org still runs');
   });
 
-  it('tells the model a read-only server writes to no org', () => {
-    const words = writeOrgsInstructions({ kind: 'none', setBy: 'line' });
+  it('tells the model a server that writes to no org so, whatever made it', () => {
+    for (const writeOrgs of [
+      { kind: 'none', setBy: [READ_ONLY_FLAG], why: 'readOnly' },
+      { kind: 'none', setBy: [WRITE_ORGS_FLAG, WRITE_ORGS_VARIABLE], why: 'noOrgInCommon' },
+    ] as const) {
+      const words = writeOrgsInstructions(writeOrgs);
 
-    expect(words).toMatch(/^ This server writes to no org/);
-    expect(words).toContain('(READ_ONLY)');
+      expect(words, writeOrgs.why).toMatch(/^ This server writes to no org/);
+      expect(words, writeOrgs.why).toContain('(READ_ONLY)');
+    }
   });
 
-  it('says on stderr what the server writes to, and the variables its line overrides', () => {
+  it('says on stderr what the server writes to, and why, and the lists it did not apply', () => {
     expect(
       writeOrgsLog({
-        writeOrgs: { kind: 'listed', orgs: ['DEV', 'SB'], setBy: 'line' },
-        unread: [READ_ONLY_VARIABLE],
+        writeOrgs: { kind: 'listed', orgs: ['DEV', 'SB'], setBy: [WRITE_ORGS_FLAG] },
+        overridden: [],
+      }),
+    ).toEqual(['sandforge mcp: writes to DEV and SB alone (--write-orgs on its line)']);
+    expect(
+      writeOrgsLog({
+        writeOrgs: { kind: 'none', setBy: [READ_ONLY_VARIABLE], why: 'readOnly' },
+        overridden: [WRITE_ORGS_FLAG],
       }),
     ).toEqual([
-      'sandforge mcp: writes to DEV and SB alone (--write-orgs on its line)',
-      `sandforge mcp: ${READ_ONLY_VARIABLE} is set and not read: the line decides`,
+      `sandforge mcp: writes to no org (${READ_ONLY_VARIABLE} in its environment)`,
+      'sandforge mcp: --write-orgs on its line is not applied: read-only wins over any list of orgs',
     ]);
-    expect(writeOrgsLog({ writeOrgs: { kind: 'none', setBy: 'environment' }, unread: [] })).toEqual(
-      [`sandforge mcp: writes to no org (${READ_ONLY_VARIABLE} in its environment)`],
-    );
+    expect(
+      writeOrgsLog({
+        writeOrgs: { kind: 'listed', orgs: ['SB'], setBy: [WRITE_ORGS_FLAG, WRITE_ORGS_VARIABLE] },
+        overridden: [],
+      }),
+    ).toEqual([
+      'sandforge mcp: writes to SB alone (--write-orgs on its line and SANDFORGE_MCP_WRITE_ORGS ' +
+        'in its environment, the orgs both name)',
+    ]);
+    expect(
+      writeOrgsLog({
+        writeOrgs: {
+          kind: 'none',
+          setBy: [WRITE_ORGS_FLAG, WRITE_ORGS_VARIABLE],
+          why: 'noOrgInCommon',
+        },
+        overridden: [],
+      }),
+    ).toEqual([
+      'sandforge mcp: writes to no org: --write-orgs on its line and SANDFORGE_MCP_WRITE_ORGS ' +
+        'in its environment name no org in common',
+    ]);
   });
 });

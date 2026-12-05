@@ -12,6 +12,12 @@
  * to another org is refused before any script runs, whatever `confirm` says;
  * a dry run, a preview, a plan and a read run as before. Set nowhere, the
  * server writes to any org a call confirms, as it always did.
+ *
+ * Every setting is read, and the strictest wins: read-only, on the line or in
+ * the environment, over any list; a list on the line and one in the
+ * environment, the orgs both name. A variable exported in a shell is as much
+ * the person's as the line a project's file gives: when the line won,
+ * `--write-orgs DEV` wrote to DEV under `SANDFORGE_MCP_READ_ONLY=1`.
  */
 
 import { SF_ALIAS_RE } from './commandLine.js';
@@ -31,31 +37,49 @@ export const READ_ONLY_VARIABLE = 'SANDFORGE_MCP_READ_ONLY';
 /** The codes of its refusals: a write to an org it does not list, a write of a server that writes to none. */
 export const WRITE_REFUSAL_CODES = { notListed: 'ORG_NOT_ALLOWED', readOnly: 'READ_ONLY' } as const;
 
-/** Where the orgs were set: on the server's line, or in its environment. */
-type SetBy = 'line' | 'environment';
+/** A setting the server reads: a flag of its line, or a variable of its environment. */
+export type WriteSetting =
+  | typeof WRITE_ORGS_FLAG
+  | typeof READ_ONLY_FLAG
+  | typeof WRITE_ORGS_VARIABLE
+  | typeof READ_ONLY_VARIABLE;
 
-/** The orgs a server writes to: any a call confirms, those listed, or none. */
+/**
+ * The orgs a server writes to: any a call confirms; those listed, by the
+ * settings that list them; or none, by a read-only setting or by two lists
+ * that name no org in common.
+ */
 export type WriteOrgs =
   | { kind: 'any' }
-  | { kind: 'listed'; orgs: readonly string[]; setBy: SetBy }
-  | { kind: 'none'; setBy: SetBy };
+  | { kind: 'listed'; orgs: readonly string[]; setBy: readonly WriteSetting[] }
+  | { kind: 'none'; setBy: readonly WriteSetting[]; why: 'readOnly' | 'noOrgInCommon' };
 
 /** A server started with neither flag nor variable: as every server before them. */
 export const ANY_ORG: WriteOrgs = { kind: 'any' };
 
-/** What the server was started with, and the variables its line made it leave unread. */
+/** What the server was started with, and the lists of orgs a read-only setting kept it from applying. */
 export interface WriteOrgsRead {
   writeOrgs: WriteOrgs;
-  unread: string[];
+  overridden: WriteSetting[];
 }
 
 const NOT_STARTED = 'The server did not start.';
 
 /** `DEV`, `DEV and SB`, `DEV, SB and UAT`. */
-function listed(orgs: readonly string[]): string {
-  return orgs.length < 2
-    ? orgs.join('')
-    : `${orgs.slice(0, -1).join(', ')} and ${orgs[orgs.length - 1] ?? ''}`;
+function listed(words: readonly string[]): string {
+  return words.length < 2
+    ? words.join('')
+    : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`;
+}
+
+/** A setting where it is set: `--write-orgs on its line`, `SANDFORGE_MCP_READ_ONLY in its environment`. */
+function settingWords(setting: WriteSetting): string {
+  return setting.startsWith('-') ? `${setting} on its line` : `${setting} in its environment`;
+}
+
+/** The settings that decided, where each is set, and the verb they take. */
+function setByWords(setBy: readonly WriteSetting[]): { words: string; verb: string } {
+  return { words: listed(setBy.map(settingWords)), verb: setBy.length > 1 ? 'set' : 'sets' };
 }
 
 /** The orgs a list names, each once, in its order: or why it is refused. */
@@ -99,70 +123,82 @@ function readOnlyOf(value: string | undefined): boolean | { refusal: string } {
 
 /**
  * The orgs the server writes to, from its line (`args`, after the program and
- * the script) and from `env`. The line decides when it gives either flag, and
- * the variables are then left unread; the variables decide otherwise. Both
- * flags, or both variables, are refused: one has the server write to no org,
- * the other to those it names. So is a list that names no org, rather than
- * read as no list at all, which writes to every org.
+ * the script) and from `env`, every setting read and the strictest winning:
+ * read-only, on the line or in the environment, over any list, which is then
+ * said not applied; a list on each, the orgs both name, and none when they
+ * name none in common. A list that names no org is refused rather than read
+ * as no list at all, which writes to every org; so are a word that is no
+ * alias and a read-only variable read as neither on nor off.
  */
 export function writeOrgsOf(
   args: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
 ): WriteOrgsRead | { refusal: string } {
-  const lists = args.flatMap((arg, i) =>
+  const readOnlyEnv = readOnlyOf(env[READ_ONLY_VARIABLE]);
+  if (typeof readOnlyEnv !== 'boolean') return readOnlyEnv;
+  const lists: Array<{ setBy: WriteSetting; orgs: string[] }> = [];
+  const lineLists = args.flatMap((arg, i) =>
     arg === WRITE_ORGS_FLAG && i + 1 < args.length ? [args[i + 1] ?? ''] : [],
   );
-  const readOnly = args.includes(READ_ONLY_FLAG);
-  const set = [READ_ONLY_VARIABLE, WRITE_ORGS_VARIABLE].filter(
-    (name) => (env[name] ?? '').trim() !== '',
-  );
-  if (readOnly && lists.length > 0) {
-    return {
-      refusal:
-        `${READ_ONLY_FLAG} and ${WRITE_ORGS_FLAG} are both given: the first has the server ` +
-        `write to no org, the second to those it names. Give one. ${NOT_STARTED}`,
-    };
+  if (lineLists.length > 0) {
+    const read = orgsOf(lineLists, WRITE_ORGS_FLAG);
+    if ('refusal' in read) return read;
+    lists.push({ setBy: WRITE_ORGS_FLAG, orgs: read.orgs });
   }
-  if (readOnly) return { writeOrgs: { kind: 'none', setBy: 'line' }, unread: set };
-  if (lists.length > 0) {
-    const read = orgsOf(lists, WRITE_ORGS_FLAG);
-    return 'refusal' in read
-      ? read
-      : { writeOrgs: { kind: 'listed', orgs: read.orgs, setBy: 'line' }, unread: set };
+  const envList = env[WRITE_ORGS_VARIABLE];
+  if (envList !== undefined) {
+    const read = orgsOf([envList], WRITE_ORGS_VARIABLE);
+    if ('refusal' in read) return read;
+    lists.push({ setBy: WRITE_ORGS_VARIABLE, orgs: read.orgs });
   }
-  const noOrg = readOnlyOf(env[READ_ONLY_VARIABLE]);
-  if (typeof noOrg !== 'boolean') return noOrg;
-  const list = env[WRITE_ORGS_VARIABLE];
-  if (noOrg && list !== undefined) {
-    return {
-      refusal:
-        `${READ_ONLY_VARIABLE} and ${WRITE_ORGS_VARIABLE} are both set: the first has the ` +
-        `server write to no org, the second to those it names. Leave one. ${NOT_STARTED}`,
-    };
+  const readOnly: WriteSetting[] = [];
+  if (args.includes(READ_ONLY_FLAG)) readOnly.push(READ_ONLY_FLAG);
+  if (readOnlyEnv) readOnly.push(READ_ONLY_VARIABLE);
+  const listedBy = lists.map((list) => list.setBy);
+  if (readOnly.length > 0) {
+    return { writeOrgs: { kind: 'none', setBy: readOnly, why: 'readOnly' }, overridden: listedBy };
   }
-  if (noOrg) return { writeOrgs: { kind: 'none', setBy: 'environment' }, unread: [] };
-  if (list === undefined) return { writeOrgs: ANY_ORG, unread: [] };
-  const read = orgsOf([list], WRITE_ORGS_VARIABLE);
-  return 'refusal' in read
-    ? read
-    : { writeOrgs: { kind: 'listed', orgs: read.orgs, setBy: 'environment' }, unread: [] };
+  const [first] = lists;
+  if (first === undefined) return { writeOrgs: ANY_ORG, overridden: [] };
+  const orgs = first.orgs.filter((org) => lists.every((list) => list.orgs.includes(org)));
+  return {
+    writeOrgs:
+      orgs.length > 0
+        ? { kind: 'listed', orgs, setBy: listedBy }
+        : { kind: 'none', setBy: listedBy, why: 'noOrgInCommon' },
+    overridden: [],
+  };
 }
 
-/** Where the orgs a server writes to were set, in the words its refusal and its log say. */
-function setByWords(writeOrgs: Exclude<WriteOrgs, { kind: 'any' }>): string {
+/** What a server held to some orgs, or to none, writes to, and what decided it, as its refusal says it. */
+function decidedWords(writeOrgs: Exclude<WriteOrgs, { kind: 'any' }>): string {
+  const { words, verb } = setByWords(writeOrgs.setBy);
   if (writeOrgs.kind === 'listed') {
-    return writeOrgs.setBy === 'line'
-      ? `${WRITE_ORGS_FLAG} on its line`
-      : `${WRITE_ORGS_VARIABLE} in its environment`;
+    return (
+      `This server writes to ${listed(writeOrgs.orgs)} alone, as ${words} ${verb} it` +
+      (writeOrgs.setBy.length > 1 ? ', the orgs both name' : '')
+    );
   }
-  return writeOrgs.setBy === 'line'
-    ? `${READ_ONLY_FLAG} on its line`
-    : `${READ_ONLY_VARIABLE} in its environment`;
+  return writeOrgs.why === 'readOnly'
+    ? `This server writes to no org, as ${words} ${verb} it`
+    : `This server writes to no org: ${words} name no org in common`;
 }
 
-/** What the server writes to, in a few words: `to DEV and SB alone`, `to no org`. */
-function writesToWords(writeOrgs: Exclude<WriteOrgs, { kind: 'any' }>): string {
-  return writeOrgs.kind === 'listed' ? `to ${listed(writeOrgs.orgs)} alone` : 'to no org';
+/** What the person changes, where the client starts the server, for a write to `org` to run. */
+function liftWords(writeOrgs: Exclude<WriteOrgs, { kind: 'any' }>, org: string): string {
+  const named = listed(writeOrgs.setBy);
+  if (writeOrgs.kind === 'listed') {
+    return (
+      `To write to ${org}, the person using you adds it to ${named} where their MCP client ` +
+      'starts this server, then starts it again.'
+    );
+  }
+  return writeOrgs.why === 'readOnly'
+    ? `To write to ${org}, the person using you takes off ${named} where their MCP client ` +
+        `starts this server, then starts it again, ${org} named in ${WRITE_ORGS_FLAG} and ` +
+        `${WRITE_ORGS_VARIABLE} where either is given.`
+    : `To write to ${org}, the person using you names it in both ${WRITE_ORGS_FLAG} and ` +
+        `${WRITE_ORGS_VARIABLE} where their MCP client starts this server, then starts it again.`;
 }
 
 /** A tool as its refusal names it: what it writes, and where the person reads that first. */
@@ -185,16 +221,6 @@ export function writeRefusalOf(
 ): { code: string; message: string } | undefined {
   if (org === undefined || writeOrgs.kind === 'any') return undefined;
   if (writeOrgs.kind === 'listed' && writeOrgs.orgs.includes(org)) return undefined;
-  const lift =
-    writeOrgs.kind === 'listed'
-      ? `To write to ${org}, the person using you adds it to ` +
-        `${writeOrgs.setBy === 'line' ? WRITE_ORGS_FLAG : WRITE_ORGS_VARIABLE} where their ` +
-        'MCP client starts this server, then starts it again.'
-      : 'To write to it, the person using you starts this server without ' +
-        (writeOrgs.setBy === 'line'
-          ? `${READ_ONLY_FLAG}, or with ${WRITE_ORGS_FLAG} ${org}`
-          : `${READ_ONLY_VARIABLE}, or with ${WRITE_ORGS_VARIABLE}=${org}`) +
-        ', where their MCP client starts it.';
   const first =
     tool.readFirst !== undefined
       ? `${tool.readFirst.charAt(0).toUpperCase()}${tool.readFirst.slice(1)}, and still runs. `
@@ -204,10 +230,9 @@ export function writeRefusalOf(
       writeOrgs.kind === 'listed' ? WRITE_REFUSAL_CODES.notListed : WRITE_REFUSAL_CODES.readOnly,
     message:
       `${tool.definition.name} writes to ${org}: it ${tool.writes ?? 'writes to the org'}. ` +
-      `This server writes ${writesToWords(writeOrgs)}, as ${setByWords(writeOrgs)} sets it, ` +
-      'and no argument of a call changes that, confirm included. ' +
+      `${decidedWords(writeOrgs)}, and no argument of a call changes that, confirm included. ` +
       first +
-      `${lift} Refused: nothing was read or written.`,
+      `${liftWords(writeOrgs, org)} Refused: nothing was read or written.`,
   };
 }
 
@@ -215,8 +240,9 @@ export function writeRefusalOf(
 export function writeOrgsInstructions(writeOrgs: WriteOrgs): string {
   if (writeOrgs.kind === 'any') return '';
   return (
-    ` This server writes ${writesToWords(writeOrgs)}: the person who started it set that, ` +
-    'and no argument of a call changes it, confirm included. A call that writes to ' +
+    ` This server writes ${writeOrgs.kind === 'listed' ? `to ${listed(writeOrgs.orgs)} alone` : 'to no org'}: ` +
+    'the person who started it set that, and no argument of a call changes it, confirm ' +
+    'included. A call that writes to ' +
     (writeOrgs.kind === 'listed'
       ? `another org is refused (${WRITE_REFUSAL_CODES.notListed})`
       : `an org is refused (${WRITE_REFUSAL_CODES.readOnly})`) +
@@ -224,12 +250,27 @@ export function writeOrgsInstructions(writeOrgs: WriteOrgs): string {
   );
 }
 
-/** The lines the server says on stderr as it starts: what it writes to, and what it left unread. */
+/**
+ * The lines the server says on stderr as it starts: what it writes to and
+ * which settings decided it, and each list a read-only setting kept it from
+ * applying. Nothing on stdout, which is the protocol's.
+ */
 export function writeOrgsLog(read: WriteOrgsRead): string[] {
   const { writeOrgs } = read;
   if (writeOrgs.kind === 'any') return [];
+  const words = listed(writeOrgs.setBy.map(settingWords));
+  const decided =
+    writeOrgs.kind === 'listed'
+      ? `writes to ${listed(writeOrgs.orgs)} alone (${words}` +
+        `${writeOrgs.setBy.length > 1 ? ', the orgs both name' : ''})`
+      : writeOrgs.why === 'readOnly'
+        ? `writes to no org (${words})`
+        : `writes to no org: ${words} name no org in common`;
   return [
-    `sandforge mcp: writes ${writesToWords(writeOrgs)} (${setByWords(writeOrgs)})`,
-    ...read.unread.map((name) => `sandforge mcp: ${name} is set and not read: the line decides`),
+    `sandforge mcp: ${decided}`,
+    ...read.overridden.map(
+      (setting) =>
+        `sandforge mcp: ${settingWords(setting)} is not applied: read-only wins over any list of orgs`,
+    ),
   ];
 }
