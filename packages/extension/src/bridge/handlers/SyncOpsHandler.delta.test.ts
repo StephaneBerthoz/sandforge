@@ -154,6 +154,10 @@ function mockOrgs(source: SourceRow[]) {
     const query = vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
       const scanAll = options?.scanAll === true;
       asked[orgId].push({ soql, scanAll });
+      // Who the run reads the source as: a user with View All Data.
+      if (soql.includes('FROM UserPermissionAccess')) {
+        return { done: true, records: [{ PermissionsViewAllData: true }] };
+      }
       if (orgId === 'tgt-org') {
         const keys = [...soql.matchAll(/'([^']+)'/g)].map((m) => m[1]);
         return {
@@ -208,7 +212,9 @@ function mockOrgs(source: SourceRow[]) {
   });
   /** What the source was asked beside the counts the run's gate takes. */
   const reads = (orgId: string): Array<{ soql: string; scanAll: boolean }> =>
-    asked[orgId].filter((q) => !q.soql.startsWith('SELECT COUNT()'));
+    asked[orgId].filter(
+      (q) => !q.soql.startsWith('SELECT COUNT()') && !q.soql.includes('FROM UserPermissionAccess'),
+    );
   return { asked, reads, target, upsert, destroy };
 }
 
