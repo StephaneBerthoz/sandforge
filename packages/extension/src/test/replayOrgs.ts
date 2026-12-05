@@ -658,30 +658,25 @@ export class ReplayTargetOrg {
       insert: async (_orgId, objectApiName, records, onAnswered) => {
         const answered = outcomes(await this.org.create(objectApiName, records));
         if (this.directRelations && objectApiName === 'Contact') {
-          // Written in its contact's save, a relation is dated as its
-          // contact. Dated by the clock read once the save was through, the
-          // relations of a replay's last contacts fell a second past the
-          // replay's last write whenever the clock turned meanwhile, and its
-          // --again was refused for records left under them.
-          const saved = new Map(this.org.all('Contact').map((row) => [row.Id, row.CreatedDate]));
+          // Written with its contact, a relation is dated by the org's clock
+          // once the contact's save is through: a second after its contact
+          // whenever the clock turned meanwhile, past a replay's last write
+          // when the contact was its last. Whether Salesforce dates it so is
+          // not probed; a removal reads it by its contact, not by its date
+          // (`PLATFORM_ADDED`), so the test holds either way.
           answered.forEach((outcome, index) => {
             const account = records[index]?.AccountId;
             if (!outcome.success || outcome.id === undefined || typeof account !== 'string') return;
-            const dated = saved.get(outcome.id);
-            this.org.add(
-              'AccountContactRelation',
-              {
-                // Numbered apart from the checkpoint's own relations, which
-                // the org holds under no such id.
-                Id: idOf('07k', 900_000_000 + ++this.relationsMade),
-                AccountId: account,
-                ContactId: outcome.id,
-                IsDirect: true,
-                CreatedById: MEMORY_ORG_USER,
-                LastModifiedById: MEMORY_ORG_USER,
-              },
-              typeof dated === 'string' ? dated : undefined,
-            );
+            this.org.add('AccountContactRelation', {
+              // Numbered apart from the checkpoint's own relations, which the
+              // org holds under no such id.
+              Id: idOf('07k', 900_000_000 + ++this.relationsMade),
+              AccountId: account,
+              ContactId: outcome.id,
+              IsDirect: true,
+              CreatedById: MEMORY_ORG_USER,
+              LastModifiedById: MEMORY_ORG_USER,
+            });
           });
         }
         onAnswered?.(0, answered);

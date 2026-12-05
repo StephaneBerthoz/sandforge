@@ -219,7 +219,7 @@ describe('the other org', () => {
     expect(new ReplayTargetOrg().org.all('AccountContactRelation')).toEqual([]);
   });
 
-  it('dates each direct relation as the contact it was saved with, though its clock moves on during the save', async () => {
+  it('dates each direct relation once its contact is saved, a second after it when its clock moves on during the save', async () => {
     const org = new ReplayTargetOrg({ directRelations: true, now: steppedClock(1) });
     const writer = org.writer();
     const [account] = await writer.insert('x', 'Account', [{ Name: 'Acme' }]);
@@ -237,11 +237,15 @@ describe('the other org', () => {
     expect(relations.map((relation) => relation.ContactId)).toEqual(
       contacts.map((contact) => contact.id),
     );
-    for (const relation of relations) {
-      expect(dated('AccountContactRelation', relation.Id)).toEqual(
-        dated('Contact', relation.ContactId),
-      );
-    }
+    const after = relations.map(
+      (relation) =>
+        Date.parse(String(dated('AccountContactRelation', relation.Id)?.[0])) -
+        Date.parse(String(dated('Contact', relation.ContactId)?.[0])),
+    );
+    // Never before its contact, and past it once the clock turned: the case a
+    // removal must read by the contact rather than by the date.
+    expect(after.every((ms) => ms >= 0)).toBe(true);
+    expect(after.some((ms) => ms > 0)).toBe(true);
     // The clock did move: the contacts of the one save are three seconds apart.
     expect(new Set(contacts.map((contact) => dated('Contact', contact.id)?.[0])).size).toBe(3);
   });

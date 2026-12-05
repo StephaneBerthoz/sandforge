@@ -328,6 +328,12 @@ interface PlatformAdded {
  *   the cut part's last call had theirs a second after it: read as added
  *   since, they held the cases and their account, and the removal of the
  *   whole run took them only with `--include-changed`.
+ * - `AccountContactRelation` that is direct (`IsDirect`): the relation the
+ *   platform writes for a contact saved with an account, and deletes with
+ *   it. Of a Frozen load stopped and swept on a scratch org, the relations
+ *   of 150 contacts read as records that stay and kept the contacts until
+ *   `--include-changed`. Read by its contact, whatever its date; an indirect
+ *   relation is someone's and is read by its dates.
  *
  * The same clone had the platform write QuoteHistory, Pricebook2History and
  * ContentDocumentHistory rows, which this check never reads (the org gives
@@ -349,6 +355,11 @@ const PLATFORM_ADDED: Readonly<Record<string, PlatformAdded>> = {
   DuplicateRecordItem: {
     ends: ['RecordId'],
     cameWithRun: (row, runRecords) => isRunRecord(row.RecordId, runRecords),
+  },
+  AccountContactRelation: {
+    ends: ['ContactId', 'IsDirect'],
+    cameWithRun: (row, runRecords) =>
+      row.IsDirect === true && isRunRecord(row.ContactId, runRecords),
   },
   ContentVersion: {
     ends: ['ContentDocumentId'],
