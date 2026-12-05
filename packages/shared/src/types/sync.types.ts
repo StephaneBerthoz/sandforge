@@ -130,6 +130,13 @@ export interface SyncAnonymizationReport {
    * before, for one field.
    */
   matchedAsRead?: Record<ApiName, string | string[]>;
+  /**
+   * Per object, the other personal fields the target holds unique: written
+   * as the source holds them, as keys a write may match on, which the
+   * detector does not name by the words of their API name, a name in another
+   * language than English or a French social security number.
+   */
+  keysAsRead?: Record<ApiName, string[]>;
   /** The values replaced, in a run. Absent from a simulation, which writes none. */
   values?: number;
   /** The fingerprint of the salt the pseudonyms are drawn with (12 hex characters). */

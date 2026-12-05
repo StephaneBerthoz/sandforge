@@ -49,7 +49,6 @@
 import { createHmac } from 'node:crypto';
 
 import type {
-  ApiName,
   FieldMapping,
   PiiClassification,
   RunAnonymizationMode,
@@ -270,15 +269,6 @@ export interface SyncObjectAnonymization {
    */
   keysAsRead?: string[];
 }
-
-/**
- * What a run says of its anonymization, with the personal fields it wrote as
- * read for being keys of the target.
- */
-export type SyncAnonymizationReportWithKeys = SyncAnonymizationReport & {
-  /** Per object, the fields of {@link SyncObjectAnonymization.keysAsRead}. */
-  keysAsRead?: Record<ApiName, string[]>;
-};
 
 /** Names the detector gives the fields, as Forge's discovery reads them: made once, when first asked. */
 let detector: PIIDetector | undefined;
@@ -538,7 +528,7 @@ export class SyncRunAnonymizer {
    *
    * @param ran - Whether it is a run's, which counts the values it replaced.
    */
-  report(ran: boolean): SyncAnonymizationReportWithKeys {
+  report(ran: boolean): SyncAnonymizationReport {
     const fields: Record<string, string[]> = {};
     const matchedAsRead: Record<string, string | string[]> = {};
     const keysAsRead: Record<string, string[]> = {};
@@ -584,7 +574,7 @@ const SALT_SOURCE_WORDS: Readonly<Record<SyncSaltSource, string>> = {
  * and the unique fields written as read, the salt, and the objects whose classification was not
  * read. Names and counts alone.
  */
-export function syncAnonymizationLines(report: SyncAnonymizationReportWithKeys): string[] {
+export function syncAnonymizationLines(report: SyncAnonymizationReport): string[] {
   const objects = Object.entries(report.fields).sort(
     ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
   );
