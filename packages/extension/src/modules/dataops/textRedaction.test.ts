@@ -7,8 +7,10 @@ import {
   REDACTED_DETECTOR_PATTERNS,
   REDACTION_TOKENS,
   REDACTED_VALUE_TOKEN,
+  RECORD_ID_TOKEN,
   knownValuesLeftIn,
   redactText,
+  withinLength,
 } from './textRedaction.js';
 import type { KnownValue } from './textRedaction.js';
 
@@ -177,6 +179,70 @@ describe('redactText', () => {
     const text = 'Prefers a call in the morning. Renewal discussed.';
 
     expect(redactText(text, { known: CONTACT, digest })).toBe(text);
+  });
+});
+
+describe('redactText, held to a length', () => {
+  it('cuts the redacted text at a word, the address that would be cut in two left out whole', () => {
+    // 40 characters as held, longer once its short address becomes one under example.invalid.
+    const text = `Call back ${'x'.repeat(20)} jo@ab.fr`;
+
+    expect(redactText(text, { digest }).length).toBeGreaterThan(40);
+    expect(redactText(text, { digest, length: 40 })).toBe(`Call back ${'x'.repeat(20)}`);
+  });
+
+  it('never cuts within a token, though it holds a space', () => {
+    // The cut falls on the space of "[ACCOUNT NUMBER]": the word rule alone kept "[ACCOUNT".
+    const text = 'See acct 12345678 then';
+    const length = 'See acct [ACCOUNT'.length;
+
+    expect(redactText(text, { digest })).toBe('See acct [ACCOUNT NUMBER] then');
+    expect(redactText(text, { digest, length })).toBe('See acct');
+    expect(redactText(text, { digest, length: length + ' NUMBER]'.length })).toBe(
+      'See acct [ACCOUNT NUMBER]',
+    );
+  });
+
+  it('never cuts within a tag of a rich text, and ends a word at a tag', () => {
+    const text = '<p>Write</p><a href="mailto:jo@ab.fr">jo@ab.fr</a>';
+    const redacted = redactText(text, { digest });
+    const opening = redacted.slice(0, redacted.indexOf('>redacted-') + 1);
+
+    expect(opening).toMatch(
+      /^<p>Write<\/p><a href="mailto:redacted-[0-9a-f]{8}@example\.invalid">$/,
+    );
+    expect(redactText(text, { digest, length: '<p>Write</p><a hr'.length })).toBe('<p>Write</p>');
+    expect(redactText(text, { digest, length: opening.length + 5 })).toBe(opening);
+  });
+
+  it('leaves a text within the length, and any text where no length is given or none is known', () => {
+    const text = 'Call back jo@ab.fr';
+    const redacted = redactText(text, { digest });
+
+    expect(redactText(text, { digest, length: redacted.length })).toBe(redacted);
+    expect(redactText(text, { digest, length: 0 })).toBe(redacted);
+    expect(redactText(text, { digest, length: undefined })).toBe(redacted);
+  });
+
+  it('holds a text it found nothing in to the length all the same: the field may be shorter than the one it was read from', () => {
+    expect(redactText('Prefers a call in the morning.', { digest, length: 20 })).toBe(
+      'Prefers a call in',
+    );
+  });
+});
+
+describe('withinLength', () => {
+  it('cuts at a word, and a cut between two words keeps the first whole', () => {
+    expect(withinLength('one two three', 7)).toBe('one two');
+    expect(withinLength('one two three', 6)).toBe('one');
+    expect(withinLength('one two three', 4)).toBe('one');
+    expect(withinLength('one two three', 2)).toBe('');
+  });
+
+  it('leaves out whole every token a redacted text holds, the record id’s among them', () => {
+    expect(withinLength(`dup of ${RECORD_ID_TOKEN} here`, 'dup of [RECORD'.length)).toBe('dup of');
+    // The word the cut falls in starts within the token: both go.
+    expect(withinLength('card [CARD NUMBER]xy more', 'card [CARD NUMBER]x'.length)).toBe('card');
   });
 });
 

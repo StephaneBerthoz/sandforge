@@ -650,4 +650,23 @@ describe('ForgeAnonymizer', () => {
       expect(String(row.Description)).toMatch(/^Call .+ back\.$/);
     });
   });
+
+  it('holds a redacted text to the length its field is given, cut at a word', () => {
+    // 40 characters as the source holds them, longer once the address is one under example.invalid.
+    const text = `Call back ${'x'.repeat(20)} jo@ab.fr`;
+    const redact = (length?: number): unknown =>
+      new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Case',
+        records: [{ Description: text }],
+        sourceIds: ['500000000000001AAA'],
+        fields: [
+          { name: 'Description', type: 'textarea', ...(length !== undefined ? { length } : {}) },
+        ],
+        methods: {},
+        everything: true,
+      })[0].Description;
+
+    expect(String(redact()).length).toBeGreaterThan(40);
+    expect(redact(40)).toBe(`Call back ${'x'.repeat(20)}`);
+  });
 });

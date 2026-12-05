@@ -617,6 +617,29 @@ describe('AnonymizationEngine — redact, in a text', () => {
       NumberOfEmployees: 12,
     });
   });
+
+  it('holds a redacted text to the length its describe gives, cut at a word', () => {
+    // 40 characters as the org holds them, longer once the address is one under example.invalid.
+    const text = `Call back ${'x'.repeat(20)} jo@ab.fr`;
+    const redactOf = (lengths?: ReadonlyMap<string, number>): unknown =>
+      engine().anonymize([{ Id: '003a1', Subject: text }], [rule('Subject', 'redact')], lengths)[0]
+        .Subject;
+
+    expect(String(redactOf()).length).toBeGreaterThan(40);
+    expect(redactOf(new Map([['Subject', 40]]))).toBe(`Call back ${'x'.repeat(20)}`);
+  });
+
+  it('never cuts a text shorter than it was read from the field it goes back to', () => {
+    // However the org counts the characters of what it held, the text fit there.
+    const text = 'Prefers a call in the morning, after nine.';
+    const [masked] = engine().anonymize(
+      [{ Id: '003a1', Description: text }],
+      [rule('Description', 'redact')],
+      new Map([['Description', 20]]),
+    );
+
+    expect(masked.Description).toBe(text);
+  });
 });
 
 describe('AnonymizationEngine — a lead’s address', () => {

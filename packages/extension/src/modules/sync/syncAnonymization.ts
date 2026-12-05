@@ -36,7 +36,8 @@
  *   emptied, as a birthdate is;
  * - a long text: redacted where it stands (`redactText`), the emails, numbers
  *   and identifiers it holds replaced, and the values of the row's other
- *   fields replaced by what the run writes there;
+ *   fields replaced by what the run writes there; then held to the target
+ *   field's length, cut at a word, never within an address or a token;
  * - any other text the detector or the classification names: each digit and
  *   letter redrawn, the shape kept; a date: shifted, as the whole dataset is;
  *   a number or a picklist: emptied.
@@ -320,7 +321,10 @@ export function syncAnonymizedFieldsOf(
   return result;
 }
 
-/** A value within the field's length. */
+/**
+ * A pseudonym within the field's length. A long text is held to it by its
+ * redaction, at a word (`redactText`).
+ */
 function fit(value: unknown, length: number | undefined): unknown {
   return typeof value === 'string' && length !== undefined && length > 0 && value.length > length
     ? value.slice(0, length)
@@ -365,7 +369,7 @@ export function anonymizeSyncRow(
   for (const [key, field] of texts) {
     const held = row[key];
     if (typeof held !== 'string') continue;
-    const now = fit(redactText(held, { known, digest }), field.length);
+    const now = redactText(held, { known, digest, length: field.length });
     row[key] = now;
     if (now !== held) changed++;
   }

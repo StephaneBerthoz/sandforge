@@ -664,7 +664,7 @@ function personRulesOfObject(
 
 /** What a masking run asks of the org for what it masks: the fields of an object's describe. */
 interface MaskingDescribes {
-  describe(objectApiName: string): Promise<{ fields: MaskableField[] }>;
+  describe(objectApiName: string): Promise<{ fields: Array<MaskableField & { length?: number }> }>;
 }
 
 /**
@@ -2168,7 +2168,8 @@ export class DataOpsHandler implements DomainHandler {
    * those its kind of account can hold (`rulesOf`). A rule derived for person
    * accounts whose field the describe leaves out is said to be missing when
    * the org hides the field rather than lacks it (`personFieldsHidden`), which
-   * asks Contact's describe.
+   * asks Contact's describe. The length the describe gives each field goes
+   * with them (`lengths`): a redacted text is held to it.
    *
    * @param conn - Connection used for the describe call.
    * @param objectApiName - Already-sanitized SObject API name.
@@ -2185,6 +2186,7 @@ export class DataOpsHandler implements DomainHandler {
     select: string;
     missing: string[];
     rulesOf: (row: Record<string, unknown>) => DataOpsAnonymizationRule[];
+    lengths: ReadonlyMap<string, number>;
   }> {
     const fields = (await conn.describe(objectApiName)).fields;
     const described = new Map(fields.map((f) => [f.name.toLowerCase(), f.name]));
@@ -2226,6 +2228,11 @@ export class DataOpsHandler implements DomainHandler {
       rulesOf: persons
         ? (row) => rulesOfRow(objectApiName, row, all, persons.personOnly)
         : () => all,
+      lengths: new Map(
+        fields.flatMap((f): Array<[string, number]> =>
+          f.length !== undefined && f.length > 0 ? [[f.name, f.length]] : [],
+        ),
+      ),
     };
   }
 
@@ -7469,7 +7476,11 @@ export class DataOpsHandler implements DomainHandler {
         const safeObj = tally.objectApiName;
         failure.objectName = safeObj;
 
-        const { select: fields, rulesOf } = await this.maskedFields(
+        const {
+          select: fields,
+          rulesOf,
+          lengths,
+        } = await this.maskedFields(
           described,
           safeObj,
           this.maskingRules(objectName, objectRules, runKey),
@@ -7499,7 +7510,7 @@ export class DataOpsHandler implements DomainHandler {
           // Each row by the rules its kind of account can hold: see `maskedFields`.
           const rulesOfEach = records.map(rulesOf);
           const anonymized = records.map(
-            (record, index) => engine.anonymize([record], rulesOfEach[index])[0],
+            (record, index) => engine.anonymize([record], rulesOfEach[index], lengths)[0],
           );
 
           // Only the Id and the template's fields that held something go back.
@@ -8417,7 +8428,7 @@ export class DataOpsHandler implements DomainHandler {
         try {
           const objectRules = rulesOfObject(template, objectName);
           const personRules = personRulesOfObject(template, objectName);
-          const { rules, select, missing, rulesOf } = await this.maskedFields(
+          const { rules, select, missing, rulesOf, lengths } = await this.maskedFields(
             described,
             objectApiName,
             this.maskingRules(objectName, objectRules),
@@ -8447,7 +8458,7 @@ export class DataOpsHandler implements DomainHandler {
           // Each row by the rules its kind of account can hold, as Apply masks it.
           const rulesOfEach = page.records.map(rulesOf);
           const masked = page.records.map(
-            (record, index) => engine.anonymize([record], rulesOfEach[index])[0],
+            (record, index) => engine.anonymize([record], rulesOfEach[index], lengths)[0],
           );
           const fields = rules
             .map((r) => r.fieldApiName)

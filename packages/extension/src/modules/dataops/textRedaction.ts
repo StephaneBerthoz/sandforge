@@ -72,6 +72,22 @@ export const REDACTION_TOKENS = {
 /** What a value of the record becomes where the run empties the field it came from. */
 export const REDACTED_VALUE_TOKEN = '[REDACTED]';
 
+/**
+ * What a record id a redacted text holds becomes where a module replaces
+ * them, as Frozen does: it says what stood there, and nothing of it.
+ */
+export const RECORD_ID_TOKEN = '[RECORD ID]';
+
+/**
+ * The tokens a redacted text holds, each left out whole by a cut: three of
+ * them hold a space, where a cut at a word alone kept "[ACCOUNT".
+ */
+const WHOLE_TOKENS: readonly string[] = [
+  ...Object.values(REDACTION_TOKENS),
+  REDACTED_VALUE_TOKEN,
+  RECORD_ID_TOKEN,
+];
+
 /** A value the run masks in another field of the record, and what it writes there. */
 export interface KnownValue {
   original: string;
@@ -89,6 +105,12 @@ export interface RedactionOptions {
    * run, and one nobody can recompute from the original without the key.
    */
   digest: (input: string) => string;
+  /**
+   * The most characters the field it is written to takes, as the describe
+   * gives it: the redacted text is held to it ({@link withinLength}).
+   * Undefined or zero, no bound.
+   */
+  length?: number | undefined;
 }
 
 /** An email address within a text: letters of any script, no quote. */
@@ -404,9 +426,10 @@ function redactTag(tag: string, known: Known, digest: (input: string) => string)
  * A text with the personal data it holds replaced, and the rest as it was:
  * see the module's comment for what is replaced, and by what. The markup of a
  * rich text stays as it is; the values of its attributes — a `mailto:` link,
- * an image's alternative text — are redacted as its text is.
+ * an image's alternative text — are redacted as its text is. Given its
+ * field's length, the redacted text is then held to it (`withinLength`).
  *
- * @returns The text itself when it holds nothing to redact.
+ * @returns The text itself when it holds nothing to redact and fits.
  */
 export function redactText(text: string, options: RedactionOptions): string {
   const known = knownOf(options.known ?? []);
@@ -419,5 +442,63 @@ export function redactText(text: string, options: RedactionOptions): string {
     at = index + tag.length;
   }
   redacted += redactPlain(text.slice(at), known, options.digest);
-  return redacted === text ? text : redacted;
+  const held = withinLength(redacted, options.length);
+  return held === text ? text : held;
+}
+
+/** Where the tokens and the tags of a text stand, start and end: a cut never falls within one. */
+function wholesOf(text: string): {
+  wholes: Array<[number, number]>;
+  tags: Array<[number, number]>;
+} {
+  const wholes: Array<[number, number]> = [];
+  for (const token of WHOLE_TOKENS) {
+    for (let at = text.indexOf(token); at !== -1; at = text.indexOf(token, at + token.length)) {
+      wholes.push([at, at + token.length]);
+    }
+  }
+  const tags = [...matchesOf(MARKUP, text)].map(({ index, found }): [number, number] => [
+    index,
+    index + found.length,
+  ]);
+  return { wholes: [...wholes, ...tags], tags };
+}
+
+/**
+ * A redacted text held to its field's length. An address redact writes is
+ * longer than a short one it replaces, and a token than the number it
+ * replaces: a text the org held at its limit came out longer, and the org
+ * refused the record as too long.
+ *
+ * The cut falls at a word, once every replacement is made — Frozen's record
+ * ids too —, and a word it would fall within is left out whole: what is left
+ * of an address cut in two is no address, and one a control would take for a
+ * real one. A token is left out whole though it holds a space, "[ACCOUNT"
+ * being none, and so is a tag of a rich text, whose edge ends a word.
+ *
+ * @param length - The most characters the field takes; undefined or zero, no bound.
+ * @returns The text itself when it fits.
+ */
+export function withinLength(text: string, length: number | undefined): string {
+  if (length === undefined || !(length > 0) || text.length <= length) return text;
+  const { wholes, tags } = wholesOf(text);
+  const isSpace = (at: number): boolean => /\s/.test(text.charAt(at));
+  /** Whether a cut there splits no word: a space or a tag's edge on either side. */
+  const endsWord = (at: number): boolean =>
+    at === 0 ||
+    isSpace(at) ||
+    isSpace(at - 1) ||
+    tags.some(([start, end]) => start === at || end === at);
+  let end = length;
+  for (;;) {
+    const within = wholes.find(([start, stop]) => start < end && end < stop);
+    if (within !== undefined) {
+      end = within[0];
+      continue;
+    }
+    if (endsWord(end)) break;
+    while (!endsWord(end)) end--;
+  }
+  const cut = text.slice(0, end);
+  return isSpace(end) ? cut : cut.trimEnd();
 }

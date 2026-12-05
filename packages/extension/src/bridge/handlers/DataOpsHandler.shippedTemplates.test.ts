@@ -646,6 +646,27 @@ describe('DataOps masking with the templates that ship', () => {
     );
   });
 
+  it('holds a redacted description to the length its describe gives, in Preview and in the org, which takes the record', async () => {
+    // A description at its field's limit naming a short address: the address
+    // the run writes is longer, and the org refused the lead as too long.
+    const field = DESCRIBED.Lead.find((f) => f.name === 'Description') as FakeField;
+    const limit = field.length;
+    field.length = String(org.records.Lead[0].Description).length;
+    try {
+      const handler = new DataOpsHandler(deps);
+      const shown = await preview('tpl-gdpr-complete', handler);
+      const response = await apply('tpl-gdpr-complete', handler);
+
+      expect(response).toMatchObject({ status: 'success', recordsFailed: 0 });
+      const [lead] = org.records.Lead;
+      expect(lead.Description).toBe('Asked for a demo; reach her at');
+      const row = shown.find((o) => o.objectApiName === 'Lead')?.rows.find((r) => r.id === lead.Id);
+      expect(row?.after.Description).toBe(lead.Description);
+    } finally {
+      field.length = limit;
+    }
+  });
+
   describe('the automatic template, Every personal field', () => {
     it('is listed among the templates, with no rule of its own', async () => {
       await new DataOpsHandler(deps).handle(

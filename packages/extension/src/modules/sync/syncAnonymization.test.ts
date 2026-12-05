@@ -277,6 +277,15 @@ describe('anonymizeSyncRow', () => {
     anonymizeSyncRow(row, short, pseudonyms, digest);
     expect(String(row.Email)).toHaveLength(12);
   });
+
+  it('holds a long text to the field’s length at a word, where it cut the address it wrote in two', () => {
+    const subject = [{ name: 'Subject', treatment: 'redact' as const, length: 40 }];
+    const row: Record<string, unknown> = { Subject: `Call back ${'x'.repeat(20)} jo@ab.fr` };
+
+    anonymizeSyncRow(row, subject, pseudonyms, digest);
+
+    expect(row.Subject).toBe(`Call back ${'x'.repeat(20)}`);
+  });
 });
 
 describe('SyncRunAnonymizer', () => {

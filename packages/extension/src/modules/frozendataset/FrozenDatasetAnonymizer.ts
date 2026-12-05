@@ -33,7 +33,12 @@ import {
 } from './DeterministicPseudonymizer.js';
 import { isValidSalesforceId18, withRecordIdsReplaced } from '../../core/common/salesforceId.js';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
-import { isContactPointValue, type KnownValue } from '../dataops/textRedaction.js';
+import {
+  RECORD_ID_TOKEN,
+  isContactPointValue,
+  withinLength,
+  type KnownValue,
+} from '../dataops/textRedaction.js';
 import { isAddressPartNamed } from '../dataops/everyPersonalField.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
 import {
@@ -230,8 +235,9 @@ export class FrozenDatasetAnonymizer {
     // is emptied (catches out-of-scope lookups and IDs in free text). A
     // redacted text keeps its words, and with them "duplicate of 500…" or a
     // record's link: each id in it is replaced where it stands. Then it is
-    // held to its field's length (`withinLength`): cut before its ids were
-    // replaced, it could have kept the start of one.
+    // held to its field's length, by the rule every module's redaction
+    // follows (`withinLength`): cut before its ids were replaced, it could
+    // have kept the start of one.
     for (const [field, value] of Object.entries(out)) {
       if (typeof value !== 'string') continue;
       if (isValidSalesforceId18(value)) {
@@ -246,24 +252,6 @@ export class FrozenDatasetAnonymizer {
     return out;
   }
 }
-
-/**
- * A redacted text held to its field's length, as Sync holds its own: an
- * address redact writes is longer than a short one it replaces, and a subject
- * near its limit was refused by the target as too long. Where the cut falls
- * within a word, the word is left out whole: what is left of an address cut
- * in two is no address, and one the control would take for a real one.
- *
- * @param length - The most characters the field holds; undefined, no bound.
- */
-function withinLength(text: string, length: number | undefined): string {
-  if (length === undefined || text.length <= length) return text;
-  const cut = text.slice(0, length);
-  return /\s/.test(text.charAt(length)) ? cut : cut.replace(/\s*\S*$/, '');
-}
-
-/** What a record id a redacted text holds becomes: it says what stood there, and nothing of it. */
-const RECORD_ID_TOKEN = '[RECORD ID]';
 
 /** The generators that write a value of their own in place of a name, an address or a number. */
 const NAMING_GENERATORS: ReadonlySet<PseudonymGenerator> = new Set([

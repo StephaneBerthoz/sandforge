@@ -421,8 +421,9 @@ export class ForgeAnonymizer {
    * state or country, which an org with state and country picklists holds to
    * its list, and a long text redacted where it stands: the emails, numbers
    * and identifiers it holds replaced, and the values the row's other fields
-   * held replaced by what the run wrote there. The texts a request names to
-   * redact are redacted so in any mode, and nothing else is.
+   * held replaced by what the run wrote there, then held to the length
+   * `fields` gives it, cut at a word. The texts a request names to redact are
+   * redacted so in any mode, and nothing else is.
    */
   private everythingOverrides(
     request: ForgeAnonymizeRequest,
@@ -451,7 +452,10 @@ export class ForgeAnonymizer {
       createHmac('sha256', this.redactionKey).update(input).digest('hex');
     for (const name of texts) {
       const held = original[name];
-      written[name] = typeof held === 'string' ? redactText(held, { known, digest }) : held;
+      // Held to its field's length: the address redact writes is longer than
+      // a short one it replaces, and the org refused the record as too long.
+      const length = request.fields.find((field) => field.name === name)?.length;
+      written[name] = typeof held === 'string' ? redactText(held, { known, digest, length }) : held;
     }
   }
 

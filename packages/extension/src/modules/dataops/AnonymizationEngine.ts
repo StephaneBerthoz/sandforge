@@ -221,11 +221,15 @@ export class AnonymizationEngine {
    * Each rule targets a specific object/field combination.
    * @param records - The records to anonymize
    * @param rules - The anonymization rules to apply
+   * @param lengths - The most characters each field of the object takes, by
+   *   API name, as the describe the run reads gives it: a redacted text is
+   *   held to it.
    * @returns A new array of anonymized records (originals are not mutated)
    */
   anonymize(
     records: Record<string, unknown>[],
     rules: DataOpsAnonymizationRule[],
+    lengths?: ReadonlyMap<string, number>,
   ): Record<string, unknown>[] {
     return records.map((record) => {
       const copy = { ...record };
@@ -243,7 +247,12 @@ export class AnonymizationEngine {
       if (redacted.length > 0) {
         const known = knownValuesOf(record, copy, rules);
         for (const rule of redacted) {
-          copy[rule.fieldApiName] = this.applyRedact(record[rule.fieldApiName], rule, known);
+          copy[rule.fieldApiName] = this.applyRedact(
+            record[rule.fieldApiName],
+            rule,
+            known,
+            lengths?.get(rule.fieldApiName),
+          );
         }
       }
       return copy;
@@ -468,14 +477,23 @@ export class AnonymizationEngine {
    *
    * @param known - The values the run masks in the record's other fields, and
    *   what it writes there.
+   * @param length - The most characters the field takes, as its describe
+   *   gives it: the redacted text is held to it, cut at a word. The text was
+   *   read from the field it goes back to, and fits it as the org held it:
+   *   never cut shorter than it was read, however the org counts characters.
    */
   private applyRedact(
     value: unknown,
     rule: DataOpsAnonymizationRule,
     known: readonly KnownValue[],
+    length?: number,
   ): unknown {
     if (typeof value !== 'string') return value;
-    return redactText(value, { known, digest: (input) => this.keyedDigest(input, rule) });
+    return redactText(value, {
+      known,
+      digest: (input) => this.keyedDigest(input, rule),
+      length: length !== undefined && length > 0 ? Math.max(length, value.length) : undefined,
+    });
   }
 
   /** HMAC over `input`, keyed by the rule salt when set and the instance key otherwise. */
