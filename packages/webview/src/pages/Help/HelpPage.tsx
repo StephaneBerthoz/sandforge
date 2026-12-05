@@ -100,7 +100,7 @@ const SECTIONS: readonly HelpSection[] = [
     titleKey: 'nav.orgs',
     contentKey: 'help.orgsContent',
     icon: Plug,
-    guide: 'getting-started.md#connect-your-org',
+    guide: 'connecting-orgs.md',
   },
   {
     id: 'safety',
