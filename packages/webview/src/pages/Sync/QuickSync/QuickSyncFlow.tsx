@@ -97,7 +97,7 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
       : result
         ? t('a11y.runOutcome', {
             outcome: result.cancelled
-              ? t('home.opStatus.cancelled')
+              ? t('syncParts.cancelled')
               : result.status === 'success'
                 ? t('syncParts.complete')
                 : result.status === 'partial'

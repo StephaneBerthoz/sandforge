@@ -111,7 +111,7 @@ const STEP_KEYS: Readonly<Record<Exclude<ForgeRemovalStep, 'delete'>, string>> =
   // A Sync run's removal makes nothing again: only a rewind to a checkpoint does.
   recreate: 'runRemoval.automation.recreated',
   giveBack: 'runRemoval.automation.givenBack',
-  setToDraft: 'runRemoval.automation.drafted',
+  setToDraft: 'orgAutomation.removal.drafted',
 };
 
 /**

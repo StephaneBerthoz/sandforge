@@ -72,6 +72,9 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'emptyState',
     'errors',
     'howTo',
+    // What the audit of a sandbox finds still naming production, which the
+    // pages that write into a sandbox say before they run.
+    'productionEndpoints',
     'recovery',
   ]),
   monitor: page(() => import('./pages/Monitor/MonitorPage'), 'MonitorPage', [
@@ -93,14 +96,13 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     // What the org runs as a masking, a restore or a cleanup writes, listed
     // by the confirmation as Forge's removal lists it, with the mute's box.
     'automationMute',
+    // With what Verify the masking says of a clone's copies, which Forge's
+    // Verify the values shows.
     'dataops',
     'emptyState',
     'errors',
-    // The words of a clone's anonymization and of Verify the values, which Verify the masking shares.
-    'forgeRun',
     'howTo',
     'orgAutomation',
-    'runRemoval',
     'runResults',
   ]),
   automation: page(() => import('./pages/Automation/AutomationPage'), 'AutomationPage', [
@@ -140,28 +142,18 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'sidePanel',
   ]),
   // Legacy routes (kept for backwards compat)
+  // The gallery's own words: each way to seed past it, and the seeds kept
+  // under it, load theirs as they open (pages/Seed/seedFlows.ts).
   seed: page(() => import('./pages/Seed/SeedPage'), 'SeedPage', [
-    // What the clone's refusal of an object the target lacks copies for its admin.
+    // A run's line and resource of sandforge.yaml, copied on its results and
+    // written beside the gallery's import and export of a template
+    // (SeedTemplateFiles.tsx), 1 kB together.
     'adminCopy',
-    // Said before a clone from an org writes, when every personal field is to be anonymized.
-    'anonymizationMode',
-    // A run's line and resource of sandforge.yaml, copied on its results.
     'asCode',
-    'automationMute',
-    'checkpointNotes',
     'emptyState',
     'errors',
-    'grappe',
-    'home',
     'howTo',
-    'list',
     'moduleSummary',
-    'orgAutomation',
-    'pagination',
-    // The line that names the integrations of a sandbox which still call production.
-    'recovery',
-    'runRemoval',
-    'runResults',
     'seed',
   ]),
   sync: page(() => import('./pages/Sync/SyncPage'), 'SyncPage', [
@@ -175,18 +167,16 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'emptyState',
     'errors',
     'grappe',
-    'home',
     'howTo',
     'list',
-    // The name field and the button its Review saves with are Migration's:
-    // one rule and one text for the two pages that save a configuration.
-    'migration',
     'pagination',
-    'quickSync',
     // The line that names the integrations of a sandbox which still call production.
-    'recovery',
+    'productionEndpoints',
+    'quickSync',
     'runResults',
     'sync',
+    // The name field and the button its Review saves with are Migration's
+    // too: one rule and one text for the two pages that save a configuration.
     'syncParts',
   ]),
   autopilot: page(() => import('./pages/Autopilot/AutopilotPage'), 'AutopilotPage', [

@@ -6,19 +6,19 @@ import { formatNumber } from '../../utils/formatters';
 
 /** How each place is named: as Back into service names it. */
 const SOURCE_KEYS: Readonly<Record<EnvAuditEndpoint['source'], string>> = {
-  namedCredential: 'recovery.audit.endpoints.source.namedCredential',
-  remoteSite: 'recovery.audit.endpoints.source.remoteSite',
-  outboundMessage: 'recovery.audit.endpoints.source.outboundMessage',
-  field: 'recovery.audit.endpoints.source.field',
+  namedCredential: 'productionEndpoints.source.namedCredential',
+  remoteSite: 'productionEndpoints.source.remoteSite',
+  outboundMessage: 'productionEndpoints.source.outboundMessage',
+  field: 'productionEndpoints.source.field',
 };
 
 /** Why its host is production's, as Back into service says it. */
 const WHY_KEYS: Readonly<Record<EnvAuditEndpoint['why'], string>> = {
-  listed: 'recovery.audit.endpoints.why.listed',
-  myDomain: 'recovery.audit.endpoints.why.myDomain',
-  lightning: 'recovery.audit.endpoints.why.lightning',
-  site: 'recovery.audit.endpoints.why.site',
-  login: 'recovery.audit.endpoints.why.login',
+  listed: 'productionEndpoints.why.listed',
+  myDomain: 'productionEndpoints.why.myDomain',
+  lightning: 'productionEndpoints.why.lightning',
+  site: 'productionEndpoints.why.site',
+  login: 'productionEndpoints.why.login',
 };
 
 /** Props for {@link ProductionEndpointsLine}. */
@@ -69,7 +69,7 @@ export const ProductionEndpointsLine: React.FC<ProductionEndpointsLineProps> = (
       </ul>
       {endpoints.unread !== undefined && (
         <p data-testid={`${testId}-unread`}>
-          {t('recovery.audit.endpoints.partUnread', { alias: org, reason: endpoints.unread })}
+          {t('productionEndpoints.partUnread', { alias: org, reason: endpoints.unread })}
         </p>
       )}
       <p className="text-text-secondary">

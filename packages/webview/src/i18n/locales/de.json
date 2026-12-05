@@ -2021,6 +2021,7 @@
     "complete": "Sync abgeschlossen",
     "partial": "Teilweise abgeschlossen",
     "failed": "Sync fehlgeschlagen",
+    "cancelled": "Abgebrochen",
     "totalProcessed": "Gesamt verarbeitet",
     "totalSuccess": "Gesamt erfolgreich",
     "totalFailed": "Gesamt fehlgeschlagen",
@@ -2060,7 +2061,11 @@
       "importNotJson": "{{name}} ist kein JSON: Nichts wurde gespeichert.",
       "importNotConfig": "{{name}} enthält keine Sync-Konfiguration mit Namen und Objekten: Nichts wurde gespeichert.",
       "importTooLarge": "{{name}} ist größer als {{max}} Zeichen, mehr als eine Sync-Konfiguration enthält: Nichts wurde gespeichert.",
-      "importUnreadable": "{{name}} konnte nicht gelesen werden: Nichts wurde gespeichert."
+      "importUnreadable": "{{name}} konnte nicht gelesen werden: Nichts wurde gespeichert.",
+      "nameLabel": "Name der Sync-Konfiguration",
+      "nameHint": "Geben Sie einen Namen ein, um sie zu speichern: Ein Name, den eine andere gespeicherte Sync-Konfiguration bereits trägt, wird abgelehnt.",
+      "saveAs": "Als Sync-Konfiguration speichern",
+      "duplicateName": "Eine gespeicherte Sync-Konfiguration heißt bereits „{{name}}“. Wählen Sie einen anderen Namen: Es wurde nichts gespeichert."
     },
     "schedules": {
       "builderTitle": "Zeitplan-Editor",
@@ -2125,7 +2130,9 @@
       "fields": "Über Felder abgleichen"
     },
     "matchKey": "Abgleichsfelder",
-    "matchKeyPlaceholder": "Feld, Feld"
+    "matchKeyPlaceholder": "Feld, Feld",
+    "sourceOrg": "Quell-Org",
+    "targetOrg": "Ziel-Org"
   },
   "syncVerify": {
     "action": "Prüfen, was dieser Durchlauf geschrieben hat",
@@ -2264,8 +2271,6 @@
     "run": {
       "title": "Aus Sync ausführen",
       "subtitle": "Wählen Sie Quell- und Ziel-Org — die importierte Datei nennt eigene, die hier nicht existieren — und speichern Sie sie als Sync-Konfiguration. In Sync öffnen zeigt sie dann im Schritt Ausführen von Sync: Simulieren prüft sie, Synchronisierung starten schreibt sie, und die Ergebnisse nennen, was sie angelegt hat, und können es entfernen.",
-      "sourceOrg": "Quell-Org",
-      "targetOrg": "Ziel-Org",
       "orgsRequired": "Wählen Sie zwei verschiedene Orgs, um diesen Import für Sync zu speichern.",
       "contactPoints": "E-Mail-Adressen und Telefonnummern neutralisieren (empfohlen)",
       "contactPointsHint": "Ausgewählt, wie in Sync, wird jede E-Mail-Adresse unter .invalid geschrieben und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Abgewählt werden sie so kopiert, wie die Quelle sie enthält, wie SFDMU sie kopiert, und die Flows des Ziels können echten Personen E-Mails und SMS senden."
@@ -2276,13 +2281,9 @@
       "invalid": "Diese Konfiguration kann so bearbeitet nicht laufen — {{reason}}"
     },
     "saveSync": {
-      "nameLabel": "Name der Sync-Konfiguration",
-      "action": "Als Sync-Konfiguration speichern",
       "saving": "Wird gespeichert…",
-      "nameHint": "Geben Sie einen Namen ein, um sie zu speichern: Ein Name, den eine andere gespeicherte Sync-Konfiguration bereits trägt, wird abgelehnt.",
       "saved": "Als Sync-Konfiguration „{{name}}“ gespeichert: Die Sync-Seite listet sie mit ihren gespeicherten Konfigurationen, und ein Zeitplan kann sie ausführen.",
       "nameRequired": "Geben Sie der Konfiguration einen Namen und speichern Sie sie dann.",
-      "duplicateName": "Eine gespeicherte Sync-Konfiguration heißt bereits „{{name}}“. Wählen Sie einen anderen Namen: Es wurde nichts gespeichert.",
       "cannotCopy": "Sync kopiert {{objects}} nicht: Keine Kopie schreibt Benutzer und ihre Zugriffe, Metadaten, den Verlauf eines Datensatzes, Feed- oder Freigabezeilen, Dateiobjekte (die Dateien eines Datensatzes gehen mit, wenn in Sync „Die Dateien dieser Datensätze kopieren“ aktiviert ist) oder die Datensätze, die die Plattform für sich behält. Lassen Sie sie weg und speichern Sie erneut: Es wurde nichts gespeichert.",
       "invalid": "Sync kann diese Konfiguration nicht ausführen, daher wurde sie nicht gespeichert — {{reason}}",
       "openInSync": "In Sync öffnen",
@@ -2772,6 +2773,24 @@
         "none": "{{object}}: Keine Zeile des Feldverlaufs ({{history}}) enthält einen Wert eines maskierten Felds.",
         "notTracked": "{{object}}: führt keinen Feldverlauf.",
         "unread": "{{object}}: Sein Feldverlauf wurde nicht gelesen ({{code}})."
+      },
+      "clone": {
+        "verdict": {
+          "clean": "Kein Wert übrig: Jede Kopie wurde gelesen und mit ihrem Quelldatensatz verglichen, und keine enthält einen Wert davon, noch eine Adresse oder Nummer, die jemanden erreicht.",
+          "left": "Werte übrig: Kopien enthalten noch einen Wert ihres Quelldatensatzes, in einem anonymisierten Feld oder in einem anderen Textfeld, oder eine Adresse oder Nummer, die jemanden erreicht.",
+          "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Kopien wurden nicht gelesen, ihr Quelldatensatz ist verschwunden oder seit dem Durchlauf geändert, oder ein anonymisiertes Feld wurde nicht verglichen."
+        },
+        "totals": "Kopiert: {{kept}} · Geprüft: {{verified}} · Aus der Kopie verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen an beide Orgs: {{requests}} · {{seconds}} s",
+        "sourceApart": "Aus der Quelle verschwunden: {{gone}} · Seit dem Durchlauf in der Quelle geändert: {{changed}}. Eine Kopie, deren Quelle sich geändert hat, wird mit dem verglichen, was die Quelle jetzt enthält.",
+        "reachable_one": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensatz",
+        "reachable_other": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensätzen",
+        "as": {
+          "email": "eine E-Mail-Adresse",
+          "phone": "eine Telefonnummer"
+        },
+        "allLeft": "Jeder verglichene Wert ist noch da: Der Durchlauf hat keines dieser Felder anonymisiert.",
+        "unseen": "{{object}}: nicht verglichen, die Quelle oder das Ziel zeigt {{fields}} dem Benutzer nicht, als der SandForge sich verbindet.",
+        "notRecorded": "{{object}}: nicht verglichen. Der Durchlauf hat beim Schreiben gewählt, welche seiner Felder er anonymisiert, und wurde aufgezeichnet, bevor SandForge diese Wahl festhielt."
       }
     },
     "history": {
@@ -5516,23 +5535,7 @@
       "action": "Werte prüfen",
       "again": "Werte erneut prüfen",
       "hint": "Liest jede Kopie der Objekte, deren Felder dieser Durchlauf anonymisiert hat, und ihren Quelldatensatz in der gelesenen Org, und sagt, was von der Quelle übrig ist: ein Wert in einem anonymisierten Feld oder in einem anderen Textfeld, eine Adresse oder eine Nummer, die noch jemanden erreicht. Es wird nichts geschrieben.",
-      "verifying": "Werte werden geprüft: Jede Kopie wird mit ihrem Quelldatensatz verglichen…",
-      "verdict": {
-        "clean": "Kein Wert übrig: Jede Kopie wurde gelesen und mit ihrem Quelldatensatz verglichen, und keine enthält einen Wert davon, noch eine Adresse oder Nummer, die jemanden erreicht.",
-        "left": "Werte übrig: Kopien enthalten noch einen Wert ihres Quelldatensatzes, in einem anonymisierten Feld oder in einem anderen Textfeld, oder eine Adresse oder Nummer, die jemanden erreicht.",
-        "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Kopien wurden nicht gelesen, ihr Quelldatensatz ist verschwunden oder seit dem Durchlauf geändert, oder ein anonymisiertes Feld wurde nicht verglichen."
-      },
-      "totals": "Kopiert: {{kept}} · Geprüft: {{verified}} · Aus der Kopie verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen an beide Orgs: {{requests}} · {{seconds}} s",
-      "sourceApart": "Aus der Quelle verschwunden: {{gone}} · Seit dem Durchlauf in der Quelle geändert: {{changed}}. Eine Kopie, deren Quelle sich geändert hat, wird mit dem verglichen, was die Quelle jetzt enthält.",
-      "reachable_one": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensatz",
-      "reachable_other": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensätzen",
-      "as": {
-        "email": "eine E-Mail-Adresse",
-        "phone": "eine Telefonnummer"
-      },
-      "allLeft": "Jeder verglichene Wert ist noch da: Der Durchlauf hat keines dieser Felder anonymisiert.",
-      "unseen": "{{object}}: nicht verglichen, die Quelle oder das Ziel zeigt {{fields}} dem Benutzer nicht, als der SandForge sich verbindet.",
-      "notRecorded": "{{object}}: nicht verglichen. Der Durchlauf hat beim Schreiben gewählt, welche seiner Felder er anonymisiert, und wurde aufgezeichnet, bevor SandForge diese Wahl festhielt."
+      "verifying": "Werte werden geprüft: Jede Kopie wird mit ihrem Quelldatensatz verglichen…"
     },
     "errorsPanel": {
       "title": "Ausführungsfehler",
@@ -7654,12 +7657,6 @@
       "leftTick": "Ein Häkchen unter der Liste des Aufräumens nimmt sie mit."
     },
     "automation": {
-      "title": "Was {{org}} ausführt, wenn diese Datensätze entfernt werden",
-      "loading": "Es wird gelesen, was {{org}} beim Löschen dieser Datensätze ausführt…",
-      "intro": "Beim Löschen dieser Datensätze führt {{org}} aus:",
-      "drafted": "wenn das Entfernen ihn zum Löschen auf Entwurf zurücksetzt",
-      "none": "Nichts, was {{org}} automatisiert, läuft beim Löschen dieser Datensätze.",
-      "error": "Was {{org}} beim Entfernen dieser Datensätze ausführt, konnte nicht gelesen werden: {{reason}}",
       "givenBack": "wenn das Entfernen ihm seine Werte von vor dem Lauf zurückgibt",
       "broughtBack": "nach dem Wiederherstellen, wenn das Entfernen ihn aus dem Papierkorb zurückholt",
       "recreated": "wenn das Zurücksetzen ihn mit einer neuen Id neu anlegt"
@@ -7942,6 +7939,14 @@
       "flow": "Flow „{{name}}“ auf {{event}}",
       "unread": "Ob {{org}} Änderungsereignisse dieser Objekte veröffentlicht, konnte nicht gelesen werden: {{reason}}",
       "flowsUnread": "Die Flows, die Änderungsereignisse in {{org}} starten, konnten nicht gelesen werden: {{reason}}"
+    },
+    "removal": {
+      "title": "Was {{org}} ausführt, wenn diese Datensätze entfernt werden",
+      "loading": "Es wird gelesen, was {{org}} beim Löschen dieser Datensätze ausführt…",
+      "intro": "Beim Löschen dieser Datensätze führt {{org}} aus:",
+      "none": "Nichts, was {{org}} automatisiert, läuft beim Löschen dieser Datensätze.",
+      "error": "Was {{org}} beim Entfernen dieser Datensätze ausführt, konnte nicht gelesen werden: {{reason}}",
+      "drafted": "wenn das Entfernen ihn zum Löschen auf Entwurf zurücksetzt"
     }
   },
   "runResults": {
@@ -9875,26 +9880,6 @@
         "kept_one": "{{formatted}} Job wie zuvor.",
         "kept_other": "{{formatted}} Jobs wie zuvor.",
         "saved": "Diese Bestandsaufnahme ist für die nächste Aktualisierung gesichert."
-      },
-      "endpoints": {
-        "none": "Nichts, was in {{alias}} gelesen wurde, verweist auf die Produktion.",
-        "found_one": "{{formatted}} Stelle verweist noch auf die Produktion:",
-        "found_other": "{{formatted}} Stellen verweisen noch auf die Produktion:",
-        "notDeduced": "Die eigenen Hosts der Produktion ließen sich nicht aus dem Host von {{alias}} ableiten: Nur nach login.salesforce.com wurde gesucht.",
-        "partUnread": "Ein Teil von {{alias}} konnte nicht gelesen werden ({{reason}}): Was er enthält, kann ebenfalls auf die Produktion verweisen.",
-        "source": {
-          "namedCredential": "Named Credential",
-          "remoteSite": "Remote Site",
-          "outboundMessage": "Ausgehende Nachricht",
-          "field": "Feld"
-        },
-        "why": {
-          "listed": "ein von Ihnen aufgeführter Produktions-Host",
-          "myDomain": "die My Domain der Produktion",
-          "lightning": "der Lightning-Host der Produktion",
-          "site": "die Site der Produktion",
-          "login": "login.salesforce.com"
-        }
       }
     },
     "before": {
@@ -10045,6 +10030,26 @@
         },
         "notDeduced": "Was {{alias}} ausführt, wenn ein Benutzer geschrieben wird, ließ sich nicht lesen: Was auslösen würde, ist nicht bekannt."
       }
+    }
+  },
+  "productionEndpoints": {
+    "none": "Nichts, was in {{alias}} gelesen wurde, verweist auf die Produktion.",
+    "found_one": "{{formatted}} Stelle verweist noch auf die Produktion:",
+    "found_other": "{{formatted}} Stellen verweisen noch auf die Produktion:",
+    "notDeduced": "Die eigenen Hosts der Produktion ließen sich nicht aus dem Host von {{alias}} ableiten: Nur nach login.salesforce.com wurde gesucht.",
+    "partUnread": "Ein Teil von {{alias}} konnte nicht gelesen werden ({{reason}}): Was er enthält, kann ebenfalls auf die Produktion verweisen.",
+    "source": {
+      "namedCredential": "Named Credential",
+      "remoteSite": "Remote Site",
+      "outboundMessage": "Ausgehende Nachricht",
+      "field": "Feld"
+    },
+    "why": {
+      "listed": "ein von Ihnen aufgeführter Produktions-Host",
+      "myDomain": "die My Domain der Produktion",
+      "lightning": "der Lightning-Host der Produktion",
+      "site": "die Site der Produktion",
+      "login": "login.salesforce.com"
     }
   },
   "checkpointNotes": {

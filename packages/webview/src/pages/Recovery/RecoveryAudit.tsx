@@ -154,15 +154,15 @@ export const RecoveryAudit: React.FC<RecoveryAuditProps> = ({ step, audit, alias
     <div className="flex flex-col gap-1" data-testid="recovery-audit-endpoints">
       <p className="text-xs text-text-primary">
         {endpoints.found.length === 0
-          ? t('recovery.audit.endpoints.none', { alias })
-          : t('recovery.audit.endpoints.found', {
+          ? t('productionEndpoints.none', { alias })
+          : t('productionEndpoints.found', {
               count: endpoints.found.length,
               formatted: formatNumber(endpoints.found.length),
             })}
       </p>
       {endpoints.notDeduced !== undefined && (
         <p className="text-xs text-text-secondary">
-          {t('recovery.audit.endpoints.notDeduced', { alias })}
+          {t('productionEndpoints.notDeduced', { alias })}
         </p>
       )}
       {endpoints.found.length > 0 && (
@@ -174,9 +174,9 @@ export const RecoveryAudit: React.FC<RecoveryAuditProps> = ({ step, audit, alias
               data-testid="recovery-audit-endpoint"
             >
               <span>
-                {t(`recovery.audit.endpoints.source.${found.source}`)}{' '}
+                {t(`productionEndpoints.source.${found.source}`)}{' '}
                 <span className="font-semibold">{found.name}</span>: {found.host} (
-                {t(`recovery.audit.endpoints.why.${found.why}`)})
+                {t(`productionEndpoints.why.${found.why}`)})
               </span>
               <SetupLink
                 page={setupPageOfEndpoint(found)}
@@ -191,7 +191,7 @@ export const RecoveryAudit: React.FC<RecoveryAuditProps> = ({ step, audit, alias
       )}
       {endpoints.unread !== undefined && (
         <p className="text-xs text-text-secondary" data-testid="recovery-audit-endpoints-unread">
-          {t('recovery.audit.endpoints.partUnread', { alias, reason: endpoints.unread })}
+          {t('productionEndpoints.partUnread', { alias, reason: endpoints.unread })}
         </p>
       )}
     </div>

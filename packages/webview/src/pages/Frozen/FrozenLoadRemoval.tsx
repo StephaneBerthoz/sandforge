@@ -269,7 +269,7 @@ export const FrozenRemovalAutomation: React.FC<FrozenRemovalAutomationProps> = (
             whyKey:
               fired.step === 'delete'
                 ? DELETE_WHEN_KEYS[fired.when]
-                : 'runRemoval.automation.drafted',
+                : 'orgAutomation.removal.drafted',
           })),
           bypasses: removalStepsBypassesOf(answer.automation, answer.steps),
         }

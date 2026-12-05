@@ -128,7 +128,7 @@ export const SyncHistoryPanel: React.FC = () => {
         // not as the partial status its objects came to.
         render: (row: HistoryRow) =>
           row.result.cancelled ? (
-            <Badge variant="default">{t('home.opStatus.cancelled')}</Badge>
+            <Badge variant="default">{t('syncParts.cancelled')}</Badge>
           ) : (
             <Badge variant={statusVariantMap[row.result.status] ?? 'default'}>
               {t(`sync.history.status_${row.result.status}`)}

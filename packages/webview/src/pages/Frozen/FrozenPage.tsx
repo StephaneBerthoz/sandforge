@@ -31,7 +31,14 @@ import { formatDate, formatStoredDate } from '../../utils/formatters';
 const LoadedFrozenLoadTab = lazy(() =>
   withEnglish(
     () => import('./FrozenLoadTab'),
-    ['adminCopy', 'asCode', 'automationMute', 'checkpointNotes', 'recovery', 'runRemoval'],
+    [
+      'adminCopy',
+      'asCode',
+      'automationMute',
+      'checkpointNotes',
+      'productionEndpoints',
+      'runRemoval',
+    ],
   )().then((module) => ({
     default: module.FrozenLoadTab,
   })),

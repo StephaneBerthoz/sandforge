@@ -2021,6 +2021,7 @@
     "complete": "Sync concluído",
     "partial": "Parcialmente concluído",
     "failed": "Sync falhou",
+    "cancelled": "Cancelada",
     "totalProcessed": "Total processados",
     "totalSuccess": "Total com sucesso",
     "totalFailed": "Total com falha",
@@ -2060,7 +2061,11 @@
       "importNotJson": "{{name}} não é JSON: nada foi salvo.",
       "importNotConfig": "{{name}} não contém nenhuma configuração do Sync, com um nome e objetos: nada foi salvo.",
       "importTooLarge": "{{name}} passa de {{max}} caracteres, mais do que uma configuração do Sync contém: nada foi salvo.",
-      "importUnreadable": "Não foi possível ler {{name}}: nada foi salvo."
+      "importUnreadable": "Não foi possível ler {{name}}: nada foi salvo.",
+      "nameLabel": "Nome da configuração do Sync",
+      "nameHint": "Dê um nome para salvá-la: um nome que outra configuração do Sync salva já tem é recusado.",
+      "saveAs": "Salvar como configuração do Sync",
+      "duplicateName": "Já existe uma configuração do Sync salva com o nome “{{name}}”. Escolha outro nome: nada foi salvo."
     },
     "schedules": {
       "builderTitle": "Construtor de agendamento",
@@ -2125,7 +2130,9 @@
       "fields": "Corresponder por campos"
     },
     "matchKey": "Campos de correspondência",
-    "matchKeyPlaceholder": "Campo, Campo"
+    "matchKeyPlaceholder": "Campo, Campo",
+    "sourceOrg": "Org de origem",
+    "targetOrg": "Org de destino"
   },
   "syncVerify": {
     "action": "Verificar o que esta execução escreveu",
@@ -2264,8 +2271,6 @@
     "run": {
       "title": "Executá-la pelo Sync",
       "subtitle": "Escolha as orgs de origem e destino — o arquivo importado nomeia as suas, que não existem aqui — e salve-a como configuração do Sync. Abrir no Sync a mostra então na etapa Executar do Sync: Simular a verifica, Executar a sincronização a grava, e os resultados dizem o que ela criou e podem removê-lo.",
-      "sourceOrg": "Org de origem",
-      "targetOrg": "Org de destino",
       "orgsRequired": "Escolha duas orgs diferentes para salvar esta importação para o Sync.",
       "contactPoints": "Neutralizar e-mails e números de telefone (recomendado)",
       "contactPointsHint": "Marcado, como no Sync, cada endereço de e-mail é gravado sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Desmarcado, eles são copiados como a origem os contém, como o SFDMU os copia, e os fluxos do destino podem enviar e-mails e SMS a pessoas reais."
@@ -2276,13 +2281,9 @@
       "invalid": "Esta configuração não pode ser executada como foi editada — {{reason}}"
     },
     "saveSync": {
-      "nameLabel": "Nome da configuração do Sync",
-      "action": "Salvar como configuração do Sync",
       "saving": "Salvando…",
-      "nameHint": "Dê um nome para salvá-la: um nome que outra configuração do Sync salva já tem é recusado.",
       "saved": "Salva como a configuração do Sync “{{name}}”: a página Sync a lista com suas configurações salvas, e um agendamento pode executá-la.",
       "nameRequired": "Dê um nome à configuração e depois salve-a.",
-      "duplicateName": "Já existe uma configuração do Sync salva com o nome “{{name}}”. Escolha outro nome: nada foi salvo.",
       "cannotCopy": "O Sync não copia {{objects}}: nenhuma cópia grava usuários e seus acessos, metadados, o histórico de um registro, linhas de feed ou de compartilhamento, objetos de arquivo (os arquivos de um registro vão com ele quando Copiar os arquivos destes registros está marcado no Sync), nem os registros que a plataforma guarda para si. Remova-os e salve novamente: nada foi salvo.",
       "invalid": "O Sync não pode executar esta configuração, por isso ela não foi salva — {{reason}}",
       "openInSync": "Abrir no Sync",
@@ -2772,6 +2773,24 @@
         "none": "{{object}}: nenhuma linha do histórico de campos ({{history}}) contém um valor de um campo mascarado.",
         "notTracked": "{{object}}: não guarda histórico de campos.",
         "unread": "{{object}}: seu histórico de campos não foi lido ({{code}})."
+      },
+      "clone": {
+        "verdict": {
+          "clean": "Nenhum valor restante: cada cópia foi lida e comparada com seu registro de origem, e nenhuma guarda um valor dele, nem um endereço ou um número que alcance alguém.",
+          "left": "Valores restantes: há cópias que ainda guardam um valor do seu registro de origem, em um campo anonimizado ou em outro campo de texto, ou um endereço ou um número que alcança alguém.",
+          "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há cópias que não foram lidas, seu registro de origem sumiu ou mudou desde a execução, ou um campo anonimizado não foi comparado."
+        },
+        "totals": "Copiados: {{kept}} · Verificados: {{verified}} · Sumidos da cópia: {{gone}} · Não lidos: {{notRead}} · Solicitações às duas orgs: {{requests}} · {{seconds}} s",
+        "sourceApart": "Sumidos da origem: {{gone}} · Alterados na origem desde a execução: {{changed}}. Uma cópia cuja origem mudou é comparada com o que a origem contém agora.",
+        "reachable_one": "{{object}}.{{field}} contém {{as}} que ainda alcança alguém, em {{formatted}} registro",
+        "reachable_other": "{{object}}.{{field}} contém {{as}} que ainda alcança alguém, em {{formatted}} registros",
+        "as": {
+          "email": "um endereço de e-mail",
+          "phone": "um número de telefone"
+        },
+        "allLeft": "Cada valor comparado ainda está lá: a execução não anonimizou nenhum destes campos.",
+        "unseen": "{{object}}: não comparado, a origem ou o destino não mostra {{fields}} ao usuário com o qual o SandForge se conecta.",
+        "notRecorded": "{{object}}: não comparado. A execução escolheu quais campos anonimizar ao gravá-lo, e foi registrada antes de o SandForge guardar essa escolha."
       }
     },
     "history": {
@@ -5516,23 +5535,7 @@
       "action": "Verificar os valores",
       "again": "Verificar os valores de novo",
       "hint": "Lê cada cópia dos objetos cujos campos esta execução anonimizou, e seu registro de origem na org lida, e diz o que resta da origem: um valor em um campo anonimizado ou em outro campo de texto, um endereço ou um número que ainda alcança alguém. Nada é escrito.",
-      "verifying": "Verificando os valores: cada cópia é comparada com seu registro de origem…",
-      "verdict": {
-        "clean": "Nenhum valor restante: cada cópia foi lida e comparada com seu registro de origem, e nenhuma guarda um valor dele, nem um endereço ou um número que alcance alguém.",
-        "left": "Valores restantes: há cópias que ainda guardam um valor do seu registro de origem, em um campo anonimizado ou em outro campo de texto, ou um endereço ou um número que alcança alguém.",
-        "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há cópias que não foram lidas, seu registro de origem sumiu ou mudou desde a execução, ou um campo anonimizado não foi comparado."
-      },
-      "totals": "Copiados: {{kept}} · Verificados: {{verified}} · Sumidos da cópia: {{gone}} · Não lidos: {{notRead}} · Solicitações às duas orgs: {{requests}} · {{seconds}} s",
-      "sourceApart": "Sumidos da origem: {{gone}} · Alterados na origem desde a execução: {{changed}}. Uma cópia cuja origem mudou é comparada com o que a origem contém agora.",
-      "reachable_one": "{{object}}.{{field}} contém {{as}} que ainda alcança alguém, em {{formatted}} registro",
-      "reachable_other": "{{object}}.{{field}} contém {{as}} que ainda alcança alguém, em {{formatted}} registros",
-      "as": {
-        "email": "um endereço de e-mail",
-        "phone": "um número de telefone"
-      },
-      "allLeft": "Cada valor comparado ainda está lá: a execução não anonimizou nenhum destes campos.",
-      "unseen": "{{object}}: não comparado, a origem ou o destino não mostra {{fields}} ao usuário com o qual o SandForge se conecta.",
-      "notRecorded": "{{object}}: não comparado. A execução escolheu quais campos anonimizar ao gravá-lo, e foi registrada antes de o SandForge guardar essa escolha."
+      "verifying": "Verificando os valores: cada cópia é comparada com seu registro de origem…"
     },
     "errorsPanel": {
       "title": "Erros de execução",
@@ -7654,12 +7657,6 @@
       "leftTick": "Uma caixa sob a lista da varredura os inclui."
     },
     "automation": {
-      "title": "O que {{org}} executa quando estes registros saem",
-      "loading": "Lendo o que {{org}} executa ao excluir estes registros…",
-      "intro": "Ao excluir estes registros, {{org}} executa:",
-      "drafted": "quando a remoção o volta para Rascunho para excluí-lo",
-      "none": "Nada do que {{org}} automatiza é executado ao excluir estes registros.",
-      "error": "Não foi possível ler o que {{org}} executa quando estes registros saem: {{reason}}",
       "givenBack": "quando a remoção lhe devolve seus valores de antes da execução",
       "broughtBack": "depois da restauração, quando a remoção o recupera da lixeira",
       "recreated": "quando o retrocesso o recria, com um Id novo"
@@ -7942,6 +7939,14 @@
       "flow": "Fluxo “{{name}}” em {{event}}",
       "unread": "Não foi possível ler se {{org}} publica eventos de alteração destes objetos: {{reason}}",
       "flowsUnread": "Não foi possível ler os fluxos que os eventos de alteração iniciam em {{org}}: {{reason}}"
+    },
+    "removal": {
+      "title": "O que {{org}} executa quando estes registros saem",
+      "loading": "Lendo o que {{org}} executa ao excluir estes registros…",
+      "intro": "Ao excluir estes registros, {{org}} executa:",
+      "none": "Nada do que {{org}} automatiza é executado ao excluir estes registros.",
+      "error": "Não foi possível ler o que {{org}} executa quando estes registros saem: {{reason}}",
+      "drafted": "quando a remoção o volta para Rascunho para excluí-lo"
     }
   },
   "runResults": {
@@ -9875,26 +9880,6 @@
         "kept_one": "{{formatted}} job como antes.",
         "kept_other": "{{formatted}} jobs como antes.",
         "saved": "Este inventário está guardado para a próxima atualização."
-      },
-      "endpoints": {
-        "none": "Nada do que foi lido em {{alias}} aponta para a produção.",
-        "found_one": "{{formatted}} lugar ainda aponta para a produção:",
-        "found_other": "{{formatted}} lugares ainda apontam para a produção:",
-        "notDeduced": "Os hosts próprios da produção não puderam ser deduzidos do host de {{alias}}: só login.salesforce.com foi procurado.",
-        "partUnread": "Uma parte de {{alias}} não pôde ser lida ({{reason}}): o que ela contém também pode apontar para a produção.",
-        "source": {
-          "namedCredential": "Named Credential",
-          "remoteSite": "Remote Site",
-          "outboundMessage": "Mensagem de saída",
-          "field": "Campo"
-        },
-        "why": {
-          "listed": "um host de produção que você listou",
-          "myDomain": "o My Domain da produção",
-          "lightning": "o host Lightning da produção",
-          "site": "o site da produção",
-          "login": "login.salesforce.com"
-        }
       }
     },
     "before": {
@@ -10045,6 +10030,26 @@
         },
         "notDeduced": "Não foi possível ler o que {{alias}} executa quando um usuário é gravado: não se sabe o que seria disparado."
       }
+    }
+  },
+  "productionEndpoints": {
+    "none": "Nada do que foi lido em {{alias}} aponta para a produção.",
+    "found_one": "{{formatted}} lugar ainda aponta para a produção:",
+    "found_other": "{{formatted}} lugares ainda apontam para a produção:",
+    "notDeduced": "Os hosts próprios da produção não puderam ser deduzidos do host de {{alias}}: só login.salesforce.com foi procurado.",
+    "partUnread": "Uma parte de {{alias}} não pôde ser lida ({{reason}}): o que ela contém também pode apontar para a produção.",
+    "source": {
+      "namedCredential": "Named Credential",
+      "remoteSite": "Remote Site",
+      "outboundMessage": "Mensagem de saída",
+      "field": "Campo"
+    },
+    "why": {
+      "listed": "um host de produção que você listou",
+      "myDomain": "o My Domain da produção",
+      "lightning": "o host Lightning da produção",
+      "site": "o site da produção",
+      "login": "login.salesforce.com"
     }
   },
   "checkpointNotes": {

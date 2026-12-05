@@ -17,10 +17,14 @@ import { RewoundMark } from '../../components/ui/RewoundMark';
 /*
  * A seed's removal, loaded when a seed is opened onto it: with Forge's sweep
  * and the confirmation it asks for, it was parsed with the Seed page by every
- * panel that opened Seed, for a list most never open.
+ * panel that opened Seed, for a list most never open. Its words come with it:
+ * a removal's, and what the org runs as it deletes and the mute's box.
  */
 const SeedRunRemoval = lazy(() =>
-  import('./SeedRunRemoval').then((module) => ({ default: module.SeedRunRemoval })),
+  withEnglish(
+    () => import('./SeedRunRemoval'),
+    ['automationMute', 'orgAutomation', 'runRemoval'],
+  )().then((module) => ({ default: module.SeedRunRemoval })),
 );
 
 /*

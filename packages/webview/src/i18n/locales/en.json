@@ -2021,6 +2021,7 @@
     "complete": "Sync complete",
     "partial": "Partially complete",
     "failed": "Sync failed",
+    "cancelled": "Cancelled",
     "totalProcessed": "Total processed",
     "totalSuccess": "Total success",
     "totalFailed": "Total failed",
@@ -2060,7 +2061,11 @@
       "importNotJson": "{{name}} is not JSON: nothing was saved.",
       "importNotConfig": "{{name}} holds no Sync configuration, with a name and objects: nothing was saved.",
       "importTooLarge": "{{name}} is larger than {{max}} characters, more than a Sync configuration holds: nothing was saved.",
-      "importUnreadable": "{{name}} could not be read: nothing was saved."
+      "importUnreadable": "{{name}} could not be read: nothing was saved.",
+      "nameLabel": "Name of the Sync configuration",
+      "nameHint": "Name it to save it: a name another saved Sync configuration has is refused.",
+      "saveAs": "Save as a Sync configuration",
+      "duplicateName": "A saved Sync configuration is already named “{{name}}”. Pick another name: nothing was saved."
     },
     "schedules": {
       "name": "Name",
@@ -2125,7 +2130,9 @@
       "fields": "Match on fields"
     },
     "matchKey": "Fields to match on",
-    "matchKeyPlaceholder": "Field, Field"
+    "matchKeyPlaceholder": "Field, Field",
+    "sourceOrg": "Source org",
+    "targetOrg": "Target org"
   },
   "syncVerify": {
     "action": "Verify what this run wrote",
@@ -2264,8 +2271,6 @@
     "run": {
       "title": "Run it from Sync",
       "subtitle": "Pick the source and target orgs — the imported file names its own, which do not exist here — and save it as a Sync configuration. Open in Sync then shows it on Sync's Execute step: Simulate checks it, Run the sync writes it, and the results say what it created and can remove it.",
-      "sourceOrg": "Source org",
-      "targetOrg": "Target org",
       "orgsRequired": "Pick two different orgs to save this import for Sync.",
       "contactPoints": "Neutralize emails and phone numbers (recommended)",
       "contactPointsHint": "Ticked, as in Sync, every email address is written under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. Unticked, they are copied as the source holds them, as SFDMU copies them, and the target's flows can email and text real people."
@@ -2276,13 +2281,9 @@
       "invalid": "This configuration cannot run as edited — {{reason}}"
     },
     "saveSync": {
-      "nameLabel": "Name of the Sync configuration",
-      "action": "Save as a Sync configuration",
       "saving": "Saving…",
-      "nameHint": "Name it to save it: a name another saved Sync configuration has is refused.",
       "saved": "Saved as the Sync configuration “{{name}}”: the Sync page lists it with its saved configurations, and a schedule can run it.",
       "nameRequired": "Give the configuration a name, then save it.",
-      "duplicateName": "A saved Sync configuration is already named “{{name}}”. Pick another name: nothing was saved.",
       "cannotCopy": "Sync does not copy {{objects}}: no copy writes users and their access, metadata, a record's history, feed or sharing rows, file objects (a record's files go with it when Copy the files of these records is ticked in Sync), or the records the platform keeps for itself. Leave them out, then save again: nothing was saved.",
       "invalid": "Sync cannot run this configuration, so it was not saved — {{reason}}",
       "openInSync": "Open in Sync",
@@ -2772,6 +2773,24 @@
         "none": "{{object}}: no line of field history ({{history}}) holds a value of a masked field.",
         "notTracked": "{{object}}: keeps no field history.",
         "unread": "{{object}}: its field history was not read ({{code}})."
+      },
+      "clone": {
+        "verdict": {
+          "clean": "No value left: every copy was read and set against its source record, and none holds a value of it, nor an address or a number that reaches someone.",
+          "left": "Values left: copies still hold a value of their source record, in an anonymized field or in another text field, or an address or a number that reaches someone.",
+          "incomplete": "Incomplete: no value was found left, but copies were not read, their source record is gone or changed since the run, or an anonymized field was not compared."
+        },
+        "totals": "Copied: {{kept}} · Verified: {{verified}} · Gone from the copy: {{gone}} · Not read: {{notRead}} · Requests to both orgs: {{requests}} · {{seconds}} s",
+        "sourceApart": "Gone from the source: {{gone}} · Changed in the source since the run: {{changed}}. A copy whose source changed is compared with what the source holds now.",
+        "reachable_one": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} record",
+        "reachable_other": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} records",
+        "as": {
+          "email": "an email address",
+          "phone": "a phone number"
+        },
+        "allLeft": "Every value compared is still there: the run anonymized none of these fields.",
+        "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as.",
+        "notRecorded": "{{object}}: not compared. The run chose which of its fields to anonymize as it wrote them, and was recorded before SandForge kept that choice."
       }
     },
     "history": {
@@ -5516,23 +5535,7 @@
       "action": "Verify the values",
       "again": "Verify the values again",
       "hint": "Reads each copy of the objects this run anonymized fields of, and its source record in the org it read from, and says what of the source is left: a value in an anonymized field or in another text field, an address or a number that still reaches someone. Nothing is written.",
-      "verifying": "Verifying the values: each copy is set against its source record…",
-      "verdict": {
-        "clean": "No value left: every copy was read and set against its source record, and none holds a value of it, nor an address or a number that reaches someone.",
-        "left": "Values left: copies still hold a value of their source record, in an anonymized field or in another text field, or an address or a number that reaches someone.",
-        "incomplete": "Incomplete: no value was found left, but copies were not read, their source record is gone or changed since the run, or an anonymized field was not compared."
-      },
-      "totals": "Copied: {{kept}} · Verified: {{verified}} · Gone from the copy: {{gone}} · Not read: {{notRead}} · Requests to both orgs: {{requests}} · {{seconds}} s",
-      "sourceApart": "Gone from the source: {{gone}} · Changed in the source since the run: {{changed}}. A copy whose source changed is compared with what the source holds now.",
-      "reachable_one": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} record",
-      "reachable_other": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} records",
-      "as": {
-        "email": "an email address",
-        "phone": "a phone number"
-      },
-      "allLeft": "Every value compared is still there: the run anonymized none of these fields.",
-      "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as.",
-      "notRecorded": "{{object}}: not compared. The run chose which of its fields to anonymize as it wrote them, and was recorded before SandForge kept that choice."
+      "verifying": "Verifying the values: each copy is set against its source record…"
     },
     "errorsPanel": {
       "title": "Execution errors",
@@ -7654,12 +7657,6 @@
       "leftTick": "A tick under the sweep's list takes them."
     },
     "automation": {
-      "title": "What {{org}} runs as these records go",
-      "loading": "Reading what {{org}} runs as these records are deleted…",
-      "intro": "As it deletes these records, {{org}} runs:",
-      "drafted": "as the removal sets it back to Draft to delete it",
-      "none": "Nothing {{org}} automates runs as these records are deleted.",
-      "error": "What {{org}} runs as these records go could not be read: {{reason}}",
       "givenBack": "as the removal gives it back its values from before the run",
       "broughtBack": "after undelete, as the removal brings it back from the recycle bin",
       "recreated": "as the rewind makes it again, with a new Id"
@@ -7942,6 +7939,14 @@
       "flow": "Flow “{{name}}” on {{event}}",
       "unread": "Whether {{org}} publishes change events of these objects could not be read: {{reason}}",
       "flowsUnread": "The flows change events start in {{org}} could not be read: {{reason}}"
+    },
+    "removal": {
+      "title": "What {{org}} runs as these records go",
+      "loading": "Reading what {{org}} runs as these records are deleted…",
+      "intro": "As it deletes these records, {{org}} runs:",
+      "none": "Nothing {{org}} automates runs as these records are deleted.",
+      "error": "What {{org}} runs as these records go could not be read: {{reason}}",
+      "drafted": "as the removal sets it back to Draft to delete it"
     }
   },
   "runResults": {
@@ -9875,26 +9880,6 @@
         "kept_one": "{{formatted}} job as before.",
         "kept_other": "{{formatted}} jobs as before.",
         "saved": "This inventory is kept for the next refresh."
-      },
-      "endpoints": {
-        "none": "Nothing read in {{alias}} names production.",
-        "found_one": "{{formatted}} place still names production:",
-        "found_other": "{{formatted}} places still name production:",
-        "notDeduced": "Production's own hosts could not be deduced from the host of {{alias}}: only login.salesforce.com was looked for.",
-        "partUnread": "Part of {{alias}} could not be read ({{reason}}): what it holds may name production too.",
-        "source": {
-          "namedCredential": "Named Credential",
-          "remoteSite": "Remote Site",
-          "outboundMessage": "Outbound message",
-          "field": "Field"
-        },
-        "why": {
-          "listed": "a production host you listed",
-          "myDomain": "production's My Domain",
-          "lightning": "production's Lightning host",
-          "site": "production's site",
-          "login": "login.salesforce.com"
-        }
       }
     },
     "before": {
@@ -10045,6 +10030,26 @@
         },
         "notDeduced": "What {{alias}} runs as a user is written could not be read: what would fire is not known."
       }
+    }
+  },
+  "productionEndpoints": {
+    "none": "Nothing read in {{alias}} names production.",
+    "found_one": "{{formatted}} place still names production:",
+    "found_other": "{{formatted}} places still name production:",
+    "notDeduced": "Production's own hosts could not be deduced from the host of {{alias}}: only login.salesforce.com was looked for.",
+    "partUnread": "Part of {{alias}} could not be read ({{reason}}): what it holds may name production too.",
+    "source": {
+      "namedCredential": "Named Credential",
+      "remoteSite": "Remote Site",
+      "outboundMessage": "Outbound message",
+      "field": "Field"
+    },
+    "why": {
+      "listed": "a production host you listed",
+      "myDomain": "production's My Domain",
+      "lightning": "production's Lightning host",
+      "site": "production's site",
+      "login": "login.salesforce.com"
     }
   },
   "checkpointNotes": {

@@ -246,7 +246,7 @@ export const SyncConfigImport: React.FC<{
           </p>
           <div className="grid grid-cols-1 gap-(--sf-space-2) md:grid-cols-2">
             <Select
-              label={t('migration.run.sourceOrg')}
+              label={t('syncParts.sourceOrg')}
               data-testid="sync-config-import-source"
               options={orgOptions}
               placeholder={t('common.selectOrg')}
@@ -254,7 +254,7 @@ export const SyncConfigImport: React.FC<{
               onChange={(e) => setSourceOrgId(e.target.value)}
             />
             <Select
-              label={t('migration.run.targetOrg')}
+              label={t('syncParts.targetOrg')}
               data-testid="sync-config-import-target"
               options={orgOptions}
               placeholder={t('common.selectOrg')}

@@ -30,7 +30,14 @@ import type { ReplayCheckpointProps } from './ReplayCheckpoint';
 const LoadedReplayCheckpoint = lazy(() =>
   withEnglish(
     () => import('./ReplayCheckpoint'),
-    ['checkpointNotes', 'frozen', 'orgAutomation', 'recovery', 'runRemoval', 'runResults'],
+    [
+      'checkpointNotes',
+      'frozen',
+      'orgAutomation',
+      'productionEndpoints',
+      'runRemoval',
+      'runResults',
+    ],
   )().then((module) => ({
     default: module.ReplayCheckpoint,
   })),

@@ -35,7 +35,14 @@ const loadDiscovery = loadOnce(() =>
 const loadReview = loadOnce(() =>
   withEnglish(
     () => import('./ForgeReview'),
-    ['adminCopy', 'automationMute', 'checkpointNotes', 'forgeRun', 'orgAutomation', 'recovery'],
+    [
+      'adminCopy',
+      'automationMute',
+      'checkpointNotes',
+      'forgeRun',
+      'orgAutomation',
+      'productionEndpoints',
+    ],
   )().then((module) => ({
     default: module.ForgeReview,
   })),

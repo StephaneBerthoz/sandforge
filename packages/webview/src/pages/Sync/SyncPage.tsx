@@ -416,7 +416,7 @@ export const SyncPage: React.FC = () => {
   /** The host's refusal of the name, while the field still holds that name. */
   const configNameRefusal =
     saveRefusedName !== null && saveRefusedName === configName.trim()
-      ? t('migration.saveSync.duplicateName', { name: saveRefusedName })
+      ? t('syncParts.savedConfigs.duplicateName', { name: saveRefusedName })
       : undefined;
   const handleSaveNamed = () => {
     if (configNameUsable) handleSaveConfig(configName.trim());
@@ -1071,10 +1071,10 @@ export const SyncPage: React.FC = () => {
                   took no name and gave every configuration its pair's. */}
                 <Input
                   id={configNameId}
-                  label={t('migration.saveSync.nameLabel')}
+                  label={t('syncParts.savedConfigs.nameLabel')}
                   value={configName}
                   onChange={(e) => setConfigNameDraft(e.target.value)}
-                  hint={t('migration.saveSync.nameHint')}
+                  hint={t('syncParts.savedConfigs.nameHint')}
                   error={configNameRefusal}
                   maxLength={200}
                   data-testid="sync-config-name"
@@ -1087,7 +1087,7 @@ export const SyncPage: React.FC = () => {
                     disabled={!sourceOrgId || !targetOrgId || !configNameUsable}
                     data-testid="sync-save-config"
                   >
-                    {t('migration.saveSync.action')}
+                    {t('syncParts.savedConfigs.saveAs')}
                   </button>
                   {configSaved && (
                     <span
@@ -1179,7 +1179,7 @@ export const SyncPage: React.FC = () => {
                       className="shrink-0"
                       data-testid="sync-files-save"
                     >
-                      {t('migration.saveSync.action')}
+                      {t('syncParts.savedConfigs.saveAs')}
                     </Button>
                   </div>
                 )}
@@ -1362,7 +1362,7 @@ export const SyncPage: React.FC = () => {
                       {/* A run a cancel stopped reads as cancelled, not as the
                         partial status its objects came to. */}
                       {result.cancelled ? (
-                        <Badge variant="default">{t('home.opStatus.cancelled')}</Badge>
+                        <Badge variant="default">{t('syncParts.cancelled')}</Badge>
                       ) : (
                         <Badge variant={statusVariant[result.status]}>
                           {result.status === 'success'

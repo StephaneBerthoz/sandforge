@@ -353,6 +353,37 @@ function nestedParts(part: LazyPart): LazyPart[] {
   return lazyParts(reach(part.file, true)).filter((nested) => nested.declared !== null);
 }
 
+/** A part loaded on demand inside another, with the namespaces held when it renders. */
+interface HeldPart {
+  part: LazyPart;
+  /** The shell's, its page's, and those of every part loaded on the way to it. */
+  held: ReadonlySet<string>;
+}
+
+/**
+ * Every part `part` loads on demand with English of its own, however deep:
+ * Seed's flows load the verification of their results, and its history a
+ * seed's removal and its verification, each a part inside a part. Each comes
+ * with what is held when it renders: `held`, and the namespaces of every part
+ * loaded between.
+ */
+function nestedPartsDeep(
+  part: LazyPart,
+  held: ReadonlySet<string>,
+  path: ReadonlySet<string> = new Set([part.file]),
+): HeldPart[] {
+  return nestedParts(part)
+    .filter((nested) => !path.has(nested.file))
+    .flatMap((nested) => [
+      { part: nested, held },
+      ...nestedPartsDeep(
+        nested,
+        new Set([...held, ...(nested.declared ?? [])]),
+        new Set([...path, nested.file]),
+      ),
+    ]);
+}
+
 const sorted = (values: Iterable<string>): string[] => [...values].sort();
 
 describe('the English a panel loads', () => {
@@ -420,19 +451,21 @@ describe('the English a panel loads', () => {
    */
   it('loads each step a page loads on demand with the English it renders beyond its page’s', () => {
     const offenders = parts.flatMap((part) =>
-      nestedParts(part).flatMap((nested) => {
-        const loaded = new Set([...shellNamespaces, ...(part.declared ?? [])]);
-        const renders = sorted(
-          [...namespacesOf(reach(nested.file, true))].filter((n) => !loaded.has(n)),
-        );
-        const declared = sorted(nested.declared ?? []);
-        return declared.join() === renders.join()
-          ? []
-          : [
-              `${label(nested.file)} (loaded by ${label(nested.from)}) renders ` +
-                `${renders.join(', ') || 'nothing'} beyond its page's, and loads ${declared.join(', ')}`,
-            ];
-      }),
+      nestedPartsDeep(part, new Set([...shellNamespaces, ...(part.declared ?? [])])).flatMap(
+        ({ part: nested, held }) => {
+          const renders = sorted(
+            [...namespacesOf(reach(nested.file, true))].filter((n) => !held.has(n)),
+          );
+          const declared = sorted(nested.declared ?? []);
+          return declared.join() === renders.join()
+            ? []
+            : [
+                `${label(nested.file)} (loaded by ${label(nested.from)}) renders ` +
+                  `${renders.join(', ') || 'nothing'} beyond what its page and the parts ` +
+                  `around it hold, and loads ${declared.join(', ') || 'nothing'}`,
+              ];
+        },
+      ),
     );
     const forge = parts.find((part) => label(part.file) === 'pages/Forge/ForgePage.tsx');
     // Positive control: the four steps, and the input's past runs, AI draft
@@ -534,6 +567,61 @@ describe('the English a panel loads', () => {
         .map((namespace) => `${page} renders keys of "${namespace}"`);
     });
     expect(offenders).toEqual([]);
+  });
+
+  /*
+   * Sync parsed 980.7 kB before it painted and DataOps 977.7, of the 1 MB a
+   * page could (scripts/check-webview-assets.mjs), for a few words of other
+   * pages: Sync loaded Recovery's English (18 kB) for the line on the
+   * integrations that still call production, Migration's (9.5 kB) for the
+   * name of a saved configuration and two org pickers, and Home's for
+   * "Cancelled"; DataOps a Forge run's (96 kB) for Verify the masking and a
+   * removal's (37 kB) for its automation listing. Those words live where
+   * the pages that say them load them: `productionEndpoints`, `syncParts`,
+   * `dataops` and `orgAutomation`. Seed waited for 90 kB of words its
+   * gallery does not show, those of its flows and of the seeds it kept,
+   * which now load with each.
+   */
+  it('loads before a page paints no namespace for words another page or a later part says', () => {
+    const notBeforePaint: Record<string, string[]> = {
+      'pages/Sync/SyncPage.tsx': ['home', 'migration', 'recovery'],
+      'pages/DataOps/DataOpsPage.tsx': ['forgeRun', 'runRemoval'],
+      'pages/Seed/SeedPage.tsx': [
+        'anonymizationMode',
+        'automationMute',
+        'checkpointNotes',
+        'grappe',
+        'home',
+        'list',
+        'orgAutomation',
+        'pagination',
+        'recovery',
+        'runRemoval',
+        'runResults',
+      ],
+    };
+    const offenders = Object.entries(notBeforePaint).flatMap(([page, namespaces]) => {
+      const part = parts.find((candidate) => label(candidate.file) === page);
+      if (!part) return [`${page} is not a part the panel loads`];
+      const loads = [...(part.declared ?? []), ...needed(part)];
+      return namespaces
+        .filter((namespace) => loads.includes(namespace))
+        .map((namespace) => `${page} loads "${namespace}" before it paints`);
+    });
+    expect(offenders).toEqual([]);
+    // Positive control: a seed's removal and the verification of what it
+    // wrote are read as parts inside the parts of Seed that load them.
+    const seed = parts.find((part) => label(part.file) === 'pages/Seed/SeedPage.tsx');
+    const inside = nestedPartsDeep(seed!, new Set(shellNamespaces)).map(({ part }) =>
+      label(part.file),
+    );
+    expect(inside).toEqual(
+      expect.arrayContaining([
+        'pages/Seed/SeedRunHistory.tsx',
+        'pages/Seed/SeedRunRemoval.tsx',
+        'pages/Seed/SeedRunVerify.tsx',
+      ]),
+    );
   });
 
   it('loads the namespaces of the keys the extension sends with the part that renders them', () => {

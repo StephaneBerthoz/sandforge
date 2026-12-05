@@ -109,7 +109,7 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
         <div className="flex items-center gap-3 text-xs" data-testid="quick-sync-result-summary">
           {/* A run a cancel stopped reads as cancelled, as on the Sync tab. */}
           {result.cancelled ? (
-            <Badge variant="default">{t('home.opStatus.cancelled')}</Badge>
+            <Badge variant="default">{t('syncParts.cancelled')}</Badge>
           ) : (
             <Badge variant={statusVariant[result.status]}>
               {result.status === 'success'

@@ -108,11 +108,11 @@ export const VerificationResult: React.FC<{
         data-verdict={found.verdict}
       >
         {clone
-          ? t(`forgeRun.masking.verdict.${found.verdict}`)
+          ? t(`dataops.verify.clone.verdict.${found.verdict}`)
           : t(`dataops.verify.verdict.${found.verdict}`)}
       </p>
       <p className="text-text-secondary" data-testid="masking-verify-totals">
-        {t(clone ? 'forgeRun.masking.totals' : 'dataops.verify.totals', {
+        {t(clone ? 'dataops.verify.clone.totals' : 'dataops.verify.totals', {
           kept: formatNumber(totals.kept),
           verified: formatNumber(totals.verified),
           gone: formatNumber(totals.gone),
@@ -123,7 +123,7 @@ export const VerificationResult: React.FC<{
       </p>
       {clone && sourceApart > 0 && (
         <p className="text-status-warning" data-testid="masking-verify-source-apart">
-          {t('forgeRun.masking.sourceApart', {
+          {t('dataops.verify.clone.sourceApart', {
             gone: formatNumber(totals.sourceGone ?? 0),
             changed: formatNumber(totals.changedInSource ?? 0),
           })}
@@ -146,7 +146,7 @@ export const VerificationResult: React.FC<{
       )}
       {compared > 0 && totals.valuesLeft === compared && (
         <p className="text-text-secondary">
-          {t(clone ? 'forgeRun.masking.allLeft' : 'dataops.verify.allLeft')}
+          {t(clone ? 'dataops.verify.clone.allLeft' : 'dataops.verify.allLeft')}
         </p>
       )}
       {(found.history ?? []).map((history) => (
@@ -231,12 +231,12 @@ export const VerificationResult: React.FC<{
               data-testid={`masking-verify-reachable-${object.objectApiName}-${reaches.fieldApiName}`}
             >
               <p>
-                {t('forgeRun.masking.reachable', {
+                {t('dataops.verify.clone.reachable', {
                   count: reaches.records,
                   formatted: formatNumber(reaches.records),
                   object: object.objectApiName,
                   field: reaches.fieldApiName,
-                  as: t(`forgeRun.masking.as.${reaches.as}`),
+                  as: t(`dataops.verify.clone.as.${reaches.as}`),
                 })}
               </p>
               <RecordIds
@@ -250,7 +250,7 @@ export const VerificationResult: React.FC<{
           ))}
           {object.fieldsUnseen && object.fieldsUnseen.length > 0 && (
             <p className="text-status-warning">
-              {t(clone ? 'forgeRun.masking.unseen' : 'dataops.verify.unseen', {
+              {t(clone ? 'dataops.verify.clone.unseen' : 'dataops.verify.unseen', {
                 object: object.objectApiName,
                 fields: object.fieldsUnseen.join(', '),
               })}
@@ -261,7 +261,7 @@ export const VerificationResult: React.FC<{
               className="text-status-warning"
               data-testid={`masking-verify-not-recorded-${object.objectApiName}`}
             >
-              {t('forgeRun.masking.notRecorded', { object: object.objectApiName })}
+              {t('dataops.verify.clone.notRecorded', { object: object.objectApiName })}
             </p>
           ) : (
             object.notReadCode !== undefined && (

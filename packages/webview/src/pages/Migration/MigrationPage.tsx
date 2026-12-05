@@ -176,7 +176,7 @@ function saveRefusalMessage(
     case 'NAME_REQUIRED':
       return t('migration.saveSync.nameRequired');
     case 'DUPLICATE_NAME':
-      return t('migration.saveSync.duplicateName', { name });
+      return t('syncParts.savedConfigs.duplicateName', { name });
     case 'SYNC_CANNOT_COPY':
       return t('migration.saveSync.cannotCopy', { objects: (answer.objects ?? []).join(', ') });
     case 'INVALID_CONFIG':
@@ -685,7 +685,7 @@ export const MigrationPage: React.FC = () => {
                   {/* Each org named with its type, as every other picker names
                       it, and none chosen until the user picks. */}
                   <Select
-                    label={t('migration.run.sourceOrg')}
+                    label={t('syncParts.sourceOrg')}
                     data-testid="migration-run-source"
                     options={orgOptions}
                     placeholder={t('common.selectOrg')}
@@ -693,7 +693,7 @@ export const MigrationPage: React.FC = () => {
                     onChange={(e) => setRunSourceOrgId(e.target.value)}
                   />
                   <Select
-                    label={t('migration.run.targetOrg')}
+                    label={t('syncParts.targetOrg')}
                     data-testid="migration-run-target"
                     options={orgOptions}
                     placeholder={t('common.selectOrg')}
@@ -725,10 +725,10 @@ export const MigrationPage: React.FC = () => {
                   </p>
                 </div>
                 <Input
-                  label={t('migration.saveSync.nameLabel')}
+                  label={t('syncParts.savedConfigs.nameLabel')}
                   value={syncConfigName}
                   onChange={(e) => setSyncConfigName(e.target.value)}
-                  hint={t('migration.saveSync.nameHint')}
+                  hint={t('syncParts.savedConfigs.nameHint')}
                   maxLength={200}
                   disabled={saveSyncMutation.loading}
                   data-testid="migration-save-sync-name"
@@ -745,7 +745,7 @@ export const MigrationPage: React.FC = () => {
                 >
                   {saveSyncMutation.loading
                     ? t('migration.saveSync.saving')
-                    : t('migration.saveSync.action')}
+                    : t('syncParts.savedConfigs.saveAs')}
                 </Button>
                 {saved && savedIsOnScreen && (
                   <div className="flex flex-col gap-(--sf-space-2)">

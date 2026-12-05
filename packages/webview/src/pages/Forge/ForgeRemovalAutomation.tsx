@@ -61,11 +61,11 @@ const UNREAD_KEYS: Partial<Record<ForgeTargetAutomationUnread['part'], string>> 
 
 /** The words of Forge's removal section, as the confirmation of a run's removal says them. */
 const FORGE_WORDS: RemovalAutomationWords = {
-  title: 'runRemoval.automation.title',
-  loading: 'runRemoval.automation.loading',
-  intro: 'runRemoval.automation.intro',
-  none: 'runRemoval.automation.none',
-  error: 'runRemoval.automation.error',
+  title: 'orgAutomation.removal.title',
+  loading: 'orgAutomation.removal.loading',
+  intro: 'orgAutomation.removal.intro',
+  none: 'orgAutomation.removal.none',
+  error: 'orgAutomation.removal.error',
 };
 
 /** The keys of what a removal's automation section says, each taking `{{org}}`. */
@@ -336,7 +336,7 @@ export const ForgeRemovalAutomation: React.FC<ForgeRemovalAutomationProps> = ({
             whyKey:
               fired.write === 'delete'
                 ? DELETE_WHEN_KEYS[fired.when]
-                : 'runRemoval.automation.drafted',
+                : 'orgAutomation.removal.drafted',
           })),
           bypasses: removalBypassesOf(answer.automation, answer.drafted),
         }
