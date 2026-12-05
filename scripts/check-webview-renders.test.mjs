@@ -8,7 +8,15 @@
  * Run: node --test scripts/check-webview-renders.test.mjs
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -285,7 +293,20 @@ test('the shells come from the providers, rooted at webview-dist, on the filesâ€
   // before a build, rather than in the render step.
   const extension = mkdtempSync(join(tmpdir(), 'sandforge-renders-test-'));
   const origin = 'http://127.0.0.1:4321';
+  // The build's list of the chunks each page needs before it paints: a panel
+  // shell links each one as a module preload, on the scripts' nonce. The
+  // render does not notice their loss (the page then imports its chunks one
+  // round after another), so this is where a provider that drops them fails.
+  const preload = {
+    home: ['assets/chunks/HomePage-a1B2c3.js'],
+    forge: ['assets/chunks/ForgePage-d4E5f6.js', 'assets/chunks/Button-g7H8i9.js'],
+  };
   try {
+    mkdirSync(join(extension, 'webview-dist', 'assets'), { recursive: true });
+    writeFileSync(
+      join(extension, 'webview-dist', 'assets', 'preload.json'),
+      JSON.stringify(preload),
+    );
     const shells = await providerShells(extension, origin, ['home', 'forge']);
     assert.deepEqual([...shells.keys()], ['home', 'forge', SIDEBAR.moduleId]);
     for (const [name, shell] of shells) {
@@ -298,6 +319,18 @@ test('the shells come from the providers, rooted at webview-dist, on the filesâ€
       const scripts = [...shell.html.matchAll(/<script([^>]*)>/g)].map((match) => match[1]);
       assert.equal(scripts.length, 2, name);
       for (const attributes of scripts) assert.match(attributes, new RegExp(`nonce="${nonce}"`));
+      // The sidebar has no entry in the list, and preloads nothing.
+      const preloads = [...shell.html.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*>/g)].map(
+        ([link]) => ({
+          href: /\bhref="([^"]*)"/.exec(link)?.[1],
+          nonce: /\bnonce="([^"]*)"/.exec(link)?.[1],
+        }),
+      );
+      assert.deepEqual(
+        preloads,
+        (preload[name] ?? []).map((file) => ({ href: `${origin}/webview-dist/${file}`, nonce })),
+        `${name}: the shell does not preload, on its nonce, each chunk preload.json lists for it`,
+      );
     }
     const panel = shells.get('forge').html;
     assert.match(panel, /window\.__SANDFORGE_MODULE__="forge"/);
