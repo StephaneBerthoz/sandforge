@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SECRET_STAND_IN, withoutSecrets } from './withoutSecrets.js';
+import { SECRET_STAND_IN, secretSpans, withoutSecrets } from './withoutSecrets.js';
 
 /*
  * Every secret below is made up for these tests and shaped so that no reader
@@ -73,6 +73,24 @@ describe('withoutSecrets', () => {
     expect(withoutSecrets(`key ${FAKE_API_KEY}.`)).toBe(`key ${SECRET_STAND_IN}.`);
   });
 
+  it('says where each secret lies, so that a text cut outside them reads filtered as the whole does', () => {
+    const text = `a ${FAKE_SESSION} b Bearer ${FAKE_BEARER_VALUE} c ${FAKE_AUTH_URL} d ${FAKE_API_KEY} e`;
+    const spans = secretSpans(text);
+
+    expect(spans.map(([start, end]) => text.slice(start, end))).toEqual([
+      FAKE_SESSION,
+      `Bearer ${FAKE_BEARER_VALUE}`,
+      FAKE_AUTH_URL,
+      FAKE_API_KEY,
+    ]);
+    for (let cut = 0; cut <= text.length; cut += 1) {
+      if (spans.some(([start, end]) => start < cut && cut < end)) continue;
+      expect(withoutSecrets(text.slice(0, cut)) + withoutSecrets(text.slice(cut))).toBe(
+        withoutSecrets(text),
+      );
+    }
+  });
+
   it('replaces every secret of a text, on each of its lines', () => {
     const out = withoutSecrets(
       [FAKE_SESSION, `Bearer ${FAKE_BEARER_VALUE}`, FAKE_AUTH_URL, FAKE_API_KEY].join('\n'),
@@ -86,6 +104,8 @@ describe('withoutSecrets', () => {
       'Organization 00Dxx0000000001 and 00Dxx0000000001EAA',
       'Loaded into 00Dxx0000000001EAA!',
       'Loaded into 00Dxx0000000001! Next step',
+      // A word glued to the "!" is no session: a session's own part is far longer.
+      'Loaded into 00Dxx0000000001EAA!done',
       'referenceid-mapping.00Dxx0000000001EAA.load-1700000000000.ndjson',
       'Contact 003xx000004TmiQAAS, Account 001xx000003DGb2AAG',
     ]) {
@@ -110,6 +130,9 @@ describe('withoutSecrets', () => {
       'OAuth 2.0 and a Bearer token',
       'paste the force:// URL sf org display prints',
       'a key that starts with sk-ant-...',
+      // A path after the scheme is the endpoint a header is sent to, not its value.
+      'POST OAuth /services/oauth2/token',
+      'Bearer /services/data/v62.0/sobjects',
     ]) {
       expect(withoutSecrets(text)).toBe(text);
     }
