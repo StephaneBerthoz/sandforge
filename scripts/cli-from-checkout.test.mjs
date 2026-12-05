@@ -1,6 +1,6 @@
 /**
- * Gate: a command line run from a checkout answers, whatever state the build
- * of the shared package is in.
+ * Gate: a command line run from the root of a checkout answers, whatever state
+ * the build of the shared package is in; run from anywhere else, it needs it.
  *
  * The scripts under packages/extension/cli are run as TypeScript by tsx, from
  * the repository root (`pnpm exec tsx packages/extension/cli/sandforge-….ts`).
@@ -11,7 +11,8 @@
  * 'map')", a constant the old build did not export. The same stale build had
  * already failed a live gate on 2026-11-18. The extension's bundle reads the
  * shared sources (`--alias:@sandforge/shared=../shared/src/index.ts`), and so
- * does a command line under tsx, through the paths of the root tsconfig.json.
+ * does a command line under tsx started at the root, through the paths of the
+ * root tsconfig.json.
  *
  * Run: node --test scripts/cli-from-checkout.test.mjs
  */
@@ -116,21 +117,37 @@ const checkoutWithoutSharedBuild = () => {
   return copy;
 };
 
-test('a command line run by tsx from a checkout answers --help with the shared build emptied', () => {
+/**
+ * `sandforge-seed.ts --help` run by tsx from a folder, with the line of its
+ * error, if it failed.
+ *
+ * @param cwd - The folder tsx starts in, and finds its tsconfig.json from.
+ * @param script - The script, as given from that folder.
+ */
+const seedHelp = (cwd, script) => {
+  const env = { ...process.env };
+  // The tsconfig tsx reads is the one it finds, not one the shell points at.
+  delete env.TSX_TSCONFIG_PATH;
+  const run = spawnSync(process.execPath, [tsxCli, script, '--help'], {
+    cwd,
+    env,
+    encoding: 'utf8',
+    timeout: 180_000,
+  });
+  const failure =
+    run.error?.message ??
+    run.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ??
+    run.stderr.trim();
+  return { run, failure };
+};
+
+test('a command line run by tsx from the repository root answers --help with the shared build emptied', () => {
   const copy = checkoutWithoutSharedBuild();
   try {
-    const env = { ...process.env };
-    // The tsconfig tsx reads is the checkout's, not one the shell points at.
-    delete env.TSX_TSCONFIG_PATH;
-    const run = spawnSync(
-      process.execPath,
-      [tsxCli, join('packages', 'extension', 'cli', 'sandforge-seed.ts'), '--help'],
-      { cwd: copy, env, encoding: 'utf8', timeout: 180_000 },
+    const { run, failure } = seedHelp(
+      copy,
+      join('packages', 'extension', 'cli', 'sandforge-seed.ts'),
     );
-    const failure =
-      run.error?.message ??
-      run.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ??
-      run.stderr.trim();
     assert.equal(
       run.status,
       0,
@@ -140,5 +157,33 @@ test('a command line run by tsx from a checkout answers --help with the shared b
     assert.equal(run.stderr.trim(), '', 'the help comes with something on stderr');
   } finally {
     rmSync(copy, { recursive: true, force: true });
+  }
+});
+
+test('run from anywhere else, a command line still needs the shared build', () => {
+  // tsx reads the tsconfig.json it finds from the folder it starts in. From
+  // packages/extension it finds the extension's, which has no paths, and from
+  // a folder outside the checkout (an MCP client, or an SFDX project, giving
+  // the script's absolute path) it finds none: the shared package resolves to
+  // its build there, which `pnpm build:shared` makes. The limit is written in
+  // CONTRIBUTING.md and pinned here, so that a change to it is a decision.
+  const copy = checkoutWithoutSharedBuild();
+  const elsewhere = mkdtempSync(join(tmpdir(), 'sandforge-elsewhere-'));
+  try {
+    for (const [cwd, script] of [
+      [join(copy, 'packages', 'extension'), join('cli', 'sandforge-seed.ts')],
+      [elsewhere, join(copy, 'packages', 'extension', 'cli', 'sandforge-seed.ts')],
+    ]) {
+      const { run, failure } = seedHelp(cwd, script);
+      assert.notEqual(run.status, 0, `from ${cwd}, the command line ran without a shared build`);
+      assert.match(
+        failure,
+        /Cannot find module '[^']*@sandforge[\\/]shared[\\/]dist[\\/]index\.js'/,
+        `from ${cwd}, the command line fails on something else than the missing shared build`,
+      );
+    }
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+    rmSync(elsewhere, { recursive: true, force: true });
   }
 });

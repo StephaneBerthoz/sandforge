@@ -39,6 +39,15 @@ scripts/           # repo-wide tooling (audit-disposables, soak-test, hooks)
 The webview talks to the extension host through a typed `postMessage` broker; every
 message is validated by Zod schemas at the boundary.
 
+The command-line scripts in `packages/extension/cli/` run from a checkout as
+TypeScript, from the repository root:
+`pnpm exec tsx packages/extension/cli/sandforge-<name>.ts`. There, tsx reads the
+root `tsconfig.json`, which points `@sandforge/shared` at its sources as the
+extension's bundle does, so a shared build left behind by a pull does not matter.
+Started from any other folder (`packages/extension`, or another project giving
+the script's path, as an MCP client does), they import the shared package's
+build instead: run `pnpm build:shared` after every change to `packages/shared`.
+
 ## Commit conventions
 
 Conventional Commits: `<type>(<scope>): <subject>`. Types:
