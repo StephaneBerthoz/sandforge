@@ -303,7 +303,9 @@ function runFileRow(
   const { objects, ids } = objectsOf(syncRemovalPlan(run));
   const restoreLeft = syncRestorePlan(run).reduce((sum, object) => sum + object.ids.length, 0);
   const undeleteLeft = syncUndeletePlan(run).reduce((sum, object) => sum + object.ids.length, 0);
-  // A call cut short leaves rows its file may not name: the run is still to take back.
+  // A call cut short leaves rows its file may not name: the run is still to
+  // take back. A REST call a sweep, or its listing, looked through is settled
+  // in the file (`callSettled`), which no longer names it (`readRunFile`).
   const callsUnanswered =
     run.end === undefined && (run.inFlight !== undefined || (run.jobs?.length ?? 0) > 0);
   if (objects.length === 0 && restoreLeft === 0 && undeleteLeft === 0 && !callsUnanswered)
@@ -311,6 +313,18 @@ function runFileRow(
   const running = isRunning(run, context.self, context.checks);
   const state =
     matched === 'before' ? 'beforeRefresh' : running ? 'running' : run.end ? 'ended' : 'unfinished';
+  // The REST call it stopped during, of which no id came back: a Bulk API
+  // job is read back by its id by the removal, and needs no listing. Said
+  // nowhere, such a run was a line that left nothing, the removal it offered
+  // said the file named nothing, and nothing said where the call's records were.
+  const call = run.inFlight;
+  const inFlightCall =
+    state === 'unfinished' && call !== undefined && call.job === undefined
+      ? { objectApiName: call.objectApiName, rows: call.rows, at: call.at }
+      : undefined;
+  /** The call alone is left: what shows its records is the line, the listing of what the run's user created then. */
+  const callAlone =
+    inFlightCall !== undefined && objects.length === 0 && restoreLeft === 0 && undeleteLeft === 0;
   const surface: InventorySurface = panel
     ? run.pipeline !== undefined
       ? 'pipeline'
@@ -330,6 +344,7 @@ function runFileRow(
     objects,
     ...(module === 'sync' && restoreLeft > 0 ? { restoreLeft } : {}),
     ...(module === 'sync' && undeleteLeft > 0 ? { undeleteLeft } : {}),
+    ...(inFlightCall ? { inFlightCall } : {}),
     takeBack:
       state === 'running'
         ? { none: 'running' }
@@ -343,13 +358,17 @@ function runFileRow(
                   // A seed's removal says first what it would take; a Sync
                   // run's has no preview: it names what the target runs as
                   // its records go, and writes nothing without the flag that
-                  // accepts it.
+                  // accepts it. A run whose call is all it left is offered
+                  // the listing of what its user created in the call's
+                  // window, which deletes nothing, --sweep taking then what
+                  // it ties to the run: once looked through, the call is
+                  // settled in the run's file, which names it no more.
                   words: [
                     '--remove',
                     file,
                     '--target',
                     context.org.lineAlias,
-                    ...(module === 'seed' ? ['--preview'] : []),
+                    ...(callAlone ? ['--sweep-list'] : module === 'seed' ? ['--preview'] : []),
                   ],
                 },
               },
@@ -949,14 +968,21 @@ async function muteRows(
           startedAt: lease.acquiredAt,
           state,
           objects: [{ objectApiName: 'PermissionSetAssignment', left: lease.created.length }],
-          takeBack: {
-            none:
-              state === 'running'
-                ? 'running'
-                : state === 'beforeRefresh'
-                  ? 'beforeRefresh'
-                  : 'nextMute',
-          },
+          // A lease that no longer holds was released by the next run that
+          // muted the org as the same user, and by nothing else: its user
+          // kept the bypass, and the line had no command to give. The release
+          // asks before it deletes, and never touches a lease that holds.
+          takeBack:
+            state === 'running'
+              ? { none: 'running' }
+              : state === 'beforeRefresh'
+                ? { none: 'beforeRefresh' }
+                : {
+                    command: {
+                      tool: 'audit',
+                      words: ['--left', '--release-mute', '--org', org.lineAlias],
+                    },
+                  },
           ids: new Map([['PermissionSetAssignment', lease.created]]),
         });
       }

@@ -26,6 +26,7 @@
  * pnpm build:shared.
  */
 
+import { randomUUID } from 'node:crypto';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -64,8 +65,21 @@ import {
 import { inventoryMarkdownOf } from '../src/modules/audit/inventoryMarkdown.js';
 import { readLocalCopies } from '../src/modules/dataops/localCopies.js';
 import type { OrgSession } from '../src/modules/dataops/RecordRemoval.js';
-import { defaultMuteLeasesDir } from '../src/modules/forge/AutomationMuteLease.js';
+import {
+  defaultMuteLeasesDir,
+  endedMutesRefusal,
+  foundWords,
+  muteOrgOf as leaseOrgOf,
+  peekMuteLeases,
+  releaseEndedMutes,
+  type EndedMuteReleased,
+  type MuteOrg,
+  type MuteRefusal,
+} from '../src/modules/forge/AutomationMuteLease.js';
+import { auditCliRun } from './auditTrail.js';
+import { typed } from './prompt.js';
 import { INCLUDE_CHANGED_WORDS } from '../src/modules/forge/cloneRunRemovals.js';
+import type { RunWriterChecks } from '../src/modules/sync/runWriter.js';
 
 const HELP = `sandforge audit — list the runs that wrote to an org from this machine's command line, and with --left what they left there.
 
@@ -92,6 +106,12 @@ Options:
   --out <file.md>        with --left, write the attestation there too, in Markdown,
                          its owner's alone: runs, objects, counts and dates, never an
                          Id, a path, a username or a value
+  --release-mute         with --left, take back from the org the permission set
+                         assignments that the mute of a run that ended left
+                         there: only those its lease created, never one a run
+                         that mutes the org now needs; asks for the alias to be
+                         typed first, and refuses a production org
+  --yes                  with --release-mute, take them back without the question
   --json                 print the entries as JSON on stdout
   -h, --help             this text
 
@@ -116,23 +136,39 @@ contacted, nothing is written.
 the seeds and syncs by their run files, the clones by their journals, the
 Frozen loads in ~/.sandforge-sas, the runs of sandforge users, the environments
 not destroyed, with the runs they applied under them, and the permission set
-assignments a mute made that no release took back, which the next run that
-mutes the org takes back. It asks sf for the org's Organization Id, which those
-stores are filed under, and reads no record; a run the org cannot be told of
-is looked for under the alias alone, and said. An Autopilot copy keeps no Id of
-what it created: it is listed apart, with the dry run of a cleanup of its day.
-It is this machine's word: the runs of the VS Code panel, of another machine,
-of a CI job or a teammate are not here, and a record deleted by hand since, or
-a run taken back from a summary saved elsewhere, still reads as left. Only
---recount reads records, at most --max-requests requests, the newest runs
-first; what it does not reach is said not recounted. It writes nothing to the
-org, and nothing on this machine but --out.
+assignments a mute made that no release took back, which --release-mute takes
+back. A run of a seed or a sync stopped during a call names the call, whose
+records no file names, with the listing its removal makes of what the run's
+user created then. It asks sf for the
+org's Organization Id, which those stores are filed under, and reads no record;
+a run the org cannot be told of is looked for under the alias alone, and said.
+An Autopilot copy keeps no Id of what it created: it is listed apart, with the
+dry run of a cleanup of its day. It is this machine's word: the runs of the VS
+Code panel, of another machine, of a CI job or a teammate are not here, and a
+record deleted by hand since, or a clone taken back from its summary before
+1.89.0 or once its journal was gone from this machine, still reads as left.
+Only --recount reads records, at most --max-requests requests, the newest runs
+first; what it does not reach is said not recounted. Without --release-mute it
+writes nothing to the org, and nothing on this machine but --out.
+
+--release-mute takes back what the mutes of runs that ended left assigned: a
+lease past its end, whose process is gone, or that never finished assigning
+its sets, by the rules each run's mute keeps — an assignment its lease created
+goes, one a lease that holds needs stays for that run, which takes it back as
+it ends, and a lease that holds is never touched. It says them first, types
+the org, refuses a production org, and deletes nothing until the alias is
+typed, or --yes. A set a run was assigning as its process ended is looked up by
+user and set, and said: had an admin assigned it to that user since, theirs
+goes with it.
 
 Exit codes: 0 the trail was read, whatever it holds — with --left, nothing is
-left; 1 a file of the trail is there and could not be read, named on stderr —
-with --left, something is left; 2 a bad command line; 3 with --left, a store
+left; with --release-mute, nothing that ended is left assigned; 1 a file of the
+trail is there and could not be read, named on stderr — with --left, something
+is left; with --release-mute, refused or not confirmed, nothing deleted; 2 a bad
+command line, or no terminal to ask on without --yes; 3 with --left, a store
 could not be read, or --recount stopped at its budget, and nothing left was
-found in what was read.
+found in what was read; with --release-mute, an assignment the org would not
+delete, or a journal that could not be used.
 `;
 
 /** Everything the command line settled. */
@@ -148,10 +184,14 @@ export interface CliArgs {
   maxRequests?: number;
   /** The Markdown attestation's file (`--out`). */
   out?: string;
+  /** Take back what the mutes of ended runs left assigned (`--release-mute`). */
+  releaseMute?: true;
+  /** Without its question (`--yes`). */
+  yes?: true;
 }
 
 const FLAGS: CommandFlags = {
-  switches: ['--json', '--left', '--recount'],
+  switches: ['--json', '--left', '--recount', '--release-mute', '--yes'],
   values: ['--org', '--module', '--limit', '--max-requests', '--out'],
 };
 
@@ -195,6 +235,21 @@ export function parseArgs(argv: readonly string[]): CliArgs {
   if (left && org === undefined)
     refuse('--left lists what was left in one org: give --org <alias>.');
   const module = get('--module');
+  const releaseMute = args.includes('--release-mute');
+  const yes = args.includes('--yes');
+  if (releaseMute && !left)
+    refuse('--release-mute takes back what --left lists: give --left with it.');
+  if (releaseMute && (recount || out !== undefined || module !== undefined))
+    refuse(
+      '--release-mute takes back the mutes alone: --recount, --out and --module are not taken with it.',
+    );
+  // Its deletes go through a session sf gives for an alias: an Organization Id names none.
+  if (releaseMute && org !== undefined && ORG_ID.test(org))
+    refuse(
+      '--release-mute deletes in the org: give --org the alias sf signs in to it with, not its Organization Id.',
+    );
+  if (yes && !releaseMute)
+    refuse('--yes answers the question of --release-mute: give --release-mute with it.');
   const maxRequests = maxRequestsOf(maxWord);
   return {
     ...(org !== undefined ? { org } : {}),
@@ -205,6 +260,8 @@ export function parseArgs(argv: readonly string[]): CliArgs {
     ...(recount ? { recount: true as const } : {}),
     ...(maxRequests !== undefined ? { maxRequests } : {}),
     ...(out !== undefined ? { out } : {}),
+    ...(releaseMute ? { releaseMute: true as const } : {}),
+    ...(yes ? { yes: true as const } : {}),
   };
 }
 
@@ -274,6 +331,12 @@ export interface LeftDeps {
   sasDirs: () => string[];
   /** The folder of the mute leases' journals. */
   muteLeasesDir: () => string;
+  /** The org as a mute's lease reaches it, and the user sf signs in as: for `--release-mute`. */
+  muteOrgOf?: (org: string) => Promise<{ org: MuteOrg; username: string }>;
+  /** The question of `--release-mute`, answered: the terminal's when not told. */
+  ask?: (question: string) => Promise<string>;
+  /** Tests: how a process is told alive, and the clock. */
+  checks?: RunWriterChecks;
 }
 
 /** sf, and this user's folders. */
@@ -289,6 +352,11 @@ const LEFT_DEPS: LeftDeps = {
   },
   sasDirs: () => [join(homedir(), '.sandforge-sas')],
   muteLeasesDir: () => defaultMuteLeasesDir(),
+  muteOrgOf: async (org) => {
+    const { loadOrg, makeConn } = await import('./sfSession.js');
+    const session = await loadOrg(org);
+    return { org: leaseOrgOf(makeConn(session)), username: session.username };
+  },
 };
 
 /** A placeholder of a line, `<alias>`, typed as it is. */
@@ -343,6 +411,14 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       `${pad}its last removal ended ${row.lastRemoval.status}, ${row.lastRemoval.kept} change(s) kept`,
     );
   }
+  if (row.inFlightCall) {
+    const call = row.inFlightCall;
+    lines.push(
+      `${pad}stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}: ` +
+        "what the org took of it is in no file; --sweep-list of its removal shows what the run's " +
+        'user created then, and --sweep takes what it ties to the run',
+    );
+  }
   if (row.resources) {
     lines.push(
       `${pad}resources: ${row.resources.map((resource) => `${resource.name} (${resource.kind}, ${resource.status})`).join(', ')}`,
@@ -360,6 +436,10 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       lines.push(`${pad}  a removal of users reads the org itself: never recounted here`);
     if (take.command.tool === 'clone' && take.command.words.includes('--include-changed'))
       lines.push(`${pad}  --include-changed: ${INCLUDE_CHANGED_WORDS}`);
+    if (take.command.tool === 'audit')
+      lines.push(
+        `${pad}  it says them and asks first, and leaves assigned what a run that mutes ${org} now needs`,
+      );
   } else if (take.page) {
     lines.push(`${pad}take back: in the VS Code panel, its ${take.page} page`);
   } else if (take.none === 'nextMute') {
@@ -552,8 +632,200 @@ export async function leftMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promi
   endWith(leftExitCode(inventory));
 }
 
+// ─── --left --release-mute ───────────────────────────────────────────────────
+
+/** What one lease's release did, in lines. */
+function releasedLines(released: EndedMuteReleased, org: string): string[] {
+  const lines: string[] = [];
+  if (released.takenBack.length > 0) {
+    lines.push(`  ${released.runId}: taken back ${released.takenBack.join(', ')}`);
+  }
+  if (released.found.length > 0) {
+    lines.push(`    ${released.found.join(', ')}: ${foundWords(released.found)}`);
+  }
+  if (released.passed.length > 0) {
+    lines.push(
+      `  ${released.runId}: ${released.passed.join(', ')} stays assigned for a run that mutes ` +
+        `${org} now, which takes it back as it ends`,
+    );
+  }
+  for (const left of released.notTakenBack) {
+    lines.push(
+      `  ${released.runId}: ${left.permissionSet} could not be taken back (${left.why}): its ` +
+        'lease stays, and --release-mute run again tries again',
+    );
+  }
+  return lines;
+}
+
+/**
+ * `--left --release-mute`: take back what the mutes of the runs that ended
+ * left assigned in the org. Said first, from this machine's journals alone;
+ * then the org is typed — a production org, one that will not say what it
+ * is, or another org than the journals', refused, nothing deleted —, the
+ * alias asked for unless `--yes`, and the leases that no longer hold released
+ * by the lease's own rules ({@link releaseEndedMutes}), under each journal's
+ * lock. A lease that holds, and what it needs, is never touched. The release
+ * is added to this machine's audit trail as a write: counts alone.
+ */
+export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promise<void> {
+  const given = args.org as string;
+  // A username is never printed: the lines name the org <alias>.
+  const alias = given.includes('@') ? '<alias>' : given;
+  const label = alias === '<alias>' ? 'the org' : alias;
+  const say = (line: string): void => {
+    (args.json ? process.stderr : process.stdout).write(`${line}\n`);
+  };
+  const json = (body: Record<string, unknown>): void => {
+    if (args.json) {
+      process.stdout.write(
+        `${JSON.stringify({ tool: 'sandforge-audit', mode: 'release-mute', org: alias, ...body }, null, 2)}\n`,
+      );
+    }
+  };
+  const refused = (refusal: MuteRefusal): never => {
+    process.stderr.write(`refused (${refusal.code}): ${refusal.message}\n`);
+    json({ refused: refusal });
+    process.exit(FAILED_EXIT);
+  };
+  let organizationId: string | undefined;
+  let why = 'sf gave none';
+  try {
+    organizationId = await deps.organizationIdOf(given);
+  } catch (err: unknown) {
+    why = err instanceof Error ? (err.message.split('\n')[0] ?? '') : String(err);
+  }
+  if (organizationId === undefined) {
+    refused({
+      code: 'MUTE_FAILED',
+      message:
+        `sf could not give the Organization Id of ${label} (${why}), which its mutes are filed ` +
+        'under. Nothing was read in the org or deleted.',
+    });
+    return;
+  }
+  const dir = deps.muteLeasesDir();
+  const checks = deps.checks ? { checks: deps.checks } : {};
+  const peeked = await peekMuteLeases(dir, organizationId, checks);
+  const ended = peeked.leases.filter(
+    (lease) => !lease.live && (lease.created.length > 0 || lease.assigning),
+  );
+  const holding = peeked.leases.filter((lease) => lease.live);
+  const unread = [...new Set(peeked.unread)].map(
+    (reason) =>
+      `A journal of the mute leases in ${dir} does not read (${reason}): what it names is not taken back.`,
+  );
+  for (const line of unread) say(line);
+  const holdingLine =
+    holding.length > 0
+      ? [
+          `${holding.length} run(s) mute ${label} now: never touched, each takes its own back as it ends.`,
+        ]
+      : [];
+  if (ended.length === 0) {
+    say(
+      `No mute of a run that ended left anything assigned in ${label}, as this machine keeps them in ${dir}.`,
+    );
+    for (const line of holdingLine) say(line);
+    json({ released: [], kept: holding.length, failed: unread });
+    if (unread.length > 0) endWith(PARTIAL_EXIT);
+    return;
+  }
+  say(
+    `What the mutes of runs that ended left assigned in ${label}, as this machine keeps them in ${dir}:`,
+  );
+  for (const lease of ended) {
+    const sets = lease.sets.length > 0 ? lease.sets.join(', ') : 'nothing it named';
+    say(
+      `  ${lease.runId}  muted ${minute(lease.acquiredAt)}: ${sets}` +
+        (lease.assigning
+          ? '; and the set it was assigning as its process ended, looked up by user and set: had an admin assigned it to that user since, theirs goes with it'
+          : ''),
+    );
+  }
+  for (const line of holdingLine) say(line);
+  say(`An assignment a run that mutes ${label} now needs stays assigned for it.`);
+
+  let reached: { org: MuteOrg; username: string };
+  try {
+    reached = await (deps.muteOrgOf ?? (LEFT_DEPS.muteOrgOf as NonNullable<LeftDeps['muteOrgOf']>))(
+      given,
+    );
+  } catch (err: unknown) {
+    refused({
+      code: 'MUTE_FAILED',
+      message: `${label} could not be reached (${err instanceof Error ? err.message.split('\n')[0] : String(err)}). Nothing was deleted.`,
+    });
+    return;
+  }
+  // Typed before the question: what would be refused is said, never asked about.
+  const refusal = await endedMutesRefusal(reached.org, organizationId);
+  if (refusal !== undefined) {
+    refused(refusal);
+    return;
+  }
+  if (!args.yes) {
+    const word = given.includes('@') ? 'the username --org names' : given;
+    const answer = await (deps.ask ?? ((question: string) => typed(question)))(
+      `Type ${word} to take them back:`,
+    );
+    if (answer !== given) {
+      say('Nothing was deleted: what was typed is not the org --org names.');
+      json({ declined: true, released: [], kept: holding.length, failed: unread });
+      endWith(FAILED_EXIT);
+      return;
+    }
+  }
+  const answer = await releaseEndedMutes(reached.org, organizationId, { dir, ...checks });
+  if ('refused' in answer) {
+    refused(answer.refused);
+    return;
+  }
+  for (const released of answer.released) {
+    for (const line of releasedLines(released, label)) say(line);
+  }
+  for (const failed of answer.failed) say(`  not taken back: ${failed}`);
+  const takenBack = answer.released.reduce((sum, one) => sum + one.takenBack.length, 0);
+  const notTakenBack = answer.released.reduce((sum, one) => sum + one.notTakenBack.length, 0);
+  const partial = notTakenBack > 0 || answer.failed.length > 0 || unread.length > 0;
+  say(
+    `Taken back: ${takenBack} assignment(s) of ${answer.released.length} mute(s) that ended` +
+      (notTakenBack > 0 ? `; ${notTakenBack} the org would not delete` : '') +
+      '.',
+  );
+  if (takenBack > 0 || notTakenBack > 0) {
+    auditCliRun(
+      {
+        action: 'cleanup_delete',
+        module: 'mute',
+        operationId: `sandforge-audit-release-mute-${randomUUID()}`,
+        orgId: organizationId,
+        outcome: partial ? (takenBack > 0 ? 'partial' : 'failure') : 'success',
+        objects: [
+          {
+            objectApiName: 'PermissionSetAssignment',
+            created: 0,
+            updated: 0,
+            deleted: takenBack,
+            failed: notTakenBack,
+          },
+        ],
+        details: { leases: answer.released.length },
+      },
+      { target: { alias, username: reached.username } },
+    );
+  }
+  json({
+    released: answer.released,
+    kept: answer.kept.length,
+    failed: [...unread, ...answer.failed],
+  });
+  if (partial) endWith(PARTIAL_EXIT);
+}
+
 export async function main(argv: string[] = process.argv, deps?: LeftDeps): Promise<void> {
   const args = parseArgs(argv);
+  if (args.left && args.releaseMute) return releaseMuteMain(args, deps);
   if (args.left) return leftMain(args, deps);
   const folder = auditTrailFolderOf();
   const warnings: string[] = [];

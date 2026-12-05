@@ -571,9 +571,121 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
     });
 
     expect(rows.map((row) => [row.runId, row.state, row.takeBack])).toEqual([
-      ['dead-run', 'unfinished', { none: 'nextMute' }],
+      [
+        'dead-run',
+        'unfinished',
+        // Only the next run that muted the org as the same user took them back.
+        { command: { tool: 'audit', words: ['--left', '--release-mute', '--org', 'TGT'] } },
+      ],
       ['live-run', 'running', { none: 'running' }],
     ]);
+  });
+});
+
+describe('readOrgInventory: a run stopped during a call', () => {
+  /** When the call went, on this machine's clock. */
+  const CALL_AT = '2026-12-01T10:02:00.000Z';
+  const sending = { sending: { object: 'Task', rows: 20, at: CALL_AT } };
+
+  it('names the call a run stopped during, whose records its file does not, and gives --sweep-list once nothing else is left', async () => {
+    const file = runFile(
+      journal,
+      'seed-runs',
+      'cut',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [],
+      { ended: false, lines: [sending] },
+    );
+
+    const { rows } = await read();
+
+    expect(rows).toEqual([
+      expect.objectContaining({
+        runId: 'cut',
+        state: 'unfinished',
+        objects: [],
+        inFlightCall: { objectApiName: 'Task', rows: 20, at: CALL_AT },
+        takeBack: {
+          command: {
+            tool: 'seed',
+            words: ['--remove', file, '--target', 'TGT', '--sweep-list'],
+          },
+        },
+      }),
+    ]);
+  });
+
+  it('keeps the removal of what the file names as the line, the call named beside it', async () => {
+    const file = runFile(
+      journal,
+      'sync-runs',
+      'cut',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [['Contact', [fakeId('003', 1)]]],
+      { ended: false, lines: [sending] },
+    );
+
+    const { rows } = await read();
+
+    expect(rows[0]).toMatchObject({
+      objects: [{ objectApiName: 'Contact', left: 1 }],
+      inFlightCall: { objectApiName: 'Task', rows: 20 },
+      takeBack: { command: { tool: 'sync', words: ['--remove', file, '--target', 'TGT'] } },
+    });
+  });
+
+  it('lists no more a run whose call a sweep, or its listing, settled, once nothing else is left', async () => {
+    runFile(journal, 'seed-runs', 'settled', { targetOrgId: ORG, targetOrganizationId: ORG }, [], {
+      ended: false,
+      lines: [
+        sending,
+        {
+          callSettled: {
+            object: 'Task',
+            at: CALL_AT,
+            by: 'sweep-list',
+            settledAt: '2026-12-02T09:00:00.000Z',
+          },
+        },
+      ],
+    });
+
+    expect((await read()).rows).toEqual([]);
+  });
+
+  it('names no call of a Bulk API job, which a removal reads back by its id', async () => {
+    const file = runFile(
+      journal,
+      'seed-runs',
+      'job',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [],
+      {
+        ended: false,
+        lines: [{ sending: { object: 'Task', rows: 500, at: CALL_AT, job: '750000000000001AAA' } }],
+      },
+    );
+
+    const { rows } = await read();
+
+    expect(rows[0]).not.toHaveProperty('inFlightCall');
+    expect(rows[0]?.takeBack).toEqual({
+      command: { tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--preview'] },
+    });
+  });
+
+  it('names the call of a run of the panel beside the page that takes it back', async () => {
+    runFile(storage, 'seed-runs', 'panel-cut', { targetOrgId: ORG }, [], {
+      ended: false,
+      lines: [sending],
+    });
+
+    const { rows } = await read({ panelStorage: storage });
+
+    expect(rows[0]).toMatchObject({
+      inFlightCall: { objectApiName: 'Task', rows: 20, at: CALL_AT },
+      takeBack: { page: 'seed' },
+    });
   });
 });
 

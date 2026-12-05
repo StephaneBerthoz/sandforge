@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AuditLogEntry } from '@sandforge/shared';
+import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
+import { muteOrgOf } from '../src/modules/forge/AutomationMuteLease.js';
 
 import {
   countsLine,
@@ -600,5 +602,348 @@ describe('--left', () => {
     if ('refusal' in asTheCommand) throw new Error(asTheCommand.refusal);
 
     expect(journalRemovalPlan(read)).toEqual(removalPlan(asTheCommand.summary));
+  });
+});
+
+describe('--left --release-mute: parseArgs', () => {
+  it('reads --release-mute with --left, and --yes with it', () => {
+    expect(parseArgs(argv('--org', 'TGT', '--left', '--release-mute', '--yes'))).toEqual({
+      org: 'TGT',
+      limit: 20,
+      json: false,
+      left: true,
+      releaseMute: true,
+      yes: true,
+    });
+  });
+
+  it.each([
+    [['--org', 'TGT', '--release-mute'], '--release-mute takes back what --left lists'],
+    [['--org', 'TGT', '--left', '--release-mute', '--recount'], '--recount, --out and --module'],
+    [['--org', 'TGT', '--left', '--release-mute', '--module', 'mute'], '--module are not taken'],
+    [
+      ['--org', '00D000000000001AAA', '--left', '--release-mute'],
+      'the alias sf signs in to it with, not its Organization Id',
+    ],
+    [['--org', 'TGT', '--left', '--yes'], '--yes answers the question of --release-mute'],
+  ])('refuses %j, exit 2', (words, said) => {
+    expect(() => parseArgs(argv(...words))).toThrow(new Exited(2));
+    expect(err).toContain(said);
+  });
+});
+
+/*
+ * The assignments a run's mute made, left by a run killed under it, had no
+ * command: the line said the next run that muted the org as the same user
+ * took them back, and that user kept the bypass until then.
+ */
+describe('--left --release-mute', () => {
+  const ORG = TARGET;
+  const SET_FLOW = '0PSxx0000000001AAA';
+  const SET_VR = '0PSxx0000000002AAA';
+  /** The process of a run that mutes the org now; every other is gone. */
+  const AT_WORK = 4343;
+  let leases: string;
+  let org: ReturnType<typeof memoryPermissionOrg>;
+
+  beforeEach(() => {
+    leases = join(dir, 'mute-leases');
+    org = memoryPermissionOrg({
+      organizationId: ORG,
+      sets: [
+        { id: SET_FLOW, name: 'PS_BypassFlow' },
+        { id: SET_VR, name: 'PS_BypassVR' },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  /** The journal of the org's user, a lease per run: `pid` the run's process, `created` what it assigned. */
+  function journalOf(
+    runs: Array<{
+      runId: string;
+      pid: number;
+      created: Array<{ id: string; setId: string; set: string }>;
+    }>,
+  ): string {
+    mkdirSync(leases, { recursive: true });
+    const file = join(leases, `${ORG.slice(0, 15)}-${org.userId.slice(0, 15)}.json`);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        organizationId: ORG,
+        userId: org.userId,
+        leases: runs.map(({ runId, pid, created }) => ({
+          runId,
+          host: hostname(),
+          pid,
+          hostStartedAt: '2026-12-04T11:00:00.000Z',
+          acquiredAt: '2026-12-04T11:30:00.000Z',
+          endsAt: '2099-01-01T00:00:00.000Z',
+          needs: created.map((one) => one.setId),
+          assigning: [],
+          created: created.map((one) => ({
+            id: one.id,
+            permissionSetId: one.setId,
+            permissionSet: one.set,
+          })),
+        })),
+      }),
+    );
+    return file;
+  }
+
+  /** A run killed under its mute, and one that mutes the org now. */
+  function aKilledRunAndOneAtWork(): { killed: string; atWork: string } {
+    const killed = org.assign(SET_FLOW);
+    const atWork = org.assign(SET_VR);
+    journalOf([
+      {
+        runId: 'killed-run',
+        pid: 5151,
+        created: [{ id: killed, setId: SET_FLOW, set: 'PS_BypassFlow' }],
+      },
+      {
+        runId: 'run-at-work',
+        pid: AT_WORK,
+        created: [{ id: atWork, setId: SET_VR, set: 'PS_BypassVR' }],
+      },
+    ]);
+    return { killed, atWork };
+  }
+
+  /** sf, the terminal and this user's folders, the test's own. */
+  const deps = (over: Partial<LeftDeps> = {}): LeftDeps => ({
+    organizationIdOf: () => Promise.resolve(ORG),
+    sessionOf: () => Promise.reject(new Error('nothing is recounted here')),
+    sasDirs: () => [],
+    muteLeasesDir: () => leases,
+    muteOrgOf: vi.fn(() =>
+      Promise.resolve({ org: muteOrgOf(org.connection), username: 'qa@example.com.test' }),
+    ),
+    ask: vi.fn(() => Promise.resolve('TGT')),
+    checks: { isAlive: (pid) => pid === AT_WORK, bootedAt: () => 0 },
+    ...over,
+  });
+
+  it('says what the mutes of runs that ended left, asks for the alias, and takes back only what their leases created', async () => {
+    const { killed, atWork } = aKilledRunAndOneAtWork();
+    const given = deps();
+
+    await main(argv('--org', 'TGT', '--left', '--release-mute'), given);
+
+    expect(out).toContain('What the mutes of runs that ended left assigned in TGT');
+    expect(out).toContain('  killed-run  muted 2026-12-04 11:30: PS_BypassFlow');
+    expect(out).toContain('1 run(s) mute TGT now: never touched');
+    expect(given.ask).toHaveBeenCalledWith('Type TGT to take them back:');
+    expect(org.writes).toEqual([{ kind: 'delete', id: killed }]);
+    expect(org.assignments().map((a) => a.id)).toEqual([atWork]);
+    expect(out).toContain('  killed-run: taken back PS_BypassFlow');
+    expect(out).toContain('Taken back: 1 assignment(s) of 1 mute(s) that ended.');
+    expect(process.exitCode ?? 0).toBe(0);
+    // A write to the org, added to this machine's trail: counts, never an Id.
+    const trail = readFileSync(join(dir, 'audit', 'trail.jsonl'), 'utf8');
+    expect(JSON.parse(trail.trim().split('\n').at(-1) ?? '{}')).toMatchObject({
+      action: 'cleanup_delete',
+      module: 'mute',
+      orgId: ORG,
+      objects: [{ objectApiName: 'PermissionSetAssignment', deleted: 1, failed: 0 }],
+    });
+    expect(trail).not.toContain(killed);
+  });
+
+  it('deletes nothing when what was typed is not the alias, exit 1', async () => {
+    aKilledRunAndOneAtWork();
+
+    await main(
+      argv('--org', 'TGT', '--left', '--release-mute'),
+      deps({ ask: () => Promise.resolve('tgt') }),
+    );
+
+    expect(org.writes).toEqual([]);
+    expect(out).toContain('Nothing was deleted: what was typed is not the org --org names.');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('stops, exit 2, deleting nothing, when no terminal is there to ask on and --yes is not given', async () => {
+    aKilledRunAndOneAtWork();
+    const { ask: _ask, ...withoutTerminal } = deps();
+    void _ask;
+
+    await expect(
+      main(argv('--org', 'TGT', '--left', '--release-mute'), withoutTerminal),
+    ).rejects.toThrow(new Exited(2));
+
+    expect(err).toContain('give --yes to go ahead without the question');
+    expect(org.writes).toEqual([]);
+  });
+
+  it('refuses a production org before it asks, and deletes nothing, exit 1', async () => {
+    org = memoryPermissionOrg({
+      organizationId: ORG,
+      sandbox: false,
+      edition: 'Enterprise Edition',
+      sets: [{ id: SET_FLOW, name: 'PS_BypassFlow' }],
+    });
+    const killed = org.assign(SET_FLOW);
+    journalOf([
+      {
+        runId: 'killed-run',
+        pid: 5151,
+        created: [{ id: killed, setId: SET_FLOW, set: 'PS_BypassFlow' }],
+      },
+    ]);
+    const given = deps();
+
+    await expect(main(argv('--org', 'TGT', '--left', '--release-mute'), given)).rejects.toThrow(
+      new Exited(1),
+    );
+
+    expect(err).toContain('refused (MUTE_PRODUCTION): The org is a production org');
+    expect(given.ask).not.toHaveBeenCalled();
+    expect(org.writes).toEqual([]);
+  });
+
+  it('takes them back without the question with --yes, and prints as JSON what it did, with no Id', async () => {
+    const { killed } = aKilledRunAndOneAtWork();
+    const given = deps();
+
+    await main(
+      argv('--org', 'qa@example.com.test', '--left', '--release-mute', '--yes', '--json'),
+      given,
+    );
+
+    expect(given.ask).not.toHaveBeenCalled();
+    expect(org.writes).toEqual([{ kind: 'delete', id: killed }]);
+    expect(JSON.parse(out)).toEqual({
+      tool: 'sandforge-audit',
+      mode: 'release-mute',
+      org: '<alias>',
+      released: [
+        {
+          runId: 'killed-run',
+          acquiredAt: '2026-12-04T11:30:00.000Z',
+          takenBack: ['PS_BypassFlow'],
+          passed: [],
+          notTakenBack: [],
+          found: [],
+        },
+      ],
+      kept: 1,
+      failed: [],
+    });
+    expect(out + err).not.toContain('@');
+    expect(out).not.toContain('00D');
+    expect(out).not.toContain('0Pa');
+  });
+
+  it('says nothing that ended is left, and reaches no org, when only a run at work holds a mute', async () => {
+    const atWork = org.assign(SET_VR);
+    journalOf([
+      {
+        runId: 'run-at-work',
+        pid: AT_WORK,
+        created: [{ id: atWork, setId: SET_VR, set: 'PS_BypassVR' }],
+      },
+    ]);
+    const given = deps();
+
+    await main(argv('--org', 'TGT', '--left', '--release-mute'), given);
+
+    expect(out).toContain('No mute of a run that ended left anything assigned in TGT');
+    expect(given.muteOrgOf).not.toHaveBeenCalled();
+    expect(given.ask).not.toHaveBeenCalled();
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('exits 3 when the org would not delete an assignment, and says the lease stays for the next try', async () => {
+    org = memoryPermissionOrg({
+      organizationId: ORG,
+      sets: [{ id: SET_FLOW, name: 'PS_BypassFlow' }],
+      refuseDeleting: { '0Paxx0000000001AAA': 'UNABLE_TO_LOCK_ROW' },
+    });
+    const killed = org.assign(SET_FLOW);
+    journalOf([
+      {
+        runId: 'killed-run',
+        pid: 5151,
+        created: [{ id: killed, setId: SET_FLOW, set: 'PS_BypassFlow' }],
+      },
+    ]);
+
+    await main(argv('--org', 'TGT', '--left', '--release-mute', '--yes'), deps());
+
+    expect(out).toContain(
+      '  killed-run: PS_BypassFlow could not be taken back (The org refused the delete: ' +
+        'UNABLE_TO_LOCK_ROW): its lease stays, and --release-mute run again tries again',
+    );
+    expect(process.exitCode).toBe(3);
+  });
+
+  it('gives --left the line that takes back a mute of a run that ended, which the command reads as its own', async () => {
+    aKilledRunAndOneAtWork();
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    const line = takeBackLine({
+      tool: 'audit',
+      words: ['--left', '--release-mute', '--org', 'TGT'],
+    });
+    expect(out).toContain(`take back: ${line}`);
+    expect(out).toContain(
+      'it says them and asks first, and leaves assigned what a run that mutes TGT now needs',
+    );
+    expect(out).not.toContain('no command takes them back');
+    expect(
+      parseArgs(['node', 'sandforge-audit.ts', '--left', '--release-mute', '--org', 'TGT']),
+    ).toMatchObject({ left: true, releaseMute: true, org: 'TGT' });
+  });
+});
+
+describe('--left: a run stopped during a call', () => {
+  it('names the call, whose records no file names, and the listing that shows them', async () => {
+    const file = runFile(
+      dir,
+      'seed-runs',
+      'cut',
+      { targetOrgId: TARGET, targetOrganizationId: TARGET },
+      [],
+      {
+        ended: false,
+        lines: [{ sending: { object: 'Task', rows: 20, at: '2026-12-01T10:02:00.000Z' } }],
+      },
+    );
+
+    await main(argv('--org', 'TGT', '--left'), {
+      organizationIdOf: () => Promise.resolve(TARGET),
+      sessionOf: () => Promise.reject(new Error('nothing is recounted here')),
+      sasDirs: () => [],
+      muteLeasesDir: () => join(dir, 'mute-leases'),
+    });
+
+    expect(out).toContain(
+      'stopped during a call of 20 Task row(s), 2026-12-01 10:02: what the org took of it is in ' +
+        "no file; --sweep-list of its removal shows what the run's user created then, and " +
+        '--sweep takes what it ties to the run',
+    );
+    expect(out).toContain(
+      `take back: ${takeBackLine({ tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--sweep-list'] })}`,
+    );
+    expect(
+      seedRemoveArgs([
+        'node',
+        'sandforge-seed.ts',
+        '--remove',
+        file,
+        '--target',
+        'TGT',
+        '--sweep-list',
+      ]),
+    ).toMatchObject({ summaryPath: file, target: 'TGT', sweepList: true });
+    process.exitCode = undefined;
   });
 });

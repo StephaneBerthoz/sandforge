@@ -21,7 +21,9 @@
  * lease, which removes them as it ends. A lease past its end, whose process
  * is gone, or that never finished assigning its sets, holds nothing, and is
  * released by the next run that takes one: a machine that died under a run
- * leaves the assignments to that. A release its process could not finish —
+ * leaves the assignments to that, or to `sandforge audit --left
+ * --release-mute`, which releases such leases by the same rules once asked
+ * ({@link releaseEndedMutes}). A release its process could not finish —
  * the journal not written, or locked by another — that process tries again
  * while it runs: its lease, still named, holds for the runs of other
  * processes until then.
@@ -352,6 +354,13 @@ export interface MuteLeasePeeked {
   acquiredAt: string;
   /** The permission set assignments it made, by id: what its release takes back. */
   created: string[];
+  /** The permission sets of those assignments, by name, in the same order. */
+  sets: string[];
+  /**
+   * Whether it names a set it was assigning when its journal was last
+   * written: its release looks that set up by user and set.
+   */
+  assigning: boolean;
   /** Whether it holds now: a run of it mutes the org's automation. */
   live: boolean;
 }
@@ -396,6 +405,8 @@ export async function peekMuteLeases(
         runId: lease.runId,
         acquiredAt: lease.acquiredAt,
         created: lease.created.map((one) => one.id),
+        sets: setNames(lease.created),
+        assigning: lease.assigning.length > 0,
         live: isLive(lease, file, self, options.checks),
       });
     }
@@ -742,8 +753,9 @@ function stillNamedWords(pid: number, held?: StillHeld): string {
  * What a run took back as it took its lease, of a run whose process ended as
  * it assigned them, after the sets' names: found by user and set, an admin's
  * assignment of the same set to the same user would have gone with them.
+ * `sandforge audit --left --release-mute` says it of what it took back so.
  */
-function foundWords(names: readonly string[]): string {
+export function foundWords(names: readonly string[]): string {
   const it = names.length === 1 ? 'it' : 'them';
   return (
     `found assigned to the user the run writes as for a run whose process ended as it ` +
@@ -756,19 +768,186 @@ function foundWords(names: readonly string[]): string {
  * Release every lease of `journal` that no longer holds: past its end, its
  * process gone, or its sets never all assigned.
  *
+ * @param done - Told what the release of each lease did, as it is done.
  * @returns What was taken back as found by user and set, not by id.
  */
 async function releaseStale(
   org: MuteOrg,
   journal: Journal,
   live: (lease: Lease) => boolean,
+  done?: (lease: Lease, released: Released) => void,
 ): Promise<Created[]> {
   const found: Created[] = [];
   for (const lease of [...journal.leases]) {
     if (live(lease)) continue;
-    found.push(...(await releaseLease(org, journal, lease, live)).found);
+    const released = await releaseLease(org, journal, lease, live);
+    done?.(lease, released);
+    found.push(...released.found);
   }
   return found;
+}
+
+// ─── Releasing on demand ─────────────────────────────────────────────────────
+
+/** What releasing one lease that no longer held did, by the names of its sets ({@link releaseEndedMutes}). */
+export interface EndedMuteReleased {
+  runId: string;
+  acquiredAt: string;
+  /** Deleted, or found gone. */
+  takenBack: string[];
+  /** Left assigned for a lease that holds and needs them: that lease takes them back as its run ends. */
+  passed: string[];
+  /** Left in the org, with the org's reason: the lease stays in the journal, past its end, for the next try. */
+  notTakenBack: Array<{ permissionSet: string; why: string }>;
+  /** Of `takenBack`, those found by user and set: its process ended as it assigned them. */
+  found: string[];
+}
+
+/** What {@link releaseEndedMutes} did, or why it did nothing. */
+export type EndedMutesAnswer =
+  | { refused: MuteRefusal }
+  | {
+      released: EndedMuteReleased[];
+      /** The leases that hold, never touched: their runs mute the org now. */
+      kept: Array<{ runId: string; acquiredAt: string }>;
+      /** The journals it could not use, each in words that name its folder; the others were released. */
+      failed: string[];
+    };
+
+/**
+ * Why the assignments the ended mutes of `organizationId` left are not taken
+ * back from `org`, or nothing: a production org, where no mute assigns
+ * anything; an org that does not say what it is, which cannot be told from
+ * one; an org that answers as another than the one the journals name. Asked
+ * before anything is read of the journals, and before a command asks its
+ * question: what it would refuse is said, not asked about.
+ */
+export async function endedMutesRefusal(
+  org: Pick<MuteOrg, 'typeOrg'>,
+  organizationId: string,
+): Promise<MuteRefusal | undefined> {
+  let typed: TypedTarget;
+  try {
+    typed = await org.typeOrg();
+  } catch (err: unknown) {
+    return {
+      code: 'MUTE_PRODUCTION',
+      message:
+        `The org did not say what org it is (${extractErrorMessage(err)}), and no assignment ` +
+        'of a mute is taken back from an org that cannot be told from a production one. ' +
+        'Nothing was deleted.',
+    };
+  }
+  if (isProductionTarget(typed)) {
+    return {
+      code: 'MUTE_PRODUCTION',
+      message:
+        'The org is a production org: SandForge mutes no automation there, and takes back ' +
+        'nothing from it, whatever a journal names. Nothing was deleted.',
+    };
+  }
+  if (!SF_ID.test(organizationId) || typed.id.slice(0, 15) !== organizationId.slice(0, 15)) {
+    return {
+      code: 'MUTE_FAILED',
+      message:
+        'The org answers as another org than the one whose mutes were asked for: its session ' +
+        'may be of a sandbox refreshed since. Nothing was deleted.',
+    };
+  }
+  return undefined;
+}
+
+/**
+ * Release, on demand, every lease the journals in `options.dir` keep of the
+ * org `organizationId` that no longer holds — past its end, its process gone,
+ * or its sets never all assigned —, as the next run that mutes the org as the
+ * same user would ({@link releaseStale}): each assignment such a lease created
+ * goes, but those a lease that holds needs, which pass to that lease; a lease
+ * that holds is never touched. What `sandforge audit --left --release-mute`
+ * runs, once its question is answered: the assignments a run killed under its
+ * mute left had no other way out, and the user kept the bypass until a run
+ * muted the org again as them.
+ *
+ * Refused, nothing read of the journals nor deleted, as
+ * {@link endedMutesRefusal} refuses. A journal that does not read is named
+ * and left as it is, where a lease taken would set it aside.
+ */
+export async function releaseEndedMutes(
+  org: MuteOrg,
+  organizationId: string,
+  options: Pick<MuteLeaseOptions, 'dir' | 'self' | 'checks'> = {},
+): Promise<EndedMutesAnswer> {
+  const refusal = await endedMutesRefusal(org, organizationId);
+  if (refusal !== undefined) return { refused: refusal };
+  const dir = options.dir ?? defaultMuteLeasesDir();
+  const self = options.self ?? THIS_PROCESS;
+  const answer = {
+    released: [] as EndedMuteReleased[],
+    kept: [] as Array<{ runId: string; acquiredAt: string }>,
+    failed: [] as string[],
+  };
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return answer;
+    return { ...answer, failed: [journalFailed(join(dir, 'journal'), 'listed', err).message] };
+  }
+  const prefix = `${organizationId.slice(0, 15)}-`;
+  for (const name of names.sort()) {
+    if (!name.startsWith(prefix) || !JOURNAL_NAME.test(name)) continue;
+    const file = join(dir, name);
+    const live = (lease: Lease): boolean => isLive(lease, file, self, options.checks);
+    // Read first as a peek reads it: a journal that does not parse is named
+    // and left where it is, where taking it under its lock sets it aside.
+    let read: Journal;
+    try {
+      read = journalSchema.parse(JSON.parse(await readFile(file, 'utf8')));
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      answer.failed.push(
+        `A journal of the mute leases in ${dir} does not read` +
+          `${typeof code === 'string' ? ` (${code})` : ''}: it was left as it is, and what it ` +
+          'names was not taken back.',
+      );
+      continue;
+    }
+    if (read.leases.every(live)) {
+      answer.kept.push(...read.leases.map(({ runId, acquiredAt }) => ({ runId, acquiredAt })));
+      continue;
+    }
+    try {
+      await withJournal(
+        file,
+        { organizationId: read.organizationId, userId: read.userId },
+        { dir, self, ...(options.checks ? { checks: options.checks } : {}) },
+        async (journal, save) => {
+          const released: EndedMuteReleased[] = [];
+          await releaseStale(org, journal, live, (lease, done) => {
+            released.push({
+              runId: lease.runId,
+              acquiredAt: lease.acquiredAt,
+              takenBack: setNames(done.removed),
+              passed: setNames(done.passed),
+              notTakenBack: done.left.map(({ permissionSet, why }) => ({ permissionSet, why })),
+              found: setNames(done.found),
+            });
+          });
+          // Said whether or not the journal keeps it: the org has answered.
+          answer.released.push(...released);
+          if (released.length > 0) await save(journal);
+          answer.kept.push(
+            ...journal.leases.filter(live).map(({ runId, acquiredAt }) => ({ runId, acquiredAt })),
+          );
+        },
+        (holder) =>
+          `nothing of it was taken back. ${lockHoldsWords(holder)} Run it again in a moment.`,
+      );
+    } catch (err: unknown) {
+      answer.failed.push(extractErrorMessage(err));
+    }
+  }
+  return answer;
 }
 
 // ─── Taking a lease ──────────────────────────────────────────────────────────
