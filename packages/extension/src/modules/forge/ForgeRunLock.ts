@@ -28,8 +28,8 @@
  * for one whose process is gone, as a run's writer is (`WRITER_QUIET_MS`).
  * The process lets it go as it exits, a `process.exit` included; only a
  * killed one leaves it. Its number may name another program by then — soon,
- * on Windows and macOS —, so a refusal names the file, to be deleted when
- * that program is no SandForge.
+ * on Windows and macOS —, so a refusal names the file, to be deleted when no
+ * SandForge run is under way on its machine.
  */
 
 import * as z from 'zod';
@@ -61,8 +61,8 @@ type RunLockFile = z.infer<typeof runLockFileSchema>;
 
 /**
  * Who holds a journal's lock, as a refusal names them, and the lock's file
- * when it was read from one: the file a refusal says to delete when the
- * holder's process number names another program.
+ * when it was read from one: the file a refusal says to delete when no
+ * SandForge run is under way on the holder's machine.
  */
 export type ForgeRunLockHolder = Omit<RunLockFile, 'version' | 'token'> & { lockFile?: string };
 
@@ -157,9 +157,13 @@ export function forgeRunWritingWords(holder: ForgeRunLockHolder): string {
 
 /**
  * How the run that holds a journal is stopped, where it runs: what comes
- * before its removal. With the lock's file, what to do when the process the
- * lock names is no SandForge: the run was killed, leaving its lock, and its
- * number went to another program, which holds the lock for a day.
+ * before its removal, the callers going on with `, then remove it.` and the
+ * like. With the lock's file, between brackets, so that the caller's words
+ * still follow the stop: what to do when no run holds it — one killed,
+ * leaving its lock, its number given to another program, which holds the
+ * lock for a day. Said by what the user knows of their runs, not by how the
+ * process shows: a run is a `node`, and so is the extension host of a remote
+ * window, which a person may take for no SandForge and delete under a run.
  */
 export function forgeRunStopWords(holder: ForgeRunLockHolder): string {
   const stop =
@@ -169,9 +173,8 @@ export function forgeRunStopWords(holder: ForgeRunLockHolder): string {
         ? 'stop it with Ctrl-C in the terminal it runs in, or let it end'
         : 'stop it on the Forge page that runs it, or let it end';
   if (holder.lockFile === undefined) return stop;
-  const program = holder.ranFrom === 'commandLine' ? 'SandForge command' : 'VS Code';
   return (
-    `${stop}; if process ${holder.pid} on ${holder.host} is no ${program}, the run ended ` +
-    `without letting the lock go and its number went to another program: delete ${holder.lockFile}`
+    `${stop} (or, if no SandForge run is under way on ${holder.host}, in a terminal, ` +
+    `a VS Code window or an MCP server, delete ${holder.lockFile})`
   );
 }

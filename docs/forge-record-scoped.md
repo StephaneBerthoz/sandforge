@@ -467,7 +467,9 @@ object they reach is read from its whole table, nor held to 200 rows.
   line to its part's end, and a removal holds it while it deletes: a
   removal, its preview, or a resume of a journal another process holds is
   refused before any org is read, naming that run, where it was started and
-  how to stop it (`RUN_WRITING`).
+  how to stop it (`RUN_WRITING`). The lock goes as its process exits,
+  `process.exit` included; one a killed run left is named by its file, to
+  delete when no SandForge run is under way on its machine.
 
 ## ExecuteOptions
 

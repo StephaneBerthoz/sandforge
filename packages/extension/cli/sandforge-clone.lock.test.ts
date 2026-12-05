@@ -183,11 +183,13 @@ describe('a removal of a run that still writes its journal', () => {
     expect(said).toContain(`process ${ANOTHER_RUN.pid} on ${ANOTHER_RUN.host}`);
     expect(said).toContain('Ctrl-C in the terminal it runs in');
     // A number given to another program since the run was killed holds the
-    // lock for a day: the file is named, to be deleted then.
+    // lock for a day: the file is named, to be deleted when no run is under
+    // way, between brackets, and the removal comes after the stop.
     expect(said).toContain(
-      `if process ${ANOTHER_RUN.pid} on ${ANOTHER_RUN.host} is no SandForge command`,
+      'or let it end (or, if no SandForge run is under way on ' +
+        `${ANOTHER_RUN.host}, in a terminal, a VS Code window or an MCP server, delete ` +
+        `${forgeRunLockFileOf(journal)}), then remove it.`,
     );
-    expect(said).toContain(`delete ${forgeRunLockFileOf(journal)}, then remove it.`);
     expect(said).toContain('Nothing was read or deleted.');
     expect(JSON.parse(stdout.join(''))).toMatchObject({
       tool: 'sandforge-clone',
@@ -421,7 +423,7 @@ describe('a clone that writes', () => {
     expect(said).toContain(`refused (RUN_WRITING): --resume ${journal}: the run ${JOURNAL_ID}`);
     expect(said).toContain('to Sandbox UAT');
     expect(said).toContain('Two runs would write it at once');
-    expect(said).toContain(`delete ${forgeRunLockFileOf(journal)}, then take it up.`);
+    expect(said).toContain(`delete ${forgeRunLockFileOf(journal)}), then take it up.`);
     expect(readFileSync(journal, 'utf8')).toBe(before);
     expect(target.creates).toEqual([]);
   });
