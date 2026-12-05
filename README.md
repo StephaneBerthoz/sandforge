@@ -23,7 +23,11 @@
 
 **Forge your Salesforce sandboxes.** SandForge fills a sandbox, a scratch org or a Developer Edition org with realistic data: generated from a template, with no AI key, or cloned from a real record of another org, with production guardrails. One WebView UI, no Command Palette required.
 
-![A Forge clone from start to finish: a record Id, its relationship graph, the automation the target runs, a simulation, the gaps decided, the run, its results, and the removal of what it created](assets/screenshots/forge-flow.gif)
+- **Fill an org**: one empty org is enough. Seed's **CRM Starter** writes about 300 linked records, with no AI key.
+- **Copy between orgs**: with two, Forge clones a record and what hangs on it into the one you fill.
+- **Protect and restore**: take a checkpoint before you test, and **Rewind…** returns the org's data to it.
+
+![Seed filling an empty Developer Edition: Connect your first org and Fill with demo data in the launcher, CRM Starter in the gallery, Start seeding, the results, and What this run created, which takes the run back](assets/screenshots/seed-flow.gif)
 
 Website: [sandforge.fr](https://sandforge.fr/en/) · [en français](https://sandforge.fr/)
 
@@ -65,7 +69,7 @@ Two orgs, one holding real records (a UAT or partial-copy sandbox, say) and one 
 3. **Paste a root record ID** (an Account works well) and pick the org you fill as the target, then click **Discover Graph**.
 4. Click **Continue to Review**: Review says the run in one sentence and what is left to decide, with **Simulate** and **Execute Forge** beside it. IDs are remapped as the records are written; a record type with no active record type of the same API name on the target keeps its source Id, and the SandForge log names it.
 
-![Forge — live record preview, dependency estimate and PII detection](assets/screenshots/forge.png)
+![A Forge clone from start to finish: a record Id, its relationship graph, the automation the target runs, a simulation, the gaps decided, the run, its results, and the removal of what it created](assets/screenshots/forge-flow.gif)
 
 ---
 
@@ -82,25 +86,48 @@ Two orgs, one holding real records (a UAT or partial-copy sandbox, say) and one 
 
 ## Modules
 
-SandForge ships 15 modules in a single extension:
+SandForge ships 14 modules in a single extension, under the five groups of its launcher:
 
-| Module                | What it does                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Forge**             | Clone a record, the records a query chooses, a whole org or a sample of it that fits the target, with BFS dependency discovery and automatic ID remapping. [Guide](docs/forge-quickstart.md)                                                                                                                                                                                                                                            |
-| **Frozen Dataset**    | Extract once, pseudonymize deterministically, replay identically after every sandbox refresh. [Guide](docs/modules/frozen-dataset.md)                                                                                                                                                                                                                                                                                                   |
-| **Seed**              | Fill an empty org from a built-in template in a minute, with no AI key; or generate data for the objects you choose (Faker, AI optional), import a CSV, or copy objects from another org. [Guide](docs/modules/seed.md)                                                                                                                                                                                                                 |
-| **Checkpoints**       | Keep the state of an org's data at a moment on this machine, and return the org to it: after a preview, Rewind deletes what was created since, gives back what was changed and brings back what was deleted — with View All Data and Modify All Data, whoever did it; the rewind itself can be undone. Never on a production org. [Guide](docs/modules/checkpoint.md)                                                                   |
-| **Sync**              | Source-to-target sync between orgs with field mapping, transforms, and conflict resolution against the target. [Guide](docs/modules/sync.md)                                                                                                                                                                                                                                                                                            |
-| **Monitor**           | API limits, jobs, storage and a health score, with threshold alerts, and the runs under way in Live Operations. [Guide](docs/modules/monitor.md)                                                                                                                                                                                                                                                                                        |
-| **Compare**           | Metadata diff, permission set and profile presence, and five Organization settings, compared between two orgs. [Guide](docs/modules/compare.md)                                                                                                                                                                                                                                                                                         |
-| **DataOps**           | Masking that reaches the fields the org classifies in Setup, deletes on request the field history of what it masks and can check afterwards that no value is left, with a snapshot of the records an anonymization writes over and its restore; personal data requests; a cleanup scan that counts each field's fill, through Production Guard; and the emptying of objects or a whole org, with Undo. [Guide](docs/modules/dataops.md) |
-| **Automation**        | Pipelines of `backup`, `checkpoint`, `compare`, `precheck`, `notification`, `delay`, `condition`, `approval`, `sync`, `seed`, `anonymize` and `rewind` steps, run by hand, on a cron schedule or a sandbox refresh while VS Code is open, or exported to run with VS Code closed. [Guide](docs/modules/automation.md)                                                                                                                   |
-| **AI Assistant**      | Chat, NL2SOQL, pipeline drafts and Seed field rules on your Anthropic key. Failed runs send their error for a fix unless `sandforge.ai.errorResolution` is off; known codes answer with AI off. [Guide](docs/modules/ai-assistant.md)                                                                                                                                                                                                   |
-| **Back into service** | After a sandbox refresh, the ten steps that hand it back to its testers, each with its status: users set up after a simulation, masking, the checkpoint of before replayed, audits, a handoff note. [Guide](docs/modules/recovery.md)                                                                                                                                                                                                   |
-| **SFDMU Import**      | Import SFDMU `export.json` files, with their `FieldMapping.csv` and `ValueMapping.csv`, into Sync configs run from Sync, naming first what Sync will not do as SFDMU would. [Guide](docs/modules/migration.md)                                                                                                                                                                                                                          |
-| **Autopilot**         | Copy whole objects in dependency order, or the share the target's data storage holds; emails and phone numbers neutralized by default, masking optional. A run cannot be removed. [Guide](docs/modules/autopilot.md)                                                                                                                                                                                                                    |
-| **Organizations**     | Org registry with SF CLI import and tier-based safety coloring; when SandForge first opens a view in a window, expired sessions are refreshed through the sf CLI.                                                                                                                                                                                                                                                                       |
-| **Reports**           | Run reports and success rates, an audit trail of every run that writes to an org, and the data lineage of the records each run carried. [Guide](docs/modules/reports.md)                                                                                                                                                                                                                                                                |
+### Fill an org
+
+| Module             | What it does                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Seed**           | Fills an empty org from a template with no AI key, or with generated, CSV or copied records. [Guide](docs/modules/seed.md)            |
+| **Frozen Dataset** | Extract once, pseudonymize deterministically, replay identically after every sandbox refresh. [Guide](docs/modules/frozen-dataset.md) |
+
+### Copy between orgs
+
+| Module           | What it does                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Forge**        | Clones a record, a query's records or a whole org, and what hangs on them, into another org. [Guide](docs/forge-quickstart.md)                         |
+| **Sync**         | Source-to-target sync between orgs with field mapping, transforms, and conflict resolution against the target. [Guide](docs/modules/sync.md)           |
+| **Autopilot**    | Copies whole objects in dependency order, emails and phone numbers neutralized by default. A run cannot be removed. [Guide](docs/modules/autopilot.md) |
+| **SFDMU Import** | Imports an SFDMU `export.json`, with its mapping files, into Sync configs run from Sync. [Guide](docs/modules/migration.md)                            |
+
+### Protect and restore
+
+| Module                | What it does                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Back into service** | After a sandbox refresh, the ten steps that hand it back to its testers, each with its status. [Guide](docs/modules/recovery.md)                    |
+| **Checkpoints**       | Rewinds an org's data to a checkpoint on this machine, and undoes a rewind. Never on a production org. [Guide](docs/modules/checkpoint.md)          |
+| **DataOps**           | Masking checked afterwards, personal data requests, cleanup scans, and emptying objects or a whole org, with Undo. [Guide](docs/modules/dataops.md) |
+
+### Watch and compare
+
+| Module          | What it does                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Monitor**     | API limits, jobs, storage and a health score, with threshold alerts, and the runs under way in Live Operations. [Guide](docs/modules/monitor.md) |
+| **Compare Org** | Metadata diff, permission set and profile presence, and five Organization settings, compared between two orgs. [Guide](docs/modules/compare.md)  |
+| **Reports**     | Run reports, success rates, an audit trail of every run that writes to an org, and data lineage. [Guide](docs/modules/reports.md)                |
+
+### Automate
+
+| Module           | What it does                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Automation**   | Pipelines of `backup`, `checkpoint`, `compare`, `precheck`, `notification`, `delay`, `condition`, `approval`, `sync`, `seed`, `anonymize` and `rewind` steps. [Guide](docs/modules/automation.md) |
+| **AI Assistant** | Chat, NL2SOQL, and failed runs sent for a fix unless `sandforge.ai.errorResolution` is off; known codes answer with AI off. [Guide](docs/modules/ai-assistant.md)                                 |
+
+**Organizations**, at the foot of the launcher, connects your orgs and colors each by its tier; when SandForge first opens a view in a window, expired sessions are refreshed through the sf CLI.
 
 Safety is on by default: Forge and a Frozen Dataset load refuse a Production org as a target, Checkpoints never takes a checkpoint of a Production org nor rewinds one, and for every other module Production Guard asks for confirmation before any write on a Production org and blocks DELETE there.
 
@@ -124,9 +151,17 @@ Seed's **CSV Upload** and **Copy records from another org** are taken back as a 
 
 ## Rewind an org to a checkpoint
 
-Before a test session, a demo or a training, take a checkpoint of the org; afterwards, Rewind returns its data to that moment, whoever changed it since — you, your testers, flows or integrations — when the user SandForge connects as has View All Data and Modify All Data. **Take a checkpoint** keeps the records' values on this machine, unencrypted, readable by you alone; **Rewind…** previews first what it would delete, give back and bring back. **Undo this rewind**, offered on the org's last rewind for 15 days, returns the org to how it was before the rewind and keeps what anyone changed since. What the rewind deleted comes back while the recycle bin holds it, and the preview names first what Undo could not bring back.
+Before a test session, a demo or a training, take a checkpoint of the org; afterwards, Rewind returns its data to that moment, whoever changed it since — you, your testers, flows or integrations — when the user SandForge connects as has View All Data and Modify All Data.
 
-Checkpoints never takes a checkpoint of a production org nor rewinds one. It rewinds data, the files attached to the records it holds among them, not metadata, users or the content of files: [the guide](docs/modules/checkpoint.md) says what a rewind leaves as it is. Tick **Checkpoint first** before a Forge, Sync, Seed, Autopilot or Frozen Dataset run and it keeps its own way back; **Replay in another org…** sets a checkpoint's records up in another org, with new Ids. From the `sandforge` npm package or a checkout of this repository, [`sandforge checkpoint`](docs/modules/checkpoint.md#from-the-command-line) takes, previews, rewinds and undoes the same way without the editor.
+**Take a checkpoint** keeps the records' values on this machine, unencrypted, readable by you alone; **Rewind…** previews first what it would delete, give back and bring back.
+
+**Undo this rewind**, offered on the org's last rewind for 15 days, returns the org to how it was before the rewind and keeps what anyone changed since. What the rewind deleted comes back while the recycle bin holds it, and the preview names first what Undo could not bring back.
+
+Checkpoints never takes a checkpoint of a production org nor rewinds one. It rewinds data, the files attached to the records it holds among them, not metadata, users or the content of files: [the guide](docs/modules/checkpoint.md) says what a rewind leaves as it is.
+
+Tick **Checkpoint first** before a Forge, Sync, Seed, Autopilot or Frozen Dataset run and it keeps its own way back; **Replay in another org…** sets a checkpoint's records up in another org, with new Ids.
+
+From the `sandforge` npm package or a checkout of this repository, [`sandforge checkpoint`](docs/modules/checkpoint.md#from-the-command-line) takes, previews, rewinds and undoes the same way without the editor.
 
 ![Checkpoints — an org's checkpoints, one about to expire, one kept until deleted, and a rewind that can still be undone](assets/screenshots/checkpoints.png)
 
@@ -134,11 +169,30 @@ Checkpoints never takes a checkpoint of a production org nor rewinds one. It rew
 
 ## Test data as code, for the command line & CI
 
-A `sandforge.yaml` committed with your project says what records its tests need -- so many accounts, so many contacts under each, records cloned from an org it names, a Frozen Dataset it loads, or the records a sandbox copied from production already holds, masked -- and, once a sandbox is refreshed, the users its testers sign in as, handed back by a users resource, and the records it held before, from a checkpoint a replay resource replays. `sandforge env` applies it to a scratch org, a Developer Edition or a sandbox: `plan` says what it would do, `apply` writes it through Seed, Forge, Frozen Dataset and DataOps, `sandforge users` and `sandforge checkpoint replay`, the users first, and, applied again, writes nothing, and `destroy` takes it back into the recycle bin, but never unmasks what it masked. A production org is refused before anything is read. [The guide](docs/environments.md) has the file and the pattern for a pipeline; [After a sandbox refresh](docs/environments.md#after-a-sandbox-refresh), the one command that hands a refreshed sandbox back, and what no refreshed sandbox has proven yet.
+A `sandforge.yaml` committed with your tests says the data they need. These six lines ask for Seed's CRM Starter:
+
+```yaml
+version: 1
+name: demo-data
+resources:
+  crm:
+    kind: seed
+    template: prebuilt-crm-starter
+```
+
+```bash
+npx sandforge env plan --org <alias>
+npx sandforge env apply --org <alias>
+npx sandforge env destroy --org <alias>
+```
+
+`plan` says what `apply` would write, and writes nothing. `apply` asks you to type the org's alias and, applied again, writes nothing. `destroy` takes it back into the recycle bin, but never unmasks what it masked. A production org is refused before anything is read.
+
+A resource can also clone records from another org, load a Frozen Dataset, mask what a sandbox copied from production, hand its users back or replay a checkpoint: [the guide](docs/environments.md) has each. [After a sandbox refresh](docs/environments.md#after-a-sandbox-refresh) hands a refreshed sandbox back in one command, and says what no refreshed sandbox has proven yet.
 
 The scripts run from the `sandforge` npm package, as an sf plugin or from a checkout ([Requirements](#requirements)), and an AI agent reaches them as the tools of an [MCP server](docs/mcp.md). [The CI examples](ci-examples/README.md) carry what a pipeline needs.
 
-**In the editor**, with Red Hat's [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) installed, VS Code checks a `sandforge.yaml` or a `sandforge.yml` as you type it, against a schema generated from the one `sandforge env validate` reads the file with: an unknown key or a value of the wrong type is underlined, and hovering a key says, in English, what it holds, its default and what it refuses. The YAML extension is what reads that schema; without it, the editor checks nothing. `validate` checks the rest, offline -- each resource against its module's own rules, the order of the resources, the variables the file names.
+**In the editor**, with Red Hat's [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) installed, VS Code checks a `sandforge.yaml` or a `sandforge.yml` as you type it, against a schema generated from the one `sandforge env validate` reads the file with. The YAML extension is what reads that schema; without it, the editor checks nothing. `validate` checks the rest, offline -- each resource against its module's own rules, the order of the resources, the variables the file names.
 
 ---
 
@@ -176,7 +230,11 @@ The scripts run from the `sandforge` npm package, as an sf plugin or from a chec
 | Salesforce CLI (`sf`) | Latest             |
 | AI API key (optional) | Anthropic (Claude) |
 
-The [command-line scripts](ci-examples/README.md) need neither VS Code nor the extension. The `sandforge` npm package runs them with Node.js 20.19 or later and no checkout -- `npx sandforge --help`, and `claude mcp add sandforge -- npx -y sandforge mcp` for the [MCP server](docs/mcp.md) --, or as an sf plugin, on sf's own Node: `sf plugins trust allowlist add --name sandforge`, `sf plugins install sandforge`, then `sf sandforge --help` ([why the allowlist](packages/cli/README.md#as-an-sf-plugin)); from a checkout of this repository they run with Node.js 24 and pnpm 11, once `pnpm install` and `pnpm build:shared` have run.
+The [command-line scripts](ci-examples/README.md) need neither VS Code nor the extension.
+
+- **From the `sandforge` npm package**, with Node.js 20.19 or later and no checkout: `npx sandforge --help`, and `claude mcp add sandforge -- npx -y sandforge mcp` for the [MCP server](docs/mcp.md).
+- **As an sf plugin**, on sf's own Node: `sf plugins trust allowlist add --name sandforge`, `sf plugins install sandforge`, then `sf sandforge --help` ([why the allowlist](packages/cli/README.md#as-an-sf-plugin)).
+- **From a checkout of this repository**, with Node.js 24 and pnpm 11, once `pnpm install` and `pnpm build:shared` have run.
 
 ---
 
@@ -201,6 +259,7 @@ git clone https://github.com/StephaneBerthoz/sandforge.git
 cd sandforge
 pnpm install
 pnpm build
+(cd packages/webview && npx playwright install chromium)
 pnpm package
 ```
 
