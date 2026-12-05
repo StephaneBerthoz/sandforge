@@ -80,6 +80,7 @@ import {
 } from './scriptRunner.js';
 import { STOP_SIGNALS, onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { holdOutputWhole } from './wholeOutput.js';
+import { refusalOfFailure } from './jsonFailure.js';
 import { commandOf, nameOf, typedWord } from './invocation.js';
 import { journalDirOf } from './journalDir.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
@@ -4611,7 +4612,9 @@ function resultPartsOf(
       );
     }
   }
-  const lineRefusal = answer === undefined ? lineRefusalOf(ran.stderr) : undefined;
+  // A failure the script printed no JSON of its own for is answered as it
+  // exits (`jsonFailure.ts`): its refusal is read there as on its line.
+  const lineRefusal = answer === undefined ? lineRefusalOf(ran.stderr) : refusalOfFailure(answer);
   return {
     head: [],
     said: lines,

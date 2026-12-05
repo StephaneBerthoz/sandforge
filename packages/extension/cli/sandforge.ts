@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { commandOf } from './invocation.js';
+import { answerFailuresInJson } from './jsonFailure.js';
 
 /** Every script of this folder, by the name `sandforge` takes, with what it does. */
 export const TOOLS = {
@@ -189,6 +190,9 @@ export async function main(
 
 // Only when run as a script: importing the module must start nothing.
 if (/(?:^|[\\/])sandforge\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
+  // With --json, a word it does not take is answered on stdout too; the
+  // script it runs is heard by the same hook, under its own name.
+  answerFailuresInJson();
   main().catch((err: unknown) => {
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);

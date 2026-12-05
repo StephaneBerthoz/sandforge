@@ -613,7 +613,8 @@ JSON (--json), one value on stdout:
                      for more than one reason adds wouldBeRefused and wouldBeRefusedCodes, as
                      rewind --dry-run gives them: every refusal, the first among them, each other
                      also on a line of its own, refused (CODE): message
-  A bad command line (exit 2) prints nothing on stdout.
+  A bad command line (exit 2) answers {tool, exitCode, refused: {code, message}}, as every
+  script's failure it prints no JSON for: refused, not refusal.
 
 replay ends as a Frozen load ends: 0 its dry run said, or the replay done and verified; 1 refused
 before it wrote (REPLAY_SAME_ORG, REPLAY_REAL_DATA, REPLAY_COPY_UNKNOWN, REPLAY_TOO_MANY,
@@ -4037,7 +4038,8 @@ export async function main(
     // Each other refusal on a line of its own, its code named, as a clone
     // refused for several says them.
     for (const each of stop.also) process.stderr.write(`${refusedLine(each)}\n`);
-    // A line refused, as a bad one is, prints nothing on stdout.
+    // A line refused, as a bad one is, prints no answer of its own: it is
+    // answered as it exits, as every script's bad line is (`jsonFailure.ts`).
     if (stop.code !== 2) answerJson(refusalJson(stop));
     endWith(stop.code);
   } finally {

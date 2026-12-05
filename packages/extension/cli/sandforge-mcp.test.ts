@@ -13,6 +13,7 @@ import { archiveKeyText } from '../src/modules/checkpoint/checkpointArchive.js';
 import { removalAutomationRefusal } from '../src/modules/forge/ForgeRunGate.js';
 import type { ClonePlanReceipt } from './mcpClonePlans.js';
 import { refusedLine } from './runRefused.js';
+import { failureAnswer } from './jsonFailure.js';
 import { rootsMaxTotalRefusal, rootsStorageRefusal, sweepOptionWords } from './sandforge-clone.js';
 import {
   main as envMain,
@@ -3182,6 +3183,39 @@ describe('sandforge-mcp: the records a query chooses (clone_records)', () => {
       'exit 2: the clone refused what it was asked before any org was reached',
     );
     expect(textOf(result)).toContain('change the parameter it names, then dryRun: true again');
+    await c.close();
+  });
+
+  it('keeps that refusal beside the answer the clone gives it as it exits with --json', async () => {
+    const said = refusedLine({
+      code: 'ROOTS_QUERY_REFUSED',
+      message: 'The query’s OFFSET changes the records it returns. Nothing was read or written.',
+    });
+    const answer = failureAnswer({ tool: 'sandforge-clone', exitCode: 2, stderr: `${said}\n` });
+    const { run } = scripts(() => ({
+      code: 2,
+      stderr: `${said}\n`,
+      stdout: `${JSON.stringify(answer, null, 2)}\n`,
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const result = await c.call('clone_records', {
+      ...clone,
+      object: 'Account',
+      limit: 5,
+      dryRun: true,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toEqual({
+      exitCode: 2,
+      answer,
+      refused: {
+        code: 'ROOTS_QUERY_REFUSED',
+        message: 'The query’s OFFSET changes the records it returns. Nothing was read or written.',
+      },
+    });
     await c.close();
   });
 

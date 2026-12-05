@@ -774,7 +774,8 @@ JSON (--json), one value on stdout:
                      for more than one reason adds wouldBeRefused and wouldBeRefusedCodes, as
                      rewind --dry-run gives them: every refusal, the first among them, each other
                      also on a line of its own, refused (CODE): message
-  A bad command line (exit 2) prints nothing on stdout.
+  A bad command line (exit 2) answers {tool, exitCode, refused: {code, message}}, as every
+  script's failure it prints no JSON for: refused, not refusal.
 
 replay ends as a Frozen load ends: 0 its dry run said, or the replay done and verified; 1 refused
 before it wrote (REPLAY_SAME_ORG, REPLAY_REAL_DATA, REPLAY_COPY_UNKNOWN, REPLAY_TOO_MANY,
