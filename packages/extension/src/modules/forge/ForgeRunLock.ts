@@ -26,6 +26,10 @@
  * killed, or ended without letting it go — is no lock: a run killed part way
  * is removed as it always was. A lock taken more than a day before is taken
  * for one whose process is gone, as a run's writer is (`WRITER_QUIET_MS`).
+ * The process lets it go as it exits, a `process.exit` included; only a
+ * killed one leaves it. Its number may name another program by then — soon,
+ * on Windows and macOS —, so a refusal names the file, to be deleted when
+ * that program is no SandForge.
  */
 
 import * as z from 'zod';
@@ -55,8 +59,12 @@ const runLockFileSchema = z.object({
 
 type RunLockFile = z.infer<typeof runLockFileSchema>;
 
-/** Who holds a journal's lock, as a refusal names them. */
-export type ForgeRunLockHolder = Omit<RunLockFile, 'version' | 'token'>;
+/**
+ * Who holds a journal's lock, as a refusal names them, and the lock's file
+ * when it was read from one: the file a refusal says to delete when the
+ * holder's process number names another program.
+ */
+export type ForgeRunLockHolder = Omit<RunLockFile, 'version' | 'token'> & { lockFile?: string };
 
 /** What a run takes its journal's lock for. */
 export interface ForgeRunLockRequest {
@@ -78,12 +86,11 @@ export function forgeRunLockFileOf(journalPath: string): string {
   return `${journalPath.replace(/\.ndjson$/, '')}.lock`;
 }
 
-function holderOf({
-  version: _version,
-  token: _token,
-  ...holder
-}: RunLockFile): ForgeRunLockHolder {
-  return holder;
+function holderOf(
+  { version: _version, token: _token, ...holder }: RunLockFile,
+  lockFile: string,
+): ForgeRunLockHolder {
+  return { ...holder, lockFile };
 }
 
 /**
@@ -95,8 +102,9 @@ export function lockForgeRun(
   request: ForgeRunLockRequest,
   options: LinkedLockOptions = {},
 ): { lock: LinkedLock } | { busy: ForgeRunLockHolder } {
+  const lockFile = forgeRunLockFileOf(journalPath);
   const outcome = RUN_LOCKS.acquire(
-    forgeRunLockFileOf(journalPath),
+    lockFile,
     (head) => ({
       ...head,
       journalId: request.journalId.slice(0, 200),
@@ -109,7 +117,7 @@ export function lockForgeRun(
     }),
     options,
   );
-  return 'busy' in outcome ? { busy: holderOf(outcome.busy) } : outcome;
+  return 'busy' in outcome ? { busy: holderOf(outcome.busy, lockFile) } : outcome;
 }
 
 /**
@@ -120,8 +128,9 @@ export function forgeRunWriting(
   journalPath: string,
   options: LinkedLockOptions = {},
 ): ForgeRunLockHolder | undefined {
-  const holder = RUN_LOCKS.holder(forgeRunLockFileOf(journalPath), options);
-  return holder !== undefined ? holderOf(holder) : undefined;
+  const lockFile = forgeRunLockFileOf(journalPath);
+  const holder = RUN_LOCKS.holder(lockFile, options);
+  return holder !== undefined ? holderOf(holder, lockFile) : undefined;
 }
 
 /**
@@ -146,12 +155,23 @@ export function forgeRunWritingWords(holder: ForgeRunLockHolder): string {
   );
 }
 
-/** How the run that holds a journal is stopped, where it runs: what comes before its removal. */
+/**
+ * How the run that holds a journal is stopped, where it runs: what comes
+ * before its removal. With the lock's file, what to do when the process the
+ * lock names is no SandForge: the run was killed, leaving its lock, and its
+ * number went to another program, which holds the lock for a day.
+ */
 export function forgeRunStopWords(holder: ForgeRunLockHolder): string {
-  if (holder.removes && holder.ranFrom === 'editor') {
-    return 'let it end on the Forge page that removes it';
-  }
-  return holder.ranFrom === 'commandLine'
-    ? 'stop it with Ctrl-C in the terminal it runs in, or let it end'
-    : 'stop it on the Forge page that runs it, or let it end';
+  const stop =
+    holder.removes && holder.ranFrom === 'editor'
+      ? 'let it end on the Forge page that removes it'
+      : holder.ranFrom === 'commandLine'
+        ? 'stop it with Ctrl-C in the terminal it runs in, or let it end'
+        : 'stop it on the Forge page that runs it, or let it end';
+  if (holder.lockFile === undefined) return stop;
+  const program = holder.ranFrom === 'commandLine' ? 'SandForge command' : 'VS Code';
+  return (
+    `${stop}; if process ${holder.pid} on ${holder.host} is no ${program}, the run ended ` +
+    `without letting the lock go and its number went to another program: delete ${holder.lockFile}`
+  );
 }

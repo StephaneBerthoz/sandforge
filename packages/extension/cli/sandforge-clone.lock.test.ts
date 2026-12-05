@@ -182,6 +182,12 @@ describe('a removal of a run that still writes its journal', () => {
     expect(said).toContain(`the run ${JOURNAL_ID} still writes this journal`);
     expect(said).toContain(`process ${ANOTHER_RUN.pid} on ${ANOTHER_RUN.host}`);
     expect(said).toContain('Ctrl-C in the terminal it runs in');
+    // A number given to another program since the run was killed holds the
+    // lock for a day: the file is named, to be deleted then.
+    expect(said).toContain(
+      `if process ${ANOTHER_RUN.pid} on ${ANOTHER_RUN.host} is no SandForge command`,
+    );
+    expect(said).toContain(`delete ${forgeRunLockFileOf(journal)}, then remove it.`);
     expect(said).toContain('Nothing was read or deleted.');
     expect(JSON.parse(stdout.join(''))).toMatchObject({
       tool: 'sandforge-clone',
@@ -236,7 +242,15 @@ describe('a removal, which holds the lock of the run’s journal while it delete
       throw new Error('an org was reached');
     });
 
-    await run(['--remove', journal, '--target', 'TGT']);
+    // Ended by a throw, which the removal's `finally` hears in a real process
+    // too, before the script's own catch exits. Here `process.exit` throws,
+    // and runs the `finally` a real exit skips: this test does not tell an
+    // exit that leaves the lock from one that lets it go, and is held to the
+    // throw. A removal that exits holding the lock is run in a process of its
+    // own (`sandforge-clone.exit.test.ts`).
+    const ended = await run(['--remove', journal, '--target', 'TGT']);
+    expect(ended).toBeInstanceOf(Error);
+    expect(ended).toMatchObject({ message: 'an org was reached' });
 
     expect(whileReaching).not.toEqual([]);
     for (const holder of whileReaching) {
@@ -407,6 +421,7 @@ describe('a clone that writes', () => {
     expect(said).toContain(`refused (RUN_WRITING): --resume ${journal}: the run ${JOURNAL_ID}`);
     expect(said).toContain('to Sandbox UAT');
     expect(said).toContain('Two runs would write it at once');
+    expect(said).toContain(`delete ${forgeRunLockFileOf(journal)}, then take it up.`);
     expect(readFileSync(journal, 'utf8')).toBe(before);
     expect(target.creates).toEqual([]);
   });

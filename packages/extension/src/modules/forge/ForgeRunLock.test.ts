@@ -167,6 +167,50 @@ describe('the lock a Forge run holds on its journal', () => {
     );
   });
 
+  it('names its file, and says to delete it when the number of the process that holds it is no SandForge any more', () => {
+    const journal = journalPath();
+    const lockFile = forgeRunLockFileOf(journal);
+    const taken = lockForgeRun(
+      journal,
+      { journalId: 'run-a', ranFrom: 'commandLine', target: 'TGT' },
+      { self: CLONE, checks: checks(true) },
+    );
+    if (!('lock' in taken)) throw new Error('the lock was not taken');
+    const second = lockForgeRun(
+      journal,
+      { journalId: 'run-a', ranFrom: 'editor', resumes: true },
+      { self: WINDOW, checks: checks(true) },
+    );
+    if (!('busy' in second)) throw new Error('a second run took the lock');
+    const holder = forgeRunWriting(journal, { checks: checks(true) });
+    if (!holder) throw new Error('nobody holds the lock');
+
+    // Read or met, the holder knows its file. A process whose run was killed
+    // leaves its lock, and Windows and macOS give its number to the next
+    // program soon: then a live process holds it for a day.
+    for (const met of [second.busy, holder]) {
+      expect(forgeRunStopWords(met)).toBe(
+        'stop it with Ctrl-C in the terminal it runs in, or let it end; if process ' +
+          `${CLONE.pid} on ${CLONE.host} is no SandForge command, the run ended without ` +
+          `letting the lock go and its number went to another program: delete ${lockFile}`,
+      );
+    }
+    expect(forgeRunStopWords({ ...holder, ranFrom: 'editor' })).toBe(
+      'stop it on the Forge page that runs it, or let it end; if process ' +
+        `${CLONE.pid} on ${CLONE.host} is no VS Code, the run ended without letting the lock ` +
+        `go and its number went to another program: delete ${lockFile}`,
+    );
+    expect(forgeRunStopWords({ ...holder, ranFrom: 'editor', removes: true })).toBe(
+      'let it end on the Forge page that removes it; if process ' +
+        `${CLONE.pid} on ${CLONE.host} is no VS Code, the run ended without letting the lock ` +
+        `go and its number went to another program: delete ${lockFile}`,
+    );
+    // A holder said without its file, as a caller may build one, keeps the words it had.
+    expect(forgeRunStopWords({ ...holder, lockFile: undefined })).toBe(
+      'stop it with Ctrl-C in the terminal it runs in, or let it end',
+    );
+  });
+
   it('is taken by a removal, which a run taking the journal up then meets, the removal named', () => {
     const journal = journalPath();
     const removal = lockForgeRun(
@@ -188,8 +232,8 @@ describe('the lock a Forge run holds on its journal', () => {
         `at ${resume.busy.acquiredAt} (process ${CLONE.pid} on ${CLONE.host})`,
     );
     expect(forgeRunStopWords(resume.busy)).toMatch(/Ctrl-C in the terminal it runs in/);
-    expect(forgeRunStopWords({ ...resume.busy, ranFrom: 'editor' })).toBe(
-      'let it end on the Forge page that removes it',
+    expect(forgeRunStopWords({ ...resume.busy, ranFrom: 'editor' })).toMatch(
+      /^let it end on the Forge page that removes it; /,
     );
 
     removal.lock.release();
