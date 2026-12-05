@@ -3,11 +3,13 @@
  * and the pages' own sources, the shells it takes from the providers, what it
  * serves, what it answers in the page, and how it words a page that did not
  * render. The render itself needs a build and Chromium, and runs as its own
- * step: `pnpm check:webview-renders`.
+ * step: `pnpm check:webview-renders`; what keeps its verdict honest (the
+ * policy enforced, each report of the browser judged) is held here.
  *
  * Run: node --test scripts/check-webview-renders.test.mjs
  */
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import {
   mkdirSync,
   mkdtempSync,
@@ -33,6 +35,7 @@ import {
   renderFailures,
   routeTableGaps,
   servedFile,
+  watchPage,
 } from './check-webview-renders.mjs';
 
 /* global EventTarget, Event -- Node's own, which stand for the page's window here. */
@@ -40,6 +43,7 @@ import {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WEBVIEW_SRC = join(root, 'packages', 'webview', 'src');
 const ROUTER = readFileSync(join(WEBVIEW_SRC, 'PanelRouter.tsx'), 'utf8');
+const SCRIPT = readFileSync(join(root, 'scripts', 'check-webview-renders.mjs'), 'utf8');
 
 /** Each route of src/PanelRouter.tsx with the folder of the page it loads. */
 const routerPages = () => {
@@ -344,4 +348,66 @@ test('the shells come from the providers, rooted at webview-dist, on the filesâ€
   } finally {
     rmSync(extension, { recursive: true, force: true });
   }
+});
+
+test('the render loads each page under the shell CSP, watched from before it loads', () => {
+  // The render runs only in its own step, after a build: a page let past the
+  // policy, or a listener attached once the page has loaded, would leave it
+  // green there whatever the build does. Nothing else reads this.
+  assert.doesNotMatch(SCRIPT, /bypassCSP|disable-web-security/i);
+  const renderOne = /\nasync function renderOne\([\s\S]*?\n\}\n/.exec(SCRIPT)?.[0];
+  assert.ok(renderOne, 'renderOne is not where this expects it in check-webview-renders.mjs');
+  const at = (call) => {
+    const index = renderOne.indexOf(call);
+    assert.ok(index > -1, `renderOne no longer calls ${call}`);
+    return index;
+  };
+  const loads = at('page.goto(');
+  assert.ok(at('watchPage(page, seen)') < loads, 'the page is watched only once it has loaded');
+  assert.ok(
+    at('page.addInitScript(hostScript') < loads,
+    'the host is injected only once the page has loaded',
+  );
+});
+
+test('each report the browser makes of a page is one a render failure is said from', () => {
+  // A stand-in for Playwright's page: the events it emits, with the parts of
+  // each that are read. A listener dropped, or one that records where the
+  // verdict does not look, leaves its sentence out.
+  const page = new EventEmitter();
+  const seen = clean({ failedRequests: [] });
+  watchPage(page, seen);
+  const message = (type, text) => ({ type: () => type, text: () => text });
+  page.emit('pageerror', new Error('x is undefined\n    at index.js:1:1'));
+  page.emit('console', message('error', 'The above error occurred in the <Page> component'));
+  page.emit(
+    'console',
+    message(
+      'error',
+      "Refused to load the script 'http://x/a.js' because it violates the Content Security Policy",
+    ),
+  );
+  // Said by the request listeners, with the file's address.
+  page.emit(
+    'console',
+    message('error', 'Failed to load resource: the server responded with a status of 404'),
+  );
+  page.emit('console', message('warning', 'a warning is not an error'));
+  page.emit('response', { url: () => 'http://x/ok.js', status: () => 200 });
+  page.emit('response', { url: () => 'http://x/gone.js', status: () => 404 });
+  // The file answered 404 is aborted too: one failure, by its status.
+  page.emit('requestfailed', {
+    url: () => 'http://x/gone.js',
+    failure: () => ({ errorText: 'net::ERR_ABORTED' }),
+  });
+  page.emit('requestfailed', {
+    url: () => 'http://x/cut.js',
+    failure: () => ({ errorText: 'net::ERR_FAILED' }),
+  });
+  assert.deepEqual(renderFailures('home', seen), [
+    'home: 1 error(s) thrown in the page: x is undefined',
+    'home: 1 error(s) logged to the console: The above error occurred in the <Page> component',
+    "home: 1 Content Security Policy violation(s): Refused to load the script 'http://x/a.js' because it violates the Content Security Policy",
+    'home: 2 request(s) failed: http://x/gone.js (404); http://x/cut.js (net::ERR_FAILED)',
+  ]);
 });

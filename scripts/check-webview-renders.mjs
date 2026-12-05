@@ -467,6 +467,45 @@ async function launchChromium() {
   }
 }
 
+/**
+ * Record in `seen` what the browser reports of a page as it loads: an error
+ * thrown in it or logged to its console, a CSP refusal the console logs, a
+ * request that failed or was answered with an error status. Each is a
+ * sentence of {@link renderFailures}. Attached before the page loads, so its
+ * first report is not missed.
+ *
+ * @param page - Playwright's page, of which only `on` is used.
+ * @param seen - What the page's verdict is read from.
+ */
+export function watchPage(page, seen) {
+  page.on('pageerror', (error) =>
+    seen.pageErrors.push(String(error?.message ?? error).split('\n')[0]),
+  );
+  // A page that paints its first screen logs no error: one it logs is an
+  // error caught on the way, by a boundary, a bridge call or React itself.
+  // The browser logs a CSP refusal there too, counted with the violations.
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const text = message.text().split('\n')[0];
+    // A file that failed to load is said with its address by the request
+    // listeners below; the console's line for it names no file.
+    if (/^Failed to load resource\b/.test(text)) return;
+    (/Content Security Policy/i.test(text) ? seen.cspViolations : seen.consoleErrors).push(text);
+  });
+  // By address: a file answered 404 is then also aborted, and is one failure.
+  const failed = new Map();
+  const fail = (url, reason) => {
+    failed.set(url, reason);
+    seen.failedRequests = [...failed].map(([address, why]) => `${address} (${why})`);
+  };
+  page.on('response', (response) => {
+    if (response.status() >= 400) fail(response.url(), String(response.status()));
+  });
+  page.on('requestfailed', (request) => {
+    if (!failed.has(request.url())) fail(request.url(), request.failure()?.errorText ?? 'failed');
+  });
+}
+
 /** Open one shell in a fresh context and record what it did. */
 async function renderOne(browser, url, testid) {
   const context = await browser.newContext({
@@ -487,29 +526,7 @@ async function renderOne(browser, url, testid) {
     stylesheets: [],
     tokenApplied: false,
   };
-  page.on('pageerror', (error) =>
-    seen.pageErrors.push(String(error?.message ?? error).split('\n')[0]),
-  );
-  // A page that paints its first screen logs no error: one it logs is an
-  // error caught on the way, by a boundary, a bridge call or React itself.
-  // The browser logs a CSP refusal there too, counted with the violations.
-  page.on('console', (message) => {
-    if (message.type() !== 'error') return;
-    const text = message.text().split('\n')[0];
-    // A file that failed to load is said with its address by the request
-    // listeners below; the console's line for it names no file.
-    if (/^Failed to load resource\b/.test(text)) return;
-    (/Content Security Policy/i.test(text) ? seen.cspViolations : seen.consoleErrors).push(text);
-  });
-  // By address: a file answered 404 is then also aborted, and is one failure.
-  const failed = new Map();
-  page.on('response', (response) => {
-    if (response.status() >= 400) failed.set(response.url(), String(response.status()));
-  });
-  page.on('requestfailed', (request) => {
-    if (!failed.has(request.url()))
-      failed.set(request.url(), request.failure()?.errorText ?? 'failed');
-  });
+  watchPage(page, seen);
   await page.addInitScript(hostScript, { answers: HOST_ANSWERS, orgs: RENDER_ORGS });
   try {
     await page.goto(url, { waitUntil: 'load' });
@@ -558,7 +575,6 @@ async function renderOne(browser, url, testid) {
   } finally {
     await context.close();
   }
-  seen.failedRequests = [...failed].map(([url, reason]) => `${url} (${reason})`);
   return seen;
 }
 
