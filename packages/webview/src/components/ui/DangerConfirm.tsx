@@ -300,10 +300,15 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
                         {held}
                       </p>
                     )}
+                    {/* The confirm button breaks its label inside itself, and
+                        Cancel keeps its width: a button that names what goes
+                        — a template's name of 60 letters with no space — grew
+                        to 882 pixels in a dialog of 448, and pushed Cancel out
+                        of reach of the dialog's scroll. */}
                     <div className="flex justify-end gap-2 mt-4">
                       <button
                         ref={dismissRef}
-                        className="px-3 py-1.5 text-sm rounded-sm bg-(--vscode-button-secondaryBackground,#3a3d41) text-(--vscode-button-secondaryForeground,#fff) hover:bg-(--vscode-button-secondaryHoverBackground,#45494e)"
+                        className="shrink-0 px-3 py-1.5 text-sm rounded-sm bg-(--vscode-button-secondaryBackground,#3a3d41) text-(--vscode-button-secondaryForeground,#fff) hover:bg-(--vscode-button-secondaryHoverBackground,#45494e)"
                         onClick={handleClose}
                         data-testid="danger-dismiss-btn"
                       >
@@ -311,7 +316,7 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
                       </button>
                       <button
                         className={cn(
-                          'px-3 py-1.5 text-sm rounded-sm font-medium cursor-pointer',
+                          'min-w-0 wrap-anywhere px-3 py-1.5 text-sm rounded-sm font-medium cursor-pointer',
                           styles.btnBg,
                           'text-(--sf-bg-primary)',
                           // Until the text matches the button is disabled, and reads as such.

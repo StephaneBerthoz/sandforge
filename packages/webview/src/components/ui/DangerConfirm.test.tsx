@@ -260,6 +260,18 @@ describe('DangerConfirm as a plain question', () => {
     );
   });
 
+  // A template's name of 60 letters with no space made the button 882
+  // pixels wide in a dialog of 448, and pushed Cancel out of reach. The
+  // measure in Chromium is e2e/danger-confirm-long-label.spec.ts.
+  it('lets a long name break inside its button, Cancel kept whole beside it', () => {
+    render(<DangerConfirm {...plainProps} confirmLabel={`Delete template “${'x'.repeat(60)}”`} />);
+
+    expect(screen.getByTestId('danger-confirm-btn').className.split(' ')).toEqual(
+      expect.arrayContaining(['min-w-0', 'wrap-anywhere']),
+    );
+    expect(screen.getByTestId('danger-dismiss-btn').className.split(' ')).toContain('shrink-0');
+  });
+
   it('still says Cancel and Confirm where no labels are given', () => {
     render(<DangerConfirm {...plainProps} dismissLabel={undefined} confirmLabel="Remove" />);
 
