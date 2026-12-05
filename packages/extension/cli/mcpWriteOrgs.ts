@@ -219,21 +219,48 @@ export function writeRefusalOf(
   tool: Writing,
   org: string | undefined,
 ): { code: string; message: string } | undefined {
-  if (org === undefined || writeOrgs.kind === 'any') return undefined;
-  if (writeOrgs.kind === 'listed' && writeOrgs.orgs.includes(org)) return undefined;
-  const first =
-    tool.readFirst !== undefined
-      ? `${tool.readFirst.charAt(0).toUpperCase()}${tool.readFirst.slice(1)}, and still runs. `
-      : '';
+  if (org === undefined || writeOrgs.kind === 'any' || mayWriteTo(writeOrgs, org)) return undefined;
+  // Where to read first is said as the confirm rule says it, word for word: it
+  // often opens on a tool's name, which a capital made one the server does not
+  // know ("Env_plan"); and it may be a write's own answer, which no call reads.
+  const first = tool.readFirst !== undefined ? `Before it, ${tool.readFirst}. ` : '';
   return {
-    code:
-      writeOrgs.kind === 'listed' ? WRITE_REFUSAL_CODES.notListed : WRITE_REFUSAL_CODES.readOnly,
+    code: codeOf(writeOrgs),
     message:
       `${tool.definition.name} writes to ${org}: it ${tool.writes ?? 'writes to the org'}. ` +
-      `${decidedWords(writeOrgs)}, and no argument of a call changes that, confirm included. ` +
       first +
-      `${liftWords(writeOrgs, org)} Refused: nothing was read or written.`,
+      `${decidedWords(writeOrgs)}, and no argument of a call changes that, confirm included. ` +
+      `${STILL_RUNS} ${liftWords(writeOrgs, org)} Refused: nothing was read or written.`,
   };
+}
+
+/** What a server held to some orgs, or to none, still runs: true of every such server. */
+const STILL_RUNS = 'A dry run, a preview, a plan or a read of any org still runs.';
+
+/** The code of a refusal of a write by a server held to some orgs, or to none. */
+function codeOf(writeOrgs: Exclude<WriteOrgs, { kind: 'any' }>): string {
+  return writeOrgs.kind === 'listed' ? WRITE_REFUSAL_CODES.notListed : WRITE_REFUSAL_CODES.readOnly;
+}
+
+/** Whether the server may write to `org`: its alias exactly as a list names it, as `confirm` names it. */
+export function mayWriteTo(writeOrgs: WriteOrgs, org: string): boolean {
+  return writeOrgs.kind === 'any' || (writeOrgs.kind === 'listed' && writeOrgs.orgs.includes(org));
+}
+
+/**
+ * In place of an answer's line that offers a write to `org` — the clone_org
+ * call that writes a plan, the call that replays a checkpoint its dry run
+ * counted —, the line that says the server refuses that write, and what the
+ * person changes; nothing when the server may write there. A dry run of a
+ * target the server may not write to reads it, and its answer offered a call
+ * the server then refused.
+ */
+export function barredOfferOf(writeOrgs: WriteOrgs, org: string): string | undefined {
+  if (writeOrgs.kind === 'any' || mayWriteTo(writeOrgs, org)) return undefined;
+  return (
+    `${decidedWords(writeOrgs)}, so a write to ${org} is refused (${codeOf(writeOrgs)}), ` +
+    `confirm or not. ${liftWords(writeOrgs, org)}`
+  );
 }
 
 /** What the model is told of the orgs the server writes to, after the server's instructions. */

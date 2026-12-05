@@ -442,6 +442,17 @@ describe('docs/mcp.md', () => {
     );
     expect(orgs).toContain('stderr says as it starts what it retained and why');
     expect(orgs).not.toContain('The line decides');
+    // A server before 1.89.0 ignores the variables: they fail open there, the flags closed.
+    expect(orgs).toContain('The flags and the variables are read from SandForge 1.89.0 on.');
+    expect(orgs).toContain('ignores the variables and writes to any org a call confirms');
+    expect(orgs).toContain('`sandforge mcp: writes to …`');
+    // The line it names is the one the server says, "writes to" opening every form of it.
+    expect(WRITE_ORGS).toContain('`sandforge mcp: ${decided}`');
+    expect(WRITE_ORGS).toContain('`writes to no org (${words})`');
+    // A dry run offers no write the server refuses, and its discovery is no one else's.
+    expect(orgs).toContain("A dry run's answer that would offer such a write");
+    expect(orgs).toContain('`cacheScope: "private"` and `ttlMs: 0`');
+    expect(SERVER).toContain("{ ttlMs: 0, cacheScope: 'private' }");
     expect(SERVER).toContain('The strictest setting\n  wins, on the line or in the environment');
     // The line it gives adds the server as the guide's first line does, then holds it.
     expect(orgs).toContain(`claude mcp add sandforge -- npx -y sandforge mcp ${flag} DEV,SCRATCH`);
@@ -487,6 +498,9 @@ describe('docs/mcp.md', () => {
     for (const code of writeRefusalCodes()) expect(server).toContain(`(\`${code}\`)`);
     expect(server).toContain('docs/mcp.md#the-orgs-it-writes-to');
     expect(server).toContain('the strictest setting wins: read-only over any list');
+    expect(server).toContain(
+      'The flags and the variables are read from 1.89.0 on: an older server refuses the flags',
+    );
     expect(DOC).toContain('\n## The orgs it writes to\n');
   });
 

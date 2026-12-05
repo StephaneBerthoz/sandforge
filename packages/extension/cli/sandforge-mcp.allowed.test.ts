@@ -19,6 +19,7 @@ import {
   HANDSHAKE_VERSIONS,
   INSTRUCTIONS,
   PROTOCOL_VERSION,
+  TOOLS,
   serve,
   type CommandRun,
   type CommandRunner,
@@ -212,6 +213,22 @@ const READS: Array<{ tool: string; args: Record<string, unknown> }> = [
   { tool: 'dataops_verify', args: { org: 'SB', backup: 'bk-1' } },
 ];
 
+/**
+ * A refusal gives where to read first word for word, as the tool declares
+ * it: put in capitals, "env_plan" became "Env_plan", a tool the server does
+ * not know. It claims nothing of that read: "empty_run's answer …, and still
+ * runs" was false of a read-only server.
+ */
+function expectReadFirstAsDeclared(tool: string, text: string): void {
+  const readFirst = TOOLS.find((each) => each.definition.name === tool)?.readFirst;
+  if (readFirst !== undefined) expect(text, tool).toContain(`Before it, ${readFirst}. `);
+  expect(text, tool).not.toContain('and still runs');
+  for (const { definition } of TOOLS) {
+    const capitalized = `${definition.name.charAt(0).toUpperCase()}${definition.name.slice(1)}`;
+    expect(text, tool).not.toContain(capitalized);
+  }
+}
+
 const SCRATCH_ONLY: WriteOrgs = { kind: 'listed', orgs: ['SCRATCH'], setBy: ['--write-orgs'] };
 
 describe('sandforge-mcp: the orgs it may write to', () => {
@@ -244,6 +261,7 @@ describe('sandforge-mcp: the orgs it may write to', () => {
         expect(textOf(result)).toContain('This server writes to SCRATCH alone');
         expect(textOf(result)).toContain(`To write to ${org}, the person using you adds it to`);
         expect(textOf(result)).toContain('Refused: nothing was read or written.');
+        expectReadFirstAsDeclared(tool, textOf(result));
       }
     }
     expect(run).not.toHaveBeenCalled();
@@ -263,6 +281,7 @@ describe('sandforge-mcp: the orgs it may write to', () => {
       expect(textOf(result)).toContain(
         `This server writes to no org, as ${READ_ONLY_VARIABLE} in its environment sets it`,
       );
+      expectReadFirstAsDeclared(tool, textOf(result));
     }
     expect(run).not.toHaveBeenCalled();
     await c.close();
@@ -344,6 +363,133 @@ describe('sandforge-mcp: the orgs it may write to', () => {
     expect(before.result?.instructions).toBe(INSTRUCTIONS);
     await listed.close();
     await plain.close();
+  });
+
+  it('marks its discovery private and stale at once when its instructions name the orgs of this start', async () => {
+    // A "public" result may be served by any cache to any user, an hour long:
+    // the instructions of another start, or another person's aliases, would
+    // reach the model. The tool list is the same for every start, and stays so.
+    const meta = {
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': PROTOCOL_VERSION,
+        'io.modelcontextprotocol/clientCapabilities': {},
+      },
+    };
+    for (const writeOrgs of [
+      SCRATCH_ONLY,
+      { kind: 'none', setBy: ['--read-only'], why: 'readOnly' } as const,
+    ]) {
+      const c = client(scripts(), writeOrgs);
+      const discovered = await c.request('server/discover', meta);
+      const listed = await c.request('tools/list', meta);
+
+      expect(discovered.result, writeOrgs.kind).toMatchObject({ cacheScope: 'private', ttlMs: 0 });
+      expect(listed.result, writeOrgs.kind).toMatchObject({ cacheScope: 'public' });
+      expect(listed.result?.ttlMs, writeOrgs.kind).toBeGreaterThan(0);
+      await c.close();
+    }
+    const plain = client(scripts(), undefined);
+    const discovered = await plain.request('server/discover', meta);
+    expect(discovered.result).toMatchObject({ cacheScope: 'public' });
+    expect(discovered.result?.ttlMs).toBeGreaterThan(0);
+    await plain.close();
+  });
+});
+
+describe('sandforge-mcp: an answer that offers a write it may not make', () => {
+  /** The clone's dry run of the whole org of SRC into `target`, and a replay's of four records. */
+  function dryRuns(target: string) {
+    return vi.fn<CommandRunner>((script: Script, args: readonly string[]) =>
+      Promise.resolve({
+        code: 0,
+        stderr: '',
+        stdout: JSON.stringify(
+          script === 'sandforge-clone' && args.includes('--dry-run')
+            ? {
+                tool: 'sandforge-clone',
+                version: 1,
+                source: 'SRC',
+                target,
+                dryRun: true,
+                anonymize: true,
+                writePlan: { totalRows: 3, storageBytes: 1_024, objects: [] },
+                wholeOrg: {
+                  wouldInsert: [{ objectApiName: 'Account', rows: 3, jobs: 0, byRest: 3 }],
+                  totalRows: 3,
+                  question: `Write 3 record(s) of 1 object(s) of SRC into ${target}?`,
+                },
+              }
+            : { plan: { perObject: [{ objectApiName: 'Account', toInsert: 4 }] } },
+        ),
+      }),
+    );
+  }
+
+  it("says a plan's write is refused in place of the clone_org call that writes it, when its target is not listed", async () => {
+    const barred = client(dryRuns('SB'), SCRATCH_ONLY);
+    const allowed = client(dryRuns('SB'), {
+      kind: 'listed',
+      orgs: ['SB'],
+      setBy: ['--write-orgs'],
+    });
+
+    await barred.initialized();
+    await allowed.initialized();
+
+    const refusedPlan = await barred.call('clone_org_plan', { source: 'SRC', target: 'SB' });
+    const keptPlan = await allowed.call('clone_org_plan', { source: 'SRC', target: 'SB' });
+
+    expect(refusedPlan.structuredContent.plan, textOf(refusedPlan)).toBeDefined();
+    expect(textOf(refusedPlan)).not.toContain('and confirm "SB" writes it');
+    expect(textOf(refusedPlan)).toContain(
+      'This server writes to SCRATCH alone, as --write-orgs on its line sets it, so a write to ' +
+        'SB is refused (ORG_NOT_ALLOWED), confirm or not.',
+    );
+    expect(textOf(keptPlan)).toContain('and confirm "SB" writes it and nothing else');
+    await barred.close();
+    await allowed.close();
+  });
+
+  it("says a replay's write is refused in place of its dryRun: false call, when its target is not listed", async () => {
+    const args = { checkpoint: 'ck-20261101-110000-c3d4', target: 'SB', dryRun: true };
+    const barred = client(dryRuns('SB'), { kind: 'none', setBy: ['--read-only'], why: 'readOnly' });
+    const allowed = client(dryRuns('SB'), undefined);
+
+    await barred.initialized();
+    await allowed.initialized();
+
+    const refusedReplay = await barred.call('checkpoint_replay', args);
+    const offered = await allowed.call('checkpoint_replay', args);
+
+    expect(textOf(refusedReplay)).not.toContain('confirm "SB" creates them');
+    expect(textOf(refusedReplay)).toContain(
+      'This server writes to no org, as --read-only on its line sets it, so a write to SB is ' +
+        'refused (READ_ONLY), confirm or not.',
+    );
+    expect(textOf(offered)).toContain('dryRun: false, maxRecords: 4 and confirm "SB" creates them');
+    await barred.close();
+    await allowed.close();
+  });
+
+  it('refuses the resume of a plan into an org it does not list as a write there, not as a plan with nothing to resume', async () => {
+    const dir = journal();
+    const plan = await planInto(dir, 'SB');
+    const run = scripts();
+    const barred = client(run, SCRATCH_ONLY, dir);
+    const allowed = client(run, { kind: 'listed', orgs: ['SB'], setBy: ['--write-orgs'] }, dir);
+
+    await barred.initialized();
+    await allowed.initialized();
+
+    const resumed = await barred.call('clone_org', { plan, resume: true, confirm: 'SB' });
+    const nothing = await allowed.call('clone_org', { plan, resume: true, confirm: 'SB' });
+
+    expect(codeOf(resumed), textOf(resumed)).toBe('ORG_NOT_ALLOWED');
+    expect(textOf(resumed)).not.toContain('resume: true and confirm');
+    expect(codeOf(nothing)).toBe('NOTHING_TO_RESUME');
+    expect(run).not.toHaveBeenCalled();
+    await barred.close();
+    await allowed.close();
   });
 });
 

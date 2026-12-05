@@ -111,6 +111,8 @@ import {
 } from './mcpClonePlans.js';
 import {
   ANY_ORG,
+  barredOfferOf,
+  mayWriteTo,
   READ_ONLY_FLAG,
   READ_ONLY_VARIABLE,
   WRITE_ORGS_FLAG,
@@ -253,6 +255,8 @@ interface ToolContext {
   stopping: AbortSignal;
   /** The answer a run of this server gives once it has ended, made once. */
   finalOf: (handle: string) => Promise<ToolResult> | undefined;
+  /** The orgs a call may write to, which an answer that offers a write holds to. */
+  writeOrgs: WriteOrgs;
 }
 
 /** What a run of a script is told as it starts: its handle, and the summary file it may write. */
@@ -350,7 +354,7 @@ interface ToolSpec<S extends z.ZodType<Record<string, unknown>>, P = undefined> 
    * went through, and of one stopped part way, whose answer names what it
    * wrote as much.
    */
-  after?: (args: z.output<S>, answer: unknown) => string[];
+  after?: (args: z.output<S>, answer: unknown, context: ToolContext) => string[];
   /** What a confirmed call keeps before its script starts. */
   beforeStart?: (
     args: z.output<S>,
@@ -461,7 +465,7 @@ function tool<S extends z.ZodType<Record<string, unknown>>, P = undefined>(
           ...(writesTo !== undefined ? { writesTo } : {}),
           ...(typeof confirm === 'string' ? { confirm } : {}),
           run: spec.run(args, prepared, launch),
-          after: (answer) => spec.after?.(args, answer) ?? [],
+          after: (answer) => spec.after?.(args, answer, context) ?? [],
           beforeStart: () => beforeStart?.(args, prepared, launch, context) ?? Promise.resolve(),
           ...(settle ? { settle: (settling: Settling) => settle(args, prepared, settling) } : {}),
         },
@@ -1167,9 +1171,11 @@ function replayPlannedRecords(answer: unknown): number | undefined {
 }
 
 /** What a replay's dry run says next: the call that replays it, with the count it said. */
-function replayWriteHint(args: ReplayArgs, answer: unknown): string[] {
+function replayWriteHint(args: ReplayArgs, answer: unknown, writeOrgs: WriteOrgs): string[] {
   const records = replayPlannedRecords(answer);
   if (records === undefined || records === 0) return [];
+  const barred = barredOfferOf(writeOrgs, args.target);
+  if (barred !== undefined) return [barred];
   return [
     `checkpoint_replay with the same parameters, dryRun: false, maxRecords: ${records} and ` +
       `confirm "${args.target}" creates them, once the person using you has agreed to it; ` +
@@ -1886,7 +1892,7 @@ function rootsChosenWords(sample: NonNullable<PlanSummary['sample']>): string {
  * What the server says of a plan it kept: what it writes, its question, and
  * the call that writes it. Exported so it can be tested.
  */
-export function planLines(plan: PlanSummary): string[] {
+export function planLines(plan: PlanSummary, writeOrgs: WriteOrgs = ANY_ORG): string[] {
   const share = plan.sample?.share;
   const what =
     plan.mode === 'sample'
@@ -1907,9 +1913,10 @@ export function planLines(plan: PlanSummary): string[] {
     ...(plan.question !== undefined
       ? [`Its question, which a terminal would ask before the first write: ${plan.question}`]
       : []),
-    'Show the person this plan and its question. clone_org with plan ' +
-      `"${plan.id}" and confirm "${plan.target}" writes it and nothing else, once they have ` +
-      'said yes: nothing is written before.',
+    'Show the person this plan and its question. ' +
+      (barredOfferOf(writeOrgs, plan.target) ??
+        `clone_org with plan "${plan.id}" and confirm "${plan.target}" writes it and nothing ` +
+          'else, once they have said yes: nothing is written before.'),
   ];
 }
 
@@ -1961,7 +1968,7 @@ async function keepThePlan(args: CloneOrgPlanArgs, settling: Settling): Promise<
   const plan = planSummaryOf(receipt, parts.answer);
   return {
     ...parts,
-    added: [...parts.added, ...planLines(plan)],
+    added: [...parts.added, ...planLines(plan, context.writeOrgs)],
     structured: { ...parts.structured, plan },
   };
 }
@@ -2020,6 +2027,9 @@ async function planToWrite(
     };
   }
   const { receipt } = opened;
+  // A target this server may not write to is refused as such, by the guard
+  // every write meets: a resume, a plan already written, offered calls it refuses.
+  if (!mayWriteTo(context.writeOrgs, receipt.target)) return { prepared: { receipt } };
   if (opened.state === 'written') {
     const last = opened.run.run;
     const under = context.runs.get(last)?.running === true;
@@ -3665,7 +3675,8 @@ export const TOOLS: readonly ServedTool[] = [
         "real data is the person's, on a terminal, kept in the audit trail " +
         `(${commandOf('checkpoint')} replay … --no-real-data). mask: true replays it masked.`,
     },
-    after: (args, answer) => (args.dryRun === true ? replayWriteHint(args, answer) : []),
+    after: (args, answer, context) =>
+      args.dryRun === true ? replayWriteHint(args, answer, context.writeOrgs) : [],
     // Whatever its code: a configuration a replay lacks is a refusal, exit 1.
     settle: async (args, _prepared, { ran, parts }) => {
       const words = replayConfigWords(args, `${ran.stderr}\n${ran.stdout}`);
@@ -4995,6 +5006,7 @@ export function serve(options: ServeOptions): Serving {
     runCommand,
     stopping: stopping.signal,
     finalOf: (handle) => finals.get(handle),
+    writeOrgs,
   };
   /** The revision `initialize` agreed on, for the requests that do not name one. */
   let handshake: string | undefined;
@@ -5244,8 +5256,11 @@ export function serve(options: ServeOptions): Serving {
             supportedVersions: [PROTOCOL_VERSION],
             capabilities: { tools: {} },
             instructions,
-            ttlMs: TOOL_LIST_TTL_MS,
-            cacheScope: 'public',
+            // Instructions that name the orgs of this start are no one else's to
+            // be served, and no later start's: private, and stale at once.
+            ...(writeOrgs.kind === 'any'
+              ? { ttlMs: TOOL_LIST_TTL_MS, cacheScope: 'public' }
+              : { ttlMs: 0, cacheScope: 'private' }),
           }),
         };
       case 'ping':

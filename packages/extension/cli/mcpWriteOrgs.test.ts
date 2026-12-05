@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ANY_ORG,
+  barredOfferOf,
+  mayWriteTo,
   READ_ONLY_FLAG,
   READ_ONLY_VARIABLE,
   WRITE_ORGS_FLAG,
@@ -198,13 +200,46 @@ describe('writeRefusalOf: a call that writes', () => {
 
     expect(refusal?.code).toBe('ORG_NOT_ALLOWED');
     expect(refusal?.message).toBe(
-      'seed_run writes to UAT: it creates the records of the seed in it. This server writes ' +
-        'to DEV and SB alone, as --write-orgs on its line sets it, and no argument of a call ' +
-        'changes that, confirm included. A dry run of the same seed says what it would write ' +
-        'and meet, and still runs. To write to UAT, the person using you adds it to ' +
-        '--write-orgs where their MCP client starts this server, then starts it again. ' +
-        'Refused: nothing was read or written.',
+      'seed_run writes to UAT: it creates the records of the seed in it. Before it, a dry run ' +
+        'of the same seed says what it would write and meet. This server writes to DEV and SB ' +
+        'alone, as --write-orgs on its line sets it, and no argument of a call changes that, ' +
+        'confirm included. A dry run, a preview, a plan or a read of any org still runs. To ' +
+        'write to UAT, the person using you adds it to --write-orgs where their MCP client ' +
+        'starts this server, then starts it again. Refused: nothing was read or written.',
     );
+  });
+
+  it('gives where to read first as the server says it, a tool named first left as the server names it', () => {
+    // Put in capitals, env_plan became "Env_plan", a tool the server does not
+    // know; and "empty_run's answer … and still runs" was false of a server
+    // that refuses empty_run too.
+    const destroy = writeRefusalOf(
+      listed,
+      {
+        definition: { name: 'env_destroy' },
+        readFirst:
+          'env_plan of the same file says what the org holds of the environment and what changed since',
+      },
+      'UAT',
+    );
+    const undo = writeRefusalOf(
+      readOnly,
+      {
+        definition: { name: 'empty_undo' },
+        readFirst: "empty_run's answer names the run and whether its undo is offered",
+      },
+      'DEV',
+    );
+
+    expect(destroy?.message).toContain('Before it, env_plan of the same file says what the org');
+    expect(destroy?.message).not.toContain('Env_plan');
+    expect(undo?.message).toContain(
+      "Before it, empty_run's answer names the run and whether its undo is offered. ",
+    );
+    expect(undo?.message).not.toContain('Empty_run');
+    for (const message of [destroy?.message, undo?.message]) {
+      expect(message).not.toContain('and still runs');
+    }
   });
 
   it('names the variable when the environment set the orgs', () => {
@@ -221,7 +256,7 @@ describe('writeRefusalOf: a call that writes', () => {
     expect(refusal?.message).toContain('adds it to SANDFORGE_MCP_WRITE_ORGS where their MCP');
     // A tool that names no write of its own, nor where to read it first.
     expect(refusal?.message).toContain('checkpoint_delete writes to UAT: it writes to the org.');
-    expect(refusal?.message).not.toContain('still runs');
+    expect(refusal?.message).not.toContain('Before it');
   });
 
   it('names both lists when the orgs are those both name', () => {
@@ -350,5 +385,31 @@ describe('writeOrgsInstructions and writeOrgsLog: what the model and stderr are 
       'sandforge mcp: writes to no org: --write-orgs on its line and SANDFORGE_MCP_WRITE_ORGS ' +
         'in its environment name no org in common',
     ]);
+  });
+});
+
+describe('barredOfferOf and mayWriteTo: an answer that offers a write', () => {
+  const scratch: WriteOrgs = { kind: 'listed', orgs: ['SCRATCH'], setBy: [WRITE_ORGS_FLAG] };
+
+  it('offers what it offered when the server may write to the org', () => {
+    expect(barredOfferOf(ANY_ORG, 'SB')).toBeUndefined();
+    expect(barredOfferOf(scratch, 'SCRATCH')).toBeUndefined();
+    expect(mayWriteTo(ANY_ORG, 'SB')).toBe(true);
+    expect(mayWriteTo(scratch, 'SCRATCH')).toBe(true);
+  });
+
+  it('says in its place that the write is refused, the orgs the server writes to and what the person changes', () => {
+    expect(mayWriteTo(scratch, 'SB')).toBe(false);
+    expect(barredOfferOf(scratch, 'SB')).toBe(
+      'This server writes to SCRATCH alone, as --write-orgs on its line sets it, so a write to ' +
+        'SB is refused (ORG_NOT_ALLOWED), confirm or not. To write to SB, the person using you ' +
+        'adds it to --write-orgs where their MCP client starts this server, then starts it again.',
+    );
+    const none: WriteOrgs = { kind: 'none', setBy: [READ_ONLY_VARIABLE], why: 'readOnly' };
+    expect(mayWriteTo(none, 'SB')).toBe(false);
+    expect(barredOfferOf(none, 'SB')).toContain(
+      `This server writes to no org, as ${READ_ONLY_VARIABLE} in its environment sets it, so a ` +
+        'write to SB is refused (READ_ONLY), confirm or not.',
+    );
   });
 });
