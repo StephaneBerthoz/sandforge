@@ -1,0 +1,109 @@
+import React, { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ExternalLink } from 'lucide-react';
+import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { cn } from '../../theme';
+import {
+  DISCUSSIONS_URL,
+  MARKETPLACE_REVIEW_URL,
+  issueUrlOf,
+  type ReportHost,
+  type RunReportFacts,
+} from '../../utils/issueUrl';
+
+/** Props of {@link ReportRunLink}. */
+export interface ReportRunLinkProps {
+  /** The run, as its page knows it; the link keeps of it what its list allows. */
+  facts: RunReportFacts;
+  testId: string;
+  className?: string;
+}
+
+/**
+ * The extension host takes a few seconds to read the CLI's version on a
+ * managed laptop: the link is drawn at once, and filled further when it says.
+ */
+const HOST_ANSWER_MS = 45_000;
+
+/** A link the browser opens, in the text's colour: the theme's link blue fails on an error's tint. */
+const OutLink: React.FC<{ href: string; testId: string; children: React.ReactNode }> = ({
+  href,
+  testId,
+  children,
+}) => (
+  <a
+    href={href}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="inline-flex items-center gap-1 text-text-primary underline"
+    data-testid={testId}
+  >
+    {children}
+    <ExternalLink size={10} aria-hidden="true" className="shrink-0" />
+  </a>
+);
+
+/**
+ * "Report this run": the repository's bug form, opened in the browser with
+ * the versions, the system, the module, the org's type, the error's code and
+ * the counts by object filled in. A failed run's defects reached nobody: the
+ * only way to the issues was at the bottom of Help, and the form asked for
+ * five versions the person had to look up. Nothing is sent: the person reads
+ * the form on GitHub, completes it, and submits it or not.
+ */
+export const ReportRunLink: React.FC<ReportRunLinkProps> = ({ facts, testId, className }) => {
+  const { t } = useTranslation();
+  const host = useBridgeQuery<ReportHost>('report:context', undefined, {
+    timeoutMs: HOST_ANSWER_MS,
+  });
+  const href = issueUrlOf(facts, host.data ?? {}, __APP_VERSION__);
+  return (
+    <p className={cn('text-xs text-text-secondary', className)} data-testid={testId}>
+      <OutLink href={href} testId={`${testId}-link`}>
+        {t('report.thisRun')}
+      </OutLink>{' '}
+      {t('report.thisRunNote')}
+    </p>
+  );
+};
+
+/** Props of {@link ReviewOnceLine}. */
+export interface ReviewOnceLineProps {
+  /** The run that worked: the line stays under it when its results are drawn again. */
+  runId: string;
+  testId: string;
+}
+
+/** The runs this panel was told to say the line under: their results are drawn again on return. */
+const offeredRuns = new Set<string>();
+
+/**
+ * "Worked on your org?", with where to say it: once on the machine, under
+ * the first fill that worked. The extension answers yes to the first ask and
+ * records it in its global state, on the machine; every ask after it, from
+ * any panel or window, is answered no. Nothing is sent.
+ */
+export const ReviewOnceLine: React.FC<ReviewOnceLineProps> = ({ runId, testId }) => {
+  const { t } = useTranslation();
+  const offeredBefore = offeredRuns.has(runId);
+  const claim = useBridgeQuery<{ offer: boolean }>('report:review:claim', undefined, {
+    skip: offeredBefore,
+  });
+  const offered = offeredBefore || claim.data?.offer === true;
+  useEffect(() => {
+    if (offered) offeredRuns.add(runId);
+  }, [offered, runId]);
+  if (!offered) return null;
+  return (
+    <p className="text-xs text-text-secondary" data-testid={testId}>
+      {t('report.worked')}{' '}
+      <OutLink href={DISCUSSIONS_URL} testId={`${testId}-discussions`}>
+        {t('report.discussions')}
+      </OutLink>
+      {' · '}
+      <OutLink href={MARKETPLACE_REVIEW_URL} testId={`${testId}-marketplace`}>
+        {t('report.marketplace')}
+      </OutLink>
+    </p>
+  );
+};

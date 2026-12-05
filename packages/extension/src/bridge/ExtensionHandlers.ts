@@ -108,6 +108,7 @@ import { wireHasFilledContext } from '../modules/audit/hasFilledContext.js';
 import { SmartActionHandler } from './handlers/SmartActionHandler.js';
 import { ExecutionHandler } from './handlers/ExecutionHandler.js';
 import { I18nHandler } from './handlers/I18nHandler.js';
+import { ReportHandler } from './handlers/ReportHandler.js';
 import type { BackgroundOperationRegistry } from '../core/engine/BackgroundOperationRegistry.js';
 import { SyncConfigStore } from '../modules/sync/SyncConfigStore.js';
 import { runPipelineSync, syncGuardVerdict } from './handlers/pipelineSync.js';
@@ -239,6 +240,7 @@ export class ExtensionHandlers {
   private readonly reportsHandler: ReportsHandler;
   private readonly smartActionHandler: SmartActionHandler;
   private readonly i18nHandler: I18nHandler;
+  private readonly reportHandler: ReportHandler;
   private readonly syncHistoryStore: SyncHistoryStore;
   private executionHandler?: ExecutionHandler;
   /** Where background runs register; a pipeline's Sync step cancels its run through it. */
@@ -433,6 +435,7 @@ export class ExtensionHandlers {
     this.reportsHandler = new ReportsHandler(this.handlerDeps);
     this.smartActionHandler = new SmartActionHandler(this.handlerDeps);
     this.i18nHandler = new I18nHandler(this.handlerDeps, deps.localesDir);
+    this.reportHandler = new ReportHandler(this.handlerDeps);
     // A pipeline's Backup, Compare and Pre-check steps run the flows these
     // handlers run for their own panels — the same instances, so a snapshot a
     // pipeline takes waits on the org lock a snapshot from the DataOps page
@@ -1137,6 +1140,9 @@ export class ExtensionHandlers {
 
     // i18n (lazy locale loading — packaged locale JSONs served over the bridge)
     route(['i18n:locale'], this.i18nHandler);
+
+    // "Report this run": what the bug form asks of the host; the review asked once.
+    route(['report:context', 'report:review:claim'], this.reportHandler);
 
     // Seed
     route(

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import i18n from '../../i18n';
 import { ErrorBanner } from './ErrorBanner';
@@ -208,6 +208,86 @@ describe('ErrorBanner', () => {
     it('says nothing more of a message it knows nothing of', () => {
       render(<ErrorBanner message="Bridge query timed out" code="UNKNOWN" />);
       expect(screen.queryByTestId('error-hint')).toBeNull();
+    });
+  });
+
+  describe('Report this run', () => {
+    // The report is a part of its own, fetched the first time a banner draws it.
+    beforeAll(async () => {
+      await import('./RunReport');
+    });
+
+    /*
+     * An org's error as it comes: a record Id, a username, an org alias and
+     * an account's name in its words. The Ids are of the documentation's
+     * `xx` pod.
+     */
+    const hostile =
+      'REQUIRED_FIELD_MISSING: Required fields are missing: [Name] on 001xx000003DGb2AAG ' +
+      'for jane.doe@example.com in acme-uat (Northwind Holdings)';
+
+    it('offers the bug form under the error of a run, filled with its module and its code', async () => {
+      render(
+        <ErrorBanner
+          message={hostile}
+          code={null}
+          module="seed"
+          report={{ module: 'Seed', outcome: 'failed', orgType: 'Sandbox' }}
+          data-testid="quick-seed-error"
+        />,
+      );
+      const link = await screen.findByTestId('quick-seed-error-report-link');
+      expect(link.textContent).toContain(i18n.t('report.thisRun'));
+      expect(link.getAttribute('target')).toBe('_blank');
+      const url = new URL(link.getAttribute('href') ?? '');
+      expect(`${url.origin}${url.pathname}`).toBe(
+        'https://github.com/StephaneBerthoz/sandforge/issues/new',
+      );
+      expect(url.searchParams.get('module')).toBe('Seed');
+      expect(url.searchParams.get('orgtype')).toBe('Sandbox');
+      expect(url.searchParams.get('title')).toBe('[Bug]: Seed run failed (REQUIRED_FIELD_MISSING)');
+    });
+
+    it('puts nothing of the message in the address', async () => {
+      render(
+        <ErrorBanner
+          message={hostile}
+          code={null}
+          report={{ module: 'Seed', outcome: 'failed' }}
+        />,
+      );
+      const href = (await screen.findByTestId('error-banner-report-link')).getAttribute('href');
+      const readable = decodeURIComponent((href ?? '').replace(/\+/g, ' '));
+      for (const word of [
+        '001xx000003DGb2AAG',
+        'jane',
+        'example.com',
+        'acme',
+        'Northwind',
+        '[Name]',
+      ]) {
+        expect(readable).not.toContain(word);
+      }
+    });
+
+    it('takes the code the host sent with the error', async () => {
+      render(
+        <ErrorBanner
+          message="The run stopped."
+          code="SYNC_TARGET_UNWRITABLE"
+          report={{ module: 'Sync', outcome: 'refused' }}
+        />,
+      );
+      const href = (await screen.findByTestId('error-banner-report-link')).getAttribute('href');
+      expect(new URL(href ?? '').searchParams.get('title')).toBe(
+        '[Bug]: Sync run refused (SYNC_TARGET_UNWRITABLE)',
+      );
+    });
+
+    it('offers nothing under an error that is not a run’s', () => {
+      render(<ErrorBanner message={hostile} code={null} />);
+      expect(screen.queryByTestId('error-banner-report')).toBeNull();
+      expect(screen.queryByText(i18n.t('report.thisRun'))).toBeNull();
     });
   });
 });

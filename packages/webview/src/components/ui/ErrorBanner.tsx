@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Check, Copy } from 'lucide-react';
 import { bannerHintOf, type ErrorHintModule } from '@sandforge/shared';
 import { cn } from '../../theme';
+import type { RunReportFacts } from '../../utils/issueUrl';
 import { ErrorExplanation } from './ErrorExplanation';
+import { ReportRunLink } from './runReportParts';
 
 /** ErrorBanner component props. */
 export interface ErrorBannerProps {
@@ -19,6 +21,13 @@ export interface ErrorBannerProps {
   code?: string | null;
   /** The module the banner is in, whose wording of a hint differs: Forge's or Seed's. */
   module?: ErrorHintModule;
+  /**
+   * The run the error ended, when the banner says a run failed or was
+   * refused: the banner then offers "Report this run", the bug form filled
+   * with the run's module, its org's type and the error's code. Never the
+   * message, which holds the org's values. Left out, no report is offered.
+   */
+  report?: Omit<RunReportFacts, 'code' | 'codesRead'>;
   onDismiss?: () => void;
   className?: string;
   'data-testid'?: string;
@@ -29,6 +38,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
   message,
   code,
   module,
+  report,
   onDismiss,
   className,
   'data-testid': testId = 'error-banner',
@@ -50,6 +60,13 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
   const hint = useMemo(
     () => (code === undefined ? null : bannerHintOf(message, code, module)),
     [message, code, module],
+  );
+
+  /* What the report may say of the error: the code the host sent, and the one
+     the catalogue read in the message. The message itself stays out. */
+  const reported = useMemo<RunReportFacts | undefined>(
+    () => report && { ...report, code, codesRead: hint?.code ? [hint.code] : [] },
+    [report, code, hint],
   );
 
   /* Salesforce errors are the payload of a bug report: retyping one by hand
@@ -118,6 +135,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
         </div>
       </div>
       {hint && <ErrorExplanation hint={hint} className="text-xs" />}
+      {reported && <ReportRunLink facts={reported} testId={`${testId}-report`} />}
     </div>
   );
 };

@@ -28,7 +28,7 @@ Under the templates, **Test data for an Agentforce agent** writes a business sce
 1. Navigate to **Seed** from the sidebar
 2. Pick a template from the gallery -- **CRM Starter**, marked _Start here_ and listed first, fits a Developer Edition's 5 MB -- check its record counts and the org, and press **Start seeding**; or pick one of the other ways under it: **Generate data**, **CSV Upload**, or **Copy records from another org**
 3. Follow the guided wizard of the way you chose
-4. View results with per-object record counts and error details: **Generate data**'s results add **Save as Template** and **Export as CSV**, and **Copy records from another org**'s add **Export ID Mapping**
+4. View results with per-object record counts and error details: **Generate data**'s results add **Save as Template** and **Export as CSV**, and **Copy records from another org**'s add **Export ID Mapping**. A template run that failed or partly failed adds **Report this run**: the repository's bug form, opened in your browser with the versions, the org's type, the error codes and the counts by object filled in -- never a value, an Id, an alias, a username or a custom object's name -- and sent only if you submit it. The first template run that works on a machine asks once, **Worked on your org?**
 
 ## Seed Modes
 

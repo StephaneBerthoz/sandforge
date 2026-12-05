@@ -138,6 +138,41 @@ export interface WhatsNewShowMessage extends BaseMessage {
   };
 }
 
+/**
+ * What a run's "Report this run" link fills the bug form with, of the
+ * extension host: VS Code's version, the system the host runs on, the first
+ * line of `sf --version`. Asked by the link as it shows; nothing of an org.
+ */
+export interface ReportContextRequest extends BaseMessage {
+  type: 'report:context';
+}
+
+/**
+ * Each field only when it has the shape the bug form asks for, left out
+ * otherwise: `sfcli` when the CLI answered, `os` on the three systems the
+ * form lists.
+ */
+export interface ReportContextResponse extends BaseMessage {
+  type: 'report:context:response';
+  payload: { vscode?: string; os?: 'Windows' | 'macOS' | 'Linux'; sfcli?: string };
+}
+
+/**
+ * Asked as a fill succeeds: whether to say, once on this machine, "Worked on
+ * your org?". The first ask is answered yes and recorded on the machine, in
+ * the editor's global state; every ask after it, from any panel, is answered
+ * no. Nothing is sent anywhere.
+ */
+export interface ReviewOfferClaimRequest extends BaseMessage {
+  type: 'report:review:claim';
+}
+
+/** `offer` once per machine; `false` where the extension has nowhere to record it was asked. */
+export interface ReviewOfferClaimResponse extends BaseMessage {
+  type: 'report:review:claim:response';
+  payload: { offer: boolean };
+}
+
 /** Telemetry management */
 export interface TelemetryStatusRequest extends BaseMessage {
   type: 'telemetry:status';

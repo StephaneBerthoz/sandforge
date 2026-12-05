@@ -6,11 +6,21 @@
 const RETIRED_ONBOARDING_KEY = 'sandforge.onboardingCompleted';
 
 /**
+ * The version that asked, once on this machine, whether a fill that worked
+ * deserved a word in Discussions or on the Marketplace. Kept in the global
+ * state, which stays on the machine: the answer is never sent anywhere.
+ */
+const REVIEW_ASKED_KEY = 'sandforge.reviewAsked';
+
+/**
  * OnboardingService tracks whether the "What's New" panel should be shown
- * after an update.
+ * after an update, and whether the review was asked on this machine.
  */
 export class OnboardingService {
   private static VERSION_KEY = 'sandforge.lastVersion';
+
+  /** Set as an ask is answered yes, before the global state has kept it. */
+  private reviewClaimed = false;
 
   private readonly globalStateGet: (key: string) => string | undefined;
   private readonly globalStateUpdate: (key: string, value: string | undefined) => Thenable<void>;
@@ -46,6 +56,25 @@ export class OnboardingService {
   /** Store the current version as last seen version. */
   async markVersionSeen(version: string): Promise<void> {
     await this.globalStateUpdate(OnboardingService.VERSION_KEY, version);
+  }
+
+  /**
+   * Whether to say "Worked on your org?" now: yes the first time on the
+   * machine, recorded at once, and no ever after, from any window. Two asks
+   * at once get one yes. A global state that will not keep the answer is
+   * answered no: asked now, the line would be asked again at the next start.
+   *
+   * @param version - The extension's version, recorded as the one that asked.
+   */
+  async claimReviewOffer(version: string): Promise<boolean> {
+    if (this.reviewClaimed || this.globalStateGet(REVIEW_ASKED_KEY) !== undefined) return false;
+    this.reviewClaimed = true;
+    try {
+      await this.globalStateUpdate(REVIEW_ASKED_KEY, version);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**

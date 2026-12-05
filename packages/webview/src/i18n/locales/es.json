@@ -10490,5 +10490,12 @@
   "readAs": {
     "bounded": "El usuario con el que SandForge lee {{org}} no tiene el permiso View All Data: lo que ese usuario no ve no se cuenta ni se copia.",
     "unread": "Permisos no leídos: no se sabe si el usuario con el que SandForge lee {{org}} tiene el permiso View All Data ({{reason}}). Sin él, lo que ese usuario no ve no se cuenta ni se copia."
+  },
+  "report": {
+    "thisRun": "Informar de esta ejecución",
+    "thisRunNote": "GitHub abre su formulario de error con las versiones, los recuentos y los códigos de error; no se envía nada hasta que usted lo envíe.",
+    "worked": "¿Funcionó en su org?",
+    "discussions": "Dígalo en Discussions",
+    "marketplace": "Valore SandForge en el Marketplace"
   }
 }

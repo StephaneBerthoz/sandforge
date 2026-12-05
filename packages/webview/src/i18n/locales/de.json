@@ -10490,5 +10490,12 @@
   "readAs": {
     "bounded": "Der Benutzer, mit dem SandForge {{org}} liest, hat die Berechtigung View All Data nicht: Was dieser Benutzer nicht sieht, wird weder gezählt noch kopiert.",
     "unread": "Berechtigungen nicht gelesen: Ob der Benutzer, mit dem SandForge {{org}} liest, die Berechtigung View All Data hat, ist nicht bekannt ({{reason}}). Ohne sie wird, was dieser Benutzer nicht sieht, weder gezählt noch kopiert."
+  },
+  "report": {
+    "thisRun": "Diesen Lauf melden",
+    "thisRunNote": "GitHub öffnet sein Fehlerformular mit Versionen, Anzahlen und Fehlercodes; nichts wird gesendet, bevor Sie es absenden.",
+    "worked": "Hat es in Ihrer Org funktioniert?",
+    "discussions": "Sagen Sie es in Discussions",
+    "marketplace": "Bewerten Sie SandForge im Marketplace"
   }
 }

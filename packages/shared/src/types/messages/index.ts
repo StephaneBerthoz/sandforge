@@ -524,6 +524,10 @@ import type {
   TelemetryStatusResponse,
   TelemetryToggleRequest,
   TelemetryToggleResponse,
+  ReportContextRequest,
+  ReportContextResponse,
+  ReviewOfferClaimRequest,
+  ReviewOfferClaimResponse,
   ConfigExportRequest,
   ConfigExportResponse,
   ConfigImportRequest,
@@ -921,6 +925,8 @@ export type WebViewToExtensionMessage =
   | AnonymizationModeAskRequest
   | TelemetryStatusRequest
   | TelemetryToggleRequest
+  | ReportContextRequest
+  | ReviewOfferClaimRequest
   | ConfigExportRequest
   | ConfigImportRequest
   | ConfigCategoriesRequest
@@ -1268,6 +1274,8 @@ export type ExtensionToWebViewMessage =
   | WhatsNewShowMessage
   | TelemetryStatusResponse
   | TelemetryToggleResponse
+  | ReportContextResponse
+  | ReviewOfferClaimResponse
   | ConfigExportResponse
   | ConfigImportResponse
   | ConfigCategoriesResponse

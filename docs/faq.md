@@ -50,6 +50,8 @@ A failure is not sent when a built-in table of common Salesforce error codes alr
 
 Monitor's anomaly scan sends nothing. Telemetry is off by default and, turned on, only writes error reports to a local log. The [MCP server](mcp.md) that runs the command-line scripts for an AI agent sends nothing itself: it answers the agent's client, and what its tools answer -- counts, record Ids, the names of the users who last changed records, the org's words in a refusal -- goes wherever that client sends it, to the agent's model, whatever these settings say.
 
+**Report this run**, under a Seed template run that failed or partly failed, opens the repository's bug form on GitHub in your browser, filled with the extension's, VS Code's and the CLI's versions, the system, the module, the org's type, the error codes and the records written and failed by object: no value, record Id, org alias, username or custom object name, and nothing of the error's message. SandForge sends nothing; the form goes only if you submit it on GitHub. To fill the CLI's version, the extension runs `sf --version` once per window. The first template run that works on a machine asks once, **Worked on your org?**, with a link to Discussions and one to the Marketplace; VS Code's global state keeps, on the machine, that it was asked, and it is never asked again.
+
 ### How do I update SandForge?
 
 VSCode auto-updates extensions from the Marketplace. For manual updates, go to Extensions (`Ctrl+Shift+X`), find SandForge, and click Update. If you installed from a `.vsix` file, download the latest version and reinstall.

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
@@ -945,6 +945,188 @@ describe('QuickSeedFlow', () => {
       expect(summary.textContent).toContain('Cancelled');
       expect(summary.textContent).not.toContain('Partially Complete');
     });
+
+    describe('Report this run, and the review asked once', () => {
+      // Both are a part of their own, fetched the first time the results draw one.
+      beforeAll(async () => {
+        await import('../../components/ui/RunReport');
+      });
+
+      /** The query of the report link once it is drawn. */
+      async function reportQuery(): Promise<URLSearchParams> {
+        const link = await screen.findByTestId('quick-seed-result-report-link');
+        return new URL(link.getAttribute('href') ?? '').searchParams;
+      }
+
+      const partly: SeedExecutionResult = {
+        ...mockExecutionResult,
+        operationId: 'op-partly',
+        status: 'partial',
+        objectResults: [
+          {
+            objectApiName: 'Account',
+            recordsCreated: 50,
+            recordsFailed: 0,
+            createdIds: [fakeId('001', 1)],
+            errors: [],
+          },
+          {
+            objectApiName: 'Contact',
+            recordsCreated: 47,
+            recordsFailed: 3,
+            createdIds: [],
+            errors: [
+              'REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]',
+              'FIELD_CUSTOM_VALIDATION_EXCEPTION: Jane Doe (jane.doe@example.com) already owns 001xx000003DGb2AAG',
+              'NORTHWIND_HOLDINGS: refused by the org of acme-uat',
+            ],
+          },
+        ],
+        totalRecordsCreated: 97,
+        totalRecordsFailed: 3,
+      };
+
+      it('offers to report a run that partly failed, with its counts by object and the codes the catalogue explains', async () => {
+        render(
+          <QuickSeedFlow quickSeed={{ ...results, executionResult: partly }} orgs={mockOrgs} />,
+        );
+        const query = await reportQuery();
+        expect(query.get('template')).toBe('bug_report.yml');
+        expect(query.get('module')).toBe('Seed');
+        expect(query.get('orgtype')).toBe('Sandbox');
+        expect(query.get('title')).toBe('[Bug]: Seed run partly failed');
+        expect(query.get('actual')).toContain('- Account: written 50, failed 0');
+        expect(query.get('actual')).toContain(
+          '- Contact: written 47, failed 3 (REQUIRED_FIELD_MISSING, FIELD_CUSTOM_VALIDATION_EXCEPTION)',
+        );
+        const readable = decodeURIComponent(
+          (screen.getByTestId('quick-seed-result-report-link').getAttribute('href') ?? '').replace(
+            /\+/g,
+            ' ',
+          ),
+        );
+        for (const word of ['Jane', 'jane', '001xx', 'NORTHWIND', 'acme', 'dev1', 'user@dev1']) {
+          expect(readable).not.toContain(word);
+        }
+      });
+
+      it('offers to report a run that failed', async () => {
+        render(
+          <QuickSeedFlow
+            quickSeed={{
+              ...results,
+              executionResult: { ...partly, operationId: 'op-failed', status: 'failure' },
+            }}
+            orgs={mockOrgs}
+          />,
+        );
+        expect((await reportQuery()).get('title')).toBe('[Bug]: Seed run failed');
+      });
+
+      it('offers no report under a run that worked, nor under one a cancel stopped', async () => {
+        const { unmount } = render(
+          <QuickSeedFlow
+            quickSeed={{
+              ...results,
+              executionResult: { ...partly, operationId: 'op-cancelled', cancelled: true },
+            }}
+            orgs={mockOrgs}
+          />,
+        );
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(screen.queryByTestId('quick-seed-result-report')).toBeNull();
+        unmount();
+
+        render(<QuickSeedFlow quickSeed={results} orgs={mockOrgs} />);
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(screen.queryByTestId('quick-seed-result-report')).toBeNull();
+      });
+
+      it('asks the extension, under a fill that worked, whether to say once that it can be told', async () => {
+        render(
+          <QuickSeedFlow
+            quickSeed={{
+              ...results,
+              executionResult: { ...mockExecutionResult, operationId: 'op-worked' },
+            }}
+            orgs={mockOrgs}
+          />,
+        );
+        await vi.waitFor(() => expect(posted('report:review:claim')).toHaveLength(1));
+        expect(screen.queryByTestId('quick-seed-result-review')).toBeNull();
+
+        const [asked] = posted('report:review:claim') as unknown as Array<{ id: string }>;
+        act(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                id: 'resp-claim',
+                type: 'report:review:claim:response',
+                timestamp: Date.now(),
+                correlationId: asked.id,
+                payload: { offer: true },
+              },
+            }),
+          );
+        });
+        const line = await screen.findByTestId('quick-seed-result-review');
+        expect(line.textContent).toContain(en.report.worked);
+        expect(screen.getByTestId('quick-seed-result-review-discussions')).toBeDefined();
+        expect(screen.getByTestId('quick-seed-result-review-marketplace')).toBeDefined();
+      });
+
+      it('asks nothing under a run that did not work, nor under one that wrote nothing', async () => {
+        mockPostMessage.mockClear();
+        const { unmount } = render(
+          <QuickSeedFlow quickSeed={{ ...results, executionResult: partly }} orgs={mockOrgs} />,
+        );
+        await screen.findByTestId('quick-seed-result-report-link');
+        unmount();
+        render(
+          <QuickSeedFlow
+            quickSeed={{
+              ...results,
+              executionResult: {
+                ...mockExecutionResult,
+                operationId: 'op-nothing',
+                objectResults: [],
+                totalRecordsCreated: 0,
+              },
+            }}
+            orgs={mockOrgs}
+          />,
+        );
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(posted('report:review:claim')).toEqual([]);
+      });
+    });
+  });
+
+  it('offers to report the run its error ended, with nothing of the error’s words', async () => {
+    await import('../../components/ui/RunReport');
+    render(
+      <QuickSeedFlow
+        quickSeed={{
+          ...baseQuickSeed,
+          phase: 'executing',
+          selectedTemplate: mockTemplate,
+          selectedOrgId: 'org-1',
+          error: 'STORAGE_LIMIT_EXCEEDED: storage limit exceeded for jane.doe@example.com',
+        }}
+        orgs={mockOrgs}
+      />,
+    );
+    const link = await screen.findByTestId('quick-seed-error-report-link');
+    const query = new URL(link.getAttribute('href') ?? '').searchParams;
+    expect(query.get('title')).toBe('[Bug]: Seed run failed (STORAGE_LIMIT_EXCEEDED)');
+    expect(query.get('orgtype')).toBe('Sandbox');
+    expect(link.getAttribute('href')).not.toContain('jane');
   });
 
   it('shows error banner when error is set', () => {

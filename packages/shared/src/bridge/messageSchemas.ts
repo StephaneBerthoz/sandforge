@@ -619,6 +619,11 @@ const SettingsMessages = [
   msg('telemetry:status:response'),
   msg('telemetry:toggle'),
   msg('telemetry:toggle:response'),
+  // What "Report this run" fills the bug form with, of the host; the review asked once.
+  msg('report:context'),
+  msg('report:context:response'),
+  msg('report:review:claim'),
+  msg('report:review:claim:response'),
   // The question a run started from the panel asks while the mode is `ask`.
   msg('anonymization:mode:ask'),
   msg('anonymization:mode:ask:response'),

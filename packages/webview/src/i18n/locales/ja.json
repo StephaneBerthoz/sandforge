@@ -9786,5 +9786,12 @@
   "readAs": {
     "bounded": "SandForge が {{org}} を読み取るユーザーには View All Data 権限がありません。このユーザーに見えないレコードは、数えられずコピーもされません。",
     "unread": "権限を読み取れませんでした。SandForge が {{org}} を読み取るユーザーに View All Data 権限があるかは不明です（{{reason}}）。この権限がない場合、このユーザーに見えないレコードは、数えられずコピーもされません。"
+  },
+  "report": {
+    "thisRun": "この実行を報告",
+    "thisRunNote": "GitHub のバグ報告フォームが、バージョン・件数・エラーコードを入力した状態で開きます。送信するまで何も送られません。",
+    "worked": "お使いの組織でうまく動きましたか？",
+    "discussions": "Discussions で伝える",
+    "marketplace": "Marketplace で SandForge を評価する"
   }
 }

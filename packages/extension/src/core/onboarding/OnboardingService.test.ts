@@ -61,6 +61,50 @@ describe('OnboardingService', () => {
     });
   });
 
+  describe('claimReviewOffer', () => {
+    it('answers yes the first time on the machine, and records it in the global state', async () => {
+      expect(await service.claimReviewOffer('1.89.0')).toBe(true);
+      expect(store.get('sandforge.reviewAsked')).toBe('1.89.0');
+    });
+
+    it('answers no once it was asked, by this window or by another', async () => {
+      await service.claimReviewOffer('1.89.0');
+      expect(await service.claimReviewOffer('1.89.0')).toBe(false);
+
+      const another = new OnboardingService({
+        get: (key: string) => store.get(key),
+        update: mockUpdate,
+      });
+      expect(await another.claimReviewOffer('1.90.0')).toBe(false);
+      expect(store.get('sandforge.reviewAsked')).toBe('1.89.0');
+    });
+
+    it('answers yes to one of two asks made at once, before the global state has kept the first', async () => {
+      mockUpdate.mockImplementation(async (key: string, value: string | undefined) => {
+        await Promise.resolve();
+        if (value === undefined) store.delete(key);
+        else store.set(key, value);
+      });
+      const answers = await Promise.all([
+        service.claimReviewOffer('1.89.0'),
+        service.claimReviewOffer('1.89.0'),
+      ]);
+      expect(answers.filter(Boolean)).toHaveLength(1);
+    });
+
+    it('answers no when the global state would not keep it, rather than ask again later', async () => {
+      mockUpdate.mockRejectedValueOnce(new Error('storage closed'));
+      expect(await service.claimReviewOffer('1.89.0')).toBe(false);
+    });
+
+    it('is kept when the retired state is dropped', async () => {
+      await service.claimReviewOffer('1.89.0');
+      store.set('sandforge.onboardingCompleted', 'true');
+      await service.dropRetiredState();
+      expect(store.get('sandforge.reviewAsked')).toBe('1.89.0');
+    });
+  });
+
   describe('dropRetiredState', () => {
     it('removes the finished tour flag an earlier version wrote, which nothing reads', async () => {
       store.set('sandforge.onboardingCompleted', 'true');

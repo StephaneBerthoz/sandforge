@@ -27,6 +27,8 @@ import { typedCount, templateWithCounts } from './templateCounts';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { SeedFitProposalCard, SeedFitResultLine } from './SeedFitProposal';
+import { ReportRunLink, ReviewOnceLine } from '../../components/ui/runReportParts';
+import { reportedObjectsOf } from '../../utils/issueUrl';
 import { orgDisplayName } from '@sandforge/shared';
 
 /** Props for the QuickSeedFlow component. */
@@ -123,6 +125,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
           message={quickSeed.error}
           code={null}
           module="seed"
+          report={{ module: 'Seed', outcome: 'failed', orgType: runOrg?.orgType }}
           onDismiss={() => quickSeed.setError(null)}
           data-testid="quick-seed-error"
         />
@@ -416,6 +419,30 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
                   {t('seed.seedAgain')}
                 </Button>
               </div>
+
+              {/* A run that did not do all it set out to, reported in a click with
+                  its counts and codes; a fill that worked, asked about once. */}
+              {!quickSeed.executionResult.cancelled &&
+                quickSeed.executionResult.status !== 'success' && (
+                  <ReportRunLink
+                    facts={{
+                      module: 'Seed',
+                      outcome:
+                        quickSeed.executionResult.status === 'partial' ? 'partial' : 'failed',
+                      orgType: runOrg?.orgType,
+                      objects: reportedObjectsOf(quickSeed.executionResult.objectResults),
+                    }}
+                    testId="quick-seed-result-report"
+                  />
+                )}
+              {!quickSeed.executionResult.cancelled &&
+                quickSeed.executionResult.status === 'success' &&
+                quickSeed.executionResult.totalRecordsCreated > 0 && (
+                  <ReviewOnceLine
+                    runId={quickSeed.executionResult.operationId}
+                    testId="quick-seed-result-review"
+                  />
+                )}
 
               {/* The org as the template filled it, kept before the testers start. */}
               <TakeCheckpointNow

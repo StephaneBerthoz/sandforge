@@ -10490,5 +10490,12 @@
   "readAs": {
     "bounded": "The user SandForge reads {{org}} as has no View All Data: what that user cannot see is neither counted nor copied.",
     "unread": "Permissions not read: whether the user SandForge reads {{org}} as has View All Data is not known ({{reason}}). Without it, what that user cannot see is neither counted nor copied."
+  },
+  "report": {
+    "thisRun": "Report this run",
+    "thisRunNote": "GitHub opens its bug form filled with versions, counts and error codes; nothing is sent until you submit it.",
+    "worked": "Worked on your org?",
+    "discussions": "Say it in Discussions",
+    "marketplace": "Rate SandForge on the Marketplace"
   }
 }
