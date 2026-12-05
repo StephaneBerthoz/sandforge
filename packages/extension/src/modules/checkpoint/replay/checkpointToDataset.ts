@@ -1401,6 +1401,8 @@ export async function checkpointToDataset(
             createable: field.createable,
             ...(field.updateable !== undefined ? { updateable: field.updateable } : {}),
             ...(length !== undefined ? { length } : {}),
+            // Held unique, a masked field takes a pseudonym per value (`replayMasking.ts`).
+            ...(field.unique === true ? { unique: true } : {}),
           };
         }),
       classifications?.get(objectApiName)?.fields ?? new Map(),
