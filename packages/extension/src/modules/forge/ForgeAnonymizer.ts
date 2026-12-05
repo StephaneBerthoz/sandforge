@@ -290,6 +290,13 @@ function shortTextsOfRun(
 /** The parts of an address the org may hold to a list of its own: a state, a country, their codes. */
 export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)$/;
 
+/** The categories whose values a short text is read for: what the run writes a value over. */
+const SHORT_TEXT_KNOWN: ReadonlySet<ForgeAnonymizationCategory> = new Set([
+  'name',
+  'email',
+  'phone',
+]);
+
 /** What Salesforce takes as an address in an email field. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -554,9 +561,9 @@ export class ForgeAnonymizer {
    * and identifiers it holds replaced, and the values the row's other fields
    * held replaced by what the run wrote there, then held to the length
    * `fields` gives it, cut at a word. The texts a request names to redact are
-   * redacted so in any mode, and nothing else is; so are the short texts it
-   * names (`texts`), a word alone only where it proves to be personal data
-   * (`redactShortText`).
+   * redacted so in any mode, and nothing else is. The short texts it names
+   * (`texts`) have replaced what proves to be personal data alone
+   * (`redactShortText`), the name, email and phone of the row known.
    */
   private everythingOverrides(
     request: ForgeAnonymizeRequest,
@@ -576,14 +583,24 @@ export class ForgeAnonymizer {
     );
     if (texts.length === 0 && short.length === 0) return;
     const redacted = new Set([...texts, ...short.map((field) => field.name)]);
-    const known: KnownValue[] = request.fields
-      .filter((field) => !redacted.has(field.name))
-      .flatMap((field) => {
-        const held = original[field.name];
-        if (typeof held !== 'string' || held.trim() === '') return [];
-        const now = written[field.name];
-        return [{ original: held, masked: typeof now === 'string' ? now : null }];
-      });
+    const knownOf = (fields: readonly PIIFieldInfo[]): KnownValue[] =>
+      fields
+        .filter((field) => !redacted.has(field.name))
+        .flatMap((field) => {
+          const held = original[field.name];
+          if (typeof held !== 'string' || held.trim() === '') return [];
+          const now = written[field.name];
+          return [{ original: held, masked: typeof now === 'string' ? now : null }];
+        });
+    const known = knownOf(request.fields);
+    // A short text is read for the name, the email and the phone the run
+    // wrote over, and for no part of the address: the city "Nice" took
+    // "Nice to meet you" for the record's, and a code a word of any text.
+    const knownToShort = knownOf(
+      request.fields.filter((field) =>
+        SHORT_TEXT_KNOWN.has(this.categorizeField(field.name, field.type, field.classification)),
+      ),
+    );
     const digest = (input: string): string =>
       createHmac('sha256', this.redactionKey).update(input).digest('hex');
     for (const name of texts) {
@@ -600,7 +617,7 @@ export class ForgeAnonymizer {
     // does not hold stays out of the row, which writes no field it lacks.
     for (const field of short) {
       written[field.name] = redactShortText(original[field.name] as string, {
-        known,
+        known: knownToShort,
         digest,
         length: field.length,
       });

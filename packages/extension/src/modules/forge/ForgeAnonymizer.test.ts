@@ -922,6 +922,59 @@ describe('ForgeAnonymizer', () => {
       expect(asked).toBe(1);
     });
 
+    it('reads a short text for the name, the email and the phone the run wrote over, never for a code or a city of the address', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [
+          {
+            FirstName: 'Ottoline',
+            LastName: 'Quenneville',
+            MailingCity: 'Nice',
+            MailingStateCode: 'OR',
+            MailingCountryCode: 'IT',
+            OtherStateCode: 'IN',
+            OtherCountryCode: 'DE',
+            Department: 'IT',
+            Title: 'VP in charge of sales or marketing',
+            Division__c: 'Directeur de la communication',
+            Greeting__c: 'Nice to meet you',
+            Region__c: 'IT',
+            Reference__c: 'Ottoline Quenneville',
+          },
+        ],
+        sourceIds: ['003000000000001AAA'],
+        fields: [
+          ...NAMES,
+          { name: 'MailingCity', type: 'string', length: 40 },
+          { name: 'MailingStateCode', type: 'string', length: 10 },
+          { name: 'MailingCountryCode', type: 'string', length: 10 },
+          { name: 'OtherStateCode', type: 'string', length: 10 },
+          { name: 'OtherCountryCode', type: 'string', length: 10 },
+        ],
+        methods: {},
+        everything: true,
+        texts: [
+          { name: 'Department', type: 'string', length: 80 },
+          { name: 'Title', type: 'string', length: 128 },
+          { name: 'Division__c', type: 'string', length: 80 },
+          { name: 'Greeting__c', type: 'string', length: 80 },
+          { name: 'Region__c', type: 'string', length: 2 },
+          { name: 'Reference__c', type: 'string', length: 80 },
+        ],
+      });
+
+      // The city took a made-up one, the codes were emptied: none is the record's in a short text.
+      expect(row.MailingCity).not.toBe('Nice');
+      expect(row.MailingCountryCode).toBeNull();
+      expect(row.Department).toBe('IT');
+      expect(row.Title).toBe('VP in charge of sales or marketing');
+      expect(row.Division__c).toBe('Directeur de la communication');
+      expect(row.Greeting__c).toBe('Nice to meet you');
+      expect(row.Region__c).toBe('IT');
+      // The record's name is, as the run wrote it.
+      expect(row.Reference__c).toBe(`${String(row.FirstName)} ${String(row.LastName)}`);
+    });
+
     it('says what it reads short texts for, what it does not recognize there, and what finds it', () => {
       expect(SHORT_TEXTS_LINE).toMatch(/^anonymize, mode everything: /);
       expect(SHORT_TEXTS_LINE).toContain('a name the record does not hold stays as written');

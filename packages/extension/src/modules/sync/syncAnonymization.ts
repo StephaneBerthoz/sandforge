@@ -41,11 +41,13 @@
  * - any other text the detector or the classification names: each digit and
  *   letter redrawn, the shape kept; a date: shifted, as the whole dataset is;
  *   a number or a picklist: emptied;
- * - a short text no rule names (`shortTextsOf`): read for the personal data
- *   it holds and redacted where it stands, as a long text is, a word alone
- *   only where it proves to be personal data (`redactShortText`). Never one
- *   the write matches on, the target holds unique or a constant mapping
- *   writes; and a name the row does not hold stays as written.
+ * - a short text no rule names (`shortTextsOf`): what proves to be personal
+ *   data in it replaced where it stands, an address, an IBAN, a card or a
+ *   social security number whose check holds, a number written after its
+ *   country code, the row's name, email or phone (`redactShortText`); any
+ *   other code or number stays, and so does a name the row does not hold.
+ *   Never one the write matches on, the target holds unique or a constant
+ *   mapping writes.
  *
  * Nothing is written to the source: Sync writes the target only, and the
  * direction `target_to_source` is refused before any run.
@@ -388,6 +390,19 @@ export function syncAnonymizedFieldsOf(
 }
 
 /**
+ * The generators whose values a short text is read for: a name, a company,
+ * an email, a phone. No part of the address: the city "Nice" took "nice to
+ * meet" for the row's, and a postal code a reference's digits.
+ */
+const SHORT_TEXT_KNOWN: ReadonlySet<PseudonymGenerator> = new Set([
+  'firstName',
+  'lastName',
+  'companyName',
+  'email',
+  'phoneE164',
+]);
+
+/**
  * A pseudonym within the field's length. A long text is held to it by its
  * redaction, at a word (`redactText`).
  */
@@ -414,6 +429,8 @@ export function anonymizeSyncRow(
 ): number {
   const byKey = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
   const known: KnownValue[] = [];
+  /** What a short text is read for: the names, emails and phones the run wrote over. */
+  const knownToShort: KnownValue[] = [];
   const long: Array<[string, SyncAnonymizedField]> = [];
   let changed = 0;
   for (const key of Object.keys(row)) {
@@ -430,7 +447,11 @@ export function anonymizeSyncRow(
         : fit(pseudonyms.pseudonymize(field.treatment.generator, held), field.length);
     row[key] = now;
     if (typeof held === 'string') {
-      known.push({ original: held, masked: typeof now === 'string' && now !== '' ? now : null });
+      const value = { original: held, masked: typeof now === 'string' && now !== '' ? now : null };
+      known.push(value);
+      if (field.treatment !== 'empty' && SHORT_TEXT_KNOWN.has(field.treatment.generator)) {
+        knownToShort.push(value);
+      }
     }
     if (now !== held) changed++;
   }
@@ -446,7 +467,7 @@ export function anonymizeSyncRow(
     const field = short.get(key.toLowerCase());
     const held = row[key];
     if (!field || typeof held !== 'string' || held === '') continue;
-    const now = redactShortText(held, { known, digest, length: field.length });
+    const now = redactShortText(held, { known: knownToShort, digest, length: field.length });
     row[key] = now;
     if (now !== held) changed++;
   }

@@ -395,6 +395,35 @@ describe('anonymizeSyncRow', () => {
     anonymizeSyncRow(before, fields, pseudonyms, digest);
     expect(before.Reference__c).toBe('FR76 3000 6000 0112 3456 7890 189 Jane Doe');
   });
+
+  it('reads a short text for the name, the email and the phone the run wrote over, never for a part of the address', () => {
+    const texts = [
+      { name: 'Title', treatment: 'redact' as const, length: 128 },
+      { name: 'Department', treatment: 'redact' as const, length: 80 },
+      { name: 'Reference__c', treatment: 'redact' as const, length: 80 },
+    ];
+    const row: Record<string, unknown> = {
+      FirstName: 'Jane',
+      LastName: 'Doe',
+      Email: 'jane@acme.com',
+      MailingCity: 'Nice',
+      MailingPostalCode: '75012',
+      Title: 'Head of sales, nice to meet',
+      Department: 'Office 75012',
+      Reference__c: 'Jane Doe, jane@acme.com',
+    };
+
+    anonymizeSyncRow(row, fields, pseudonyms, digest, texts);
+
+    // The city was emptied and the postal code generalized: neither is looked for.
+    expect(row.MailingCity).toBeNull();
+    expect(row.MailingPostalCode).not.toBe('75012');
+    expect(row.Title).toBe('Head of sales, nice to meet');
+    expect(row.Department).toBe('Office 75012');
+    expect(row.Reference__c).toBe(
+      `${String(row.FirstName)} ${String(row.LastName)}, ${String(row.Email)}`,
+    );
+  });
 });
 
 describe('SyncRunAnonymizer', () => {
