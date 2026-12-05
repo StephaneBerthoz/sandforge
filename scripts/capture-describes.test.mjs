@@ -285,6 +285,48 @@ test('without --write, a capture compares with the catalogue and fails on a diff
   }
 });
 
+test('a compare says apart an object of the list the catalogue holds neither captured nor absent, and fails on no such object alone', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'describes-'));
+  try {
+    const sf = fakeSf({ Account: ACCOUNT, UserLogin: described('UserLogin', []) });
+    await main(['--org', 'TEST-ORG', '--write', '--out', out], {
+      run: sf.run,
+      objects: ['Account'],
+      log: () => {},
+    });
+    const lines = [];
+
+    const code = await main(['--org', 'OTHER-ORG', '--out', out], {
+      run: sf.run,
+      objects: ['Account', 'UserLogin', 'NoSuchThing'],
+      log: (line) => lines.push(line),
+    });
+
+    assert.equal(code, 0, lines.join(' / '));
+    assert.deepEqual(lines, [
+      'NoSuchThing: not in this org',
+      'UserLogin, NoSuchThing: not in the catalogue yet, the next --write captures them',
+      'the org answers the catalogue: 1 object, same standard fields',
+    ]);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('the list holds the setup and log objects the users, monitor and automation reads query', () => {
+  for (const object of [
+    'ApexLog',
+    'FlowDefinitionView',
+    'PermissionSetGroup',
+    'PermissionSetLicenseAssign',
+    'SetupAuditTrail',
+    'UserLicense',
+    'UserLogin',
+  ]) {
+    assert.ok(CATALOGUE_OBJECTS.includes(object), `${object} is not in the list`);
+  }
+});
+
 test('a capture without an org is refused before any call', async () => {
   const sf = fakeSf({});
   const errors = [];
@@ -300,12 +342,21 @@ test('a capture without an org is refused before any call', async () => {
   assert.match(errors[0], /--org <alias>/);
 });
 
-test('the catalogue in the repository holds every object of the list, captured or said absent, and nothing else', () => {
+test('the catalogue in the repository holds objects of the list only, captured or said absent, a file each captured', () => {
   const dir = join(root, CATALOGUE_DIR);
   assert.ok(existsSync(dir), `no catalogue at ${CATALOGUE_DIR}`);
   const index = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8'));
+  const listed = new Set(CATALOGUE_OBJECTS);
 
-  assert.deepEqual([...index.objects, ...index.absent].sort(), [...CATALOGUE_OBJECTS].sort());
+  // An object added to the list since the capture is taken by the next one.
+  assert.deepEqual(
+    [...index.objects, ...index.absent].filter((name) => !listed.has(name)),
+    [],
+  );
+  assert.equal(
+    new Set([...index.objects, ...index.absent]).size,
+    index.objects.length + index.absent.length,
+  );
   assert.deepEqual(
     readdirSync(dir)
       .filter((name) => name !== 'index.json')

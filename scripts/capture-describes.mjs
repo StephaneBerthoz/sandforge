@@ -15,7 +15,9 @@
  *
  * Without `--write` it compares what the org answers with the catalogue and
  * prints the difference, field names and flags only, exiting 1 when there is
- * one: what a second org is read against. With `--write` it replaces the
+ * one: what a second org is read against. An object of the list the
+ * catalogue holds neither captured nor absent, added since, is said apart and
+ * is no difference. With `--write` it replaces the
  * catalogue, every object or none: an error other than an object the org
  * does not have stops it before it writes a file.
  *
@@ -50,7 +52,10 @@ const API_VERSION = '68.0';
  * The standard objects the modules read or write, and those the fake orgs of
  * the tests are asked about: the records a run clones, seeds, syncs or
  * removes, what hangs from them, the side objects a sweep looks at, and the
- * setup objects the reads of an org's state query.
+ * setup and log objects the reads of an org's state query — the users'
+ * logins, licences and permission set groups, the audit trail, the active
+ * flows, the Apex logs. An object added here is captured by the next
+ * `--write`; until then a compare says it apart.
  */
 export const CATALOGUE_OBJECTS = Object.freeze([
   'Account',
@@ -61,6 +66,7 @@ export const CATALOGUE_OBJECTS = Object.freeze([
   'AccountShare',
   'AccountTeamMember',
   'ApexClass',
+  'ApexLog',
   'ApexTrigger',
   'Asset',
   'AsyncApexJob',
@@ -95,6 +101,7 @@ export const CATALOGUE_OBJECTS = Object.freeze([
   'EventRelation',
   'FeedComment',
   'FeedItem',
+  'FlowDefinitionView',
   'Group',
   'GroupMember',
   'Lead',
@@ -113,6 +120,8 @@ export const CATALOGUE_OBJECTS = Object.freeze([
   'Partner',
   'PermissionSet',
   'PermissionSetAssignment',
+  'PermissionSetGroup',
+  'PermissionSetLicenseAssign',
   'Pricebook2',
   'PricebookEntry',
   'Product2',
@@ -122,10 +131,13 @@ export const CATALOGUE_OBJECTS = Object.freeze([
   'QuoteLineItem',
   'RecordType',
   'ServiceContract',
+  'SetupAuditTrail',
   'SetupEntityAccess',
   'Task',
   'TaskRelation',
   'User',
+  'UserLicense',
+  'UserLogin',
   'UserPermissionAccess',
   'WorkOrder',
 ]);
@@ -395,6 +407,18 @@ export async function main(argv, deps = {}) {
     captured[object] = reduceDescribe(answer.describe);
   }
   if (!argv.includes('--write')) {
+    // An object added to the list since the capture has nothing to compare
+    // with: said apart, it is no difference between the two orgs.
+    const index = JSON.parse(readFileSync(join(out, 'index.json'), 'utf8'));
+    const held = new Set([...index.objects, ...(index.absent ?? [])]);
+    const pending = objects.filter((name) => !held.has(name));
+    for (const name of pending) delete captured[name];
+    if (pending.length > 0) {
+      log(
+        `${pending.join(', ')}: not in the catalogue yet, the next --write captures ` +
+          (pending.length === 1 ? 'it' : 'them'),
+      );
+    }
     const differences = compareCatalogue(readCatalogue(out), captured);
     if (differences.length === 0) {
       const count = Object.keys(captured).length;
