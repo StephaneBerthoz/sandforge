@@ -524,6 +524,17 @@ Before execution, the Review step shows:
   refuses them again, and the output channel says how many went again and
   were saved. A Frozen load, a clone from another org and a CSV import write
   through the same path
+- A call a trigger of the target refuses for a Salesforce limit -- too many
+  queries, CPU time -- goes again on its own: a record alone first, then in
+  calls half as large, the size kept for the rest of the run on that object;
+  the rows a Bulk API job's chunk of 200 was refused so go again through REST
+  the same way, never at 200. Each call more is taken from half of what the
+  target's daily API requests leave past the run's own, as its gate read them,
+  2,000 at most, and the object's result says which trigger hit which limit,
+  the size it went at and the calls it cost; a record refused even on its own
+  stays refused, with what to fix. A call that threw is never sent again. A
+  Frozen load, a clone from another org and a CSV import are sent so too,
+  the cost said in the output channel alone
 - Per object, the records refused grouped by reason -- the status code and the fields it named, and under one code what the error catalogue explains apart, such as a lock a trigger's update met apart from the trigger failing, how many records, one example in the org's words, and what it means and what to do; a run keeps the refusals of the first 1,000 records refused per object, its history entry the first 50, and both say when they kept fewer than were refused
 
 ## Tips

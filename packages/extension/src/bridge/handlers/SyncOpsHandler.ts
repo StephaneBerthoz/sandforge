@@ -2668,11 +2668,16 @@ export class SyncOpsHandler implements DomainHandler {
      * target to take off until its entry ends it: a seed or a clone started
      * while a sync wrote read room the sync was taking.
      */
+    /** The run's writer, once built: the gate that lets the run write bounds its smaller calls. */
+    let writerOfTheRun: BulkDataWriter | undefined;
     const emailsKeptBy = (gate: SyncWriteGate): SyncWriteGate => ({
       measure: (counted) => gate.measure(counted),
       hold: async (counted) => {
         const held = await gate.hold(counted);
         emails = held.answer.emails;
+        if (held.answer.go && held.check.apiRequests) {
+          writerOfTheRun?.limitSmallerCallsBy(held.check.apiRequests);
+        }
         if (held.answer.go) {
           noteRunBegun(
             { action: 'sync_execute', orgId: config.targetOrgId, operationId },
@@ -2786,6 +2791,7 @@ export class SyncOpsHandler implements DomainHandler {
         // once it returns (`noteUnanswered`).
         ...(creations ? { calls: syncWriterCalls(creations, keeper) } : {}),
       });
+      writerOfTheRun = writer;
 
       // Lazy-import sync dependencies
       const { DataSync } = await import('../../modules/sync/DataSync.js');
@@ -2815,6 +2821,7 @@ export class SyncOpsHandler implements DomainHandler {
           return writer.delete(objectName, recordIds, batchSize);
         },
         describeTargetFields: readers.describeTargetFields,
+        limitNotes: (objectName, operations) => writer.limitNotes(objectName, operations),
       });
       const conflictResolver = new ConflictResolver();
       const fieldMapping = new FieldMappingService();

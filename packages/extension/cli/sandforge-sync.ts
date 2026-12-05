@@ -2865,6 +2865,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         ...(mutePlan ? { mutePlan } : {}),
       });
       gateCheck = measured.check;
+      if (measured.check.apiRequests) writer.limitSmallerCallsBy(measured.check.apiRequests);
       log('');
       for (const line of writeCheckLines(measured.check, args.target, args.source)) log(line);
       for (const line of measured.checkpoint ? checkpointEstimateLines(measured.checkpoint) : []) {
@@ -3085,6 +3086,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       delete: (objectName, recordIds, batchSize) =>
         write('delete', objectName, recordIds, batchSize),
       describeTargetFields,
+      limitNotes: (objectName, operations) => writer.limitNotes(objectName, operations),
     }),
     conflictResolver: new ConflictResolver(),
     fieldMapping: new FieldMappingService(),
