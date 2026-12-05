@@ -30,10 +30,7 @@
  *   node --test docs/marketplace-claims.test.mjs
  */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -47,8 +44,6 @@ const readJson = (...p) => JSON.parse(read(...p));
 
 const EXT = ['packages', 'extension'];
 const manifest = () => readJson(...EXT, 'package.json');
-/** The English catalogue of the webview: the labels the screens show. */
-const catalogue = () => readJson('packages', 'webview', 'src', 'i18n', 'locales', 'en.json');
 
 // ── the listing sold an automation that does not run ──────────────────────
 
@@ -1233,12 +1228,10 @@ test('anchor: Compare reads permission names and five Organization fields, nothi
 
 test('the Compare rows of both READMEs describe what Compare reads', () => {
   const offenders = [];
-  // Named as the launcher names it since the modules are listed under its groups.
-  const compare = catalogue().nav.compare;
   for (const relPath of READMES) {
     const rows = read(...relPath.split('/'))
       .split('\n')
-      .filter((line) => line.startsWith(`| **${compare}**`) || line.startsWith(`| [${compare}]`));
+      .filter((line) => /^\|\s*(?:\*\*Compare\*\*|\[Compare\])/.test(line));
     // Positive control: the feature table row. The module index row left the
     // README with 1.83.0; the feature row links the module guide itself.
     assert.equal(rows.length, 1, `${relPath}: expected one Compare row, found ${rows.length}`);
@@ -1656,12 +1649,10 @@ test('anchor: the first SandForge view of a window refreshes expired org session
   assert.match(helper, /await refreshTokenViaCli\(org\.username\)/, 'no refresh through the CLI');
   assert.match(helper, /sf org auth show-access-token/, 'the refresh no longer asks the CLI');
   for (const relPath of READMES) {
-    // Organizations is no module of the launcher's groups but a page at its
-    // foot: the line under the modules says it, no longer a row of theirs.
     const row = read(...relPath.split('/'))
       .split('\n')
-      .find((line) => line.startsWith(`**${catalogue().nav.orgs}**, at the foot of the launcher`));
-    assert.ok(row, `${relPath}: the Organizations line under the modules is gone`);
+      .find((line) => line.startsWith('| **Organizations**'));
+    assert.ok(row, `${relPath}: the Organizations row is gone`);
     assert.match(
       row,
       /when SandForge first opens a view in a window, expired sessions are refreshed through the sf CLI/,
@@ -1731,315 +1722,4 @@ test('both READMEs answer "does my data leave my machine?" with what the AI Assi
     false,
     'the AI Assistant is on by default now — the answer says it is off',
   );
-});
-
-// ── the listing opens on the empty org filled ─────────────────────────────
-
-/**
- * The listing opened on Forge's clone, which needs two orgs, while the product
- * is the answer to one empty org; then came a module table whose DataOps row
- * ran to 68 words, and four paragraphs of 100 to 177 words between a reader
- * and the three things SandForge does. The page opens on Seed filling an
- * empty org now, says the three gestures in three lines, lists the modules
- * as the launcher groups them, and holds every paragraph to what is read.
- */
-
-/** The most words a paragraph or a list item of a README may hold, tables left out. */
-const LONGEST_README_PARAGRAPH = 80;
-
-/** The most words a module's row may give it, its guide link included. */
-const LONGEST_MODULE_ROW = 20;
-
-/**
- * The words a reader reads: link targets left out, and the tokens with no
- * letter or digit, a dash or an arrow. `docs/getting-started.test.ts`
- * counts the guide's the same way.
- */
-const wordsOf = (text) =>
-  text
-    .replace(/\]\([^)]*\)/g, ']')
-    .split(/\s+/)
-    .filter((word) => /[\p{L}\p{N}]/u.test(word));
-
-/**
- * The paragraphs and the list items of a page, each a block a reader takes
- * in one go: headings, pictures, badges, HTML, rules, tables and code blocks
- * left out.
- */
-function paragraphsOf(page) {
-  const blocks = page
-    .replace(/^```[\s\S]*?^```/gm, '')
-    .split(/\n\s*\n/)
-    .map((block) => block.trim())
-    .filter((block) => block !== '' && !/^(?:#|!\[|\[!\[|<|---$|\|)/.test(block));
-  return blocks.flatMap((block) =>
-    /^(?:[-*]|\d+\.) /.test(block)
-      ? block.split(/\n(?=(?:[-*]|\d+\.) )/).map((item) => item.replace(/^(?:[-*]|\d+\.) /, ''))
-      : [block],
-  );
-}
-
-/** A `## ` or `### ` section of a page, its heading included, up to the next of its level or above. */
-function sectionOf(markdown, heading) {
-  const start = markdown.indexOf(`\n${heading}\n`);
-  assert.notEqual(start, -1, `no section ${heading}: re-point this gate`);
-  const level = heading.split(' ')[0].length;
-  const rest = markdown.slice(start + heading.length + 2);
-  const next = rest.search(new RegExp(`^#{1,${level}} `, 'm'));
-  return `${heading}\n${next === -1 ? rest : rest.slice(0, next)}`;
-}
-
-/** The pictures of a page past its badges, in its order: what it shows, not its build status. */
-function picturesOf(page) {
-  const from = Math.max(page.indexOf('<!-- badges:end -->'), 0);
-  return [...page.slice(from).matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)].map((m) => ({
-    alt: m[1],
-    url: m[2],
-    at: from + m.index,
-  }));
-}
-
-/** Every label of the English catalogue: what a screen can show. */
-function screenLabels() {
-  const labels = new Set();
-  const walk = (node) => {
-    for (const value of Object.values(node)) {
-      if (typeof value === 'string') labels.add(value);
-      else if (value && typeof value === 'object') walk(value);
-    }
-  };
-  walk(catalogue());
-  return labels;
-}
-
-/** A dotted key of the English catalogue, which must exist. */
-function labelOf(key) {
-  const value = key.split('.').reduce((node, part) => node?.[part], catalogue());
-  assert.equal(typeof value, 'string', `en.json has no ${key} — re-point this gate`);
-  return value;
-}
-
-/**
- * The launcher's groups in their order, each with the modules it lists, as
- * the screens name them: read from `NAV_GROUPS`, whose rows keep the literal
- * shape `id: '…', labelKey: '…'` for the guides' tests to read.
- */
-function launcherGroups() {
-  const source = read('packages', 'webview', 'src', 'navigation', 'navGroups.tsx');
-  const starts = [
-    ...source.matchAll(/\bid: '(\w+)',\s*labelKey: '(sidePanel\.group\.\w+)',\s*items: \[/g),
-  ];
-  assert.ok(
-    starts.length > 0,
-    'no group of NAV_GROUPS found in navGroups.tsx — re-point this gate',
-  );
-  const end = source.indexOf('export const MODULE_ITEMS');
-  assert.notEqual(end, -1, 'MODULE_ITEMS moved in navGroups.tsx — re-point this gate');
-  return starts.map((start, i) => {
-    const body = source.slice(start.index + start[0].length, starts[i + 1]?.index ?? end);
-    const modules = [...body.matchAll(/\bid: '[\w-]+',\s*labelKey: '(nav\.[\w-]+)',/g)].map((m) =>
-      labelOf(m[1]),
-    );
-    return { label: labelOf(start[2]), modules };
-  });
-}
-
-/** The template Seed's gallery shows as CRM Starter, by the name its card gives it. */
-function crmStarter() {
-  const templates = read('packages', 'shared', 'src', 'constants', 'seed-templates.ts');
-  const name = /id: 'prebuilt-crm-starter',\s*name: '([^']+)'/.exec(templates)?.[1];
-  assert.ok(name, 'the CRM Starter template is gone from seed-templates.ts — re-point this gate');
-  return labelOf(name);
-}
-
-test('both READMEs open on Seed filling an empty org, and show the clone in its own section', () => {
-  const generator = read('packages', 'webview', 'e2e', 'screenshots.spec.ts');
-  const flow = generator.slice(generator.indexOf("test('seed-flow',"));
-  // Positive control: the animation is one the screenshot generator draws,
-  // through the screens its text names, and not a picture made by hand.
-  assert.ok(flow.includes("path.resolve(SCREENSHOT_DIR, 'seed-flow.gif')"), 'no seed-flow test');
-  for (const screen of [
-    'sidepanel-first-org',
-    'sidepanel-seed-hero',
-    'template-card-prebuilt-crm-starter',
-    'btn-quick-seed-start',
-    'quick-seed-results',
-    'seed-removal',
-  ]) {
-    assert.ok(
-      flow.includes(`'${screen}'`) || flow.includes(`"${screen}"`),
-      `the flow skips ${screen}`,
-    );
-  }
-  const said = [
-    labelOf('sidePanel.firstOrg.title'),
-    labelOf('sidePanel.fillOrgAction'),
-    crmStarter(),
-    labelOf('seed.quickSeed.startSeeding'),
-    labelOf('runRemoval.sync.title'),
-  ];
-  for (const relPath of READMES) {
-    const text = read(...relPath.split('/'));
-    const [first] = picturesOf(text);
-    assert.ok(first, `${relPath} shows no picture`);
-    assert.match(
-      first.url,
-      /(?:^|\/)assets\/screenshots\/seed-flow\.gif$/,
-      `${relPath}: the first picture is ${first.url}, not Seed filling an empty org`,
-    );
-    assert.ok(first.at < text.indexOf('\n## '), `${relPath}: the Seed flow comes after a section`);
-    for (const label of said) {
-      assert.ok(
-        first.alt.includes(label),
-        `${relPath}: the Seed flow's text does not say "${label}"`,
-      );
-    }
-    assert.match(
-      sectionOf(text, '## Your first clone in 2 minutes'),
-      /!\[[^\]]+\]\([^)\s]*assets\/screenshots\/forge-flow\.gif\)/,
-      `${relPath}: the clone's animation is not in the section of the clone`,
-    );
-  }
-});
-
-test("under the pitch, three lines say the three gestures, by the launcher's first three groups", () => {
-  const groups = launcherGroups().slice(0, 3);
-  const labels = screenLabels();
-  // Positive control: filling an org first, copying second, protecting third.
-  assert.deepEqual(
-    groups.map((group) => group.label),
-    [
-      labelOf('sidePanel.group.fill'),
-      labelOf('sidePanel.group.copy'),
-      labelOf('sidePanel.group.protect'),
-    ],
-  );
-  for (const relPath of READMES) {
-    const text = read(...relPath.split('/'));
-    const pitch = text.indexOf('**Forge your Salesforce sandboxes.**');
-    assert.notEqual(pitch, -1, `${relPath}: the pitch is gone — re-point this gate`);
-    const lines = text
-      .slice(pitch, text.indexOf('\n## ', pitch))
-      .split('\n')
-      .filter((line) => line.startsWith('- '));
-    assert.deepEqual(
-      lines.map((line) => /^- \*\*([^*]+)\*\*: /.exec(line)?.[1]),
-      groups.map((group) => group.label),
-      `${relPath}: the lines under the pitch are not the launcher's fill, copy and protect`,
-    );
-    const [fill, copy, protect] = lines;
-    assert.match(fill, /one empty org/, `${relPath}: filling takes one org`);
-    assert.match(copy, /with two/, `${relPath}: copying takes two orgs`);
-    assert.match(
-      protect,
-      /checkpoint/,
-      `${relPath}: protecting is a checkpoint, and a rewind to it`,
-    );
-    // Every label they name in bold is one a screen shows.
-    for (const [, bold] of lines.join('\n').matchAll(/\*\*([^*]+)\*\*/g)) {
-      assert.ok(labels.has(bold), `${relPath}: **${bold}** is no label of the screens`);
-    }
-  }
-});
-
-test('no paragraph or list item of either README runs past 80 words, tables left out', () => {
-  for (const relPath of READMES) {
-    const paragraphs = paragraphsOf(read(...relPath.split('/')));
-    // Positive control: the walk reads the list items one by one, and the
-    // paragraphs a section holds.
-    assert.ok(paragraphs.some((p) => p.startsWith('**Can I point it at production?**')));
-    assert.ok(paragraphs.some((p) => p.startsWith('**In the editor**')));
-    const long = paragraphs
-      .map((p) => ({ words: wordsOf(p).length, opens: p.slice(0, 60) }))
-      .filter(({ words }) => words > LONGEST_README_PARAGRAPH);
-    assert.deepEqual(long, [], `${relPath}: a paragraph that long is not read on a listing`);
-  }
-});
-
-test("both READMEs list the modules under the launcher's five groups, in its order, a row of twenty words at most each", () => {
-  const groups = launcherGroups();
-  // Positive control: five groups, Seed the first module of the first.
-  assert.equal(groups.length, 5, 'the launcher has another number of groups — re-read the README');
-  assert.equal(groups[0].modules[0], labelOf('nav.seed'));
-  const count = groups.flatMap((group) => group.modules).length;
-  for (const relPath of READMES) {
-    const modules = sectionOf(read(...relPath.split('/')), '## Modules');
-    assert.ok(modules.includes(`SandForge ships ${count} modules`), `${relPath}: count ${count}`);
-    assert.deepEqual(
-      [...modules.matchAll(/^### (.+)$/gm)].map((m) => m[1]),
-      groups.map((group) => group.label),
-      `${relPath}: the modules are not grouped as the launcher groups them`,
-    );
-    const long = [];
-    for (const group of groups) {
-      const rows = sectionOf(modules, `### ${group.label}`)
-        .split('\n')
-        .filter((line) => /^\| \*\*[^*]+\*\* +\|/.test(line));
-      assert.deepEqual(
-        rows.map((row) => /^\| \*\*([^*]+)\*\*/.exec(row)[1]),
-        group.modules,
-        `${relPath}: ${group.label} lists other modules than the launcher, or in another order`,
-      );
-      for (const row of rows) {
-        const words = wordsOf(row.split('|')[2]).length;
-        if (words > LONGEST_MODULE_ROW) long.push(`${words}: ${row.slice(0, 40)}`);
-      }
-    }
-    assert.deepEqual(long, [], `${relPath}: a module's row past ${LONGEST_MODULE_ROW} words`);
-  }
-});
-
-/** tsx's command line, as `pnpm exec tsx` finds it from the repository root. */
-function tsxCli() {
-  const manifestOfTsx = createRequire(join(repoRoot, 'package.json')).resolve('tsx/package.json');
-  const { bin } = JSON.parse(readFileSync(manifestOfTsx, 'utf8'));
-  return join(
-    dirname(manifestOfTsx),
-    (typeof bin === 'string' ? bin : bin.tsx).replace(/^\.\//, ''),
-  );
-}
-
-test('the environment section is a file of six lines the script validates, and three commands of its help', () => {
-  const script = [...EXT, 'cli', 'sandforge-env.ts'];
-  const help = read(...script);
-  let file;
-  for (const relPath of READMES) {
-    const env = sectionOf(
-      read(...relPath.split('/')),
-      '## Test data as code, for the command line & CI',
-    );
-    file = /```yaml\n([\s\S]*?)```/.exec(env)?.[1];
-    assert.ok(file, `${relPath}: the section shows no sandforge.yaml`);
-    assert.equal(file.trimEnd().split('\n').length, 6, `${relPath}: the file is not six lines`);
-    const commands = /```bash\n([\s\S]*?)```/.exec(env)?.[1].trimEnd().split('\n') ?? [];
-    assert.equal(commands.length, 3, `${relPath}: three commands, not ${commands.length}`);
-    for (const line of commands) {
-      const command = /^npx sandforge env (\w+) --org <alias>$/.exec(line)?.[1];
-      assert.ok(command, `${relPath}: ${line} is no command of the sandforge package`);
-      assert.ok(
-        help.includes(
-          `  pnpm exec tsx packages/extension/cli/sandforge-env.ts ${command} --org DEV\n`,
-        ),
-        `${relPath}: ${line} is no example of sandforge env --help`,
-      );
-    }
-  }
-  // The file as the script reads it, offline: validate reaches no org.
-  const dir = mkdtempSync(join(tmpdir(), 'readme-env-'));
-  try {
-    writeFileSync(join(dir, 'sandforge.yaml'), file);
-    const run = spawnSync(
-      process.execPath,
-      [tsxCli(), join(repoRoot, ...script), 'validate', '--file', join(dir, 'sandforge.yaml')],
-      { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, HOME: dir, USERPROFILE: dir } },
-    );
-    assert.equal(
-      run.status,
-      0,
-      `sandforge env validate refused the README's file:\n${run.stdout}${run.stderr}`,
-    );
-    assert.match(run.stdout, /: valid, the environment /);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

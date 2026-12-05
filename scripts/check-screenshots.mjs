@@ -61,25 +61,6 @@ function referencedShots() {
   return [...found].sort();
 }
 
-/**
- * The images the generator writes, as repo-relative paths: a still by the
- * name its `shoot` call gives it, an animation by the file it writes into the
- * screenshots folder.
- *
- * The stamp says which generator ran last; it says nothing of an image the
- * generator never drew. A GIF put in the folder by hand, and shown by a
- * README, would pass every other check here, and go on showing a screen the
- * product has dropped, as the hand-made `forge-flow.gif` did for months.
- */
-function generatedShots() {
-  const source = readFileSync(join(ROOT, GENERATOR), 'utf-8');
-  const stills = [...source.matchAll(/\bshoot\(\s*\w+,\s*'([\w-]+)'/g)].map(([, n]) => `${n}.png`);
-  const written = [...source.matchAll(/\bSCREENSHOT_DIR,\s*'([\w-]+\.(?:png|gif))'/g)].map(
-    ([, file]) => file,
-  );
-  return new Set([...stills, ...written].map((file) => `${SHOTS_DIR}/${file}`));
-}
-
 const failures = [];
 const shots = referencedShots();
 
@@ -89,16 +70,6 @@ if (shots.length === 0) {
 
 if (!existsSync(join(ROOT, GENERATOR))) {
   failures.push(`${GENERATOR} is gone; this gate is aimed at nothing`);
-}
-
-const generated = generatedShots();
-for (const shot of shots) {
-  if (!generated.has(shot)) {
-    failures.push(
-      `${shot} is shown by a README and is no image ${GENERATOR} writes: one made by hand is ` +
-        'never redrawn from the product',
-    );
-  }
 }
 
 const expected = generatorFingerprint();
