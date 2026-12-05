@@ -11,6 +11,9 @@
 
 import type { ForgeMetadataDiffEntry, ReadAs } from '@sandforge/shared';
 
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import type { OrgManager } from '../../core/connection/OrgManager.js';
+import type { OrgRegistry } from '../../core/connection/OrgRegistry.js';
 import type { DefinitionsReader } from '../../core/metadata/fieldDefinitions.js';
 import { readAsOf, readAsSaid, type ReadAsConnection } from '../../core/metadata/readAs.js';
 import type { ForgeMetadataDiff } from './ForgeMetadataDiff.js';
@@ -50,18 +53,31 @@ export interface ReviewComparison {
   objectApiNames: string[];
 }
 
+/** The orgs the extension holds, whose connections the handler opens. */
+export interface OrgsHeld {
+  orgRegistry: OrgRegistry;
+  orgManager: OrgManager;
+}
+
 /**
  * Review's comparison of the two orgs' schemas, each field the target's
  * describe leaves out told by the target's `FieldDefinition`, and how the
  * source is read, read beside it. Throws what the comparison throws; the read
  * of the source never does.
+ *
+ * @param connect - What opens an org's connection, or the orgs whose
+ *   connections the extension opens.
  */
 export async function compareForReview(
   diff: Pick<ForgeMetadataDiff, 'compare'>,
   { sourceOrgId, targetOrgId, objectApiNames }: ReviewComparison,
-  connect: (orgId: string) => Promise<ReviewReadConnection>,
+  connect: ((orgId: string) => Promise<ReviewReadConnection>) | OrgsHeld,
 ): Promise<{ diffs: ForgeMetadataDiffEntry[]; readAs: ReadAs }> {
-  const reads = reviewOrgReads(connect);
+  const reads = reviewOrgReads(
+    typeof connect === 'function'
+      ? connect
+      : (orgId) => getJsforceConnection(orgId, connect.orgRegistry, connect.orgManager),
+  );
   const [diffs, readAs] = await Promise.all([
     diff.compare(sourceOrgId, targetOrgId, objectApiNames, {
       definitions: reads.definitionsOf(targetOrgId),

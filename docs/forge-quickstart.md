@@ -29,7 +29,7 @@ What it handles for you ([in full](forge-reference.md#what-forge-handles-for-you
 - **Person accounts**: written as person accounts where the target has them, and as business accounts by their name where it does not ([how](forge-record-scoped.md#person-accounts))
 - **Picklist drift**: a value the target would refuse is replaced by its record type's default or left out, and the results say which
 - **Currencies**: a currency the target does not hold active goes in one it does, the amounts converted at the source's rates ([how](forge-reference.md#simulate-a-run))
-- **Validation rules of the target**: a record a rule refuses on a field it names is written again without that field, and the results say which field and why
+- **Fields the target does not take**: a record a validation rule of the target refuses on a field it names is written again without that field; a field the target lacks, or hides from the user the run writes as by field-level security, is left out, and Review's **Metadata** row tells the two apart (deploy it, a standard field coming with a feature; or give that user Edit on it). The results say which field and why. Review and the clone's command line also say when the user the source is read as has no View All Data: what that user cannot see is neither counted nor copied
 - **Cycle FKs** (Account ↔ Contact): 2-pass insert + UPDATE
 - **Required parents outside the graph**: read by id, with what they cannot be written without; "Auto-fetch parents" copies what that leaves
 - **Upsert via External Id** (command line only, `--upsert`): re-runs patch existing rows instead of failing on `DUPLICATE_VALUE`; the wizard always inserts

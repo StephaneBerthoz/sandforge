@@ -6365,8 +6365,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     process.exit(1);
   }
-  // Read by a user without View All Data, the source gives what that user
-  // sees: said once, beside what discovery counted, never a refusal.
+  // Said once, never a refusal: without View All Data, the source gives what its user sees.
   const readAs = await readAsNoted(conns.get(args.source)!, args.source, say);
 
   /**
@@ -7942,8 +7941,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         }
       : {}),
     graph: graphJson(graph, plan),
-    // Whether the user the source is read as holds View All Data: without it,
-    // what that user cannot see is neither counted nor copied.
+    // Whether the user the source is read as holds View All Data (`readAs.ts`).
     readAs,
     // Of a sample of the whole org, what its plan drew, as its gate said it;
     // what the run wrote of it is in result.sample.

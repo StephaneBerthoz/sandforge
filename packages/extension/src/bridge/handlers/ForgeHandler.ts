@@ -9435,23 +9435,16 @@ export class ForgeHandler implements DomainHandler {
     sendOperationStarted(this.deps, operationId, 'forge', 'Comparing metadata schemas');
     try {
       logger.info('Forge metadata diff started');
-      // With the target's FieldDefinition, and how the source is read.
-      const { diffs, readAs } = await new TimeoutManager(METADATA_DIFF_TIMEOUT_MS).withTimeout(
+      const compared = await new TimeoutManager(METADATA_DIFF_TIMEOUT_MS).withTimeout(
         'forge:metadata-diff',
-        () =>
-          compareForReview(this.metadataDiff!, parsed, (orgId) =>
-            getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager),
-          ),
+        () => compareForReview(this.metadataDiff!, parsed, this.deps),
       );
-      const response = buildResponse(this.deps, msg, 'forge:metadata-diff:response', {
-        diffs,
-        readAs,
-      });
+      const response = buildResponse(this.deps, msg, 'forge:metadata-diff:response', compared);
       this.deps.broker.postToWebview(response);
       logger.info('Forge metadata diff finished', {
         objects: objectApiNames.length,
-        differences: diffs.length,
-        objectsMissing: diffs.filter((d) => d.issue === 'object_missing').length,
+        differences: compared.diffs.length,
+        objectsMissing: compared.diffs.filter((d) => d.issue === 'object_missing').length,
       });
       sendOperationCompleted(this.deps, operationId, { objectCount: objectApiNames.length });
     } catch (error: unknown) {
