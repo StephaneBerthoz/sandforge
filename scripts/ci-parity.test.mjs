@@ -1128,9 +1128,11 @@ test('the E2E port is refused unless it is a port, and an empty one means unset'
   // the second failed on `--port NaN` with nothing saying where NaN came from.
   // Whether a run has a port of its own is read from the parsed value, not from
   // the raw string: `E2E_PORT=' '` is no port, and a run with no port of its
-  // own is the one allowed to reuse a server.
+  // own is the one allowed to reuse a server — on the dev server, the only
+  // one that may be reused (the next test).
+  const dev = { E2E_DEV_SERVER: '1' };
   for (const unset of [undefined, '', '  ']) {
-    const { status, config, stderr } = loadPlaywrightConfig(unset);
+    const { status, config, stderr } = loadPlaywrightConfig(unset, dev);
     assert.equal(status, 0, `E2E_PORT=${JSON.stringify(unset)} fails to load: ${stderr}`);
     assert.equal(config.baseURL, 'http://localhost:5173');
     assert.equal(config.url, 'http://localhost:5173');
@@ -1141,7 +1143,7 @@ test('the E2E port is refused unless it is a port, and an empty one means unset'
     );
   }
 
-  const own = loadPlaywrightConfig('5271');
+  const own = loadPlaywrightConfig('5271', dev);
   assert.equal(own.status, 0, own.stderr);
   assert.equal(own.config.baseURL, 'http://localhost:5271');
   assert.match(own.config.command, /--port 5271 --strictPort/);
@@ -1347,8 +1349,8 @@ test('a test the coverage run leaves out runs by name on the ubuntu leg', () => 
 test('the E2E suite is served from a bundle built by the run, and from the dev server on request', () => {
   // Each test loads the panel, and the dev server transforms every module on
   // its first request: 665 to 683 requests a load, where the bundle needs 52
-  // to 61. The build comes first in the same command, so the server never
-  // answers with the bundle of an earlier run.
+  // to 61. The build comes first in the same command, and the next test keeps
+  // a server already on the port from answering in its place.
   const bundle = loadPlaywrightConfig('5271');
   assert.equal(bundle.status, 0, bundle.stderr);
   assert.deepEqual(
@@ -1383,6 +1385,45 @@ test('the E2E suite is served from a bundle built by the run, and from the dev s
       /E2E_DEV_SERVER/,
       `E2E_DEV_SERVER=${JSON.stringify(bad)} fails without naming it`,
     );
+  }
+});
+
+test('a bundle run never reuses a server already on the port, and the report says when a dev run may', () => {
+  // Playwright skips the whole command, build included, when a server answers
+  // and reuse is on. A local run on the default port, as the wave battery
+  // runs, then took a `vite preview` left over from an earlier run, served
+  // that run's bundle, and reported "bundle" whatever answered.
+  for (const [port, extra] of [
+    [undefined, {}],
+    ['', {}],
+    ['5271', {}],
+    [undefined, { CI: 'true' }],
+  ]) {
+    const { status, config, stderr } = loadPlaywrightConfig(port, extra);
+    assert.equal(status, 0, stderr);
+    assert.equal(
+      config.reuse,
+      false,
+      `a bundle run with E2E_PORT=${JSON.stringify(port)} ${JSON.stringify(extra)} reuses a server already on its port`,
+    );
+    assert.match(config.command, /--strictPort$/, 'a busy port is not refused');
+    assert.equal(config.metadata.e2eServer, 'bundle');
+  }
+
+  // A dev run outside CI and without a port of its own may borrow whatever
+  // answers on 5173, as it always could: its report does not claim more.
+  const borrowing = loadPlaywrightConfig(undefined, { E2E_DEV_SERVER: '1' });
+  assert.equal(borrowing.status, 0, borrowing.stderr);
+  assert.equal(borrowing.config.reuse, true);
+  assert.equal(borrowing.config.metadata.e2eServer, 'dev-or-reused');
+  for (const [port, extra] of [
+    ['5271', { E2E_DEV_SERVER: '1' }],
+    [undefined, { E2E_DEV_SERVER: '1', CI: 'true' }],
+  ]) {
+    const { status, config, stderr } = loadPlaywrightConfig(port, extra);
+    assert.equal(status, 0, stderr);
+    assert.equal(config.reuse, false);
+    assert.equal(config.metadata.e2eServer, 'dev');
   }
 });
 
