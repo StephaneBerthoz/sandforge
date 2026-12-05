@@ -103,31 +103,27 @@ const SUBSUMED_BY = new Map([
 ]);
 
 /**
- * Script names invoked as `pnpm <name>` in a script body.
+ * Script names invoked as `pnpm <name>` in a script body, in order, a script
+ * named twice listed twice.
  *
  * `pnpm run x`, `pnpm x` and `pnpm -r x` all count; `pnpm --filter y x` does
  * not, because that targets one package rather than naming a root gate.
  */
-const pnpmTargets = (body) => {
-  const names = new Set();
-  for (const m of body.matchAll(/pnpm\s+(?:run\s+|-r\s+)?([a-z][a-z0-9]*(?::[a-z0-9-]+)?)\b/g)) {
-    const name = m[1];
-    if (name === 'run' || name === 'exec' || name === 'install') continue;
-    names.add(name);
-  }
-  return names;
-};
+const pnpmCalls = (body) =>
+  [...body.matchAll(/pnpm\s+(?:run\s+|-r\s+)?([a-z][a-z0-9]*(?::[a-z0-9-]+)?)\b/g)]
+    .map((m) => m[1])
+    .filter((name) => name !== 'run' && name !== 'exec' && name !== 'install');
+
+/** The script names a body invokes, each once. */
+const pnpmTargets = (body) => new Set(pnpmCalls(body));
 
 /** Gates whose CI coverage is deliberately provided by a different step. */
 const COVERED_ELSEWHERE = new Map([
-  // `validate` ends with a build; CI builds in the per-OS matrix step.
-  ['build', 'Validate (typecheck + test + build)'],
-  ['build:shared', 'Validate (typecheck + test + build)'],
-  ['typecheck', 'Validate (typecheck + test + build)'],
-  ['test', 'Validate (typecheck + test + build)'],
-  // Left out of the extension's coverage run (see the last test below); CI
-  // runs it through `pnpm test` on all three operating systems.
-  ['test:correlation', 'Validate (typecheck + test + build)'],
+  // `validate` ends with a build; CI builds in the per-OS matrix steps.
+  ['build', 'Build the extension and the webview'],
+  ['build:shared', 'Build shared and typecheck'],
+  ['typecheck', 'Build shared and typecheck'],
+  ['test', 'Unit tests'],
 ]);
 
 test('every gate in `validate` is executed by CI', () => {
@@ -1089,16 +1085,21 @@ test('the E2E dev server takes its port from the environment', () => {
 });
 
 /**
- * The Playwright config as it loads under a given E2E_PORT, outside CI.
+ * The Playwright config as it loads under a given E2E_PORT, outside CI unless
+ * `extra` says otherwise.
  *
  * The config is TypeScript; Node strips the types when it imports it, which is
  * how the value it computes is observed rather than the text that computes it.
+ * The variables the config reads are cleared first, so that the shell running
+ * the gate does not decide what it sees.
  */
-const loadPlaywrightConfig = (port) => {
+const loadPlaywrightConfig = (port, extra = {}) => {
   const env = { ...process.env };
   delete env.CI;
   delete env.E2E_PORT;
+  delete env.E2E_DEV_SERVER;
   if (port !== undefined) env.E2E_PORT = port;
+  Object.assign(env, extra);
   const config = join(root, 'packages', 'webview', 'playwright.config.ts');
   const result = spawnSync(
     process.execPath,
@@ -1109,7 +1110,8 @@ const loadPlaywrightConfig = (port) => {
       '-e',
       `const { default: c } = await import(${JSON.stringify(`file://${config}`)});
        console.log(JSON.stringify({ baseURL: c.use.baseURL, url: c.webServer.url,
-         command: c.webServer.command, reuse: c.webServer.reuseExistingServer }));`,
+         command: c.webServer.command, reuse: c.webServer.reuseExistingServer,
+         workers: c.workers, metadata: c.metadata }));`,
     ],
     { cwd: root, env, encoding: 'utf8' },
   );
@@ -1254,4 +1256,158 @@ test('the smoke suite runs in CI, and never inside validate', () => {
       `${file} runs the smoke suite without a display: VS Code cannot start on a headless runner`,
     );
   }
+});
+
+/**
+ * Whether a step of the validate job runs on the leg of one operating system.
+ *
+ * Read from the step's `if:`. Only the conditions on `matrix.os` the workflow
+ * writes are understood; any other fails the gate instead of being guessed.
+ */
+const stepRunsOn = (step, os) => {
+  const condition = step.body.match(/^\s*if:\s*(.+)$/m)?.[1]?.trim();
+  if (condition === undefined) return true;
+  const parsed = condition.match(/^matrix\.os\s*(==|!=)\s*'([^']+)'$/);
+  assert.ok(parsed, `a validate step runs under a condition this gate cannot read: ${condition}`);
+  return parsed[1] === '==' ? os === parsed[2] : os !== parsed[2];
+};
+
+/** The root scripts each leg of the validate job runs, by operating system, repeats kept. */
+const validateLegs = () => {
+  const job = jobOf(workflow('ci.yml'), 'validate');
+  const systems = (job.match(/os:\s*\[([^\]]+)\]/)?.[1] ?? '')
+    .split(',')
+    .map((os) => os.trim())
+    .filter(Boolean);
+  const steps = stepsOf(job);
+  return new Map(
+    systems.map((os) => [
+      os,
+      steps.filter((step) => stepRunsOn(step, os)).flatMap((step) => pnpmCalls(step.body)),
+    ]),
+  );
+};
+
+test('the ubuntu leg runs the unit tests once, with coverage, and the other legs once without', () => {
+  // `test:coverage` runs every test `test` runs, and the thresholds on top.
+  // The ubuntu leg ran both, one after the other: 19 of its 41 minutes in
+  // 1.88.0 went to running each unit test a second time. The other legs
+  // gate no threshold, and run the tests without the instrumentation.
+  const legs = validateLegs();
+  assert.ok(legs.has('ubuntu-latest'), 'the validate job has no ubuntu leg');
+  for (const [os, calls] of legs) {
+    const runs = calls.filter((name) => name === 'test' || name === 'test:coverage');
+    assert.deepEqual(
+      runs,
+      os === 'ubuntu-latest' ? ['test:coverage'] : ['test'],
+      `validate (${os}) runs the unit tests as: ${runs.join(', then ') || 'nothing'}`,
+    );
+  }
+});
+
+/**
+ * The bodies of the scripts the ubuntu leg runs, the coverage run's own left
+ * out, with the package scripts a `pnpm -r` hands down to.
+ */
+const ubuntuScriptBodies = (packages) =>
+  validateLegs()
+    .get('ubuntu-latest')
+    .filter((name) => name !== 'test:coverage')
+    .flatMap((name) => {
+      const body = pkg.scripts[name] ?? '';
+      const handedDown = /\bpnpm\s+-r\s+/.test(body)
+        ? packages.map((scripts) => scripts[name] ?? '')
+        : [];
+      return [body, ...handedDown];
+    });
+
+test('a test the coverage run leaves out runs by name on the ubuntu leg', () => {
+  // On ubuntu `pnpm test` is not run, and it was what ran the files a
+  // package's coverage run excludes. Each has to be run by a script the leg
+  // invokes, or a package script that one hands down to with `pnpm -r`.
+  if (validateLegs().get('ubuntu-latest').includes('test')) return;
+  const packages = ['shared', 'extension', 'webview'].map(
+    (dir) =>
+      JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8')).scripts ?? {},
+  );
+  const bodies = ubuntuScriptBodies(packages);
+  const dropped = [];
+  for (const scripts of packages) {
+    for (const [, glob] of (scripts['test:coverage'] ?? '').matchAll(/--exclude\s+(\S+)/g)) {
+      if (!bodies.some((body) => body.includes(glob))) dropped.push(glob);
+    }
+  }
+  assert.deepEqual(
+    dropped,
+    [],
+    `left out of the coverage run and run by nothing on the ubuntu leg: ${dropped.join(', ')}`,
+  );
+});
+
+test('the E2E suite is served from a bundle built by the run, and from the dev server on request', () => {
+  // Each test loads the panel, and the dev server transforms every module on
+  // its first request: 665 to 683 requests a load, where the bundle needs 52
+  // to 61. The build comes first in the same command, so the server never
+  // answers with the bundle of an earlier run.
+  const bundle = loadPlaywrightConfig('5271');
+  assert.equal(bundle.status, 0, bundle.stderr);
+  assert.deepEqual(
+    bundle.config.command.split(/\s*&&\s*/),
+    [
+      'npx vite build --config vite.config.e2e.ts',
+      'npx vite preview --config vite.config.e2e.ts --port 5271 --strictPort',
+    ],
+    'the E2E suite is not served from a bundle built at the start of its run',
+  );
+  assert.equal(bundle.config.metadata.e2eServer, 'bundle');
+
+  const dev = loadPlaywrightConfig('5271', { E2E_DEV_SERVER: '1' });
+  assert.equal(dev.status, 0, dev.stderr);
+  assert.equal(
+    dev.config.command,
+    'npx vite --config vite.config.e2e.ts --port 5271 --strictPort',
+    'E2E_DEV_SERVER=1 does not serve the sources from the dev server',
+  );
+  assert.equal(dev.config.metadata.e2eServer, 'dev');
+
+  for (const off of ['', '  ', '0']) {
+    const { status, config, stderr } = loadPlaywrightConfig('5271', { E2E_DEV_SERVER: off });
+    assert.equal(status, 0, `E2E_DEV_SERVER=${JSON.stringify(off)} fails to load: ${stderr}`);
+    assert.equal(config.metadata.e2eServer, 'bundle', `E2E_DEV_SERVER=${JSON.stringify(off)}`);
+  }
+  for (const bad of ['true', 'yes', '2', 'dev']) {
+    const { status, stderr } = loadPlaywrightConfig('5271', { E2E_DEV_SERVER: bad });
+    assert.notEqual(status, 0, `E2E_DEV_SERVER=${JSON.stringify(bad)} is accepted`);
+    assert.match(
+      stderr,
+      /E2E_DEV_SERVER/,
+      `E2E_DEV_SERVER=${JSON.stringify(bad)} fails without naming it`,
+    );
+  }
+});
+
+test('the E2E suite runs on two workers in CI, and as Playwright decides elsewhere', () => {
+  const ci = loadPlaywrightConfig(undefined, { CI: 'true' });
+  assert.equal(ci.status, 0, ci.stderr);
+  assert.equal(ci.config.workers, 2, `the E2E suite runs on ${ci.config.workers} worker(s) in CI`);
+  const local = loadPlaywrightConfig(undefined);
+  assert.equal(local.status, 0, local.stderr);
+  assert.equal(local.config.workers, undefined);
+});
+
+test("the E2E bundle is written apart from the webview's build, which the extension ships", () => {
+  // `vite build` writes into `dist` unless told otherwise, and `dist` is what
+  // `copy:webview` puts into the VSIX: a bundle with the development branches
+  // left in, the test hooks among them, one E2E run away from a release.
+  const vite = readFileSync(join(root, 'packages', 'webview', 'vite.config.e2e.ts'), 'utf8');
+  const outDir = vite.match(/outDir:\s*path\.resolve\(ROOT,\s*'([^']+)'\)/)?.[1];
+  assert.ok(
+    outDir,
+    'vite.config.e2e.ts names no build directory of its own, so it builds into dist',
+  );
+  assert.match(
+    outDir,
+    /^node_modules\//,
+    `the E2E bundle is written to ${outDir}, where git, the gates or the package can pick it up`,
+  );
 });

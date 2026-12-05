@@ -52,7 +52,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate (typecheck + test + build)
+      # Typecheck, unit tests and build, one step each, so that a run says which
+      # of the three failed and how long each one took.
+      - name: Build shared and typecheck
         # The extension's test typecheck holds 2.8 GB of heap since 1.71's
         # rewind commits, past what Node gives itself by default on the 7 GB
         # macOS runner, which ran out of memory there on every push while the
@@ -60,7 +62,30 @@ jobs:
         # machine.
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-        run: pnpm build:shared && pnpm typecheck && pnpm test && pnpm build
+        run: pnpm build:shared && pnpm typecheck
+
+      - name: Unit tests
+        if: matrix.os != 'ubuntu-latest'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm test
+
+      # On ubuntu the coverage run is the test run. The leg used to run every
+      # unit test twice, once plain and once again for coverage (19 of its 41
+      # minutes in 1.88.0), and the second pass runs every test the first one
+      # does. The thresholds gate here only, once rather than per OS: vitest
+      # configs define them about 5 points under the measured baseline. The
+      # file the extension leaves out of its coverage run runs by name after it.
+      - name: Unit tests, with the coverage thresholds
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm test:coverage && pnpm test:correlation
+
+      - name: Build the extension and the webview
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm build
 
       # After the build, and on every OS: it reads the paths the extension
       # resolves and asks the file system for them. 1.23.0 shipped with both
@@ -93,16 +118,12 @@ jobs:
           pnpm check:i18n &&
           pnpm check:screenshots
 
-      # Coverage thresholds only gate here (once, not per-OS): vitest
-      # configs define thresholds ~5pts under the measured baseline
-      - name: Coverage thresholds
-        if: matrix.os == 'ubuntu-latest'
-        run: pnpm test:coverage
-
   # The E2E suite, in three shards that run side by side: on one worker after
   # the unit tests it took the validate job past each limit it was given.
   # Playwright spreads the tests themselves across the shards
-  # (`fullyParallel`), so each runs about a third of the suite.
+  # (`fullyParallel`), so each runs about a third of the suite, on two workers
+  # against a bundle of the panel built once by the shard
+  # (packages/webview/playwright.config.ts).
   e2e:
     name: E2E (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
