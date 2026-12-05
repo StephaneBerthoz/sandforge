@@ -7,7 +7,9 @@
  * each ticked by opening its page. The step is ticked once this machine keeps
  * a checkpoint a rewind reaches of an org SandForge knows: the one the
  * launcher's hero reads to move from "Take a checkpoint" to "Rewind…",
- * whether it was taken by hand, before a run, or from a command line.
+ * whether it was taken by hand or before a run. One a command line took is
+ * read when SandForge first shows in the window; after that, this window's own
+ * checkpoints say it, and one a command line takes is read at the next start.
  */
 
 import type { ExecuteCommand } from '../audit/hasFilledContext.js';

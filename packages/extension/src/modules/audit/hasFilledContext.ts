@@ -100,8 +100,9 @@ export function watchDiskTrail(folder: string, intervalMs: number = TRAIL_WATCH_
  * some megabytes of runs, which the window's start does not wait on. A run of
  * a command line, an MCP tool or a pipeline step ends in another process,
  * which this window hears nothing of: with `watching`, the trail on disk is
- * read again as it changes, from the first SandForge view on and while a key
- * is still to say, so that a terminal's run ticks its step without a reload.
+ * read again as it changes, from the first SandForge view on, once as the
+ * watch begins, and until a run of another process is said, so that a
+ * terminal's run ticks its step without a reload.
  *
  * @param trail - The runs of this machine.
  * @param executeCommand - Runs the editor's `setContext` command.
@@ -117,11 +118,19 @@ export function wireHasFilledContext(
   let disposed = false;
   let stopListening: () => void = () => undefined;
   let stopWatching: (() => void) | undefined;
-  const stop = (): void => {
-    stopListening();
+  const stopWatchingTrail = (): void => {
     stopWatching?.();
     stopWatching = undefined;
   };
+  const stop = (): void => {
+    stopListening();
+    stopWatchingTrail();
+  };
+  // The trail on disk is watched for a run of another process. Once one has
+  // been said, a later one ticks nothing more but the fill or the Forge step,
+  // which this window's own runs and the next start say too: a look every
+  // two seconds for the life of the window is not worth it.
+  const watchingStillTells = (): boolean => unsaid.has(HAS_RUN_OUTSIDE_EDITOR_CONTEXT);
   const take = (entries: readonly AuditLogEntry[]): void => {
     for (const [key, fact] of unsaid) {
       if (!entries.some(fact.holds)) continue;
@@ -131,6 +140,7 @@ export function wireHasFilledContext(
       void Promise.resolve(executeCommand('setContext', key, true)).catch(() => undefined);
     }
     if (unsaid.size === 0) stop();
+    else if (!watchingStillTells()) stopWatchingTrail();
   };
   const read = (): void => {
     try {
@@ -143,8 +153,11 @@ export function wireHasFilledContext(
   stopListening = onRunRecorded((entry) => take([entry]));
   const reading = setTimeout(read, 0);
   watching?.onFirstView(() => {
-    if (disposed || unsaid.size === 0 || stopWatching) return;
+    if (disposed || !watchingStillTells() || stopWatching) return;
     stopWatching = watching.watch(read);
+    // A run that ended between the read at activation and this first view
+    // changed the trail before the watch began, which it would not tell.
+    read();
   });
   return {
     dispose: () => {

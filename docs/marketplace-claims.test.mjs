@@ -612,7 +612,7 @@ test('the Get Started walkthrough fills the org it just connected with Seed, bef
   assert.deepEqual(ids.slice(0, 3), [
     'sandforge.connectOrg',
     'sandforge.fillOrg',
-    'sandforge.forgeClone',
+    'sandforge.checkpoint',
   ]);
   const fill = steps[1];
   // Ticked once a seed has succeeded, as the audit trail records one: opening
@@ -743,69 +743,6 @@ test('the Forge step follows the page: target, record and depth, discovery, then
   assert.deepEqual(offenders, [], offenders.join('\n'));
 });
 
-/** "Real time", as each language sold Monitor. */
-const REAL_TIME = {
-  en: /real[- ]time/i,
-  fr: /temps réel/i,
-  de: /Echtzeit/i,
-  es: /tiempo real/i,
-  ja: /リアルタイム/,
-  'pt-br': /tempo real/i,
-};
-
-/**
- * Monitor reads the org when its page opens, on Refresh, and every 30 s with
- * Auto-refresh while the page is open; nothing watches it otherwise. The step
- * sold "real-time visibility" and alerts before limits turn into failures.
- */
-test('the Monitor step says when Monitor reads, never real time, in six languages', () => {
-  const offenders = [];
-  const descriptions = stepDescriptions('sandforge.monitorLimits');
-  for (const locale of WALKTHROUGH_LOCALES) {
-    for (const [where, text] of [
-      ['monitor-limits body', walkthroughBody('monitor-limits', locale)],
-      ['monitorLimits description', descriptions[locale]],
-    ]) {
-      if (REAL_TIME[locale].test(text)) offenders.push(`${locale} ${where}: says real time`);
-      if (!/\b30\b/.test(text)) offenders.push(`${locale} ${where}: does not say every 30 s`);
-    }
-  }
-  assert.deepEqual(offenders, [], offenders.join('\n'));
-});
-
-/**
- * The settings step promised batch sizes, Production Guard's audit record and
- * Forge's graph view, then opened SandForge's own page, which holds none of
- * them: they are VS Code settings. The step opens both, the second filtered to
- * the extension the manifest names.
- */
-test("the settings step opens VS Code's Settings filtered to SandForge, in six languages", () => {
-  const m = manifest();
-  const link = `command:workbench.action.openSettings?${encodeURIComponent(
-    JSON.stringify([`@ext:${m.publisher}.${m.name}`]),
-  )}`;
-  assert.equal(
-    link,
-    'command:workbench.action.openSettings?%5B%22%40ext%3AStephaneBerthoz.sandforge%22%5D',
-  );
-  const offenders = [];
-  const descriptions = stepDescriptions('sandforge.exploreSettings');
-  for (const locale of WALKTHROUGH_LOCALES) {
-    for (const [where, text] of [
-      ['settings body', walkthroughBody('settings', locale)],
-      ['exploreSettings description', descriptions[locale]],
-    ]) {
-      if (!text.includes(`](${link})`))
-        offenders.push(`${locale} ${where}: no link to VS Code's Settings`);
-      if (!text.includes('](command:sandforge.openSettings)')) {
-        offenders.push(`${locale} ${where}: no Open Settings button`);
-      }
-    }
-  }
-  assert.doesNotMatch(walkthroughBody('settings', 'en'), /on by default/);
-  assert.deepEqual(offenders, [], offenders.join('\n'));
-});
-
 /** The production and Staging sentence every first-run surface shares, in English. */
 const PRODUCTION_SENTENCE =
   "Forge, Frozen Dataset loads, Checkpoints and Compare's deploy refuse a production org; deletes " +
@@ -815,13 +752,12 @@ const PRODUCTION_SENTENCE =
   'records.';
 
 /**
- * The connect step said only Forge refuses a production org, the settings step
- * called Production Guard "on by default", and neither said what Staging is
- * for: a full copy or a UAT sandbox, which holds real data.
+ * The connect step said only Forge refuses a production org, and did not say
+ * what Staging is for: a full copy or a UAT sandbox, which holds real data.
  */
-test('the connect and settings steps tell production and Staging in one sentence, in six languages', () => {
+test('the connect step tells production and Staging in one sentence, in six languages', () => {
   const offenders = [];
-  for (const step of ['connect-org', 'settings']) {
+  for (const step of ['connect-org']) {
     const en = walkthroughBody(step, 'en').replace(/\*\*/g, '');
     if (!en.includes(PRODUCTION_SENTENCE)) offenders.push(`${step}.md: not the shared sentence`);
     for (const locale of WALKTHROUGH_LOCALES) {
@@ -870,12 +806,12 @@ test('the connect step names the two ways to connect as the panel does, never OA
 
 /**
  * No walkthrough step mentioned a checkpoint, the one way back from any run.
- * Rather than a step before the first value, the fill step says it in a line.
+ * The step after the fill keeps one, named as the panel names it.
  */
-test('the fill step names a checkpoint as the way back before a risky run, in six languages', () => {
+test('the checkpoint step names a checkpoint as the way back before a risky run, in six languages', () => {
   const offenders = [];
   for (const locale of WALKTHROUGH_LOCALES) {
-    const body = walkthroughBody('fill-org', locale);
+    const body = walkthroughBody('checkpoint', locale);
     for (const key of ['nav.checkpoint', 'checkpoint.take.open', 'checkpoint.list.rewind']) {
       if (!body.includes(`**${panelLabel(locale, key)}**`)) {
         offenders.push(`${locale}: ${key} is not named as the panel names it`);

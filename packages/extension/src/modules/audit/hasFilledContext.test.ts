@@ -268,6 +268,49 @@ describe('wireHasFilledContext — the Forge and command line steps', () => {
     rewired.dispose();
   });
 
+  it('reads the trail again as the watch begins, so a terminal’s run before the first view ticks its step', async () => {
+    const executeCommand = vi.fn();
+    let held: AuditLogEntry[] = [];
+    const hand = handWatch();
+    const wired = wireHasFilledContext({ entries: () => held }, executeCommand, hand);
+    await afterActivation();
+    // The run ends after the read at activation, before any SandForge view.
+    held = [entry({ action: 'sync_execute', module: 'sync', surface: 'cli' })];
+
+    hand.showFirstView();
+
+    expect(keysSet(executeCommand)).toEqual([HAS_RUN_OUTSIDE_EDITOR_CONTEXT]);
+    wired.dispose();
+  });
+
+  it('stops watching once a run of another process is said, the fill and Forge keys still to say', async () => {
+    const executeCommand = vi.fn();
+    let held: AuditLogEntry[] = [];
+    const hand = handWatch();
+    const wired = wireHasFilledContext({ entries: () => held }, executeCommand, hand);
+    await afterActivation();
+    hand.showFirstView();
+    expect(hand.watching()).toBe(true);
+
+    held = [entry({ action: 'sync_execute', module: 'sync', surface: 'cli' })];
+    hand.change();
+
+    expect(keysSet(executeCommand)).toEqual([HAS_RUN_OUTSIDE_EDITOR_CONTEXT]);
+    expect(hand.watching()).toBe(false);
+
+    const again = handWatch();
+    const rewired = wireHasFilledContext(
+      { entries: () => [entry({ action: 'sync_execute', module: 'sync', surface: 'mcp' })] },
+      vi.fn(),
+      again,
+    );
+    await afterActivation();
+    again.showFirstView();
+    expect(again.started).toBe(0);
+    wired.dispose();
+    rewired.dispose();
+  });
+
   it('stops watching once disposed, and starts no watch at a first view after it', async () => {
     const hand = handWatch();
     const wired = wireHasFilledContext({ entries: () => [] }, vi.fn(), hand);
