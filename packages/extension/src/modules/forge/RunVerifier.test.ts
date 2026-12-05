@@ -518,6 +518,27 @@ describe('RunVerifier', () => {
       expect(source.asked.queries).toHaveLength(1);
     });
 
+    it('spreads its twenty over the records the run mapped, never fewer for those it did not', async () => {
+      // Half the run's records have no source row in its id map: spread over
+      // every record and then kept to the mapped ones, the sample checked ten.
+      const { target, source, run } = fiveHundred();
+      const unmapped = Array.from({ length: 250 }, (_, i) => sid('003', 2 * i + 1));
+      const remapTable = Object.fromEntries(
+        Object.entries(run.remapTable).filter(([sourceId]) => !unmapped.includes(sourceId)),
+      );
+
+      const verification = await new RunVerifier({ target, source }).verify(
+        { ...run, remapTable },
+        NO_WAIT,
+      );
+
+      expect(objectOf(verification, 'Contact').linksChecked).toBe(20);
+      const sampled = sampledIn(source);
+      expect(sampled).toHaveLength(20);
+      expect(sampled.filter((id) => unmapped.includes(id))).toEqual([]);
+      expect(sampled.at(-1)).toBe(sid('003', 500));
+    });
+
     it('takes the first record, the last, and the others at even steps between, the same each time', async () => {
       const { target, source, run } = fiveHundred();
       await new RunVerifier({ target, source }).verify(run, NO_WAIT);
