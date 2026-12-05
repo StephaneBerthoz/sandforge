@@ -127,6 +127,9 @@ const DUPLICATE_ITEM = 'DuplicateRecordItem';
 /** The user the session writes as. */
 export const MEMORY_ORG_USER = '005000000000001AAA';
 
+/** How the survey of the real org's describes names this org and those built on it. */
+const ASKED_BY = { fake: 'memory' } as const;
+
 /**
  * What the fake org does where Salesforce's behaviour was a question; each as
  * the checkpoint's live probes answered it by default (see the module's
@@ -991,6 +994,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
     return asTheOrg(
       readRefusal(namedIn(statement), this.realDescribes.functions),
       this.realDescribes,
+      ASKED_BY,
     );
   }
 
@@ -1004,7 +1008,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
     kind: 'create' | 'update',
     record: Readonly<Record<string, unknown>>,
   ): { statusCode: string; message: string; fields: string[] } | undefined {
-    return writeAsTheOrg(objectApiName, kind, record, this.realDescribes);
+    return writeAsTheOrg(objectApiName, kind, record, this.realDescribes, ASKED_BY);
   }
 
   /** An update that writes nothing, but answers a field the org refuses to write. */

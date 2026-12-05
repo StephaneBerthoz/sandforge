@@ -115,10 +115,25 @@ export interface RealRefusal {
 export interface SurveyedRefusal {
   /** The test file it served, from the package's folder, with `/`. */
   readonly testFile: string;
+  /** The fake org that let it pass: `memory` (`memoryRemovalOrg.ts` and those built on it) or `tied`. */
+  readonly fake: string;
   readonly object: string;
   readonly fields: readonly string[];
   readonly meets: RealClause;
   readonly errorCode: string;
+  /**
+   * Its fields are columns the fake gave the object by default, which its own
+   * describe offered: told to refuse, it describes the object as the real one
+   * is, and a module that reads the describe no longer asks for them.
+   */
+  readonly byDefault?: true;
+}
+
+/** Who asks, as the survey names it, and what it knows of the refusal's fields. */
+export interface AskedBy {
+  readonly fake: string;
+  /** See {@link SurveyedRefusal.byDefault}. */
+  readonly byDefault?: boolean;
 }
 
 /** The variable that names the file a survey adds its lines to. */
@@ -402,7 +417,8 @@ function testFileNow(): string {
  */
 export function asTheOrg(
   refusal: RealRefusal | undefined,
-  options: RealDescribesOptions = {},
+  options: RealDescribesOptions,
+  asked: AskedBy,
 ): Error | undefined {
   if (!refusal) return undefined;
   if ((options.mode ?? REAL_DESCRIBES_MODE) === 'refuse') {
@@ -415,10 +431,12 @@ export function asTheOrg(
   }
   const line: SurveyedRefusal = {
     testFile: testFileNow(),
+    fake: asked.fake,
     object: refusal.object,
     fields: refusal.fields,
     meets: refusal.meets,
     errorCode: refusal.errorCode,
+    ...(asked.byDefault === true ? { byDefault: true as const } : {}),
   };
   if (survey.length < SURVEY_KEPT) survey.push(line);
   const file = process.env[SURVEY_FILE_VARIABLE];
@@ -435,10 +453,11 @@ export function writeAsTheOrg(
   object: string,
   kind: 'create' | 'update',
   record: Readonly<Record<string, unknown>>,
-  options: RealDescribesOptions = {},
+  options: RealDescribesOptions,
+  asked: AskedBy,
 ): { statusCode: string; message: string; fields: string[] } | undefined {
   const refusal = writeRefusal(object, kind, record, options.functions);
-  if (!asTheOrg(refusal, options) || !refusal) return undefined;
+  if (!asTheOrg(refusal, options, asked) || !refusal) return undefined;
   return { statusCode: refusal.errorCode, message: refusal.message, fields: [...refusal.fields] };
 }
 

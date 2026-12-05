@@ -187,13 +187,16 @@ function connOf(
     }
     // Asked once its own refusals are passed: what the survey counts is what it let through.
     const filters = (where ? where.split(' AND ') : []).flatMap((term) => /^\w+/.exec(term) ?? []);
-    const real = asTheOrg(
-      readRefusal(
-        { object, select: names, where: filters, orderBy: ordered ? ['Id'] : [] },
-        describes.functions,
-      ),
-      describes,
+    const refusal = readRefusal(
+      { object, select: names, where: filters, orderBy: ordered ? ['Id'] : [] },
+      describes.functions,
     );
+    const real = asTheOrg(refusal, describes, {
+      fake: 'tied',
+      byDefault:
+        shapes.get(object)?.fields === undefined &&
+        refusal?.fields.every((field) => TIED_DEFAULT_FIELDS.includes(field)),
+    });
     if (real) throw real;
     if (ordered) kept.sort((a, b) => a.Id.localeCompare(b.Id));
     if (limit) kept = kept.slice(0, Number(limit));
@@ -322,7 +325,7 @@ function connOf(
       update: async (records: Array<Record<string, unknown>>) => {
         org.events.push('write');
         return records.map((record) => {
-          const refused = writeAsTheOrg(object, 'update', record, describes);
+          const refused = writeAsTheOrg(object, 'update', record, describes, { fake: 'tied' });
           if (refused) return { id: record.Id, success: false, errors: [refused] };
           const row = (org.rows.get(object) ?? []).find((r) => r.Id === record.Id);
           if (row) {

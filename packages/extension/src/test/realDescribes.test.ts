@@ -378,6 +378,7 @@ describe('the survey', () => {
     expect(surveyed()).toEqual([
       {
         testFile: THIS_FILE,
+        fake: 'memory',
         object: 'FeedItem',
         fields: ['LastModifiedById'],
         meets: 'select',
@@ -405,11 +406,33 @@ describe('the survey', () => {
     await org.conn.query('SELECT Id, Name FROM Task');
     await org.conn.sobject('Task').update([{ Id: '00T000000000001AAA', Name: 'Call back' }]);
 
-    expect(surveyed().map(({ object, fields, meets }) => [object, fields, meets])).toEqual([
-      ['Task', ['Name'], 'select'],
-      ['Task', ['Name'], 'update'],
+    expect(
+      surveyed().map(({ fake, object, fields, meets, byDefault }) => [
+        fake,
+        object,
+        fields,
+        meets,
+        byDefault,
+      ]),
+    ).toEqual([
+      ['tied', 'Task', ['Name'], 'select', true],
+      ['tied', 'Task', ['Name'], 'update', undefined],
     ]);
     expect(org.row('Task', '00T000000000001AAA')?.Name).toBe('Call back');
+  });
+
+  it("marks a tied org's read of a column it gave the object by default, which its describe offered and a real one would not", async () => {
+    const org = tiedTargetOrg(USER);
+    org.shape('Task', {});
+    org.shape('Event', { fields: ['Id', 'Name'] });
+
+    await org.conn.query('SELECT Id, Name FROM Task');
+    await org.conn.query('SELECT Id, Name FROM Event');
+
+    expect(surveyed().map(({ object, byDefault }) => [object, byDefault])).toEqual([
+      ['Task', true],
+      ['Event', undefined],
+    ]);
   });
 
   it('writes each refusal it counts as a line of the file its variable names, for a run of many test files', async () => {
@@ -428,6 +451,7 @@ describe('the survey', () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toEqual({
       testFile: THIS_FILE,
+      fake: 'memory',
       object: 'FeedItem',
       fields: ['LastModifiedById'],
       meets: 'select',

@@ -228,21 +228,30 @@ function differenceLines(differences) {
 const fieldWords = (object, field, meets) => `${object}.${field} (${meets})`;
 
 /**
- * A survey summed up: its refusals, by test file, most first, each with the
- * fields it met; and by field, most first, with how many files met it.
+ * A survey summed up: its refusals, those of a column a tied org gave the
+ * object by default, and the count of each fake org; by test file, most
+ * first, each with the fields it met; and by field, most first, with how many
+ * files met it.
  */
 export function summarizeSurvey(lines) {
   const files = new Map();
   const fields = new Map();
-  for (const { testFile, object, fields: names, meets } of lines) {
-    const file = files.get(testFile) ?? { testFile, count: 0, fields: new Set() };
+  const fakes = {};
+  let byDefault = 0;
+  for (const { testFile, fake, object, fields: names, meets, byDefault: offered } of lines) {
+    const fromDefault = offered === true ? 1 : 0;
+    byDefault += fromDefault;
+    fakes[fake] = (fakes[fake] ?? 0) + 1;
+    const file = files.get(testFile) ?? { testFile, count: 0, byDefault: 0, fields: new Set() };
     file.count++;
+    file.byDefault += fromDefault;
     files.set(testFile, file);
     for (const name of names.length > 0 ? names : ['(object)']) {
       const words = fieldWords(object, name, meets);
       file.fields.add(words);
-      const field = fields.get(words) ?? { field: words, count: 0, files: new Set() };
+      const field = fields.get(words) ?? { field: words, count: 0, byDefault: 0, files: new Set() };
       field.count++;
+      field.byDefault += fromDefault;
       field.files.add(testFile);
       fields.set(words, field);
     }
@@ -250,6 +259,8 @@ export function summarizeSurvey(lines) {
   const byCount = (a, b, key) => b.count - a.count || (a[key] < b[key] ? -1 : 1);
   return {
     total: lines.length,
+    byDefault,
+    fakes,
     files: [...files.values()]
       .map((file) => ({ ...file, fields: [...file.fields].sort() }))
       .sort((a, b) => byCount(a, b, 'testFile')),
@@ -265,16 +276,24 @@ const counted = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 /** The lines that print a survey's sum-up. */
 function surveyLines(summary) {
   const pad = (count) => String(count).padStart(8);
+  const fakes = Object.entries(summary.fakes)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([fake, count]) => `${fake} ${count}`)
+    .join(', ');
   return [
     `${counted(summary.total, 'refusal')} the fake orgs let pass, in ` +
       `${counted(summary.files.length, 'test file')}, of ${counted(summary.fields.length, 'field')}`,
-    'by test file:',
+    `${summary.byDefault} of them of a column a tied org gave the object by default; ` +
+      `by fake org: ${fakes}`,
+    'by test file (refusals, of them by default):',
     ...summary.files.map(
-      ({ testFile, count, fields }) => `${pad(count)}  ${testFile}  ${fields.join(', ')}`,
+      ({ testFile, count, byDefault, fields }) =>
+        `${pad(count)}${pad(byDefault)}  ${testFile}  ${fields.join(', ')}`,
     ),
-    'by field:',
+    'by field (refusals, of them by default):',
     ...summary.fields.map(
-      ({ field, count, files }) => `${pad(count)}  ${field}, in ${counted(files, 'file')}`,
+      ({ field, count, byDefault, files }) =>
+        `${pad(count)}${pad(byDefault)}  ${field}, in ${counted(files, 'file')}`,
     ),
   ];
 }

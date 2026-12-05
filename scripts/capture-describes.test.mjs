@@ -354,12 +354,19 @@ test('the catalogue holds the facts the fake orgs missed: no audit columns on a 
 });
 
 /** A line of a survey, as the fake orgs write it. */
-const surveyLine = (testFile, object, fields, meets = 'select', errorCode = 'INVALID_FIELD') => ({
+const surveyLine = (
   testFile,
+  object,
+  fields,
+  { meets = 'select', errorCode = 'INVALID_FIELD', fake = 'memory', byDefault } = {},
+) => ({
+  testFile,
+  fake,
   object,
   fields,
   meets,
   errorCode,
+  ...(byDefault ? { byDefault } : {}),
 });
 
 test('a survey sums up by test file, most refusals first, and by field, with the files each was met in', () => {
@@ -367,35 +374,47 @@ test('a survey sums up by test file, most refusals first, and by field, with the
     surveyLine('src/a.test.ts', 'FeedItem', ['LastModifiedById']),
     surveyLine('src/b.test.ts', 'FeedItem', ['LastModifiedById']),
     surveyLine('src/b.test.ts', 'FeedItem', ['LastModifiedById']),
-    surveyLine('src/b.test.ts', 'Task', ['Name'], 'update'),
-    surveyLine(
-      'src/b.test.ts',
-      'Account',
-      ['CreatedDate', 'CreatedById'],
-      'create',
-      'INVALID_FIELD_FOR_INSERT_UPDATE',
-    ),
+    surveyLine('src/b.test.ts', 'Task', ['Name'], { meets: 'update', fake: 'tied' }),
+    surveyLine('src/b.test.ts', 'Task', ['Name'], { fake: 'tied', byDefault: true }),
+    surveyLine('src/b.test.ts', 'Account', ['CreatedDate', 'CreatedById'], {
+      meets: 'create',
+      errorCode: 'INVALID_FIELD_FOR_INSERT_UPDATE',
+    }),
   ]);
 
-  assert.equal(summary.total, 5);
+  assert.equal(summary.total, 6);
+  assert.equal(summary.byDefault, 1);
+  assert.deepEqual(summary.fakes, { memory: 4, tied: 2 });
   assert.deepEqual(summary.files, [
     {
       testFile: 'src/b.test.ts',
-      count: 4,
+      count: 5,
+      byDefault: 1,
       fields: [
         'Account.CreatedById (create)',
         'Account.CreatedDate (create)',
         'FeedItem.LastModifiedById (select)',
+        'Task.Name (select)',
         'Task.Name (update)',
       ],
     },
-    { testFile: 'src/a.test.ts', count: 1, fields: ['FeedItem.LastModifiedById (select)'] },
+    {
+      testFile: 'src/a.test.ts',
+      count: 1,
+      byDefault: 0,
+      fields: ['FeedItem.LastModifiedById (select)'],
+    },
   ]);
   assert.deepEqual(summary.fields[0], {
     field: 'FeedItem.LastModifiedById (select)',
     count: 3,
+    byDefault: 0,
     files: 2,
   });
+  assert.deepEqual(
+    summary.fields.find(({ field }) => field === 'Task.Name (select)'),
+    { field: 'Task.Name (select)', count: 1, byDefault: 1, files: 1 },
+  );
 });
 
 test('--survey prints the sum-up of a survey file and asks no org', async () => {
@@ -415,10 +434,11 @@ test('--survey prints the sum-up of a survey file and asks no org', async () => 
     assert.deepEqual(sf.asked, []);
     assert.deepEqual(lines, [
       '1 refusal the fake orgs let pass, in 1 test file, of 1 field',
-      'by test file:',
-      '       1  src/a.test.ts  FeedItem.LastModifiedById (select)',
-      'by field:',
-      '       1  FeedItem.LastModifiedById (select), in 1 file',
+      '0 of them of a column a tied org gave the object by default; by fake org: memory 1',
+      'by test file (refusals, of them by default):',
+      '       1       0  src/a.test.ts  FeedItem.LastModifiedById (select)',
+      'by field (refusals, of them by default):',
+      '       1       0  FeedItem.LastModifiedById (select), in 1 file',
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
