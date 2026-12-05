@@ -35,6 +35,7 @@ import {
   decisionLines,
 } from './sandforge-clone';
 import type { ExecutionSummary, ForgeProgressEvent } from '../src/modules/forge/ForgeExecutor.js';
+import { SHORT_TEXTS_LINE } from '../src/modules/forge/ForgeAnonymizer.js';
 import type { ForgeGap, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
 const mockExecFileSync = vi.mocked(execFileSync);
@@ -2726,6 +2727,10 @@ describe('sandforge-clone describes', () => {
       expect(everything.total).toBeGreaterThan(standard.total);
       for (const [object, names] of Object.entries(standard.fields))
         expect(everything.fields[object]).toEqual(expect.arrayContaining(names));
+      // The short texts no rule names, read in the mode everything alone, and
+      // what that reading does not recognize.
+      expect(ran.everything.said).toContain(SHORT_TEXTS_LINE);
+      expect(ran.standard.said).not.toContain(SHORT_TEXTS_LINE);
     });
 
     it('keeps in the JSON summary the fields --map renamed and those the run anonymized as it wrote, which --verify --values compares', async () => {

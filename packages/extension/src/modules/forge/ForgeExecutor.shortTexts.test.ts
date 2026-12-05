@@ -1,0 +1,124 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
+import { ForgeExecutor } from './ForgeExecutor.js';
+import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
+import { runAnonymization } from './ForgeAnonymizer.js';
+import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * A clone in the mode everything reads the short texts no rule names for the
+ * personal data they hold: a contact's IBAN and name typed in a reference
+ * field went to the target as read. Its keys go as read: an External ID, a
+ * field the org holds unique.
+ */
+
+type Row = Record<string, unknown>;
+
+const field = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: true,
+  updateable: true,
+  isReference: false,
+  type: 'string',
+  ...more,
+});
+
+const FIELDS: FieldInfo[] = [
+  field('Id', { createable: false, updateable: false, type: 'id' }),
+  field('LastName', { length: 80 }),
+  field('Reference__c', { length: 255 }),
+  field('Order_Number__c', { length: 20 }),
+  field('Legacy_Key__c', { length: 80, externalId: true }),
+  field('Badge__c', { length: 40, unique: true }),
+];
+
+const SOURCE_ID = canonicalRecordId('003S00000000001')!;
+
+/** A contact of the source: his IBAN and his name in a reference field, his keys beside. */
+const SOURCE: Row[] = [
+  {
+    Id: SOURCE_ID,
+    LastName: 'Quenneville',
+    Reference__c: 'FR76 3000 6000 0112 3456 7890 189 Quenneville',
+    Order_Number__c: '0123456789',
+    Legacy_Key__c: 'jo@corp-sample.test',
+    Badge__c: 'FR7630006000011234567890189',
+  },
+];
+
+const NODE: ForgeGraphNode = {
+  objectApiName: 'Contact',
+  recordCount: 1,
+  fieldCount: FIELDS.length,
+  status: 'idle',
+  progress: 0,
+  included: true,
+  piiFields: ['LastName'],
+  anonymizeFields: ['LastName'],
+  level: 0,
+  successCount: 0,
+  failureCount: 0,
+  errors: [],
+  createableFieldCount: FIELDS.length - 1,
+  estimatedSizeMB: 0,
+  estimatedApiCalls: 0,
+  batchStrategy: 'rest',
+};
+
+const GRAPH: ForgeGraph = {
+  nodes: [NODE],
+  edges: [],
+  totalRecords: 1,
+  estimatedSizeMB: 0,
+  estimatedDurationSeconds: 0,
+};
+
+/** A run of `GRAPH` in `mode`, and the rows the target was sent. */
+async function run(mode: 'standard' | 'everything'): Promise<Row[]> {
+  const sent: Row[] = [];
+  const deps: ForgeExecutorDeps = {
+    describeFields: vi.fn(async () => FIELDS),
+    queryRecords: vi.fn(async (org: string) =>
+      org === 'src' ? SOURCE.map((row) => ({ ...row })) : [],
+    ),
+    insertRecords: vi.fn(async (_org: string, _object: string, rows: Row[]) =>
+      rows.map((row, at) => {
+        sent.push(row);
+        return {
+          id: canonicalRecordId(`003T0000000000${at + 1}`)!,
+          success: true,
+          errors: [],
+        };
+      }),
+    ),
+  };
+  const options: ExecuteOptions = {
+    anonymization: runAnonymization(true, GRAPH, {}, () => [], mode),
+  };
+  await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, options);
+  return sent;
+}
+
+describe('a clone in the mode everything', () => {
+  it('takes the IBAN and the name out of a reference field, and sends its codes and keys as read', async () => {
+    const [row] = await run('everything');
+
+    expect(row.LastName).not.toBe('Quenneville');
+    expect(row.Reference__c).toBe(`[IBAN] ${String(row.LastName)}`);
+    expect(row.Order_Number__c).toBe('0123456789');
+    expect(row.Legacy_Key__c).toBe('jo@corp-sample.test');
+    expect(row.Badge__c).toBe('FR7630006000011234567890189');
+  });
+
+  it('leaves a short text as read in the mode standard', async () => {
+    const [row] = await run('standard');
+
+    expect(row.LastName).not.toBe('Quenneville');
+    expect(row.Reference__c).toBe('FR76 3000 6000 0112 3456 7890 189 Quenneville');
+  });
+});

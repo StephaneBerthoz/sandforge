@@ -251,6 +251,26 @@ describe('verifyMasking', () => {
     ]);
   });
 
+  it('finds the full name of another record’s person the masking anonymized, and counts a record once', async () => {
+    const rows = maskedRows();
+    // The second contact named in the first's description, and the first's
+    // own name beside another in the second's: each record counted once.
+    rows[ID_1]!.Description = 'Introduced by Paul Okafor.';
+    rows[ID_2]!.Description = 'Paul Okafor, with Jeanne Martinez.';
+    rows[ID_2]!.Title = 'Assistant to Jeanne Martinez';
+    const org = orgOf(rows, { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'name', records: 2, ids: [ID_1, ID_2] },
+      { fieldApiName: 'Title', as: 'name', records: 1, ids: [ID_2] },
+    ]);
+    expect(verified.verdict).toBe('left');
+    // Read from the values kept on this machine: no request more to the org.
+    expect(org.soql).toHaveLength(1);
+  });
+
   it('looks for no address a masking wrote before, which is nobody’s', async () => {
     const kept = [{ ...KEPT[0]!, Email: 'old.fake@example.invalid' }];
     const rows = maskedRows();

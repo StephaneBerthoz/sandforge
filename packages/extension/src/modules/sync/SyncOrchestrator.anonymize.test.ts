@@ -142,6 +142,8 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
     expect(written).toEqual([[ANONYMIZED]]);
     expect(result.anonymization).toEqual({
       fields: { Contact: ['Email', 'FirstName', 'LastName', 'MailingCity'] },
+      // The short text no rule names, read for the personal data it holds.
+      shortTexts: { Contact: ['Title'] },
       values: 4,
       saltFingerprint: fingerprintOf(SALT),
       saltSource: 'secretStorage',
@@ -235,6 +237,7 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
     expect(simulation.error).toBeUndefined();
     expect(simulation.anonymization).toEqual({
       fields: { Contact: ['Email', 'FirstName', 'LastName', 'MailingCity'] },
+      shortTexts: { Contact: ['Title'] },
       saltFingerprint: fingerprintOf(SALT),
       saltSource: 'secretStorage',
       classificationUnread: ['Contact'],

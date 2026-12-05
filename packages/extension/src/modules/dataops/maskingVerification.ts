@@ -14,7 +14,10 @@
  *   from a masked field, a phone number by its last eight digits as the
  *   search for a person compares one, or the person's full name, first name
  *   and last name, as a whole word. A first name alone is not looked for:
- *   too many records hold one that is nobody's.
+ *   too many records hold one that is nobody's. The full name of anyone the
+ *   masking anonymized is looked for in every record it reads, read from the
+ *   values it kept (`keptFullNames`): a case's subject naming another
+ *   record's contact kept the name; a clone's are read from its source.
  * A record the org no longer gives back by Id, and one not read, are counted
  * apart, never as verified.
  *
@@ -52,6 +55,7 @@ import { RECORDS_PER_CALL, isRecordId, readRecordsById, type OrgSession } from '
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
 import { isFilledValue } from './personalDataFields.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
+import { fullNameOf, keptFullNames } from './runFullNames.js';
 import { lateRowsOf, type BackupSet } from './slices/backupSet.js';
 import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 
@@ -429,6 +433,14 @@ export async function verifyMasking(
   /** What the field history of each object still holds; read only when the reads can. */
   const history: MaskingHistoryLeft[] = [];
   const objectNames = [...new Set(toVerify.parts.map((p) => p.objectApiName))];
+  const runNames =
+    toVerify.from === 'clone'
+      ? undefined
+      : await keptFullNames(reads.kept, toVerify.parts, (object) =>
+          toVerify.rules
+            .filter((r) => r.objectApiName.toLowerCase() === object.toLowerCase())
+            .map((r) => r.fieldApiName),
+        );
 
   for (const objectApiName of objectNames) {
     const parts = toVerify.parts.filter((p) => p.objectApiName === objectApiName);
@@ -591,12 +603,27 @@ export async function verifyMasking(
             row,
             masked.filter((field) => !asWritten.has(field.name)),
           );
-          if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name) continue;
+          const others = runNames !== undefined && runNames.size > 0;
+          if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !others) {
+            continue;
+          }
+          const own = needles.name
+            ? fullNameOf(valueOf(row, 'FirstName'), valueOf(row, 'LastName'))
+            : undefined;
           for (const field of text) {
             if (leftHere.has(field.name)) continue;
             const value = current[field.name];
             if (typeof value !== 'string' || value === '') continue;
-            for (const as of foundIn(value, needles)) {
+            const found = foundIn(value, needles);
+            // The full name of another record's person, the masking's.
+            if (
+              others &&
+              !found.includes('name') &&
+              runNames?.holdsAnotherThan(value, own) === true
+            ) {
+              found.push('name');
+            }
+            for (const as of found) {
               const key = `${field.name}\u0000${as}`;
               const found = tally.elsewhere.get(key) ?? {
                 fieldApiName: field.name,

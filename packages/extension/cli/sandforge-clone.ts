@@ -166,7 +166,11 @@ import {
   withObjectsLeftOut,
 } from '../src/modules/forge/stages/ScopeResolver.js';
 import { isNotFound } from '../src/modules/forge/ForgeMetadataDiff.js';
-import { runAnonymization, type PIIFieldInfo } from '../src/modules/forge/ForgeAnonymizer.js';
+import {
+  SHORT_TEXTS_LINE,
+  runAnonymization,
+  type PIIFieldInfo,
+} from '../src/modules/forge/ForgeAnonymizer.js';
 import { whySkippedRowsIgnored } from '../src/modules/forge/stages/RunDecisions.js';
 import type {
   ExecuteOptions,
@@ -6220,6 +6224,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     const keys = await personalUpsertKeysOf(graph, fieldsOf, args.fieldMappings);
     for (const line of upsertKeysAsReadLines(keys, args.target)) say(line);
   }
+  if (args.anonymize && args.anonymizationMode === 'everything') say(SHORT_TEXTS_LINE);
   const plan = new ForgePlanGenerator().generate(graph);
   say(
     wholeOrg

@@ -5738,7 +5738,10 @@ export class ForgeExecutor {
       this.detectedPersonalFields(state, anonymization, objectApiName, fieldInfos);
     const key = write.upsert?.keyAsRead(named, rows, fieldInfos, rename);
     const selected = named.filter((name) => name !== key);
-    if (selected.length === 0) return rows;
+    // In the mode everything, the short texts no rule names (`shortTextsOf`).
+    const texts =
+      anonymization.shortTextsOf?.(objectApiName, fieldInfos, rename, write.targetFields) ?? [];
+    if (selected.length === 0 && texts.length === 0) return rows;
     if (rows.length > 0) {
       const kept = state.anonymizedAsWritten.get(objectApiName) ?? new Set<string>();
       for (const name of selected) kept.add(name);
@@ -5766,6 +5769,7 @@ export class ForgeExecutor {
       }),
       methods: anonymization.methods,
       ...(anonymization.everything ? { everything: true } : {}),
+      ...(texts.length > 0 ? { texts } : {}),
     });
   }
 

@@ -444,9 +444,10 @@ mask:
   replaced by a longer one, and a field shorter than the text then refuses
   the record, with what the org said. For a field that is personal as a
   whole, pick Fake, Hash or Nullify
-- **Short texts, in a copy.** A Sync run that anonymizes reads, besides,
+- **Short texts, in a copy.** A Forge clone in the mode `everything` and a
+  Sync run that anonymizes read, besides,
   each text field of one line that no rule names -- a reference, a subject,
-  a title -- for the personal data it holds, and replaces it where it
+  a title -- for the personal data it holds, and replace it where it
   stands, as Redact does in a long text, held to the field's length. A value
   written as one word is a code more often than a text -- an order number of
   ten digits, a product's reference, a barcode -- and is replaced only where
@@ -458,11 +459,18 @@ mask:
   is read as a long text is: ten digits or more read as a phone there. Never
   read: an External ID, a field the org holds unique, the fields a Sync
   matches on or may match on (a field the describe marks `idLookup`), a
-  picklist, and a field the org computes. What it does not recognize stays
-  as written, the name of someone the record does not hold among it. The
-  command line says how many such fields it read, and `--json` names them
-  in its `anonymization`, under `shortTexts`. DataOps masks in place and
-  reads no short text so
+  field a clone's target holds unique or as an External ID, a picklist, a
+  field the org computes, and a field you took out of a clone's selection.
+  What it does not recognize stays as written, the name of someone the
+  record does not hold among it: the verification of a clone's values looks
+  for the full names of the run in the copies ([Verify the values of a run
+  that anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),
+  and a clone's command line says so before the run. Sync's command line
+  says how many such fields it read, and `--json` names them in its
+  `anonymization`, under `shortTexts`. DataOps masks in place and reads no
+  short text so: its verification looks for the full names a masking
+  anonymized in every record it reads (see [Verifying a
+  masking](#verifying-a-masking))
 - **Person accounts.** On the accounts of an org with person accounts, a
   template masks a person account's own fields as it masks a contact's: each
   of its Contact rules applies to the field the person account holds it in
@@ -978,9 +986,16 @@ those values. It writes nothing.
   address kept from a masked field, a phone number by its last 8 digits, as
   the search for a person compares one, or the full name, first name and last
   name kept, as a whole word. A first name alone is not looked for: too many
-  records hold one that is nobody's. A value is looked for in the record it
-  was masked on, not in the others, and an address at `example.invalid`, one
-  a masking wrote before, is not looked for
+  records hold one that is nobody's. An address and a phone number are
+  looked for in the record they were masked on, not in the others, and an
+  address at `example.invalid`, one a masking wrote before, is not looked
+  for. A full name is looked for in every record the verification reads, of
+  every object: that of each person the masking anonymized -- a first and a
+  last name it masked on one record, or a name whole it masked (the name a
+  web form supplied, the name an email was sent from, an assistant's) --,
+  read from the values it kept, on this machine, with no request more to the
+  org. A record is counted once per field. The name of someone the masking
+  did not anonymize is found by nothing
 - **Field history.** For each object, the lines of its field history that
   still hold a value of a masked field for the records read back, counted
   200 records a request, as [Field history](#field-history) counts them: a
