@@ -2357,6 +2357,14 @@ export interface ForgeMetadataDiffEntry {
    * there. `object_missing`: the target has no such object, or the user cannot
    * see it. `unreadable`: an org could not describe it. `object_not_createable`:
    * the target has it, and the user may not create its records there.
+   *
+   * Of a field the source lets the clone write and the target's describe
+   * leaves out, as the Tooling API's `FieldDefinition` of the target tells it
+   * (`ForgeFieldNotWrittenReason`): `missing` when it does not list it;
+   * `hidden` when it does, field-level security hiding it from the user the
+   * clone writes as; `unclassified` when it could not tell, the org refusing
+   * the read, or the field one it cannot tell of. Each was `missing`, with
+   * "Deploy the field" to a field deployed and hidden.
    */
   issue:
     | 'missing'
@@ -2364,7 +2372,9 @@ export interface ForgeMetadataDiffEntry {
     | 'permission_denied'
     | 'object_missing'
     | 'unreadable'
-    | 'object_not_createable';
+    | 'object_not_createable'
+    | 'hidden'
+    | 'unclassified';
   severity: 'info' | 'warning' | 'error';
   /** The difference in English, with what Execute does and what lifts it. */
   details: string;
@@ -2373,7 +2383,11 @@ export interface ForgeMetadataDiffEntry {
   /** Of `type_mismatch`, the field's type in the source and in the target. */
   sourceType?: string;
   targetType?: string;
-  /** Of `unreadable`, the org that would not describe the object, and its own words. */
+  /**
+   * Of `unreadable`, the org that would not describe the object, and its own
+   * words; of `unclassified`, the target's answer to the read of
+   * `FieldDefinition`, when it refused it.
+   */
   unreadIn?: 'source' | 'target';
   orgError?: string;
 }

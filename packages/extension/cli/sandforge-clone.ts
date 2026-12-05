@@ -224,6 +224,7 @@ import {
 } from '../src/core/common/existingRecordMatch.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
 import { readRecordTypePicklists } from '../src/core/metadata/recordTypePicklists.js';
+import { readAsNoted } from '../src/core/metadata/readAs.js';
 import { describePicklistChange } from '../src/modules/forge/stages/RecordTypePicklists.js';
 import { describeCurrencyReplaced, orgCurrencyOf } from '../src/core/common/recordCurrencies.js';
 import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
@@ -6280,7 +6281,6 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     return;
   }
-
   // The fields the line leaves out, matched to the source's whatever their
   // case, read before a row is: one that names no field of the source leaves
   // nothing out, and the run would write it with every row — the email of
@@ -6365,6 +6365,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     process.exit(1);
   }
+  // Read by a user without View All Data, the source gives what that user
+  // sees: said once, beside what discovery counted, never a refusal.
+  const readAs = await readAsNoted(conns.get(args.source)!, args.source, say);
 
   /**
    * End a run refused before the target's automation is read, nothing
@@ -7177,6 +7180,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
             ...(targetOrgId ? { targetOrgId } : {}),
             record: args.record,
             graph: graphJson(graph, plan),
+            readAs,
             targetAutomation,
             rehearsal: rehearsalJson(rehearsal, liftedByMute),
             elapsedMs,
@@ -7938,6 +7942,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         }
       : {}),
     graph: graphJson(graph, plan),
+    // Whether the user the source is read as holds View All Data: without it,
+    // what that user cannot see is neither counted nor copied.
+    readAs,
     // Of a sample of the whole org, what its plan drew, as its gate said it;
     // what the run wrote of it is in result.sample.
     ...(sampleSaid ? { sample: sampleJson(sampleSaid) } : {}),
@@ -8024,6 +8031,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ...anonymizationJson(args, graph),
       files: args.files !== undefined,
       graph: graphJson(graph, plan),
+      readAs,
       // As a dry run of a record or of tables says them: what it would
       // insert, and what its gate counted, the count a run is held to.
       result: {

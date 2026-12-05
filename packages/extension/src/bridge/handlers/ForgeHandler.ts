@@ -121,6 +121,7 @@ import type { PendingStart } from '../../core/engine/BackgroundOperationRegistry
 import type { ForgePlanGenerator } from '../../modules/forge/ForgePlanGenerator.js';
 import type { ForgeComplianceService } from '../../modules/forge/ForgeComplianceService.js';
 import type { ForgeMetadataDiff } from '../../modules/forge/ForgeMetadataDiff.js';
+import { compareForReview } from '../../modules/forge/reviewOrgReads.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { TargetGapReader } from '../../modules/forge/TargetGapReader.js';
 import type { ForgeTemplateStore } from '../../modules/forge/ForgeTemplateStore.js';
@@ -9429,16 +9430,23 @@ export class ForgeHandler implements DomainHandler {
       this.deps,
     );
     if (!parsed) return;
-    const { sourceOrgId, targetOrgId, objectApiNames } = parsed;
+    const { objectApiNames } = parsed;
     const operationId = `forge-metadata-diff-${this.deps.nextId()}`;
     sendOperationStarted(this.deps, operationId, 'forge', 'Comparing metadata schemas');
     try {
       logger.info('Forge metadata diff started');
-      const diffs = await new TimeoutManager(METADATA_DIFF_TIMEOUT_MS).withTimeout(
+      // With the target's FieldDefinition, and how the source is read.
+      const { diffs, readAs } = await new TimeoutManager(METADATA_DIFF_TIMEOUT_MS).withTimeout(
         'forge:metadata-diff',
-        () => this.metadataDiff!.compare(sourceOrgId, targetOrgId, objectApiNames),
+        () =>
+          compareForReview(this.metadataDiff!, parsed, (orgId) =>
+            getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager),
+          ),
       );
-      const response = buildResponse(this.deps, msg, 'forge:metadata-diff:response', { diffs });
+      const response = buildResponse(this.deps, msg, 'forge:metadata-diff:response', {
+        diffs,
+        readAs,
+      });
       this.deps.broker.postToWebview(response);
       logger.info('Forge metadata diff finished', {
         objects: objectApiNames.length,

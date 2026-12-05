@@ -219,6 +219,7 @@ export * from './utils/format-utils.js';
 export * from './utils/persona-field-rules.js';
 export * from './utils/seed-relations.js';
 export * from './utils/account-kinds.js';
+export * from './utils/field-names.js';
 export * from './utils/masking-template-file.js';
 export * from './utils/yaml-text.js';
 export * from './utils/command-line.js';

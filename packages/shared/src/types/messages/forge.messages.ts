@@ -22,7 +22,7 @@ import type {
   ForgeWholeOrgDryRun,
   WholeOrgSampleBudget,
 } from '../forge.types.js';
-import type { AnonymizationMethod } from '../common.types.js';
+import type { AnonymizationMethod, ReadAs } from '../common.types.js';
 import type { RunCheckpointRequest } from '../checkpoint.types.js';
 import type { ComplianceReport } from '../compliance.types.js';
 import type { MaskingVerification } from '../maskingVerification.types.js';
@@ -826,11 +826,13 @@ export interface ForgeComplianceErrorMessage extends BaseMessage {
 
 /**
  * `forge:metadata-diff:response`. Extension -> WebView. Per-object metadata
- * diff entries, each by its code and what the page says it with.
+ * diff entries, each by its code and what the page says it with; and how the
+ * source is read, whether the user SandForge reads it as holds View All Data,
+ * read with them: Review says a bounded read beside what discovery counted.
  */
 export interface ForgeMetadataDiffResponse extends BaseMessage {
   type: 'forge:metadata-diff:response';
-  payload: { diffs: ForgeMetadataDiffEntry[] };
+  payload: { diffs: ForgeMetadataDiffEntry[]; readAs?: ReadAs };
 }
 
 /** `forge:metadata-diff:error`. Extension -> WebView (emitted via sendHandlerError). */

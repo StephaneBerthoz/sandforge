@@ -57,6 +57,7 @@ import { UNATTRIBUTED_TAG } from '../src/modules/forge/ForgeRunStore.js';
 import { LostBulkJobs } from '../src/modules/forge/lostBulkJobs.js';
 import { BulkJobLostError } from '../src/modules/forge/forgeBulkWrite.js';
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
+import { READ_AS_SOQL } from '../src/core/metadata/readAs.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { forgeDryRunCount, readForgeDryRun } from './env/kinds/forge.js';
@@ -676,8 +677,10 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       ]);
       expect(summary.wholeOrg.managedPackages).toEqual(['ns__Policy__c']);
       expect(summary).not.toHaveProperty('wouldBeRefused');
-      // Its counts, and no row: no statement of the source selects a field.
+      // Its counts, and no row: no statement of the source selects a field,
+      // but its record types and how the user it reads it as reads it.
       expect(orgs.SRC.read.filter((soql) => /^SELECT (?!COUNT\(\))/.test(soql))).toEqual([
+        READ_AS_SOQL,
         expect.stringContaining('FROM RecordType'),
       ]);
       expect(orgs.TGT.creates).toEqual([]);

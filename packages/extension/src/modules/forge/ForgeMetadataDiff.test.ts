@@ -1,6 +1,30 @@
 import { describe, it, expect } from 'vitest';
 import { ForgeMetadataDiff } from './ForgeMetadataDiff.js';
 import type { MetadataDiffDeps, DescribedField } from './ForgeMetadataDiff.js';
+import type { DefinitionsReader } from '../../core/metadata/fieldDefinitions.js';
+
+/**
+ * The target's Tooling API, whose `FieldDefinition` lists `defined` of every
+ * object, each statement it is sent kept in `asked`.
+ */
+function definedIn(defined: readonly string[]): DefinitionsReader & { asked: string[] } {
+  const asked: string[] = [];
+  return {
+    asked,
+    tooling: async (soql) => {
+      asked.push(soql);
+      const names = /QualifiedApiName IN \((.*)\)$/.exec(soql)?.[1] ?? '';
+      return {
+        done: true,
+        records: names
+          .split(', ')
+          .map((quoted) => quoted.slice(1, -1))
+          .filter((name) => defined.includes(name))
+          .map((name) => ({ QualifiedApiName: name })),
+      };
+    },
+  };
+}
 
 function makeDeps(schemas: Record<string, Record<string, DescribedField[]>>): MetadataDiffDeps {
   return {
@@ -45,7 +69,9 @@ describe('ForgeMetadataDiff', () => {
         },
       });
 
-      const result = await diff.compare('source', 'target', ['Invoice__c', 'Account']);
+      const result = await diff.compare('source', 'target', ['Invoice__c', 'Account'], {
+        definitions: definedIn([]),
+      });
 
       expect(result).toEqual([
         {
@@ -61,8 +87,9 @@ describe('ForgeMetadataDiff', () => {
           fieldApiName: 'Name',
           issue: 'missing',
           severity: 'error',
+          // A standard field no deploy brings: the feature that gives it.
           details:
-            'Field Name exists in source but not in target: Execute writes the rows without it. Deploy the field to the target, map it to a field the target has, or leave it out',
+            'Field Name exists in source but not in target, which has no such field: the feature that gives it is off there, and Execute writes the rows without it. Turn that feature on in the target, map the field to one the target has, or leave it out',
         },
       ]);
     });
@@ -110,7 +137,9 @@ describe('ForgeMetadataDiff', () => {
       });
       const diff = new ForgeMetadataDiff(deps);
 
-      const result = await diff.compare('source', 'target', ['Account']);
+      const result = await diff.compare('source', 'target', ['Account'], {
+        definitions: definedIn(['Name']),
+      });
       expect(result).toHaveLength(1);
       expect(result[0]).toEqual({
         objectApiName: 'Account',
@@ -317,7 +346,9 @@ describe('ForgeMetadataDiff', () => {
       });
       const diff = new ForgeMetadataDiff(deps);
 
-      const result = await diff.compare('source', 'target', ['Account', 'Contact']);
+      const result = await diff.compare('source', 'target', ['Account', 'Contact'], {
+        definitions: definedIn([]),
+      });
       expect(result).toHaveLength(2);
 
       const accountDiff = result.find((d) => d.objectApiName === 'Account');
@@ -350,6 +381,164 @@ describe('ForgeMetadataDiff', () => {
       expect(result).toHaveLength(2);
       expect(result.map((d) => d.issue)).toContain('type_mismatch');
       expect(result.map((d) => d.issue)).toContain('permission_denied');
+    });
+  });
+
+  describe('a field the target’s describe leaves out', () => {
+    /** An account whose source has `fields`, every one createable, and whose target describes `shown`. */
+    function accountOf(fields: readonly string[], shown: readonly string[]): MetadataDiffDeps {
+      const of = (names: readonly string[]): DescribedField[] =>
+        names.map((name) => ({ name, type: 'string', createable: true }));
+      return makeDeps({ source: { Account: of(fields) }, target: { Account: of(shown) } });
+    }
+
+    // Metadata pushed to a scratch org without the permission set that grants
+    // it: the field is deployed and the user does not see it. The tab said
+    // "Deploy the field" to a field already there.
+    it('says a field FieldDefinition lists hidden by field-level security, with Edit to give and no deploy', async () => {
+      const diff = new ForgeMetadataDiff(accountOf(['Name', 'Region__c'], ['Name']));
+
+      const [entry] = await diff.compare('source', 'target', ['Account'], {
+        definitions: definedIn(['Name', 'Region__c']),
+      });
+
+      expect(entry).toEqual({
+        objectApiName: 'Account',
+        fieldApiName: 'Region__c',
+        issue: 'hidden',
+        severity: 'warning',
+        details:
+          'Field Region__c is in the target, but field-level security hides it from the user the clone writes as: Execute writes the rows without it. Give that user Edit on it in the target, or leave it out',
+      });
+      expect(entry.details).not.toContain('Deploy');
+    });
+
+    it('says Deploy of a custom field FieldDefinition does not list, and a feature of a standard one', async () => {
+      const diff = new ForgeMetadataDiff(
+        accountOf(['Name', 'Legacy__c', 'CurrencyIsoCode'], ['Name']),
+      );
+
+      const result = await diff.compare('source', 'target', ['Account'], {
+        definitions: definedIn(['Name']),
+      });
+
+      expect(
+        result.map(({ fieldApiName, issue, severity }) => [fieldApiName, issue, severity]),
+      ).toEqual([
+        ['Legacy__c', 'missing', 'error'],
+        ['CurrencyIsoCode', 'missing', 'error'],
+      ]);
+      expect(result[0].details).toContain('Deploy the field to the target');
+      expect(result[1].details).toContain('the feature that gives it is off there');
+      expect(result[1].details).not.toContain('Deploy');
+    });
+
+    it('asks the target’s FieldDefinition once for the object, of the fields its describe leaves out', async () => {
+      const definitions = definedIn(['Region__c']);
+      const diff = new ForgeMetadataDiff(accountOf(['Name', 'Region__c', 'Legacy__c'], ['Name']));
+
+      await diff.compare('source', 'target', ['Account'], { definitions });
+
+      expect(definitions.asked).toEqual([
+        "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Account' AND QualifiedApiName IN ('Region__c', 'Legacy__c')",
+      ]);
+    });
+
+    it('says a field unclassified, with the org’s words, when the target refuses the read of FieldDefinition', async () => {
+      const diff = new ForgeMetadataDiff(accountOf(['Name', 'Region__c'], ['Name']));
+
+      const [entry] = await diff.compare('source', 'target', ['Account'], {
+        definitions: {
+          tooling: async () => {
+            throw Object.assign(new Error('No such column on entity FieldDefinition'), {
+              errorCode: 'INVALID_TYPE',
+            });
+          },
+        },
+      });
+
+      expect(entry).toMatchObject({
+        fieldApiName: 'Region__c',
+        issue: 'unclassified',
+        severity: 'warning',
+        orgError: 'INVALID_TYPE: No such column on entity FieldDefinition',
+      });
+      expect(entry.details).toContain('hidden there by field-level security or missing');
+      expect(entry.details).not.toContain('Deploy');
+    });
+
+    it('says a field unclassified when nothing can read the target’s FieldDefinition', async () => {
+      const diff = new ForgeMetadataDiff(accountOf(['Name', 'Region__c'], ['Name']));
+
+      const [entry] = await diff.compare('source', 'target', ['Account']);
+
+      expect(entry).toMatchObject({ fieldApiName: 'Region__c', issue: 'unclassified' });
+      expect(entry).not.toHaveProperty('orgError');
+    });
+
+    it('says a part of an address the target shows unclassified, FieldDefinition listing the address', async () => {
+      // Field-level security hides an address whole: a state code missing
+      // beside a street the target shows is not hidden with it.
+      const diff = new ForgeMetadataDiff(
+        accountOf(
+          ['BillingStreet', 'BillingCity', 'BillingStateCode'],
+          ['BillingStreet', 'BillingCity'],
+        ),
+      );
+
+      const result = await diff.compare('source', 'target', ['Account'], {
+        definitions: definedIn(['BillingAddress']),
+      });
+
+      expect(result.map(({ fieldApiName, issue }) => [fieldApiName, issue])).toEqual([
+        ['BillingStateCode', 'unclassified'],
+      ]);
+    });
+
+    it('names no field the source does not let the clone write: the target leaves it out of no row', async () => {
+      // A formula, a roll-up or a field the source user reads only: the run
+      // writes the fields both orgs let it write, and asked to deploy or grant
+      // Edit on one of them, the user would change nothing it copies.
+      const definitions = definedIn([]);
+      const diff = new ForgeMetadataDiff(
+        makeDeps({
+          source: {
+            Account: [
+              { name: 'Name', type: 'string', createable: true },
+              { name: 'Total__c', type: 'currency', createable: false },
+            ],
+          },
+          target: { Account: [{ name: 'Name', type: 'string', createable: true }] },
+        }),
+      );
+
+      expect(await diff.compare('source', 'target', ['Account'], { definitions })).toEqual([]);
+      expect(definitions.asked).toEqual([]);
+    });
+
+    it('keeps each field’s entries in the order of the source’s fields', async () => {
+      const diff = new ForgeMetadataDiff(
+        makeDeps({
+          source: {
+            Account: [
+              { name: 'Region__c', type: 'string', createable: true },
+              { name: 'Rating', type: 'picklist', createable: true },
+              { name: 'Legacy__c', type: 'string', createable: true },
+            ],
+          },
+          target: { Account: [{ name: 'Rating', type: 'string', createable: true }] },
+        }),
+      );
+
+      const result = await diff.compare('source', 'target', ['Account'], {
+        definitions: definedIn(['Region__c']),
+      });
+
+      expect(result.map(({ fieldApiName, issue }) => [fieldApiName, issue])).toEqual([
+        ['Region__c', 'hidden'],
+        ['Rating', 'type_mismatch'],
+        ['Legacy__c', 'missing'],
+      ]);
     });
   });
 });

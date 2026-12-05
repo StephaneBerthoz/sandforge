@@ -13,6 +13,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 import { execFileSync } from 'node:child_process';
 import { loadOrg, makeConn } from './sfSession.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
+import { READ_AS_SOQL } from '../src/core/metadata/readAs.js';
 import {
   adaptDescribe,
   contactPointLines,
@@ -2254,11 +2255,13 @@ describe('sandforge-clone describes', () => {
       const recordTypes = sent.filter((soql) => soql.includes(' FROM RecordType '));
       // The read of the target's automation says its own requests, as
       // discovery's counts are not the run's either.
+      // Nor is the read of how the source is read, made before the run.
       const reads = sent.filter(
         (soql) =>
           !soql.startsWith('SELECT COUNT()') &&
           !soql.includes(' FROM RecordType ') &&
-          !AUTOMATION_READ.test(soql),
+          !AUTOMATION_READ.test(soql) &&
+          soql !== READ_AS_SOQL,
       );
       expect(recordTypes).toHaveLength(2);
       expect(reads.length).toBeGreaterThan(0);
@@ -2321,6 +2324,7 @@ describe('sandforge-clone describes', () => {
           !asked.startsWith('SELECT COUNT()') &&
           !asked.includes(' FROM RecordType ') &&
           !AUTOMATION_READ.test(asked) &&
+          asked !== READ_AS_SOQL &&
           asked !== NEXT,
       );
       expect(recordTypes).toHaveLength(4);

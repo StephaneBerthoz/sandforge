@@ -1,10 +1,18 @@
 /**
  * ForgeMetadataDiff compares source and target org schemas for field-level compatibility.
- * Identifies missing fields, type mismatches, and permission issues before execution.
+ * Identifies missing fields, type mismatches, and permission issues before execution:
+ * of a field the target's describe leaves out, whether the target has it at all,
+ * hidden by field-level security, as its `FieldDefinition` tells it.
  */
 
-import type { ForgeMetadataDiffEntry } from '@sandforge/shared';
+import { isCustomFieldName, type ForgeMetadataDiffEntry } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import {
+  fieldsGoneOf,
+  standardAddressOf,
+  type DefinitionsReader,
+} from '../../core/metadata/fieldDefinitions.js';
+import { addressShown } from './fieldsNotWritten.js';
 import { noUserCreates, type NotCreatableBy } from './targetCreators.js';
 
 /** Field descriptor returned by org metadata describe. */
@@ -40,6 +48,16 @@ export interface MetadataDiffDeps {
   ) => Promise<ReadonlyMap<string, NotCreatableBy>>;
 }
 
+/** What a comparison reads of the target besides its describes. */
+export interface MetadataDiffReads {
+  /**
+   * The target's Tooling API, which tells a field its describe leaves out
+   * deployed and hidden from the user the clone writes as, from one it does
+   * not have. Without it, each such field is said unclassified.
+   */
+  definitions?: DefinitionsReader;
+}
+
 /**
  * A single metadata diff entry, as the page receives it: see
  * `ForgeMetadataDiffEntry` in shared. Its codes and their parts — the types of
@@ -63,6 +81,130 @@ const NOT_CREATABLE_DETAILS: Readonly<Record<NotCreatableBy, (object: string) =>
     `${object} is in the target org, but the user the clone writes as may not create its records there: Execute skips it`,
 };
 
+/** Why the target's describe leaves a field out, as its `FieldDefinition` told it. */
+interface Told {
+  reason: 'absent' | 'hidden' | 'unclassified';
+  /** Of an unclassified field, the target's answer to the read, when it refused it. */
+  because?: string;
+}
+
+/** Of an object, the fields the source lets the clone write that the target's describe leaves out. */
+interface NotShown {
+  fields: string[];
+  /** Every field the source's describe lists: which tell the address a part is of. */
+  source: Set<string>;
+  /** Every field the target's describe lists. */
+  described: Set<string>;
+}
+
+/**
+ * The entry of a field the source lets the clone write and the target's
+ * describe leaves out, by why: the remedy of one deployed and hidden is not a
+ * deploy, and a standard field comes with a feature no deploy brings.
+ */
+function notShownEntry(objectApiName: string, field: string, told: Told): MetadataDiffEntry {
+  const of = { objectApiName, fieldApiName: field };
+  switch (told.reason) {
+    case 'absent':
+      return {
+        ...of,
+        issue: 'missing',
+        severity: 'error',
+        // What Execute does with it, and what lifts it: the rows went in
+        // without the field, and nothing said its values stayed behind.
+        details: isCustomFieldName(field)
+          ? `Field ${field} exists in source but not in target: Execute writes the rows ` +
+            'without it. Deploy the field to the target, map it to a field the target has, or ' +
+            'leave it out'
+          : `Field ${field} exists in source but not in target, which has no such field: the ` +
+            'feature that gives it is off there, and Execute writes the rows without it. Turn ' +
+            'that feature on in the target, map the field to one the target has, or leave it out',
+      };
+    case 'hidden':
+      return {
+        ...of,
+        issue: 'hidden',
+        severity: 'warning',
+        details:
+          `Field ${field} is in the target, but field-level security hides it from the user ` +
+          'the clone writes as: Execute writes the rows without it. Give that user Edit on it ' +
+          'in the target, or leave it out',
+      };
+    case 'unclassified':
+      return {
+        ...of,
+        issue: 'unclassified',
+        severity: 'warning',
+        details:
+          `Field ${field} is not among the fields the target shows the user the clone writes ` +
+          'as: hidden there by field-level security or missing, its FieldDefinition could not ' +
+          `tell${told.because !== undefined ? ` (${told.because})` : ''}. Execute writes the ` +
+          "rows without it. Look for it in the target's Setup, or leave it out",
+        ...(told.because !== undefined ? { orgError: told.because } : {}),
+      };
+  }
+}
+
+/**
+ * Why the target's describe leaves out each field of `notShown`, by object,
+ * from one read of the target's `FieldDefinition` an object: listed, hidden;
+ * not listed, absent; where it cannot tell, or the read is refused or not
+ * made, unclassified. A part of a standard address is asked under its
+ * address, and one missing beside an address the target shows is
+ * unclassified: field-level security hides an address whole. Never throws.
+ */
+async function whyNotShown(
+  notShown: ReadonlyMap<string, NotShown>,
+  reader: DefinitionsReader | undefined,
+): Promise<Map<string, Map<string, Told>>> {
+  const told = new Map<string, Map<string, Told>>();
+  const tell = (objectApiName: string, fields: readonly string[], why: Told): void => {
+    const of = told.get(objectApiName) ?? new Map<string, Told>();
+    told.set(objectApiName, of);
+    for (const field of fields) of.set(field, why);
+  };
+  if (reader === undefined) return told;
+  try {
+    const { gone } = await fieldsGoneOf(
+      reader,
+      new Map([...notShown].map(([objectApiName, { fields }]) => [objectApiName, fields])),
+      {
+        fromAnotherOrg: { sourceFieldsOf: (objectApiName) => notShown.get(objectApiName)?.source },
+      },
+    );
+    for (const [objectApiName, { removed, hidden, uncertain, untold }] of gone) {
+      const { source, described } = notShown.get(objectApiName) ?? {
+        source: new Set<string>(),
+        described: new Set<string>(),
+      };
+      const partOfAShownAddress = (field: string): boolean => {
+        const address = standardAddressOf(field, source);
+        return typeof address === 'string' && addressShown(address, source, described);
+      };
+      tell(objectApiName, removed, { reason: 'absent' });
+      tell(
+        objectApiName,
+        hidden.filter((field) => !partOfAShownAddress(field)),
+        { reason: 'hidden' },
+      );
+      tell(objectApiName, hidden.filter(partOfAShownAddress), { reason: 'unclassified' });
+      tell(objectApiName, untold ?? [], { reason: 'unclassified' });
+      if (uncertain) {
+        tell(objectApiName, uncertain.fields, {
+          reason: 'unclassified',
+          ...(uncertain.reason !== undefined ? { because: uncertain.reason } : {}),
+        });
+      }
+    }
+  } catch (err: unknown) {
+    const because = extractErrorMessage(err);
+    for (const [objectApiName, { fields }] of notShown) {
+      tell(objectApiName, fields, { reason: 'unclassified', because });
+    }
+  }
+  return told;
+}
+
 /**
  * Compares source and target org schemas for field-level compatibility.
  */
@@ -79,16 +221,22 @@ export class ForgeMetadataDiff {
    * @param sourceOrgId - Source Salesforce org identifier.
    * @param targetOrgId - Target Salesforce org identifier.
    * @param objectApiNames - Objects to compare.
+   * @param reads - What tells why the target's describe leaves a field out.
    * @returns Array of diff entries describing incompatibilities.
    */
   async compare(
     sourceOrgId: string,
     targetOrgId: string,
     objectApiNames: string[],
+    reads: MetadataDiffReads = {},
   ): Promise<MetadataDiffEntry[]> {
     const diffs: MetadataDiffEntry[] = [];
     /** Where the entries of the objects the target user may not create are. */
     const closed: number[] = [];
+    /** By object, the fields the target's describe leaves out, said once why is read. */
+    const notShown = new Map<string, NotShown>();
+    /** Where their entries are, said unclassified until then. */
+    const notShownAt: Array<{ at: number; objectApiName: string; field: string }> = [];
 
     for (const objectApiName of objectApiNames) {
       // Each object on its own: one the target lacks is what the comparison
@@ -157,18 +305,26 @@ export class ForgeMetadataDiff {
         const targetField = targetFieldMap.get(sourceField.name);
 
         if (!targetField) {
-          diffs.push({
-            objectApiName,
-            fieldApiName: sourceField.name,
-            issue: 'missing',
-            severity: 'error',
-            // What Execute does with it, and what lifts it: the rows went in
-            // without the field, and nothing said its values stayed behind.
-            details:
-              `Field ${sourceField.name} exists in source but not in target: Execute writes ` +
-              'the rows without it. Deploy the field to the target, map it to a field the ' +
-              'target has, or leave it out',
-          });
+          // The run writes the fields both orgs let it write: one the source
+          // does not — a formula, a field its user reads only — the target
+          // leaves out of no row, and deploying it or granting Edit on it
+          // there changes nothing the clone copies.
+          if (!sourceField.createable) continue;
+          // Absent from the target, or deployed there and hidden from the
+          // user the clone writes as by field-level security: its describe
+          // leaves out both alike, and the tab said "Deploy the field" to a
+          // field already there, pushed to a scratch org without the
+          // permission set that grants it. Said once the target's
+          // `FieldDefinition` tells which (`whyNotShown`).
+          const of = notShown.get(objectApiName) ?? {
+            fields: [],
+            source: new Set(sourceDesc.fields.map((f) => f.name)),
+            described: new Set(targetFieldMap.keys()),
+          };
+          notShown.set(objectApiName, of);
+          of.fields.push(sourceField.name);
+          notShownAt.push({ at: diffs.length, objectApiName, field: sourceField.name });
+          diffs.push(notShownEntry(objectApiName, sourceField.name, { reason: 'unclassified' }));
           continue;
         }
 
@@ -202,6 +358,13 @@ export class ForgeMetadataDiff {
       }
     }
 
+    if (notShownAt.length > 0) {
+      const told = await whyNotShown(notShown, reads.definitions);
+      for (const { at, objectApiName, field } of notShownAt) {
+        const why = told.get(objectApiName)?.get(field);
+        if (why !== undefined) diffs[at] = notShownEntry(objectApiName, field, why);
+      }
+    }
     await this.sayWhoMayCreate(targetOrgId, diffs, closed);
     return diffs;
   }

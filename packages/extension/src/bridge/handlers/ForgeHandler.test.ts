@@ -5269,7 +5269,9 @@ describe('ForgeHandler', () => {
       const handled = await handler.handle(msg);
 
       expect(handled).toBe(true);
-      expect(metadataDiff.compare).toHaveBeenCalledWith('src', 'tgt', ['Account']);
+      expect(metadataDiff.compare).toHaveBeenCalledWith('src', 'tgt', ['Account'], {
+        definitions: expect.objectContaining({ tooling: expect.any(Function) }),
+      });
 
       const postCalls = vi.mocked(deps.broker.postToWebview).mock.calls;
       const responseCalls = postCalls.filter(
@@ -5280,6 +5282,67 @@ describe('ForgeHandler', () => {
         correlationId?: string;
       };
       expect(response.correlationId).toBe(msg.id);
+    });
+
+    it('reads with the comparison how the source is read, and gives it the target’s FieldDefinition', async () => {
+      // A field deployed in the target and hidden from the user the clone
+      // writes as was said "Deploy the field"; a source read without View
+      // All Data was counted and cloned as if whole, without a word.
+      const sent: Record<string, { query: string[]; tooling: string[] }> = {
+        src: { query: [], tooling: [] },
+        tgt: { query: [], tooling: [] },
+      };
+      mockGetConn.mockImplementation(
+        async (orgId: string) =>
+          ({
+            query: async (soql: string) => {
+              sent[orgId].query.push(soql);
+              return { records: [{ PermissionsViewAllData: orgId === 'tgt' }] };
+            },
+            tooling: {
+              query: async (soql: string) => {
+                sent[orgId].tooling.push(soql);
+                return { done: true, records: [{ QualifiedApiName: 'Region__c' }] };
+              },
+            },
+          }) as never,
+      );
+      const metadataDiff = {
+        compare: vi.fn(
+          async (
+            _source: string,
+            _target: string,
+            _objects: string[],
+            reads: { definitions: { tooling: (soql: string) => Promise<unknown> } },
+          ) => {
+            await reads.definitions.tooling('SELECT QualifiedApiName FROM FieldDefinition');
+            return [];
+          },
+        ),
+      } as unknown as ForgeMetadataDiff;
+      handler.setForgeOrchestrator(orchestrator, { metadataDiff });
+
+      await handler.handle(
+        buildMsg('forge:metadata-diff:request', {
+          sourceOrgId: 'src',
+          targetOrgId: 'tgt',
+          objectApiNames: ['Account'],
+        }),
+      );
+
+      const response = vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map((call) => call[0] as BaseMessage & { payload: unknown })
+        .find((message) => message.type === 'forge:metadata-diff:response');
+      expect(response?.payload).toEqual({ diffs: [], readAs: { viewAllData: false } });
+      expect(sent.src).toEqual({
+        query: ['SELECT PermissionsViewAllData FROM UserPermissionAccess'],
+        tooling: [],
+      });
+      expect(sent.tgt).toEqual({
+        query: [],
+        tooling: ['SELECT QualifiedApiName FROM FieldDefinition'],
+      });
     });
 
     it('emits operation lifecycle events on success', async () => {

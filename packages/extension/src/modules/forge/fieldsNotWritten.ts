@@ -111,7 +111,7 @@ function notTakenOf(
 }
 
 /** Of the parts of the address `address`, whether the target's describe shows it or one of them. */
-function addressShown(
+export function addressShown(
   address: string,
   source: ReadonlySet<string>,
   described: ReadonlySet<string>,
