@@ -17,10 +17,14 @@ const DEFAULT_MAX_RECORDS = 50_000;
  *
  * It used to answer the first 50,000 rows and nothing else, and whoever read
  * them went on with part of the object as though it were all of it: a Frozen
- * extraction, a seed's reads of its target, a clone's reads of the relations
- * its events hold — which, when it read one page alone, sent again every
- * relation past the cut. A read that may stop short on purpose is
- * `queryAllBounded`, which says it did.
+ * extraction kept the first rows of an object, and a seed clone's read of the
+ * relations its events hold left those past the cut to be sent again. A read
+ * that may stop short on purpose is `queryAllBounded`, which says it did.
+ *
+ * A caller that catches a failed read to go on without it lets this one
+ * through: the Seed clone's lookup of the relations the target holds, and the
+ * Frozen health check, which would call a dossier lame and drop it, while a
+ * selection refuses it on its budget (`CoverageMatrixSelector`).
  *
  * The message names the object and the bound, and never a value of the
  * statement: a `WHERE` can hold what the org holds.

@@ -70,7 +70,7 @@ import {
   type RequiredLookup,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
-import { queryAll } from '../../core/common/soqlQueryHelper.js';
+import { queryAll, ReadCutShortError } from '../../core/common/soqlQueryHelper.js';
 import {
   carriesRecordType,
   findUnavailableRecordTypes,
@@ -1798,6 +1798,10 @@ export class SeedCloneHandler implements DomainHandler {
         try {
           held = await existingActivityRelations(readTarget, objectApiName, writeRecords);
         } catch (err: unknown) {
+          // More relations than a read takes: the clone stops, naming the
+          // object. Taken for a lookup that failed, every relation of the
+          // call went as read, the platform's among them.
+          if (err instanceof ReadCutShortError) throw err;
           // Not looked up, the relations go as read, the platform's among
           // them.
           this.deps.log(

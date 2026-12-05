@@ -1386,13 +1386,42 @@ describe('SeedCloneHandler', () => {
               .filter((c) => c[0] === 'EventRelation')
               .flatMap((c) => c[1] as unknown[]),
             updated: writer.update.mock.calls.filter((c) => c[0] === 'EventRelation'),
+            // No response when the clone failed: it says so on operation:failed.
             result: (
-              response.payload as unknown as {
-                objectResults: Array<{ objectApiName: string; linkedCount?: number }>;
-              }
-            ).objectResults.find((r) => r.objectApiName === 'EventRelation'),
+              response?.payload as unknown as
+                | { objectResults: Array<{ objectApiName: string; linkedCount?: number }> }
+                | undefined
+            )?.objectResults.find((r) => r.objectApiName === 'EventRelation'),
           };
         }
+
+        it('stops when the relations the target holds pass the bound of a read, writing none as read', async () => {
+          // 52,000 relations under the events of one call: the read stops at
+          // 50,000 (READ_CUT_SHORT). Caught as a lookup that failed, every
+          // relation of the call went as read, the platform's among them,
+          // and the log alone said so.
+          const relation = (n: number) => ({
+            Id: `0RXFk${String(n).padStart(10, '0')}IAV`,
+            EventId: NEW_EVENT,
+            RelationId: NEW_OTHER,
+          });
+          const { inserted, result } = await cloneAnEvent({
+            relations: [
+              { Id: TO_THE_WHO, EventId: EVENT, RelationId: WHO, IsWhat: false },
+              { Id: TO_THE_OTHER, EventId: EVENT, RelationId: OTHER, IsWhat: false },
+            ],
+            pages: Array.from({ length: 26 }, (_, page) =>
+              Array.from({ length: 2_000 }, (_, i) => relation(page * 2_000 + i)),
+            ),
+          });
+
+          expect(inserted).toEqual([]);
+          expect(result).toBeUndefined();
+          const [failure] = posted(deps, 'operation:failed');
+          expect((failure.payload as unknown as { error: string }).error).toMatch(
+            /^READ_CUT_SHORT: The read of EventRelation reached its bound of 50,000 rows/,
+          );
+        });
 
         it('reads every page of the relations the target holds', async () => {
           // Asked of two hundred events at a time, the target answers with
