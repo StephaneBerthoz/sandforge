@@ -1446,7 +1446,7 @@ describe('docs/environments.md', () => {
     // Each resource spawned through the seed with --json, its lines passed on to stderr.
     expect(CLI).toContain('`sandforge-seed` for a seed resource — spawned with `--json`');
     expect(source(`${CLI_DIR}/scriptRunner.ts`)).toContain(
-      "Its lines go on to this process's stderr as they\n * come",
+      "Its lines go on to this process's stderr a whole\n * line at a time as they come",
     );
     expect(DOC).toContain(
       'Each resource of the file is applied by its script -- `sandforge seed` for a seed resource, `sandforge clone` for a forge resource, `sandforge frozen` for a frozen resource, `sandforge dataops` for a mask resource, `sandforge users` for a users resource, `sandforge checkpoint replay` for a replay resource --, run in a process of its own with `--json`',
