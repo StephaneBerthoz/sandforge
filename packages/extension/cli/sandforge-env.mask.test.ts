@@ -934,6 +934,20 @@ describe('a mask resource', () => {
     ]);
   });
 
+  it('says of a destroy whose masking found no record that none was masked, never that its records stay masked', async () => {
+    writeFile(file({ where: "LastName = 'Nobody'" }));
+    const applied = await apply();
+    expect(applied.code, applied.said).toBe(0);
+
+    const destroyed = await destroy();
+
+    expect(destroyed.code, destroyed.said).toBe(0);
+    expect(destroyed.said).toContain('customers: no run of it masked a record');
+    expect(destroyed.said).not.toContain('stay masked');
+    expect(JSON.stringify(destroyed.result.steps)).toContain('no run of it masked a record');
+    expect(JSON.stringify(destroyed.result.steps)).not.toContain('left masked');
+  });
+
   it('deletes with its store the snapshot of a masking stopped before it answered, which the state does not name', async () => {
     await apply();
     const store = await storeDirOf();

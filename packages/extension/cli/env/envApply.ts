@@ -163,6 +163,7 @@ import {
 import {
   forgetMaskStore,
   maskForgottenLine,
+  maskForgottenReason,
   maskRunCount,
   maskStoreOf,
   maskVerifiedShort,
@@ -655,8 +656,10 @@ async function forgetMask(
       deleted: 0,
       kept: 0,
       masked: object.masked ?? 0,
-      reason,
     })),
+    // Said of the resource once, not of each object: a masking that found no
+    // record has none to carry it.
+    reason,
   });
   deps.say(`${ask.resource}: deleting its store ${store}`);
   let forgotten: MaskStoreForgotten;
@@ -676,7 +679,7 @@ async function forgetMask(
       state: current,
     };
   }
-  deps.say(maskForgottenLine(ask.resource, forgotten));
+  deps.say(maskForgottenLine(ask.resource, forgotten, before));
   for (const run of before.runs) {
     if (run.takenBack === true) continue;
     current = await deps.store.update(current, (s) => runTakenBack(s, ask.resource, run.n));
@@ -684,22 +687,12 @@ async function forgetMask(
   current = await deps.store.update(current, (s) =>
     stepEnded(s, { resource: ask.resource, status: ask.ends.whole }),
   );
-  const deleted =
-    forgotten.snapshots.length > 0
-      ? `snapshot${forgotten.snapshots.length === 1 ? '' : 's'} ${forgotten.snapshots.join(', ')}`
-      : 'its store';
   return {
     whole: true,
     code: DONE_EXIT,
     // Nothing of the org is written: the store is on this machine.
     wrote: false,
-    steps: [
-      step(
-        ask.ends.whole,
-        DONE_EXIT,
-        `left masked, as destroy leaves a masking; ${deleted} deleted`,
-      ),
-    ],
+    steps: [step(ask.ends.whole, DONE_EXIT, maskForgottenReason(forgotten, before))],
     state: current,
   };
 }

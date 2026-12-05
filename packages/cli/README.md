@@ -47,7 +47,7 @@ npx -y sandforge agents
 
 prints `AGENTS.md`, which the package carries: the seven rules an agent keeps in an org — a dry run first, read and shown; never `--yes`, an `--accept-…` flag or `confirm` without the person; orgs by alias; JSON on stdout; the exit codes; how each run is taken back; the version pinned — and five recipes, each line at the version that prints it.
 
-In Claude Code, the repository is a plugin marketplace too: the plugin starts the MCP server and gives the agent a skill that reads the same guide.
+In Claude Code, the repository is a plugin marketplace too: the plugin starts the MCP server and gives the agent a skill that reads the same guide. The plugin starts the server with no list of the orgs it writes to: set `SANDFORGE_MCP_WRITE_ORGS`, or `SANDFORGE_MCP_READ_ONLY=1`, in the environment Claude Code starts from.
 
 ```sh
 /plugin marketplace add StephaneBerthoz/sandforge
