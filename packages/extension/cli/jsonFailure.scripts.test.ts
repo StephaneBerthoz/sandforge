@@ -36,6 +36,8 @@ let folder: string;
 let home: string;
 let noSf: string;
 let fakeSf: string;
+let closedSf: string;
+let badUrlSf: string;
 
 /** The environment of a run: no sf but the one `bin` holds, the test's home. */
 function envOf(bin: string): NodeJS.ProcessEnv {
@@ -109,7 +111,9 @@ beforeAll(async () => {
   home = join(folder, 'home');
   noSf = join(folder, 'no-sf');
   fakeSf = join(folder, 'fake-sf');
-  for (const dir of [home, noSf, fakeSf]) mkdirSync(dir, { recursive: true });
+  closedSf = join(folder, 'closed-sf');
+  badUrlSf = join(folder, 'bad-url-sf');
+  for (const dir of [home, noSf, fakeSf, closedSf, badUrlSf]) mkdirSync(dir, { recursive: true });
   // What sf prints, exit 1, for an alias it does not know.
   writeFileSync(
     join(fakeSf, 'sf'),
@@ -117,6 +121,21 @@ beforeAll(async () => {
       '"message":"No authorization information found for SRC."}\'\nexit 1\n',
   );
   chmodSync(join(fakeSf, 'sf'), 0o755);
+  // An org sf shows at a port of this machine nothing listens on, or at no URL
+  // at all: the first request fails, after its retries or at once, and the
+  // script ends on that error and its stack.
+  for (const [dir, instanceUrl] of [
+    [closedSf, 'https://127.0.0.1:9'],
+    [badUrlSf, 'not-a-url'],
+  ] as const) {
+    writeFileSync(
+      join(dir, 'sf'),
+      '#!/bin/sh\nprintf \'%s\\n\' \'{"status":0,"result":{"id":"00D000000000001AAA",' +
+        `"instanceUrl":"${instanceUrl}","username":"user@example.invalid",` +
+        '"accessToken":"not-a-session"}}\'\n',
+    );
+    chmodSync(join(dir, 'sf'), 0o755);
+  }
   table = await runAll(LINES);
 }, ALL_WITHIN);
 
@@ -228,6 +247,44 @@ describe('a script that ends on a failure with --json', () => {
           message: expect.stringMatching(/^sf does not know SRC: .* Nothing was read from SRC\.$/),
         },
       });
+    },
+    STARTS_WITHIN,
+  );
+
+  it.skipIf(process.platform === 'win32').each([
+    [
+      'clone',
+      'its org at a closed port',
+      [
+        '--record',
+        '001000000000001AAA',
+        '--source',
+        'SRC',
+        '--target',
+        'DEV',
+        '--dry-run',
+        '--json',
+      ],
+      /^FATAL: FetchError: request to https:\/\/127\.0\.0\.1:9\/.*ECONNREFUSED/,
+    ],
+    [
+      'cleanup',
+      'its org at no URL',
+      ['--target', 'DEV', '--since', 'today', '--dry-run', '--json'],
+      /^FATAL: TypeError: Only absolute URLs are supported$/,
+    ],
+  ] as const)(
+    'answers the reason %s gave for a fault, %s, never a frame of its stack nor a path of this machine',
+    async (tool, _org, args, reason) => {
+      const ran = await run(tool, args, tool === 'clone' ? closedSf : badUrlSf);
+
+      expect(ran.code, ran.stderr).toBe(1);
+      // The stack is there, on stderr, as before.
+      expect(ran.stderr).toMatch(/\n\s+at /);
+      const answer = JSON.parse(ran.stdout) as { refused: { code: string; message: string } };
+      expect(answer.refused.code).toBe('FAILED');
+      expect(answer.refused.message).toMatch(reason);
+      expect(answer.refused.message).not.toMatch(/^\s*at |node:internal|node_modules|file:\/\//);
     },
     STARTS_WITHIN,
   );

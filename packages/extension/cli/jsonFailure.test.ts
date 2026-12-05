@@ -1,13 +1,15 @@
 import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import {
   answerFailuresInJson,
   failureAnswer,
+  KeptTail,
   noteRefusal,
   ORG_UNKNOWN,
   PRODUCTION_TARGET,
-  refusalOfFailure,
   type ExitingProcess,
 } from './jsonFailure.js';
 
@@ -191,6 +193,54 @@ describe('the code and the words of a failure', () => {
     expect(answer(2, '\n')).toMatchObject({ code: 'USAGE' });
   });
 
+  it('gives the reason under a stack, never a frame of it, its first line when it holds several', () => {
+    const stack =
+      'sandforge cleanup  -> DEV\n' +
+      'FATAL: FetchError: request to https://127.0.0.1:9/services/data failed, reason: connect ' +
+      'ECONNREFUSED 127.0.0.1:9\n' +
+      '    at ClientRequest.<anonymous> (file:///home/jane/.npm/_npx/0a1b/node_modules/sandforge/lib/chunk.mjs:12:7)\n' +
+      '    at process.processTicksAndRejections (node:internal/process/task_queues:90:21)\n';
+    expect(answer(1, stack)).toEqual({
+      code: 'FAILED',
+      message:
+        'FATAL: FetchError: request to https://127.0.0.1:9/services/data failed, reason: ' +
+        'connect ECONNREFUSED 127.0.0.1:9',
+    });
+    expect(
+      answer(1, 'reading\nError: the run stopped:\n  3 records left\n    at main (/x/a.mjs:1:2)\n'),
+    ).toEqual({ code: 'FAILED', message: 'Error: the run stopped:' });
+  });
+
+  it('reads past what Node prints around an error nobody caught', () => {
+    expect(
+      answer(
+        1,
+        'file:///home/jane/lib/sandforge-clone.mjs:88\n    throw err;\n    ^\n\n' +
+          'TypeError: x is not a function\n    at main (file:///home/jane/lib/a.mjs:88:3)\n\n' +
+          'Node.js v24.22.3\n',
+      ),
+    ).toEqual({ code: 'FAILED', message: 'TypeError: x is not a function' });
+  });
+
+  it('says no path of this machine, and a reason of its own when only frames were said', () => {
+    expect(
+      answer(
+        2,
+        '--remove /home/jane/runs/s.json is not JSON; C:\\Users\\jane\\s.json neither; ' +
+          'see file:///home/jane/x.mjs and https://example.invalid/a/b, ./s.json\n',
+      ).message,
+    ).toBe(
+      '--remove [a local path] is not JSON; [a local path] neither; see [a local path] and ' +
+        'https://example.invalid/a/b, ./s.json',
+    );
+    expect(
+      answer(1, '    at async main (file:///home/jane/.npm/_npx/0a1b/sandforge-clone.mjs:88:3)\n'),
+    ).toEqual({
+      code: 'FAILED',
+      message: 'It ended on exit 1, and what it said on stderr gives no reason.',
+    });
+  });
+
   it('says each record Id in its words as a count, as the environment says a script’s line', () => {
     expect(answer(1, 'Account 001000000000001AAA could not be read.\n').message).toBe(
       'Account [1 record Id] could not be read.',
@@ -198,23 +248,64 @@ describe('the code and the words of a failure', () => {
   });
 });
 
-describe('a failure’s answer read back', () => {
-  it('gives its refusal, and nothing for a run’s own answer that carries one', () => {
-    const answer = failureAnswer({
-      tool: 'sandforge-clone',
-      exitCode: 2,
-      stderr: 'refused (ROOTS_QUERY_REFUSED): a GROUP BY reads other records.\n',
-    });
+describe('what the hook keeps of stderr', () => {
+  it('is its end, its pieces joined once per twice what it keeps, not once per piece', () => {
+    const tail = new KeptTail(64 * 1024);
+    const line = `${'x'.repeat(58)}\n`;
+    for (let at = 0; at < 100_000; at++) tail.push(at === 99_999 ? 'the last line\n' : line);
 
-    expect(refusalOfFailure(JSON.parse(JSON.stringify(answer)))).toEqual({
-      code: 'ROOTS_QUERY_REFUSED',
-      message: 'a GROUP BY reads other records.',
+    expect(tail.text().endsWith(`${line}the last line\n`)).toBe(true);
+    expect(tail.text().length).toBeGreaterThanOrEqual(64 * 1024);
+    // 5.9 MB said, 64 kB kept: a join each 64 kB at most.
+    expect(tail.joined).toBeLessThanOrEqual(Math.ceil((100_000 * line.length) / (64 * 1024)));
+  });
+
+  it('answers on the last line of a long stderr all the same', () => {
+    const run = aProcess(['--json']);
+    answerFailuresInJson(run.host);
+    for (let at = 0; at < 5_000; at++) run.host.stderr.write(`reading object ${at}\n`);
+    run.host.stderr.write('The run stopped: the org refused every record.\n');
+    run.host.exit(1);
+    expect(JSON.parse(run.stdout())).toMatchObject({
+      refused: { code: 'FAILED', message: 'The run stopped: the org refused every record.' },
     });
-    // A run refused by its gate says more than its refusal: its own answer.
-    expect(
-      refusalOfFailure({ ...answer, target: 'DEV', dryRun: false, elapsedMs: 3 }),
-    ).toBeUndefined();
-    expect(refusalOfFailure({ refusal: answer.refused })).toBeUndefined();
-    expect(refusalOfFailure(undefined)).toBeUndefined();
+  });
+});
+
+/**
+ * The modules a file loads as it is loaded, and those they load: its static
+ * imports, followed through the files of this folder; a type is loaded by none.
+ */
+function loadedBy(file: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(file)) return seen;
+  seen.add(file);
+  const source = readFileSync(file, 'utf8');
+  for (const [, specifier] of source.matchAll(
+    /^(?:import|export)\s+(?!type\b)(?:[^;'"]*?\sfrom\s+)?['"]([^'"]+)['"]/gm,
+  )) {
+    if (specifier === undefined) continue;
+    if (specifier.startsWith('.')) {
+      loadedBy(join(dirname(file), specifier.replace(/\.js$/, '.ts')), seen);
+    } else {
+      seen.add(specifier);
+    }
+  }
+  return seen;
+}
+
+describe('what the hook loads as every command line starts', () => {
+  it('is Node’s own modules and files that load nothing else: no zod, nothing of an environment', () => {
+    for (const entry of ['jsonFailure.ts', 'wholeOutput.ts', 'sandforge.ts']) {
+      const loaded = [...loadedBy(join(__dirname, entry))];
+      const files = loaded.filter((each) => each.startsWith(__dirname));
+      expect(
+        loaded.filter((each) => !each.startsWith(__dirname) && !each.startsWith('node:')),
+        entry,
+      ).toEqual([]);
+      expect(
+        files.filter((each) => each.startsWith(join(__dirname, 'env'))),
+        entry,
+      ).toEqual([]);
+    }
   });
 });

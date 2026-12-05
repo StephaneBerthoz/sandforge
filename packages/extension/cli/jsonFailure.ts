@@ -26,11 +26,21 @@
  *   `USAGE`, or a question with no terminal to answer it, `NO_TERMINAL`; a
  *   stop signal's code is `STOPPED`;
  * - `FAILED`, for any other.
+ *
+ * Its message is the reason the script gave: the line it said why on, or,
+ * under a stack it printed, the first line of the error, never a frame of
+ * it nor a path of this machine. A clone that could not reach its org ended
+ * on `FATAL: FetchError: … ECONNREFUSED` and its stack, and the answer said
+ * `at process.processTicksAndRejections (node:internal/…)`; on another stack,
+ * the file the package ran from, under the user's home.
+ *
+ * Every script and the dispatcher load this file as they start: it imports
+ * nothing but Node's own modules and files that import nothing either. The
+ * answer is read back by `jsonFailureRead.ts`, which loads zod.
  */
 
 import { basename, extname } from 'node:path';
-import { z } from 'zod';
-import { reasonLineOf } from './env/kinds/common.js';
+import { saysWhy } from './reasonLine.js';
 import { withoutRecordIds } from './relayedLines.js';
 import { STOP_SIGNALS, stopExitCode } from './stopSignals.js';
 
@@ -50,7 +60,7 @@ export const ORG_UNTYPED = 'ORG_UNTYPED';
 const NO_TERMINAL = 'NO_TERMINAL';
 /** A Ctrl-C, a SIGTERM or a SIGHUP stopped the run. */
 const STOPPED = 'STOPPED';
-/** Any other failure: its message is the last line the command said why on. */
+/** Any other failure: its message is the reason the command gave. */
 const FAILED = 'FAILED';
 
 /** A code a common helper notes as it ends the run. */
@@ -107,6 +117,55 @@ const STOP_EXITS: ReadonlySet<number> = new Set(STOP_SIGNALS.map((signal) => sto
 /** The words of a question asked with no terminal (`prompt.ts`), or of a typed alias none can type. */
 const NO_TERMINAL_WORDS = /\bno terminal\b/;
 
+/** A frame of a stack, as Node prints it under an error: `    at main (file:///…:88:3)`. */
+const FRAME = /^\s+at\s/;
+
+/**
+ * What Node prints around an error nobody caught, which says nothing of why:
+ * the file and line it was thrown at, the source line's caret, Node's version.
+ */
+const NODE_NOISE = /^(?:\^+|Node\.js v\d\S*|(?:file:\/\/|\/|[A-Za-z]:\\)\S*:\d+(?::\d+)?)$/;
+
+/** The first line of an error as a script prints it: `FATAL: …`, `FetchError: …`, `Error [ERR_X]: …`. */
+const ERROR_HEAD = /^(?:FATAL:|(?:[A-Z][A-Za-z]*)?(?:Error|Exception)\b[^:]*:)/;
+
+/** How far up from its last line the first line of an error's message is looked for. */
+const MESSAGE_LINES = 20;
+
+/** Whether a line of stderr says why, as no frame of a stack and none of Node's own lines do. */
+function givesAReason(line: string): boolean {
+  return saysWhy(line) && !FRAME.test(line) && !NODE_NOISE.test(line.trim());
+}
+
+/**
+ * The line a command said why it ended on: the last that gives a reason, or,
+ * when a stack follows it, the first line of that error's message, a few
+ * lines up, where it starts. Trimmed; nothing when no line gives one.
+ */
+function reasonOf(lines: readonly string[]): string | undefined {
+  let end = lines.length - 1;
+  while (end >= 0 && !givesAReason(lines[end] ?? '')) end--;
+  if (end < 0) return undefined;
+  if (lines.slice(end + 1).some((line) => FRAME.test(line))) {
+    for (let at = end; at >= Math.max(0, end - MESSAGE_LINES); at--) {
+      const line = lines[at] ?? '';
+      if (!givesAReason(line)) break;
+      if (ERROR_HEAD.test(line.trim())) return line.trim();
+    }
+  }
+  return lines[end]?.trim();
+}
+
+/**
+ * A path of this machine in a line: a file URL, an absolute path, a drive's.
+ * A URL's own path, `https://host/a/b`, is none of them.
+ */
+const LOCAL_PATH =
+  /file:\/\/\S+|(?<![\w.:/~-])\/(?:[^\s/'"`()]+\/)+[^\s'"`()]*|(?<!\w)[A-Za-z]:\\[^\s'"`()]*/g;
+
+/** The words a path of this machine is said in. */
+const A_LOCAL_PATH = '[a local path]';
+
 /**
  * The refused line a command ended on, the first of those it ended on when
  * it said several, as a run refused for more than one reason says the first
@@ -124,22 +183,25 @@ function refusalOf(
   stderr: string,
   noted: readonly NotedRefusal[],
 ): { code: string; message: string } {
-  // The lines that say why, as `reasonLineOf` reads the last of them.
-  const said = stderr.split('\n').flatMap((each) => reasonLineOf(each) ?? []);
-  const line = said.at(-1);
+  const lines = stderr.split('\n');
+  const line = reasonOf(lines);
   if (line === undefined) {
     return {
       code: exitCode === 2 ? USAGE : STOP_EXITS.has(exitCode) ? STOPPED : FAILED,
-      message: `It ended on exit ${exitCode} and said nothing on stderr.`,
+      message: lines.some(saysWhy)
+        ? `It ended on exit ${exitCode}, and what it said on stderr gives no reason.`
+        : `It ended on exit ${exitCode} and said nothing on stderr.`,
     };
   }
+  // The lines that give a reason, each trimmed: a refusal for several reasons says each.
+  const said = lines.filter(givesAReason).map((each) => each.trim());
   const coded = endingRefusal(said);
   if (coded) return { code: coded[1] ?? FAILED, message: coded[2] ?? line };
   for (let at = noted.length - 1; at >= 0; at--) {
     const note = noted[at];
     if (note === undefined) continue;
     const its = note.words.some((words) => {
-      const last = reasonLineOf(words);
+      const last = reasonOf(words.split('\n'));
       return last !== undefined && line.includes(last);
     });
     if (its) return { code: note.code, message: note.words[0] ?? line };
@@ -153,9 +215,10 @@ function refusalOf(
 
 /**
  * What stdout carries of a run that ended on `exitCode` and printed no JSON:
- * its code, and the last line it said why on, each record Id in it said as
- * a count (`withoutRecordIds`), as the environment's plan says a script's
- * line: the answer is saved to a file and read in a pipeline's log.
+ * its code, and the reason it gave, each record Id in it said as a count
+ * (`withoutRecordIds`), as the environment's plan says a script's line, and
+ * each path of this machine as {@link A_LOCAL_PATH}: the answer is saved to a
+ * file, read in a pipeline's log and handed to an agent.
  *
  * @param stderr - What the run said on stderr, its end at least.
  * @param noted - The refusals noted, the last one last; this process's own by default.
@@ -168,25 +231,8 @@ export function failureAnswer(
   return {
     tool: run.tool,
     exitCode: run.exitCode,
-    refused: { code, message: withoutRecordIds(message) },
+    refused: { code, message: withoutRecordIds(message).replace(LOCAL_PATH, A_LOCAL_PATH) },
   };
-}
-
-/** A failure's answer, as {@link failureAnswer} gives it and nothing else beside. */
-const jsonFailureSchema = z.strictObject({
-  tool: z.string(),
-  exitCode: z.number().int(),
-  refused: z.strictObject({ code: z.string().min(1), message: z.string() }),
-});
-
-/**
- * The refusal a script's `--json` answer carries when the answer is that of
- * a failure it printed no JSON for: what the MCP server reads as it read a
- * `refused (CODE): …` line before such a failure had an answer.
- */
-export function refusalOfFailure(raw: unknown): JsonFailure['refused'] | undefined {
-  const read = jsonFailureSchema.safeParse(raw);
-  return read.success ? read.data.refused : undefined;
 }
 
 /** The script a process runs, by the file its line names: `sandforge-seed`; `sandforge` for any other. */
@@ -213,6 +259,43 @@ function hear(stream: NodeJS.WritableStream, listen: (text: string) => void): vo
 /** How much of stderr is kept for the answer: its end says why. */
 const STDERR_KEPT = 64 * 1024;
 
+/**
+ * The end of a text given a piece at a time: at least `kept` characters of
+ * it, the pieces joined only as it is read, or once they hold twice that.
+ * Cut down to its end at every piece, stderr was copied whole 64 kB at a
+ * time: a run that said 100 000 lines with `--json` took 11 s instead of 60 ms.
+ */
+export class KeptTail {
+  private pieces: string[] = [];
+  private size = 0;
+  /** How many times the pieces were joined to drop their start. */
+  private joins = 0;
+
+  constructor(private readonly kept: number) {}
+
+  /** Keep `text` after what was kept. */
+  push(text: string): void {
+    if (text === '') return;
+    this.pieces.push(text);
+    this.size += text.length;
+    if (this.size <= 2 * this.kept) return;
+    const end = this.pieces.join('').slice(-this.kept);
+    this.pieces = [end];
+    this.size = end.length;
+    this.joins++;
+  }
+
+  /** What is kept, its end at least `kept` characters long when that much was given. */
+  text(): string {
+    return this.pieces.join('');
+  }
+
+  /** How many times the pieces were joined before being read: a cost the tests hold bounded. */
+  get joined(): number {
+    return this.joins;
+  }
+}
+
 /** The process a command runs in, as the answer of its failure reads it. */
 export interface ExitingProcess {
   readonly argv: readonly string[];
@@ -233,16 +316,16 @@ export function answerFailuresInJson(host: ExitingProcess = process): void {
   if (heard.has(host) || !host.argv.slice(2).includes('--json')) return;
   heard.add(host);
   let answered = false;
-  let said = '';
+  const said = new KeptTail(STDERR_KEPT);
   hear(host.stdout, (text) => {
     if (text.trim() !== '') answered = true;
   });
   hear(host.stderr, (text) => {
-    said = (said + text).slice(-STDERR_KEPT);
+    said.push(text);
   });
   host.once('exit', (exitCode) => {
     if (exitCode === 0 || answered) return;
-    const answer = failureAnswer({ tool: toolOf(host.argv[1]), exitCode, stderr: said });
+    const answer = failureAnswer({ tool: toolOf(host.argv[1]), exitCode, stderr: said.text() });
     try {
       host.stdout.write(`${JSON.stringify(answer, null, 2)}\n`);
     } catch {
