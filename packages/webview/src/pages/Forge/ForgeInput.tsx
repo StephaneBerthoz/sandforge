@@ -99,6 +99,9 @@ export const ForgeInput: React.FC = () => {
   /** Whether a template's delete was asked yet: its question is fetched then. */
   const [deleteAsked, setDeleteAsked] = useState(false);
   if (templates.deleteConfirmId !== null && !deleteAsked) setDeleteAsked(true);
+  /** The name of the template whose delete is asked, as its question says it. */
+  const deleteName =
+    templates.templates.find((tpl) => tpl.id === templates.deleteConfirmId)?.name ?? '';
 
   /*
    * An id the parser cannot read at all — a half-copied paste, an id with a
@@ -860,8 +863,11 @@ export const ForgeInput: React.FC = () => {
         />
       </div>
 
-      {/* Delete template confirmation dialog */}
-      {/* Fetched the first time a delete is asked, kept drawn from then on. */}
+      {/* The question asked before a saved template goes, fetched the first
+          time a delete is asked and kept drawn from then on. A plain question
+          whose button names the template: it asked to type the word Delete —
+          削除 in Japanese, typed through an input method — under a sentence
+          that named no template, for a delete that writes to no org. */}
       {deleteAsked && (
         <PartBoundary>
           <Suspense fallback={null}>
@@ -870,8 +876,8 @@ export const ForgeInput: React.FC = () => {
               onClose={templates.cancelDeleteTemplate}
               onConfirm={templates.handleDeleteTemplate}
               title={t('forge.deleteTemplate')}
-              description={t('forge.deleteTemplateConfirm')}
-              confirmText={t('forge.deleteTemplate')}
+              description={t('forge.template.delete.description', { name: deleteName })}
+              confirmLabel={t('forge.template.delete.confirm', { name: deleteName })}
             />
           </Suspense>
         </PartBoundary>

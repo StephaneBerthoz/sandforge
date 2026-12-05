@@ -262,6 +262,11 @@
     "disconnectDeleteCheckpoints_one": "Excluir também o ponto de verificação desta org guardado nesta máquina, que contém em claro os valores dos seus registros, e a opção de desfazer os seus retrocessos",
     "disconnectDeleteCheckpoints_other": "Excluir também os {{count}} pontos de verificação desta org guardados nesta máquina, que contêm em claro os valores dos seus registros, e a opção de desfazer os seus retrocessos"
   },
+  "orgManager": {
+    "disconnect": {
+      "confirm": "Desconectar {{alias}}"
+    }
+  },
   "monitor": {
     "refresh": "Atualizar",
     "autoRefresh": "Atualização automática",
@@ -4972,6 +4977,12 @@
     "templateName": "Nome do modelo",
     "templateDescription": "Descrição (opcional)",
     "templateDeleted": "Modelo excluído",
+    "template": {
+      "delete": {
+        "description": "“{{name}}” sai de Seus modelos. Nenhuma org é alterada; para guardar uma cópia, exporte-o antes para um arquivo.",
+        "confirm": "Excluir o modelo “{{name}}”"
+      }
+    },
     "templateUpdated": "Modelo atualizado",
     "cancelEdit": "Cancelar",
     "recordLimit": "Registros por objeto",

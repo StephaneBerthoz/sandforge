@@ -262,6 +262,11 @@
     "disconnectDeleteCheckpoints_one": "Auch den auf diesem Rechner gespeicherten Prüfpunkt dieser Org löschen, der die Werte ihrer Datensätze im Klartext enthält, und das Rückgängigmachen seiner Zurücksetzungen",
     "disconnectDeleteCheckpoints_other": "Auch die {{count}} auf diesem Rechner gespeicherten Prüfpunkte dieser Org löschen, die die Werte ihrer Datensätze im Klartext enthalten, und das Rückgängigmachen ihrer Zurücksetzungen"
   },
+  "orgManager": {
+    "disconnect": {
+      "confirm": "{{alias}} trennen"
+    }
+  },
   "monitor": {
     "refresh": "Aktualisieren",
     "autoRefresh": "Automatisch aktualisieren",
@@ -4972,6 +4977,12 @@
     "templateName": "Vorlagenname",
     "templateDescription": "Beschreibung (optional)",
     "templateDeleted": "Vorlage gelöscht",
+    "template": {
+      "delete": {
+        "description": "„{{name}}“ wird aus Ihren Vorlagen entfernt. Keine Org wird berührt; um eine Kopie zu behalten, exportieren Sie sie zuerst in eine Datei.",
+        "confirm": "Vorlage „{{name}}“ löschen"
+      }
+    },
     "templateUpdated": "Vorlage aktualisiert",
     "cancelEdit": "Abbrechen",
     "recordLimit": "Datensätze pro Objekt",

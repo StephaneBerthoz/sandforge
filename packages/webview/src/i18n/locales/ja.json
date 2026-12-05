@@ -248,6 +248,11 @@
     "disconnectDeleteBackups_other": "このマシンに保存されているこの組織の DataOps バックアップ {{count}} 件も削除する（レコードの値が平文で保存されています）",
     "disconnectDeleteCheckpoints_other": "このマシンに保存されているこの組織のチェックポイント {{count}} 件と、その巻き戻しを元に戻す情報も削除する（レコードの値が平文で保存されています）"
   },
+  "orgManager": {
+    "disconnect": {
+      "confirm": "{{alias}} を切断"
+    }
+  },
   "monitor": {
     "refresh": "更新",
     "autoRefresh": "自動更新",
@@ -4703,6 +4708,12 @@
     "templateName": "テンプレート名",
     "templateDescription": "説明（オプション）",
     "templateDeleted": "テンプレートを削除しました",
+    "template": {
+      "delete": {
+        "description": "「{{name}}」は自分のテンプレートから削除されます。組織には何も書き込まれません。コピーを残すには、先にファイルにエクスポートしてください。",
+        "confirm": "テンプレート「{{name}}」を削除"
+      }
+    },
     "templateUpdated": "テンプレートを更新しました",
     "cancelEdit": "キャンセル",
     "recordLimit": "オブジェクトごとのレコード数",

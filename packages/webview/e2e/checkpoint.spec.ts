@@ -1598,9 +1598,14 @@ for (const theme of THEMES) {
         "Also delete this org's 4 checkpoints kept on this machine, which hold its records' values unencrypted, and the Undo of their rewinds",
       );
       await expectReadable(page, theme, '[role="dialog"]');
+      // A plain question while nothing kept here goes with the org.
+      await expect(page.getByTestId('danger-input')).toHaveCount(0);
+      await expect(page.getByTestId('danger-confirm-btn')).toHaveText(`Disconnect ${ORG}`);
 
+      // Ticked, its checkpoints go with it: the org's name is asked.
       await box.check();
-      await confirmTyped(page, 'Disconnect');
+      await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
+      await confirmTyped(page, ORG);
       const deleted = await host.asked('checkpoint:delete');
       expect(deleted.payload).toEqual({
         checkpointIds: ['ck-expiring', 'ck-rewound', 'ck-refreshed', 'ck-damaged'],

@@ -262,6 +262,11 @@
     "disconnectDeleteCheckpoints_one": "Supprimer aussi le point de contrôle de cette org conservé sur cette machine, qui contient en clair les valeurs de ses enregistrements, et l'annulation de ses retours arrière",
     "disconnectDeleteCheckpoints_other": "Supprimer aussi les {{count}} points de contrôle de cette org conservés sur cette machine, qui contiennent en clair les valeurs de ses enregistrements, et l'annulation de leurs retours arrière"
   },
+  "orgManager": {
+    "disconnect": {
+      "confirm": "Déconnecter {{alias}}"
+    }
+  },
   "monitor": {
     "refresh": "Actualiser",
     "autoRefresh": "Actualisation automatique",
@@ -4972,6 +4977,12 @@
     "templateName": "Nom du modèle",
     "templateDescription": "Description (optionnel)",
     "templateDeleted": "Modèle supprimé",
+    "template": {
+      "delete": {
+        "description": "« {{name}} » quitte Vos modèles. Aucune org n'est touchée ; pour en garder une copie, exportez-le d'abord dans un fichier.",
+        "confirm": "Supprimer le modèle « {{name}} »"
+      }
+    },
     "templateUpdated": "Modèle mis à jour",
     "cancelEdit": "Annuler",
     "recordLimit": "Enregistrements / objet",

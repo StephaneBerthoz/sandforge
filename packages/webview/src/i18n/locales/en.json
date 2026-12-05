@@ -262,6 +262,11 @@
     "disconnectDeleteCheckpoints_one": "Also delete this org's checkpoint kept on this machine, which holds its records' values unencrypted, and the Undo of its rewinds",
     "disconnectDeleteCheckpoints_other": "Also delete this org's {{count}} checkpoints kept on this machine, which hold its records' values unencrypted, and the Undo of their rewinds"
   },
+  "orgManager": {
+    "disconnect": {
+      "confirm": "Disconnect {{alias}}"
+    }
+  },
   "monitor": {
     "refresh": "Refresh",
     "autoRefresh": "Auto-refresh",
@@ -4972,6 +4977,12 @@
     "templateName": "Template name",
     "templateDescription": "Description (optional)",
     "templateDeleted": "Template deleted",
+    "template": {
+      "delete": {
+        "description": "“{{name}}” leaves Your templates. No org is touched; to keep a copy, export it to a file first.",
+        "confirm": "Delete template “{{name}}”"
+      }
+    },
     "templateUpdated": "Template updated",
     "cancelEdit": "Cancel",
     "recordLimit": "Records per object",

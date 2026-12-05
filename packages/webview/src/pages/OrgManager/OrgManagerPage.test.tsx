@@ -235,7 +235,7 @@ describe('OrgManagerPage', () => {
     useOrgStore.setState({ orgs: [mockOrg] });
     render(<OrgManagerPage />);
     fireEvent.click(screen.getByText('Disconnect'));
-    expect(screen.getByTestId('danger-input')).toBeDefined();
+    expect(screen.getByTestId('danger-title')).toBeDefined();
     expect(useOrgStore.getState().orgs).toHaveLength(1);
     expect(mockDisconnectMutate).not.toHaveBeenCalled();
   });
@@ -244,9 +244,12 @@ describe('OrgManagerPage', () => {
     useOrgStore.setState({ orgs: [mockOrg] });
     render(<OrgManagerPage />);
     fireEvent.click(screen.getByText('Disconnect'));
-    // The alias also appears on the card behind the dialog, so scope the query.
+    // The alias also appears on the card behind the dialog, and on its button,
+    // so scope the query to the sentence.
     const dialog = screen.getByTestId('danger-title').parentElement as HTMLElement;
-    expect(within(dialog).getByText(/Dev Sandbox/).textContent).toContain('Staging mark');
+    expect(within(dialog).getByText(/Staging mark/).textContent).toContain(
+      'Disconnect Dev Sandbox?',
+    );
   });
 
   it.each(Object.entries(LOCALES))(
@@ -262,15 +265,28 @@ describe('OrgManagerPage', () => {
     },
   );
 
-  it('should remove org once the disconnect is confirmed', () => {
+  // It asked to type the word Disconnect — 切断 in Japanese, typed through an
+  // input method — for a disconnection that deletes nothing kept on this
+  // machine, and its button said Confirm.
+  it('asks a plain question whose button names the org, nothing to type, and forgets the org from it', () => {
     useOrgStore.setState({ orgs: [mockOrg] });
     render(<OrgManagerPage />);
     fireEvent.click(screen.getByText('Disconnect'));
-    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'Disconnect' } });
-    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+    expect(screen.queryByTestId('danger-input')).toBeNull();
+    const confirm = screen.getByTestId('danger-confirm-btn') as HTMLButtonElement;
+    expect(confirm.textContent).toBe('Disconnect Dev Sandbox');
+    expect(confirm.disabled).toBe(false);
+    fireEvent.click(confirm);
+
     expect(useOrgStore.getState().orgs).toHaveLength(0);
     expect(mockDisconnectMutate).toHaveBeenCalledWith({ orgId: 'org-1' });
   });
+
+  /** Type `word` in the field of the typed confirmation. */
+  const typeInConfirmation = (word: string): void => {
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: word } });
+  };
 
   describe("the org's backups on this machine", () => {
     beforeEach(() => {
@@ -278,27 +294,42 @@ describe('OrgManagerPage', () => {
       mockBackupsListed = { backups: [{ operationId: 'bk-1' }, { operationId: 'bk-2' }] };
     });
 
-    const disconnect = (): void => {
-      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'Disconnect' } });
-      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
-    };
+    it('ticked, ask for the name of the org, the word Disconnect arming nothing, and go before the org is forgotten', () => {
+      useOrgStore.setState({ orgs: [mockOrg] });
+      render(<OrgManagerPage />);
+      fireEvent.click(screen.getByText('Disconnect'));
+      expect(screen.queryByTestId('danger-input')).toBeNull();
+      fireEvent.click(screen.getByTestId('disconnect-delete-backups'));
 
-    it('are deleted with the org when the dialog is ticked, before it is forgotten', () => {
+      const confirm = screen.getByTestId('danger-confirm-btn') as HTMLButtonElement;
+      expect(confirm.disabled).toBe(true);
+      typeInConfirmation('Disconnect');
+      expect(confirm.disabled).toBe(true);
+      typeInConfirmation('Dev Sandbox');
+      expect(confirm.textContent).toBe('Disconnect Dev Sandbox');
+      fireEvent.click(confirm);
+
+      expect(sentToHost).toContainEqual({ type: 'backup:delete', payload: { orgId: 'org-1' } });
+      expect(mockDisconnectMutate).toHaveBeenCalledWith({ orgId: 'org-1' });
+    });
+
+    it('unticked again, leave the question plain', () => {
       useOrgStore.setState({ orgs: [mockOrg] });
       render(<OrgManagerPage />);
       fireEvent.click(screen.getByText('Disconnect'));
       fireEvent.click(screen.getByTestId('disconnect-delete-backups'));
-      disconnect();
+      expect(screen.getByTestId('danger-input')).toBeDefined();
+      fireEvent.click(screen.getByTestId('disconnect-delete-backups'));
 
-      expect(sentToHost).toContainEqual({ type: 'backup:delete', payload: { orgId: 'org-1' } });
-      expect(mockDisconnectMutate).toHaveBeenCalledWith({ orgId: 'org-1' });
+      expect(screen.queryByTestId('danger-input')).toBeNull();
+      expect((screen.getByTestId('danger-confirm-btn') as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('are kept unless ticked, the way back a backup is', () => {
       useOrgStore.setState({ orgs: [mockOrg] });
       render(<OrgManagerPage />);
       fireEvent.click(screen.getByText('Disconnect'));
-      disconnect();
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 
       expect(sentToHost.filter((m) => m.type === 'backup:delete')).toEqual([]);
       expect(mockDisconnectMutate).toHaveBeenCalledWith({ orgId: 'org-1' });
@@ -315,17 +346,21 @@ describe('OrgManagerPage', () => {
       mockCheckpointsListed = null;
     });
 
-    const disconnect = (): void => {
-      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'Disconnect' } });
-      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
-    };
-
-    it('are deleted with the org when the dialog is ticked, before it is forgotten', () => {
+    // A checkpoint goes with the Undo of its rewinds: what deletes asks for the
+    // org's name, as the backups' box does.
+    it('ticked, ask for the name of the org, the word Disconnect arming nothing, and go before the org is forgotten', () => {
       useOrgStore.setState({ orgs: [mockOrg] });
       render(<OrgManagerPage />);
       fireEvent.click(screen.getByText('Disconnect'));
+      expect(screen.queryByTestId('danger-input')).toBeNull();
       fireEvent.click(screen.getByTestId('disconnect-delete-checkpoints'));
-      disconnect();
+
+      const confirm = screen.getByTestId('danger-confirm-btn') as HTMLButtonElement;
+      expect(confirm.disabled).toBe(true);
+      typeInConfirmation('Disconnect');
+      expect(confirm.disabled).toBe(true);
+      typeInConfirmation('Dev Sandbox');
+      fireEvent.click(confirm);
 
       expect(sentToHost).toContainEqual({
         type: 'checkpoint:delete',
@@ -338,12 +373,12 @@ describe('OrgManagerPage', () => {
       useOrgStore.setState({ orgs: [mockOrg] });
       render(<OrgManagerPage />);
       fireEvent.click(screen.getByText('Disconnect'));
-      disconnect();
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 
       expect(sentToHost.filter((m) => m.type === 'checkpoint:delete')).toEqual([]);
     });
 
-    it('start unticked at every disconnection asked', () => {
+    it('start unticked at every disconnection asked, with nothing to type', () => {
       useOrgStore.setState({ orgs: [mockOrg] });
       render(<OrgManagerPage />);
       fireEvent.click(screen.getByText('Disconnect'));
@@ -354,6 +389,7 @@ describe('OrgManagerPage', () => {
       expect(
         (screen.getByTestId('disconnect-delete-checkpoints') as HTMLInputElement).checked,
       ).toBe(false);
+      expect(screen.queryByTestId('danger-input')).toBeNull();
     });
   });
 

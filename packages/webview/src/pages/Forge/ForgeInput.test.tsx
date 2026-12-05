@@ -23,7 +23,11 @@ const historyUnreadable = vi.hoisted(() => ({ value: false }));
 /** Set once the step draws the question asked before a template goes. */
 const questionDrawn = vi.hoisted(() => ({ value: false }));
 vi.mock('./forgeInputPanels', async () => {
-  const { DangerConfirm } = await import('../../components/ui/DangerConfirm');
+  // The question itself, as the user meets it: the stub of DangerConfirm
+  // below stands in for it everywhere else.
+  const { DangerConfirm } = await vi.importActual<
+    typeof import('../../components/ui/DangerConfirm')
+  >('../../components/ui/DangerConfirm');
   const { ForgeHistoryPanel } = await import('./ForgeHistoryPanel');
   return {
     ForgeHistoryPanel: (props: React.ComponentProps<typeof ForgeHistoryPanel>) => {
@@ -1407,8 +1411,28 @@ describe('ForgeInput', () => {
 
       fireEvent.click(screen.getByTestId('forge-template-delete-tpl-weekly'));
 
-      expect(await screen.findByTestId('danger-confirm')).toBeDefined();
+      expect(await screen.findByTestId('danger-title')).toBeDefined();
       expect(questionDrawn.value).toBe(true);
+    });
+
+    // It asked to type the word Delete — 削除 in Japanese, typed through an
+    // input method — under "Are you sure you want to delete this template?",
+    // which named no template, for a delete that writes to no org.
+    it('asks before a template goes with a plain question naming it, nothing to type, its button deleting it', async () => {
+      mockTemplates.list.push(WEEKLY);
+      openTemplateTab();
+      fireEvent.click(screen.getByTestId('forge-template-delete-tpl-weekly'));
+
+      const confirm = (await screen.findByTestId('danger-confirm-btn')) as HTMLButtonElement;
+      expect(screen.queryByTestId('danger-input')).toBeNull();
+      expect(confirm.textContent).toBe('Delete template “Weekly accounts”');
+      expect(confirm.disabled).toBe(false);
+      expect(screen.getByRole('dialog').textContent).toContain(
+        '“Weekly accounts” leaves Your templates. No org is touched',
+      );
+      fireEvent.click(confirm);
+
+      expect(sent('forge:templates:delete')).toEqual([{ templateId: 'tpl-weekly' }]);
     });
 
     it('names the template each rename and delete button acts on', () => {

@@ -262,6 +262,11 @@
     "disconnectDeleteCheckpoints_one": "Eliminar también el punto de control de esta org guardado en este equipo, que contiene en claro los valores de sus registros, y la opción de deshacer sus retrocesos",
     "disconnectDeleteCheckpoints_other": "Eliminar también los {{count}} puntos de control de esta org guardados en este equipo, que contienen en claro los valores de sus registros, y la opción de deshacer sus retrocesos"
   },
+  "orgManager": {
+    "disconnect": {
+      "confirm": "Desconectar {{alias}}"
+    }
+  },
   "monitor": {
     "refresh": "Actualizar",
     "autoRefresh": "Actualización automática",
@@ -4972,6 +4977,12 @@
     "templateName": "Nombre de la plantilla",
     "templateDescription": "Descripción (opcional)",
     "templateDeleted": "Plantilla eliminada",
+    "template": {
+      "delete": {
+        "description": "«{{name}}» se quita de Sus plantillas. No se toca ninguna org; para conservar una copia, expórtela antes a un archivo.",
+        "confirm": "Eliminar la plantilla «{{name}}»"
+      }
+    },
     "templateUpdated": "Plantilla actualizada",
     "cancelEdit": "Cancelar",
     "recordLimit": "Registros por objeto",

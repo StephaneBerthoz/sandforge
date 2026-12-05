@@ -756,7 +756,7 @@ export const OrgManagerPage: React.FC = () => {
 
   // Disconnect drops the registry entry host-side, so the alias, tags, colour
   // and Staging mark set here are gone for good — a re-connect starts from
-  // defaults. Too destructive for a bare click, hence the typed confirmation.
+  // defaults. Too destructive for a bare click, hence the question.
   const handleDisconnect = useCallback(
     (orgId: string) => {
       setDeleteBackupsWithOrg(false);
@@ -782,6 +782,8 @@ export const OrgManagerPage: React.FC = () => {
     removeOrg(orgPendingDisconnect.id);
     setOrgPendingDisconnect(null);
   }, [orgPendingDisconnect, deleteBackupsWithOrg, checkpointsWithOrg, disconnectMutate, removeOrg]);
+  /** The org the disconnection asks about, as its question names it. */
+  const disconnectName = orgDisplayName(orgPendingDisconnect, '');
 
   // Filtering only appears once the list stops fitting on screen. The query is
   // ignored while the field is hidden, so disconnecting down to a short list
@@ -1184,15 +1186,21 @@ export const OrgManagerPage: React.FC = () => {
         onSave={handleSave}
       />
 
+      {/* A plain question whose button names the org. It asked to type the
+          word Disconnect — 切断 in Japanese, typed through an input method —
+          for what deletes nothing kept here. The org's name is typed once a
+          box that deletes its backups or checkpoints on this machine is
+          ticked: they hold its records' values, and the way back. */}
       <DangerConfirm
         open={orgPendingDisconnect !== null}
         onClose={() => setOrgPendingDisconnect(null)}
         onConfirm={confirmDisconnect}
         title={t('org.disconnect')}
-        description={t('org.disconnectConfirm', {
-          alias: orgDisplayName(orgPendingDisconnect, ''),
-        })}
-        confirmText={t('org.disconnect')}
+        description={t('org.disconnectConfirm', { alias: disconnectName })}
+        confirmLabel={t('orgManager.disconnect.confirm', { alias: disconnectName })}
+        {...(deleteBackupsWithOrg || checkpointsWithOrg.length > 0
+          ? { confirmText: disconnectName }
+          : {})}
       >
         {orgPendingDisconnect && (
           <DisconnectBackups
