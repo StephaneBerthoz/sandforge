@@ -195,7 +195,7 @@ describe('QuickSyncPreviewStep', () => {
 
     const summary = screen.getByTestId('quick-sync-preview-summary');
     expect(summary).toBeDefined();
-    expect(summary.textContent).toContain('1700');
+    expect(summary.textContent).toContain('1,700');
     expect(summary.textContent).toContain('10');
   });
 

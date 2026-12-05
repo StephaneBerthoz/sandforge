@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { formatNumber } from '../../utils/formatters';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Play, Plus, Save, Trash2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
@@ -765,7 +766,7 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
               <p className="text-xs text-text-secondary" data-testid="frozen-selection-volumetry">
                 {t('frozen.selection.volumetry', {
                   count: selection.volumetry.total,
-                  budget: selection.volumetry.budgetMax,
+                  budget: formatNumber(selection.volumetry.budgetMax),
                 })}
               </p>
               {selection.volumetry.summed && (

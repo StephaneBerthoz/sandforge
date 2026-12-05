@@ -633,7 +633,7 @@ describe('FrozenPage', () => {
       };
       render(<FrozenPage />);
       expect(screen.getByTestId('frozen-selection-volumetry').textContent).toBe(
-        '1 record measured (budget: 2500)',
+        '1 record measured (budget: 2,500)',
       );
       expect(screen.getByTestId('frozen-extract-summary').textContent).toBe(
         '9 records frozen across 1 file',

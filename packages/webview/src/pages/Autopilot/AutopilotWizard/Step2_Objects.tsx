@@ -6,7 +6,7 @@ import { Input } from '../../../components/ui/Input';
 import { Button } from '../../../components/ui/Button';
 import { AdminCopy } from '../../../components/ui/AdminCopy';
 import type { AutopilotObjectInfo } from './AutopilotWizard';
-import { uiLocale } from '../../../utils/formatters';
+import { uiLocale, formatNumber } from '../../../utils/formatters';
 import { objectAdminText } from '../../../utils/objectAdminText';
 
 /** Whether an object can be picked: the target has it, and its user may create its records. */
@@ -200,7 +200,7 @@ export const Step2Objects: React.FC<Step2ObjectsProps> = ({
         <span className="text-xs text-text-secondary">
           {t('autopilot.step2.selectedCount', {
             count: selectedObjects.length,
-            total: availableObjects.length,
+            total: formatNumber(availableObjects.length),
           })}
         </span>
         {onCountShown && (

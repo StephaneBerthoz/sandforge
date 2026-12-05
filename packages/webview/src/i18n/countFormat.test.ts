@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { formatNumber } from '../utils/formatters';
 
 import i18n, { SUPPORTED_LANGUAGES } from './index';
+import { countFormatter } from './countFormat';
 import en from './locales/en.json';
 import fr from './locales/fr.json';
 import de from './locales/de.json';
@@ -123,6 +124,29 @@ describe('the formatter that writes the count', () => {
         .map(([key, value]) => `${lng} ${key}: ${value}`),
     );
     expect(named).toEqual([]);
+  });
+
+  it('finds no nested $t(…) in a catalogue, whose options a grouped count would break', () => {
+    // A count is grouped before i18next parses the options of a nested
+    // `$t(key, {"count": {{count}} })`: "7,600" breaks the JSON, and the German
+    // "7.600" reads as 7.6. No string nests one; this keeps it so.
+    const nested = Object.entries(BUNDLES).flatMap(([lng, bundle]) =>
+      strings(bundle)
+        .filter(([, value]) => value.includes('$t('))
+        .map(([key, value]) => `${lng} ${key}: ${value}`),
+    );
+    expect(nested).toEqual([]);
+  });
+
+  it('leaves a count that is not a finite number as it came, rather than write 0', () => {
+    expect(
+      countFormatter.format?.(Number.NaN, undefined, 'en', { interpolationkey: 'count' }),
+    ).toBe(Number.NaN);
+    expect(
+      countFormatter.format?.(Number.POSITIVE_INFINITY, undefined, 'en', {
+        interpolationkey: 'count',
+      }),
+    ).toBe(Number.POSITIVE_INFINITY);
   });
 
   it('refuses a named format rather than ignore it', () => {

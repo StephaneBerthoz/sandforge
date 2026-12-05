@@ -245,7 +245,7 @@ export const MonitorLimitsSection: React.FC<MonitorLimitsSectionProps> = React.m
                 <p data-testid="anomaly-scan-sample">
                   {t('monitor.anomalyScanSample', {
                     count: anomalyScan.data.sample.read,
-                    limit: anomalyScan.data.sample.limit,
+                    limit: formatNumber(anomalyScan.data.sample.limit),
                   })}
                 </p>
               )}
@@ -271,7 +271,7 @@ export const MonitorLimitsSection: React.FC<MonitorLimitsSectionProps> = React.m
                 >
                   {t('monitor.anomalyScanSample', {
                     count: anomalyScan.data.sample.read,
-                    limit: anomalyScan.data.sample.limit,
+                    limit: formatNumber(anomalyScan.data.sample.limit),
                   })}
                 </p>
               )}

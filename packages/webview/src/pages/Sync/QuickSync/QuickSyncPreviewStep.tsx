@@ -254,10 +254,10 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
               {t('quickSync.objectCount', { count: preview.objects.length })}
             </Badge>
             <span>
-              {t('quickSync.totalRecords')}: <strong>{preview.totalRecords}</strong>
+              {t('quickSync.totalRecords')}: <strong>{formatNumber(preview.totalRecords)}</strong>
             </span>
             <span>
-              {t('quickSync.totalApiCalls')}: <strong>{preview.totalApiCalls}</strong>
+              {t('quickSync.totalApiCalls')}: <strong>{formatNumber(preview.totalApiCalls)}</strong>
             </span>
             <span>
               {t('quickSync.estimatedDuration')}:{' '}

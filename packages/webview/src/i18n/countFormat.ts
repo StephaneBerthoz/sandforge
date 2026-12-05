@@ -34,8 +34,13 @@ export const countFormatter: FormatterModule = {
   init: () => undefined,
   add: refuseNamedFormat,
   addCached: refuseNamedFormat,
+  // A count that is not a finite number is left as it came: `formatNumber`
+  // writes 0 for NaN, which would hide the defect that made it.
   format: (value, format, _lng, options) =>
-    format === undefined && options?.interpolationkey === 'count' && typeof value === 'number'
+    format === undefined &&
+    options?.interpolationkey === 'count' &&
+    typeof value === 'number' &&
+    Number.isFinite(value)
       ? formatNumber(value)
       : value,
 };

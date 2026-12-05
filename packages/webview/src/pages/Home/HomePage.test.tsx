@@ -1265,7 +1265,9 @@ describe('HomePage', () => {
   });
 
   it('once the checkpoint is taken, says so on one line, with Rewind… and Fill again, each once', () => {
-    filledOrg([checkpointAfterFill(5)]);
+    // One entry: its id is read from the clock, which may turn a second between two.
+    const afterFill = checkpointAfterFill(5);
+    filledOrg([afterFill]);
     render(<HomePage />);
 
     const hero = screen.getByTestId('home-rewind-hero');
@@ -1279,7 +1281,7 @@ describe('HomePage', () => {
     fireEvent.click(within(hero).getByTestId('home-rewind-btn'));
     expect(useAppStore.getState().navigationIntent).toEqual({
       route: 'checkpoint',
-      previewCheckpointId: checkpointAfterFill(5).checkpointId,
+      previewCheckpointId: afterFill.checkpointId,
     });
     fireEvent.click(within(hero).getByTestId('home-fill-again-btn'));
     expect(useAppStore.getState().navigationIntent).toEqual({
