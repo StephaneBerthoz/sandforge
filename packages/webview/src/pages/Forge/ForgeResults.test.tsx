@@ -2687,7 +2687,7 @@ describe('ForgeResults', () => {
     render(<ForgeResults />);
 
     const panel = screen.getByTestId('forge-id-mapping');
-    expect(panel.textContent).toContain('5000');
+    expect(panel.textContent).toContain('5,000 records');
     expect(screen.getAllByTestId('forge-id-mapping-row').length).toBeLessThan(100);
   });
 

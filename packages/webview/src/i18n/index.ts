@@ -5,6 +5,7 @@ import { getVscodeApi } from '../hooks/useVSCodeApi';
 import { buildMessage } from '../bridge/messageHelpers';
 import { postEnvelopedMessage } from '../bridge/sendBridgeMessage';
 
+import { countFormatter } from './countFormat';
 import en from './locales/en.json';
 
 /** Supported application languages. */
@@ -80,18 +81,24 @@ function persistLanguage(lng: string): void {
  * sent only those of another language. The initial language is always English;
  * the persisted language is restored asynchronously through the boot gate
  * ({@link i18nReady}). Interpolation escaping is disabled because React
- * handles XSS prevention.
+ * handles XSS prevention. Every interpolation goes through
+ * {@link countFormatter}, which groups a `{{count}}` in the interface's
+ * language and leaves other variables as given.
  */
-void i18n.use(initReactI18next).init({
-  resources: {
-    en: { translation: en },
-  },
-  lng: 'en',
-  fallbackLng: 'en',
-  interpolation: {
-    escapeValue: false,
-  },
-});
+void i18n
+  .use(initReactI18next)
+  .use(countFormatter)
+  .init({
+    resources: {
+      en: { translation: en },
+    },
+    lng: 'en',
+    fallbackLng: 'en',
+    interpolation: {
+      escapeValue: false,
+      alwaysFormat: true,
+    },
+  });
 
 /**
  * Set while the boot restore applies a language DETECTED from the editor

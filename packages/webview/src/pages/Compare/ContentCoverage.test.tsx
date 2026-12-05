@@ -36,7 +36,7 @@ describe('ContentCoverage', () => {
     );
 
     expect(screen.getByTestId('compare-coverage-over-budget').textContent).toBe(
-      'Beyond what one run reads (500 per org, 90 s): 24900',
+      'Beyond what one run reads (500 per org, 90 s): 24,900',
     );
     expect(screen.getByTestId('compare-coverage-unreadable').textContent).toBe(
       'Content that cannot be read, such as Apex from a managed package: 8',

@@ -1,0 +1,133 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { formatNumber } from '../utils/formatters';
+
+import i18n, { SUPPORTED_LANGUAGES } from './index';
+import en from './locales/en.json';
+import fr from './locales/fr.json';
+import de from './locales/de.json';
+import es from './locales/es.json';
+import ja from './locales/ja.json';
+import ptBR from './locales/pt-BR.json';
+
+/**
+ * The number a sentence counts is written as every other number on screen.
+ *
+ * About 600 strings interpolate `{{count}}` and i18next wrote it bare: the
+ * Seed gallery card read "7,600 records" in its description and "7600
+ * records" on the badge under it, "3.800 Datensätze" above "3800 Datensätze"
+ * in German. The count is now grouped in the language of the interface; the
+ * plural is still chosen on the number, and no other variable is touched, so
+ * a line number or a port stays as written.
+ */
+
+const BUNDLES: Record<string, Record<string, unknown>> = {
+  en,
+  fr,
+  de,
+  es,
+  ja,
+  'pt-BR': ptBR,
+};
+
+async function speak(lng: string): Promise<void> {
+  if (lng !== 'en' && !i18n.hasResourceBundle(lng, 'translation')) {
+    i18n.addResourceBundle(lng, 'translation', BUNDLES[lng], true, true);
+  }
+  await i18n.changeLanguage(lng);
+}
+
+afterEach(async () => {
+  await i18n.changeLanguage('en');
+});
+
+describe('the count a sentence interpolates', () => {
+  it('is grouped as its language groups a number: 7,600, 7 600, 7.600', async () => {
+    expect(i18n.t('seed.gallery.records', { count: 7600 })).toBe('7,600 records');
+
+    await speak('fr');
+    // French groups with a narrow no-break space, as Intl writes it.
+    expect(i18n.t('seed.gallery.records', { count: 7600 })).toBe('7 600 enregistrements');
+
+    await speak('de');
+    expect(i18n.t('seed.gallery.records', { count: 7600 })).toBe('7.600 Datensätze');
+  });
+
+  it('reads as the number the same card writes through formatNumber, in all six languages', async () => {
+    for (const lng of SUPPORTED_LANGUAGES) {
+      await speak(lng);
+      for (const count of [7600, 17600, 1234567]) {
+        expect(i18n.t('seed.gallery.records', { count }), `${lng} ${count}`).toContain(
+          formatNumber(count),
+        );
+      }
+    }
+  });
+
+  it('still takes its singular or plural from the number, not from the text it is written as', async () => {
+    expect(i18n.t('seed.gallery.records', { count: 1 })).toBe('1 record');
+    expect(i18n.t('seed.gallery.records', { count: 1000 })).toBe('1,000 records');
+
+    await speak('fr');
+    expect(i18n.t('seed.gallery.records', { count: 1 })).toBe('1 enregistrement');
+    expect(i18n.t('seed.gallery.records', { count: 1000 })).toBe('1 000 enregistrements');
+  });
+
+  it('writes a count under a thousand as it did', () => {
+    expect(i18n.t('seed.gallery.records', { count: 999 })).toBe('999 records');
+    expect(i18n.t('common.relativeTime.minutesAgo', { count: 5 })).toBe('5m ago');
+  });
+
+  it('touches no other variable: a line number stays as written', async () => {
+    expect(i18n.t('compare.deployment.report.atLine', { line: 1717 })).toBe('line 1717');
+    expect(i18n.t('seed.csv.validation.row', { row: 12000 })).toBe('Row 12000');
+
+    await speak('de');
+    expect(i18n.t('compare.deployment.report.atLine', { line: 1717 })).toBe('Zeile 1717');
+  });
+
+  it('groups the count beside variables it leaves alone in the same sentence', () => {
+    expect(
+      i18n.t('frozen.rulesReview.drafted', {
+        count: 1200,
+        path: 'rules.json',
+        version: 3,
+        objects: 4,
+        ruled: 0,
+      }),
+    ).toBe(
+      '1,200 rules drafted into rules.json (rules 3), objects read: 4; fields already ruled, left as declared: 0.',
+    );
+  });
+});
+
+describe('the formatter that writes the count', () => {
+  /** Every string of a catalogue, as `a.b.c` → value. */
+  function strings(obj: Record<string, unknown>, prefix = ''): Array<[string, string]> {
+    return Object.entries(obj).flatMap(([key, value]): Array<[string, string]> => {
+      const path = prefix ? `${prefix}.${key}` : key;
+      if (value !== null && typeof value === 'object') {
+        return strings(value as Record<string, unknown>, path);
+      }
+      return typeof value === 'string' ? [[path, value]] : [];
+    });
+  }
+
+  it('is the only one: no catalogue string names an i18next format such as {{n, number}}', () => {
+    // SandForge's formatter takes the place of i18next's own, whose named
+    // formats it does not carry: `{{n, number}}` would be written bare. A
+    // count is grouped as it is; another number is passed already formatted.
+    const named = Object.entries(BUNDLES).flatMap(([lng, bundle]) =>
+      strings(bundle)
+        .filter(([, value]) => /\{\{[^}]*,[^}]*\}\}/.test(value))
+        .map(([key, value]) => `${lng} ${key}: ${value}`),
+    );
+    expect(named).toEqual([]);
+  });
+
+  it('refuses a named format rather than ignore it', () => {
+    expect(() => i18n.services.formatter?.add('number', (value: unknown) => String(value))).toThrow(
+      /\{\{count\}\}/,
+    );
+  });
+});

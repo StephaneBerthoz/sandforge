@@ -196,7 +196,7 @@ describe('SmartActionWhy says why the hero leads with its step, and offers no st
     expect(whyLines()).toEqual([
       'Source org has data — clone it to your target',
       'Dev Sandbox: 0 accounts, 0 contacts, 0 opportunities, 0 cases, 0 leads',
-      'UAT: 900 accounts, 2000 contacts, 400 opportunities, 300 cases, 120 leads',
+      'UAT: 900 accounts, 2,000 contacts, 400 opportunities, 300 cases, 120 leads',
     ]);
   });
 

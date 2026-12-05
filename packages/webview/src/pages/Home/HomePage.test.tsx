@@ -1204,7 +1204,7 @@ describe('HomePage', () => {
     render(<HomePage />);
 
     const why = within(screen.getByTestId('forge-hero-card')).getByTestId('home-hero-why');
-    expect(why.textContent).toContain('QASandbox: 900 accounts, 2000 contacts');
+    expect(why.textContent).toContain('QASandbox: 900 accounts, 2,000 contacts');
     expect(screen.queryByTestId('smart-action-card')).toBeNull();
     const destinations = whereButtonsLead().map(({ to }) => JSON.parse(to) as object);
     expect(destinations).not.toContainEqual(expect.objectContaining({ seedMode: 'clone' }));
