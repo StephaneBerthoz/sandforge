@@ -430,6 +430,7 @@ describe('the scripts a runner starts', () => {
     'sandforge-env': true,
     'sandforge-pipeline': true,
     'sandforge-users': true,
+    'sandforge-audit': true,
   };
 
   it('starts each of them from its own file in this folder', () => {

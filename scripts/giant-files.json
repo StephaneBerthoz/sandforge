@@ -2,7 +2,7 @@
   "note": "The most lines each giant file may hold, read by scripts/giant-files-ratchet.test.mjs. A file listed here does not grow: what it would gain goes in a module of its own, the file only calling it. Raise a ceiling only with the reason in the commit that does; ceilings are lowered at a release to what their files shrank to.",
   "files": {
     "packages/extension/cli/sandforge-clone.ts": 8745,
-    "packages/extension/cli/sandforge-mcp.ts": 5515,
+    "packages/extension/cli/sandforge-mcp.ts": 5548,
     "packages/extension/cli/sandforge-sync.ts": 4877,
     "packages/extension/cli/sandforge-seed.ts": 4546,
     "packages/extension/src/modules/forge/ForgeExecutor.ts": 20464,

@@ -38,7 +38,8 @@ export type RunnableScript =
   | 'sandforge-empty'
   | 'sandforge-env'
   | 'sandforge-pipeline'
-  | 'sandforge-users';
+  | 'sandforge-users'
+  | 'sandforge-audit';
 
 /** What one run of a script came to. */
 export interface CommandRun {
