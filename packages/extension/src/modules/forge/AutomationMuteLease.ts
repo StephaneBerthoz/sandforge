@@ -352,6 +352,11 @@ function isLive(lease: Lease, file: string, self: LockSelf, checks: RunWriterChe
 export interface MuteLeasePeeked {
   runId: string;
   acquiredAt: string;
+  /**
+   * The user it muted the org as, by id: what tells the leases a session may
+   * release from another user's. Kept on this machine, never printed.
+   */
+  userId: string;
   /** The permission set assignments it made, by id: what its release takes back. */
   created: string[];
   /** The permission sets of those assignments, by name, in the same order. */
@@ -404,6 +409,7 @@ export async function peekMuteLeases(
       found.leases.push({
         runId: lease.runId,
         acquiredAt: lease.acquiredAt,
+        userId: journal.userId,
         created: lease.created.map((one) => one.id),
         sets: setNames(lease.created),
         assigning: lease.assigning.length > 0,
@@ -588,6 +594,11 @@ interface Released {
   left: Array<Created & { why: string }>;
   /** Of `removed`, those found by user and set, not journaled by id: a dead process was assigning them. */
   found: Created[];
+  /**
+   * Why the set it was assigning could not be looked up by user and set: the
+   * lease stays, past its end and still naming that set, for the next try.
+   */
+  unlooked?: string;
 }
 
 /**
@@ -598,8 +609,11 @@ interface Released {
  * the user without it before it journaled the set. No field of an assignment
  * read so far tells the run's from one an admin made that user since, which
  * goes with it: what is taken so is said (`found`). The lease goes from the
- * journal, unless an assignment could not be deleted: it stays, past its
- * end, for the next run to try again.
+ * journal, unless an assignment could not be deleted, or the set it was
+ * assigning could not be looked up: it stays, past its end, for the next run
+ * to try again. A look-up the org refused was read as finding nothing, and
+ * the lease went from the journal with the assignment still in the org,
+ * which nothing named any more.
  */
 async function releaseLease(
   org: MuteOrg,
@@ -616,6 +630,7 @@ async function releaseLease(
   // the org. Each was looked up all the same, and an admin's assignment of a
   // set the run never got to went as the run's.
   const inFlight = lease.assigning[0];
+  let unlooked: string | undefined;
   if (inFlight !== undefined) {
     const ownedElsewhere = new Set(
       journal.leases.flatMap((other) => (other === lease ? [] : other.created.map((c) => c.id))),
@@ -626,7 +641,10 @@ async function releaseLease(
           `WHERE AssigneeId = '${journal.userId}' AND PermissionSetId IN ('${inFlight}')`,
       )
       .then((answer) => answer.records)
-      .catch(() => []);
+      .catch((err: unknown) => {
+        unlooked = extractErrorMessage(err);
+        return [];
+      });
     for (const row of found) {
       const id = typeof row['Id'] === 'string' ? row['Id'] : undefined;
       const setId = typeof row['PermissionSetId'] === 'string' ? row['PermissionSetId'] : undefined;
@@ -640,7 +658,13 @@ async function releaseLease(
       foundIds.add(id);
     }
   }
-  const released: Released = { removed: [], passed: [], left: [], found: [] };
+  const released: Released = {
+    removed: [],
+    passed: [],
+    left: [],
+    found: [],
+    ...(unlooked !== undefined ? { unlooked } : {}),
+  };
   for (const assignment of created) {
     const taker = others.find((other) => other.needs.includes(assignment.permissionSetId));
     if (taker) {
@@ -661,14 +685,14 @@ async function releaseLease(
     }
   }
   const at = journal.leases.indexOf(lease);
-  if (released.left.length === 0) {
+  if (released.left.length === 0 && unlooked === undefined) {
     journal.leases.splice(at, 1);
   } else {
     journal.leases[at] = {
       ...lease,
       endsAt: new Date(0).toISOString(),
       needs: [],
-      assigning: [],
+      assigning: unlooked !== undefined ? lease.assigning : [],
       created: released.left.map(({ id, permissionSetId, permissionSet }) => ({
         id,
         permissionSetId,
@@ -769,6 +793,8 @@ export function foundWords(names: readonly string[]): string {
  * process gone, or its sets never all assigned.
  *
  * @param done - Told what the release of each lease did, as it is done.
+ * @param keep - A lease that no longer holds and is to stay all the same:
+ *   one a release on demand did not say before its question.
  * @returns What was taken back as found by user and set, not by id.
  */
 async function releaseStale(
@@ -776,10 +802,11 @@ async function releaseStale(
   journal: Journal,
   live: (lease: Lease) => boolean,
   done?: (lease: Lease, released: Released) => void,
+  keep?: (lease: Lease) => boolean,
 ): Promise<Created[]> {
   const found: Created[] = [];
   for (const lease of [...journal.leases]) {
-    if (live(lease)) continue;
+    if (live(lease) || keep?.(lease) === true) continue;
     const released = await releaseLease(org, journal, lease, live);
     done?.(lease, released);
     found.push(...released.found);
@@ -797,8 +824,12 @@ export interface EndedMuteReleased {
   takenBack: string[];
   /** Left assigned for a lease that holds and needs them: that lease takes them back as its run ends. */
   passed: string[];
-  /** Left in the org, with the org's reason: the lease stays in the journal, past its end, for the next try. */
-  notTakenBack: Array<{ permissionSet: string; why: string }>;
+  /**
+   * Left in the org, with the org's reason: the lease stays in the journal,
+   * past its end, for the next try. The set it was assigning, when the org
+   * would not look it up, has no name to give.
+   */
+  notTakenBack: Array<{ permissionSet?: string; why: string }>;
   /** Of `takenBack`, those found by user and set: its process ended as it assigned them. */
   found: string[];
 }
@@ -810,9 +841,23 @@ export type EndedMutesAnswer =
       released: EndedMuteReleased[];
       /** The leases that hold, never touched: their runs mute the org now. */
       kept: Array<{ runId: string; acquiredAt: string }>;
+      /**
+       * Leases that no longer hold, of a user the session does not sign in
+       * as: never released from it, the org's answers to it being another
+       * user's sight of them.
+       */
+      otherUser: Array<{ runId: string; acquiredAt: string }>;
+      /** Leases that ended once those to release were said, and were not said: left for the next time. */
+      endedSince: Array<{ runId: string; acquiredAt: string }>;
       /** The journals it could not use, each in words that name its folder; the others were released. */
       failed: string[];
     };
+
+/** A lease as a release on demand says it before its question, and is handed it back. */
+export interface MuteLeaseNamed {
+  runId: string;
+  acquiredAt: string;
+}
 
 /**
  * Why the assignments the ended mutes of `organizationId` left are not taken
@@ -869,21 +914,56 @@ export async function endedMutesRefusal(
  * muted the org again as them.
  *
  * Refused, nothing read of the journals nor deleted, as
- * {@link endedMutesRefusal} refuses. A journal that does not read is named
- * and left as it is, where a lease taken would set it aside.
+ * {@link endedMutesRefusal} refuses, and when the org will not say who the
+ * session signs in as. Only the journal of that user is released: the
+ * session of one user deleted another's assignments, and read a look-up of
+ * them it may not see as one that found nothing. A journal that does not
+ * read is named and left as it is, where a lease taken would set it aside.
+ *
+ * @param options.announced - The leases said before the question: one that
+ *   ended since, and was not said, stays. A run that died while the question
+ *   waited had its bypass taken back unsaid, under a line that said it was
+ *   never touched.
  */
 export async function releaseEndedMutes(
   org: MuteOrg,
   organizationId: string,
-  options: Pick<MuteLeaseOptions, 'dir' | 'self' | 'checks'> = {},
+  options: Pick<MuteLeaseOptions, 'dir' | 'self' | 'checks'> & {
+    announced?: readonly MuteLeaseNamed[];
+  } = {},
 ): Promise<EndedMutesAnswer> {
   const refusal = await endedMutesRefusal(org, organizationId);
   if (refusal !== undefined) return { refused: refusal };
+  let userId: string;
+  try {
+    userId = (await org.identity()).user_id;
+  } catch (err: unknown) {
+    return {
+      refused: {
+        code: 'MUTE_FAILED',
+        message:
+          `The org would not say which user the session signs in as (${extractErrorMessage(err)}): ` +
+          "a mute's assignments are taken back from the session of its own user. Nothing was deleted.",
+      },
+    };
+  }
   const dir = options.dir ?? defaultMuteLeasesDir();
   const self = options.self ?? THIS_PROCESS;
+  const named = ({ runId, acquiredAt }: Lease): MuteLeaseNamed => ({ runId, acquiredAt });
+  /** Whether the lease holds something to take back: an assignment, or a set it was assigning. */
+  const holds = (lease: Lease): boolean => lease.created.length > 0 || lease.assigning.length > 0;
+  /** A lease that holds something and was not said before the question. */
+  const unsaid = (lease: Lease): boolean =>
+    options.announced !== undefined &&
+    holds(lease) &&
+    !options.announced.some(
+      (said) => said.runId === lease.runId && said.acquiredAt === lease.acquiredAt,
+    );
   const answer = {
     released: [] as EndedMuteReleased[],
-    kept: [] as Array<{ runId: string; acquiredAt: string }>,
+    kept: [] as MuteLeaseNamed[],
+    otherUser: [] as MuteLeaseNamed[],
+    endedSince: [] as MuteLeaseNamed[],
     failed: [] as string[],
   };
   let names: string[];
@@ -912,8 +992,15 @@ export async function releaseEndedMutes(
       );
       continue;
     }
-    if (read.leases.every(live)) {
-      answer.kept.push(...read.leases.map(({ runId, acquiredAt }) => ({ runId, acquiredAt })));
+    if (read.userId.slice(0, 15) !== userId.slice(0, 15)) {
+      answer.otherUser.push(
+        ...read.leases.filter((lease) => !live(lease) && holds(lease)).map(named),
+      );
+      continue;
+    }
+    if (read.leases.every((lease) => live(lease) || unsaid(lease))) {
+      answer.kept.push(...read.leases.filter(live).map(named));
+      answer.endedSince.push(...read.leases.filter((lease) => !live(lease)).map(named));
       continue;
     }
     try {
@@ -923,21 +1010,42 @@ export async function releaseEndedMutes(
         { dir, self, ...(options.checks ? { checks: options.checks } : {}) },
         async (journal, save) => {
           const released: EndedMuteReleased[] = [];
-          await releaseStale(org, journal, live, (lease, done) => {
-            released.push({
-              runId: lease.runId,
-              acquiredAt: lease.acquiredAt,
-              takenBack: setNames(done.removed),
-              passed: setNames(done.passed),
-              notTakenBack: done.left.map(({ permissionSet, why }) => ({ permissionSet, why })),
-              found: setNames(done.found),
-            });
-          });
+          await releaseStale(
+            org,
+            journal,
+            live,
+            (lease, done) => {
+              released.push({
+                runId: lease.runId,
+                acquiredAt: lease.acquiredAt,
+                takenBack: setNames(done.removed),
+                passed: setNames(done.passed),
+                notTakenBack: [
+                  ...done.left.map(({ permissionSet, why }) => ({ permissionSet, why })),
+                  ...(done.unlooked !== undefined
+                    ? [
+                        {
+                          why:
+                            'the set its process was assigning as it ended could not be looked ' +
+                            `up by user and set (${done.unlooked})`,
+                        },
+                      ]
+                    : []),
+                ],
+                found: setNames(done.found),
+              });
+            },
+            unsaid,
+          );
           // Said whether or not the journal keeps it: the org has answered.
           answer.released.push(...released);
           if (released.length > 0) await save(journal);
-          answer.kept.push(
-            ...journal.leases.filter(live).map(({ runId, acquiredAt }) => ({ runId, acquiredAt })),
+          answer.kept.push(...journal.leases.filter(live).map(named));
+          answer.endedSince.push(
+            ...journal.leases
+              .filter(unsaid)
+              .filter((l) => !live(l))
+              .map(named),
           );
         },
         (holder) =>

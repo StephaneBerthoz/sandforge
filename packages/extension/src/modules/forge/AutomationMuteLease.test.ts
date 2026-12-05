@@ -1970,19 +1970,20 @@ describe('releaseEndedMutes', () => {
     };
   }
 
-  /** The journal of the org's user, holding `leases`. */
+  /** The journal of the org's user, or of `userId`, holding `leases`. */
   function journalHolding(
     org: ReturnType<typeof orgWith>,
     leases: Array<Record<string, unknown>>,
+    userId: string = org.userId,
   ): string {
-    const file = muteJournalFileOf(dir, org.organizationId, org.userId);
+    const file = muteJournalFileOf(dir, org.organizationId, userId);
     mkdirSync(dir, { recursive: true });
     writeFileSync(
       file,
       JSON.stringify({
         version: 1,
         organizationId: org.organizationId,
-        userId: org.userId,
+        userId,
         leases,
       }),
     );
@@ -2023,6 +2024,8 @@ describe('releaseEndedMutes', () => {
         },
       ],
       kept: [{ runId: 'running', acquiredAt: '2026-10-30T08:01:00.000Z' }],
+      otherUser: [],
+      endedSince: [],
       failed: [],
     });
     expect(org.writes).toEqual([{ kind: 'delete', id: dead }]);
@@ -2218,6 +2221,158 @@ describe('releaseEndedMutes', () => {
     expect('refused' in answer && answer.refused.message).toContain('INVALID_SESSION_ID');
   });
 
+  /*
+   * The look-up of the set a dead process was assigning, refused by the org,
+   * was read as finding nothing: the lease went from the journal, the
+   * assignment stayed in the org, and nothing named it any more.
+   */
+  it('keeps a lease whose set the org would not look up, past its end and still naming that set, and says why', async () => {
+    const org = orgWith();
+    const left = org.assign(SET_FLOW);
+    journalHolding(org, [lease('crashed', 999, FUTURE, [], { assigning: [SET_FLOW] })]);
+    const refusing: MuteOrg = {
+      ...muteOrgOf(org.connection),
+      query: (soql) =>
+        /FROM PermissionSetAssignment/.test(soql)
+          ? Promise.reject(new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.'))
+          : muteOrgOf(org.connection).query(soql),
+    };
+
+    const answer = await releaseEndedMutes(
+      refusing,
+      org.organizationId,
+      asProcess(100, (pid) => pid !== 999),
+    );
+
+    expect(answer).toMatchObject({
+      released: [
+        {
+          runId: 'crashed',
+          takenBack: [],
+          notTakenBack: [
+            {
+              why:
+                'the set its process was assigning as it ended could not be looked up by user ' +
+                'and set (REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.)',
+            },
+          ],
+        },
+      ],
+    });
+    expect(org.writes).toEqual([]);
+    expect(org.assignments().map((a) => a.id)).toEqual([left]);
+    expect(journalOf(org).leases).toEqual([
+      expect.objectContaining({
+        runId: 'crashed',
+        endsAt: '1970-01-01T00:00:00.000Z',
+        assigning: [SET_FLOW],
+      }),
+    ]);
+
+    // Once the org answers, the next release finds it and takes it back.
+    const again = await releaseEndedMutes(
+      muteOrgOf(org.connection),
+      org.organizationId,
+      asProcess(100, (pid) => pid !== 999),
+    );
+    expect(again).toMatchObject({ released: [{ takenBack: ['PS_BypassFlow'] }] });
+    expect(org.assignments()).toEqual([]);
+    expect(journalOf(org).leases).toEqual([]);
+  });
+
+  it('takes back only the journal of the user the session signs in as, and names the leases of another user', async () => {
+    const org = orgWith();
+    const own = org.assign(SET_FLOW);
+    const theirs = org.assign(SET_FLOW, OTHER_USER);
+    journalHolding(org, [
+      lease('own-run', 999, FUTURE, [
+        { id: own, permissionSetId: SET_FLOW, permissionSet: 'PS_BypassFlow' },
+      ]),
+    ]);
+    const other = journalHolding(
+      org,
+      [
+        lease('their-run', 998, FUTURE, [
+          { id: theirs, permissionSetId: SET_FLOW, permissionSet: 'PS_BypassFlow' },
+        ]),
+      ],
+      OTHER_USER,
+    );
+    const before = readFileSync(other, 'utf8');
+
+    const answer = await releaseEndedMutes(
+      muteOrgOf(org.connection),
+      org.organizationId,
+      asProcess(100, (pid) => pid !== 999 && pid !== 998),
+    );
+
+    expect(answer).toMatchObject({
+      released: [{ runId: 'own-run', takenBack: ['PS_BypassFlow'] }],
+      otherUser: [{ runId: 'their-run', acquiredAt: '2026-10-30T08:01:00.000Z' }],
+    });
+    expect(org.writes).toEqual([{ kind: 'delete', id: own }]);
+    expect(org.assignments().map((a) => a.id)).toEqual([theirs]);
+    expect(readFileSync(other, 'utf8')).toBe(before);
+  });
+
+  it('refuses, deleting nothing, when the org will not say who the session signs in as', async () => {
+    const org = orgWith();
+    const dead = org.assign(SET_FLOW);
+    journalHolding(org, [
+      lease('crashed', 999, FUTURE, [
+        { id: dead, permissionSetId: SET_FLOW, permissionSet: 'PS_BypassFlow' },
+      ]),
+    ]);
+
+    const answer = await releaseEndedMutes(
+      {
+        ...muteOrgOf(org.connection),
+        identity: () => Promise.reject(new Error('INVALID_SESSION_ID')),
+      },
+      org.organizationId,
+      asProcess(100, (pid) => pid !== 999),
+    );
+
+    expect(answer).toMatchObject({ refused: { code: 'MUTE_FAILED' } });
+    expect(org.writes).toEqual([]);
+  });
+
+  /*
+   * A run that died while the question waited had its bypass taken back,
+   * unsaid, under a line that said it was never touched.
+   */
+  it('leaves a lease that ended once the leases to take back were said, and says it ended since', async () => {
+    const org = orgWith();
+    const said = org.assign(SET_FLOW);
+    const diedSince = org.assign(SET_VR);
+    journalHolding(org, [
+      lease('crashed', 999, FUTURE, [
+        { id: said, permissionSetId: SET_FLOW, permissionSet: 'PS_BypassFlow' },
+      ]),
+      {
+        ...lease('died-since', 998, FUTURE, [
+          { id: diedSince, permissionSetId: SET_VR, permissionSet: 'PS_BypassVR' },
+        ]),
+        acquiredAt: '2026-10-30T08:02:00.000Z',
+      },
+      // A lease that holds nothing, said or not, goes from the journal.
+      { ...lease('held-nothing', 997, FUTURE, []), acquiredAt: '2026-10-30T08:03:00.000Z' },
+    ]);
+
+    const answer = await releaseEndedMutes(muteOrgOf(org.connection), org.organizationId, {
+      ...asProcess(100, (pid) => pid !== 999 && pid !== 998 && pid !== 997),
+      announced: [{ runId: 'crashed', acquiredAt: '2026-10-30T08:01:00.000Z' }],
+    });
+
+    expect(answer).toMatchObject({
+      released: [{ runId: 'crashed', takenBack: ['PS_BypassFlow'] }, { runId: 'held-nothing' }],
+      endedSince: [{ runId: 'died-since', acquiredAt: '2026-10-30T08:02:00.000Z' }],
+    });
+    expect(org.writes).toEqual([{ kind: 'delete', id: said }]);
+    expect(org.assignments().map((a) => a.id)).toEqual([diedSince]);
+    expect(journalOf(org).leases.map((l) => l['runId'])).toEqual(['died-since']);
+  });
+
   it('names a journal it cannot read by its folder, leaves it where it is, and reads the others', async () => {
     const org = orgWith();
     const file = journalHolding(org, []);
@@ -2229,7 +2384,13 @@ describe('releaseEndedMutes', () => {
       asProcess(100),
     );
 
-    expect(answer).toEqual({ released: [], kept: [], failed: [expect.stringContaining(dir)] });
+    expect(answer).toEqual({
+      released: [],
+      kept: [],
+      otherUser: [],
+      endedSince: [],
+      failed: [expect.stringContaining(dir)],
+    });
     expect(readdirSync(dir)).toEqual([file.slice(dir.length + 1)]);
     expect(readFileSync(file, 'utf8')).toBe('{ not json');
   });
@@ -2278,6 +2439,7 @@ describe('peekMuteLeases', () => {
       {
         runId: 'crashed',
         acquiredAt: '2026-10-30T08:01:00.000Z',
+        userId: org.userId,
         created: ['0Paxx0000000001AAA'],
         sets: ['PS_BypassFlow'],
         assigning: true,
