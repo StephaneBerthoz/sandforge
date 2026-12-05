@@ -4860,7 +4860,7 @@
     "jwt": "JWT Bearer",
     "usernamePassword": "Usuario / Contraseña",
     "sfdxImport": "Importar desde la Salesforce CLI",
-    "sfdxImportDesc": "Detectar automáticamente todas las orgs autenticadas vía Salesforce CLI",
+    "sfdxImportDesc": "Importar las orgs autenticadas vía Salesforce CLI, listadas para marcar cuando conoce varias, producción sin marcar",
     "oauthWebDesc": "Autenticarse vía navegador con OAuth 2.0",
     "usernamePasswordDesc": "Autenticarse con nombre de usuario, contraseña y token de seguridad",
     "loginProduction": "Producción / Desarrollador",

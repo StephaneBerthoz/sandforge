@@ -64,7 +64,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { validateOrgsOnStartup } from './core/connection/startupValidation';
 import { readSfDefaultOrg } from './core/connection/sfDefaultOrg';
-import { countCliOrgs } from './core/connection/sfCliOrgs';
+import { countCliOrgs, listCliOrgs } from './core/connection/sfCliOrgs';
 import { extractErrorMessage } from './core/common/extractErrorMessage.js';
 import { catalogueTextOf, uiLocaleOf } from './core/i18n/catalogueText.js';
 import type { SupportedLocaleCode } from './core/i18n/localeBundles.js';
@@ -627,6 +627,12 @@ export function activate(context: vscode.ExtensionContext): void {
     // The Activity line once no run is in flight: the last run that wrote to
     // the org selected, from this machine's audit trail, whichever surface started it.
     (orgId) => handlers.lastRunOf(orgId),
+    // "New in your CLI": the orgs of the CLI, read from its files without a
+    // process, and the import of the one clicked, alone.
+    {
+      list: () => listCliOrgs(os.homedir()),
+      importOne: (username) => handlers.importCliOrg(username),
+    },
   );
   const sidebarRegistration = vscode.window.registerWebviewViewProvider(
     SidebarViewProvider.viewType,

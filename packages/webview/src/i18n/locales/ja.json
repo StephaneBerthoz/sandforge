@@ -4591,7 +4591,7 @@
     "jwt": "JWT Bearer",
     "usernamePassword": "ユーザー名 / パスワード",
     "sfdxImport": "Salesforce CLI からインポート",
-    "sfdxImportDesc": "Salesforce CLI で認証済みのすべての組織を自動検出",
+    "sfdxImportDesc": "Salesforce CLI で認証済みの組織をインポート。複数ある場合は一覧から選択し、本番組織は最初からチェックを外します",
     "oauthWebDesc": "ブラウザで OAuth 2.0により認証",
     "usernamePasswordDesc": "ユーザー名、パスワード、セキュリティトークンで認証",
     "loginProduction": "本番 / Developer",
