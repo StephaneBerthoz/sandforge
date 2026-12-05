@@ -81,7 +81,11 @@ export interface RunReportFacts {
   outcome: ReportOutcome;
   /** The type of the org the run wrote to, as SandForge read it. */
   orgType?: string;
-  /** The code the extension sent with the failure: kept when it reads as a status code. */
+  /**
+   * The code the extension sent with the failure: kept only when the error
+   * catalogue holds it. A handler may send the head of the org's words as its
+   * code, and an alias in capitals has the shape of one.
+   */
   code?: string | null;
   /** Codes read in the org's words: kept only when the error catalogue explains them. */
   codesRead?: readonly string[];
@@ -101,9 +105,13 @@ const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 /** VS Code's version, an Insiders build's included. */
 const EDITOR_VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-insider)?$/;
 
-/** The first line of `sf --version`: the CLI's version, its platform and its Node. */
+/**
+ * The first line of `sf --version`: the CLI's version, its platform and its
+ * Node. Under WSL the CLI names its platform `wsl`, not `linux`:
+ * `@salesforce/cli/2.159.7 wsl-x64 node-v24.23.0`.
+ */
 const SF_CLI_VERSION =
-  /^@salesforce\/cli\/\d{1,4}\.\d{1,4}\.\d{1,4}(?: (?:linux|darwin|win32)-(?:x64|arm64|ia32|arm))?(?: node-v\d{1,3}\.\d{1,3}\.\d{1,3})?$/;
+  /^@salesforce\/cli\/\d{1,4}\.\d{1,4}\.\d{1,4}(?: (?:linux|wsl|darwin|win32)-(?:x64|arm64|ia32|arm))?(?: node-v\d{1,3}\.\d{1,3}\.\d{1,3})?$/;
 
 /**
  * A status code as Salesforce and SandForge write one: capitals and digits
@@ -145,7 +153,7 @@ function shaped(value: string | null | undefined, shape: RegExp): string | undef
   return typeof value === 'string' && shape.test(value) ? value : undefined;
 }
 
-/** The codes read in the org's words that the error catalogue explains, each once. */
+/** The codes the error catalogue explains, each once: what the org said or the host sent. */
 function cataloguedOf(codes: readonly string[] | undefined): string[] {
   const kept = (codes ?? []).filter(
     (code) => STATUS_CODE.test(code) && isCataloguedErrorCode(code),
@@ -202,7 +210,7 @@ function objectLines(objects: readonly ReportedObject[]): string[] {
  */
 export function issueUrlOf(facts: RunReportFacts, host: ReportHost, version?: string): string {
   const module = oneOf(facts.module, FORM_MODULES);
-  const code = shaped(facts.code, STATUS_CODE) ?? cataloguedOf(facts.codesRead)[0];
+  const code = cataloguedOf(facts.code ? [facts.code] : [])[0] ?? cataloguedOf(facts.codesRead)[0];
   const outcome = OUTCOME_WORDS[facts.outcome] ?? OUTCOME_WORDS.failed;
   const run = module ? `${module} run` : 'run';
 

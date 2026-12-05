@@ -28,13 +28,13 @@ const ORG_ID = '00Dxx0000001gPF';
 const EMAIL = 'jane.doe@example.com';
 const ALIAS = 'acme-uat';
 const ACCOUNT = 'Northwind Holdings';
-const HOSTILE = [RECORD_ID, ORG_ID, EMAIL, ALIAS, ACCOUNT, 'Northwind', 'jane', 'acme'];
+const HOSTILE = [RECORD_ID, ORG_ID, EMAIL, ALIAS, ACCOUNT, 'Northwind', 'jane', 'acme', 'ACME'];
 
 const hostileFacts: RunReportFacts = {
   module: 'Seed',
   outcome: 'failed',
   orgType: ALIAS,
-  code: `${EMAIL} ${RECORD_ID}`,
+  code: 'ACME_UAT_FULL',
   codesRead: [ALIAS, ACCOUNT, 'REQUIRED_FIELD_MISSING'],
   objects: [
     {
@@ -87,6 +87,13 @@ describe('issueUrlOf', () => {
     expect(query.actual).toContain('- Contact: written 98, failed 2');
   });
 
+  it('fills the CLI line sf prints under WSL, whose platform is wsl', () => {
+    // As `sf --version` printed it on a machine of the project, in WSL 2.
+    const line = '@salesforce/cli/2.159.7 wsl-x64 node-v24.23.0';
+    const query = queryOf(issueUrlOf({ module: 'Seed', outcome: 'failed' }, { sfcli: line }));
+    expect(query.sfcli).toBe(line);
+  });
+
   it('names the field ids the bug form declares, and no other', () => {
     expect([...ISSUE_FORM_FIELDS].sort()).toEqual(
       [
@@ -104,18 +111,21 @@ describe('issueUrlOf', () => {
   });
 
   it('lets no record Id, e-mail, alias or account name of a hostile run into the URL', () => {
-    const url = issueUrlOf(hostileFacts, hostileHost, `1.89.0 ${EMAIL}`);
-    const readable = readableOf(url);
-    for (const word of HOSTILE) expect(readable).not.toContain(word);
-    for (const word of HOSTILE) expect(url).not.toContain(encodeURIComponent(word));
-    const query = queryOf(url);
-    expect(Object.keys(query).every((key) => ISSUE_FORM_FIELDS.includes(key))).toBe(true);
-    // What is not of its shape is left for the person to fill, not cut down to fit.
-    expect(query.version).toBeUndefined();
-    expect(query.vscode).toBeUndefined();
-    expect(query.os).toBeUndefined();
-    expect(query.sfcli).toBeUndefined();
-    expect(query.orgtype).toBeUndefined();
+    // The code sent by the host: an alias in capitals, then an e-mail and an Id.
+    for (const code of [hostileFacts.code, `${EMAIL} ${RECORD_ID}`]) {
+      const url = issueUrlOf({ ...hostileFacts, code }, hostileHost, `1.89.0 ${EMAIL}`);
+      const readable = readableOf(url);
+      for (const word of HOSTILE) expect(readable).not.toContain(word);
+      for (const word of HOSTILE) expect(url).not.toContain(encodeURIComponent(word));
+      const query = queryOf(url);
+      expect(Object.keys(query).every((key) => ISSUE_FORM_FIELDS.includes(key))).toBe(true);
+      // What is not of its shape is left for the person to fill, not cut down to fit.
+      expect(query.version).toBeUndefined();
+      expect(query.vscode).toBeUndefined();
+      expect(query.os).toBeUndefined();
+      expect(query.sfcli).toBeUndefined();
+      expect(query.orgtype).toBeUndefined();
+    }
   });
 
   it('keeps of a hostile run its counts, its standard objects and the codes the catalogue explains', () => {
@@ -128,22 +138,25 @@ describe('issueUrlOf', () => {
     expect(query.actual).toContain('- Object 4 (custom, __c): written 0, failed 1');
   });
 
-  it('takes the code the extension sent when it reads as a status code, and not a code read in free text', () => {
+  it('takes the code the extension sent when the catalogue of SandForge codes holds it', () => {
     const sent = queryOf(
-      issueUrlOf({ module: 'Forge', outcome: 'refused', code: 'FORGE_TARGET_IS_PRODUCTION' }, {}),
+      issueUrlOf({ module: 'Seed', outcome: 'refused', code: 'CHECKPOINT_REFUSED' }, {}),
     );
-    expect(sent.title).toBe('[Bug]: Forge run refused (FORGE_TARGET_IS_PRODUCTION)');
-    expect(sent.actual).toContain('Error code: FORGE_TARGET_IS_PRODUCTION');
-    // An alias written in capitals reads as a code; read in the org's words, it is not one.
-    const read = queryOf(
-      issueUrlOf({ module: 'Seed', outcome: 'failed', codesRead: ['ACME_UAT_FULL'] }, {}),
-    );
-    expect(read.title).toBe('[Bug]: Seed run failed');
-    expect(
-      readableOf(
-        issueUrlOf({ module: 'Seed', outcome: 'failed', codesRead: ['ACME_UAT_FULL'] }, {}),
-      ),
-    ).not.toContain('ACME');
+    expect(sent.title).toBe('[Bug]: Seed run refused (CHECKPOINT_REFUSED)');
+    expect(sent.actual).toContain('Error code: CHECKPOINT_REFUSED');
+  });
+
+  it('leaves out an alias in capitals, sent as the code or read in the org’s words', () => {
+    // A handler sends the head of the org's words as its code: an alias
+    // written in capitals has the shape of a status code.
+    for (const facts of [
+      { module: 'Seed', outcome: 'failed', code: 'ACME_UAT_FULL' },
+      { module: 'Seed', outcome: 'failed', codesRead: ['ACME_UAT_FULL'] },
+    ] as const) {
+      const url = issueUrlOf(facts, {});
+      expect(queryOf(url).title).toBe('[Bug]: Seed run failed');
+      expect(readableOf(url)).not.toContain('ACME');
+    }
   });
 
   it('says in the form what it left out, so the person knows what to add', () => {
