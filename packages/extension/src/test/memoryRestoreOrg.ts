@@ -10,6 +10,8 @@
  * words it refuses an update of a record no longer there: `ENTITY_IS_DELETED`,
  * no field named. An order inserted past Draft is refused, and so is a product
  * inserted with no order or under an order past Draft, as the org refused them.
+ * Before any of these, an insert or an update asks the real org's describes
+ * whether a user may write its fields so (`realWriteRefusal`).
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -132,6 +134,8 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
     this.creates.push({ objectApiName, records: records.map((record) => ({ ...record })) });
     const prefix = this.prefixOf(objectApiName);
     return records.map((record) => {
+      const real = this.realWriteRefusal(objectApiName, 'create', record);
+      if (real) return { success: false, errors: [real] };
       const told =
         this.refuseCreate?.(objectApiName, record) ?? this.orderRefusal(objectApiName, record);
       if (told) return { success: false, errors: [told] };
@@ -225,6 +229,8 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
     this.updates.push({ objectApiName, records: records.map((record) => ({ ...record })) });
     return records.map((record) => {
       const id = String(record.Id);
+      const real = this.realWriteRefusal(objectApiName, 'update', record);
+      if (real) return { id, success: false, errors: [real] };
       const refusal = this.refuseUpdate.get(id);
       if (refusal) return { id, success: false, errors: [refusal] };
       const fields = [...this.refuseValue].filter(

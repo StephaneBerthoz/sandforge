@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryRemovalOrg } from './memoryRemovalOrg.js';
+import { MemoryRestoreOrg } from './memoryRestoreOrg.js';
 import { parseSoql } from './memorySoql.js';
 import {
   REAL_DESCRIBES_MODE,
@@ -270,6 +271,46 @@ describe('the fake orgs, told to refuse as the org does', () => {
         ],
       },
     ]);
+  });
+
+  it("a restore org refuses an account's creation date at its insert and its system stamp at an update, and writes neither", async () => {
+    const org = new MemoryRestoreOrg({}, { describes: { mode: 'refuse' } });
+    org.add('Account', { Id: ACCOUNT, Name: 'Acme' });
+
+    const made = await org.create('Account', [
+      { Name: 'Made', CreatedDate: '2026-01-01T00:00:00Z' },
+      { Name: 'Made too' },
+    ]);
+    const changed = await org.update('Account', [
+      { Id: ACCOUNT, Name: 'Changed', SystemModstamp: '2026-01-01T00:00:00Z' },
+    ]);
+
+    expect(made).toEqual([
+      {
+        success: false,
+        errors: [expect.objectContaining({ statusCode: 'INVALID_FIELD_FOR_INSERT_UPDATE' })],
+      },
+      expect.objectContaining({ success: true }),
+    ]);
+    expect(changed).toEqual([
+      {
+        id: ACCOUNT,
+        success: false,
+        errors: [expect.objectContaining({ fields: ['SystemModstamp'] })],
+      },
+    ]);
+    expect(org.all('Account').map((row) => row.Name)).toEqual(['Acme', 'Made too']);
+  });
+
+  it('a restore org left to survey writes what the org would refuse, and counts it', async () => {
+    const org = new MemoryRestoreOrg();
+
+    await org.create('Account', [{ Name: 'Made', CreatedDate: '2026-01-01T00:00:00Z' }]);
+
+    expect(org.all('Account')).toHaveLength(1);
+    expect(
+      surveyed().map(({ fake, object, fields, meets }) => [fake, object, fields, meets]),
+    ).toEqual([['memory', 'Account', ['CreatedDate'], 'create']]);
   });
 
   it('a tied org refuses a feed item last modifier and a file link creator, though its shapes give every object both', async () => {
