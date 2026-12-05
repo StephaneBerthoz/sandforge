@@ -6928,7 +6928,7 @@
       "hint": "Imports this org alone, then opens Seed on it. Nothing is written until you start the fill.",
       "notNow": "Not now: hide {{name}}",
       "failed": "{{name}} was not imported: {{reason}}",
-      "notFilled": "{{name}} says it is a production org: imported and selected, not filled."
+      "notFilled": "{{name}} was imported and selected, not filled: only a scratch org or a Developer Edition is filled from here, and it did not say it is one."
     }
   },
   "frozen": {

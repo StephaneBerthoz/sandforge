@@ -31,7 +31,7 @@ function fromExtension(type: string, payload: unknown): void {
 }
 
 const FRESH = { username: 'scratch@acme.test', name: 'feature-x', presumed: 'scratch' };
-const OLDER = { username: 'qa@acme.test.qa', name: '00Dxx0000000002EAA', presumed: 'sandbox' };
+const OLDER = { username: 'dev@acme.test', name: '00Dxx0000000002EAA', presumed: 'developer' };
 
 describe('NewCliOrgLine', () => {
   beforeEach(() => {
@@ -92,7 +92,7 @@ describe('NewCliOrgLine', () => {
     expect(useOrgStore.getState().selectedOrgId).toBe('org-new');
   });
 
-  it('says an org that said it is production was imported and not filled', () => {
+  it('says an org that did not say it is a scratch org or a Developer Edition was imported and not filled', () => {
     render(<NewCliOrgLine shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH] });
     fireEvent.click(screen.getByTestId('sidepanel-new-cli-org-import'));
@@ -105,7 +105,7 @@ describe('NewCliOrgLine', () => {
     fromExtension('sidebar:newCliOrgs', { orgs: [] });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'feature-x says it is a production org: imported and selected, not filled.',
+      'feature-x was imported and selected, not filled: only a scratch org or a Developer Edition is filled from here, and it did not say it is one.',
     );
     fireEvent.click(screen.getByTestId('sidepanel-new-cli-org-close'));
     expect(screen.queryByTestId('sidepanel-new-cli-org')).toBeNull();
@@ -153,6 +153,7 @@ describe('newCliOrgsOf', () => {
   it.each([
     ['no list', {}],
     ['an org taken for production', { orgs: [{ ...FRESH, presumed: 'production' }] }],
+    ['a sandbox', { orgs: [{ ...FRESH, presumed: 'sandbox' }] }],
     ['an org with no user', { orgs: [{ ...FRESH, username: '' }] }],
     ['an org with no name', { orgs: [{ ...FRESH, name: 7 }] }],
   ])('reads nothing of %s', (_what, payload) => {

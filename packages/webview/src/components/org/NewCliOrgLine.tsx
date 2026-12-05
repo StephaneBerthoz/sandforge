@@ -6,8 +6,8 @@ import { useVSCodeApi } from '../../hooks/useVSCodeApi';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { getPersistedItem, setPersistedItem } from '../../utils/webviewStorage';
 
-/** The kinds an org the line offers may be taken for: never production. */
-const OFFERED_KINDS = ['scratch', 'sandbox', 'developer'] as const;
+/** The kinds an org the line offers may be taken for: an empty org of the developer's own. */
+const OFFERED_KINDS = ['scratch', 'developer'] as const;
 
 /** An org of the Salesforce CLI that SandForge does not hold, as the extension tells it. */
 export interface NewCliOrg {
@@ -35,7 +35,6 @@ const NOT_NOW_KEPT = 50;
 /** The badge word of each kind, from the launcher's catalogue. */
 const KIND_KEYS: Record<NewCliOrg['presumed'], string> = {
   scratch: 'common.orgType.scratch',
-  sandbox: 'common.orgType.sandbox',
   developer: 'common.orgType.developer',
 };
 
@@ -100,10 +99,12 @@ interface NewCliOrgLineProps {
  * came in empty, and SandForge ignored it until it was imported from
  * Organizations.
  *
- * The extension reads the CLI's files and compares them with the registry; a
- * scratch org past its date and an org taken for production are never told.
- * Nothing is imported until the click, which imports that org alone, selects
- * it, and opens Seed on its fill — nothing is written before Seed's own Start.
+ * The extension reads the CLI's files and compares them with the registry. It
+ * tells only scratch orgs and Developer Editions: never a sandbox, which may
+ * be a copy of production, nor a production org, nor a scratch org past its
+ * date. Nothing is imported until the click, which imports that org alone,
+ * selects it, and opens Seed on its fill when it said it is a scratch org or
+ * a Developer Edition — nothing is written before Seed's own Start.
  * "Not now" hides an org in this launcher for good; the next one shows.
  */
 export const NewCliOrgLine: React.FC<NewCliOrgLineProps> = ({ shown }) => {

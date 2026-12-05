@@ -316,13 +316,38 @@ describe("the launcher's import of one org of the CLI", () => {
     });
   });
 
-  it('says why when the CLI cannot give the org, and saves nothing', async () => {
+  it('says why when the CLI cannot give the org, named by its alias from the files, and saves nothing', async () => {
     const h = harness();
+    const files = [onFile('gone@acme.test', 'scratch', { alias: 'old-scratch' })];
 
-    const outcome = await handlerOf(h, []).importCliOrg('gone@acme.test');
+    const outcome = await handlerOf(h, files).importCliOrg('gone@acme.test');
 
     expect(outcome).toEqual({
-      error: expect.stringContaining('the Salesforce CLI no longer holds this user'),
+      error: expect.stringContaining('old-scratch (the Salesforce CLI no longer holds this user)'),
+    });
+    expect(h.orgManager.getAllOrgs()).toEqual([]);
+  });
+
+  it('gives up on a CLI that does not give the org within two minutes, and saves nothing even when it does later', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const h = harness();
+    let finish: (results: SfdxImportResult[]) => void = () => undefined;
+    h.bridge.findOrgs.mockImplementation(
+      () =>
+        new Promise<SfdxImportResult[]>((resolve) => {
+          finish = resolve;
+        }),
+    );
+
+    const importing = handlerOf(h, []).importCliOrg('slow@acme.test');
+    await vi.waitFor(() => expect(h.bridge.findOrgs).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(120_000);
+    const outcome = await importing;
+    finish([found('slow@acme.test', '00D000000000001AAA', 'Scratch')]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(outcome).toEqual({
+      error: expect.stringContaining('within 120 s; nothing was imported'),
     });
     expect(h.orgManager.getAllOrgs()).toEqual([]);
   });

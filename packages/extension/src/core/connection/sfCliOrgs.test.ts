@@ -168,6 +168,34 @@ describe('listCliOrgs', () => {
     await expect(countCliOrgs(home, now)).resolves.toBe(1);
   });
 
+  it('leaves out a scratch org past the trial date the CLI read of it, when no Dev Hub gave it a date', async () => {
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    await authFile('gone@example.com', {
+      orgId: 'org-gone',
+      isScratch: true,
+      isSandbox: false,
+      trailExpirationDate: '2026-12-01T00:00:00.000+0000',
+    });
+    await authFile('live@example.com', {
+      orgId: 'org-live',
+      isScratch: true,
+      isSandbox: false,
+      trailExpirationDate: '2026-12-20T00:00:00.000+0000',
+    });
+    // A trial org is no scratch org: its trial date does not take it out.
+    await authFile('trial@example.com', {
+      orgId: 'org-trial',
+      isScratch: false,
+      isSandbox: false,
+      trailExpirationDate: '2026-11-01T00:00:00.000+0000',
+    });
+
+    const orgs = await listCliOrgs(home, now);
+
+    expect(orgs.map((org) => org.orgId).sort()).toEqual(['org-live', 'org-trial']);
+    await expect(countCliOrgs(home, now)).resolves.toBe(2);
+  });
+
   it('never carries a token, or the path and query of the instance URL', async () => {
     await authFile('admin@example.com', {
       orgId: 'org-a',
@@ -215,6 +243,24 @@ describe('presumedKindOf', () => {
       { instanceUrl: 'https://acme.trailblaze.my.salesforce.com' },
       'developer',
     ],
+    [
+      'a Developer Edition whose file holds the two flags and no edition',
+      {
+        isSandbox: false,
+        isScratch: false,
+        instanceUrl: 'https://acme-dev-ed.develop.my.salesforce.com',
+      },
+      'developer',
+    ],
+    [
+      'a Trailhead Playground whose file holds the two flags and no edition',
+      {
+        isSandbox: false,
+        isScratch: false,
+        instanceUrl: 'https://acme.trailblaze.my.salesforce.com',
+      },
+      'developer',
+    ],
   ] as const)('takes %s for one', (_what, fields, kind) => {
     expect(presumedKindOf(fields)).toBe(kind);
   });
@@ -236,6 +282,10 @@ describe('presumedKindOf', () => {
         orgEdition: 'Enterprise Edition',
         instanceUrl: 'https://acme--uat.sandbox.my.salesforce.com',
       },
+    ],
+    [
+      'an org that answered another edition than Developer, on a Developer Edition host',
+      { orgEdition: 'Enterprise Edition', instanceUrl: 'https://acme.develop.my.salesforce.com' },
     ],
   ] as const)('takes %s for production', (_what, fields) => {
     expect(presumedKindOf(fields)).toBe('production');

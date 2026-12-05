@@ -7,7 +7,7 @@ import type {
   RecoveryProgress,
   SalesforceOrg,
 } from '@sandforge/shared';
-import { isDevelopmentOrg, orgDisplayName, sidepanelLocaleSubset } from '@sandforge/shared';
+import { orgDisplayName, sidepanelLocaleSubset } from '@sandforge/shared';
 import { registeredIn, type CliOrgOnFile } from '../core/connection/sfCliOrgs.js';
 import { join } from 'node:path';
 import { buildWebviewHtml } from './webviewHtml';
@@ -75,8 +75,33 @@ export interface SidebarNewCliOrg {
   /** The user its import signs in as: what the line's click sends back. */
   username: string;
   name: string;
-  presumed: Exclude<CliOrgPresumedKind, 'production'>;
+  presumed: SidebarOfferedKind;
 }
+
+/**
+ * The kinds of org the line offers to import and fill: an empty org of the
+ * developer's own. A sandbox is never offered, whatever its kind: a Partial
+ * Copy or a Full holds production's data, and its kind is read only once it
+ * is saved; one of a client's was named, imported and opened on a fill.
+ */
+const OFFERED_KINDS: ReadonlySet<CliOrgPresumedKind> = new Set(['scratch', 'developer']);
+
+/** A kind of org the "New in your CLI" line offers. */
+type SidebarOfferedKind = Extract<CliOrgPresumedKind, 'scratch' | 'developer'>;
+
+/**
+ * Whether the org an import saved is one the line fills: a scratch org or a
+ * Developer Edition by what it said it is. A sandbox, a production org, or
+ * one that could not be asked — typed production — is imported and selected,
+ * not filled.
+ */
+function fillsFromTheLine(org: SalesforceOrg): boolean {
+  return org.status === 'connected' && (org.orgType === 'Scratch' || org.orgType === 'Developer');
+}
+
+/** What a click on the line says while another import from it runs. */
+const CLI_IMPORT_RUNNING_MESSAGE =
+  'An import from this line is running: try again once it has ended.';
 
 /** What the launcher reaches of the Salesforce CLI for its "New in your CLI" line. */
 export interface SidebarCliOrgSource {
@@ -171,8 +196,8 @@ export type SidebarOutboundMessage =
   | {
       type: 'sidebar:newCliOrgs';
       /**
-       * The orgs of the CLI SandForge does not hold, taken for a scratch org,
-       * a sandbox or a Developer Edition, newest written first: told with the
+       * The orgs of the CLI SandForge does not hold, taken for a scratch org
+       * or a Developer Edition, newest written first: told with the
        * org list once one org is registered, and after each import from the
        * line. A scratch org past its date is not among them.
        */
@@ -182,9 +207,9 @@ export type SidebarOutboundMessage =
       type: 'sidebar:cliOrgImported';
       /**
        * How the line's import of `username` ended: the org saved, and whether
-       * Seed opened on its fill — not on an org that said it is a production
-       * org —; or why nothing was imported, `notNew` when the org was no
-       * longer a new one of the CLI.
+       * Seed opened on its fill — only on an org that said it is a scratch org
+       * or a Developer Edition —; or why nothing was imported, `notNew` when
+       * the org was no longer a new one of the CLI.
        */
       payload: {
         username: string;
@@ -524,22 +549,22 @@ export class SidebarViewProvider {
 
   /**
    * The orgs of the CLI SandForge does not hold — by Organization Id or by
-   * username — taken for a scratch org, a sandbox or a Developer Edition,
-   * newest written first. An org taken for production is left out: the line
-   * fills what it imports, and a production org is never offered a fill.
+   * username — taken for a scratch org or a Developer Edition, newest written
+   * first. The line fills what it imports: a sandbox or an org taken for
+   * production is never offered, and the import from Organizations lists it.
    */
   private async newCliOrgs(): Promise<SidebarNewCliOrg[]> {
     const source = this.cliOrgSource;
     if (!source) return [];
     const held = registeredIn(this.orgGetter?.() ?? []);
     return (await source.list()).flatMap((org) =>
-      org.presumed === 'production' || held(org)
+      !OFFERED_KINDS.has(org.presumed) || held(org)
         ? []
         : [
             {
               username: org.username,
               name: orgDisplayName(org, org.orgId),
-              presumed: org.presumed,
+              presumed: org.presumed as SidebarOfferedKind,
             },
           ],
     );
@@ -560,14 +585,25 @@ export class SidebarViewProvider {
   /**
    * Import the org of `username` from the "New in your CLI" line, then open
    * Seed on its fill. Only an org the line may offer is imported: one the CLI
-   * still holds, that SandForge does not, taken for a scratch org, a sandbox
-   * or a Developer Edition — whatever the click names. The org is selected
-   * everywhere once saved; Seed opens on it only when it is one to fill by
-   * what it said it is, never on a production org.
+   * still holds, that SandForge does not, taken for a scratch org or a
+   * Developer Edition — whatever the click names. The org is selected
+   * everywhere once saved; Seed opens on it only when it said it is a scratch
+   * org or a Developer Edition. Every click is answered: one while an import
+   * runs — from a view recreated since — was left on "Importing…".
    */
   private async importNewCliOrg(username: string): Promise<void> {
     const source = this.cliOrgSource;
-    if (!source || this.importingCliOrg) return;
+    if (!source) {
+      this.postMessage({ type: 'sidebar:cliOrgImported', payload: { username, notNew: true } });
+      return;
+    }
+    if (this.importingCliOrg) {
+      this.postMessage({
+        type: 'sidebar:cliOrgImported',
+        payload: { username, error: CLI_IMPORT_RUNNING_MESSAGE },
+      });
+      return;
+    }
     this.importingCliOrg = true;
     try {
       const offered = (await this.newCliOrgs()).some((org) => org.username === username);
@@ -591,7 +627,7 @@ export class SidebarViewProvider {
           payload: { orgs: this.orgGetter(), selectedOrgId: org.id },
         });
       }
-      const filling = org.status === 'connected' && isDevelopmentOrg(org);
+      const filling = fillsFromTheLine(org);
       this.postMessage({
         type: 'sidebar:cliOrgImported',
         payload: { username, orgId: org.id, filling },

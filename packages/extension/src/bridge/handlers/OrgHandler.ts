@@ -93,6 +93,13 @@ export interface OrgHandlerServices {
 const TYPE_ON_IMPORT_TIMEOUT_MS = 15_000;
 
 /**
+ * Longest the launcher's import of one org waits for the CLI to give it: its
+ * display and its token read, each process of the CLI bounded at 30 s, and the
+ * org's own answer, at 15 s. Past it the line says so, and nothing is saved.
+ */
+const CLI_IMPORT_ONE_TIMEOUT_MS = 120_000;
+
+/**
  * What an import that found nothing says. It named a terminal command, on the
  * page whose Log in with your browser button runs that very command; the page
  * opens the browser sign-in on this code. A CLI with no org yet is how a first
@@ -501,6 +508,10 @@ export class OrgHandler implements DomainHandler {
    * "New in your CLI" line, which only its click starts: found with an `sf
    * org display` of that user, saved as an import saves one, the panels told.
    *
+   * The search is given {@link CLI_IMPORT_ONE_TIMEOUT_MS}: past it, the line
+   * is told why and nothing is saved, whatever the search finds later. An org
+   * left out is named as the CLI's files name it, as the page's import does.
+   *
    * @returns The org as saved — typed by what it says it is — or why none was.
    */
   async importCliOrg(username: string): Promise<CliOrgImport> {
@@ -508,10 +519,15 @@ export class OrgHandler implements DomainHandler {
     if (!parsed.success) return { error: `Not a username: "${username}".` };
     try {
       if (!(await this.deps.sfdxBridge.isCliAvailable())) return { error: SF_CLI_MISSING_MESSAGE };
+      const onFile = await this.listCliOrgs().catch((): CliOrgOnFile[] => []);
       const unreadable: SfdxUnreadableOrg[] = [];
-      const [found] = await this.deps.sfdxBridge.findOrgs(parsed.data, (org) => {
-        unreadable.push(org);
-      });
+      const [found] = await withDeadline(
+        this.deps.sfdxBridge.findOrgs(parsed.data, (org) => {
+          unreadable.push(namedFromFiles(org, onFile));
+        }),
+        CLI_IMPORT_ONE_TIMEOUT_MS,
+        `the Salesforce CLI did not give the org within ${CLI_IMPORT_ONE_TIMEOUT_MS / 1000} s; nothing was imported`,
+      );
       if (!found) {
         return {
           error:

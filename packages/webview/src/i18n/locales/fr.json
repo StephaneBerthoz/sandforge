@@ -6928,7 +6928,7 @@
       "hint": "Importe cette org seule, puis ouvre Seed dessus. Rien n'est écrit avant que vous lanciez le remplissage.",
       "notNow": "Pas maintenant : masquer {{name}}",
       "failed": "{{name}} n'a pas été importée : {{reason}}",
-      "notFilled": "{{name}} se dit org de production : importée et sélectionnée, pas remplie."
+      "notFilled": "{{name}} a été importée et sélectionnée, pas remplie : seule une scratch org ou une Developer Edition est remplie d'ici, et elle n'a pas dit en être une."
     }
   },
   "frozen": {

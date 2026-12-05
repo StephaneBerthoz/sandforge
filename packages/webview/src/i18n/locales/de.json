@@ -6928,7 +6928,7 @@
       "hint": "Importiert nur diese Org und öffnet dann Seed für sie. Nichts wird geschrieben, bevor Sie das Füllen starten.",
       "notNow": "Nicht jetzt: {{name}} ausblenden",
       "failed": "{{name}} wurde nicht importiert: {{reason}}",
-      "notFilled": "{{name}} meldet sich als Produktions-Org: importiert und ausgewählt, nicht gefüllt."
+      "notFilled": "{{name}} wurde importiert und ausgewählt, nicht gefüllt: Von hier wird nur eine Scratch-Org oder eine Developer Edition gefüllt, und sie hat sich nicht als eine solche gemeldet."
     }
   },
   "frozen": {

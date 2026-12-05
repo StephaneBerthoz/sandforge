@@ -143,14 +143,17 @@ export async function listCliOrgs(
  *
  * The file says it once the CLI has read the org's own record (`isScratch`,
  * `isSandbox`, `orgEdition`); a scratch org's file names its Dev Hub and its
- * expiration date from its creation. An org that answered it is neither a
- * sandbox nor a scratch org is taken at its word whatever its host. Otherwise
- * the host: `<name>.scratch.my.salesforce.com`, a sandbox's
- * `<domain>--<sandbox>` My Domain, `<name>.develop.my.salesforce.com` and a
- * Trailhead Playground's `trailblaze`, or a sign-in at `test.salesforce.com`,
- * which only a sandbox's users pass. Any other host is many orgs' or a
- * production org's, and is taken for production: what it presumes only ticks
- * a box, and a production org is never ticked unasked.
+ * expiration date from its creation. A Developer Edition's host,
+ * `<name>.develop.my.salesforce.com` or a Trailhead Playground's
+ * `trailblaze`, names one when the file holds no edition: the CLI writes the
+ * two flags and the edition at the sign-in, and an older file held the flags
+ * alone, which took a Developer Edition for production. An org that answered
+ * it is neither a sandbox nor a scratch org is otherwise taken at its word
+ * whatever its host. Otherwise the host: `<name>.scratch.my.salesforce.com`,
+ * a sandbox's `<domain>--<sandbox>` My Domain, or a sign-in at
+ * `test.salesforce.com`, which only a sandbox's users pass. Any other host is
+ * many orgs' or a production org's, and is taken for production: what it
+ * presumes only ticks a box, and a production org is never ticked unasked.
  */
 export function presumedKindOf(fields: Partial<AuthFileFields>): CliOrgPresumedKind {
   if (
@@ -162,12 +165,13 @@ export function presumedKindOf(fields: Partial<AuthFileFields>): CliOrgPresumedK
   }
   if (fields.isSandbox === true) return 'sandbox';
   if (fields.orgEdition === 'Developer Edition') return 'developer';
-  if (fields.isSandbox === false && fields.isScratch === false) return 'production';
   const host = myDomainHostOf(typeof fields.instanceUrl === 'string' ? fields.instanceUrl : '');
+  const labels = host?.split('.') ?? [];
+  const developerHost = labels.slice(1, -3).some((label) => DEVELOPER_HOST_LABELS.has(label));
+  if (developerHost && !nonEmpty(fields.orgEdition)) return 'developer';
+  if (fields.isSandbox === false && fields.isScratch === false) return 'production';
   if (isScratchHost(host)) return 'scratch';
   if (sandboxMyDomainOf(host) !== undefined) return 'sandbox';
-  const labels = host?.split('.') ?? [];
-  if (labels.slice(1, -3).some((label) => DEVELOPER_HOST_LABELS.has(label))) return 'developer';
   if (hostOf(fields.loginUrl) === SANDBOX_LOGIN_HOST) return 'sandbox';
   return 'production';
 }
@@ -216,6 +220,31 @@ function hostOf(url: unknown): string | undefined {
   }
 }
 
+/** A day, as a scratch org's date-only expiration lives through the whole of it. */
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether an authorization file is of a scratch org past its date: its
+ * `expirationDate`, the day its Dev Hub gave it, or else, for a file the CLI
+ * marked a scratch org, the `trailExpirationDate` it read of the org itself —
+ * the date the CLI goes by too. A scratch org signed in to without its Dev Hub
+ * holds that one alone, and was offered after it had gone.
+ */
+function scratchExpired(file: Record<string, unknown>, now: number): boolean {
+  const { expirationDate, trailExpirationDate, isScratch } = file;
+  const date =
+    typeof expirationDate === 'string'
+      ? expirationDate
+      : isScratch === true && typeof trailExpirationDate === 'string'
+        ? trailExpirationDate
+        : undefined;
+  if (date === undefined) return false;
+  const expires = Date.parse(date);
+  if (!Number.isFinite(expires)) return false;
+  // A day lives through the whole of it; an instant ends at it.
+  return (/^\d{4}-\d{2}-\d{2}$/.test(date) ? expires + ONE_DAY_MS : expires) <= now;
+}
+
 /** The first alias the CLI gives each username; none when its file cannot be read. */
 async function aliasesOf(path: string): Promise<Map<string, string>> {
   const aliases = new Map<string, string>();
@@ -252,11 +281,7 @@ async function authFileAt(
     if (typeof orgId !== 'string' || orgId === '' || typeof username !== 'string') {
       return undefined;
     }
-    if (typeof expirationDate === 'string') {
-      const expires = Date.parse(expirationDate);
-      // A scratch org's date is a day: it lives through the whole of it.
-      if (Number.isFinite(expires) && expires + 24 * 60 * 60 * 1000 <= now) return undefined;
-    }
+    if (scratchExpired(file, now)) return undefined;
     return {
       fields: {
         orgId,

@@ -10,7 +10,7 @@ import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { withoutSecrets } from '../common/withoutSecrets.js';
 import { typeTarget } from '../precheck/orgKindLive.js';
 import type { TypedTarget } from '../precheck/orgKindLive.js';
-import { isUsableAccessToken, refreshTokenViaCli } from './ConnectionHelper.js';
+import { isUsableAccessToken, refreshTokenViaCli, withDeadline } from './ConnectionHelper.js';
 import type { CliCredentials } from './ConnectionHelper.js';
 import {
   describeSfVariables,
@@ -61,6 +61,12 @@ const CLI_DISPLAY_TIMEOUT_MS = 30_000;
 const TOKEN_READS_AT_ONCE = 4;
 
 /**
+ * Longest an org found by its user is given to say what it is, as an import
+ * gives an org the CLI could not type (OrgHandler's `TYPE_ON_IMPORT_TIMEOUT_MS`).
+ */
+const KIND_READ_TIMEOUT_MS = 15_000;
+
+/**
  * How long past its own timeout a login run may keep the caller waiting. On
  * Windows the timeout kills only the shell `exec` starts, and sf's node child
  * can keep the output pipe open after it; past this the run is abandoned and
@@ -89,6 +95,20 @@ interface ExecError extends Error {
   code?: number;
 }
 
+/** `child_process`, imported once for the module: see {@link childProcessModule}. */
+let childProcessImport: Promise<typeof import('child_process')> | undefined;
+
+/**
+ * `child_process`, imported once and shared by every `sf` run of this
+ * module. Imported by each run, two runs started together each resolved it
+ * on their own; under the test runner the second resolution escaped the
+ * module's stand-in, and a test started the real `sf`.
+ */
+function childProcessModule(): Promise<typeof import('child_process')> {
+  childProcessImport ??= import('child_process');
+  return childProcessImport;
+}
+
 /**
  * Execute a shell command asynchronously.
  * Uses exec (with shell) so that .cmd/.ps1 shims resolve correctly on Windows.
@@ -98,7 +118,7 @@ async function execAsync(
   command: string,
   options?: { timeout?: number; maxBuffer?: number },
 ): Promise<{ stdout: string; stderr: string }> {
-  const { exec } = await import('child_process');
+  const { exec } = await childProcessModule();
   const { promisify } = await import('util');
   const result = await promisify(exec)(command, {
     maxBuffer: MAX_BUFFER,
@@ -161,7 +181,7 @@ async function runSf(
   args: ReadonlyArray<{ value: string; role: string }>,
   options: { timeoutMs: number; input?: string },
 ): Promise<SfRun> {
-  const { exec, execFile } = await import('child_process');
+  const { exec, execFile } = await childProcessModule();
   return new Promise<SfRun>((resolve) => {
     const execOptions = {
       encoding: 'utf8' as const,
@@ -898,8 +918,11 @@ export class SfdxBridge {
    * list`, which {@link listOrgs} reads, calls every org the CLI holds, those
    * left unticked included.
    *
-   * One display at a time: each starts a Node process of the CLI's, and a
-   * user ticks a few orgs, not dozens.
+   * A few orgs at a time, as {@link listOrgs} reads tokens: each org costs a
+   * display and a token read, each a Node process of the CLI's, and the list
+   * starts with every scratch org, sandbox and Developer Edition ticked. One
+   * after the other, some twenty orgs outran the page's wait, which then said
+   * the import had failed while it went on saving.
    *
    * A user the CLI does not hold, cannot reach — a scratch org past its date
    * among them — or gives no token for is left out and reported, as
@@ -911,8 +934,10 @@ export class SfdxBridge {
     usernames: readonly string[],
     onUnreadable?: (org: SfdxUnreadableOrg) => void,
   ): Promise<SfdxImportResult[]> {
-    const outcomes: OrgLookUp[] = [];
-    for (const username of usernames) outcomes.push(await this.lookUpOrg(username));
+    const outcomes = await inPool(
+      usernames.map((username) => () => this.lookUpOrg(username)),
+      TOKEN_READS_AT_ONCE,
+    );
     const found: SfdxImportResult[] = [];
     const orgIds = new Set<string>();
     for (const outcome of outcomes) {
@@ -1008,16 +1033,23 @@ export class SfdxBridge {
    * `entry` with what the org says it is: a sandbox or not, and the edition
    * of one that is not. A scratch org is one by its Dev Hub's word already.
    * An org that cannot be asked keeps what the display said, which types it
-   * a production org — as the guard reads one it cannot tell.
+   * a production org — as the guard reads one it cannot tell. One that does
+   * not answer within {@link KIND_READ_TIMEOUT_MS} is one that cannot be
+   * asked: the read had no deadline, and an org that held the connection
+   * open held its import, and the launcher's line, with it.
    */
   private async typedByTheOrg(entry: SfdxOrgEntry): Promise<SfdxOrgEntry> {
     if (entry.isScratch === true || entry.accessToken === undefined) return entry;
     try {
-      const kind = await this.readKind({
-        instanceUrl: entry.instanceUrl,
-        accessToken: entry.accessToken,
-        ...(entry.instanceApiVersion ? { apiVersion: entry.instanceApiVersion } : {}),
-      });
+      const kind = await withDeadline(
+        this.readKind({
+          instanceUrl: entry.instanceUrl,
+          accessToken: entry.accessToken,
+          ...(entry.instanceApiVersion ? { apiVersion: entry.instanceApiVersion } : {}),
+        }),
+        KIND_READ_TIMEOUT_MS,
+        `the org did not say what it is within ${KIND_READ_TIMEOUT_MS / 1000} s`,
+      );
       return {
         ...entry,
         isSandbox: kind.sandbox,

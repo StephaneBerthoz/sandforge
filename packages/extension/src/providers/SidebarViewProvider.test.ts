@@ -687,8 +687,11 @@ describe('SidebarViewProvider', () => {
       onFile('scratch@acme.test', 'scratch', { alias: 'feature-x' }),
       onFile('admin@client.test', 'production', { alias: 'client-prod' }),
       onFile('dev@acme.test', 'developer', { orgId: '00Ddev0000000002AAA' }),
-      onFile('other@acme.test', 'sandbox', { orgId: REGISTERED.orgId }),
-      onFile('ADMIN@acme.test', 'sandbox', { orgId: '00Dref0000000003AAA' }),
+      // Held already: of the kinds the line offers, so only `held()` keeps them out.
+      onFile('other@acme.test', 'scratch', { orgId: REGISTERED.orgId }),
+      onFile('ADMIN@acme.test', 'developer', { orgId: '00Dref0000000003AAA' }),
+      // A sandbox new in the CLI: a client's, maybe a copy of production.
+      onFile('qa@client.test.qa', 'sandbox', { alias: 'client-qa', orgId: '00Dsbx0000000004AAA' }),
     ];
 
     /** A provider whose CLI lists `files`, with `registry` registered. */
@@ -732,7 +735,7 @@ describe('SidebarViewProvider', () => {
         .filter((message) => message.type === type)
         .map((message) => message.payload);
 
-    it('tells the orgs of the CLI SandForge does not hold, never one taken for production', async () => {
+    it('tells the scratch orgs and Developer Editions of the CLI SandForge does not hold, never a sandbox nor a production org', async () => {
       const { cli } = providerOn({});
 
       messageHandler!({ type: 'sidebar:requestOrgs' });
@@ -783,22 +786,32 @@ describe('SidebarViewProvider', () => {
       });
     });
 
-    it('opens no fill on an org that said, once imported, it is a production org', async () => {
-      const importOne = vi.fn(async () => ({ org: saved('00Dscr0000000001AAA', 'Production') }));
-      const { onSelected } = providerOn({ importOne });
+    it.each([
+      ['a production org, or one that could not be asked', 'Production'],
+      ['a sandbox', 'Sandbox'],
+    ] as const)(
+      'opens no fill on an org that said, once imported, it is %s',
+      async (_what, orgType) => {
+        const importOne = vi.fn(async () => ({ org: saved('00Dscr0000000001AAA', orgType) }));
+        const { onSelected } = providerOn({ importOne });
 
-      messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'scratch@acme.test' } });
+        messageHandler!({
+          type: 'sidebar:importCliOrg',
+          payload: { username: 'scratch@acme.test' },
+        });
 
-      await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
-      expect(postedOn('sidebar:cliOrgImported')).toEqual([
-        { username: 'scratch@acme.test', orgId: '00Dscr0000000001AAA', filling: false },
-      ]);
-      expect(onSelected).toHaveBeenCalledWith('00Dscr0000000001AAA');
-      expect(executeCommand).not.toHaveBeenCalled();
-    });
+        await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
+        expect(postedOn('sidebar:cliOrgImported')).toEqual([
+          { username: 'scratch@acme.test', orgId: '00Dscr0000000001AAA', filling: false },
+        ]);
+        expect(onSelected).toHaveBeenCalledWith('00Dscr0000000001AAA');
+        expect(executeCommand).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       ['an org taken for production', 'admin@client.test'],
+      ['a sandbox new in the CLI', 'qa@client.test.qa'],
       ['an org SandForge holds by its Organization Id', 'other@acme.test'],
       ['an org SandForge holds by its username', 'ADMIN@acme.test'],
       ['a user the CLI does not hold', 'nobody@acme.test'],
@@ -827,7 +840,7 @@ describe('SidebarViewProvider', () => {
       expect(executeCommand).not.toHaveBeenCalled();
     });
 
-    it('starts no second import while one runs', async () => {
+    it('starts no second import while one runs, and says so to the second click', async () => {
       let finish: (value: { org: SalesforceOrg }) => void = () => undefined;
       const importOne = vi.fn(
         () =>
@@ -840,10 +853,13 @@ describe('SidebarViewProvider', () => {
       messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'scratch@acme.test' } });
       await vi.waitFor(() => expect(importOne).toHaveBeenCalledTimes(1));
       messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'dev@acme.test' } });
-      await new Promise((resolve) => setImmediate(resolve));
+      // The second click is answered at once: its button is not left on "Importing…".
+      expect(postedOn('sidebar:cliOrgImported')).toEqual([
+        { username: 'dev@acme.test', error: expect.stringContaining('running') },
+      ]);
       finish({ org: saved('00Dscr0000000001AAA', 'Scratch') });
 
-      await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
+      await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(2));
       expect(importOne).toHaveBeenCalledTimes(1);
     });
   });

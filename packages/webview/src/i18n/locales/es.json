@@ -6928,7 +6928,7 @@
       "hint": "Importa solo esta org y luego abre Seed en ella. No se escribe nada hasta que inicie el relleno.",
       "notNow": "Ahora no: ocultar {{name}}",
       "failed": "{{name}} no se importó: {{reason}}",
-      "notFilled": "{{name}} dice ser una org de producción: importada y seleccionada, no rellenada."
+      "notFilled": "{{name}} se importó y seleccionó, sin rellenar: desde aquí solo se rellena una scratch org o una Developer Edition, y no dijo ser una."
     }
   },
   "frozen": {

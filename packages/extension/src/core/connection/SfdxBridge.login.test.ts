@@ -847,11 +847,14 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrgs', () => {
       'qa@acme.test',
     ]);
 
-    // One display after the other, in the order asked.
-    expect(seen).toEqual([
-      ['org', 'display', '--target-org', 'dev@acme.test', '--json'],
-      ['org', 'display', '--target-org', 'qa@acme.test', '--json'],
-    ]);
+    // A display of each user asked, and of no other.
+    expect(seen).toHaveLength(2);
+    expect(seen).toEqual(
+      expect.arrayContaining([
+        ['org', 'display', '--target-org', 'dev@acme.test', '--json'],
+        ['org', 'display', '--target-org', 'qa@acme.test', '--json'],
+      ]),
+    );
     expect(vi.mocked(exec)).not.toHaveBeenCalled();
     expect(found.map((result) => [result.org.orgId, result.org.alias])).toEqual([
       ['00D000000000001AAA', 'dev'],
@@ -905,6 +908,68 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrgs', () => {
         why: 'notConnected',
       },
     ]);
+  });
+
+  it('finds four orgs at a time, every display answered by the stand-in CLI, the results in the order asked', async () => {
+    const users = Array.from({ length: 6 }, (_, i) => `user${String(i + 1)}@acme.test`);
+    let running = 0;
+    let most = 0;
+    const seen: string[] = [];
+    vi.mocked(execFile).mockImplementation(((
+      _file: string,
+      args: string[],
+      _options: unknown,
+      callback: Callback,
+    ) => {
+      const username = args[3] ?? '';
+      seen.push(username);
+      running++;
+      most = Math.max(most, running);
+      const index = users.indexOf(username);
+      // The later users answer first: the results still come back in order.
+      setTimeout(
+        () => {
+          running--;
+          callback(
+            null,
+            shown({
+              id: `00D00000000000${String(index + 1)}AAA`,
+              username,
+              instanceUrl: `https://acme--u${String(index + 1)}.sandbox.my.salesforce.com`,
+            }).stdout ?? '',
+            '',
+          );
+        },
+        (users.length - index) * 3,
+      );
+      return { pid: 4242, stdin: Object.assign(new EventEmitter(), { end: () => undefined }) };
+    }) as never);
+
+    const found = await new SfdxBridge(readToken, aSandbox).findOrgs(users);
+
+    expect(most).toBe(4);
+    // Every display reached the stand-in: none escaped to the real sf.
+    expect([...seen].sort()).toEqual([...users].sort());
+    expect(found.map((result) => result.org.username)).toEqual(users);
+  });
+
+  it('types an org that does not say what it is within 15 s as production, and its import goes on', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    displaysByUser({
+      'quiet@acme.test': shown({
+        id: '00D000000000001AAA',
+        username: 'quiet@acme.test',
+        instanceUrl: 'https://acme.my.salesforce.com',
+      }),
+    });
+    const silent = vi.fn<OrgKindReader>(() => new Promise(() => undefined));
+
+    const finding = new SfdxBridge(readToken, silent).findOrgs(['quiet@acme.test']);
+    await vi.waitFor(() => expect(silent).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(15_000);
+    const found = await finding;
+
+    expect(found.map((result) => result.org.orgType)).toEqual(['Production']);
   });
 
   it('keeps one result per org when two of its users are asked', async () => {
