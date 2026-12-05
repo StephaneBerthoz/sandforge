@@ -94,6 +94,7 @@ import { writtenElsewhere } from '../src/modules/sync/runWriter.js';
 import {
   callAfterSweep,
   callWrites,
+  sweepInputOfRun,
   inFlightCallJson,
   inFlightCallLine,
   nothingToRemoveLines,
@@ -516,11 +517,12 @@ Remove what a run created:
                          records go with the rest. A REST call it had under
                          way is said, its records not in the file, and with
                          --json named under inFlightCall, until --sweep-list
-                         or --sweep looked through its window. The id of a
-                         run whose file the bound on the runs' files dropped,
-                         its records still in the org, is refused (NOT_KEPT,
-                         exit 2) with what it left and the sandforge cleanup
-                         line that lists them, deleting nothing.
+                         or --sweep finds nothing of it left in its window.
+                         The id of a run whose file the bound on the runs'
+                         files dropped, its records still in the org, is
+                         refused (NOT_KEPT, exit 2) with what it left and the
+                         sandforge cleanup line that lists them, deleting
+                         nothing.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org.
   --preview              say what the removal would do, and do nothing: per
@@ -3736,20 +3738,12 @@ async function seedRemovalSweepInput(
     ...(earlier?.lateEarlier ? { late: earlier.lateEarlier } : {}),
   });
   const removal = removalOrg(conn, 'sandforge seed --sweep');
-  return seedSweepInput(
-    removal,
-    run.created,
-    automation,
-    signal,
-    // A run that stopped part way is dated by its file's writes too: its
-    // records end the window a minute after the last of them, and the call
-    // it stopped during came after it, settled or not.
-    callWrites(
-      run,
-      clock.of(() => removal.serverTime()),
-    ),
-    [],
-    { ...(subject.runUserId ? { runUserId: subject.runUserId } : {}), ties },
+  // A run that stopped part way is dated by the writes its file names too.
+  return sweepInputOfRun(run, clock, removal, async (serverTime) =>
+    seedSweepInput(removal, run.created, automation, signal, callWrites(run, serverTime), [], {
+      ...(subject.runUserId ? { runUserId: subject.runUserId } : {}),
+      ties,
+    }),
   );
 }
 
@@ -3905,7 +3899,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     for (const line of sweepListingLines(listing, args.target, args, true)) say(line);
     call = await callAfterSweep({
       store: subject.runs,
-      runId: run.runId,
+      run,
       call,
       listing,
       clock,
@@ -4189,12 +4183,12 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     ? [...outcome.result.objects, emptied.object]
     : outcome.result.objects;
   if (parts) {
-    const listing = sweepListing ?? parts.listing;
     call = await callAfterSweep({
       store: subject.runs,
-      runId: run.runId,
+      run,
       call,
-      listing,
+      listing: sweepListing ?? parts.listing,
+      sweep,
       clock,
       by: 'sweep',
       say,

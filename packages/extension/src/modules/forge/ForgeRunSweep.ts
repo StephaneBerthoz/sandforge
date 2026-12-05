@@ -392,6 +392,13 @@ export interface SweepInput {
    * of each are read.
    */
   created: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
+  /**
+   * Objects the run wrote to that none of its ids names: the call it stopped
+   * during, whose records the org never gave the ids of. Looked at right
+   * after the objects it created, a run cut during its first call of an
+   * object no other list holds had that object looked at by no sweep.
+   */
+  calledObjects?: readonly string[];
   /** Every record the run's id map holds — written, linked to or matched — by key: never swept. */
   remap: RecordKeys;
   /** What the target's automation creates, as {@link sweepAutomationOf} reads it. */
@@ -1019,6 +1026,7 @@ async function objectsToCount(
   listing: ForgeSweepListing,
   stopped: () => boolean,
   bound: number = SWEEP_LOOK_BOUND,
+  called: readonly string[] = [],
 ): Promise<{ looked: string[]; notLooked: string[] } | undefined> {
   const listed = await objectsListed(org);
   const inOrg = (name: string): ListedObject | undefined =>
@@ -1043,6 +1051,7 @@ async function objectsToCount(
     looked.push(spelled);
   };
   for (const name of anchorObjects) look(name, true);
+  for (const name of called) look(name, true);
   for (const name of SWEEP_SIDE_OBJECTS) look(name, false);
   for (const name of creates) look(name, true);
   for (const name of HAND_WORK_OBJECTS) look(name, false);
@@ -1355,6 +1364,7 @@ async function findTied(
     listing,
     stopped,
     Math.min(SWEEP_LOOK_BOUND, input.lookBound ?? SWEEP_LOOK_BOUND),
+    input.calledObjects,
   );
   if (!toCount) return halt();
   const { looked, notLooked } = toCount;

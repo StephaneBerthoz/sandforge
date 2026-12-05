@@ -1274,7 +1274,7 @@ describe('sandforge-sync --remove', () => {
     // the org's ids of what it took never given, no end.
     const runId = 'sandforge-sync-killed-rest';
     let runFile: string;
-    /** When the call went, five minutes ago. */
+    /** When the call went: when the org dated the account the run created, as the outer set-up adds it. */
     let at: string;
 
     /** Write the run's file: its head, then `lines`, and no end. */
@@ -1292,12 +1292,31 @@ describe('sandforge-sync --remove', () => {
           targetOrganizationId: ORG_ID,
           startedAt: at,
           answersNameJobs: true,
+          runUserId: MEMORY_ORG_USER,
         },
       };
       writeFileSync(
         runFile,
         [head, ...lines].map((line) => JSON.stringify(line)).join('\n') + '\n',
       );
+    };
+    /**
+     * The connection as the command line gets it, over the fake org: what a
+     * sweep counts and reads goes to the org, as the removal's reads do.
+     */
+    const connOverOrg = (): void => {
+      vi.mocked(makeConn).mockReturnValue({
+        version: org.version,
+        query: vi.fn(async (soql: string, options?: { scanAll?: boolean }) =>
+          soql.startsWith('SELECT Id, IsSandbox')
+            ? { records: [{ Id: ORG_ID, IsSandbox: false }] }
+            : soql.startsWith('SELECT OrganizationType')
+              ? { records: [{ OrganizationType: edition }] }
+              : org.query(soql, options),
+        ),
+        queryMore: (url: string) => org.queryMore(url),
+        request: (request: Parameters<MemoryRemovalOrg['request']>[0]) => org.request(request),
+      } as unknown as Connection);
     };
     /** A listing that looked at Account and Contact from `from` to `to`, epoch milliseconds. */
     const listingOf = (from: number, to: number): ForgeSweepListing => ({
@@ -1313,7 +1332,7 @@ describe('sandforge-sync --remove', () => {
 
     beforeEach(() => {
       vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
-      at = new Date(Date.now() - 5 * 60_000).toISOString();
+      at = org.all('Account').find((row) => row.Id === A2)?.CreatedDate as string;
       cut(
         { sending: { object: 'Account', rows: 1, at } },
         // An account nothing of the org's hangs from.
@@ -1366,8 +1385,10 @@ describe('sandforge-sync --remove', () => {
         '  the call of 3 Contact row(s) the run stopped during is settled: this listing looked ' +
           "at Contact through the call's window",
       );
-      expect(JSON.parse(stdout)).toMatchObject({ action: 'sweep-list' });
-      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(JSON.parse(stdout)).toMatchObject({
+        action: 'sweep-list',
+        inFlightCall: { objectApiName: 'Contact', settled: true, by: 'sweep-list' },
+      });
       expect(
         JSON.parse(readFileSync(runFile, 'utf8').trim().split('\n').at(-1) ?? ''),
       ).toMatchObject({ callSettled: { object: 'Contact', at, by: 'sweep-list' } });
@@ -1378,6 +1399,77 @@ describe('sandforge-sync --remove', () => {
       await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
       expect(exit.stderr().slice(saidBefore)).not.toContain('the run stopped during a call');
       expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+    });
+
+    describe('listed by the sweep itself, over the org', () => {
+      // The listing's window computed by the sweep from the run's file and
+      // the org's clock, not handed to it: what the call left is read where
+      // the org put it.
+      beforeEach(connOverOrg);
+
+      it('settles a call that left nothing of its object in its window, the window covering it', async () => {
+        const exit = stubExit();
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+        const answer = JSON.parse(stdout) as {
+          listing: ForgeSweepListing;
+          inFlightCall?: unknown;
+        };
+        expect(answer.listing.looked).toContain('Contact');
+        expect(Date.parse(answer.listing.window?.to ?? '')).toBeGreaterThanOrEqual(
+          Date.parse(at) + 60_000,
+        );
+        expect(answer.inFlightCall).toMatchObject({ settled: true, by: 'sweep-list' });
+        expect(exit.stderr()).toContain('is settled: this listing looked at Contact');
+      });
+
+      it('keeps naming a call whose contacts it found as hand work, and counts them', async () => {
+        // What the call wrote before the run was killed: three contacts of the
+        // run's user, two seconds after the call went, tied to nothing.
+        const after = new Date(Date.parse(at) + 2_000).toISOString();
+        for (const n of [7, 8, 9]) {
+          org.add('Contact', { Id: fakeId('003', n), CreatedById: MEMORY_ORG_USER }, after);
+        }
+        // Described as a real org describes a contact: who created it and when,
+        // the account it hangs from, and records that may be deleted.
+        org.changeSchema(
+          'Contact',
+          [
+            ['Id', 'id'],
+            ['Name', 'string'],
+            ['CreatedById', 'reference', 'User'],
+            ['CreatedDate', 'datetime'],
+            ['LastModifiedById', 'reference', 'User'],
+            ['LastModifiedDate', 'datetime'],
+            ['AccountId', 'reference', 'Account'],
+          ].map(([name, type, to]) => ({
+            name,
+            label: name,
+            type,
+            ...(to ? { referenceTo: [to] } : {}),
+          })),
+        );
+        const described = org.describe.bind(org);
+        vi.spyOn(org, 'describe').mockImplementation(async (name: string) => ({
+          ...((await described(name)) as object),
+          queryable: true,
+          deletable: true,
+        }));
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+        expect(exit.stderr()).toContain(
+          '  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact ' +
+            "record(s) the run's user created in its window are still in the org — 3 as hand " +
+            'work, which no sweep takes: to delete by hand; --sweep-list lists them',
+        );
+        expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+        expect(org.deletes).toEqual([]);
+      });
     });
 
     it('settles the call once --sweep looked through its window', async () => {
@@ -1402,7 +1494,9 @@ describe('sandforge-sync --remove', () => {
       expect(exit.stderr()).toContain(
         '  the call of 3 Contact row(s) the run stopped during is settled: this sweep looked',
       );
-      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: { objectApiName: 'Contact', settled: true, by: 'sweep' },
+      });
       expect(
         JSON.parse(readFileSync(runFile, 'utf8').trim().split('\n').at(-1) ?? ''),
       ).toMatchObject({ callSettled: { object: 'Contact', at, by: 'sweep' } });

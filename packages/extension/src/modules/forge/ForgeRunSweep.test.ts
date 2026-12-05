@@ -493,6 +493,24 @@ describe('listSweep', () => {
     expect(HAND_WORK_OBJECTS).toContain('Opportunity');
   });
 
+  it('looks at the object of the call a run stopped during, which it created none of, and finds what that call left', async () => {
+    // A seed cut during its first call of a custom object: none of its
+    // records was named, the object was neither the run's nor a side or hand
+    // work object, and the listing the removal pointed to never looked at it.
+    const org = orgAfterRun();
+    org.shape('Widget__c', {});
+    org.add('Widget__c', rec(id('a00', 1), 'Widget 1', RUN_USER, SOON_AFTER));
+
+    const listing = await listSweep(org, input({ calledObjects: ['Widget__c'] }));
+
+    expect(listing.looked.slice(0, 3)).toEqual(['Case', 'Contact', 'Widget__c']);
+    expect(listing.found).toEqual(
+      expect.arrayContaining([expect.objectContaining({ objectApiName: 'Widget__c', count: 1 })]),
+    );
+    // Without it, the object is not looked at.
+    expect((await listSweep(org, input())).looked).not.toContain('Widget__c');
+  });
+
   it('says an object it cannot tell creators by, and one the automation creates that the org lacks', async () => {
     const org = orgAfterRun();
     org.shape('ContentDocumentLink', { fields: ['Id', 'LinkedEntityId', 'SystemModstamp'] });

@@ -11,23 +11,30 @@
  *
  * Nothing of the call is deleted on a guess: the records the run's user
  * created in its window are for `--sweep-list` to show, and for `--sweep` to
- * take what it ties to the run. Once one of them has looked through the
- * call's window, on the call's object, the run's file takes a mark
- * (`SyncRunCreations.settleInFlight`), and no removal names the call again.
- * The call's date is this machine's, the window the org's: the two are set
- * side by side by how far the org's clock stood when the sweep read it
- * ({@link orgClock}), and a window the call cannot be placed in settles
- * nothing.
+ * take what it ties to the run. The call's object is among the objects either
+ * looks at, created by the run or not (`SweepInput.calledObjects`). Once one
+ * of them has looked through the call's window on that object and nothing of
+ * it is left there, the run's file takes a mark
+ * (`SyncRunCreations.settleInFlight`), the command's `--json` says so, and no
+ * removal names the call again. What is left is counted, with what takes it:
+ * a listing that found 150 accounts tied to nothing settled the call, and the
+ * accounts left every list of what the run left. The call's date is this
+ * machine's, the window the org's: the two are set side by side by how far
+ * the org's clock stood when the sweep read it ({@link orgClock}), checked
+ * against how the org dated the run's own records, and a call that cannot be
+ * placed so settles nothing.
  */
 
-import type { ForgeSweepListing } from '@sandforge/shared';
-import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
-import type { RunWrites } from '../src/modules/seed/seedRunSweep.js';
+import type { ForgeSweepListing, ForgeSweepResult, ForgeWrittenBetween } from '@sandforge/shared';
+import type { RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { SWEEP_TRAIL_MS, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
+import { seedWrittenBetween, type RunWrites } from '../src/modules/seed/seedRunSweep.js';
 import type {
   CallSettledBy,
   SyncRunCreations,
   SyncRunKept,
 } from '../src/modules/sync/SyncRunCreations.js';
+import { sweepOptionWords } from './removal/sweepCli.js';
 
 /** The call, as a removal's line and its `--json` name it: its object, its rows, when it went. */
 export interface InFlightCall {
@@ -35,6 +42,10 @@ export interface InFlightCall {
   rows: number;
   /** When it went, on this machine's clock. */
   at: string;
+  /** Set by the command that settled it, its `--json` saying so; no later one names it. */
+  settled?: true;
+  /** What settled it: the sweep, or its listing. */
+  by?: CallSettledBy;
 }
 
 /**
@@ -64,11 +75,21 @@ export function inFlightCallLine(call: InFlightCall, target: string, listingWord
   );
 }
 
-/** The call under `inFlightCall`, for a removal's `--json`, or nothing once settled. */
+/**
+ * The call under `inFlightCall`, for a removal's `--json`: with `settled` and
+ * `by` from the command that settled it, and nothing from a later one.
+ */
 export function inFlightCallJson(call: InFlightCall | undefined): { inFlightCall?: InFlightCall } {
-  return call
-    ? { inFlightCall: { objectApiName: call.objectApiName, rows: call.rows, at: call.at } }
-    : {};
+  if (!call) return {};
+  const { objectApiName, rows, at } = call;
+  return {
+    inFlightCall: {
+      objectApiName,
+      rows,
+      at,
+      ...(call.settled ? { settled: true as const, ...(call.by ? { by: call.by } : {}) } : {}),
+    },
+  };
 }
 
 /**
@@ -91,12 +112,16 @@ export function nothingToRemoveLines(
   return call ? [head, inFlightCallLine(call, target, listingWords)] : [head];
 }
 
-/** The org's clock, as a sweep read it: see {@link orgClock}. */
+/** The org's clock, as a sweep read it, and its dates of the run's records: see {@link orgClock}. */
 export interface OrgClock {
   /** `serverTime`, each answer of which says how far the org's clock stands from this machine's. */
   of(serverTime: () => Promise<string>): () => Promise<string>;
   /** How far the org's clock stood ahead of this machine's when last read; undefined until then. */
   ahead(): number | undefined;
+  /** How the run's records are dated, read once when asked ({@link OrgClock.recordsDated}). */
+  datesRecordsBy(read: () => Promise<ForgeWrittenBetween | undefined>): void;
+  /** The first and last `CreatedDate` of the run's records; undefined unread, or never told how. */
+  recordsDated(): Promise<ForgeWrittenBetween | undefined>;
 }
 
 /**
@@ -108,6 +133,8 @@ export interface OrgClock {
  */
 export function orgClock(now: () => number = () => Date.now()): OrgClock {
   let ahead: number | undefined;
+  let dating: (() => Promise<ForgeWrittenBetween | undefined>) | undefined;
+  let dated: Promise<ForgeWrittenBetween | undefined> | undefined;
   return {
     of: (serverTime) => async () => {
       const before = now();
@@ -117,28 +144,70 @@ export function orgClock(now: () => number = () => Date.now()): OrgClock {
       return said;
     },
     ahead: () => ahead,
+    datesRecordsBy: (read) => {
+      dating = read;
+    },
+    recordsDated: () => {
+      dated ??= dating ? dating().catch(() => undefined) : Promise.resolve(undefined);
+      return dated;
+    },
   };
 }
 
 /**
- * The writes a sweep of a run that stopped part way is dated by beside its
- * records: its first write to its last, the call it stopped during among
- * them, whose line stays in its file once the call is settled. Its records
- * alone ended the window a minute after the last one the file names, and the
- * call came after it: dated so once its listing had settled the call, the
- * sweep that followed looked short of where the listing had. Undefined for a
- * run that ended, which its records date, or whose file dates no write.
+ * The writes a sweep of a run is dated by beside its records: its first write
+ * to the last it made itself, the call it stopped during among them, whose
+ * line stays in its file once the call is settled. Never the answer a removal
+ * read back since (`SyncRunKept.lastOwnWriteAt`): dated when the org ended a
+ * job, or when it was read, it carried the window to the hour of the removal.
+ * Undefined for a run whose file dates no write.
  */
-export function callWrites(
-  run: Pick<SyncRunKept, 'end' | 'firstWrittenAt' | 'lastWriteAt'>,
+export function runWrites(
+  run: Pick<SyncRunKept, 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt'>,
   serverTime: () => Promise<string>,
 ): RunWrites | undefined {
-  if (run.end !== undefined || run.firstWrittenAt === undefined) return undefined;
-  return {
-    at: run.firstWrittenAt,
-    ...(run.lastWriteAt !== undefined ? { lastAt: run.lastWriteAt } : {}),
-    serverTime,
-  };
+  if (run.firstWrittenAt === undefined) return undefined;
+  const lastAt = run.lastOwnWriteAt ?? run.lastWriteAt;
+  return { at: run.firstWrittenAt, ...(lastAt !== undefined ? { lastAt } : {}), serverTime };
+}
+
+/**
+ * {@link runWrites} of a run that stopped part way: its records alone ended
+ * the window a minute after the last one the file names, and the call it
+ * stopped during came after it, settled or not. Undefined for a run that
+ * ended, which its records date.
+ */
+export function callWrites(
+  run: Pick<SyncRunKept, 'end' | 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt'>,
+  serverTime: () => Promise<string>,
+): RunWrites | undefined {
+  return run.end !== undefined ? undefined : runWrites(run, serverTime);
+}
+
+/** The most statements a run's records are dated by, per object: its first ids and its last. */
+const RECORDS_DATING_STATEMENTS = 2;
+
+/**
+ * What a sweep of a run is told, built by `build` given the org's clock as
+ * {@link orgClock} keeps it; of a run that stopped during a REST call, with
+ * the call's object among those it looks at (`SweepInput.calledObjects`),
+ * and the run's records dated for the call to be settled by
+ * ({@link callAfterSweep}).
+ */
+export async function sweepInputOfRun(
+  run: SyncRunKept,
+  clock: OrgClock,
+  removal: Pick<RemovalOrg, 'queryDeleted' | 'serverTime'>,
+  build: (serverTime: () => Promise<string>) => Promise<SweepInput>,
+  signal?: AbortSignal,
+): Promise<SweepInput> {
+  const input = await build(clock.of(() => removal.serverTime()));
+  const call = restCallUnderWay(run);
+  if (!call) return input;
+  clock.datesRecordsBy(() =>
+    seedWrittenBetween(removal, run.created, signal, RECORDS_DATING_STATEMENTS),
+  );
+  return { ...input, calledObjects: [call.objectApiName] };
 }
 
 /** Whether `names` holds `name`, spelled either way. */
@@ -164,7 +233,7 @@ export function callUncovered(
   const object = call.objectApiName;
   const unread = listing.unread.map((entry) => entry.objectApiName);
   if (!holds(listing.looked, object) || holds(unread, object) || holds(listing.notLooked, object)) {
-    return `the sweep did not look at ${object}`;
+    return `the sweep did not look at ${object}: what the call left there is to check by hand`;
   }
   if (ahead === undefined) {
     return "the org's clock could not be read, and the call's date is this machine's";
@@ -179,6 +248,126 @@ export function callUncovered(
   return undefined;
 }
 
+/** The leeway of the org's clock, from one read to the next: its dates are to the second. */
+const CLOCK_LEEWAY_MS = 2_000;
+
+/**
+ * Why the org's clock now cannot set the call in the window, or undefined
+ * when it can: of a run that created records, how far the clock stood as the
+ * run wrote, read from their `CreatedDate` against the dates its file gave
+ * its writes — never before its first call went, never after it noted the
+ * last — must hold how far it stands now. A machine woken from sleep, or a
+ * removal run from another machine, sets the call somewhere else in the
+ * window than where the org dated what it wrote. A run that created nothing
+ * has nothing to check it by.
+ */
+async function clockApart(
+  run: Pick<SyncRunKept, 'created' | 'firstWrittenAt' | 'lastWrittenAt'>,
+  clock: Pick<OrgClock, 'recordsDated'>,
+  ahead: number,
+): Promise<string | undefined> {
+  if (!run.created.some((object) => object.ids.length > 0)) return undefined;
+  const dated = await clock.recordsDated();
+  const first = Date.parse(run.firstWrittenAt ?? '');
+  const last = Date.parse(run.lastWrittenAt ?? '');
+  if (!dated || !Number.isFinite(first) || !Number.isFinite(last)) {
+    return "the run's records could not be dated, to check the org's clock against the run's";
+  }
+  // As the run wrote, the org stood between these two of this machine's clock.
+  const atLeast = Date.parse(dated.last) - last - CLOCK_LEEWAY_MS;
+  const atMost = Date.parse(dated.first) - first + CLOCK_LEEWAY_MS;
+  if (ahead >= atLeast && ahead <= atMost) return undefined;
+  const off = Math.round(Math.min(Math.abs(ahead - atLeast), Math.abs(ahead - atMost)) / 1000);
+  return (
+    `the org's clock stands ${off}s from where it stood as the run wrote, by how it dated the ` +
+    "run's records: the call cannot be placed in the window"
+  );
+}
+
+/** What a sweep, or its listing, leaves in the call's window of the call's object, by what takes it. */
+interface CallLeft {
+  /** Tied to the run: what `--sweep` takes. */
+  tied: number;
+  /** Tied to the run, made late: what `--sweep-late` takes. */
+  late: number;
+  /** Tied to nothing of the run: what `--sweep-untied` takes, unless refused. */
+  untied: number;
+  /** On an object people make by hand, tied to nothing: no sweep takes it. */
+  handWork: number;
+  /** Kept by the sweep — changed since, held, refused by the org — or not classed. */
+  kept: number;
+}
+
+/** What of `object` `counts` names. */
+function countOf(
+  counts: ReadonlyArray<{ objectApiName: string; count: number }> | undefined,
+  object: string,
+): number {
+  return (counts ?? [])
+    .filter((count) => holds([count.objectApiName], object))
+    .reduce((sum, count) => sum + count.count, 0);
+}
+
+/**
+ * What of the call's object stays in its window: what a listing found, none
+ * of which it deletes; or, after a sweep, what it found and did not take, the
+ * classes it was not asked for, and what it took and could not delete.
+ */
+function callLeft(
+  object: string,
+  listing: ForgeSweepListing,
+  sweep: ForgeSweepResult | undefined,
+): CallLeft {
+  const handWork = countOf((sweep ?? listing).handWork, object);
+  if (sweep) {
+    const left = (kind: 'late' | 'untied'): number =>
+      countOf(
+        (sweep.left ?? [])
+          .filter((entry) => entry.class === kind)
+          .flatMap((entry) => entry.objects),
+        object,
+      );
+    const kept = sweep.objects
+      .filter((result) => holds([result.objectApiName], object))
+      .reduce(
+        (sum, result) => sum + Math.max(0, result.found - result.deleted - result.alreadyGone),
+        0,
+      );
+    return { tied: 0, late: left('late'), untied: left('untied'), handWork, kept };
+  }
+  const found = listing.found.find((entry) => holds([entry.objectApiName], object));
+  const classes = found?.classes;
+  return {
+    tied: classes ? classes.made + classes.madeOver : 0,
+    late: classes?.late ?? 0,
+    untied: classes?.untied ?? 0,
+    handWork,
+    kept: found && !classes ? found.count : 0,
+  };
+}
+
+/** The words for what stays of the call's object, or undefined when nothing does. */
+function callLeftWords(object: string, left: CallLeft): string | undefined {
+  const total = left.tied + left.late + left.untied + left.handWork + left.kept;
+  if (total === 0) return undefined;
+  const parts = [
+    left.tied > 0 ? `${left.tied} tied to the run, which ${sweepOptionWords('--sweep')} takes` : '',
+    left.late > 0 ? `${left.late} made late, which ${sweepOptionWords('--sweep-late')} takes` : '',
+    left.untied > 0
+      ? `${left.untied} tied to nothing, which ${sweepOptionWords('--sweep-untied')} takes ` +
+        'unless hand work is seen'
+      : '',
+    left.handWork > 0
+      ? `${left.handWork} as hand work, which no sweep takes: to delete by hand`
+      : '',
+    left.kept > 0 ? `${left.kept} the sweep kept or the org refused` : '',
+  ].filter(Boolean);
+  return (
+    `${total} ${object} record(s) the run's user created in its window are still in the org — ` +
+    `${parts.join('; ')}; ${sweepOptionWords('--sweep-list')} lists them`
+  );
+}
+
 /** What settling the call did, and the line that says it. */
 export interface CallSettled {
   settled: boolean;
@@ -186,32 +375,49 @@ export interface CallSettled {
 }
 
 /**
- * Settle the call once a sweep, or its listing, looked through its window:
- * the mark written to the run's file, and a line that says it. Otherwise the
- * line says why the call stays named, and nothing is written.
+ * Settle the call once a sweep, or its listing, looked through its window on
+ * its object and nothing of that object is left there: the mark written to
+ * the run's file, and a line that says it. Otherwise the line says why the
+ * call stays named — what is left of it, and what takes it — and nothing is
+ * written.
+ *
+ * @param sweep - What the sweep did, for one that ran: what it left, rather
+ *   than what its listing found.
  */
 export async function settleCoveredCall(input: {
   store: Pick<SyncRunCreations, 'settleInFlight'>;
-  runId: string;
+  run: Pick<SyncRunKept, 'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt'>;
   call: InFlightCall;
   listing: ForgeSweepListing | undefined;
-  ahead: number | undefined;
+  sweep?: ForgeSweepResult;
+  clock: Pick<OrgClock, 'ahead' | 'recordsDated'>;
   by: CallSettledBy;
   now?: () => Date;
 }): Promise<CallSettled> {
-  const { call, by } = input;
+  const { call, by, listing, sweep } = input;
   const named = `  the call of ${call.rows} ${call.objectApiName} row(s) the run stopped during`;
-  const uncovered = callUncovered(input.listing, call, input.ahead);
-  if (uncovered !== undefined) {
-    return { settled: false, line: `${named} stays named: ${uncovered}` };
+  const stays = (why: string): CallSettled => ({
+    settled: false,
+    line: `${named} stays named: ${why}`,
+  });
+  const ahead = input.clock.ahead();
+  const uncovered = callUncovered(listing, call, ahead);
+  if (uncovered !== undefined) return stays(uncovered);
+  if (!listing || ahead === undefined) return stays('the sweep read nothing');
+  if (sweep && (sweep.status === 'refused' || sweep.status === 'cancelled')) {
+    return stays('the sweep did not go through');
   }
+  const left = callLeftWords(call.objectApiName, callLeft(call.objectApiName, listing, sweep));
+  if (left !== undefined) return stays(left);
+  const apart = await clockApart(input.run, input.clock, ahead);
+  if (apart !== undefined) return stays(apart);
   const settledAt = (input.now?.() ?? new Date()).toISOString();
   const kept = await input.store
-    .settleInFlight(input.runId, call, by, settledAt)
+    .settleInFlight(input.run.runId, call, by, settledAt)
     .catch(() => false);
   const looked =
     `this ${by === 'sweep' ? 'sweep' : 'listing'} looked at ${call.objectApiName} through the ` +
-    "call's window, and said above what the run's user created there";
+    `call's window, and ${by === 'sweep' ? 'left' : 'found'} nothing of it there`;
   return kept
     ? {
         settled: true,
@@ -226,36 +432,30 @@ export async function settleCoveredCall(input: {
 }
 
 /**
- * The call a removal still names once its sweep, or its listing, has read:
- * settled and said when the sweep looked through its window
- * ({@link settleCoveredCall}), and said as named still otherwise.
+ * The call a removal names once its sweep, or its listing, has read:
+ * settled, and said so, when the sweep looked through its window and nothing
+ * of it is left there ({@link settleCoveredCall}); said as named still
+ * otherwise, with what is left.
  *
  * @param store - The store of the run's file; absent for a run taken back
  *   from its summary, which names no call.
- * @returns The call while it stays named; undefined once settled, or of a
- *   run that stopped during none.
+ * @returns The call, with `settled` and `by` once settled; undefined of a run
+ *   that stopped during none.
  */
 export async function callAfterSweep(input: {
   store: Pick<SyncRunCreations, 'settleInFlight'> | undefined;
-  runId: string;
+  run: Pick<SyncRunKept, 'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt'>;
   call: InFlightCall | undefined;
   listing: ForgeSweepListing | undefined;
-  clock: Pick<OrgClock, 'ahead'>;
+  sweep?: ForgeSweepResult;
+  clock: Pick<OrgClock, 'ahead' | 'recordsDated'>;
   by: CallSettledBy;
   say: (line: string) => void;
   now?: () => Date;
 }): Promise<InFlightCall | undefined> {
-  const { store, call } = input;
+  const { store, call, say, ...rest } = input;
   if (!store || !call) return call;
-  const settled = await settleCoveredCall({
-    store,
-    runId: input.runId,
-    call,
-    listing: input.listing,
-    ahead: input.clock.ahead(),
-    by: input.by,
-    ...(input.now ? { now: input.now } : {}),
-  });
-  input.say(settled.line);
-  return settled.settled ? undefined : call;
+  const settled = await settleCoveredCall({ ...rest, store, call });
+  say(settled.line);
+  return settled.settled ? { ...call, settled: true, by: input.by } : call;
 }

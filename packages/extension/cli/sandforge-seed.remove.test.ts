@@ -59,6 +59,7 @@ import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
   listSweep,
   sweepParts,
+  sweepWindowOf,
   type SweepInput,
   type SweepOptions,
   type SweepParts,
@@ -1266,7 +1267,11 @@ describe('sandforge-seed --remove', () => {
     // records of the run stayed in the org after a removal that ended 0.
     const runId = 'sandforge-seed-killed-rest';
     let runFile: string;
-    /** When the call went, five minutes ago, on this machine's clock and the org's. */
+    /**
+     * When the call went, ten minutes ago, on this machine's clock and the
+     * org's: when the org dated the account the run created, as the outer
+     * set-up adds it.
+     */
     let at: string;
 
     /** Write the run's file: its head, then `lines`, and no end. */
@@ -1307,7 +1312,7 @@ describe('sandforge-seed --remove', () => {
     });
 
     beforeEach(() => {
-      at = new Date(Date.now() - 5 * 60_000).toISOString();
+      at = org.all('Account').find((row) => row.Id === A1)?.CreatedDate as string;
       cut(
         { sending: { object: 'Account', rows: 1, at } },
         { object: 'Account', created: [A1], at },
@@ -1377,9 +1382,13 @@ describe('sandforge-seed --remove', () => {
 
       expect(exit.stderr()).toContain(
         '  the call of 3 Contact row(s) the run stopped during is settled: this listing looked ' +
-          "at Contact through the call's window",
+          "at Contact through the call's window, and found nothing of it there",
       );
-      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      // Said by the command that settles it, which wrote to the run's file.
+      expect(JSON.parse(stdout)).toMatchObject({
+        action: 'sweep-list',
+        inFlightCall: { objectApiName: 'Contact', rows: 3, at, settled: true, by: 'sweep-list' },
+      });
       expect(lastLine()).toMatchObject({
         callSettled: { object: 'Contact', at, by: 'sweep-list' },
       });
@@ -1448,8 +1457,131 @@ describe('sandforge-seed --remove', () => {
       expect(exit.stderr()).toContain(
         '  the call of 3 Contact row(s) the run stopped during is settled: this sweep looked',
       );
-      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: { objectApiName: 'Contact', settled: true, by: 'sweep' },
+      });
       expect(lastLine()).toMatchObject({ callSettled: { object: 'Contact', by: 'sweep' } });
+      // The sweep was told to look at the call's object.
+      expect(vi.mocked(sweepParts).mock.calls[0][1].calledObjects).toEqual(['Contact']);
+    });
+
+    it('keeps naming the call a --sweep left records of, and counts what it left', async () => {
+      const covering = listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000);
+      vi.mocked(sweepParts).mockImplementation((sweptOrg, input, options) => ({
+        ...partsAnswering({
+          status: 'success',
+          objects: [],
+          unread: [],
+          handWork: [{ objectApiName: 'Contact', count: 2 }],
+          left: [
+            {
+              class: 'untied',
+              objects: [{ objectApiName: 'Contact', count: 1 }],
+              option: '--sweep-untied',
+            },
+          ],
+        })(sweptOrg, input, options),
+        listing: covering,
+      }));
+      const exit = stubExit();
+      const before = readFileSync(runFile, 'utf8');
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json'));
+
+      expect(exit.stderr()).toContain(
+        "  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact record(s) the run's " +
+          'user created in its window are still in the org — 1 tied to nothing, which ' +
+          '--sweep-untied takes unless hand work is seen; 2 as hand work, which no sweep takes: ' +
+          'to delete by hand; --sweep-list lists them',
+      );
+      expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
+      expect(readFileSync(runFile, 'utf8')).toBe(before);
+    });
+
+    it('keeps naming a call whose listing found its records as hand work, which no sweep takes', async () => {
+      // A seed cut during its call of accounts: 150 accounts tied to nothing
+      // are hand work to a sweep, never swept. Settled by the listing that
+      // found them, the run left every list of what the run left.
+      cut(
+        { sending: { object: 'Account', rows: 200, at } },
+        { object: 'Account', created: [A1], at },
+        { sending: { object: 'Account', rows: 150, at } },
+      );
+      vi.mocked(listSweep).mockResolvedValue({
+        ...listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),
+        handWork: [{ objectApiName: 'Account', count: 150 }],
+      });
+      const exit = stubExit();
+      const before = readFileSync(runFile, 'utf8');
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+      expect(exit.stderr()).toContain(
+        '  the call of 150 Account row(s) the run stopped during stays named: 150 Account record(s) the ' +
+          "run's user created in its window are still in the org — 150 as hand work, which no " +
+          'sweep takes: to delete by hand; --sweep-list lists them',
+      );
+      expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Account', rows: 150, at });
+      expect(readFileSync(runFile, 'utf8')).toBe(before);
+    });
+
+    it('keeps naming the call when the org dated the run’s records apart from where its clock stands now', async () => {
+      // The machine's clock moved since the run — a sleep, another machine —:
+      // the call is set elsewhere in the window than where the org dated what
+      // it wrote.
+      const fiveMinutesLater = new Date(Date.parse(at) + 5 * 60_000).toISOString();
+      cut(
+        { sending: { object: 'Account', rows: 1, at: fiveMinutesLater } },
+        { object: 'Account', created: [A1], at: fiveMinutesLater },
+        { sending: { object: 'Contact', rows: 3, at: fiveMinutesLater } },
+      );
+      vi.mocked(listSweep).mockResolvedValue(
+        listingOf(Date.parse(at) - 5_000, Date.parse(fiveMinutesLater) + 61_000),
+      );
+      const exit = stubExit();
+      const before = readFileSync(runFile, 'utf8');
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+      expect(exit.stderr()).toContain(
+        "  the call of 3 Contact row(s) the run stopped during stays named: the org's clock stands ",
+      );
+      expect(exit.stderr()).toContain('from where it stood as the run wrote');
+      expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
+      expect(readFileSync(runFile, 'utf8')).toBe(before);
+    });
+
+    it('dates the window of a run cut during its first job, read back days later, by the run’s own writes', async () => {
+      // A seed killed as it sent its first Bulk API job, removed two days
+      // later: the job never closed, its answer was dated when it was read
+      // back, and the window ran two days, over every record its user made.
+      const twoDaysAgo = new Date(Date.now() - 48 * 3_600_000).toISOString();
+      const JOB = fakeId('750', 1);
+      cut({ sending: { object: 'Contact', rows: 5000, at: twoDaysAgo, job: JOB } });
+      vi.mocked(makeConn).mockReturnValue({
+        query: vi.fn(async (soql: string) =>
+          soql.startsWith('SELECT Id, IsSandbox')
+            ? { records: [{ Id: ORG_ID, IsSandbox: false }] }
+            : { records: [{ OrganizationType: edition }] },
+        ),
+        bulk2: {
+          job: () => ({
+            check: async () => ({ state: 'Open', createdDate: twoDaysAgo }),
+            abort: async () => undefined,
+            getSuccessfulResults: async () => [],
+          }),
+        },
+      } as unknown as Connection);
+      vi.mocked(listSweep).mockResolvedValue(listingOf(Date.parse(twoDaysAgo), Date.now()));
+      stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+      const input = vi.mocked(listSweep).mock.calls[0][1];
+      expect(sweepWindowOf(input.writtenBetween)?.to).toBeDefined();
+      expect(Date.parse(sweepWindowOf(input.writtenBetween)?.to ?? '')).toBeLessThanOrEqual(
+        Date.parse(twoDaysAgo) + 62_000,
+      );
     });
   });
 

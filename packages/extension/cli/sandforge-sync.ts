@@ -156,6 +156,8 @@ import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
 import { answerJobsInFlight, type IngestJobReading } from '../src/modules/sync/inFlightJob.js';
 import {
   callAfterSweep,
+  runWrites,
+  sweepInputOfRun,
   inFlightCallJson,
   inFlightCallLine,
   nothingToRemoveLines,
@@ -543,7 +545,7 @@ Remove what a run created:
                          records go with the rest. A REST call it had under
                          way is said, its records not in the file, and with
                          --json named under inFlightCall, until --sweep-list
-                         or --sweep looked through its window.
+                         or --sweep finds nothing of it left in its window.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org.
   --include-changed      remove also the records changed since the run, which
@@ -4430,23 +4432,19 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       ...(earlier?.madeEarlier ? { made: earlier.madeEarlier } : {}),
       ...(earlier?.lateEarlier ? { late: earlier.lateEarlier } : {}),
     });
-    // From the run's first write to its last, as the panel's sweep looks: an
-    // update before its first creation or after its last is the run's too,
-    // and so is the call it stopped during.
-    return seedSweepInput(
-      removal,
-      run.created,
-      automation,
-      signal,
-      run.firstWrittenAt !== undefined
-        ? {
-            at: run.firstWrittenAt,
-            ...(run.lastWriteAt !== undefined ? { lastAt: run.lastWriteAt } : {}),
-            serverTime: clock.of(() => removal.serverTime()),
-          }
-        : undefined,
-      run.overwritten ?? [],
-      { ...(subject.runUserId ? { runUserId: subject.runUserId } : {}), ties },
+    // From the run's first write to its own last, as the panel's sweep looks:
+    // an update before its first creation or after its last is the run's
+    // too, and so is the call it stopped during.
+    return sweepInputOfRun(run, clock, removal, async (serverTime) =>
+      seedSweepInput(
+        removal,
+        run.created,
+        automation,
+        signal,
+        runWrites(run, serverTime),
+        run.overwritten ?? [],
+        { ...(subject.runUserId ? { runUserId: subject.runUserId } : {}), ties },
+      ),
     );
   };
 
@@ -4463,7 +4461,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     for (const line of sweepListingLines(listing, args.target, args, true)) say(line);
     call = await callAfterSweep({
       store: subject.runs,
-      runId: run.runId,
+      run,
       call,
       listing,
       clock,
@@ -4824,12 +4822,12 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     ? [...outcome.result.objects, emptied.object]
     : outcome.result.objects;
   if (parts) {
-    const listing = sweepListing ?? parts.listing;
     call = await callAfterSweep({
       store: subject.runs,
-      runId: run.runId,
+      run,
       call,
-      listing,
+      listing: sweepListing ?? parts.listing,
+      sweep,
       clock,
       by: 'sweep',
       say,

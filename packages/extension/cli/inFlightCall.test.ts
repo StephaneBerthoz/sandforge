@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ForgeSweepListing } from '@sandforge/shared';
-import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
+import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
+import { SWEEP_TRAIL_MS, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import {
   callAfterSweep,
   callUncovered,
@@ -10,7 +10,9 @@ import {
   nothingToRemoveLines,
   orgClock,
   restCallUnderWay,
+  runWrites,
   settleCoveredCall,
+  sweepInputOfRun,
   type InFlightCall,
 } from './inFlightCall.js';
 
@@ -57,6 +59,10 @@ describe('the REST call a run stopped during', () => {
       inFlightCall: CALL,
     });
     expect(inFlightCallJson(undefined)).toEqual({});
+    // From the command that settled it, which wrote to the run's file.
+    expect(inFlightCallJson({ ...CALL, settled: true, by: 'sweep' })).toEqual({
+      inFlightCall: { ...CALL, settled: true, by: 'sweep' },
+    });
   });
 
   it('never says the run created nothing when it stopped during a call', () => {
@@ -106,7 +112,7 @@ describe('the org’s clock, as a sweep’s window is moved onto it', () => {
   });
 });
 
-describe('the writes a sweep of a run that stopped part way is dated by', () => {
+describe('the writes a sweep of a run is dated by', () => {
   const serverTime = vi.fn(async () => CALL.at);
 
   it('run from its first write to its last, the call it stopped during among them', () => {
@@ -115,14 +121,78 @@ describe('the writes a sweep of a run that stopped part way is dated by', () => 
     ).toEqual({ at: '2026-10-14T08:00:01.000Z', lastAt: CALL.at, serverTime });
   });
 
-  it('are none for a run that ended, whose records date it as they did, nor for one its file dates no write of', () => {
-    expect(
-      callWrites(
-        { end: { at: CALL.at, status: 'success' }, firstWrittenAt: CALL.at, lastWriteAt: CALL.at },
-        serverTime,
-      ),
-    ).toBeUndefined();
+  it('stop at the last the run made itself, never at an answer a removal read back since', () => {
+    // Read back days later, a job's answer carried the window to the removal's hour.
+    const run = {
+      firstWrittenAt: '2026-10-14T08:00:01.000Z',
+      lastWriteAt: '2026-10-16T09:00:00.000Z',
+      lastOwnWriteAt: CALL.at,
+    };
+    expect(callWrites(run, serverTime)?.lastAt).toBe(CALL.at);
+    expect(runWrites(run, serverTime)?.lastAt).toBe(CALL.at);
+  });
+
+  it('are none, for a run cut short, of a run that ended, whose records date it, nor of one its file dates no write of', () => {
+    const ended = {
+      end: { at: CALL.at, status: 'success' as const },
+      firstWrittenAt: CALL.at,
+      lastWriteAt: CALL.at,
+    };
+    expect(callWrites(ended, serverTime)).toBeUndefined();
+    // A Sync run is dated by its writes whether it ended or not.
+    expect(runWrites(ended, serverTime)).toEqual({ at: CALL.at, lastAt: CALL.at, serverTime });
     expect(callWrites({}, serverTime)).toBeUndefined();
+  });
+});
+
+describe('what a sweep of a run that stopped during a call is told', () => {
+  const created = [{ objectApiName: 'Account', ids: ['001000000000001AAA'] }];
+  const built: SweepInput = {
+    writtenBetween: { first: CALL.at, last: CALL.at },
+    created,
+    remap: new Set<string>(),
+    automation: { creates: [] },
+    ties: {},
+  };
+  const removal = {
+    serverTime: vi.fn(async () => new Date(AT + 3_000).toISOString()),
+    queryDeleted: vi.fn(async () => ({
+      records: [{ Id: '001000000000001AAA', CreatedDate: '2026-10-14T08:00:03.000Z' }],
+    })),
+  };
+
+  it('looks at the call’s object, and dates the run’s records once asked, through the clock it built with', async () => {
+    const clock = orgClock();
+    const input = await sweepInputOfRun(
+      { runId: 'run-cut', inFlight: { ...CALL }, created } as never,
+      clock,
+      removal,
+      async (serverTime) => {
+        await serverTime();
+        return built;
+      },
+    );
+
+    expect(input).toEqual({ ...built, calledObjects: ['Contact'] });
+    expect(clock.ahead()).toBeDefined();
+    expect(removal.queryDeleted).not.toHaveBeenCalled();
+    expect(await clock.recordsDated()).toEqual({
+      first: '2026-10-14T08:00:03.000Z',
+      last: '2026-10-14T08:00:03.000Z',
+    });
+  });
+
+  it('is what was built, of a run that stopped during no call', async () => {
+    const clock = orgClock();
+    const input = await sweepInputOfRun(
+      { runId: 'run-ended', created } as never,
+      clock,
+      removal,
+      async () => built,
+    );
+
+    expect(input).toBe(built);
+    expect(await clock.recordsDated()).toBeUndefined();
   });
 });
 
@@ -160,19 +230,17 @@ describe('whether a sweep’s listing looked through the call’s window', () =>
 
   it('did not when it never looked at the call’s object, or could not read it', () => {
     const window = [AT + ahead - 5_000, AT + ahead + SWEEP_TRAIL_MS] as const;
-    expect(callUncovered(listing(...window, { looked: ['Account'] }), CALL, ahead)).toBe(
-      'the sweep did not look at Contact',
-    );
+    const unseen =
+      'the sweep did not look at Contact: what the call left there is to check by hand';
+    expect(callUncovered(listing(...window, { looked: ['Account'] }), CALL, ahead)).toBe(unseen);
     expect(
       callUncovered(
         listing(...window, { unread: [{ objectApiName: 'Contact', reason: 'refused' }] }),
         CALL,
         ahead,
       ),
-    ).toBe('the sweep did not look at Contact');
-    expect(callUncovered(listing(...window, { notLooked: ['Contact'] }), CALL, ahead)).toBe(
-      'the sweep did not look at Contact',
-    );
+    ).toBe(unseen);
+    expect(callUncovered(listing(...window, { notLooked: ['Contact'] }), CALL, ahead)).toBe(unseen);
   });
 
   it('did not when the sweep was refused, or read nothing', () => {
@@ -193,19 +261,24 @@ describe('whether a sweep’s listing looked through the call’s window', () =>
 describe('settling the call once a sweep looked through its window', () => {
   const covering = listing(AT - 5_000, AT + SWEEP_TRAIL_MS);
   const now = () => new Date('2026-10-14T09:00:00.000Z');
+  /** A run that wrote one account, dated as its file dates it, then stopped during `CALL`. */
+  const run = {
+    runId: 'run-cut',
+    created: [{ objectApiName: 'Account', ids: ['001000000000001AAA'] }],
+    firstWrittenAt: '2026-10-14T08:00:01.000Z',
+    lastWrittenAt: '2026-10-14T08:00:04.000Z',
+  };
+  /** The org's clock `ahead` of this machine's, which dated the run's account `createdAt`. */
+  const clockAt = (ahead: number | undefined, createdAt = '2026-10-14T08:00:03.000Z') => ({
+    ahead: () => ahead,
+    recordsDated: async () => ({ first: createdAt, last: createdAt }),
+  });
+  const base = { run, call: CALL, listing: covering, clock: clockAt(0), now };
 
-  it('writes the mark to the run’s file and says it, the call named no more', async () => {
+  it('writes the mark to the run’s file and says it, nothing of the call’s object left in its window', async () => {
     const store = { settleInFlight: vi.fn(async () => true) };
 
-    const settled = await settleCoveredCall({
-      store,
-      runId: 'run-cut',
-      call: CALL,
-      listing: covering,
-      ahead: 0,
-      by: 'sweep-list',
-      now,
-    });
+    const settled = await settleCoveredCall({ ...base, store, by: 'sweep-list' });
 
     expect(store.settleInFlight).toHaveBeenCalledWith(
       'run-cut',
@@ -217,36 +290,112 @@ describe('settling the call once a sweep looked through its window', () => {
       settled: true,
       line:
         '  the call of 3 Contact row(s) the run stopped during is settled: this listing looked ' +
-        "at Contact through the call's window, and said above what the run's user created " +
-        "there; the run's file names the call no more",
+        "at Contact through the call's window, and found nothing of it there; the run's file " +
+        'names the call no more',
     });
   });
 
-  it('names a sweep as the sweep, which took what was tied to the run and said the rest', async () => {
+  it('names a sweep as the sweep, which left nothing of the call’s object', async () => {
+    const sweep: ForgeSweepResult = { status: 'success', objects: [], unread: [], handWork: [] };
     const settled = await settleCoveredCall({
+      ...base,
       store: { settleInFlight: async () => true },
-      runId: 'run-cut',
-      call: CALL,
-      listing: covering,
-      ahead: 0,
+      sweep,
       by: 'sweep',
-      now,
     });
 
     expect(settled.line).toContain('is settled: this sweep looked at Contact');
+    expect(settled.line).toContain('and left nothing of it there');
+  });
+
+  it('keeps naming a call whose listing found records of its object, with what takes them, hand work by hand', async () => {
+    const store = { settleInFlight: vi.fn(async () => true) };
+    const found: ForgeSweepListing = {
+      ...covering,
+      found: [
+        {
+          objectApiName: 'Contact',
+          count: 4,
+          names: [],
+          classes: { made: 2, madeOver: 0, late: 1, untied: 1 },
+        },
+        // Another object's records are not the call's.
+        { objectApiName: 'Task', count: 9, names: [] },
+      ],
+      handWork: [{ objectApiName: 'Contact', count: 150 }],
+    };
+
+    const settled = await settleCoveredCall({ ...base, store, listing: found, by: 'sweep-list' });
+
+    expect(store.settleInFlight).not.toHaveBeenCalled();
+    expect(settled).toEqual({
+      settled: false,
+      line:
+        '  the call of 3 Contact row(s) the run stopped during stays named: 154 Contact ' +
+        "record(s) the run's user created in its window are still in the org — 2 tied to the " +
+        'run, which --sweep takes; 1 made late, which --sweep-late takes; 1 tied to nothing, ' +
+        'which --sweep-untied takes unless hand work is seen; 150 as hand work, which no sweep ' +
+        'takes: to delete by hand; --sweep-list lists them',
+    });
+  });
+
+  it('keeps naming a call a sweep left records of: what it kept, what it was not asked for, and hand work', async () => {
+    const store = { settleInFlight: vi.fn(async () => true) };
+    const sweep: ForgeSweepResult = {
+      status: 'partial',
+      objects: [
+        {
+          objectApiName: 'Contact',
+          found: 3,
+          deleted: 1,
+          alreadyGone: 0,
+          keptChanged: 1,
+          refused: 1,
+          reasons: [],
+        },
+      ],
+      unread: [],
+      handWork: [{ objectApiName: 'Contact', count: 2 }],
+      left: [
+        {
+          class: 'late',
+          objects: [{ objectApiName: 'Contact', count: 1 }],
+          option: '--sweep-late',
+        },
+      ],
+    };
+
+    const settled = await settleCoveredCall({ ...base, store, sweep, by: 'sweep' });
+
+    expect(store.settleInFlight).not.toHaveBeenCalled();
+    expect(settled.line).toBe(
+      '  the call of 3 Contact row(s) the run stopped during stays named: 5 Contact record(s) ' +
+        "the run's user created in its window are still in the org — 1 made late, which " +
+        '--sweep-late takes; 2 as hand work, which no sweep takes: to delete by hand; 2 the ' +
+        'sweep kept or the org refused; --sweep-list lists them',
+    );
+  });
+
+  it('keeps naming the call when the sweep was refused or stopped', async () => {
+    for (const status of ['refused', 'cancelled'] as const) {
+      const settled = await settleCoveredCall({
+        ...base,
+        store: { settleInFlight: async () => true },
+        sweep: { status, objects: [], unread: [], handWork: [] },
+        by: 'sweep',
+      });
+      expect(settled.line).toContain('stays named: the sweep did not go through');
+    }
   });
 
   it('writes nothing and says why the call stays named, when the listing did not cover it', async () => {
     const store = { settleInFlight: vi.fn(async () => true) };
 
     const settled = await settleCoveredCall({
+      ...base,
       store,
-      runId: 'run-cut',
-      call: CALL,
-      listing: covering,
-      ahead: undefined,
+      clock: clockAt(undefined),
       by: 'sweep-list',
-      now,
     });
 
     expect(store.settleInFlight).not.toHaveBeenCalled();
@@ -258,6 +407,52 @@ describe('settling the call once a sweep looked through its window', () => {
     });
   });
 
+  it('keeps naming the call when the org’s clock stands apart from where it dated the run’s records', async () => {
+    // The org dated the account three seconds after the run's first call
+    // went, the clock then two seconds ahead at most; read ten minutes ahead
+    // now, the call would be set ten minutes off.
+    const store = { settleInFlight: vi.fn(async () => true) };
+
+    const apart = await settleCoveredCall({
+      ...base,
+      store,
+      listing: listing(AT + 600_000 - 5_000, AT + 600_000 + SWEEP_TRAIL_MS),
+      clock: clockAt(600_000),
+      by: 'sweep-list',
+    });
+
+    expect(store.settleInFlight).not.toHaveBeenCalled();
+    expect(apart.line).toBe(
+      "  the call of 3 Contact row(s) the run stopped during stays named: the org's clock " +
+        "stands 596s from where it stood as the run wrote, by how it dated the run's records: " +
+        'the call cannot be placed in the window',
+    );
+    // Undated, the run's records check nothing, and settle nothing.
+    const undated = await settleCoveredCall({
+      ...base,
+      store,
+      clock: { ahead: () => 0, recordsDated: async () => undefined },
+      by: 'sweep-list',
+    });
+    expect(undated.line).toContain(
+      "stays named: the run's records could not be dated, to check the org's clock",
+    );
+    expect(store.settleInFlight).not.toHaveBeenCalled();
+  });
+
+  it('checks no clock of a run that created nothing', async () => {
+    const settled = await settleCoveredCall({
+      ...base,
+      run: { runId: 'run-cut', created: [] },
+      store: { settleInFlight: async () => true },
+      clock: { ahead: () => 600_000, recordsDated: async () => undefined },
+      listing: listing(AT + 600_000 - 5_000, AT + 600_000 + SWEEP_TRAIL_MS),
+      by: 'sweep-list',
+    });
+
+    expect(settled.settled).toBe(true);
+  });
+
   it('says the mark could not be kept, the call named again by the next removal', async () => {
     const failing = {
       settleInFlight: vi.fn(async () => {
@@ -267,15 +462,7 @@ describe('settling the call once a sweep looked through its window', () => {
     const gone = { settleInFlight: vi.fn(async () => false) };
 
     for (const store of [failing, gone]) {
-      const settled = await settleCoveredCall({
-        store,
-        runId: 'run-cut',
-        call: CALL,
-        listing: covering,
-        ahead: 0,
-        by: 'sweep-list',
-        now,
-      });
+      const settled = await settleCoveredCall({ ...base, store, by: 'sweep-list' });
       expect(settled.settled).toBe(false);
       expect(settled.line).toContain(
         "the run's file could not take the mark: the next removal names the call again",
@@ -283,32 +470,23 @@ describe('settling the call once a sweep looked through its window', () => {
     }
   });
 
-  it('leaves a removal the call while it stays named, and none once settled, saying either', async () => {
+  it('gives a removal the call settled, or named still, saying either', async () => {
     const said: string[] = [];
-    const clock = { ahead: () => 0 };
-    const base = { runId: 'run-cut', call: CALL, by: 'sweep-list' as const, clock, now };
     const say = (line: string): void => {
       said.push(line);
     };
+    const store = { settleInFlight: async () => true };
 
+    expect(await callAfterSweep({ ...base, store, by: 'sweep-list', say })).toEqual({
+      ...CALL,
+      settled: true,
+      by: 'sweep-list',
+    });
     expect(
-      await callAfterSweep({
-        ...base,
-        store: { settleInFlight: async () => true },
-        listing: covering,
-        say,
-      }),
-    ).toBeUndefined();
-    expect(
-      await callAfterSweep({
-        ...base,
-        store: { settleInFlight: async () => true },
-        listing: undefined,
-        say,
-      }),
+      await callAfterSweep({ ...base, store, listing: undefined, by: 'sweep-list', say }),
     ).toEqual(CALL);
     // Taken back from its summary, which names no call: nothing to settle, nothing said.
-    expect(await callAfterSweep({ ...base, store: undefined, listing: covering, say })).toEqual(
+    expect(await callAfterSweep({ ...base, store: undefined, by: 'sweep-list', say })).toEqual(
       CALL,
     );
     expect(said).toEqual([
