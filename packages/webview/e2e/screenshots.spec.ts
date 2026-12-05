@@ -37,10 +37,10 @@ import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
  *
  *   SCREENSHOTS=1 npx playwright test screenshots.spec.ts
  *
- * Output lands in assets/screenshots/ at the repo root — the stills, and
- * `forge-flow.gif`, the animation the listing opens on — and
- * `scripts/check-screenshots.mjs` fails the release if what ships no longer
- * matches what this file produces.
+ * Output lands in assets/screenshots/ at the repo root — the stills, and two
+ * animations: `seed-flow.gif`, which the listing opens on, and
+ * `forge-flow.gif`, the clone — and `scripts/check-screenshots.mjs` fails the
+ * release if what ships no longer matches what this file produces.
  *
  * Each shot boots one module panel directly (`__SANDFORGE_MODULE__`) because
  * that is how the extension opens them — there has been no in-app navigation
@@ -187,6 +187,7 @@ async function paintLightHost(page: import('@playwright/test').Page): Promise<vo
 async function openModule(
   page: import('@playwright/test').Page,
   moduleId: string,
+  orgs: readonly unknown[] = MOCK_ORGS,
 ): Promise<MockBridge> {
   const bridge = new MockBridge();
   await bridge.setup(page);
@@ -198,7 +199,7 @@ async function openModule(
     (window as unknown as Record<string, unknown>).__SANDFORGE_MODULE__ = id;
   }, moduleId);
   await page.goto('/');
-  await bridge.seedOrgs(MOCK_ORGS);
+  await bridge.seedOrgs(orgs);
   return bridge;
 }
 
@@ -1367,12 +1368,12 @@ async function blurFocus(page: import('@playwright/test').Page): Promise<void> {
 }
 
 /**
- * The animation the listing opens on, and how long each of its screens stays.
+ * The animations of the listing, and how long each of their screens stays.
  *
- * It replaces a hand-made one that went on showing a navigation sidebar for
- * months after the sidebar was gone. Drawn here, from the same mocked bridge
- * and fixtures as the stills, it is redrawn whenever they are, and the
- * staleness check that covers them covers it.
+ * `forge-flow.gif` replaced a hand-made one that went on showing a navigation
+ * sidebar for months after the sidebar was gone. Drawn here, from the same
+ * mocked bridge and fixtures as the stills, each is redrawn whenever they
+ * are, and the staleness check that covers them covers both.
  *
  * A user reads a screen they have never seen in about two seconds, a little
  * more for the first, which says what the animation is about, and for the
@@ -1400,6 +1401,128 @@ async function flowFrame(
   await settle(page);
   const png = await page.screenshot({ animations: 'disabled' });
   return { ...readPng(png), delayMs };
+}
+
+/**
+ * The org the listing's first animation fills: a Developer Edition, the
+ * one org a trailblazer has, connected and empty.
+ */
+const EMPTY_DEV_ORG = {
+  ...DEV_SANDBOX,
+  id: 'org-dev-1',
+  alias: 'DevOrg',
+  username: 'admin@devorg.example',
+  instanceUrl: 'https://devorg.example.my.salesforce.com',
+  orgType: 'Developer',
+};
+
+/**
+ * What CRM Starter writes, object by object, as `sandforge env validate`
+ * counts the template: about 300 records, the figure the README gives.
+ */
+const CRM_STARTER_WRITES: ReadonlyArray<[string, number]> = [
+  ['Account', 25],
+  ['Contact', 75],
+  ['Product2', 10],
+  ['PricebookEntry', 10],
+  ['Opportunity', 50],
+  ['OpportunityLineItem', 75],
+  ['Case', 50],
+];
+
+/**
+ * The editor beside the launcher in the Seed flow. VS Code shows the two side
+ * by side, the sidebar's border between them, and the flow goes from one to
+ * the other: the frame is the two at once, as wide as the stills.
+ */
+const EDITOR_WIDTH = VIEWPORT.width - LAUNCHER_WIDTH - 1;
+
+/** A colour of the host's theme as RGBA bytes: `#RRGGBB` or `#RRGGBBAA`. */
+function themeRgba(name: string): [number, number, number, number] {
+  const hex = hostColours(vscodeTheme('Light 2026'))[name];
+  if (!hex || !/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(hex)) {
+    throw new Error(`the theme has no colour ${name} to paint the frame with`);
+  }
+  const byte = (at: number): number => parseInt(hex.slice(at, at + 2), 16);
+  return [byte(1), byte(3), byte(5), hex.length === 9 ? byte(7) : 255];
+}
+
+/**
+ * The launcher beside the editor, as one frame: the launcher's screen, the
+ * sidebar's border, then the panel's screen from its top — or the editor's
+ * background alone, before anything opens in it.
+ */
+async function besideFrame(
+  launcher: import('@playwright/test').Page,
+  panel: import('@playwright/test').Page | null,
+  delayMs: number,
+): Promise<GifFrame> {
+  if (panel) {
+    await panel.evaluate(() => document.querySelector('[data-testid="panel-app"]')?.scrollTo(0, 0));
+  }
+  await settle(launcher);
+  const left = readPng(await launcher.screenshot({ animations: 'disabled' }));
+  const right = panel ? readPng(await panel.screenshot({ animations: 'disabled' })) : null;
+  const { width, height } = VIEWPORT;
+  if (left.width !== LAUNCHER_WIDTH || left.height !== height) {
+    throw new Error(
+      `the launcher is ${left.width}x${left.height}, not ${LAUNCHER_WIDTH}x${height}`,
+    );
+  }
+  if (right && (right.width !== EDITOR_WIDTH || right.height !== height)) {
+    throw new Error(`the editor is ${right.width}x${right.height}, not ${EDITOR_WIDTH}x${height}`);
+  }
+  const rgba = new Uint8Array(width * height * 4);
+  const border = themeRgba('editorWidget-border');
+  const background = themeRgba('editor-background');
+  for (let y = 0; y < height; y++) {
+    const row = y * width * 4;
+    rgba.set(left.rgba.subarray(y * LAUNCHER_WIDTH * 4, (y + 1) * LAUNCHER_WIDTH * 4), row);
+    rgba.set(border, row + LAUNCHER_WIDTH * 4);
+    const editorAt = row + (LAUNCHER_WIDTH + 1) * 4;
+    if (right) {
+      rgba.set(right.rgba.subarray(y * EDITOR_WIDTH * 4, (y + 1) * EDITOR_WIDTH * 4), editorAt);
+    } else {
+      for (let x = 0; x < EDITOR_WIDTH; x++) rgba.set(background, editorAt + x * 4);
+    }
+  }
+  return { width, height, rgba, delayMs };
+}
+
+/**
+ * The launcher in the sidebar, as wide as VS Code opens it, waiting for the
+ * orgs it asked the extension for: it speaks without the bridge's envelope,
+ * and the answer is a raw broadcast.
+ */
+async function openLauncher(page: import('@playwright/test').Page): Promise<MockBridge> {
+  // The sidebar's width before the first paint: the launcher lays itself
+  // out once, and goes compact below 650 pixels of height.
+  await page.setViewportSize({ width: LAUNCHER_WIDTH, height: VIEWPORT.height });
+  const bridge = new MockBridge();
+  await bridge.setup(page);
+  await freezeClock(page);
+  await paintLightHost(page);
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__SANDFORGE_MODULE__ = 'sidepanel';
+  });
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="sidepanel-root"]');
+  await waitForRawRequest(page, 'sidebar:requestOrgs');
+  return bridge;
+}
+
+/** Wait until the launcher has asked the extension for `type`, without the bridge's envelope. */
+async function waitForRawRequest(
+  page: import('@playwright/test').Page,
+  type: string,
+): Promise<void> {
+  await page.waitForFunction(
+    (asked) =>
+      ((window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? []).some(
+        (m) => (m as Record<string, unknown>).type === asked,
+      ),
+    type,
+  );
 }
 
 test.describe('Marketplace Screenshots', () => {
@@ -1645,28 +1768,10 @@ test.describe('Marketplace Screenshots', () => {
   });
 
   test('launcher', async ({ page }) => {
-    // The sidebar's width before the first paint: the launcher lays itself
-    // out once, and goes compact below 650 pixels of height.
-    await page.setViewportSize({ width: LAUNCHER_WIDTH, height: VIEWPORT.height });
-    const bridge = new MockBridge();
-    await bridge.setup(page);
-    await freezeClock(page);
-    await paintLightHost(page);
-    await page.addInitScript(() => {
-      (window as unknown as Record<string, unknown>).__SANDFORGE_MODULE__ = 'sidepanel';
-    });
-    await page.goto('/');
-    await page.waitForSelector('[data-testid="sidepanel-root"]');
+    const bridge = await openLauncher(page);
 
-    // The launcher speaks to the extension without the bridge's envelope: it
-    // asks for its orgs, and the answer is a raw broadcast. Without it the
-    // org switcher reads empty and the hero waits. The dev sandbox selected:
-    // the one refreshed.
-    await page.waitForFunction(() =>
-      ((window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? []).some(
-        (m) => (m as Record<string, unknown>).type === 'sidebar:requestOrgs',
-      ),
-    );
+    // Without its orgs the org switcher reads empty and the hero waits. The
+    // dev sandbox selected: the one refreshed.
     await sendExtensionMessage(page, {
       type: 'org:list:response',
       payload: { orgs: MOCK_ORGS, selectedOrgId: RECOVERY_ORG.id },
@@ -1688,11 +1793,7 @@ test.describe('Marketplace Screenshots', () => {
     });
     // The line under Checkpoints: the checkpoint taken before the refresh,
     // which the recovery replays.
-    await page.waitForFunction(() =>
-      ((window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? []).some(
-        (m) => (m as Record<string, unknown>).type === 'sidebar:requestLastCheckpoint',
-      ),
-    );
+    await waitForRawRequest(page, 'sidebar:requestLastCheckpoint');
     await sendExtensionMessage(page, {
       type: 'sidebar:lastCheckpoint',
       payload: { orgId: RECOVERY_ORG.id, checkpoint: RECOVERY_STATUS.checkpointBefore },
@@ -1916,6 +2017,184 @@ test.describe('Marketplace Screenshots', () => {
     frames.push(await flowFrame(page, FLOW_LAST_MS));
 
     writeFileSync(path.resolve(SCREENSHOT_DIR, 'forge-flow.gif'), encodeGif(frames));
+    stampGenerator();
+  });
+
+  test('seed-flow', async ({ page }) => {
+    // Seven screens, each given time to settle, run past the default timeout.
+    test.setTimeout(180_000);
+    const frames: GifFrame[] = [];
+    const org = EMPTY_DEV_ORG;
+
+    // No org yet: the launcher's card that connects the first, the editor empty.
+    const launcher = await page.context().newPage();
+    const launcherBridge = await openLauncher(launcher);
+    await sendExtensionMessage(launcher, {
+      type: 'org:list:response',
+      payload: { orgs: [], selectedOrgId: null },
+    });
+    await launcher.waitForSelector('[data-testid="sidepanel-first-org"]');
+    frames.push(await besideFrame(launcher, null, FLOW_FIRST_MS));
+
+    // The org connected, nothing SandForge wrote to it and no checkpoint of
+    // it: the hero fills it.
+    await sendExtensionMessage(launcher, {
+      type: 'org:list:response',
+      payload: { orgs: [org], selectedOrgId: org.id },
+    });
+    await waitForRawRequest(launcher, 'sidebar:requestLastCheckpoint');
+    await waitForRawRequest(launcher, 'sidebar:requestLastRun');
+    await sendExtensionMessage(launcher, {
+      type: 'sidebar:lastCheckpoint',
+      payload: { orgId: org.id },
+    });
+    await sendExtensionMessage(launcher, { type: 'sidebar:lastRun', payload: { orgId: org.id } });
+    await launcher.waitForSelector('[data-testid="sidepanel-seed-hero"]');
+    frames.push(await besideFrame(launcher, null, FLOW_FRAME_MS));
+
+    // Its Fill opens Seed beside it, on the gallery, CRM Starter first.
+    await page.setViewportSize({ width: EDITOR_WIDTH, height: VIEWPORT.height });
+    const bridge = await openModule(page, 'seed', [org]);
+    await bridge.waitForMessage('seed:template:list', { timeout: 10_000 });
+    await respondToAll(page, 'seed:template:list', 'seed:template:list:response', {
+      templates: [],
+    });
+    const crmStarter = page.getByTestId('template-card-prebuilt-crm-starter');
+    await crmStarter.waitFor();
+    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS));
+
+    // Its one confirmation, on the org selected: what the org runs as the
+    // records go in, read first — nothing, in an empty Developer Edition.
+    await crmStarter.getByTestId('btn-use-template').click();
+    await page.waitForSelector('[data-testid="quick-seed-confirm"]');
+    const asked = await bridge.waitForMessage('seed:automation', { timeout: 10_000 });
+    const objects = (asked.payload as { objects: string[] }).objects;
+    await respondToAll(page, 'seed:automation', 'seed:automation:response', {
+      orgId: org.id,
+      objects,
+      preview: {
+        org: org.alias,
+        objectsRead: objects,
+        objects: [],
+        emailsPerRecord: [],
+        limits: {
+          SingleEmail: { max: 15, remaining: 15 },
+          DailyWorkflowEmails: { max: 8040, remaining: 8040 },
+        },
+        alertsAsSingle: false,
+        bypasses: [],
+        bypassesHeld: [],
+        unread: [],
+        blinded: false,
+        conditionsNotRead: 0,
+      },
+    });
+    await page.waitForSelector('[data-testid="btn-quick-seed-start"]:enabled');
+    await blurFocus(page);
+    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS));
+
+    // Start seeding, half way: the launcher lists the run under way.
+    await page.getByTestId('btn-quick-seed-start').click();
+    const run = await bridge.waitForMessage('seed:execute', { timeout: 10_000 });
+    const operationId = String(run.id);
+    const total = CRM_STARTER_WRITES.reduce((sum, [, count]) => sum + count, 0);
+    await launcherBridge.stream([
+      {
+        type: 'operation:started',
+        payload: { operationId, module: 'seed', description: 'Seed data generation' },
+      },
+    ]);
+    await bridge.stream([
+      {
+        type: 'operation:progress',
+        payload: {
+          operationId,
+          percentage: 55,
+          processedRecords: 162,
+          totalRecords: total,
+          currentStep: 'Insert Opportunity',
+        },
+      },
+    ]);
+    await blurFocus(page);
+    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS));
+
+    // Its results, and what it created, kept to take it back. The launcher,
+    // told the org's last run filled it, moves on to a checkpoint of it.
+    await respondToAll(page, 'seed:execute', 'seed:execute:response', {
+      templateId: 'prebuilt-crm-starter',
+      operationId,
+      status: 'success',
+      objectResults: CRM_STARTER_WRITES.map(([objectApiName, recordsCreated]) => ({
+        objectApiName,
+        recordsCreated,
+        recordsFailed: 0,
+        createdIds: [],
+        errors: [],
+      })),
+      totalRecordsCreated: total,
+      totalRecordsFailed: 0,
+      duration: 41_000,
+      timestamp: FIXED_NOW.toISOString(),
+    });
+    await page.waitForSelector('[data-testid="quick-seed-results"]');
+    await bridge.waitForMessage('seed:removal:info', { timeout: 10_000 });
+    await respondToAll(page, 'seed:removal:info', 'seed:removal:info:response', {
+      info: {
+        runId: operationId,
+        targetOrgId: org.id,
+        startedAt: new Date(FIXED_NOW.getTime() - 41_000).toISOString(),
+        endedAt: FIXED_NOW.toISOString(),
+        created: total,
+        left: [...CRM_STARTER_WRITES]
+          .reverse()
+          .map(([objectApiName, count]) => ({ objectApiName, count })),
+      },
+    });
+    await page.waitForSelector('[data-testid="seed-removal"]');
+    await launcherBridge.stream([
+      { type: 'operation:completed', payload: { operationId, result: {} } },
+    ]);
+    await sendExtensionMessage(launcher, {
+      type: 'sidebar:lastRun',
+      payload: {
+        orgId: org.id,
+        run: {
+          id: operationId,
+          module: 'seed',
+          action: 'seed_execute',
+          outcome: 'success',
+          timestamp: FIXED_NOW.toISOString(),
+        },
+      },
+    });
+    await launcher.waitForSelector('[data-testid="sidepanel-take-checkpoint-hero"]');
+    await blurFocus(page);
+    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS));
+
+    // And the way back: what removing the run would delete from the org, the
+    // last object written first, with what the org runs as they go, read as
+    // the plan opens — nothing — and the org's alias to type.
+    await page.getByTestId('seed-removal-remove').click();
+    await page.waitForSelector('[data-testid="forge-removal-plan"]');
+    await bridge.waitForMessage('seed:remove:automation', { timeout: 10_000 });
+    const deleted = [...CRM_STARTER_WRITES].reverse().map(([objectApiName]) => objectApiName);
+    await respondToAll(page, 'seed:remove:automation', 'seed:remove:automation:response', {
+      runId: operationId,
+      automation: {
+        objectsRead: deleted,
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 25,
+        requests: 7,
+      },
+      steps: { setToDraft: [], delete: deleted },
+    });
+    await page.waitForSelector('[data-testid="seed-removal-automation-none"]');
+    frames.push(await besideFrame(launcher, page, FLOW_LAST_MS));
+
+    writeFileSync(path.resolve(SCREENSHOT_DIR, 'seed-flow.gif'), encodeGif(frames));
     stampGenerator();
   });
 });
