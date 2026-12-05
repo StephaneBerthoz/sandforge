@@ -66,6 +66,67 @@ describe('redactShortText', () => {
     );
   });
 
+  it('leaves the codes a text of several words holds, which the shapes of a long text took for a person', () => {
+    // A SIRET passes Luhn as every one does, a barcode of thirteen digits has
+    // the shape of a French social security number without its key, and an
+    // order, an invoice or a build number has ten digits or more.
+    const codes = [
+      'SIRET 732 829 320 00074',
+      'EAN 3017620422003',
+      'Commande 0123456789',
+      'Invoice 2024-000123-4567',
+      'Build 10.0.19045.3803',
+      '0612345678 mobile',
+      'Account no. 12345678901',
+    ];
+    for (const code of codes) {
+      expect(redactShortText(code, { known: KNOWN, digest, length: 80 }), code).toBe(code);
+      // What the rule keeps from: redact on its own rewrites each.
+      expect(redactText(code, { digest }), code).not.toBe(code);
+    }
+  });
+
+  it('replaces among other words what proves to be personal data, each where it stands', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    expect(redact('IBAN:FR7630006000011234567890189')).toBe('IBAN:[IBAN]');
+    expect(redact('NIR 1 85 05 78 006 084 91 on file')).toBe('NIR [SSN] on file');
+    expect(redact('SSN 123-45-6789')).toBe('SSN [SSN]');
+    expect(redact('Card 4111 1111 1111 1111 expired')).toBe('Card [CARD NUMBER] expired');
+    expect(redact('Call +33 7 12 34 56 78 today')).toMatch(/^Call \+3363998\d{4} today$/);
+    expect(redact('Write to jeanne.martinez@corp-sample.test')).toMatch(
+      /^Write to redacted-[0-9a-f]{8}@example\.invalid$/,
+    );
+    expect(redact('Spoke with Jeanne Martinez')).toBe('Spoke with Avery Lane');
+  });
+
+  it('takes a number with separators for the record’s phone where its digits are that phone’s', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    expect(redact('Mobile 04.98.76.54.32')).toBe('Mobile +33639981234');
+    expect(redact('04-98-76-54-32')).toBe('+33639981234');
+    // The same layout of a number the record does not hold stays as read.
+    expect(redact('Mobile 06.12.34.56.78')).toBe('Mobile 06.12.34.56.78');
+    expect(redact('555-123-4567')).toBe('555-123-4567');
+  });
+
+  it('looks for no value the run empties, nor one of fewer than three characters', () => {
+    // A state, a country and a city the run empties, a last name of two letters.
+    const known: KnownValue[] = [
+      { original: 'IT', masked: null },
+      { original: 'OR', masked: '' },
+      { original: 'Nice', masked: null },
+      { original: 'Li', masked: 'Avery' },
+    ];
+    for (const text of ['Head of IT', 'VP of sales or marketing', 'Nice to meet', 'Li Wei']) {
+      expect(redactShortText(text, { known, digest, length: 80 }), text).toBe(text);
+    }
+    // A field of two characters holding the code: written empty, it lost it.
+    expect(redactShortText('IT', { known, digest, length: 2 })).toBe('IT');
+    // What the rule keeps from: a long text's redaction takes each for the record's.
+    expect(redactText('Head of IT', { known, digest })).toBe('Head of [REDACTED]');
+  });
+
   it('holds what it writes to the field’s length, never cutting an address', () => {
     const written = redactShortText('Write to jeanne.martinez@corp-sample.test now', {
       known: KNOWN,

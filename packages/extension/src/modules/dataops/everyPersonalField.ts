@@ -247,8 +247,8 @@ export interface ShortTextCandidate extends EverythingCandidate {
  * The short texts of an object a copy in the mode `everything` reads for the
  * personal data they hold (Forge, Sync): each text field of one line
  * (`string`) a run writes that no rule names — neither the detector, the
- * org's classification nor the mode (`named`) —, redacted where it stands as
- * a long text is (`redactShortText`).
+ * org's classification nor the mode (`named`) —, what proves to be personal
+ * data in it replaced where it stands (`redactShortText`).
  *
  * A short text was copied as read whatever it held: the IBAN, the social
  * security number, the address or the name of the record's person typed in a
