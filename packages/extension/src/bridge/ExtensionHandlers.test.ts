@@ -1267,7 +1267,17 @@ describe('ExtensionHandlers', () => {
       const { send, answers } = withServices(showNotification);
       orgManager.addOrg(createTestImportResult().org);
       (getJsforceConnection as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-        query: vi.fn().mockResolvedValue({ records: [{ Id: '001x' }], totalSize: 1, done: true }),
+        // The backup reads who it reads the org as (`readAs.ts`): an admin
+        // with View All Data, so the step's summary says nothing of it.
+        query: vi
+          .fn()
+          .mockImplementation((soql: string) =>
+            Promise.resolve(
+              soql.includes('UserPermissionAccess')
+                ? { records: [{ PermissionsViewAllData: true }], totalSize: 1, done: true }
+                : { records: [{ Id: '001x' }], totalSize: 1, done: true },
+            ),
+          ),
         describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Id' }] }),
       });
 
