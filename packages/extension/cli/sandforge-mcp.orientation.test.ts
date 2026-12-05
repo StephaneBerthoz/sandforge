@@ -250,6 +250,64 @@ describe('sandforge-mcp: the tools an agent orients itself by', () => {
     await c.close();
   });
 
+  it('gives fifty orgs whole to a server held to one, the org it writes to among them', async () => {
+    const fifty = {
+      status: 0,
+      result: {
+        nonScratchOrgs: Array.from({ length: 50 }, (_, at) => ({
+          alias: `client-${String(at).padStart(2, '0')}-uat`,
+          username: `u${at}@example.invalid`,
+          isSandbox: true,
+        })),
+      },
+    };
+    const c = client(scripts({ code: 0, stdout: '', stderr: '' }), {
+      listOrgs: listOf(fifty),
+      writeOrgs: { kind: 'listed', orgs: ['client-29-uat'], setBy: ['--write-orgs'] },
+    });
+    await c.initialized();
+
+    const result = await c.call('orgs', {});
+    const orgs = result.structuredContent.orgs as Array<{ alias: string; allowed: boolean }>;
+
+    // Each org said what the person changes: cut, the list kept some orgs, not
+    // always the one the server writes to.
+    expect(result.structuredContent.truncated).toBeUndefined();
+    expect(orgs).toHaveLength(50);
+    expect(orgs.filter((org) => org.allowed).map((org) => org.alias)).toEqual(['client-29-uat']);
+    expect(textOf(result)).toContain('  client-29-uat: SandForge writes to it');
+    await c.close();
+  });
+
+  it('stops reading the orgs as the server stops, its close waiting for no sf', async () => {
+    let stoppedAt: number | undefined;
+    const listOrgs: OrgListReader = (stopping) =>
+      new Promise((resolve) => {
+        const end = () => resolve({ stdout: '', stderr: '', ended: { stopped: true } });
+        stopping?.addEventListener('abort', () => {
+          stoppedAt = Date.now();
+          end();
+        });
+        // A server that never stops it would wait for sf this long.
+        setTimeout(end, 5_000);
+      });
+    const c = client(scripts({ code: 0, stdout: '', stderr: '' }), { listOrgs });
+    await c.initialized();
+
+    const answer = c.request('tools/call', { name: 'orgs', arguments: {} });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const closing = Date.now();
+    const closed = await Promise.race([
+      c.close().then(() => 'closed'),
+      new Promise((resolve) => setTimeout(() => resolve('waiting for sf'), 2_000)),
+    ]);
+
+    expect(closed).toBe('closed');
+    expect(stoppedAt).toBeGreaterThanOrEqual(closing);
+    const refused = (await answer).result as unknown as CallResult;
+    expect(codeOf(refused)).toBe('ORGS_UNREAD');
+  }, 10_000);
+
   it('refuses orgs any argument, as every tool refuses one it does not read', async () => {
     const c = client(scripts({ code: 0, stdout: '', stderr: '' }), { listOrgs: listOf(LIST) });
     await c.initialized();

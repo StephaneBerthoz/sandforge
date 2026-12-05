@@ -135,7 +135,7 @@ import {
 import {
   ORGS_TOOL,
   RUNS_LEFT_TOOL,
-  orgsAnswer,
+  orgsCall,
   runsLeftArgs,
   runsLeftParts,
   sfOrgListReader,
@@ -2382,7 +2382,7 @@ export const TOOLS: readonly ServedTool[] = [
     name: 'orgs',
     readOnly: true,
     ...ORGS_TOOL,
-    run: () => ({ local: (context) => orgsAnswer(context.listOrgs, context.writeOrgs) }),
+    run: () => ({ local: orgsCall }),
   }),
   tool({
     name: 'seed_templates',

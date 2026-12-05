@@ -29,19 +29,28 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { open } from 'node:fs/promises';
 import { z } from 'zod';
-import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE, isDeveloperEdition } from '@sandforge/shared';
+import {
+  SF_CLI_INSTALL_URL,
+  SF_CLI_MISSING_MESSAGE,
+  isDeveloperEdition,
+  type InventoryRunState,
+} from '@sandforge/shared';
 import { readOutputFiles, type OutputFilePaths } from '../src/core/connection/sfOutputFiles.js';
 import { sfChildEnv, withoutPersonalDetails } from '../src/core/connection/sfEnvironment.js';
+import { leavesSome } from '../src/modules/audit/orgInventory.js';
 import { SF_ALIAS_RE } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { SF_MISSING } from './jsonFailure.js';
 import { answered, type ToolResult } from './mcpAnswerDigest.js';
+import { HOLD_SECONDS_DEFAULT } from './mcpRuns.js';
 import {
+  WRITE_REFUSAL_CODES,
   barredOfferOf,
   mayWriteTo,
   writeOrgsInstructions,
   type WriteOrgs,
 } from './mcpWriteOrgs.js';
+import { sfIsMissing } from './sfFailure.js';
 
 // ─── orgs ────────────────────────────────────────────────────────────────────
 
@@ -59,9 +68,10 @@ const ORG_LIST_LINE = `sf ${SF_ORG_LIST_ARGS.join(' ')}`;
 /**
  * How long the list may take: a CLI start, its files read, and a query of
  * the Dev Hub of each scratch org. `sf --version` alone took 13 s on a managed
- * laptop.
+ * laptop. No longer than a call holds its script: a client cancels a call
+ * after a minute, and a refusal given past it reaches no one.
  */
-const ORG_LIST_TIMEOUT_MS = 60_000;
+export const ORG_LIST_TIMEOUT_MS = HOLD_SECONDS_DEFAULT * 1000;
 
 /** The code of a list the CLI could not give, said with what it said. */
 export const ORGS_UNREAD = 'ORGS_UNREAD';
@@ -69,9 +79,11 @@ export const ORGS_UNREAD = 'ORGS_UNREAD';
 /** How a run of `sf org list` ended. */
 export type OrgListEnd =
   | { exitCode: number }
-  /** No `sf` on the PATH: Node says ENOENT, cmd.exe ends on 9009. */
+  /** No `sf` on the PATH, as `sfIsMissing` reads it: Node says ENOENT, cmd.exe says it knows none. */
   | { missing: true }
   | { timedOutAfterMs: number }
+  /** The server stopped as it ran: sf is stopped with it, or never started. */
+  | { stopped: true }
   /** It could not be started, nor its files made: the first line of why. */
   | { error: string };
 
@@ -82,8 +94,11 @@ export interface OrgListRun {
   ended: OrgListEnd;
 }
 
-/** Runs `sf org list` for `orgs`: the CLI's unless a test gives its own. */
-export type OrgListReader = () => Promise<OrgListRun>;
+/**
+ * Runs `sf org list` for `orgs`: the CLI's unless a test gives its own. It
+ * stops sf once `stopping` is aborted: a server that closes waits for no sf.
+ */
+export type OrgListReader = (stopping?: AbortSignal) => Promise<OrgListRun>;
 
 /** What runs `sf org list` sees and how long it may take; each defaults to this process's own. */
 export interface OrgListOptions {
@@ -116,7 +131,9 @@ function stopRun(child: ChildProcess, platform: NodeJS.Platform): void {
 async function listInto(
   paths: OutputFilePaths,
   options: Required<OrgListOptions>,
+  stopping: AbortSignal | undefined,
 ): Promise<OrgListEnd> {
+  if (stopping?.aborted) return { stopped: true };
   const out = await open(paths.stdout, 'w', 0o600);
   try {
     const err = await open(paths.stderr, 'w', 0o600);
@@ -127,6 +144,7 @@ async function listInto(
           if (settled) return;
           settled = true;
           clearTimeout(timer);
+          stopping?.removeEventListener('abort', stop);
           resolve(end);
         };
         const child = spawn('sf', [...SF_ORG_LIST_ARGS], {
@@ -139,19 +157,20 @@ async function listInto(
           settle({ timedOutAfterMs: options.timeoutMs });
           stopRun(child, options.platform);
         }, options.timeoutMs);
+        const stop = (): void => {
+          settle({ stopped: true });
+          stopRun(child, options.platform);
+        };
+        stopping?.addEventListener('abort', stop, { once: true });
         child.once('error', (error: NodeJS.ErrnoException) => {
           settle(
-            error.code === 'ENOENT'
+            sfIsMissing(error, options.platform)
               ? { missing: true }
               : { error: error.message.split('\n')[0] ?? '' },
           );
         });
         child.once('close', (code) => {
-          settle(
-            options.platform === 'win32' && code === 9009
-              ? { missing: true }
-              : { exitCode: code ?? FAILED_EXIT },
-          );
+          settle({ exitCode: code ?? FAILED_EXIT });
         });
       });
     } finally {
@@ -173,16 +192,24 @@ export function sfOrgListReader(options: OrgListOptions = {}): OrgListReader {
     platform: options.platform ?? process.platform,
     timeoutMs: options.timeoutMs ?? ORG_LIST_TIMEOUT_MS,
   };
-  return async () => {
+  return async (stopping) => {
     let ended: OrgListEnd = { error: 'it was not started' };
     try {
       const files = await readOutputFiles(async (paths) => {
-        ended = await listInto(paths, settled);
+        ended = await listInto(paths, settled, stopping);
       });
       if (files.failure !== undefined) {
         ended = {
           error: files.failure instanceof Error ? files.failure.message : String(files.failure),
         };
+      }
+      // cmd.exe, which starts sf.cmd, says on stderr it knows no sf, its
+      // exit code not always 9009: read as the other commands read it.
+      if (
+        'exitCode' in ended &&
+        sfIsMissing({ status: ended.exitCode, stderr: files.stderr }, settled.platform)
+      ) {
+        ended = { missing: true };
       }
       return { stdout: files.stdout, stderr: files.stderr, ended };
     } catch (err: unknown) {
@@ -207,17 +234,20 @@ export type OrgKind = 'scratch' | 'sandbox' | 'developerEdition' | 'production' 
  */
 export type OrgWrites = 'yes' | 'no' | 'ifNotProduction';
 
-/** An org as `orgs` answers it: never its username, its URL or its Id. */
+/**
+ * An org as `orgs` answers it: never its username, its URL or its Id. What
+ * the person changes for a write to an org the setting leaves out is said
+ * once for all of them, beside the list (`barred`): said for each org, it
+ * took a list of twenty aliases past what an answer gives whole.
+ */
 export interface OrgListed {
   alias: string;
   kind: OrgKind;
   writes: OrgWrites;
-  /** Why, in a sentence. */
+  /** Why, in a few words: what holds of every org of its verdict is said once, after the list. */
   why: string;
   /** Whether this server's setting lets a call write there (`--write-orgs`, `--read-only`). */
   allowed: boolean;
-  /** Of an org the setting leaves out, what the person changes for a write to run. */
-  barred?: string;
 }
 
 /** One entry of the CLI's list, as far as `orgs` reads it. */
@@ -349,43 +379,58 @@ export function orgListed(org: CliOrg, writeOrgs: WriteOrgs): OrgListed {
   const allowed = mayWriteTo(writeOrgs, org.alias);
   const base = { alias: org.alias, kind: org.kind, allowed };
   if (org.kind === 'production') {
+    // The codes differ by script (PRODUCTION_TARGET, the checkpoints' and the
+    // emptying's PRODUCTION), and some refuse even a read: none is named here.
     return {
       ...base,
       writes: 'no',
-      // The codes differ by script (PRODUCTION_TARGET, the checkpoints' and the
-      // emptying's PRODUCTION), and some refuse even a read: none is named here.
-      why:
-        `${KIND_WORDS.production}: every tool that writes refuses it once it has read its ` +
-        'Organization record, and nothing lifts that; a clone may read it as its source',
+      why: `${KIND_WORDS.production}, which every tool that writes refuses`,
     };
   }
-  const barred = barredOfferOf(writeOrgs, org.alias);
-  if (barred !== undefined) {
+  if (writeOrgs.kind !== 'any' && !allowed) {
+    const code =
+      writeOrgs.kind === 'listed' ? WRITE_REFUSAL_CODES.notListed : WRITE_REFUSAL_CODES.readOnly;
     return {
       ...base,
       writes: 'no',
-      why: `${KIND_WORDS[org.kind]}, which this server does not write to: ${barred}`,
-      barred,
+      why: `${KIND_WORDS[org.kind]}, which this server does not write to (${code})`,
     };
   }
   if (org.kind === 'unknown') {
     return {
       ...base,
       writes: 'ifNotProduction',
-      why:
-        `${KIND_WORDS.unknown}: a tool that writes reads its Organization record first, and ` +
-        'writes only to a sandbox, a scratch org or a Developer Edition org, refusing any ' +
-        'other, and one that will not say what it is',
+      why: `${KIND_WORDS.unknown}: a tool that writes reads its Organization record first`,
     };
   }
   return {
     ...base,
     writes: 'yes',
-    why:
-      `${KIND_WORDS[org.kind]}: a tool that writes there takes confirm "${org.alias}", given ` +
-      'once the person using you has agreed, after a dry run, a preview or a plan',
+    why: `${KIND_WORDS[org.kind]}: a tool that writes there takes confirm "${org.alias}"`,
   };
 }
+
+/** What holds of every org of a verdict, said once after the list where an org has it. */
+const VERDICT_WORDS = {
+  yes:
+    'A tool that writes takes confirm, the alias of its org exactly, given once the person ' +
+    'using you has agreed, after a dry run, a preview or a plan.',
+  production:
+    'A production org is refused by every tool that writes once it has read its Organization ' +
+    'record, and nothing lifts that; a clone may read it as its source.',
+  unknown:
+    "An org the CLI's files do not type was signed in to by an older CLI: a tool that writes " +
+    'reads its Organization record first, and writes only to a sandbox, a scratch org or a ' +
+    'Developer Edition org, refusing any other and one that will not say what it is.',
+} as const;
+
+/**
+ * sf reads each scratch org in its Dev Hub, even with `--skip-connection-status`:
+ * a Dev Hub that does not answer gives none, and sf drops every scratch org of
+ * it with a warning in its own log alone; without `--all`, it drops those that
+ * are not active.
+ */
+const SCRATCH_WORDS = 'A scratch org is listed only if its Dev Hub answered and said it is active';
 
 /** Whether SandForge writes to an org, in the words of its line. */
 const WRITES_WORDS: Readonly<Record<OrgWrites, string>> = {
@@ -424,6 +469,8 @@ function unreadAnswer(
   let why: string;
   if ('timedOutAfterMs' in ended) {
     why = `did not finish within ${Math.round(ended.timedOutAfterMs / 1000)} s`;
+  } else if ('stopped' in ended) {
+    why = 'was stopped as this server stopped';
   } else if ('error' in ended) {
     why = `could not be run (${said(ended.error) ?? 'no reason given'})`;
   } else {
@@ -449,10 +496,14 @@ function unreadAnswer(
 }
 
 /** What `orgs` answers: the orgs of the CLI, what each is, and whether SandForge writes there. */
-export async function orgsAnswer(read: OrgListReader, writeOrgs: WriteOrgs): Promise<ToolResult> {
+export async function orgsAnswer(
+  read: OrgListReader,
+  writeOrgs: WriteOrgs,
+  stopping?: AbortSignal,
+): Promise<ToolResult> {
   let run: OrgListRun;
   try {
-    run = await read();
+    run = await read(stopping);
   } catch (err: unknown) {
     run = {
       stdout: '',
@@ -475,16 +526,23 @@ export async function orgsAnswer(read: OrgListReader, writeOrgs: WriteOrgs): Pro
     writeOrgs.kind === 'listed'
       ? writeOrgs.orgs.filter((org) => !aliases.has(org) && !org.includes('@'))
       : [];
+  const has = (test: (org: OrgListed) => boolean): boolean => orgs.some(test);
+  // Said once for every org the setting leaves out, `<alias>` standing for each.
+  const barred = has((org) => !org.allowed) ? barredOfferOf(writeOrgs, '<alias>') : undefined;
   const lines = [
     `The orgs the Salesforce CLI holds, by alias, as ${ORG_LIST_LINE} reads them from its own ` +
-      "files: no org was called for them but a scratch org's Dev Hub, so a session an org " +
-      'refused since shows only once a tool reads it.',
+      'files: no org was called for them but the Dev Hub of each scratch org, so a session an ' +
+      `org has refused since shows only once a tool reads it. ${SCRATCH_WORDS}: one whose Dev ` +
+      'Hub is out of reach, or refuses its session, is missing here, counted nowhere.',
     ...(orgs.length === 0
       ? [
           'The CLI holds no org a tool can name. The person using you signs one in with ' +
             '"sf org login web --alias <alias>".',
         ]
       : orgs.map((org) => `  ${org.alias}: SandForge ${WRITES_WORDS[org.writes]} — ${org.why}.`)),
+    ...(has((org) => org.writes === 'yes') ? [VERDICT_WORDS.yes] : []),
+    ...(has((org) => org.kind === 'production') ? [VERDICT_WORDS.production] : []),
+    ...(has((org) => org.kind === 'unknown') ? [VERDICT_WORDS.unknown] : []),
     ...(notListed > 0
       ? [
           `${notListed} more org(s) of the CLI have no alias a tool takes, and are not listed: ` +
@@ -498,10 +556,12 @@ export async function orgsAnswer(read: OrgListReader, writeOrgs: WriteOrgs): Pro
             'every tool that writes.',
         ]
       : [writeOrgsInstructions(writeOrgs).trim()]),
+    ...(barred !== undefined ? [barred] : []),
     ...(absent.length > 0
       ? [
           `${absent.join(', ')}, which this server may write to, ${absent.length > 1 ? 'are' : 'is'} ` +
-            'not among the aliases above.',
+            'not among the aliases above. sf lists each org by the alias it was given last: an ' +
+            'older alias of an org listed above still names that org, and a call to it runs.',
         ]
       : []),
   ];
@@ -510,11 +570,21 @@ export async function orgsAnswer(read: OrgListReader, writeOrgs: WriteOrgs): Pro
     {
       orgs,
       notListed,
+      ...(barred !== undefined ? { barred } : {}),
       ...(absent.length > 0 ? { writeOrgsNotHeld: absent } : {}),
       read: ORG_LIST_LINE,
     },
     false,
   );
+}
+
+/** What a call of `orgs` answers, from what the server gives a tool: sf stops as the server stops. */
+export function orgsCall(context: {
+  listOrgs: OrgListReader;
+  writeOrgs: WriteOrgs;
+  stopping: AbortSignal;
+}): Promise<ToolResult> {
+  return orgsAnswer(context.listOrgs, context.writeOrgs, context.stopping);
 }
 
 /** How `tools/list` describes `orgs`. */
@@ -526,7 +596,7 @@ export const ORGS_TOOL = {
     'it (writes: yes, no, ifNotProduction), with why — a production org never, nor an org the ' +
     'server is started without (--write-orgs, --read-only: allowed says which). No username, ' +
     "no URL, no Id. Read from the CLI's own files: no org is called, but a scratch org's Dev " +
-    'Hub. Writes nothing.',
+    `Hub. ${SCRATCH_WORDS}. Writes nothing.`,
   args: z.strictObject({}),
 };
 
@@ -540,9 +610,10 @@ export const RUNS_LEFT_TOOL = {
   title: 'What SandForge left in an org',
   description:
     'What SandForge left in org, as this machine keeps it: each run of Seed, Forge, Sync, ' +
-    'Frozen, an environment or a mute that left records there, as sandforge audit --left ' +
-    '--json says it, with the call that takes it back (takeBack): run_remove, preview: true ' +
-    'first for a Seed or Forge run, then confirm; or the line a terminal takes it back by. ' +
+    'Frozen, sandforge users, an environment or a mute that left something there, as ' +
+    'sandforge audit --left --json says it, with the call that takes it back (takeBack): ' +
+    'run_remove, preview: true first for a Seed or Forge run, then confirm; or the line a ' +
+    'terminal takes it back by. ' +
     "Reads this machine, and asks sf for the org's id; reads no record, writes nothing.",
   args: z.strictObject({
     org: z
@@ -671,6 +742,8 @@ const leftRowSchema = z
     endedAt: z.string().optional(),
     state: z.string(),
     objects: z.array(z.object({ objectApiName: z.string(), left: z.number() }).loose()),
+    restoreLeft: z.number().optional(),
+    undeleteLeft: z.number().optional(),
     inFlightCall: z
       .object({ objectApiName: z.string(), rows: z.number(), at: z.string() })
       .loose()
@@ -717,14 +790,35 @@ function minute(at: string | undefined): string {
   return at !== undefined ? at.slice(0, 16).replace('T', ' ') : '-';
 }
 
-/** A one-line account of what a row left. */
+/**
+ * A one-line account of what a row left: its records, and of a Sync run the
+ * values it wrote over and the records it deleted that no removal gave back,
+ * in the audit's words. A Sync run that left those alone said nothing left.
+ */
 function rowWords(row: LeftRow): string {
-  const left = row.objects.map((object) => `${object.objectApiName} ${object.left}`).join(', ');
+  const objects = row.objects.map((object) => `${object.objectApiName} ${object.left}`);
+  const left = [
+    ...(objects.length > 0 ? [`left ${objects.join(', ')}`] : []),
+    ...(row.restoreLeft ? [`written over, values not given back: ${row.restoreLeft}`] : []),
+    ...(row.undeleteLeft
+      ? [`deleted, not brought back from the recycle bin: ${row.undeleteLeft}`]
+      : []),
+  ];
   return (
     `${row.module} ${row.runId}${row.surface !== undefined ? ` (${row.surface})` : ''}, ` +
     `${minute(row.startedAt)}, ${STATE_WORDS[row.state] ?? row.state}` +
-    (left !== '' ? `: left ${left}` : '')
+    (left.length > 0 ? `: ${left.join('; ')}` : '')
   );
+}
+
+/**
+ * Whether a row leaves something in the org, as the audit counts it and its
+ * exit code says it (`leavesSome`): a run that ended or stopped, whatever it
+ * left — records, a cut call, values written over —, not one running now nor
+ * one of the org before its refresh. Its state is the audit's own word.
+ */
+function rowLeavesSome(row: LeftRow): boolean {
+  return leavesSome({ state: row.state as InventoryRunState });
 }
 
 /** A run's run argument as `run_remove` takes it: one line, not starting with `-`. */
@@ -892,23 +986,21 @@ export function runsLeftSettled(
     else unreadRows++;
   }
   const taken = rows.map((row) => rowTakeBack(row, org, writeOrgs, platform));
-  const records = rows.reduce(
-    (sum, row) =>
-      row.state === 'beforeRefresh'
-        ? sum
-        : sum + row.objects.reduce((all, object) => all + object.left, 0),
+  // Counted as the audit's own lines count it, so that the count agrees with
+  // its exit code: a run running now left nothing yet, and a run whose cut
+  // call or values written over are all it left is still to take back.
+  const leaving = rows.filter(rowLeavesSome);
+  const records = leaving.reduce(
+    (sum, row) => sum + row.objects.reduce((all, object) => all + object.left, 0),
     0,
   );
-  const leaving = rows.filter(
-    (row) => row.state !== 'beforeRefresh' && row.objects.some((object) => object.left > 0),
-  ).length;
   const added = [
     `What SandForge left in ${org}, as this machine keeps it, newest first, each run with what ` +
       'takes it back:',
     ...taken.flatMap((each) => each.lines),
-    rows.length === 0
+    leaving.length === 0
       ? `Nothing left in ${org}, as this machine keeps it.`
-      : `Left: ${leaving} run(s), ${records} record(s).`,
+      : `Left: ${leaving.length} run(s), ${records} record(s).`,
     ...(unreadRows > 0
       ? [
           `${unreadRows} row(s) of the audit's answer could not be read here: its answer holds them.`,

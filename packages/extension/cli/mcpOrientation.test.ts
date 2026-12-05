@@ -11,10 +11,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import type { InventoryRow, OrgInventory } from '@sandforge/shared';
 import { commandOf, typedWord } from './invocation.js';
+import { fitsWhole } from './mcpAnswerDigest.js';
+import { HOLD_SECONDS_DEFAULT } from './mcpRuns.js';
 import { ANY_ORG, type WriteOrgs } from './mcpWriteOrgs.js';
+import { leftExitCode, leftJson, leftLines } from './sandforge-audit.js';
 import {
+  ORGS_TOOL,
   ORGS_UNREAD,
+  ORG_LIST_TIMEOUT_MS,
+  RUNS_LEFT_TOOL,
   orgsAnswer,
   readTypedWord,
   removalOfLine,
@@ -136,9 +143,7 @@ describe('orgs: what the CLI holds, by alias', () => {
         kind: 'production',
         writes: 'no',
         allowed: true,
-        why: expect.stringContaining(
-          'every tool that writes refuses it once it has read its Organization record',
-        ) as string,
+        why: expect.stringContaining('every tool that writes refuses') as string,
       },
       {
         alias: 'SB',
@@ -178,8 +183,13 @@ describe('orgs: what the CLI holds, by alias', () => {
     // Listed, but a production org: no setting lets a write there.
     expect(of('PROD')).toMatchObject({ kind: 'production', writes: 'no', allowed: true });
     expect(of('DEV')).toMatchObject({ writes: 'no', allowed: false });
-    expect(of('DEV')?.barred).toContain('so a write to DEV is refused (ORG_NOT_ALLOWED)');
-    expect(of('DEV')?.barred).toContain('adds it to --write-orgs');
+    expect(of('DEV')?.why).toContain('which this server does not write to (ORG_NOT_ALLOWED)');
+    // What the person changes is said once for every org the setting leaves out.
+    expect(of('DEV')?.barred).toBeUndefined();
+    expect(result.structuredContent.barred).toContain(
+      'so a write to <alias> is refused (ORG_NOT_ALLOWED)',
+    );
+    expect(result.structuredContent.barred).toContain('adds it to --write-orgs');
     // Not typed by its files, and not listed either: the setting decides first.
     expect(of('OLD')).toMatchObject({ writes: 'no', allowed: false });
     expect(result.structuredContent.writeOrgsNotHeld).toEqual(['GONE']);
@@ -189,14 +199,80 @@ describe('orgs: what the CLI holds, by alias', () => {
     );
   });
 
+  it('says an alias of the setting the list does not show may be an older alias of an org it lists, which a call still takes', async () => {
+    // sf lists each org by the alias given it last: DEV, given before SB to
+    // the same org, is not in the list, and a call to DEV runs.
+    const result = await orgsAnswer(ran(LIST), listed(['DEV-FIRST']));
+
+    expect(result.structuredContent.writeOrgsNotHeld).toEqual(['DEV-FIRST']);
+    expect(textOf(result)).toContain(
+      'sf lists each org by the alias it was given last: an older alias of an org listed above ' +
+        'still names that org, and a call to it runs.',
+    );
+    const free = await orgsAnswer(ran(LIST), ANY_ORG);
+    expect(textOf(free)).not.toContain('an older alias');
+  });
+
+  it('says a scratch org is listed only if its Dev Hub answered and said it is active, in its answer and its description', async () => {
+    // sf drops every scratch org of a Dev Hub that does not answer, with a
+    // warning in its log alone; and, without --all, every one not active.
+    const words =
+      'A scratch org is listed only if its Dev Hub answered and said it is active: one whose ' +
+      'Dev Hub is out of reach, or refuses its session, is missing here, counted nowhere.';
+    const result = await orgsAnswer(ran(LIST), ANY_ORG);
+
+    expect(textOf(result)).toContain(words);
+    expect(ORGS_TOOL.description).toContain(
+      'A scratch org is listed only if its Dev Hub answered and said it is active.',
+    );
+  });
+
   it('writes to no org of a read-only server, each refused READ_ONLY', async () => {
     const result = await orgsAnswer(ran(LIST), READ_ONLY);
     const orgs = result.structuredContent.orgs as Array<Record<string, unknown>>;
 
     for (const org of orgs) expect(org.writes, String(org.alias)).toBe('no');
-    expect(orgs.find((org) => org.alias === 'SB')?.barred).toContain('refused (READ_ONLY)');
+    expect(orgs.find((org) => org.alias === 'SB')?.why).toContain('(READ_ONLY)');
+    expect(result.structuredContent.barred).toContain('refused (READ_ONLY)');
     expect(textOf(result)).toContain('This server writes to no org');
   });
+
+  /** The CLI's list of fifty orgs, `client-00-uat` to `client-49-uat`, each with `over`. */
+  const fifty = (over: Record<string, unknown>) => ({
+    status: 0,
+    result: {
+      nonScratchOrgs: Array.from({ length: 50 }, (_, at) =>
+        entry({
+          alias: `client-${String(at).padStart(2, '0')}-uat`,
+          username: `u${at}@example.invalid`,
+          ...over,
+        }),
+      ),
+    },
+  });
+
+  it.each([
+    ['held to one org', listed(['client-29-uat'])],
+    ['read-only', READ_ONLY],
+    ['free', ANY_ORG],
+  ] as const)(
+    'gives each of fifty orgs whole within an answer of a server %s, what the person changes said once',
+    async (_, writeOrgs) => {
+      // Sandboxes, and orgs an older CLI signed in to, whose why is the longest.
+      for (const over of [{ isSandbox: true }, {}]) {
+        const result = await orgsAnswer(ran(fifty(over)), writeOrgs);
+        const text = textOf(result);
+        const json = JSON.stringify(result.structuredContent);
+
+        expect(fitsWhole(result), `${Buffer.byteLength(text)} / ${Buffer.byteLength(json)}`).toBe(
+          true,
+        );
+        expect((result.structuredContent.orgs as unknown[]).length).toBe(50);
+        expect(text.split('To write to ').length - 1).toBe(writeOrgs.kind === 'any' ? 0 : 1);
+        expect(json.split('To write to ').length - 1).toBe(writeOrgs.kind === 'any' ? 0 : 1);
+      }
+    },
+  );
 
   it('answers a CLI that holds no org with an empty list, and the line that signs one in', async () => {
     const result = await orgsAnswer(
@@ -328,8 +404,63 @@ describe.skipIf(process.platform === 'win32')(
       expect(failed.ended).toEqual({ exitCode: 1 });
       expect(failed.stdout).toContain('"name":"X"');
     }, 20_000);
+
+    it('says sf is missing where cmd.exe knows no sf, whatever code it ends on, as sfIsMissing reads its stderr', async () => {
+      // On Windows sf is sf.cmd, which cmd.exe starts: one that knows no sf says
+      // so on stderr, and its exit code is not always 9009.
+      writeFileSync(
+        join(bin, 'sf'),
+        '#!/bin/sh\n' +
+          `printf '%s\\n' "'sf' is not recognized as an internal or external command," >&2\n` +
+          "printf '%s\\n' 'operable program or batch file.' >&2\n" +
+          'exit 1\n',
+      );
+      chmodSync(join(bin, 'sf'), 0o755);
+      const env = { PATH: bin, HOME: folder };
+
+      const windows = await sfOrgListReader({ env, platform: 'win32' })();
+      const answer = await orgsAnswer(() => Promise.resolve(windows), ANY_ORG);
+      // The same words on another system are no sign of a missing sf.
+      const linux = await sfOrgListReader({ env, platform: 'linux' })();
+
+      expect(windows.ended).toEqual({ missing: true });
+      expect((answer.structuredContent.refusal as { code: string }).code).toBe('SF_MISSING');
+      expect(linux.ended).toEqual({ exitCode: 1 });
+    }, 20_000);
+
+    it('stops sf as the server stops, and says so; a server already stopped never starts it', async () => {
+      const done = join(folder, 'done');
+      writeFileSync(
+        join(bin, 'sf'),
+        `#!/bin/sh\n/bin/sleep 1\necho done > '${done}'\nprintf '%s\\n' '{}'\n`,
+      );
+      chmodSync(join(bin, 'sf'), 0o755);
+      const env = { PATH: bin, HOME: folder };
+      const stopping = new AbortController();
+      setTimeout(() => stopping.abort(), 100);
+
+      const started = Date.now();
+      const run = await sfOrgListReader({ env })(stopping.signal);
+      const took = Date.now() - started;
+      const answer = await orgsAnswer(() => Promise.resolve(run), ANY_ORG);
+      const before = await sfOrgListReader({ env })(AbortSignal.abort());
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+
+      expect(run.ended).toEqual({ stopped: true });
+      expect(took).toBeLessThan(900);
+      expect(textOf(answer)).toContain('was stopped as this server stopped');
+      // Stopped, sf never wrote what it would have once its second was up.
+      expect(existsSync(done)).toBe(false);
+      expect(before.ended).toEqual({ stopped: true });
+    }, 20_000);
   },
 );
+
+describe('orgs: how long sf may take', () => {
+  it('gives sf less time than a call holds its script, so its refusal comes before a client cancels the call', () => {
+    expect(ORG_LIST_TIMEOUT_MS).toBeLessThanOrEqual(HOLD_SECONDS_DEFAULT * 1000);
+  });
+});
 
 describe('runs_left: a take-back line read back', () => {
   const WORDS = [
@@ -628,6 +759,20 @@ describe('runs_left: the answer', () => {
     expect(said).toContain('Reports -> In this org lists them with these.');
   });
 
+  it('names every kind of run the audit lists, those of sandforge users among them', () => {
+    for (const kind of [
+      'Seed',
+      'Forge',
+      'Sync',
+      'Frozen',
+      'sandforge users',
+      'environment',
+      'mute',
+    ]) {
+      expect(RUNS_LEFT_TOOL.description, kind).toContain(kind);
+    }
+  });
+
   it('leaves a refusal or a failure of the audit as any tool answers it, an error', () => {
     const refused = {
       tool: 'sandforge-audit',
@@ -638,5 +783,123 @@ describe('runs_left: the answer', () => {
 
     expect(runsLeftParts('DEV', 2, before, ANY_ORG, 'linux')).toBe(before);
     expect(runsLeftSettled('DEV', 2, refused, ANY_ORG)).toBeUndefined();
+  });
+});
+
+describe('runs_left: what is left, counted as the audit counts it', () => {
+  /** A row of the inventory, as the audit reads it on this machine. */
+  const inventoryRow = (over: Partial<InventoryRow> = {}): InventoryRow => ({
+    kind: 'seed',
+    module: 'seed',
+    surface: 'cli',
+    runId: 'seed-1',
+    startedAt: '2026-12-01T10:00:00.000Z',
+    state: 'ended',
+    objects: [{ objectApiName: 'Contact', left: 2 }],
+    takeBack: {
+      command: {
+        tool: 'seed',
+        words: ['--remove', '/j/seed-runs/seed-1.ndjson', '--target', 'DEV', '--preview'],
+      },
+    },
+    ...over,
+  });
+
+  /** A Sync run's row, of which nothing but `over` is left. */
+  const syncRow = (runId: string, over: Partial<InventoryRow>): InventoryRow =>
+    inventoryRow({
+      kind: 'sync',
+      module: 'sync',
+      runId,
+      objects: [],
+      takeBack: {
+        command: {
+          tool: 'sync',
+          words: ['--remove', `/j/sync-runs/${runId}.ndjson`, '--target', 'DEV'],
+        },
+      },
+      ...over,
+    });
+
+  /**
+   * What the audit says of `rows` — its exit code, its lines, the line that
+   * counts what is left — and what runs_left says of its `--json` answer.
+   */
+  const both = (rows: InventoryRow[]) => {
+    const inventory: OrgInventory = {
+      readAt: '2026-12-05T10:00:00.000Z',
+      rows,
+      notTracked: [],
+      unread: [],
+      panelRead: false,
+      organizationIdKnown: true,
+    };
+    const code = leftExitCode(inventory);
+    const audit = leftLines(inventory, 'DEV', '/j');
+    const count = audit.find((line) => /^(Left: |Nothing left in )/.test(line));
+    const settled = runsLeftSettled('DEV', code, leftJson(inventory, 'DEV'), ANY_ORG, 'linux');
+    if (!count || !settled) throw new Error('the audit or runs_left said no count');
+    return { code, audit: audit.join('\n'), count, said: settled.added };
+  };
+
+  it('says nothing is left of a run still running, as the audit and its exit 0 say', () => {
+    const { code, count, said } = both([
+      inventoryRow({ state: 'running', takeBack: { none: 'running' } }),
+    ]);
+
+    expect(code).toBe(0);
+    expect(count).toBe('Nothing left in DEV, as this machine keeps it.');
+    expect(said).toContain(count);
+    expect(said.join('\n')).not.toMatch(/^Left: /m);
+  });
+
+  it('counts a run whose cut call is all it left, as the audit and its exit 1 do', () => {
+    const { code, count, said } = both([
+      inventoryRow({
+        state: 'unfinished',
+        objects: [],
+        inFlightCall: { objectApiName: 'Task', rows: 20, at: '2026-12-01T10:03:00.000Z' },
+        takeBack: {
+          command: {
+            tool: 'seed',
+            words: ['--remove', '/j/seed-runs/seed-1.ndjson', '--target', 'DEV', '--sweep-list'],
+          },
+        },
+      }),
+    ]);
+
+    expect(code).toBe(1);
+    expect(count).toBe('Left: 1 run(s), 0 record(s).');
+    expect(said).toContain(count);
+  });
+
+  it('counts a Sync run that left values written over or records deleted alone, and names what it left, as the audit does', () => {
+    const { code, audit, count, said } = both([
+      syncRow('sync-1', { restoreLeft: 7 }),
+      syncRow('sync-2', { undeleteLeft: 3 }),
+    ]);
+    const words = said.join('\n');
+
+    expect(code).toBe(1);
+    expect(count).toBe('Left: 2 run(s), 0 record(s).');
+    expect(said).toContain(count);
+    for (const left of [
+      'written over, values not given back: 7',
+      'deleted, not brought back from the recycle bin: 3',
+    ]) {
+      expect(audit, left).toContain(left);
+      expect(words, left).toContain(left);
+    }
+  });
+
+  it('says nothing is left of a run written before the refresh, as the audit and its exit 0 say', () => {
+    const { code, count, said } = both([
+      inventoryRow({ state: 'beforeRefresh', takeBack: { none: 'beforeRefresh' } }),
+    ]);
+
+    expect(code).toBe(0);
+    expect(count).toBe('Nothing left in DEV, as this machine keeps it.');
+    expect(said).toContain(count);
+    expect(said.join('\n')).not.toMatch(/^Left: /m);
   });
 });
