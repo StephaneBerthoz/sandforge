@@ -586,8 +586,13 @@ describe('a seed from the command line', () => {
 
     await main(argv(2, '--dry-run', '--json', '--mute-automation'));
 
-    const summary = JSON.parse(stdout.join('')) as { wouldBeRefused?: string[] };
-    expect(summary.wouldBeRefused).toEqual([
+    const summary = JSON.parse(stdout.join('')) as {
+      wouldBeRefused?: string[];
+      wouldBeRefusedCodes?: string[];
+    };
+    // The production org first, which a real run is refused for before its mute.
+    expect(summary.wouldBeRefusedCodes?.[0]).toBe('PRODUCTION_TARGET');
+    expect(summary.wouldBeRefused?.slice(1)).toEqual([
       'The target is a production org: its automation is never muted there, whatever the ' +
         'setting says. Nothing was assigned; run without the option.',
     ]);
