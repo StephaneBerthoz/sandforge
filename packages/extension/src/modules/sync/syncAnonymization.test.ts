@@ -202,6 +202,49 @@ describe('syncAnonymizedFieldsOf', () => {
     expect(names).toContain('FirstName');
     expect(selected.matchedAsRead).toEqual(['LastName', 'Email']);
   });
+
+  it('names as written as read a personal field the target holds unique, which a write may match on, rather than copying it unsaid', () => {
+    // The detector does not name a key by the words of its API name, nor by
+    // a French social security number: the run writes it as the source holds
+    // it, and the plan says so.
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Id', type: 'id', createable: false },
+        { name: 'Customer_SSN__c', type: 'string', createable: true, length: 11, unique: true },
+        { name: 'NIR__c', type: 'string', createable: true, length: 15, unique: true },
+        { name: 'Passport_Number__c', type: 'string', createable: true, length: 20 },
+        { name: 'Ext_Email__c', type: 'email', createable: true, length: 80 },
+      ],
+    });
+
+    const selected = syncAnonymizedFieldsOf(contactConfig(), target, new Map(), 'Ext_Email__c');
+
+    expect(selected.fields.map((field) => field.name)).toEqual(['Passport_Number__c']);
+    expect(selected.keysAsRead).toEqual(['Customer_SSN__c', 'NIR__c']);
+    expect(selected.matchedAsRead).toEqual(['Ext_Email__c']);
+  });
+
+  it('names among the match fields a unique key the write matches on, whatever named it', () => {
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Customer_SSN__c', type: 'string', createable: true, length: 11, unique: true },
+        { name: 'LastName', type: 'string', createable: true, length: 80 },
+      ],
+    });
+
+    const selected = syncAnonymizedFieldsOf(
+      contactConfig({ externalIdField: 'Customer_SSN__c' }),
+      target,
+      new Map(),
+      'Customer_SSN__c',
+    );
+
+    expect(selected.matchedAsRead).toEqual(['Customer_SSN__c']);
+    expect(selected.keysAsRead).toBeUndefined();
+    expect(selected.fields.map((field) => field.name)).toEqual(['LastName']);
+  });
 });
 
 describe('anonymizeSyncRow', () => {
@@ -420,6 +463,30 @@ describe('SyncRunAnonymizer', () => {
     expect(run.report(false).values).toBeUndefined();
   });
 
+  it('reports by object the unique fields it wrote as read, beside the match fields', async () => {
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Customer_SSN__c', type: 'string', createable: true, length: 11, unique: true },
+        { name: 'Ext_Email__c', type: 'email', createable: true, length: 80 },
+        { name: 'LastName', type: 'string', createable: true, length: 80 },
+      ],
+    });
+    const run = await SyncRunAnonymizer.begin(
+      { mode: 'everything', salt: async () => ({ salt: SALT, source: 'file' }) },
+      ['Contact'],
+    );
+    const written = [{ Customer_SSN__c: '123-45-6789', Ext_Email__c: 'a@b.test', LastName: 'X' }];
+    run.anonymize(contactConfig(), target, 'Ext_Email__c', written);
+
+    expect(written[0].Customer_SSN__c).toBe('123-45-6789');
+    expect(run.report(false)).toMatchObject({
+      fields: { Contact: ['LastName'] },
+      matchedAsRead: { Contact: 'Ext_Email__c' },
+      keysAsRead: { Contact: ['Customer_SSN__c'] },
+    });
+  });
+
   it('refuses an object the target would not describe: which of its fields are personal cannot be told', async () => {
     const run = await SyncRunAnonymizer.begin(undefined, ['Contact']);
     expect(() => run.anonymize(contactConfig(), null, 'Id', rows())).toThrow(
@@ -442,6 +509,24 @@ describe('syncAnonymizationLines', () => {
     );
     expect(lines).toContain(
       "  Lead.Ext_Email__c: personal, written as read: the write matches the target's records on it",
+    );
+  });
+
+  it('names each unique field written as read, as a key a write may match on', () => {
+    const lines = syncAnonymizationLines({
+      fields: { Contact: ['Phone'] },
+      keysAsRead: { Contact: ['Customer_SSN__c', 'NIR__c'], Lead: ['Badge_Number__c'] },
+      saltFingerprint: 'a1b2c3d4e5f6',
+      saltSource: 'file',
+    });
+
+    expect(lines).toContain(
+      '  Contact.Customer_SSN__c, Contact.NIR__c: personal, written as read: the target holds ' +
+        'them unique, keys a write may match on',
+    );
+    expect(lines).toContain(
+      '  Lead.Badge_Number__c: personal, written as read: the target holds it unique, a key a ' +
+        'write may match on',
     );
   });
 
