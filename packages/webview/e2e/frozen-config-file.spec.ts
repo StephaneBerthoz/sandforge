@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import { clipboardText } from './helpers/clipboard';
 import { QA_SANDBOX } from './fixtures';
 
 /**
@@ -206,7 +207,7 @@ test.describe('Frozen — the configuration as a file, the dataset as code', () 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByTestId('frozen-load-as-code-code-yaml').click();
     await expect(page.getByTestId('frozen-load-as-code-code-yaml-copied')).toHaveText('Copied');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CODE.yaml);
+    expect(await clipboardText(page)).toBe(CODE.yaml);
     const shown = await checkAccessibility(page);
     expect(shown.violations, formatViolations(shown.violations)).toEqual([]);
   });

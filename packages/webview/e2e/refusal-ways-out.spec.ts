@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { FORGE_SAMPLE_DEFAULTS } from '@sandforge/shared';
 import { MockBridge } from './helpers';
+import { clipboardText } from './helpers/clipboard';
 import { DEV_SANDBOX, QA_SANDBOX } from './fixtures';
 import { daysFromNow, listEntry, readyCheckpoint, scopeAnswer } from './fixtures/checkpoints';
 import {
@@ -382,7 +383,7 @@ test.describe('Seed Clone of an object the target does not show', () => {
     await expect(copy).toHaveText("Copy for the target's admin");
     await copy.click();
     await expect(page.getByTestId('clone-admin-copy-copied')).toHaveText('Copied');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    expect(await clipboardText(page)).toBe(
       [
         `Changes to make in the Setup of ${DEV_SANDBOX.alias} for SandForge to write the records of these objects there:`,
         '',
@@ -427,7 +428,7 @@ test.describe('Autopilot’s objects the target lacks or will not let be created
     const heading = `Changes to make in the Setup of ${QA_SANDBOX.alias} for SandForge to write the records of these objects there:`;
     const warranty =
       '- Give the user SandForge writes as Create on Warranty__c (Setup > their profile or a permission set > Object Settings > Warranty__c).';
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    expect(await clipboardText(page)).toBe(
       [
         heading,
         '',
@@ -439,9 +440,7 @@ test.describe('Autopilot’s objects the target lacks or will not let be created
     await page.getByTestId('object-search-input').fill('Warranty');
     await expect(copy).toHaveText("Copy for the target's admin what the objects shown need (1)");
     await copy.click();
-    await expect
-      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-      .toBe([heading, '', warranty].join('\n'));
+    await expect.poll(() => clipboardText(page)).toBe([heading, '', warranty].join('\n'));
   });
 });
 
@@ -491,7 +490,7 @@ test.describe('a Frozen load’s preview of objects it would not send', () => {
     await expect(copy).toHaveText("Copy for the target's admin");
     await copy.click();
     await expect(page.getByTestId('frozen-preview-admin-copy-copied')).toHaveText('Copied');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    expect(await clipboardText(page)).toBe(
       [
         `Changes to make in the Setup of ${QA_SANDBOX.alias} for SandForge to write the records of these objects there:`,
         '',
@@ -1060,7 +1059,7 @@ test.describe('Forge Review’s metadata differences', () => {
     await expect(copy).toHaveText("Copy for the target's admin");
     await copy.click();
     await expect(page.getByTestId('metadata-admin-copy-copied')).toHaveText('Copied');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(METADATA_ADMIN_COPY);
+    expect(await clipboardText(page)).toBe(METADATA_ADMIN_COPY);
   });
 
   test('offers no copy when no difference asks a grant', async ({ page }) => {
@@ -1101,7 +1100,7 @@ test.describe('Forge Review of the whole org, what it leaves out for rights', ()
     await expect(copy).toHaveText('Copy the changes for the admins');
     await copy.click();
     await expect(page.getByTestId('left-out-admin-copy-copied')).toHaveText('Copied');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(LEFT_OUT_ADMIN_COPY);
+    expect(await clipboardText(page)).toBe(LEFT_OUT_ADMIN_COPY);
   });
 });
 
