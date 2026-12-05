@@ -330,3 +330,123 @@ describe('AutomationPage before the rules of pipeline steps are here', () => {
     expect(watch.seen).not.toContain('taken away');
   });
 });
+
+/** A pipeline whose one step, a Delay, reads none of the rules. */
+const WAITS_A_LITTLE: PipelineDefinition = {
+  ...WAITS_FOR_NOTHING,
+  id: 'pipeline-2',
+  name: 'Wait a little',
+  steps: [
+    {
+      id: 'step-delay',
+      name: 'Delay',
+      type: 'delay',
+      config: { seconds: 5 },
+      continueOnError: false,
+    },
+  ],
+};
+
+/** The pipeline the panel keeps, as it would reopen on it. */
+function keptPipeline(): PipelineDefinition | undefined {
+  return mockKept?.automationPipeline as PipelineDefinition | undefined;
+}
+
+/** The names of the steps on the canvas, in its order. */
+function canvasSteps(): string[] {
+  return [...screen.getByTestId('pipeline-canvas').querySelectorAll('li')].map(
+    (step) => step.querySelector('.font-medium')?.textContent ?? '',
+  );
+}
+
+describe('AutomationPage edits made while a step waits for the rules of pipeline steps', () => {
+  it('keeps each step picked before they are here, in the order picked and under a name of its own', async () => {
+    const { AutomationPage, loader, arrival } = await openPage(undefined, {});
+    await show(
+      <Suspense fallback={<p data-testid="page-waiting" />}>
+        <AutomationPage />
+      </Suspense>,
+    );
+    for (const type of ['approval', 'approval', 'delay']) {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(`palette-${type}`));
+      });
+    }
+
+    await act(async () => {
+      arrival.release();
+      await loader.loadStepRules();
+    });
+    await waitFor(() => expect(canvasSteps()).toHaveLength(3));
+    expect(keptPipeline()?.steps.map((step) => [step.type, step.name])).toEqual([
+      ['approval', 'Approval'],
+      ['approval', 'Approval 2'],
+      ['delay', 'Delay'],
+    ]);
+    expect(canvasSteps()).toEqual(['Approval', 'Approval 2', 'Delay']);
+    expect(pageShown()).toBe(true);
+  });
+
+  it('keeps a pipeline renamed while a step picked for it waits, and the step with it', async () => {
+    const { AutomationPage, loader, arrival } = await openPage(
+      { automationPipeline: WAITS_A_LITTLE },
+      {},
+    );
+    await show(
+      <Suspense fallback={<p data-testid="page-waiting" />}>
+        <AutomationPage />
+      </Suspense>,
+    );
+    expect(pageShown()).toBe(true);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('palette-approval'));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('pipeline-name-input'), {
+        target: { value: 'Renamed' },
+      });
+    });
+
+    await act(async () => {
+      arrival.release();
+      await loader.loadStepRules();
+    });
+    await waitFor(() => expect(canvasSteps()).toHaveLength(2));
+    expect(keptPipeline()?.name).toBe('Renamed');
+    expect(keptPipeline()?.steps.map((step) => step.type)).toEqual(['delay', 'approval']);
+    expect((screen.getByTestId('pipeline-name-input') as HTMLInputElement).value).toBe('Renamed');
+    expect(canvasSteps()).toEqual(['Delay', 'Approval']);
+  });
+
+  it('leaves a pipeline opened while a step picked for another waits as it was saved', async () => {
+    const waitsAgain: PipelineDefinition = { ...WAITS_A_LITTLE, id: 'pipeline-3', name: 'Again' };
+    const { AutomationPage, loader, arrival } = await openPage(
+      { automationPipeline: WAITS_A_LITTLE },
+      { 'pipeline:list': { pipelines: [WAITS_A_LITTLE, waitsAgain] } },
+    );
+    await show(
+      <Suspense fallback={<p data-testid="page-waiting" />}>
+        <AutomationPage />
+      </Suspense>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('open-pipeline-btn'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('palette-approval'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('saved-pipeline-pipeline-3'));
+    });
+    expect(keptPipeline()?.id).toBe('pipeline-3');
+
+    await act(async () => {
+      arrival.release();
+      await loader.loadStepRules();
+    });
+    expect(keptPipeline()?.id).toBe('pipeline-3');
+    expect(keptPipeline()?.steps.map((step) => step.type)).toEqual(['delay']);
+    expect(canvasSteps()).toEqual(['Delay']);
+    expect(screen.queryByTestId('pipeline-unsaved')).toBeNull();
+  });
+});

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, startTransition } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type {
@@ -1462,34 +1462,52 @@ export function useAutomationPageData(): AutomationPageData {
     requestSwitch({ kind: 'install', templateId: tpl.id });
   };
 
+  /** How many steps picked under Steps wait for the rules of pipeline steps. */
+  const stepsWaiting = useRef(0);
+
   // A step picked under Steps before any pipeline is open starts one with it,
   // as Create Pipeline would: the click was dropped without a word, beside a
   // canvas that told the reader to drag the step.
   const handleAddStep = (type: PipelineStepType) => {
     if (paletteBlocker(type) !== undefined) return;
-    const current = pipeline ?? emptyPipeline();
-    const newStep = {
-      id: crypto.randomUUID(),
-      name: newStepName(
-        type,
-        current.steps.map((step) => step.name),
-        t,
-      ),
-      type,
-      config: {},
-      continueOnError: false,
-    };
-    const added = (): void =>
-      setPipeline({
-        ...current,
-        steps: [...current.steps, newStep],
-        updatedAt: new Date().toISOString(),
+    const id = crypto.randomUUID();
+    const pickedFor = pipeline?.id;
+    // Added to the pipeline as it is when the step comes, named against the
+    // steps it has then; never to another pipeline opened in its place.
+    const add = (): void =>
+      setPipeline((open) => {
+        if (pickedFor !== undefined && open?.id !== pickedFor) return open;
+        const current = open ?? emptyPipeline();
+        const newStep = {
+          id,
+          name: newStepName(
+            type,
+            current.steps.map((step) => step.name),
+            t,
+          ),
+          type,
+          config: {},
+          continueOnError: false,
+        };
+        return {
+          ...current,
+          steps: [...current.steps, newStep],
+          updatedAt: new Date().toISOString(),
+        };
       });
     // A step whose verdict reads the rules of pipeline steps, picked before
-    // they are here, comes with its verdict once they are: the page stays as
-    // it is meanwhile, where a render that waited would have taken it away.
-    if (readsStepRules(type) && loadedStepRules() === undefined) startTransition(added);
-    else added();
+    // they are here, comes with its verdict once they are, and each step
+    // picked after it comes after it: the page stays as it is meanwhile,
+    // where a render that waited would have taken it away. Such a step was
+    // added in a transition, to the pipeline of the click: the next edit,
+    // made to the pipeline on screen, took the step back without a word.
+    if (loadedStepRules() === undefined && (readsStepRules(type) || stepsWaiting.current > 0)) {
+      stepsWaiting.current += 1;
+      whenStepRules(() => {
+        stepsWaiting.current -= 1;
+        add();
+      });
+    } else add();
   };
 
   const handleRemoveStep = (stepId: string) => {
