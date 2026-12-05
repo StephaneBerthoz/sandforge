@@ -800,10 +800,21 @@ test('the publish is bounded, retried, and confirmed against the Marketplace', (
 
   // The job limit has to hold the worst case, not the usual one: a runner kill
   // mid-poll leaves the tag pushed and the release a draft with no error said.
-  // Everything before the publish measured 6.2 minutes on a real release run;
-  // ten leaves room for a slower validate and for the Chromium the render of
-  // the pages needs, downloaded by the job before it validates.
-  const beforePublishSeconds = 10 * 60;
+  // Everything before the publish once measured 6.2 minutes, on the last
+  // release run of this workflow (9 September, Validate in 195 s); releases
+  // have been published from a maintainer's machine since, and the suite has
+  // grown. CI measures it now: on the ubuntu leg of run 47186509165 (3
+  // December) the gates `pnpm validate` runs took 851 + 161 + 921 s, the unit
+  // tests run twice there, and its Package job packaged and checked the VSIX
+  // in 66 + 9 s. Chromium, which the job downloads without a cache before it
+  // validates, took a shard up to ten minutes on a cache miss (ci.yml). That
+  // is 2 608 s; 45 minutes leaves room for a slower runner.
+  const measuredBeforePublish = 851 + 161 + 921 + 66 + 9 + 10 * 60;
+  const beforePublishSeconds = 45 * 60;
+  assert.ok(
+    measuredBeforePublish <= beforePublishSeconds,
+    `the release counts ${beforePublishSeconds} s before its publish, under the ${measuredBeforePublish} s CI measured`,
+  );
   const attempts = Number(
     steps[publish].body
       .match(/for\s+\w+\s+in\s+([\d\s]+);/)?.[1]

@@ -37,14 +37,21 @@ jobs:
     # out of reach of anything but this job: it deploys from master only, and
     # every run waits for the maintainer to approve it before its first step.
     environment: release
-    # The worst case, which is the one that has to fit: everything before the
-    # publish measured 6.2 minutes on a real release run (8 allowed), three
+    # The worst case, which is the one that has to fit. Everything before the
+    # publish, 45 minutes allowed: the gates `pnpm validate` runs took 851 +
+    # 161 + 921 s on the ubuntu leg of CI run 47186509165 (3 December, the
+    # unit tests run twice there), `pnpm package` and the pre-publish checks
+    # 75 s in its Package job, and Chromium, downloaded here without a cache,
+    # up to the ten minutes a shard spent on a cache miss (ci.yml). The 6.2
+    # minutes this used to count were the last release run of this workflow,
+    # on 9 September (Validate in 195 s): releases have been published from a
+    # maintainer's machine since, and the suite has grown tenfold. Then three
     # publish attempts of at most 5 minutes and 15 s plus a 30 s pause each
     # (17.25), and 30 gallery queries of at most 15 s plus a 20 s pause each
-    # (17.5) — 43 minutes. A runner kill mid-poll would leave the tag pushed
+    # (17.5) — 80 minutes. A runner kill mid-poll would leave the tag pushed
     # and the release a draft without a word said, so the limit sits above the
     # sum.
-    timeout-minutes: 45
+    timeout-minutes: 85
     permissions:
       contents: write
       # Reading the CI conclusion of the commit being released is an Actions
