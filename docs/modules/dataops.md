@@ -1502,7 +1502,7 @@ lock ([every flag](../../ci-examples/README.md)):
 
 ```sh
 pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --objects Case,Contact --dry-run
-pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --org --exclude-object Lead --yes
+pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --whole-org --exclude-object Lead --yes
 pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --undo <run> --yes
 ```
 

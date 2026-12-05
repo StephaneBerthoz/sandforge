@@ -7,12 +7,62 @@ import { SmartAnonymizer } from '../src/modules/autopilot/SmartAnonymizer.js';
 import {
   contactPointLines,
   everyPage,
+  helpText,
   outcomeLines,
+  parseArgs,
   personAccountLines,
   scopeLines,
 } from './sandforge-autopilot';
 import { apiRequestsLine, parseArgs as parseCloneArgs } from './sandforge-clone';
 import { commandOf } from './invocation';
+
+describe('sandforge-autopilot — the dry run', () => {
+  const line = (...rest: string[]): string[] => [
+    'node',
+    'sandforge-autopilot.ts',
+    '--source',
+    'SRC',
+    '--target',
+    'DEV',
+    '--object',
+    'Account',
+    ...rest,
+  ];
+
+  it('reads --dry-run as --plan-only, the word every other command writes nothing with', () => {
+    // `autopilot --dry-run` was refused as a flag it does not read, the one
+    // command of eleven that said --plan-only instead.
+    expect(parseArgs(line('--dry-run')).planOnly).toBe(true);
+    expect(parseArgs(line('--plan-only')).planOnly).toBe(true);
+    expect(parseArgs(line()).planOnly).toBe(false);
+  });
+
+  it('refuses --dry-run given a value, as every switch, before anything is read', () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    const said: string[] = [];
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      said.push(String(chunk));
+      return true;
+    });
+    try {
+      expect(() => parseArgs(line('--dry-run=true'))).toThrow('exit 2');
+      expect(said.join('')).toContain('--dry-run takes no value');
+    } finally {
+      exit.mockRestore();
+      err.mockRestore();
+    }
+  });
+
+  it('documents --dry-run, opens its examples on it, and keeps --plan-only as its other name', () => {
+    const help = helpText();
+    expect(help).toMatch(/^ {2}--dry-run {14}scan, graph and plan, then stop, writing nothing/m);
+    expect(help).toMatch(/^ {2}--plan-only {12}the same as --dry-run/m);
+    const examples = help.slice(help.indexOf('Examples'), help.indexOf('\nUsage:'));
+    expect(examples.split('\n').find((each) => each.startsWith('  '))).toMatch(/ --dry-run$/);
+  });
+});
 
 describe('sandforge-autopilot — what it asks of the target', () => {
   it('reads every page of the answer, not the first alone', async () => {

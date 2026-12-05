@@ -18,6 +18,7 @@
  */
 
 import { extname, join } from 'node:path';
+import { orgLine, type OrgLine } from './orgFlags.js';
 import { main, type Tool } from './sandforge.js';
 
 /** How the line reaches the dispatcher: `main` of `sandforge.ts` by default. */
@@ -31,129 +32,21 @@ export function dispatcherFile(folder: string = __dirname, file: string = __file
   return join(folder, `sandforge${extname(file)}`);
 }
 
-/**
- * The words sf's own commands name their org by. Typed under sf, either
- * stands for the one org flag of a SandForge command: whoever lives in sf
- * types `-o DEV` everywhere. Only typed: sf's default org is never read, here
- * or by any command, and a write still needs its org named.
- */
-const SF_ORG_WORDS = ['-o', '--target-org'] as const;
-
-/** How a command names the org `-o` would stand for. */
-type OrgFlagOf =
-  | { kind: 'one'; flag: '--org' | '--target' | '--source' }
-  | { kind: 'two' }
-  | { kind: 'none'; how: string };
-
-/**
- * Each command's org flag: `--org`, or `--target` where the command names
- * the org it writes to so; the commands of two orgs, which `-o` cannot say
- * apart; the two that name their orgs otherwise. A frozen line reaches the
- * one org of its step (`orgFlagOf`); this is its flag when no step that
- * reaches one comes first.
- */
-const ORG_FLAG: Readonly<Record<Tool, OrgFlagOf>> = {
-  audit: { kind: 'one', flag: '--org' },
-  autopilot: { kind: 'two' },
-  backup: { kind: 'one', flag: '--org' },
-  checkpoint: { kind: 'one', flag: '--org' },
-  cleanup: { kind: 'one', flag: '--target' },
-  clone: { kind: 'two' },
-  compare: { kind: 'two' },
-  dataops: { kind: 'one', flag: '--org' },
-  empty: { kind: 'one', flag: '--target' },
-  env: { kind: 'one', flag: '--org' },
-  frozen: {
-    kind: 'none',
-    how:
-      'select, extract and rules name the org they read with --source, load, verify and ' +
-      'remove the org they work on with --target, and status reaches none',
-  },
-  mcp: { kind: 'none', how: 'each of its tools is given its org by the call that runs it' },
-  monitor: { kind: 'one', flag: '--org' },
-  pipeline: {
-    kind: 'none',
-    how: 'it reaches the orgs of its file, each mapped by its key with --org <key>=<alias>',
-  },
-  seed: { kind: 'one', flag: '--target' },
-  sync: { kind: 'two' },
-  users: { kind: 'one', flag: '--org' },
-};
-
-/**
- * The org each step of `frozen` reaches, by the flag it names it with, as
- * `sandforge-frozen.ts` requires it: select, extract and rules read the
- * source; load, verify and remove work on the target. Status reaches none.
- */
-const FROZEN_STEP_ORG: ReadonlyMap<string, '--source' | '--target'> = new Map([
-  ['select', '--source'],
-  ['extract', '--source'],
-  ['rules', '--source'],
-  ['load', '--target'],
-  ['verify', '--target'],
-  ['remove', '--target'],
-]);
-
-/**
- * The org flag a line of `tool` reads: a checkpoint's replay names the org it
- * writes to `--target`, and never reaches the checkpoint's own org. A frozen
- * step reaches one org, the one its step names. A removal of a clone or a
- * sync takes no `--source`: it reaches the org the run wrote to alone, as
- * each script reads its line — a clone's `--verify` before its `--remove`, a
- * sync's `--remove` first.
- */
-function orgFlagOf(tool: Tool, argv: readonly string[]): OrgFlagOf {
-  if (tool === 'checkpoint' && (argv[0] === 'replay' || argv[0] === 'replays')) {
-    return { kind: 'one', flag: '--target' };
-  }
-  const step = tool === 'frozen' ? FROZEN_STEP_ORG.get(argv[0] ?? '') : undefined;
-  if (step) return { kind: 'one', flag: step };
-  const removal =
-    argv.includes('--remove') &&
-    (tool === 'sync' || (tool === 'clone' && !argv.includes('--verify')));
-  if (removal) return { kind: 'one', flag: '--target' };
-  return ORG_FLAG[tool];
-}
-
 /** The line a command is handed for the words typed under sf, or why it is refused. */
-export type SfLine = { argv: string[] } | { refused: string };
+export type SfLine = OrgLine;
 
 /**
  * The words typed after a command under sf, with `-o` and `--target-org`
- * read as the command's one org flag, before `--` only; a value given after
- * `=` keeps it, for the script to refuse as it refuses any. On a command of
- * two orgs, or one that names its orgs otherwise, either is refused with the
- * flags to give instead. `sf sandforge` alone is handed its words as typed:
- * the dispatcher refuses a flag before a command.
+ * read as the command's one org flag, from the table `npx sandforge` reads
+ * them by too (`orgFlags.ts`): whoever lives in sf types `-o DEV`
+ * everywhere. A refusal names the command as sf runs it. `sf sandforge`
+ * alone is handed its words as typed: the dispatcher refuses a flag before
+ * a command.
  *
  * @param tool - The command; `''` for `sf sandforge` alone.
  */
 export function sfLine(tool: Tool | '', argv: readonly string[]): SfLine {
-  const end = argv.indexOf('--');
-  const before = end === -1 ? [...argv] : argv.slice(0, end);
-  const after = end === -1 ? [] : argv.slice(end);
-  const typedAt = (word: string): string | undefined =>
-    SF_ORG_WORDS.find((name) => word === name || word.startsWith(`${name}=`));
-  const typed = before.map(typedAt).find((name) => name !== undefined);
-  if (tool === '' || typed === undefined) return { argv: [...argv] };
-  const org = orgFlagOf(tool, before);
-  if (org.kind === 'two') {
-    return {
-      refused:
-        `${typed} names one org, and sf sandforge ${tool} reaches two: name them with ` +
-        '--source <alias> and --target <alias>. Nothing was run.',
-    };
-  }
-  if (org.kind === 'none') {
-    return {
-      refused: `${typed} names one org, and sf sandforge ${tool} takes none so: ${org.how}. Nothing was run.`,
-    };
-  }
-  const read = before.map((word) => {
-    const name = typedAt(word);
-    return name === undefined ? word : `${org.flag}${word.slice(name.length)}`;
-  });
-  return { argv: [...read, ...after] };
+  return tool === '' ? { argv: [...argv] } : orgLine(tool, argv, 'sf sandforge');
 }
 
 /**

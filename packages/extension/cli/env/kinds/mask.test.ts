@@ -20,6 +20,7 @@ import {
   maskDryRunCount,
   maskDryRunLine,
   maskForgottenLine,
+  maskForgottenReason,
   maskHeldOf,
   maskKeptWhy,
   maskingSetsOf,
@@ -1104,5 +1105,58 @@ describe('the store a destroy deletes', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  const ran = (n: number, exitCode: number, snapshotId?: string) => ({
+    n,
+    script: 'sandforge-dataops' as const,
+    startedAt: `2026-10-25T09:0${n}:00.000Z`,
+    exitCode,
+    summary: `runs/customers/${n}.summary.json`,
+    ...(snapshotId !== undefined ? { snapshotId } : {}),
+    objects: [],
+  });
+
+  it('says no run of it masked a record where none did, never that its records stay masked', () => {
+    // A destroy said "its records stay masked — destroy never unmasks —, and
+    // no snapshot, the only copy of the values they held, deleted" of a
+    // resource whose one run found nothing to mask.
+    const found = { runs: [ran(1, 0)] };
+    expect(maskForgottenLine('customers', { snapshots: [] }, found)).toBe(
+      'customers: no run of it masked a record (run 1 found no record to mask, and took no ' +
+        'snapshot), and its store is deleted from this machine',
+    );
+    expect(maskForgottenReason({ snapshots: [] }, found)).toBe(
+      'no run of it masked a record: its store deleted',
+    );
+    const refused = { runs: [ran(1, 1)] };
+    expect(maskForgottenLine('customers', { snapshots: [] }, refused)).toBe(
+      'customers: no run of it masked a record (run 1 was refused before its first write, and ' +
+        'took no snapshot), and its store is deleted from this machine',
+    );
+  });
+
+  it('says the records stay masked where a run masked them, its snapshot named', () => {
+    const masked = { runs: [ran(1, 0, 's1-snapshot')] };
+    expect(maskForgottenLine('customers', { snapshots: ['s1-snapshot'] }, masked)).toBe(
+      'customers: its records stay masked — destroy never unmasks —, and its snapshot ' +
+        's1-snapshot, the only copy of the values they held, deleted from this machine with its store',
+    );
+    expect(maskForgottenReason({ snapshots: ['s1-snapshot'] }, masked)).toBe(
+      'left masked, as destroy leaves a masking; snapshot s1-snapshot deleted',
+    );
+  });
+
+  it('says what a store already gone held where a run masked records, never "no snapshot"', () => {
+    // A store deleted before, by hand or by a destroy stopped part way, lists
+    // nothing: the records a run masked stay masked all the same.
+    const masked = { runs: [ran(1, 0, 's1-snapshot')] };
+    expect(maskForgottenLine('customers', { snapshots: [] }, masked)).toBe(
+      'customers: its records stay masked — destroy never unmasks —, and its store, which ' +
+        'held no snapshot any more, deleted from this machine',
+    );
+    expect(maskForgottenReason({ snapshots: [] }, masked)).toBe(
+      'left masked, as destroy leaves a masking; its store deleted',
+    );
   });
 });

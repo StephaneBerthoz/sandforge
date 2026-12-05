@@ -36,6 +36,7 @@ import {
   SF_CHECKS,
   build,
   buildRedirects,
+  manifest,
   nodeVersionOf,
   packageVersion,
   redirectMessage,
@@ -102,6 +103,42 @@ for (const check of REDIRECT_CHECKS) {
     await check.run({ out: redirects.out, node, requireNames: false });
   });
 }
+
+test('the package names the MCP server its server.json lists, and carries the guide for agents', () => {
+  const server = JSON.parse(readFileSync(join(root, 'packages', 'cli', 'server.json'), 'utf8'));
+  const published = manifest(packageVersion());
+  // The registry takes a package for the server whose name its manifest gives.
+  assert.equal(published.mcpName, server.name);
+  // A GitHub sign-in publishes under the namespace of the repository's owner.
+  const owner = /github\.com\/([^/]+)\//.exec(published.repository.url)?.[1];
+  assert.equal(server.name, `io.github.${owner}/sandforge`);
+  assert.ok(server.description.length <= 100, 'the registry takes 100 characters at most');
+  // Its version is the build's, written into the one in the package's folder.
+  assert.equal(server.version, undefined);
+  assert.deepEqual(
+    server.packages.map((each) => [each.registryType, each.identifier, each.version]),
+    [['npm', 'sandforge', undefined]],
+  );
+  assert.ok(published.files.includes('AGENTS.md'), 'npm would leave the guide out');
+});
+
+test('the server.json the build writes holds the version of the package, its server started by mcp', () => {
+  const server = JSON.parse(readFileSync(join(built.out, 'server.json'), 'utf8'));
+  const version = packageVersion();
+  assert.equal(server.version, version);
+  assert.deepEqual(server.packages, [
+    {
+      ...JSON.parse(readFileSync(join(root, 'packages', 'cli', 'server.json'), 'utf8')).packages[0],
+      version,
+    },
+  ]);
+  assert.deepEqual(server.packages[0].packageArguments, [{ type: 'positional', value: 'mcp' }]);
+  // The variables it names are those the server reads.
+  const read = readFileSync(join(root, 'packages', 'extension', 'cli', 'mcpWriteOrgs.ts'), 'utf8');
+  for (const { name } of server.packages[0].environmentVariables) {
+    assert.match(read, new RegExp(`'${name}'`), `${name} is no variable the server reads`);
+  }
+});
 
 test('each old name says the command that runs now, in the words a reader types, and runs nothing', () => {
   assert.deepEqual(

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.StephaneBerthoz/sandforge",
+  "title": "SandForge",
+  "description": "Seed, clone, mask and empty Salesforce sandboxes: a dry run first, production never written to.",
+  "repository": {
+    "url": "https://github.com/StephaneBerthoz/sandforge",
+    "source": "github",
+    "subfolder": "packages/cli"
+  },
+  "websiteUrl": "https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "sandforge",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }],
+      "environmentVariables": [
+        {
+          "name": "SANDFORGE_MCP_WRITE_ORGS",
+          "description": "The sf aliases of the orgs a call may write to, separated by commas; a write to another is refused",
+          "isRequired": false
+        },
+        {
+          "name": "SANDFORGE_MCP_READ_ONLY",
+          "description": "1 or true: every write is refused, dry runs, previews and reads still run",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

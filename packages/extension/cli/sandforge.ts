@@ -14,6 +14,12 @@
  * starts itself only when the file the process was started from is its own
  * (`process.argv[1]`): the line is set to the one its file would have been
  * given before the script is loaded, and nothing of it is loaded before.
+ *
+ * `-o` and `--target-org`, sf's words for an org, are read as the script's
+ * one org flag before it is loaded (`orgFlags.ts`), as `sf sandforge` reads
+ * them. `sandforge agents` prints the guide an AI agent reads first, the
+ * package's `AGENTS.md`: a word of this dispatcher, which needs no npm
+ * package of its own.
  */
 
 import { readFileSync } from 'node:fs';
@@ -21,10 +27,11 @@ import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { commandOf } from './invocation.js';
 import { answerFailuresInJson } from './jsonFailure.js';
+import { ORG_WORDS, orgLine } from './orgFlags.js';
 
 /** Every script of this folder, by the name `sandforge` takes, with what it does. */
 export const TOOLS = {
-  audit: 'list the runs that wrote to an org, and what they left there',
+  audit: "list the runs of this machine's commands that wrote to an org, and what they left",
   autopilot: 'run an Autopilot copy between two orgs',
   backup: 'take and restore DataOps snapshots',
   checkpoint: "take a checkpoint of an org's data, and rewind the org to it",
@@ -48,16 +55,24 @@ export type Tool = keyof typeof TOOLS;
 
 const isTool = (word: string): word is Tool => Object.prototype.hasOwnProperty.call(TOOLS, word);
 
+/** The word of the dispatcher that prints the guide for an AI agent. */
+const AGENTS = 'agents';
+
 /** What a line asks of `sandforge`. */
 export type Dispatch =
   | { kind: 'help' }
   | { kind: 'version' }
+  | { kind: 'agents' }
   | { kind: 'run'; tool: Tool; args: string[] }
-  | { kind: 'refused'; reason: string };
+  | { kind: 'refused'; reason: string }
+  /** A line of a command it names that the command would refuse: said whole, nothing loaded. */
+  | { kind: 'lineRefused'; reason: string };
 
 /**
- * What the words after `sandforge` ask: its help, its version, a script with
- * the words after its name, or a refusal, before anything is loaded.
+ * What the words after `sandforge` ask: its help, its version, the guide for
+ * an agent, a script with the words after its name, or a refusal, before
+ * anything is loaded. `-o` and `--target-org` are read as the script's one
+ * org flag (`orgFlags.ts`), as `sf sandforge` reads them.
  *
  * @param args - The line after the program and this file.
  */
@@ -67,7 +82,22 @@ export function dispatchOf(args: readonly string[]): Dispatch {
   if (first === undefined) return { kind: 'help' };
   if (first === '--help' || first === '-h' || first === 'help') return { kind: 'help' };
   if (first === '--version' || first === '-v') return { kind: 'version' };
-  if (isTool(first)) return { kind: 'run', tool: first, args: rest };
+  // A word of the dispatcher, not a script: a command of its own would need
+  // an npm package of its own name, published by hand.
+  if (first === AGENTS) {
+    return rest[0] === undefined
+      ? { kind: 'agents' }
+      : {
+          kind: 'lineRefused',
+          reason: `sandforge ${AGENTS} takes no word after it: "${rest[0]}" is not read. Nothing was run.`,
+        };
+  }
+  if (isTool(first)) {
+    const line = orgLine(first, rest, 'sandforge');
+    return 'refused' in line
+      ? { kind: 'lineRefused', reason: line.refused }
+      : { kind: 'run', tool: first, args: line.argv };
+  }
   // `sandforge sandforge-seed …`, from a message that names the script: the
   // line to type instead, as a line runs it where this one runs.
   const named = first.replace(/^sandforge-/, '');
@@ -87,7 +117,8 @@ export function dispatchOf(args: readonly string[]): Dispatch {
  * first steps, the intents of the panel's launcher, each a line to copy that
  * writes nothing: its first paragraph stays the title, which sf says of the
  * plugin. A line to run is written as every help writes one, which the npm
- * package rewrites to `npx sandforge <command>`.
+ * package rewrites to `npx sandforge <command>`. Six conventions follow, the
+ * same in every command, the last pointing an agent at `sandforge agents`.
  */
 export function helpText(): string {
   const width = Math.max(...Object.keys(TOOLS).map((name) => name.length));
@@ -111,9 +142,18 @@ the sf aliases of your orgs (sf alias list names them):
 Without --dry-run, or with env apply in place of env plan, the same line does it; a first env
 apply to a Developer Edition or a sandbox takes --accept-no-state too, as the plan says.
 
+Conventions, in every command:
+  An org is named by its sf alias: --org, --target, --source; ${ORG_WORDS.join(' or ')} where there is one.
+  --dry-run, or plan for env and pipeline, writes nothing and says what a run would do and meet.
+  --yes and --accept-<what> answer a question or lift a refusal ahead: the person running it decides.
+  --json prints one JSON answer alone on stdout, a failure's too; every other line goes to stderr.
+  Exit codes: 0 done, 1 refused or failed, 2 a bad command line, 3 partial (a copy: --fail-on-partial), 4 unstable.
+  An AI agent runs sandforge ${AGENTS} first: the rules it keeps, and five recipes.
+
 Usage:
   sandforge <command> [options]
   sandforge <command> --help      what the command does, its options and its exit codes
+  sandforge ${AGENTS}                the rules and recipes for an AI agent that runs these commands
 
 Commands:
 ${lines.join('\n')}
@@ -147,6 +187,24 @@ export function versionOf(folder: string = __dirname): string {
   return typeof read.version === 'string' ? read.version : '0.0.0';
 }
 
+/**
+ * The guide for an AI agent, `AGENTS.md` of the npm package: beside the
+ * package's README from a checkout, at the package's root once built
+ * (`scripts/npm-package.mjs` rewrites this path, and copies the file there).
+ */
+export function agentsFile(folder: string = __dirname): string {
+  return join(folder, '..', '..', 'cli', 'AGENTS.md');
+}
+
+/**
+ * The guide as `sandforge agents` prints it: its lines to run name the
+ * version that prints them, as every line the scripts print does, so that an
+ * agent that copies one runs the release it read the rules of.
+ */
+export function agentsGuide(file: string = agentsFile(), version: string = versionOf()): string {
+  return readFileSync(file, 'utf8').replaceAll('sandforge@<version>', `sandforge@${version}`);
+}
+
 /** Loads a script's file, which starts it when the line names that file. */
 export type ScriptLoader = (file: string) => Promise<unknown>;
 
@@ -171,6 +229,13 @@ export async function main(
       return;
     case 'version':
       process.stdout.write(`${versionOf()}\n`);
+      return;
+    case 'agents':
+      process.stdout.write(agentsGuide());
+      return;
+    case 'lineRefused':
+      process.stderr.write(`${asked.reason}\n`);
+      process.exitCode = 2;
       return;
     case 'refused':
       process.stderr.write(

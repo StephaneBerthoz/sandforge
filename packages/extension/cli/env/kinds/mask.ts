@@ -1285,14 +1285,58 @@ export async function forgetMaskStore(dir: string): Promise<MaskStoreForgotten> 
   return { snapshots: [...new Set(snapshots)].sort() };
 }
 
-/** What a destroy says once a mask resource's store is gone, the restore line no longer one. */
-export function maskForgottenLine(resource: string, forgotten: MaskStoreForgotten): string {
-  const held =
-    forgotten.snapshots.length > 0
-      ? `its snapshot${forgotten.snapshots.length === 1 ? '' : 's'} ${forgotten.snapshots.join(', ')}`
-      : 'no snapshot';
+/** The snapshots a deleted store held, as a line names them, or nothing when it held none. */
+function snapshotsWords(forgotten: MaskStoreForgotten): string | undefined {
+  const { snapshots } = forgotten;
+  return snapshots.length > 0
+    ? `snapshot${snapshots.length === 1 ? '' : 's'} ${snapshots.join(', ')}`
+    : undefined;
+}
+
+/**
+ * What a destroy says once a mask resource's store is gone, the restore line
+ * no longer one. Of a resource none of whose runs masked a record, it says
+ * so, as its plan did (`maskDeleteWhy`): "its records stay masked … and no
+ * snapshot, the only copy of the values they held" was said of a resource
+ * whose one run found nothing to mask. A store that held no snapshot any
+ * more, under runs that masked, is said as such.
+ *
+ * @param kept - The resource as the state kept it before its store went: its
+ *   runs say whether any masked. Without it, the store's snapshots alone say.
+ */
+export function maskForgottenLine(
+  resource: string,
+  forgotten: MaskStoreForgotten,
+  kept?: Pick<EnvResourceState, 'runs'>,
+): string {
+  const none = kept !== undefined ? noSnapshotWords(kept) : undefined;
+  if (none !== undefined) {
+    return (
+      `${resource}: no run of it masked a record (${none}), and its store is deleted from ` +
+      'this machine'
+    );
+  }
+  const held = snapshotsWords(forgotten);
+  if (held === undefined && kept !== undefined) {
+    return (
+      `${resource}: its records stay masked — destroy never unmasks —, and its store, which ` +
+      'held no snapshot any more, deleted from this machine'
+    );
+  }
   return (
-    `${resource}: its records stay masked — destroy never unmasks —, and ${held}, the only ` +
-    'copy of the values they held, deleted from this machine with its store'
+    `${resource}: its records stay masked — destroy never unmasks —, and ${held === undefined ? 'no snapshot' : `its ${held}`}, ` +
+    'the only copy of the values they held, deleted from this machine with its store'
   );
+}
+
+/**
+ * Why a destroy's step of a mask resource ended as it did, said of the
+ * resource: whether its records stay masked, and what of its store went.
+ */
+export function maskForgottenReason(
+  forgotten: MaskStoreForgotten,
+  kept: Pick<EnvResourceState, 'runs'>,
+): string {
+  if (noSnapshotWords(kept) !== undefined) return 'no run of it masked a record: its store deleted';
+  return `left masked, as destroy leaves a masking; ${snapshotsWords(forgotten) ?? 'its store'} deleted`;
 }

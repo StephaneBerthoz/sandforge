@@ -14,6 +14,7 @@ import { createPanelHost, orgFromIdentity } from './panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring, PanelRequest } from './panelHost.js';
 import {
   emptyExitCode,
+  helpText,
   main,
   parseArgs,
   previewLines,
@@ -276,11 +277,63 @@ describe('sandforge-empty: the line', () => {
   });
 
   it.each([
+    [['--org', 'DEV', '--dry-run']],
+    [['--objects', 'Contact', '--org', 'DEV', '--dry-run']],
+    [['--org=DEV', '--dry-run']],
+    [['--whole-org', 'DEV', '--yes']],
+  ])(
+    'refuses, exit 2, %j naming --target for the org and --whole-org for all of it',
+    async (line) => {
+      // `empty --org DEV` said '"DEV" is not read: a value goes after the flag it
+      // is for', and the line a reader made of it, `--target DEV --org --yes`,
+      // emptied every object of DEV.
+      const h = harness();
+
+      const { code, stderr } = await h.run(...line);
+
+      expect(code).toBe(2);
+      expect(stderr).toContain(
+        `takes no alias: sandforge empty names its org with --target DEV, and what it empties ` +
+          'with --objects <A,B>, or every object with --whole-org. Nothing was run.',
+      );
+      expect(stderr).not.toContain('a value goes after the flag');
+      expect(stderr).not.toContain('it is on when given');
+      expect(h.connected).toEqual([]);
+    },
+  );
+
+  it('reads --whole-org as the whole org, --org as its older name', () => {
+    for (const whole of ['--whole-org', '--org']) {
+      expect(parseArgs(['node', 'x', '--target', 'DEV', whole, '--dry-run'])).toMatchObject({
+        act: 'empty',
+        request: { mode: 'org' },
+        dryRun: true,
+      });
+    }
+  });
+
+  it('documents --whole-org, and --org only as the older name it still reads', () => {
+    const help = helpText();
+    expect(help).toContain('  --whole-org            empty every object people work in');
+    expect(help).toContain('Options of --whole-org:');
+    expect(help).toMatch(/--org {18}the older name of --whole-org/);
+    expect(help).not.toMatch(/\(--objects <A,B> \| --org /);
+  });
+
+  it.each([
     [['--objects', 'Contact', '--org', '--dry-run'], '--objects and --org go apart'],
-    [['--dry-run'], 'Name the objects to empty with --objects'],
-    [['--objects', 'Contact', '--exclude-object', 'Case', '--dry-run'], 'goes with --org alone'],
-    [['--objects', 'Contact', '--files', '--dry-run'], 'goes with --org alone'],
-    [['--objects', 'Contact', '--unrestorable', '--dry-run'], 'goes with --org alone'],
+    [['--objects', 'Contact', '--whole-org', '--dry-run'], '--objects and --whole-org go apart'],
+    [
+      ['--dry-run'],
+      'Name the objects to empty with --objects <A,B>, or every one with --whole-org.',
+    ],
+    [
+      ['--objects', 'Contact', '--exclude-object', 'Case', '--dry-run'],
+      'goes with --whole-org alone',
+    ],
+    [['--objects', 'Contact', '--files', '--dry-run'], 'goes with --whole-org alone'],
+    [['--objects', 'Contact', '--unrestorable', '--dry-run'], 'goes with --whole-org alone'],
+    [['--undo', 'em-20261113-101500-ab12', '--whole-org', '--yes'], 'does not go with --whole-org'],
     [['--objects', 'Contact', '--dry-run', '--yes'], '--dry-run and --yes go apart'],
     [['--objects', 'Contact; DROP', '--dry-run'], 'is not an object API name'],
     [['--undo', 'last', '--yes'], 'names no emptying'],
@@ -357,7 +410,7 @@ describe('sandforge-empty: the line', () => {
     expect(refusalWords(past).message).toBe(
       'The checkpoint first was refused: the objects this checkpoint would keep hold 700000 ' +
         'records in dev, past its limit of 500000. Empty fewer objects (--objects, or ' +
-        '--exclude-object with --org), or leave out --checkpoint-first to empty without one.',
+        '--exclude-object with --whole-org), or leave out --checkpoint-first to empty without one.',
     );
     // A refusal both the checkpoint and the emptying meet is the checkpoint's when it is the one it said.
     expect(refusalWords(budget, budget).message).toMatch(

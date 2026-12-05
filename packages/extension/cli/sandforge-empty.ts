@@ -26,7 +26,7 @@
  *
  * Usage:
  *   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --objects Contact,Case --dry-run
- *   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --org --yes
+ *   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --whole-org --yes
  *   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --undo em-20261113-101500-ab12 --yes
  *
  * Run from the repository root of a checkout, after pnpm install and
@@ -71,7 +71,7 @@ import {
 } from './dataOpsAutomationCli.js';
 import { refusedLine, wouldBeRefusedLine } from './runRefused.js';
 import { holdOutputWhole } from './wholeOutput.js';
-import { commandOf, nameOf } from './invocation.js';
+import { commandOf, nameOf, typedWord } from './invocation.js';
 import { SfSessionError } from './sfFailure.js';
 import type { InfraServices } from '../src/bridge/handlers/HandlerTypes.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
@@ -101,7 +101,7 @@ Examples (DEV stands for the sf alias of your org):
   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --undo RUN_ID --yes
 
 Usage:
-  pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> (--objects <A,B> | --org [--exclude-object <ApiName>]...) (--dry-run | --yes) [options]
+  pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> (--objects <A,B> | --whole-org [--exclude-object <ApiName>]...) (--dry-run | --yes) [options]
   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> --undo <run> --yes [options]
   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> --resume <run> --yes [options]
 
@@ -115,11 +115,14 @@ Required:
   --objects <A,B>        empty these objects, by API name, comma-separated:
                          every record of each, and what the org deletes along
                          with them
-  --org                  empty every object people work in, as checkpoints
+  --whole-org            empty every object people work in, as checkpoints
                          read them: never users, profiles, setup, Chatter,
                          history, sharing, the org's flows, settings and
                          definitions, or the standard price book. Refused on
                          a Partial Copy or Full sandbox (COPY_SANDBOX, below)
+  --org                  the older name of --whole-org, still read. It takes
+                         no alias: the org is named with --target, and
+                         --org <alias> is refused, exit 2
   --dry-run              read the org and say everything a run would do and
                          meet, deleting nothing; exit 1 when a run would be
                          refused, its refusals listed
@@ -128,7 +131,7 @@ Required:
                          --dry-run or --yes, refused, exit 1: this command
                          asks no question
 
-Options of --org:
+Options of --whole-org:
   --exclude-object <ApiName>
                          leave this object out, named in the dry run;
                          repeat it for several
@@ -206,7 +209,7 @@ it showed. A sandbox marked Staging in the extension, whose whole the panel
 never empties, is not known here: the command registers the org afresh, from
 what it says it is. So the whole of a Partial Copy or Full sandbox, read from
 its data storage — past the 1 GB of a Developer Pro sandbox — is refused,
---org and a --resume of such a run alike (COPY_SANDBOX), before anything is
+--whole-org and a --resume of such a run alike (COPY_SANDBOX), before anything is
 read: empty it whole from DataOps Emptying in the panel, which knows the mark,
 or pick its objects with --objects, which Production Guard asks about. A
 scratch org and a Developer or Developer Pro sandbox are emptied whole.
@@ -224,10 +227,24 @@ Exit codes:
      call or job: --resume takes it up, --undo brings back what it deleted
 `;
 
+/** What `--help` prints. */
+export function helpText(): string {
+  return HELP;
+}
+
+/**
+ * The switch that empties every object, and its older name, still read: in
+ * the other commands `--org` names an org by its alias, and here it emptied
+ * the whole of the org `--target` names.
+ */
+const WHOLE_ORG = '--whole-org';
+const WHOLE_ORG_OLD = '--org';
+
 /** What the line reads. */
 const FLAGS: CommandFlags = {
   switches: [
-    '--org',
+    WHOLE_ORG,
+    WHOLE_ORG_OLD,
     '--custom-settings',
     '--files',
     '--managed-packages',
@@ -283,6 +300,37 @@ function valuesOf(args: readonly string[], flag: string): string[] {
   return values;
 }
 
+/**
+ * Why the line gives the switch of the whole org an alias, `--org DEV` or
+ * `--org=DEV`, or nothing when it does not. The other commands name an org
+ * with `--org`: the line read "DEV is not read: a value goes after the flag
+ * it is for", and the line a reader made of it, `--target DEV --org --yes`,
+ * emptied every object of DEV. The refusal names both ways, the org's flag
+ * and what to empty, and runs nothing.
+ */
+export function wholeOrgAliasRefusal(args: readonly string[]): string | undefined {
+  for (const [at, word] of args.entries()) {
+    const flag = [WHOLE_ORG, WHOLE_ORG_OLD].find(
+      (name) => word === name || word.startsWith(`${name}=`),
+    );
+    if (flag === undefined) continue;
+    const next = args[at + 1];
+    const alias =
+      word !== flag
+        ? word.slice(flag.length + 1)
+        : next !== undefined && !next.startsWith('-')
+          ? next
+          : undefined;
+    if (alias === undefined || alias === '') continue;
+    return (
+      `"${word === flag ? `${flag} ${alias}` : word}": ${flag} takes no alias: ${nameOf(TOOL)} ` +
+      `names its org with --target ${typedWord(alias)}, and what it empties with --objects ` +
+      `<A,B>, or every object with ${WHOLE_ORG}. Nothing was run.`
+    );
+  }
+  return undefined;
+}
+
 /** The run a `--undo` or `--resume` names: its id, or the folder of its journal. */
 export function runIdOf(value: string): string | undefined {
   const trimmed = value.replace(/[\\/]+$/, '');
@@ -300,6 +348,8 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
     process.stdout.write(HELP);
     process.exit(0);
   }
+  const aliasGiven = wholeOrgAliasRefusal(args);
+  if (aliasGiven !== undefined) badLine(aliasGiven);
   refuseUnreadArguments(args, FLAGS);
   const has = (flag: string): boolean => args.includes(flag);
   const once = (flag: string): string | undefined => {
@@ -325,7 +375,9 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
   const resume = once('--resume');
   const objectsValue = once('--objects');
   const excluded = valuesOf(args, '--exclude-object');
-  const orgMode = has('--org');
+  // The switch as the line typed it, said back in its refusals.
+  const wholeOrg = [WHOLE_ORG, WHOLE_ORG_OLD].find(has);
+  const orgMode = wholeOrg !== undefined;
   const options = ['--custom-settings', '--files', '--managed-packages', '--unrestorable'].filter(
     has,
   );
@@ -338,7 +390,7 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
     }
     const scoped = [
       ...(objectsValue !== undefined ? ['--objects'] : []),
-      ...(orgMode ? ['--org'] : []),
+      ...(wholeOrg !== undefined ? [wholeOrg] : []),
       ...(excluded.length > 0 ? ['--exclude-object'] : []),
       ...options,
       ...['--hard-delete', '--accept-no-undo', '--checkpoint-first', '--dry-run'].filter(has),
@@ -357,13 +409,15 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
     return { act: undo !== undefined ? 'undo' : 'resume', runId, ...common };
   }
 
-  if (objectsValue !== undefined && orgMode) badLine('--objects and --org go apart: give one.');
+  if (objectsValue !== undefined && wholeOrg !== undefined) {
+    badLine(`--objects and ${wholeOrg} go apart: give one.`);
+  }
   if (objectsValue === undefined && !orgMode) {
-    badLine('Name the objects to empty with --objects <A,B>, or the whole org with --org.');
+    badLine(`Name the objects to empty with --objects <A,B>, or every one with ${WHOLE_ORG}.`);
   }
   if (!orgMode) {
     const orgOnly = [...(excluded.length > 0 ? ['--exclude-object'] : []), ...options];
-    if (orgOnly.length > 0) badLine(`${orgOnly.join(', ')} goes with --org alone.`);
+    if (orgOnly.length > 0) badLine(`${orgOnly.join(', ')} goes with ${WHOLE_ORG} alone.`);
   }
   const objects =
     objectsValue === undefined
@@ -553,7 +607,7 @@ function checkpointFirstWords(message: string): string {
     .replace(/\.$/, '');
   return (
     `The checkpoint first was refused: ${said.charAt(0).toLowerCase()}${said.slice(1)}. Empty ` +
-    'fewer objects (--objects, or --exclude-object with --org), or leave out ' +
+    'fewer objects (--objects, or --exclude-object with --whole-org), or leave out ' +
     '--checkpoint-first to empty without one.'
   );
 }
@@ -981,7 +1035,7 @@ async function stoppable(
 }
 
 /**
- * Whether the line empties a whole org: `--org`, or `--resume` of a run whose
+ * Whether the line empties a whole org: `--whole-org`, or `--resume` of a run whose
  * journal says it was one. A journal it cannot read is the handler's to
  * answer for.
  */

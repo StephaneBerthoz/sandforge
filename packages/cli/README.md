@@ -39,29 +39,46 @@ claude mcp add sandforge -- npx -y sandforge mcp --write-orgs DEV,SCRATCH
 
 A call that writes to another org is then refused before any script runs, `confirm` or not (`ORG_NOT_ALLOWED`); `--read-only` refuses every write (`READ_ONLY`). Dry runs, previews, plans and reads of any org still run. The variables `SANDFORGE_MCP_WRITE_ORGS` and `SANDFORGE_MCP_READ_ONLY=1` do the same for a client whose configuration sets variables, a project's `.mcp.json` among them, and the strictest setting wins: read-only over any list, and of a list on the line and one in the environment, the orgs both name. More in [the orgs it writes to](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md#the-orgs-it-writes-to). The flags and the variables are read from 1.89.0 on: an older server refuses the flags and does not start, but ignores the variables and writes to any org a call confirms; the line `sandforge mcp: writes to …` it says on stderr as it starts confirms the setting.
 
+## For an AI agent
+
+```sh
+npx -y sandforge agents
+```
+
+prints `AGENTS.md`, which the package carries: the seven rules an agent keeps in an org — a dry run first, read and shown; never `--yes`, an `--accept-…` flag or `confirm` without the person; orgs by alias; JSON on stdout; the exit codes; how each run is taken back; the version pinned — and five recipes, each line at the version that prints it.
+
+In Claude Code, the repository is a plugin marketplace too: the plugin starts the MCP server and gives the agent a skill that reads the same guide.
+
+```sh
+/plugin marketplace add StephaneBerthoz/sandforge
+/plugin install sandforge@sandforge
+```
+
+The package's manifest names the server for the MCP registry, `mcpName`, and the build writes its `server.json` beside it, at the version of the package.
+
 ## Commands
 
-| Command      | What it does                                                                |
-| ------------ | --------------------------------------------------------------------------- |
-| `audit`      | list the runs that wrote to an org, and what they left there                |
-| `autopilot`  | run an Autopilot copy between two orgs                                      |
-| `backup`     | take and restore DataOps snapshots                                          |
-| `checkpoint` | take a checkpoint of an org's data, and rewind the org to it                |
-| `cleanup`    | Bulk delete records you created on a sandbox in a time window               |
-| `clone`      | clone a record, or whole tables, from one org to a sandbox, or remove a run |
-| `compare`    | compare two orgs the way the Compare page does, and deploy what differs     |
-| `dataops`    | mask an org's records and put them back, verify a masking, list templates   |
-| `empty`      | empty objects of a sandbox, or the whole of it                              |
-| `env`        | apply a sandforge.yaml to an org, and take it back                          |
-| `frozen`     | build and replay a Frozen Dataset                                           |
-| `mcp`        | the MCP server: these scripts as tools for an AI agent, on stdio            |
-| `monitor`    | read an org the way the Monitor page does                                   |
-| `pipeline`   | plan and run an Automation pipeline exported from VS Code                   |
-| `seed`       | fill an org from a seed template                                            |
-| `sync`       | run a Sync between two orgs                                                 |
-| `users`      | set up the users of a sandbox after its refresh, and take them back         |
+| Command      | What it does                                                                      |
+| ------------ | --------------------------------------------------------------------------------- |
+| `audit`      | list the runs of this machine's commands that wrote to an org, and what they left |
+| `autopilot`  | run an Autopilot copy between two orgs                                            |
+| `backup`     | take and restore DataOps snapshots                                                |
+| `checkpoint` | take a checkpoint of an org's data, and rewind the org to it                      |
+| `cleanup`    | Bulk delete records you created on a sandbox in a time window                     |
+| `clone`      | clone a record, or whole tables, from one org to a sandbox, or remove a run       |
+| `compare`    | compare two orgs the way the Compare page does, and deploy what differs           |
+| `dataops`    | mask an org's records and put them back, verify a masking, list templates         |
+| `empty`      | empty objects of a sandbox, or the whole of it                                    |
+| `env`        | apply a sandforge.yaml to an org, and take it back                                |
+| `frozen`     | build and replay a Frozen Dataset                                                 |
+| `mcp`        | the MCP server: these scripts as tools for an AI agent, on stdio                  |
+| `monitor`    | read an org the way the Monitor page does                                         |
+| `pipeline`   | plan and run an Automation pipeline exported from VS Code                         |
+| `seed`       | fill an org from a seed template                                                  |
+| `sync`       | run a Sync between two orgs                                                       |
+| `users`      | set up the users of a sandbox after its refresh, and take them back               |
 
-`sandforge <command> --help` gives its options and its exit codes. Every command refuses a flag it does not read with exit code `2`, before any org is reached; every command that writes to an org refuses a production one before it writes anything. What each one does, its flags, the exit codes and the pipelines that run them: [Command line & CI](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md).
+`sandforge <command> --help` gives its options and its exit codes. `-o` or `--target-org`, typed after the command, stands for its one org flag, as under sf (below). Every command refuses a flag it does not read with exit code `2`, before any org is reached; every command that writes to an org refuses a production one before it writes anything. What each one does, its flags, the exit codes and the pipelines that run them: [Command line & CI](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md).
 
 ## As an sf plugin
 

@@ -1,0 +1,15 @@
+{
+  "name": "sandforge",
+  "description": "SandForge for Claude Code: its MCP server, and the rules an agent keeps in Salesforce orgs",
+  "owner": {
+    "name": "Stephane Berthoz",
+    "url": "https://github.com/StephaneBerthoz"
+  },
+  "plugins": [
+    {
+      "name": "sandforge",
+      "source": "./packages/cli",
+      "description": "Seed, clone, mask and empty Salesforce sandboxes from Claude Code: the MCP server, and a skill with the rules an agent keeps"
+    }
+  ]
+}

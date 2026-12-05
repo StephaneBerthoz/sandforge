@@ -22,6 +22,13 @@
  * root, the extension's and this one) would be one too many for `pnpm
  * --filter`, which already takes the first two for each other.
  *
+ * Beside the scripts, the package carries `AGENTS.md`, the guide an AI agent
+ * reads first and `sandforge agents` prints, its lines at the version built.
+ * The build writes `server.json` beside the manifest too, not packed: the
+ * server's entry for the MCP registry, whose name the manifest gives as
+ * `mcpName`. Publishing to the registry, from that folder once npm has the
+ * version, is the maintainer's own act, as publishing to npm is.
+ *
  * What the scripts say of how they are run assumes a checkout: their usage
  * lines read `pnpm exec tsx packages/extension/cli/sandforge-seed.ts`, the MCP
  * server tells the model it runs "from a checkout of its repository", and the
@@ -142,7 +149,40 @@ export const REWRITES = [
     find: /`pnpm exec tsx packages\/extension\/cli\/sandforge-\$\{tool\}\.ts`/g,
     replace: (version) => `\`npx -y sandforge@${version} \${tool}\``,
   },
+  {
+    // Beside the package's README in a checkout, at the package's root once
+    // built, where the build copies it.
+    name: 'the guide sandforge agents prints',
+    file: 'sandforge.ts',
+    find: /join\(folder, '\.\.', '\.\.', 'cli', 'AGENTS\.md'\)/g,
+    replace: "join(folder, '..', 'AGENTS.md')",
+  },
 ];
+
+/** The guide for an AI agent: what `sandforge agents` prints, carried at the package's root. */
+export const AGENTS_GUIDE = 'AGENTS.md';
+
+/** Where a guide's lines name the version that prints them. */
+const GUIDE_VERSION = 'sandforge@<version>';
+
+/** The most the guide may weigh: an agent reads it whole before its first command. */
+export const AGENTS_GUIDE_BYTES = 5 * 1024;
+
+/**
+ * The entry of the server in the MCP registry, `packages/cli/server.json`:
+ * its name, which the manifest gives as `mcpName` for the registry to take
+ * the package for the server's, and everything but its version, which the
+ * build writes into the package's folder (`serverEntry`). Publishing it, with
+ * `mcp-publisher publish` from that folder once npm has the version, is the
+ * maintainer's own act.
+ */
+export const SERVER_ENTRY = 'server.json';
+
+/** The registry's entry of the server, at the version the package is built at. */
+export function serverEntry(version, source = readJson(join(PACKAGE, SERVER_ENTRY))) {
+  const { packages, ...head } = source;
+  return { ...head, version, packages: packages.map((each) => ({ ...each, version })) };
+}
 
 /** The scripts of `cli/` that start themselves, by the name `sandforge` takes: `seed`, `clone`… */
 export function toolNames() {
@@ -199,11 +239,13 @@ export function manifest(version, tools = toolNames()) {
     repository: { type: 'git', url: `git+${repository}.git`, directory: 'packages/cli' },
     license: extension.license,
     author: extension.author,
+    // The MCP registry takes the package for its server's by this name.
+    mcpName: readJson(join(PACKAGE, SERVER_ENTRY)).name,
     bin: Object.fromEntries([
       ['sandforge', 'bin/sandforge.mjs'],
       ...tools.map((tool) => [`sandforge-${tool}`, `bin/sandforge-${tool}.mjs`]),
     ]),
-    files: ['bin/', 'lib/', 'THIRD-PARTY-NOTICES.md', SF_MANIFEST],
+    files: ['bin/', 'lib/', 'THIRD-PARTY-NOTICES.md', SF_MANIFEST, AGENTS_GUIDE],
     engines: { node: `>=${NODE_FLOOR}` },
     // The same package is a plugin of the Salesforce CLI: `sf plugins install
     // sandforge`, then `sf sandforge clone …`. npm reads none of this, and
@@ -602,6 +644,8 @@ const BUILT = new Set([
   'LICENSE',
   'THIRD-PARTY-NOTICES.md',
   SF_MANIFEST,
+  AGENTS_GUIDE,
+  SERVER_ENTRY,
 ]);
 
 /**
@@ -748,6 +792,16 @@ export async function build(out = DEFAULT_OUT) {
     `${JSON.stringify(manifest(version, tools), null, 2)}\n`,
   );
   copyFileSync(join(PACKAGE, 'README.md'), join(out, 'README.md'));
+  // Its lines name the version they run at, as every line the scripts print.
+  writeFileSync(
+    join(out, AGENTS_GUIDE),
+    readFileSync(join(PACKAGE, AGENTS_GUIDE), 'utf8').replaceAll(
+      GUIDE_VERSION,
+      `sandforge@${version}`,
+    ),
+  );
+  // Not packed: the registry reads it from this folder, as it is published from it.
+  writeFileSync(join(out, SERVER_ENTRY), `${JSON.stringify(serverEntry(version), null, 2)}\n`);
   copyFileSync(join(root, 'LICENSE'), join(out, 'LICENSE'));
   writeFileSync(join(out, 'THIRD-PARTY-NOTICES.md'), thirdPartyNotices(result.metafile));
 
@@ -1345,7 +1399,7 @@ export const CHECKS = [
     run: ({ out }) => {
       const files = packedFiles(out);
       const allowed =
-        /^(package\.json|README\.md|LICENSE|THIRD-PARTY-NOTICES\.md|oclif\.manifest\.json|bin\/sandforge(-[a-z]+)?\.mjs|lib\/(sandforge(-[a-z]+)?|chunk-[A-Z0-9]+|sfPlugin|sfHelpHook)\.mjs|lib\/catalogue\.en\.json)$/;
+        /^(package\.json|README\.md|AGENTS\.md|LICENSE|THIRD-PARTY-NOTICES\.md|oclif\.manifest\.json|bin\/sandforge(-[a-z]+)?\.mjs|lib\/(sandforge(-[a-z]+)?|chunk-[A-Z0-9]+|sfPlugin|sfHelpHook)\.mjs|lib\/catalogue\.en\.json)$/;
       // oclif makes a command of every script under lib/sf: those of the
       // plugin, and nothing else.
       const commands = sfCommandFiles(toolNames()).map(
@@ -1356,6 +1410,7 @@ export const CHECKS = [
       const expected = [
         'package.json',
         'README.md',
+        AGENTS_GUIDE,
         'LICENSE',
         'THIRD-PARTY-NOTICES.md',
         'oclif.manifest.json',
@@ -1746,6 +1801,59 @@ export const CHECKS = [
             `${line.join(' ')} ended on ${refused.code}: ${refused.stderr}${refused.stdout}`,
           );
         }
+      }
+    },
+  },
+  {
+    name: 'sandforge agents prints the guide the package carries, its lines at the version of the package',
+    run: ({ out, node }) => {
+      const file = join(out, AGENTS_GUIDE);
+      if (!existsSync(file)) throw new Error(`the package carries no ${AGENTS_GUIDE}`);
+      const guide = readFileSync(file, 'utf8');
+      const size = Buffer.byteLength(guide);
+      if (size > AGENTS_GUIDE_BYTES) {
+        throw new Error(`${AGENTS_GUIDE} is ${size} bytes, past ${AGENTS_GUIDE_BYTES}`);
+      }
+      const version = readJson(join(out, 'package.json')).version;
+      if (guide.includes(GUIDE_VERSION) || !guide.includes(`npx -y sandforge@${version} `)) {
+        throw new Error(`${AGENTS_GUIDE} does not name the version of the package in its lines`);
+      }
+      const printed = runBin(out, ['sandforge', 'agents'], { node });
+      if (printed.code !== 0 || printed.stdout !== guide || printed.stderr !== '') {
+        throw new Error(`sandforge agents ended on ${printed.code}: ${printed.stderr}`);
+      }
+    },
+  },
+  {
+    name: 'the manifest names the server its server.json gives the MCP registry, at the version of the package',
+    run: ({ out }) => {
+      const published = readJson(join(out, 'package.json'));
+      const server = readJson(join(out, SERVER_ENTRY));
+      if (published.mcpName !== server.name) {
+        throw new Error(`mcpName is ${published.mcpName}, ${SERVER_ENTRY} names ${server.name}`);
+      }
+      // A GitHub sign-in publishes under the namespace of the repository's owner.
+      const owner = /github\.com\/([^/]+)\//.exec(published.repository.url)?.[1];
+      if (!server.name.startsWith(`io.github.${owner}/`)) {
+        throw new Error(`${server.name} is not under io.github.${owner}/`);
+      }
+      if (server.description.length > 100) {
+        throw new Error(`${SERVER_ENTRY}'s description is past the registry's 100 characters`);
+      }
+      const [entry, ...others] = server.packages;
+      if (
+        server.version !== published.version ||
+        others.length > 0 ||
+        entry?.registryType !== 'npm' ||
+        entry.identifier !== published.name ||
+        entry.version !== published.version ||
+        entry.transport?.type !== 'stdio' ||
+        JSON.stringify(entry.packageArguments) !==
+          JSON.stringify([{ type: 'positional', value: 'mcp' }])
+      ) {
+        throw new Error(
+          `${SERVER_ENTRY} does not start this package's server: ${JSON.stringify(server)}`,
+        );
       }
     },
   },

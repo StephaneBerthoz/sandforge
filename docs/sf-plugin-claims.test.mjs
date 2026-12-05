@@ -302,11 +302,18 @@ test("no command under sf takes sf's default org, and the plugin runs in sf's pr
 
   const plugin = code(pluginSource('sfPlugin.ts'));
   const hook = code(pluginSource('sfHelpHook.ts'));
-  // The plugin names sf's org flag as a word typed on the line, and reads
-  // nothing else of sf: no variable, no config file, no default org.
-  const typed = plugin.replace(/const SF_ORG_WORDS = \['-o', '--target-org'\] as const;/, '');
-  assert.notEqual(typed, plugin, 'sfPlugin.ts no longer lists the words sf names an org by');
-  for (const [file, source] of Object.entries({ 'sfPlugin.ts': typed, 'sfHelpHook.ts': hook })) {
+  // The plugin names sf's org flag as a word typed on the line, from the table
+  // the dispatcher reads it by too, and reads nothing else of sf: no
+  // variable, no config file, no default org.
+  const words = code(pluginSource('orgFlags.ts'));
+  const typed = words.replace(/export const ORG_WORDS = \['-o', '--target-org'\] as const;/, '');
+  assert.notEqual(typed, words, 'orgFlags.ts no longer lists the words sf names an org by');
+  assert.match(plugin, /from '\.\/orgFlags\.js'/, 'sfPlugin.ts reads -o by another table');
+  for (const [file, source] of Object.entries({
+    'sfPlugin.ts': plugin,
+    'orgFlags.ts': typed,
+    'sfHelpHook.ts': hook,
+  })) {
     assert.doesNotMatch(source, /target-org|targetOrg|SF_TARGET_ORG|sfDefaultOrg/, file);
     assert.doesNotMatch(
       source,

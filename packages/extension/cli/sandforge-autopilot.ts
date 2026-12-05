@@ -189,7 +189,7 @@ import type { AutopilotFitReport, AutopilotPlanValidationRules } from '@sandforg
 const HELP = `sandforge autopilot — run an Autopilot copy between two orgs, without the editor.
 
 Examples (SRC and DEV stand for the sf aliases of your orgs):
-  pnpm exec tsx packages/extension/cli/sandforge-autopilot.ts --source SRC --target DEV --object Account --object Contact --plan-only
+  pnpm exec tsx packages/extension/cli/sandforge-autopilot.ts --source SRC --target DEV --object Account --object Contact --dry-run
   pnpm exec tsx packages/extension/cli/sandforge-autopilot.ts --source SRC --target DEV --object Account --object Contact
   pnpm exec tsx packages/extension/cli/sandforge-autopilot.ts --source SRC --target DEV --object Account --object Contact --checkpoint-first
 
@@ -229,11 +229,13 @@ Options:
                          .invalid and every phone number as a fictional one,
                          whatever the framework                   (default: off)
   --batch-size <n>       records per write call                   (default: 200)
-  --plan-only            scan, graph and plan, then stop          (default: off)
+  --dry-run              scan, graph and plan, then stop, writing nothing
+                                                                  (default: off)
                          Says what a real run would be refused for, each under
                          its code: a real run would be refused (CODE): ...;
                          with --json, under writeGate.refusals, the codes
                          under writeGate.refusalCodes
+  --plan-only            the same as --dry-run, its older name, still read
   --mute-automation      mute the target's automation for the run through
                          its own bypass: assign the user the run writes as,
                          for the run alone, the permission sets holding the
@@ -334,6 +336,11 @@ command line; 3 the run was partial and --fail-on-partial was given; 130 Ctrl-C
 stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a SIGHUP.
 `;
 
+/** What `--help` prints. */
+export function helpText(): string {
+  return HELP;
+}
+
 /** Everything the command line settled. */
 interface CliArgs {
   source: string;
@@ -390,6 +397,8 @@ const FLAGS: CommandFlags = {
     '--standard-objects',
     '--keep-contact-points',
     '--plan-only',
+    // The word every other command writes nothing with: --plan-only's.
+    '--dry-run',
     '--json',
     '--fail-on-partial',
     '--mute-automation',
@@ -542,7 +551,7 @@ export function parseArgs(
     maxObjects,
     maxTotal,
     maxRecordsPerObject,
-    planOnly: args.includes('--plan-only'),
+    planOnly: args.includes('--plan-only') || args.includes('--dry-run'),
     keepContactPoints: args.includes('--keep-contact-points'),
     json: args.includes('--json'),
     failOnPartial: args.includes('--fail-on-partial'),

@@ -1,8 +1,20 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TOOLS, dispatchOf, helpText, main, toolFile, versionOf, type Tool } from './sandforge.js';
+import {
+  TOOLS,
+  agentsFile,
+  dispatchOf,
+  helpText,
+  main,
+  toolFile,
+  versionOf,
+  type Tool,
+} from './sandforge.js';
 import { commandOf } from './invocation.js';
+import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
+import { ORG_FLAG, ORG_WORDS } from './orgFlags.js';
+import { sfLine } from './sfPlugin.js';
 import { noStateGuard } from './env/envGuards.js';
 import { PREBUILT_SEED_TEMPLATES as SEED_TEMPLATES } from '@sandforge/shared';
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
@@ -171,7 +183,6 @@ describe('sandforge, the scripts of this folder under one command', () => {
     const FIRST: Partial<Record<Tool, RegExp>> = {
       // It reads this machine's trail, and nothing of an org.
       audit: /^/,
-      autopilot: / --plan-only$/,
       backup: / --list /,
       checkpoint: / take --org /,
       compare: /^(?!.* --deploy )/,
@@ -302,5 +313,149 @@ describe('sandforge, the scripts of this folder under one command', () => {
       expect(out).toEqual([helpText(), `${versionOf()}\n`]);
       expect(process.exitCode).toBeUndefined();
     });
+
+    it('loads the script with -o read as its one org flag', async () => {
+      const seen: string[][] = [];
+      await main(
+        ['/bin/node', 'sandforge.ts', 'empty', '-o', 'DEV', '--objects', 'A', '--dry-run'],
+        async () => {
+          seen.push(process.argv.slice(2));
+        },
+      );
+      expect(seen).toEqual([['--target', 'DEV', '--objects', 'A', '--dry-run']]);
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('ends on 2, having loaded nothing, on -o for a command of two orgs, naming the two flags', async () => {
+      const load = vi.fn(async () => undefined);
+      await main(['/bin/node', 'sandforge.ts', 'clone', '-o', 'DEV', '--dry-run'], load);
+      expect(load).not.toHaveBeenCalled();
+      expect(process.exitCode).toBe(2);
+      expect(err.join('')).toBe(
+        '-o names one org, and sandforge clone reaches two: name them with --source <alias> ' +
+          'and --target <alias>. Nothing was run.\n',
+      );
+      expect(out).toEqual([]);
+    });
+
+    it('prints the guide for agents, at the version it runs, and loads nothing', async () => {
+      const load = vi.fn(async () => undefined);
+      await main(['/bin/node', 'sandforge.ts', 'agents'], load);
+      expect(load).not.toHaveBeenCalled();
+      expect(process.exitCode).toBeUndefined();
+      const guide = readFileSync(agentsFile(), 'utf8');
+      expect(guide).toContain('sandforge@<version>');
+      expect(out).toEqual([guide.replaceAll('sandforge@<version>', `sandforge@${versionOf()}`)]);
+      expect(out.join('')).not.toContain('<version>');
+    });
+  });
+});
+
+describe("-o and --target-org, typed after sandforge's command", () => {
+  it('reads them as the one org flag of a command of one org', () => {
+    expect(dispatchOf(['empty', '-o', 'DEV', '--objects', 'A', '--dry-run'])).toEqual({
+      kind: 'run',
+      tool: 'empty',
+      args: ['--target', 'DEV', '--objects', 'A', '--dry-run'],
+    });
+    expect(dispatchOf(['monitor', '--target-org', 'DEV', '--json'])).toEqual({
+      kind: 'run',
+      tool: 'monitor',
+      args: ['--org', 'DEV', '--json'],
+    });
+  });
+
+  it('reads them as sf sandforge reads them, from the one table, for every command', () => {
+    for (const tool of Object.keys(TOOLS) as Tool[]) {
+      const typed = tool === 'frozen' ? ['load', '-o', 'DEV'] : ['-o', 'DEV'];
+      const underSf = sfLine(tool, typed);
+      const asked = dispatchOf([tool, ...typed]);
+      if ('argv' in underSf) {
+        expect(asked, tool).toEqual({ kind: 'run', tool, args: underSf.argv });
+      } else {
+        expect(asked, tool).toEqual({
+          kind: 'lineRefused',
+          reason: underSf.refused.replace(`sf sandforge ${tool}`, `sandforge ${tool}`),
+        });
+      }
+    }
+  });
+
+  it('leaves a line that types neither as it was typed, and a flag before the command refused', () => {
+    expect(dispatchOf(['seed', '--target', 'DEV', '--dry-run'])).toEqual({
+      kind: 'run',
+      tool: 'seed',
+      args: ['--target', 'DEV', '--dry-run'],
+    });
+    expect(dispatchOf(['-o', 'DEV', 'seed'])).toMatchObject({ kind: 'refused' });
+  });
+});
+
+describe('sandforge agents', () => {
+  it('is a word of the dispatcher, not a command of its own: no script, no npm package', () => {
+    expect(dispatchOf(['agents'])).toEqual({ kind: 'agents' });
+    expect(Object.keys(TOOLS)).not.toContain('agents');
+  });
+
+  it('refuses a word after it, on 2, as a line it does not read', () => {
+    expect(dispatchOf(['agents', '--json'])).toEqual({
+      kind: 'lineRefused',
+      reason: 'sandforge agents takes no word after it: "--json" is not read. Nothing was run.',
+    });
+  });
+
+  it('reads the guide of the npm package, beside the package README', () => {
+    expect(agentsFile()).toBe(join(here, '..', '..', 'cli', 'AGENTS.md'));
+  });
+});
+
+describe('the conventions the help opens its usage with', () => {
+  /** The lines under its heading, up to the next blank line. */
+  function conventions(): string[] {
+    const help = helpText();
+    const at = help.indexOf('\nConventions, in every command:\n');
+    expect(at, 'a Conventions heading').toBeGreaterThan(0);
+    const block = help.slice(at + 1, help.indexOf('\n\n', at + 1));
+    return block.split('\n').slice(1);
+  }
+
+  it('says six of them, each on one line, before the usage', () => {
+    const lines = conventions();
+    expect(lines).toHaveLength(6);
+    for (const line of lines) expect(line).toMatch(/^ {2}\S/);
+    expect(helpText().indexOf('\nConventions')).toBeLessThan(helpText().indexOf('\nUsage:'));
+  });
+
+  it('names the org words of the one table the dispatcher and sf read them by', () => {
+    const [orgs = ''] = conventions();
+    for (const word of ORG_WORDS) expect(orgs).toContain(word);
+    for (const flag of new Set(
+      Object.values(ORG_FLAG).flatMap((org) => (org.kind === 'one' ? [org.flag] : [])),
+    )) {
+      expect(orgs).toContain(flag);
+    }
+  });
+
+  it('gives the exit codes of the table every command ends with', () => {
+    const line = conventions().find((each) => each.includes('Exit codes')) ?? '';
+    expect(line).toContain(`${DONE_EXIT} done`);
+    expect(line).toContain(`${FAILED_EXIT} refused`);
+    expect(line).toContain('2 a bad command line');
+    expect(line).toContain(`${PARTIAL_EXIT} partial`);
+    expect(line).toContain(`${UNSTABLE_EXIT} unstable`);
+  });
+
+  it('points an AI agent at the guide it prints', () => {
+    expect(conventions().at(-1)).toContain('sandforge agents');
+  });
+});
+
+describe('what the help says sandforge audit lists', () => {
+  it("says the runs of this machine's command lines, as its own help does, not every run of an org", () => {
+    // It said "list the runs that wrote to an org": the panel's runs, and
+    // those of another machine or of a CI job, are not in this machine's trail.
+    expect(TOOLS.audit).toMatch(/this machine/);
+    const source = readFileSync(join(here, 'sandforge-audit.ts'), 'utf8');
+    expect(source).toContain("from this machine's command line");
   });
 });
