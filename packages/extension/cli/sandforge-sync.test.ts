@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Connection } from 'jsforce';
+import type { SyncWriteCheck } from '@sandforge/shared';
 import {
   parseArgs,
   buildConfig,
@@ -1473,6 +1474,25 @@ describe('what a dry run prints', () => {
 });
 
 describe('what a run says before its first write', () => {
+  it('says under the count that the source is read as a user without View All Data, and nothing of one with it', () => {
+    const check: SyncWriteCheck = {
+      objects: [{ objectApiName: 'Contact', rows: 4 }],
+      total: 4,
+      alreadyCopied: 0,
+      storage: { verdict: 'fits', estimateMB: 0.01 },
+      emails: [],
+      verdict: 'writes',
+    };
+
+    expect(writeCheckLines({ ...check, readAs: { viewAllData: false } }, 'TGT')).toContain(
+      '  the user SandForge reads the source as has no View All Data: what that user cannot see ' +
+        'is neither counted nor copied',
+    );
+    expect(
+      writeCheckLines({ ...check, readAs: { viewAllData: true } }, 'TGT').join('\n'),
+    ).not.toContain('View All Data');
+  });
+
   it('says what a simulation found it would write, and what of the count it would not', () => {
     const lines = writeCheckLines(
       {

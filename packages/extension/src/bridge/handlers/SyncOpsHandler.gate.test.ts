@@ -369,6 +369,40 @@ describe('a Sync run held to what the target has left, before its first write', 
     expect(asked.questions).toEqual([]);
   });
 
+  it('says on a simulation that the source is read as a user without View All Data, asked of the source once', async () => {
+    mockOrgs(5);
+    const plain = vi.mocked(getJsforceConnection).getMockImplementation();
+    const sourceStatements: string[] = [];
+    vi.mocked(getJsforceConnection).mockImplementation(async (orgId, ...rest) => {
+      const conn = (await plain?.(orgId, ...rest)) as unknown as {
+        query: (soql: string) => Promise<unknown>;
+      };
+      if (orgId !== 'src-org') return conn as never;
+      const query = conn.query;
+      return {
+        ...conn,
+        query: vi.fn(async (soql: string) => {
+          sourceStatements.push(soql);
+          return soql === 'SELECT PermissionsViewAllData FROM UserPermissionAccess'
+            ? { done: true, totalSize: 1, records: [{ PermissionsViewAllData: false }] }
+            : query(soql);
+        }),
+      } as never;
+    });
+
+    await send(handler, 'sync:simulate', 'sim-read-as', { config: config() });
+
+    const [answer] = posted(deps, 'sync:simulate:response');
+    expect(answer.payload.writeCheck).toMatchObject({
+      readAs: { viewAllData: false },
+      verdict: 'writes',
+    });
+    expect(sourceStatements.filter((soql) => soql.includes('UserPermissionAccess'))).toHaveLength(
+      1,
+    );
+    expect(asked.questions).toEqual([]);
+  });
+
   it('answers the order a run writes its objects in, parents first', async () => {
     mockOrgs(1);
 

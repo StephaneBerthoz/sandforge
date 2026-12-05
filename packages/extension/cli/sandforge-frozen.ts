@@ -80,6 +80,7 @@ import type {
   FrozenWrittenBeforeStop,
   FrozenVerifyVerdict,
   OrgType,
+  ReadAs,
   RecordTypeGiven,
   RunCheckpointEstimate,
   RunCheckpointInfo,
@@ -161,6 +162,7 @@ import type { ReplayFolder } from '../src/modules/checkpoint/replay/replayStore.
 import { loadRecordsInfo, loadToRemove } from '../src/modules/frozendataset/loadRecords.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
 import { lockedRowsLine } from '../src/core/engine/lockedRows.js';
+import { readAsLine } from '../src/core/metadata/readAs.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { confirm, endQuestionLine, typed } from './prompt.js';
@@ -1776,8 +1778,11 @@ export function messageLines(
         };
       };
       const discovery = p.discovery as FrozenDiscoveryOrigin | undefined;
+      const readAs = readAsLine(p.readAs as ReadAs | undefined, 'the source');
       return [
         `frozen ${String(p.recordCount)} record(s) as version ${m.version} in ${String(p.datasetDir)}`,
+        // Read as a user without View All Data, the dataset holds what that user saw.
+        ...(readAs !== undefined ? [readAs] : []),
         ...(discovery ? [discoveryLine(discovery)] : []),
         ...(m.coverage ? [graphLine(m.coverage)] : []),
         ...(m.coverage && m.coverage.unboundedObjects.length > 0

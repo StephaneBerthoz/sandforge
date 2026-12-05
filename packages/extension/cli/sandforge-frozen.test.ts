@@ -2546,6 +2546,25 @@ describe('messageLines', () => {
     );
   });
 
+  it('says under what it froze that the source was read as a user without View All Data', () => {
+    const extracted = (readAs: unknown) =>
+      messageLines({
+        type: 'frozen:extract:response',
+        payload: {
+          recordCount: 5,
+          datasetDir: '/sas/dataset',
+          manifest: { version: '1.0.0', volumetry: { measured: {} } },
+          readAs,
+        },
+      });
+
+    expect(extracted({ viewAllData: false })[1]).toBe(
+      'the user SandForge reads the source as has no View All Data: what that user cannot see ' +
+        'is neither counted nor copied',
+    );
+    expect(extracted({ viewAllData: true }).join('\n')).not.toContain('View All Data');
+  });
+
   it('names what the objects excludedObjects leaves out cost the records the dataset holds', () => {
     const lines = messageLines({
       type: 'frozen:extract:response',

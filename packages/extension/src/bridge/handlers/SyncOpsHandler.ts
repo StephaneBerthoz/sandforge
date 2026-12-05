@@ -181,6 +181,7 @@ import {
   type SyncWriteGate,
   type SyncWriteMeasures,
 } from '../../modules/sync/SyncRunGate.js';
+import { readAsOnce } from '../../core/metadata/readAs.js';
 import {
   muteForRun,
   muteOrgOf,
@@ -571,7 +572,7 @@ export class SyncOpsHandler implements DomainHandler {
    */
   private writeGateFor(
     config: SyncConfig,
-    readers: Pick<SyncReaders, 'targetConn' | 'describeTargetFields'>,
+    readers: Pick<SyncReaders, 'sourceConn' | 'targetConn' | 'describeTargetFields'>,
     policy: SyncGatePolicy,
     readAutomation?: SyncWriteMeasures['readAutomation'],
     checkpointFirst?: SyncCheckpointFirst,
@@ -641,6 +642,8 @@ export class SyncOpsHandler implements DomainHandler {
           ((await readers.describeTargetFields(objectApiName)).fields ?? []).map(
             (field) => field.name,
           ),
+        // Who the source is read as, once for the run: said on Review, never asked.
+        readAs: readAsOnce(readers.sourceConn),
       },
       {
         policy,

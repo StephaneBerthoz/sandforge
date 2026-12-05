@@ -131,6 +131,7 @@ import { listSweep, sweepParts } from '../src/modules/forge/ForgeRunSweep.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
 import { keepRunUser, RUN_USER_REQUESTS } from '../src/modules/sync/runUser.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
+import { readAsLine, readAsOnce } from '../src/core/metadata/readAs.js';
 import {
   earlierRunsOf,
   nodeSyncRunCreations,
@@ -1560,6 +1561,9 @@ export function writeCheckLines(check: SyncWriteCheck, target: string): string[]
   for (const object of check.objects) {
     lines.push(`  ${object.objectApiName.padEnd(42)}${String(object.rows).padStart(8)}`);
   }
+  // Read as a user without View All Data, the count is of what that user sees.
+  const readAs = readAsLine(check.readAs, 'the source');
+  if (readAs !== undefined) lines.push(`  ${readAs}`);
   if (notWritten > 0) {
     lines.push(
       `  of the ${counted} a run counts from the source, ${notWritten} would not be written: ` +
@@ -2756,6 +2760,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // checkpoint's scope and the limits it read, who the run writes as —
     // which a dry run, keeping no file, does not read, and says it would.
     sentBefore: () => requestsSent() + (args.dryRun ? RUN_USER_REQUESTS : 0),
+    // Who the source is read as, once: its request is the source's, no part of these.
+    readAs: readAsOnce(sourceConn),
     // And the read of what the target's automation did, as a run ends.
     ...observePartOf(true),
     ...(countTarget ? { countTarget } : {}),
