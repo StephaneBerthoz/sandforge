@@ -83,8 +83,13 @@ test('anchor: the command reads the renames and what the run anonymized as it wr
   assert.match(VALUES, /fieldMappings: z/, 'the summary schema no longer reads fieldMappings');
   assert.match(
     VALUES,
-    /anonymizedAsWritten: z/,
+    /anonymizedAsWritten: (?:z|fieldsOfObjectsSchema)/,
     'the summary schema no longer reads result.anonymizedAsWritten',
+  );
+  assert.match(
+    VALUES,
+    /shortTexts: (?:z|fieldsOfObjectsSchema)/,
+    'the summary schema no longer reads result.shortTexts, the short texts the run read',
   );
   assert.match(
     VALUES,

@@ -73,7 +73,8 @@ const PERSON_NAMES: ReadonlySet<string> = new Set([
  * made-up one where `other` emptied an email's sender.
  */
 export function namesAPerson(fieldName: string): boolean {
-  return PERSON_NAMES.has(fieldName);
+  // A suffix ("Jr.") is no name to make up: Forge empties it, as it did.
+  return PERSON_NAMES.has(fieldName) && fieldName !== 'Suffix';
 }
 
 /** Fields that hold a company's name, whatever the object. */

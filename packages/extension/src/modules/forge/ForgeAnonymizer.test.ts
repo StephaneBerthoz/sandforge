@@ -994,9 +994,25 @@ describe('ForgeAnonymizer', () => {
       expect(row.FromName).not.toBe('Ottoline Quenneville');
       expect(String(row.FromName)).toMatch(/^fake_[0-9a-f]{8}$/);
       expect(String(row.SuppliedName)).toMatch(/^fake_[0-9a-f]{8}$/);
-      for (const name of ['FromName', 'AssistantName', 'PersonAssistantName', 'Suffix']) {
+      for (const name of ['FromName', 'AssistantName', 'PersonAssistantName']) {
         expect(anonymizer.categorizeField(name, 'string'), name).toBe('name');
       }
+    });
+
+    it('empties a suffix, which is no name to make up', () => {
+      const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
+      const [row] = anonymizer.anonymize({
+        objectApiName: 'Contact',
+        records: [{ Suffix: 'Jr.' }],
+        sourceIds: ['003000000000001AAA'],
+        fields: [{ name: 'Suffix', type: 'string', length: 40 }],
+        methods: {},
+        everything: true,
+      });
+
+      expect(anonymizer.categorizeField('Suffix', 'string')).not.toBe('name');
+      expect(row.Suffix).not.toBe('Jr.');
+      expect(String(row.Suffix)).not.toMatch(/^fake_/);
     });
 
     it('says what it reads short texts for, what it does not recognize there, and what finds it', () => {
