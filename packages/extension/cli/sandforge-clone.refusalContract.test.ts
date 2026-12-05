@@ -55,8 +55,11 @@ interface CloneOrgs {
   target?: TargetSetup;
   /** What the target's Organization record says, in place of a sandbox. */
   kind?: { IsSandbox: boolean; OrganizationType?: string };
-  /** Why sf could not show TGT, when it could not. */
-  session?: SfSessionError;
+  /**
+   * Why sf could not show TGT, when it could not: made as sf is asked, as
+   * the real one is, which notes its code as it is made.
+   */
+  session?: () => SfSessionError;
   /** Whether the first account holds a file of 2 KB. */
   file?: boolean;
 }
@@ -128,7 +131,7 @@ function cloneOrgs(over: CloneOrgs = {}): ArrangedOrgs {
     TGT: recordWrites(typed, writes),
   };
   vi.mocked(loadOrg).mockImplementation(async (alias) => {
-    if (alias === 'TGT' && over.session !== undefined) throw over.session;
+    if (alias === 'TGT' && over.session !== undefined) throw over.session();
     return {
       alias,
       username: '',
@@ -193,11 +196,12 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     code: 'ORG_UNKNOWN',
     line: lineOf(ENERGY),
     orgs: {
-      session: new SfSessionError(
-        'TGT',
-        'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
-        'ORG_UNKNOWN',
-      ),
+      session: () =>
+        new SfSessionError(
+          'TGT',
+          'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
+          'ORG_UNKNOWN',
+        ),
     },
     exit: FAILED_EXIT,
     dryRun: { as: 'refused', exit: FAILED_EXIT },

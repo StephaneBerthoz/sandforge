@@ -49,8 +49,11 @@ import {
 interface EnvOrg {
   /** What the world's org is: a scratch org, unless it says another. */
   world?: EnvWorldOptions;
-  /** Why sf could not show TGT, when it could not. */
-  session?: SfSessionError;
+  /**
+   * Why sf could not show TGT, when it could not: made as sf is asked, as
+   * the real one is, which notes its code as it is made.
+   */
+  session?: () => SfSessionError;
 }
 
 let dir: string;
@@ -72,7 +75,12 @@ function envOrg(over: EnvOrg = {}): ArrangedOrgs {
   vi.mocked(makeConn).mockImplementation((session) =>
     recordWrites(made?.(session) as Connection, writes),
   );
-  if (over.session !== undefined) vi.mocked(loadOrg).mockRejectedValue(over.session);
+  const refused = over.session;
+  if (refused !== undefined) {
+    vi.mocked(loadOrg).mockImplementation(async () => {
+      throw refused();
+    });
+  }
   return { writes };
 }
 
@@ -175,11 +183,12 @@ const ROWS: Array<RefusalRow & { org?: EnvOrg; file?: Record<string, unknown> }>
     code: 'NOT_CONNECTED',
     ...applyOf(),
     org: {
-      session: new SfSessionError(
-        'TGT',
-        'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
-        'ORG_UNKNOWN',
-      ),
+      session: () =>
+        new SfSessionError(
+          'TGT',
+          'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
+          'ORG_UNKNOWN',
+        ),
     },
     exit: FAILED_EXIT,
     dryRun: { as: 'refused', exit: FAILED_EXIT },

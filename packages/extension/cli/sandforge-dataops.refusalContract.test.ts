@@ -81,8 +81,11 @@ interface MaskedOrg {
   world?: EnvWorldOptions;
   /** What it runs as the records are written over. */
   automation?: ForgeTargetAutomation;
-  /** Why sf could not show TGT, when it could not. */
-  session?: SfSessionError;
+  /**
+   * Why sf could not show TGT, when it could not: made as sf is asked, as
+   * the real one is, which notes its code as it is made.
+   */
+  session?: () => SfSessionError;
 }
 
 /**
@@ -108,7 +111,12 @@ function maskedOrg(over: MaskedOrg = {}): ArrangedOrgs {
   vi.mocked(getJsforceConnection).mockImplementation(async (...args) =>
     recordWrites((await got?.(...args)) as Connection, writes),
   );
-  if (over.session !== undefined) vi.mocked(loadOrg).mockRejectedValue(over.session);
+  const refused = over.session;
+  if (refused !== undefined) {
+    vi.mocked(loadOrg).mockImplementation(async () => {
+      throw refused();
+    });
+  }
   return { writes };
 }
 
@@ -182,11 +190,12 @@ const ROWS: Array<RefusalRow & { org?: MaskedOrg }> = [
     code: 'ORG_UNKNOWN',
     ...maskingOf(),
     org: {
-      session: new SfSessionError(
-        'TGT',
-        'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
-        'ORG_UNKNOWN',
-      ),
+      session: () =>
+        new SfSessionError(
+          'TGT',
+          'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
+          'ORG_UNKNOWN',
+        ),
     },
     exit: FAILED_EXIT,
     dryRun: { as: 'refused', exit: FAILED_EXIT },

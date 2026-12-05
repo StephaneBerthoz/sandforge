@@ -62,8 +62,11 @@ interface SeedOrg {
   kind?: { IsSandbox: boolean; OrganizationType?: string } | 'unread';
   /** What its `/limits` says. */
   limits?: Record<string, unknown>;
-  /** Why sf could not show TGT, when it could not. */
-  session?: SfSessionError;
+  /**
+   * Why sf could not show TGT, when it could not: made as sf is asked, as
+   * the real one is, which notes its code as it is made.
+   */
+  session?: () => SfSessionError;
 }
 
 /** An org that describes Asset and holds none, set up as `over` says. */
@@ -94,7 +97,7 @@ function seedOrg(over: SeedOrg = {}): ArrangedOrgs {
     writes,
   );
   vi.mocked(loadOrg).mockImplementation(async (alias: string) => {
-    if (over.session !== undefined) throw over.session;
+    if (over.session !== undefined) throw over.session();
     return {
       alias,
       username: `${alias}@example.invalid`,
@@ -165,11 +168,12 @@ const ROWS: Array<RefusalRow & { org?: SeedOrg; lineIs?: () => string[] }> = [
     code: 'ORG_UNKNOWN',
     line: lineOf(),
     org: {
-      session: new SfSessionError(
-        'TGT',
-        'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
-        'ORG_UNKNOWN',
-      ),
+      session: () =>
+        new SfSessionError(
+          'TGT',
+          'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
+          'ORG_UNKNOWN',
+        ),
     },
     exit: FAILED_EXIT,
     dryRun: { as: 'refused', exit: FAILED_EXIT },

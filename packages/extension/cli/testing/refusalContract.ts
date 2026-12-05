@@ -32,7 +32,8 @@
  *
  * A failure a script printed no JSON for is answered as the process exits
  * (`jsonFailure.ts`), which a run in this process never does: the answer is
- * given here by the same hook, fed what the run said, as its exit would.
+ * given here by the same hook, fed what the run said, as its exit would,
+ * from the refusals that run alone noted (`forgetNotedRefusals`).
  * Every other way a process ends is held to the script's own last lines,
  * which `scripts/cli-refusal-contract.test.mjs` reads: a run here ends where
  * `process.exit` is first called, whatever catches what stands for it in
@@ -42,7 +43,7 @@
  * Lives under `cli/testing/`: a helper, not a suite.
  */
 
-import { answerFailuresInJson, type ExitingProcess } from '../jsonFailure.js';
+import { answerFailuresInJson, noteRefusal, USAGE, type ExitingProcess } from '../jsonFailure.js';
 import { withoutRecordIds } from '../relayedLines.js';
 import type { CommandRun } from '../scriptRunner.js';
 import { runInProcess } from './envWorld.js';
@@ -282,11 +283,34 @@ export async function ranToItsExit(run: () => Promise<void>): Promise<CommandRun
 }
 /* eslint-enable no-console */
 
-/** Play `row` against `script` the four ways, the orgs arranged afresh before each. */
+/**
+ * More empty notes than `jsonFailure.ts` keeps (8): given one after another,
+ * they leave it none of the refusals noted before.
+ */
+const NOTES_FORGOTTEN = 64;
+
+/**
+ * Forget every refusal noted in this process, as a process of its own starts
+ * with none: the answer of a play's failure reads the notes of the plays and
+ * the tables before it otherwise. A real run that said a refusal its dry run
+ * had noted was answered under its code, where its own process answers
+ * `FAILED`; a session error a table made once, as it was loaded, noted its
+ * code for every row after it. A note of no words names no line.
+ */
+export function forgetNotedRefusals(): void {
+  for (let n = 0; n < NOTES_FORGOTTEN; n++) noteRefusal(USAGE, '');
+}
+
+/**
+ * Play `row` against `script` the four ways, the orgs arranged afresh before
+ * each, and each run as a process of its own, with no refusal noted before it
+ * — not even one its arrangement made.
+ */
 export async function playRow(script: RefusingScript, row: RefusalRow): Promise<Play[]> {
   const plays: Play[] = [];
   for (const mode of PLAY_MODES) {
     const orgs = await script.arrange();
+    forgetNotedRefusals();
     const argv = lineOf(row, mode);
     const ran = await ranToItsExit(() => script.run(['node', `${script.tool}.ts`, ...argv]));
     plays.push({ mode, run: asItExits(script.tool, argv, ran), writes: [...orgs.writes] });

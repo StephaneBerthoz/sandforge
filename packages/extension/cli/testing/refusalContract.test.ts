@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { noteRefusal, PRODUCTION_TARGET } from '../jsonFailure.js';
 import {
   BAD_LINE_EXIT,
   EXEMPT_REFUSAL_CLASSES,
@@ -327,6 +328,63 @@ describe('the four plays of a row', () => {
       ['--target', 'TGT', '--dry-run', '--json'],
       ['--target', 'TGT'],
       ['--target', 'TGT', '--json'],
+    ]);
+  });
+});
+
+describe('each play, a process of its own', () => {
+  /** A target typed as production: the dry run notes the refusal, the real run says it alone. */
+  const PRODUCTION: RefusalRow = {
+    name: 'a production target',
+    code: 'PRODUCTION_TARGET',
+    line: ['--target', 'TGT'],
+    exit: 1,
+    dryRun: { as: 'refused', exit: 1 },
+    coded: false,
+  };
+  const SAID = 'TGT is a production org: nothing is written to one.';
+
+  /** A command whose dry run notes its refusal, and whose real run notes it only when `notes`. */
+  const refusing = (notes: boolean) => ({
+    tool: 'sandforge-seed',
+    arrange: () => ({ writes: [] }),
+    run: async (argv: string[]) => {
+      if (argv.includes('--dry-run') || notes) noteRefusal(PRODUCTION_TARGET, SAID);
+      process.stderr.write(`${SAID}\n`);
+      process.exit(1);
+    },
+  });
+
+  it('reads no refusal noted by an earlier play, as a process starts with none', async () => {
+    expect(await playRefusal(refusing(false), PRODUCTION)).toEqual([
+      'real run --json: refused.code "FAILED", where the table says PRODUCTION_TARGET',
+    ]);
+  });
+
+  it('reads the refusal the play itself noted', async () => {
+    expect(await playRefusal(refusing(true), PRODUCTION)).toEqual([]);
+  });
+
+  it('forgets a refusal noted before the play, made as an arrangement of its orgs', async () => {
+    const breaches = await playRefusal(
+      {
+        tool: 'sandforge-seed',
+        arrange: () => {
+          // A session error made ahead, where the real one is made as sf is asked.
+          noteRefusal(PRODUCTION_TARGET, SAID);
+          return { writes: [] };
+        },
+        run: async () => {
+          process.stderr.write(`${SAID}\n`);
+          process.exit(1);
+        },
+      },
+      PRODUCTION,
+    );
+
+    expect(breaches).toEqual([
+      'dry run --json: refused.code "FAILED", where the table says PRODUCTION_TARGET',
+      'real run --json: refused.code "FAILED", where the table says PRODUCTION_TARGET',
     ]);
   });
 });
