@@ -740,6 +740,43 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
     ]);
   });
 
+  it('dates apart the last write the run made itself from an answer a removal read back from the org since', async () => {
+    // A removal dates the answer of a job by when the org ended it, which may
+    // be long after the run stopped: the run's own writes stop at its own
+    // last line, where the sweep of a run cut short stops looking.
+    const { files, deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const text = [
+      JSON.stringify({ run: { ...start('run-cut'), answersNameJobs: true } }),
+      JSON.stringify({ sending: { object: 'Contact', rows: 2, at: '2026-10-14T08:00:06.000Z' } }),
+      JSON.stringify({
+        object: 'Contact',
+        created: [fakeId('003', 1)],
+        at: '2026-10-14T08:00:09.000Z',
+      }),
+      JSON.stringify({
+        sending: { object: 'Lead', rows: 400, at: '2026-10-14T08:00:20.000Z', job: JOB },
+      }),
+    ].join('\n');
+    files.set(path.join(DIR, 'run-cut.ndjson'), `${text}\n`);
+
+    await store.answerInFlight(
+      'run-cut',
+      'Lead',
+      [fakeId('00Q', 1)],
+      '2026-10-14T09:30:00.000Z',
+      JOB,
+    );
+
+    const lines = (files.get(path.join(DIR, 'run-cut.ndjson')) ?? '').trim().split('\n');
+    expect(JSON.parse(lines.at(-1) ?? '')).toMatchObject({ job: JOB, readBack: true });
+    const run = await store.get('run-cut');
+    expect(run?.lastWriteAt).toBe('2026-10-14T09:30:00.000Z');
+    expect(run?.lastOwnWriteAt).toBe('2026-10-14T08:00:20.000Z');
+    // A run no removal read anything back for names no other date.
+    expect(readRunFile(text)?.lastOwnWriteAt).toBeUndefined();
+  });
+
   it('dates its last write by the latest line, an update or the answer of a call that created nothing included', () => {
     const text = [
       JSON.stringify({ run: start('run-last') }),

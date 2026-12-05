@@ -373,6 +373,12 @@ const createdSchema = z.object({
    * read back.
    */
   job: idSchema.optional(),
+  /**
+   * Set on the answer a removal read back from the org since the run stopped
+   * (`SyncRunCreations.answerInFlight`): dated by the org, not written by the
+   * run, it is no write of the run's own (`SyncRunKept.lastOwnWriteAt`).
+   */
+  readBack: z.literal(true).optional(),
 });
 
 /**
@@ -763,6 +769,13 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs'> {
    */
   lastWriteAt?: string;
   /**
+   * When the run itself last wrote to the target, when an answer a removal
+   * read back from the org since is dated later (`createdSchema.readBack`):
+   * where the sweep of a run cut short stops looking. Absent when the two
+   * are the same date, `lastWriteAt` then telling both.
+   */
+  lastOwnWriteAt?: string;
+  /**
    * When the run first wrote to the target, on this machine's clock: its
    * first call — one that creates, an update, a delete — or what it first
    * noted created. The sweep of its removal starts there: what the target's
@@ -892,16 +905,21 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   let lastWrittenAt: string | undefined;
   let firstWrittenAt: string | undefined;
   let lastWriteAt: string | undefined;
+  let lastOwnWriteAt: string | undefined;
   /**
    * The earliest and the latest of the dates the run's writes were given;
-   * the latest only, for a line that dates no first write.
+   * the latest only, for a line that dates no first write; and the latest of
+   * the run's own, unless the line is an answer read back since.
    */
-  const wrote = (at: string | undefined, first = true): void => {
+  const wrote = (at: string | undefined, first = true, own = true): void => {
     if (at === undefined || !Number.isFinite(Date.parse(at))) return;
     if (first && (firstWrittenAt === undefined || Date.parse(at) < Date.parse(firstWrittenAt))) {
       firstWrittenAt = at;
     }
     if (lastWriteAt === undefined || Date.parse(at) > Date.parse(lastWriteAt)) lastWriteAt = at;
+    if (own && (lastOwnWriteAt === undefined || Date.parse(at) > Date.parse(lastOwnWriteAt))) {
+      lastOwnWriteAt = at;
+    }
   };
   /** The call last sent, until a line of what it created answers it. */
   let inFlight: SyncRunKept['inFlight'];
@@ -1022,7 +1040,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       // A call that created nothing answers the call, and dates when the run
       // last wrote — an upsert that matched every row updated them all — but
       // no first write: the call's line dated that as it went.
-      wrote(at, created.data.created.length > 0);
+      wrote(at, created.data.created.length > 0, created.data.readBack !== true);
       if (
         at !== undefined &&
         created.data.created.length > 0 &&
@@ -1074,6 +1092,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ...(lastWrittenAt !== undefined ? { lastWrittenAt } : {}),
     ...(firstWrittenAt !== undefined ? { firstWrittenAt } : {}),
     ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
+    ...(lastOwnWriteAt !== undefined && lastOwnWriteAt !== lastWriteAt ? { lastOwnWriteAt } : {}),
     ...(!end && inFlight ? { inFlight } : {}),
     ...(jobs.size > 0 ? { jobs: [...jobs.values()] } : {}),
     created: [...byObject].flatMap(([objectApiName, ids]) =>
@@ -1897,6 +1916,7 @@ export class SyncRunCreations {
           created: valid.slice(from, from + IDS_PER_LINE),
           at,
           ...named,
+          readBack: true,
         }),
       );
     }

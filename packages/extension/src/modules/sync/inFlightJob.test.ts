@@ -264,7 +264,7 @@ describe('answerJobsInFlight', () => {
     expect(serverTime).toHaveBeenCalledTimes(1);
   });
 
-  it('answers a job never closed with nothing, and leaves a running or unreadable one unanswered', async () => {
+  it('answers a job never closed with nothing, dated when it went, and leaves a running or unreadable one unanswered', async () => {
     const closed = answers();
     await answerJobsInFlight(closed, run, orgWithJob('Open').conn);
     expect(closed.added).toEqual([
@@ -272,7 +272,7 @@ describe('answerJobsInFlight', () => {
         runId: 'op-1',
         objectApiName: 'Contact',
         ids: [],
-        at: '2026-10-17T10:00:00.000Z',
+        at: call.at,
         job: JOB,
       },
     ]);
@@ -290,6 +290,26 @@ describe('answerJobsInFlight', () => {
     );
     expect(notRead.map((job) => job.answered)).toEqual([false]);
     expect([...running.added, ...unread.added]).toEqual([]);
+  });
+
+  it('dates a job never closed of a run that had written nothing when it went, never when it is read back', async () => {
+    // Dated now, the answer of a seed killed as it sent its first job, read
+    // back two days later, carried the run's last write to the removal's
+    // hour: its sweep then looked through two days of its user's records.
+    const closed = answers();
+    const later = () => new Date('2026-10-19T10:00:00.000Z');
+
+    await answerJobsInFlight(
+      closed,
+      { runId: 'op-1', jobs: [call] },
+      orgWithJob('Open', [], { createdDate: call.at }).conn,
+      undefined,
+      later,
+    );
+
+    expect(closed.added).toEqual([
+      { runId: 'op-1', objectApiName: 'Contact', ids: [], at: call.at, job: JOB },
+    ]);
   });
 
   it('asks the org nothing for a run whose file names no job left unanswered', async () => {

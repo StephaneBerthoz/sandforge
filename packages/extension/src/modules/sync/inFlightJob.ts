@@ -122,7 +122,7 @@ export interface JobAnswered {
  * lines are, once the org says its time: a removal reads the run's last
  * write against the dates the org gave its records, and dated when it was
  * read back, a job's records changed since the run would have read as
- * unchanged.
+ * unchanged. A job never closed, which wrote nothing, is dated when it went.
  *
  * @param serverTime - The org's clock now, when it can be read: asked once.
  * @param now - This machine's clock.
@@ -161,10 +161,19 @@ export async function answerJobsInFlight(
       continue;
     }
     let at = now().toISOString();
-    if (read.state === 'ended' && read.at !== undefined && Number.isFinite(Date.parse(read.at))) {
+    if (read.state === 'never-closed') {
+      // A job never closed wrote nothing: dated when it went, as its line
+      // dates it. Dated when it was read back, the answer carried the run's
+      // last write to the hour of its removal, and the window its sweep
+      // looked through with it.
+      at = call.at;
+    } else if (
+      read.state === 'ended' &&
+      read.at !== undefined &&
+      Number.isFinite(Date.parse(read.at))
+    ) {
       at = new Date(Date.parse(read.at) - (await aheadOf())).toISOString();
     } else if (run.lastWrittenAt !== undefined) {
-      // A job never closed wrote nothing: the run last wrote when it said it did.
       at = run.lastWrittenAt;
     }
     const created = read.state === 'ended' ? read.created : [];
