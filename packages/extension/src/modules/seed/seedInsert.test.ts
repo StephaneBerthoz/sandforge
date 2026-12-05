@@ -1,5 +1,14 @@
-import { describe, it, expect } from 'vitest';
-import { seedInsert, STREAMING_THRESHOLD, type SeedInsertConnection } from './seedInsert.js';
+import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  seedInsert,
+  STREAMING_THRESHOLD,
+  type SeedInsertConnection,
+  type SeedInsertDeps,
+} from './seedInsert.js';
+import { nodeSeedRunCreations } from './SeedRunCreations.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 import type { BulkJobHandle, BulkJobRecordResult } from '../../core/engine/BulkApiExecutor.js';
@@ -433,5 +442,260 @@ describe('the write path of a seed, into a target where another transaction hold
     expect(org.restCalls).toHaveLength(1);
     expect(answer.errors).toHaveLength(3);
     expect(answer.notes).toBeUndefined();
+  });
+});
+
+describe('the write path of a seed, into a target whose trigger passes a Salesforce limit on a large call', () => {
+  /** What the org answers each record of a call its trigger refused for the limit. */
+  const LIMIT_REFUSAL = {
+    statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+    message: 'Ledger_Trigger: System.LimitException: Too many SOQL queries: 101',
+    fields: [],
+  };
+
+  /**
+   * An org whose trigger runs a query per record, once for the whole call: a
+   * call of more than `above` records is refused row by row for the limit,
+   * nothing of it written, as a trap org refused 200 and took 100. `ruled`
+   * are the objects an active duplicate rule watches, sent through REST
+   * however many their records. `hooks.answering` sees each call before it
+   * answers; `hooks.throws` makes a call throw, as a connection cut does.
+   */
+  function limitOrg({ above = 100, ruled = [] as string[] } = {}) {
+    const restCalls: number[] = [];
+    const written: Array<Record<string, unknown>> = [];
+    const hooks: {
+      answering?: (rows: number, call: number) => Promise<void> | void;
+      throws?: (rows: number, call: number) => boolean;
+    } = {};
+    let made = 0;
+    const conn: SeedInsertConnection = {
+      sobject: () => ({
+        create: async (sent) => {
+          restCalls.push(sent.length);
+          await hooks.answering?.(sent.length, restCalls.length);
+          if (hooks.throws?.(sent.length, restCalls.length)) {
+            throw new Error('socket hang up');
+          }
+          if (sent.length > above) {
+            return sent.map(() => ({ success: false, errors: [LIMIT_REFUSAL] }));
+          }
+          written.push(...sent);
+          // Ids that differ in their first fifteen characters, as a run's file keeps them.
+          return sent.map(() => ({
+            success: true,
+            id: `a00${String(++made).padStart(12, '0')}AAA`,
+          }));
+        },
+      }),
+      query: async () => ({ records: ruled.map((SobjectType) => ({ SobjectType })) }),
+      bulk2: {
+        createJob: () => {
+          throw new Error('a seed under the threshold opens no job');
+        },
+      },
+    };
+    return { conn, restCalls, written, hooks };
+  }
+
+  /** The write path over `org`, with the panel's defaults and what `extra` sets. */
+  function limitWriter(org: ReturnType<typeof limitOrg>, extra: Partial<SeedInsertDeps> = {}) {
+    const logged: string[] = [];
+    const signal = extra.signal ?? new AbortController().signal;
+    const insert = seedInsert({
+      conn: org.conn,
+      bulkThreshold: 200,
+      bulkManager: new BulkApiManager(5),
+      retry: new RetryableOperation({ retryConfig: { maxRetries: 0 }, signal }),
+      signal,
+      label: 'seed:execute op-1',
+      log: (line) => logged.push(line),
+      onProgress: () => {},
+      ...extra,
+    });
+    return { insert, logged };
+  }
+
+  it('writes every record a call of 200 was refused for the limit: one on its own, then in calls of 100', async () => {
+    const org = limitOrg();
+    const { insert, logged } = limitWriter(org);
+
+    const answer = await insert('org', 'Account', records(200), 200);
+
+    expect(org.restCalls).toEqual([200, 1, 100, 99]);
+    expect(org.written).toHaveLength(200);
+    expect(new Set(org.written.map((record) => record['Name'])).size).toBe(200);
+    expect(answer.successIds).toHaveLength(200);
+    expect(answer.errors).toEqual([]);
+    // Each answer in the place of its record, the held rows' included.
+    expect(answer.rows).toHaveLength(200);
+    expect(answer.rows?.every((row) => row.id !== undefined)).toBe(true);
+    expect(answer.notes).toEqual([
+      'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 100 at a time, ' +
+        '3 calls more.',
+    ]);
+    expect(logged).toContain(
+      '[WARN] seed:execute op-1: Account: Ledger_Trigger hit Too many SOQL queries on a call of ' +
+        '200 — sending a record on its own, then smaller calls',
+    );
+  });
+
+  it('sends the next records of the object at the size the limit called for, from their first call', async () => {
+    const org = limitOrg();
+    const { insert } = limitWriter(org);
+
+    await insert('org', 'Account', records(200), 200);
+    const second = await insert('org', 'Account', records(200), 200);
+    const other = await insert('org', 'Asset', records(50), 200);
+
+    expect(org.restCalls).toEqual([200, 1, 100, 99, 100, 100, 50]);
+    expect(second.successIds).toHaveLength(200);
+    // The calls of the whole run, the note growing with them.
+    expect(second.notes).toEqual([
+      'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 100 at a time, ' +
+        '4 calls more.',
+    ]);
+    // An object no limit refused says nothing of it.
+    expect(other.notes).toBeUndefined();
+  });
+
+  it('keeps each call before it goes and answers it before the next, so a run cut during a smaller call names that call', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'seed-insert-limit-'));
+    try {
+      const runs = nodeSeedRunCreations(dir);
+      const recorder = runs.recorder({ runId: 'op-limit', targetOrgId: 'org-target' });
+      const org = limitOrg({ ruled: ['Contact'] });
+      const told: string[] = [];
+      /** What the run's file named under way as each call went, read before it answered. */
+      const underWay: Array<number | undefined> = [];
+      org.hooks.answering = async (rows) => {
+        // Read as `sandforge seed --remove` reads a run killed now (`inFlight`).
+        await vi.waitFor(async () =>
+          expect((await runs.get('op-limit'))?.inFlight?.rows).toBe(rows),
+        );
+        underWay.push((await runs.get('op-limit'))?.inFlight?.rows);
+      };
+      const { insert } = limitWriter(org, {
+        calls: {
+          sending: (object, rows) => {
+            told.push(`sending ${object} ${rows}`);
+            recorder.sending(object, rows);
+          },
+          answered: (object, ids) => {
+            told.push(`answered ${object} ${ids.length}`);
+            recorder.answered(object, ids);
+          },
+        },
+      });
+
+      const answer = await insert('org', 'Contact', records(250), 200);
+
+      expect(answer.successIds).toHaveLength(250);
+      expect(org.restCalls).toEqual([200, 1, 100, 99, 50]);
+      expect(underWay).toEqual([200, 1, 100, 99, 50]);
+      expect(told).toEqual([
+        'sending Contact 200',
+        'answered Contact 0',
+        'sending Contact 1',
+        'answered Contact 1',
+        'sending Contact 100',
+        'answered Contact 100',
+        'sending Contact 99',
+        'answered Contact 99',
+        'sending Contact 50',
+        'answered Contact 50',
+      ]);
+      await vi.waitFor(async () => {
+        const kept = await runs.get('op-limit');
+        expect(kept?.inFlight).toBeUndefined();
+        expect(kept?.created.flatMap((object) => object.ids)).toHaveLength(250);
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('never sends again, smaller or not, a call that threw once its tries were spent, which may have written: its records stay failed, the others go on', async () => {
+    const org = limitOrg({ ruled: ['Account'] });
+    // The second of the halves is cut: whatever the org did with it, it goes no more.
+    org.hooks.throws = (_rows, call) => call === 4;
+    const { insert } = limitWriter(org);
+
+    const answer = await insert('org', 'Account', records(250), 200);
+
+    expect(org.restCalls).toEqual([200, 1, 100, 99, 50]);
+    expect(answer.successIds).toHaveLength(151);
+    expect(answer.errors).toHaveLength(99);
+    expect(answer.errors.every((error) => error === 'socket hang up')).toBe(true);
+    expect(answer.rows?.slice(101, 200).every((row) => row.error === 'socket hang up')).toBe(true);
+  });
+
+  it('never splits a call that threw with a limit in its words: nothing says which of its records the org wrote', async () => {
+    const org = limitOrg();
+    org.conn.sobject = () => ({
+      create: async (sent) => {
+        org.restCalls.push(sent.length);
+        throw new Error(LIMIT_REFUSAL.message);
+      },
+    });
+    const { insert } = limitWriter(org);
+
+    const answer = await insert('org', 'Account', records(150), 200);
+
+    expect(org.restCalls).toEqual([150]);
+    expect(answer.errors).toHaveLength(150);
+    expect(answer.notes).toBeUndefined();
+  });
+
+  it('leaves refused for the limit, and says why, what the requests the org has left allow no smaller call for', async () => {
+    const org = limitOrg();
+    const { insert } = limitWriter(org, { splitAllowance: 0 });
+
+    const answer = await insert('org', 'Account', records(200), 200);
+
+    expect(org.restCalls).toEqual([200]);
+    expect(answer.successIds).toEqual([]);
+    expect(answer.errors).toHaveLength(200);
+    expect(answer.errors[0]).toContain('Too many SOQL queries');
+    expect(answer.notes).toEqual([
+      'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200.',
+      '200 not sent in smaller calls: what the org has left today allowed the run none.',
+    ]);
+  });
+
+  it('leaves the object whole when the records sent on their own are refused for the limit too', async () => {
+    // A trigger past the limit for every record, alone or not.
+    const org = limitOrg({ above: 0 });
+    const { insert } = limitWriter(org);
+
+    const answer = await insert('org', 'Account', records(200), 200);
+
+    expect(org.restCalls).toEqual([200, 1, 1]);
+    expect(answer.errors).toHaveLength(200);
+    expect(answer.notes?.[0]).toBe(
+      'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200, and 2 records sent on ' +
+        'their own were refused too: not sent in smaller calls, 2 calls more.',
+    );
+    expect(answer.notes?.[1]).toMatch(/^Not sent in smaller calls: records of the same object/);
+  });
+
+  it('stops before its next smaller call once the run is cancelled, the records refused for the limit counted as refused', async () => {
+    const org = limitOrg();
+    const stop = new AbortController();
+    // Cancelled as the first of the halves goes.
+    org.hooks.answering = (rows) => {
+      if (rows === 100) stop.abort();
+    };
+    const { insert } = limitWriter(org, { signal: stop.signal });
+
+    const answer = await insert('org', 'Account', records(200), 200);
+
+    expect(org.restCalls).toEqual([200, 1, 100]);
+    expect(answer.stopped).toBe(true);
+    expect(answer.successIds).toHaveLength(101);
+    // The 99 the half not sent held: refused by the call of 200, sent no more.
+    expect(answer.errors).toHaveLength(99);
+    expect(answer.rows).toHaveLength(200);
+    expect(answer.rows?.slice(101).every((row) => row.error?.includes('Too many SOQL'))).toBe(true);
   });
 });
