@@ -478,9 +478,10 @@ export class AnonymizationEngine {
    * @param known - The values the run masks in the record's other fields, and
    *   what it writes there.
    * @param length - The most characters the field takes, as its describe
-   *   gives it: the redacted text is held to it, cut at a word. The text was
-   *   read from the field it goes back to, and fits it as the org held it:
-   *   never cut shorter than it was read, however the org counts characters.
+   *   gives it: the redacted text is held to it (`withinLength`). The text
+   *   was read from the field it goes back to, whose length the org counts
+   *   in UTF-16 code units as `String.length` does: as read, it fits, and it
+   *   is never cut shorter than it was read.
    */
   private applyRedact(
     value: unknown,

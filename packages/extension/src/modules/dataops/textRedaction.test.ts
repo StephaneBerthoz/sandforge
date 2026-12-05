@@ -236,13 +236,55 @@ describe('withinLength', () => {
     expect(withinLength('one two three', 7)).toBe('one two');
     expect(withinLength('one two three', 6)).toBe('one');
     expect(withinLength('one two three', 4)).toBe('one');
-    expect(withinLength('one two three', 2)).toBe('');
+    // A cut that would leave nothing of a text that held something falls at a character.
+    expect(withinLength('one two three', 2)).toBe('on');
   });
 
   it('leaves out whole every token a redacted text holds, the record id’s among them', () => {
     expect(withinLength(`dup of ${RECORD_ID_TOKEN} here`, 'dup of [RECORD'.length)).toBe('dup of');
     // The word the cut falls in starts within the token: both go.
     expect(withinLength('card [CARD NUMBER]xy more', 'card [CARD NUMBER]x'.length)).toBe('card');
+  });
+
+  it('leaves no space at the end of what it keeps', () => {
+    expect(withinLength('foo  bar', 4)).toBe('foo');
+    expect(withinLength('foo \nbar baz', 4)).toBe('foo');
+  });
+});
+
+describe('withinLength, a text with no space near its bound', () => {
+  /** An address as redact writes one, 33 characters. */
+  const address = (i: number): string => `redacted-${String(i).padStart(8, '0')}@example.invalid`;
+
+  it('cuts addresses run together by a semicolon between two of them, never emptying the field', () => {
+    const list = Array.from({ length: 12 }, (_, i) => address(i)).join(';');
+
+    // Seven whole addresses fit 255; the eighth stands across the bound.
+    expect(withinLength(list, 255)).toBe(
+      `${Array.from({ length: 7 }, (_, i) => address(i)).join(';')};`,
+    );
+  });
+
+  it('cuts a sentence written with no space at a character, and never between the halves of one', () => {
+    const japanese = '予約の確認をお願いします。'.repeat(30);
+    expect(withinLength(japanese, 255)).toBe(japanese.slice(0, 255));
+
+    // An emoji is two code units, as the org counts a field's length: both go.
+    expect(withinLength(`${'あ'.repeat(254)}😀い`, 255)).toBe('あ'.repeat(254));
+  });
+
+  it('keeps all it can of a text whose last space is far from the bound', () => {
+    const text = `Résumé. ${'x'.repeat(300)}`;
+
+    expect(withinLength(text, 255)).toBe(text.slice(0, 255));
+  });
+
+  it('still leaves out whole a token, an address or a tag the character cut falls within', () => {
+    expect(withinLength(`${'x'.repeat(250)}[ACCOUNT NUMBER]${'y'.repeat(20)}`, 255)).toBe(
+      'x'.repeat(250),
+    );
+    expect(withinLength(`${'x'.repeat(240)};${address(1)}`, 255)).toBe(`${'x'.repeat(240)};`);
+    expect(withinLength(`${'x'.repeat(250)}<a href="#">y</a>`, 255)).toBe('x'.repeat(250));
   });
 });
 

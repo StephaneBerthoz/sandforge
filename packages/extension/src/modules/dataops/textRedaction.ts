@@ -446,22 +446,38 @@ export function redactText(text: string, options: RedactionOptions): string {
   return held === text ? text : held;
 }
 
-/** Where the tokens and the tags of a text stand, start and end: a cut never falls within one. */
+/**
+ * Where the addresses, the tokens and the tags of a text stand, start and
+ * end: a cut never falls within one.
+ */
 function wholesOf(text: string): {
   wholes: Array<[number, number]>;
   tags: Array<[number, number]>;
 } {
-  const wholes: Array<[number, number]> = [];
+  const spans = (pattern: RegExp): Array<[number, number]> =>
+    [...matchesOf(pattern, text)].map(({ index, found }) => [index, index + found.length]);
+  const tokens: Array<[number, number]> = [];
   for (const token of WHOLE_TOKENS) {
     for (let at = text.indexOf(token); at !== -1; at = text.indexOf(token, at + token.length)) {
-      wholes.push([at, at + token.length]);
+      tokens.push([at, at + token.length]);
     }
   }
-  const tags = [...matchesOf(MARKUP, text)].map(({ index, found }): [number, number] => [
-    index,
-    index + found.length,
-  ]);
-  return { wholes: [...wholes, ...tags], tags };
+  const tags = spans(MARKUP);
+  return { wholes: [...spans(EMAIL_IN_TEXT), ...tokens, ...tags], tags };
+}
+
+/**
+ * How far before the bound a cut looks for the end of a word. Past it, a text
+ * with no space near its end — addresses run together by a semicolon, a
+ * sentence in Japanese — is cut at a character: cut at a word, it was emptied.
+ */
+const WORD_REACH = 40;
+
+/** Whether a cut there falls between the two halves of a character written in two code units. */
+function splitsPair(text: string, at: number): boolean {
+  const before = text.charCodeAt(at - 1);
+  const after = text.charCodeAt(at);
+  return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
 }
 
 /**
@@ -470,11 +486,19 @@ function wholesOf(text: string): {
  * replaces: a text the org held at its limit came out longer, and the org
  * refused the record as too long.
  *
+ * The length is counted as the org counts a text field's, in UTF-16 code
+ * units, as `String.length` does: an emoji is two (probed: 254 letters and an
+ * emoji are refused by a field of 255). A value read from a field never
+ * exceeds the length its describe gives.
+ *
  * The cut falls at a word, once every replacement is made — Frozen's record
  * ids too —, and a word it would fall within is left out whole: what is left
  * of an address cut in two is no address, and one a control would take for a
  * real one. A token is left out whole though it holds a space, "[ACCOUNT"
- * being none, and so is a tag of a rich text, whose edge ends a word.
+ * being none, and so is a tag of a rich text, whose edge ends a word. Where no
+ * word ends near the bound, or a cut at a word would leave nothing, it falls
+ * at a character instead, out of any address, token or tag, and never between
+ * the two halves of an emoji. The spaces it would end on go.
  *
  * @param length - The most characters the field takes; undefined or zero, no bound.
  * @returns The text itself when it fits.
@@ -489,16 +513,30 @@ export function withinLength(text: string, length: number | undefined): string {
     isSpace(at) ||
     isSpace(at - 1) ||
     tags.some(([start, end]) => start === at || end === at);
-  let end = length;
-  for (;;) {
-    const within = wholes.find(([start, stop]) => start < end && end < stop);
-    if (within !== undefined) {
+  /** Where a cut falls once out of every address, token and tag it would split. */
+  const outOfWholes = (at: number): number => {
+    let end = at;
+    for (;;) {
+      const within = wholes.find(([start, stop]) => start < end && end < stop);
+      if (within === undefined) return end;
       end = within[0];
-      continue;
     }
-    if (endsWord(end)) break;
-    while (!endsWord(end)) end--;
+  };
+  let atWord = length;
+  for (;;) {
+    atWord = outOfWholes(atWord);
+    if (endsWord(atWord)) break;
+    while (!endsWord(atWord)) atWord--;
   }
-  const cut = text.slice(0, end);
-  return isSpace(end) ? cut : cut.trimEnd();
+  let end = atWord;
+  if (atWord < length - WORD_REACH || text.slice(0, atWord).trim() === '') {
+    let atCharacter = length;
+    for (;;) {
+      atCharacter = outOfWholes(atCharacter);
+      if (!splitsPair(text, atCharacter)) break;
+      atCharacter--;
+    }
+    end = Math.max(atWord, atCharacter);
+  }
+  return text.slice(0, end).trimEnd();
 }

@@ -454,6 +454,9 @@ export class ForgeAnonymizer {
       const held = original[name];
       // Held to its field's length: the address redact writes is longer than
       // a short one it replaces, and the org refused the record as too long.
+      // The source's length, counted in UTF-16 code units by the org as by
+      // `String.length`: a text redact left as it was read fits it, and is
+      // not cut.
       const length = request.fields.find((field) => field.name === name)?.length;
       written[name] = typeof held === 'string' ? redactText(held, { known, digest, length }) : held;
     }

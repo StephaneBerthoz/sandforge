@@ -33,6 +33,23 @@ function heldText(offset: number): string {
   return parts.join(' ').slice(0, LENGTH);
 }
 
+/** The same with no space at all: short addresses run together by a semicolon. */
+function addressList(offset: number): string {
+  const parts: string[] = ['w'.repeat(offset + 1)];
+  for (let i = 0; parts.join(';').length < LENGTH * 2; i++) parts.push(`u${i}@ab.fr`);
+  return parts.join(';').slice(0, LENGTH);
+}
+
+/** A text of 255 written in Japanese, with no space: an address and an emoji in each sentence. */
+function japanese(offset: number): string {
+  const parts: string[] = ['あ'.repeat(offset + 1)];
+  for (let i = 0; parts.join('').length < LENGTH * 2; i++)
+    parts.push(`ご連絡は：k${i}@ab.fr。よろしく😀`);
+  const text = parts.join('').slice(0, LENGTH);
+  // As the org holds it: no half of an emoji at its end.
+  return /[\uD800-\uDBFF]$/.test(text) ? `${text.slice(0, -1)}あ` : text;
+}
+
 /** What one module writes for the text: held to the field's length, or with no length given. */
 type Redactor = (text: string, length: number | undefined) => string;
 
@@ -132,6 +149,34 @@ describe.each([
       expect(held.length, `offset ${offset}`).toBeGreaterThan(LENGTH - 40);
     }
   });
+
+  it.each([
+    ['addresses run together by a semicolon', addressList],
+    ['a sentence in Japanese', japanese],
+  ] as const)(
+    'never empties a text with no space, %s: cut at a character, out of any address and pair',
+    (_text, heldOf) => {
+      for (let offset = 0; offset < 48; offset++) {
+        const text = heldOf(offset);
+        expect(text).toHaveLength(LENGTH);
+        const whole = redact(text, undefined);
+        const held = redact(text, LENGTH);
+
+        expect(whole.length, `offset ${offset}`).toBeGreaterThan(LENGTH);
+        expect(held.length, `offset ${offset}`).toBeLessThanOrEqual(LENGTH);
+        // A word cut emptied the field: what is left out is the address the bound falls in.
+        expect(held.length, `offset ${offset}`).toBeGreaterThan(LENGTH - 40);
+        expect(whole.startsWith(held), `offset ${offset}`).toBe(true);
+        for (const address of whole.matchAll(/redacted-[0-9a-f]{8}@example\.invalid/g)) {
+          const [start, end] = [address.index, address.index + address[0].length];
+          expect(held.length <= start || held.length >= end, `offset ${offset}: ${held}`).toBe(
+            true,
+          );
+        }
+        expect(held, `offset ${offset}`).not.toMatch(/[\uD800-\uDBFF]$/);
+      }
+    },
+  );
 
   it('leaves a text that fits its field as redact made it', () => {
     const text = 'Write to m1@b.fr, acct 1234567.';
