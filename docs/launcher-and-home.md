@@ -60,7 +60,7 @@ Home opens:
 It shows:
 
 - **The hero**, its first tile, by [the rule above](#the-hero). While no org is registered, it is **Getting started**, with **Import from Salesforce CLI** and **Log in with your browser**.
-- **Why**, under **Fill \<alias\> with demo data**, and under Forge when the source holds data to clone: the reason, and what was counted in each org, its own custom objects among it. The fill is said to a sandbox, scratch org or Developer Edition org holding fewer than 50 accounts, contacts, opportunities, cases and leads each, and fewer than 50 records of each of its own custom objects -- a new Developer Edition and its sample data --, or to one some of whose own custom objects hold no record at all.
+- The reason, under **Fill \<alias\> with demo data**, and under Forge when the source holds data to clone, with what was counted in each org, its own custom objects among it. The fill is said to a sandbox, scratch org or Developer Edition org holding fewer than 50 accounts, contacts, opportunities, cases and leads each, and fewer than 50 records of each of its own custom objects -- a new Developer Edition and its sample data --, or to one some of whose own custom objects hold no record at all.
 - **The runs of the week** that wrote to the selected org, as this machine recorded them, from the panel, the command line, an MCP tool or a pipeline. A verification, a take of a checkpoint or a run stopped before it wrote is none, and a sandbox refreshed since it was registered keeps its runs from before and after.
 - **Org health**, which opens Monitor.
 - **Connected orgs**.

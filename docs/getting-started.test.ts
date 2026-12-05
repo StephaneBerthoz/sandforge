@@ -150,21 +150,11 @@ function bullet(body: string, name: string): string {
  */
 const asWritten = (label: string): string => label.replace(/\{\{(\w+)\}\}/g, '\\<$1\\>');
 
-/** The anchor GitHub gives a heading, as `doc-links.test.mjs` computes it. */
-const slugOf = (heading: string): string =>
-  heading
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*`]/g, '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\p{M}\p{Pc} -]/gu, '')
-    .replace(/ /g, '-');
-
 /** The longest a paragraph or a list item of the guide may run, in words. */
-const LONGEST_PARAGRAPH = 80;
+const LONGEST_PARAGRAPH = 45;
 
-/** The most words the guide may hold, code left out: about ten minutes of reading. */
-const MOST_WORDS = 850;
+/** The most words the guide may hold, code left out: about ten minutes of reading, 700 aimed at. */
+const MOST_WORDS = 750;
 
 /** The words a reader reads: link targets, code blocks and list markers left out. */
 const wordsOf = (text: string): string[] =>
@@ -201,7 +191,7 @@ describe('docs/getting-started.md', () => {
     expect(dangling).toEqual([]);
   });
 
-  it('reads in about ten minutes: no paragraph past 80 words, the page within 850', () => {
+  it('reads in about ten minutes: no paragraph past 45 words, the page within 750', () => {
     // A paragraph of 475 words on Home and one of 211 on the hero made it a
     // reference; what they said is on the launcher's page now.
     const paragraphs = paragraphsOf(GUIDE);
@@ -220,22 +210,6 @@ describe('docs/getting-started.md', () => {
     expect(section(GUIDE, 'Connect Your Org')).toContain('](launcher-and-home.md)');
     expect(LAUNCHER).toContain('](getting-started.md)');
     expect(CONNECTING).toContain('](getting-started.md)');
-  });
-
-  it('keeps the anchors Help and the other pages link to', () => {
-    // Help's Organizations section has linked #connect-your-org since 1.4x,
-    // and every published version still does; the FAQ links the fill.
-    const HELP = read('packages/webview/src/pages/Help/HelpPage.tsx');
-    const linked = new Set(
-      [HELP, read('docs/faq.md'), read('README.md'), LAUNCHER, CONNECTING].flatMap((text) =>
-        [...text.matchAll(/getting-started\.md#([\w-]+)/g)].map((m) => m[1]),
-      ),
-    );
-    // Positive control: Help's link is read.
-    expect(linked).toContain('connect-your-org');
-    expect(linked).toContain('one-empty-org-fill-it-with-seed');
-    const anchors = [...GUIDE.matchAll(/^#{1,6} +(.+?) *$/gm)].map((m) => slugOf(m[1]));
-    expect([...linked].filter((anchor) => !anchors.includes(anchor))).toEqual([]);
   });
 
   it('says what the launcher and Home offer once the seed is done, as they word it', () => {
@@ -378,7 +352,9 @@ describe('docs/launcher-and-home.md', () => {
     );
     expect(HOME_PAGE).not.toMatch(/<SmartActionCard\b/);
     const home = section(LAUNCHER, 'Home');
-    expect(home).toMatch(/- \*\*Why\*\*, under \*\*Fill \\<alias\\> with demo data\*\*/);
+    // The why has no title on Home: it is the reason, under the hero's own words.
+    expect(home).toMatch(/- The reason, under \*\*Fill \\<alias\\> with demo data\*\*/);
+    expect(home).not.toMatch(/\*\*Why\*\*/);
     expect(LAUNCHER).not.toMatch(/Recommended action|Its recommendation offers/);
   });
 

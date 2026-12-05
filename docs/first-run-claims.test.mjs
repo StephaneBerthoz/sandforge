@@ -654,6 +654,24 @@ test('Getting Started counts the command-line scripts as packages/extension/cli 
   );
 });
 
+/**
+ * The Forge quickstart and its reference sent readers to "the eight other
+ * scripts", and the quickstart named eight, while fourteen stood beside the
+ * clone and the cleanup. A count of the others goes stale with each script
+ * added: a guide names where they are, not how many.
+ */
+test('no guide counts the other scripts', () => {
+  const pages = guides();
+  assert.ok(pages.includes('docs/forge-quickstart.md'), 'the walk misses the Forge quickstart');
+  const OTHERS = /\b([A-Za-z]+|\d+) other (?:TypeScript |command-line |headless )?scripts\b/gi;
+  const offenders = pages.flatMap((page) =>
+    [...read(...page.split('/')).matchAll(OTHERS)]
+      .filter((m) => NUMBER_WORDS.includes(m[1].toLowerCase()) || /^\d+$/.test(m[1]))
+      .map((m) => `${page}: ${m[0]}`),
+  );
+  assert.deepEqual(offenders, [], `counts of the other scripts:\n  ${offenders.join('\n  ')}`);
+});
+
 test('each script row of ci-examples names every flag its --help lists, and no other', () => {
   const table = read('ci-examples', 'README.md');
   const offenders = [];
@@ -913,7 +931,9 @@ test('the guides name the Salesforce CLI import and the Organizations page as th
       });
   }
   assert.deepEqual(offenders, [], `labels no screen shows:\n  ${offenders.join('\n  ')}`);
-  for (const page of ['docs/getting-started.md', 'docs/connecting-orgs.md', 'docs/faq.md']) {
+  // Getting Started names the launcher's card, whose import counts the orgs
+  // on its button; the page's own button is named where its steps are.
+  for (const page of ['docs/connecting-orgs.md', 'docs/faq.md']) {
     assert.ok(
       read(...page.split('/')).includes(`**${label('auth.sfdxImport')}**`),
       `${page} does not name the import as the page labels it`,

@@ -212,7 +212,7 @@ pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
   --depth direct --max-total 20000 --dry-run
 ```
 
-A run that writes stops before it does, exit `1`, unless you accept what the target would do: `--accept-automation` when it runs automation as the clone writes, `--accept-emails` when it delivers the emails of what still runs, or would not say whether it does. The first never stands for the second. `--mute-automation` keeps quiet what the target's own bypasses keep quiet, and `--checkpoint-first` takes a checkpoint of what the run writes. Every flag, what the command prints before it writes, its journal, `--resume`, `--verify`, `--audit` and its exit codes are in [the reference](forge-reference.md#the-command-line). The eight other scripts — Seed, Sync, Autopilot, backups, masking, Frozen Dataset, Compare and Monitor — are in [Command line & CI](../ci-examples/README.md).
+A run that writes stops before it does, exit `1`, unless you accept what the target would do: `--accept-automation` when it runs automation as the clone writes, `--accept-emails` when it delivers the emails of what still runs, or would not say whether it does. The first never stands for the second. `--mute-automation` keeps quiet what the target's own bypasses keep quiet, and `--checkpoint-first` takes a checkpoint of what the run writes. Every flag, what the command prints before it writes, its journal, `--resume`, `--verify`, `--audit` and its exit codes are in [the reference](forge-reference.md#the-command-line). The other scripts are in [Command line & CI](../ci-examples/README.md).
 
 ## Common errors and what they mean
 

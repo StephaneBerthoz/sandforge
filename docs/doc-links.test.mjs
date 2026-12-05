@@ -132,30 +132,57 @@ test('every relative link of the published pages reaches its file and its anchor
   assert.deepEqual(broken, [], `links that land nowhere:\n  ${broken.join('\n  ')}`);
 });
 
+/** Whether `page#anchor`, a path under docs/, lands: the file is there, and so is the heading. */
+function landsInDocs(link) {
+  const [path, anchor] = link.split('#');
+  const target = join(docsDir, path);
+  if (!existsSync(target)) return `${link}: no such file`;
+  if (anchor && !anchorsOf(target).has(anchor)) return `${link}: no such heading`;
+  return undefined;
+}
+
 /**
  * Help ends each of its sections on a page of these docs, at times on a
- * heading of it, and every published version of the extension keeps the link
- * it shipped with: Organizations has sent readers to Getting Started's
- * "Connect Your Org" since Help linked the docs. Help's own test reads these
- * links too, but in the webview's suite, which a change to the docs alone does
- * not run: a heading renamed here would send the readers of every version to
- * the top of the page.
+ * heading of it. Help's own test reads these links too, but in the webview's
+ * suite, which a change to the docs alone does not run.
  */
-test('every page and heading Help links to is there', () => {
+test('every page and heading Help links to today is there', () => {
   const help = readFileSync(
     join(repoRoot, 'packages', 'webview', 'src', 'pages', 'Help', 'HelpPage.tsx'),
     'utf8',
   );
   const guides = [...help.matchAll(/\bguide: '([^']+)'/g)].map((m) => m[1]);
-  // Positive control: the sections' guides are read, the anchored one among them.
+  // Positive control: the sections' guides are read, an anchored one among them.
   assert.ok(guides.length > 10, `only ${guides.length} guides read — re-point this gate`);
-  assert.ok(guides.includes('getting-started.md#connect-your-org'), 'Help links elsewhere now');
-  const broken = [];
-  for (const guide of guides) {
-    const [path, anchor] = guide.split('#');
-    const target = join(docsDir, path);
-    if (!existsSync(target)) broken.push(`${guide}: no such file`);
-    else if (anchor && !anchorsOf(target).has(anchor)) broken.push(`${guide}: no such heading`);
-  }
+  assert.ok(
+    guides.some((guide) => guide.includes('#')),
+    'no guide of Help names a heading — re-point this gate',
+  );
+  const broken = guides.map(landsInDocs).filter(Boolean);
   assert.deepEqual(broken, [], `Help links that land nowhere:\n  ${broken.join('\n  ')}`);
+});
+
+/**
+ * The headings a published surface links to, whatever links them today.
+ * Every version of the extension keeps the Help it shipped with: from 1.71.0
+ * to 1.88.0, its Organizations section sent readers to Getting Started's "Connect
+ * Your Org", and its Safety and Troubleshooting sections to the FAQ's. The FAQ
+ * sends readers to the guide's fill, and the npm package's README to the MCP
+ * guide's settings. Read from every anchor Help ever shipped (`git log -p
+ * -G"\.md#" -- packages/webview/src/pages/Help/HelpPage.tsx`) and from the
+ * pages that link the guide. A heading renamed here sends the readers of each
+ * of those to the top of the page, and Help's own gate, which reads the
+ * current Help, no longer sees it once Help links elsewhere.
+ */
+const PUBLISHED_ANCHORS = [
+  'getting-started.md#connect-your-org',
+  'getting-started.md#one-empty-org-fill-it-with-seed',
+  'faq.md#does-sandforge-modify-production-data',
+  'faq.md#troubleshooting',
+  'mcp.md#the-orgs-it-writes-to',
+];
+
+test('every heading a published version or page links to is still there', () => {
+  const broken = PUBLISHED_ANCHORS.map(landsInDocs).filter(Boolean);
+  assert.deepEqual(broken, [], `published links that land nowhere now:\n  ${broken.join('\n  ')}`);
 });
