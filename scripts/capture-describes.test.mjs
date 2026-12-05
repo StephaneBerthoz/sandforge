@@ -8,7 +8,7 @@
  * Run: node --test scripts/capture-describes.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -21,6 +21,7 @@ import {
   main,
   readCatalogue,
   reduceDescribe,
+  summarizeSurvey,
 } from './capture-describes.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -350,4 +351,76 @@ test('the catalogue holds the facts the fake orgs missed: no audit columns on a 
   assert.ok(catalogue.FeedItem.fields.CreatedById);
   assert.ok(!catalogue.Account.fields.CreatedDate.includes('create'));
   assert.ok(!catalogue.Account.fields.CreatedDate.includes('update'));
+});
+
+/** A line of a survey, as the fake orgs write it. */
+const surveyLine = (testFile, object, fields, meets = 'select', errorCode = 'INVALID_FIELD') => ({
+  testFile,
+  object,
+  fields,
+  meets,
+  errorCode,
+});
+
+test('a survey sums up by test file, most refusals first, and by field, with the files each was met in', () => {
+  const summary = summarizeSurvey([
+    surveyLine('src/a.test.ts', 'FeedItem', ['LastModifiedById']),
+    surveyLine('src/b.test.ts', 'FeedItem', ['LastModifiedById']),
+    surveyLine('src/b.test.ts', 'FeedItem', ['LastModifiedById']),
+    surveyLine('src/b.test.ts', 'Task', ['Name'], 'update'),
+    surveyLine(
+      'src/b.test.ts',
+      'Account',
+      ['CreatedDate', 'CreatedById'],
+      'create',
+      'INVALID_FIELD_FOR_INSERT_UPDATE',
+    ),
+  ]);
+
+  assert.equal(summary.total, 5);
+  assert.deepEqual(summary.files, [
+    {
+      testFile: 'src/b.test.ts',
+      count: 4,
+      fields: [
+        'Account.CreatedById (create)',
+        'Account.CreatedDate (create)',
+        'FeedItem.LastModifiedById (select)',
+        'Task.Name (update)',
+      ],
+    },
+    { testFile: 'src/a.test.ts', count: 1, fields: ['FeedItem.LastModifiedById (select)'] },
+  ]);
+  assert.deepEqual(summary.fields[0], {
+    field: 'FeedItem.LastModifiedById (select)',
+    count: 3,
+    files: 2,
+  });
+});
+
+test('--survey prints the sum-up of a survey file and asks no org', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'survey-'));
+  try {
+    const file = join(dir, 'survey.jsonl');
+    writeFileSync(
+      file,
+      `${JSON.stringify(surveyLine('src/a.test.ts', 'FeedItem', ['LastModifiedById']))}\n`,
+    );
+    const sf = fakeSf({});
+    const lines = [];
+
+    const code = await main(['--survey', file], { run: sf.run, log: (line) => lines.push(line) });
+
+    assert.equal(code, 0);
+    assert.deepEqual(sf.asked, []);
+    assert.deepEqual(lines, [
+      '1 refusal the fake orgs let pass, in 1 test file, of 1 field',
+      'by test file:',
+      '       1  src/a.test.ts  FeedItem.LastModifiedById (select)',
+      'by field:',
+      '       1  FeedItem.LastModifiedById (select), in 1 file',
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

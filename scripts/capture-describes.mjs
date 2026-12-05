@@ -11,6 +11,7 @@
  *
  *   node scripts/capture-describes.mjs --org <alias> [--api-version 68.0]
  *   node scripts/capture-describes.mjs --org <alias> --write
+ *   node scripts/capture-describes.mjs --survey <file>
  *
  * Without `--write` it compares what the org answers with the catalogue and
  * prints the difference, field names and flags only, exiting 1 when there is
@@ -25,6 +26,12 @@
  * Labels, picklist values, defaults, urls, record types and every custom
  * field or object are left out: nothing of the org's configuration or data,
  * and no alias, goes into the catalogue or onto the console.
+ *
+ * `--survey` asks no org: it sums up the file a run of the tests wrote with
+ * `SANDFORGE_DESCRIBES_SURVEY` set to it, a line for each read or write a
+ * fake org answered that the catalogue says the org would refuse. It prints
+ * the refusals by test file, most first, and by field, with the files each
+ * was met in: how far the fake orgs are from refusing as the org does.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -217,6 +224,61 @@ function differenceLines(differences) {
   ]);
 }
 
+/** A refused field of a survey's line, as the sum-up names it: `FeedItem.LastModifiedById (select)`. */
+const fieldWords = (object, field, meets) => `${object}.${field} (${meets})`;
+
+/**
+ * A survey summed up: its refusals, by test file, most first, each with the
+ * fields it met; and by field, most first, with how many files met it.
+ */
+export function summarizeSurvey(lines) {
+  const files = new Map();
+  const fields = new Map();
+  for (const { testFile, object, fields: names, meets } of lines) {
+    const file = files.get(testFile) ?? { testFile, count: 0, fields: new Set() };
+    file.count++;
+    files.set(testFile, file);
+    for (const name of names.length > 0 ? names : ['(object)']) {
+      const words = fieldWords(object, name, meets);
+      file.fields.add(words);
+      const field = fields.get(words) ?? { field: words, count: 0, files: new Set() };
+      field.count++;
+      field.files.add(testFile);
+      fields.set(words, field);
+    }
+  }
+  const byCount = (a, b, key) => b.count - a.count || (a[key] < b[key] ? -1 : 1);
+  return {
+    total: lines.length,
+    files: [...files.values()]
+      .map((file) => ({ ...file, fields: [...file.fields].sort() }))
+      .sort((a, b) => byCount(a, b, 'testFile')),
+    fields: [...fields.values()]
+      .map((field) => ({ ...field, files: field.files.size }))
+      .sort((a, b) => byCount(a, b, 'field')),
+  };
+}
+
+/** `count` and its noun, `1 file` or `2 files`. */
+const counted = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+/** The lines that print a survey's sum-up. */
+function surveyLines(summary) {
+  const pad = (count) => String(count).padStart(8);
+  return [
+    `${counted(summary.total, 'refusal')} the fake orgs let pass, in ` +
+      `${counted(summary.files.length, 'test file')}, of ${counted(summary.fields.length, 'field')}`,
+    'by test file:',
+    ...summary.files.map(
+      ({ testFile, count, fields }) => `${pad(count)}  ${testFile}  ${fields.join(', ')}`,
+    ),
+    'by field:',
+    ...summary.fields.map(
+      ({ field, count, files }) => `${pad(count)}  ${field}, in ${counted(files, 'file')}`,
+    ),
+  ];
+}
+
 /** `sf` run with `args`, quietly: its status and its standard output. */
 function runSf(args) {
   const result = spawnSync('sf', args, {
@@ -279,9 +341,21 @@ export async function main(argv, deps = {}) {
   const log = deps.log ?? ((line) => console.log(line));
   const error = deps.error ?? ((line) => console.error(line));
   const now = deps.now ?? Date.now;
+  const surveyFile = option(argv, '--survey');
+  if (surveyFile) {
+    const lines = readFileSync(surveyFile, 'utf8')
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => JSON.parse(line));
+    for (const line of surveyLines(summarizeSurvey(lines))) log(line);
+    return 0;
+  }
   const org = option(argv, '--org');
   if (!org || org.startsWith('--')) {
-    error('usage: node scripts/capture-describes.mjs --org <alias> [--api-version <v>] [--write]');
+    error(
+      'usage: node scripts/capture-describes.mjs --org <alias> [--api-version <v>] [--write]' +
+        ' | --survey <file>',
+    );
     return 2;
   }
   const apiVersion = option(argv, '--api-version') ?? API_VERSION;
