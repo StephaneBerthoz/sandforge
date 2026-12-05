@@ -7,6 +7,8 @@ import {
   everythingKindOf,
   isAddressPartNamed,
   personalFieldsOfMode,
+  shortTextsOf,
+  type ShortTextCandidate,
 } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
 import type { PersonalDataField } from './personalDataFields.js';
@@ -53,6 +55,8 @@ describe('everythingKindOf', () => {
     expect(everythingKindOf('Lead', field('LastName', 'string'))).toBe('person_name');
     expect(everythingKindOf('Case', field('SuppliedName', 'string'))).toBe('person_name');
     expect(everythingKindOf('X__c', field('Maiden_Name__c', 'string'))).toBe('person_name');
+    // The sender of an email message, beside the address it was sent from.
+    expect(everythingKindOf('EmailMessage', field('FromName', 'string'))).toBe('person_name');
     expect(everythingKindOf('Account', field('Name', 'string'))).toBe('company_name');
     expect(everythingKindOf('Lead', field('Company', 'string'))).toBe('company_name');
     expect(everythingKindOf('Project__c', field('Name', 'string'))).toBeUndefined();
@@ -217,5 +221,39 @@ describe('isAddressPartNamed', () => {
     for (const name of ['Description', 'Department', 'StatusCode', 'Cityscape__c', 'Title']) {
       expect(isAddressPartNamed(name)).toBe(false);
     }
+  });
+});
+
+describe('shortTextsOf', () => {
+  it('names each text of one line a run writes that no rule names, and no key, picklist or computed field', () => {
+    const fields: ShortTextCandidate[] = [
+      ...CONTACT,
+      field('Title', 'string'),
+      field('Order_Number__c', 'string'),
+      { ...field('Legacy_Key__c', 'string'), externalId: true },
+      { ...field('Badge__c', 'string'), unique: true },
+      field('Match_Code__c', 'string'),
+      field('Level__c', 'picklist'),
+      field('Nickname__c', 'combobox'),
+      field('Code__c', 'string', { autoNumber: true, createable: false, updateable: false }),
+      field('Label__c', 'string', { calculated: true, createable: false, updateable: false }),
+      field('Secret__c', 'encryptedstring'),
+    ];
+
+    expect(
+      shortTextsOf('Contact', fields, ['Email', 'reference__c'], ['MATCH_CODE__C']).map(
+        (f) => f.name,
+      ),
+    ).toEqual(['Title', 'Order_Number__c']);
+  });
+
+  it('names no field the mode itself names, a person’s or a company’s name, an address part', () => {
+    const fields = [
+      field('FirstName', 'string'),
+      field('City', 'string'),
+      field('Company', 'string'),
+      field('Site', 'string'),
+    ];
+    expect(shortTextsOf('Lead', fields, []).map((f) => f.name)).toEqual(['Site']);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ForgeAnonymizer, runAnonymization } from './ForgeAnonymizer.js';
+import { ForgeAnonymizer, SHORT_TEXTS_LINE, runAnonymization } from './ForgeAnonymizer.js';
 import type { PIIFieldInfo } from './ForgeAnonymizer.js';
 import type {
   AnonymizationMethod,
@@ -774,6 +774,158 @@ describe('ForgeAnonymizer', () => {
       });
       expect(row['Customer_SSN__c']).toBe('');
       expect(row['Login__c']).toMatch(/^[a-z0-9]{20}@example\.invalid$/);
+    });
+  });
+
+  describe('the short texts of the mode everything', () => {
+    /** A contact as the source holds it: his IBAN and his name typed in a reference field. */
+    const CONTACT = {
+      FirstName: 'Ottoline',
+      LastName: 'Quenneville',
+      Reference__c: 'FR76 3000 6000 0112 3456 7890 189 Ottoline Quenneville',
+      Order_Number__c: '0123456789',
+      Product_Ref__c: 'REF-2024-000123',
+      Title: 'Buyer',
+    };
+    const NAMES: PIIFieldInfo[] = [
+      { name: 'FirstName', type: 'string' },
+      { name: 'LastName', type: 'string' },
+    ];
+    const TEXTS: PIIFieldInfo[] = [
+      { name: 'Reference__c', type: 'string', length: 80 },
+      { name: 'Order_Number__c', type: 'string', length: 20 },
+      { name: 'Product_Ref__c', type: 'string', length: 20 },
+      { name: 'Title', type: 'string', length: 128 },
+      { name: 'Nickname__c', type: 'string', length: 40 },
+    ];
+
+    it('takes the IBAN and the name of the record out of a reference field, and leaves its codes', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [CONTACT],
+        sourceIds: ['003000000000001AAA'],
+        fields: NAMES,
+        methods: {},
+        everything: true,
+        texts: TEXTS,
+      });
+
+      expect(row.FirstName).not.toBe('Ottoline');
+      expect(row.Reference__c).toBe(`[IBAN] ${String(row.FirstName)} ${String(row.LastName)}`);
+      // An order number of ten digits and a product's reference are codes, not a phone.
+      expect(row.Order_Number__c).toBe('0123456789');
+      expect(row.Product_Ref__c).toBe('REF-2024-000123');
+      expect(row.Title).toBe('Buyer');
+      // A short text the row does not hold is not added to it.
+      expect(row).not.toHaveProperty('Nickname__c');
+    });
+
+    it('redacts the short texts it is given in a row with no other field to mask, within their length', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Order__c',
+        records: [{ Reference__c: 'Billing contact: jo@ab.fr', Code__c: 'A-1' }],
+        sourceIds: ['a00000000000001AAA'],
+        fields: [],
+        methods: {},
+        texts: [{ name: 'Reference__c', type: 'string', length: 25 }],
+      });
+      expect(row.Reference__c).toBe('Billing contact:');
+      expect(row.Code__c).toBe('A-1');
+    });
+
+    it('names no short text in the mode standard, and in everything each text no rule names', () => {
+      const graph: ForgeGraph = {
+        nodes: [
+          {
+            objectApiName: 'Contact',
+            recordCount: 1,
+            fieldCount: 9,
+            status: 'idle',
+            progress: 0,
+            included: true,
+            // Discovery named the e-mail backup; the user took it out of the selection.
+            piiFields: ['FirstName', 'LastName', 'Backup_Email__c', 'Classified__c'],
+            anonymizeFields: ['FirstName', 'LastName', 'Classified__c'],
+            orgClassified: {
+              Classified__c: { complianceGroups: ['GDPR'], classification: 'PII' },
+            },
+            level: 0,
+            successCount: 0,
+            failureCount: 0,
+            errors: [],
+            createableFieldCount: 9,
+            estimatedSizeMB: 0,
+            estimatedApiCalls: 1,
+            batchStrategy: 'auto',
+          },
+        ],
+        edges: [],
+        totalRecords: 1,
+        estimatedSizeMB: 0,
+        estimatedDurationSeconds: 0,
+      };
+      const described = [
+        { name: 'Id', type: 'id', createable: false, updateable: false },
+        { name: 'FirstName', type: 'string', length: 40, createable: true },
+        { name: 'LastName', type: 'string', length: 80, createable: true },
+        { name: 'Backup_Email__c', type: 'string', length: 80, createable: true },
+        { name: 'Classified__c', type: 'string', length: 80, createable: true },
+        { name: 'Reference__c', type: 'string', length: 255, createable: true },
+        { name: 'Title', type: 'string', length: 128, createable: true },
+        { name: 'Legacy_Key__c', type: 'string', length: 20, createable: true, externalId: true },
+        { name: 'Badge__c', type: 'string', length: 20, createable: true, unique: true },
+        { name: 'Level__c', type: 'picklist', createable: true },
+        { name: 'Full_Label__c', type: 'string', createable: false, calculated: true },
+        { name: 'Stamped__c', type: 'string', createable: false, updateable: false },
+        { name: 'Description', type: 'textarea', createable: true },
+      ];
+
+      expect(runAnonymization(true, graph, {}, () => [])?.shortTextsOf).toBeUndefined();
+      const everything = runAnonymization(true, graph, {}, () => [], 'everything');
+      expect(everything?.shortTextsOf?.('Contact', described, { Reference__c: 'Ref__c' })).toEqual([
+        { name: 'Ref__c', type: 'string', length: 255 },
+        { name: 'Title', type: 'string', length: 128 },
+      ]);
+      // A field the target holds unique, under the name it is written by, is none.
+      expect(
+        everything
+          ?.shortTextsOf?.('Contact', described, { Reference__c: 'Ref__c' }, [
+            { name: 'Ref__c', type: 'string', unique: true },
+          ])
+          .map((field) => field.name),
+      ).toEqual(['Title']);
+    });
+
+    it('reads what the detector names on an object read from outside the graph, once', () => {
+      const graph: ForgeGraph = {
+        nodes: [],
+        edges: [],
+        totalRecords: 0,
+        estimatedSizeMB: 0,
+        estimatedDurationSeconds: 0,
+      };
+      let asked = 0;
+      const detected = (fields: PIIFieldInfo[]): string[] => {
+        asked += 1;
+        return fields.filter((f) => f.name === 'Tax_Ref__c').map((f) => f.name);
+      };
+      const shortTexts = runAnonymization(true, graph, {}, detected, 'everything')?.shortTextsOf;
+      const described = [
+        { name: 'Tax_Ref__c', type: 'string', createable: true },
+        { name: 'Name', type: 'string', createable: true },
+        { name: 'Site', type: 'string', createable: true },
+      ];
+
+      // `Name` of an account is its company's: the mode names it.
+      expect(shortTexts?.('Account', described).map((f) => f.name)).toEqual(['Site']);
+      expect(shortTexts?.('Account', described).map((f) => f.name)).toEqual(['Site']);
+      expect(asked).toBe(1);
+    });
+
+    it('says what it reads short texts for, what it does not recognize there, and what finds it', () => {
+      expect(SHORT_TEXTS_LINE).toMatch(/^anonymize, mode everything: /);
+      expect(SHORT_TEXTS_LINE).toContain('a name the record does not hold stays as written');
+      expect(SHORT_TEXTS_LINE).toContain('--verify --values');
     });
   });
 });

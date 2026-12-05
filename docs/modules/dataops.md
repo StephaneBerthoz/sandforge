@@ -444,6 +444,25 @@ mask:
   replaced by a longer one, and a field shorter than the text then refuses
   the record, with what the org said. For a field that is personal as a
   whole, pick Fake, Hash or Nullify
+- **Short texts, in a copy.** A Sync run that anonymizes reads, besides,
+  each text field of one line that no rule names -- a reference, a subject,
+  a title -- for the personal data it holds, and replaces it where it
+  stands, as Redact does in a long text, held to the field's length. A value
+  written as one word is a code more often than a text -- an order number of
+  ten digits, a product's reference, a barcode -- and is replaced only where
+  it proves what it is: an email address in it, an IBAN whose check digits
+  hold, a French social security number of fifteen characters whose key
+  holds, a US one as it is written, a card number of fifteen to nineteen
+  digits that passes Luhn, a number written after its country code, or a
+  value the record holds in a field the run masks. A text of several words
+  is read as a long text is: ten digits or more read as a phone there. Never
+  read: an External ID, a field the org holds unique, the fields a Sync
+  matches on or may match on (a field the describe marks `idLookup`), a
+  picklist, and a field the org computes. What it does not recognize stays
+  as written, the name of someone the record does not hold among it. The
+  command line says how many such fields it read, and `--json` names them
+  in its `anonymization`, under `shortTexts`. DataOps masks in place and
+  reads no short text so
 - **Person accounts.** On the accounts of an org with person accounts, a
   template masks a person account's own fields as it masks a contact's: each
   of its Contact rules applies to the field the person account holds it in
@@ -487,8 +506,9 @@ mask:
   inventory](#personal-data-gdprccpa) of its objects. It masks every field the
   detector names (by name, type or the values of the last records), every
   field the org classifies, and, besides, the names of people (first, middle
-  and last names, a suffix, the name a web form supplied, an assistant's
-  name) and of companies (an account's name, a lead's company), every part of
+  and last names, a suffix, the name a web form supplied, the name an email
+  was sent from, an assistant's name) and of companies (an account's name, a
+  lead's company), every part of
   an address (street, city, state, postal code, country, its coordinates),
   the birthdates and the long texts. Each field gets the method the product
   gives a personal field, the one a template drawn from the org gives it: a

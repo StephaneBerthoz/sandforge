@@ -245,6 +245,48 @@ describe('syncAnonymizedFieldsOf', () => {
     expect(selected.keysAsRead).toBeUndefined();
     expect(selected.fields.map((field) => field.name)).toEqual(['LastName']);
   });
+
+  it('reads the short texts no rule names, never a match field, a key, a constant mapping or a picklist', () => {
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Id', type: 'id', createable: false },
+        { name: 'LastName', type: 'string', createable: true, length: 80 },
+        { name: 'Reference__c', type: 'string', createable: true, length: 255 },
+        { name: 'Title', type: 'string', createable: true, length: 128 },
+        // As a describe gives an External ID: a field an upsert may match on.
+        {
+          name: 'Legacy_Key__c',
+          type: 'string',
+          createable: true,
+          length: 20,
+          externalId: true,
+          idLookup: true,
+        },
+        { name: 'Badge__c', type: 'string', createable: true, length: 20, unique: true },
+        { name: 'Match_Code__c', type: 'string', createable: true, length: 20 },
+        { name: 'Constant__c', type: 'string', createable: true, length: 20 },
+        { name: 'Level__c', type: 'picklist', createable: true },
+        { name: 'Classified__c', type: 'string', createable: true, length: 40 },
+        { name: 'Stamp__c', type: 'string', createable: false, length: 40 },
+      ],
+    });
+
+    const selected = syncAnonymizedFieldsOf(
+      contactConfig({
+        fieldMappings: [{ sourceField: 'Title', targetField: 'Constant__c', type: 'constant' }],
+      }),
+      target,
+      new Map([['classified__c', 'PII' as const]]),
+      ['Match_Code__c'],
+    );
+
+    expect(selected.texts).toEqual([
+      { name: 'Reference__c', treatment: 'redact', length: 255 },
+      { name: 'Title', treatment: 'redact', length: 128 },
+    ]);
+    expect(selected.fields.map((field) => field.name)).toEqual(['LastName', 'Classified__c']);
+  });
 });
 
 describe('anonymizeSyncRow', () => {
@@ -328,6 +370,30 @@ describe('anonymizeSyncRow', () => {
     anonymizeSyncRow(row, subject, pseudonyms, digest);
 
     expect(row.Subject).toBe(`Call back ${'x'.repeat(20)}`);
+  });
+
+  it('takes the IBAN and the name of the row out of a short text no rule names, and leaves a code', () => {
+    const texts = [
+      { name: 'Reference__c', treatment: 'redact' as const, length: 255 },
+      { name: 'Order_Number__c', treatment: 'redact' as const, length: 20 },
+    ];
+    const held = (): Record<string, unknown> => ({
+      FirstName: 'Jane',
+      LastName: 'Doe',
+      Reference__c: 'FR76 3000 6000 0112 3456 7890 189 Jane Doe',
+      Order_Number__c: '0123456789',
+    });
+
+    const row = held();
+    const changed = anonymizeSyncRow(row, fields, pseudonyms, digest, texts);
+
+    expect(row.Reference__c).toBe(`[IBAN] ${String(row.FirstName)} ${String(row.LastName)}`);
+    expect(row.Order_Number__c).toBe('0123456789');
+    expect(changed).toBe(3);
+    // Without the short texts, the reference field went as read, IBAN and name.
+    const before = held();
+    anonymizeSyncRow(before, fields, pseudonyms, digest);
+    expect(before.Reference__c).toBe('FR76 3000 6000 0112 3456 7890 189 Jane Doe');
   });
 });
 
@@ -455,6 +521,8 @@ describe('SyncRunAnonymizer', () => {
         ],
       },
       matchedAsRead: { Contact: 'Ext_Email__c' },
+      // The short texts no rule names: Lead's classification was not read.
+      shortTexts: { Contact: ['Title'], Lead: ['Badge__c', 'Title'] },
       values: 3,
       saltFingerprint: fingerprintOf(SALT),
       saltSource: 'file',
@@ -485,6 +553,39 @@ describe('SyncRunAnonymizer', () => {
       matchedAsRead: { Contact: 'Ext_Email__c' },
       keysAsRead: { Contact: ['Customer_SSN__c'] },
     });
+  });
+
+  it('reports by object the short texts it read, and counts the values it replaced in them', async () => {
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Ext_Email__c', type: 'email', createable: true, length: 80 },
+        { name: 'Reference__c', type: 'string', createable: true, length: 255 },
+        { name: 'Title', type: 'string', createable: true, length: 128 },
+      ],
+    });
+    const run = await SyncRunAnonymizer.begin(
+      { mode: 'everything', salt: async () => ({ salt: SALT, source: 'file' }) },
+      ['Contact'],
+    );
+    const written = [
+      { Ext_Email__c: 'a@b.test', Reference__c: 'IBAN FR7630006000011234567890189', Title: 'CFO' },
+    ];
+    run.anonymize(contactConfig(), target, 'Ext_Email__c', written);
+
+    expect(written[0].Reference__c).toBe('IBAN [IBAN]');
+    expect(written[0].Title).toBe('CFO');
+    const report = run.report(true);
+    expect(report).toMatchObject({
+      shortTexts: { Contact: ['Reference__c', 'Title'] },
+      values: 1,
+    });
+    expect(report.fields).toEqual({});
+    expect(syncAnonymizationLines(report)).toContain(
+      '  2 short text(s) of 1 object(s) no rule names, read for an address, a number, an ' +
+        "identifier or a value of the row's own, each replaced where it stands; a name the row " +
+        'does not hold stays as written (--json names each)',
+    );
   });
 
   it('refuses an object the target would not describe: which of its fields are personal cannot be told', async () => {

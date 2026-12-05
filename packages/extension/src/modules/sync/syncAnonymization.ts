@@ -40,7 +40,12 @@
  *   field's length, cut at a word, never within an address or a token;
  * - any other text the detector or the classification names: each digit and
  *   letter redrawn, the shape kept; a date: shifted, as the whole dataset is;
- *   a number or a picklist: emptied.
+ *   a number or a picklist: emptied;
+ * - a short text no rule names (`shortTextsOf`): read for the personal data
+ *   it holds and redacted where it stands, as a long text is, a word alone
+ *   only where it proves to be personal data (`redactShortText`). Never one
+ *   the write matches on, the target holds unique or a constant mapping
+ *   writes; and a name the row does not hold stays as written.
  *
  * Nothing is written to the source: Sync writes the target only, and the
  * direction `target_to_source` is refused before any run.
@@ -63,7 +68,12 @@ import {
   readOrgClassification,
   type OrgClassificationRead,
 } from '../../core/precheck/readOrgClassification.js';
-import { everythingKindOf, personalFieldsOfMode } from '../dataops/everyPersonalField.js';
+import {
+  everythingKindOf,
+  personalFieldsOfMode,
+  shortTextsOf,
+} from '../dataops/everyPersonalField.js';
+import { redactShortText } from '../dataops/shortTextRedaction.js';
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
 import { ForgeAnonymizer, LISTED_ADDRESS_PART } from '../forge/ForgeAnonymizer.js';
 import {
@@ -268,7 +278,23 @@ export interface SyncObjectAnonymization {
    * social security number (`FieldDescribe.unique`).
    */
   keysAsRead?: string[];
+  /**
+   * The short texts no rule names, read for the personal data they hold and
+   * redacted where they stand (`shortTextsOf`, `redactShortText`): never one
+   * the write matches on, the target holds unique, or a constant mapping
+   * writes.
+   */
+  texts?: SyncAnonymizedField[];
 }
+
+/**
+ * What a run says of its anonymization, the short texts besides
+ * (`SyncObjectAnonymization.texts`): per object, the short texts read for
+ * the personal data they hold, by name.
+ */
+export type SyncAnonymizationReportWithTexts = SyncAnonymizationReport & {
+  shortTexts?: Record<string, string[]>;
+};
 
 /** Names the detector gives the fields, as Forge's discovery reads them: made once, when first asked. */
 let detector: PIIDetector | undefined;
@@ -286,7 +312,7 @@ let detector: PIIDetector | undefined;
  */
 export function syncAnonymizedFieldsOf(
   objectConfig: Pick<SyncObjectConfig, 'objectApiName' | 'fieldMappings'>,
-  target: Pick<TargetWriteFields, 'creatable' | 'fields'>,
+  target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'>,
   classified: ReadonlyMap<string, PiiClassification>,
   matchField: string | readonly string[],
 ): SyncObjectAnonymization {
@@ -324,6 +350,23 @@ export function syncAnonymizedFieldsOf(
   );
   const kept = new Set(constantTargets(objectConfig.fieldMappings).map((n) => n.toLowerCase()));
   const result: SyncObjectAnonymization = { fields: [] };
+  // The short texts no rule names, by the type the target gives them: one
+  // it gives none is no text the run can tell.
+  const texts = shortTextsOf(
+    objectApiName,
+    candidates.map((field) => ({ ...field, type: field.type ?? '' })),
+    [...named, ...keys, ...kept],
+    // Every field an upsert may match on, an External ID among them, which
+    // the describe's fields do not mark: a later run may match on it.
+    [...matched, ...(target.upsertKeys ?? [])],
+  );
+  if (texts.length > 0) {
+    result.texts = texts.map((field) => ({
+      name: field.name,
+      treatment: 'redact' as const,
+      ...(field.length !== undefined ? { length: field.length } : {}),
+    }));
+  }
   for (const field of candidates) {
     const key = field.name.toLowerCase();
     if ((!named.has(key) && !keys.has(key)) || kept.has(key)) continue;
@@ -356,9 +399,10 @@ function fit(value: unknown, length: number | undefined): unknown {
 
 /**
  * Anonymize one row in place: each field of the object it holds a value in,
- * the long texts last, with what the others were given known. A field it
- * holds no value in stays as it is.
+ * the long texts and the short texts last, with what the others were given
+ * known. A field it holds no value in stays as it is.
  *
+ * @param texts - The short texts no rule names (`SyncObjectAnonymization.texts`).
  * @returns The values it changed.
  */
 export function anonymizeSyncRow(
@@ -366,17 +410,18 @@ export function anonymizeSyncRow(
   fields: readonly SyncAnonymizedField[],
   pseudonyms: DeterministicPseudonymizer,
   digest: (input: string) => string,
+  texts: readonly SyncAnonymizedField[] = [],
 ): number {
   const byKey = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
   const known: KnownValue[] = [];
-  const texts: Array<[string, SyncAnonymizedField]> = [];
+  const long: Array<[string, SyncAnonymizedField]> = [];
   let changed = 0;
   for (const key of Object.keys(row)) {
     const field = byKey.get(key.toLowerCase());
     const held = row[key];
     if (!field || held === null || held === undefined || held === '') continue;
     if (field.treatment === 'redact') {
-      texts.push([key, field]);
+      long.push([key, field]);
       continue;
     }
     const now =
@@ -389,10 +434,19 @@ export function anonymizeSyncRow(
     }
     if (now !== held) changed++;
   }
-  for (const [key, field] of texts) {
+  for (const [key, field] of long) {
     const held = row[key];
     if (typeof held !== 'string') continue;
     const now = redactText(held, { known, digest, length: field.length });
+    row[key] = now;
+    if (now !== held) changed++;
+  }
+  const short = new Map(texts.map((field) => [field.name.toLowerCase(), field]));
+  for (const key of Object.keys(row)) {
+    const field = short.get(key.toLowerCase());
+    const held = row[key];
+    if (!field || typeof held !== 'string' || held === '') continue;
+    const now = redactShortText(held, { known, digest, length: field.length });
     row[key] = now;
     if (now !== held) changed++;
   }
@@ -465,13 +519,19 @@ export class SyncRunAnonymizer {
    */
   anonymize(
     objectConfig: SyncObjectConfig,
-    target: Pick<TargetWriteFields, 'creatable' | 'fields'> | null | undefined,
+    target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null | undefined,
     matchField: string | readonly string[],
     rows: Record<string, unknown>[],
   ): void {
     const selected = this.selectionOf(objectConfig, target, matchField);
     for (const row of rows) {
-      this.values += anonymizeSyncRow(row, selected.fields, this.pseudonyms, this.digest);
+      this.values += anonymizeSyncRow(
+        row,
+        selected.fields,
+        this.pseudonyms,
+        this.digest,
+        selected.texts,
+      );
     }
   }
 
@@ -486,7 +546,7 @@ export class SyncRunAnonymizer {
 
   private selectionOf(
     objectConfig: SyncObjectConfig,
-    target: Pick<TargetWriteFields, 'creatable' | 'fields'> | null | undefined,
+    target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null | undefined,
     matchField: string | readonly string[],
   ): SyncObjectAnonymization {
     const known = this.objects.get(objectConfig.objectApiName);
@@ -528,10 +588,11 @@ export class SyncRunAnonymizer {
    *
    * @param ran - Whether it is a run's, which counts the values it replaced.
    */
-  report(ran: boolean): SyncAnonymizationReport {
+  report(ran: boolean): SyncAnonymizationReportWithTexts {
     const fields: Record<string, string[]> = {};
     const matchedAsRead: Record<string, string | string[]> = {};
     const keysAsRead: Record<string, string[]> = {};
+    const shortTexts: Record<string, string[]> = {};
     const unread: string[] = [];
     for (const [objectApiName, selected] of this.objects) {
       if (selected.fields.length > 0) {
@@ -543,6 +604,8 @@ export class SyncRunAnonymizer {
         matchedAsRead[objectApiName] = asRead.length === 1 ? asRead[0] : asRead;
       if (selected.keysAsRead && selected.keysAsRead.length > 0)
         keysAsRead[objectApiName] = selected.keysAsRead;
+      if (selected.texts && selected.texts.length > 0)
+        shortTexts[objectApiName] = selected.texts.map((field) => field.name).sort();
       const read = this.classification?.objects.get(objectApiName);
       if (!read || read.refused !== undefined) unread.push(objectApiName);
     }
@@ -551,6 +614,7 @@ export class SyncRunAnonymizer {
       fields,
       ...(Object.keys(matchedAsRead).length > 0 ? { matchedAsRead } : {}),
       ...(Object.keys(keysAsRead).length > 0 ? { keysAsRead } : {}),
+      ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
       ...(ran ? { values: this.values } : {}),
       saltFingerprint: this.pseudonyms.saltFingerprint,
       saltSource: this.saltSource,
@@ -572,9 +636,10 @@ const SALT_SOURCE_WORDS: Readonly<Record<SyncSaltSource, string>> = {
  * What a run says of its anonymization, as the command line prints it: the
  * fields per object, the objects that had no row to write, the match fields
  * and the unique fields written as read, the salt, and the objects whose classification was not
- * read. Names and counts alone.
+ * read; the short texts read for the personal data they hold, and what that
+ * reading does not recognize. Names and counts alone.
  */
-export function syncAnonymizationLines(report: SyncAnonymizationReport): string[] {
+export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts): string[] {
   const objects = Object.entries(report.fields).sort(
     ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
   );
@@ -595,6 +660,15 @@ export function syncAnonymizationLines(report: SyncAnonymizationReport): string[
     lines.push(
       `  no row of ${noRows.join(', ')} to write: none of ${noRows.length === 1 ? 'its' : 'their'} ` +
         'fields was looked at',
+    );
+  }
+  const texts = Object.entries(report.shortTexts ?? {});
+  if (texts.length > 0) {
+    const count = texts.reduce((sum, [, names]) => sum + names.length, 0);
+    lines.push(
+      `  ${count} short text(s) of ${texts.length} object(s) no rule names, read for an address, ` +
+        "a number, an identifier or a value of the row's own, each replaced where it stands; " +
+        'a name the row does not hold stays as written (--json names each)',
     );
   }
   lines.push(

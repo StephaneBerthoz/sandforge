@@ -22,7 +22,12 @@ import { SmartAnonymizer, PersonaRegistry } from '../autopilot/SmartAnonymizer.j
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
-import { everythingKindOf, personalFieldsOfMode } from '../dataops/everyPersonalField.js';
+import {
+  everythingKindOf,
+  personalFieldsOfMode,
+  shortTextsOf,
+} from '../dataops/everyPersonalField.js';
+import { redactShortText } from '../dataops/shortTextRedaction.js';
 import type { KnownValue } from '../dataops/textRedaction.js';
 import { redactText } from '../dataops/textRedaction.js';
 import { DistinctPseudonyms } from './uniquePersonalFields.js';
@@ -83,6 +88,46 @@ export interface ForgeRunAnonymization {
    * the method of their category.
    */
   everything?: true;
+  /**
+   * In the mode `everything`, the short texts of an object's rows no rule
+   * names, to redact where they stand (`ForgeAnonymizeRequest.texts`): under
+   * the names the rows hold them by, with their length. Absent in the mode
+   * `standard`, which reads none.
+   *
+   * @param described - The object's source fields, as its describe gives them.
+   * @param rename - Source to target field names.
+   * @param target - The target's fields, when read: one it holds unique or
+   *   as an External ID is no short text either.
+   */
+  shortTextsOf?: (
+    objectApiName: string,
+    described: readonly ShortTextField[],
+    rename?: Readonly<Record<string, string>>,
+    target?: readonly ShortTextField[],
+  ) => PIIFieldInfo[];
+}
+
+/**
+ * What a clone in the mode `everything` says of its short texts, beside the
+ * fields it anonymizes: what it reads them for, and what it does not
+ * recognize there, which its verification looks for.
+ */
+export const SHORT_TEXTS_LINE =
+  'anonymize, mode everything: each text field of one line no rule names is read for an ' +
+  "address, a number, an identifier or a value of the record's own, each replaced where it " +
+  'stands; a name the record does not hold stays as written, and --verify --values looks for ' +
+  'the full names of the run in the copies';
+
+/** A source field as the pass over short texts reads it: an executor's describe gives each. */
+export interface ShortTextField {
+  name: string;
+  type?: string;
+  length?: number;
+  createable?: boolean;
+  updateable?: boolean;
+  calculated?: boolean;
+  externalId?: boolean;
+  unique?: boolean;
 }
 
 /** One object's rows to anonymize before they are written. */
@@ -111,6 +156,13 @@ export interface ForgeAnonymizeRequest {
    * once wrote as read.
    */
   redact?: readonly string[];
+  /**
+   * Short texts no rule names, in the mode `everything` (`shortTextsOf`),
+   * with their length: redacted where they stand (`redactShortText`) with
+   * the values `fields` masks known, and held to their length. A row that
+   * does not hold one is left without it.
+   */
+  texts?: readonly PIIFieldInfo[];
 }
 
 /**
@@ -174,7 +226,64 @@ export function runAnonymization(
     methods: { ...methods },
     ...(Object.keys(classes).length > 0 ? { classes } : {}),
     ...(ofAnObject ? { personalFieldsOf: ofAnObject } : {}),
-    ...(everything ? { everything: true as const } : {}),
+    ...(everything
+      ? { everything: true as const, shortTextsOf: shortTextsOfRun(graph, ofAnObject) }
+      : {}),
+  };
+}
+
+/**
+ * The short texts of a run in the mode `everything`, per object: the `string`
+ * fields no rule names (`shortTextsOf`), what the rules name being what
+ * discovery named on the object's node — the user's selection aside: a field
+ * taken out of the selection is written as read, never redacted — or, for an
+ * object no node knows the fields of, what the run's detector names, once per
+ * object. A field the target holds unique, or as an External ID, under the
+ * name it is written by, is none either.
+ */
+function shortTextsOfRun(
+  graph: ForgeGraph,
+  personalFieldsOf: ((fields: PIIFieldInfo[], objectApiName?: string) => string[]) | undefined,
+): NonNullable<ForgeRunAnonymization['shortTextsOf']> {
+  const named = new Map<string, string[]>();
+  for (const node of graph.nodes) {
+    if (!knowsItsFields(node)) continue;
+    named.set(node.objectApiName, [
+      ...(node.piiFields ?? []),
+      ...node.anonymizeFields,
+      ...Object.keys(node.orgClassified ?? {}),
+    ]);
+  }
+  return (objectApiName, described, rename = {}, target = []) => {
+    const typed = described.map((field) => ({ ...field, type: field.type ?? '' }));
+    let ruled = named.get(objectApiName);
+    if (!ruled) {
+      ruled =
+        personalFieldsOf?.(
+          typed.map(({ name, type, externalId, unique }) => ({
+            name,
+            type,
+            ...(externalId === true ? { externalId } : {}),
+            ...(unique === true ? { unique } : {}),
+          })),
+          objectApiName,
+        ) ?? [];
+      named.set(objectApiName, ruled);
+    }
+    // A key of the target under the name the field is written by: the
+    // target refuses a value twice, or matches its records on it.
+    const keys = new Set(
+      target
+        .filter((field) => field.unique === true || field.externalId === true)
+        .map((field) => field.name.toLowerCase()),
+    );
+    return shortTextsOf(objectApiName, typed, ruled)
+      .map((field) => ({
+        name: rename[field.name] ?? field.name,
+        type: field.type,
+        ...(field.length !== undefined ? { length: field.length } : {}),
+      }))
+      .filter((field) => !keys.has(field.name.toLowerCase()));
   };
 }
 
@@ -393,7 +502,10 @@ export class ForgeAnonymizer {
    */
   anonymize(request: ForgeAnonymizeRequest): Record<string, unknown>[] {
     const redact = request.redact ?? [];
-    if (request.fields.length === 0 && redact.length === 0) return request.records;
+    const texts = request.texts ?? [];
+    if (request.fields.length === 0 && redact.length === 0 && texts.length === 0) {
+      return request.records;
+    }
     const rules = { ...this.getDefaults(), ...request.methods };
     const keyed = request.records.map((record, index) => ({
       ...record,
@@ -425,7 +537,7 @@ export class ForgeAnonymizer {
           field,
         );
       }
-      if (request.everything === true || redact.length > 0) {
+      if (request.everything === true || redact.length > 0 || texts.length > 0) {
         this.everythingOverrides(request, original, written);
       }
       if ('Id' in original) written['Id'] = original['Id'];
@@ -442,7 +554,9 @@ export class ForgeAnonymizer {
    * and identifiers it holds replaced, and the values the row's other fields
    * held replaced by what the run wrote there, then held to the length
    * `fields` gives it, cut at a word. The texts a request names to redact are
-   * redacted so in any mode, and nothing else is.
+   * redacted so in any mode, and nothing else is; so are the short texts it
+   * names (`texts`), a word alone only where it proves to be personal data
+   * (`redactShortText`).
    */
   private everythingOverrides(
     request: ForgeAnonymizeRequest,
@@ -457,8 +571,11 @@ export class ForgeAnonymizer {
         written[field.name] = null;
       } else if (kind === 'free_text' && !texts.includes(field.name)) texts.push(field.name);
     }
-    if (texts.length === 0) return;
-    const redacted = new Set(texts);
+    const short = (request.texts ?? []).filter(
+      (field) => !texts.includes(field.name) && typeof original[field.name] === 'string',
+    );
+    if (texts.length === 0 && short.length === 0) return;
+    const redacted = new Set([...texts, ...short.map((field) => field.name)]);
     const known: KnownValue[] = request.fields
       .filter((field) => !redacted.has(field.name))
       .flatMap((field) => {
@@ -478,6 +595,15 @@ export class ForgeAnonymizer {
       // not cut.
       const length = request.fields.find((field) => field.name === name)?.length;
       written[name] = typeof held === 'string' ? redactText(held, { known, digest, length }) : held;
+    }
+    // A short text the row holds, read for the personal data it holds; one it
+    // does not hold stays out of the row, which writes no field it lacks.
+    for (const field of short) {
+      written[field.name] = redactShortText(original[field.name] as string, {
+        known,
+        digest,
+        length: field.length,
+      });
     }
   }
 

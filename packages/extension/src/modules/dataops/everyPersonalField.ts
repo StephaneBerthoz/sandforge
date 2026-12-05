@@ -13,14 +13,17 @@
  * about someone. In the mode `everything`, each of those is anonymized as
  * well:
  * - the names of people: first, middle and last names, a suffix, the name a
- *   web form supplied, an assistant's name, a custom field the detector reads
- *   as a name;
+ *   web form supplied, the name an email was sent from, an assistant's name,
+ *   a custom field the detector reads as a name;
  * - the names of companies: an account's name, a lead's company, the company
  *   a web form supplied;
  * - every part of an address, a compound field's (street, city, state, postal
  *   code, country, and its coordinates) or a field named as one;
  * - a date whose name says birth;
  * - a long text (text area, long text, rich text).
+ *
+ * A copy (Forge, Sync) reads besides the short texts no rule names for the
+ * personal data they hold ({@link shortTextsOf}).
  *
  * Stay as they are: the Id, the lookups, the checkboxes, the dates the
  * platform stamps, the amounts, and what the org computes — a formula, a
@@ -57,6 +60,9 @@ const PERSON_NAMES: ReadonlySet<string> = new Set([
   'LastName',
   'Suffix',
   'SuppliedName',
+  // An email message's sender, as the mail named them: `FromAddress`, an
+  // email field, was anonymized, and the name beside it copied as read.
+  'FromName',
   'AssistantName',
   'PersonAssistantName',
 ]);
@@ -227,4 +233,57 @@ export function personalFieldsOfMode<F extends EverythingCandidate>(
   return mode === 'everything'
     ? [...named, ...everythingFieldNames(objectApiName, fields, named)]
     : named;
+}
+
+/** What the pass over short texts reads of a field, besides what the mode reads. */
+export interface ShortTextCandidate extends EverythingCandidate {
+  /** The describe marks it an External ID: a write matches the target's records on it. */
+  externalId?: boolean;
+  /** The org holds it unique: a value repeated is refused, or links the row to another's record. */
+  unique?: boolean;
+}
+
+/**
+ * The short texts of an object a copy in the mode `everything` reads for the
+ * personal data they hold (Forge, Sync): each text field of one line
+ * (`string`) a run writes that no rule names — neither the detector, the
+ * org's classification nor the mode (`named`) —, redacted where it stands as
+ * a long text is (`redactShortText`).
+ *
+ * A short text was copied as read whatever it held: the IBAN, the social
+ * security number, the address or the name of the record's person typed in a
+ * reference field reached the target. Left out, a field a value of which
+ * finds a record, which a redaction would change in some rows and not in
+ * others: an External ID, a field the org holds unique, and the fields `keys`
+ * names — those a Sync matches the target's records on. A picklist, a
+ * lookup, a number or an email field is no `string`, and a field the org
+ * computes is written by none. DataOps masks in place and passes over none:
+ * what a short text holds is found, for it, by the verification of the
+ * masking.
+ *
+ * @param objectApiName - The object.
+ * @param fields - Its described fields.
+ * @param named - The fields its rules name, which go by their own method.
+ * @param keys - The fields a write matches on, besides the External IDs.
+ * @returns The fields, in the order of the describe.
+ */
+export function shortTextsOf<F extends ShortTextCandidate>(
+  objectApiName: string,
+  fields: readonly F[],
+  named: readonly string[],
+  keys: readonly string[] = [],
+): F[] {
+  const out = new Set([...named, ...keys].map((name) => name.toLowerCase()));
+  return fields.filter(
+    (field) =>
+      field.type.toLowerCase() === 'string' &&
+      field.name !== 'Id' &&
+      !out.has(field.name.toLowerCase()) &&
+      writtenByPeople(field) &&
+      field.calculated !== true &&
+      field.autoNumber !== true &&
+      field.externalId !== true &&
+      field.unique !== true &&
+      everythingKindOf(objectApiName, field) === undefined,
+  );
 }
