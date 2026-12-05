@@ -253,6 +253,18 @@ describe('forgeRunResult', () => {
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('encryptedFieldsLeftOut');
   });
 
+  it('keeps the fields the target took none of the values of, and why, for the results and the history', () => {
+    const run = { startedAt: Date.now(), status: 'success' as const };
+    const fieldsNotWritten = [
+      { objectApiName: 'Account', field: 'Region__c', reason: 'hidden' as const, rows: 2 },
+    ];
+
+    expect(forgeRunResult(summary({ fieldsNotWritten }), GRAPH, run).fieldsNotWritten).toEqual(
+      fieldsNotWritten,
+    );
+    expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('fieldsNotWritten');
+  });
+
   it('keeps the rows the run wrote in another currency, for the results and the history', () => {
     const run = { startedAt: Date.now(), status: 'success' as const };
     const currenciesReplaced = [

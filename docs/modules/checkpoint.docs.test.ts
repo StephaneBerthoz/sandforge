@@ -742,11 +742,13 @@ describe('docs/modules/checkpoint.md', () => {
   it('tells a field hidden by field-level security from one deleted since: a standard field always hidden, a custom one by the Tooling API’s FieldDefinition', () => {
     // Anchor: a standard field asks nothing; a custom one is asked of
     // FieldDefinition through the Tooling API; the three kinds are typed.
-    expect(DIFF).toContain('export async function fieldsGoneOf(');
-    expect(DIFF).toContain(
+    const definitions = source('packages/extension/src/core/metadata/fieldDefinitions.ts');
+    expect(DIFF).toContain("from '../../core/metadata/fieldDefinitions.js';");
+    expect(definitions).toContain('export async function fieldsGoneOf(');
+    expect(definitions).toContain(
       "'SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = '",
     );
-    expect(DIFF).toContain('const CUSTOM_FIELD = /__(?:c|pc|s)$/i;');
+    expect(definitions).toContain('const CUSTOM_FIELD = /__(?:c|pc|s)$/i;');
     expect(source(`${MODULE_DIR}/compositeQueries.ts`)).toContain('/tooling/query?q=');
     expect(TYPES).toContain('hidden?: string[];');
     expect(TYPES).toContain('uncertain?: { fields: string[]; reason?: string };');

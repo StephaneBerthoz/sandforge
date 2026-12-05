@@ -163,6 +163,8 @@ export function forgeRunResult(
     ...(summary.encryptedFieldsLeftOut
       ? { encryptedFieldsLeftOut: summary.encryptedFieldsLeftOut }
       : {}),
+    // The fields the target took none of the values of, and why.
+    ...(summary.fieldsNotWritten ? { fieldsNotWritten: summary.fieldsNotWritten } : {}),
     // The picklist values the run replaced or left out, and why: said on each
     // object's line as it went, and kept for the results and the history.
     ...(summary.picklistValuesChanged
