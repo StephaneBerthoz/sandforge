@@ -43,7 +43,7 @@ on:
 
 env:
   # The release these jobs run: the lines it prints to take a run back name it too.
-  SANDFORGE: sandforge@1.88.0
+  SANDFORGE: sandforge@1.89.0
 
 jobs:
   # Both jobs of the org kept for the tests keep the state in

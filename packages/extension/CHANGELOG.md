@@ -28,6 +28,7 @@ A copy names the fields it left out and masks more personal data, Seed gets past
 - **Forge**: `clone --upsert --anonymize` lists a personal key written as read under `keysAsRead`, not `anonymizedFields`; a row refused on a written value fails.
 - **Anonymization**: a run may mask more fields than before: read `anonymizedFields` of a dry run before a script counts on a field copied as read.
 - **MCP**: an answer past 12 kB of text or 16 kB of JSON comes cut, a long list as `{count, first}`: read the rest with `answer_read`.
+- **Environments**: `env destroy --json` gives a mask resource's reason once under `steps[].reason`, no longer on each object.
 - **Building from source**: `pnpm validate` and `pnpm package` open the bundle in Chromium: run `npx playwright install chromium` in `packages/webview` first.
 
 ### Fixed

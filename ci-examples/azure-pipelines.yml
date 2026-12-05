@@ -46,7 +46,7 @@ variables:
   - group: SandForge-Credentials
   # The release these jobs run: the lines it prints to take a run back name it too.
   - name: SANDFORGE
-    value: sandforge@1.88.0
+    value: sandforge@1.89.0
   # Outside the sources, which hold the file: inside the repository, every
   # command but validate refuses, exit 2.
   - name: SANDFORGE_JOURNAL_DIR
