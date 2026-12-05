@@ -6,6 +6,7 @@ import type {
   ForgeGap,
   ForgeRecordTypeMapping,
   ForgeFieldExclusionUnmatched,
+  ForgeFieldNotWritten,
   ForgeFieldsAnonymized,
   ForgeFieldsLeftOut,
   ForgeFileObject,
@@ -45,6 +46,7 @@ import {
   isFileContentField,
 } from '@sandforge/shared';
 import { IdRemapper } from './IdRemapper.js';
+import { FieldsNotWritten, definitionsOfOrg } from './fieldsNotWritten.js';
 import {
   DUPLICATE_RULE_FALLBACK_OBJECTS,
   FORGE_BULK_MIN_ROWS,
@@ -1794,6 +1796,12 @@ export interface ExecutionSummary {
    */
   encryptedFieldsLeftOut?: ForgeFieldsLeftOut[];
   /**
+   * Per object and field, the fields the source lets the run write and the
+   * target does not, that rows written carried a value of, and why the target
+   * took none (`FieldsNotWritten`). Absent when there were none.
+   */
+  fieldsNotWritten?: ForgeFieldNotWritten[];
+  /**
    * Per object and field, the picklist values the run did not write as it read
    * them, the target being bound to refuse them: replaced by the record type's
    * default — or, for a field the target requires that the record type sets no
@@ -2760,6 +2768,8 @@ interface ExecutionState {
   readonly maskedSourceFields: (objectApiName: string) => Promise<string[]>;
   /** Per object, the encrypted fields left out of its records, read masked. */
   readonly encryptedFieldsLeftOut: Map<string, Set<string>>;
+  /** The fields the rows carried a value of that the target took none of, and why. */
+  readonly fieldsNotWritten: FieldsNotWritten;
   /** What the record types of the target allow of the objects' picklists, read once a run each. */
   readonly recordTypePicklists: RecordTypePicklistReads;
   /** The picklist values the run did not write as it read them, by object and field. */
@@ -6075,6 +6085,7 @@ export class ForgeExecutor {
         }),
       ),
       encryptedFieldsLeftOut: new Map<string, Set<string>>(),
+      fieldsNotWritten: new FieldsNotWritten(),
       recordTypePicklists: new RecordTypePicklistReads(
         readRecordType &&
           ((objectApiName, recordTypeId) =>
@@ -6928,6 +6939,22 @@ export class ForgeExecutor {
         ),
       );
       const readBack = config.dryRun ? 0 : await this.readBackRequests(state, objects);
+      // Read before the gate prices the run, the read of why the target will
+      // take none of some fields' values is among what it counts as sent.
+      await state.fieldsNotWritten.beforeTheGate(
+        objects,
+        {
+          sourceOf: (name) => state.preread.get(name)?.createableSet,
+          targetOf: (name) =>
+            state.preread.get(name)?.targetSetsPending ??
+            describeTargetFieldSets(this.deps.describeFields, state.targetOrgId, name).then(
+              (sets) => ({ ok: true as const, sets }),
+              (error: unknown) => ({ ok: false as const, error }),
+            ),
+          choices: config,
+        },
+        definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),
+      );
       const answer = await config.beforeWrite({
         objects,
         ...(capped ? { capped } : {}),
@@ -7060,6 +7087,10 @@ export class ForgeExecutor {
     // the record types it gave the records sent without one.
     await this.readWrittenBetween(state);
     await this.readBackRecordTypes(state);
+    // What the gate did not read of why the target took none of some fields.
+    await state.fieldsNotWritten.classify(
+      definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),
+    );
     return this.summaryOf(state);
   }
 
@@ -12288,6 +12319,7 @@ export class ForgeExecutor {
             ),
           }
         : {}),
+      ...state.fieldsNotWritten.summary(),
       ...(state.picklistChanges.size > 0
         ? { picklistValuesChanged: state.picklistChanges.list() }
         : {}),
@@ -19747,6 +19779,16 @@ export class ForgeExecutor {
                 fieldRename['OwnerId'] === undefined,
             )
           : undefined;
+      // The fields these rows carry a value of that the target will take none
+      // of: named with why at the end of the run (`FieldsNotWritten`).
+      if (targetSets.ok) {
+        state.fieldsNotWritten.note(node.objectApiName, toWrite, {
+          source: createableSet,
+          creatable: targetSets.sets.creatable,
+          described: targetSets.sets.fields,
+          leftOut: (field) => excludedFields.has(field) || fieldRename[field] !== undefined,
+        });
+      }
       const cleanedRecords = cleanNodeRecords({
         objectApiName: node.objectApiName,
         records: toWrite,

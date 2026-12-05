@@ -2275,6 +2275,41 @@ export interface ForgeFieldsLeftOut {
   fields: string[];
 }
 
+/**
+ * Why the target took none of the values a field of the source carried, the
+ * source letting the run write it:
+ *
+ * - `absent`: the target does not define the field — the Tooling API's
+ *   `FieldDefinition` does not list it there;
+ * - `hidden`: the target defines it, and field-level security hides it from
+ *   the user the run writes as, whose describe leaves it out;
+ * - `not-creatable`: that user's describe lists it, read only: field-level
+ *   security grants no Edit, or the target computes it (a formula);
+ * - `unclassified`: the target's describe leaves it out, and the read of
+ *   `FieldDefinition` did not say which of the first two it is: the org
+ *   refused it, or the run ended before it.
+ */
+export type ForgeFieldNotWrittenReason = 'absent' | 'hidden' | 'not-creatable' | 'unclassified';
+
+/**
+ * A field of an object the source lets the run write and the target does not,
+ * that rows the run wrote carried a value of: left out of every one of them.
+ * Pushed to a scratch org without the permission set that grants them,
+ * custom fields went so, the clone a success and every one of them empty.
+ */
+export interface ForgeFieldNotWritten {
+  /** API name of the object. */
+  objectApiName: string;
+  /** API name of the field, as the source names it. */
+  field: string;
+  /** Why the target took none of its values. */
+  reason: ForgeFieldNotWrittenReason;
+  /** Rows the run wrote, or would write, that carried a value of it. */
+  rows: number;
+  /** Of an `unclassified` field, the org's answer to the read of `FieldDefinition`, when it gave one. */
+  unclassifiedBecause?: string;
+}
+
 /** The fields of one object a run anonymized in the rows it wrote, by their source names. */
 export interface ForgeFieldsAnonymized {
   /** API name of the object. */
@@ -3234,6 +3269,13 @@ export interface ForgeExecutionResult {
    * from runs recorded before it was kept.
    */
   encryptedFieldsLeftOut?: ForgeFieldsLeftOut[];
+  /**
+   * Per object and field, the fields the source lets the run write and the
+   * target does not, that rows it wrote carried a value of, and why the target
+   * took none. Absent when there were none, and from runs recorded before it
+   * was kept.
+   */
+  fieldsNotWritten?: ForgeFieldNotWritten[];
   /**
    * Per object and field, the picklist values the run did not write as it read
    * them, the target being bound to refuse them — replaced or left out — and

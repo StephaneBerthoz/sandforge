@@ -480,6 +480,7 @@ import {
   datedFromItsJournal,
   sameRecord,
 } from './clone/remove.js';
+import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 
 // The reading of the command line, the removal and what every removal says of
 // its sweep are modules of their own, given on from here as they were: the
@@ -2037,6 +2038,7 @@ export function summaryLines(
       lines.push(`  ${objectApiName}  ${fields.join(', ')}`);
     }
   }
+  lines.push(...fieldsNotWrittenLines(summary.fieldsNotWritten, dryRun));
   // A picklist value the target would refuse — for the field, or for the
   // record type the row goes in with — is replaced or left out rather than
   // sent to cost the row, and said, per object and field, with why.
@@ -2673,6 +2675,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     ...(summary.encryptedFieldsLeftOut
       ? { encryptedFieldsLeftOut: summary.encryptedFieldsLeftOut }
       : {}),
+    // Per object and field, those the target took none of, and why.
+    ...(summary.fieldsNotWritten ? { fieldsNotWritten: summary.fieldsNotWritten } : {}),
     // Per object and field, the picklist values replaced or left out, with
     // why; only when there were any.
     ...(summary.picklistValuesChanged

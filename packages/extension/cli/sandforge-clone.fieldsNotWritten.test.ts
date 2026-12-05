@@ -1,0 +1,278 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Connection, DescribeSObjectResult } from 'jsforce';
+import type { ForgeFieldNotWritten } from '@sandforge/shared';
+
+vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
+});
+
+import { loadOrg, makeConn } from './sfSession.js';
+import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
+import { jsonResult, main, summaryLines } from './sandforge-clone';
+import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
+
+/*
+ * A field the source lets the clone write and the target does not was left
+ * out of every row without a word: the clone said success, and the field was
+ * empty in every record it created. The command says which, and why.
+ */
+
+/** Thrown in place of `process.exit` so a test can read the code it was given. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+const ACCOUNT = '001000000000001AAA';
+
+const summary = (overrides: Partial<ExecutionSummary>): ExecutionSummary => ({
+  successCount: 1,
+  updatedCount: 0,
+  linkedCount: 0,
+  wouldInsertCount: 0,
+  failedCount: 0,
+  skippedCount: 0,
+  remapCount: 1,
+  errors: [],
+  truncatedObjects: [],
+  remapTable: {},
+  existingRecords: [],
+  existingSourceIds: [],
+  updatedSourceIds: [],
+  remapByObject: [],
+  createdByObject: [],
+  readByObject: [],
+  failedReads: [],
+  ...overrides,
+});
+
+const NOT_WRITTEN: ForgeFieldNotWritten[] = [
+  { objectApiName: 'Account', field: 'Legacy__c', reason: 'absent', rows: 1 },
+  { objectApiName: 'Account', field: 'Region__c', reason: 'hidden', rows: 12 },
+  { objectApiName: 'Contact', field: 'Score__c', reason: 'not-creatable', rows: 3 },
+  {
+    objectApiName: 'Contact',
+    field: 'Tier__c',
+    reason: 'unclassified',
+    rows: 2,
+    unclassifiedBecause: 'INSUFFICIENT_ACCESS: FieldDefinition',
+  },
+  { objectApiName: 'Case', field: 'Kind__c', reason: 'unclassified', rows: 1 },
+];
+
+describe('sandforge-clone: the fields the target takes no value of, in the summary', () => {
+  it('names each field under its object, with the rows that carried a value and why the target took none', () => {
+    const lines = summaryLines(summary({ fieldsNotWritten: NOT_WRITTEN }));
+
+    const at = lines.indexOf(
+      'fields left out of every record written, the target taking none of their values (3 object(s)):',
+    );
+    expect(at).toBeGreaterThan(0);
+    expect(lines.slice(at + 1, at + 6)).toEqual([
+      '  Account  Legacy__c on 1 row: not in the target; deploy it there to copy its values',
+      '  Account  Region__c on 12 rows: hidden from the user the run writes as by field-level security; give that user Edit on it',
+      '  Contact  Score__c on 3 rows: read only for the user the run writes as',
+      '  Contact  Tier__c on 2 rows: left out of what the target shows the user the run writes as, its FieldDefinition not read (INSUFFICIENT_ACCESS: FieldDefinition)',
+      '  Case  Kind__c on 1 row: left out of what the target shows the user the run writes as, its FieldDefinition not read',
+    ]);
+  });
+
+  it('says it of a dry run as what a run would leave out', () => {
+    const lines = summaryLines(summary({ fieldsNotWritten: NOT_WRITTEN.slice(0, 1) }), true);
+
+    expect(lines).toContain(
+      'fields a run would leave out of every record it writes, the target taking none of their values (1 object(s)):',
+    );
+  });
+
+  it('says nothing of it when the target took every field, and keeps the key out of --json', () => {
+    expect(summaryLines(summary({})).join('\n')).not.toContain('taking none of their values');
+    expect(jsonResult(summary({}))).not.toHaveProperty('fieldsNotWritten');
+  });
+
+  it('gives each field under fieldsNotWritten in --json, with its reason and rows', () => {
+    expect(jsonResult(summary({ fieldsNotWritten: NOT_WRITTEN })).fieldsNotWritten).toEqual(
+      NOT_WRITTEN,
+    );
+  });
+});
+
+/** An object as a fake org describes it, every field createable unless told. */
+function object(name: string, keyPrefix: string, fields: string[]): DescribeSObjectResult {
+  return {
+    name,
+    keyPrefix,
+    createable: true,
+    recordTypeInfos: [],
+    childRelationships: [],
+    fields: [
+      { name: 'Id', type: 'id', createable: false, nillable: false },
+      ...fields.map((name) => ({ name, type: 'string', createable: true, nillable: true })),
+    ].map((f) => ({ referenceTo: [], relationshipName: null, cascadeDelete: false, ...f })),
+  } as unknown as DescribeSObjectResult;
+}
+
+const ROWS: Record<string, FakeRow[]> = {
+  Account: [{ Id: ACCOUNT, Name: 'Example', Region__c: 'EMEA', Legacy__c: 'L-1' }],
+};
+
+/**
+ * An org holding the account above, a sandbox running nothing, whose account
+ * has `fields`; its Tooling API lists `defines` of the account in
+ * `FieldDefinition`, each statement it is sent kept in `toolingAsked`.
+ */
+function fakeOrg(fields: string[], defines: string[]) {
+  const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+  const describes: Record<string, DescribeSObjectResult> = {
+    Account: object('Account', '001', fields),
+  };
+  const created: Array<Record<string, unknown>> = [];
+  const toolingAsked: string[] = [];
+  const conn = {
+    sobject: (name: string) => ({
+      describe: async () => describes[name],
+      create: async (records: Array<Record<string, unknown>>) =>
+        records.map((record, i) => {
+          created.push({ ...record });
+          return { id: `00100000000090${i}AAA`, success: true, errors: [] };
+        }),
+    }),
+    identity: async () => ({ user_id: '005000000000001AAA' }),
+    describeGlobal: async () => ({ sobjects: [{ name: 'Account', keyPrefix: '001' }] }),
+    query: async (soql: string) => {
+      if (soql === 'SELECT Id, IsSandbox FROM Organization LIMIT 1') {
+        return page([{ Id: '00D000000000002AAA', IsSandbox: true }]);
+      }
+      if (
+        / FROM (FlowDefinitionView|DuplicateRule|UserSetupEntityAccess|RecordType) /.test(soql) ||
+        soql.includes(" ProcessType = 'Workflow'")
+      ) {
+        return page([]);
+      }
+      const counted = /^SELECT COUNT\(\) FROM (\w+)$/.exec(soql);
+      if (counted) return { totalSize: (ROWS[counted[1]] ?? []).length, done: true, records: [] };
+      if (
+        / WHERE CreatedById = | WHERE Id IN .*CreatedDate|CreatedDate.* WHERE Id IN /.test(soql)
+      ) {
+        return page([]);
+      }
+      return page(selectRows(ROWS, soql));
+    },
+    queryMore: async () => page([]),
+    tooling: {
+      query: async (soql: string) => {
+        if (!soql.includes(' FROM FieldDefinition ')) return page([]);
+        toolingAsked.push(soql);
+        const names = /QualifiedApiName IN \((.*)\)$/.exec(soql)?.[1] ?? '';
+        return page(
+          names
+            .split(', ')
+            .map((quoted) => quoted.slice(1, -1))
+            .filter((name) => defines.includes(name))
+            .map((name) => ({ QualifiedApiName: name })),
+        );
+      },
+      queryMore: async () => page([]),
+    },
+    request: async () => ({}),
+    metadata: { read: async () => [] },
+  };
+  return { conn: conn as unknown as Connection, created, toolingAsked };
+}
+
+describe('sandforge-clone, a target that shows fewer of the account’s fields than the source', () => {
+  let printed: string[];
+  let stdout: string;
+  let orgs: Record<'SRC' | 'TGT', ReturnType<typeof fakeOrg>>;
+
+  /** The source's account has two fields the target's describe leaves out: one it hides, one it lacks. */
+  function withOrgs(): void {
+    orgs = {
+      SRC: fakeOrg(['Name', 'Region__c', 'Legacy__c'], ['Name', 'Region__c', 'Legacy__c']),
+      TGT: fakeOrg(['Name'], ['Name', 'Region__c']),
+    };
+    vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+      alias,
+      username: '',
+      instanceUrl: `https://${alias.toLowerCase()}.example.com`,
+      accessToken: 'token',
+    }));
+    vi.mocked(makeConn).mockImplementation((org) => orgs[org.alias as 'SRC' | 'TGT'].conn);
+  }
+
+  /** Run the command; the exit code it stopped on, if it stopped on one. */
+  async function run(...extra: string[]): Promise<number | undefined> {
+    try {
+      await main([
+        'node',
+        'sandforge-clone.ts',
+        '--record',
+        ACCOUNT,
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--skip-preflight',
+        ...extra,
+      ]);
+      return undefined;
+    } catch (err: unknown) {
+      if (err instanceof ExitCalled) return err.code;
+      throw err;
+    }
+  }
+
+  beforeEach(() => {
+    printed = [];
+    stdout = '';
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+      printed.push(String(line));
+    });
+    vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
+      printed.push(String(line));
+    });
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+      throw new ExitCalled(typeof code === 'number' ? code : undefined);
+    });
+    withOrgs();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('says on its dry run which fields the target would take none of, and why, asking the target’s FieldDefinition and not the source’s', async () => {
+    expect(await run('--dry-run')).toBeUndefined();
+
+    const at = printed.indexOf(
+      'fields a run would leave out of every record it writes, the target taking none of their values (1 object(s)):',
+    );
+    expect(at).toBeGreaterThan(0);
+    expect(printed.slice(at + 1, at + 3)).toEqual([
+      '  Account  Legacy__c on 1 row: not in the target; deploy it there to copy its values',
+      '  Account  Region__c on 1 row: hidden from the user the run writes as by field-level security; give that user Edit on it',
+    ]);
+    expect(orgs.TGT.toolingAsked).toHaveLength(1);
+    expect(orgs.SRC.toolingAsked).toEqual([]);
+    expect(orgs.TGT.created).toEqual([]);
+  });
+
+  it('writes the account without them, and gives them under result.fieldsNotWritten in --json', async () => {
+    expect(await run('--json')).toBeUndefined();
+
+    expect(orgs.TGT.created).toEqual([{ Name: 'Example' }]);
+    const document = JSON.parse(stdout) as { result: { fieldsNotWritten?: unknown } };
+    expect(document.result.fieldsNotWritten).toEqual([
+      { objectApiName: 'Account', field: 'Legacy__c', reason: 'absent', rows: 1 },
+      { objectApiName: 'Account', field: 'Region__c', reason: 'hidden', rows: 1 },
+    ]);
+  });
+});
