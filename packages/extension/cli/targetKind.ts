@@ -29,6 +29,7 @@ import {
   typeTarget,
   type TypedTarget,
 } from '../src/core/precheck/orgKindLive.js';
+import { noteRefusal, ORG_UNTYPED, PRODUCTION_TARGET } from './jsonFailure.js';
 
 export { isProductionTarget, typeTarget, type TypedTarget };
 
@@ -111,7 +112,9 @@ export const REFUSED_EXIT = 1;
 /**
  * Type the org a command is about to write to, or delete from, and stop the
  * command when it is a production org, or when it cannot be told from one:
- * said on stderr, exit {@link REFUSED_EXIT}, before anything is sent.
+ * said on stderr, exit {@link REFUSED_EXIT}, before anything is sent; with
+ * `--json`, on stdout too, under `PRODUCTION_TARGET` or `ORG_UNTYPED` as the
+ * panel's guards code them (`jsonFailure.ts`).
  *
  * @returns The org as typed, for the caller to name the run by its id.
  */
@@ -124,11 +127,14 @@ export async function refuseProductionTarget(
   try {
     org = await typeTarget(conn);
   } catch (err: unknown) {
-    process.stderr.write(`${untypedTargetRefusal(alias, err, command)}\n`);
+    const untyped = untypedTargetRefusal(alias, err, command);
+    noteRefusal(ORG_UNTYPED, untyped);
+    process.stderr.write(`${untyped}\n`);
     process.exit(REFUSED_EXIT);
   }
   const refusal = productionTargetRefusal(alias, org, command);
   if (refusal !== undefined) {
+    noteRefusal(PRODUCTION_TARGET, refusal);
     process.stderr.write(`${refusal}\n`);
     process.exit(REFUSED_EXIT);
   }

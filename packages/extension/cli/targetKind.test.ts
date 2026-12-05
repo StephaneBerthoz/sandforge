@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 import * as live from '../src/core/precheck/orgKindLive.js';
+import { failureAnswer } from './jsonFailure.js';
 import {
   isProductionTarget,
   productionTargetRefusal,
@@ -169,6 +170,26 @@ describe('the refusal before a command writes or deletes', () => {
       'CI-TARGET did not say what org it is (MALFORMED_QUERY: unexpected token), and sandforge ' +
         'seed writes to no org it cannot tell from a production one. Nothing was written.',
     );
+  });
+
+  it('is answered with --json under the code the panel gives each refusal', async () => {
+    const production = await refused(
+      org({ Id: ORG_ID, IsSandbox: false }, 'Enterprise Edition').conn,
+      WRITE,
+    );
+    expect(failureAnswer({ tool: 'sandforge-seed', exitCode: 1, ...production }).refused).toEqual({
+      code: 'PRODUCTION_TARGET',
+      message: production.stderr.trim(),
+    });
+
+    const expired = Object.assign(new Error('INVALID_SESSION_ID: Session expired or invalid'), {
+      errorCode: 'INVALID_SESSION_ID',
+    });
+    const untyped = await refused(failing(expired), DELETE);
+    expect(failureAnswer({ tool: 'sandforge-cleanup', exitCode: 1, ...untyped }).refused).toEqual({
+      code: 'ORG_UNTYPED',
+      message: untyped.stderr.trim(),
+    });
   });
 
   it('hands back a sandbox or a Developer Edition org as typed, and goes on', async () => {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { refuseUnreadArguments, unreadArgument, type CommandFlags } from './commandLine.js';
+import { failureAnswer } from './jsonFailure.js';
 
 const FLAGS: CommandFlags = {
   switches: ['--dry-run', '--json'],
@@ -93,5 +94,29 @@ describe('the refusal of a word the command does not read', () => {
     exit.mockClear();
     refuseUnreadArguments(['--dry-run'], FLAGS);
     expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('is answered under USAGE with --json, in its words without the advice to read --help', () => {
+    let stderr = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+
+    expect(() => refuseUnreadArguments(['--target', 'TGT', '--dryrun', '--json'], FLAGS)).toThrow(
+      'exit 2',
+    );
+
+    expect(failureAnswer({ tool: 'sandforge-seed', exitCode: 2, stderr })).toEqual({
+      tool: 'sandforge-seed',
+      exitCode: 2,
+      refused: {
+        code: 'USAGE',
+        message: '"--dryrun" is not a flag this command reads. Nothing was run.',
+      },
+    });
   });
 });

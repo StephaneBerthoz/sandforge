@@ -9,16 +9,27 @@
  * cut, and the environment took a checkpoint it had just written for one not
  * taken. Written to a terminal or a file, nothing was lost, so a run by hand
  * never showed it. Writes block until the pipe has taken them instead.
+ *
+ * Every script calls it first, which makes it the one place a script's end is
+ * heard from: with `--json`, a failure said on stderr alone is answered on
+ * stdout too (`jsonFailure.ts`).
  */
+
+import { answerFailuresInJson } from './jsonFailure.js';
 
 /** A stream as Node holds it underneath: its handle, when it has one that can block. */
 interface HandleOf {
   _handle?: { setBlocking?: (blocking: boolean) => unknown };
 }
 
-/** Make stdout and stderr block, so that `process.exit()` loses none of what they were given. */
+/**
+ * Make stdout and stderr block, so that `process.exit()` loses none of what
+ * they were given; with `--json`, answer a failure the script printed no
+ * JSON for on stdout as it exits.
+ */
 export function holdOutputWhole(): void {
   for (const stream of [process.stdout, process.stderr]) {
     (stream as unknown as HandleOf)._handle?.setBlocking?.(true);
   }
+  answerFailuresInJson();
 }

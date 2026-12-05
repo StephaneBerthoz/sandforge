@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { failureAnswer } from './jsonFailure.js';
 import { SfSessionError, sfDisplayFailure, sfIsMissing } from './sfFailure.js';
 
 /** What `execFileSync` throws when `sf` ran and failed: its streams, as sf wrote them. */
@@ -114,5 +115,33 @@ describe('what sf said when it could not show an org', () => {
     expect(sfDisplayFailure('DEV', cmdSaid, 'win32').reason).toMatch(
       /^Salesforce CLI \(sf\) not found/,
     );
+  });
+
+  it('codes each with --json: sf missing, the alias unknown, or no session for it', () => {
+    const unknown = sfDisplayFailure(
+      'DEV',
+      sfFailed(JSON.stringify({ name: 'NamedOrgNotFoundError', message: 'No authorization' })),
+    );
+    const refused = sfDisplayFailure(
+      'DEV',
+      sfFailed(JSON.stringify({ name: 'RefreshTokenAuthError', message: 'expired token' })),
+    );
+    const missing = sfDisplayFailure('DEV', noSf());
+
+    expect([missing.code, unknown.code, refused.code]).toEqual([
+      'SF_MISSING',
+      'ORG_UNKNOWN',
+      'SESSION_REFUSED',
+    ]);
+    // Said as the clone ends on it, its words alone; as the cleanup does, after FATAL.
+    for (const [error, line] of [
+      [unknown, unknown.message],
+      [missing, `FATAL: ${missing.stack ?? ''}`],
+      [refused, refused.message],
+    ] as const) {
+      expect(
+        failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: `${line}\n` }).refused,
+      ).toEqual({ code: error.code, message: error.message });
+    }
   });
 });

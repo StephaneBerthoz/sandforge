@@ -10,6 +10,8 @@
  * before any org is reached.
  */
 
+import { noteRefusal, USAGE } from './jsonFailure.js';
+
 /** What a command reads of its line. */
 export interface CommandFlags {
   /** Flags that stand alone, as `--dry-run`. */
@@ -69,11 +71,13 @@ export function unreadArgument(args: readonly string[], flags: CommandFlags): st
 
 /**
  * Stop the command, exit 2, on a word of the line it does not read, said on
- * stderr; go on when it reads them all.
+ * stderr, and with `--json` on stdout under `USAGE` (`jsonFailure.ts`); go
+ * on when it reads them all.
  */
 export function refuseUnreadArguments(args: readonly string[], flags: CommandFlags): void {
   const refusal = unreadArgument(args, flags);
   if (refusal === undefined) return;
+  noteRefusal(USAGE, refusal);
   process.stderr.write(`${refusal} Run with --help.\n`);
   process.exit(2);
 }

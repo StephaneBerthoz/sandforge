@@ -9,6 +9,16 @@
 
 import { z } from 'zod';
 import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
+import {
+  noteRefusal,
+  ORG_UNKNOWN,
+  SESSION_REFUSED,
+  SF_MISSING,
+  type NotedCode,
+} from './jsonFailure.js';
+
+/** What `sf` could not do for an alias, as `--json` codes it. */
+export type SfSessionCode = Extract<NotedCode, 'SF_MISSING' | 'ORG_UNKNOWN' | 'SESSION_REFUSED'>;
 
 /**
  * Why `sf` could not show an org, said as what to do about it: the CLI is
@@ -16,17 +26,23 @@ import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
  * what was not done, which a command that relays it says in its own words;
  * the message says it of the org alone, which a verification reads after the
  * target it has already read.
+ *
+ * Its code is noted as it is made: a command run with `--json` that ends on
+ * it answers it on stdout (`jsonFailure.ts`), and one that relays it under a
+ * code of its own answers that one.
  */
 export class SfSessionError extends Error {
   constructor(
     readonly alias: string,
     readonly reason: string,
+    readonly code: SfSessionCode = SESSION_REFUSED,
   ) {
     super(`${reason} Nothing was read from ${alias}.`);
     this.name = 'SfSessionError';
     // A refusal, not a fault: the clone and the cleanup print a fault's stack
     // after FATAL, and the frames of this one would bury what to do.
     this.stack = this.message;
+    noteRefusal(code, this.message, reason);
   }
 }
 
@@ -88,6 +104,7 @@ export function sfDisplayFailure(
       `${SF_CLI_MISSING_MESSAGE} SandForge reads each org through the Salesforce CLI: install it ` +
         `with "npm install -g @salesforce/cli" (${SF_CLI_INSTALL_URL}), sign in to the org with ` +
         `"sf org login web --alias ${alias}", and run again.`,
+      SF_MISSING,
     );
   }
   const failed = (typeof err === 'object' && err !== null ? err : {}) as {
@@ -104,6 +121,7 @@ export function sfDisplayFailure(
       `sf does not know ${alias}: "sf org list" names the orgs it knows; ` +
         `"sf org login web --alias ${alias}" adds it (in a CI job, "sf org login jwt" or ` +
         '"sf org login sfdx-url").',
+      ORG_UNKNOWN,
     );
   }
   const stderrLine =
