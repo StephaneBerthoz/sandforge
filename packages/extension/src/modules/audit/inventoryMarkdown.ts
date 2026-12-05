@@ -42,6 +42,7 @@ const VERB_OF: Readonly<Record<string, string>> = {
   frozen: 'sandforge frozen remove',
   users: 'sandforge users remove',
   env: 'sandforge env destroy',
+  audit: 'sandforge audit --left --release-mute',
 };
 
 /**
