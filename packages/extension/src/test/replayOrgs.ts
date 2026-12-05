@@ -77,6 +77,18 @@ export const idOf = (prefix: string, n: number): string =>
 /** The user who replays, in the other org. */
 export const REPLAYING_USER = idOf('005', 990);
 
+/**
+ * An org's clock that moves on one second every `every` readings, from this
+ * machine's time as it is made: the second an org's save crosses, put where
+ * a test wants it rather than where the machine's speed puts it. An org reads
+ * its clock as it dates each record it writes, so a save of more records
+ * than `every` always sees it move.
+ */
+export function steppedClock(every: number, from = Date.now()): () => number {
+  let readings = 0;
+  return () => from + Math.floor(readings++ / every) * 1_000;
+}
+
 // ─── The checkpoint ──────────────────────────────────────────────────────────
 
 /** An object of a fabricated checkpoint and its records, each with its `Id`. */
@@ -422,6 +434,11 @@ export interface ReplayTargetOptions {
    * inserted with an account, in the same save: none unless told.
    */
   directRelations?: boolean;
+  /**
+   * Its clock, in ms since the epoch, read as it dates each record it writes
+   * and as it tells the time: this machine's unless given.
+   */
+  now?: () => number;
 }
 
 /** A record type of the other org, as its describe gives it to the user who replays. */
@@ -462,7 +479,10 @@ export class ReplayTargetOrg {
   private relationsMade = 0;
 
   constructor(options: ReplayTargetOptions = {}) {
-    this.org = new MemoryRestoreOrg(options.children ?? {});
+    this.org = new MemoryRestoreOrg(
+      options.children ?? {},
+      options.now ? { now: options.now } : {},
+    );
     this.organizationId = options.organizationId ?? TARGET_ORG_ID;
     this.directRelations = options.directRelations ?? false;
     this.personAccounts = options.personAccounts ?? true;
@@ -638,19 +658,30 @@ export class ReplayTargetOrg {
       insert: async (_orgId, objectApiName, records, onAnswered) => {
         const answered = outcomes(await this.org.create(objectApiName, records));
         if (this.directRelations && objectApiName === 'Contact') {
+          // Written in its contact's save, a relation is dated as its
+          // contact. Dated by the clock read once the save was through, the
+          // relations of a replay's last contacts fell a second past the
+          // replay's last write whenever the clock turned meanwhile, and its
+          // --again was refused for records left under them.
+          const saved = new Map(this.org.all('Contact').map((row) => [row.Id, row.CreatedDate]));
           answered.forEach((outcome, index) => {
             const account = records[index]?.AccountId;
             if (!outcome.success || outcome.id === undefined || typeof account !== 'string') return;
-            this.org.add('AccountContactRelation', {
-              // Numbered apart from the checkpoint's own relations, which the
-              // org holds under no such id.
-              Id: idOf('07k', 900_000_000 + ++this.relationsMade),
-              AccountId: account,
-              ContactId: outcome.id,
-              IsDirect: true,
-              CreatedById: MEMORY_ORG_USER,
-              LastModifiedById: MEMORY_ORG_USER,
-            });
+            const dated = saved.get(outcome.id);
+            this.org.add(
+              'AccountContactRelation',
+              {
+                // Numbered apart from the checkpoint's own relations, which
+                // the org holds under no such id.
+                Id: idOf('07k', 900_000_000 + ++this.relationsMade),
+                AccountId: account,
+                ContactId: outcome.id,
+                IsDirect: true,
+                CreatedById: MEMORY_ORG_USER,
+                LastModifiedById: MEMORY_ORG_USER,
+              },
+              typeof dated === 'string' ? dated : undefined,
+            );
           });
         }
         onAnswered?.(0, answered);

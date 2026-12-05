@@ -34,6 +34,7 @@ import {
   TARGET_ORG_ID,
   fabricateCheckpoint,
   idOf,
+  steppedClock,
   type FabricatedObject,
   type ReplayTargetOptions,
 } from '../../test/replayOrgs.js';
@@ -814,24 +815,22 @@ describe('a replay of thousands of contacts with their accounts', () => {
     expect(world.asked.filter((soql) => wireLength(soql) > MOST_WIRE_CHARS)).toEqual([]);
   }, 60_000);
 
+  /** What an account's and a contact's deletes take along, as the org's describes list it. */
+  const CASCADES: ReplayTargetOptions['children'] = {
+    Account: [
+      { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+      { childSObject: 'AccountContactRelation', field: 'AccountId', cascadeDelete: true },
+    ],
+    Contact: [{ childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true }],
+  };
+
   it('replays again over a replay that left the contact-account relations out, its purge taking those the org wrote with the contacts', async () => {
     // Replayed without its relations, 113 accounts and 3 536 contacts: its
     // --again was refused, "113 kept for records that stay under them
     // (AccountContactRelation, Contact)", while its removal took them all.
     const world = await worldOf({
       objects: volume(2, 1_100),
-      target: {
-        directRelations: true,
-        children: {
-          Account: [
-            { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
-            { childSObject: 'AccountContactRelation', field: 'AccountId', cascadeDelete: true },
-          ],
-          Contact: [
-            { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
-          ],
-        },
-      },
+      target: { directRelations: true, children: CASCADES },
     });
     const without = replayOf({ excluded: ['AccountContactRelation'] });
     const first = await send(world, 'frozen:load', { replay: without });
@@ -843,6 +842,34 @@ describe('a replay of thousands of contacts with their accounts', () => {
     expect(again('frozen:load:preview:error').map((error) => error.payload.code)).toEqual([]);
     expect(again('frozen:load:preview:response')).toHaveLength(1);
   }, 60_000);
+
+  // Once in a while the run above was refused, REPLACE_LEAVES_RECORDS, when
+  // this machine's clock turned a second as the org saved the last contacts.
+  // Here the org's clock is set: turning one second every 100 records it
+  // dates, which the save of the contacts and their relations crosses many
+  // times; or stopped, every record of the replay dated in one second.
+  it.each([
+    ['moving on while it saves the contacts and their relations', () => steppedClock(100)],
+    ['stopped, every record dated in the same second', () => steppedClock(Infinity)],
+  ])(
+    'replays again over a replay that left the relations out, the org’s clock %s',
+    async (_clock, clock) => {
+      const world = await worldOf({
+        objects: volume(2, 1_100),
+        target: { directRelations: true, children: CASCADES, now: clock() },
+      });
+      const without = replayOf({ excluded: ['AccountContactRelation'] });
+      const first = await send(world, 'frozen:load', { replay: without });
+      expect(first('frozen:load:error').map((error) => error.payload.message)).toEqual([]);
+      expect(world.target.org.all('AccountContactRelation')).toHaveLength(2_200);
+
+      const again = await send(world, 'frozen:load:preview', { replay: without, reload: true });
+
+      expect(again('frozen:load:preview:error').map((error) => error.payload.message)).toEqual([]);
+      expect(again('frozen:load:preview:response')).toHaveLength(1);
+    },
+    60_000,
+  );
 });
 
 describe('frozen:verify and frozen:remove of a checkpoint replayed', () => {

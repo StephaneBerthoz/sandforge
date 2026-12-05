@@ -18,6 +18,7 @@ import {
   fabricateCheckpoint,
   idOf,
   settingFields,
+  steppedClock,
 } from './replayOrgs.js';
 
 /*
@@ -216,5 +217,41 @@ describe('the other org', () => {
     });
     expect(alone?.success).toBe(true);
     expect(new ReplayTargetOrg().org.all('AccountContactRelation')).toEqual([]);
+  });
+
+  it('dates each direct relation as the contact it was saved with, though its clock moves on during the save', async () => {
+    const org = new ReplayTargetOrg({ directRelations: true, now: steppedClock(1) });
+    const writer = org.writer();
+    const [account] = await writer.insert('x', 'Account', [{ Name: 'Acme' }]);
+    const contacts = await writer.insert(
+      'x',
+      'Contact',
+      ['One', 'Two', 'Three'].map((LastName) => ({ LastName, AccountId: account?.id })),
+    );
+
+    const dated = (objectApiName: string, id: unknown) => {
+      const row = org.org.all(objectApiName).find((each) => each.Id === id);
+      return row && [row.CreatedDate, row.LastModifiedDate, row.SystemModstamp];
+    };
+    const relations = org.org.all('AccountContactRelation');
+    expect(relations.map((relation) => relation.ContactId)).toEqual(
+      contacts.map((contact) => contact.id),
+    );
+    for (const relation of relations) {
+      expect(dated('AccountContactRelation', relation.Id)).toEqual(
+        dated('Contact', relation.ContactId),
+      );
+    }
+    // The clock did move: the contacts of the one save are three seconds apart.
+    expect(new Set(contacts.map((contact) => dated('Contact', contact.id)?.[0])).size).toBe(3);
+  });
+});
+
+describe('a stepped clock', () => {
+  it('moves on one second every given number of readings, from the time it is made', () => {
+    const from = Date.parse('2026-11-10T09:14:00.250Z');
+    const clock = steppedClock(2, from);
+
+    expect(Array.from({ length: 5 }, () => clock() - from)).toEqual([0, 0, 1_000, 1_000, 2_000]);
   });
 });
