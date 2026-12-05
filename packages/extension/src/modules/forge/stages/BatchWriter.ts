@@ -1250,6 +1250,7 @@ export class BatchWriter {
       records,
       input.upsertMode === 'auto' && this.deps.upsertRecords ? 'auto' : 'off',
       input.tableKeys,
+      cleanedRecords.map((built) => built.cleaned),
     );
     const write: NodeWrite = {
       objectApiName: node.objectApiName,
@@ -2869,17 +2870,35 @@ export class BatchWriter {
    * Of a node written a page at a time, the key is the first candidate whose
    * values were present and unique over every row the run reads of it
    * (`table`), on every page: see {@link WriteNodeInput.tableKeys}.
+   *
+   * A key is chosen on the values read, before the anonymization: a field
+   * whose rows do not each go with the value read is none. Chosen on the
+   * values anonymized, `[REDACTED]` on a page's one row keyed the copy of
+   * another record and the upsert wrote over it, and a value drawn with the
+   * run's own key matched nothing the next run wrote: it duplicated every row.
+   *
+   * @param read - The rows as read, before the anonymization, index-aligned with `records`.
    */
   private pickUpsertField(
     fieldInfos: FieldInfo[],
     creatable: ReadonlySet<string>,
     records: Array<Record<string, unknown>>,
     mode: 'auto' | 'off',
-    table?: TableUpsertKeys,
+    table: TableUpsertKeys | undefined,
+    read: ReadonlyArray<Record<string, unknown>>,
   ): string | undefined {
     if (mode === 'off' || !this.deps.upsertRecords) return undefined;
+    const asRead = (name: string): boolean => {
+      const written = records.every((row, i) => row[name] === read[i]?.[name]);
+      if (!written) {
+        logger.warn(
+          `[forge] upsert: "${name}" is not written as read — anonymized, or cut — and is no key`,
+        );
+      }
+      return written;
+    };
     const candidates = fieldInfos
-      .filter((f) => f.externalId && creatable.has(f.name))
+      .filter((f) => f.externalId && creatable.has(f.name) && asRead(f.name))
       .sort((a, b) => a.name.localeCompare(b.name));
     if (table) return this.tableKeyOfThePage(candidates, records, table);
     if (candidates.length === 0) return undefined;

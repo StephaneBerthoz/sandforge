@@ -379,6 +379,40 @@ describe('initForgeComposition', () => {
     ]);
   });
 
+  it('tells the detector which fields of a describe are an External ID or unique', async () => {
+    vi.mocked(getJsforceConnection).mockImplementation(async (orgId: string) => {
+      const connection = fakeConnection(orgId);
+      return {
+        ...connection,
+        describe: vi.fn(async (objectApiName: string) => {
+          const described = DESCRIBES[objectApiName] as { fields: unknown[] };
+          return objectApiName === 'Contact'
+            ? {
+                ...described,
+                fields: [
+                  ...described.fields,
+                  { ...field('Customer_SSN__c', 'string'), unique: true },
+                  { ...field('Patient_Key__c', 'string'), externalId: true },
+                ],
+              }
+            : described;
+        }),
+      } as unknown as Connection;
+    });
+    const told: Array<{ apiName: string; externalId?: boolean; unique?: boolean }> = [];
+    const { orchestrator } = await compose((_object, fields) => {
+      told.push(...fields);
+      return { piiFields: [] };
+    });
+
+    await orchestrator.discover({ ...SOQL_CONFIG, anonymizePII: true });
+
+    expect(told.find((f) => f.apiName === 'Customer_SSN__c')).toMatchObject({ unique: true });
+    expect(told.find((f) => f.apiName === 'Patient_Key__c')).toMatchObject({ externalId: true });
+    expect(told.find((f) => f.apiName === 'LastName')).not.toHaveProperty('unique');
+    expect(told.find((f) => f.apiName === 'LastName')).not.toHaveProperty('externalId');
+  });
+
   it("keeps the target's assignment rules off on every write of a run, and applies them on the run that asks", async () => {
     // Forge sets the owners: REST applies the target's active assignment
     // rules to a case, a lead or an account written without saying otherwise.

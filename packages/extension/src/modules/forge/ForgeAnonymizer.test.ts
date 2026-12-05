@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { ForgeAnonymizer, runAnonymization } from './ForgeAnonymizer.js';
 import type { PIIFieldInfo } from './ForgeAnonymizer.js';
-import type { ForgeAnonymizationCategory, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
+import type {
+  AnonymizationMethod,
+  ForgeAnonymizationCategory,
+  ForgeGraph,
+  ForgeGraphNode,
+} from '@sandforge/shared';
 
 describe('ForgeAnonymizer', () => {
   const anonymizer = new ForgeAnonymizer();
@@ -668,5 +673,88 @@ describe('ForgeAnonymizer', () => {
 
     expect(String(redact()).length).toBeGreaterThan(40);
     expect(redact(40)).toBe(`Call back ${'x'.repeat(20)}`);
+  });
+
+  describe('a personal field the target holds unique', () => {
+    const SSNS = ['123-45-6789', '987-65-6789', '555-44-3333'];
+    /** Three contacts' social security numbers, anonymized with `method` in a field held unique or not. */
+    const ssns = (
+      anonymizer: ForgeAnonymizer,
+      method: AnonymizationMethod | undefined,
+      unique = true,
+    ): unknown[] =>
+      anonymizer
+        .anonymize({
+          objectApiName: 'Contact',
+          records: SSNS.map((ssn) => ({ Customer_SSN__c: ssn })),
+          sourceIds: ['003000000000001AAA', '003000000000002AAA', '003000000000003AAA'],
+          fields: [
+            { name: 'Customer_SSN__c', type: 'string', length: 11, ...(unique ? { unique } : {}) },
+          ],
+          methods: method ? { ssn_id: method } : {},
+        })
+        .map((row) => row['Customer_SSN__c']);
+
+    it('writes each value a pseudonym of its own, never [REDACTED] on every row', () => {
+      // The category's default, redact, wrote the same constant on the three:
+      // the target refused the second and the third as duplicates of the first.
+      expect(ssns(new ForgeAnonymizer(), undefined, false)).toEqual([
+        '[REDACTED]',
+        '[REDACTED]',
+        '[REDACTED]',
+      ]);
+
+      const written = ssns(new ForgeAnonymizer(), undefined);
+      expect(new Set(written).size).toBe(3);
+      for (const [i, value] of written.entries()) {
+        expect(value).toMatch(/^[a-z0-9]{11}$/);
+        expect(value).not.toBe(SSNS[i]);
+      }
+    });
+
+    it.each<AnonymizationMethod>([
+      'fake',
+      'mask',
+      'hash',
+      'redact',
+      'shuffle',
+      'preserve_format',
+      'age_band',
+      'generalize',
+    ])('keeps two values apart under %s, within the field', (method) => {
+      const written = ssns(new ForgeAnonymizer(), method);
+      expect(new Set(written).size).toBe(3);
+      expect(written.every((v) => typeof v === 'string' && v.length <= 11)).toBe(true);
+      expect(written.some((v, i) => v === SSNS[i])).toBe(false);
+    });
+
+    it.each<AnonymizationMethod>(['nullify', 'constant', 'truncate'])(
+      'empties the field under %s: an empty value repeats without a refusal',
+      (method) => {
+        expect(ssns(new ForgeAnonymizer(), method)).toEqual([null, null, null]);
+      },
+    );
+
+    it('gives a value the pseudonym it had on an earlier page of the run, and another run another', () => {
+      const run = new ForgeAnonymizer();
+      const first = ssns(run, undefined);
+      expect(ssns(run, undefined)).toEqual(first);
+      expect(ssns(new ForgeAnonymizer(), undefined)).not.toEqual(first);
+    });
+
+    it('leaves an empty value empty, and an address in a unique email field under .invalid', () => {
+      const [row] = new ForgeAnonymizer().anonymize({
+        objectApiName: 'Contact',
+        records: [{ Customer_SSN__c: '', Login__c: 'jo@client.fr' }],
+        sourceIds: ['003000000000001AAA'],
+        fields: [
+          { name: 'Customer_SSN__c', type: 'string', unique: true },
+          { name: 'Login__c', type: 'email', length: 80, unique: true },
+        ],
+        methods: {},
+      });
+      expect(row['Customer_SSN__c']).toBe('');
+      expect(row['Login__c']).toMatch(/^[a-z0-9]{20}@example\.invalid$/);
+    });
   });
 });

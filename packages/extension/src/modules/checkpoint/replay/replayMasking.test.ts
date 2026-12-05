@@ -83,4 +83,37 @@ describe('what a replay masks of an object', () => {
     expect(plan.redacted).toEqual(['Description', 'Notes__c']);
     expect(names(plan.fields)).not.toContain('Score__c');
   });
+
+  it('masks a personal field the other org holds unique, told to the detector, and says it is unique', () => {
+    const detector = new PIIDetector();
+    const told: unknown[] = [];
+    const spied = Object.assign(Object.create(detector) as PIIDetector, {
+      detectPII: (...args: Parameters<PIIDetector['detectPII']>) => {
+        told.push(args[1]);
+        return detector.detectPII(...args);
+      },
+    });
+
+    const plan = replayMaskingOf(
+      'Contact',
+      [
+        field('Customer_SSN__c', 'string', { length: 11, unique: true }),
+        field('LastName', 'string'),
+      ],
+      new Map(),
+      'standard',
+      spied,
+    );
+
+    expect(told[0]).toEqual([
+      expect.objectContaining({ apiName: 'Customer_SSN__c', unique: true }),
+      expect.not.objectContaining({ unique: true }),
+    ]);
+    // Set aside by the detector told it is a key, masked all the same, by a
+    // pseudonym of its own per value: the field goes to the anonymizer unique.
+    expect(plan.fields).toEqual([
+      { name: 'Customer_SSN__c', type: 'string', length: 11, unique: true },
+      { name: 'LastName', type: 'string' },
+    ]);
+  });
 });

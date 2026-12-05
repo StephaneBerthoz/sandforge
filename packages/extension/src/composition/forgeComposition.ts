@@ -372,6 +372,9 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
                     nillable: f.nillable,
                     createable: f.createable,
                     updateable: f.updateable,
+                    // What the detector is told of a key (`personalFieldsWithKeys`).
+                    ...(f.externalId ? { externalId: true } : {}),
+                    ...(f.bounds.unique ? { unique: true } : {}),
                   })),
                   childRelationships: described.childRelationships.map((cr) => ({
                     childSObject: cr.childSObject,

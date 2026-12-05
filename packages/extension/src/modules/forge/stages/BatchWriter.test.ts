@@ -946,6 +946,68 @@ describe('BatchWriter', () => {
     warnSpy.mockRestore();
   });
 
+  describe('the key of a run, chosen on the values read before the anonymization', () => {
+    const keyField: FieldInfo = {
+      name: 'ExternalKey__c',
+      queryable: true,
+      createable: true,
+      isReference: false,
+      externalId: true,
+    };
+    /** Rows as read, and as the anonymization wrote their key. */
+    const anonymizedKeys = (read: string[], written: string[]) =>
+      makeInput(
+        read.map((key, i) => ({ Id: `001OLD${i}`, ExternalKey__c: key })),
+        {
+          records: written.map((key) => ({ ExternalKey__c: key })),
+          fieldInfos: [...FIELDS, keyField],
+          creatableFields: new Set(['ExternalKey__c']),
+          upsertMode: 'auto',
+        },
+      );
+
+    it("upserts by no key a row writes anonymized: one row's [REDACTED] keyed the copy of another record", async () => {
+      const upsertRecords = vi.fn<UpsertFn>().mockResolvedValue([]);
+      const deps: WriterDeps = { ...makeDeps(), upsertRecords };
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      await new BatchWriter(deps).writeNode(anonymizedKeys(['KEY-1'], ['[REDACTED]']));
+
+      expect(upsertRecords).not.toHaveBeenCalled();
+      expect(deps.insertRecords).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('"ExternalKey__c" is not written as read'),
+      );
+      warnSpy.mockRestore();
+    });
+
+    it("upserts by no key whose values the run drew, unique as they are: the next run's match none", async () => {
+      const upsertRecords = vi.fn<UpsertFn>().mockResolvedValue([]);
+      const deps: WriterDeps = { ...makeDeps(), upsertRecords };
+
+      await new BatchWriter(deps).writeNode(
+        anonymizedKeys(['KEY-1', 'KEY-2'], ['3f9a0c1e', '77b2d410']),
+      );
+
+      expect(upsertRecords).not.toHaveBeenCalled();
+      expect(deps.insertRecords).toHaveBeenCalledTimes(1);
+    });
+
+    it('inserts a page of a node read a page at a time whose key the anonymization wrote', async () => {
+      const upsertRecords = vi.fn<UpsertFn>().mockResolvedValue([]);
+      const deps: WriterDeps = { ...makeDeps(), upsertRecords };
+      const tableKeys = { unique: new Set(['ExternalKey__c']), sent: new Set<string>() };
+
+      await new BatchWriter(deps).writeNode({
+        ...anonymizedKeys(['KEY-1'], ['[REDACTED]']),
+        tableKeys,
+      });
+
+      expect(upsertRecords).not.toHaveBeenCalled();
+      expect(tableKeys.sent.size).toBe(0);
+    });
+  });
+
   describe('a node written a page at a time, its keys judged on every row read', () => {
     const keyed = (name: string): FieldInfo => ({
       name,

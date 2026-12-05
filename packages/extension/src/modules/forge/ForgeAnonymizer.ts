@@ -25,6 +25,7 @@ import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPoi
 import { everythingKindOf, personalFieldsOfMode } from '../dataops/everyPersonalField.js';
 import type { KnownValue } from '../dataops/textRedaction.js';
 import { redactText } from '../dataops/textRedaction.js';
+import { DistinctPseudonyms } from './uniquePersonalFields.js';
 
 /** PII field info for anonymization. */
 export interface PIIFieldInfo {
@@ -40,6 +41,13 @@ export interface PIIFieldInfo {
    * back on when its name and type say nothing.
    */
   classification?: PiiClassification;
+  /**
+   * Whether the describe marks the field an External ID, or one the org holds
+   * unique: what the detector is told of a key, and what a unique field is
+   * written by (`DistinctPseudonyms`).
+   */
+  externalId?: boolean;
+  unique?: boolean;
 }
 
 /** A method for some PII categories; a category left out takes its default. */
@@ -252,10 +260,14 @@ export class ForgeAnonymizer {
     this.smartAnonymizer = new SmartAnonymizer(personaRegistry);
     this.contactPoints = new ContactPointNeutralizer(salt);
     this.redactionKey = salt ?? randomBytes(32).toString('hex');
+    this.distinct = new DistinctPseudonyms(this.redactionKey);
   }
 
   /** What a long text's redaction draws its replacements with, in the mode `everything`. */
   private readonly redactionKey: string;
+
+  /** What a field the target holds unique is written with: see {@link unique}. */
+  private readonly distinct: DistinctPseudonyms;
 
   /**
    * Categorize a field into a ForgeAnonymizationCategory based on its type
@@ -393,9 +405,13 @@ export class ForgeAnonymizer {
           (field) => this.categorizeField(field.name, field.type, field.classification) === 'phone',
         )
       : [];
+    const uniqueFields = request.fields.filter((field) => field.unique === true);
     return anonymized.map((row, index) => {
       const original = request.records[index];
       const written: Record<string, unknown> = { ...row };
+      for (const field of uniqueFields) {
+        written[field.name] = this.unique(request.objectApiName, field, original[field.name], row);
+      }
       for (const field of emailFields) {
         written[field.name] = this.undeliverable(written[field.name], field);
       }
@@ -460,6 +476,30 @@ export class ForgeAnonymizer {
       const length = request.fields.find((field) => field.name === name)?.length;
       written[name] = typeof held === 'string' ? redactText(held, { known, digest, length }) : held;
     }
+  }
+
+  /**
+   * What a field the target holds unique takes of a value read: never one
+   * value for every row — `[REDACTED]`, a mask's last four characters, a
+   * persona's name —, which the target refuses on the second row naming the
+   * first's record, and the writer then links the row to it, one person of
+   * the source merged into another's copy. A pseudonym of the value read
+   * instead, distinct for distinct values (`DistinctPseudonyms`); emptied
+   * where the method empties the field, an empty value repeating without a
+   * refusal. An empty value stays so: `redact` wrote `[REDACTED]` in every
+   * one. A value that is no text is left as the method left it.
+   */
+  private unique(
+    objectApiName: string,
+    field: PIIFieldInfo,
+    held: unknown,
+    anonymized: Record<string, unknown>,
+  ): unknown {
+    const now = anonymized[field.name];
+    if (held === null || held === undefined || held === '') return held;
+    if (typeof held !== 'string') return now;
+    if (now === null || now === undefined || now === '') return null;
+    return this.distinct.of(objectApiName, field.name, held, field.length, field.type);
   }
 
   /**

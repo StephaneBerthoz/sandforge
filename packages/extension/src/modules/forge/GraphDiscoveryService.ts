@@ -7,6 +7,7 @@ import type {
 } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
+import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
 import { isExcludedFromCopy } from './excludedObjects.js';
@@ -81,7 +82,17 @@ export interface FieldDescribe {
    * it. Optional: unknown reads as no bound.
    */
   length?: number;
+  /**
+   * Whether the field is an External ID, and whether the org holds its values
+   * unique: keys a write may match on, which the detector is told of
+   * (`personalFieldsWithKeys`). Optional: unknown reads as no key.
+   */
+  externalId?: boolean;
+  unique?: boolean;
 }
+
+/** What the detector reads of a field: its name, its type, and whether it is a key. */
+export type DetectedField = Pick<FieldDescribe, 'name' | 'type' | 'externalId' | 'unique'>;
 
 /** Child relationship descriptor from the parent object describe. */
 export interface ChildRelationship {
@@ -121,8 +132,8 @@ export interface GraphDiscoveryDeps {
     signal?: AbortSignal,
     options?: { all?: boolean },
   ) => Promise<number>;
-  /** Detect PII fields from a list of field describes. */
-  detectPII: (fields: ReadonlyArray<Pick<FieldDescribe, 'name' | 'type'>>) => string[];
+  /** Detect PII fields from a list of field describes, told which are keys. */
+  detectPII: (fields: ReadonlyArray<DetectedField>) => string[];
   /**
    * Describe all objects in the org: their key prefixes, which resolve the
    * object of a record id, and what the user may do with each, which a clone
@@ -735,7 +746,7 @@ export class GraphDiscoveryService {
         const theRecord =
           depth === 0 && (isCountedById(config) || rootsQueryCounted(config) !== undefined);
         const piiFields = personalFieldsOfMode(
-          this.deps.detectPII,
+          (fields) => this.personalFields(fields),
           objectName,
           describe.fields,
           config.anonymizationMode,
@@ -904,12 +915,15 @@ export class GraphDiscoveryService {
   }
 
   /**
-   * The personal fields of an object, as discovery names them on its node.
+   * The personal fields of an object, as discovery names them on its node:
+   * the detector is told which fields are keys, and the keys it sets aside are
+   * named all the same (`personalFieldsWithKeys`), a run writing a unique one
+   * a pseudonym of its own per value and an upsert's key as read.
    *
-   * @param fields - The object's fields, by name and type.
+   * @param fields - The object's fields, by name and type, with whether each is a key.
    */
-  personalFields(fields: ReadonlyArray<Pick<FieldDescribe, 'name' | 'type'>>): string[] {
-    return this.deps.detectPII(fields);
+  personalFields(fields: ReadonlyArray<DetectedField>): string[] {
+    return personalFieldsWithKeys(this.deps.detectPII, fields);
   }
 
   /**
@@ -969,7 +983,7 @@ export class GraphDiscoveryService {
               signal,
             );
             const piiFields = personalFieldsOfMode(
-              this.deps.detectPII,
+              (fields) => this.personalFields(fields),
               objectApiName,
               describe.fields,
               config.anonymizationMode,

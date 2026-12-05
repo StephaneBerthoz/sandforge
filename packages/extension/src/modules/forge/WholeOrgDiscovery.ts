@@ -71,6 +71,7 @@ import { CONCURRENT_DESCRIBE_LIMIT } from './orgConcurrency.js';
 import type { CreateFacts } from './targetCreators.js';
 import { wholeOrgCandidates } from './wholeOrgScope.js';
 import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
+import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 
 /**
  * The most objects a clone of the whole org takes in one run.
@@ -558,7 +559,7 @@ async function wholeOrgGraph(
     const count = countOf.get(objectApiName)!;
     const rows = count.rows;
     const piiFields = personalFieldsOfMode(
-      deps.detectPII,
+      (fields) => personalFieldsWithKeys(deps.detectPII, fields),
       objectApiName,
       describe.fields,
       config.anonymizationMode,

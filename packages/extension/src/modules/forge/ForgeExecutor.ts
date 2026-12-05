@@ -314,6 +314,12 @@ import {
   type ForgeAnonymizeRequest,
   type ForgeRunAnonymization,
 } from './ForgeAnonymizer.js';
+import {
+  anonymizedRepeat,
+  heldUnique,
+  keyedFieldOf,
+  upsertKeysAsRead,
+} from './uniquePersonalFields.js';
 import { keepPartialSummary } from './interruptedRun.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
@@ -5705,6 +5711,8 @@ export class ForgeExecutor {
    * @param fieldInfos - The object's source fields, for their types.
    * @param rename - Source to target field names: a renamed field is
    *   anonymized under the name the row holds it by.
+   * @param write - Upserted, a personal External ID goes as read; a field the
+   *   target holds unique takes a pseudonym per value (`uniquePersonalFields.ts`).
    */
   private anonymizeRows(
     state: ExecutionState,
@@ -5713,12 +5721,15 @@ export class ForgeExecutor {
     sourceIds: string[],
     fieldInfos: FieldInfo[],
     rename: Record<string, string>,
+    write: { upserts?: boolean; targetFields?: readonly FieldInfo[] } = {},
   ): Record<string, unknown>[] {
     const anonymization = state.config.anonymization;
     if (!state.anonymize || !anonymization) return rows;
-    const selected =
+    const named =
       anonymization.fields[objectApiName] ??
       this.detectedPersonalFields(state, anonymization, objectApiName, fieldInfos);
+    const keys = write.upserts === true ? upsertKeysAsRead(named, fieldInfos, rename) : [];
+    const selected = named.filter((name) => !keys.includes(name));
     if (selected.length === 0) return rows;
     if (rows.length > 0) {
       const kept = state.anonymizedAsWritten.get(objectApiName) ?? new Set<string>();
@@ -5742,6 +5753,7 @@ export class ForgeExecutor {
           type: field?.type ?? '',
           ...(field?.length !== undefined ? { length: field.length } : {}),
           ...(classification !== undefined ? { classification } : {}),
+          ...heldUnique(field, rename[name] ?? name, write.targetFields),
         };
       }),
       methods: anonymization.methods,
@@ -5763,10 +5775,7 @@ export class ForgeExecutor {
     const known = state.detectedPersonalFields.get(objectApiName);
     if (known) return known;
     const named =
-      anonymization.personalFieldsOf?.(
-        fieldInfos.map((f) => ({ name: f.name, type: f.type ?? '' })),
-        objectApiName,
-      ) ?? [];
+      anonymization.personalFieldsOf?.(fieldInfos.map(keyedFieldOf), objectApiName) ?? [];
     state.detectedPersonalFields.set(objectApiName, named);
     return named;
   }
@@ -18640,6 +18649,13 @@ export class ForgeExecutor {
     /** Of them, those the rows linked to a row counted inserted before them repeat, and how many. */
     const repeatedUnder = new Set<string>();
     let linkedToOwn = 0;
+    /** A unique value the anonymization wrote, met again: no person is linked to another's record. */
+    const repeats = anonymizedRepeat(state.anonymizedAsWritten.get(objectApiName), {
+      objectApiName,
+      rename: state.config.fieldMappings[objectApiName],
+      tally,
+      summarize: summarizeRecordForError,
+    });
     onProgress({
       objectName: objectApiName,
       status: 'running',
@@ -18669,6 +18685,7 @@ export class ForgeExecutor {
       const id = simulated.idFor(keyPrefix);
       const sourceId = typeof built.source['Id'] === 'string' ? built.source['Id'] : undefined;
       const linkedUnderField = linkedByTheirValue.get(payload);
+      if (repeats.refused(payload, built, linkedUnderField)) continue;
       if (linkedUnderField !== undefined) {
         tally.linkedExistingCount++;
         linkedHere++;
@@ -18685,6 +18702,7 @@ export class ForgeExecutor {
       const twin = keys
         .map(({ field, key }) => ({ field, id: simulated.holderOf(objectApiName, field, key) }))
         .find((held) => held.id !== undefined);
+      if (twin?.id !== undefined && repeats.refused(payload, built, twin.field)) continue;
       if (twin?.id !== undefined) {
         tally.linkedExistingCount++;
         tally.linkedToCreatedCount = (tally.linkedToCreatedCount ?? 0) + 1;
@@ -18727,6 +18745,7 @@ export class ForgeExecutor {
           `${[...linkedUnder].join(', ')}, which its refusal of the row names`,
       });
     }
+    repeats.say(onProgress);
     if (linkedToOwn > 0) {
       onProgress({
         objectName: objectApiName,
@@ -19924,6 +19943,7 @@ export class ForgeExecutor {
         cleanedRecords.map((c) => String(c.source['Id'] ?? '')),
         fieldInfos,
         config.fieldMappings[node.objectApiName] ?? {},
+        { upserts: config.upsertMode === 'auto', targetFields },
       );
 
       // The texts the user chose to cut, cut to the target's length: last, on

@@ -4,6 +4,7 @@ import type { GraphDiscoveryDeps, ObjectDescribe } from './GraphDiscoveryService
 import type { ForgeConfig } from '@sandforge/shared';
 import { buildSyntheticForgeGraph } from '@sandforge/shared';
 import { TimeoutError } from '../../core/engine/TimeoutManager.js';
+import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 
 function createMockDeps(): GraphDiscoveryDeps {
   return {
@@ -574,6 +575,46 @@ describe('GraphDiscoveryService', () => {
       expect(standard.nodes[0].piiFields).toEqual([]);
       expect(everything.nodes[0].piiFields).toEqual(['Name', 'BillingCity', 'Description']);
       expect(everything.nodes[0].anonymizeFields).toEqual(['Name', 'BillingCity', 'Description']);
+    });
+
+    it('tells the detector which fields are keys, and names those it sets aside all the same', async () => {
+      const keyed = (name: string, key: { externalId?: true; unique?: true }) => ({
+        name,
+        type: 'string',
+        referenceTo: [],
+        relationshipName: null,
+        isMasterDetail: false,
+        createable: true,
+        ...key,
+      });
+      vi.mocked(deps.describeObject).mockResolvedValue({
+        name: 'Account',
+        fields: [
+          keyed('Customer_SSN__c', { unique: true }),
+          keyed('NIR__c', { externalId: true }),
+          keyed('Order_Key__c', { externalId: true, unique: true }),
+        ],
+        childRelationships: [],
+      });
+      const detector = new PIIDetector();
+      vi.mocked(deps.detectPII).mockImplementation((fields) =>
+        personalFieldsByApiName(detector, fields),
+      );
+
+      const graph = await service.discover(createConfig({ anonymizePII: true }));
+
+      // Told, the detector names neither: a run writes the first a pseudonym
+      // of its own per value, and an upsert's key as read.
+      expect(vi.mocked(deps.detectPII).mock.calls[0]?.[0]).toEqual([
+        expect.objectContaining({ name: 'Customer_SSN__c', unique: true }),
+        expect.objectContaining({ name: 'NIR__c', externalId: true }),
+        expect.objectContaining({ name: 'Order_Key__c', externalId: true, unique: true }),
+      ]);
+      expect(graph.nodes[0].piiFields).toEqual(['Customer_SSN__c', 'NIR__c']);
+      expect(graph.nodes[0].anonymizeFields).toEqual(['Customer_SSN__c', 'NIR__c']);
+      expect(
+        service.personalFields([{ name: 'NIR__c', type: 'string', externalId: true }]),
+      ).toEqual(['NIR__c']);
     });
 
     it('should leave anonymizeFields empty when anonymizePII is false', async () => {

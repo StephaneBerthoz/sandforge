@@ -16,6 +16,11 @@
  *   record's masked fields held, replaced; the rest of the text kept. It was
  *   written as read, and named.
  *
+ * A field the other org holds unique is masked by a pseudonym of its own per
+ * value (`DistinctPseudonyms`), never by one value for every record, which the
+ * org refused on the second; the detector is told it is a key, and the keys it
+ * sets aside are masked all the same (`personalFieldsWithKeys`).
+ *
  * A field the other org does not let an insert set is never masked: the
  * replay does not write it. Pure: no org, no value read.
  */
@@ -25,6 +30,7 @@ import { type PIIDetector, personalFieldsByApiName } from '../../../core/prechec
 import { everythingFieldNames, everythingKindOf } from '../../dataops/everyPersonalField.js';
 import { holdsValue } from '../../dataops/personalDataFields.js';
 import type { PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
+import { personalFieldsWithKeys } from '../../forge/uniquePersonalFields.js';
 
 /** The types whose values are no personal datum the detector reads: ids, flags, numbers and dates. */
 const NOT_DETECTED_TYPES: ReadonlySet<string> = new Set([
@@ -51,6 +57,8 @@ export interface ReplayMaskedField {
   updateable?: boolean;
   /** The most characters the field takes, when the describe says. */
   length?: number;
+  /** Whether the other org holds the field's values unique, as its describe says. */
+  unique?: boolean;
 }
 
 /** What a replay masks of one object. */
@@ -86,11 +94,15 @@ export function replayMaskingOf(
 ): ReplayMasking {
   const written = fields.filter((field) => field.createable);
   const detected = new Set(
-    personalFieldsByApiName(
-      detector,
+    personalFieldsWithKeys(
+      (fields) => personalFieldsByApiName(detector, fields),
       written
         .filter((field) => !NOT_DETECTED_TYPES.has(field.type.toLowerCase()))
-        .map((field) => ({ name: field.name, type: field.type })),
+        .map((field) => ({
+          name: field.name,
+          type: field.type,
+          ...(field.unique === true ? { unique: true } : {}),
+        })),
     ),
   );
   const byClassification = new Set(
@@ -125,6 +137,7 @@ export function replayMaskingOf(
         ...(byClassification.has(field.name) && org !== undefined
           ? { classification: org.classification }
           : {}),
+        ...(field.unique === true ? { unique: true } : {}),
       };
     }),
     classified: masked.filter((field) => byClassification.has(field.name)).map((f) => f.name),
