@@ -264,7 +264,10 @@
   },
   "orgManager": {
     "disconnect": {
-      "confirm": "{{alias}} trennen"
+      "confirm": "{{alias}} trennen",
+      "reading": "Warten auf die Liste der auf diesem Rechner gespeicherten Sicherungen und Prüfpunkte dieser Org.",
+      "backupsUnread": "Die auf diesem Rechner gespeicherten DataOps-Sicherungen dieser Org konnten nicht aufgelistet werden: Das Trennen behält sie, und keine Seite listet sie mehr auf, sobald die Org entfernt ist.",
+      "checkpointsUnread": "Die auf diesem Rechner gespeicherten Prüfpunkte dieser Org konnten nicht aufgelistet werden: Das Trennen behält sie, und die Seite Prüfpunkte listet sie nicht mehr auf, sobald die Org entfernt ist."
     }
   },
   "monitor": {

@@ -264,7 +264,10 @@
   },
   "orgManager": {
     "disconnect": {
-      "confirm": "Desconectar {{alias}}"
+      "confirm": "Desconectar {{alias}}",
+      "reading": "Aguardando a lista dos backups e pontos de verificação desta org guardados nesta máquina.",
+      "backupsUnread": "Não foi possível listar os backups do DataOps desta org guardados nesta máquina: a desconexão os mantém, e nenhuma página os lista depois que a org sair.",
+      "checkpointsUnread": "Não foi possível listar os pontos de verificação desta org guardados nesta máquina: a desconexão os mantém, e a página Pontos de verificação deixa de listá-los depois que a org sair."
     }
   },
   "monitor": {

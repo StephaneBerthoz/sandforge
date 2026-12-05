@@ -264,7 +264,10 @@
   },
   "orgManager": {
     "disconnect": {
-      "confirm": "Disconnect {{alias}}"
+      "confirm": "Disconnect {{alias}}",
+      "reading": "Waiting for the list of this org's backups and checkpoints kept on this machine.",
+      "backupsUnread": "This org's DataOps backups kept on this machine could not be listed: disconnecting keeps them, and no page lists them once the org is gone.",
+      "checkpointsUnread": "This org's checkpoints kept on this machine could not be listed: disconnecting keeps them, and the Checkpoints page no longer lists them once the org is gone."
     }
   },
   "monitor": {

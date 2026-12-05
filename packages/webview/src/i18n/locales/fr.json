@@ -264,7 +264,10 @@
   },
   "orgManager": {
     "disconnect": {
-      "confirm": "Déconnecter {{alias}}"
+      "confirm": "Déconnecter {{alias}}",
+      "reading": "En attente de la liste des sauvegardes et des points de contrôle de cette org conservés sur cette machine.",
+      "backupsUnread": "Les sauvegardes DataOps de cette org conservées sur cette machine n'ont pas pu être listées : la déconnexion les garde, et aucune page ne les liste plus une fois l'org partie.",
+      "checkpointsUnread": "Les points de contrôle de cette org conservés sur cette machine n'ont pas pu être listés : la déconnexion les garde, et la page Points de contrôle ne les liste plus une fois l'org partie."
     }
   },
   "monitor": {

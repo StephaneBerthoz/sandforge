@@ -39,7 +39,7 @@ import { OrgCard } from './OrgCard';
 import { OrgEditDialog } from './OrgEditDialog';
 import type { OrgEditPayload } from './OrgEditDialog';
 import { DeviceCodePanel } from './DeviceCodePanel';
-import { DisconnectBackups, DisconnectCheckpoints } from './DisconnectBackups';
+import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
 import { canFill, orgToFill } from '../../utils/orgToFill';
 import { fillIntentOf } from '../../navigation/heroFor';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
@@ -360,6 +360,8 @@ export const OrgManagerPage: React.FC = () => {
   const [deleteBackupsWithOrg, setDeleteBackupsWithOrg] = useState(false);
   /** The org's checkpoints on this machine that go with it: asked in the dialog, none by default. */
   const [checkpointsWithOrg, setCheckpointsWithOrg] = useState<string[]>([]);
+  /** The number of the disconnection asked now: what its lists report is read against it. */
+  const [disconnectAsked, setDisconnectAsked] = useState(0);
 
   // Inline form state
   const [alias, setAlias] = useState('');
@@ -761,6 +763,7 @@ export const OrgManagerPage: React.FC = () => {
     (orgId: string) => {
       setDeleteBackupsWithOrg(false);
       setCheckpointsWithOrg([]);
+      setDisconnectAsked((asked) => asked + 1);
       setOrgPendingDisconnect(orgs.find((o) => o.id === orgId) ?? null);
     },
     [orgs],
@@ -784,6 +787,22 @@ export const OrgManagerPage: React.FC = () => {
   }, [orgPendingDisconnect, deleteBackupsWithOrg, checkpointsWithOrg, disconnectMutate, removeOrg]);
   /** The org the disconnection asks about, as its question names it. */
   const disconnectName = orgDisplayName(orgPendingDisconnect, '');
+  const [backupsListing, onBackupsListing] = useKeptListing(disconnectAsked);
+  const [checkpointsListing, onCheckpointsListing] = useKeptListing(disconnectAsked);
+  // The word that arms a disconnection that deletes what is kept here, or
+  // whose lists could not be read: the org's name. An org with no name of its
+  // own — an older entry known by its username alone — named nothing, and an
+  // empty field armed the button: it asks for the word on its title.
+  const disconnectWord = disconnectName || t('org.disconnect');
+  const disconnectAsksWord =
+    deleteBackupsWithOrg ||
+    checkpointsWithOrg.length > 0 ||
+    backupsListing === 'unread' ||
+    checkpointsListing === 'unread';
+  const disconnectHeld =
+    backupsListing === 'reading' || checkpointsListing === 'reading'
+      ? t('orgManager.disconnect.reading')
+      : undefined;
 
   // Filtering only appears once the list stops fitting on screen. The query is
   // ignored while the field is hidden, so disconnecting down to a short list
@@ -1190,30 +1209,40 @@ export const OrgManagerPage: React.FC = () => {
           word Disconnect — 切断 in Japanese, typed through an input method —
           for what deletes nothing kept here. The org's name is typed once a
           box that deletes its backups or checkpoints on this machine is
-          ticked: they hold its records' values, and the way back. */}
+          ticked, they holding its records' values and the way back, or once
+          their list could not be read. The button waits for both lists: the
+          boxes come with them. Each opening draws its parts anew (`key`), so
+          no list of an org asked before stands for this one. */}
       <DangerConfirm
         open={orgPendingDisconnect !== null}
         onClose={() => setOrgPendingDisconnect(null)}
         onConfirm={confirmDisconnect}
         title={t('org.disconnect')}
         description={t('org.disconnectConfirm', { alias: disconnectName })}
-        confirmLabel={t('orgManager.disconnect.confirm', { alias: disconnectName })}
-        {...(deleteBackupsWithOrg || checkpointsWithOrg.length > 0
-          ? { confirmText: disconnectName }
-          : {})}
+        confirmLabel={
+          disconnectName
+            ? t('orgManager.disconnect.confirm', { alias: disconnectName })
+            : t('org.disconnect')
+        }
+        held={disconnectHeld}
+        {...(disconnectAsksWord ? { confirmText: disconnectWord } : {})}
       >
         {orgPendingDisconnect && (
           <DisconnectBackups
+            key={`backups-${String(disconnectAsked)}`}
             orgId={orgPendingDisconnect.id}
             checked={deleteBackupsWithOrg}
             onChange={setDeleteBackupsWithOrg}
+            onListing={onBackupsListing}
           />
         )}
         {orgPendingDisconnect && (
           <DisconnectCheckpoints
+            key={`checkpoints-${String(disconnectAsked)}`}
             orgId={orgPendingDisconnect.id}
             checked={checkpointsWithOrg}
             onChange={setCheckpointsWithOrg}
+            onListing={onCheckpointsListing}
           />
         )}
       </DangerConfirm>

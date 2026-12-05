@@ -70,11 +70,16 @@ let mockOpenState = {
   reset: vi.fn(),
 };
 
-/** What `backup:list` answers for the org a disconnection asks about. */
-let mockBackupsListed: { backups: Array<{ operationId: string }> } | null = null;
+/** What `backup:list` answers for the org a disconnection asks about: null, not yet. */
+let mockBackupsListed: { backups: Array<{ operationId: string }> } | null = { backups: [] };
 
-/** What `checkpoint:list` answers for the org a disconnection asks about. */
-let mockCheckpointsListed: { checkpoints: Array<{ checkpointId: string }> } | null = null;
+/** What `checkpoint:list` answers for the org a disconnection asks about: null, not yet. */
+let mockCheckpointsListed: { checkpoints: Array<{ checkpointId: string }> } | null = {
+  checkpoints: [],
+};
+
+/** Why `backup:list` or `checkpoint:list` failed, by request: none unless set. */
+let mockListsFailed: Record<string, string> = {};
 
 /** What the page posted straight to the host, without waiting on an answer. */
 const sentToHost = vi.hoisted(() => [] as Array<{ type: string; payload: unknown }>);
@@ -89,9 +94,19 @@ vi.mock('../../bridge/sendBridgeMessage', async (importOriginal) => ({
 vi.mock('../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: (type: string) =>
     type === 'backup:list'
-      ? { data: mockBackupsListed, loading: false, error: null, refetch: vi.fn() }
+      ? {
+          data: mockBackupsListed,
+          loading: false,
+          error: mockListsFailed[type] ?? null,
+          refetch: vi.fn(),
+        }
       : type === 'checkpoint:list'
-        ? { data: mockCheckpointsListed, loading: false, error: null, refetch: vi.fn() }
+        ? {
+            data: mockCheckpointsListed,
+            loading: false,
+            error: mockListsFailed[type] ?? null,
+            refetch: vi.fn(),
+          }
         : mockQueryState,
 }));
 
@@ -161,6 +176,9 @@ describe('OrgManagerPage', () => {
   beforeEach(() => {
     useOrgStore.setState({ orgs: [], selectedOrgId: null, isConnecting: false });
     vi.clearAllMocks();
+    mockBackupsListed = { backups: [] };
+    mockCheckpointsListed = { checkpoints: [] };
+    mockListsFailed = {};
 
     // Reset mock states
     mockQueryState = {
@@ -283,6 +301,66 @@ describe('OrgManagerPage', () => {
     expect(mockDisconnectMutate).toHaveBeenCalledWith({ orgId: 'org-1' });
   });
 
+  // Its boxes come once the lists answer: a click before them forgot the org
+  // without the question of its backups and checkpoints in clear being asked.
+  it.each([
+    ['backups', 'backup:list'],
+    ['checkpoints', 'checkpoint:list'],
+  ] as const)(
+    'holds its button while the list of the org’s %s has not answered, and says what it waits for',
+    (_kept, request) => {
+      if (request === 'backup:list') mockBackupsListed = null;
+      else mockCheckpointsListed = null;
+      useOrgStore.setState({ orgs: [mockOrg] });
+      render(<OrgManagerPage />);
+      fireEvent.click(screen.getByText('Disconnect'));
+
+      const confirm = screen.getByTestId('danger-confirm-btn') as HTMLButtonElement;
+      expect(confirm.disabled).toBe(true);
+      expect(screen.getByTestId('danger-held').textContent).toBe(
+        "Waiting for the list of this org's backups and checkpoints kept on this machine.",
+      );
+      fireEvent.click(confirm);
+      expect(mockDisconnectMutate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('says a list that could not be read, and asks for the org’s name before it forgets the org', () => {
+    mockListsFailed = { 'backup:list': 'The request timed out.' };
+    useOrgStore.setState({ orgs: [mockOrg] });
+    render(<OrgManagerPage />);
+    fireEvent.click(screen.getByText('Disconnect'));
+
+    expect(screen.getByTestId('disconnect-backups-unread')).toBeDefined();
+    expect(screen.queryByTestId('danger-held')).toBeNull();
+    const confirm = screen.getByTestId('danger-confirm-btn') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'Dev Sandbox' } });
+    fireEvent.click(confirm);
+
+    expect(mockDisconnectMutate).toHaveBeenCalledWith({ orgId: 'org-1' });
+  });
+
+  // An org with no name of its own — an older entry known by its username,
+  // without an Organization Id — named nothing to type, and an empty field
+  // armed the button at once.
+  it('asks an org with no name of its own for the word Disconnect, never an empty one', () => {
+    mockBackupsListed = { backups: [{ operationId: 'bk-1' }] };
+    const nameless = { ...mockOrg, alias: 'dev@sandbox.com', orgId: '' };
+    useOrgStore.setState({ orgs: [nameless] });
+    render(<OrgManagerPage />);
+    fireEvent.click(screen.getByText('Disconnect'));
+    expect((screen.getByTestId('danger-confirm-btn') as HTMLButtonElement).textContent).toBe(
+      'Disconnect',
+    );
+    fireEvent.click(screen.getByTestId('disconnect-delete-backups'));
+
+    const confirm = screen.getByTestId('danger-confirm-btn') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'Disconnect' } });
+    expect(confirm.disabled).toBe(false);
+  });
+
   /** Type `word` in the field of the typed confirmation. */
   const typeInConfirmation = (word: string): void => {
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: word } });
@@ -339,11 +417,11 @@ describe('OrgManagerPage', () => {
   describe("the org's checkpoints on this machine", () => {
     beforeEach(() => {
       sentToHost.length = 0;
-      mockBackupsListed = null;
+      mockBackupsListed = { backups: [] };
       mockCheckpointsListed = { checkpoints: [{ checkpointId: 'ck-20261020-140512-a1b2' }] };
     });
     afterEach(() => {
-      mockCheckpointsListed = null;
+      mockCheckpointsListed = { checkpoints: [] };
     });
 
     // A checkpoint goes with the Undo of its rewinds: what deletes asks for the

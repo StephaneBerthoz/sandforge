@@ -1,7 +1,54 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BackupSummary, CheckpointListResponse } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+
+/**
+ * Where a list of what an org keeps on this machine stands as a
+ * disconnection is asked: still read, listed, or unread — failed or timed
+ * out. The question holds its button while one is read, and asks for the
+ * org's name when one is unread: a click before the boxes came forgot the
+ * org without asking whether its backups and checkpoints, in clear, went
+ * with it, and no page lists them once it is gone.
+ */
+export type KeptListing = 'reading' | 'listed' | 'unread';
+
+/** Where a list stands, from its query. */
+function listingOf(query: { data: unknown; error: string | null }): KeptListing {
+  if (query.error !== null) return 'unread';
+  return query.data === null ? 'reading' : 'listed';
+}
+
+/** Tell `onListing` where the list stands, each time that changes. */
+function useReportListing(
+  query: { data: unknown; error: string | null },
+  onListing: (listing: KeptListing) => void,
+): KeptListing {
+  const listing = listingOf(query);
+  useEffect(() => onListing(listing), [listing, onListing]);
+  return listing;
+}
+
+/**
+ * Where a list stands for the disconnection asked `asking`, and the callback
+ * its part reports through. The dialog plays its way out with the parts of
+ * the question before still drawn: what they report is of another
+ * disconnection, under another number, and is not read. Until the part of
+ * this one reports, the list is read.
+ *
+ * @param asking - The number of the disconnection asked now.
+ */
+export function useKeptListing(asking: number): [KeptListing, (listing: KeptListing) => void] {
+  const [reported, setReported] = useState<{ asking: number; listing: KeptListing } | null>(null);
+  const report = useCallback(
+    (listing: KeptListing) =>
+      setReported((prev) =>
+        prev?.asking === asking && prev.listing === listing ? prev : { asking, listing },
+      ),
+    [asking],
+  );
+  return [reported?.asking === asking ? reported.listing : 'reading', report];
+}
 
 /** Props for {@link DisconnectBackups}. */
 export interface DisconnectBackupsProps {
@@ -10,6 +57,8 @@ export interface DisconnectBackupsProps {
   /** Whether its backups go with it. */
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /** Where the list of its backups stands: the question holds or asks by it. */
+  onListing: (listing: KeptListing) => void;
 }
 
 /**
@@ -23,6 +72,7 @@ export const DisconnectBackups: React.FC<DisconnectBackupsProps> = ({
   orgId,
   checked,
   onChange,
+  onListing,
 }) => {
   const { t } = useTranslation();
   const listed = useBridgeQuery<{ backups: BackupSummary[] }>(
@@ -30,6 +80,18 @@ export const DisconnectBackups: React.FC<DisconnectBackupsProps> = ({
     { orgId },
     { responseType: 'backup:list:result', errorType: 'dataops:error' },
   );
+  const listing = useReportListing(listed, onListing);
+  if (listing === 'unread') {
+    return (
+      <p
+        role="status"
+        className="text-xs text-text-secondary"
+        data-testid="disconnect-backups-unread"
+      >
+        {t('orgManager.disconnect.backupsUnread')}
+      </p>
+    );
+  }
   const count = listed.data?.backups.length ?? 0;
   if (count === 0) return null;
   return (
@@ -54,6 +116,8 @@ export interface DisconnectCheckpointsProps {
   checked: readonly string[];
   /** Ticked: every checkpoint of the org listed; unticked: none. */
   onChange: (checkpointIds: string[]) => void;
+  /** Where the list of its checkpoints stands: the question holds or asks by it. */
+  onListing: (listing: KeptListing) => void;
 }
 
 /**
@@ -69,9 +133,22 @@ export const DisconnectCheckpoints: React.FC<DisconnectCheckpointsProps> = ({
   orgId,
   checked,
   onChange,
+  onListing,
 }) => {
   const { t } = useTranslation();
   const listed = useBridgeQuery<CheckpointListResponse['payload']>('checkpoint:list', { orgId });
+  const listing = useReportListing(listed, onListing);
+  if (listing === 'unread') {
+    return (
+      <p
+        role="status"
+        className="text-xs text-text-secondary"
+        data-testid="disconnect-checkpoints-unread"
+      >
+        {t('orgManager.disconnect.checkpointsUnread')}
+      </p>
+    );
+  }
   const ids = (listed.data?.checkpoints ?? []).map((entry) => entry.checkpointId);
   const count = ids.length;
   if (count === 0) return null;

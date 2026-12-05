@@ -264,7 +264,10 @@
   },
   "orgManager": {
     "disconnect": {
-      "confirm": "Desconectar {{alias}}"
+      "confirm": "Desconectar {{alias}}",
+      "reading": "Esperando la lista de los respaldos y puntos de control de esta org guardados en este equipo.",
+      "backupsUnread": "No se pudieron listar los respaldos de DataOps de esta org guardados en este equipo: la desconexión los conserva, y ninguna página los lista una vez que la org se haya ido.",
+      "checkpointsUnread": "No se pudieron listar los puntos de control de esta org guardados en este equipo: la desconexión los conserva, y la página Puntos de control deja de listarlos una vez que la org se haya ido."
     }
   },
   "monitor": {
