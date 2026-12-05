@@ -5,6 +5,10 @@ name: Smoke
 # extension cannot activate, when a contributed command reaches no handler, or
 # when the panel cannot open.
 #
+# On the three systems the extension is published for: it ran on ubuntu alone,
+# while most VS Code users are on Windows, where paths, the shell and the files
+# an extension host keeps are not Linux's.
+#
 # It is out of `pnpm validate` on purpose: it downloads a VS Code build and
 # needs a display, neither of which belongs in the check that runs on every
 # package.
@@ -26,9 +30,17 @@ permissions:
 
 jobs:
   smoke:
-    name: Extension host smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: Extension host smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # The suite builds the extension and the webview first, which takes the
+    # Windows runner three to four times as long as ubuntu's (ci.yml).
+    timeout-minutes: 30
+    strategy:
+      # Each system reports its own result: a failure on one does not cancel
+      # the others.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +56,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # VS Code is an Electron app: on a headless runner it needs a display, and
-      # xvfb-run gives it one. Everything else the suite needs, it downloads.
-      - name: Run the smoke suite in a real VS Code
+      # VS Code is an Electron app: on a headless Linux runner it needs a
+      # display, and xvfb-run gives it one. Everything else the suite needs, it
+      # downloads.
+      - name: Run the smoke suite in a real VS Code, under a display
+        if: runner.os == 'Linux'
         run: xvfb-run -a pnpm --filter sandforge run test:smoke
+
+      # The macOS and Windows runners have a desktop session of their own.
+      - name: Run the smoke suite in a real VS Code
+        if: runner.os != 'Linux'
+        run: pnpm --filter sandforge run test:smoke

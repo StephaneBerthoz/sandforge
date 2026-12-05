@@ -1,20 +1,24 @@
 name: E2E on Windows
 
-# The E2E suite runs on ubuntu in ci.yml, and nowhere else. It used to run on
-# Windows only, was cancelled at thirty minutes on every run for months, and
-# was moved; since then nothing has said whether it passes on the platform
-# most VS Code users are on. This leg measures that. It does not block: a spec
-# that fails only here is first a number to know, then a defect to find — the
-# annotation carries the number, the report the rest.
+# The E2E suite runs on ubuntu in ci.yml. The page differs on Windows where it
+# meets the system: the clipboard, which keeps text with CRLF line endings, and
+# the keys of a shortcut. This job runs the specs that read the clipboard or
+# press a shortcut, on every push and pull request, and fails like any other.
+#
+# It used to run the whole suite here, in three shards that could not fail the
+# run. Two shards ran out of the hour more than once, and the third failed on
+# every run on the same six tests: each compared a copy of several lines with
+# the text the page wrote, `\n`, where Windows hands back `\r\n`. Nobody read
+# that signal. The six read the clipboard through e2e/helpers/clipboard.ts now.
+#
+# scripts/ci-parity.test.mjs holds the list below to every spec that reads the
+# clipboard, and to the two that press shortcuts.
 
 on:
   push:
     branches: [master]
-    paths:
-      - 'packages/webview/**'
-      - 'packages/shared/**'
-      - 'pnpm-lock.yaml'
-      - '.github/workflows/e2e-windows.yml'
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -26,20 +30,13 @@ concurrency:
 
 jobs:
   e2e-windows:
-    name: e2e-windows (${{ matrix.shard }}/3)
+    name: E2E on Windows
     runs-on: windows-latest
-    # The suite took 43 to 44 minutes here at 778 tests; at 794 it was
-    # cancelled at the 45-minute mark, before its count could say anything.
-    # At 990 tests (1.47.0) the hour ran out the same way, and at 1 591
-    # (1.64.0) so did ninety minutes. In three shards, as in ci.yml, each runs
-    # about a third of the suite.
-    timeout-minutes: 60
-    # Measured, not gated: see the header.
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+    # About 110 tests on two workers, where a shard of a third of the suite
+    # took 42 to 55 minutes on this runner (run 47295911675). The install of
+    # the dependencies and of Chromium, and the build of the bundle the specs
+    # are served from, come first.
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,6 +51,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The served pages read the shared package from its source; specs that
+      # import it resolve it from its build.
       - name: Build shared
         run: pnpm build:shared
 
@@ -61,35 +60,46 @@ jobs:
         run: npx playwright install chromium
         working-directory: packages/webview
 
-      - name: Run E2E tests
-        run: pnpm --filter webview e2e --shard=${{ matrix.shard }}/3
+      # Playwright matches each against a spec's path written with `/`, on
+      # Windows too.
+      - name: Run the specs where Windows differs
+        run: >
+          pnpm --filter webview e2e
+          e2e/ai.spec.ts
+          e2e/frozen-config-file.spec.ts
+          e2e/refusal-ways-out.spec.ts
+          e2e/sync-config-file.spec.ts
+          e2e/keyboard-focus.spec.ts
+          e2e/navigation.spec.ts
         env:
           CI: true
 
-      - name: Count what failed on Windows
+      # A test that fails and then passes on retry leaves a green job: the
+      # annotation is the one place a reader meets the number.
+      - name: Report flaky E2E tests
         if: always()
         shell: bash
-        env:
-          SHARD: ${{ matrix.shard }}
         run: |
           node -e '
             const fs = require("fs");
             const report = "packages/webview/test-results/results.json";
             if (!fs.existsSync(report)) {
-              console.log("::warning::no Playwright json report — the E2E step did not get that far");
+              console.log("no Playwright json report — the E2E step did not get that far");
               process.exit(0);
             }
             const { stats } = JSON.parse(fs.readFileSync(report, "utf8"));
-            const failed = stats.unexpected ?? 0;
-            const line = `${failed} E2E test(s) fail on Windows in shard ${process.env.SHARD}/3, ${stats.flaky ?? 0} passed only on retry, ${stats.expected ?? 0} passed`;
-            console.log(failed > 0 ? "::warning::" + line : line);
+            if (stats.flaky > 0) {
+              console.log("::warning::" + stats.flaky + " E2E test(s) passed only on retry on Windows");
+            } else {
+              console.log("no E2E test needed a retry on Windows");
+            }
           '
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: playwright-report-windows-${{ matrix.shard }}
+          name: playwright-report-windows
           path: |
             packages/webview/playwright-report/
             packages/webview/test-results/results.json

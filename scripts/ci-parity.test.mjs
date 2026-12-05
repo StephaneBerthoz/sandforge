@@ -1261,6 +1261,114 @@ test('the smoke suite runs in CI, and never inside validate', () => {
   }
 });
 
+/** The condition a step runs under, as written, or undefined for one that always runs. */
+const conditionOf = (step) => step.body.match(/^\s*if:\s*(.+)$/m)?.[1]?.trim();
+
+test('the smoke suite starts VS Code on the three systems, under a display on Linux alone', () => {
+  // It ran on ubuntu alone, while the extension is published for Windows and
+  // macOS too: an extension that could not activate there failed nowhere in
+  // CI. xvfb-run exists on Linux only, and the other runners have a desktop.
+  const job = jobOf(workflow('smoke.yml'), 'smoke');
+  assert.match(
+    job,
+    /^ {4}runs-on:\s*\$\{\{\s*matrix\.os\s*\}\}\s*$/m,
+    'the smoke legs share one system',
+  );
+  const systems = (job.match(/os:\s*\[([^\]]+)\]/)?.[1] ?? '')
+    .split(',')
+    .map((os) => os.trim())
+    .filter(Boolean)
+    .sort();
+  assert.deepEqual(
+    systems,
+    ['macos-latest', 'ubuntu-latest', 'windows-latest'],
+    `the smoke suite starts VS Code on ${systems.join(', ') || 'no system'} only`,
+  );
+  assert.match(job, /fail-fast:\s*false/, 'a smoke failing on one system cancels the others');
+
+  const runs = stepsOf(job).filter((step) => /\btest:smoke\b/.test(step.body));
+  const linux = runs.filter((step) => conditionOf(step) === "runner.os == 'Linux'");
+  const others = runs.filter((step) => conditionOf(step) === "runner.os != 'Linux'");
+  assert.equal(
+    runs.length,
+    linux.length + others.length,
+    'a step runs the smoke suite on a system this test cannot tell',
+  );
+  assert.ok(
+    linux.length === 1 && /\bxvfb-run -a pnpm\b/.test(linux[0].body),
+    'on Linux the smoke suite runs without a display: VS Code cannot start',
+  );
+  assert.ok(
+    others.length === 1 && !/xvfb-run/.test(others[0].body),
+    'on macOS and Windows the smoke suite does not run, or runs under an xvfb-run they lack',
+  );
+});
+
+/** The E2E spec files of the webview, by name. */
+const E2E_DIR = join(root, 'packages', 'webview', 'e2e');
+const e2eSpecs = () => readdirSync(E2E_DIR).filter((file) => file.endsWith('.spec.ts'));
+
+/** The specs where the page meets the system as well as the browser: shortcuts. */
+const KEYBOARD_SPECS = ['keyboard-focus.spec.ts', 'navigation.spec.ts'];
+
+test('the Windows E2E job runs every spec that reads the clipboard, and the shortcuts, and can fail', () => {
+  // The whole suite ran on Windows in shards allowed to fail, and nobody read
+  // what they said: the same six clipboard tests failed on every run. The job
+  // runs the specs where Windows differs, on every pull request, so that the
+  // master ruleset can require it; a spec that reads the clipboard joins it.
+  const yaml = workflow('e2e-windows.yml');
+  const triggers = yaml.slice(0, yaml.indexOf('jobs:'));
+  assert.match(triggers, /^\s+push:/m, 'the Windows E2E job does not run on a push to master');
+  assert.match(
+    triggers,
+    /^\s+pull_request:/m,
+    'the Windows E2E job does not run on a pull request, so no ruleset can require it',
+  );
+  assert.ok(
+    !/^\s+paths(?:-ignore)?:/m.test(triggers),
+    'the Windows E2E job runs on some paths only: a required check it skips stays pending',
+  );
+
+  const job = jobOf(yaml, 'e2e-windows');
+  assert.match(
+    job,
+    /^ {4}name: E2E on Windows\s*$/m,
+    'the Windows E2E job is renamed: the check a ruleset requires by name is never reported',
+  );
+  assert.ok(
+    !/continue-on-error/.test(job),
+    'a failure of the Windows E2E job leaves the run green',
+  );
+  assert.ok(!/matrix:/.test(job), 'the Windows E2E job is split: its check is no longer one name');
+
+  const run = stepsOf(job).find((step) => /\bpnpm --filter webview e2e\b/.test(step.body));
+  assert.ok(run, 'the Windows E2E job runs no spec');
+  const listed = [...run.body.matchAll(/\be2e\/([\w.-]+\.spec\.ts)\b/g)].map((match) => match[1]);
+  const specs = e2eSpecs();
+  const gone = listed.filter((spec) => !specs.includes(spec));
+  assert.deepEqual(
+    gone,
+    [],
+    `the Windows E2E job names specs that are not there: ${gone.join(', ')}`,
+  );
+
+  const clipboard = specs.filter((spec) =>
+    /navigator\.clipboard\.readText\(|\bclipboardText\(/.test(
+      readFileSync(join(E2E_DIR, spec), 'utf8'),
+    ),
+  );
+  assert.ok(
+    clipboard.includes('refusal-ways-out.spec.ts'),
+    'no spec reads the clipboard: the sweep below is aimed at nothing',
+  );
+  const left = [...clipboard, ...KEYBOARD_SPECS].filter((spec) => !listed.includes(spec));
+  assert.deepEqual(
+    left,
+    [],
+    `these specs read the clipboard or press shortcuts and never run on Windows: ${left.join(', ')}`,
+  );
+});
+
 /**
  * Whether a step of the validate job runs on the leg of one operating system.
  *
