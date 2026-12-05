@@ -25,6 +25,22 @@ const FICTION_PHONE_PREFIX = '+3363998';
 /** The field types that hold a choice among the schema's values. */
 const CHOICE_TYPES: ReadonlySet<string> = new Set(['picklist', 'multipicklist']);
 
+/** The field types that hold a date. */
+const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
+
+/**
+ * Whether a field of the type holds a date. Every method but `nullify` writes
+ * a text into one — a token, a mask, a digest, a band of years — which the
+ * target refuses with the record: the detector names a birthdate by the words
+ * of its API name (`Birth_Date__c`), and a framework that requires `fake` of a
+ * person's data wrote `fake_…` into it. A date is emptied, and a plan says so.
+ *
+ * @param fieldType - The field's Salesforce type, as the describe gives it.
+ */
+export function holdsADate(fieldType: string | undefined): boolean {
+  return DATE_TYPES.has(fieldType?.toLowerCase() ?? '');
+}
+
 /** Field name mapping from Salesforce API names to persona properties */
 export const PERSONA_FIELD_MAP: Record<string, keyof AnonymizedPersona> = {
   FirstName: 'firstName',
@@ -430,16 +446,17 @@ export class SmartAnonymizer {
         // method makes up is refused by a restricted one, with the record that
         // carries it, and no method can draw one of a set it does not read.
         // Emptied, the field says nothing of the person — a gender, a marital
-        // status the detector names.
-        record[rule.fieldApiName] = CHOICE_TYPES.has(rule.fieldType?.toLowerCase() ?? '')
-          ? null
-          : this.applyMethod(
-              rule.method,
-              String(value),
-              rule.fieldApiName,
-              recordId,
-              rule.fieldType,
-            );
+        // status the detector names. A date is emptied too (`holdsADate`).
+        record[rule.fieldApiName] =
+          CHOICE_TYPES.has(rule.fieldType?.toLowerCase() ?? '') || holdsADate(rule.fieldType)
+            ? null
+            : this.applyMethod(
+                rule.method,
+                String(value),
+                rule.fieldApiName,
+                recordId,
+                rule.fieldType,
+              );
       }
     }
 

@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
 
-import type { PIIFieldDetection, AnonymizationOverride, ApiName } from '@sandforge/shared';
+import type {
+  PIIFieldDetection,
+  AnonymizationOverride,
+  ApiName,
+  ComplianceFrameworkType,
+} from '@sandforge/shared';
 
 import { ComplianceEngine } from './ComplianceEngine.js';
 import { SmartAnonymizer } from './SmartAnonymizer.js';
@@ -49,6 +54,54 @@ describe('ComplianceEngine', () => {
     ]);
     expect(records[0].Backup_Email__c).toMatch(/@example\.invalid$/);
     expect(records[0].Astreinte__c).toMatch(/^\+3363998\d{4}$/);
+  });
+
+  it('plans a personal date or datetime emptied under every framework, a choice of the user included, and leaves a text its method', () => {
+    const detections: PIIFieldDetection[] = [
+      makePiiDetection({ fieldApiName: 'Birth_Date__c', fieldType: 'date', piiCategory: 'PII' }),
+      makePiiDetection({
+        fieldApiName: 'Spouse_Birth_Date__c',
+        fieldType: 'datetime',
+        piiCategory: 'PHI',
+      }),
+      makePiiDetection({
+        fieldApiName: 'Visit_Date__c',
+        fieldType: 'DATE',
+        piiCategory: 'SENSITIVE',
+        suggestedMethod: 'hash',
+      }),
+      makePiiDetection({
+        fieldApiName: 'Card_Expiry__c',
+        fieldType: 'date',
+        piiCategory: 'PCI',
+        suggestedMethod: 'mask',
+      }),
+      makePiiDetection({ fieldApiName: 'FirstName', fieldType: 'string', piiCategory: 'PII' }),
+    ];
+    const overrides: AnonymizationOverride[] = [
+      { objectApiName: 'Contact' as ApiName, fieldApiName: 'Visit_Date__c', method: 'age_band' },
+    ];
+    const frameworks: ComplianceFrameworkType[] = [
+      'gdpr',
+      'ccpa',
+      'hipaa',
+      'pci_dss',
+      'custom',
+      'every_personal_field',
+    ];
+
+    for (const framework of frameworks) {
+      const rules = engine.generateRules(engine.buildProfile(framework, detections, overrides));
+      const methods = Object.fromEntries(rules.map((r) => [r.fieldApiName, r.method]));
+
+      expect(methods, framework).toMatchObject({
+        Birth_Date__c: 'nullify',
+        Spouse_Birth_Date__c: 'nullify',
+        Visit_Date__c: 'nullify',
+        Card_Expiry__c: 'nullify',
+        FirstName: 'fake',
+      });
+    }
   });
 
   // ─── 1. GDPR profile ──────────────────────────────────────────

@@ -37,6 +37,7 @@ import type { EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
 import { suggestMaskingRule } from '../dataops/maskingSuggestion.js';
 import { hiddenClassifiedLine } from '../forge/forgeClassification.js';
 import type { ObjectDescribeResult } from './SchemaScanner.js';
+import { holdsADate } from './SmartAnonymizer.js';
 
 /** The detector's classification, in the compliance engine's categories. */
 const CATEGORY: Readonly<Record<PIIField['classification'], PIICategory>> = {
@@ -59,19 +60,11 @@ const SUGGESTED: Readonly<Record<PIICategory, AnonymizationMethod>> = {
 };
 
 /**
- * The types no method of the anonymizer writes a value into: it makes up a
- * token (`fake_…`), a mask or a digest, and a date takes none of them.
- */
-const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
-
-/**
  * The method a detection suggests for a field of a type: a date is emptied,
- * whatever its category suggests. The detector names a birthdate by the words
- * of its API name (`Birth_Date__c`), and `fake` wrote `fake_…` into it, which
- * the target refuses with the record.
+ * whatever its category suggests (`holdsADate`).
  */
 function suggestedFor(category: PIICategory, type: string): AnonymizationMethod {
-  return DATE_TYPES.has(type.toLowerCase()) ? 'nullify' : SUGGESTED[category];
+  return holdsADate(type) ? 'nullify' : SUGGESTED[category];
 }
 
 /** How the detector found a field, in the profile's words. */

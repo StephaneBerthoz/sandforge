@@ -302,6 +302,30 @@ describe('SmartAnonymizer', () => {
       }
     });
 
+    it('empties a date or a datetime whatever the method, rather than write a text the target refuses', () => {
+      for (const method of ['fake', 'hash', 'mask', 'redact', 'age_band', 'generalize'] as const) {
+        const records = [
+          {
+            Id: '003xx000001',
+            Birth_Date__c: '1980-04-02',
+            Spouse_Birth_Date__c: '1982-07-14T09:00:00.000+0000',
+          },
+        ];
+        const rules = [
+          makeRule({ fieldApiName: 'Birth_Date__c', method, fieldType: 'date' }),
+          makeRule({ fieldApiName: 'Spouse_Birth_Date__c', method, fieldType: 'DateTime' }),
+        ];
+
+        anonymizer.anonymize(records, rules, 'Contact' as ApiName);
+
+        expect(records[0], method).toEqual({
+          Id: '003xx000001',
+          Birth_Date__c: null,
+          Spouse_Birth_Date__c: null,
+        });
+      }
+    });
+
     it('leaves the token of a rule that does not say its field type, as Forge sends them', () => {
       const records = [{ Id: '003xx000001', Backup_Email__c: 'ops@source.test' }];
       const rules = [makeRule({ fieldApiName: 'Backup_Email__c', method: 'fake' })];

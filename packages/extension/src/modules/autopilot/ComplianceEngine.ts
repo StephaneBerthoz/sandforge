@@ -23,6 +23,7 @@ import type {
   ComplianceReportEntry,
   ComplianceObjectSummary,
 } from '@sandforge/shared';
+import { holdsADate } from './SmartAnonymizer.js';
 
 /** Autopilot anonymization rule (re-aliased for readability). */
 type AnonymizationRule = AutopilotAnonymizationRule;
@@ -83,7 +84,9 @@ export class ComplianceEngine {
   /**
    * Generate anonymization rules from a compliance profile.
    * Maps each PII detection to the appropriate method per framework rules.
-   * User overrides take priority over framework rules.
+   * User overrides take priority over framework rules. A date is emptied
+   * whatever either says, as the anonymizer empties it (`holdsADate`): the
+   * plan says what the run writes.
    * @param profile - The compliance profile to generate rules from.
    * @returns An array of anonymization rules, one per PII field (excluding skipped overrides).
    */
@@ -111,7 +114,7 @@ export class ComplianceEngine {
         rules.push({
           objectApiName: detection.objectApiName,
           fieldApiName: detection.fieldApiName,
-          method: override.method,
+          method: holdsADate(detection.fieldType) ? 'nullify' : override.method,
           piiCategory: detection.piiCategory,
           aiConfidence: detection.confidence,
           userOverridden: true,
@@ -122,8 +125,9 @@ export class ComplianceEngine {
 
       const matchingRule = this.findMatchingRule(profile.rules, detection.piiCategory);
 
-      const method =
-        matchingRule && matchingRule.requiredMethod !== 'any'
+      const method = holdsADate(detection.fieldType)
+        ? 'nullify'
+        : matchingRule && matchingRule.requiredMethod !== 'any'
           ? matchingRule.requiredMethod
           : detection.suggestedMethod;
 

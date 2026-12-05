@@ -398,15 +398,22 @@ describe('every personal field, the mode everything', () => {
     expect(engine.generateRules(engine.buildProfile('none', detected))).toEqual([]);
   });
 
-  it('empties a birthdate the detector names, in either mode, rather than writing a made-up token into a date', () => {
+  it('empties a birthdate the detector names, in either mode and under every framework, rather than writing a made-up token into a date', () => {
     // The detector names a date by the words of its API name: the method its
-    // category suggests for a person's data made up `fake_…`, which no date
-    // takes, and the target refuses the record with it.
+    // category suggests for a person's data, or the one a framework requires
+    // of it, made up `fake_…`, which no date takes, and the target refuses
+    // the record with it.
     const describes = new Map([['Account', ACCOUNT]]);
-    for (const everything of [false, true]) {
+    const runs = [
+      ...(['gdpr', 'ccpa', 'hipaa', 'pci_dss', 'custom'] as const).map((framework) => ({
+        framework,
+        everything: false,
+      })),
+      { framework: 'every_personal_field' as const, everything: true },
+    ];
+    for (const { framework, everything } of runs) {
       const detected = detectPersonalFields(new PIIDetector(), describes, undefined, everything);
       const engine = new ComplianceEngine();
-      const framework = everything ? 'every_personal_field' : 'custom';
       const rules = engine.generateRules(engine.buildProfile(framework, detected));
       const records: Array<Record<string, unknown>> = [
         {
@@ -417,13 +424,20 @@ describe('every personal field, the mode everything', () => {
         },
       ];
       new SmartAnonymizer(undefined, 'birth-salt').anonymize(records, rules, 'Account');
-      expect(records[0]).toMatchObject({
+      expect(records[0], framework).toMatchObject({
         PersonBirthdate: null,
         Birth_Date__c: null,
         Spouse_Birth_Date__c: null,
       });
-      const methods = Object.fromEntries(detected.map((d) => [d.fieldApiName, d.suggestedMethod]));
-      for (const name of BIRTHDATES) expect(methods[name]).toBe('nullify');
+      // The plan says what the run does: emptied.
+      const planned = Object.fromEntries(rules.map((r) => [r.fieldApiName, r.method]));
+      const suggested = Object.fromEntries(
+        detected.map((d) => [d.fieldApiName, d.suggestedMethod]),
+      );
+      for (const name of BIRTHDATES) {
+        expect(planned[name], `${framework} ${name}`).toBe('nullify');
+        expect(suggested[name], `${framework} ${name}`).toBe('nullify');
+      }
     }
   });
 });
