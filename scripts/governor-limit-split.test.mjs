@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 /**
- * Every writer of records into a target org sends its REST calls through
- * `sendSplittingOnLimits`, or says why it does not yet.
+ * Every writer of records of Seed, Sync, Frozen and Autopilot sends its REST
+ * calls through `sendSplittingOnLimits`, or says why it does not yet.
  *
  * A trigger that runs a query per record, rather than once for them all,
  * passes the 100 a transaction allows on a call of 200, and Salesforce rolls
@@ -19,18 +20,32 @@ import { join } from 'node:path';
  *
  * As with the duplicate-rule header (`duplicate-rule-header.test.mjs`), what
  * was missing was a way to notice that the module next door had not learnt
- * it. So the writers are listed here, and each one either calls
- * `sendSplittingOnLimits` or carries the reason it does not. A reason is
- * never empty, and an exemption whose writer has since learnt it goes: the
- * list stays what the code is.
+ * it. So the writers are found as that gate finds them, by their calls, in
+ * the four modules and the compositions, handlers and command-line scripts
+ * that wire them; each must be listed here, and each listed one either calls
+ * `sendSplittingOnLimits` or carries the reason it does not. A reason is never
+ * empty, and an exemption whose writer has since learnt it goes: the list
+ * stays what the code is. A first list of five files named by hand missed two
+ * writers of Seed and put Autopilot's exemption on a file that writes nothing.
  */
 
 const ROOT = join(import.meta.dirname, '..');
 
 /**
- * The writers of records into a target org of the modules that write rows,
- * Forge apart: the file that sends their REST calls, or that hands them to
- * the writer that does.
+ * Where the writers of the four modules live: the modules themselves, and
+ * the compositions, handlers and command-line scripts that wire them, told by
+ * a word of their path.
+ */
+const SCOPE = [
+  /^packages\/extension\/src\/modules\/(?:seed|sync|frozendataset|autopilot)\//,
+  /^packages\/extension\/src\/(?:composition|bridge\/handlers)\/.*(?:seed|sync|frozen|autopilot)/i,
+  /^packages\/extension\/cli\/.*(?:seed|sync|frozen|autopilot)/i,
+];
+
+/**
+ * The writers of records into a target org of the four modules: each file
+ * that sends their REST calls, and a module that hands its rows to one of
+ * them where its own rows are why it is not split.
  *
  * `exempt` is the reason a writer does not split yet, said as a reason: what
  * it would change, or why it is not worth building. Lifted once the writer
@@ -43,13 +58,31 @@ export const WRITERS = [
     writes: 'the records of a seed, the panel’s and the command line’s, through REST',
   },
   {
-    module: 'Sync',
-    file: 'packages/extension/src/modules/sync/DataSync.ts',
-    writes: 'the records of a sync, through the writer below',
+    module: 'Seed',
+    file: 'packages/extension/src/modules/seed/seedKnowledge.ts',
+    writes: 'the links of a seed’s cases to its articles (`CaseArticle`), 200 a call',
     exempt:
-      'Sync hands its rows to BulkDataWriter, which Frozen, the CSV import, the clone from ' +
-      'another org and Realtime write through too: splitting there changes how each of them ' +
-      'settles its rows, and goes in with their tests.',
+      'Each link refused, for a limit or not, is named with the org’s words among the links ' +
+      'not made, and sends nothing again; splitting it is a change of the Knowledge step, ' +
+      'made with its tests.',
+  },
+  {
+    module: 'Seed',
+    file: 'packages/extension/src/modules/seed/seedPlatformRoles.ts',
+    writes: 'the fields of the contact roles the platform wrote with the run’s opportunities',
+    exempt:
+      'An update, 200 a call, of roles the platform already wrote: a role refused keeps the ' +
+      'platform’s values and the object’s result names the first refusal; splitting it is a ' +
+      'change of that step, made with its tests.',
+  },
+  {
+    module: 'Seed',
+    file: 'packages/extension/src/bridge/handlers/SeedCloneHandler.ts',
+    writes: 'the lookups a clone from another org owes, through Forge’s second pass',
+    exempt:
+      'The clone writes its records through BulkDataWriter, below, and hands the second pass ' +
+      'no allowance (`patchCycleFkUpdates`, which splits only when given one): both go ' +
+      'together, with the clone’s tests.',
   },
   {
     module: 'Sync',
@@ -59,6 +92,22 @@ export const WRITERS = [
       'Shared by Sync, Frozen, the CSV import, the clone from another org and Realtime: ' +
       'splitting its REST calls changes how each of them settles its rows, and goes in with ' +
       'their tests.',
+  },
+  {
+    module: 'Sync',
+    file: 'packages/extension/cli/sandforge-sync.ts',
+    writes: 'the links of the files a sync copies, through Forge’s file copy',
+    exempt:
+      'One call for the links of the files a sync copies (`orgFileCopyDeps`), beside the rows ' +
+      'BulkDataWriter writes: it is split with Sync’s writer, with Sync’s tests.',
+  },
+  {
+    module: 'Sync',
+    file: 'packages/extension/src/bridge/handlers/SyncOpsHandler.ts',
+    writes: 'the links of the files a sync copies, through Forge’s file copy',
+    exempt:
+      'One call for the links of the files a sync copies (`orgFileCopyDeps`), beside the rows ' +
+      'BulkDataWriter writes: it is split with Sync’s writer, with Sync’s tests.',
   },
   {
     module: 'Frozen',
@@ -71,8 +120,16 @@ export const WRITERS = [
   },
   {
     module: 'Autopilot',
-    file: 'packages/extension/src/modules/autopilot/AutopilotExecutor.ts',
-    writes: 'the records of an Autopilot run, through `autopilotComposition`',
+    file: 'packages/extension/src/composition/autopilotComposition.ts',
+    writes: 'the records and updates of an Autopilot run from the panel',
+    exempt:
+      'Autopilot’s writes are to move into Forge, whose writer splits already: a second way ' +
+      'of splitting is not built in a module on its way out.',
+  },
+  {
+    module: 'Autopilot',
+    file: 'packages/extension/cli/sandforge-autopilot.ts',
+    writes: 'the records and updates of an Autopilot run from the command line',
     exempt:
       'Autopilot’s writes are to move into Forge, whose writer splits already: a second way ' +
       'of splitting is not built in a module on its way out.',
@@ -81,6 +138,33 @@ export const WRITERS = [
 
 /** The fewest words a reason holds: a name or a word is no reason. */
 const REASON_WORDS = 8;
+
+/** Tracked TypeScript sources of the extension, tests apart. */
+function sourceFiles() {
+  return execFileSync('git', ['ls-files', 'packages/extension'], { encoding: 'utf8', cwd: ROOT })
+    .split('\n')
+    .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts'));
+}
+
+/**
+ * The lines of the calls that create or update records in an org: a
+ * `.create(`, `.upsert(` or `.update(` with a `.sobject(...)` in the 200
+ * characters before it, on a line no comment opens — the shape
+ * `duplicate-rule-header.test.mjs` finds them by, a hash's `.update(` and a
+ * template saved locally left out.
+ */
+export function orgWriteLines(text) {
+  const lines = [];
+  const pattern = /\.(create|upsert|update)\(/g;
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    const lineStart = text.lastIndexOf('\n', match.index) + 1;
+    if (/^\s*(\*|\/\/|\/\*)/.test(text.slice(lineStart, match.index))) continue;
+    if (!/\.sobject\(/.test(text.slice(Math.max(0, match.index - 200), match.index))) continue;
+    lines.push(text.slice(0, match.index).split('\n').length);
+  }
+  return lines;
+}
 
 /** `text` without its comments: a call a comment names is none. */
 function codeOf(text) {
@@ -111,13 +195,24 @@ function wordsOf(reason) {
 }
 
 /**
- * What is wrong with `writers`, each read by `read` (`undefined` for a file
- * that is not there): a writer gone, one that does not split and says no
- * reason, a reason too short to be one, and an exemption its writer no
- * longer needs.
+ * What is wrong with `writers` against the files `files` names, each read by
+ * `read` (`undefined` for a file that is not there): a file in scope that
+ * writes records and is not listed, a writer gone, one that does not split
+ * and says no reason, a reason too short to be one, and an exemption its
+ * writer no longer needs.
  */
-export function offendersOf(writers, read) {
+export function offendersOf(writers, files, read) {
   const offenders = [];
+  const listed = new Set(writers.map((writer) => writer.file));
+  for (const file of files) {
+    if (listed.has(file) || !SCOPE.some((scope) => scope.test(file))) continue;
+    const lines = orgWriteLines(read(file) ?? '');
+    if (lines.length === 0) continue;
+    offenders.push(
+      `${file}:${lines[0]}: writes records and is not among the writers: list it, sending its ` +
+        'REST calls through sendSplittingOnLimits or saying why not',
+    );
+  }
   for (const writer of writers) {
     const where = `${writer.module} — ${writer.file}`;
     const text = read(writer.file);
@@ -152,11 +247,11 @@ function readFromRoot(file) {
   return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
 }
 
-test('every writer of records of Seed, Sync, Frozen and Autopilot splits a call a limit refused, or says why not', () => {
-  assert.deepEqual(offendersOf(WRITERS, readFromRoot), []);
+test('every writer of records of Seed, Sync, Frozen and Autopilot is listed, and splits a call a limit refused or says why not', () => {
+  assert.deepEqual(offendersOf(WRITERS, sourceFiles(), readFromRoot), []);
 });
 
-test('each of the four modules has its writer listed', () => {
+test('each of the four modules has its writers listed', () => {
   assert.deepEqual([...new Set(WRITERS.map((writer) => writer.module))].sort(), [
     'Autopilot',
     'Frozen',
@@ -165,38 +260,61 @@ test('each of the four modules has its writer listed', () => {
   ]);
 });
 
-test('the module the writers send through still splits a refused call, and never sends one that threw', () => {
-  // A gate that counts call sites is worth nothing if what they call drifts.
-  const text = readFromRoot('packages/extension/src/core/common/governorLimit.ts') ?? '';
-  assert.match(text, /export async function sendSplittingOnLimits</);
-  assert.match(text, /A call that threw, which may have written, is never sent again/);
+test('the split the writers send through is still tested to never send again a call that may have written', () => {
+  // A gate that counts call sites is worth nothing if what they call drifts:
+  // the behaviour is the split's own test, which must still be there.
+  const tests = readFromRoot('packages/extension/src/core/common/governorLimit.test.ts') ?? '';
+  assert.match(
+    tests,
+    /it\('gives back the call that may have written and the rows held after it on stop, never sending it again'/,
+  );
+  const split = readFromRoot('packages/extension/src/core/common/governorLimit.ts') ?? '';
+  assert.match(split, /export async function sendSplittingOnLimits</);
 });
 
-test('reads a writer that does not split, an exemption with no reason and one no longer needed as wrong', () => {
+test('reads a writer not listed, one that does not split, an exemption with no reason and one no longer needed as wrong', () => {
   const splits =
     "import { sendSplittingOnLimits } from '../../core/common/governorLimit.js';\n" +
-    'await sendSplittingOnLimits<number, Row>(rows, run);\n';
+    'await sendSplittingOnLimits<number, Row>(rows, run);\n' +
+    "conn.sobject('Account').create(rows);\n";
   const named =
     '// sendSplittingOnLimits(rows, run) is what this should call\n' +
     "/** See `sendSplittingOnLimits(`. */\nconn.sobject('Account').create(rows);\n";
-  const files = { 'a.ts': splits, 'b.ts': named, 'c.ts': named, 'd.ts': splits };
+  const hashes = "createHash('sha256').update(salt).digest('hex');\n";
+  const seed = 'packages/extension/src/modules/seed/';
+  const files = {
+    [`${seed}a.ts`]: splits,
+    [`${seed}b.ts`]: named,
+    [`${seed}c.ts`]: named,
+    [`${seed}d.ts`]: splits,
+    [`${seed}hash.ts`]: hashes,
+    [`${seed}unlisted.ts`]: named,
+    'packages/extension/src/modules/forge/elsewhere.ts': named,
+  };
   const read = (file) => files[file];
   const reason = 'Shared by four callers, each of which settles its rows in a way of its own.';
 
-  assert.deepEqual(offendersOf([{ module: 'A', file: 'a.ts' }], read), []);
-  assert.deepEqual(offendersOf([{ module: 'C', file: 'c.ts', exempt: reason }], read), []);
+  assert.deepEqual(orgWriteLines(named), [3]);
+  assert.deepEqual(orgWriteLines(hashes), []);
+  assert.deepEqual(
+    offendersOf([{ module: 'A', file: `${seed}a.ts` }], [`${seed}a.ts`, `${seed}hash.ts`], read),
+    [],
+  );
   const offenders = offendersOf(
     [
-      { module: 'B', file: 'b.ts' },
-      { module: 'C', file: 'c.ts', exempt: 'later' },
-      { module: 'D', file: 'd.ts', exempt: reason },
-      { module: 'E', file: 'e.ts' },
+      { module: 'A', file: `${seed}a.ts` },
+      { module: 'B', file: `${seed}b.ts` },
+      { module: 'C', file: `${seed}c.ts`, exempt: 'later' },
+      { module: 'D', file: `${seed}d.ts`, exempt: reason },
+      { module: 'E', file: `${seed}e.ts` },
     ],
+    Object.keys(files),
     read,
   );
-  assert.equal(offenders.length, 4);
-  assert.match(offenders[0], /^B — b\.ts: writes records without sendSplittingOnLimits/);
-  assert.match(offenders[1], /^C — c\.ts: exempt without a reason/);
-  assert.match(offenders[2], /^D — d\.ts: goes through sendSplittingOnLimits now/);
-  assert.match(offenders[3], /^E — e\.ts: no such file/);
+  assert.equal(offenders.length, 5);
+  assert.match(offenders[0], /seed\/unlisted\.ts:3: writes records and is not among the writers/);
+  assert.match(offenders[1], /^B — .*b\.ts: writes records without sendSplittingOnLimits/);
+  assert.match(offenders[2], /^C — .*c\.ts: exempt without a reason/);
+  assert.match(offenders[3], /^D — .*d\.ts: goes through sendSplittingOnLimits now/);
+  assert.match(offenders[4], /^E — .*e\.ts: no such file/);
 });
