@@ -128,7 +128,8 @@ export interface InventoryRow {
    * Of a Seed or Sync run that stopped during a REST call: the call's object,
    * its rows and when it went, by this machine's clock. What the org took of
    * it is in no file, and `--sweep-list` shows what the run's user created
-   * then; once a sweep, or its listing, has looked, the run names it no more.
+   * then; once a sweep, or its listing, finds nothing of it left in its
+   * window, the run names it no more.
    */
   inFlightCall?: { objectApiName: string; rows: number; at: string };
   takeBack: InventoryTakeBack;

@@ -304,8 +304,9 @@ function runFileRow(
   const restoreLeft = syncRestorePlan(run).reduce((sum, object) => sum + object.ids.length, 0);
   const undeleteLeft = syncUndeletePlan(run).reduce((sum, object) => sum + object.ids.length, 0);
   // A call cut short leaves rows its file may not name: the run is still to
-  // take back. A REST call a sweep, or its listing, looked through is settled
-  // in the file (`callSettled`), which no longer names it (`readRunFile`).
+  // take back. A REST call a sweep, or its listing, found nothing of left in
+  // its window is settled in the file (`callSettled`), which no longer names
+  // it (`readRunFile`).
   const callsUnanswered =
     run.end === undefined && (run.inFlight !== undefined || (run.jobs?.length ?? 0) > 0);
   if (objects.length === 0 && restoreLeft === 0 && undeleteLeft === 0 && !callsUnanswered)
@@ -361,8 +362,9 @@ function runFileRow(
                   // accepts it. A run whose call is all it left is offered
                   // the listing of what its user created in the call's
                   // window, which deletes nothing, --sweep taking then what
-                  // it ties to the run: once looked through, the call is
-                  // settled in the run's file, which names it no more.
+                  // it ties to the run: once nothing of the call is left
+                  // there, it is settled in the run's file, which names it
+                  // no more.
                   words: [
                     '--remove',
                     file,
