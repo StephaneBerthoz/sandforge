@@ -401,6 +401,22 @@ describe('RunDecisions.truncate', () => {
     ]);
   });
 
+  it('cuts at a word, never within an address or a token the run wrote', () => {
+    // The target's field is shorter than the source's, and the run redacted the text.
+    const subject = 'Call redacted-0a1b2c3d@example.invalid or see [ACCOUNT NUMBER] soon';
+    const cut = (length: number): unknown => {
+      const decisions = new RunDecisions({
+        truncateFields: [{ object: 'Case', field: 'Subject' }],
+      });
+      const row: Record<string, unknown> = { Subject: subject };
+      decisions.truncate('Case', row, new Map([['Subject', length]]), new DecisionTally());
+      return row.Subject;
+    };
+
+    expect(cut(20)).toBe('Call');
+    expect(cut(subject.indexOf(' NUMBER]'))).toBe('Call redacted-0a1b2c3d@example.invalid or see');
+  });
+
   it('cuts nothing when the target gives no length for the field', () => {
     const decisions = new RunDecisions({ truncateFields: [{ object: 'Case', field: 'Subject' }] });
     const row: Record<string, unknown> = { Subject: 'abcdefgh' };

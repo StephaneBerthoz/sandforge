@@ -33,6 +33,7 @@ import type {
 } from '@sandforge/shared';
 import { forgeGapParts } from '@sandforge/shared';
 import { MASTER_RECORD_TYPE_NAME } from './RecordTypePicklists.js';
+import { withinLength } from '../../dataops/textRedaction.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
 import {
   partsOfRecordType,
@@ -393,6 +394,11 @@ export class RunDecisions {
    * Cut, in a payload about to be written, each text the user chose to cut to
    * the length its field holds in the target. Changes `payload` in place.
    *
+   * The cut falls as a redacted text's does (`withinLength`): at a word, never
+   * within an address or a token the run wrote, at a character where no word
+   * ends near the length. Cut at a character, an address a target shorter
+   * than the source took was left in two.
+   *
    * @param lengths - The most characters each field takes in the target, by name.
    */
   truncate(
@@ -406,7 +412,7 @@ export class RunDecisions {
       const length = lengths.get(field);
       if (typeof value !== 'string' || length === undefined || length <= 0) continue;
       if (value.length <= length) continue;
-      payload[field] = value.slice(0, length);
+      payload[field] = withinLength(value, length);
       tally.add({ kind: 'truncate', objectApiName, field });
     }
   }
