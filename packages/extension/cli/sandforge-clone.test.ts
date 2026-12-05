@@ -308,8 +308,21 @@ describe('sandforge-clone usage text', () => {
   });
 
   it('names no bare command anywhere in the script source', () => {
-    const source = readFileSync(join(__dirname, 'sandforge-clone.ts'), 'utf8');
-    expect(source.split('\n').filter((line) => BARE_COMMAND_LINE.test(line))).toEqual([]);
+    // The script reads its command line, removes and sweeps in modules of its
+    // own: what they print is the script's as much as what it prints itself.
+    const files = [
+      'sandforge-clone.ts',
+      join('clone', 'args.ts'),
+      join('clone', 'remove.ts'),
+      join('removal', 'sweepCli.ts'),
+    ];
+    const bare = files.flatMap((file) =>
+      readFileSync(join(__dirname, file), 'utf8')
+        .split('\n')
+        .filter((line) => BARE_COMMAND_LINE.test(line))
+        .map((line) => `${file}: ${line.trim()}`),
+    );
+    expect(bare).toEqual([]);
   });
 });
 
