@@ -19,7 +19,7 @@
  *   (`NOT_REFUSAL_CLASSES`), with why, and in one of the three alone; a class
  *   whose name says it refuses (`Refused`, `Refusal`, `Gate`, `Guard`,
  *   `Exceeded`, `NotPassed`) is never named no refusal; a name no module
- *   exports is in none. Read by those words alone, 11 of the 40 were found:
+ *   exports is in none. Read by those words alone, 11 of the 41 were found:
  *   a reload refused before it wrote, a load's configuration, a sample past
  *   what it holds were refusals no row played and no exemption named;
  * - each script ends an error thrown out of its `main` as the helper ends a
@@ -221,12 +221,28 @@ function scripts() {
 }
 
 /**
+ * The scripts whose help lists no exit code, each with why. Any other help
+ * the gate reads no code in fails it: a heading renamed or taken out, which
+ * left a help compared with nothing, was counted as one that held.
+ */
+export const HELP_WITHOUT_EXIT_CODES = {
+  'sandforge-mcp':
+    'a server its MCP client starts and reads by the answers of its tools, never by how its ' +
+    'process ends: it runs until the client closes it or a signal stops it',
+};
+
+/**
  * How the codes of a script's help stand against its source and the table,
- * each gap as a line; a script whose help has no "Exit codes" says nothing.
+ * each gap as a line; a help whose "Exit codes" lists none is one, unless
+ * the script is named in {@link HELP_WITHOUT_EXIT_CODES}.
  */
 export function exitCodeGapsOf(name, help, source, table) {
   const listed = helpExitCodesOf(help);
-  if (listed.size === 0) return [];
+  if (listed.size === 0) {
+    return Object.hasOwn(HELP_WITHOUT_EXIT_CODES, name)
+      ? []
+      : [`${name}: its help lists no code under "Exit codes", where the gate reads them`];
+  }
   const gaps = [];
   for (const code of [...listed].sort((a, b) => a - b)) {
     if (!table.has(code)) gaps.push(`${name}: its help lists ${code}, which exitCodes.ts does not`);
@@ -305,7 +321,7 @@ test('every error class the modules export is played by a row, exempted, or name
   const exempt = new Set(exemptClassesOf(helper));
   const notRefusal = new Set(exemptClassesOf(helper, 'NOT_REFUSAL_CLASSES'));
 
-  // Named by what they say, the refusals were 11 of the 40 error classes:
+  // Named by what they say, the refusals were 11 of the 41 error classes:
   // a reload refused before it wrote, a load's configuration, the salt of a
   // pseudonymization, a sample past what it holds went unread.
   assert.ok(errors.size >= 40, `only ${errors.size} error classes found: the scan reads nothing`);
@@ -472,4 +488,15 @@ test('reads the codes a help lists, in a sentence or a column, and those a sourc
       'sandforge-x: it ends with 3, which its help does not list',
     ],
   );
+});
+
+test('names a help whose "Exit codes" it cannot read, unless the script is one named with why', () => {
+  const table = new Set([0, 1, 2]);
+  const renamed = 'Exit status: 0 done; 2 a bad line\n`';
+
+  assert.deepEqual(exitCodeGapsOf('sandforge-x', renamed, 'process.exit(2)', table), [
+    'sandforge-x: its help lists no code under "Exit codes", where the gate reads them',
+  ]);
+  assert.deepEqual(exitCodeGapsOf('sandforge-mcp', renamed, 'process.exit(2)', table), []);
+  for (const why of Object.values(HELP_WITHOUT_EXIT_CODES)) assert.ok(why.length > 40, why);
 });
