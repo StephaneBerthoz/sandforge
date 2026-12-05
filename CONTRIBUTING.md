@@ -101,12 +101,14 @@ Knip run from their own workflows. All of them run Node 24, which is what
   Targeted: `pnpm --filter @sandforge/extension exec vitest run <pattern>`.
 - Coverage: `pnpm test:coverage` (v8 provider, per package).
 - E2E tests live in `packages/webview/e2e/` (Playwright):
-  `pnpm --filter @sandforge/webview e2e`. Set `E2E_PORT` to a port of your
-  own if you keep more than one checkout: the suite boots a Vite dev
-  server, and two checkouts on the default 5173 end up sharing one server,
-  so one checkout's sources answer the other one's assertions. With
-  `E2E_PORT` set, the run always starts its own server and fails rather
-  than borrowing a busy port.
+  `pnpm --filter @sandforge/webview e2e`. The run builds the panel once
+  (`vite build --config vite.config.e2e.ts`) and serves that bundle with
+  `vite preview`; `E2E_DEV_SERVER=1` serves the sources from the Vite dev
+  server instead, to debug a spec while you edit. Set `E2E_PORT` to a port
+  of your own if you keep more than one checkout: two checkouts on the
+  default 5173 end up sharing one server, so one checkout's panel answers
+  the other one's assertions. With `E2E_PORT` set, the run always starts its
+  own server and fails rather than borrowing a busy port.
 - Mutation testing with Stryker: `pnpm stryker` mutates `packages/shared`
   (`stryker.conf.json`), `pnpm exec stryker run stryker.extension.conf.json`
   mutates the extension's execution engine. The Stryker workflow runs both
