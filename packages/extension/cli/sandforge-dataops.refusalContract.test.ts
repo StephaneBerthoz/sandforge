@@ -1,0 +1,245 @@
+/**
+ * Every refusal of a `sandforge-dataops` masking before its first write,
+ * played the four ways a pipeline meets it (`testing/refusalContract.ts`):
+ * its exit code, its JSON and its line, no record Id said and nothing
+ * written, the panel's own DataOps handler run against the memory org of
+ * `testing/envWorld.ts`, which holds contacts a sandbox copied from
+ * production.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import type { ForgeTargetAutomation } from '@sandforge/shared';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', async (original) => ({
+  ...(await original<typeof import('./sfSession.js')>()),
+  loadOrg: vi.fn(),
+  makeConn: vi.fn(),
+}));
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: vi.fn(),
+}));
+vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
+  ...(await original<typeof import('../src/modules/forge/ForgeRunRemoval.js')>()),
+  removalOrg: vi.fn(),
+}));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
+  ...(await original<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
+
+import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationReader.js';
+import { loadOrg, makeConn } from './sfSession.js';
+import { SfSessionError } from './sfFailure.js';
+import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
+import { main } from './sandforge-dataops.js';
+import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
+import {
+  BAD_LINE_EXIT,
+  playRefusal,
+  recordWrites,
+  type ArrangedOrgs,
+  type RefusalRow,
+} from './testing/refusalContract.js';
+
+/** A flow after save on the update of a contact, which sends nothing. */
+const ON_UPDATE = {
+  objectsRead: ['Contact'],
+  objects: [
+    {
+      objectApiName: 'Contact',
+      flows: [
+        {
+          apiName: 'Contact_Touched',
+          label: 'Contact touched',
+          timing: 'afterSave',
+          startsOn: 'update',
+          condition: 'read',
+          permissions: [],
+          messages: [],
+        },
+      ],
+      triggers: [],
+    },
+  ],
+  unread: [],
+  conditionsNotRead: 0,
+  conditionsBound: 25,
+  requests: 0,
+} as unknown as ForgeTargetAutomation;
+
+/** The org of one play, each way it can be told apart. */
+interface MaskedOrg {
+  /** What the world's org is: a sandbox, unless it says an edition. */
+  world?: EnvWorldOptions;
+  /** What it runs as the records are written over. */
+  automation?: ForgeTargetAutomation;
+  /** Why sf could not show TGT, when it could not. */
+  session?: SfSessionError;
+}
+
+/**
+ * The memory org, two contacts copied from production in it, set up as
+ * `over` says: every write it is sent named.
+ */
+function maskedOrg(over: MaskedOrg = {}): ArrangedOrgs {
+  const writes: string[] = [];
+  const world = new EnvWorld({ sandbox: true, scratch: true, ...over.world });
+  world.copyIn('Contact', [
+    { LastName: 'Copied', Email: 'ada@example.com', Phone: '+33 1 00 00 00 01' },
+    { LastName: 'Copied', Email: 'grace@example.com', Phone: '+33 1 00 00 00 02' },
+  ]);
+  // Read by the handler's own reader, as the panel reads it.
+  if (over.automation !== undefined) {
+    vi.spyOn(TargetAutomationReader.prototype, 'read').mockResolvedValue(over.automation);
+  }
+  const made = vi.mocked(makeConn).getMockImplementation();
+  vi.mocked(makeConn).mockImplementation((session) =>
+    recordWrites(made?.(session) as Connection, writes),
+  );
+  const got = vi.mocked(getJsforceConnection).getMockImplementation();
+  vi.mocked(getJsforceConnection).mockImplementation(async (...args) =>
+    recordWrites((await got?.(...args)) as Connection, writes),
+  );
+  if (over.session !== undefined) vi.mocked(loadOrg).mockRejectedValue(over.session);
+  return { writes };
+}
+
+let dir: string;
+let rules: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-dataops-contract-'));
+  vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+  rules = join(dir, 'contact-points.json');
+  writeFileSync(
+    rules,
+    JSON.stringify({
+      name: 'contact-points',
+      rules: [
+        { fieldPattern: 'Contact.Email', ruleType: 'fake' },
+        { fieldPattern: 'Contact.Phone', ruleType: 'mask', config: { maskKeepLast: 2 } },
+      ],
+    }),
+  );
+  // No sf on the PATH: a test that reached it would fail, never run it.
+  vi.stubEnv('PATH', dir);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** A masking of the copied contacts of TGT, with `extra`; its dry run drops --yes. */
+const maskingOf = (...extra: string[]) => {
+  const line = [
+    'anonymize',
+    '--org',
+    'TGT',
+    '--object',
+    'Contact',
+    '--where',
+    "LastName = 'Copied'",
+    '--rules',
+    '<rules>',
+    '--store',
+    '<store>',
+  ];
+  return { line: [...line, '--yes', ...extra], dryLine: [...line, '--dry-run', ...extra] };
+};
+
+/** The table: each refusal a masking meets before its first write, with the org it meets it on. */
+const ROWS: Array<RefusalRow & { org?: MaskedOrg }> = [
+  {
+    name: 'a flag it does not read',
+    code: 'USAGE',
+    ...maskingOf('--no-such-flag'),
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+    coded: false,
+  },
+  {
+    name: 'its question, with no terminal to answer it',
+    code: 'NO_TERMINAL',
+    line: maskingOf().dryLine.filter((word) => word !== '--dry-run'),
+    dryLine: maskingOf().dryLine,
+    exit: BAD_LINE_EXIT,
+    // A dry run asks nothing.
+    dryRun: { as: 'goes', exit: DONE_EXIT },
+    coded: false,
+  },
+  {
+    name: 'an org sf does not know',
+    code: 'ORG_UNKNOWN',
+    ...maskingOf(),
+    org: {
+      session: new SfSessionError(
+        'TGT',
+        'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
+        'ORG_UNKNOWN',
+      ),
+    },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: false,
+  },
+  {
+    name: 'a production org',
+    code: 'PRODUCTION_TARGET',
+    ...maskingOf(),
+    org: { world: { sandbox: false, edition: 'Enterprise Edition' } },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: false,
+    // Finding L15-C9: the dry run says nothing of it and ends on 0; the run
+    // is refused by its guard, "refused: TGT is taken for a production org…"
+    // then "Operation cancelled by user (confirmation declined)", no code
+    // under "refused". Finding L15-C10 for its --json.
+    known: [
+      'dry run: exit 0, where the table says 1',
+      'dry run --json: exit 0, where the table says 1',
+      'dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET',
+      'real run --json: refused.code null, where the table says PRODUCTION_TARGET',
+    ],
+  },
+  {
+    name: 'automation the org runs on update, not accepted',
+    code: 'AUTOMATION_NOT_ACCEPTED',
+    ...maskingOf(),
+    org: { automation: ON_UPDATE },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+    // Finding L15-C10: its lines say the code, its --json carries it only in
+    // the messages it posted, never under "refused" or "wouldBeRefusedCodes".
+    known: [
+      'dry run --json: wouldBeRefusedCodes null does not hold AUTOMATION_NOT_ACCEPTED',
+      'real run --json: refused.code null, where the table says AUTOMATION_NOT_ACCEPTED',
+    ],
+  },
+];
+
+describe('sandforge-dataops anonymize, refused before its first write, the four ways a pipeline meets it', () => {
+  it.each(ROWS)('$name: $code', async (row) => {
+    const org = row.org ?? {};
+    const store = join(dir, 'store');
+    const placed = (line: readonly string[] | undefined) =>
+      line?.map((word) => (word === '<rules>' ? rules : word === '<store>' ? store : word));
+
+    const breaches = await playRefusal(
+      { tool: 'sandforge-dataops', run: main, arrange: () => maskedOrg(org) },
+      { ...row, line: placed(row.line) ?? [], dryLine: placed(row.dryLine) },
+    );
+
+    expect(breaches).toEqual(row.known ?? []);
+  });
+});

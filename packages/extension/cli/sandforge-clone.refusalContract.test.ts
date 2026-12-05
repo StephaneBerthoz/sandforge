@@ -1,0 +1,323 @@
+/**
+ * Every refusal of `sandforge-clone` before its first write, played the four
+ * ways a pipeline meets it (`testing/refusalContract.ts`): its exit code, its
+ * JSON and its line, no record Id said and nothing written, a clone of the
+ * records a query chooses run whole against a source that answers as the org
+ * does and a target that creates what it is sent (`testing/cloneRootsWorld.ts`).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+
+vi.mock('node:child_process', async (original) => ({
+  ...(await original<typeof import('node:child_process')>()),
+  execFileSync: vi.fn(() => {
+    throw new Error('sf reached');
+  }),
+}));
+vi.mock('./sfSession.js', async (original) => ({
+  ...(await original<typeof import('./sfSession.js')>()),
+  loadOrg: vi.fn(),
+  makeConn: vi.fn(),
+}));
+
+import { loadOrg, makeConn } from './sfSession.js';
+import { SfSessionError } from './sfFailure.js';
+import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
+import { endOfAThrow, main } from './sandforge-clone.js';
+import {
+  LIMITS,
+  ROWS,
+  rootsSource,
+  sourceConn,
+  targetConn,
+  volumeSource,
+  type TargetSetup,
+} from './testing/cloneRootsWorld.js';
+import {
+  BAD_LINE_EXIT,
+  endingAs,
+  playRefusal,
+  recordWrites,
+  type ArrangedOrgs,
+  type RefusalRow,
+} from './testing/refusalContract.js';
+
+const ENERGY = "SELECT Id FROM Account WHERE Industry = 'Energy'";
+
+/** The orgs of one play, each way they can be told apart. */
+interface CloneOrgs {
+  /** A source of so many accounts and contacts, in place of the three accounts of the world. */
+  volume?: { accounts: number; contacts: number };
+  /** How the target is set up besides what it creates. */
+  target?: TargetSetup;
+  /** What the target's Organization record says, in place of a sandbox. */
+  kind?: { IsSandbox: boolean; OrganizationType?: string };
+  /** Why sf could not show TGT, when it could not. */
+  session?: SfSessionError;
+  /** Whether the first account holds a file of 2 KB. */
+  file?: boolean;
+}
+
+const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+
+/** The source, its first account holding a file of 2 KB: its link and its version answered. */
+function withAFile(conn: Connection): Connection {
+  // Its own, as it was: the clone puts a counter of its requests in its place.
+  const ownRequest = conn.request.bind(conn) as (request: unknown) => Promise<unknown>;
+  return new Proxy(conn, {
+    get(source, property, receiver) {
+      if (property !== 'request') return Reflect.get(source, property, receiver) as unknown;
+      return async (request: { soql?: string }) => {
+        const soql = request?.soql ?? '';
+        if (/ FROM ContentDocumentLink /.test(soql)) {
+          return page([
+            {
+              ContentDocumentId: '069000000000001AAA',
+              LinkedEntityId: ROWS.energyOne,
+              ShareType: 'V',
+              Visibility: 'AllUsers',
+            },
+          ]);
+        }
+        if (/ FROM ContentVersion /.test(soql)) {
+          return page([
+            {
+              Id: '068000000000001AAA',
+              ContentDocumentId: '069000000000001AAA',
+              Title: 'Spec',
+              PathOnClient: 'spec.pdf',
+              ContentSize: 2048,
+              ContentLocation: 'S',
+              SharingPrivacy: 'N',
+            },
+          ]);
+        }
+        if (/ FROM Attachment /.test(soql)) return page([]);
+        return ownRequest(request);
+      };
+    },
+  });
+}
+
+/** Both orgs answering for SRC and TGT, set up as `over` says. */
+function cloneOrgs(over: CloneOrgs = {}): ArrangedOrgs {
+  const writes: string[] = [];
+  const source = over.volume
+    ? volumeSource(over.volume.accounts, over.volume.contacts)
+    : rootsSource();
+  const target = targetConn(undefined, over.target).conn;
+  // What the target says it is, when it is no sandbox.
+  const typed =
+    over.kind === undefined
+      ? target
+      : (new Proxy(target, {
+          get(conn, property, receiver) {
+            if (property !== 'query') return Reflect.get(conn, property, receiver) as unknown;
+            return async (soql: string) =>
+              /FROM Organization/.test(soql)
+                ? page([{ Id: '00D000000000002AAA', ...over.kind }])
+                : conn.query(soql);
+          },
+        }) as Connection);
+  const read = sourceConn(source);
+  const conns: Record<string, Connection> = {
+    SRC: recordWrites(over.file === true ? withAFile(read) : read, writes),
+    TGT: recordWrites(typed, writes),
+  };
+  vi.mocked(loadOrg).mockImplementation(async (alias) => {
+    if (alias === 'TGT' && over.session !== undefined) throw over.session;
+    return {
+      alias,
+      username: '',
+      instanceUrl: `https://${alias.toLowerCase()}.example.com`,
+      accessToken: 'token',
+    };
+  });
+  vi.mocked(makeConn).mockImplementation((org) => conns[org.alias] as Connection);
+  return { writes };
+}
+
+/** A clone of the records `query` chooses from SRC to TGT, with `extra`. */
+const lineOf = (query: string, ...extra: string[]): string[] => [
+  '--query',
+  query,
+  '--source',
+  'SRC',
+  '--target',
+  'TGT',
+  '--skip-preflight',
+  ...extra,
+];
+
+/** The clone's `main`, ending as its own last lines end an error thrown out of it. */
+const run = endingAs(main, endOfAThrow);
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-clone-contract-'));
+  vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+  // No sf on the PATH: a test that reached it would fail, never run it.
+  vi.stubEnv('PATH', dir);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** The table: each refusal a clone meets before its first write, with the orgs it meets it on. */
+const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
+  {
+    name: 'a flag it does not read',
+    code: 'USAGE',
+    line: lineOf(ENERGY, '--no-such-flag'),
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+    coded: false,
+  },
+  {
+    name: 'a query that cannot choose the records it clones',
+    code: 'ROOTS_QUERY_REFUSED',
+    line: lineOf('SELECT Id FROM Account OFFSET 5'),
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+    coded: true,
+  },
+  {
+    name: 'a target sf does not know',
+    code: 'ORG_UNKNOWN',
+    line: lineOf(ENERGY),
+    orgs: {
+      session: new SfSessionError(
+        'TGT',
+        'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
+        'ORG_UNKNOWN',
+      ),
+    },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: false,
+  },
+  {
+    name: 'a production target',
+    code: 'PRODUCTION_TARGET',
+    line: lineOf(ENERGY),
+    orgs: { kind: { IsSandbox: false, OrganizationType: 'Enterprise Edition' } },
+    exit: FAILED_EXIT,
+    // Read all the same, which only reads, and named, as a seed's dry run names it.
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: false,
+    // Finding L15-C4: the dry run does not type the target, names nothing a
+    // real run would be refused for and ends on 0. Finding L15-C5: the real
+    // run's refusal is said in a sentence no code is noted for, read as FAILED.
+    known: [
+      'dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET',
+      'real run --json: refused.code "FAILED", where the table says PRODUCTION_TARGET',
+    ],
+  },
+  {
+    name: 'a query that chooses no record',
+    code: 'NO_ROOTS',
+    refusalClass: 'ForgeRunGateError',
+    line: lineOf("SELECT Id FROM Account WHERE Industry = 'Mining'"),
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'a query that chooses more records than --max-roots',
+    code: 'ROOTS_EXCEEDED',
+    refusalClass: 'ForgeRunGateError',
+    line: lineOf('SELECT Id FROM Account', '--max-roots', '2'),
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'records that reach more than --max-read-total',
+    code: 'READ_BOUND_EXCEEDED',
+    refusalClass: 'ForgeRunGateError',
+    line: lineOf(ENERGY, '--max-read-total', '3'),
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'more records than --max-total',
+    code: 'MAX_TOTAL_EXCEEDED',
+    refusalClass: 'ForgeRunGateError',
+    line: lineOf('SELECT Id FROM Account', '--max-total', '100'),
+    orgs: { volume: { accounts: 41, contacts: 1_200 } },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
+  },
+  {
+    name: 'automation the target runs on insert, not accepted',
+    code: 'AUTOMATION_NOT_ACCEPTED',
+    refusalClass: 'ForgeRunGateError',
+    line: lineOf(ENERGY),
+    orgs: { target: { taskOnContact: true } },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
+  },
+  {
+    name: 'more data storage than the target has left',
+    code: 'STORAGE_EXCEEDED',
+    refusalClass: 'ForgeRunGateError',
+    line: lineOf(ENERGY),
+    orgs: { target: { limits: { ...LIMITS, DataStorageMB: { Max: 5, Remaining: 0 } } } },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
+  },
+  {
+    name: 'files past the file storage the target has left',
+    code: 'FILE_STORAGE_EXCEEDED',
+    refusalClass: 'ForgeFilesRefusedError',
+    line: lineOf(ENERGY, '--files'),
+    orgs: {
+      file: true,
+      target: { limits: { ...LIMITS, FileStorageMB: { Max: 20, Remaining: 0 } } },
+    },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
+    // Finding L15-C13: the dry run says the file and the storage left, and
+    // nothing of the refusal the real run meets on them; it ends on 0.
+    known: [
+      'dry run: no "would be refused (FILE_STORAGE_EXCEEDED): …" line',
+      'dry run --json: wouldBeRefusedCodes null does not hold FILE_STORAGE_EXCEEDED',
+      'dry run --json: no "would be refused (FILE_STORAGE_EXCEEDED): …" line on stderr',
+    ],
+  },
+  {
+    // Refused on its line, before any org: Sync refuses the same files under
+    // FILES_NOT_ACCEPTED, exit 1, once it read the orgs.
+    name: 'files the run anonymizes, not accepted as they are',
+    code: 'USAGE',
+    line: lineOf(ENERGY, '--files', '--anonymize'),
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+    coded: false,
+  },
+];
+
+describe('sandforge-clone, refused before its first write, the four ways a pipeline meets it', () => {
+  it.each(TABLE)('$name: $code', async (row) => {
+    const orgs = row.orgs ?? {};
+
+    const breaches = await playRefusal(
+      { tool: 'sandforge-clone', run, arrange: () => cloneOrgs(orgs) },
+      row,
+    );
+
+    expect(breaches).toEqual(row.known ?? []);
+  });
+});

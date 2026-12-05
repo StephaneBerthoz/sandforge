@@ -1,0 +1,248 @@
+/**
+ * Every refusal of a `sandforge-frozen` load before its first write, played
+ * the four ways a pipeline meets it (`testing/refusalContract.ts`): its exit
+ * code, its JSON and its line, no record Id said and nothing written, a
+ * dataset frozen by the module's own writer loaded through the Load tab's own
+ * handler into the memory org of `testing/envWorld.ts`.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import type { ForgeTargetAutomation } from '@sandforge/shared';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', async (original) => ({
+  ...(await original<typeof import('./sfSession.js')>()),
+  loadOrg: vi.fn(),
+  makeConn: vi.fn(),
+}));
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: vi.fn(),
+}));
+vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
+  ...(await original<typeof import('../src/modules/forge/ForgeRunRemoval.js')>()),
+  removalOrg: vi.fn(),
+}));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
+  ...(await original<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
+
+import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { loadOrg, makeConn } from './sfSession.js';
+import { SfSessionError } from './sfFailure.js';
+import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
+import { main } from './sandforge-frozen.js';
+import { DEVELOPER_LIMITS, EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
+import { freezeDataset } from './testing/frozenDataset.js';
+import {
+  BAD_LINE_EXIT,
+  playRefusal,
+  recordWrites,
+  type ArrangedOrgs,
+  type RefusalRow,
+} from './testing/refusalContract.js';
+
+/** A flow after save on the creation of a contact, which sends nothing. */
+const FOLLOWING_UP = {
+  objectsRead: ['Account', 'Contact'],
+  objects: [
+    {
+      objectApiName: 'Contact',
+      flows: [
+        {
+          apiName: 'Contact_Follow_Up',
+          label: 'Contact follow-up',
+          timing: 'afterSave',
+          startsOn: 'create',
+          condition: 'read',
+          permissions: [],
+          messages: [],
+        },
+      ],
+      triggers: [],
+    },
+  ],
+  unread: [],
+  conditionsNotRead: 0,
+  conditionsBound: 25,
+  requests: 0,
+} as unknown as ForgeTargetAutomation;
+
+/** The org of one play, each way it can be told apart. */
+interface FrozenOrg {
+  /** What the world's org is: a sandbox, unless it says an edition. */
+  world?: EnvWorldOptions;
+  /** What it runs as the records go in. */
+  automation?: ForgeTargetAutomation;
+  /** Why sf could not show TGT, when it could not. */
+  session?: SfSessionError;
+}
+
+/** The memory org, set up as `over` says, every write it is sent named. */
+function frozenOrg(over: FrozenOrg = {}): ArrangedOrgs {
+  const writes: string[] = [];
+  const world = new EnvWorld(over.world);
+  if (over.automation !== undefined) world.automation = over.automation;
+  const made = vi.mocked(makeConn).getMockImplementation();
+  vi.mocked(makeConn).mockImplementation((session) =>
+    recordWrites(made?.(session) as Connection, writes),
+  );
+  const got = vi.mocked(getJsforceConnection).getMockImplementation();
+  vi.mocked(getJsforceConnection).mockImplementation(async (...args) =>
+    recordWrites((await got?.(...args)) as Connection, writes),
+  );
+  if (over.session !== undefined) vi.mocked(loadOrg).mockRejectedValue(over.session);
+  return { writes };
+}
+
+let dir: string;
+let config: string;
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-contract-'));
+  vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+  const datasetDir = await freezeDataset(join(dir, 'dataset'), {
+    accounts: 2,
+    perAccount: 1,
+    mark: 'contract',
+  });
+  config = join(dir, 'frozen.json');
+  writeFileSync(
+    config,
+    JSON.stringify({
+      rootObject: 'Account',
+      axes: [],
+      edgeCases: [],
+      sasDir: join(dir, 'sas'),
+      datasetDir,
+    }),
+  );
+  // No sf on the PATH: a test that reached it would fail, never run it.
+  vi.stubEnv('PATH', dir);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** A load of the dataset into TGT, with `extra`; its dry run drops --yes. */
+const loadOf = (...extra: string[]) => ({
+  line: ['load', '--config', '<config>', '--target', 'TGT', '--yes', ...extra],
+  dryLine: ['load', '--config', '<config>', '--target', 'TGT', '--dry-run', ...extra],
+});
+
+/** The table: each refusal a load meets before its first write, with the org it meets it on. */
+const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
+  {
+    name: 'a flag it does not read',
+    code: 'USAGE',
+    ...loadOf('--no-such-flag'),
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+    coded: false,
+  },
+  {
+    name: 'its question, with no terminal to answer it',
+    code: 'NO_TERMINAL',
+    line: ['load', '--config', '<config>', '--target', 'TGT'],
+    exit: BAD_LINE_EXIT,
+    // A dry run asks nothing.
+    dryRun: { as: 'goes', exit: DONE_EXIT },
+    coded: false,
+  },
+  {
+    name: 'a target sf does not know',
+    code: 'ORG_UNKNOWN',
+    ...loadOf(),
+    org: {
+      session: new SfSessionError(
+        'TGT',
+        'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
+        'ORG_UNKNOWN',
+      ),
+    },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: false,
+  },
+  {
+    name: 'a production target',
+    code: 'PRODUCTION_TARGET',
+    refusalClass: 'LoadGuardError',
+    ...loadOf(),
+    org: { world: { sandbox: false, edition: 'Enterprise Edition' } },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: false,
+    // Finding L15-C6: Production Guard's refusal goes as the panel's error,
+    // GUARD_REFUSED under `posted`, no "refused" and no line with its code,
+    // its dry run refused the same way, exit 1, nothing under its refusals.
+    known: [
+      'dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET',
+      'real run --json: refused.code null, where the table says PRODUCTION_TARGET',
+    ],
+  },
+  {
+    name: 'automation the target runs on insert, not accepted',
+    code: 'AUTOMATION_NOT_ACCEPTED',
+    ...loadOf(),
+    org: { automation: FOLLOWING_UP },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+    // Finding L15-C7: a load's dry run names it under refusalCodes alone.
+    known: ['dry run --json: wouldBeRefusedCodes null does not hold AUTOMATION_NOT_ACCEPTED'],
+  },
+  {
+    name: 'more data storage than the target has left',
+    code: 'FROZEN_STORAGE_EXCEEDED',
+    ...loadOf(),
+    org: { world: { limits: { ...DEVELOPER_LIMITS, DataStorageMB: { Max: 5, Remaining: 0 } } } },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+    // Finding L15-C7: a load's dry run names it under refusalCodes alone.
+    known: ['dry run --json: wouldBeRefusedCodes null does not hold FROZEN_STORAGE_EXCEEDED'],
+  },
+  {
+    name: 'more records than --max-total',
+    code: 'MAX_RECORDS',
+    refusalClass: 'LoadRecordsExceededError',
+    ...loadOf('--max-total', '1'),
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+    // Finding L15-C7 for its dry run; finding L15-C8: the real run says it as
+    // the panel's error, "! frozen:load:error: … [MAX_RECORDS]", no
+    // "refused" and no "refused (MAX_RECORDS): …" line.
+    known: [
+      'dry run --json: wouldBeRefusedCodes null does not hold MAX_RECORDS',
+      'real run: no "refused (MAX_RECORDS): …" line',
+      'real run --json: refused.code null, where the table says MAX_RECORDS',
+      'real run --json: no "refused (MAX_RECORDS): …" line on stderr',
+    ],
+  },
+];
+
+describe('sandforge-frozen load, refused before its first write, the four ways a pipeline meets it', () => {
+  it.each(ROWS)('$name: $code', async (row) => {
+    const org = row.org ?? {};
+    const withConfig = (line: readonly string[] | undefined) =>
+      line?.map((word) => (word === '<config>' ? config : word));
+
+    const breaches = await playRefusal(
+      { tool: 'sandforge-frozen', run: main, arrange: () => frozenOrg(org) },
+      { ...row, line: withConfig(row.line) ?? [], dryLine: withConfig(row.dryLine) },
+    );
+
+    expect(breaches).toEqual(row.known ?? []);
+  });
+});

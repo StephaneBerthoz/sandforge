@@ -1,0 +1,338 @@
+/**
+ * Every refusal of `sandforge-sync` before its first write, played the four
+ * ways a pipeline meets it (`testing/refusalContract.ts`): its exit code, its
+ * JSON and its line, no record Id said and nothing written, through the real
+ * orchestrator over a pair of fake orgs.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', async (original) => ({
+  ...(await original<typeof import('./sfSession.js')>()),
+  loadOrg: vi.fn(),
+  makeConn: vi.fn(),
+}));
+// Nothing of the target's automation runs on the accounts.
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: () => ({
+    read: async () => ({
+      objectsRead: ['Account'],
+      objects: [{ objectApiName: 'Account', flows: [], triggers: [] }],
+      bypassGrants: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 0,
+    }),
+  }),
+}));
+
+import { loadOrg, makeConn } from './sfSession.js';
+import { SfSessionError } from './sfFailure.js';
+import { FAILED_EXIT, DONE_EXIT } from './exitCodes.js';
+import { main } from './sandforge-sync.js';
+import {
+  BAD_LINE_EXIT,
+  playRefusal,
+  recordWrites,
+  type ArrangedOrgs,
+  type RefusalRow,
+} from './testing/refusalContract.js';
+
+/** The two accounts of the source, by the Ids no line may say. */
+const SOURCE_IDS = ['001000000000001AAA', '001000000000002AAA'];
+
+const field = (name: string, type: string, over: Record<string, unknown> = {}) => ({
+  name,
+  type,
+  createable: true,
+  updateable: true,
+  queryable: true,
+  nillable: true,
+  defaultedOnCreate: false,
+  length: 80,
+  referenceTo: [],
+  picklistValues: [],
+  ...over,
+});
+
+/** The orgs of one play, each way they can be told apart. */
+interface SyncOrgs {
+  /** What the target's Organization record says; `unread` when it will not say. */
+  target?: { IsSandbox: boolean; OrganizationType?: string } | 'unread';
+  /** Whether the target takes accounts at all. */
+  createable?: boolean;
+  /** What the target's `/limits` says. */
+  limits?: Record<string, unknown>;
+  /** Why sf could not show TGT, when it could not. */
+  session?: SfSessionError;
+}
+
+const ROOMY = {
+  DataStorageMB: { Max: 200, Remaining: 150 },
+  FileStorageMB: { Max: 200, Remaining: 150 },
+  DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+  SingleEmail: { Max: 5_000, Remaining: 5_000 },
+};
+
+/**
+ * A source of two accounts and an empty target, set up as `over` says: what
+ * either is sent that writes is named in the play's writes.
+ */
+function syncOrgs(over: SyncOrgs = {}): ArrangedOrgs {
+  const writes: string[] = [];
+  const page = (records: unknown[]) => ({ records, totalSize: records.length, done: true });
+  const described = {
+    name: 'Account',
+    createable: over.createable ?? true,
+    updateable: over.createable ?? true,
+    recordTypeInfos: [],
+    fields: [field('Id', 'id', { createable: false, updateable: false }), field('Name', 'string')],
+  };
+  const conn = (side: 'source' | 'target') => ({
+    version: '66.0',
+    query: async (soql: string) => {
+      if (soql.includes('FROM Organization')) {
+        if (side === 'target' && over.target === 'unread') {
+          throw new Error('INSUFFICIENT_ACCESS: the user cannot read Organization');
+        }
+        const kind = side === 'target' && typeof over.target === 'object' ? over.target : {};
+        return page([{ Id: '00D000000000002AAA', IsSandbox: true, ...kind }]);
+      }
+      if (/COUNT\(\)/.test(soql)) {
+        return { records: [], totalSize: side === 'source' ? 2 : 0, done: true };
+      }
+      if (soql.includes('FROM Account') && side === 'source') {
+        return page(SOURCE_IDS.map((Id, n) => ({ Id, Name: `Account ${n + 1}` })));
+      }
+      return page([]);
+    },
+    queryMore: async () => page([]),
+    sobject: () => ({
+      describe: async () => described,
+      create: async (records: unknown[]) =>
+        records.map(() => ({ id: '001000000000010AAA', success: true, errors: [] })),
+    }),
+    describe: async () => described,
+    tooling: { query: async () => page([]), queryMore: async () => page([]) },
+    request: async () => (side === 'target' ? (over.limits ?? ROOMY) : ROOMY),
+  });
+  const source = recordWrites(conn('source'), writes);
+  const target = recordWrites(conn('target'), writes);
+  vi.mocked(loadOrg).mockImplementation(async (alias: string) => {
+    if (alias === 'TGT' && over.session !== undefined) throw over.session;
+    return {
+      alias,
+      username: `${alias}@example.invalid`,
+      accessToken: 'token',
+      instanceUrl: 'https://example.invalid',
+    };
+  });
+  vi.mocked(makeConn).mockImplementation(
+    (session) => (session.alias === 'SRC' ? source : target) as unknown as Connection,
+  );
+  return { writes };
+}
+
+/** A sync of the accounts of SRC into TGT, with `extra`. */
+const lineOf = (...extra: string[]): string[] => [
+  '--source',
+  'SRC',
+  '--target',
+  'TGT',
+  '--object',
+  'Account',
+  ...extra,
+];
+
+let dir: string;
+let arranged: SyncOrgs;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-contract-'));
+  vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+  // No sf on the PATH: a test that reached it would fail, never run it.
+  vi.stubEnv('PATH', dir);
+  arranged = {};
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** A configuration file that keys an object both ways, which no run takes. */
+function twoKeys(): string {
+  const file = join(dir, 'two-keys.sandforge-sync.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      id: 'two-keys',
+      name: 'Two keys',
+      description: '',
+      sourceOrgId: '00D000000000001AAA',
+      targetOrgId: '00D000000000002AAA',
+      direction: 'source_to_target',
+      mode: 'full',
+      objects: [
+        {
+          objectApiName: 'Account',
+          operation: 'upsert',
+          externalIdField: 'Ext_Id__c',
+          matchKey: ['Name'],
+          fieldMappings: [],
+          transformRules: [],
+          excludedFields: [],
+          addOnFields: [],
+          insertOrder: 0,
+        },
+      ],
+      conflictStrategy: 'source_wins',
+      enableRollback: false,
+    }),
+  );
+  return file;
+}
+
+/** The table: each refusal a sync meets before its first write, with the orgs it meets it on. */
+const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
+  {
+    name: 'a flag it does not read',
+    code: 'USAGE',
+    line: lineOf('--no-such-flag'),
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+    coded: false,
+  },
+  {
+    name: 'a configuration file that keys an object both ways',
+    code: 'USAGE',
+    line: [],
+    lineIs: () => [
+      '--config-file',
+      twoKeys(),
+      '--store',
+      join(dir, 'store'),
+      '--source',
+      'SRC',
+      '--target',
+      'TGT',
+    ],
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+    coded: false,
+  },
+  {
+    name: 'a target sf does not know',
+    code: 'ORG_UNKNOWN',
+    line: lineOf(),
+    orgs: {
+      session: new SfSessionError(
+        'TGT',
+        'sf does not know TGT: run "sf alias list" to see the aliases it knows.',
+        'ORG_UNKNOWN',
+      ),
+    },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: false,
+  },
+  {
+    name: 'a production target',
+    code: 'PRODUCTION_TARGET',
+    line: lineOf(),
+    orgs: { target: { IsSandbox: false, OrganizationType: 'Enterprise Edition' } },
+    exit: FAILED_EXIT,
+    // Read all the same, as a seed's dry run reads one, and named.
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: false,
+    // Finding L15-C1: the dry run reads a production target, names nothing a
+    // real run would be refused for and ends on 0; the real run is refused.
+    known: ['dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET'],
+  },
+  {
+    name: 'a target that will not say what org it is',
+    code: 'ORG_UNTYPED',
+    line: lineOf(),
+    orgs: { target: 'unread' },
+    exit: FAILED_EXIT,
+    // Refused as the real run is, as a seed's dry run refuses one.
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: false,
+    // Finding L15-C2: the dry run goes on, says nothing of it and ends on 0.
+    known: [
+      'dry run: exit 0, where the table says 1',
+      'dry run --json: exit 0, where the table says 1',
+      'dry run --json: refused.code null, where the table says ORG_UNTYPED',
+    ],
+  },
+  {
+    name: 'files it may not copy, the run anonymizing them',
+    code: 'FILES_NOT_ACCEPTED',
+    refusalClass: 'SyncFilesRefusedError',
+    line: lineOf('--files', '--anonymize-everything'),
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+    // Finding L15-C3: under --json a dry run says none of it on stderr.
+    known: ['dry run --json: no "would be refused (FILES_NOT_ACCEPTED): …" line on stderr'],
+  },
+  {
+    name: 'an object the target takes no record of',
+    code: 'SYNC_TARGET_UNWRITABLE',
+    refusalClass: 'SyncRunRefused',
+    line: lineOf(),
+    orgs: { createable: false },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
+    // Finding L15-C3: under --json a dry run says none of it on stderr.
+    known: ['dry run --json: no "would be refused (SYNC_TARGET_UNWRITABLE): …" line on stderr'],
+  },
+  {
+    name: 'more data storage than the target has left',
+    code: 'SYNC_STORAGE_EXCEEDED',
+    refusalClass: 'SyncRunRefused',
+    line: lineOf(),
+    orgs: { limits: { ...ROOMY, DataStorageMB: { Max: 5, Remaining: 0 } } },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
+    // Finding L15-C3: under --json a dry run says none of it on stderr.
+    known: ['dry run --json: no "would be refused (SYNC_STORAGE_EXCEEDED): …" line on stderr'],
+  },
+  {
+    name: 'more API requests than the target has left today',
+    code: 'API_BUDGET_EXCEEDED',
+    refusalClass: 'SyncRunRefused',
+    line: lineOf(),
+    orgs: { limits: { ...ROOMY, DailyApiRequests: { Max: 15_000, Remaining: 1 } } },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
+    // Finding L15-C3: under --json a dry run says none of it on stderr.
+    known: ['dry run --json: no "would be refused (API_BUDGET_EXCEEDED): …" line on stderr'],
+  },
+];
+
+describe('sandforge-sync, refused before its first write, the four ways a pipeline meets it', () => {
+  it.each(ROWS)('$name: $code', async (row) => {
+    arranged = row.orgs ?? {};
+    const line = row.lineIs?.() ?? row.line;
+
+    const breaches = await playRefusal(
+      { tool: 'sandforge-sync', run: main, arrange: () => syncOrgs(arranged) },
+      { ...row, line },
+    );
+
+    expect(breaches).toEqual(row.known ?? []);
+  });
+});
