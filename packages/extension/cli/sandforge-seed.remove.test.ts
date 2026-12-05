@@ -1392,6 +1392,25 @@ describe('sandforge-seed --remove', () => {
       expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
     });
 
+    it('dates the window by the call still once it is settled: the --sweep after the listing looks where the listing looked', async () => {
+      // Dated by its records alone once the listing settled the call, the
+      // sweep that followed it ended its window before the call went, and
+      // never found what the listing had shown.
+      vi.mocked(listSweep).mockResolvedValue(
+        listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),
+      );
+      stubExit();
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+      expect(lastLine()).toMatchObject({ callSettled: { object: 'Contact' } });
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+      const input = vi.mocked(listSweep).mock.calls[1][1];
+      expect(Date.parse(input.writtenBetween?.last ?? '')).toBeGreaterThanOrEqual(
+        Date.parse(at) - 1_000,
+      );
+    });
+
     it('keeps naming the call when the listing did not look through its window, and says why', async () => {
       vi.mocked(listSweep).mockResolvedValue(
         listingOf(Date.parse(at) - 5_000, Date.parse(at) + 20_000),

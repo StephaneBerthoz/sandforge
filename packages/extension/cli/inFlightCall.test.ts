@@ -106,27 +106,23 @@ describe('the org’s clock, as a sweep’s window is moved onto it', () => {
   });
 });
 
-describe('the writes a sweep of a run that stopped during a call is dated by', () => {
+describe('the writes a sweep of a run that stopped part way is dated by', () => {
   const serverTime = vi.fn(async () => CALL.at);
 
-  it('run from its first write to its last, the call among them', () => {
+  it('run from its first write to its last, the call it stopped during among them', () => {
     expect(
-      callWrites(
-        {
-          inFlight: { ...CALL },
-          firstWrittenAt: '2026-10-14T08:00:01.000Z',
-          lastWriteAt: CALL.at,
-        },
-        serverTime,
-      ),
+      callWrites({ firstWrittenAt: '2026-10-14T08:00:01.000Z', lastWriteAt: CALL.at }, serverTime),
     ).toEqual({ at: '2026-10-14T08:00:01.000Z', lastAt: CALL.at, serverTime });
   });
 
-  it('are none for a run that stopped during no call, whose records date it as they did', () => {
-    expect(callWrites({ firstWrittenAt: CALL.at, lastWriteAt: CALL.at }, serverTime)).toBe(
-      undefined,
-    );
-    expect(callWrites({ inFlight: { ...CALL } }, serverTime)).toBeUndefined();
+  it('are none for a run that ended, whose records date it as they did, nor for one its file dates no write of', () => {
+    expect(
+      callWrites(
+        { end: { at: CALL.at, status: 'success' }, firstWrittenAt: CALL.at, lastWriteAt: CALL.at },
+        serverTime,
+      ),
+    ).toBeUndefined();
+    expect(callWrites({}, serverTime)).toBeUndefined();
   });
 });
 

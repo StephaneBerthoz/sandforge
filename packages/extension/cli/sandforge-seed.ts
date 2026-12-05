@@ -3732,9 +3732,9 @@ async function seedRemovalSweepInput(
     run.created,
     automation,
     signal,
-    // A run that stopped during a REST call is dated by its file's writes
-    // too: its records end the window a minute after the last of them, and
-    // the call came after it.
+    // A run that stopped part way is dated by its file's writes too: its
+    // records end the window a minute after the last of them, and the call
+    // it stopped during came after it, settled or not.
     callWrites(
       run,
       clock.of(() => removal.serverTime()),

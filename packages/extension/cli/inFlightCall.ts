@@ -121,17 +121,19 @@ export function orgClock(now: () => number = () => Date.now()): OrgClock {
 }
 
 /**
- * The writes a sweep of a run that stopped during a REST call is dated by
- * beside its records: its first write to its last, the call among them. Its
- * records alone ended the window a minute after the last one the file names,
- * and the call came after it. Undefined for a run that stopped during none, or
- * whose file dates no write.
+ * The writes a sweep of a run that stopped part way is dated by beside its
+ * records: its first write to its last, the call it stopped during among
+ * them, whose line stays in its file once the call is settled. Its records
+ * alone ended the window a minute after the last one the file names, and the
+ * call came after it: dated so once its listing had settled the call, the
+ * sweep that followed looked short of where the listing had. Undefined for a
+ * run that ended, which its records date, or whose file dates no write.
  */
 export function callWrites(
-  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'firstWrittenAt' | 'lastWriteAt'>,
+  run: Pick<SyncRunKept, 'end' | 'firstWrittenAt' | 'lastWriteAt'>,
   serverTime: () => Promise<string>,
 ): RunWrites | undefined {
-  if (!restCallUnderWay(run) || run.firstWrittenAt === undefined) return undefined;
+  if (run.end !== undefined || run.firstWrittenAt === undefined) return undefined;
   return {
     at: run.firstWrittenAt,
     ...(run.lastWriteAt !== undefined ? { lastAt: run.lastWriteAt } : {}),
