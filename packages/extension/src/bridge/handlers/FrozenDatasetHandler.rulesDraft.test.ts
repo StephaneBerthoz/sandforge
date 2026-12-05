@@ -311,6 +311,30 @@ describe('FrozenDatasetHandler — rules drafted from the org', () => {
     });
   });
 
+  // A rules file kept in the workspace, beside the project it rules.
+  it.skipIf(process.platform === 'win32')(
+    'drafts into a rules file outside the sas, its folder made as the umask makes one',
+    async () => {
+      const { conn } = fakeOrg();
+      vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+      const config = await configured();
+      const project = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-frozen-project-'));
+      tmpDirs.push(project);
+      const reference = path.join(project, 'reference');
+      fs.mkdirSync(reference);
+      const rulesPath = path.join(project, 'rules', 'pseudonyms.json');
+      deps = createMockDeps({ ...config, rulesFilePath: rulesPath });
+      handler = new FrozenDatasetHandler(deps);
+
+      await handler.handle(buildMsg('frozen:rules:draft', { sourceOrgId: 'org-1' }));
+
+      expect(posted(deps, 'frozen:rules:draft:error')).toEqual([]);
+      expect(fs.existsSync(rulesPath)).toBe(true);
+      const modeOf = (target: string): number => fs.statSync(target).mode & 0o777;
+      expect(modeOf(path.join(project, 'rules'))).toBe(modeOf(reference));
+    },
+  );
+
   it('refuses to draft before a selection, and writes nothing', async () => {
     const { conn } = fakeOrg();
     vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);

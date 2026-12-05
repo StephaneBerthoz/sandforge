@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   DEFAULT_SAS_FOLDER_NAME,
   SAS_FILE_WRITE,
+  makeFolderOf,
   makeSasFolder,
   makeSasFolderSync,
 } from './sasFolder.js';
@@ -90,6 +91,26 @@ describe('the folders of the sas', () => {
 
       expect(modeOf(beside)).toBe(0o755);
       expect(modeOf(sas)).toBe(0o755);
+    },
+  );
+
+  // The rules file may be kept in the workspace, beside the project it rules:
+  // a folder made there is the project's, as the umask makes one.
+  it.skipIf(process.platform === 'win32')(
+    'makes the folder of a file kept outside the sas as the umask makes a folder, and of one in the sas its owner’s alone',
+    async () => {
+      const reference = join(root, 'reference');
+      mkdirSync(reference);
+      const sas = join(root, 'sas');
+
+      await makeFolderOf(join(root, 'project', 'rules', 'pseudonyms.json'), sas, home);
+      await makeFolderOf(join(sas, 'rules.json'), sas, home);
+      await makeFolderOf(join(sas, 'drafts', 'rules.json'), sas, home);
+
+      expect(modeOf(join(root, 'project'))).toBe(modeOf(reference));
+      expect(modeOf(join(root, 'project', 'rules'))).toBe(modeOf(reference));
+      expect(modeOf(sas)).toBe(0o700);
+      expect(modeOf(join(sas, 'drafts'))).toBe(0o700);
     },
   );
 

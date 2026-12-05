@@ -325,7 +325,7 @@ import {
 } from '../../modules/frozendataset/loadRequests.js';
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
-import { makeSasFolder } from '../../modules/frozendataset/sasFolder.js';
+import { makeFolderOf } from '../../modules/frozendataset/sasFolder.js';
 import {
   frozenAsCodeOf,
   frozenConfigFileOf,
@@ -4026,7 +4026,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     const rulesPath = this.resolveRulesPath(this.loadConfig());
     let created = false;
     try {
-      await makeSasFolder(path.dirname(rulesPath));
+      await makeFolderOf(rulesPath, this.resolveSasDir(this.loadConfig()));
       try {
         // `wx`: the write fails rather than replace a file that is there.
         await fs.writeFile(rulesPath, serializePseudonymRules(EMPTY_RULES_FILE), {
@@ -4261,7 +4261,7 @@ export class FrozenDatasetHandler implements DomainHandler {
 
   /** Write the rules file whole once its content is complete: an interrupted write leaves it as it was. */
   private async writeRules(rulesPath: string, payload: Record<string, unknown>): Promise<void> {
-    await makeSasFolder(path.dirname(rulesPath));
+    await makeFolderOf(rulesPath, this.resolveSasDir(this.loadConfig()));
     const pending = `${rulesPath}.${process.pid}.writing`;
     await fs.writeFile(pending, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
     await fs.rename(pending, rulesPath);

@@ -29,11 +29,16 @@ export const DEFAULT_SAS_FOLDER_NAME = '.sandforge-sas';
 /** How a file of the sas is written: its owner's alone when it is made. */
 export const SAS_FILE_WRITE = { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE } as const;
 
+/** Whether `dir` is `folder` or lies in it. */
+function isIn(dir: string, folder: string): boolean {
+  const rel = path.relative(path.resolve(folder), path.resolve(dir));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
 /** The default sas of `home` when `dir` is it or lies in it. */
 function defaultSasHolding(dir: string, home: string): string | undefined {
   const sas = path.resolve(home, DEFAULT_SAS_FOLDER_NAME);
-  const rel = path.relative(sas, path.resolve(dir));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)) ? sas : undefined;
+  return isIn(dir, sas) ? sas : undefined;
 }
 
 /**
@@ -56,4 +61,22 @@ export function makeSasFolderSync(dir: string, home: string = homedir()): void {
   if (made !== undefined) shutOwnerOnlySync(dir, OWNER_ONLY_DIR_MODE);
   const sas = defaultSasHolding(dir, home);
   if (sas !== undefined) shutOwnerOnlySync(sas, OWNER_ONLY_DIR_MODE);
+}
+
+/**
+ * Make the folder of `file`, a file the sas may hold or not: the rules file,
+ * which the configuration may keep in the workspace, beside the project it
+ * rules. In the sas `sasDir` or under it, as {@link makeSasFolder} makes one;
+ * elsewhere the folder is the project's, made as the umask makes one.
+ *
+ * @param home - The home folder whose default sas is shut.
+ */
+export async function makeFolderOf(
+  file: string,
+  sasDir: string,
+  home: string = homedir(),
+): Promise<void> {
+  const dir = path.dirname(file);
+  if (isIn(dir, sasDir)) await makeSasFolder(dir, home);
+  else await mkdir(dir, { recursive: true });
 }

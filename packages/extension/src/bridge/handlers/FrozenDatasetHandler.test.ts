@@ -3618,6 +3618,33 @@ describe('FrozenDatasetHandler', () => {
         });
       });
 
+      // A rules file kept in the workspace: its folder is the project's, made
+      // as the umask makes one; in a sas not there yet, the sas is made its
+      // owner's alone.
+      it.skipIf(process.platform === 'win32')(
+        'makes the folder of a rules file outside the sas as the umask makes one, and a sas not there its owner’s alone',
+        async () => {
+          const modeOf = (target: string): number => fs.statSync(target).mode & 0o777;
+          const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-frozen-rules-'));
+          tmpDirs.push(root);
+          const reference = path.join(root, 'reference');
+          fs.mkdirSync(reference);
+          const rulesPath = path.join(root, 'project', 'rules', 'pseudonyms.json');
+          withEditor({ ...realConfig(), rulesFilePath: rulesPath });
+
+          await handler.handle(buildMsg('frozen:rules:create'));
+          const sasDir = path.join(root, 'new-sas');
+          withEditor({ ...realConfig(), sasDir });
+          await handler.handle(buildMsg('frozen:rules:create'));
+
+          expect(fs.existsSync(rulesPath)).toBe(true);
+          expect(modeOf(path.join(root, 'project'))).toBe(modeOf(reference));
+          expect(modeOf(path.join(root, 'project', 'rules'))).toBe(modeOf(reference));
+          expect(fs.existsSync(path.join(sasDir, 'rules.json'))).toBe(true);
+          expect(modeOf(sasDir)).toBe(0o700);
+        },
+      );
+
       it('answers written and not opened when no editor opens it, and an error when the file cannot be written', async () => {
         const config = realConfig();
         withEditor(
