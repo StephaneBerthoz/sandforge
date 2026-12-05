@@ -519,12 +519,16 @@ export function replacementOf(rewrite, version) {
   return typeof rewrite.replace === 'function' ? rewrite.replace(version) : rewrite.replace;
 }
 
-/** The esbuild plugin that applies `REWRITES` to the sources of `cli/`, and notes which ones applied. */
+/**
+ * The esbuild plugin that applies `REWRITES` to the sources of `cli/`, those of
+ * its folders included (the clone's help is read in `cli/clone/args.ts`), and
+ * notes which ones applied.
+ */
 function rewritePlugin(applied, version) {
   return {
     name: 'sandforge-npm-rewrites',
     setup(build) {
-      build.onLoad({ filter: /[\\/]packages[\\/]extension[\\/]cli[\\/][^\\/]+\.ts$/ }, (args) => {
+      build.onLoad({ filter: /[\\/]packages[\\/]extension[\\/]cli[\\/].+\.ts$/ }, (args) => {
         let text = readFileSync(args.path, 'utf8');
         for (const rewrite of REWRITES) {
           if (rewrite.file !== undefined && basename(args.path) !== rewrite.file) continue;

@@ -5352,15 +5352,15 @@ test('the Forge guide sends the rows a lookup filter refuses to the rehearsal', 
  * journal's removal reads each part against its own span.
  */
 test('anchor: the removal of a resumed clone reads each part with what the others wrote, and names what another part holds', () => {
-  const clone = read(...EXT, 'cli', 'sandforge-clone.ts');
+  const removal = read(...EXT, 'cli', 'clone', 'remove.ts');
   const handler = read(...EXT, 'src', 'bridge', 'handlers', 'ForgeHandler.ts');
   assert.match(
-    clone,
+    removal,
     /heldByOtherParts: keptForParts/,
     'the clone command no longer names under its JSON what another part holds — re-point this gate',
   );
   assert.match(
-    clone,
+    removal,
     /export function journalPartsOf\(/,
     'the journal removal no longer splits the run by its parts — re-point this gate',
   );
@@ -5864,12 +5864,13 @@ test('the Forge reference and the exit codes say every --fit flag, the JSON and 
   const cliFile = 'packages/extension/cli/sandforge-clone.ts';
   const clone = read(...EXT, 'cli', 'sandforge-clone.ts');
 
-  // Every flag the clone reads, and no other.
-  const from = clone.indexOf('const SAMPLE_FLAGS = [');
+  // Every flag the clone reads, and no other: its command line is read in a module of its own.
+  const args = read(...EXT, 'cli', 'clone', 'args.ts');
+  const from = args.indexOf('const SAMPLE_FLAGS = [');
   assert.ok(from !== -1, 'the clone no longer lists SAMPLE_FLAGS — re-point this gate');
   const taken = new Set(
-    clone
-      .slice(from, clone.indexOf('] as const;', from))
+    args
+      .slice(from, args.indexOf('] as const;', from))
       .match(/'--fit-[a-z]+'/g)
       ?.map((flag) => flag.slice(1, -1)),
   );

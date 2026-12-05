@@ -237,10 +237,12 @@ describe('docs/modules/checkpoint.md', () => {
     expect(printed).toEqual(
       new Set(['--checkpoint-first', '--checkpoint-keep-days', '--checkpoint-exclude-object']),
     );
+    // The clone's help sits with the reading of its command line.
+    const helpFiles: Record<string, string> = { clone: 'clone/args.ts' };
     for (const script of ['clone', 'sync', 'seed', 'autopilot', 'frozen']) {
-      expect(source(`packages/extension/cli/sandforge-${script}.ts`)).toContain(
-        '${checkpointFirstHelp({',
-      );
+      expect(
+        source(`packages/extension/cli/${helpFiles[script] ?? `sandforge-${script}.ts`}`),
+      ).toContain('${checkpointFirstHelp({');
       expect(before).toContain(`\`sandforge ${script}`);
     }
     for (const flag of printed) expect(before).toContain(flag);

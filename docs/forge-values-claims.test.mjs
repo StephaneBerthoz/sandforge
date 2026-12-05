@@ -41,10 +41,10 @@ function valuesParagraph() {
 
 /** The help of `--values`, from `--values` to the next flag. */
 function valuesHelp() {
-  const help = read('packages', 'extension', 'cli', 'sandforge-clone.ts');
+  const help = read('packages', 'extension', 'cli', 'clone', 'args.ts');
   const start = help.indexOf('  --values  ');
   const end = help.indexOf('\n  --out <file.md|.json>', start);
-  assert.ok(start !== -1 && end !== -1, 'sandforge-clone.ts no longer has its help of --values');
+  assert.ok(start !== -1 && end !== -1, 'clone/args.ts no longer has the help of --values');
   return help.slice(start, end).replace(/\s+/g, ' ');
 }
 

@@ -282,8 +282,10 @@ describe("sf's -o and --target-org, typed under sf", () => {
   });
 
   it("reads -o as a flag each command's own help names with an alias, or names both orgs it reaches", () => {
+    // The clone's help sits with the reading of its command line.
+    const HELP_FILES: Partial<Record<Tool, string>> = { clone: join('clone', 'args.ts') };
     for (const tool of Object.keys(TOOLS) as Tool[]) {
-      const source = readFileSync(join(here, `sandforge-${tool}.ts`), 'utf8');
+      const source = readFileSync(join(here, HELP_FILES[tool] ?? `sandforge-${tool}.ts`), 'utf8');
       const help = /const HELP = `([\s\S]*?)`;/.exec(source)?.[1] ?? '';
       expect(help.length, `sandforge ${tool} has a HELP text`).toBeGreaterThan(0);
       // A frozen line reaches the org of its step: each step is read.

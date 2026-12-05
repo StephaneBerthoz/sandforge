@@ -1791,9 +1791,9 @@ describe('docs/environments.md', () => {
     expect(DESTROY).not.toContain('--sweep-late');
     // Each removal tells its sweep the other runs of this machine, read from
     // the journals and run files of the journal folder.
-    const clone = source(`${CLI_DIR}/sandforge-clone.ts`);
-    expect(clone).toContain("const forgeRuns = joinPath(dir, 'forge-runs');");
-    expect(clone).toContain(
+    const sweep = source(`${CLI_DIR}/removal/sweepCli.ts`);
+    expect(sweep).toContain("const forgeRuns = joinPath(dir, 'forge-runs');");
+    expect(sweep).toContain(
       'for (const runs of [nodeSyncRunCreations(dir), nodeSyncRunCreations(dir, SEED_RUNS_DIR)])',
     );
 

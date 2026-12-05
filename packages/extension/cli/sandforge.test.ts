@@ -184,9 +184,11 @@ describe('sandforge, the scripts of this folder under one command', () => {
       checkpointFirstHelp: 'beforeRunCheckpoint.ts',
       dataOpsAutomationHelp: 'dataOpsAutomationCli.ts',
     };
+    // The clone's help sits with the reading of its command line.
+    const HELP_FILES: Partial<Record<Tool, string>> = { clone: join('clone', 'args.ts') };
     // The MCP server is started by an agent's client, as its usage says, and runs nothing alone.
     for (const tool of scripts.filter((name) => name !== 'mcp') as Tool[]) {
-      const source = readFileSync(join(here, `sandforge-${tool}.ts`), 'utf8');
+      const source = readFileSync(join(here, HELP_FILES[tool] ?? `sandforge-${tool}.ts`), 'utf8');
       const help = /const HELP = `([\s\S]*?)`;/.exec(source)?.[1] ?? '';
       const at = help.indexOf('\n\nExamples');
       const usage = help.indexOf('\nUsage:');

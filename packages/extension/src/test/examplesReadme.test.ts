@@ -22,15 +22,19 @@ const FLAG_RE = /(?<![\w-])--[a-z][a-z-]*/g;
 /** `get('--x')` / `has('--x')` / `collectRepeated('--x')` — the reads that do something. */
 const PARSER_READ_RE = /\b(?:get|has|collectRepeated)\(\s*'(--[a-z-]+)'/g;
 
-function parsedFlags(script: string): ReadonlySet<string> {
-  const source = readFileSync(join(EXTENSION_ROOT, 'cli', script), 'utf8');
+/** The flags the parser of a script reads, in the files of `cli/` its command line is read in. */
+function parsedFlags(...files: string[]): ReadonlySet<string> {
   const flags = new Set<string>(['--help']);
-  for (const [, flag] of source.matchAll(PARSER_READ_RE)) flags.add(flag);
+  for (const file of files) {
+    const source = readFileSync(join(EXTENSION_ROOT, 'cli', file), 'utf8');
+    for (const [, flag] of source.matchAll(PARSER_READ_RE)) flags.add(flag);
+  }
   return flags;
 }
 
 const KNOWN_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ['sandforge-clone.ts', parsedFlags('sandforge-clone.ts')],
+  // The clone reads its command line in a module of its own.
+  ['sandforge-clone.ts', parsedFlags('sandforge-clone.ts', join('clone', 'args.ts'))],
   ['sandforge-cleanup.ts', parsedFlags('sandforge-cleanup.ts')],
 ]);
 

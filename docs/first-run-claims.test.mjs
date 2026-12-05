@@ -537,9 +537,15 @@ const scripts = () =>
     .filter((script) => !NOT_A_COMMAND_LINE.has(script))
     .sort();
 
+/** The files a script's HELP is in, other than its own: the clone's sits with the reading of its command line. */
+const HELP_FILES = { 'sandforge-clone': ['clone', 'args.ts'] };
+
+/** The source that holds a script's HELP text. */
+const helpSourceOf = (script) => read(...CLI_DIR, ...(HELP_FILES[script] ?? [`${script}.ts`]));
+
 /** Every `--flag` a script's HELP text names. */
 function helpFlags(script) {
-  const source = read(...CLI_DIR, `${script}.ts`);
+  const source = helpSourceOf(script);
   const help = /const HELP = `([\s\S]*?)`;/.exec(source)?.[1];
   assert.ok(help, `${script}.ts has no HELP text — re-point this gate`);
   const flags = new Set([...help.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)].map((m) => m[0]));
@@ -668,7 +674,7 @@ test('every script’s help runs it the way ci-examples says every script is run
   assert.equal(said, 'pnpm exec tsx', 'ci-examples no longer says how a script is run');
   const offenders = [];
   for (const script of scripts()) {
-    const help = /const HELP = `([\s\S]*?)`;/.exec(read(...CLI_DIR, `${script}.ts`))?.[1] ?? '';
+    const help = /const HELP = `([\s\S]*?)`;/.exec(helpSourceOf(script))?.[1] ?? '';
     const runs = help.split('\n').filter((line) => line.includes(`cli/${script}.ts`));
     if (runs.length === 0) offenders.push(`${script}: no usage line`);
     for (const line of runs) {
@@ -681,7 +687,7 @@ test('every script’s help runs it the way ci-examples says every script is run
 
 test("ci-examples names every refusal of a real clone before it writes, the emails' included", () => {
   assert.match(
-    read(...CLI_DIR, 'sandforge-clone.ts'),
+    helpSourceOf('sandforge-clone'),
     /writes nothing past them/,
     'the clone no longer refuses past the emails the target has left — re-read this rule',
   );
