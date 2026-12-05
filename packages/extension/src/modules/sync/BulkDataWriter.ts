@@ -1,5 +1,24 @@
 import type { Connection } from 'jsforce';
-import { recordWriteHeaders, SF_LIMITS } from '@sandforge/shared';
+import {
+  limitCauseOf,
+  recordWriteHeaders,
+  SF_LIMITS,
+  type GovernorLimitCause,
+} from '@sandforge/shared';
+import {
+  allowedFor,
+  BULK_CHUNK,
+  GOVERNOR_LIMIT_ALONE,
+  GOVERNOR_LIMIT_KEPT_WHOLE,
+  limitSplitting,
+  notSplitNote,
+  sendSplittingOnLimits,
+  smallerCallsNote,
+  splitAllowanceAnswerOf,
+  type CallKey,
+  type CallOp,
+  type LimitSplitting,
+} from '../../core/common/governorLimit.js';
 import type { RetryConfig } from '../../core/engine/RetryStrategy.js';
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 import type { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
@@ -55,6 +74,21 @@ function stillLocked(outcome: OperationOutcome, times: number): OperationOutcome
   return first === undefined
     ? outcome
     : { ...outcome, errors: [withStillLockedNote(first, times), ...rest] };
+}
+
+/**
+ * The outcomes settled in the order of the items, up to the first that was
+ * not: a write stopped leaves unsent the items from its call on, and an
+ * answer is never given an item it is not of.
+ */
+function settledPrefix(rows: ReadonlyArray<OperationOutcome | undefined>): OperationOutcome[] {
+  const first = rows.findIndex((row) => row === undefined);
+  return (first === -1 ? rows : rows.slice(0, first)) as OperationOutcome[];
+}
+
+/** The key the calls of a write are sized under: a hard delete's are a delete's. */
+function callKeyOf(objectApiName: string, operation: BulkOperation): CallKey {
+  return { objectApiName, op: operation === 'hardDelete' ? 'delete' : operation };
 }
 
 /** Minimal shape of a jsforce per-record DML result. */
@@ -162,6 +196,16 @@ export interface BulkDataWriterDeps {
    * sent again (`lockedRows`). Absent, a timer the run's cancel cuts short.
    */
   wait?: (ms: number) => Promise<void>;
+  /**
+   * The smaller calls the writer may send when the target's automation
+   * refuses a call for a Salesforce limit, from the daily requests a gate read
+   * of the target (`splitAllowanceAnswerOf`): half of what they leave past
+   * what the run was priced at, 2 000 at most. Absent — no gate read them, or
+   * one that reads them once the writer is built tells it then
+   * (`BulkDataWriter.limitSmallerCallsBy`) — the writer allows itself 2 000,
+   * as a clone does.
+   */
+  splitAllowance?: number;
 }
 
 /** See {@link BulkDataWriterDeps.calls}. */
@@ -307,6 +351,20 @@ export function syncWriterCalls(
  * run of it. See `duplicate-rules.ts`: the header waives duplicate RULES only,
  * a unique index still refuses, and what protects a production org is the
  * production guard rather than a data-quality rule.
+ *
+ * A REST call the target's automation refused for a Salesforce limit goes
+ * again smaller, as Forge's and Seed's do (`sendSplittingOnLimits`): a trigger
+ * that runs a query per record passes the 100 a transaction allows on a call
+ * of 200, and Salesforce rolls the whole call back, so a sync into such an
+ * org wrote none of the object. A record of the call goes on its own first,
+ * then the rest in calls half as large, the size kept for the rest of the run
+ * on that object and operation. The rows a Bulk API job's chunk of 200 was
+ * refused so go again by REST as the rows of such a call, never at 200
+ * (`SplitRun.refusedIn`). Every call more is paid out of the writer's
+ * allowance (`BulkDataWriterDeps.splitAllowance`), the first refusal is
+ * logged, and what it cost is told to whoever asks (`limitNotes`). A call that
+ * threw once its tries were spent may have written: none of its rows is sent
+ * again, whatever its words.
  */
 export class BulkDataWriter {
   private readonly retryOp: RetryableOperation;
@@ -314,8 +372,16 @@ export class BulkDataWriter {
   /** Waits out the delay before rows refused for a lock go again: see `BulkDataWriterDeps.wait`. */
   private readonly wait: (ms: number) => Promise<void>;
 
+  /**
+   * The sizes the writer's calls go at and the smaller calls it allows
+   * itself, shared by every object and operation it writes: a size a limit
+   * called for is kept for the rest of the run on that object and operation.
+   */
+  private readonly splitting: LimitSplitting;
+
   /** @param deps - Injected writer dependencies. */
   constructor(private readonly deps: BulkDataWriterDeps) {
+    this.splitting = limitSplitting(deps.splitAllowance);
     this.wait = deps.wait ?? ((ms) => waitUnlessStopped(ms, deps.signal));
     this.retryOp = new RetryableOperation({
       retryConfig: deps.retryConfig,
@@ -326,6 +392,44 @@ export class BulkDataWriter {
         );
       },
     });
+  }
+
+  /**
+   * Grant no more smaller calls than a gate that read the target's daily
+   * requests once the writer was built allows (`splitAllowanceAnswerOf`):
+   * half of what they leave past what the run was priced at. A check that
+   * could not read them changes nothing, and none raises the allowance.
+   */
+  limitSmallerCallsBy(check: { readonly estimate: number; readonly remaining?: number }): void {
+    const { splitAllowance } = splitAllowanceAnswerOf(check);
+    if (splitAllowance !== undefined) this.splitting.allowance.limitTo(splitAllowance);
+  }
+
+  /**
+   * What the result of an object says of the calls of `operations` a limit
+   * of the target's automation refused, over the writer's life so far: which
+   * trigger hit which limit on a call of how many, the size it went at and the
+   * calls that cost; the rows kept from smaller calls once the allowance was
+   * spent; and, for a row refused though sent on its own, what to fix. As a
+   * removal says them (`deleteLimitNotes`); nothing when no limit refused a
+   * call of them, or when no row of it was settled after.
+   */
+  limitNotes(objectName: string, operations: readonly CallOp[]): string[] {
+    const notes: string[] = [];
+    for (const op of operations) {
+      const key: CallKey = { objectApiName: objectName, op };
+      const report = this.splitting.sizes.report(key);
+      if (!report || report.rows + report.alone + report.notSplit + report.keptWhole === 0) {
+        continue;
+      }
+      notes.push(smallerCallsNote(report));
+      if (report.notSplit > 0) {
+        notes.push(notSplitNote(report.notSplit, allowedFor(this.splitting.allowance, key), 'run'));
+      }
+      if (report.keptWhole > 0) notes.push(GOVERNOR_LIMIT_KEPT_WHOLE);
+      else if (report.alone > 0) notes.push(GOVERNOR_LIMIT_ALONE);
+    }
+    return [...new Set(notes)];
   }
 
   /**
@@ -356,7 +460,16 @@ export class BulkDataWriter {
       (await this.tryStreaming('insert', objectName, records, undefined, told)) ??
       (await this.tryBulk('insert', objectName, records, undefined, told));
     const outcomes = jobbed
-      ? await this.duplicatesAgain('insert', objectName, records, jobbed, create, failure, told)
+      ? await this.limitsAgain(
+          'insert',
+          objectName,
+          records,
+          jobbed,
+          await this.duplicatesAgain('insert', objectName, records, jobbed, create, failure, told),
+          create,
+          failure,
+          told,
+        )
       : await this.executeRestBatches(
           'insert',
           objectName,
@@ -393,11 +506,21 @@ export class BulkDataWriter {
       (await this.tryStreaming('upsert', objectName, records, externalIdField)) ??
       (await this.tryBulk('upsert', objectName, records, externalIdField));
     const outcomes = jobbed
-      ? await this.duplicatesAgain(
+      ? await this.limitsAgain(
           'upsert',
           objectName,
           records,
           jobbed,
+          await this.duplicatesAgain(
+            'upsert',
+            objectName,
+            records,
+            jobbed,
+            upsert,
+            failure,
+            this.deps.calls,
+            externalIdField,
+          ),
           upsert,
           failure,
           this.deps.calls,
@@ -453,7 +576,15 @@ export class BulkDataWriter {
       (await this.tryStreaming('update', objectName, records)) ??
       (await this.tryBulk('update', objectName, records));
     const outcomes = jobbed
-      ? await this.duplicatesAgain('update', objectName, records, jobbed, update, failure)
+      ? await this.limitsAgain(
+          'update',
+          objectName,
+          records,
+          jobbed,
+          await this.duplicatesAgain('update', objectName, records, jobbed, update, failure),
+          update,
+          failure,
+        )
       : await this.executeRestBatches('update', objectName, records, batchSize, update, failure);
     return this.locksAgain('update', objectName, records, outcomes, update, failure);
   }
@@ -479,9 +610,10 @@ export class BulkDataWriter {
       >;
     const failure = 'Delete failed after retries';
     const bulkRecords = recordIds.map((id) => ({ Id: id }));
-    const outcomes =
-      (await this.tryBulk('delete', objectName, bulkRecords)) ??
-      (await this.executeRestBatches('delete', objectName, recordIds, batchSize, destroy, failure));
+    const jobbed = await this.tryBulk('delete', objectName, bulkRecords);
+    const outcomes = jobbed
+      ? await this.limitsAgain('delete', objectName, recordIds, jobbed, jobbed, destroy, failure)
+      : await this.executeRestBatches('delete', objectName, recordIds, batchSize, destroy, failure);
     return this.locksAgain('delete', objectName, recordIds, outcomes, destroy, failure);
   }
 
@@ -701,6 +833,71 @@ export class BulkDataWriter {
   }
 
   /**
+   * The rows a Bulk API job refused for a limit of the target's automation,
+   * by the words of their own `sf__Error` (`limitCauseOf`), sent again through
+   * REST as the rows of a call of {@link BULK_CHUNK} refused
+   * (`SplitRun.refusedIn`): a record on its own first, then in calls half as
+   * large, every call paid out of the writer's allowance — or left refused as
+   * the job answered them, the object left whole or the allowance spent. Each
+   * outcome of the job's in its place, but theirs, which the REST calls answer.
+   *
+   * A job hands a trigger its rows 200 at a time, a size no one sets: a
+   * trigger that passes a limit on a call of 200 has the whole of each such
+   * chunk refused, and the rows go nowhere sent again so.
+   *
+   * Only the rows the job itself refused so (`jobbed`), its answer still
+   * theirs: a row sent again for a duplicate rule went through REST, which
+   * split its calls already, and one refused there for a limit is settled.
+   *
+   * A cancel that came meanwhile sends nothing more: the rows not sent again
+   * keep the job's answer.
+   */
+  private async limitsAgain<T>(
+    operation: BulkOperation,
+    objectName: string,
+    items: T[],
+    jobbed: readonly OperationOutcome[],
+    outcomes: OperationOutcome[],
+    call: (batch: T[]) => Promise<JsforceResult[]>,
+    failureMessage: string,
+    calls: WriterCalls | undefined = this.deps.calls,
+    externalIdField?: string,
+  ): Promise<OperationOutcome[]> {
+    let cause: GovernorLimitCause | undefined;
+    const at = outcomes.flatMap((outcome, i) => {
+      if (i >= items.length || outcome.success || outcome !== jobbed[i]) return [];
+      const found = limitCauseOf(outcome.errors);
+      if (!found) return [];
+      cause ??= found;
+      return [i];
+    });
+    if (at.length === 0 || this.deps.signal?.aborted) return outcomes;
+    let again: OperationOutcome[];
+    try {
+      again = await this.executeRestBatches(
+        operation,
+        objectName,
+        at.map((i) => items[i]),
+        REST_CALL_MAX,
+        call,
+        failureMessage,
+        calls,
+        externalIdField,
+        at,
+        { answers: at.map((i) => outcomes[i]), ...(cause ? { cause } : {}) },
+      );
+    } catch (err: unknown) {
+      if (!(err instanceof WriteCancelledError)) throw err;
+      again = err.written;
+    }
+    const merged = [...outcomes];
+    again.forEach((outcome, k) => {
+      merged[at[k]] = outcome;
+    });
+    return merged;
+  }
+
+  /**
    * The rows the target refused because it could not lock a record their
    * write needed, sent again through REST, in calls of {@link REST_CALL_MAX},
    * after a wait that doubles each time, three times at most, and only those
@@ -798,13 +995,19 @@ export class BulkDataWriter {
   }
 
   /**
-   * Run the REST batch path: slice items into batches, execute each batch
-   * with retry, and flatten per-record results. A batch that exhausts its
-   * retries marks every item in it as failed with the last error message.
+   * Run the REST batch path: send items in calls of `batchSize` — or of the
+   * size a limit of the target's automation called for on the object and
+   * operation (`sendSplittingOnLimits`) — each tried again on what a retry
+   * can cure, and answer for each item in order. A call that exhausts its
+   * retries marks every item in it as failed with the last error message,
+   * and none of them goes again: it may have written.
    *
    * @param at - Of items sent again out of their order, the place of each
    *   among the write's records, told with each call's answer
    *   (`WriterCalls.answered`).
+   * @param refusedIn - Of items a Bulk API job's chunk was refused for a
+   *   limit, what the job answered each, and the limit: they go as the rows
+   *   of a call of {@link BULK_CHUNK} refused, never at that size again.
    */
   private async executeRestBatches<T>(
     operation: BulkOperation,
@@ -816,63 +1019,152 @@ export class BulkDataWriter {
     calls: WriterCalls | undefined = this.deps.calls,
     externalIdField?: string,
     at?: readonly number[],
+    refusedIn?: {
+      readonly answers: readonly OperationOutcome[];
+      readonly cause?: GovernorLimitCause;
+    },
   ): Promise<OperationOutcome[]> {
-    const outcomes: OperationOutcome[] = [];
-    for (let i = 0; i < items.length; i += batchSize) {
-      // A cancel stops the write before each batch, with what the batches
-      // before it wrote: a large object used to be written to its last batch
-      // after the run was cancelled. The first batch included — a caller looks
-      // at the cancel before it writes, then waits on the target: a describe,
-      // a lookup, the write whose refused rows it sends again. A cancel that
-      // came meanwhile still sent a batch of up to two hundred records. A pause
-      // holds the write here too, between two batches, and a cancel ends it.
-      await this.deps.pauseGate?.whilePaused(this.deps.signal);
-      if (this.deps.signal?.aborted) throw new WriteCancelledError(objectName, outcomes);
-      const batch = items.slice(i, i + batchSize);
-      // What the batch writes over, kept before it goes: a batch that could
-      // not keep it is not sent, its rows refused with why, and the next
-      // batch is tried as it comes.
-      if (operation !== 'delete') {
-        const refused = await this.refusedBefore(
-          calls,
-          objectName,
-          operation,
-          batch as unknown as Array<Record<string, unknown>>,
-          externalIdField,
-        );
-        if (refused) {
-          outcomes.push(...refused);
-          continue;
-        }
-        if (this.deps.signal?.aborted) throw new WriteCancelledError(objectName, outcomes);
+    if (items.length === 0) return [];
+    // A cancel stops the write before each call, with what the calls before
+    // it wrote: a large object used to be written to its last batch after the
+    // run was cancelled. The first call included — a caller looks at the
+    // cancel before it writes, then waits on the target: a describe, a lookup,
+    // the write whose refused rows it sends again. A cancel that came
+    // meanwhile still sent a batch of up to two hundred records. A pause holds
+    // the write here too, between two calls, and a cancel ends it: the calls
+    // after the first are looked at by `beforeEachSend`.
+    await this.deps.pauseGate?.whilePaused(this.deps.signal);
+    if (this.deps.signal?.aborted) throw new WriteCancelledError(objectName, []);
+    const rows = Array.from<OperationOutcome | undefined>({ length: items.length });
+    /** The limit each answer of a row the org refused for one names, read from its own errors. */
+    const causes = new WeakMap<OperationOutcome, GovernorLimitCause>();
+    /** What the org answered an item it refused for a limit, while it waits to go again smaller. */
+    const refusedForALimit = new Map<number, OperationOutcome>();
+    /** The item the next call told without places follows on from (`WriterCalls.answered`). */
+    let nextInOrder = 0;
+    /**
+     * The places a call's answer is told with: the write's own for items sent
+     * again out of their order; none for a call whose items follow the last
+     * call told so; otherwise theirs — a record sent on its own, or the rows
+     * a limit refused sent again smaller — which taken as the next ones would
+     * be journalled against rows they are not.
+     */
+    const placesOf = (part: readonly number[]): readonly number[] | undefined => {
+      if (at) return part.map((index) => at[index]);
+      if (!part.every((index, k) => index === nextInOrder + k)) return part;
+      nextInOrder += part.length;
+      return undefined;
+    };
+    const { stopped } = await sendSplittingOnLimits<number, OperationOutcome>(
+      items.map((_, index) => index),
+      {
+        key: callKeyOf(objectName, operation),
+        sizes: this.splitting.sizes,
+        allowance: this.splitting.allowance,
+        maxSize: Math.min(Math.max(1, Math.floor(batchSize) || 1), REST_CALL_MAX),
+        ...(refusedIn
+          ? {
+              refusedIn: {
+                from: BULK_CHUNK,
+                answers: refusedIn.answers,
+                ...(refusedIn.cause ? { cause: refusedIn.cause } : {}),
+              },
+            }
+          : {}),
+        beforeEachSend: async () => {
+          await this.deps.pauseGate?.whilePaused(this.deps.signal);
+          return this.deps.signal?.aborted ? 'stop' : undefined;
+        },
+        send: async (part) => {
+          const batch = part.map((index) => items[index]);
+          // What the call writes over, kept before it goes: a call that could
+          // not keep it is not sent, its rows refused with why, and the next
+          // call is tried as it comes.
+          if (operation !== 'delete') {
+            const refused = await this.refusedBefore(
+              calls,
+              objectName,
+              operation,
+              batch as unknown as Array<Record<string, unknown>>,
+              externalIdField,
+            );
+            if (refused) return { answers: refused };
+            if (this.deps.signal?.aborted) return 'stop';
+          }
+          calls?.sending(objectName, operation, batch.length);
+          const retryResult = await this.retryOp.execute(() => call(batch));
+          // The call failed and the cancel came before it was tried again:
+          // none of it was written, and nothing after it is sent.
+          if (retryResult.cancelled) {
+            const places = placesOf(part);
+            calls?.answered(objectName, operation, [], places && []);
+            return 'stop';
+          }
+          const answered: OperationOutcome[] = [];
+          if (retryResult.success && retryResult.result) {
+            for (const r of Array.isArray(retryResult.result)
+              ? retryResult.result
+              : [retryResult.result]) {
+              const outcome = this.restOutcome(objectName, r);
+              // Read from the row's own answer, every error of it: a call that
+              // threw answers no row of its own, and no limit is read from it.
+              const cause = r.success
+                ? undefined
+                : limitCauseOf((r.errors ?? []).map(formatSaveError));
+              if (cause) causes.set(outcome, cause);
+              answered.push(outcome);
+            }
+          } else {
+            answered.push(
+              ...batch.map(() => ({
+                success: false as const,
+                errors: [retryResult.error?.message ?? failureMessage],
+              })),
+            );
+          }
+          calls?.answered(objectName, operation, answered, placesOf(part));
+          return { answers: answered };
+        },
+        limited: (answer, index) => {
+          const cause = answer === undefined ? undefined : causes.get(answer);
+          if (cause && answer) refusedForALimit.set(index, answer);
+          return cause;
+        },
+        settle: (part, answers, again) => {
+          part.forEach((index, k) => {
+            if (again.has(k)) return;
+            // One answer per item sent is what the API gives; an item it gave
+            // none for failed.
+            rows[index] = answers[k] ?? {
+              success: false,
+              errors: [
+                `No result returned for the record: the org answered ${answers.length} of ` +
+                  `the ${part.length} records of its call`,
+              ],
+            };
+          });
+        },
+        // The refusal alone: what follows it — a record on its own, smaller
+        // calls, or none when the allowance pays for none — is the object's
+        // result's to say (`limitNotes`).
+        onFirstRefusal: (report) =>
+          this.deps.log(
+            `[WARN] ${operation} ${objectName}: ` +
+              `${report.automation ?? "the target's automation"} hit ` +
+              `${report.limit ?? 'a Salesforce limit'} on a call of ${report.from}`,
+          ),
+      },
+    );
+    if (stopped) {
+      // The items the org refused for a limit and that waited to go again
+      // are answered as it refused them; the others were never sent.
+      for (const index of [...stopped.part, ...stopped.rest]) {
+        const refusal = refusedForALimit.get(index);
+        if (refusal && rows[index] === undefined) rows[index] = refusal;
       }
-      calls?.sending(objectName, operation, batch.length);
-      const retryResult = await this.retryOp.execute(() => call(batch));
-      // The batch failed and the cancel came before it was tried again: none
-      // of it was written, and nothing after it is sent.
-      if (retryResult.cancelled) {
-        calls?.answered(objectName, operation, [], at && []);
-        throw new WriteCancelledError(objectName, outcomes);
-      }
-      const answered: OperationOutcome[] = [];
-      if (retryResult.success && retryResult.result) {
-        for (const r of Array.isArray(retryResult.result)
-          ? retryResult.result
-          : [retryResult.result]) {
-          answered.push(this.restOutcome(objectName, r));
-        }
-      } else {
-        answered.push(
-          ...batch.map(() => ({
-            success: false as const,
-            errors: [retryResult.error?.message ?? failureMessage],
-          })),
-        );
-      }
-      outcomes.push(...answered);
-      calls?.answered(objectName, operation, answered, at?.slice(i, i + batch.length));
+      throw new WriteCancelledError(objectName, settledPrefix(rows));
     }
-    return outcomes;
+    return settledPrefix(rows);
   }
 
   /**

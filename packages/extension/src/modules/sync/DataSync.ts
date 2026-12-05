@@ -234,6 +234,23 @@ export interface DataSyncDeps {
    * for a Sync. Absent, they go as read.
    */
   contactPoints?: ContactPointNeutralizer;
+  /**
+   * What the calls of `operations` of an object a limit of the target's
+   * automation refused cost, as the run's writer counted them
+   * (`BulkDataWriter.limitNotes`): said once among the notes of the object's
+   * write. Absent, the write says nothing of them; the writer's log does.
+   */
+  limitNotes?: (objectApiName: string, operations: readonly SyncOperation[]) => readonly string[];
+}
+
+/**
+ * The operations a write of `operation` sends: a delete deletes; any other
+ * write inserts, upserts and updates — an object matched on fields is sent
+ * as inserts and updates, and the lookups at rows of the same write are set
+ * by updates once they are written.
+ */
+function operationsSentBy(operation: SyncOperation): readonly SyncOperation[] {
+  return operation === 'delete' ? ['delete'] : ['insert', 'upsert', 'update'];
 }
 
 /**
@@ -393,6 +410,14 @@ export class DataSync {
       );
     }
     const ownerLeftOut = leaveOutRefusedOwners(prepared.payloads, settled, run);
+    /**
+     * What the limits of the target's automation cost the write's calls so
+     * far, as its writer counted them over the run: read as the write ends,
+     * however it ends, and said once with its notes.
+     */
+    const limitCost = (): string[] => [
+      ...(this.deps.limitNotes?.(config.objectApiName, operationsSentBy(config.operation)) ?? []),
+    ];
     const heldAt = new Map(prepared.held.map(({ index, reason }) => [index, reason]));
     /**
      * One outcome per record handed over, in their order: the held ones'
@@ -509,7 +534,7 @@ export class DataSync {
       throw new WriteCancelledError(
         config.objectApiName,
         sent,
-        [...prepared.notes, ...err.notes],
+        [...prepared.notes, ...err.notes, ...limitCost()],
         [
           ...(owners ? [owners] : []),
           ...err.lookupsLeftOut,
@@ -559,7 +584,7 @@ export class DataSync {
       throw new WriteCancelledError(
         config.objectApiName,
         all,
-        notes,
+        [...notes, ...limitCost()],
         [...lookupsLeftOut, ...notReachedOf([...pendingOf(prepared.deferred, all), ...across])],
         writtenWithoutFields,
       );
@@ -580,7 +605,7 @@ export class DataSync {
         throw new WriteCancelledError(
           config.objectApiName,
           all,
-          notes,
+          [...notes, ...limitCost()],
           [...lookupsLeftOut, ...notReachedOf(across)],
           writtenWithoutFields,
         );
@@ -588,7 +613,7 @@ export class DataSync {
     }
     return {
       outcomes: all,
-      notes,
+      notes: [...notes, ...limitCost()],
       currencies: prepared.currencies,
       lookupsLeftOut,
       ...(writtenWithoutFields ? { writtenWithoutFields } : {}),

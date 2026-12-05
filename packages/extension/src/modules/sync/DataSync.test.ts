@@ -1,4 +1,8 @@
+import type { Connection } from 'jsforce';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
+import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { BulkDataWriter } from './BulkDataWriter.js';
 import { DataSync, MAX_RESULT_REFUSALS_PER_OBJECT, buildObjectResult } from './DataSync';
 import { targetWriteFieldsOf } from './targetWriteFields';
 import type { DataSyncDeps, OperationOutcome } from './DataSync';
@@ -1008,5 +1012,158 @@ describe('DataSync.write — the records created without a record type, kept for
     ).rejects.toBeInstanceOf(WriteCancelledError);
 
     expect(kept.get('Opportunity')?.ids).toEqual(['006xx0000000001AAA']);
+  });
+});
+
+describe('DataSync.write — what the limits of the target’s automation cost its calls', () => {
+  /** What a writer whose calls a limit refused says of an object (`BulkDataWriter.limitNotes`). */
+  const COST =
+    'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 100 at a time, 3 calls more.';
+
+  it('says once in the result of an object what its writer counted, for the operations a write of it sends', async () => {
+    const limitNotes = vi.fn(() => [COST]);
+    const dataSync = new DataSync(createDeps({ limitNotes }));
+
+    const result = await dataSync.sync(createConfig({ operation: 'insert' }), [{ Name: 'Acme' }]);
+
+    expect(result.errors).toEqual([COST]);
+    // An insert's lookups are set by updates of its rows, and an upsert by
+    // a key sends inserts and updates: all of them are the object's write.
+    expect(limitNotes).toHaveBeenCalledWith('Account', ['insert', 'upsert', 'update']);
+  });
+
+  it('asks the notes of its deletes alone for a delete, which another write of the object does not repeat', async () => {
+    const limitNotes = vi.fn(() => []);
+    const dataSync = new DataSync(createDeps({ limitNotes }));
+
+    await dataSync.write(createConfig({ operation: 'delete' }), [{ Id: '001000000000001AAA' }]);
+
+    expect(limitNotes).toHaveBeenCalledWith('Account', ['delete']);
+  });
+
+  it('says them with what a write a cancel stopped wrote', async () => {
+    const dataSync = new DataSync(
+      createDeps({
+        insert: vi.fn().mockRejectedValue(new WriteCancelledError('Account', [])),
+        limitNotes: () => [COST],
+      }),
+    );
+
+    const thrown = await dataSync
+      .write(createConfig({ operation: 'insert' }), [{ Name: 'Acme' }])
+      .catch((err: unknown) => err);
+
+    expect(thrown).toBeInstanceOf(WriteCancelledError);
+    expect((thrown as WriteCancelledError).notes).toEqual([COST]);
+  });
+
+  it('writes every record a trigger refused on a call of 200, and its result says what that cost', async () => {
+    const calls: number[] = [];
+    let made = 0;
+    const connection = {
+      sobject: () => ({
+        create: async (rows: unknown[]) => {
+          calls.push(rows.length);
+          return rows.map(() =>
+            rows.length > 100
+              ? {
+                  success: false,
+                  errors: [
+                    {
+                      statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+                      message: 'Ledger_Trigger: System.LimitException: Too many SOQL queries: 101',
+                      fields: [],
+                    },
+                  ],
+                }
+              : { success: true, id: `001${String(++made).padStart(12, '0')}AAA` },
+          );
+        },
+      }),
+    };
+    const writer = new BulkDataWriter({
+      connection: connection as unknown as Connection,
+      bulkExecutor: new BulkApiExecutor(200),
+      bulkManager: new BulkApiManager(5),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      onProgress: () => {},
+      log: () => {},
+    });
+    const dataSync = new DataSync(
+      createDeps({
+        insert: (objectName, records, batchSize) => writer.insert(objectName, records, batchSize),
+        limitNotes: (objectName, operations) => writer.limitNotes(objectName, operations),
+      }),
+    );
+    const rows = Array.from({ length: 200 }, (_, i) => ({ Name: `Acme ${i}` }));
+
+    const result = await dataSync.sync(createConfig({ operation: 'insert' }), rows);
+
+    expect(calls).toEqual([200, 1, 100, 99]);
+    expect(result.success).toBe(200);
+    expect(result.failed).toBe(0);
+    expect(result.errors).toEqual([COST]);
+  });
+});
+
+describe('DataSync.write — a row the target refuses for its owner being inactive there', () => {
+  /** As a target words it: the owner's id between brackets, no field named. */
+  const INACTIVE_OWNER = {
+    statusCode: 'INACTIVE_OWNER_OR_USER',
+    message: 'operation performed with inactive user [005000000000001] as owner of account',
+    fields: [] as string[],
+  };
+
+  /** The target's describe: the owner is a lookup it takes. */
+  const describeTargetFields = async () => ({
+    creatable: new Set(['Name', 'OwnerId']),
+    references: new Set(['OwnerId']),
+  });
+
+  it('leaves it refused in the org’s words and never sends it again without its owner, as only Forge does', async () => {
+    const create = vi.fn(async (rows: unknown[]) =>
+      rows.map(() => ({ success: false, errors: [INACTIVE_OWNER] })),
+    );
+    const writer = new BulkDataWriter({
+      connection: { sobject: () => ({ create }) } as unknown as Connection,
+      bulkExecutor: new BulkApiExecutor(200),
+      bulkManager: new BulkApiManager(5),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      onProgress: () => {},
+      log: () => {},
+    });
+    const dataSync = new DataSync(
+      createDeps({
+        insert: (objectName, records, batchSize) => writer.insert(objectName, records, batchSize),
+        describeTargetFields,
+      }),
+    );
+
+    const result = await dataSync.sync(createConfig({ operation: 'insert' }), [
+      { Name: 'Acme', OwnerId: '005000000000001AAA' },
+    ]);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(result.failed).toBe(1);
+    expect(result.errors[0]).toContain('INACTIVE_OWNER_OR_USER');
+    expect(result.writtenWithoutFields).toBeUndefined();
+  });
+
+  it('does not either when the refusal names the owner’s field', async () => {
+    const insert = vi.fn().mockResolvedValue([
+      {
+        success: false,
+        errors: [`${INACTIVE_OWNER.statusCode}: ${INACTIVE_OWNER.message}`],
+        errorDetails: [{ ...INACTIVE_OWNER, fields: ['OwnerId'] }],
+      },
+    ]);
+    const dataSync = new DataSync(createDeps({ insert, describeTargetFields }));
+
+    const result = await dataSync.sync(createConfig({ operation: 'insert' }), [
+      { Name: 'Acme', OwnerId: '005000000000001AAA' },
+    ]);
+
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(result.failed).toBe(1);
   });
 });

@@ -80,43 +80,43 @@ export const WRITERS = [
     file: 'packages/extension/src/bridge/handlers/SeedCloneHandler.ts',
     writes: 'the lookups a clone from another org owes, through Forge’s second pass',
     exempt:
-      'The clone writes its records through BulkDataWriter, below, and hands the second pass ' +
-      'no allowance (`patchCycleFkUpdates`, which splits only when given one): both go ' +
-      'together, with the clone’s tests.',
+      'The clone’s records go through BulkDataWriter, below, which splits; its second pass is ' +
+      'handed no allowance (`patchCycleFkUpdates`, which splits only when given one), a ' +
+      'change of the clone made with its tests.',
   },
   {
     module: 'Sync',
     file: 'packages/extension/src/modules/sync/BulkDataWriter.ts',
-    writes: 'the REST calls of Sync, Frozen, the CSV import, the clone and Realtime',
-    exempt:
-      'Shared by Sync, Frozen, the CSV import, the clone from another org and Realtime: ' +
-      'splitting its REST calls changes how each of them settles its rows, and goes in with ' +
-      'their tests.',
+    writes:
+      'the REST calls of Sync, Frozen, the CSV import, the clone and Realtime, and the rows a ' +
+      'Bulk API job of theirs was refused for a limit, sent again by REST',
   },
   {
     module: 'Sync',
     file: 'packages/extension/cli/sandforge-sync.ts',
     writes: 'the links of the files a sync copies, through Forge’s file copy',
     exempt:
-      'One call for the links of the files a sync copies (`orgFileCopyDeps`), beside the rows ' +
-      'BulkDataWriter writes: it is split with Sync’s writer, with Sync’s tests.',
+      'One call for the links of the files a sync copies (`orgFileCopyDeps`), made by Forge’s ' +
+      'file copy, which does not split for Forge either: it is split where that copy learns ' +
+      'it, with its tests, for both.',
   },
   {
     module: 'Sync',
     file: 'packages/extension/src/bridge/handlers/SyncOpsHandler.ts',
     writes: 'the links of the files a sync copies, through Forge’s file copy',
     exempt:
-      'One call for the links of the files a sync copies (`orgFileCopyDeps`), beside the rows ' +
-      'BulkDataWriter writes: it is split with Sync’s writer, with Sync’s tests.',
+      'One call for the links of the files a sync copies (`orgFileCopyDeps`), made by Forge’s ' +
+      'file copy, which does not split for Forge either: it is split where that copy learns ' +
+      'it, with its tests, for both.',
   },
   {
     module: 'Frozen',
     file: 'packages/extension/src/modules/frozendataset/FrozenDatasetLoader.ts',
     writes: 'the records of a frozen dataset, through Sync’s writer (`BulkDmlWriterAdapter`)',
     exempt:
-      'The loader journals the records of each call by their place in the insert, the calls ' +
-      'answering in order (`answeredInOrder`): rows held, then sent again smaller, answer out ' +
-      'of that order, which the journal has to learn first.',
+      'Its records go through BulkDataWriter, which splits and tells each smaller call’s rows ' +
+      'by their places, as the load’s journal reads them; what a limit cost reaches the ' +
+      'writer’s log but not the load’s result, a change of the loader made with its tests.',
   },
   {
     module: 'Autopilot',
