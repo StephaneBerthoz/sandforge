@@ -15,6 +15,8 @@ import { scriptFile, spawnRunner, type CommandRun, type RunnableScript } from '.
  */
 
 const PROBE = join(__dirname, 'testing', 'stopProbe.ts');
+/** Says a line it does not end (`testing/openLineProbe.ts`). */
+const OPEN_LINE_PROBE = join(__dirname, 'testing', 'openLineProbe.ts');
 /** Long enough for tsx to start on a loaded Windows runner. */
 const STARTS_WITHIN = 120_000;
 
@@ -321,6 +323,95 @@ describe('what a runner lets out of a script’s secrets', () => {
       expectNoSecret(heard.join(''));
       expect(heard).toEqual(SAID_WITHOUT.map((line) => `${line}\n`));
       expect(heard.join('')).toBe(ran.stderr);
+    },
+    STARTS_WITHIN,
+  );
+});
+
+/*
+ * A script may say a line it does not end: a progress it redraws with a
+ * carriage return, or a line it was saying when it ended or was stopped. A
+ * runner holds a line until its end, so that a secret is read whole.
+ */
+describe('what a runner lets out of a line a script does not end', () => {
+  const FAKE_SESSION = '00Dxx0000000001!AQfake.session.for.tests_only';
+
+  /** Run the probe in `mode`, what the runner relays and hands the run taken down. */
+  async function runOpen(
+    args: string[],
+    stopOn?: string,
+  ): Promise<{
+    relayed: string;
+    heard: string;
+    ran: CommandRun;
+    relayedPieces: string[];
+    heardPieces: string[];
+  }> {
+    const relayedPieces: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+      relayedPieces.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write);
+    const call = new AbortController();
+    const heardPieces: string[] = [];
+    let heard = '';
+    const run = spawnRunner({ platform: process.platform, scriptPath: () => OPEN_LINE_PROBE });
+    const ran = await run('sandforge-seed', args, call.signal, {
+      onStderr: (text) => {
+        heard += text;
+        heardPieces.push(text);
+        if (stopOn !== undefined && heard.includes(stopOn)) call.abort();
+      },
+    });
+    vi.restoreAllMocks();
+    return { relayed: relayedPieces.join(''), heard, ran, relayedPieces, heardPieces };
+  }
+
+  it(
+    'lets out the last line, said without an end, once the script ends: relayed, handed to the run and kept, without its secret',
+    async () => {
+      const { relayed, heard, ran } = await runOpen(['open', `session ${FAKE_SESSION} open`]);
+
+      const said = 'whole line\nsession <token> open';
+      expect(ran.code).toBe(0);
+      expect(relayed).toBe(said);
+      expect(heard).toBe(said);
+      expect(ran.stderr).toBe(said);
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'lets out the line a script was saying when it was stopped',
+    async () => {
+      const { relayed, heard, ran } = await runOpen(
+        ['open-wait', 'Writing Account 500/2000'],
+        'waiting',
+      );
+
+      expect(ran.code).toBe(130);
+      expect(relayed).toBe('waiting\nWriting Account 500/2000');
+      expect(heard).toBe('waiting\nWriting Account 500/2000');
+      expect(ran.stderr).toBe('waiting\nWriting Account 500/2000');
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'relays each redraw of a progress line as the script draws it, its carriage return kept',
+    async () => {
+      const { relayedPieces, heardPieces, ran } = await runOpen([
+        'bar',
+        'step 1/3',
+        'step 2/3',
+        'step 3/3',
+      ]);
+
+      // Held whole until the line feed, the bar was said once, at its end.
+      const drawn = ['step 1/3\r', 'step 2/3\r', 'step 3/3\r', 'done\n'];
+      expect(relayedPieces).toEqual(drawn);
+      expect(heardPieces).toEqual(drawn);
+      expect(ran.stderr).toBe(drawn.join(''));
     },
     STARTS_WITHIN,
   );

@@ -19,7 +19,8 @@ import { StringDecoder } from 'node:string_decoder';
 import { ANONYMIZATION_ENV } from '@sandforge/shared';
 import { withoutSecrets } from '../src/core/common/withoutSecrets.js';
 import { FAILED_EXIT } from './exitCodes.js';
-import { bothRelays, lineRelay, type RelayLine } from './relayedLines.js';
+import { bothRelays, type RelayLine } from './relayedLines.js';
+import { secretFreeLines } from './secretFreeLines.js';
 import { STOP_CHANNEL_VARIABLE, STOP_MESSAGE, STOP_SIGNALS, stopExitCode } from './stopSignals.js';
 
 /**
@@ -59,9 +60,9 @@ export interface RunOptions {
    */
   relayedBy?: string;
   /**
-   * Hears what the script says on stderr as it says it, a whole line at a
-   * time, without its secrets: a run that goes on past its call follows its
-   * lines by it.
+   * Hears what the script says on stderr as it says it, a whole line or a
+   * whole redraw at a time, without its secrets (`secretFreeLines`): a run
+   * that goes on past its call follows its lines by it.
    */
   onStderr?: (text: string) => void;
   /**
@@ -126,8 +127,9 @@ export interface SpawnOptions {
  * Run a script of this folder in a process of its own, under the runtime this
  * process runs under, from the folder it was started in. It has no terminal: a
  * question it asks stops it. Its lines go on to this process's stderr a whole
- * line at a time as they come, for whoever reads it, and are kept for the
- * answer, without the secrets either way.
+ * line at a time as they come — a redraw a carriage return ends as one, the
+ * last line once the script has ended (`secretFreeLines`) —, for whoever
+ * reads it, and are kept for the answer, without the secrets either way.
  *
  * On POSIX it leads a process group of its own: a Ctrl-C typed at the
  * terminal that started this process reaches this process alone, which stops
@@ -173,17 +175,14 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
           : (run.relayLine ?? options.relayLine);
       // Whole characters, as a chunk may end inside one, and whole lines, as
       // it may end inside a secret: the part of it the next chunk holds would
-      // be let out.
+      // be let out (`secretFreeLines`).
       const relayed = {
         text: new StringDecoder('utf8'),
-        lines: lineRelay(
-          (text) => process.stderr.write(text),
-          ownRelay !== undefined ? bothRelays(withoutSecrets, ownRelay) : withoutSecrets,
-        ),
+        lines: secretFreeLines((text) => process.stderr.write(text), ownRelay),
       };
       const heard =
         run.onStderr !== undefined
-          ? { text: new StringDecoder('utf8'), lines: lineRelay(run.onStderr, withoutSecrets) }
+          ? { text: new StringDecoder('utf8'), lines: secretFreeLines(run.onStderr) }
           : undefined;
       child.stdout?.on('data', (chunk: Buffer) => out.push(chunk));
       child.stderr?.on('data', (chunk: Buffer) => {
