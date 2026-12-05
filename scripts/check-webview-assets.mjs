@@ -267,8 +267,17 @@ export function panelShellNamespaces(source) {
  * org's automation as it masks, restores and cleans up (951 kB): what grows
  * the budget is what a page draws on its first screen, never a library it
  * does not.
+ *
+ * Lowered to 970 kB in 1.89.0. Sync had reached 980.7 kB and DataOps 977.7
+ * with English borrowed whole from other pages for a few of their words:
+ * Recovery's 18 kB for the line on the integrations that still call
+ * production, Migration's 9.5 kB for the name of a saved configuration and
+ * two org pickers, a Forge run's 96 kB and a removal's 37 kB for Verify the
+ * masking and the automation listing. Those words now live in the namespaces
+ * the pages share (`productionEndpoints`, `syncParts`, `dataops`,
+ * `orgAutomation`), and the budget comes down with them.
  */
-export const PAGE_FIRST_PAINT_BUDGET = 1_000_000;
+export const PAGE_FIRST_PAINT_BUDGET = 970_000;
 
 /**
  * The pages that check something against a schema before they paint, and

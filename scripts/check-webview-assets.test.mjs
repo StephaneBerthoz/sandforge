@@ -375,8 +375,8 @@ test('it finds a namespace every panel starts with in a chunk outside the base, 
   );
 });
 
-test('a page may parse no more than 1 MB before it paints, and only two pages may parse zod', () => {
-  assert.equal(PAGE_FIRST_PAINT_BUDGET, 1_000_000);
+test('a page may parse no more than 970 kB before it paints, and only two pages may parse zod', () => {
+  assert.equal(PAGE_FIRST_PAINT_BUDGET, 970_000);
   assert.deepEqual([...PAGES_THAT_VALIDATE.keys()].sort(), ['automation', 'migration']);
   assert.ok(!PAGES_THAT_VALIDATE.has('home'), 'Home reads a record id, and validates nothing');
   assert.ok(
