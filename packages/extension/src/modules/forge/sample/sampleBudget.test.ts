@@ -136,14 +136,14 @@ describe('sampleBudgetTermsOf', () => {
   it('holds the writes to the daily API requests a tenth of the day leaves, what was sent before and the read of the deliverability off, as the gate prices them', () => {
     const terms = sampleBudgetTermsOf({
       storage: { maxMB: 500, remainingMB: 400 },
-      allowances: { requests: { max: 1_000, remaining: 132 }, sentBefore: 10 },
+      allowances: { requests: { max: 1_000, remaining: 134 }, sentBefore: 10 },
     });
     const requests = terms?.requests;
 
-    // 132 left, 100 kept for the day, 10 sent before, 2 for the deliverability: 20.
+    // 134 left, 100 kept for the day, 10 sent before, 2 for the deliverability: 22.
     // Accounts and contacts go by REST, the standard duplicate rules watching
-    // them, a call per 200 records, and the run reads the target 4 times an
-    // object it writes.
+    // them, a call per 200 records, and the run reads the target 5 times an
+    // object it writes (`WHOLE_ORG_TARGET_READS_PER_OBJECT`).
     expect(
       requests?.(
         new Map([
@@ -201,7 +201,7 @@ describe('sampleBudgetTermsOf', () => {
     const terms = sampleBudgetTermsOf({
       storage: { maxMB: 500, remainingMB: 400 },
       allowances: {
-        requests: { max: 1_000, remaining: 133 },
+        requests: { max: 1_000, remaining: 135 },
         bulkBatches: { max: 100, remaining: 12 },
       },
     });
@@ -210,8 +210,8 @@ describe('sampleBudgetTermsOf', () => {
       ['Contact', 2_600],
     ]);
 
-    // 133 left, 100 kept for the day, 2 for the deliverability: 31. By REST,
-    // 13 calls an object and 4 reads: 34. By jobs, a job an object: 32.
+    // 135 left, 100 kept for the day, 2 for the deliverability: 33. By REST,
+    // 13 calls an object and 5 reads: 36. By jobs, a job an object: 34.
     expect(terms?.requests?.(written)).toBe('targetRequests');
     expect(terms?.requests?.(written, new Set())).toBe('targetRequests');
     expect(
@@ -314,7 +314,7 @@ describe('runSampleTermsOf', () => {
   const columns = ['Id', 'Name'];
   const terms = sampleBudgetTermsOf({
     storage: { maxMB: 500, remainingMB: 400 },
-    allowances: { requests: { max: 1_000, remaining: 133 } },
+    allowances: { requests: { max: 1_000, remaining: 135 } },
   });
   if (!terms) throw new Error('no terms');
   // Two small tables, a page each by their cursor.
@@ -329,7 +329,7 @@ describe('runSampleTermsOf', () => {
   it('cuts to the target’s requests told the objects its duplicate rules watch, then to the source’s', () => {
     const run = runSampleTermsOf(terms, { restOnly: new Set(), source });
 
-    // The target first, priced by jobs: 31 left.
+    // The target first, priced by jobs: 33 left.
     expect(
       runSampleTermsOf(terms, { restOnly: new Set() }).requests?.(
         new Map([
