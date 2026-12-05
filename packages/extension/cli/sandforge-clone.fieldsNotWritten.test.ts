@@ -61,30 +61,36 @@ const NOT_WRITTEN: ForgeFieldNotWritten[] = [
     unclassifiedBecause: 'INSUFFICIENT_ACCESS: FieldDefinition',
   },
   { objectApiName: 'Case', field: 'Kind__c', reason: 'unclassified', rows: 1 },
+  { objectApiName: 'Case', field: 'CurrencyIsoCode', reason: 'absent', rows: 4 },
 ];
 
 describe('sandforge-clone: the fields the target takes no value of, in the summary', () => {
-  it('names each field under its object, with the rows that carried a value and why the target took none', () => {
+  it('names each field under its object, with the rows sent that carried a value and why the target took none', () => {
     const lines = summaryLines(summary({ fieldsNotWritten: NOT_WRITTEN }));
 
     const at = lines.indexOf(
-      'fields left out of every record written, the target taking none of their values (3 object(s)):',
+      'fields left out of the records sent, the target taking none of their values (3 object(s)):',
     );
     expect(at).toBeGreaterThan(0);
-    expect(lines.slice(at + 1, at + 6)).toEqual([
-      '  Account  Legacy__c on 1 row: not in the target; deploy it there to copy its values',
-      '  Account  Region__c on 12 rows: hidden from the user the run writes as by field-level security; give that user Edit on it',
-      '  Contact  Score__c on 3 rows: read only for the user the run writes as',
-      '  Contact  Tier__c on 2 rows: left out of what the target shows the user the run writes as, its FieldDefinition not read (INSUFFICIENT_ACCESS: FieldDefinition)',
-      '  Case  Kind__c on 1 row: left out of what the target shows the user the run writes as, its FieldDefinition not read',
+    expect(lines.slice(at + 1, at + 7)).toEqual([
+      '  Account  Legacy__c on 1 row sent: not in the target; deploy it there to copy its values',
+      '  Account  Region__c on 12 rows sent: hidden from the user the run writes as by field-level security; give that user Edit on it',
+      '  Contact  Score__c on 3 rows sent: read only for the user the run writes as',
+      '  Contact  Tier__c on 2 rows sent: left out of what the target shows the user the run writes as; hidden there or missing, its FieldDefinition could not tell (INSUFFICIENT_ACCESS: FieldDefinition)',
+      '  Case  Kind__c on 1 row sent: left out of what the target shows the user the run writes as; hidden there or missing, its FieldDefinition could not tell',
+      // A standard field no deploy brings: a feature, off in the target, gives it.
+      '  Case  CurrencyIsoCode on 4 rows sent: the target has no such field: the feature that gives it is off there',
     ]);
   });
 
-  it('says it of a dry run as what a run would leave out', () => {
+  it('says it of a dry run as what a run would leave out of the records it sends', () => {
     const lines = summaryLines(summary({ fieldsNotWritten: NOT_WRITTEN.slice(0, 1) }), true);
 
-    expect(lines).toContain(
-      'fields a run would leave out of every record it writes, the target taking none of their values (1 object(s)):',
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        'fields a run would leave out of the records it sends, the target taking none of their values (1 object(s)):',
+        '  Account  Legacy__c on 1 row to send: not in the target; deploy it there to copy its values',
+      ]),
     );
   });
 
@@ -253,12 +259,12 @@ describe('sandforge-clone, a target that shows fewer of the account’s fields t
     expect(await run('--dry-run')).toBeUndefined();
 
     const at = printed.indexOf(
-      'fields a run would leave out of every record it writes, the target taking none of their values (1 object(s)):',
+      'fields a run would leave out of the records it sends, the target taking none of their values (1 object(s)):',
     );
     expect(at).toBeGreaterThan(0);
     expect(printed.slice(at + 1, at + 3)).toEqual([
-      '  Account  Legacy__c on 1 row: not in the target; deploy it there to copy its values',
-      '  Account  Region__c on 1 row: hidden from the user the run writes as by field-level security; give that user Edit on it',
+      '  Account  Legacy__c on 1 row to send: not in the target; deploy it there to copy its values',
+      '  Account  Region__c on 1 row to send: hidden from the user the run writes as by field-level security; give that user Edit on it',
     ]);
     expect(orgs.TGT.toolingAsked).toHaveLength(1);
     expect(orgs.SRC.toolingAsked).toEqual([]);

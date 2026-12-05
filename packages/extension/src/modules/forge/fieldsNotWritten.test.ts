@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DefinitionsPage } from '../../core/metadata/fieldDefinitions.js';
-import { FieldsNotWritten, definitionsOfOrg, type FieldsOfTheWrite } from './fieldsNotWritten.js';
+import {
+  FieldsNotWritten,
+  definitionsOfOrg,
+  rowsSentIn,
+  type FieldsOfTheWrite,
+} from './fieldsNotWritten.js';
 
 /**
  * A target's Tooling API that answers `FieldDefinition` alone: per object,
@@ -132,15 +137,15 @@ describe('FieldsNotWritten: the source’s fields the target takes no value of, 
     ]);
   });
 
-  it('asks about a standard field too, which a target without the feature that gives it does not have, and a person account’s field under the account', async () => {
+  it('asks about a standard field too, which a target without the feature that gives it does not have, and leaves unclassified a person account’s field it does not list', async () => {
     const tally = new FieldsNotWritten();
-    // A target of one currency and no person accounts, whose contact holds
-    // the field the source's person accounts carry.
+    // A target of one currency, whose contact holds the field the source's
+    // person accounts carry: whether its account would list it is not probed.
     const target = targetDefinitions({ Account: ['Rating'], Contact: ['Region__c'] });
 
     tally.note(
       'Account',
-      [{ Name: 'A', CurrencyIsoCode: 'EUR', Rating: 'Hot', Region__pc: 'EMEA' }],
+      [{ IsPersonAccount: true, CurrencyIsoCode: 'EUR', Rating: 'Hot', Region__pc: 'EMEA' }],
       write(['Name', 'CurrencyIsoCode', 'Rating', 'Region__pc'], ['Name'], ['Name']),
     );
     await tally.classify(target);
@@ -148,8 +153,70 @@ describe('FieldsNotWritten: the source’s fields the target takes no value of, 
     expect(tally.list().map(({ field, reason }) => [field, reason])).toEqual([
       ['CurrencyIsoCode', 'absent'],
       ['Rating', 'hidden'],
-      ['Region__pc', 'absent'],
+      ['Region__pc', 'unclassified'],
     ]);
+  });
+
+  it('names the parts of an address field-level security hides as hidden, by the address FieldDefinition lists, and leaves unclassified a part missing beside parts the target shows', async () => {
+    const tally = new FieldsNotWritten();
+    // As probed: FieldDefinition lists an address, never its parts.
+    const target = targetDefinitions({ Account: ['BillingAddress', 'ShippingAddress'] });
+    const source = ['Name', 'BillingStreet', 'BillingCity', 'ShippingStreet', 'ShippingStateCode'];
+
+    tally.note(
+      'Account',
+      [
+        {
+          Name: 'A',
+          BillingStreet: '1 Main St',
+          BillingCity: 'Lyon',
+          ShippingStreet: '2 Side St',
+          ShippingStateCode: 'CA',
+        },
+      ],
+      // The billing address hidden whole; the shipping one shown, but for
+      // its state code: a target without state and country picklists, or a
+      // part hidden on its own, the describe does not say which.
+      write(source, ['Name', 'ShippingStreet'], ['Name', 'ShippingStreet', 'ShippingAddress']),
+    );
+    await tally.classify(target);
+
+    expect(tally.list().map(({ field, reason }) => [field, reason])).toEqual([
+      ['BillingCity', 'hidden'],
+      ['BillingStreet', 'hidden'],
+      ['ShippingStateCode', 'unclassified'],
+    ]);
+    expect(target.asked).toEqual([
+      "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Account' AND QualifiedApiName IN ('BillingAddress', 'ShippingAddress')",
+    ]);
+  });
+
+  it('names none of a person account’s fields of a row the target takes as a business account, whose write leaves them out for its kind', async () => {
+    const tally = new FieldsNotWritten();
+    const target = targetDefinitions({ Account: [] });
+    const asBusiness = { Name: 'Ada Example', IsPersonAccount: true, PersonEmail: 'a@x.invalid' };
+    const asPerson = { IsPersonAccount: true, PersonEmail: 'b@x.invalid', Region__pc: 'EMEA' };
+
+    tally.note('Account', [asBusiness, asPerson], {
+      ...write(['Name', 'PersonEmail', 'Region__pc'], ['Name'], ['Name']),
+      asBusiness: new Set([asBusiness]),
+    });
+    await tally.classify(target);
+
+    expect(tally.list().map(({ field, rows }) => [field, rows])).toEqual([
+      ['PersonEmail', 1],
+      ['Region__pc', 1],
+    ]);
+  });
+
+  it('counts the rows handed to the writer, round after round', () => {
+    const first = { Id: 'a' };
+    const second = { Id: 'b' };
+
+    expect(
+      rowsSentIn([{ cleaned: [{ source: first }] }, { cleaned: [{ source: second }] }]),
+    ).toEqual([first, second]);
+    expect(rowsSentIn([])).toEqual([]);
   });
 
   it('leaves a field unclassified, with the org’s answer, when the target refuses the read, and never throws for it', async () => {

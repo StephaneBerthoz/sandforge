@@ -104,13 +104,28 @@ const GRAPH: ForgeGraph = {
   estimatedDurationSeconds: 0,
 };
 
+/** The two orgs a test sets against each other: by default, those above. */
+interface Orgs {
+  source: FieldInfo[];
+  target: FieldInfo[];
+  defines: readonly string[];
+  rows: Record<string, FakeRow[]>;
+}
+
+const ORGS: Orgs = {
+  source: SOURCE_FIELDS,
+  target: TARGET_FIELDS,
+  defines: TARGET_DEFINES,
+  rows: SOURCE,
+};
+
 /**
  * A source holding the account above and a target that takes every record it
  * is sent, whose Tooling API answers `FieldDefinition` — or refuses it with
  * `refusal`. Each request either org is sent is counted and kept in order,
  * with the gate's turn among them.
  */
-function fakeOrgs(refusal?: string) {
+function fakeOrgs(refusal?: string, orgs: Orgs = ORGS) {
   const sent: Array<Record<string, unknown>> = [];
   const events: string[] = [];
   let requests = 0;
@@ -118,11 +133,11 @@ function fakeOrgs(refusal?: string) {
     describeFields: vi.fn(async (org: string, object: string) => {
       requests++;
       if (object !== 'Account') return [field('Id')];
-      return org === 'tgt' ? TARGET_FIELDS : SOURCE_FIELDS;
+      return org === 'tgt' ? orgs.target : orgs.source;
     }),
     queryRecords: vi.fn(async (org: string, soql: string) => {
       requests++;
-      return org === 'src' ? selectRows(SOURCE, soql) : [];
+      return org === 'src' ? selectRows(orgs.rows, soql) : [];
     }),
     queryTooling: vi.fn(async (org: string, soql: string) => {
       requests++;
@@ -133,7 +148,7 @@ function fakeOrgs(refusal?: string) {
       return names
         .split(', ')
         .map((quoted) => quoted.slice(1, -1))
-        .filter((name) => TARGET_DEFINES.includes(name))
+        .filter((name) => orgs.defines.includes(name))
         .map((name) => ({ QualifiedApiName: name }));
     }),
     insertRecords: vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) => {
@@ -244,6 +259,88 @@ describe('ForgeExecutor, the source’s fields the target takes no value of', ()
         unclassifiedBecause: 'INSUFFICIENT_ACCESS: FieldDefinition',
       },
       { objectApiName: 'Account', field: 'Score__c', reason: 'not-creatable', rows: 1 },
+    ]);
+  });
+
+  it('names the parts of an address field-level security hides from the user as hidden, by the address FieldDefinition lists where it lists none of its parts', async () => {
+    const address = ['BillingStreet', 'BillingCity', 'BillingPostalCode'];
+    const { deps, sent } = fakeOrgs(undefined, {
+      source: [field('Id'), field('Name'), ...address.map((name) => field(name))],
+      // The billing address hidden whole from the user the run writes as.
+      target: [field('Id'), field('Name')],
+      // As probed: FieldDefinition lists the address, never its parts.
+      defines: ['Id', 'Name', 'BillingAddress'],
+      rows: {
+        Account: [{ Id: ACCOUNT, Name: 'Acme', BillingStreet: '1 Main St', BillingCity: 'Lyon' }],
+      },
+    });
+
+    const summary = await new ForgeExecutor(deps).execute(
+      GRAPH,
+      'src',
+      'tgt',
+      () => undefined,
+      OF_THE_ACCOUNT,
+    );
+
+    expect(sent).toEqual([{ Name: 'Acme' }]);
+    expect(summary.fieldsNotWritten?.map(({ field, reason }) => [field, reason])).toEqual([
+      ['BillingCity', 'hidden'],
+      ['BillingStreet', 'hidden'],
+    ]);
+    expect(
+      deps.queryTooling.mock.calls.filter(([, soql]) => soql.includes('FieldDefinition')),
+    ).toEqual([
+      [
+        'tgt',
+        "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Account' AND QualifiedApiName IN ('BillingAddress')",
+      ],
+    ]);
+  });
+
+  it('names none of the fields of a person account the target, which has no person accounts, takes as a business account, whose write leaves them out for its kind', async () => {
+    const { deps, sent } = fakeOrgs(undefined, {
+      source: [
+        field('Id'),
+        field('Name'),
+        field('IsPersonAccount', { createable: false }),
+        field('PersonContactId', { createable: false }),
+        field('FirstName'),
+        field('LastName'),
+        field('PersonEmail'),
+        field('Region__pc'),
+        field('Legacy__c'),
+      ],
+      // No person accounts: none of their fields, nor PersonContactId.
+      target: [field('Id'), field('Name')],
+      defines: ['Id', 'Name'],
+      rows: {
+        Account: [
+          {
+            Id: ACCOUNT,
+            Name: 'Ada Example',
+            IsPersonAccount: true,
+            FirstName: 'Ada',
+            LastName: 'Example',
+            PersonEmail: 'ada@example.invalid',
+            Region__pc: 'EMEA',
+            Legacy__c: 'L-1',
+          },
+        ],
+      },
+    });
+
+    const summary = await new ForgeExecutor(deps).execute(
+      GRAPH,
+      'src',
+      'tgt',
+      () => undefined,
+      OF_THE_ACCOUNT,
+    );
+
+    expect(sent).toEqual([{ Name: 'Ada Example' }]);
+    expect(summary.fieldsNotWritten).toEqual([
+      { objectApiName: 'Account', field: 'Legacy__c', reason: 'absent', rows: 1 },
     ]);
   });
 

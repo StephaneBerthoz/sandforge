@@ -43,6 +43,19 @@ const PERSON_FIELD = /^(.+)__pc$/i;
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 /**
+ * A part of a standard address, after the prefix it shares with its address:
+ * `Billing` of `BillingCity`, none of a lead's `City`.
+ */
+const ADDRESS_PART =
+  /^(.*?)(Street|City|State|PostalCode|Country|StateCode|CountryCode|Latitude|Longitude|GeocodeAccuracy)$/;
+
+/** The parts an address has that a location, whose parts are its latitude and longitude, has not. */
+const ADDRESS_ONLY_PARTS = ['Street', 'City', 'State', 'PostalCode', 'Country'];
+
+/** The objects whose custom fields are an activity's, defined once for both. */
+const ACTIVITIES = new Set(['Task', 'Event']);
+
+/**
  * Names one statement asks `FieldDefinition` for at most, whatever the URI
  * leaves room for: each answers one row at most, so the whole answer fits
  * the first page of a query, which is all a Tooling read here takes.
@@ -61,35 +74,96 @@ export interface DefinitionsReader {
   tooling(soql: string): Promise<DefinitionsPage>;
 }
 
+/** Whether a field is a custom one: `__c`, a person account's `__pc`, or a part `__s` of a compound one. */
+export function isCustomField(field: string): boolean {
+  return CUSTOM_FIELD.test(field);
+}
+
 /**
  * Where `FieldDefinition` lists a custom field: under its object and name;
  * a part of a compound field under the field it is part of, which is listed
  * where its parts are not; a person account's field under the contact.
  * Undefined for a standard field, and for a name no statement may quote.
- *
- * Of another org's field (`fromAnotherOrg`), a standard field is asked under
- * its object too, and a person account's field under the account, which
- * lists it (`PersonEmail`, `Region__pc`) only where person accounts are on:
- * an org without them may hold the contact's field all the same.
  */
 export function definitionOf(
   objectApiName: string,
   field: string,
-  fromAnotherOrg = false,
 ): { entity: string; name: string } | undefined {
-  if (!FIELD_NAME.test(field)) return undefined;
-  if (!CUSTOM_FIELD.test(field)) {
-    return fromAnotherOrg ? { entity: objectApiName, name: field } : undefined;
-  }
+  if (!FIELD_NAME.test(field) || !CUSTOM_FIELD.test(field)) return undefined;
   const person = PERSON_FIELD.exec(field);
-  if (person) {
-    return fromAnotherOrg
-      ? { entity: objectApiName, name: field }
-      : { entity: CONTACT, name: `${person[1]}__c` };
-  }
+  if (person) return { entity: CONTACT, name: `${person[1]}__c` };
   const part = COMPOUND_PART.exec(field);
   if (part) return { entity: objectApiName, name: `${part[1]}__c` };
   return { entity: objectApiName, name: field };
+}
+
+/**
+ * The standard address a standard field is a part of — `BillingAddress` of
+ * `BillingCity`, `Address` of a lead's `City` — read from its name and the
+ * fields the source holds beside it. Undefined for a field whose name is no
+ * part's; null for one whose name is, where the source holds no street, city,
+ * state, postal code nor country of the same prefix: a `LastKnownLatitude`
+ * is a part of a location, and of which compound field is not known.
+ *
+ * `FieldDefinition` lists an address and never its parts: asked live, it
+ * listed no `BillingCity` on either org probed, a field every account has.
+ */
+export function standardAddressOf(
+  field: string,
+  sourceFields: ReadonlySet<string>,
+): string | null | undefined {
+  if (CUSTOM_FIELD.test(field)) return undefined;
+  const part = ADDRESS_PART.exec(field);
+  if (!part) return undefined;
+  const [, prefix, name] = part;
+  return ADDRESS_ONLY_PARTS.some((other) => other !== name && sourceFields.has(`${prefix}${other}`))
+    ? `${prefix}Address`
+    : null;
+}
+
+/** Where `FieldDefinition` is asked about a field, and whether its not listing it says anything. */
+interface Definition {
+  entity: string;
+  name: string;
+  /** Set where `FieldDefinition` not listing the name tells nothing, not yet probed. */
+  unlistedUntold?: true;
+}
+
+/**
+ * Where `FieldDefinition` is asked about a field of another org's describe,
+ * a clone's source's, the target asked:
+ * - a standard field under its object, as a custom one: the target may lack
+ *   the feature that gives it, and then does not list it (`CurrencyIsoCode`,
+ *   `RecordTypeId` without record types, as probed);
+ * - a part of a standard address under its address ({@link standardAddressOf});
+ * - a part of a compound custom field under the field it is part of;
+ * - a person account's field under the account, which lists `PersonEmail`
+ *   only where person accounts are on, and an activity's custom field under
+ *   its task or event: listed, each is hidden; not listed, it is untold, as
+ *   no probe has said where `FieldDefinition` lists them.
+ *
+ * Undefined where nothing can be asked: a name no statement may quote, or a
+ * part of a compound field whose compound is not known.
+ */
+function crossOrgDefinitionOf(
+  objectApiName: string,
+  field: string,
+  sourceFields: ReadonlySet<string>,
+): Definition | undefined {
+  if (!FIELD_NAME.test(field)) return undefined;
+  if (!CUSTOM_FIELD.test(field)) {
+    const address = standardAddressOf(field, sourceFields);
+    if (address === null) return undefined;
+    return { entity: objectApiName, name: address ?? field };
+  }
+  if (PERSON_FIELD.test(field)) {
+    return { entity: objectApiName, name: field, unlistedUntold: true };
+  }
+  const part = COMPOUND_PART.exec(field);
+  if (part) return { entity: objectApiName, name: `${part[1]}__c` };
+  return ACTIVITIES.has(objectApiName)
+    ? { entity: objectApiName, name: field, unlistedUntold: true }
+    : { entity: objectApiName, name: field };
 }
 
 /** How the fields gone from an object's describe came out. */
@@ -103,6 +177,13 @@ export interface FieldsGone {
   hidden: string[];
   /** Fields whose read of `FieldDefinition` the org refused, with its answer. */
   uncertain?: { fields: string[]; reason?: string };
+  /**
+   * Of another org's describe, the fields `FieldDefinition` cannot tell of:
+   * a part of a compound field whose compound is not known, a name no
+   * statement may quote, a person account's or an activity's custom field it
+   * does not list (see `crossOrgDefinitionOf`).
+   */
+  untold?: string[];
 }
 
 /** What changes how the fields gone are asked about. */
@@ -110,12 +191,12 @@ export interface FieldsGoneOptions {
   /**
    * The describe the fields are gone from is another org's — a clone's
    * source's, set against its target's — rather than this org's own of
-   * before: this org may never have had them. A standard field is then
-   * asked about too, the org perhaps without the feature that gives it
-   * (`CurrencyIsoCode`), and so is a person account's field under the
-   * account (see {@link definitionOf}).
+   * before: this org may never have had them. Every field is then asked
+   * about, standard ones too, as `crossOrgDefinitionOf` says; `sourceFieldsOf`
+   * gives the fields the source holds of an object, which tell the address a
+   * part of one is of.
    */
-  fromAnotherOrg?: boolean;
+  fromAnotherOrg?: { sourceFieldsOf: (objectApiName: string) => ReadonlySet<string> | undefined };
   /**
    * Whether an error the read throws is the caller's stop, which ends the
    * read rather than leaves its fields uncertain. Without it, nothing the
@@ -163,6 +244,8 @@ function definitionStatements(
 interface AskedDefinition {
   name: string;
   fields: Array<{ objectApiName: string; field: string }>;
+  /** Set where its not being listed tells nothing (`Definition.unlistedUntold`). */
+  unlistedUntold?: true;
 }
 
 /**
@@ -189,19 +272,29 @@ export async function fieldsGoneOf(
   const gone = new Map<string, FieldsGone>();
   // By the object `FieldDefinition` is asked of, by name in lower case.
   const asked = new Map<string, Map<string, AskedDefinition>>();
+  const across = options.fromAnotherOrg;
   for (const [objectApiName, fields] of missing) {
     const told: FieldsGone = { removed: [], hidden: [] };
     gone.set(objectApiName, told);
+    const sourceFields = across?.sourceFieldsOf(objectApiName) ?? new Set<string>();
     for (const field of fields) {
-      const definition = definitionOf(objectApiName, field, options.fromAnotherOrg === true);
+      const definition: Definition | undefined = across
+        ? crossOrgDefinitionOf(objectApiName, field, sourceFields)
+        : definitionOf(objectApiName, field);
       if (definition === undefined) {
-        told.hidden.push(field);
+        // Of this org's own describe, a standard field, which no one deletes.
+        if (across) (told.untold ??= []).push(field);
+        else told.hidden.push(field);
         continue;
       }
       const names = asked.get(definition.entity) ?? new Map<string, AskedDefinition>();
       asked.set(definition.entity, names);
       const key = definition.name.toLowerCase();
-      const of = names.get(key) ?? { name: definition.name, fields: [] };
+      const of: AskedDefinition = names.get(key) ?? {
+        name: definition.name,
+        fields: [],
+        ...(definition.unlistedUntold ? { unlistedUntold: true as const } : {}),
+      };
       names.set(key, of);
       of.fields.push({ objectApiName, field });
     }
@@ -229,7 +322,7 @@ export async function fieldsGoneOf(
         for (const name of statement.names) refused.set(name.toLowerCase(), reason);
       }
     }
-    for (const [key, { fields }] of names) {
+    for (const [key, { fields, unlistedUntold }] of names) {
       const reason = refused.get(key);
       for (const { objectApiName, field } of fields) {
         const told = gone.get(objectApiName);
@@ -241,6 +334,8 @@ export async function fieldsGoneOf(
           if (!held.reasons.includes(reason)) held.reasons.push(reason);
         } else if (listed.has(key)) {
           told.hidden.push(field);
+        } else if (unlistedUntold) {
+          (told.untold ??= []).push(field);
         } else {
           told.removed.push(field);
         }
@@ -250,6 +345,7 @@ export async function fieldsGoneOf(
   for (const [objectApiName, told] of gone) {
     told.removed.sort();
     told.hidden.sort();
+    told.untold?.sort();
     const held = uncertain.get(objectApiName);
     if (held !== undefined) {
       told.uncertain = {

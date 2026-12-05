@@ -46,7 +46,7 @@ import {
   isFileContentField,
 } from '@sandforge/shared';
 import { IdRemapper } from './IdRemapper.js';
-import { FieldsNotWritten, definitionsOfOrg } from './fieldsNotWritten.js';
+import { FieldsNotWritten, definitionsOfOrg, rowsSentIn } from './fieldsNotWritten.js';
 import {
   DUPLICATE_RULE_FALLBACK_OBJECTS,
   FORGE_BULK_MIN_ROWS,
@@ -1803,7 +1803,7 @@ export interface ExecutionSummary {
   encryptedFieldsLeftOut?: ForgeFieldsLeftOut[];
   /**
    * Per object and field, the fields the source lets the run write and the
-   * target does not, that rows written carried a value of, and why the target
+   * target does not, that rows sent carried a value of, and why the target
    * took none (`FieldsNotWritten`). Absent when there were none.
    */
   fieldsNotWritten?: ForgeFieldNotWritten[];
@@ -19798,16 +19798,6 @@ export class ForgeExecutor {
                 fieldRename['OwnerId'] === undefined,
             )
           : undefined;
-      // The fields these rows carry a value of that the target will take none
-      // of: named with why at the end of the run (`FieldsNotWritten`).
-      if (targetSets.ok) {
-        state.fieldsNotWritten.note(node.objectApiName, toWrite, {
-          source: createableSet,
-          creatable: targetSets.sets.creatable,
-          described: targetSets.sets.fields,
-          leftOut: (field) => excludedFields.has(field) || fieldRename[field] !== undefined,
-        });
-      }
       const cleanedRecords = cleanNodeRecords({
         objectApiName: node.objectApiName,
         records: toWrite,
@@ -20056,6 +20046,16 @@ export class ForgeExecutor {
           (fromTheSync.taken === 0 && rolesOfTheirOpportunity.linked === 0))
       ) {
         rounds.push({ records: recordsToInsert, cleaned: cleanedRecords });
+      }
+      // What the target takes none of in the rows sent: named at the run's end.
+      if (targetSets.ok) {
+        state.fieldsNotWritten.note(node.objectApiName, rowsSentIn(rounds), {
+          source: createableSet,
+          creatable: targetSets.sets.creatable,
+          described: targetSets.sets.fields,
+          leftOut: (field) => excludedFields.has(field) || fieldRename[field] !== undefined,
+          asBusiness: businessAccounts,
+        });
       }
 
       // The records created without a record type, counted as each goes in —

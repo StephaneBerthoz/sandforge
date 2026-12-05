@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 
-import { definitionOf, fieldsGoneOf, type DefinitionsPage } from './fieldDefinitions.js';
+import {
+  definitionOf,
+  fieldsGoneOf,
+  standardAddressOf,
+  type DefinitionsPage,
+} from './fieldDefinitions.js';
 
 /** How a stop of the read is told from a refusal of the org, as a caller's signal throws it. */
 class Stopped extends Error {}
@@ -199,6 +204,34 @@ describe('fieldsGoneOf: a field gone from the describe, deleted or hidden by fie
   });
 });
 
+/**
+ * The source's fields, as a clone's run holds them: an account with its
+ * billing address, a lead with its own, and a location none of whose parts
+ * an address has.
+ */
+const SOURCE_FIELDS: Record<string, ReadonlySet<string>> = {
+  Account: new Set([
+    'Name',
+    'Rating',
+    'CurrencyIsoCode',
+    'BillingStreet',
+    'BillingCity',
+    'BillingStateCode',
+    'BillingLatitude',
+    'LastKnownLatitude',
+    'PersonEmail',
+    'Region__pc',
+    'Due__c',
+  ]),
+  Lead: new Set(['LastName', 'Street', 'City', 'Latitude']),
+  Task: new Set(['Subject', 'Due__c']),
+};
+
+/** Asked of another org's describe, with the source's fields above. */
+const ACROSS = {
+  fromAnotherOrg: { sourceFieldsOf: (objectApiName: string) => SOURCE_FIELDS[objectApiName] },
+};
+
 describe('fieldsGoneOf from another org’s describe: what a clone’s target does not show of the source’s fields', () => {
   it('asks a standard field too, under its own object: one the target lists is hidden, one it does not is not there', async () => {
     const reader = definitionsReader({ Account: ['Rating'] });
@@ -206,7 +239,7 @@ describe('fieldsGoneOf from another org’s describe: what a clone’s target do
     const { gone, requests } = await fieldsGoneOf(
       reader,
       new Map([['Account', ['Rating', 'CurrencyIsoCode']]]),
-      { fromAnotherOrg: true },
+      ACROSS,
     );
 
     expect(gone.get('Account')).toEqual({ removed: ['CurrencyIsoCode'], hidden: ['Rating'] });
@@ -216,71 +249,126 @@ describe('fieldsGoneOf from another org’s describe: what a clone’s target do
     expect(requests).toBe(1);
   });
 
-  it('asks a person account’s field under the account itself, where a target without person accounts lists none, and a compound part under its field', async () => {
-    // The target holds the contact's field, and no person accounts: the
-    // account's copy of it is not there, whatever the contact lists.
-    const reader = definitionsReader({ Account: ['Site__c'], Contact: ['Region__c'] });
+  it('asks a part of a standard address under its address, which FieldDefinition lists where it never lists the part, once for all its parts', async () => {
+    // As probed: no BillingCity on either org, a field every account has.
+    const reader = definitionsReader({ Account: ['BillingAddress'], Lead: [] });
 
     const { gone } = await fieldsGoneOf(
       reader,
-      new Map([['Account', ['Region__pc', 'PersonEmail', 'Site__Latitude__s']]]),
-      { fromAnotherOrg: true },
+      new Map([
+        ['Account', ['BillingCity', 'BillingStateCode', 'BillingLatitude']],
+        ['Lead', ['City', 'Latitude']],
+      ]),
+      ACROSS,
     );
 
     expect(gone.get('Account')).toEqual({
-      removed: ['PersonEmail', 'Region__pc'],
-      hidden: ['Site__Latitude__s'],
+      removed: [],
+      hidden: ['BillingCity', 'BillingLatitude', 'BillingStateCode'],
     });
+    // A lead's address is its `Address`, which this target does not list.
+    expect(gone.get('Lead')).toEqual({ removed: ['City', 'Latitude'], hidden: [] });
     expect(reader.asked).toEqual([
-      "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Account' AND QualifiedApiName IN ('Region__pc', 'PersonEmail', 'Site__c')",
+      "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Account' AND QualifiedApiName IN ('BillingAddress')",
+      "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Lead' AND QualifiedApiName IN ('Address')",
     ]);
-    expect(definitionOf('Account', 'Region__pc', true)).toEqual({
-      entity: 'Account',
-      name: 'Region__pc',
-    });
-    expect(definitionOf('Account', 'Rating', true)).toEqual({ entity: 'Account', name: 'Rating' });
   });
 
-  it('for any fields gone, asks every field a statement may quote, and names each once', async () => {
+  it('leaves untold, and asks nothing of, a part of a standard compound field whose compound the source does not show, and a name no statement may quote', async () => {
+    const reader = definitionsReader({ Account: ['LastKnownAddress'] });
+
+    const { gone, requests } = await fieldsGoneOf(
+      reader,
+      new Map([['Account', ['LastKnownLatitude', 'Odd-Name']]]),
+      ACROSS,
+    );
+
+    expect(gone.get('Account')).toEqual({
+      removed: [],
+      hidden: [],
+      untold: ['LastKnownLatitude', 'Odd-Name'],
+    });
+    expect(requests).toBe(0);
+  });
+
+  it('asks a person account’s field under the account and an activity’s custom field under its task: listed, each is hidden; not listed, untold until probed, never absent', async () => {
+    const reader = definitionsReader({ Account: ['PersonEmail'], Task: [] });
+
+    const { gone } = await fieldsGoneOf(
+      reader,
+      new Map([
+        ['Account', ['PersonEmail', 'Region__pc', 'Due__c']],
+        ['Task', ['Due__c']],
+      ]),
+      ACROSS,
+    );
+
+    expect(gone.get('Account')).toEqual({
+      removed: ['Due__c'],
+      hidden: ['PersonEmail'],
+      untold: ['Region__pc'],
+    });
+    expect(gone.get('Task')).toEqual({ removed: [], hidden: [], untold: ['Due__c'] });
+    expect(reader.asked).toEqual([
+      "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Account' AND QualifiedApiName IN ('PersonEmail', 'Region__pc', 'Due__c')",
+      "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Task' AND QualifiedApiName IN ('Due__c')",
+    ]);
+  });
+
+  it('tells which standard address a field is a part of, by the parts the source holds beside it', () => {
+    const account = SOURCE_FIELDS.Account;
+    expect(standardAddressOf('BillingCity', account)).toBe('BillingAddress');
+    expect(standardAddressOf('BillingStateCode', account)).toBe('BillingAddress');
+    expect(standardAddressOf('BillingLatitude', account)).toBe('BillingAddress');
+    expect(standardAddressOf('City', SOURCE_FIELDS.Lead)).toBe('Address');
+    expect(standardAddressOf('LastKnownLatitude', account)).toBeNull();
+    expect(standardAddressOf('Rating', account)).toBeUndefined();
+    expect(standardAddressOf('Site__City__s', account)).toBeUndefined();
+  });
+
+  it('for any fields gone, never says absent what FieldDefinition cannot tell: a part of an address goes by its address, and each field is named once', async () => {
+    // FieldDefinition as probed: it may list an address, never its parts.
     const fieldArb = fc.constantFrom(
       'Rating',
+      'CurrencyIsoCode',
       'BillingCity',
+      'BillingLatitude',
+      'LastKnownLatitude',
       'PersonEmail',
-      'Due__c',
       'Region__pc',
-      'Site__Latitude__s',
+      'Due__c',
     );
     const caseArb = fc.record({
-      missing: fc.dictionary(
-        fc.constantFrom('Account', 'Contact'),
-        fc.uniqueArray(fieldArb, { minLength: 1, maxLength: 6 }),
-      ),
-      defined: fc.dictionary(
-        fc.constantFrom('Account', 'Contact'),
-        fc.subarray(['Rating', 'BillingCity', 'PersonEmail', 'Due__c', 'Region__pc', 'Site__c']),
-      ),
+      missing: fc.uniqueArray(fieldArb, { minLength: 1, maxLength: 8 }),
+      defined: fc.subarray([
+        'Rating',
+        'CurrencyIsoCode',
+        'BillingAddress',
+        'PersonEmail',
+        'Region__pc',
+        'Due__c',
+      ]),
     });
     await fc.assert(
       fc.asyncProperty(caseArb, async (drawn) => {
-        const reader = definitionsReader(drawn.defined);
-        const missing = new Map(Object.entries(drawn.missing));
+        const reader = definitionsReader({ Account: drawn.defined });
 
-        const { gone, requests } = await fieldsGoneOf(reader, missing, { fromAnotherOrg: true });
+        const { gone } = await fieldsGoneOf(reader, new Map([['Account', drawn.missing]]), ACROSS);
 
-        for (const [objectApiName, fields] of missing) {
-          const told = gone.get(objectApiName);
-          expect(told?.uncertain).toBeUndefined();
-          const listed = new Set(
-            (drawn.defined[objectApiName] ?? []).map((name) => name.toLowerCase()),
-          );
-          for (const field of fields) {
-            const asked = definitionOf(objectApiName, field, true);
-            expect(asked?.entity).toBe(objectApiName);
-            const hidden = listed.has((asked?.name ?? '').toLowerCase());
-            expect(hidden ? told?.hidden : told?.removed).toContain(field);
-          }
+        const told = gone.get('Account');
+        const named = [...(told?.removed ?? []), ...(told?.hidden ?? []), ...(told?.untold ?? [])];
+        expect(named.sort()).toEqual([...drawn.missing].sort());
+        expect(told?.uncertain).toBeUndefined();
+        const defined = new Set(drawn.defined);
+        for (const field of told?.removed ?? []) {
+          // Said absent only when the name asked is one the org would list.
+          const asked = standardAddressOf(field, SOURCE_FIELDS.Account) ?? field;
+          expect(defined.has(asked)).toBe(false);
+          expect(['Region__pc', 'LastKnownLatitude']).not.toContain(field);
         }
-        expect(requests).toBe(missing.size);
+        for (const field of told?.hidden ?? []) {
+          expect(defined.has(standardAddressOf(field, SOURCE_FIELDS.Account) ?? field)).toBe(true);
+        }
       }),
       { numRuns: 200 },
     );

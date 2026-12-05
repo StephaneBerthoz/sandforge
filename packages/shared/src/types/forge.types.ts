@@ -2280,20 +2280,24 @@ export interface ForgeFieldsLeftOut {
  * source letting the run write it:
  *
  * - `absent`: the target does not define the field — the Tooling API's
- *   `FieldDefinition` does not list it there;
+ *   `FieldDefinition` does not list it there, or, of a part of a standard
+ *   address, the address it is a part of;
  * - `hidden`: the target defines it, and field-level security hides it from
  *   the user the run writes as, whose describe leaves it out;
  * - `not-creatable`: that user's describe lists it, read only: field-level
  *   security grants no Edit, or the target computes it (a formula);
  * - `unclassified`: the target's describe leaves it out, and the read of
  *   `FieldDefinition` did not say which of the first two it is: the org
- *   refused it, or the run ended before it.
+ *   refused it, the run ended before it, or it cannot tell — a part missing
+ *   from an address the target shows, a part of a compound field whose
+ *   compound is not known, a person account's or an activity's custom field
+ *   it does not list.
  */
 export type ForgeFieldNotWrittenReason = 'absent' | 'hidden' | 'not-creatable' | 'unclassified';
 
 /**
  * A field of an object the source lets the run write and the target does not,
- * that rows the run wrote carried a value of: left out of every one of them.
+ * that rows the run sent carried a value of: left out of every one of them.
  * Pushed to a scratch org without the permission set that grants them,
  * custom fields went so, the clone a success and every one of them empty.
  */
@@ -2304,7 +2308,7 @@ export interface ForgeFieldNotWritten {
   field: string;
   /** Why the target took none of its values. */
   reason: ForgeFieldNotWrittenReason;
-  /** Rows the run wrote, or would write, that carried a value of it. */
+  /** Rows the run sent, or a dry run would send, that carried a value of it: written or refused alike. */
   rows: number;
   /** Of an `unclassified` field, the org's answer to the read of `FieldDefinition`, when it gave one. */
   unclassifiedBecause?: string;
@@ -3271,7 +3275,7 @@ export interface ForgeExecutionResult {
   encryptedFieldsLeftOut?: ForgeFieldsLeftOut[];
   /**
    * Per object and field, the fields the source lets the run write and the
-   * target does not, that rows it wrote carried a value of, and why the target
+   * target does not, that rows it sent carried a value of, and why the target
    * took none. Absent when there were none, and from runs recorded before it
    * was kept.
    */
