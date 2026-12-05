@@ -24,8 +24,9 @@
  * {@link TIED_DEFAULT_FIELDS} unless told. So once its own refusals are
  * passed, a read and an update ask the real org's describes
  * (`realDescribes.ts`) whether the org would take them; unless told
- * (`describes`), it counts what the org would refuse and answers as before,
- * and told `refuse`, it refuses as the org does.
+ * (`describes`), it counts what the org would refuse and answers as before;
+ * told `refuse`, it refuses as the org does, and gives an object it was told
+ * no columns of those of its defaults the real one keeps.
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -34,6 +35,7 @@ import { compositeOver } from './compositeOver.js';
 import {
   asTheOrg,
   readRefusal,
+  realColumns,
   writeAsTheOrg,
   type RealDescribesOptions,
 } from './realDescribes.js';
@@ -117,9 +119,18 @@ function connOf(
   user: string,
   describes: RealDescribesOptions,
 ) {
+  /**
+   * The columns an object keeps beside its lookups: as told, or the defaults,
+   * those of them the real object keeps when told to refuse as the org does.
+   */
+  const columnsOf = (object: string): readonly string[] =>
+    shapes.get(object)?.fields ??
+    (describes.mode === 'refuse'
+      ? realColumns(object, TIED_DEFAULT_FIELDS, describes.functions)
+      : TIED_DEFAULT_FIELDS);
   const fieldsOf = (object: string): string[] => {
     const shape = shapes.get(object) ?? {};
-    return [...(shape.fields ?? TIED_DEFAULT_FIELDS), ...Object.keys(shape.references ?? {})];
+    return [...columnsOf(object), ...Object.keys(shape.references ?? {})];
   };
   const answer = (soql: string, scanAll: boolean) => {
     const parts = /^SELECT (.+?) FROM (\w+)(?: WHERE (.+?))?( ORDER BY Id)?(?: LIMIT (\d+))?$/.exec(
@@ -241,7 +252,7 @@ function connOf(
         createable: true,
         updateable: true,
         fields: [
-          ...(shape.fields ?? TIED_DEFAULT_FIELDS).map((name) => ({
+          ...columnsOf(object).map((name) => ({
             name,
             label: name,
             type: name.endsWith('ById') ? 'reference' : name === 'Id' ? 'id' : 'string',

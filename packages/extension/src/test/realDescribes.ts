@@ -35,7 +35,10 @@
  * wherever the object holds the text.
  *
  * A fake org consults it in one of two modes. In `refuse`, it answers the
- * org's refusal. In `survey`, the mode of every fake org unless a test says
+ * org's refusal, and describes an object it gives default columns with those
+ * the real one keeps ({@link realColumns}): a module that decides from a
+ * describe — no creator, no read by creator — decides as on a real org. In
+ * `survey`, the mode of every fake org unless a test says
  * otherwise, it answers as it did and counts what the org would have refused,
  * against the test file it served (`surveyed`), and, when
  * `SANDFORGE_DESCRIBES_SURVEY` names a file, adds a line there for each: what
@@ -366,6 +369,23 @@ export function writeRefusal(
       `Unable to create/update fields: ${readOnly.join(', ')}. Please check the security ` +
       'settings of this field and verify that it is read/write for your profile or permission set.',
   };
+}
+
+/**
+ * Of `columns`, those the real object keeps, in their order: what a fake org
+ * that gives every object the same columns describes an object with, once
+ * told to answer as the org does. All of them for an object the catalogue
+ * does not hold; a custom column always.
+ */
+export function realColumns(
+  object: string,
+  columns: readonly string[],
+  functions: Partial<OrgFunctions> = {},
+): string[] {
+  const found = heldObject(object);
+  if (!found) return [...columns];
+  const org = { ...EVERY_FUNCTION, ...functions };
+  return columns.filter((column) => !judged(column) || fieldOf(found, column, org) !== undefined);
 }
 
 /** The test file running now, from the package's folder, with `/`; `unknown` outside a test. */

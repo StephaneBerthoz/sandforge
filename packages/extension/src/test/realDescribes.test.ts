@@ -288,6 +288,49 @@ describe('the fake orgs, told to refuse as the org does', () => {
     });
   });
 
+  it('a tied org describes an object it was given no columns for with those of its defaults the real one keeps', async () => {
+    const org = tiedTargetOrg(USER, { describes: { mode: 'refuse' } });
+    org.shape('ContentDocumentLink', {});
+    org.shape('FeedItem', {});
+    org.shape('Thing__c', {});
+    org.shape('Task', { fields: ['Id', 'Subject', 'CreatedById'] });
+    const names = async (object: string): Promise<string[]> =>
+      ((await org.conn.describe(object)).fields as Array<{ name: string }>).map(({ name }) => name);
+
+    expect(await names('ContentDocumentLink')).toEqual(['Id', 'SystemModstamp']);
+    expect(await names('FeedItem')).toEqual([
+      'Id',
+      'CreatedById',
+      'CreatedDate',
+      'LastModifiedDate',
+      'SystemModstamp',
+    ]);
+    expect(await names('Thing__c')).toEqual([
+      'Id',
+      'Name',
+      'CreatedById',
+      'CreatedDate',
+      'LastModifiedDate',
+      'LastModifiedById',
+      'SystemModstamp',
+    ]);
+    expect(await names('Task')).toEqual(['Id', 'Subject', 'CreatedById']);
+    await expect(
+      org.conn.query('SELECT Id, SystemModstamp FROM ContentDocumentLink'),
+    ).resolves.toMatchObject({ totalSize: 0 });
+  });
+
+  it('a tied org left to survey keeps describing every object with its defaults', async () => {
+    const org = tiedTargetOrg(USER);
+    org.shape('ContentDocumentLink', {});
+
+    const described = await org.conn.describe('ContentDocumentLink');
+
+    expect((described.fields as Array<{ name: string }>).map(({ name }) => name)).toContain(
+      'CreatedById',
+    );
+  });
+
   it("a tied org's update refuses a field the object never lets a user write", async () => {
     const org = tiedTargetOrg(USER, { describes: { mode: 'refuse' } });
     org.shape('Account', {});
