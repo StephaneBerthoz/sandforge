@@ -624,11 +624,11 @@ describe('a clone of the whole org that copies a sample of it', () => {
     const { executor } = orgs(source);
     const gate: ForgeWriteBoundary[] = [];
     const keepAt = join(plansDir(), 'rules');
-    // 134 left, 100 kept for the day, 2 for the deliverability: 32. Every
-    // record by jobs, a job of each object: 32. By REST: 34.
+    // 136 left, 100 kept for the day, 2 for the deliverability: 34. Every
+    // record by jobs, a job of each object: 34. By REST: 36.
     const budget: SampleBudgetTerms = {
       ...budgetOf(1_000_000),
-      requests: sampleRequestsBoundOf({ requests: { max: 1_000, remaining: 134 } }),
+      requests: sampleRequestsBoundOf({ requests: { max: 1_000, remaining: 136 } }),
     };
 
     await executor.execute(

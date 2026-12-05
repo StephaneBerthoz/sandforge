@@ -281,10 +281,10 @@ describe('the write budget of a clone of the whole org, one part of the model of
         remaining: 50,
       },
     });
-    expect(budget.stop?.message).toMatch(/^The run takes about 75 API requests, and TGT-SB has 50/);
+    expect(budget.stop?.message).toMatch(/^The run takes about 78 API requests, and TGT-SB has 50/);
     expect(ForgeRunGateError.of(defined(budget.stop)).stop).toEqual({
       code: API_BUDGET_EXCEEDED,
-      api: { kind: 'requests', org: 'target', estimate: 75, remaining: 50 },
+      api: { kind: 'requests', org: 'target', estimate: 78, remaining: 50 },
     });
   });
 

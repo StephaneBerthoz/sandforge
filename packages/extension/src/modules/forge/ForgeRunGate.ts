@@ -1202,9 +1202,14 @@ function forgeWriteRequests(objectApiName: string, rows: number, bulk: ForgeBulk
  * Asked live (13/11), a clone of 157 records of 19 objects, all by REST,
  * sent the target about 147 requests past what its dry run had, where its
  * gate priced 87, the checkpoint first's 64 among them: some 60 the price
- * left out, about three an object written. Four are taken.
+ * left out, about three an object written. Four were taken; five are, for
+ * the read of `FieldDefinition` a clone sends the target at its end, a
+ * statement for each object whose rows carry a field the target does not
+ * show (`FieldsNotWritten`): read page by page, the rows are not in hand at
+ * the gate, and the read comes after it. A target the source's fields are
+ * hidden from is asked about nearly every object.
  */
-export const WHOLE_ORG_TARGET_READS_PER_OBJECT = 4;
+export const WHOLE_ORG_TARGET_READS_PER_OBJECT = 5;
 
 /**
  * The requests a clone of the whole org sends the source as it reads an
