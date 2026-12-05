@@ -58,8 +58,12 @@ export interface InventoryObject {
   notRecounted?: number;
 }
 
-/** A command of the `sandforge` package that takes a run back. */
-export type InventoryTool = 'seed' | 'sync' | 'clone' | 'frozen' | 'users' | 'env' | 'cleanup';
+/**
+ * A command of the `sandforge` package that takes a run back: `audit` takes
+ * back the assignments of a mute that no longer holds (`--release-mute`).
+ */
+export type InventoryTool =
+  'seed' | 'sync' | 'clone' | 'frozen' | 'users' | 'env' | 'cleanup' | 'audit';
 
 /** How a row is taken back, by its module's own removal: never all at once. */
 export interface InventoryTakeBack {
@@ -71,9 +75,10 @@ export interface InventoryTakeBack {
   /** The page of the panel whose list takes it back: a run of the panel. */
   page?: 'seed' | 'sync' | 'forge' | 'frozen';
   /**
-   * Why nothing takes it back from here: it is running; it is a mute's
-   * assignments, which the next run that mutes the org's automation takes
-   * back; it wrote before a refresh, which took it all.
+   * Why nothing takes it back from here: it is running; it wrote before a
+   * refresh, which took it all. `nextMute`, a mute's assignments left to the
+   * next run that mutes the org's automation, is said by an inventory of
+   * before `sandforge audit --left --release-mute` took them back.
    */
   none?: 'running' | 'nextMute' | 'beforeRefresh';
 }
@@ -119,6 +124,13 @@ export interface InventoryRow {
   runs?: InventoryRow[];
   /** Of a run of `sandforge users` a removal took back in part: how it ended, and the changes it kept. */
   lastRemoval?: { status: string; kept: number };
+  /**
+   * Of a Seed or Sync run that stopped during a REST call: the call's object,
+   * its rows and when it went, by this machine's clock. What the org took of
+   * it is in no file, and `--sweep-list` shows what the run's user created
+   * then; once a sweep, or its listing, has looked, the run names it no more.
+   */
+  inFlightCall?: { objectApiName: string; rows: number; at: string };
   takeBack: InventoryTakeBack;
 }
 
