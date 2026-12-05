@@ -201,6 +201,7 @@ git clone https://github.com/StephaneBerthoz/sandforge.git
 cd sandforge
 pnpm install
 pnpm build
+(cd packages/webview && npx playwright install chromium)
 pnpm package
 ```
 
