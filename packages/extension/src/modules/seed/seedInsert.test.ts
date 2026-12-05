@@ -3,14 +3,17 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  MAY_HAVE_BEEN_WRITTEN,
   seedInsert,
   STREAMING_THRESHOLD,
   type SeedInsertConnection,
   type SeedInsertDeps,
 } from './seedInsert.js';
-import { nodeSeedRunCreations } from './SeedRunCreations.js';
+import { nodeSeedRunCreations, SEED_RUNS_DIR } from './SeedRunCreations.js';
+import { nodeSyncRunCreations } from '../sync/SyncRunCreations.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import type { BulkJobHandle, BulkJobRecordResult } from '../../core/engine/BulkApiExecutor.js';
 import { lockedParentOrg, type LockedParentOrg } from '../../test/lockedParentOrg.js';
 
@@ -530,14 +533,15 @@ describe('the write path of a seed, into a target whose trigger passes a Salesfo
     // Each answer in the place of its record, the held rows' included.
     expect(answer.rows).toHaveLength(200);
     expect(answer.rows?.every((row) => row.id !== undefined)).toBe(true);
-    expect(answer.notes).toEqual([
+    // The object's whole account, apart from what this insert alone says.
+    expect(answer.limitNotes).toEqual([
       'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 100 at a time, ' +
         '3 calls more.',
     ]);
-    expect(logged).toContain(
-      '[WARN] seed:execute op-1: Account: Ledger_Trigger hit Too many SOQL queries on a call of ' +
-        '200 — sending a record on its own, then smaller calls',
-    );
+    expect(answer.notes).toBeUndefined();
+    expect(logged).toEqual([
+      '[WARN] seed:execute op-1: Account: Ledger_Trigger hit Too many SOQL queries on a call of 200',
+    ]);
   });
 
   it('sends the next records of the object at the size the limit called for, from their first call', async () => {
@@ -550,13 +554,13 @@ describe('the write path of a seed, into a target whose trigger passes a Salesfo
 
     expect(org.restCalls).toEqual([200, 1, 100, 99, 100, 100, 50]);
     expect(second.successIds).toHaveLength(200);
-    // The calls of the whole run, the note growing with them.
-    expect(second.notes).toEqual([
+    // The calls of the whole run, in place of what the first insert said.
+    expect(second.limitNotes).toEqual([
       'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 100 at a time, ' +
         '4 calls more.',
     ]);
     // An object no limit refused says nothing of it.
-    expect(other.notes).toBeUndefined();
+    expect(other.limitNotes).toBeUndefined();
   });
 
   it('keeps each call before it goes and answers it before the next, so a run cut during a smaller call names that call', async () => {
@@ -626,8 +630,9 @@ describe('the write path of a seed, into a target whose trigger passes a Salesfo
     expect(org.restCalls).toEqual([200, 1, 100, 99, 50]);
     expect(answer.successIds).toHaveLength(151);
     expect(answer.errors).toHaveLength(99);
-    expect(answer.errors.every((error) => error === 'socket hang up')).toBe(true);
-    expect(answer.rows?.slice(101, 200).every((row) => row.error === 'socket hang up')).toBe(true);
+    const uncertain = `socket hang up — ${MAY_HAVE_BEEN_WRITTEN}`;
+    expect(answer.errors.every((error) => error === uncertain)).toBe(true);
+    expect(answer.rows?.slice(101, 200).every((row) => row.error === uncertain)).toBe(true);
   });
 
   it('never splits a call that threw with a limit in its words: nothing says which of its records the org wrote', async () => {
@@ -644,12 +649,12 @@ describe('the write path of a seed, into a target whose trigger passes a Salesfo
 
     expect(org.restCalls).toEqual([150]);
     expect(answer.errors).toHaveLength(150);
-    expect(answer.notes).toBeUndefined();
+    expect(answer.limitNotes).toBeUndefined();
   });
 
   it('leaves refused for the limit, and says why, what the requests the org has left allow no smaller call for', async () => {
     const org = limitOrg();
-    const { insert } = limitWriter(org, { splitAllowance: 0 });
+    const { insert, logged } = limitWriter(org, { splitAllowance: 0 });
 
     const answer = await insert('org', 'Account', records(200), 200);
 
@@ -657,9 +662,14 @@ describe('the write path of a seed, into a target whose trigger passes a Salesfo
     expect(answer.successIds).toEqual([]);
     expect(answer.errors).toHaveLength(200);
     expect(answer.errors[0]).toContain('Too many SOQL queries');
-    expect(answer.notes).toEqual([
+    expect(answer.limitNotes).toEqual([
       'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200.',
       '200 not sent in smaller calls: what the org has left today allowed the run none.',
+    ]);
+    // The log says the refusal, and promises no record on its own the
+    // allowance does not pay for.
+    expect(logged).toEqual([
+      '[WARN] seed:execute op-1: Account: Ledger_Trigger hit Too many SOQL queries on a call of 200',
     ]);
   });
 
@@ -672,11 +682,13 @@ describe('the write path of a seed, into a target whose trigger passes a Salesfo
 
     expect(org.restCalls).toEqual([200, 1, 1]);
     expect(answer.errors).toHaveLength(200);
-    expect(answer.notes?.[0]).toBe(
+    expect(answer.limitNotes?.[0]).toBe(
       'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200, and 2 records sent on ' +
         'their own were refused too: not sent in smaller calls, 2 calls more.',
     );
-    expect(answer.notes?.[1]).toMatch(/^Not sent in smaller calls: records of the same object/);
+    expect(answer.limitNotes?.[1]).toMatch(
+      /^Not sent in smaller calls: records of the same object/,
+    );
   });
 
   it('stops before its next smaller call once the run is cancelled, the records refused for the limit counted as refused', async () => {
@@ -697,5 +709,210 @@ describe('the write path of a seed, into a target whose trigger passes a Salesfo
     expect(answer.errors).toHaveLength(99);
     expect(answer.rows).toHaveLength(200);
     expect(answer.rows?.slice(101).every((row) => row.error?.includes('Too many SOQL'))).toBe(true);
+  });
+});
+
+describe('the write path of a seed, a REST call that threw', () => {
+  /** An error as jsforce's `HttpApiError` carries one: the code on `errorCode` and on `name`. */
+  function apiError(errorCode: string): Error {
+    return Object.assign(new Error(`${errorCode}: the org refused the call`), {
+      name: errorCode,
+      errorCode,
+    });
+  }
+
+  /** A socket error as node-fetch hands it on, with the system error's code. */
+  function fetchError(code: string): Error {
+    return Object.assign(new Error(`request to the org failed, reason: ${code}`), {
+      name: 'FetchError',
+      type: 'system',
+      code,
+      errno: code,
+    });
+  }
+
+  /**
+   * What a call throws, what it left in the org (`whatTheWriteLeft`) and how
+   * many times the panel's retry sends it: cut once it was out, sent once;
+   * refused by the edge before the org had it, once; refused whole by the
+   * org under a code of its own, which wrote nothing, tried again.
+   */
+  const THROWN: ReadonlyArray<{
+    what: string;
+    error: Error;
+    left: ReturnType<typeof whatTheWriteLeft>;
+    sends: number;
+  }> = [
+    {
+      what: 'a reset once out',
+      error: fetchError('ECONNRESET'),
+      left: 'may-have-written',
+      sends: 1,
+    },
+    {
+      what: 'a socket hang up',
+      error: new Error('socket hang up'),
+      left: 'may-have-written',
+      sends: 1,
+    },
+    {
+      what: 'a timeout',
+      error: Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' }),
+      left: 'may-have-written',
+      sends: 1,
+    },
+    { what: 'a 502', error: apiError('ERROR_HTTP_502'), left: 'may-have-written', sends: 1 },
+    { what: 'a 504', error: apiError('ERROR_HTTP_504'), left: 'may-have-written', sends: 1 },
+    { what: 'a 503', error: apiError('ERROR_HTTP_503'), left: 'not-received', sends: 1 },
+    { what: 'unavailable', error: apiError('SERVER_UNAVAILABLE'), left: 'not-written', sends: 4 },
+    {
+      what: 'running too long',
+      error: apiError('REQUEST_RUNNING_TOO_LONG'),
+      left: 'not-written',
+      sends: 4,
+    },
+    { what: 'a session', error: apiError('INVALID_SESSION_ID'), left: 'not-written', sends: 4 },
+    { what: 'a lock', error: apiError('UNABLE_TO_LOCK_ROW'), left: 'not-written', sends: 4 },
+    {
+      what: 'the day spent',
+      error: apiError('REQUEST_LIMIT_EXCEEDED'),
+      left: 'request-limit',
+      sends: 4,
+    },
+  ];
+
+  /** An org whose every REST call throws `error`, with what it was told of each call. */
+  function throwingOrg(error: Error) {
+    const sent: number[] = [];
+    const told: string[] = [];
+    const conn: SeedInsertConnection = {
+      sobject: () => ({
+        create: async (records) => {
+          sent.push(records.length);
+          throw error;
+        },
+      }),
+      query: async () => ({ records: [] }),
+      bulk2: {
+        createJob: () => {
+          throw new Error('a seed under the threshold opens no job');
+        },
+      },
+    };
+    const insert = seedInsert({
+      conn,
+      bulkThreshold: 200,
+      bulkManager: new BulkApiManager(5),
+      // Tried again as the panel tries a call, its waits made short.
+      retry: new RetryableOperation({
+        retryConfig: { maxRetries: 3, initialDelay: 1, maxDelay: 1, jitter: false },
+      }),
+      signal: new AbortController().signal,
+      label: 'seed:execute op-1',
+      log: () => {},
+      onProgress: () => {},
+      calls: {
+        sending: (object, rows) => told.push(`sending ${object} ${rows}`),
+        answered: (object, ids) => told.push(`answered ${object} ${ids.length}`),
+      },
+    });
+    return { insert, sent, told };
+  }
+
+  it('sends once a call that broke where it may have written, whatever the retry; one the org refused whole may go again', async () => {
+    for (const { what, error, left, sends } of THROWN) {
+      const org = throwingOrg(error);
+
+      const answer = await org.insert('org', 'Account', records(3), 200);
+
+      expect(whatTheWriteLeft(error), what).toBe(left);
+      expect(org.sent, what).toEqual(Array.from({ length: sends }, () => 3));
+      expect(answer.successIds, what).toEqual([]);
+      expect(answer.errors, what).toHaveLength(3);
+    }
+    // What may have written is never sent twice.
+    expect(THROWN.filter(({ left, sends }) => left === 'may-have-written' && sends !== 1)).toEqual(
+      [],
+    );
+  });
+
+  it('leaves a call that may have written under way, its records saying the org may hold them; one refused whole is answered with nothing created', async () => {
+    const cut = throwingOrg(fetchError('ECONNRESET'));
+    const refused = throwingOrg(apiError('UNABLE_TO_LOCK_ROW'));
+
+    const uncertain = await cut.insert('org', 'Account', records(3), 200);
+    await refused.insert('org', 'Account', records(3), 200);
+
+    expect(cut.told).toEqual(['sending Account 3']);
+    expect(uncertain.errors).toEqual(
+      Array.from(
+        { length: 3 },
+        () => `request to the org failed, reason: ECONNRESET — ${MAY_HAVE_BEEN_WRITTEN}`,
+      ),
+    );
+    expect(refused.told).toEqual(['sending Account 3', 'answered Account 0']);
+  });
+
+  it('names in the run’s file a call that may have written, as a run cut short after it, until a sweep settles it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'seed-insert-cut-'));
+    try {
+      const runs = nodeSeedRunCreations(dir);
+      const recorder = runs.recorder({ runId: 'op-cut', targetOrgId: 'org-target' });
+      let calls = 0;
+      const insert = seedInsert({
+        conn: {
+          sobject: () => ({
+            create: async (rows) => {
+              calls++;
+              // The first call goes; the second breaks once out.
+              if (calls > 1) throw fetchError('ECONNRESET');
+              return rows.map((_, i) => ({
+                success: true,
+                id: `001${String(i + 1).padStart(12, '0')}AAA`,
+              }));
+            },
+          }),
+          query: async () => ({ records: [] }),
+          bulk2: {
+            createJob: () => {
+              throw new Error('a seed under the threshold opens no job');
+            },
+          },
+        },
+        bulkThreshold: 200,
+        bulkManager: new BulkApiManager(5),
+        retry: new RetryableOperation({ retryConfig: { maxRetries: 0 } }),
+        signal: new AbortController().signal,
+        label: 'seed:execute op-1',
+        log: () => {},
+        onProgress: () => {},
+        calls: {
+          sending: (object, rows) => recorder.sending(object, rows),
+          answered: (object, ids) => recorder.answered(object, ids),
+        },
+      });
+
+      await insert('org', 'Account', records(2), 200);
+      await insert('org', 'Contact', records(7), 200);
+
+      // Read as `sandforge seed --remove` reads the run, no end to it.
+      await vi.waitFor(async () => {
+        const kept = await runs.get('op-cut');
+        expect(kept?.inFlight).toMatchObject({ objectApiName: 'Contact', rows: 7 });
+        expect(kept?.created.map((object) => object.objectApiName)).toEqual(['Account']);
+      });
+      // A sweep that looked through its window settles it, as for a call a
+      // killed run was making.
+      const call = (await runs.get('op-cut'))!.inFlight!;
+      await nodeSyncRunCreations(dir, SEED_RUNS_DIR).settleInFlight(
+        'op-cut',
+        call,
+        'sweep-list',
+        new Date().toISOString(),
+      );
+      expect((await runs.get('op-cut'))?.inFlight).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

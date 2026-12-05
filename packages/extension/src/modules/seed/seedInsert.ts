@@ -32,8 +32,11 @@
  * object. Every call more than calls of `batchSize` would have taken is paid
  * out of the run's allowance (`SeedInsertDeps.splitAllowance`), and the
  * object's result says who hit what, the size it went at and the calls it
- * cost. A call that threw may have written: none of its records is sent
- * again, whatever its words.
+ * cost. A call that threw once its tries were spent — the retry tries again
+ * only the codes the org answers when it refused the call whole — may have
+ * written: none of its records is sent again, whatever its words. One that
+ * broke once it was out (`whatTheWriteLeft`) is left under way in the run's
+ * file, and its records say the org may hold them.
  */
 
 import {
@@ -70,6 +73,7 @@ import {
   withStillLockedNote,
 } from '../../core/engine/lockedRows.js';
 import type { RetryableOperation } from '../../core/engine/RetryableOperation.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import {
   bulkSaveErrorDetail,
   recordErrorText,
@@ -83,6 +87,17 @@ import {
 
 /** Records of one object past which the write goes as one job uploaded a chunk at a time. */
 export const STREAMING_THRESHOLD = 10_000;
+
+/**
+ * What a record of a REST call that threw where it may have written is told,
+ * after what it threw (`whatTheWriteLeft`): a connection reset or a timeout
+ * once the call was out, the edge saying the org failed it (502, 504).
+ */
+export const MAY_HAVE_BEEN_WRITTEN =
+  'The call was sent and its answer never came back: the org may hold this record, and whether ' +
+  'it does is unknown. Counted as failed and never sent again, it is not among the records the ' +
+  "run names as created, which its removal takes back; a sweep of the run's window shows what " +
+  'its user created.';
 
 /** The most records one REST call takes: the records refused for a lock go again so. */
 const REST_CALL_MAX = SF_LIMITS.REST_API_BATCH_SIZE;
@@ -240,19 +255,6 @@ function limitOf(row: InsertedRow | undefined): GovernorLimitCause | undefined {
   return limitCauseOf(row.errorDetails.map((detail) => detail.message));
 }
 
-/** Whether `before` and `after` say the same of a key: nothing of it moved. */
-function sameReport(before: SmallerCalls | undefined, after: SmallerCalls | undefined): boolean {
-  if (before === undefined || after === undefined) return before === after;
-  return (
-    before.to === after.to &&
-    before.rows === after.rows &&
-    before.extraCalls === after.extraCalls &&
-    before.alone === after.alone &&
-    before.notSplit === after.notSplit &&
-    before.keptWhole === after.keptWhole
-  );
-}
-
 /**
  * What an object's result says of the calls a limit of the target's
  * automation refused, over the run so far: which trigger hit which limit on
@@ -261,6 +263,8 @@ function sameReport(before: SmallerCalls | undefined, after: SmallerCalls | unde
  * record refused though sent on its own, what to fix. Nothing when no record
  * of it was settled after a refusal. As a removal says them
  * (`deleteLimitNotes`), its object named first, as the object's other notes.
+ * Given with every insert of the object as its whole account
+ * (`InsertResult.limitNotes`), which the object's result says once.
  */
 function limitNotesOf(report: SmallerCalls, splitting: LimitSplitting): string[] {
   if (report.rows + report.alone + report.notSplit + report.keptWhole === 0) return [];
@@ -412,10 +416,21 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           }
           // The whole call is lost, not one record: the errors are what
           // SeedOrchestrator reports as recordsFailed, so a single one made
-          // a 180-record wipe-out read as "1 failed". It threw, and may have
-          // written: its records carry no answer of their own, which no
+          // a 180-record wipe-out read as "1 failed". It threw once its tries
+          // were spent: its records carry no answer of their own, which no
           // limit is read from, and none of them goes again.
           const failMsg = retryResult.error?.message ?? 'Insert failed after retries';
+          if (whatTheWriteLeft(retryResult.error) === 'may-have-written') {
+            // Sent, and its answer never came back: the org may hold any of
+            // its records. Not answered "nothing created" — the run's file
+            // keeps the call under way, as Forge keeps one, and a run cut
+            // short now names it — and each record says it may be there.
+            return {
+              answers: batch.map((): InsertedRow => ({
+                error: `${failMsg} — ${MAY_HAVE_BEEN_WRITTEN}`,
+              })),
+            };
+          }
           // Answered as Sync's writer answers a call that failed: with nothing created.
           deps.calls?.answered(objectApiName, []);
           return { answers: batch.map((): InsertedRow => ({ error: failMsg })) };
@@ -437,12 +452,14 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
             };
           });
         },
+        // The refusal alone: what follows it — a record on its own, smaller
+        // calls, or none when the allowance pays for none — is the object's
+        // result's to say.
         onFirstRefusal: (report) =>
           deps.log(
             `[WARN] ${label}: ${report.objectApiName}: ` +
               `${report.automation ?? "the target's automation"} hit ` +
-              `${report.limit ?? 'a Salesforce limit'} on a call of ${report.from} — ` +
-              'sending a record on its own, then smaller calls',
+              `${report.limit ?? 'a Salesforce limit'} on a call of ${report.from}`,
           ),
       },
     );
@@ -459,13 +476,14 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
   };
 
   /**
-   * What the object's result says of the limits its calls met, when this
-   * insert moved what the run had to say of them since `before`: the run's
-   * whole count, the earlier slices' included.
+   * `answer` with the object's whole account of the limits its calls met over
+   * the run (`InsertResult.limitNotes`), when a limit refused one: the
+   * object's result says it once, from the last insert of it.
    */
-  const limitNotesSince = (objectApiName: string, before: SmallerCalls | undefined): string[] => {
-    const after = splitting.sizes.report(insertKey(objectApiName));
-    return after && !sameReport(before, after) ? limitNotesOf(after, splitting) : [];
+  const withLimitNotes = (objectApiName: string, answer: InsertResult): InsertResult => {
+    const report = splitting.sizes.report(insertKey(objectApiName));
+    const limitNotes = report ? limitNotesOf(report, splitting) : [];
+    return limitNotes.length > 0 ? { ...answer, limitNotes } : answer;
   };
 
   const wait = deps.wait ?? ((ms: number) => waitUnlessStopped(ms, signal));
@@ -510,9 +528,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
     };
   };
 
-  return async (_orgId, objectApiName, records, batchSize) => {
-    /** What the run had said of the limits met on the object before this insert. */
-    const limitsBefore = splitting.sizes.report(insertKey(objectApiName));
+  const insertObject: SeedInsert = async (_orgId, objectApiName, records, batchSize) => {
     // A job of either kind is not for an object a duplicate rule watches.
     const throughRest =
       (records.length > STREAMING_THRESHOLD || bulkExecutor.shouldUseBulkApi(records.length)) &&
@@ -561,10 +577,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           );
       const locked = streamed && (await lockedAgain(objectApiName, records, streamed, batchSize));
       if (locked && locked.notes.length > 0) {
-        return {
-          ...answeredBy(locked.rows),
-          notes: [...limitNotesSince(objectApiName, limitsBefore), ...locked.notes],
-        };
+        return { ...answeredBy(locked.rows), notes: locked.notes };
       }
       return {
         successIds: streamResult.successIds,
@@ -596,11 +609,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       const rows = bulkRows(bulkResult, records.length);
       const locked = rows && (await lockedAgain(objectApiName, records, rows, batchSize));
       if (locked && locked.notes.length > 0) {
-        return {
-          ...answeredBy(locked.rows),
-          rows: locked.rows,
-          notes: [...limitNotesSince(objectApiName, limitsBefore), ...locked.notes],
-        };
+        return { ...answeredBy(locked.rows), rows: locked.rows, notes: locked.notes };
       }
       return {
         successIds: bulkResult.successIds,
@@ -615,25 +624,16 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
     // REST API path with retry and batching
     const sent = await sendThroughRest(objectApiName, records, batchSize);
     // Cancelled: what the calls before the cancel answered, nothing sent again.
-    if (sent.stopped) {
-      const limitNotes = limitNotesSince(objectApiName, limitsBefore);
-      return {
-        ...answeredBy(sent.rows),
-        rows: sent.rows,
-        stopped: true,
-        ...(limitNotes.length > 0 ? { notes: limitNotes } : {}),
-      };
-    }
+    if (sent.stopped) return { ...answeredBy(sent.rows), rows: sent.rows, stopped: true };
     const locked = await lockedAgain(objectApiName, records, sent.rows, batchSize);
-    const notes = [
-      ...unreadRulesNote,
-      ...limitNotesSince(objectApiName, limitsBefore),
-      ...locked.notes,
-    ];
+    const notes = [...unreadRulesNote, ...locked.notes];
     return {
       ...answeredBy(locked.rows),
       rows: locked.rows,
       ...(notes.length > 0 ? { notes } : {}),
     };
   };
+
+  return async (orgId, objectApiName, records, batchSize) =>
+    withLimitNotes(objectApiName, await insertObject(orgId, objectApiName, records, batchSize));
 }

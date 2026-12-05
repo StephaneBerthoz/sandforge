@@ -114,6 +114,15 @@ export interface InsertResult {
   rows?: InsertedRow[];
   /** What the object's result says of how its records were sent. Absent when nothing is. */
   notes?: string[];
+  /**
+   * What the run says so far of the calls of the object a limit of the
+   * target's automation refused — every insert of it, earlier slices and the
+   * rows sent again without a field included —, in place of what an earlier
+   * insert said: not a note of this insert's to add to the others, but the
+   * object's whole account, which its result says once. Absent while no
+   * limit refused a call of it.
+   */
+  limitNotes?: string[];
 }
 
 /**
@@ -783,8 +792,13 @@ export class SeedOrchestrator {
     ready: ReadyObject,
     run: SeedRun,
   ): Promise<SentAgain> {
-    const send = (rows: Record<string, unknown>[]): Promise<InsertResult> =>
-      this.deps.insert(orgId, obj.objectApiName, rows, obj.batchSize);
+    const send = async (rows: Record<string, unknown>[]): Promise<InsertResult> => {
+      const answer = await this.deps.insert(orgId, obj.objectApiName, rows, obj.batchSize);
+      // The object's account of the limits its calls met, as the last insert
+      // of it gives it: the rows sent again without a field included.
+      if (answer.limitNotes) run.limitNotes.set(obj.objectApiName, answer.limitNotes);
+      return answer;
+    };
     // The role the platform wrote with one of the run's opportunities, for
     // the contact it went in with, is the one the seed generated for that
     // contact: linked, given its fields, never sent a second time.
@@ -1251,6 +1265,14 @@ interface SeedRun {
   onRowIds?: SeedOrchestratorDependencies['onRowIds'];
   /** The contact roles the platform writes with the run's opportunities, and those linked to them. */
   platformRoles: SeedPlatformRoles;
+  /**
+   * What the last insert of each object said of the calls a limit refused
+   * (`InsertResult.limitNotes`): the object's whole account, said once in its
+   * result. Each slice's note was added to the others, and three slices of
+   * one object said "4 calls more", "6 calls more", "8 calls more"; the rows
+   * sent again without a field said nothing.
+   */
+  limitNotes: Map<string, readonly string[]>;
   objectResults: SeedObjectResult[];
 }
 
@@ -1274,6 +1296,7 @@ function newRun(
     keys: new Map(),
     ...(onRowIds ? { onRowIds } : {}),
     platformRoles,
+    limitNotes: new Map(),
     objectResults: [],
   };
 }
@@ -1342,7 +1365,8 @@ function skipObject(run: SeedRun, objectApiName: string, message: string, option
 
 /**
  * Keep what the org answered for an object: for the objects after it, and in
- * its result; and, for an object of rows, what became of each row.
+ * its result, with what the limits its calls met cost, once; and, for an
+ * object of rows, what became of each row.
  */
 function recordWrite(
   run: SeedRun,
@@ -1369,7 +1393,12 @@ function recordWrite(
     recordsCreated: written.successIds.length,
     recordsFailed: written.errors.length,
     createdIds: written.successIds,
-    errors: [...written.errors, ...notes, ...platform.notes],
+    errors: [
+      ...written.errors,
+      ...notes,
+      ...(run.limitNotes.get(obj.objectApiName) ?? []),
+      ...platform.notes,
+    ],
     ...fallback,
     ...(platform.writtenByThePlatform
       ? { writtenByThePlatform: platform.writtenByThePlatform }
