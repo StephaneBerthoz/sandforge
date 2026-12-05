@@ -1,0 +1,642 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { commandOf, typedWord } from './invocation.js';
+import { ANY_ORG, type WriteOrgs } from './mcpWriteOrgs.js';
+import {
+  ORGS_UNREAD,
+  orgsAnswer,
+  readTypedWord,
+  removalOfLine,
+  rowTakeBack,
+  runsLeftParts,
+  runsLeftSettled,
+  sfOrgListReader,
+  type OrgListRun,
+} from './mcpOrientation.js';
+
+/*
+ * The two tools that say where an agent stands: the orgs of the CLI, read
+ * from a list that holds usernames, URLs and, on an old CLI, tokens, of which
+ * nothing but the alias and the kind may come out; and the runs SandForge
+ * left in an org, each with the call of this server that takes it back.
+ */
+
+/** Names nothing of an org's own: what an answer may never carry. */
+const SECRETS = [
+  'user@example.invalid',
+  'second@example.invalid',
+  'https://example.invalid',
+  'not-a-token-value',
+  'not-a-refresh-value',
+  'org-of-the-list',
+];
+
+/** An entry of `sf org list --json` as the CLI writes it, with what `orgs` must not say. */
+const entry = (over: Record<string, unknown>) => ({
+  username: 'user@example.invalid',
+  orgId: 'org-of-the-list',
+  instanceUrl: 'https://example.invalid',
+  loginUrl: 'https://example.invalid',
+  accessToken: 'not-a-token-value',
+  refreshToken: 'not-a-refresh-value',
+  clientApps: { app: { accessToken: 'not-a-token-value', refreshToken: 'not-a-refresh-value' } },
+  connectedStatus: 'Unknown',
+  ...over,
+});
+
+/** The CLI's list: a scratch org, a sandbox, a Developer Edition, a production org and one not typed. */
+const LIST = {
+  status: 0,
+  result: {
+    scratchOrgs: [
+      entry({ alias: 'SCRATCH', username: 'scratch@example.invalid', devHubUsername: 'x' }),
+    ],
+    nonScratchOrgs: [
+      entry({ alias: 'SB', username: 'sb@example.invalid', isSandbox: true }),
+      entry({
+        alias: 'DEV',
+        username: 'dev@example.invalid',
+        isSandbox: false,
+        orgEdition: 'Developer Edition',
+      }),
+      entry({
+        alias: 'PROD',
+        username: 'prod@example.invalid',
+        isSandbox: false,
+        orgEdition: 'Enterprise Edition',
+      }),
+      entry({ alias: 'OLD', username: 'old@example.invalid' }),
+      // No alias, an alias that is the username, one with an @, one no tool takes.
+      entry({ username: 'second@example.invalid' }),
+      entry({ alias: 'same@example.invalid', username: 'same@example.invalid' }),
+      entry({ alias: 'me@work', username: 'other@example.invalid' }),
+      entry({ alias: 'my org', username: 'spaced@example.invalid' }),
+    ],
+    // The CLI repeats an entry of nonScratchOrgs in its bucket: counted once.
+    sandboxes: [entry({ alias: 'SB', username: 'sb@example.invalid', isSandbox: true })],
+    other: [],
+    devHubs: [],
+  },
+};
+
+const ran = (document: unknown, over: Partial<OrgListRun> = {}): (() => Promise<OrgListRun>) => {
+  return () =>
+    Promise.resolve({
+      stdout: JSON.stringify(document),
+      stderr: '',
+      ended: { exitCode: 0 },
+      ...over,
+    });
+};
+
+const listed = (orgs: string[]): WriteOrgs => ({
+  kind: 'listed',
+  orgs,
+  setBy: ['--write-orgs'],
+});
+
+const READ_ONLY: WriteOrgs = { kind: 'none', setBy: ['--read-only'], why: 'readOnly' };
+
+const textOf = (result: { content: Array<{ text: string }> }): string =>
+  result.content[0]?.text ?? '';
+
+describe('orgs: what the CLI holds, by alias', () => {
+  it('lists each org by alias with what it is and whether SandForge writes there, and no username, URL, Id or token', async () => {
+    const result = await orgsAnswer(ran(LIST), ANY_ORG);
+
+    expect(result.isError).toBe(false);
+    expect(result.structuredContent.orgs).toEqual([
+      {
+        alias: 'DEV',
+        kind: 'developerEdition',
+        writes: 'yes',
+        allowed: true,
+        why: expect.stringContaining('takes confirm "DEV"') as string,
+      },
+      {
+        alias: 'OLD',
+        kind: 'unknown',
+        writes: 'ifNotProduction',
+        allowed: true,
+        why: expect.stringContaining('reads its Organization record first') as string,
+      },
+      {
+        alias: 'PROD',
+        kind: 'production',
+        writes: 'no',
+        allowed: true,
+        why: expect.stringContaining(
+          'every tool that writes refuses it once it has read its Organization record',
+        ) as string,
+      },
+      {
+        alias: 'SB',
+        kind: 'sandbox',
+        writes: 'yes',
+        allowed: true,
+        why: expect.stringContaining('a sandbox') as string,
+      },
+      {
+        alias: 'SCRATCH',
+        kind: 'scratch',
+        writes: 'yes',
+        allowed: true,
+        why: expect.stringContaining('a scratch org') as string,
+      },
+    ]);
+    expect(result.structuredContent.notListed).toBe(4);
+    expect(result.structuredContent.read).toBe('sf org list --json --skip-connection-status');
+    const said = JSON.stringify(result);
+    for (const secret of [...SECRETS, 'same@example.invalid', 'me@work', 'my org']) {
+      expect(said, secret).not.toContain(secret);
+    }
+    expect(textOf(result)).toContain('  PROD: SandForge writes nothing to it — a production org');
+    expect(textOf(result)).toContain(
+      '4 more org(s) of the CLI have no alias a tool takes, and are not listed',
+    );
+    expect(textOf(result)).toContain('This server writes to any of them a call confirms');
+  });
+
+  it('marks the orgs a server held to some orgs writes to, and says of the others what the person changes', async () => {
+    const result = await orgsAnswer(ran(LIST), listed(['SB', 'PROD', 'GONE']));
+    const orgs = result.structuredContent.orgs as Array<Record<string, unknown>>;
+    const of = (alias: string) => orgs.find((org) => org.alias === alias);
+
+    expect(of('SB')).toMatchObject({ writes: 'yes', allowed: true });
+    expect(of('SB')?.barred).toBeUndefined();
+    // Listed, but a production org: no setting lets a write there.
+    expect(of('PROD')).toMatchObject({ kind: 'production', writes: 'no', allowed: true });
+    expect(of('DEV')).toMatchObject({ writes: 'no', allowed: false });
+    expect(of('DEV')?.barred).toContain('so a write to DEV is refused (ORG_NOT_ALLOWED)');
+    expect(of('DEV')?.barred).toContain('adds it to --write-orgs');
+    // Not typed by its files, and not listed either: the setting decides first.
+    expect(of('OLD')).toMatchObject({ writes: 'no', allowed: false });
+    expect(result.structuredContent.writeOrgsNotHeld).toEqual(['GONE']);
+    expect(textOf(result)).toContain('This server writes to SB, PROD and GONE alone');
+    expect(textOf(result)).toContain(
+      'GONE, which this server may write to, is not among the aliases above.',
+    );
+  });
+
+  it('writes to no org of a read-only server, each refused READ_ONLY', async () => {
+    const result = await orgsAnswer(ran(LIST), READ_ONLY);
+    const orgs = result.structuredContent.orgs as Array<Record<string, unknown>>;
+
+    for (const org of orgs) expect(org.writes, String(org.alias)).toBe('no');
+    expect(orgs.find((org) => org.alias === 'SB')?.barred).toContain('refused (READ_ONLY)');
+    expect(textOf(result)).toContain('This server writes to no org');
+  });
+
+  it('answers a CLI that holds no org with an empty list, and the line that signs one in', async () => {
+    const result = await orgsAnswer(
+      ran(
+        { status: 1, name: 'noOrgsFound', message: 'No orgs can be found.' },
+        { ended: { exitCode: 1 } },
+      ),
+      ANY_ORG,
+    );
+
+    expect(result.isError).toBe(false);
+    expect(result.structuredContent).toMatchObject({ orgs: [], notListed: 0 });
+    expect(textOf(result)).toContain('"sf org login web --alias <alias>"');
+  });
+
+  it('refuses SF_MISSING where no sf is installed, with the line that installs it', async () => {
+    const result = await orgsAnswer(
+      () => Promise.resolve({ stdout: '', stderr: '', ended: { missing: true } }),
+      ANY_ORG,
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent.refusal).toMatchObject({
+      code: 'SF_MISSING',
+      message: expect.stringContaining('npm install -g @salesforce/cli') as string,
+    });
+  });
+
+  it('refuses ORGS_UNREAD with what sf said of its failure, its usernames and home folder left out', async () => {
+    const failed = await orgsAnswer(
+      ran(
+        {
+          status: 1,
+          name: 'GenericError',
+          message: 'Could not read user@example.invalid in /home/someone/.sfdx',
+        },
+        { ended: { exitCode: 1 } },
+      ),
+      ANY_ORG,
+    );
+    const slow = await orgsAnswer(
+      () => Promise.resolve({ stdout: '', stderr: '', ended: { timedOutAfterMs: 60_000 } }),
+      ANY_ORG,
+    );
+    const garbled = await orgsAnswer(
+      () =>
+        Promise.resolve({ stdout: 'no json', stderr: 'Error: broken\n', ended: { exitCode: 0 } }),
+      ANY_ORG,
+    );
+    const thrown = await orgsAnswer(() => Promise.reject(new Error('boom')), ANY_ORG);
+
+    for (const result of [failed, slow, garbled, thrown]) {
+      expect(result.isError).toBe(true);
+      expect((result.structuredContent.refusal as { code: string }).code).toBe(ORGS_UNREAD);
+    }
+    expect(textOf(failed)).toContain(
+      'sf org list --json --skip-connection-status ended with exit 1: GenericError, Could not read <username>',
+    );
+    expect(textOf(failed)).not.toContain('user@example.invalid');
+    expect(textOf(slow)).toContain('did not finish within 60 s');
+    expect(textOf(garbled)).toContain('ended with exit 0: Error: broken');
+    expect(textOf(thrown)).toContain('could not be run (boom)');
+  });
+});
+
+describe.skipIf(process.platform === 'win32')(
+  'orgs: the CLI run for real, a fake sf of the test',
+  () => {
+    let folder: string;
+    let bin: string;
+    let said: string;
+
+    beforeAll(() => {
+      folder = mkdtempSync(join(tmpdir(), 'sandforge-orgs-'));
+      bin = join(folder, 'bin');
+      said = join(folder, 'said');
+      mkdirSync(bin);
+    });
+
+    afterAll(() => {
+      rmSync(folder, { recursive: true, force: true });
+    });
+
+    /** A `sf` that keeps its words and where its stdout went, then prints `document` and ends on `code`. */
+    function fakeSf(document: string, code = 0, sleep = 0): NodeJS.ProcessEnv {
+      writeFileSync(
+        join(bin, 'sf'),
+        '#!/bin/sh\n' +
+          `printf '%s\\n' "$*" > '${said}'\n` +
+          `if [ -p /dev/stdout ]; then echo pipe >> '${said}'; else echo file >> '${said}'; fi\n` +
+          `out=$(/bin/readlink /proc/$$/fd/1 2>/dev/null) || out=unread; echo "$out" >> '${said}'\n` +
+          (sleep > 0 ? `/bin/sleep ${sleep}\n` : '') +
+          `printf '%s\\n' '${document}'\n` +
+          `exit ${code}\n`,
+      );
+      chmodSync(join(bin, 'sf'), 0o755);
+      return { PATH: bin, HOME: folder, NO_COLOR: '1' };
+    }
+
+    it('runs sf org list with --json and --skip-connection-status, its output sent to a file, and reads it', async () => {
+      const env = fakeSf(JSON.stringify(LIST));
+
+      const run = await sfOrgListReader({ env })();
+      const result = await orgsAnswer(() => Promise.resolve(run), ANY_ORG);
+
+      expect(run.ended).toEqual({ exitCode: 0 });
+      const [words, where, path] = readFileSync(said, 'utf8').trim().split('\n');
+      // No org is called for its status: production and client orgs are not reached to list them.
+      expect(words).toBe('org list --json --skip-connection-status');
+      expect(where).toBe('file');
+      // Linux names the file its stdout went to: in a folder of its own, gone once read.
+      if (process.platform === 'linux') {
+        expect(path).toMatch(/sandforge-sf-[^/]+\/stdout\.json$/);
+        expect(existsSync(path ?? '')).toBe(false);
+      }
+      expect((result.structuredContent.orgs as unknown[]).length).toBe(5);
+    });
+
+    it('says sf is missing where the PATH holds none, ends a run past its time, and gives its exit code', async () => {
+      const empty = join(folder, 'empty');
+      mkdirSync(empty, { recursive: true });
+
+      const missing = await sfOrgListReader({ env: { PATH: empty, HOME: folder } })();
+      const slow = await sfOrgListReader({ env: fakeSf('{}', 0, 5), timeoutMs: 300 })();
+      const failed = await sfOrgListReader({ env: fakeSf('{"status":1,"name":"X"}', 1) })();
+
+      expect(missing.ended).toEqual({ missing: true });
+      expect(slow.ended).toEqual({ timedOutAfterMs: 300 });
+      expect(failed.ended).toEqual({ exitCode: 1 });
+      expect(failed.stdout).toContain('"name":"X"');
+    }, 20_000);
+  },
+);
+
+describe('runs_left: a take-back line read back', () => {
+  const WORDS = [
+    '/home/u/.sandforge/seed-runs/seed-1.ndjson',
+    "/home/o'neil/my runs/seed 1.ndjson",
+    'C:\\Users\\A B\\.sandforge\\forge-runs\\x.ndjson',
+    'C:\\a folder\\',
+    'say "hi"\\',
+    '',
+  ];
+
+  it.each(['linux', 'win32'] as const)(
+    'reads back each word typedWord writes for %s, and what follows it',
+    (platform) => {
+      for (const word of WORDS) {
+        const read = readTypedWord(`${typedWord(word, platform)} --target DEV`, platform);
+        expect(read, `${platform}: ${word}`).toEqual({ word, rest: ' --target DEV' });
+      }
+    },
+  );
+
+  it('reads the file, the org and the switches of a removal line, and nothing of another line', () => {
+    const file = "/tmp/o'q dir/seed-runs/seed-1.ndjson";
+    const line = `${commandOf('seed')} --remove ${typedWord(file, 'linux')} --target DEV --preview`;
+
+    expect(removalOfLine(line, 'linux')).toEqual({
+      run: file,
+      target: 'DEV',
+      switches: ['--preview'],
+    });
+    expect(removalOfLine(`${commandOf('env')} destroy --org DEV`, 'linux')).toBeUndefined();
+    expect(
+      removalOfLine(`${commandOf('seed')} --remove 'unclosed --target DEV`, 'linux'),
+    ).toBeUndefined();
+  });
+});
+
+/** A row of `audit --left --json`. */
+const row = (over: Record<string, unknown> = {}) => ({
+  kind: 'seed',
+  module: 'seed',
+  surface: 'cli',
+  runId: 'seed-1',
+  startedAt: '2026-12-01T10:00:00.000Z',
+  endedAt: '2026-12-01T10:05:00.000Z',
+  state: 'ended',
+  objects: [{ objectApiName: 'Contact', left: 2 }],
+  takeBack: {
+    line: `${commandOf('seed')} --remove /j/seed-runs/seed-1.ndjson --target DEV --preview`,
+  },
+  ...over,
+});
+
+/** The take-back of one row, as runs_left reads it on Linux. */
+const taken = (over: Record<string, unknown>, writeOrgs: WriteOrgs = ANY_ORG) =>
+  rowTakeBack(row(over) as never, 'DEV', writeOrgs, 'linux');
+
+describe('runs_left: the call that takes each run back', () => {
+  it('offers a Seed run its preview first, then its removal with confirm', () => {
+    const { takeBack, lines } = taken({});
+
+    expect(takeBack).toEqual({
+      runId: 'seed-1',
+      module: 'seed',
+      preview: {
+        name: 'run_remove',
+        arguments: { module: 'seed', org: 'DEV', run: '/j/seed-runs/seed-1.ndjson', preview: true },
+      },
+      remove: {
+        name: 'run_remove',
+        arguments: {
+          module: 'seed',
+          org: 'DEV',
+          run: '/j/seed-runs/seed-1.ndjson',
+          confirm: 'DEV',
+        },
+      },
+    });
+    expect(lines.join('\n')).toContain(
+      'run_remove with module "seed", org "DEV" and run "/j/seed-runs/seed-1.ndjson" and preview: true says what its removal would delete',
+    );
+  });
+
+  it('previews a clone whose last removal kept changed records with includeChanged, and removes it without', () => {
+    const { takeBack, lines } = taken({
+      kind: 'forge',
+      module: 'forge',
+      takeBack: {
+        line: `${commandOf('clone')} --remove /j/forge-runs/c.ndjson --target DEV --preview --include-changed`,
+      },
+    });
+
+    expect(takeBack.preview?.arguments).toEqual({
+      module: 'forge',
+      org: 'DEV',
+      run: '/j/forge-runs/c.ndjson',
+      preview: true,
+      includeChanged: true,
+    });
+    expect(takeBack.remove?.arguments).toEqual({
+      module: 'forge',
+      org: 'DEV',
+      run: '/j/forge-runs/c.ndjson',
+      confirm: 'DEV',
+    });
+    expect(lines.join('\n')).toContain('includeChanged: true takes them too');
+  });
+
+  it('offers a Sync run its removal alone, which has no preview', () => {
+    const { takeBack, lines } = taken({
+      kind: 'sync',
+      module: 'sync',
+      takeBack: { line: `${commandOf('sync')} --remove /j/sync-runs/s.ndjson --target DEV` },
+    });
+
+    expect(takeBack.preview).toBeUndefined();
+    expect(takeBack.remove?.arguments).toEqual({
+      module: 'sync',
+      org: 'DEV',
+      run: '/j/sync-runs/s.ndjson',
+      confirm: 'DEV',
+    });
+    expect(lines.join('\n')).toContain('a Sync removal has no preview');
+  });
+
+  it('never offers a removal the server would refuse: the line that says why stands in its place, the preview kept', () => {
+    const seed = taken({}, listed(['OTHER']));
+    const sync = taken(
+      {
+        kind: 'sync',
+        module: 'sync',
+        takeBack: { line: `${commandOf('sync')} --remove /j/sync-runs/s.ndjson --target DEV` },
+      },
+      READ_ONLY,
+    );
+
+    expect(seed.takeBack.remove).toBeUndefined();
+    expect(seed.takeBack.preview?.arguments).toMatchObject({ preview: true });
+    expect(seed.takeBack.barred).toContain('so a write to DEV is refused (ORG_NOT_ALLOWED)');
+    expect(seed.lines.join('\n')).not.toContain('confirm "DEV"');
+    expect(sync.takeBack).toEqual({
+      runId: 'seed-1',
+      module: 'sync',
+      barred: expect.stringContaining('refused (READ_ONLY)') as string,
+    });
+    expect(sync.lines.join('\n')).not.toContain('confirm "DEV"');
+  });
+
+  it('gives a terminal the line no tool of this server runs: a listing of a cut call, a Frozen load, a mute, an environment', () => {
+    const sweep = taken({
+      objects: [],
+      inFlightCall: { objectApiName: 'Task', rows: 20, at: '2026-12-01T10:03:00.000Z' },
+      takeBack: {
+        line: `${commandOf('seed')} --remove /j/seed-runs/seed-1.ndjson --target DEV --sweep-list`,
+      },
+    });
+    const frozen = taken({
+      kind: 'frozen',
+      module: 'frozen',
+      takeBack: {
+        line: `${commandOf('frozen')} remove --config <frozen.json> --target DEV --preview`,
+      },
+    });
+    const mute = taken({
+      kind: 'mute',
+      module: 'mute',
+      takeBack: { line: `${commandOf('audit')} --left --release-mute --org DEV` },
+    });
+    const environment = taken({
+      kind: 'environment',
+      module: 'env',
+      runId: 'demo',
+      takeBack: { line: `${commandOf('env')} destroy --org DEV` },
+    });
+
+    for (const each of [sweep, frozen, mute, environment]) {
+      expect(each.takeBack.preview).toBeUndefined();
+      expect(each.takeBack.remove).toBeUndefined();
+      expect(each.takeBack.line).toBeDefined();
+    }
+    expect(sweep.lines.join('\n')).toContain('stopped during a call of 20 Task row(s)');
+    expect(sweep.lines.join('\n')).toContain('--sweep-list');
+    expect(environment.lines.join('\n')).toContain(
+      'env_destroy with that file, org "DEV" and confirm "DEV" takes it back, its runs with it',
+    );
+    expect(environment.lines.join('\n')).toContain(
+      `In a terminal, from the folder of that file: ${commandOf('env')} destroy --org DEV`,
+    );
+  });
+
+  it('offers no env_destroy of an environment a server held from the org would refuse, its plan kept', () => {
+    const { takeBack, lines } = taken(
+      {
+        kind: 'environment',
+        module: 'env',
+        runId: 'demo',
+        takeBack: { line: `${commandOf('env')} destroy --org DEV` },
+      },
+      READ_ONLY,
+    );
+
+    expect(takeBack.barred).toContain('so a write to DEV is refused (READ_ONLY)');
+    expect(lines.join('\n')).not.toContain('env_destroy with');
+    expect(lines.join('\n')).toContain('env_plan of the sandforge.yaml that declares it');
+  });
+
+  it('says a run of the panel, a run still running and one before the refresh, and offers no call', () => {
+    expect(taken({ takeBack: { panel: 'seed' } }).takeBack).toEqual({
+      runId: 'seed-1',
+      module: 'seed',
+      panel: 'seed',
+    });
+    expect(taken({ state: 'running', takeBack: { none: 'running' } }).lines.join('\n')).toContain(
+      'running now: never taken back while it runs',
+    );
+    expect(taken({ state: 'beforeRefresh', takeBack: { none: 'beforeRefresh' } }).takeBack).toEqual(
+      { runId: 'seed-1', module: 'seed', none: 'beforeRefresh' },
+    );
+  });
+
+  it('gives no call for a file run_remove would refuse: one that is not one line', () => {
+    const { takeBack } = taken({
+      takeBack: {
+        line: `${commandOf('seed')} --remove ${typedWord('/j/a\nb', 'linux')} --target DEV --preview`,
+      },
+    });
+
+    expect(takeBack.preview).toBeUndefined();
+    expect(takeBack.line).toBeDefined();
+  });
+});
+
+describe('runs_left: the answer', () => {
+  const inventory = (rows: unknown[], over: Record<string, unknown> = {}) => ({
+    tool: 'sandforge-audit',
+    mode: 'left',
+    org: 'DEV',
+    readAt: '2026-12-05T10:00:00.000Z',
+    rows,
+    notTracked: [],
+    unread: [],
+    panelRead: false,
+    organizationIdKnown: true,
+    ...over,
+  });
+
+  const parts = (code: number, answer: unknown) => ({
+    head: [],
+    said: [`ran: ${commandOf('audit')} --org DEV --left --json`, `exit ${code}: any words`],
+    added: [],
+    structured: { exitCode: code, answer } as Record<string, unknown>,
+    answer,
+    isError: code !== 0,
+  });
+
+  it('reads exit 1 as something left, not a failure, and says each run with its calls', () => {
+    const settled = runsLeftParts('DEV', 1, parts(1, inventory([row()])), ANY_ORG, 'linux');
+
+    expect(settled.isError).toBe(false);
+    expect(settled.said[1]).toBe(
+      'exit 1: something is left in DEV: each run below, with what takes it back',
+    );
+    expect(settled.added.join('\n')).toContain('Left: 1 run(s), 2 record(s).');
+    expect(settled.structured.takeBack).toEqual([
+      expect.objectContaining({ runId: 'seed-1', preview: expect.any(Object) as object }),
+    ]);
+  });
+
+  it('says what it could not read and what it does not track, and that the panel keeps its own runs', () => {
+    const settled = runsLeftSettled(
+      'DEV',
+      3,
+      inventory([{ kind: 'seed' }], {
+        rows: [{ kind: 'seed' }],
+        notTracked: [
+          {
+            module: 'autopilot',
+            hint: `${commandOf('cleanup')} --target DEV --since 2026-12-01 --dry-run`,
+          },
+        ],
+        unread: [{ store: 'forge-runs', folder: '/j/forge-runs', reason: 'EACCES' }],
+        organizationIdKnown: false,
+      }),
+      ANY_ORG,
+      'linux',
+    );
+    const said = settled?.added.join('\n') ?? '';
+
+    expect(settled?.exitLine).toBe(
+      'exit 3: a store of this machine could not be read, and nothing left was found in what was read',
+    );
+    expect(said).toContain("1 row(s) of the audit's answer could not be read here");
+    expect(said).toContain('Not tracked: a run of autopilot');
+    expect(said).toContain('Not read: forge-runs (EACCES)');
+    expect(said).toContain('sf could not give the Organization Id of DEV');
+    expect(said).toContain('Reports -> In this org lists them with these.');
+  });
+
+  it('leaves a refusal or a failure of the audit as any tool answers it, an error', () => {
+    const refused = {
+      tool: 'sandforge-audit',
+      exitCode: 2,
+      refused: { code: 'USAGE', message: 'x' },
+    };
+    const before = parts(2, refused);
+
+    expect(runsLeftParts('DEV', 2, before, ANY_ORG, 'linux')).toBe(before);
+    expect(runsLeftSettled('DEV', 2, refused, ANY_ORG)).toBeUndefined();
+  });
+});

@@ -28,6 +28,8 @@ const RUNNER = source('packages/extension/cli/scriptRunner.ts');
 const WRITE_ORGS = source('packages/extension/cli/mcpWriteOrgs.ts');
 /** What a call answers past what an agent's context takes, and answer_read. */
 const DIGEST = source('packages/extension/cli/mcpAnswerDigest.ts');
+/** The tools that say where an agent stands: `orgs` and `runs_left`. */
+const ORIENTATION = source('packages/extension/cli/mcpOrientation.ts');
 
 /** The keys of a set the digest module declares, as it declares them. */
 function digestKeys(name: string): string[] {
@@ -104,8 +106,14 @@ describe('docs/mcp.md', () => {
     const [readOnly, destructive] = hints.split('say `readOnlyHint`');
 
     const tools = declaredTools();
-    expect(named(readOnly ?? '')).toEqual(tools.filter((t) => t.readOnly).map((t) => t.name));
-    expect(named(destructive ?? '')).toEqual(
+    // A tool named in one word, `orgs`, is a word of the line as well.
+    const tool = new Set(tools.map((t) => t.name));
+    const words = (text: string): string[] =>
+      [...text.matchAll(/`([a-z]+(?:_[a-z]+)*)`/g)]
+        .map((m) => m[1] as string)
+        .filter((word) => tool.has(word));
+    expect(words(readOnly ?? '')).toEqual(tools.filter((t) => t.readOnly).map((t) => t.name));
+    expect(words(destructive ?? '')).toEqual(
       tools.filter((t) => !t.readOnly && t.destructive).map((t) => t.name),
     );
   });
@@ -138,7 +146,17 @@ describe('docs/mcp.md', () => {
     const run = [...section('The tools').matchAll(/`sandforge ([a-z]+)\b/g)].map((m) => m[1]);
     // Positive control: the table names the command each tool runs.
     expect(new Set(run)).toEqual(
-      new Set(['seed', 'clone', 'sync', 'checkpoint', 'empty', 'env', 'dataops', 'pipeline']),
+      new Set([
+        'seed',
+        'clone',
+        'sync',
+        'checkpoint',
+        'empty',
+        'env',
+        'dataops',
+        'pipeline',
+        'audit',
+      ]),
     );
     for (const tool of new Set(run)) {
       expect(
@@ -416,6 +434,8 @@ describe('docs/mcp.md', () => {
       ...writeRefusalCodes(),
       // answer_read's own, declared beside the cut it reads.
       ...[...DIGEST.matchAll(/\bcode: '([A-Z_]+)'/g)].map((m) => m[1] as string),
+      // orgs' own, each a constant named as its code.
+      ...[...ORIENTATION.matchAll(/refusedAnswer\(\s*([A-Z_]+),/g)].map((m) => m[1] as string),
     ]);
     const answers = section('What a call answers');
     const listed = answers.slice(answers.indexOf('A call refused by the server'));
@@ -430,6 +450,8 @@ describe('docs/mcp.md', () => {
     expect(thrown).toContain('PLAN_GONE');
     expect(thrown).toContain('ORG_NOT_ALLOWED');
     expect(thrown).toContain('PATH_UNKNOWN');
+    expect(thrown).toContain('ORGS_UNREAD');
+    expect(ORIENTATION).toContain("export const ORGS_UNREAD = 'ORGS_UNREAD';");
     expect(named).toEqual(thrown);
   });
 
@@ -482,6 +504,38 @@ describe('docs/mcp.md', () => {
     expect(section('What leaves this machine')).toContain(
       'the whole of each answer a call gave cut',
     );
+  });
+
+  it('says what orgs and runs_left answer, as the orientation module holds it', () => {
+    const orientation = section('The orgs, and what SandForge left in one');
+    const words = /export const SF_ORG_LIST_ARGS: readonly string\[\] = \[([^\]]+)\]/.exec(
+      ORIENTATION,
+    )?.[1];
+    if (!words) throw new Error('mcpOrientation.ts lists the orgs otherwise: re-point');
+    const line = `sf ${[...words.matchAll(/'([a-z-]+)'/g)].map((m) => m[1] as string).join(' ')}`;
+    const kinds = /export type OrgKind = ([^;]+);/.exec(ORIENTATION)?.[1];
+    const writes = /export type OrgWrites = ([^;]+);/.exec(ORIENTATION)?.[1];
+    if (!kinds || !writes) throw new Error('mcpOrientation.ts types an org otherwise: re-point');
+
+    // No org is called to list the orgs: the line says so, and the guide too.
+    expect(line).toBe('sf org list --json --skip-connection-status');
+    expect(orientation).toContain(`\`${line}\``);
+    for (const kind of [...kinds.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1] as string)) {
+      expect(orientation, kind).toContain(`\`${kind}\``);
+    }
+    for (const verdict of [...writes.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1] as string)) {
+      expect(orientation, verdict).toContain(`\`${verdict}\``);
+    }
+    expect(orientation).toContain('no username, no URL, no Id');
+    for (const key of ['notListed', 'barred', 'takeBack', 'preview', 'remove', 'line', 'panel']) {
+      expect(orientation, key).toContain(`\`${key}\``);
+      expect(ORIENTATION, key).toMatch(new RegExp(`\\b${key}\\??:`));
+    }
+    expect(orientation).toContain('`sandforge audit --org <org> --left --json`');
+    expect(ORIENTATION).toContain("return ['--org', org, '--left', '--json'];");
+    // The model is told where the aliases are, and the person reading --help.
+    expect(SERVER).toContain("'by its sf CLI alias: orgs lists them,");
+    expect(SERVER).toContain('orgs reads sf org list\n--skip-connection-status');
   });
 
   it('says how the person holds the server to some orgs or to none, as the server reads its line and environment', () => {

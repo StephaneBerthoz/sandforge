@@ -313,7 +313,7 @@ describe('sandforge-mcp: the protocol', () => {
 });
 
 describe('sandforge-mcp: the tools', () => {
-  it('lists the twenty-seven tools in one order every time, the reads read-only and what deletes or writes over destructive', async () => {
+  it('lists the twenty-nine tools in one order every time, the reads read-only and what deletes or writes over destructive', async () => {
     const c = client();
     await c.initialized();
 
@@ -326,12 +326,14 @@ describe('sandforge-mcp: the tools', () => {
     }>;
     expect(second.result?.tools).toEqual(tools);
     expect(tools.map((t) => t.name)).toEqual([
+      'orgs',
       'seed_templates',
       'seed_run',
       'clone_record',
       'clone_records',
       'clone_org_plan',
       'clone_org',
+      'runs_left',
       'run_remove',
       'run_status',
       'run_stop',
@@ -356,7 +358,11 @@ describe('sandforge-mcp: the tools', () => {
     ]);
     const hints = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
     for (const name of [
+      // It reads the CLI's list of its orgs.
+      'orgs',
       'seed_templates',
+      // It reads what this machine keeps of the runs, and asks sf for the org's id.
+      'runs_left',
       'run_status',
       // It reads an answer this machine kept.
       'answer_read',
@@ -2615,7 +2621,7 @@ describe('sandforge-mcp over the pipes of a process of its own', () => {
     expect(lines).toHaveLength(4);
     for (const line of lines) expect(JSON.parse(line)).toMatchObject({ jsonrpc: '2.0' });
     // Its own lines, and the script's, on stderr.
-    expect(stderr).toContain('sandforge mcp: 27 tools on stdio');
+    expect(stderr).toContain('sandforge mcp: 29 tools on stdio');
     expect(stderr).toContain('No checkpoint of DEV is kept in');
   }, 60_000);
 });

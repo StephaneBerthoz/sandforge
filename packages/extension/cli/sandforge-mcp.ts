@@ -132,6 +132,15 @@ import {
   writeRefusalOf,
   type WriteOrgs,
 } from './mcpWriteOrgs.js';
+import {
+  ORGS_TOOL,
+  RUNS_LEFT_TOOL,
+  orgsAnswer,
+  runsLeftArgs,
+  runsLeftParts,
+  sfOrgListReader,
+  type OrgListReader,
+} from './mcpOrientation.js';
 import { makePrivateDir } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import { parseArchiveKey } from '../src/modules/checkpoint/checkpointArchive.js';
 
@@ -186,7 +195,9 @@ export const INSTRUCTIONS =
   'replay into another org, the environments of a sandforge.yaml and the plan of an Automation ' +
   'pipeline, run from a ' +
   'checkout of its repository. Every org is named ' +
-  'by its sf CLI alias, as `sf alias list` shows them. A tool that writes to an org takes ' +
+  'by its sf CLI alias: orgs lists them, what each is and whether SandForge writes to it; ' +
+  'runs_left says what SandForge left in one, each run with the call that takes it back. A ' +
+  'tool that writes to an org takes ' +
   'confirm, the alias of that org exactly: give it only once the person using you has agreed ' +
   'to that write, after a dry run, a preview or a plan has said what it would do. The ' +
   'acceptances (acceptAutomation and the others) are theirs to give too. A production org is ' +
@@ -224,7 +235,8 @@ export type Script =
   | 'sandforge-empty'
   | 'sandforge-env'
   | 'sandforge-pipeline'
-  | 'sandforge-dataops';
+  | 'sandforge-dataops'
+  | 'sandforge-audit';
 
 export type { CommandRun };
 
@@ -268,6 +280,8 @@ interface ToolContext {
   finalOf: (handle: string) => Promise<ToolResult> | undefined;
   /** The orgs a call may write to, which an answer that offers a write holds to. */
   writeOrgs: WriteOrgs;
+  /** Reads the CLI's list of its orgs (`sf org list`), for `orgs`. */
+  listOrgs: OrgListReader;
 }
 
 /** What a run of a script is told as it starts: its handle, and the summary file it may write. */
@@ -2365,6 +2379,12 @@ async function settleCloneOrg(prepared: PlanToWrite, settling: Settling): Promis
 /** The tools, in the order `tools/list` gives them. */
 export const TOOLS: readonly ServedTool[] = [
   tool({
+    name: 'orgs',
+    readOnly: true,
+    ...ORGS_TOOL,
+    run: () => ({ local: (context) => orgsAnswer(context.listOrgs, context.writeOrgs) }),
+  }),
+  tool({
     name: 'seed_templates',
     title: 'Seed templates',
     description:
@@ -3067,6 +3087,14 @@ export const TOOLS: readonly ServedTool[] = [
       },
     }),
     settle: (_args, prepared, settling) => settleCloneOrg(prepared, settling),
+  }),
+  tool({
+    name: 'runs_left',
+    readOnly: true,
+    ...RUNS_LEFT_TOOL,
+    run: (args) => ({ script: 'sandforge-audit', args: runsLeftArgs(args.org) }),
+    settle: (args, _prepared, { ran, parts, context }) =>
+      Promise.resolve(runsLeftParts(args.org, ran.code, parts, context.writeOrgs)),
   }),
   tool({
     name: 'run_remove',
@@ -4958,6 +4986,8 @@ export interface ServeOptions {
   now?: () => Date;
   /** The orgs a call may write to: `--write-orgs`, `--read-only`, or any (`mcpWriteOrgs.ts`). */
   writeOrgs?: WriteOrgs;
+  /** Reads the CLI's list of its orgs: `sf org list`, unless a test gives its own. */
+  listOrgs?: OrgListReader;
 }
 
 export interface Serving {
@@ -5003,6 +5033,7 @@ export function serve(options: ServeOptions): Serving {
     stopping: stopping.signal,
     finalOf: (handle) => finals.get(handle),
     writeOrgs,
+    listOrgs: options.listOrgs ?? sfOrgListReader(),
   };
   /** The revision `initialize` agreed on, for the requests that do not name one. */
   let handshake: string | undefined;
@@ -5417,9 +5448,11 @@ Protocol: MCP ${PROTOCOL_VERSION}, each request naming it in _meta; and the init
 ${HANDSHAKE_VERSIONS.join(', ')}.
 
 Tools: ${TOOLS.map((served) => served.definition.name).join(', ')}.
-Each one but seed_templates runs the script of this folder that does the same, with --json, in a
-process of its own, and answers with its JSON, its exit code and its lines: every guard of the
-script holds. A tool that writes to an org needs confirm, the alias of that org exactly, or it is
+Each one but orgs, seed_templates and those that read a run or an answer runs the script of this
+folder that does the same, with --json, in a process of its own, and answers with its JSON, its
+exit code and its lines: every guard of the script holds. orgs reads sf org list
+--skip-connection-status and answers each org's alias and kind alone; runs_left runs sandforge
+audit --left. A tool that writes to an org needs confirm, the alias of that org exactly, or it is
 refused before anything is read. A script that asks a question stops at it, having written
 nothing, and the question comes back as the call's error.
 
