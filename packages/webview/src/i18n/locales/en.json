@@ -6918,6 +6918,10 @@
       "lastVerify": "Last verification",
       "saltMismatch": "The salt in this editor ({{current}}) is not the one this dataset was built with ({{manifest}}). A new extraction with it would give the same records different pseudonyms than this dataset holds. Set that salt again first, with \"SandForge: Use a Frozen Dataset Salt\" or SANDFORGE_FROZEN_SALT."
     },
+    "firstScreen": {
+      "nothingFrozen": "Nothing is frozen on this machine yet. On Extract: save the dataset settings, choose the root records, then extract and pseudonymize.",
+      "reading": "Reading what is frozen on this machine…"
+    },
     "tabs": {
       "extract": "Extract",
       "load": "Load"

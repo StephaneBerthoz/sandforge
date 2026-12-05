@@ -6918,6 +6918,10 @@
       "lastVerify": "Letzte Prüfung",
       "saltMismatch": "Das Salt dieses Editors ({{current}}) ist nicht das, mit dem dieses Dataset erstellt wurde ({{manifest}}). Eine neue Extraktion damit gäbe denselben Datensätzen andere Pseudonyme als in diesem Dataset. Setzen Sie zuerst wieder dieses Salt, mit „SandForge: Ein Salt für das eingefrorene Dataset verwenden“ oder SANDFORGE_FROZEN_SALT."
     },
+    "firstScreen": {
+      "nothingFrozen": "Auf diesem Rechner ist noch nichts eingefroren. Unter Extrahieren: Dataset-Einstellungen speichern, Stammdatensätze auswählen, dann extrahieren und pseudonymisieren.",
+      "reading": "Lese, was auf diesem Rechner eingefroren ist…"
+    },
     "tabs": {
       "extract": "Extrahieren",
       "load": "Laden"

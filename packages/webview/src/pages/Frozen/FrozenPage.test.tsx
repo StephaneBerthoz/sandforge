@@ -264,11 +264,111 @@ describe('FrozenPage', () => {
     });
   });
 
+  /*
+   * With nothing frozen and nothing selected, the page opened on four cards:
+   * three dashes and "Salt fingerprint — None yet", the salt said before
+   * anything of what to do. Until the status was read, no tab was selected
+   * and nothing was drawn under the bar.
+   */
+  describe('the first screen', () => {
+    beforeEach(() => {
+      useFrozenStore.setState({ tab: null });
+    });
+
+    it('says what to do in place of the strip, and opens on Extract, with no dataset and no selection', () => {
+      render(<FrozenPage />);
+      act(() => useFrozenStore.setState({ status: statusFixture({ manifest: null }) }));
+
+      expect(screen.queryByTestId('frozen-status-strip')).toBeNull();
+      expect(screen.getByTestId('frozen-first-screen').textContent).toBe(
+        en.frozen.firstScreen.nothingFrozen,
+      );
+      expect(screen.getByTestId('frozen-extract-tab')).toBeDefined();
+      expect(screen.getByTestId('page-tab-extract').getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('names the Extract tab as its bar does, in every language', () => {
+      for (const [locale, bundle] of Object.entries({ en, fr, de, es, 'pt-BR': ptBR, ja })) {
+        const sentence = bundle.frozen.firstScreen.nothingFrozen;
+        expect({ locale, tab: sentence.includes(bundle.frozen.tabs.extract) }).toEqual({
+          locale,
+          tab: true,
+        });
+      }
+    });
+
+    it('shows the strip from the first selection, the sentence gone', () => {
+      render(<FrozenPage />);
+      act(() =>
+        useFrozenStore.setState({
+          status: statusFixture({
+            manifest: null,
+            selection: { rootCount: 3, total: 120, budgetMax: 2500, selectedAt: '2026-08-01' },
+          }),
+        }),
+      );
+
+      expect(screen.queryByTestId('frozen-first-screen')).toBeNull();
+      const selection = within(screen.getByTestId('frozen-status-strip'))
+        .getAllByTestId('kpi-card')
+        .find((card) => card.textContent?.includes('Selection'));
+      expect(selection && within(selection).getByTestId('kpi-value').textContent).toBe('3');
+    });
+
+    // A verification kept for an org outlives the dataset folder: its verdict
+    // stays in sight, a failed one above all.
+    it('keeps the strip while a verification is recorded, with no dataset left', () => {
+      render(<FrozenPage />);
+      act(() =>
+        useFrozenStore.setState({
+          status: statusFixture({
+            manifest: null,
+            lastVerifies: [
+              { orgId: 'org-1', status: 'failed', measuredAt: '2026-08-01T12:00:00Z' },
+            ],
+          }),
+        }),
+      );
+
+      expect(screen.queryByTestId('frozen-first-screen')).toBeNull();
+      expect(screen.getByTestId('frozen-status-strip').textContent).toContain('Failed');
+    });
+
+    it('while the status is read: a skeleton under the bar, no strip, and a tab the keyboard reaches', () => {
+      render(<FrozenPage />);
+
+      const loading = screen.getByTestId('frozen-tab-loading');
+      expect(loading.getAttribute('aria-busy')).toBe('true');
+      expect(within(loading).getAllByTestId('skeleton').length).toBeGreaterThan(0);
+      expect(within(loading).getByRole('status').textContent).toBe(en.frozen.firstScreen.reading);
+      expect(screen.queryByTestId('frozen-status-strip')).toBeNull();
+      expect(screen.queryByTestId('frozen-first-screen')).toBeNull();
+      const stops = screen
+        .getAllByRole('tab')
+        .filter((tab) => tab.getAttribute('tabindex') === '0');
+      expect(stops.map((tab) => tab.id)).toEqual(['page-tab-btn-extract']);
+
+      act(() => useFrozenStore.setState({ status: statusFixture({ manifest: null }) }));
+      expect(screen.queryByTestId('frozen-tab-loading')).toBeNull();
+    });
+
+    // A status that cannot be read says nothing of what is frozen, which the
+    // sentence would claim. The page lands on Extract with the strip it showed.
+    it('keeps the strip, and no skeleton, when the status cannot be read', () => {
+      mockQueryErrors['frozen:status'] = 'Request timed out';
+      render(<FrozenPage />);
+
+      expect(screen.queryByTestId('frozen-tab-loading')).toBeNull();
+      expect(screen.queryByTestId('frozen-first-screen')).toBeNull();
+      expect(screen.getByTestId('frozen-status-strip')).toBeDefined();
+      expect(screen.getByTestId('frozen-extract-tab')).toBeDefined();
+    });
+  });
+
   it('renders the extract tab by default', () => {
     render(<FrozenPage />);
     expect(screen.getByTestId('frozen-page')).toBeDefined();
     expect(screen.getByTestId('frozen-extract-tab')).toBeDefined();
-    expect(screen.getByTestId('frozen-status-strip')).toBeDefined();
   });
 
   it('switches to the load tab', async () => {
@@ -1988,16 +2088,13 @@ describe('FrozenPage', () => {
     }
 
     // The salt, which a load never needs, led the strip, and the date the
-    // dataset was frozen was an ISO string under the Extract tab alone.
-    it('leads with the dataset and its date as the panel writes dates, and ends with the salt', () => {
+    // dataset was frozen was an ISO string under the Extract tab alone. The
+    // salt is now with the extraction that makes it, under the Extract tab.
+    it('leads with the dataset and its date as the panel writes dates, and leaves the salt to Extract', () => {
       useFrozenStore.setState({ status: statusFixture() });
       render(<FrozenPage />);
-      expect(cardLabels()).toEqual([
-        'Frozen dataset',
-        'Selection',
-        'Last verification',
-        'Salt fingerprint',
-      ]);
+      expect(cardLabels()).toEqual(['Frozen dataset', 'Selection', 'Last verification']);
+      expect(screen.getByTestId('frozen-status-strip').textContent).not.toContain('abc123def456');
       const dataset = within(screen.getByTestId('frozen-status-strip')).getAllByTestId(
         'kpi-card',
       )[0];
@@ -2059,10 +2156,10 @@ describe('FrozenPage', () => {
       // was set before VS Code started: there was no way to fix it here.
       useFrozenStore.setState({ status: statusFixture({ salt: { present: false } }) });
       const { unmount } = render(<FrozenPage />);
-      const strip = screen.getByTestId('frozen-status-strip').textContent ?? '';
-      expect(strip).toContain('None yet');
-      expect(strip).toContain('Made and kept on the first extraction');
-      expect(strip).not.toMatch(/missing/i);
+      const details = screen.getByTestId('frozen-salt-details').textContent ?? '';
+      expect(details).toContain('None yet');
+      expect(details).toContain('Made and kept on the first extraction');
+      expect(details).not.toMatch(/missing/i);
       unmount();
 
       useFrozenStore.setState({
@@ -2071,7 +2168,7 @@ describe('FrozenPage', () => {
         }),
       });
       const kept = render(<FrozenPage />);
-      expect(screen.getByTestId('frozen-status-strip').textContent).toContain(
+      expect(screen.getByTestId('frozen-salt-details').textContent).toContain(
         "Kept in VS Code's secret storage",
       );
       kept.unmount();
@@ -2082,9 +2179,43 @@ describe('FrozenPage', () => {
         }),
       });
       render(<FrozenPage />);
-      expect(screen.getByTestId('frozen-status-strip').textContent).toContain(
+      expect(screen.getByTestId('frozen-salt-details').textContent).toContain(
         'From SANDFORGE_FROZEN_SALT',
       );
+    });
+
+    // The fingerprint led the page's first screen, before anything of what
+    // to do: it is the extraction's, folded under it, and named on its fold.
+    it("folds the fingerprint into Extract's details, named on the fold, the mismatch kept above the tabs", () => {
+      useFrozenStore.setState({
+        status: statusFixture({ salt: { present: true, fingerprint: '0123456789ab' } }),
+      });
+      render(<FrozenPage />);
+
+      const details = screen.getByTestId('frozen-salt-details') as HTMLDetailsElement;
+      expect(details.tagName).toBe('DETAILS');
+      expect(details.open).toBe(false);
+      expect(within(details).getByTestId('frozen-salt-fingerprint').textContent).toBe(
+        '0123456789ab',
+      );
+      expect(details.querySelector('summary')?.textContent).toContain('Salt fingerprint');
+      expect(within(details).getByTestId('frozen-salt-hint')).toBeDefined();
+      expect(
+        within(screen.getByTestId('frozen-extract-tab')).getByTestId('frozen-salt-details'),
+      ).toBe(details);
+
+      // The mismatch is said above the tabs, on both.
+      const mismatch = screen.getByTestId('frozen-salt-mismatch');
+      expect(
+        mismatch.compareDocumentPosition(screen.getByTestId('page-tabs')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('names no salt on the fold before the status is read', () => {
+      render(<FrozenPage />);
+      expect(screen.queryByTestId('frozen-salt-fingerprint')).toBeNull();
+      expect(screen.getByTestId('frozen-salt-details').textContent).not.toContain('None yet');
     });
 
     it('says nothing when there is no salt or no dataset to compare', () => {

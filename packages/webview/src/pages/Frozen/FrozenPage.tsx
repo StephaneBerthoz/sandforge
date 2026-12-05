@@ -10,6 +10,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { PageTabs } from '../../components/ui/PageTabs';
 import { KPICard } from '../../components/ui/KPICard';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { useFrozenPushChannels } from './useFrozenBridge';
 import { FrozenExtractTab } from './FrozenExtractTab';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
@@ -60,6 +61,22 @@ function askedLanding(
     ...(target && orgs.some((org) => org.id === target) ? { targetOrgId: target } : {}),
   };
 }
+
+/**
+ * What stands under the tab bar while there is nothing to draw yet: the
+ * status being read, before the page knows which tab to open, or the Load
+ * tab's chunk being fetched. Nothing at all was drawn there, with no sign of
+ * anything coming.
+ */
+const TabLoading: React.FC<{ label: string }> = ({ label }) => (
+  <div className="flex flex-col gap-3" aria-busy="true" data-testid="frozen-tab-loading">
+    <span role="status" className="sr-only">
+      {label}
+    </span>
+    <Skeleton variant="rect" height="120px" />
+    <Skeleton variant="rect" height="80px" />
+  </div>
+);
 
 /**
  * Frozen Reference Dataset page — extract a pseudonymized reference dataset
@@ -170,6 +187,20 @@ export const FrozenPage: React.FC = () => {
     status.manifest != null &&
     status.salt.fingerprint !== status.manifest.saltFingerprint;
 
+  /*
+   * Read, and nothing on this machine yet: no dataset, no selection, no
+   * verification kept. A sentence says what to do in place of the strip,
+   * whose four cards read three dashes and the salt. Unread, nothing is said
+   * of what there is: the strip waits for the status, and when it cannot be
+   * read it shows as it did.
+   */
+  const statusPending = status === null && !statusFailed;
+  const nothingYet =
+    status !== null &&
+    status.manifest == null &&
+    status.selection == null &&
+    status.lastVerifies.length === 0;
+
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="frozen-page">
       <PageHeader title={t('nav.frozen')} subtitle={t('frozen.subtitle')} icon="snowflake" />
@@ -188,60 +219,51 @@ export const FrozenPage: React.FC = () => {
         </div>
       )}
 
-      {/* Status strip: the dataset first, the salt, which a load never
-          needs, last. The day it was frozen is said here, on both tabs: it
-          was an ISO string under the Extract tab alone. */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="frozen-status-strip">
-        <KPICard
-          icon="database"
-          label={t('frozen.status.dataset')}
-          value={status?.manifest ? `v${status.manifest.version}` : '—'}
-          subtitle={
-            status?.manifest
-              ? frozenOn === null
-                ? t('frozen.status.records', { count: recordCount })
-                : t('frozen.status.recordsFrozenOn', { count: recordCount, date: frozenOn })
-              : t('frozen.status.noDataset')
-          }
-          variant={status?.manifest ? 'default' : 'warning'}
-        />
-        <KPICard
-          icon="list-selection"
-          label={t('frozen.status.selection')}
-          value={status?.selection ? String(status.selection.rootCount) : '—'}
-          subtitle={
-            status?.selection
-              ? `${status.selection.total} / ${status.selection.budgetMax}`
-              : t('frozen.status.noSelection')
-          }
-        />
-        <KPICard
-          icon="verified"
-          label={t('frozen.status.lastVerify')}
-          value={lastVerify ? t(`frozen.verify.status.${lastVerify.status}`) : '—'}
-          subtitle={targetAlias}
-          variant={lastVerify?.status === 'passed' ? 'success' : lastVerify ? 'error' : 'default'}
-        />
-        {/* The salt is made on the first extraction and kept in VS Code's
-            secret storage: none yet is no fault, and a load never needs it.
-            It used to read "Salt missing", in warning colours, until an
-            environment variable was set before VS Code started. */}
-        <KPICard
-          icon="key"
-          label={t('frozen.status.salt')}
-          value={
-            status?.salt.present ? (status.salt.fingerprint ?? '') : t('frozen.status.saltMissing')
-          }
-          subtitle={
-            status?.salt.source === 'environment'
-              ? t('frozen.status.saltFromEnvironment')
-              : status?.salt.present
-                ? t('frozen.status.saltKept')
-                : t('frozen.status.saltMadeOnExtraction')
-          }
-          variant={status?.salt.present ? 'success' : 'default'}
-        />
-      </div>
+      {nothingYet && (
+        <p className="text-sm text-text-secondary" data-testid="frozen-first-screen">
+          {t('frozen.firstScreen.nothingFrozen')}
+        </p>
+      )}
+
+      {/* Status strip: the dataset first. The day it was frozen is said
+          here, on both tabs: it was an ISO string under the Extract tab
+          alone. The salt, which a load never needs, is under Extract, where
+          the extraction makes it; a salt that is not the dataset's is said
+          above, on both tabs. */}
+      {!statusPending && !nothingYet && (
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3" data-testid="frozen-status-strip">
+          <KPICard
+            icon="database"
+            label={t('frozen.status.dataset')}
+            value={status?.manifest ? `v${status.manifest.version}` : '—'}
+            subtitle={
+              status?.manifest
+                ? frozenOn === null
+                  ? t('frozen.status.records', { count: recordCount })
+                  : t('frozen.status.recordsFrozenOn', { count: recordCount, date: frozenOn })
+                : t('frozen.status.noDataset')
+            }
+            variant={status?.manifest ? 'default' : 'warning'}
+          />
+          <KPICard
+            icon="list-selection"
+            label={t('frozen.status.selection')}
+            value={status?.selection ? String(status.selection.rootCount) : '—'}
+            subtitle={
+              status?.selection
+                ? `${status.selection.total} / ${status.selection.budgetMax}`
+                : t('frozen.status.noSelection')
+            }
+          />
+          <KPICard
+            icon="verified"
+            label={t('frozen.status.lastVerify')}
+            value={lastVerify ? t(`frozen.verify.status.${lastVerify.status}`) : '—'}
+            subtitle={targetAlias}
+            variant={lastVerify?.status === 'passed' ? 'success' : lastVerify ? 'error' : 'default'}
+          />
+        </div>
+      )}
 
       <PageTabs
         tabs={[
@@ -252,10 +274,11 @@ export const FrozenPage: React.FC = () => {
         onTabChange={(id) => setTab(id as FrozenTab)}
       />
 
+      {tab === null && <TabLoading label={t('frozen.firstScreen.reading')} />}
       {tab === 'extract' && <FrozenExtractTab onRefetchStatus={refetchStatus} />}
       {tab === 'load' && (
         <PartBoundary>
-          <Suspense fallback={null}>
+          <Suspense fallback={<TabLoading label={t('common.loading')} />}>
             <LoadedFrozenLoadTab onRefetchStatus={refetchStatus} />
           </Suspense>
         </PartBoundary>

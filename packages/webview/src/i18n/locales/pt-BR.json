@@ -6918,6 +6918,10 @@
       "lastVerify": "Última verificação",
       "saltMismatch": "O salt deste editor ({{current}}) não é aquele com que este dataset foi construído ({{manifest}}). Uma nova extração com ele daria aos mesmos registros pseudônimos diferentes dos deste dataset. Antes, defina de novo esse salt, com \"SandForge: Usar um salt para o dataset congelado\" ou SANDFORGE_FROZEN_SALT."
     },
+    "firstScreen": {
+      "nothingFrozen": "Ainda não há nada congelado nesta máquina. Em Extrair: salve as configurações do dataset, escolha os registros raiz e depois extraia e pseudonimize.",
+      "reading": "Lendo o que está congelado nesta máquina…"
+    },
     "tabs": {
       "extract": "Extrair",
       "load": "Carregar"

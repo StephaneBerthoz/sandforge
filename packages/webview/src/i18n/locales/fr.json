@@ -6918,6 +6918,10 @@
       "lastVerify": "Dernière vérification",
       "saltMismatch": "Le sel de cet éditeur ({{current}}) n'est pas celui avec lequel ce jeu de données a été construit ({{manifest}}). Une nouvelle extraction avec ce sel donnerait aux mêmes enregistrements d'autres pseudonymes que ceux de ce jeu de données. Redéfinissez d'abord ce sel, avec « SandForge : Utiliser un sel pour le Jeu de données figé » ou SANDFORGE_FROZEN_SALT."
     },
+    "firstScreen": {
+      "nothingFrozen": "Rien n'est encore figé sur cette machine. Dans Extraire : enregistrez les réglages du jeu, choisissez les enregistrements racines, puis extrayez et pseudonymisez.",
+      "reading": "Lecture de ce qui est figé sur cette machine…"
+    },
     "tabs": {
       "extract": "Extraire",
       "load": "Charger"

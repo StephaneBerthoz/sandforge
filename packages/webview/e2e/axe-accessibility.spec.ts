@@ -14883,6 +14883,50 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
+    test('Frozen first screen: a skeleton while its status is read, then, nothing frozen yet, what to do, Extract open and the salt folded under it', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'frozen', theme);
+      await bridge.seedOrgs(MOCK_ORGS);
+      // Unread: no tab selected, the first one in the keyboard's reach, and
+      // a skeleton where nothing was drawn.
+      await page.getByTestId('frozen-tab-loading').waitFor({ timeout: 10_000 });
+      await expect(page.getByTestId('page-tab-extract')).toHaveAttribute('tabindex', '0');
+      await expect(page.getByTestId('frozen-status-strip')).toHaveCount(0);
+      await expectReadable(page, theme);
+
+      await bridge.waitForMessage('frozen:status', { timeout: 10_000 });
+      await answerAll(page, 'frozen:status', 'frozen:status:response', {
+        status: { ...FROZEN_STATUS_WITH_DATASET, manifest: null, salt: { present: false } },
+      });
+      await expect(page.getByTestId('frozen-first-screen')).toHaveText(
+        'Nothing is frozen on this machine yet. On Extract: save the dataset settings, choose the root records, then extract and pseudonymize.',
+        { timeout: 10_000 },
+      );
+      await expect(page.getByTestId('frozen-status-strip')).toHaveCount(0);
+      await expect(page.getByTestId('frozen-tab-loading')).toHaveCount(0);
+      await expect(page.getByTestId('page-tab-extract')).toHaveAttribute('aria-selected', 'true');
+      await expectReadable(page, theme);
+      // A clean scan proves nothing of a sentence axe did not measure. Under
+      // the themes it does not scan, axe holds the secondary text to its own
+      // bar and lists it among its violations (Quiet Light): there the bar is
+      // the theme's own contrast, which expectReadable holds it to.
+      if ((SCANNED_THEMES as readonly string[]).includes(theme)) {
+        expect(
+          await contrastMeasuredIn(
+            page,
+            await checkAccessibility(page),
+            '[data-testid="frozen-first-screen"]',
+          ),
+        ).toBeGreaterThan(0);
+      }
+
+      await page.getByTestId('frozen-salt-details').locator('summary').click();
+      await expect(page.getByTestId('frozen-salt-hint')).toBeVisible();
+      await toMiddle(page, 'frozen-salt-details');
+      await expectReadable(page, theme, '[data-testid="frozen-salt-details"]');
+    });
+
     test('Frozen Extract tab saying the rules file is missing, then an edit not saved holding the runs back', async ({
       page,
     }) => {
