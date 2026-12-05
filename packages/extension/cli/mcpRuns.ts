@@ -170,8 +170,13 @@ export async function readAnswer(dir: string, handle: string): Promise<AnswerKep
 // ─── The last lines a script said ────────────────────────────────────────────
 
 /**
- * The last lines of what a script said, kept as it says them, a piece at a
- * time: the line it is still saying, with no end yet, among them.
+ * The last lines of what a script said, kept as the runner hands them
+ * (`secretFreeLines`): each line once it ends, each redraw a carriage return
+ * ends as it comes, the last line once the script has ended. A line still
+ * being said with no end shows once it ends, or once it is longer than the
+ * runner holds. Of a line redrawn as it goes, a progress bar, the last
+ * drawing alone is kept: kept one after the other, its redraws grew one line
+ * without end.
  */
 export class LineTail {
   private readonly kept: string[] = [];
@@ -182,16 +187,21 @@ export class LineTail {
   /** Take what the script said next. */
   push(text: string): void {
     const parts = `${this.open}${text}`.split(/\r?\n/);
-    this.open = parts.pop() ?? '';
+    const open = parts.pop() ?? '';
+    // What follows its last carriage return but a final one, which a line
+    // feed may yet make the end of the line.
+    const redrawn = open.length > 1 ? open.lastIndexOf('\r', open.length - 2) : -1;
+    this.open = open.slice(redrawn + 1);
     for (const line of parts) {
       this.kept.push(line);
       if (this.kept.length > this.most) this.kept.shift();
     }
   }
 
-  /** The last lines, oldest first, the one still being said last. */
+  /** The last lines, oldest first, the one still being said last, as its last drawing shows it. */
   lines(): string[] {
-    const all = this.open === '' ? [...this.kept] : [...this.kept, this.open];
+    const open = this.open.replace(/\r$/, '');
+    const all = open === '' ? [...this.kept] : [...this.kept, open];
     return all.slice(-this.most);
   }
 }

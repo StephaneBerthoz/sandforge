@@ -107,6 +107,21 @@ describe('the last lines a script said', () => {
     expect(tail.lines()).toEqual(['three', 'four', 'five']);
     expect(TAIL_LINES).toBe(20);
   });
+
+  it('keeps of a line redrawn as it goes its last drawing alone, however many came', () => {
+    const tail = new LineTail(3);
+    tail.push('reading\n');
+    // As the runner hands them: each redraw once its carriage return ends it.
+    for (let step = 1; step <= 10_000; step++) tail.push(`step ${step}/10000\r`);
+
+    expect(tail.lines()).toEqual(['reading', 'step 10000/10000']);
+    tail.push('\n');
+    expect(tail.lines()).toEqual(['reading', 'step 10000/10000']);
+    tail.push('half\rwhole\rdone, and the line ');
+    expect(tail.lines()).toEqual(['reading', 'step 10000/10000', 'done, and the line ']);
+    tail.push('ends\n');
+    expect(tail.lines()).toEqual(['reading', 'step 10000/10000', 'done, and the line ends']);
+  });
 });
 
 describe('the summary a clone rewrites as it goes', () => {
