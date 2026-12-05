@@ -75,7 +75,10 @@ function tid(prefix: string, id: string): string {
   return `${prefix}-${id}`;
 }
 
-/** Generic multi-step wizard with vertical sidebar navigator. */
+/**
+ * Generic multi-step wizard: its steps in a column at the left of the step
+ * shown, or in a row above it in a panel narrower than 640 pixels.
+ */
 export const Wizard: React.FC<WizardProps> = ({
   steps,
   currentStep,
@@ -154,12 +157,14 @@ export const Wizard: React.FC<WizardProps> = ({
   return (
     <div
       ref={wizardRef}
-      className={cn('flex gap-4', className)}
+      className={cn('flex flex-col sm:flex-row gap-4', className)}
       data-testid={tid(testIdPrefix, 'wizard')}
     >
-      {/* Vertical step sidebar */}
+      {/* The steps: a column of 192 pixels beside the step from 640 pixels
+          up, a row above it under them. Beside it in a 560-pixel panel, the
+          column left Sync's and Autopilot's forms some 320. */}
       <nav
-        className="w-48 shrink-0 flex flex-col gap-1"
+        className="flex flex-row flex-wrap gap-1 sm:w-48 sm:shrink-0 sm:flex-col sm:flex-nowrap"
         role="group"
         aria-label={t('a11y.stepProgress', 'Step progress')}
         data-testid={tid(testIdPrefix, 'step-indicator')}
@@ -177,7 +182,7 @@ export const Wizard: React.FC<WizardProps> = ({
             <button
               key={step.id}
               className={cn(
-                'flex items-start gap-2 px-2 py-1.5 rounded-sm text-left text-xs transition-colors w-full',
+                'flex items-start gap-2 px-2 py-1.5 rounded-sm text-left text-xs transition-colors sm:w-full',
                 status === 'current' && 'bg-(--vscode-list-activeSelectionBackground,#094771)',
                 status === 'completed' &&
                   (canRevisitSteps

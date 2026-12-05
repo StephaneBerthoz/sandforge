@@ -50,12 +50,19 @@ const columnsClass: Record<number, string> = {
   4: 'lg:grid-cols-4',
 };
 
-/** Tailwind col-span-N class lookup. */
+/**
+ * Tailwind col-span-N class lookup, each span taken from the breakpoint where
+ * the grid has the columns for it: two from sm, more from lg, a tile wider
+ * than the sm grid spanning both of its columns there. Under sm the grid has
+ * one column, and a span of two drew a second one anyway: Home's hero tile
+ * left the tiles beside it 127 pixels wide in a 560-pixel panel in English,
+ * 34 in German, a word a line.
+ */
 const colSpanClass: Record<number, string> = {
   1: 'col-span-1',
-  2: 'col-span-2',
-  3: 'col-span-3',
-  4: 'col-span-4',
+  2: 'sm:col-span-2',
+  3: 'sm:col-span-2 lg:col-span-3',
+  4: 'sm:col-span-2 lg:col-span-4',
 };
 
 /** Tailwind row-span-N class lookup. */

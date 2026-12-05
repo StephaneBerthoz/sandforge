@@ -116,6 +116,13 @@ describe('PageTabs', () => {
     render(<PageTabs tabs={tabs} activeTab="overview" onTabChange={vi.fn()} />);
     expect(screen.getByTestId('page-tabs').className).toContain('w-full');
   });
+
+  it('wraps its tabs onto a second line rather than run past a narrow panel', () => {
+    // Unwrapped, DataOps' fifth tab sat at 591 to 689 pixels in a 560-pixel
+    // panel in German, reached only by scrolling the page sideways.
+    render(<PageTabs tabs={tabs} activeTab="overview" onTabChange={vi.fn()} />);
+    expect(screen.getByTestId('page-tabs').className.split(/\s+/)).toContain('flex-wrap');
+  });
 });
 
 describe('PageTabs — keyboard', () => {
@@ -162,6 +169,27 @@ describe('PageTabs — keyboard', () => {
     expect(active.getAttribute('aria-controls')).toBeNull();
     expect(active.getAttribute('tabindex')).toBe('0');
     expect(screen.getByTestId('page-tab-a').getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('puts its first tab in the tab order while no tab is selected', () => {
+    // Frozen selects no tab until it has read its status: with every tab at
+    // -1, Tab went past the bar and the keyboard could not reach it.
+    render(<PageTabs tabs={keyTabs} activeTab="" onTabChange={vi.fn()} />);
+    expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('tabindex'))).toEqual([
+      '0',
+      '-1',
+      '-1',
+    ]);
+  });
+
+  it('moves from the first tab, which the keyboard holds while none is selected', () => {
+    const onTabChange = vi.fn();
+    render(<PageTabs tabs={keyTabs} activeTab="" onTabChange={onTabChange} />);
+    const first = screen.getByTestId('page-tab-a');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(onTabChange).toHaveBeenLastCalledWith('b');
+    expect(document.activeElement).toBe(screen.getByTestId('page-tab-b'));
   });
 
   it('ignores keys outside the pattern', () => {

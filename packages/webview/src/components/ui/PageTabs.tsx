@@ -45,9 +45,22 @@ export const PageTabs: React.FC<PageTabsProps> = ({ tabs, activeTab, onTabChange
       onTabChange,
     );
 
+  /**
+   * The tab the keyboard reaches the bar on: the selected one, or the first
+   * while none is. Frozen selects none until it has read its status, and with
+   * every tab at -1 the bar was out of the keyboard's reach.
+   */
+  const stop = tabs.some((t) => t.id === activeTab) ? activeTab : tabs[0]?.id;
+
   return (
     <div
-      className={cn('flex w-full border-b border-(--sf-border)', 'bg-(--sf-bg-primary)', className)}
+      // Wrapped, never scrolled: unwrapped, the fifth of DataOps' tabs ran
+      // past a 560-pixel panel in German, behind a sideways scroll.
+      className={cn(
+        'flex flex-wrap w-full border-b border-(--sf-border)',
+        'bg-(--sf-bg-primary)',
+        className,
+      )}
       role="tablist"
       data-testid="page-tabs"
     >
@@ -66,7 +79,7 @@ export const PageTabs: React.FC<PageTabsProps> = ({ tabs, activeTab, onTabChange
             // axe calls it critical, and it is right to.
             id={`page-tab-btn-${tab.id}`}
             // Roving: one stop in the page's tab order, arrows for the rest.
-            tabIndex={isActive ? 0 : -1}
+            tabIndex={tab.id === stop ? 0 : -1}
             onKeyDown={handleKeyDown}
             className={cn(
               'relative flex items-center gap-(--sf-space-2)',

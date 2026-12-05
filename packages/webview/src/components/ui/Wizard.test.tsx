@@ -27,6 +27,29 @@ describe('Wizard', () => {
     expect(screen.getByTestId('wizard-step-content')).toBeDefined();
   });
 
+  it('sets its steps in a row above the step under 640 pixels, in a 192-pixel column beside it from there', () => {
+    // Beside the step at 560 pixels, the column left Sync's and Autopilot's
+    // forms some 320.
+    render(
+      <Wizard steps={steps} currentStep={0} onStepChange={vi.fn()}>
+        <div>Content</div>
+      </Wizard>,
+    );
+    const classesOf = (testId: string) => screen.getByTestId(testId).className.split(/\s+/);
+    const wizard = classesOf('wizard-wizard');
+    const ladder = classesOf('wizard-step-indicator');
+    const step = classesOf('wizard-step-alpha');
+
+    expect(wizard).toEqual(expect.arrayContaining(['flex-col', 'sm:flex-row']));
+    expect(ladder).toEqual(
+      expect.arrayContaining(['flex-row', 'flex-wrap', 'sm:flex-col', 'sm:flex-nowrap']),
+    );
+    expect(ladder).toContain('sm:w-48');
+    expect(ladder).not.toContain('w-48');
+    expect(step).toContain('sm:w-full');
+    expect(step).not.toContain('w-full');
+  });
+
   it('should render children content', () => {
     render(
       <Wizard steps={steps} currentStep={0} onStepChange={vi.fn()}>

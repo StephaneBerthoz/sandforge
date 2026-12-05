@@ -108,10 +108,29 @@ describe('BentoTile', () => {
     expect(tile.className).toContain('rounded-xl');
   });
 
-  it('should apply colSpan=2', () => {
+  it('spans two columns from the breakpoint where the grid has two, one below it', () => {
+    // Under sm the grid has one column: an unconditional span of two drew a
+    // second one, and the tiles in it were 127 pixels wide in a 560-pixel panel
+    // in English, 34 in German.
     render(<BentoTile colSpan={2}>Content</BentoTile>);
-    const tile = screen.getByTestId('bento-tile');
-    expect(tile.className).toContain('col-span-2');
+    const classes = screen.getByTestId('bento-tile').className.split(/\s+/);
+    expect(classes).toContain('sm:col-span-2');
+    expect(classes).not.toContain('col-span-2');
+  });
+
+  it.each([3, 4] as const)(
+    'spans %i columns from lg, both of the sm grid between, and one below sm',
+    (span) => {
+      render(<BentoTile colSpan={span}>Content</BentoTile>);
+      const classes = screen.getByTestId('bento-tile').className.split(/\s+/);
+      expect(classes).toEqual(expect.arrayContaining(['sm:col-span-2', `lg:col-span-${span}`]));
+      expect(classes.filter((c) => /^col-span-/.test(c))).toEqual([]);
+    },
+  );
+
+  it('spans its one column at every width', () => {
+    render(<BentoTile>Content</BentoTile>);
+    expect(screen.getByTestId('bento-tile').className.split(/\s+/)).toContain('col-span-1');
   });
 
   it('should apply custom className', () => {

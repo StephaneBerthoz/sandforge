@@ -233,16 +233,26 @@ test.describe('Responsive layout', () => {
   });
 
   test('renders correctly at narrow viewport (800x600)', async ({ page }) => {
-    await injectVSCodeApiMock(page);
-    await page.setViewportSize({ width: 800, height: 600 });
-    await page.goto('/');
-    await page.waitForSelector('[data-testid="panel-app"]');
+    // Between sm and lg: two columns, the hero across both, nothing past the
+    // edge. Visibility alone was asserted here, and a span of two taken from
+    // lg would have left the hero half the panel at this width unseen.
+    // Narrower panels are narrow-panel.spec.ts's.
+    await openHomeAt(page, { width: 800, height: 600 });
 
-    // App shell should still be visible
-    await expect(page.getByTestId('panel-app')).toBeVisible();
+    const overflow = await measureOverflow(page);
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+    expect(overflow.documentScrollWidth).toBeLessThanOrEqual(overflow.documentClientWidth);
+    expect(await bentoColumnCount(page)).toBe(2);
 
-    // Content should still be accessible
-    await expect(page.getByTestId('home-page')).toBeVisible();
+    const grid = await page.getByTestId('bento-grid').boundingBox();
+    const hero = await page.getByTestId('bento-tile').first().boundingBox();
+    expect(grid).toBeTruthy();
+    expect(hero).toBeTruthy();
+    expect(hero!.width).toBeCloseTo(grid!.width, 0);
+    for (const tile of await page.getByTestId('bento-tile').all()) {
+      const box = await tile.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(overflow.clientWidth + 1);
+    }
   });
 
   test('app shell fills the entire viewport', async ({ page }) => {
