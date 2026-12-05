@@ -4973,7 +4973,6 @@
       "notAll": "Um clone da org inteira não é iniciado daqui: descubra-a e execute-o pela revisão, que lista o que ele deixa de fora e os campos pessoais que copia como estão."
     },
     "editTemplate": "Editar",
-    "deleteTemplateConfirm": "Tem certeza de que deseja excluir este modelo?",
     "templateName": "Nome do modelo",
     "templateDescription": "Descrição (opcional)",
     "templateDeleted": "Modelo excluído",

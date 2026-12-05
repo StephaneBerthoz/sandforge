@@ -4973,7 +4973,6 @@
       "notAll": "Un clonage de toute l'org ne démarre pas d'ici : découvrez-la, et lancez-le depuis la revue, qui liste ce qu'il écarte et les champs personnels qu'il copie tels quels."
     },
     "editTemplate": "Modifier",
-    "deleteTemplateConfirm": "Voulez-vous vraiment supprimer ce modèle ?",
     "templateName": "Nom du modèle",
     "templateDescription": "Description (optionnel)",
     "templateDeleted": "Modèle supprimé",

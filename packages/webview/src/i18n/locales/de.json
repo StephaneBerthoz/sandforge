@@ -4973,7 +4973,6 @@
       "notAll": "Ein Klon der gesamten Org wird nicht von hier gestartet: Ermitteln Sie sie und führen Sie ihn in der Überprüfung aus, die auflistet, was er auslässt und welche personenbezogenen Felder er unverändert kopiert."
     },
     "editTemplate": "Bearbeiten",
-    "deleteTemplateConfirm": "Möchten Sie diese Vorlage wirklich löschen?",
     "templateName": "Vorlagenname",
     "templateDescription": "Beschreibung (optional)",
     "templateDeleted": "Vorlage gelöscht",

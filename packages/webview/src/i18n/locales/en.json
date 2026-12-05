@@ -4973,7 +4973,6 @@
       "notAll": "A clone of the whole org is not started from here: Discover it, and run it from Review, which lists what it leaves out and the personal fields it copies as they are."
     },
     "editTemplate": "Edit",
-    "deleteTemplateConfirm": "Are you sure you want to delete this template?",
     "templateName": "Template name",
     "templateDescription": "Description (optional)",
     "templateDeleted": "Template deleted",

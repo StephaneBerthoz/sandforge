@@ -4973,7 +4973,6 @@
       "notAll": "Un clon de toda la org no se inicia desde aquí: descúbrala y ejecútelo desde la revisión, que enumera lo que deja fuera y los campos personales que copia tal cual."
     },
     "editTemplate": "Editar",
-    "deleteTemplateConfirm": "¿Está seguro de que desea eliminar esta plantilla?",
     "templateName": "Nombre de la plantilla",
     "templateDescription": "Descripción (opcional)",
     "templateDeleted": "Plantilla eliminada",

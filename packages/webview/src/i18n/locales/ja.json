@@ -4704,7 +4704,6 @@
       "notAll": "組織全体のクローンはここからは開始しません。検出したうえで確認画面から実行してください。確認画面には、除外されるものと、そのままコピーされる個人情報の項目が表示されます。"
     },
     "editTemplate": "編集",
-    "deleteTemplateConfirm": "このテンプレートを削除してもよろしいですか？",
     "templateName": "テンプレート名",
     "templateDescription": "説明（オプション）",
     "templateDeleted": "テンプレートを削除しました",

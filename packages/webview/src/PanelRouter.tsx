@@ -43,6 +43,7 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'auth',
     'errors',
     'org',
+    'orgManager',
   ]),
   forge: page(() => import('./pages/Forge/ForgePage'), 'ForgePage', [
     'emptyState',
