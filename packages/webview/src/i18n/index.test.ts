@@ -78,6 +78,15 @@ describe('i18n', () => {
     await changeLanguageLazy('en');
   });
 
+  it('groups a count in the language a bundle from the bridge brought, and in English again after', async () => {
+    // The German Seed card read "3800 Datensätze" under "3.800 Datensätze".
+    await changeLanguageLazy('de');
+    expect(i18n.t('seed.gallery.records', { count: 3800 })).toBe('3.800 Datensätze');
+
+    await changeLanguageLazy('en');
+    expect(i18n.t('seed.gallery.records', { count: 3800 })).toBe('3,800 records');
+  });
+
   it('should return Spanish strings after changing to es', async () => {
     await changeLanguageLazy('es');
 
