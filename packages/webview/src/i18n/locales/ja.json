@@ -9822,7 +9822,7 @@
   },
   "report": {
     "thisRun": "この実行を報告",
-    "thisRunNote": "GitHub のバグ報告フォームが、バージョン・件数・エラーコードを入力した状態で開きます。送信するまで何も送られません。",
+    "thisRunNote": "GitHub のバグ報告フォームが開きます。そのアドレスに載るのはバージョン・件数・エラーコードで、組織の値は含まれません。送信するまで何も公開されません。",
     "worked": "お使いの組織でうまく動きましたか？",
     "discussions": "Discussions で伝える",
     "marketplace": "Marketplace で SandForge を評価する"

@@ -10530,7 +10530,7 @@
   },
   "report": {
     "thisRun": "Relatar esta execução",
-    "thisRunNote": "O GitHub abre o formulário de bug preenchido com as versões, as contagens e os códigos de erro; nada é enviado até você enviá-lo.",
+    "thisRunNote": "O GitHub abre o formulário de bug; o endereço leva versões, contagens e códigos de erro, nenhum valor da sua org, e nada é publicado até você enviá-lo.",
     "worked": "Funcionou na sua org?",
     "discussions": "Conte nas Discussions",
     "marketplace": "Avalie o SandForge no Marketplace"

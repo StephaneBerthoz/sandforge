@@ -10530,7 +10530,7 @@
   },
   "report": {
     "thisRun": "Diesen Lauf melden",
-    "thisRunNote": "GitHub öffnet sein Fehlerformular mit Versionen, Anzahlen und Fehlercodes; nichts wird gesendet, bevor Sie es absenden.",
+    "thisRunNote": "GitHub öffnet sein Fehlerformular; seine Adresse enthält Versionen, Anzahlen und Fehlercodes, keinen Wert Ihrer Org, und nichts wird veröffentlicht, bevor Sie es absenden.",
     "worked": "Hat es in Ihrer Org funktioniert?",
     "discussions": "Sagen Sie es in Discussions",
     "marketplace": "Bewerten Sie SandForge im Marketplace"

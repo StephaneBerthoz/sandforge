@@ -10530,7 +10530,7 @@
   },
   "report": {
     "thisRun": "Informar de esta ejecución",
-    "thisRunNote": "GitHub abre su formulario de error con las versiones, los recuentos y los códigos de error; no se envía nada hasta que usted lo envíe.",
+    "thisRunNote": "GitHub abre su formulario de error; su dirección lleva versiones, recuentos y códigos de error, ningún valor de su org, y nada se publica hasta que usted lo envíe.",
     "worked": "¿Funcionó en su org?",
     "discussions": "Dígalo en Discussions",
     "marketplace": "Valore SandForge en el Marketplace"

@@ -53,8 +53,9 @@ const OutLink: React.FC<{ href: string; testId: string; children: React.ReactNod
  * the versions, the system, the module, the org's type, the error's code and
  * the counts by object filled in. A failed run's defects reached nobody: the
  * only way to the issues was at the bottom of Help, and the form asked for
- * five versions the person had to look up. Nothing is sent: the person reads
- * the form on GitHub, completes it, and submits it or not.
+ * five versions the person had to look up. The click sends GitHub the
+ * address, and so what it fills in; nothing is published until the person,
+ * who reads the form on GitHub and completes it, submits it.
  */
 export const ReportRunLink: React.FC<ReportRunLinkProps> = ({ facts, testId, className }) => {
   const { t } = useTranslation();

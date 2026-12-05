@@ -94,7 +94,9 @@ describe('issueUrlOf', () => {
     expect(query.sfcli).toBe(line);
   });
 
-  it('names the field ids the bug form declares, and no other', () => {
+  it('lists the form, its title and the seven fields it fills, and no other parameter', () => {
+    // That each is a field of the bug form, and each list option one of its
+    // options, is read from the form itself by docs/report-this-run-claims.test.mjs.
     expect([...ISSUE_FORM_FIELDS].sort()).toEqual(
       [
         'actual',

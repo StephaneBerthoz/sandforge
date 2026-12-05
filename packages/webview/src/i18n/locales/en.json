@@ -10530,7 +10530,7 @@
   },
   "report": {
     "thisRun": "Report this run",
-    "thisRunNote": "GitHub opens its bug form filled with versions, counts and error codes; nothing is sent until you submit it.",
+    "thisRunNote": "GitHub opens its bug form; its address carries versions, counts and error codes, no value of your org, and nothing is published until you submit it.",
     "worked": "Worked on your org?",
     "discussions": "Say it in Discussions",
     "marketplace": "Rate SandForge on the Marketplace"

@@ -10530,7 +10530,7 @@
   },
   "report": {
     "thisRun": "Signaler ce run",
-    "thisRunNote": "GitHub ouvre son formulaire de bug rempli des versions, des comptes et des codes d'erreur ; rien ne part avant que vous l'envoyiez.",
+    "thisRunNote": "GitHub ouvre son formulaire de bug ; son adresse porte des versions, des comptes et des codes d'erreur, aucune valeur de votre org, et rien n'est publié avant que vous l'envoyiez.",
     "worked": "Ça a marché sur votre org ?",
     "discussions": "Dites-le dans Discussions",
     "marketplace": "Notez SandForge sur la Marketplace"

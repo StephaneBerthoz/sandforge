@@ -201,8 +201,8 @@ function objectLines(objects: readonly ReportedObject[]): string[] {
  * counts by object. Every value is checked against a list or a shape and
  * left out when it fails, never cut down to fit: no value of a record, no Id,
  * no alias, no username, no path, no message of the org reaches the address.
- * Nothing is sent: the browser opens the form, which the person reads, edits
- * and submits or not.
+ * The browser opens the address, so github.com receives what it fills in;
+ * nothing is published until the person reads, edits and submits the form.
  *
  * @param facts - The run, as its page knows it.
  * @param host - What the extension host says of itself; empty until it answers.
