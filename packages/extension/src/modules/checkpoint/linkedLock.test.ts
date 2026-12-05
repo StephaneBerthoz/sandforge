@@ -1,5 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as z from 'zod';
@@ -144,5 +152,111 @@ describe('a linked lock', () => {
     });
     expect('lock' in later).toBe(true);
     if ('lock' in later) later.lock.release();
+  });
+});
+
+describe('the locks a process holds, as it exits', () => {
+  const readPurpose = (content: unknown) => {
+    const parsed = schema.safeParse(content);
+    return parsed.success ? parsed.data : undefined;
+  };
+
+  /**
+   * The module made afresh, two kinds of lock made of it, every
+   * `process.once` it makes heard: the listeners it leaves for the process's
+   * exit, which a test calls as the exit would, without ending the process
+   * that runs it.
+   */
+  async function freshKinds() {
+    vi.resetModules();
+    const once = vi.spyOn(process, 'once');
+    try {
+      const fresh = await import('./linkedLock.js');
+      const kinds = [fresh.linkedLockKind(readPurpose), fresh.linkedLockKind(readPurpose)] as const;
+      const atExit = once.mock.calls
+        .filter(([event]) => event === 'exit')
+        .map(([, listener]) => listener as () => void);
+      return { kinds, atExit };
+    } finally {
+      once.mockRestore();
+    }
+  }
+
+  it('are let go, every kind of them, by the one listener the factory set for the exit', async () => {
+    const {
+      kinds: [runs, orgs],
+      atExit,
+    } = await freshKinds();
+    // One listener, however many kinds are made.
+    expect(atExit).toHaveLength(1);
+
+    const run = lockFile();
+    const org = lockFile();
+    expect('lock' in runs.acquire(run, purpose('remove'))).toBe(true);
+    expect('lock' in orgs.acquire(org, purpose('take'))).toBe(true);
+    const letGo = lockFile();
+    const released = orgs.acquire(letGo, purpose('rewind'));
+    if (!('lock' in released)) throw new Error('the lock was not taken');
+    released.lock.release();
+
+    // A process.exit skips every finally that would let them go: the
+    // listener runs all the same, and lets go what the process still holds.
+    for (const listener of atExit) listener();
+
+    expect(existsSync(run)).toBe(false);
+    expect(existsSync(org)).toBe(false);
+    expect(existsSync(letGo)).toBe(false);
+    // Let go once: taken again by this process, as by any other.
+    expect('lock' in runs.acquire(run, purpose('remove'))).toBe(true);
+  });
+
+  it('never lets go a lock taken as another process, nor one another process took over since', async () => {
+    const {
+      kinds: [locks],
+      atExit,
+    } = await freshKinds();
+    expect(atExit).toHaveLength(1);
+
+    // A test's other process: its lock is that process's, not this one's.
+    const other = lockFile();
+    expect(
+      'lock' in locks.acquire(other, purpose('apply'), { self: OTHER, checks: checks(true) }),
+    ).toBe(true);
+    // This process's lock, judged gone by another process, which took it over.
+    const takenOver = lockFile();
+    expect('lock' in locks.acquire(takenOver, purpose('apply'))).toBe(true);
+    const ours = JSON.parse(readFileSync(takenOver, 'utf8')) as Record<string, unknown>;
+    writeFileSync(
+      takenOver,
+      JSON.stringify({ ...ours, pid: OTHER.pid, token: 'another-process', purpose: 'destroy' }),
+    );
+
+    for (const listener of atExit) listener();
+
+    expect(JSON.parse(readFileSync(other, 'utf8'))).toMatchObject({ pid: OTHER.pid });
+    expect(JSON.parse(readFileSync(takenOver, 'utf8'))).toMatchObject({
+      token: 'another-process',
+      purpose: 'destroy',
+    });
+  });
+
+  it('lets go the others when one cannot be read, and throws nothing at the exit', async () => {
+    const {
+      kinds: [locks],
+      atExit,
+    } = await freshKinds();
+    expect(atExit).toHaveLength(1);
+    const unreadable = lockFile();
+    const kept = lockFile();
+    expect('lock' in locks.acquire(unreadable, purpose('apply'))).toBe(true);
+    expect('lock' in locks.acquire(kept, purpose('apply'))).toBe(true);
+    // Its folder replaced by a file: the lock cannot be read back there.
+    rmSync(join(unreadable, '..'), { recursive: true, force: true });
+    writeFileSync(join(unreadable, '..'), 'not a folder');
+
+    expect(() => {
+      for (const listener of atExit) listener();
+    }).not.toThrow();
+    expect(existsSync(kept)).toBe(false);
   });
 });

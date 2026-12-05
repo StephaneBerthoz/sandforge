@@ -12,6 +12,15 @@
  * it, and an environment keeps its applies and destroys of an org apart with
  * another file: the checkpoint an apply takes runs in a process of its own,
  * which its parent's lock would refuse were the two one file.
+ *
+ * A lock goes with the process that holds it. Each is let go in a `finally`,
+ * which `process.exit` skips: a removal of a Forge run that left records
+ * exited 3 holding its journal's lock, and the file stayed, naming a process
+ * that was gone. Taken over all the same — but Windows and macOS give a
+ * process's number to the next program soon, and a lock naming a live
+ * process is believed for a day. So every lock this process holds, of every
+ * kind, is let go as it exits, however it exits but killed. None is handed
+ * to another process: a child takes its own, in its own file.
  */
 
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -69,6 +78,35 @@ const THIS_PROCESS: LockSelf = {
   startedAt: THIS_HOST.startedAt,
 };
 
+/** Whether `self` is this very process, rather than one a test takes a lock as. */
+function isThisProcess(self: LockSelf): boolean {
+  return (
+    self.host === THIS_PROCESS.host &&
+    self.pid === THIS_PROCESS.pid &&
+    self.startedAt === THIS_PROCESS.startedAt
+  );
+}
+
+/**
+ * How each lock this process holds is let go, of every kind: what the one
+ * listener of the process's exit, set as the first kind is made, calls when
+ * a `process.exit` has skipped the `finally` that would have. A lock taken
+ * as another process — a test's — is not this process's to let go.
+ */
+const heldByThisProcess = new Set<() => void>();
+let exitHeard = false;
+
+function letGoAtExit(): void {
+  for (const release of [...heldByThisProcess]) {
+    try {
+      release();
+    } catch {
+      // Its file cannot be read now: it stays, naming a process gone, and is
+      // taken over as one.
+    }
+  }
+}
+
 /** Who a lock is taken by, and how a holder is told alive from gone. */
 export interface LinkedLockOptions {
   self?: LockSelf;
@@ -110,6 +148,10 @@ export interface LinkedLockKind<L extends LockFileHead> {
 export function linkedLockKind<L extends LockFileHead>(
   read: (content: unknown) => L | undefined,
 ): LinkedLockKind<L> {
+  if (!exitHeard) {
+    exitHeard = true;
+    process.once('exit', letGoAtExit);
+  }
   const heldHere = new Map<string, L>();
   const lockIn = (raw: string): L | undefined => {
     try {
@@ -170,18 +212,17 @@ export function linkedLockKind<L extends LockFileHead>(
       for (let attempt = 0; attempt < 3; attempt += 1) {
         if (linkedFresh(file, content)) {
           heldHere.set(key, lock);
-          return {
-            lock: {
-              release: () => {
-                if (heldHere.get(key)?.token !== lock.token) return;
-                heldHere.delete(key);
-                const raw = readQuietly(file);
-                // Only this lock: another process may hold it by now, had this
-                // one been taken over as gone.
-                if (raw !== undefined && lockIn(raw)?.token === lock.token) unlinkQuietly(file);
-              },
-            },
+          const release = (): void => {
+            heldByThisProcess.delete(release);
+            if (heldHere.get(key)?.token !== lock.token) return;
+            heldHere.delete(key);
+            const raw = readQuietly(file);
+            // Only this lock: another process may hold it by now, had this
+            // one been taken over as gone.
+            if (raw !== undefined && lockIn(raw)?.token === lock.token) unlinkQuietly(file);
           };
+          if (isThisProcess(self)) heldByThisProcess.add(release);
+          return { lock: { release } };
         }
         const raw = readQuietly(file);
         if (raw === undefined) continue;
