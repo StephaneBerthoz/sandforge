@@ -78,10 +78,14 @@ export const LISTED = {
 /**
  * What is wrong with the list itself, each said as a line: a file of `listed`
  * it leaves out, one it names besides, and a ceiling that is no whole number
- * above zero, or that stands above both the lines its file held when the list
- * was made and those it holds now. A ceiling of 99 999 would let its file
- * grow unseen.
+ * above zero, or that stands more than SLACK lines above both the lines its
+ * file held when the list was made and those it holds now. A ceiling of
+ * 99 999 would let its file grow unseen; the slack lets a lot shrink a file
+ * whose ceiling was raised, which no lot may write into the list, without the
+ * gate turning red: the ceilings are brought down to the files at a release.
  */
+const SLACK = 1000;
+
 export function ceilingFaults(ceilings, listed, read) {
   const faults = [];
   for (const path of Object.keys(listed)) {
@@ -98,8 +102,10 @@ export function ceilingFaults(ceilings, listed, read) {
     }
     const text = read(path);
     const most = Math.max(listed[path], text === null ? 0 : linesOf(text));
-    if (ceiling > most) {
-      faults.push(`${path}: a ceiling of ${ceiling}, past the ${most} lines it held or holds`);
+    if (ceiling > most + SLACK) {
+      faults.push(
+        `${path}: a ceiling of ${ceiling}, more than ${SLACK} past the ${most} lines it held or holds`,
+      );
     }
   }
   return faults;
@@ -138,8 +144,10 @@ test('a file left out, a file added, and a ceiling of no number, of zero or past
     'c.ts: not one of the files the list was made for',
   ]);
   assert.deepEqual(ceilingFaults({ 'a.ts': 99_999, 'b.ts': 10 }, listed, read), [
-    'a.ts: a ceiling of 99999, past the 6 lines it held or holds',
+    'a.ts: a ceiling of 99999, more than 1000 past the 6 lines it held or holds',
   ]);
+  // A file a lot shrank under the ceiling the orchestrator raised stays green.
+  assert.deepEqual(ceilingFaults({ 'a.ts': 900, 'b.ts': 10 }, listed, read), []);
   assert.deepEqual(ceilingFaults({ 'a.ts': 0, 'b.ts': '10' }, listed, read), [
     'a.ts: 0 is no ceiling',
     'b.ts: "10" is no ceiling',
