@@ -2,7 +2,7 @@ import { resolveFakerMethod } from '@sandforge/shared';
 import type { FieldRule } from '@sandforge/shared';
 import { LOCALE_DATA, getLocaleData, fillDigitMask, reservedPhone } from './LocaleData';
 import type { LocaleDataSet, SupportedLocale } from './LocaleData';
-import { GeoCoherentGenerator, resolveLocale } from './GeoCoherentGenerator';
+import { COUNTRY_CODES, GeoCoherentGenerator, resolveLocale } from './GeoCoherentGenerator';
 import { STREETS, companyAt } from './localeNames';
 
 /** Configuration for number generation ranges */
@@ -10,16 +10,6 @@ interface NumberRange {
   min: number;
   max: number;
 }
-
-/** ISO 3166-1 alpha-2 code of each locale, for codes that carry a country. */
-const COUNTRY_CODES: Record<SupportedLocale, string> = {
-  en_US: 'US',
-  fr_FR: 'FR',
-  de_DE: 'DE',
-  es_ES: 'ES',
-  ja_JP: 'JP',
-  pt_BR: 'BR',
-};
 
 /**
  * IBAN layout per locale: the country code and the BBAN length ISO 13616

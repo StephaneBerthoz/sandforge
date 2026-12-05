@@ -40,6 +40,7 @@ import {
   type SentAgain,
 } from './sendRefusedRowsAgain.js';
 import { recordParentsRefusals } from './existingParents.js';
+import { addressFittingOf, type AddressFitting, type AddressPicklist } from './addressPicklists.js';
 import { OPPORTUNITY, SeedPlatformRoles, type UpdateFn } from './seedPlatformRoles.js';
 import { OPPORTUNITY_CONTACT_ROLE, type SoqlQuery } from '../../core/common/platformRecords.js';
 import type { CoreServices } from '../../services.js';
@@ -231,6 +232,16 @@ export interface SeedOrchestratorDependencies {
    * it cannot be read, a row's text goes as it is.
    */
   describeFieldLengths?: (objectApiName: string) => Promise<ReadonlyMap<string, number>>;
+  /**
+   * The addresses of an object whose state and country the org holds to its
+   * picklists, from its describe: an address the faker draws is written by
+   * the codes the org lists, its state left out when its country lists none
+   * of it (`addressPicklists`). An org with the picklists refused an account
+   * in France, Ile-de-France: it lists no state for France, and a French
+   * seed draws one for every account. Optional: without it, or on an org
+   * without the picklists, addresses go as drawn.
+   */
+  describeAddressPicklists?: (objectApiName: string) => Promise<readonly AddressPicklist[]>;
   /**
    * The fields the org refuses a record of `objectApiName` without and fills
    * none of itself, lookups apart. One no rule names is given the rule the
@@ -474,7 +485,7 @@ export class SeedOrchestrator {
           run,
           obj,
           withUnwritten(written, ready),
-          [...ready.notes, ...notesOf(sentAgain)],
+          [...readyNotes(ready), ...notesOf(sentAgain)],
           { ...fallback, ...drawnFormsOf(sentAgain) },
           keys,
         );
@@ -586,6 +597,11 @@ export class SeedOrchestrator {
       relation,
       this.deps.describeRequiredFields,
     );
+    const readAddresses = this.deps.describeAddressPicklists;
+    const addresses = await addressFittingOf(
+      usable.fieldRules,
+      readAddresses && (() => readAddresses(obj.objectApiName)),
+    );
     const noStandardBook = await this.matchStandardPricebook(usable, run);
     if (noStandardBook) return skipObject(run, obj.objectApiName, noStandardBook);
 
@@ -613,6 +629,7 @@ export class SeedOrchestrator {
         : usable,
       placed,
       ...(usable.rows ? { lengths: await this.fieldLengths(obj.objectApiName) } : {}),
+      ...(addresses ? { addresses } : {}),
       notes: [
         ...why.map((reason) => `Written without ${reason}.`),
         ...(filled.length > 0
@@ -753,6 +770,7 @@ export class SeedOrchestrator {
             ready.lengths,
           );
       fillLookup(records, ready.relation, ready.placed, from);
+      ready.addresses?.fit(records, ready.config.rows, from);
       yield records;
       from += n;
     } while (from < count);
@@ -1122,7 +1140,7 @@ export class SeedOrchestrator {
             run,
             obj,
             withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
-            [...ready.notes, ...notesOf(objSentAgain)],
+            [...readyNotes(ready), ...notesOf(objSentAgain)],
             { ...fallback, ...drawnFormsOf(objSentAgain) },
             keys,
           );
@@ -1140,7 +1158,7 @@ export class SeedOrchestrator {
         run,
         obj,
         withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
-        [...ready.notes, ...notesOf(objSentAgain)],
+        [...readyNotes(ready), ...notesOf(objSentAgain)],
         { ...fallback, ...drawnFormsOf(objSentAgain) },
         keys,
       );
@@ -1270,6 +1288,13 @@ interface ReadyObject {
   lengths?: ReadonlyMap<string, number>;
   /** What its result says besides the insert's own errors. */
   notes: string[];
+  /** Its addresses, fitted to the org's state and country picklists slice by slice. */
+  addresses?: AddressFitting;
+}
+
+/** What an object's result says besides the insert's own errors, its addresses' fitting with it. */
+function readyNotes(ready: ReadyObject): string[] {
+  return [...ready.notes, ...(ready.addresses?.notes() ?? [])];
 }
 
 /**

@@ -7,6 +7,7 @@
 
 import type { DescribedSeedField } from '@sandforge/shared';
 import { integerDigitsOf, leftOutForAccountKind } from '@sandforge/shared';
+import { addressPicklistsOf, type AddressPicklist } from './addressPicklists.js';
 
 /** One field of an object's describe, the part a seed reads. */
 export interface SeedDescribeField {
@@ -24,7 +25,15 @@ export interface SeedDescribeField {
   scale?: number;
   digits?: number;
   referenceTo?: readonly string[] | null;
-  picklistValues?: ReadonlyArray<{ value?: string | null; active?: boolean }> | null;
+  picklistValues?: ReadonlyArray<{
+    value?: string | null;
+    label?: string | null;
+    active?: boolean;
+    /** Of a dependent picklist's value, the values of its controlling field it is valid for, a bitmap in base64. */
+    validFor?: string | null;
+  }> | null;
+  /** The field a dependent picklist's values depend on: a state's country. */
+  controllerName?: string | null;
 }
 
 /** The part of an object's describe a seed reads. */
@@ -67,6 +76,12 @@ export interface DescribedFields {
   keyPrefix(objectApiName: string): Promise<string | undefined>;
   /** The most characters each field that holds text takes, by field: what a row's text is cut to. */
   lengths(objectApiName: string): Promise<ReadonlyMap<string, number>>;
+  /**
+   * The addresses whose state and country the org holds to its picklists,
+   * each with the countries it lists and the states of each: none on an org
+   * without state and country picklists.
+   */
+  addressPicklists(objectApiName: string): Promise<readonly AddressPicklist[]>;
   /**
    * What a record created with no value of a field holds there: `empty`, the
    * lookups the org leaves empty — nillable, given nothing on create, a
@@ -144,6 +159,10 @@ export function describedFieldsOf(
           typeof f.length === 'number' && f.length > 0 ? [[f.name, f.length] as const] : [],
         ),
       );
+    },
+    async addressPicklists(objectApiName) {
+      const { fields } = await describeOnce(objectApiName);
+      return addressPicklistsOf(fields);
     },
     async unset(objectApiName) {
       const { fields } = await describeOnce(objectApiName);

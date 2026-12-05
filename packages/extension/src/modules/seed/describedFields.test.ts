@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { describedFieldsOf, requiredForAccountKinds, type SeedDescribe } from './describedFields';
+import { addressFields } from './addressPicklists.fixtures';
 
 const ACCOUNT: SeedDescribe = {
   fields: [
@@ -35,6 +36,24 @@ describe('describedFieldsOf', () => {
       Type: ['Prospect', 'Customer - Direct'],
       Tags__c: ['A'],
     });
+  });
+
+  it('reads the addresses held to state and country picklists off the describe it already read', async () => {
+    const describe = vi.fn(async () => ({
+      fields: [...ACCOUNT.fields, ...addressFields('Billing')],
+    }));
+    const fields = describedFieldsOf(describe);
+    await fields.createable('Account');
+    const [billing] = await fields.addressPicklists('Account');
+
+    expect(billing.stateCodeField).toBe('BillingStateCode');
+    expect(billing.states.get('FR')).toEqual([]);
+    expect(describe).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads no address held to picklists on an org without them', async () => {
+    const fields = describedFieldsOf(async () => ACCOUNT);
+    expect(await fields.addressPicklists('Account')).toEqual([]);
   });
 
   it('reads every field the describe lists, settable or not', async () => {

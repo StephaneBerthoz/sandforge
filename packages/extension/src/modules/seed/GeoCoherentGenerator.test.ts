@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GeoCoherentGenerator, GEO_DATA } from './GeoCoherentGenerator';
+import { GeoCoherentGenerator, GEO_DATA, countryCodeOf } from './GeoCoherentGenerator';
 import type { SupportedLocale } from './LocaleData';
 
 describe('GeoCoherentGenerator', () => {
@@ -84,5 +84,15 @@ describe('GeoCoherentGenerator', () => {
     const addr = gen.getAddress(0);
     expect(addr.country).toBe('Spain');
     expect(addr.city).toBe('Madrid');
+  });
+
+  it('gives the ISO code of each country its addresses are drawn in, and none for another name', () => {
+    expect(countryCodeOf('France')).toBe('FR');
+    expect(countryCodeOf('Germany')).toBe('DE');
+    expect(countryCodeOf('Spain')).toBe('ES');
+    expect(countryCodeOf('United States')).toBe('US');
+    expect(countryCodeOf('Japan')).toBe('JP');
+    expect(countryCodeOf('Brazil')).toBe('BR');
+    expect(countryCodeOf('Frankreich')).toBeUndefined();
   });
 });

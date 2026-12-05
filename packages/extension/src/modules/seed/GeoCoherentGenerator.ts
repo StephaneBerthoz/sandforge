@@ -95,6 +95,28 @@ export const GEO_DATA: Record<SupportedLocale, readonly AddressTuple[]> = {
   ] as const,
 } as const;
 
+/** ISO 3166-1 alpha-2 code of each locale's country, the country its addresses are in. */
+export const COUNTRY_CODES: Record<SupportedLocale, string> = {
+  en_US: 'US',
+  fr_FR: 'FR',
+  de_DE: 'DE',
+  es_ES: 'ES',
+  ja_JP: 'JP',
+  pt_BR: 'BR',
+};
+
+/**
+ * The ISO 3166-1 alpha-2 code of a country an address of {@link GEO_DATA}
+ * names, or undefined for any other name: what an org's country picklist is
+ * matched by when its labels are not the English names drawn here.
+ */
+export function countryCodeOf(country: string): string | undefined {
+  const locale = (Object.keys(GEO_DATA) as SupportedLocale[]).find((key) =>
+    GEO_DATA[key].some((tuple) => tuple.country === country),
+  );
+  return locale ? COUNTRY_CODES[locale] : undefined;
+}
+
 /** Prefix map for locale resolution */
 const LOCALE_PREFIX_MAP: Record<string, SupportedLocale> = {
   en: 'en_US',
