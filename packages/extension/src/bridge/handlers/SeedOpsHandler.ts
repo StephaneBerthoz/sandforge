@@ -2801,6 +2801,9 @@ export class SeedOpsHandler implements DomainHandler {
         describeComputedFields: describedFields.computed,
         describePicklistValues: describedFields.picklistValues,
         describeFieldLengths: describedFields.lengths,
+        // The addresses the org holds to state and country picklists, from the
+        // same describe: a drawn address is written by the codes they list.
+        describeAddressPicklists: describedFields.addressPicklists,
         // What the org requires and the template names no rule for, less what
         // the kind of account written does not take, as the gate cut the
         // slices by.

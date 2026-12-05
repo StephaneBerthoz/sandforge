@@ -1740,6 +1740,7 @@ export function seedOrchestrator(deps: {
   describeKeyPrefix?: SeedOrchestratorDependencies['describeKeyPrefix'];
   describePicklistValues?: SeedOrchestratorDependencies['describePicklistValues'];
   describeFieldLengths?: SeedOrchestratorDependencies['describeFieldLengths'];
+  describeAddressPicklists?: SeedOrchestratorDependencies['describeAddressPicklists'];
   describeRequiredFields?: SeedOrchestratorDependencies['describeRequiredFields'];
   objectAccess?: SeedOrchestratorDependencies['objectAccess'];
   /** The target's read and update: the contact roles the platform wrote with the opportunities. */
@@ -1767,6 +1768,9 @@ export function seedOrchestrator(deps: {
     ...(deps.describeComputedFields ? { describeComputedFields: deps.describeComputedFields } : {}),
     ...(deps.describePicklistValues ? { describePicklistValues: deps.describePicklistValues } : {}),
     ...(deps.describeFieldLengths ? { describeFieldLengths: deps.describeFieldLengths } : {}),
+    ...(deps.describeAddressPicklists
+      ? { describeAddressPicklists: deps.describeAddressPicklists }
+      : {}),
     ...(deps.describeRequiredFields ? { describeRequiredFields: deps.describeRequiredFields } : {}),
     ...(deps.objectAccess ? { objectAccess: deps.objectAccess } : {}),
     ...(deps.readTarget ? { readTarget: deps.readTarget } : {}),
@@ -2792,6 +2796,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     describeComputedFields: described.computed,
     describePicklistValues: described.picklistValues,
     describeFieldLengths: described.lengths,
+    // The addresses the org holds to state and country picklists, from the
+    // same describe: a drawn address is written by the codes they list.
+    describeAddressPicklists: described.addressPicklists,
     // What the org requires less what the kind of account written does not
     // take, as the gate cut the slices by.
     describeRequiredFields: requiredForAccountKinds(described, personObjects),
