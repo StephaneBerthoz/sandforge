@@ -6,10 +6,10 @@
  *
  * Every command that takes a run back reads them: the clone's removal, Seed's,
  * Sync's, Frozen's and Autopilot's, the recovery of an environment and the
- * reaction of the org a run reads (`orgReactionCli.ts`). They sat in the clone
- * script, which every one of those commands then loaded and every change to
- * one removal touched. `sandforge-clone.ts` gives them on as it did, so what
- * imports them from there keeps its imports.
+ * reaction of the org a run reads (`orgReactionCli.ts`). Those commands still
+ * import them from `sandforge-clone.ts`, which gives them on, and so still
+ * load the clone script whole; what this module spares is the edit: a change
+ * to one removal no longer touches the clone script.
  */
 import { readdirSync, statSync } from 'node:fs';
 import { join as joinPath, resolve as resolvePath } from 'node:path';
