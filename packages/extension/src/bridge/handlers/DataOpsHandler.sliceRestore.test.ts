@@ -303,6 +303,48 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     );
   });
 
+  it('keeps with a set of slices that it was read as a user without View All Data, asked once and counted, and lists the set so', async () => {
+    const org = orgOf(contactsOf(2500));
+    // The connection the handler is given, its user without View All Data.
+    const connection = org.connection as unknown as {
+      query: (soql: string, options?: unknown) => Promise<unknown>;
+    };
+    vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
+    const query = connection.query;
+    let asked = 0;
+    connection.query = (soql, options) => {
+      if (soql !== 'SELECT PermissionsViewAllData FROM UserPermissionAccess') {
+        return query(soql, options);
+      }
+      asked += 1;
+      return Promise.resolve({
+        records: [{ PermissionsViewAllData: false }],
+        done: true,
+        totalSize: 1,
+      });
+    };
+
+    await send('backup:execute', { orgId: 'org-1', objects: ['Contact'], slices: true }, 'bk-1');
+
+    expect(asked).toBe(1);
+    // The slices' reads, page by page, and the read of who the set read the org as.
+    const reads = org.journal.filter(
+      (call) =>
+        (call.kind === 'query' || call.kind === 'queryMore') &&
+        call.soql !== 'SELECT Id FROM Organization',
+    ).length;
+    expect(last('dataops:backup:response')?.payload).toMatchObject({
+      readAs: { viewAllData: false },
+      slices: { requestsSpent: reads + 1 },
+    });
+    expect(new BackupSetStore(config).get('bk-1')?.readAs).toEqual({ viewAllData: false });
+    await send('backup:list', { orgId: 'org-1' }, 'list-1');
+    const { sets } = last('backup:list:result')?.payload as { sets: unknown[] };
+    expect(sets).toContainEqual(
+      expect.objectContaining({ setId: 'bk-1', readAs: { viewAllData: false } }),
+    );
+  });
+
   it('backs up an object past one snapshot in slices, lists the set as one entry, and restores it with nothing to write', async () => {
     const org = orgOf(contactsOf(2500));
 

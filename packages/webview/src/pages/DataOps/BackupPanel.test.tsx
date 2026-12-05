@@ -830,6 +830,23 @@ describe('BackupPanel', () => {
       expect(screen.queryByTestId('masking-verify-set-1')).toBeNull();
     });
 
+    it('says of a set backed up as a user without View All Data that it holds what that user saw', () => {
+      const backedUp = { ...set, kind: 'backup' as const };
+      const { unmount } = render(
+        <BackupPanel orgName="dev1" sets={[{ ...backedUp, readAs: { viewAllData: false } }]} />,
+      );
+      expect(screen.getByTestId('backup-set-read-as-set-1').textContent).toBe(
+        'The user SandForge reads dev1 as has no View All Data: what that user cannot see is ' +
+          'neither counted nor copied.',
+      );
+      unmount();
+
+      render(
+        <BackupPanel orgName="dev1" sets={[{ ...backedUp, readAs: { viewAllData: true } }]} />,
+      );
+      expect(screen.queryByTestId('backup-set-read-as-set-1')).toBeNull();
+    });
+
     it('lists the set beside the backups, and offers nothing empty', () => {
       render(<BackupPanel orgName="dev1" sets={[set]} onCreateBackup={vi.fn()} />);
 

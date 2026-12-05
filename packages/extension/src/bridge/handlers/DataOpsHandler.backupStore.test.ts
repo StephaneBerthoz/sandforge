@@ -725,6 +725,38 @@ describe('DataOpsHandler backup record storage', () => {
       });
     });
 
+    it('asks nothing of a backup a cancel stops as its last object is read, and keeps nothing', async () => {
+      const { handler, deps, config } = createHarness();
+      const registry = deps.infraServices?.backgroundRegistry;
+      // One object, read in one page: the cancel lands after its last page.
+      const { query } = pagedOrg(contactsOf(3), {
+        viewAllData: false,
+        onPage: () => registry?.abort('bk-last'),
+      });
+
+      await handler.handle(backupMsg('bk-last'));
+
+      expect(config.get('backup:bk-last')).toBeUndefined();
+      expect(permissionReads(query)).toBe(0);
+      expect(logged(deps).filter((line) => line.includes('View All Data'))).toEqual([]);
+    });
+
+    it('asks once and says it once when the save fails and the rows read are kept again', async () => {
+      const { handler, deps, config } = createHarness();
+      const { query } = pagedOrg(contactsOf(3), { viewAllData: false });
+      const set = config.set.bind(config);
+      vi.spyOn(config, 'set').mockImplementation((key, value, category) => {
+        if (key === 'backup:bk-meta') throw new Error('EACCES: the store refused it');
+        set(key, value, category);
+      });
+
+      await handler.handle(backupMsg('bk-meta'));
+
+      expect(postedOf(deps, 'dataops:error')).toHaveLength(1);
+      expect(permissionReads(query)).toBe(1);
+      expect(logged(deps).filter((line) => line.includes('has no View All Data'))).toHaveLength(1);
+    });
+
     it("reads it for a pipeline's Backup step, and not for a checkpoint's snapshot, whose guard refuses a user without it", async () => {
       const { handler, config } = createHarness();
       const { query } = pagedOrg(contactsOf(3), { viewAllData: false });

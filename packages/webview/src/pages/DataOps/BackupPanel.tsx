@@ -801,6 +801,13 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
             {...(onDelete ? { onDelete: () => onDelete(set.setId) } : {})}
             busy={isRestoring || isDeleting}
           />
+          {/* Taken in slices as a user without View All Data: it holds what that user saw. */}
+          <ReadAsNotice
+            readAs={set.readAs}
+            org={orgName ?? set.orgId}
+            testId={`backup-set-read-as-${set.setId}`}
+            className="mt-2"
+          />
           {set.kind === 'masking' && orgId && (
             <div className="mt-2">
               <MaskingVerify orgId={orgId} backupId={set.setId} />

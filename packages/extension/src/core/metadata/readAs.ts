@@ -82,6 +82,23 @@ export function readAsLine(readAs: ReadAs | undefined, org: string): string | un
     : `the user SandForge reads ${org} as has no View All Data: ${bound}`;
 }
 
+/** {@link readAsLine} as a sentence of its own, for a summary that goes on after another. */
+export function readAsSentence(readAs: ReadAs | undefined, org: string): string | undefined {
+  const line = readAsLine(readAs, org);
+  return line === undefined ? undefined : `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
+}
+
+/**
+ * What a listing of the copies kept on this machine says beside one read
+ * bounded: nothing of one read whole, or of one kept before the read was.
+ */
+export function readAsListed(readAs: ReadAs | undefined): string | undefined {
+  if (readAs === undefined || ('viewAllData' in readAs && readAs.viewAllData)) return undefined;
+  return 'unread' in readAs
+    ? `permissions not read (${readAs.unread}): it holds what the user it was read as could see`
+    : 'read as a user without View All Data: it holds what that user could see';
+}
+
 /** Read how `conn` reads `org`, and say the line where the read is bounded. */
 export async function readAsNoted(
   conn: ReadAsConnection,
@@ -94,12 +111,25 @@ export async function readAsNoted(
   return readAs;
 }
 
-/** {@link readAsNoted} when the run `asked` for it and a connection is open; nothing otherwise. */
-export async function readAsWhen(
-  asked: boolean | undefined,
-  conn: ReadAsConnection | undefined,
+/**
+ * The reader of one run: {@link readAsNoted} when the run `asked` for it, the
+ * first time it is given an open connection, and the same answer after,
+ * without a second request or a second line — a run that reads it as it saves
+ * and again as it keeps what a failed save left asks the org once. Nothing
+ * when not asked.
+ */
+export function readAsReader(
+  asked: boolean,
   org: string,
   say: (line: string) => void,
-): Promise<ReadAs | undefined> {
-  return asked === true && conn !== undefined ? readAsNoted(conn, org, say) : undefined;
+): (conn: ReadAsConnection | undefined) => Promise<ReadAs | undefined> {
+  let read: Promise<ReadAs> | undefined;
+  return async (conn) => {
+    if (!asked) return undefined;
+    if (read === undefined) {
+      if (conn === undefined) return undefined;
+      read = readAsNoted(conn, org, say);
+    }
+    return read;
+  };
 }

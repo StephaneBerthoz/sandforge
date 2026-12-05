@@ -8,7 +8,9 @@ import {
   readAsOf,
   readAsOnce,
   readAsSaid,
-  readAsWhen,
+  readAsListed,
+  readAsReader,
+  readAsSentence,
 } from './readAs.js';
 
 describe('readAsOf', () => {
@@ -124,18 +126,57 @@ describe('readAsNoted', () => {
   });
 });
 
-describe('readAsWhen', () => {
-  it('reads and says only when the run asked for it over an open connection', async () => {
+describe('readAsReader', () => {
+  it('reads and says only when the run asked for it, once a connection is open', async () => {
     const org = new MemoryEmptyOrg([], { viewAllData: false });
     const said: string[] = [];
     const say = (line: string): void => {
       said.push(line);
     };
 
-    expect(await readAsWhen(undefined, org, 'SRC', say)).toBeUndefined();
-    expect(await readAsWhen(true, undefined, 'SRC', say)).toBeUndefined();
+    expect(await readAsReader(false, 'SRC', say)(org)).toBeUndefined();
+    const read = readAsReader(true, 'SRC', say);
+    expect(await read(undefined)).toBeUndefined();
     expect(org.requestsSent()).toBe(0);
-    expect(await readAsWhen(true, org, 'SRC', say)).toEqual({ viewAllData: false });
+    expect(await read(org)).toEqual({ viewAllData: false });
     expect(said).toHaveLength(1);
+  });
+
+  it('asks the org once and says the line once, however many times the run reads it', async () => {
+    const org = new MemoryEmptyOrg([], { viewAllData: false });
+    const said: string[] = [];
+    const read = readAsReader(true, 'SRC', (line) => {
+      said.push(line);
+    });
+
+    await read(org);
+    await read(undefined);
+
+    expect(await read(org)).toEqual({ viewAllData: false });
+    expect(org.requestsSent()).toBe(1);
+    expect(said).toHaveLength(1);
+  });
+});
+
+describe('readAsSentence', () => {
+  it('says the line as a sentence of its own, and nothing of a user who sees every record', () => {
+    expect(readAsSentence({ viewAllData: false }, 'SRC')).toBe(
+      'The user SandForge reads SRC as has no View All Data: what that user cannot see is ' +
+        'neither counted nor copied.',
+    );
+    expect(readAsSentence({ viewAllData: true }, 'SRC')).toBeUndefined();
+  });
+});
+
+describe('readAsListed', () => {
+  it('marks a copy read bounded, or whose permissions were not read, and nothing else', () => {
+    expect(readAsListed({ viewAllData: false })).toBe(
+      'read as a user without View All Data: it holds what that user could see',
+    );
+    expect(readAsListed({ unread: 'socket hang up' })).toBe(
+      'permissions not read (socket hang up): it holds what the user it was read as could see',
+    );
+    expect(readAsListed({ viewAllData: true })).toBeUndefined();
+    expect(readAsListed(undefined)).toBeUndefined();
   });
 });

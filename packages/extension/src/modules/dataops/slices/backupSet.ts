@@ -131,6 +131,14 @@ const setSchema = z.object({
     .string()
     .regex(/^[0-9a-f]{16}$/)
     .optional(),
+  /**
+   * Whether the user a backup in slices read the org as held View All Data
+   * (`readAs.ts`), read once for the set: without it, its slices hold what
+   * that user saw. Absent from a masking set, and from a set kept before.
+   */
+  readAs: z
+    .union([z.object({ viewAllData: z.boolean() }), z.object({ unread: z.string().max(4000) })])
+    .optional(),
   objects: z.array(objectSchema),
 });
 
@@ -255,6 +263,7 @@ export function backupSetSummaryOf(set: BackupSet): BackupSetSummary {
       o.slices.map((s) => sliceSummaryOf(o.objectApiName, s, set.size)),
     ),
     ...(Object.keys(wheres).length > 0 ? { wheres } : {}),
+    ...(set.readAs ? { readAs: set.readAs } : {}),
   };
 }
 

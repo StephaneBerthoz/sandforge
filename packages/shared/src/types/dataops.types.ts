@@ -4,6 +4,7 @@ import type {
   ApiName,
   ComplianceFrameworkType,
   BaseAnonymizationRule,
+  ReadAs,
 } from './common.types.js';
 import type { SuggestedMaskingRule } from './maskingTemplates.types.js';
 import type { RewindErasedSince } from './checkpoint.types.js';
@@ -695,6 +696,11 @@ export interface BackupSetSummary {
   wheres?: Record<string, string>;
   /** What DataOps erased of a person since the set began, as a backup's listing says it. */
   erasedSince?: RewindErasedSince;
+  /**
+   * Of a backup in slices, whether the user it read the org as held View All
+   * Data: without it, the set holds what that user saw.
+   */
+  readAs?: ReadAs;
 }
 
 /** What a masking run, or a backup, in slices says of its set once it ends. */

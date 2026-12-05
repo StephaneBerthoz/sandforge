@@ -91,7 +91,7 @@ import {
   type CrudFlsDenial,
 } from '../../core/metadata/CrudFlsGuard.js';
 import type { ObjectDescribe } from '../../core/metadata/describeTypes.js';
-import { READ_AS_REQUESTS, readAsNoted, readAsWhen } from '../../core/metadata/readAs.js';
+import { READ_AS_REQUESTS, readAsNoted, readAsReader } from '../../core/metadata/readAs.js';
 import { DmlOperationTracker } from '../../core/common/DmlOperationTracker.js';
 import {
   validatePayload,
@@ -2406,7 +2406,7 @@ export class DataOpsHandler implements DomainHandler {
         stop,
       );
       live = listLive(this.liveTracker, operationId, 'dataops', description, asked.objects.length);
-      // Read once for the set, said, and counted with its requests.
+      // Read once for the set, said, kept with it and counted with its requests.
       const readAs = await readAsNoted(conn, this.orgNameOf(asked.orgId), (line) =>
         this.deps.log(`[INFO] backup ${operationId}: ${line}`),
       );
@@ -2423,6 +2423,7 @@ export class DataOpsHandler implements DomainHandler {
         startedAt,
         lastActivityAt: startedAt,
         requestsSpent: 0,
+        readAs,
         objects: asked.objects.map((name) => {
           const objectApiName = sanitizeSoqlObjectName(name);
           const where = asked.wheres.get(objectApiName);
@@ -2877,13 +2878,12 @@ export class DataOpsHandler implements DomainHandler {
     let connection: Connection | undefined;
     /** Its entry in Live Operations, once it is registered. */
     let live: LiveRun | undefined;
-    // Who a backup of its own read the org as, read once it holds rows to keep: not a slice, nor
+    // Who a backup of its own read the org as, read once as it keeps its rows: not a slice, nor
     // a checkpoint's or a masking run's snapshot, whose guard and plan say how they read.
     const ownBackup = !slice && !payload.origin && !payload.fields;
-    const readAsOf = (conn: Connection | undefined): Promise<ReadAs | undefined> =>
-      readAsWhen(ownBackup, conn, this.orgNameOf(payload.orgId), (line) =>
-        this.deps.log(`[INFO] backup ${operationId}: ${line}`),
-      );
+    const readAsOf = readAsReader(ownBackup, this.orgNameOf(payload.orgId), (line) =>
+      this.deps.log(`[INFO] backup ${operationId}: ${line}`),
+    );
     /** How far the snapshot is, on the page's channel and in Live Operations; a slice's run says its own. */
     const report = (percentage: number, done: number, total: number, step: string): void => {
       if (slice) return;
@@ -3034,12 +3034,12 @@ export class DataOpsHandler implements DomainHandler {
       // org it would write to, which a sandbox refresh replaces behind the
       // same registered id. A slice's set keeps it once, for all its slices.
       const organizationId = slice ? undefined : await this.organizationIdOf(conn);
-      const readAs = await readAsOf(conn);
+      const readAs = stop.signal.aborted ? undefined : await readAsOf(conn);
 
-      // And once more before anything is saved. A cancel that came while the
-      // last object was read was honoured by nothing: the snapshot of a single
-      // object was saved and called taken, after Live Operations had said it
-      // was stopped.
+      // And once more before anything is saved, who it read the org as asked
+      // only of a snapshot no cancel stopped yet: one that came while the last
+      // object was read was honoured by nothing, and the snapshot of a single
+      // object was saved and called taken, after Live Operations had said so.
       if (stop.signal.aborted) {
         throw new BackupCancelledError();
       }
