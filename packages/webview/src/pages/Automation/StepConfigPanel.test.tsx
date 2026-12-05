@@ -1,10 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { PipelineStep, SalesforceOrg } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { StepConfigPanel } from './StepConfigPanel';
+import { loadStepRules } from './stepRulesLoader';
+
+// The rules of pipeline steps load on their own, once the page has painted
+// (stepRulesLoader.ts): these tests read the editor of a step with them
+// loaded, each test as it would run alone.
+beforeAll(() => loadStepRules());
 
 /** A connected org, as the org store holds one. */
 function org(id: string, alias: string): SalesforceOrg {

@@ -1,9 +1,15 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeAll, describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { PipelineCanvas } from './PipelineCanvas';
+import { loadStepRules } from './stepRulesLoader';
 import type { PipelineStep } from '@sandforge/shared';
+
+// The rules of pipeline steps load on their own, once the page has painted
+// (stepRulesLoader.ts): these tests read the verdicts with them loaded, each
+// test as it would run alone.
+beforeAll(() => loadStepRules());
 
 const steps: PipelineStep[] = [
   { id: 's1', name: 'Backup Data', type: 'backup', config: {}, continueOnError: false },
