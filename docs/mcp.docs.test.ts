@@ -106,12 +106,13 @@ describe('docs/mcp.md', () => {
     const [readOnly, destructive] = hints.split('say `readOnlyHint`');
 
     const tools = declaredTools();
-    // A tool named in one word, `orgs`, is a word of the line as well.
+    // Every name with an underscore is read, a tool gone or made up with
+    // them; a word without one, `orgs`, only where it names a tool.
     const tool = new Set(tools.map((t) => t.name));
     const words = (text: string): string[] =>
       [...text.matchAll(/`([a-z]+(?:_[a-z]+)*)`/g)]
         .map((m) => m[1] as string)
-        .filter((word) => tool.has(word));
+        .filter((word) => word.includes('_') || tool.has(word));
     expect(words(readOnly ?? '')).toEqual(tools.filter((t) => t.readOnly).map((t) => t.name));
     expect(words(destructive ?? '')).toEqual(
       tools.filter((t) => !t.readOnly && t.destructive).map((t) => t.name),
@@ -533,6 +534,19 @@ describe('docs/mcp.md', () => {
     }
     expect(orientation).toContain('`sandforge audit --org <org> --left --json`');
     expect(ORIENTATION).toContain("return ['--org', org, '--left', '--json'];");
+    // sf drops the scratch orgs of a Dev Hub that does not answer: the answer,
+    // the tool's description and the guide say so.
+    const scratch = 'listed only if its Dev Hub answered and said it is active';
+    expect(orientation).toContain(`A scratch org is ${scratch}`);
+    expect(ORIENTATION).toContain(scratch);
+    // sf lists an org by the alias given it last.
+    expect(orientation).toContain('an older alias of an org it lists still names that org');
+    expect(ORIENTATION).toContain('older alias of an org listed above still names that org');
+    // What the person changes is said once, not once an org.
+    expect(orientation).toContain('`barred`, said once for all of them');
+    // Every kind of run the audit lists, those of `sandforge users` among them.
+    expect(orientation).toContain('`sandforge users`');
+    expect(ORIENTATION).toContain('sandforge users');
     // The model is told where the aliases are, and the person reading --help.
     expect(SERVER).toContain("'by its sf CLI alias: orgs lists them,");
     expect(SERVER).toContain('orgs reads sf org list\n--skip-connection-status');
