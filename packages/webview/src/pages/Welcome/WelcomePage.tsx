@@ -3,9 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { ArrowRight, Flame, ListChecks, Plug, Snowflake, Sprout } from 'lucide-react';
 import { orgDisplayName } from '@sandforge/shared';
 import { useAppStore } from '../../stores/useAppStore';
+import type { ModuleRoute, NavigationIntent } from '../../stores/useAppStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { orgToFill } from '../../utils/orgToFill';
-import { heroFor } from '../../navigation/heroFor';
+import { formatRelativeTime, formatStoredDate } from '../../utils/formatters';
+import { fillIntentOf, heroFor } from '../../navigation/heroFor';
+import { useHeroHistory } from '../../hooks/useHeroHistory';
 import type { SupportedLanguage } from '../../i18n';
 import { changeLanguageLazy } from '../../i18n';
 import { Button } from '../../components/ui/Button';
@@ -121,9 +124,11 @@ function WelcomePageView(
    * ready" with no org connected at all; it sent production orgs alone to
    * Monitor, a start that fills nothing, where the launcher offered Forge; and
    * it offered Forge to one org alone, which Forge cannot copy into from
-   * itself.
+   * itself. Like theirs, it moves on from filling an org once it is filled:
+   * a checkpoint of it, then the line that rewinds to it.
    */
-  const hero = heroFor({ orgs, selectedOrgId });
+  const history = useHeroHistory(orgs.find((org) => org.id === selectedOrgId));
+  const hero = heroFor({ orgs, selectedOrgId, history });
   /**
    * The step that asks for an org is skipped as soon as one is connected: it
    * asked for one with two connected.
@@ -183,21 +188,24 @@ function WelcomePageView(
   }, [onComplete, navigate, orgs, selectedOrgId]);
 
   /**
-   * Back into service on the copy of production connected alone, selected
-   * here and in the extension first: it masks the copy before anything is
-   * filled or tested there.
+   * A page on the hero's org, selected here and in the extension first:
+   * Back into service on the copy of production connected alone, which masks
+   * it before anything is filled or tested there; Checkpoints or Seed on the
+   * org filled.
    */
-  const openRecovery = useCallback(
-    (orgId: string): void => {
+  const openOn = useCallback(
+    (orgId: string, route: ModuleRoute, intent?: Omit<NavigationIntent, 'route'>): void => {
       onComplete();
       if (orgId !== selectedOrgId) {
         selectOrg(orgId);
         sendBridgeMessage('org:select', { orgId });
       }
-      navigate('recovery');
+      if (intent) navigate(route, intent);
+      else navigate(route);
     },
     [onComplete, navigate, selectOrg, selectedOrgId],
   );
+  const openRecovery = useCallback((orgId: string): void => openOn(orgId, 'recovery'), [openOn]);
 
   const handleLanguageChange = useCallback(
     (code: SupportedLanguage): void => {
@@ -428,9 +436,20 @@ function WelcomePageView(
                     ? t('onboarding.addSandboxFirst', { alias: hero.alias })
                     : hero.kind === 'copy'
                       ? t('onboarding.copyFirst', { alias: hero.alias })
-                      : t('onboarding.suggestSeedFor', {
-                          alias: hero.kind === 'seed' ? hero.alias : orgDisplayName(fillTarget),
-                        })}
+                      : hero.kind === 'takeCheckpoint'
+                        ? t('home.hero.takeCheckpoint', { alias: hero.alias })
+                        : hero.kind === 'rewind'
+                          ? t('home.hero.checkpointTaken', {
+                              alias: hero.alias,
+                              age:
+                                formatStoredDate(
+                                  Math.min(Date.parse(hero.takenAt), Date.now()),
+                                  (d) => formatRelativeTime(d),
+                                ) ?? t('common.dateUnknown'),
+                            })
+                          : t('onboarding.suggestSeedFor', {
+                              alias: hero.kind === 'seed' ? hero.alias : orgDisplayName(fillTarget),
+                            })}
             </p>
             <div className="flex flex-wrap gap-3 justify-center mb-4">
               {(hero.kind === 'none' || hero.kind === 'firstOrg') && (
@@ -468,6 +487,35 @@ function WelcomePageView(
                 >
                   {t('home.openOpModule', { module: t('nav.recovery') })}
                 </Button>
+              )}
+              {hero.kind === 'takeCheckpoint' && (
+                <Button
+                  variant="primary"
+                  onClick={() => openOn(hero.orgId, 'checkpoint', { takeCheckpoint: true })}
+                  data-testid="welcome-take-checkpoint-btn"
+                >
+                  {t('home.checkpoint.take')}
+                </Button>
+              )}
+              {hero.kind === 'rewind' && (
+                <>
+                  <Button
+                    variant="primary"
+                    onClick={() =>
+                      openOn(hero.orgId, 'checkpoint', { previewCheckpointId: hero.checkpointId })
+                    }
+                    data-testid="welcome-rewind-btn"
+                  >
+                    {t('home.checkpoint.rewind')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => openOn(hero.orgId, 'seed', fillIntentOf(hero.orgId))}
+                    data-testid="welcome-fill-again-btn"
+                  >
+                    {t('home.hero.fillAgain')}
+                  </Button>
+                </>
               )}
               {(hero.kind === 'seed' || hero.kind === 'forge' || hero.kind === 'afterRefresh') && (
                 <Button variant="primary" onClick={openSeed} data-testid="welcome-open-seed-btn">

@@ -19,6 +19,12 @@ import { usableCheckpoints } from '../Checkpoint/checkpointFacts';
 export interface CheckpointTileProps {
   /** The org Home is about: the one selected. */
   org: SalesforceOrg | undefined;
+  /**
+   * Home's hero leads with the checkpoint of this org — take one, or the line
+   * that rewinds to it —: the tile says neither, and keeps what only it says,
+   * the checkpoint that expires and the one of before a refresh.
+   */
+  heroLeads?: boolean;
 }
 
 /**
@@ -28,9 +34,10 @@ export interface CheckpointTileProps {
  * since, its newest checkpoint of before, with Replay…, which brings its data
  * back into the sandbox with new Ids. Read from this machine, never
  * from the org. Nothing for a production org, of which none is ever taken,
- * nor before the list has answered.
+ * nor before the list has answered. While Home's hero leads with the take or
+ * the rewind, the tile leaves both to it: Home said each twice.
  */
-export const CheckpointTile: React.FC<CheckpointTileProps> = ({ org }) => {
+export const CheckpointTile: React.FC<CheckpointTileProps> = ({ org, heroLeads = false }) => {
   const { t } = useTranslation();
   const navigate = useAppStore((s) => s.navigate);
   const offered = org !== undefined && org.status === 'connected' && isDevelopmentOrg(org);
@@ -67,6 +74,8 @@ export const CheckpointTile: React.FC<CheckpointTileProps> = ({ org }) => {
   const beforeRefresh = listed.find(
     (entry) => entry.why === 'refreshed' && entry.checkpoint !== undefined,
   );
+  // Nothing left to say once the hero says the take or the rewind.
+  if (heroLeads && !beforeRefresh?.checkpoint && !(expiring && expiresIn)) return null;
 
   return (
     <BentoTile colSpan={1} rowSpan={1}>
@@ -75,7 +84,7 @@ export const CheckpointTile: React.FC<CheckpointTileProps> = ({ org }) => {
           <History className="h-4 w-4 text-hue-indigo" aria-hidden="true" />
           {t('nav.checkpoint')}
         </h3>
-        {latest ? (
+        {heroLeads ? null : latest ? (
           <div className="flex flex-col items-start gap-2">
             <p className="text-xs text-text-primary" data-testid="checkpoint-tile-latest">
               {t('home.checkpoint.latest', {

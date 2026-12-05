@@ -1,10 +1,10 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, m } from 'framer-motion';
-import { Flame, ListChecks, Plug, Plus, Sprout } from 'lucide-react';
+import { Flame, History, ListChecks, Plug, Plus, Sprout } from 'lucide-react';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
-import type { ModuleRoute } from '../../stores/useAppStore';
+import type { ModuleRoute, NavigationIntent } from '../../stores/useAppStore';
 import { useRecentOpsStore } from '../../stores/useRecentOpsStore';
 import type { RunStatus } from '../../utils/auditRuns';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
@@ -25,17 +25,18 @@ import {
 import { OrgBadge } from '../../components/ui/OrgBadge';
 import { staggerContainer, fadeIn } from '../../motion/presets';
 import { cn } from '../../theme';
-import type { RecoveryStepId, SalesforceOrg } from '@sandforge/shared';
+import type { RecoveryStepId, SalesforceOrg, SmartActionRecommendation } from '@sandforge/shared';
 import { orgDisplayName } from '@sandforge/shared';
 import { extractRecordId } from '../../utils/recordId';
 import { fillIntentOf, heroFor } from '../../navigation/heroFor';
 import type { Hero } from '../../navigation/heroFor';
 import { useSmartAction } from './useSmartAction';
+import { useHeroHistory } from '../../hooks/useHeroHistory';
 import { useOrgHealthSummary } from './useOrgHealthSummary';
 import { useRecoveryLeads } from './useRecoveryLeads';
 import { useOrgRuns } from './useOrgRuns';
 import { moduleName } from '../Reports/moduleName';
-import { SmartActionCard } from './SmartActionCard';
+import { SmartActionWhy } from './SmartActionCard';
 import { CheckpointTile } from './CheckpointTile';
 import { OrgHealthCard } from './OrgHealthCard';
 import { AllModulesTile } from './AllModulesTile';
@@ -135,6 +136,66 @@ const AfterRefreshHero: React.FC<AfterRefreshHeroProps> = ({ hero, next, onOpen 
 };
 
 /**
+ * The recommendation the hero says as its why, when it is about the hero's
+ * own step: a fill of the org the hero fills, or the clone Forge makes. A
+ * sync, or a fill of another org, is no why of this hero: said under it, it
+ * would be a second step.
+ */
+function whyOf(
+  hero: Hero,
+  recommendation: SmartActionRecommendation | null,
+): SmartActionRecommendation | null {
+  if (recommendation === null) return null;
+  const { action, details } = recommendation;
+  if (hero.kind === 'seed') {
+    return action === 'quick-seed' && details.targetOrgId === hero.orgId ? recommendation : null;
+  }
+  return hero.kind === 'forge' && action === 'clone' ? recommendation : null;
+}
+
+/** Props for {@link RewindHero}. */
+interface RewindHeroProps {
+  hero: Extract<Hero, { kind: 'rewind' }>;
+  onRewind: () => void;
+  onFillAgain: () => void;
+}
+
+/**
+ * The org filled and its checkpoint taken: one line of state, and the two
+ * steps from there, back to the checkpoint once a test is done, or more demo
+ * data. The age is read from the org's clock, which may run ahead of this
+ * machine's: a take that ended "in 5 seconds" is said to have ended now.
+ */
+const RewindHero: React.FC<RewindHeroProps> = ({ hero, onRewind, onFillAgain }) => {
+  const { t } = useTranslation();
+  const age =
+    formatStoredDate(Math.min(Date.parse(hero.takenAt), Date.now()), (d) =>
+      formatRelativeTime(d),
+    ) ?? t('common.dateUnknown');
+  return (
+    <div className="flex flex-col h-full" data-testid="home-rewind-hero">
+      <div className="flex items-center gap-2 mb-3">
+        <History className="w-6 h-6 shrink-0 text-hue-indigo" aria-hidden="true" />
+        <h1 tabIndex={-1} className={HERO_HEADING}>
+          {t('home.hero.checkpointTaken', { alias: hero.alias, age })}
+        </h1>
+      </div>
+      <p className="text-sm text-text-secondary mb-6">
+        {t('home.hero.rewindDesc', { name: hero.name })}
+      </p>
+      <div className="mt-auto flex flex-wrap gap-2">
+        <Button variant="primary" onClick={onRewind} data-testid="home-rewind-btn">
+          {t('home.checkpoint.rewind')}
+        </Button>
+        <Button variant="secondary" onClick={onFillAgain} data-testid="home-fill-again-btn">
+          {t('home.hero.fillAgain')}
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+/**
  * Home page dashboard -- bento command center for SandForge.
  * Shows the KPI row, a hero chosen by the orgs, the connected orgs, recent
  * operations, the selected org's checkpoints and every module.
@@ -142,15 +203,20 @@ const AfterRefreshHero: React.FC<AfterRefreshHeroProps> = ({ hero, next, onOpen 
  * The hero follows the rule the launcher's does (`heroFor`): none while the
  * org list is out; with no org, Getting started and the two ways to connect
  * one; a refreshed sandbox to bring back into service, with its next step;
- * an org to reconnect; one org to fill, alone, filling it with demo data; two
+ * an org to reconnect; one org to fill, alone, filling it with demo data,
+ * then, once filled, a checkpoint of it, then the line that rewinds to it; two
  * or more, Forge; production orgs alone, the sandbox still to add. Home led
  * with Forge to a production org alone, and said "Connect your first org" to
  * a person whose sessions had all expired, while the launcher offered Forge.
  *
+ * The hero is the page's one next step: what the orgs were counted to hold is
+ * said under it as its why. A "Recommended action" card above it had a
+ * button of its own, which said the fill a second time, or opened Seed's
+ * copy where the hero opened Forge.
+ *
  * A banner said "Your sandbox is empty" whenever a sandbox, a scratch org or a
  * Developer Edition was connected, measuring nothing, beside a full-copy
- * sandbox marked Staging. It is gone: the recommended action counts what the
- * org holds before it says anything.
+ * sandbox marked Staging. It is gone: the why counts what the org holds.
  */
 /**
  * The rows of the Recent operations tile, each a button that opens the page
@@ -223,7 +289,16 @@ export const HomePage: React.FC = () => {
   const hasOrgs = connectedOrgs.length > 0;
 
   const recovery = useRecoveryLeads(registered);
-  const hero = heroFor({ orgs: registered, selectedOrgId, afterRefresh: recovery.afterRefresh });
+  /** What the org selected has received: the hero moves on from filling it once it is filled. */
+  const history = useHeroHistory(registered?.find((org) => org.id === selectedOrgId));
+  const hero = heroFor({
+    orgs: registered,
+    selectedOrgId,
+    afterRefresh: recovery.afterRefresh,
+    history,
+  });
+  /** The hero leads with the checkpoint of the org: the Checkpoints tile does not say it again. */
+  const heroLeadsCheckpoint = hero.kind === 'takeCheckpoint' || hero.kind === 'rewind';
 
   /**
    * The runs that wrote to the org selected, as Reports lists them: kept on
@@ -262,10 +337,9 @@ export const HomePage: React.FC = () => {
     ? t('home.runsFromThisMachine', { org: orgDisplayName(selectedAlias) })
     : t('home.runsFromThisMachineAll');
 
-  const smartAction = useSmartAction();
-
-  const showSmartAction =
-    hasOrgs && smartAction.recommendation !== null && smartAction.recommendation.action !== 'none';
+  // Counted only for the heroes that say it: filling one org, or Forge.
+  const smartAction = useSmartAction(hero.kind === 'seed' || hero.kind === 'forge');
+  const why = whyOf(hero, smartAction.recommendation);
 
   /**
    * Real health figures for the selected org. Every field is nullable: a
@@ -303,19 +377,21 @@ export const HomePage: React.FC = () => {
   }, [heroRecordId, navigate, selectedOrgId]);
 
   /**
-   * Back into service, on the sandbox refreshed: selected here and in the
-   * extension first, so the page opens on it, as the launcher's hero does.
+   * A page on the hero's org, selected here and in the extension first, so
+   * the page opens on it, as the launcher's hero does: Back into service on
+   * the sandbox refreshed, Checkpoints on the org filled.
    */
-  const openRecoveryOn = useCallback(
-    (orgId: string) => {
+  const openOn = useCallback(
+    (orgId: string, route: ModuleRoute, intent?: Omit<NavigationIntent, 'route'>) => {
       if (orgId !== selectedOrgId) {
         selectOrg(orgId);
         sendBridgeMessage('org:select', { orgId });
       }
-      navigate('recovery');
+      navigate(route, intent);
     },
     [navigate, selectOrg, selectedOrgId],
   );
+  const openRecoveryOn = useCallback((orgId: string) => openOn(orgId, 'recovery'), [openOn]);
 
   /** The two ways to connect an org, by the names Organizations gives them, each starting there. */
   const connectButtons = (importTestId: string, loginTestId: string): React.ReactNode => (
@@ -402,28 +478,6 @@ export const HomePage: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Smart Action Recommendation */}
-      <AnimatePresence mode="wait">
-        {(showSmartAction || smartAction.loading) && smartAction.recommendation && (
-          <m.div
-            key="smart-action"
-            variants={fadeIn}
-            initial="hidden"
-            animate="visible"
-            exit="hidden"
-          >
-            <SmartActionCard
-              recommendation={smartAction.recommendation}
-              onExecute={smartAction.requestConfirm}
-              showConfirmation={smartAction.showConfirmation}
-              onConfirm={smartAction.confirm}
-              onCancel={smartAction.cancelConfirm}
-              loading={smartAction.loading}
-            />
-          </m.div>
-        )}
-      </AnimatePresence>
-
       {/* Bento Grid */}
       <BentoGrid columns={3}>
         {/* Hero: the launcher's rule, heroFor */}
@@ -483,8 +537,9 @@ export const HomePage: React.FC = () => {
                   {t('home.fillOrg', { alias: hero.alias })}
                 </h1>
               </div>
-              <p className="text-sm text-text-secondary mb-6">{t('home.fillOrgDesc')}</p>
-              <div className="mt-auto">
+              <p className="text-sm text-text-secondary mb-4">{t('home.fillOrgDesc')}</p>
+              {why && <SmartActionWhy recommendation={why} />}
+              <div className="mt-auto pt-2">
                 <Button
                   variant="primary"
                   onClick={() => navigate('seed', fillIntentOf(hero.orgId))}
@@ -494,6 +549,40 @@ export const HomePage: React.FC = () => {
                 </Button>
               </div>
             </div>
+          )}
+          {/* The org filled, no checkpoint of it since: one before testing,
+              which a rewind then brings it back to. The fill was offered
+              again, to an org SandForge had just filled. */}
+          {hero.kind === 'takeCheckpoint' && (
+            <div className="flex flex-col h-full" data-testid="home-take-checkpoint-hero">
+              <div className="flex items-center gap-2 mb-3">
+                <History className="w-6 h-6 shrink-0 text-hue-indigo" aria-hidden="true" />
+                <h1 tabIndex={-1} className={HERO_HEADING}>
+                  {t('home.hero.takeCheckpoint', { alias: hero.alias })}
+                </h1>
+              </div>
+              <p className="text-sm text-text-secondary mb-6">
+                {t('home.hero.takeCheckpointDesc')}
+              </p>
+              <div className="mt-auto">
+                <Button
+                  variant="primary"
+                  onClick={() => openOn(hero.orgId, 'checkpoint', { takeCheckpoint: true })}
+                  data-testid="home-take-checkpoint-btn"
+                >
+                  {t('home.checkpoint.take')}
+                </Button>
+              </div>
+            </div>
+          )}
+          {hero.kind === 'rewind' && (
+            <RewindHero
+              hero={hero}
+              onRewind={() =>
+                openOn(hero.orgId, 'checkpoint', { previewCheckpointId: hero.checkpointId })
+              }
+              onFillAgain={() => openOn(hero.orgId, 'seed', fillIntentOf(hero.orgId))}
+            />
           )}
           {hero.kind === 'forge' && (
             <div className="flex flex-col h-full" data-testid="forge-hero-card">
@@ -505,8 +594,9 @@ export const HomePage: React.FC = () => {
               </div>
               {/* The one sentence every surface says Forge in: the side panel,
                   Home, its empty state and Help. */}
-              <p className="text-sm text-text-secondary mb-6">{t('moduleSummary.forge')}</p>
-              <div className="mt-auto">
+              <p className="text-sm text-text-secondary mb-4">{t('moduleSummary.forge')}</p>
+              {why && <SmartActionWhy recommendation={why} />}
+              <div className="mt-auto pt-2">
                 <div className="flex items-center gap-2">
                   <input
                     ref={heroInputRef}
@@ -654,7 +744,10 @@ export const HomePage: React.FC = () => {
         </BentoTile>
 
         {/* Checkpoints of the selected org: none on a production org. */}
-        <CheckpointTile org={connectedOrgs.find((org) => org.id === selectedOrgId)} />
+        <CheckpointTile
+          org={connectedOrgs.find((org) => org.id === selectedOrgId)}
+          heroLeads={heroLeadsCheckpoint}
+        />
 
         {/* The workspace's sandforge.yaml, planned on the selected org. */}
         <EnvFileTile org={connectedOrgs.find((org) => org.id === selectedOrgId)} />

@@ -266,6 +266,116 @@ describe('SidePanel', () => {
     });
   });
 
+  describe('after a fill of the one org connected', () => {
+    const FILLED_AT = Date.now() - 10 * 60_000;
+
+    /** The extension's two answers for the org selected: its last run that wrote, its latest checkpoint. */
+    function tell(
+      run: Record<string, unknown> | undefined,
+      checkpoint: Record<string, unknown> | undefined,
+    ): void {
+      fromExtension({
+        type: 'sidebar:lastRun',
+        payload: run ? { orgId: 'org-1', run } : { orgId: 'org-1' },
+      });
+      fromExtension({
+        type: 'sidebar:lastCheckpoint',
+        payload: checkpoint ? { orgId: 'org-1', checkpoint } : { orgId: 'org-1' },
+      });
+    }
+    const SEEDED = {
+      id: 'e-seed',
+      module: 'seed',
+      outcome: 'success',
+      timestamp: new Date(FILLED_AT).toISOString(),
+    };
+    const AFTER_FILL = {
+      checkpointId: 'ck-after-fill',
+      name: 'After CRM Starter',
+      takenAt: new Date(FILLED_AT + 60_000).toISOString(),
+    };
+
+    it('leads with a checkpoint of the org before testing, not with the fill again, and opens the take on it', () => {
+      render(<SidePanel />);
+      deliverOrgs([mockOrg], 'org-1');
+      tell(SEEDED, undefined);
+
+      expect(screen.queryByTestId('sidepanel-seed-hero')).toBeNull();
+      const hero = screen.getByTestId('sidepanel-take-checkpoint-hero');
+      expect(hero).toHaveTextContent('home.hero.takeCheckpoint');
+      expect(hero).toHaveTextContent('home.hero.takeCheckpointDesc');
+
+      fireEvent.click(hero);
+      // Checkpoints, on the org: its take is there.
+      expect(mockPostMessage).toHaveBeenCalledWith({
+        type: 'sidebar:navigate',
+        payload: { route: 'checkpoint' },
+      });
+    });
+
+    it('once the checkpoint is taken, says so on one line, with Rewind… and Fill again', () => {
+      render(<SidePanel />);
+      deliverOrgs([mockOrg], 'org-1');
+      tell(SEEDED, AFTER_FILL);
+
+      expect(screen.queryByTestId('sidepanel-take-checkpoint-hero')).toBeNull();
+      const state = screen.getByTestId('sidepanel-rewind-hero');
+      expect(state).toHaveTextContent('home.hero.checkpointTaken');
+      // The line under Checkpoints said the same checkpoint again.
+      expect(screen.queryByTestId('sidepanel-last-checkpoint')).toBeNull();
+      expect(screen.getByTestId('sidepanel-nav-checkpoint')).not.toHaveAttribute(
+        'aria-describedby',
+      );
+
+      mockPostMessage.mockClear();
+      fireEvent.click(within(state).getByTestId('sidepanel-rewind-hero-rewind'));
+      // Checkpoints, on the org: its rewind is there.
+      expect(mockPostMessage).toHaveBeenCalledWith({
+        type: 'sidebar:navigate',
+        payload: { route: 'checkpoint' },
+      });
+      mockPostMessage.mockClear();
+      fireEvent.click(within(state).getByTestId('sidepanel-rewind-hero-fill'));
+      expect(mockPostMessage).toHaveBeenCalledWith({
+        type: 'sidebar:navigate',
+        payload: { route: 'seed', intent: { seedMode: 'fill', targetOrgId: 'org-1' } },
+      });
+    });
+
+    it('keeps the line of state after a rewind to the checkpoint, the last run that wrote', () => {
+      render(<SidePanel />);
+      deliverOrgs([mockOrg], 'org-1');
+      tell(
+        {
+          id: 'e-rewind',
+          module: 'checkpoint',
+          outcome: 'success',
+          timestamp: new Date().toISOString(),
+        },
+        AFTER_FILL,
+      );
+      expect(screen.getByTestId('sidepanel-rewind-hero')).toBeInTheDocument();
+    });
+
+    it('keeps offering the fill until both answers are in, and after a fill that failed', () => {
+      render(<SidePanel />);
+      deliverOrgs([mockOrg], 'org-1');
+      fromExtension({ type: 'sidebar:lastRun', payload: { orgId: 'org-1', run: SEEDED } });
+      expect(screen.getByTestId('sidepanel-seed-hero')).toBeInTheDocument();
+
+      tell({ ...SEEDED, outcome: 'failure' }, undefined);
+      expect(screen.getByTestId('sidepanel-seed-hero')).toBeInTheDocument();
+    });
+
+    it('reads neither answer of another org', () => {
+      render(<SidePanel />);
+      deliverOrgs([mockOrg], 'org-1');
+      fromExtension({ type: 'sidebar:lastRun', payload: { orgId: 'org-2', run: SEEDED } });
+      fromExtension({ type: 'sidebar:lastCheckpoint', payload: { orgId: 'org-2' } });
+      expect(screen.getByTestId('sidepanel-seed-hero')).toBeInTheDocument();
+    });
+  });
+
   describe('with no org registered', () => {
     it('leads with a card to connect the first org, in place of the hero', () => {
       render(<SidePanel />);
@@ -847,6 +957,34 @@ describe('SidePanel', () => {
 
       expect(screen.getByTestId('sidepanel-seed-hero-compact')).toBeInTheDocument();
       expect(screen.queryByTestId('sidepanel-seed-hero')).not.toBeInTheDocument();
+    });
+
+    it('says the checkpoint to take, and the line that rewinds, in their short forms on a short panel', () => {
+      setViewportHeight(600);
+      render(<SidePanel />);
+      deliverOrgs([mockOrg], 'org-1');
+      const seeded = {
+        id: 'e-seed',
+        module: 'seed',
+        outcome: 'success',
+        timestamp: new Date(Date.now() - 600_000).toISOString(),
+      };
+      fromExtension({ type: 'sidebar:lastRun', payload: { orgId: 'org-1', run: seeded } });
+      fromExtension({ type: 'sidebar:lastCheckpoint', payload: { orgId: 'org-1' } });
+
+      const take = screen.getByTestId('sidepanel-take-checkpoint-hero-compact');
+      expect(take).toHaveTextContent('home.checkpoint.take');
+      expect(screen.queryByTestId('sidepanel-take-checkpoint-hero')).not.toBeInTheDocument();
+
+      fromExtension({
+        type: 'sidebar:lastCheckpoint',
+        payload: {
+          orgId: 'org-1',
+          checkpoint: { checkpointId: 'ck-1', name: 'After', takenAt: new Date().toISOString() },
+        },
+      });
+      expect(screen.getByTestId('sidepanel-rewind-hero-compact')).toBeInTheDocument();
+      expect(screen.queryByTestId('sidepanel-rewind-hero')).not.toBeInTheDocument();
     });
 
     it('says a copy of production connected alone on one line on a short panel', () => {

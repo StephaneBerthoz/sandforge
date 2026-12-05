@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook } from '@testing-library/react';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useSmartAction } from './useSmartAction';
@@ -62,7 +62,7 @@ describe('useSmartAction', () => {
       orgs: [createMockOrg({ id: 'uat' }), createMockOrg({ id: 'dev', orgType: 'Developer' })],
       selectedOrgId: 'dev',
     });
-    renderHook(() => useSmartAction());
+    renderHook(() => useSmartAction(true));
 
     expect(queryCalls.at(-1)).toEqual({
       payload: { targetOrgId: 'dev', sourceOrgId: 'uat' },
@@ -79,7 +79,7 @@ describe('useSmartAction', () => {
       orgs: [createMockOrg({ id: 'prod', ...production }), createMockOrg({ id: 'sbx' })],
       selectedOrgId: 'prod',
     });
-    renderHook(() => useSmartAction());
+    renderHook(() => useSmartAction(true));
 
     expect(queryCalls.at(-1)?.payload).toEqual({ targetOrgId: 'sbx', sourceOrgId: 'prod' });
   });
@@ -94,13 +94,13 @@ describe('useSmartAction', () => {
         }),
       ],
     });
-    renderHook(() => useSmartAction());
+    renderHook(() => useSmartAction(true));
 
     expect(queryCalls.at(-1)?.skip).toBe(true);
   });
 
   it('should return null recommendation when no orgs connected', () => {
-    const { result } = renderHook(() => useSmartAction());
+    const { result } = renderHook(() => useSmartAction(true));
     expect(result.current.recommendation).toBeNull();
     expect(result.current.loading).toBe(false);
   });
@@ -118,145 +118,37 @@ describe('useSmartAction', () => {
       },
     };
 
-    const { result } = renderHook(() => useSmartAction());
+    const { result } = renderHook(() => useSmartAction(true));
     expect(result.current.recommendation?.action).toBe('quick-seed');
     expect(result.current.recommendation?.reasonKey).toBe('home.smartAction.reasonEmpty');
   });
 
-  it('should manage confirmation flow', () => {
-    useOrgStore.setState({ orgs: [createMockOrg()] });
-    mockQueryState.data = {
-      recommendation: {
-        action: 'quick-seed',
-        reasonKey: 'home.smartAction.reasonEmpty',
-        details: {
-          targetOrgId: 'org-1',
-          recordCounts: { Account: 0, Contact: 0, Opportunity: 0, Case: 0, Lead: 0 },
-        },
-      },
-    };
+  it('asks nothing while the hero has no use for the counts', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    renderHook(() => useSmartAction(false));
+    expect(queryCalls.at(-1)).toEqual({ payload: { targetOrgId: 'org-1' }, skip: true });
 
-    const { result } = renderHook(() => useSmartAction());
-
-    expect(result.current.showConfirmation).toBe(false);
-
-    act(() => {
-      result.current.requestConfirm();
-    });
-    expect(result.current.showConfirmation).toBe(true);
-
-    act(() => {
-      result.current.cancelConfirm();
-    });
-    expect(result.current.showConfirmation).toBe(false);
+    renderHook(() => useSmartAction(true));
+    expect(queryCalls.at(-1)).toEqual({ payload: { targetOrgId: 'org-1' }, skip: false });
   });
 
-  it('should navigate to seed on confirm for quick-seed action', () => {
-    useOrgStore.setState({ orgs: [createMockOrg()] });
-    mockQueryState.data = {
-      recommendation: {
-        action: 'quick-seed',
-        reasonKey: 'home.smartAction.reasonEmpty',
-        details: {
-          targetOrgId: 'org-1',
-          recordCounts: { Account: 0, Contact: 0, Opportunity: 0, Case: 0, Lead: 0 },
-        },
-      },
-    };
-
-    const { result } = renderHook(() => useSmartAction());
-
-    act(() => {
-      result.current.requestConfirm();
-    });
-    act(() => {
-      result.current.confirm();
-    });
-
-    expect(result.current.showConfirmation).toBe(false);
-    expect(useAppStore.getState().currentRoute).toBe('seed');
-    // The fill of the org, as the hero asks it: Seed reads its own objects.
-    expect(useAppStore.getState().navigationIntent).toMatchObject({
-      route: 'seed',
-      seedMode: 'fill',
-      targetOrgId: 'org-1',
-    });
-  });
-
-  it('opens the clone wizard on the recommended orgs on confirm, and starts nothing', () => {
+  it('opens nothing: the hero’s button is the one next step', () => {
+    // It opened Seed's copy, which masks nothing, on a clone, where the
+    // hero opened Forge.
     useOrgStore.setState({
-      orgs: [
-        createMockOrg({ id: 'target-1' }),
-        createMockOrg({ id: 'source-1', alias: 'SourceOrg' }),
-      ],
-      selectedOrgId: null,
+      orgs: [createMockOrg({ id: 'target-1' }), createMockOrg({ id: 'source-1' })],
     });
     mockQueryState.data = {
       recommendation: {
         action: 'clone',
         reasonKey: 'home.smartAction.reasonClone',
-        details: {
-          targetOrgId: 'target-1',
-          sourceOrgId: 'source-1',
-          recordCounts: { Account: 0 },
-        },
+        details: { targetOrgId: 'target-1', sourceOrgId: 'source-1', recordCounts: {} },
       },
     };
+    const { result } = renderHook(() => useSmartAction(true));
 
-    const { result } = renderHook(() => useSmartAction());
-    act(() => {
-      result.current.requestConfirm();
-    });
-    act(() => {
-      result.current.confirm();
-    });
-
-    expect(useAppStore.getState().currentRoute).toBe('seed');
-    expect(useAppStore.getState().navigationIntent).toEqual({
-      route: 'seed',
-      seedMode: 'clone',
-      sourceOrgId: 'source-1',
-      targetOrgId: 'target-1',
-    });
-    // The wizard targets the org the confirmation named.
-    expect(useOrgStore.getState().selectedOrgId).toBe('target-1');
-  });
-
-  it('opens Sync on the recommended orgs on confirm for sync action', () => {
-    useOrgStore.setState({
-      orgs: [
-        createMockOrg({ id: 'target-1' }),
-        createMockOrg({ id: 'source-1', alias: 'SourceOrg' }),
-      ],
-    });
-    mockQueryState.data = {
-      recommendation: {
-        action: 'sync',
-        reasonKey: 'home.smartAction.reasonSync',
-        details: {
-          targetOrgId: 'target-1',
-          sourceOrgId: 'source-1',
-          recordCounts: { Account: 50, Contact: 100 },
-        },
-      },
-    };
-
-    const { result } = renderHook(() => useSmartAction());
-
-    act(() => {
-      result.current.requestConfirm();
-    });
-    act(() => {
-      result.current.confirm();
-    });
-
-    // Grappe only displays the partitions of a run already going; Sync is
-    // where a sync between these two orgs is set up.
-    expect(useAppStore.getState().currentRoute).toBe('sync');
-    expect(useAppStore.getState().navigationIntent).toEqual({
-      route: 'sync',
-      sourceOrgId: 'source-1',
-      targetOrgId: 'target-1',
-    });
+    expect(Object.keys(result.current).sort()).toEqual(['error', 'loading', 'recommendation']);
+    expect(useAppStore.getState().navigationIntent).toBeNull();
+    expect(useAppStore.getState().currentRoute).toBe('home');
   });
 });

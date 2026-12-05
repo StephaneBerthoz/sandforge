@@ -4742,19 +4742,9 @@
     "startForge": "Forge starten",
     "invalidRecordId": "Keine gültige Salesforce-Datensatz-ID oder URL",
     "smartAction": {
-      "title": "Empfohlene Aktion",
-      "execute": "Einrichten",
-      "confirm": "Öffnen",
-      "cancel": "Abbrechen",
-      "confirmMsg": "{{action}} für {{org}} öffnen?",
       "reasonEmpty": "Ihre Org ist leer — füllen Sie sie mit Demodaten",
       "reasonClone": "Die Quell-Org enthält Daten — klonen Sie sie in Ihr Ziel",
       "reasonSync": "Beide Orgs enthalten Daten — synchronisieren Sie, um sie abzugleichen",
-      "whyTooltip": "Warum diese Empfehlung?",
-      "action": {
-        "clone": "Klonen",
-        "sync": "Sync"
-      },
       "reasonSampleOnly": "Ihre Org enthält nur wenige Beispieldatensätze — füllen Sie sie mit Demodaten",
       "reasonOwnEmpty": "Ihre eigenen Objekte enthalten noch keinen Datensatz — füllen Sie sie mit Demodaten",
       "counts": "{{org}}: {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}",
@@ -4833,7 +4823,14 @@
     "runsFromThisMachine": "Läufe, die in {{org}} geschrieben haben, auf diesem Rechner aufgezeichnet",
     "runsFromThisMachineAll": "Läufe, die in eine Org geschrieben haben, auf diesem Rechner aufgezeichnet",
     "runsNotRead": "Die auf diesem Rechner aufgezeichneten Läufe konnten nicht gelesen werden: Berichte sagt, warum.",
-    "runningInThisWindow": "In diesem Fenster laufend, gleich in welcher Org"
+    "runningInThisWindow": "In diesem Fenster laufend, gleich in welcher Org",
+    "hero": {
+      "takeCheckpoint": "Erstellen Sie vor dem Testen einen Prüfpunkt von {{alias}}",
+      "takeCheckpointDesc": "Ein Zurücksetzen darauf bringt die Datensätze der Org dann auf den jetzigen Stand zurück",
+      "checkpointTaken": "Prüfpunkt von {{alias}} erstellt {{age}}",
+      "rewindDesc": "Testen Sie, und setzen Sie dann auf „{{name}}“ zurück, um von dort neu zu beginnen",
+      "fillAgain": "Erneut füllen"
+    }
   },
   "commandPalette": {
     "placeholder": "Befehle suchen...",

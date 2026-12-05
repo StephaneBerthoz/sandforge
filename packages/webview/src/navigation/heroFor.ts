@@ -1,13 +1,16 @@
 import { holdsProductionCopy, isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
 import type { RecoveryProgress, SalesforceOrg } from '@sandforge/shared';
+import type { RecordedRun } from '../utils/auditRuns';
 import { canFill } from '../utils/orgToFill';
 
 /**
- * What the launcher and Home lead with, read from the orgs and the refreshes
- * the extension told of. One rule for both: the launcher offered Forge to a
- * person whose only org was a production org, and whose sessions had all
- * expired, while Home said "Connect your first org" to the same person and
- * the tour sent them to Monitor.
+ * What the launcher, Home and the tour lead with, read from the orgs, the
+ * refreshes the extension told of and what the org selected has received.
+ * One rule for the three: the launcher offered Forge to a person whose only
+ * org was a production org, and whose sessions had all expired, while Home
+ * said "Connect your first org" to the same person and the tour sent them to
+ * Monitor. It said "Fill <alias> with demo data" again on the second visit,
+ * to an org SandForge had filled.
  *
  * Pure, with neither zod nor a store: the launcher's bundle reaches it.
  */
@@ -24,6 +27,17 @@ export type Hero =
   | { kind: 'reconnect'; orgId: string; alias: string }
   /** Rule 4: the one org connected, to fill with Seed ({@link fillIntentOf}). */
   | { kind: 'seed'; orgId: string; alias: string }
+  /**
+   * Rule 4 once the org is filled: its last run that wrote filled it, and no
+   * checkpoint of it was taken since. One now, before testing: a rewind then
+   * puts its records back as the fill left them.
+   */
+  | { kind: 'takeCheckpoint'; orgId: string; alias: string }
+  /**
+   * Rule 4 once a checkpoint is taken: a line of state, with Rewind… and Fill
+   * again. Its latest checkpoint, which a rewind reaches.
+   */
+  | ({ kind: 'rewind'; orgId: string; alias: string } & HeroCheckpoint)
   /** Rule 5: two orgs connected or more, one to fill: Forge copies into it. */
   | { kind: 'forge' }
   /** Rule 6: production orgs alone: the sandbox to fill is still to add. */
@@ -35,6 +49,28 @@ export type Hero =
    */
   | { kind: 'copy'; orgId: string; alias: string };
 
+/** A checkpoint a rewind reaches, as the line under Checkpoints names it. */
+export interface HeroCheckpoint {
+  checkpointId: string;
+  name: string;
+  /** When its take ended, on the org's clock. */
+  takenAt: string;
+}
+
+/**
+ * What an org has received, both answers in: the last run that wrote to it,
+ * from this machine's audit trail, and its latest checkpoint. The launcher is
+ * told them of the org selected (`sidebar:lastRun`, `sidebar:lastCheckpoint`);
+ * Home and the tour read the same.
+ */
+export interface HeroHistory {
+  orgId: string;
+  /** The last run that wrote to it; none when no run of SandForge did. */
+  lastRun?: Pick<RecordedRun, 'route' | 'status' | 'timestamp'>;
+  /** Its latest checkpoint a rewind reaches; none when it has none. */
+  checkpoint?: HeroCheckpoint;
+}
+
 /** What {@link heroFor} reads. */
 export interface HeroInput {
   /** The registered orgs; undefined until the extension has answered. */
@@ -42,6 +78,42 @@ export interface HeroInput {
   selectedOrgId: string | null | undefined;
   /** The sandboxes whose refresh was noticed, as `sidebar:afterRefresh` says them. */
   afterRefresh?: readonly RecoveryProgress[];
+  /** What the org selected has received; undefined until both answers are in. */
+  history?: HeroHistory;
+}
+
+/**
+ * The pages a run that fills an org is of: those the launcher lists under
+ * "Fill an org", Seed and Frozen dataset.
+ */
+const FILL_ROUTES: ReadonlySet<string> = new Set(['seed', 'frozen']);
+
+/**
+ * Rule 4 told what the org received: after a fill, a checkpoint of it; once
+ * one is taken, the line of state that rewinds to it. Undefined when nothing
+ * moves the hero on from filling it.
+ *
+ * Only the last run that wrote is told, so a run of a test after the
+ * checkpoint, or a rewind to it, keeps the line of state: Rewind… is what
+ * undoes it. A checkpoint of an org no run of SandForge wrote to leaves the
+ * fill offered.
+ */
+function afterFill(
+  org: { orgId: string; alias: string },
+  history: HeroHistory | undefined,
+): Hero | undefined {
+  if (history === undefined || history.orgId !== org.orgId) return undefined;
+  const { lastRun, checkpoint } = history;
+  if (lastRun === undefined) return undefined;
+  const filled = FILL_ROUTES.has(lastRun.route) && lastRun.status === 'success';
+  // A date that does not read is not one of after the fill.
+  const takenAfterFill =
+    checkpoint !== undefined && Date.parse(checkpoint.takenAt) >= lastRun.timestamp;
+  if (checkpoint !== undefined && (!filled || takenAfterFill)) {
+    const { checkpointId, name, takenAt } = checkpoint;
+    return { kind: 'rewind', ...org, checkpointId, name, takenAt };
+  }
+  return filled ? { kind: 'takeCheckpoint', ...org } : undefined;
 }
 
 /**
@@ -75,7 +147,7 @@ function recoveryToLead(
 const lost = (org: SalesforceOrg): boolean => org.status === 'expired' || org.status === 'error';
 
 /** The hero of the orgs and the refreshes given: the first of the rules 0 to 6 that holds. */
-export function heroFor({ orgs, selectedOrgId, afterRefresh = [] }: HeroInput): Hero {
+export function heroFor({ orgs, selectedOrgId, afterRefresh = [], history }: HeroInput): Hero {
   if (orgs === undefined) return { kind: 'none' };
   if (orgs.length === 0) return { kind: 'firstOrg' };
 
@@ -96,7 +168,8 @@ export function heroFor({ orgs, selectedOrgId, afterRefresh = [] }: HeroInput): 
     return { kind: 'copy', ...named(connected[0]) };
   }
   if (fillable.length > 0 && connected.length === 1) {
-    return { kind: 'seed', ...named(fillable[0]) };
+    const org = named(fillable[0]);
+    return afterFill(org, history) ?? { kind: 'seed', ...org };
   }
   if (fillable.length > 0) return { kind: 'forge' };
 

@@ -4742,19 +4742,9 @@
     "startForge": "Start Forge",
     "invalidRecordId": "Not a valid Salesforce record ID or URL",
     "smartAction": {
-      "title": "Recommended action",
-      "execute": "Set it up",
-      "confirm": "Open",
-      "cancel": "Cancel",
-      "confirmMsg": "Open {{action}} for {{org}}?",
       "reasonEmpty": "Your org is empty — fill it with demo data",
       "reasonClone": "Source org has data — clone it to your target",
       "reasonSync": "Both orgs have data — sync to keep them aligned",
-      "whyTooltip": "Why this recommendation?",
-      "action": {
-        "clone": "Clone",
-        "sync": "Sync"
-      },
       "reasonSampleOnly": "Your org holds only a few sample records — fill it with demo data",
       "reasonOwnEmpty": "Your own objects hold no record yet — fill them with demo data",
       "counts": "{{org}}: {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}",
@@ -4833,7 +4823,14 @@
     "runsFromThisMachine": "Runs that wrote to {{org}}, recorded on this machine",
     "runsFromThisMachineAll": "Runs that wrote to an org, recorded on this machine",
     "runsNotRead": "The runs recorded on this machine could not be read: Reports says why.",
-    "runningInThisWindow": "Running in this window, whatever the org"
+    "runningInThisWindow": "Running in this window, whatever the org",
+    "hero": {
+      "takeCheckpoint": "Take a checkpoint of {{alias}} before you test",
+      "takeCheckpointDesc": "A rewind to it then puts the org's records back as they are now",
+      "checkpointTaken": "Checkpoint of {{alias}} taken {{age}}",
+      "rewindDesc": "Test, then rewind to “{{name}}” to start again from there",
+      "fillAgain": "Fill again"
+    }
   },
   "commandPalette": {
     "placeholder": "Search commands...",

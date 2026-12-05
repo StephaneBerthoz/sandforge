@@ -4742,19 +4742,9 @@
     "startForge": "Lancer Forge",
     "invalidRecordId": "ID d'enregistrement ou URL Salesforce invalide",
     "smartAction": {
-      "title": "Action recommandée",
-      "execute": "Configurer",
-      "confirm": "Ouvrir",
-      "cancel": "Annuler",
-      "confirmMsg": "Ouvrir {{action}} pour {{org}} ?",
       "reasonEmpty": "Votre org est vide — remplissez-la de données de démonstration",
       "reasonClone": "L'org source contient des données — clonez-les vers votre cible",
       "reasonSync": "Les deux orgs ont des données — synchronisez pour les aligner",
-      "whyTooltip": "Pourquoi cette recommandation ?",
-      "action": {
-        "clone": "Cloner",
-        "sync": "Sync"
-      },
       "reasonSampleOnly": "Votre org ne contient que quelques enregistrements d'exemple — remplissez-la de données de démonstration",
       "reasonOwnEmpty": "Vos propres objets n'ont encore aucun enregistrement — remplissez-les de données de démonstration",
       "counts": "{{org}} : {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}",
@@ -4833,7 +4823,14 @@
     "runsFromThisMachine": "Exécutions qui ont écrit dans {{org}}, enregistrées sur cette machine",
     "runsFromThisMachineAll": "Exécutions qui ont écrit dans une org, enregistrées sur cette machine",
     "runsNotRead": "Les exécutions enregistrées sur cette machine n’ont pas pu être lues : Rapports dit pourquoi.",
-    "runningInThisWindow": "En cours dans cette fenêtre, quelle que soit l’org"
+    "runningInThisWindow": "En cours dans cette fenêtre, quelle que soit l’org",
+    "hero": {
+      "takeCheckpoint": "Créez un point de contrôle de {{alias}} avant de tester",
+      "takeCheckpointDesc": "Revenir à ce point remet ensuite les enregistrements de l'org tels qu'ils sont maintenant",
+      "checkpointTaken": "Point de contrôle de {{alias}} créé {{age}}",
+      "rewindDesc": "Testez, puis revenez à « {{name}} » pour repartir de là",
+      "fillAgain": "Remplir à nouveau"
+    }
   },
   "commandPalette": {
     "placeholder": "Rechercher des commandes...",

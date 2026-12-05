@@ -166,6 +166,40 @@ describe('CheckpointTile', () => {
     });
   });
 
+  describe('while Home’s hero leads with the take or the rewind of the org', () => {
+    it('says neither, and nothing at all when nothing else is to say', () => {
+      const { container, rerender } = render(<CheckpointTile org={developerOrg()} heroLeads />);
+      answerList([]);
+      expect(screen.queryByTestId('checkpoint-tile-take')).toBeNull();
+      expect(container).toBeEmptyDOMElement();
+
+      rerender(<CheckpointTile org={developerOrg()} heroLeads />);
+      answerList([listEntry()]);
+      expect(screen.queryByTestId('checkpoint-tile-rewind')).toBeNull();
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('keeps what only the tile says: a checkpoint about to expire, and one of before a refresh', () => {
+      render(<CheckpointTile org={developerOrg({ orgType: 'Sandbox' })} heroLeads />);
+      answerList([
+        listEntry(
+          readyCheckpoint({ name: 'Clean baseline', expiresAt: '2026-10-24T14:06:03.000Z' }),
+          {
+            expiresSoon: true,
+          },
+        ),
+        listEntry(readyCheckpoint({ checkpointId: 'ck-20261019-090000-0002', name: 'Old' }), {
+          valid: false,
+          why: 'refreshed',
+        }),
+      ]);
+      expect(screen.getByTestId('checkpoint-tile-keep')).toBeInTheDocument();
+      expect(screen.getByTestId('checkpoint-tile-replay-open')).toBeInTheDocument();
+      expect(screen.queryByTestId('checkpoint-tile-latest')).toBeNull();
+      expect(screen.queryByTestId('checkpoint-tile-rewind')).toBeNull();
+    });
+  });
+
   it('offers no replay when no checkpoint is of the org before a refresh', () => {
     render(<CheckpointTile org={developerOrg()} />);
     answerList([

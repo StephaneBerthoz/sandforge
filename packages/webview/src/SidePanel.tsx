@@ -15,6 +15,7 @@ import {
   Sprout,
   Globe,
   Download,
+  History,
   House,
   ListChecks,
   Plus,
@@ -23,7 +24,14 @@ import { BrandMark } from './components/ui/BrandMark';
 import { MODULE_ITEMS, NAV_GROUPS, TOOL_ITEMS, isNavItemShown } from './navigation/navGroups';
 import type { NavItem } from './navigation/navGroups';
 import { AgentSetupRow, AgentforceTestDataRow } from './navigation/launcherRows';
-import { afterRefreshOf, fillIntentOf, heroFor, type FillIntent } from './navigation/heroFor';
+import {
+  afterRefreshOf,
+  fillIntentOf,
+  heroFor,
+  type FillIntent,
+  type Hero,
+  type HeroHistory,
+} from './navigation/heroFor';
 import type { ModuleRoute } from './stores/useAppStore';
 import { cn } from './theme';
 import { ORG_TYPE_STYLES, ORG_TYPE_STYLE_DEFAULT } from './theme/orgStyles';
@@ -419,6 +427,86 @@ const HeroCompact: React.FC<
   </div>
 );
 
+/** A button of the launcher's line of state: the first filled, the other outlined. */
+const heroActionClass = (primary: boolean): string =>
+  cn(
+    'flex-1 min-w-fit flex items-center justify-center rounded-md px-2.5 py-1.5',
+    'text-xs font-medium whitespace-nowrap transition-colors',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sf-accent)',
+    primary
+      ? 'bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover)'
+      : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)',
+  );
+
+/** Props for {@link RewindState}. */
+interface RewindStateProps {
+  hero: Extract<Hero, { kind: 'rewind' }>;
+  compact: boolean;
+  onRewind: () => void;
+  onFillAgain: () => void;
+}
+
+/**
+ * The org filled and its checkpoint taken: a line of state, with Rewind… and
+ * Fill again under it, in place of a hero that said "Fill <alias> with demo
+ * data" again. The checkpoint's name and date are in the line's title. The
+ * age is read from the org's clock, which may run ahead of this machine's: a
+ * take that ended "in 5 seconds" is said to have ended now.
+ */
+const RewindState: React.FC<RewindStateProps> = ({ hero, compact, onRewind, onFillAgain }) => {
+  const { t } = useTranslation();
+  const age =
+    formatStoredDate(Math.min(Date.parse(hero.takenAt), Date.now()), (d) =>
+      formatRelativeTime(d),
+    ) ?? t('common.dateUnknown');
+  const date =
+    formatStoredDate(hero.takenAt, (d) =>
+      dateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' }).format(d),
+    ) ?? t('common.dateUnknown');
+  const testId = compact ? 'sidepanel-rewind-hero-compact' : 'sidepanel-rewind-hero';
+  return (
+    <div className={compact ? 'px-3 pt-2' : 'px-3 pt-3'}>
+      <section
+        className={cn(
+          'rounded-lg bg-surface-1 border border-subtle flex flex-col',
+          compact ? 'px-2.5 py-2 gap-1.5' : 'px-3 py-3 gap-2',
+        )}
+        aria-labelledby={`${testId}-line`}
+        data-testid={testId}
+      >
+        <p
+          id={`${testId}-line`}
+          className="flex items-start gap-2 text-xs font-bold text-text-primary leading-tight break-words"
+          title={t('sidePanel.lastCheckpointTitle', { name: hero.name, date })}
+        >
+          <History className="w-4 h-4 shrink-0 text-hue-indigo" aria-hidden="true" />
+          <span className="min-w-0">
+            {t('home.hero.checkpointTaken', { alias: hero.alias, age })}
+          </span>
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            className={heroActionClass(true)}
+            onClick={onRewind}
+            data-testid={`${testId}-rewind`}
+          >
+            {t('home.checkpoint.rewind')}
+          </button>
+          <button
+            type="button"
+            className={heroActionClass(false)}
+            onClick={onFillAgain}
+            data-testid={`${testId}-fill`}
+          >
+            {t('home.hero.fillAgain')}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+};
+
 /**
  * The launcher in the VS Code sidebar: the org, what to do first with it,
  * the modules grouped by what they are for, the run in flight or the last
@@ -653,6 +741,24 @@ export const SidePanel: React.FC = () => {
    * view saw.
    */
   const toldRun = lastRun !== null && lastRun.orgId === selectedOrgId ? lastRun : undefined;
+  /**
+   * What the org selected has received, once both answers are in: its last
+   * run that wrote and its latest checkpoint. The hero moves on from filling
+   * the org once a fill succeeded.
+   */
+  const history: HeroHistory | undefined =
+    selectedOrgId !== null &&
+    toldRun !== undefined &&
+    lastCheckpointOffered &&
+    lastCheckpoint?.orgId === selectedOrgId
+      ? {
+          orgId: selectedOrgId,
+          ...(toldRun.run !== undefined ? { lastRun: toldRun.run } : {}),
+          ...(lastCheckpoint.checkpoint !== undefined
+            ? { checkpoint: lastCheckpoint.checkpoint }
+            : {}),
+        }
+      : undefined;
 
   /**
    * Send navigation message to extension host via vscode API. The launcher's
@@ -674,7 +780,9 @@ export const SidePanel: React.FC = () => {
   /**
    * Open a module's page on an org: select it everywhere first, so the page
    * opens on it. Seed on the fill of the one org to fill, Back into service
-   * for the sandbox refreshed.
+   * for the sandbox refreshed, Checkpoints on the org filled — on its list,
+   * where its take and its rewind are: the command that opens the page takes
+   * no start of Checkpoints from the launcher.
    */
   const openOn = (orgId: string, route: ModuleRoute): void => {
     if (orgId !== selectedOrgId) {
@@ -696,7 +804,12 @@ export const SidePanel: React.FC = () => {
    * hero always opened Forge, which with one org showed "Source and target
    * must be different", and with a production org alone could only refuse.
    */
-  const hero = heroFor({ orgs: orgsLoaded ? orgs : undefined, selectedOrgId, afterRefresh });
+  const hero = heroFor({
+    orgs: orgsLoaded ? orgs : undefined,
+    selectedOrgId,
+    afterRefresh,
+    history,
+  });
   const noOrgYet = hero.kind === 'firstOrg';
   const listed = listedIn(orgs.some((org) => org.orgType === 'Sandbox'));
   // A star kept for a module no longer listed (Grappe's retired page, starred
@@ -1057,6 +1170,37 @@ export const SidePanel: React.FC = () => {
           />
         ))}
 
+      {/* The one org filled, no checkpoint of it since: one before testing.
+          The fill was offered again, to an org SandForge had just filled. */}
+      {hero.kind === 'takeCheckpoint' &&
+        (isCompact ? (
+          <HeroCompact
+            testId="sidepanel-take-checkpoint-hero-compact"
+            icon={<History className="w-4 h-4 text-hue-indigo" />}
+            verb={t('home.checkpoint.take')}
+            alias={hero.alias}
+            title={t('home.hero.takeCheckpoint', { alias: hero.alias })}
+            onClick={() => openOn(hero.orgId, 'checkpoint')}
+          />
+        ) : (
+          <HeroCard
+            testId="sidepanel-take-checkpoint-hero"
+            icon={<History className="w-5 h-5 text-hue-indigo" />}
+            verb={t('home.hero.takeCheckpoint', { alias: hero.alias })}
+            detail={t('home.hero.takeCheckpointDesc')}
+            onClick={() => openOn(hero.orgId, 'checkpoint')}
+          />
+        ))}
+
+      {hero.kind === 'rewind' && (
+        <RewindState
+          hero={hero}
+          compact={isCompact}
+          onRewind={() => openOn(hero.orgId, 'checkpoint')}
+          onFillAgain={() => openOn(hero.orgId, 'seed')}
+        />
+      )}
+
       {/* Forge Hero: once there are two orgs to copy between */}
       {hero.kind === 'forge' && !isCompact && (
         <div className="px-3 pt-3">
@@ -1239,7 +1383,11 @@ export const SidePanel: React.FC = () => {
                 {t(group.labelKey)}
               </h2>
               {items.map((item) => {
-                const line = item.id === 'checkpoint' && selectedOrg ? shownCheckpoint : undefined;
+                // The hero's line of state already says the checkpoint.
+                const line =
+                  item.id === 'checkpoint' && selectedOrg && hero.kind !== 'rewind'
+                    ? shownCheckpoint
+                    : undefined;
                 return (
                   <React.Fragment key={item.id}>
                     <ModuleRow

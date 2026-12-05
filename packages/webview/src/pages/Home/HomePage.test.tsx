@@ -17,8 +17,10 @@ import type {
   AuditFacets,
   AuditLogEntry,
   RecoveryProgress,
+  CheckpointListEntry,
   RecoveryStepId,
   SalesforceOrg,
+  SmartActionRecommendation,
 } from '@sandforge/shared';
 
 /* ------------------------------------------------------------------ */
@@ -86,6 +88,14 @@ function auditEntry(over: Partial<AuditLogEntry> = {}): AuditLogEntry {
   };
 }
 
+/** What `smart-action:analyze` answers: what was counted in the orgs. */
+let mockAnalysisState = {
+  data: null as { recommendation: SmartActionRecommendation } | null,
+  loading: false,
+  error: null as string | null,
+  refetch: mockRefetch,
+};
+
 /** Request types seen by useBridgeQuery, in call order. */
 const bridgeQueryCalls: Array<{ requestType: string; payload: unknown; skip: boolean }> = [];
 
@@ -97,28 +107,12 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
   ) => {
     bridgeQueryCalls.push({ requestType, payload, skip: options?.skip ?? false });
     if (requestType === 'checkpoint:list') return mockCheckpointListState;
+    if (requestType === 'smart-action:analyze') return mockAnalysisState;
     if (requestType === 'reports:audit') {
       return payload?.['since'] !== undefined ? mockWeekRunsState : mockRecentRunsState;
     }
     return requestType === 'monitor:refresh' ? mockMonitorState : mockOrgListState;
   },
-}));
-
-/* ------------------------------------------------------------------ */
-/* Mock useSmartAction hook                                             */
-/* ------------------------------------------------------------------ */
-let mockSmartActionState = {
-  recommendation: null as import('@sandforge/shared').SmartActionRecommendation | null,
-  loading: false,
-  error: null as string | null,
-  showConfirmation: false,
-  requestConfirm: vi.fn(),
-  confirm: vi.fn(),
-  cancelConfirm: vi.fn(),
-};
-
-vi.mock('./useSmartAction', () => ({
-  useSmartAction: () => mockSmartActionState,
 }));
 
 /* ------------------------------------------------------------------ */
@@ -235,14 +229,11 @@ describe('HomePage', () => {
     };
     mockRecentRunsState = auditAnswer([]);
     mockWeekRunsState = auditAnswer([]);
-    mockSmartActionState = {
-      recommendation: null,
+    mockAnalysisState = {
+      data: null,
       loading: false,
       error: null,
-      showConfirmation: false,
-      requestConfirm: vi.fn(),
-      confirm: vi.fn(),
-      cancelConfirm: vi.fn(),
+      refetch: mockRefetch,
     };
     mockRecovery = { afterRefresh: [], next: {} };
     recoveryAskedOf.length = 0;
@@ -1062,48 +1053,221 @@ describe('HomePage', () => {
   });
 
   /* ---------------------------------------------------------------- */
-  /* Smart Action card tests                                           */
+  /* One next step: the hero, and what it was read from                */
   /* ---------------------------------------------------------------- */
 
-  it('should show SmartActionCard when recommendation is available and orgs connected', () => {
-    useOrgStore.setState({ orgs: [createMockOrg()] });
-    mockSmartActionState.recommendation = {
+  /** What the analysis answers. */
+  function recommend(recommendation: SmartActionRecommendation): void {
+    mockAnalysisState.data = { recommendation };
+  }
+
+  const EMPTY_COUNTS = { Account: 0, Contact: 0, Opportunity: 0, Case: 0, Lead: 0 };
+
+  /**
+   * Where each button of the page leads, clicked in turn: its route and what
+   * it asks the page it opens. The tiles that copy a line to the clipboard
+   * are left out: they navigate nowhere.
+   */
+  function whereButtonsLead(): Array<{ testId: string | null; to: string }> {
+    const page = screen.getByTestId('home-page');
+    const buttons = [...page.querySelectorAll('button')].filter(
+      (button) => !button.closest('[data-testid="home-agent-tile"], [data-testid="env-file-tile"]'),
+    );
+    return buttons.flatMap((button) => {
+      useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
+      fireEvent.click(button);
+      const { currentRoute, navigationIntent } = useAppStore.getState();
+      if (currentRoute === 'home') return [];
+      return [
+        {
+          testId: button.getAttribute('data-testid'),
+          to: JSON.stringify({ ...navigationIntent, route: currentRoute }),
+        },
+      ];
+    });
+  }
+
+  /** The destinations, with an intent, that more than one button leads to. */
+  function twoCallsForOneIntent(): string[] {
+    const seen = new Map<string, number>();
+    for (const { to } of whereButtonsLead()) {
+      if (Object.keys(JSON.parse(to) as object).length === 1) continue;
+      seen.set(to, (seen.get(to) ?? 0) + 1);
+    }
+    return [...seen].filter(([, count]) => count > 1).map(([to]) => to);
+  }
+
+  /** The one org to fill, filled by its last run, and its checkpoints as listed. */
+  function filledOrg(checkpoints: CheckpointListEntry[]): void {
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    mockRecentRunsState = auditAnswer([auditEntry()]);
+    mockCheckpointListState.data = { checkpoints };
+  }
+
+  /** A checkpoint of the org a rewind reaches, taken `minutesAfterFill` after the fill ended. */
+  function checkpointAfterFill(minutesAfterFill: number): CheckpointListEntry {
+    const filledAt = Date.parse(auditEntry().timestamp);
+    return {
+      checkpointId: 'ck-after-fill',
+      organizationId: '00D000000000001',
+      valid: true,
+      checkpoint: {
+        name: 'After CRM Starter',
+        takenAt: new Date(filledAt + minutesAfterFill * 60_000).toISOString(),
+      } as NonNullable<CheckpointListEntry['checkpoint']>,
+    };
+  }
+
+  /** The one empty org, which the analysis recommends filling. */
+  function emptyOrgToFill(): void {
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    recommend({
       action: 'quick-seed',
       reasonKey: 'home.smartAction.reasonEmpty',
-      details: {
-        targetOrgId: 'org-1',
-        recordCounts: { Account: 0, Contact: 0, Opportunity: 0, Case: 0, Lead: 0 },
-      },
-    };
+      details: { targetOrgId: 'org-1', recordCounts: EMPTY_COUNTS },
+    });
+  }
+
+  it('offers the fill of an empty org once: the hero’s, with no second call above it', () => {
+    // A "Recommended action" card above the hero said "Fill DevSandbox with
+    // demo data" with a button of its own, over the hero that said it again.
+    emptyOrgToFill();
     render(<HomePage />);
-    expect(screen.getByTestId('smart-action-card')).toBeDefined();
+
+    expect(twoCallsForOneIntent()).toEqual([]);
+    expect(
+      whereButtonsLead().filter(({ to }) => (JSON.parse(to) as { seedMode?: string }).seedMode),
+    ).toEqual([
+      {
+        testId: 'fill-hero-btn',
+        to: JSON.stringify({ route: 'seed', seedMode: 'fill', targetOrgId: 'org-1' }),
+      },
+    ]);
   });
 
-  it('should not show SmartActionCard when recommendation is none', () => {
-    useOrgStore.setState({ orgs: [createMockOrg()] });
-    mockSmartActionState.recommendation = {
-      action: 'none',
-      reasonKey: '',
-      details: {
-        targetOrgId: 'org-1',
-        recordCounts: { Account: 50, Contact: 100 },
-      },
-    };
+  it('says what was counted in the empty org as the fill’s why, under the hero', () => {
+    emptyOrgToFill();
     render(<HomePage />);
+
+    const why = within(screen.getByTestId('fill-hero-card')).getByTestId('home-hero-why');
+    expect(why.textContent).toContain('Your org is empty — fill it with demo data');
+    expect(why.textContent).toContain('DevSandbox: 0 accounts, 0 contacts');
     expect(screen.queryByTestId('smart-action-card')).toBeNull();
   });
 
-  it('should not show SmartActionCard when no orgs connected', () => {
-    mockSmartActionState.recommendation = {
-      action: 'quick-seed',
-      reasonKey: 'home.smartAction.reasonEmpty',
+  it('says what a clone was read from under Forge, and opens no copy of Seed, which masks nothing', () => {
+    connectTwoOrgs();
+    recommend({
+      action: 'clone',
+      reasonKey: 'home.smartAction.reasonClone',
       details: {
         targetOrgId: 'org-1',
-        recordCounts: { Account: 0, Contact: 0 },
+        sourceOrgId: 'org-2',
+        recordCounts: EMPTY_COUNTS,
+        sourceRecordCounts: { Account: 900, Contact: 2000, Opportunity: 400, Case: 300, Lead: 120 },
       },
-    };
+    });
     render(<HomePage />);
+
+    const why = within(screen.getByTestId('forge-hero-card')).getByTestId('home-hero-why');
+    expect(why.textContent).toContain('QASandbox: 900 accounts, 2000 contacts');
     expect(screen.queryByTestId('smart-action-card')).toBeNull();
+    const destinations = whereButtonsLead().map(({ to }) => JSON.parse(to) as object);
+    expect(destinations).not.toContainEqual(expect.objectContaining({ seedMode: 'clone' }));
+    expect(destinations).toContainEqual({ route: 'forge' });
+  });
+
+  it('says no why the hero does not act on: a sync, or a fill of another org than the hero’s', () => {
+    connectTwoOrgs();
+    recommend({
+      action: 'sync',
+      reasonKey: 'home.smartAction.reasonSync',
+      details: { targetOrgId: 'org-1', sourceOrgId: 'org-2', recordCounts: { Account: 80 } },
+    });
+    const { unmount } = render(<HomePage />);
+    expect(screen.getByTestId('forge-hero-card')).toBeDefined();
+    expect(screen.queryByTestId('home-hero-why')).toBeNull();
+    unmount();
+
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    recommend({
+      action: 'quick-seed',
+      reasonKey: 'home.smartAction.reasonEmpty',
+      details: { targetOrgId: 'org-other', recordCounts: EMPTY_COUNTS },
+    });
+    render(<HomePage />);
+    expect(screen.getByTestId('fill-hero-card')).toBeDefined();
+    expect(screen.queryByTestId('home-hero-why')).toBeNull();
+  });
+
+  it('counts nothing in the org while the hero has no use for the counts', () => {
+    filledOrg([]);
+    render(<HomePage />);
+    expect(screen.getByTestId('home-take-checkpoint-hero')).toBeDefined();
+    const analyses = bridgeQueryCalls.filter((call) => call.requestType === 'smart-action:analyze');
+    expect(analyses.length).toBeGreaterThan(0);
+    expect(analyses.every((call) => call.skip)).toBe(true);
+  });
+
+  it('after a fill, leads with a checkpoint of the org before testing, said once on the page', () => {
+    // The hero said "Fill DevSandbox with demo data" again on the second
+    // visit, to the org SandForge had just filled.
+    filledOrg([]);
+    render(<HomePage />);
+
+    const hero = screen.getByTestId('home-take-checkpoint-hero');
+    expect(within(hero).getByRole('heading', { level: 1 }).textContent).toBe(
+      'Take a checkpoint of DevSandbox before you test',
+    );
+    expect(screen.queryByTestId('fill-hero-card')).toBeNull();
+    expect(screen.queryByTestId('checkpoint-tile-take')).toBeNull();
+    expect(twoCallsForOneIntent()).toEqual([]);
+
+    fireEvent.click(within(hero).getByTestId('home-take-checkpoint-btn'));
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'checkpoint',
+      takeCheckpoint: true,
+    });
+  });
+
+  it('once the checkpoint is taken, says so on one line, with Rewind… and Fill again, each once', () => {
+    filledOrg([checkpointAfterFill(5)]);
+    render(<HomePage />);
+
+    const hero = screen.getByTestId('home-rewind-hero');
+    expect(within(hero).getByRole('heading', { level: 1 }).textContent).toMatch(
+      /^Checkpoint of DevSandbox taken /,
+    );
+    expect(hero.textContent).toContain('rewind to “After CRM Starter”');
+    expect(screen.queryByTestId('checkpoint-tile-rewind')).toBeNull();
+    expect(twoCallsForOneIntent()).toEqual([]);
+
+    fireEvent.click(within(hero).getByTestId('home-rewind-btn'));
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'checkpoint',
+      previewCheckpointId: 'ck-after-fill',
+    });
+    fireEvent.click(within(hero).getByTestId('home-fill-again-btn'));
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'seed',
+      seedMode: 'fill',
+      targetOrgId: 'org-1',
+    });
+  });
+
+  it('offers a new checkpoint after a fill that came after the last one', () => {
+    filledOrg([checkpointAfterFill(-60)]);
+    render(<HomePage />);
+    expect(screen.getByTestId('home-take-checkpoint-hero')).toBeDefined();
+    expect(twoCallsForOneIntent()).toEqual([]);
+  });
+
+  it('keeps offering the fill while what the org received is not read', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    mockRecentRunsState = auditAnswer([auditEntry()]);
+    // The checkpoint list not in yet.
+    render(<HomePage />);
+    expect(screen.getByTestId('fill-hero-card')).toBeDefined();
   });
 });
 

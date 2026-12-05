@@ -4742,19 +4742,9 @@
     "startForge": "Iniciar Forge",
     "invalidRecordId": "ID o URL de registro de Salesforce no válido",
     "smartAction": {
-      "title": "Acción recomendada",
-      "execute": "Configurar",
-      "confirm": "Abrir",
-      "cancel": "Cancelar",
-      "confirmMsg": "¿Abrir {{action}} para {{org}}?",
       "reasonEmpty": "Su org está vacía: rellénela con datos de demostración",
       "reasonClone": "La org origen tiene datos — clone los datos hacia su destino",
       "reasonSync": "Ambas orgs tienen datos — sincronice para mantenerlas alineadas",
-      "whyTooltip": "¿Por qué esta recomendación?",
-      "action": {
-        "clone": "Clonar",
-        "sync": "Sync"
-      },
       "reasonSampleOnly": "Su org solo tiene unos pocos registros de ejemplo: rellénela con datos de demostración",
       "reasonOwnEmpty": "Sus propios objetos aún no tienen registros: rellénelos con datos de demostración",
       "counts": "{{org}}: {{accounts}}, {{contacts}}, {{opportunities}}, {{cases}}, {{leads}}",
@@ -4833,7 +4823,14 @@
     "runsFromThisMachine": "Ejecuciones que escribieron en {{org}}, registradas en este equipo",
     "runsFromThisMachineAll": "Ejecuciones que escribieron en una org, registradas en este equipo",
     "runsNotRead": "No se pudieron leer las ejecuciones registradas en este equipo: Informes dice por qué.",
-    "runningInThisWindow": "En curso en esta ventana, sea cual sea la org"
+    "runningInThisWindow": "En curso en esta ventana, sea cual sea la org",
+    "hero": {
+      "takeCheckpoint": "Cree un punto de control de {{alias}} antes de probar",
+      "takeCheckpointDesc": "Retroceder a él devuelve luego los registros de la org a como están ahora",
+      "checkpointTaken": "Punto de control de {{alias}} creado {{age}}",
+      "rewindDesc": "Pruebe y luego retroceda a «{{name}}» para empezar de nuevo desde ahí",
+      "fillAgain": "Rellenar de nuevo"
+    }
   },
   "commandPalette": {
     "placeholder": "Buscar comandos...",

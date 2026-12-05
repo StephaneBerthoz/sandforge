@@ -89,6 +89,19 @@ const CONNECTED_PROD = {
   username: 'prod@example.com',
 };
 
+/* What the org selected has received, as Home and the tour read it: the
+   rule moves on from filling an org once it is filled. */
+const mockHistory = vi.hoisted(() => ({
+  current: undefined as import('../../navigation/heroFor').HeroHistory | undefined,
+  askedOf: [] as Array<string | undefined>,
+}));
+vi.mock('../../hooks/useHeroHistory', () => ({
+  useHeroHistory: (org: { id: string } | undefined) => {
+    mockHistory.askedOf.push(org?.id);
+    return mockHistory.current;
+  },
+}));
+
 /* In-memory mock of the webview state persistence layer. */
 const mockPersistedState = vi.hoisted(() => {
   const store: Record<string, string> = {};
@@ -125,6 +138,8 @@ describe('WelcomePage', () => {
     mockOrgState.orgs = [];
     mockOrgState.selectedOrgId = null;
     mockOrgState.selectOrg = vi.fn();
+    mockHistory.current = undefined;
+    mockHistory.askedOf.length = 0;
   });
 
   it('should render the welcome page', () => {
@@ -304,6 +319,68 @@ describe('WelcomePage', () => {
     );
     expect(screen.getByText('home.openSeed')).toBeDefined();
     expect(screen.getByText('home.openForge')).toBeDefined();
+  });
+
+  describe('once the org connected alone is filled, as the launcher and Home say it', () => {
+    const SEEDED_AT = Date.parse('2026-12-05T09:00:00.000Z');
+    const filled = (checkpointTakenAt?: string): void => {
+      mockOrgState.orgs = [CONNECTED_DEV];
+      mockOrgState.selectedOrgId = CONNECTED_DEV.id;
+      mockHistory.current = {
+        orgId: CONNECTED_DEV.id,
+        lastRun: { route: 'seed', status: 'success', timestamp: SEEDED_AT },
+        ...(checkpointTakenAt
+          ? {
+              checkpoint: {
+                checkpointId: 'ck-after-fill',
+                name: 'After CRM Starter',
+                takenAt: checkpointTakenAt,
+              },
+            }
+          : {}),
+      };
+    };
+
+    it('reads what the org selected received', () => {
+      mockOrgState.orgs = [CONNECTED_DEV];
+      mockOrgState.selectedOrgId = CONNECTED_DEV.id;
+      render(<WelcomePage onComplete={onComplete} />);
+      expect(mockHistory.askedOf.at(-1)).toBe(CONNECTED_DEV.id);
+    });
+
+    it('suggests a checkpoint of it before testing, and leaves for the take, not for Seed', () => {
+      filled();
+      render(<WelcomePage onComplete={onComplete} />);
+      toLastStep();
+
+      expect(screen.getByTestId('welcome-suggestion').textContent).toBe(
+        'home.hero.takeCheckpoint(dev-org)',
+      );
+      expect(screen.queryByTestId('welcome-open-seed-btn')).toBeNull();
+      fireEvent.click(screen.getByTestId('welcome-take-checkpoint-btn'));
+      expect(onComplete).toHaveBeenCalledOnce();
+      expect(mockNavigate).toHaveBeenCalledWith('checkpoint', { takeCheckpoint: true });
+    });
+
+    it('once the checkpoint is taken, says so, with Rewind… and Fill again', () => {
+      filled(new Date(SEEDED_AT + 60_000).toISOString());
+      render(<WelcomePage onComplete={onComplete} />);
+      toLastStep();
+
+      expect(screen.getByTestId('welcome-suggestion').textContent).toBe(
+        'home.hero.checkpointTaken(dev-org)',
+      );
+      expect(screen.queryByTestId('welcome-open-seed-btn')).toBeNull();
+      fireEvent.click(screen.getByTestId('welcome-rewind-btn'));
+      expect(mockNavigate).toHaveBeenCalledWith('checkpoint', {
+        previewCheckpointId: 'ck-after-fill',
+      });
+      fireEvent.click(screen.getByTestId('welcome-fill-again-btn'));
+      expect(mockNavigate).toHaveBeenCalledWith('seed', {
+        seedMode: 'fill',
+        targetOrgId: CONNECTED_DEV.id,
+      });
+    });
   });
 
   it('asks for an org first when none is connected, and says nothing of an org type', () => {

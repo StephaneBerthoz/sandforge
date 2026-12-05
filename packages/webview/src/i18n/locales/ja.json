@@ -4481,19 +4481,9 @@
     "startForge": "Forge を開始",
     "invalidRecordId": "有効な Salesforce レコード ID または URL ではありません",
     "smartAction": {
-      "title": "推奨アクション",
-      "execute": "設定する",
-      "confirm": "開く",
-      "cancel": "キャンセル",
-      "confirmMsg": "{{org}} の {{action}} を開きますか？",
       "reasonEmpty": "組織は空です — デモデータを投入しましょう",
       "reasonClone": "ソース組織にデータがあります — ターゲットにクローンしましょう",
       "reasonSync": "両方の組織にデータがあります — 同期して整合を保ちましょう",
-      "whyTooltip": "この推奨の理由は？",
-      "action": {
-        "clone": "クローン",
-        "sync": "Sync"
-      },
       "reasonSampleOnly": "この組織にはサンプルレコードが数件しかありません。デモデータで満たしましょう",
       "reasonOwnEmpty": "組織独自のオブジェクトにはまだレコードがありません。デモデータで満たしましょう",
       "counts": "{{org}}：{{accounts}}、{{contacts}}、{{opportunities}}、{{cases}}、{{leads}}",
@@ -4566,7 +4556,14 @@
     "runsFromThisMachine": "{{org}} に書き込んだ実行（このマシンに記録）",
     "runsFromThisMachineAll": "組織に書き込んだ実行（このマシンに記録）",
     "runsNotRead": "このマシンに記録された実行を読み込めませんでした。理由はレポートに表示されます。",
-    "runningInThisWindow": "このウィンドウで実行中（組織を問わず）"
+    "runningInThisWindow": "このウィンドウで実行中（組織を問わず）",
+    "hero": {
+      "takeCheckpoint": "テストの前に {{alias}} のチェックポイントを作成してください",
+      "takeCheckpointDesc": "後で巻き戻すと、組織のレコードが今の状態に戻ります",
+      "checkpointTaken": "{{alias}} のチェックポイント: {{age}}に作成",
+      "rewindDesc": "テストしたら「{{name}}」に巻き戻して、そこからやり直せます",
+      "fillAgain": "もう一度満たす"
+    }
   },
   "commandPalette": {
     "placeholder": "コマンドを検索...",

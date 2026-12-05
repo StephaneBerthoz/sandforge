@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { RecoveryProgress, SalesforceOrg } from '@sandforge/shared';
 
+import type { RunStatus } from '../utils/auditRuns';
+import { ALL_ROUTES } from '../stores/useAppStore';
+import { NAV_GROUPS } from './navGroups';
 import { afterRefreshOf, fillIntentOf, heroFor } from './heroFor';
+import type { HeroHistory, HeroInput } from './heroFor';
 
 function org(
   overrides: Partial<SalesforceOrg> & Pick<SalesforceOrg, 'id' | 'alias'>,
@@ -210,6 +214,129 @@ describe('heroFor', () => {
   it('rule 5: with two orgs connected, one that may be filled, copies with Forge', () => {
     expect(heroFor({ orgs: [prod, uat], selectedOrgId: 'org-prod' })).toEqual({ kind: 'forge' });
     expect(heroFor({ orgs: [uat, qa], selectedOrgId: 'org-uat' })).toEqual({ kind: 'forge' });
+  });
+
+  describe('rule 4 after a fill: what the one org to fill has received', () => {
+    const FILL_ENDED = Date.parse('2026-12-05T09:00:00.000Z');
+    const minutes = (n: number): string => new Date(FILL_ENDED + n * 60_000).toISOString();
+    const run = (route: string, status?: RunStatus, timestamp = FILL_ENDED) =>
+      ({ route, ...(status !== undefined ? { status } : {}), timestamp }) as HeroHistory['lastRun'];
+    const checkpointAt = (takenAt: string) => ({
+      checkpointId: 'ck-1',
+      name: 'After CRM Starter',
+      takenAt,
+    });
+    const told = (history: Omit<HeroHistory, 'orgId'>, orgId = 'org-uat'): HeroInput => ({
+      orgs: [uat],
+      selectedOrgId: 'org-uat',
+      history: { orgId, ...history },
+    });
+    const rewind = (takenAt: string) => ({
+      kind: 'rewind',
+      orgId: 'org-uat',
+      alias: 'UAT',
+      checkpointId: 'ck-1',
+      name: 'After CRM Starter',
+      takenAt,
+    });
+
+    it.each<[string, HeroInput, unknown]>([
+      ['nothing told yet', { orgs: [uat], selectedOrgId: 'org-uat' }, { kind: 'seed' }],
+      ['no run wrote to it, no checkpoint', told({}), { kind: 'seed' }],
+      [
+        'a fill that succeeded, no checkpoint',
+        told({ lastRun: run('seed', 'success') }),
+        { kind: 'takeCheckpoint', orgId: 'org-uat', alias: 'UAT' },
+      ],
+      [
+        'a fill that succeeded, its checkpoint taken after it',
+        told({ lastRun: run('seed', 'success'), checkpoint: checkpointAt(minutes(2)) }),
+        rewind(minutes(2)),
+      ],
+      [
+        'a fill that succeeded, the checkpoint taken as it ended',
+        told({ lastRun: run('seed', 'success'), checkpoint: checkpointAt(minutes(0)) }),
+        rewind(minutes(0)),
+      ],
+      [
+        'a fill that succeeded after the latest checkpoint',
+        told({ lastRun: run('seed', 'success'), checkpoint: checkpointAt(minutes(-60)) }),
+        { kind: 'takeCheckpoint', orgId: 'org-uat', alias: 'UAT' },
+      ],
+      [
+        'a fill that succeeded, a checkpoint whose date does not read',
+        told({ lastRun: run('seed', 'success'), checkpoint: checkpointAt('soon') }),
+        { kind: 'takeCheckpoint', orgId: 'org-uat', alias: 'UAT' },
+      ],
+      [
+        'a Frozen dataset loaded, the other way to fill an org',
+        told({ lastRun: run('frozen', 'success') }),
+        { kind: 'takeCheckpoint', orgId: 'org-uat', alias: 'UAT' },
+      ],
+      [
+        'a partial fill, no checkpoint',
+        told({ lastRun: run('seed', 'partial') }),
+        { kind: 'seed' },
+      ],
+      ['a failed fill, no checkpoint', told({ lastRun: run('seed', 'failed') }), { kind: 'seed' }],
+      [
+        'a fill that says nothing of how it ended',
+        told({ lastRun: run('seed') }),
+        { kind: 'seed' },
+      ],
+      [
+        'a failed fill after a checkpoint, which a rewind undoes',
+        told({ lastRun: run('seed', 'failed'), checkpoint: checkpointAt(minutes(-30)) }),
+        rewind(minutes(-30)),
+      ],
+      [
+        'a rewind to its checkpoint',
+        told({ lastRun: run('checkpoint', 'success'), checkpoint: checkpointAt(minutes(-30)) }),
+        rewind(minutes(-30)),
+      ],
+      [
+        'a test run that wrote after its checkpoint',
+        told({ lastRun: run('dataops', 'success'), checkpoint: checkpointAt(minutes(-30)) }),
+        rewind(minutes(-30)),
+      ],
+      [
+        'a checkpoint, and no run of SandForge ever wrote to it',
+        told({ checkpoint: checkpointAt(minutes(-30)) }),
+        { kind: 'seed' },
+      ],
+      [
+        'what another org received',
+        told({ lastRun: run('seed', 'success') }, 'org-qa'),
+        { kind: 'seed' },
+      ],
+    ])('%s', (_case, input, expected) => {
+      expect(heroFor(input)).toMatchObject(expected as object);
+    });
+
+    it('counts as a fill a success of each module the launcher lists under Fill an org, and of no other', () => {
+      const fillGroup = NAV_GROUPS.find((group) => group.id === 'fill');
+      const fills = new Set<string>(fillGroup?.items.map((item) => item.id));
+      expect(fills.size).toBeGreaterThan(0);
+      for (const route of ALL_ROUTES) {
+        expect(heroFor(told({ lastRun: run(route, 'success') })).kind).toBe(
+          fills.has(route) ? 'takeCheckpoint' : 'seed',
+        );
+      }
+    });
+
+    it('leaves every other rule as it was, whatever the org received', () => {
+      const filled = { lastRun: run('seed', 'success'), checkpoint: checkpointAt(minutes(2)) };
+      expect(heroFor({ ...told(filled), orgs: [uat, qa] })).toEqual({ kind: 'forge' });
+      expect(heroFor({ ...told(filled), orgs: [{ ...uat, sandboxType: 'Full' }] })).toMatchObject({
+        kind: 'copy',
+      });
+      expect(heroFor({ ...told(filled), orgs: [{ ...uat, status: 'expired' }] })).toMatchObject({
+        kind: 'reconnect',
+      });
+      expect(heroFor({ ...told(filled), afterRefresh: [refreshed('org-uat')] })).toMatchObject({
+        kind: 'afterRefresh',
+      });
+    });
   });
 
   describe('rule 6: production orgs alone', () => {
