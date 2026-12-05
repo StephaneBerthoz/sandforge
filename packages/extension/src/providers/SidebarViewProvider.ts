@@ -260,7 +260,7 @@ export class SidebarViewProvider {
   private lastCheckpointOrg?: string;
   /** Listening to the refreshed sandboxes' progress, for as long as the provider lives. */
   private afterRefreshSubscription?: { dispose(): void };
-  /** Whether an import from the "New in your CLI" line is running: a second click waits for it. */
+  /** Whether a "New in your CLI" import is running: a click meanwhile imports nothing. */
   private importingCliOrg = false;
 
   constructor(

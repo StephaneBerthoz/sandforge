@@ -7341,6 +7341,78 @@ for (const theme of SCANNED_THEMES) {
       await expectReadable(page, theme);
     });
 
+    test('Side panel with an org new in the CLI: its line, Import and fill, and Not now', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'sidepanel', theme);
+      await page.getByTestId('sidepanel-root').waitFor({ timeout: 10_000 });
+      await bridge.stream([
+        {
+          type: 'org:list:response',
+          payload: { orgs: [DEV_SANDBOX, QA_SANDBOX], selectedOrgId: DEV_SANDBOX.id },
+        },
+        {
+          type: 'sidebar:newCliOrgs',
+          payload: {
+            orgs: [{ username: 'scratch@example.test', name: 'feature-x', presumed: 'scratch' }],
+          },
+        },
+      ]);
+      const line = page.getByTestId('sidepanel-new-cli-org');
+      await expect(line).toContainText('New in your CLI');
+      await expect(page.getByTestId('sidepanel-new-cli-org-name')).toHaveText('feature-x');
+      await expect(page.getByTestId('sidepanel-new-cli-org-import')).toHaveText('Import and fill');
+      await expect(page.getByRole('button', { name: 'Not now: hide feature-x' })).toBeVisible();
+
+      await expectReadable(page, theme);
+    });
+
+    test("Organizations with the CLI's orgs to tick: production unticked, Import counting the rest", async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'orgs', theme);
+      await bridge.seedOrgs([]);
+      await page.getByTestId('org-auth-sfdx_import').click();
+      const request = await bridge.waitForMessage('org:connect', { timeout: 10_000 });
+      await sendExtensionMessage(page, {
+        type: 'org:cli-orgs',
+        id: 'cli-orgs-1',
+        correlationId: String(request.id),
+        payload: {
+          orgs: [
+            {
+              username: 'scratch@example.test',
+              alias: 'feature-x',
+              host: 'fresh-dev-ed.scratch.my.salesforce.com',
+              presumed: 'scratch',
+              registered: false,
+            },
+            {
+              username: 'admin@client.example.test',
+              alias: 'client-prod',
+              host: 'client.my.salesforce.com',
+              presumed: 'production',
+              registered: false,
+            },
+            {
+              username: 'dev@example.test',
+              host: 'acme-dev-ed.develop.my.salesforce.com',
+              presumed: 'developer',
+              registered: true,
+            },
+          ],
+        },
+      });
+      const picker = page.getByTestId('cli-org-picker');
+      await expect(picker).toContainText('Choose the orgs to import');
+      await expect(page.getByTestId('cli-org-option-admin@client.example.test')).not.toBeChecked();
+      await expect(page.getByTestId('cli-org-option-scratch@example.test')).toBeChecked();
+      await expect(picker).toContainText('Already in SandForge');
+      await expect(page.getByTestId('cli-org-picker-import')).toHaveText('Import 1 org');
+
+      await expectReadable(page, theme);
+    });
+
     test('Side panel with Agentforce test data under Fill an org, and how an AI agent reaches SandForge opened under Automate', async ({
       page,
     }) => {
