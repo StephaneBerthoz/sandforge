@@ -1452,3 +1452,83 @@ test("the E2E bundle is written apart from the webview's build, which the extens
     `the E2E bundle is written to ${outDir}, where git, the gates or the package can pick it up`,
   );
 });
+
+/**
+ * Whether a step installs Playwright's Chromium from the webview package,
+ * whose Playwright check-webview-renders.mjs launches: a browser installed by
+ * another version of Playwright is one it does not find.
+ */
+const installsChromium = (step) =>
+  /\bnpx playwright install\b[^\n]*\bchromium\b/.test(step.body) &&
+  /^\s*working-directory:\s*packages\/webview\s*$/m.test(step.body);
+
+/** Whether a command line throws away the exit status of a script it runs. */
+const discards = (line, script) =>
+  new RegExp(`${script.replace(':', '\\:')}[^&\\n]*(?:\\|\\||;)`).test(line);
+
+test('the pages are rendered after the build in `validate`, and from the VSIX in `package`', () => {
+  // check-webview-renders.mjs opens what webview-dist holds: ahead of the
+  // build it judges whatever an earlier build left there. In `package` it
+  // opens the VSIX `vsce` has just written, which only that caller knows is
+  // current, hence a flag rather than "the VSIX if there is one".
+  const validate = pnpmCalls(pkg.scripts.validate);
+  const built = validate.lastIndexOf('build');
+  const rendered = validate.indexOf('check:webview-renders');
+  assert.ok(rendered !== -1, '`validate` never renders the pages of the build');
+  assert.ok(built !== -1 && built < rendered, '`validate` renders the pages before it builds them');
+
+  const pack = pkg.scripts.package;
+  const vsce = pack.search(/\bvsce package\b/);
+  const fromVsix = pack.search(/\bpnpm check:webview-renders --vsix\b/);
+  assert.ok(fromVsix !== -1, '`package` never renders the pages of the VSIX it makes');
+  assert.ok(vsce !== -1 && vsce < fromVsix, '`package` renders the VSIX before vsce writes it');
+  for (const [name, body] of [
+    ['validate', pkg.scripts.validate],
+    ['package', pack],
+  ]) {
+    assert.ok(
+      !discards(body, 'check:webview-renders'),
+      `\`${name}\` throws away the exit status of check:webview-renders`,
+    );
+  }
+});
+
+test('the ubuntu leg renders the pages it built, with Chromium installed first', () => {
+  // Chromium is not on a runner until Playwright installs it: without the
+  // install the step fails on every push, and with it after the step, the
+  // same. One leg is enough, as for the E2E suite, which runs on ubuntu only.
+  const ubuntu = stepsOf(jobOf(workflow('ci.yml'), 'validate')).filter((step) =>
+    stepRunsOn(step, 'ubuntu-latest'),
+  );
+  const build = ubuntu.findIndex((step) => pnpmCalls(step.body).includes('build'));
+  const install = ubuntu.findIndex(installsChromium);
+  const render = ubuntu.findIndex((step) => pnpmCalls(step.body).includes('check:webview-renders'));
+  assert.ok(render !== -1, 'the ubuntu leg never renders the pages of the build');
+  assert.ok(
+    build !== -1 && build < render,
+    'the ubuntu leg renders the pages before it builds them',
+  );
+  assert.ok(
+    install !== -1 && install < render,
+    'the ubuntu leg renders the pages without installing Chromium before',
+  );
+  assert.ok(
+    !/continue-on-error/.test(ubuntu[render].body),
+    'a page that does not render leaves the ubuntu leg green',
+  );
+  assert.ok(
+    !discards(ubuntu[render].body, 'check:webview-renders'),
+    'the render step throws away the exit status of check:webview-renders',
+  );
+});
+
+test('the package job installs Chromium before `pnpm package` renders the VSIX', () => {
+  const steps = stepsOf(jobOf(workflow('ci.yml'), 'package'));
+  const pack = steps.findIndex((step) => /\bpnpm package\b/.test(step.body));
+  const install = steps.findIndex(installsChromium);
+  assert.ok(pack !== -1, 'the package job does not package the VSIX');
+  assert.ok(
+    install !== -1 && install < pack,
+    'the package job packages without Chromium installed, and the render of the VSIX fails',
+  );
+});

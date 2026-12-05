@@ -95,6 +95,28 @@ jobs:
       - name: Webview assets the extension links to
         run: pnpm check:webview-assets
 
+      # The same build, run: each page of the panel and the sidebar opened in
+      # Chromium from webview-dist, in the shell the providers build and under
+      # its CSP, and refused on an error, a CSP violation, a failed request or
+      # a stylesheet that did not apply. Nothing else runs what the VSIX
+      # carries: the E2E suite serves a bundle of its own. Once, on ubuntu,
+      # with the browsers the E2E shards cache under the same key.
+      - name: Cache Playwright browsers
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium
+        if: matrix.os == 'ubuntu-latest'
+        run: npx playwright install --with-deps chromium
+        working-directory: packages/webview
+
+      - name: Webview pages render under the shell's CSP
+        if: matrix.os == 'ubuntu-latest'
+        run: pnpm check:webview-renders
+
       # Static analysis gates are deterministic; run once, not per-OS.
       # Keep this list in sync with the `validate` script in package.json —
       # it drifted once already: four gates (test:docs, test:gates,
@@ -245,6 +267,18 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # `pnpm package` ends by rendering the pages of the VSIX it made in
+      # Chromium (check-webview-renders.mjs --vsix).
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: packages/webview
 
       - name: Package VSIX
         run: pnpm package
