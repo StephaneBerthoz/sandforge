@@ -55,6 +55,13 @@ interface NamePattern {
    * may match on is not named by its words alone.
    */
   wordTypes?: ReadonlySet<string>;
+  /**
+   * A key a write may match on is not named by the pattern at all, whole
+   * name, words or label: a name in another language than English, a French
+   * social security number. No key was named by them before, and a value a
+   * key held, cleared or redacted, no longer finds the record it matched.
+   */
+  notOnKeys?: true;
 }
 
 /**
@@ -183,16 +190,21 @@ const PERSONAL_ATTRIBUTES: readonly NamePattern[] = [
  * A person's name or a part of it, in a lowercased API name or label: first,
  * last and middle names (`FirstName`, `Last_Name__c`, "Middle Name", the
  * `FirstNameLocal` some locales add), a surname, and the name a web form
- * supplied on a case. In the other languages of the product too: a "prénom",
- * a "nom de famille" or "de naissance", a "Vorname" or "Nachname", an
- * "apellido", a "sobrenome". Not "nom", "nome" or "nombre" alone, which are
- * the record's own name as often, and a count in French. Not the record's own
- * name — "Account Name", "Contact Name" on a lookup — nor the full name a
- * contact composes from its parts, which nobody writes and which follows the
- * parts.
+ * supplied on a case. Not the record's own name — "Account Name", "Contact
+ * Name" on a lookup — nor the full name a contact composes from its parts,
+ * which nobody writes and which follows the parts.
  */
 const PERSON_NAME =
-  /(?<![a-z])(?:(?:first|last|middle|maiden)[\s_]?name(?:local)?|surname|suppliedname|pr[eé]noms?|nom[\s_]?de[\s_]?(?:famille|naissance)|vornamen?|nachnamen?|apellidos?|sobrenomes?)(?![a-z])/;
+  /(?<![a-z])(?:(?:first|last|middle|maiden)[\s_]?name(?:local)?|surname|suppliedname)(?![a-z])/;
+
+/**
+ * A person's name in French, German, Spanish and Portuguese: a "prénom", a
+ * "nom de famille" or "de naissance", a "Vorname" or "Nachname", an
+ * "apellido", a "sobrenome". Not "nom", "nome" or "nombre" alone, which are
+ * the record's own name as often, and a count in French.
+ */
+const PERSON_NAME_OTHER_LANGUAGES =
+  /(?<![a-z])(?:pr[eé]noms?|nom[\s_]?de[\s_]?(?:famille|naissance)|vornamen?|nachnamen?|apellidos?|sobrenomes?)(?![a-z])/;
 
 /**
  * The types a value is written in as text, beside the email and phone types.
@@ -209,16 +221,15 @@ const BIRTH_DATE_TYPES: ReadonlySet<string> = new Set([...TEXT_TYPES, 'date', 'd
 /**
  * Whether a field's API name says it holds a person's name, as the detector
  * reads it: run together, or by its words (`CustomerFirstName__c`,
- * `ContactPrenom__c`). Exported for the anonymizers, which pick a method by
- * what a field holds and must not take a name for something else.
+ * `ContactPrenom__c`), in English, French, German, Spanish or Portuguese.
+ * Exported for the anonymizers, which pick a method by what a field holds and
+ * must not take a name for something else.
  *
  * @param apiName - The field's API name, custom suffix included or not.
  */
 export function isPersonNameField(apiName: string): boolean {
-  return (
-    PERSON_NAME.test(apiName.toLowerCase().replace(/__c$/i, '')) ||
-    wordRuns(apiNameWords(apiName)).some((run) => PERSON_NAME.test(run))
-  );
+  const readings = [apiName.toLowerCase().replace(/__c$/i, ''), ...wordRuns(apiNameWords(apiName))];
+  return readings.some((name) => PERSON_NAME.test(name) || PERSON_NAME_OTHER_LANGUAGES.test(name));
 }
 
 /** What a contact point field holds: email addresses, or phone numbers. */
@@ -461,6 +472,7 @@ export class PIIDetector {
 
     for (const pattern of this.namePatterns) {
       if (pattern.types && !pattern.types.has(typeToCheck)) continue;
+      if (pattern.notOnKeys && isKey) continue;
       const name = pattern.words ? wordsToCheck : nameToCheck;
       if (
         pattern.regex.test(name) ||
@@ -601,6 +613,7 @@ function buildNamePatterns(): NamePattern[] {
       confidence: 0.99,
       label: 'social_security_fr',
       types: TEXT_TYPES,
+      notOnKeys: true,
     },
     {
       regex: /\bbirthdate\b/i,
@@ -666,6 +679,14 @@ function buildNamePatterns(): NamePattern[] {
       confidence: 0.85,
       label: 'person_name',
       types: TEXT_TYPES,
+    },
+    {
+      regex: PERSON_NAME_OTHER_LANGUAGES,
+      classification: 'PII',
+      confidence: 0.85,
+      label: 'person_name',
+      types: TEXT_TYPES,
+      notOnKeys: true,
     },
     ...PERSONAL_ATTRIBUTES,
   ];
