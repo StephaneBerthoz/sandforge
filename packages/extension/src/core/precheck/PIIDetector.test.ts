@@ -311,6 +311,127 @@ describe('PIIDetector', () => {
     });
   });
 
+  describe('detectPII — the words of an API name, given for the label as Forge, Sync and a replay give it', () => {
+    /** The fields named, read from their API names and types alone. */
+    function namedByApiName(
+      fields: Array<{ name: string; type: string; externalId?: boolean; unique?: boolean }>,
+    ): string[] {
+      return personalFieldsByApiName(new PIIDetector(), fields);
+    }
+
+    it.each([
+      ['Customer_SSN__c', 'string'],
+      ['Passport_Number__c', 'string'],
+      ['Client_IBAN__c', 'string'],
+      ['National_Id_Number__c', 'string'],
+      ['Bank_Account_Number__c', 'string'],
+      ['Birth_Date__c', 'date'],
+      ['Contact_Date_Of_Birth__c', 'date'],
+      ['Medical_Notes__c', 'textarea'],
+      ['Drivers_License_Number__c', 'string'],
+      ['Credit_Card_Holder__c', 'encryptedstring'],
+      ['PersonMailingStreet', 'textarea'],
+      ['CustomerFirstName__c', 'string'],
+      ['Prenom__c', 'string'],
+      ['Nom_de_famille__c', 'string'],
+      ['Nom_de_naissance__c', 'string'],
+      ['Vorname__c', 'string'],
+      ['Nachname__c', 'string'],
+      ['Apellido__c', 'string'],
+      ['Segundo_Apellido__c', 'string'],
+      ['Sobrenome__c', 'string'],
+      ['NIR__c', 'string'],
+      ['Numero_Securite_Sociale__c', 'string'],
+    ])('names %s, of type %s, by a word of its API name', (name, type) => {
+      expect(namedByApiName([{ name, type }])).toEqual([name]);
+    });
+
+    it.each([
+      // "nombre" is a count in French, and "nom", "nome" and "nombre" alone
+      // are the record's own name as often as a person's.
+      ['Nombre_Enfants__c', 'double'],
+      ['Nombre__c', 'string'],
+      ['Nom__c', 'string'],
+      ['Nome__c', 'string'],
+      // A picklist, a checkbox or a number holds no such value, whatever its name says.
+      ['Address_Type__c', 'picklist'],
+      ['Last_Name_Changed__c', 'boolean'],
+      ['Passport_Verified__c', 'boolean'],
+      ['IBAN_Country__c', 'picklist'],
+      ['NIR_Provided__c', 'boolean'],
+      ['Health_Score__c', 'double'],
+      ['Birth_Date_Known__c', 'boolean'],
+      // The names an external key is usually given hold no word of personal data.
+      ['External_Id__c', 'string'],
+      ['Legacy_Id__c', 'string'],
+      ['ERP_Customer_Number__c', 'string'],
+      ['Source_System_Key__c', 'string'],
+      ['Product_Family_Name__c', 'string'],
+    ])('leaves %s, of type %s', (name, type) => {
+      expect(namedByApiName([{ name, type }])).toEqual([]);
+    });
+
+    it('does not name an external id or a unique field by the words of its name alone, as a write may match on it', () => {
+      expect(
+        namedByApiName([
+          { name: 'Customer_SSN__c', type: 'string', externalId: true },
+          { name: 'Passport_Number__c', type: 'string', unique: true },
+          { name: 'Customer_NIR__c', type: 'string', externalId: true, unique: true },
+          { name: 'Client_IBAN__c', type: 'string', unique: false },
+        ]),
+      ).toEqual(['Client_IBAN__c']);
+    });
+
+    it('still names an external id whose whole API name says what it holds, as it always did', () => {
+      expect(namedByApiName([{ name: 'SSN__c', type: 'string', externalId: true }])).toEqual([
+        'SSN__c',
+      ]);
+    });
+
+    it('reads the words of the API name beside a label that says nothing', () => {
+      const result = new PIIDetector().detectPII('Contact', [
+        field('Customer_SSN__c', 'Reference'),
+        field('Apellido__c', 'Family'),
+      ]);
+
+      expect(result.piiFields.map((f) => [f.fieldApiName, f.classification, f.pattern])).toEqual([
+        ['Customer_SSN__c', 'PII', 'ssn'],
+        ['Apellido__c', 'PII', 'person_name'],
+      ]);
+    });
+
+    it('names a first or last name and a French social security number by a label in the languages of the product', () => {
+      const result = new PIIDetector().detectPII('Contact', [
+        field('Field_1__c', 'Prénom'),
+        field('Field_2__c', 'Nom de famille'),
+        field('Field_3__c', 'Nom de naissance'),
+        field('Field_4__c', 'Vorname'),
+        field('Field_5__c', 'Nachname'),
+        field('Field_6__c', 'Apellidos'),
+        field('Field_7__c', 'Sobrenome'),
+        field('Field_8__c', 'N° de sécurité sociale'),
+        field('Field_9__c', 'NIR'),
+        field('Field_10__c', 'Nom'),
+        field('Field_11__c', 'Nome'),
+        field('Field_12__c', 'Nombre'),
+        field('Field_13__c', "Nombre d'enfants", 'double'),
+        field('Field_14__c', 'Prénom du conseiller', 'picklist'),
+      ]);
+
+      expect(result.piiFields.map((f) => [f.fieldApiName, f.pattern])).toEqual([
+        ['Field_1__c', 'person_name'],
+        ['Field_2__c', 'person_name'],
+        ['Field_3__c', 'person_name'],
+        ['Field_4__c', 'person_name'],
+        ['Field_5__c', 'person_name'],
+        ['Field_6__c', 'person_name'],
+        ['Field_7__c', 'person_name'],
+        ['Field_8__c', 'social_security_fr'],
+        ['Field_9__c', 'social_security_fr'],
+      ]);
+    });
+  });
+
   describe('isPersonNameField', () => {
     it('reads an API name as the detector does', () => {
       expect(isPersonNameField('FirstName')).toBe(true);
@@ -318,6 +439,23 @@ describe('PIIDetector', () => {
       expect(isPersonNameField('SuppliedName')).toBe(true);
       expect(isPersonNameField('Name')).toBe(false);
       expect(isPersonNameField('AccountName__c')).toBe(false);
+    });
+
+    it('reads its words and the languages of the product, never "nom", "nome" or "nombre" alone', () => {
+      expect(isPersonNameField('CustomerFirstName__c')).toBe(true);
+      expect(isPersonNameField('Prenom__c')).toBe(true);
+      expect(isPersonNameField('ContactPrenom__c')).toBe(true);
+      expect(isPersonNameField('Nom_de_famille__c')).toBe(true);
+      expect(isPersonNameField('NomDeNaissance__c')).toBe(true);
+      expect(isPersonNameField('Vorname__c')).toBe(true);
+      expect(isPersonNameField('Kunde_Nachname__c')).toBe(true);
+      expect(isPersonNameField('Apellidos__c')).toBe(true);
+      expect(isPersonNameField('Sobrenome__c')).toBe(true);
+      expect(isPersonNameField('Nom__c')).toBe(false);
+      expect(isPersonNameField('Nome__c')).toBe(false);
+      expect(isPersonNameField('Nombre__c')).toBe(false);
+      expect(isPersonNameField('Nombre_Enfants__c')).toBe(false);
+      expect(isPersonNameField('Product_Family_Name__c')).toBe(false);
     });
   });
 
@@ -385,16 +523,18 @@ describe('PIIDetector', () => {
     });
 
     it('names them where the detector, given the API name for the label, misses them', () => {
-      // What Forge's discovery was handed: the label is the API name.
-      const asBefore = new PIIDetector()
+      // What Forge's discovery was handed: the label is the API name. The
+      // detector reads the words of `Notification_Email__c`; no pattern of
+      // its names a number for texts.
+      const byTheDetector = new PIIDetector()
         .detectPII(
           'unknown',
           fields.map((f) => field(f.name, f.name, f.type)),
         )
         .piiFields.map((p) => p.fieldApiName);
 
-      expect(asBefore).not.toContain('Notification_Email__c');
-      expect(asBefore).not.toContain('SMS_Number__c');
+      expect(byTheDetector).toContain('Notification_Email__c');
+      expect(byTheDetector).not.toContain('SMS_Number__c');
     });
   });
 

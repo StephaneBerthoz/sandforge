@@ -1095,7 +1095,14 @@ one person's records, export them, and erase them.
 
 - The fields are named by the detector the Seed and Sync pre-flight checks
   run, from their API names, labels and types (an `email` or `phone` type, a
-  name like `Birthdate` or `MailingStreet`)
+  name like `Birthdate` or `MailingStreet`). It reads each word of an API
+  name too, in the languages of the product, for a text field (and a date,
+  for a birth date): `Customer_SSN__c`, `Bank_Account_Number__c`,
+  `Birth_Date__c`, `Prenom__c`, `Nom_de_famille__c`, `Vorname__c`,
+  `Apellido__c` and `NIR__c` are named. The words alone name no picklist
+  (`Address_Type__c`) and, in a Sync, no field the target marks unique, which
+  a write may match on. `Nom`, `Nome` and `Nombre` alone name nothing:
+  `Nombre_Enfants__c` is a count
 - A sample then confirms them: the **last 200 records of each object by Id**,
   the newest ones. For each field the inventory says how many sampled records
   fill it, so a field the detector names but nobody fills shows as empty in

@@ -6,6 +6,13 @@ export interface FieldDescribe {
   label: string;
   type: string;
   length?: number;
+  /**
+   * Whether the describe marks the field an External ID, or unique: a key a
+   * write may match its rows on, which the words of its name alone do not
+   * name (`NamePattern.wordTypes`). Absent reads as no key.
+   */
+  externalId?: boolean;
+  unique?: boolean;
 }
 
 /** A field identified as containing personally identifiable or sensitive information */
@@ -40,6 +47,14 @@ interface NamePattern {
    * "gender identity" and "marital status".
    */
   words?: true;
+  /**
+   * For a pattern read on the name run together: the types of the fields it
+   * is read on the words of their API name too (`wordRuns`), text when
+   * absent. A picklist or a checkbox named like personal data holds a choice
+   * or a flag (`Address_Type__c`, `Passport_Verified__c`), and a key a write
+   * may match on is not named by its words alone.
+   */
+  wordTypes?: ReadonlySet<string>;
 }
 
 /**
@@ -168,44 +183,46 @@ const PERSONAL_ATTRIBUTES: readonly NamePattern[] = [
  * A person's name or a part of it, in a lowercased API name or label: first,
  * last and middle names (`FirstName`, `Last_Name__c`, "Middle Name", the
  * `FirstNameLocal` some locales add), a surname, and the name a web form
- * supplied on a case. Not the record's own name — "Account Name", "Contact
- * Name" on a lookup — nor the full name a contact composes from its parts,
- * which nobody writes and which follows the parts.
+ * supplied on a case. In the other languages of the product too: a "prénom",
+ * a "nom de famille" or "de naissance", a "Vorname" or "Nachname", an
+ * "apellido", a "sobrenome". Not "nom", "nome" or "nombre" alone, which are
+ * the record's own name as often, and a count in French. Not the record's own
+ * name — "Account Name", "Contact Name" on a lookup — nor the full name a
+ * contact composes from its parts, which nobody writes and which follows the
+ * parts.
  */
 const PERSON_NAME =
-  /(?<![a-z])(?:(?:first|last|middle|maiden)[\s_]?name(?:local)?|surname|suppliedname)(?![a-z])/;
+  /(?<![a-z])(?:(?:first|last|middle|maiden)[\s_]?name(?:local)?|surname|suppliedname|pr[eé]noms?|nom[\s_]?de[\s_]?(?:famille|naissance)|vornamen?|nachnamen?|apellidos?|sobrenomes?)(?![a-z])/;
 
 /**
- * The types a person's name is written in. A picklist or a checkbox whose name
- * starts like one (`Last_Name_Changed__c`) holds no name, and a made-up name
- * written into it would cost the row.
+ * The types a value is written in as text, beside the email and phone types.
+ * A picklist or a checkbox whose name starts like a person's name
+ * (`Last_Name_Changed__c`) holds no name, and a made-up name written into it
+ * would cost the row; one named like a contact point holds a flag or a choice
+ * — `Email_Opt_Out__c`, `Phone_Type__c` — and no address or number.
  */
-const NAME_TYPES: ReadonlySet<string> = new Set(['string', 'textarea', 'encryptedstring']);
+const TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'textarea', 'encryptedstring']);
+
+/** The types a birth date is written in: a date, or a text. */
+const BIRTH_DATE_TYPES: ReadonlySet<string> = new Set([...TEXT_TYPES, 'date', 'datetime']);
 
 /**
  * Whether a field's API name says it holds a person's name, as the detector
- * reads it. Exported for the anonymizers, which pick a method by what a field
- * holds and must not take a name for something else.
+ * reads it: run together, or by its words (`CustomerFirstName__c`,
+ * `ContactPrenom__c`). Exported for the anonymizers, which pick a method by
+ * what a field holds and must not take a name for something else.
  *
  * @param apiName - The field's API name, custom suffix included or not.
  */
 export function isPersonNameField(apiName: string): boolean {
-  return PERSON_NAME.test(apiName.toLowerCase().replace(/__c$/i, ''));
+  return (
+    PERSON_NAME.test(apiName.toLowerCase().replace(/__c$/i, '')) ||
+    wordRuns(apiNameWords(apiName)).some((run) => PERSON_NAME.test(run))
+  );
 }
 
 /** What a contact point field holds: email addresses, or phone numbers. */
 export type ContactPointKind = 'email' | 'phone';
-
-/**
- * The types a contact point is written in as text, beside the email and phone
- * types. A checkbox or a picklist named like one holds a flag or a choice —
- * `Email_Opt_Out__c`, `Phone_Type__c` — and no address or number.
- */
-const CONTACT_POINT_TEXT_TYPES: ReadonlySet<string> = new Set([
-  'string',
-  'textarea',
-  'encryptedstring',
-]);
 
 /** Words of an API name that give a field to email addresses. */
 const EMAIL_WORDS: ReadonlySet<string> = new Set([
@@ -259,6 +276,26 @@ function apiNameWords(apiName: string): string[] {
 }
 
 /**
+ * Each run of consecutive words of an API name, written together and joined
+ * by underscores: `Bank_Account_Number__c` gives "bankaccount" and
+ * "bank_account" among its runs. The patterns read on a name run together
+ * name a whole word with `\b`, which an underscore does not end: `\bssn\b`
+ * never found `Customer_SSN__c`, nor `\bpassport\b` `Passport_Number__c`. A
+ * run spells the word they name wherever the name puts it.
+ */
+function wordRuns(words: readonly string[]): string[] {
+  const runs: string[] = [];
+  for (let start = 0; start < words.length; start++) {
+    for (let end = start + 1; end <= words.length; end++) {
+      const run = words.slice(start, end);
+      runs.push(run.join(''));
+      if (run.length > 1) runs.push(run.join('_'));
+    }
+  }
+  return runs;
+}
+
+/**
  * Whether a field holds a contact point, and which: an email or a phone field
  * by its type, a text field by the words of its API name — the last of them
  * that names one, as a name ends on what it holds. The detector's patterns
@@ -274,7 +311,7 @@ export function contactPointOf(apiName: string, type: string): ContactPointKind 
   const lowerType = type.toLowerCase();
   if (lowerType === 'email') return 'email';
   if (lowerType === 'phone') return 'phone';
-  if (!CONTACT_POINT_TEXT_TYPES.has(lowerType)) return undefined;
+  if (!TEXT_TYPES.has(lowerType)) return undefined;
   if (RECIPIENT_FIELDS.has(apiName)) return 'email';
   let kind: ContactPointKind | undefined;
   for (const word of apiNameWords(apiName)) {
@@ -287,22 +324,29 @@ export function contactPointOf(apiName: string, type: string): ContactPointKind 
 /**
  * The personal fields among fields known by API name and type alone, as a
  * describe kept without labels has them — Forge's. The API name stands in for
- * the label, as it always did; a text field named for an email address or a
- * phone number, which no pattern finds in an API name, is added by the words
- * of that name (`contactPointOf`).
+ * the label, as it always did, and the detector reads its words too; a text
+ * field named for an email address or a phone number is added by the words of
+ * that name (`contactPointOf`).
  *
  * @param detector - The detector the session runs.
- * @param fields - The object's fields, in the describe's order, kept in it.
+ * @param fields - The object's fields, in the describe's order, kept in it;
+ *   with whether each is an External ID or unique, when the describe kept it.
  */
 export function personalFieldsByApiName(
   detector: Pick<PIIDetector, 'detectPII'>,
-  fields: ReadonlyArray<{ name: string; type: string }>,
+  fields: ReadonlyArray<{ name: string; type: string; externalId?: boolean; unique?: boolean }>,
 ): string[] {
   const detected = new Set(
     detector
       .detectPII(
         'unknown',
-        fields.map((f) => ({ apiName: f.name, label: f.name, type: f.type })),
+        fields.map((f) => ({
+          apiName: f.name,
+          label: f.name,
+          type: f.type,
+          ...(f.externalId === true ? { externalId: true } : {}),
+          ...(f.unique === true ? { unique: true } : {}),
+        })),
       )
       .piiFields.map((p) => p.fieldApiName),
   );
@@ -401,17 +445,31 @@ export class PIIDetector {
     return pattern !== undefined && holdsMatch(pattern, value);
   }
 
-  /** Check a field's API name and label against known PII name patterns */
+  /**
+   * Check a field's API name and label against known PII name patterns, and
+   * the words of its API name (`wordRuns`) for a field of the pattern's
+   * `wordTypes` that is no key.
+   */
   private detectByName(field: FieldDescribe, detected: Map<string, PIIField>): void {
     const nameToCheck = field.apiName.toLowerCase().replace(/__c$/i, '');
-    const wordsToCheck = apiNameWords(field.apiName).join(' ');
+    const words = apiNameWords(field.apiName);
+    const wordsToCheck = words.join(' ');
     const labelToCheck = field.label.toLowerCase();
     const typeToCheck = field.type.toLowerCase();
+    const isKey = field.externalId === true || field.unique === true;
+    let runs: string[] | undefined;
 
     for (const pattern of this.namePatterns) {
       if (pattern.types && !pattern.types.has(typeToCheck)) continue;
       const name = pattern.words ? wordsToCheck : nameToCheck;
-      if (pattern.regex.test(name) || pattern.regex.test(labelToCheck)) {
+      if (
+        pattern.regex.test(name) ||
+        pattern.regex.test(labelToCheck) ||
+        (!pattern.words &&
+          !isKey &&
+          (pattern.wordTypes ?? TEXT_TYPES).has(typeToCheck) &&
+          (runs ??= wordRuns(words)).some((run) => pattern.regex.test(run)))
+      ) {
         this.addDetection(detected, field, {
           classification: pattern.classification,
           detectionMethod: 'name_pattern',
@@ -535,13 +593,35 @@ function buildNamePatterns(): NamePattern[] {
       confidence: 0.99,
       label: 'social_security',
     },
-    { regex: /\bbirthdate\b/i, classification: 'PII', confidence: 0.9, label: 'birthdate' },
-    { regex: /\bdateofbirth\b/i, classification: 'PII', confidence: 0.9, label: 'date_of_birth' },
+    {
+      // A French social security number: its NIR, or the words that name it
+      // ("n° de sécurité sociale", `Numero_Securite_Sociale__c`).
+      regex: /\b(?:nir|s[eé]curit[eé][\s_]?sociale)\b/i,
+      classification: 'PII',
+      confidence: 0.99,
+      label: 'social_security_fr',
+      types: TEXT_TYPES,
+    },
+    {
+      regex: /\bbirthdate\b/i,
+      classification: 'PII',
+      confidence: 0.9,
+      label: 'birthdate',
+      wordTypes: BIRTH_DATE_TYPES,
+    },
+    {
+      regex: /\bdateofbirth\b/i,
+      classification: 'PII',
+      confidence: 0.9,
+      label: 'date_of_birth',
+      wordTypes: BIRTH_DATE_TYPES,
+    },
     {
       regex: /\bdate_of_birth\b/i,
       classification: 'PII',
       confidence: 0.9,
       label: 'date_of_birth_underscore',
+      wordTypes: BIRTH_DATE_TYPES,
     },
     { regex: /\bnationalid\b/i, classification: 'PII', confidence: 0.95, label: 'national_id' },
     {
@@ -585,7 +665,7 @@ function buildNamePatterns(): NamePattern[] {
       classification: 'PII',
       confidence: 0.85,
       label: 'person_name',
-      types: NAME_TYPES,
+      types: TEXT_TYPES,
     },
     ...PERSONAL_ATTRIBUTES,
   ];
