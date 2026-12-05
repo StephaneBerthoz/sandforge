@@ -794,6 +794,43 @@ describe('ForgeReview', () => {
       expect(screen.getByTestId('review-row-metadata-state').textContent).toBe('Ready');
     });
 
+    // Read by a user without View All Data, the source gave what that user
+    // sees, and discovery's counts and the run's copy read as the whole.
+    it('says under what discovery counted that the source is read as a user without View All Data, once the comparison lands', () => {
+      render(<ForgeReview />);
+      expect(screen.queryByTestId('review-read-as')).toBeNull();
+
+      sendFromExtension('forge:metadata-diff:response', {
+        diffs: [],
+        readAs: { viewAllData: false },
+      });
+
+      const note = screen.getByTestId('review-read-as');
+      expect(note.getAttribute('role')).toBe('note');
+      expect(note.textContent).toMatch(
+        /^The user SandForge reads .+ as has no View All Data: what that user cannot see is neither counted nor copied\.$/,
+      );
+    });
+
+    it('says permissions not read of a source whose read was refused, and nothing of one read with View All Data', () => {
+      const { unmount } = render(<ForgeReview />);
+      sendFromExtension('forge:metadata-diff:response', {
+        diffs: [],
+        readAs: { unread: 'INVALID_TYPE: UserPermissionAccess' },
+      });
+      expect(screen.getByTestId('review-read-as').textContent).toContain(
+        '(INVALID_TYPE: UserPermissionAccess)',
+      );
+      unmount();
+
+      render(<ForgeReview />);
+      sendFromExtension('forge:metadata-diff:response', {
+        diffs: [],
+        readAs: { viewAllData: true },
+      });
+      expect(screen.queryByTestId('review-read-as')).toBeNull();
+    });
+
     it('should surface forge:metadata-diff:error instead of loading forever', () => {
       render(<ForgeReview />);
       fireEvent.click(screen.getByTestId('tab-metadata'));

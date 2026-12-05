@@ -6,6 +6,7 @@ import type {
   ForgeConfig,
   ForgeGraph,
   ForgeTargetAutomation,
+  ReadAs,
 } from '@sandforge/shared';
 import {
   blindedBy,
@@ -42,6 +43,7 @@ import { useForgeGaps } from './useForgeGaps';
 import { useForgeClassification } from './useForgeClassification';
 import { ReviewGapsRead } from './ReviewGapsRead';
 import { ReviewDiscoveryCost } from './ReviewDiscoveryCost';
+import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
 import { ReviewCheckpointFirst, ReviewControlsTab } from './ReviewControlsTab';
 import { useReviewRoom } from './useReviewRoom';
 import { ReviewGraphSearch, graphMatches } from './ReviewGraphSearch';
@@ -235,6 +237,8 @@ export const ForgeReview: React.FC = () => {
   const setMetadataDiffs = useForgeStore((s) => s.setMetadataDiffs);
   const [metadataPending, setMetadataPending] = useState(false);
   const [metadataError, setMetadataError] = useState<string | null>(null);
+  /** How the source is read, read with the comparison of the two orgs. */
+  const [readAs, setReadAs] = useState<ReadAs | undefined>(undefined);
   const metadataRequested = useRef(false);
   const [automation, setAutomation] = useState<ForgeTargetAutomation | null>(null);
   const [automationError, setAutomationError] = useState<string | null>(null);
@@ -361,11 +365,12 @@ export const ForgeReview: React.FC = () => {
     [automation, leftOut],
   );
 
-  useMessageListener<BaseMessage & { payload: { diffs: MetadataDiffEntry[] } }>(
+  useMessageListener<BaseMessage & { payload: { diffs: MetadataDiffEntry[]; readAs?: ReadAs } }>(
     'forge:metadata-diff:response',
     useCallback(
       (msg) => {
         setMetadataDiffs(msg.payload.diffs);
+        setReadAs(msg.payload.readAs);
         setMetadataPending(false);
         setMetadataError(null);
       },
@@ -577,6 +582,9 @@ export const ForgeReview: React.FC = () => {
         </p>
         {/* What discovery cost each org, a step of its own no gate counts. */}
         {graph && <ReviewDiscoveryCost graph={graph} source={sourceName} target={targetName} />}
+        {/* Read by a user without View All Data, the source gives what that
+            user sees: what discovery counted, and what the run copies. */}
+        <ReadAsNotice readAs={readAs} org={sourceName} testId="review-read-as" />
         {graph && <ReviewLeftOutCost graph={graph} />}
         {graph && config && wholeOrg && (
           <ReviewWholeOrgNotes

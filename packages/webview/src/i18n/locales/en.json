@@ -5628,6 +5628,10 @@
         "missing": "{{field}} is in the source and not in the target: Execute writes the rows without it. Deploy it to the target (Compare Org, then Deploy from Diff), give it to a field the target has in Review → Controls, or leave it out.",
         "typeMismatch": "{{field}} is a {{sourceType}} in the source and a {{targetType}} in the target: a value the target's type refuses fails its row. Change one of the two types, give it to a field of the same type in Review → Controls, or leave it out.",
         "permissionDenied": "{{field}} is in the target, but the user the clone writes as may not set it there: Execute writes the rows without it. Unless the target calculates it, have that user given Edit on it, or leave it out.",
+        "hidden": "{{field}} is in the target, but field-level security hides it from the user the clone writes as: Execute writes the rows without it. Have that user given Edit on it in the target, or leave it out.",
+        "missingStandard": "{{field}} is in the source and not in the target, which has no such field: the feature that gives it is off there, and Execute writes the rows without it. Have that feature turned on in the target, give the field to one the target has in Review → Controls, or leave it out.",
+        "unclassified": "{{field}} is not among the fields the target shows the user the clone writes as: hidden there by field-level security or missing, its FieldDefinition could not tell. Execute writes the rows without it. Look for it in the target's Setup, or leave it out.",
+        "unclassifiedBecause": "{{field}} is not among the fields the target shows the user the clone writes as: hidden there by field-level security or missing, its FieldDefinition could not tell ({{error}}). Execute writes the rows without it. Look for it in the target's Setup, or leave it out.",
         "objectMissing": "{{object}} is not in the target, or the user the clone writes as cannot see it: Execute skips it. Deploy it (Compare Org, then Deploy from Diff), have that user given access to it, or leave it out of the clone.",
         "unreadableSource": "{{object}} could not be compared: the source org did not describe it ({{error}}). Compare again once it answers.",
         "unreadableTarget": "{{object}} could not be compared: the target org did not describe it ({{error}}). Compare again once it answers.",
@@ -5980,6 +5984,22 @@
     "emptyTablesLeftOut_one": "Not listed: {{count}} object discovery left out because its table is empty in the source.",
     "emptyTablesLeftOut_other": "Not listed: {{count}} objects discovery left out because their table is empty in the source.",
     "fileContentLeftOut": "Left empty in the clone: these fields hold a file's content, which a read gives only as the file's address.",
+    "fieldsNotWritten": {
+      "title": "Fields left out of the records sent, the target taking none of their values:",
+      "titleSimulated": "Fields a run would leave out of the records it sends, the target taking none of their values:",
+      "row_one": "{{object}}.{{field}} on {{count}} row sent: {{why}}",
+      "row_other": "{{object}}.{{field}} on {{count}} rows sent: {{why}}",
+      "rowSimulated_one": "{{object}}.{{field}} on {{count}} row to send: {{why}}",
+      "rowSimulated_other": "{{object}}.{{field}} on {{count}} rows to send: {{why}}",
+      "why": {
+        "absentCustom": "not in the target; deploy it there to copy its values",
+        "absentStandard": "the target has no such field: the feature that gives it is off there",
+        "hidden": "hidden from the user the run writes as by field-level security; give that user Edit on it",
+        "notCreatable": "read only for the user the run writes as",
+        "unclassified": "left out of what the target shows the user the run writes as; hidden there or missing, its FieldDefinition could not tell",
+        "unclassifiedBecause": "left out of what the target shows the user the run writes as; hidden there or missing, its FieldDefinition could not tell ({{reason}})"
+      }
+    },
     "picklists": {
       "title": "Picklist values not written as read",
       "hint": "The target org would have refused these values. Each was replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out.",

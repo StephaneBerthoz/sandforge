@@ -3004,6 +3004,26 @@ describe('ForgeResults', () => {
     );
   });
 
+  it('names the fields the target took none of the values of, and why, as a simulation would leave them out', () => {
+    // Deployed in a scratch org without the permission set that grants it, a
+    // field was left out of every record, the run a success, without a word.
+    const fieldsNotWritten = [
+      { objectApiName: 'Account', field: 'Region__c', reason: 'hidden' as const, rows: 2 },
+    ];
+    mockResult = Object.assign(makeMockResult(), { fieldsNotWritten });
+    const { unmount } = render(<ForgeResults />);
+    expect(screen.getByTestId('forge-results-fields-not-written-row').textContent).toBe(
+      'Account.Region__c on 2 rows sent: hidden from the user the run writes as by field-level security; give that user Edit on it',
+    );
+    unmount();
+
+    mockResult = Object.assign(makeMockResult(), { fieldsNotWritten, dryRun: true });
+    render(<ForgeResults />);
+    expect(screen.getByTestId('forge-results-fields-not-written-row').textContent).toContain(
+      'on 2 rows to send',
+    );
+  });
+
   it('says nothing of encrypted fields for a run that left none out', () => {
     mockResult = makeMockResult();
     render(<ForgeResults />);

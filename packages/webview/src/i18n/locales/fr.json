@@ -5628,6 +5628,10 @@
         "missing": "{{field}} existe dans la source et pas dans la cible : Exécuter écrit les lignes sans lui. Déployez-le dans la cible (Comparaison, puis Déployer depuis le diff), confiez-le à un champ que la cible a dans Revue → Réglages, ou laissez-le de côté.",
         "typeMismatch": "{{field}} est de type {{sourceType}} dans la source et {{targetType}} dans la cible : une valeur que le type de la cible refuse fait échouer sa ligne. Changez l'un des deux types, confiez-le à un champ du même type dans Revue → Réglages, ou laissez-le de côté.",
         "permissionDenied": "{{field}} existe dans la cible, mais l'utilisateur avec lequel le clonage écrit ne peut pas le renseigner : Exécuter écrit les lignes sans lui. Sauf si la cible le calcule, faites donner à cet utilisateur le droit de modification sur ce champ, ou laissez-le de côté.",
+        "hidden": "{{field}} existe dans la cible, mais la sécurité au niveau du champ le masque à l'utilisateur avec lequel le clonage écrit : Exécuter écrit les lignes sans lui. Faites donner à cet utilisateur le droit de modification sur ce champ dans la cible, ou laissez-le de côté.",
+        "missingStandard": "{{field}} existe dans la source et pas dans la cible, qui n'a pas ce champ : la fonctionnalité qui le fournit y est désactivée, et Exécuter écrit les lignes sans lui. Faites activer cette fonctionnalité dans la cible, confiez le champ à un champ que la cible a dans Revue → Réglages, ou laissez-le de côté.",
+        "unclassified": "{{field}} ne figure pas parmi les champs que la cible montre à l'utilisateur avec lequel le clonage écrit : masqué par la sécurité au niveau du champ ou absent, son FieldDefinition n'a pas permis de le dire. Exécuter écrit les lignes sans lui. Cherchez-le dans la configuration de la cible, ou laissez-le de côté.",
+        "unclassifiedBecause": "{{field}} ne figure pas parmi les champs que la cible montre à l'utilisateur avec lequel le clonage écrit : masqué par la sécurité au niveau du champ ou absent, son FieldDefinition n'a pas permis de le dire ({{error}}). Exécuter écrit les lignes sans lui. Cherchez-le dans la configuration de la cible, ou laissez-le de côté.",
         "objectMissing": "{{object}} n'est pas dans la cible, ou l'utilisateur avec lequel le clonage écrit ne le voit pas : Exécuter le saute. Déployez-le (Comparaison, puis Déployer depuis le diff), faites-y donner accès à cet utilisateur, ou laissez-le hors du clonage.",
         "unreadableSource": "{{object}} n'a pas pu être comparé : l'org source ne l'a pas décrit ({{error}}). Comparez à nouveau quand elle répond.",
         "unreadableTarget": "{{object}} n'a pas pu être comparé : l'org cible ne l'a pas décrit ({{error}}). Comparez à nouveau quand elle répond.",
@@ -5980,6 +5984,22 @@
     "emptyTablesLeftOut_one": "Non listé : {{count}} objet écarté par la découverte, car sa table est vide dans la source.",
     "emptyTablesLeftOut_other": "Non listés : {{count}} objets écartés par la découverte, car leur table est vide dans la source.",
     "fileContentLeftOut": "Laissés vides dans le clone : ces champs contiennent le contenu d'un fichier, qu'une lecture ne donne que sous la forme de l'adresse du fichier.",
+    "fieldsNotWritten": {
+      "title": "Champs laissés hors des enregistrements envoyés, la cible n'en prenant aucune valeur :",
+      "titleSimulated": "Champs qu'une exécution laisserait hors des enregistrements qu'elle envoie, la cible n'en prenant aucune valeur :",
+      "row_one": "{{object}}.{{field}} sur {{count}} ligne envoyée : {{why}}",
+      "row_other": "{{object}}.{{field}} sur {{count}} lignes envoyées : {{why}}",
+      "rowSimulated_one": "{{object}}.{{field}} sur {{count}} ligne à envoyer : {{why}}",
+      "rowSimulated_other": "{{object}}.{{field}} sur {{count}} lignes à envoyer : {{why}}",
+      "why": {
+        "absentCustom": "absent de la cible ; déployez-le pour en copier les valeurs",
+        "absentStandard": "la cible n'a pas ce champ : la fonctionnalité qui le fournit y est désactivée",
+        "hidden": "masqué par la sécurité au niveau du champ à l'utilisateur avec lequel l'exécution écrit ; donnez à cet utilisateur le droit de modification sur ce champ",
+        "notCreatable": "en lecture seule pour l'utilisateur avec lequel l'exécution écrit",
+        "unclassified": "hors de ce que la cible montre à l'utilisateur avec lequel l'exécution écrit ; masqué ou absent, son FieldDefinition n'a pas permis de le dire",
+        "unclassifiedBecause": "hors de ce que la cible montre à l'utilisateur avec lequel l'exécution écrit ; masqué ou absent, son FieldDefinition n'a pas permis de le dire ({{reason}})"
+      }
+    },
     "picklists": {
       "title": "Valeurs de liste de sélection non écrites telles que lues",
       "hint": "L'org cible aurait refusé ces valeurs. Chacune a été remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté.",

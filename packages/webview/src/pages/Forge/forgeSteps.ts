@@ -42,6 +42,8 @@ const loadReview = loadOnce(() =>
       'forgeRun',
       'orgAutomation',
       'productionEndpoints',
+      // Said of a source read as a user without View All Data.
+      'readAs',
     ],
   )().then((module) => ({
     default: module.ForgeReview,

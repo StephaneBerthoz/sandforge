@@ -5628,6 +5628,10 @@
         "missing": "{{field}} está en el origen y no en el destino: Ejecutar escribe las filas sin él. Despliéguelo en el destino (Comparación y luego Desplegar desde diff), asígnelo a un campo que el destino tenga en Revisión → Ajustes, o déjelo fuera.",
         "typeMismatch": "{{field}} es de tipo {{sourceType}} en el origen y {{targetType}} en el destino: un valor que el tipo del destino rechaza hace fallar su fila. Cambie uno de los dos tipos, asígnelo a un campo del mismo tipo en Revisión → Ajustes, o déjelo fuera.",
         "permissionDenied": "{{field}} está en el destino, pero el usuario con el que escribe la clonación no puede establecerlo allí: Ejecutar escribe las filas sin él. Salvo que el destino lo calcule, haga que den a ese usuario permiso de edición sobre él, o déjelo fuera.",
+        "hidden": "{{field}} está en el destino, pero la seguridad a nivel de campo lo oculta al usuario con el que escribe la clonación: Ejecutar escribe las filas sin él. Haga que den a ese usuario permiso de edición sobre él en el destino, o déjelo fuera.",
+        "missingStandard": "{{field}} está en el origen y no en el destino, que no tiene ese campo: la función que lo aporta está desactivada allí, y Ejecutar escribe las filas sin él. Haga activar esa función en el destino, asigne el campo a uno que el destino tenga en Revisión → Ajustes, o déjelo fuera.",
+        "unclassified": "{{field}} no está entre los campos que el destino muestra al usuario con el que escribe la clonación: oculto por la seguridad a nivel de campo o ausente, su FieldDefinition no pudo decirlo. Ejecutar escribe las filas sin él. Búsquelo en la Configuración del destino, o déjelo fuera.",
+        "unclassifiedBecause": "{{field}} no está entre los campos que el destino muestra al usuario con el que escribe la clonación: oculto por la seguridad a nivel de campo o ausente, su FieldDefinition no pudo decirlo ({{error}}). Ejecutar escribe las filas sin él. Búsquelo en la Configuración del destino, o déjelo fuera.",
         "objectMissing": "{{object}} no está en el destino, o el usuario con el que escribe la clonación no puede verlo: Ejecutar lo omite. Despliéguelo (Comparación y luego Desplegar desde diff), haga que den acceso a ese usuario, o déjelo fuera de la clonación.",
         "unreadableSource": "{{object}} no se pudo comparar: la org de origen no lo describió ({{error}}). Vuelva a comparar cuando responda.",
         "unreadableTarget": "{{object}} no se pudo comparar: la org de destino no lo describió ({{error}}). Vuelva a comparar cuando responda.",
@@ -5980,6 +5984,22 @@
     "emptyTablesLeftOut_one": "Sin listar: {{count}} objeto que el descubrimiento dejó fuera porque su tabla está vacía en el origen.",
     "emptyTablesLeftOut_other": "Sin listar: {{count}} objetos que el descubrimiento dejó fuera porque su tabla está vacía en el origen.",
     "fileContentLeftOut": "Dejados vacíos en el clon: estos campos contienen el contenido de un archivo, que una lectura solo devuelve como la dirección del archivo.",
+    "fieldsNotWritten": {
+      "title": "Campos dejados fuera de los registros enviados, sin que el destino tome ninguno de sus valores:",
+      "titleSimulated": "Campos que una ejecución dejaría fuera de los registros que envía, sin que el destino tome ninguno de sus valores:",
+      "row_one": "{{object}}.{{field}} en {{count}} fila enviada: {{why}}",
+      "row_other": "{{object}}.{{field}} en {{count}} filas enviadas: {{why}}",
+      "rowSimulated_one": "{{object}}.{{field}} en {{count}} fila por enviar: {{why}}",
+      "rowSimulated_other": "{{object}}.{{field}} en {{count}} filas por enviar: {{why}}",
+      "why": {
+        "absentCustom": "no está en el destino; despliéguelo allí para copiar sus valores",
+        "absentStandard": "el destino no tiene ese campo: la función que lo aporta está desactivada allí",
+        "hidden": "oculto por la seguridad a nivel de campo al usuario con el que escribe la ejecución; dé a ese usuario permiso de edición sobre él",
+        "notCreatable": "de solo lectura para el usuario con el que escribe la ejecución",
+        "unclassified": "fuera de lo que el destino muestra al usuario con el que escribe la ejecución; oculto o ausente, su FieldDefinition no pudo decirlo",
+        "unclassifiedBecause": "fuera de lo que el destino muestra al usuario con el que escribe la ejecución; oculto o ausente, su FieldDefinition no pudo decirlo ({{reason}})"
+      }
+    },
     "picklists": {
       "title": "Valores de lista de selección no escritos tal como se leyeron",
       "hint": "La org de destino habría rechazado estos valores. Cada uno se sustituyó por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el primer valor que el tipo de registro permite — o se dejó fuera.",

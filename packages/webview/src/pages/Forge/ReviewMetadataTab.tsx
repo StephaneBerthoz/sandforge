@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
+import { isCustomFieldName } from '@sandforge/shared';
 import { useForgeStore, type MetadataDiffEntry } from '../../stores/useForgeStore';
 import { Button } from '../../components/ui/Button';
 import { withFieldExcluded } from '../../utils/forgeGapDecisions';
@@ -43,6 +44,8 @@ const FIELD_ISSUES: ReadonlySet<MetadataDiffEntry['issue']> = new Set([
   'missing',
   'type_mismatch',
   'permission_denied',
+  'hidden',
+  'unclassified',
 ]);
 
 /**
@@ -56,8 +59,21 @@ function diffWords(t: TFunction, diff: MetadataDiffEntry): string {
   switch (diff.issue) {
     case 'object_not_createable':
       return t(NOT_CREATABLE_KEYS[diff.notCreatableBy ?? 'user'], named);
+    // A custom field a deploy brings; a standard one comes with a feature of
+    // the target, which no deploy turns on.
     case 'missing':
-      return t('forgeRun.review.metadata.missing', named);
+      return isCustomFieldName(diff.fieldApiName)
+        ? t('forgeRun.review.metadata.missing', named)
+        : t('forgeRun.review.metadata.missingStandard', named);
+    // Deployed in the target and hidden from the user the clone writes as:
+    // said "Deploy it to the target", pushed to a scratch org without the
+    // permission set that grants it.
+    case 'hidden':
+      return t('forgeRun.review.metadata.hidden', named);
+    case 'unclassified':
+      return diff.orgError !== undefined
+        ? t('forgeRun.review.metadata.unclassifiedBecause', { ...named, error: diff.orgError })
+        : t('forgeRun.review.metadata.unclassified', named);
     case 'permission_denied':
       return t('forgeRun.review.metadata.permissionDenied', named);
     case 'object_missing':
@@ -92,7 +108,7 @@ function adminText(t: TFunction, diffs: readonly MetadataDiffEntry[]): string {
   const steps: string[] = [];
   for (const diff of diffs) {
     const named = { object: diff.objectApiName, field: diff.fieldApiName };
-    if (diff.issue === 'permission_denied') {
+    if (diff.issue === 'permission_denied' || diff.issue === 'hidden') {
       steps.push(t('forgeRun.review.metadata.admin.grantFieldEdit', named));
     } else if (diff.issue === 'object_not_createable') {
       if (diff.notCreatableBy === 'feature') {
@@ -119,8 +135,9 @@ export interface ReviewMetadataTabProps {
 /**
  * Metadata tab within the Forge Review phase.
  *
- * Shows a list of metadata differences (missing fields, type mismatches,
- * permission issues) between source and target orgs, each with a severity badge,
+ * Shows a list of metadata differences (missing fields, fields hidden by
+ * field-level security, type mismatches, permission issues) between source
+ * and target orgs, each with a severity badge,
  * in the page's language, and what to do about it where the page does it: a
  * field left out of its object's rows, an object left out of the clone, a
  * comparison again of an object an org would not describe, and the grants to

@@ -5628,6 +5628,10 @@
         "missing": "{{field}} ist in der Quelle und nicht im Ziel: Ausführen schreibt die Zeilen ohne es. Stellen Sie es im Ziel bereit (Vergleich, dann Aus Diff bereitstellen), geben Sie es unter Überprüfung → Einstellungen einem Feld des Ziels, oder lassen Sie es weg.",
         "typeMismatch": "{{field}} ist in der Quelle vom Typ {{sourceType}} und im Ziel vom Typ {{targetType}}: Ein Wert, den der Typ des Ziels ablehnt, lässt seine Zeile scheitern. Ändern Sie einen der beiden Typen, geben Sie es unter Überprüfung → Einstellungen einem Feld desselben Typs, oder lassen Sie es weg.",
         "permissionDenied": "{{field}} ist im Ziel, aber der Benutzer, mit dem der Klon schreibt, darf es dort nicht setzen: Ausführen schreibt die Zeilen ohne es. Sofern das Ziel es nicht berechnet, lassen Sie diesem Benutzer das Bearbeitungsrecht darauf geben, oder lassen Sie es weg.",
+        "hidden": "{{field}} ist im Ziel, aber die Feldsicherheit verbirgt es vor dem Benutzer, mit dem der Klon schreibt: Ausführen schreibt die Zeilen ohne es. Lassen Sie diesem Benutzer im Ziel das Bearbeitungsrecht darauf geben, oder lassen Sie es weg.",
+        "missingStandard": "{{field}} ist in der Quelle und nicht im Ziel, das dieses Feld nicht hat: Die Funktion, die es mitbringt, ist dort aus, und Ausführen schreibt die Zeilen ohne es. Lassen Sie diese Funktion im Ziel einschalten, geben Sie das Feld unter Überprüfung → Einstellungen einem Feld des Ziels, oder lassen Sie es weg.",
+        "unclassified": "{{field}} ist nicht unter den Feldern, die das Ziel dem Benutzer zeigt, mit dem der Klon schreibt: von der Feldsicherheit verborgen oder nicht vorhanden – seine FieldDefinition konnte es nicht sagen. Ausführen schreibt die Zeilen ohne es. Suchen Sie es im Setup des Ziels, oder lassen Sie es weg.",
+        "unclassifiedBecause": "{{field}} ist nicht unter den Feldern, die das Ziel dem Benutzer zeigt, mit dem der Klon schreibt: von der Feldsicherheit verborgen oder nicht vorhanden – seine FieldDefinition konnte es nicht sagen ({{error}}). Ausführen schreibt die Zeilen ohne es. Suchen Sie es im Setup des Ziels, oder lassen Sie es weg.",
         "objectMissing": "{{object}} ist nicht im Ziel, oder der Benutzer, mit dem der Klon schreibt, sieht es nicht: Ausführen überspringt es. Stellen Sie es bereit (Vergleich, dann Aus Diff bereitstellen), lassen Sie diesem Benutzer Zugriff darauf geben, oder lassen Sie es aus dem Klon weg.",
         "unreadableSource": "{{object}} konnte nicht verglichen werden: Die Quell-Org hat es nicht beschrieben ({{error}}). Vergleichen Sie erneut, sobald sie antwortet.",
         "unreadableTarget": "{{object}} konnte nicht verglichen werden: Die Ziel-Org hat es nicht beschrieben ({{error}}). Vergleichen Sie erneut, sobald sie antwortet.",
@@ -5980,6 +5984,22 @@
     "emptyTablesLeftOut_one": "Nicht aufgeführt: {{count}} Objekt, das die Ermittlung ausgelassen hat, weil seine Tabelle in der Quelle leer ist.",
     "emptyTablesLeftOut_other": "Nicht aufgeführt: {{count}} Objekte, die die Ermittlung ausgelassen hat, weil ihre Tabelle in der Quelle leer ist.",
     "fileContentLeftOut": "Im Klon leer gelassen: Diese Felder enthalten den Inhalt einer Datei, den ein Lesevorgang nur als Adresse der Datei liefert.",
+    "fieldsNotWritten": {
+      "title": "Felder, die aus den gesendeten Datensätzen weggelassen wurden, da das Ziel keinen ihrer Werte übernimmt:",
+      "titleSimulated": "Felder, die ein Lauf aus den gesendeten Datensätzen weglassen würde, da das Ziel keinen ihrer Werte übernimmt:",
+      "row_one": "{{object}}.{{field}} in {{count}} gesendeten Zeile: {{why}}",
+      "row_other": "{{object}}.{{field}} in {{count}} gesendeten Zeilen: {{why}}",
+      "rowSimulated_one": "{{object}}.{{field}} in {{count}} zu sendenden Zeile: {{why}}",
+      "rowSimulated_other": "{{object}}.{{field}} in {{count}} zu sendenden Zeilen: {{why}}",
+      "why": {
+        "absentCustom": "nicht im Ziel; stellen Sie es dort bereit, um seine Werte zu kopieren",
+        "absentStandard": "das Ziel hat dieses Feld nicht: Die Funktion, die es mitbringt, ist dort aus",
+        "hidden": "vor dem Benutzer, mit dem der Lauf schreibt, durch die Feldsicherheit verborgen; geben Sie diesem Benutzer das Bearbeitungsrecht darauf",
+        "notCreatable": "schreibgeschützt für den Benutzer, mit dem der Lauf schreibt",
+        "unclassified": "nicht unter dem, was das Ziel dem Benutzer zeigt, mit dem der Lauf schreibt; verborgen oder nicht vorhanden – seine FieldDefinition konnte es nicht sagen",
+        "unclassifiedBecause": "nicht unter dem, was das Ziel dem Benutzer zeigt, mit dem der Lauf schreibt; verborgen oder nicht vorhanden – seine FieldDefinition konnte es nicht sagen ({{reason}})"
+      }
+    },
     "picklists": {
       "title": "Auswahllistenwerte, die nicht wie gelesen geschrieben wurden",
       "hint": "Die Ziel-Org hätte diese Werte abgelehnt. Jeder wurde durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",

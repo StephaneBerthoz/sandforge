@@ -65,6 +65,7 @@ import { ForgeResultAsCode } from './ForgeResultAsCode';
 import { ForgeDecisionsResult } from './ForgeDecisionsResult';
 import { ForgeFilesResult } from './ForgeFilesResult';
 import { ForgePicklistsResult } from './ForgePicklistsResult';
+import { ForgeFieldsNotWrittenResult } from './ForgeFieldsNotWrittenResult';
 import { ForgeCurrenciesResult } from './ForgeCurrenciesResult';
 import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLine';
 import { ForgeContactPointsResult } from './ForgeContactPointsResult';
@@ -1588,6 +1589,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             </li>
           ))}
         </ul>
+      )}
+      {/* The fields the target took none of the values of, and why. */}
+      {result?.fieldsNotWritten && (
+        <ForgeFieldsNotWrittenResult entries={result.fieldsNotWritten} simulated={simulated} />
       )}
 
       {/* Whether the emails and phone numbers went neutralized — and how many

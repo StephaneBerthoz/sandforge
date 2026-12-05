@@ -5628,6 +5628,10 @@
         "missing": "{{field}} está na origem e não no destino: Executar grava as linhas sem ele. Implante-o no destino (Comparação e depois Implantar a partir do diff), atribua-o a um campo que o destino tem em Revisão → Ajustes, ou deixe-o de fora.",
         "typeMismatch": "{{field}} é do tipo {{sourceType}} na origem e {{targetType}} no destino: um valor que o tipo do destino recusa faz a linha falhar. Mude um dos dois tipos, atribua-o a um campo do mesmo tipo em Revisão → Ajustes, ou deixe-o de fora.",
         "permissionDenied": "{{field}} está no destino, mas o usuário com que a clonagem grava não pode defini-lo lá: Executar grava as linhas sem ele. A menos que o destino o calcule, peça que deem a esse usuário a permissão de edição nele, ou deixe-o de fora.",
+        "hidden": "{{field}} está no destino, mas a segurança em nível de campo o oculta do usuário com que a clonagem grava: Executar grava as linhas sem ele. Peça que deem a esse usuário a permissão de edição nele no destino, ou deixe-o de fora.",
+        "missingStandard": "{{field}} está na origem e não no destino, que não tem esse campo: o recurso que o fornece está desativado lá, e Executar grava as linhas sem ele. Peça que ativem esse recurso no destino, atribua o campo a um que o destino tem em Revisão → Ajustes, ou deixe-o de fora.",
+        "unclassified": "{{field}} não está entre os campos que o destino mostra ao usuário com que a clonagem grava: oculto pela segurança em nível de campo ou ausente, seu FieldDefinition não pôde dizer. Executar grava as linhas sem ele. Procure-o na Configuração do destino, ou deixe-o de fora.",
+        "unclassifiedBecause": "{{field}} não está entre os campos que o destino mostra ao usuário com que a clonagem grava: oculto pela segurança em nível de campo ou ausente, seu FieldDefinition não pôde dizer ({{error}}). Executar grava as linhas sem ele. Procure-o na Configuração do destino, ou deixe-o de fora.",
         "objectMissing": "{{object}} não está no destino, ou o usuário com que a clonagem grava não pode vê-lo: Executar o pula. Implante-o (Comparação e depois Implantar a partir do diff), peça que deem acesso a esse usuário, ou deixe-o fora do clone.",
         "unreadableSource": "{{object}} não pôde ser comparado: a org de origem não o descreveu ({{error}}). Faça a comparação de novo quando ela responder.",
         "unreadableTarget": "{{object}} não pôde ser comparado: a org de destino não o descreveu ({{error}}). Faça a comparação de novo quando ela responder.",
@@ -5980,6 +5984,22 @@
     "emptyTablesLeftOut_one": "Não listado: {{count}} objeto que a descoberta deixou de fora porque sua tabela está vazia na origem.",
     "emptyTablesLeftOut_other": "Não listados: {{count}} objetos que a descoberta deixou de fora porque sua tabela está vazia na origem.",
     "fileContentLeftOut": "Deixados vazios no clone: estes campos contêm o conteúdo de um arquivo, que uma leitura só devolve como o endereço do arquivo.",
+    "fieldsNotWritten": {
+      "title": "Campos deixados de fora dos registros enviados, sem que o destino aceite nenhum de seus valores:",
+      "titleSimulated": "Campos que uma execução deixaria de fora dos registros que envia, sem que o destino aceite nenhum de seus valores:",
+      "row_one": "{{object}}.{{field}} em {{count}} linha enviada: {{why}}",
+      "row_other": "{{object}}.{{field}} em {{count}} linhas enviadas: {{why}}",
+      "rowSimulated_one": "{{object}}.{{field}} em {{count}} linha a enviar: {{why}}",
+      "rowSimulated_other": "{{object}}.{{field}} em {{count}} linhas a enviar: {{why}}",
+      "why": {
+        "absentCustom": "não está no destino; implante-o lá para copiar seus valores",
+        "absentStandard": "o destino não tem esse campo: o recurso que o fornece está desativado lá",
+        "hidden": "oculto pela segurança em nível de campo do usuário com que a execução grava; dê a esse usuário a permissão de edição nele",
+        "notCreatable": "somente leitura para o usuário com que a execução grava",
+        "unclassified": "fora do que o destino mostra ao usuário com que a execução grava; oculto ou ausente, seu FieldDefinition não pôde dizer",
+        "unclassifiedBecause": "fora do que o destino mostra ao usuário com que a execução grava; oculto ou ausente, seu FieldDefinition não pôde dizer ({{reason}})"
+      }
+    },
     "picklists": {
       "title": "Valores de lista de opções não gravados como foram lidos",
       "hint": "A org de destino teria recusado estes valores. Cada um foi substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",

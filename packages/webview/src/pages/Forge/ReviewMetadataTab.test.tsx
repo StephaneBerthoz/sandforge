@@ -407,4 +407,126 @@ describe('ReviewMetadataTab', () => {
       }
     });
   });
+
+  describe('a field the target’s describe leaves out, by what its FieldDefinition told', () => {
+    const CONFIG: ForgeConfig = {
+      inputMode: 'record',
+      recordId: '001000000000001AAA',
+      depth: 'direct',
+      sourceOrgId: 'org-src',
+      targetOrgId: 'org-tgt',
+      anonymizePII: false,
+      skipEmpty: false,
+      batchSize: 'auto',
+    };
+
+    /** A difference of a field of Account. */
+    const entry = (
+      fieldApiName: string,
+      issue: MetadataDiffEntry['issue'],
+      extra: Partial<MetadataDiffEntry> = {},
+    ): MetadataDiffEntry => ({
+      objectApiName: 'Account',
+      fieldApiName,
+      issue,
+      severity: issue === 'missing' ? 'error' : 'warning',
+      details: 'English of the host',
+      ...extra,
+    });
+
+    beforeEach(() => {
+      mockConfig = { ...CONFIG };
+      mockGraph = buildSyntheticForgeGraph(['Account']);
+      mockUpdateConfig.mockClear();
+    });
+
+    // Metadata pushed to a scratch org without the permission set that grants
+    // it: the tab said "Deploy it to the target" of a field already there.
+    it('asks Edit on a field hidden by field-level security, never a deploy, and copies the grant for the admin', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      mockDiffs = [entry('Region__c', 'hidden')];
+      try {
+        render(<ReviewMetadataTab />);
+
+        const said = screen.getByTestId('diff-0').textContent ?? '';
+        expect(said).toContain(
+          'Region__c is in the target, but field-level security hides it from the user the ' +
+            'clone writes as: Execute writes the rows without it. Have that user given Edit on ' +
+            'it in the target, or leave it out.',
+        );
+        expect(said).not.toMatch(/deploy/i);
+        expect(screen.getByTestId('diff-0-leave-field')).toBeDefined();
+        await act(async () => {
+          fireEvent.click(screen.getByTestId('metadata-admin-copy'));
+        });
+        expect(String(writeText.mock.calls[0]?.[0])).toContain('Edit on Region__c of Account');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('asks a deploy of a custom field the target lacks, and the feature of a standard one', () => {
+      mockDiffs = [entry('Legacy__c', 'missing'), entry('CurrencyIsoCode', 'missing')];
+      render(<ReviewMetadataTab />);
+
+      expect(screen.getByTestId('diff-0').textContent).toContain('Deploy it to the target');
+      const standard = screen.getByTestId('diff-1').textContent ?? '';
+      expect(standard).toContain(
+        'CurrencyIsoCode is in the source and not in the target, which has no such field: the ' +
+          'feature that gives it is off there',
+      );
+      expect(standard).not.toMatch(/deploy/i);
+    });
+
+    it('says a field FieldDefinition could not tell of hidden or missing, with the org’s words, and offers to leave it out', () => {
+      mockDiffs = [
+        entry('Tier__c', 'unclassified', { orgError: 'INSUFFICIENT_ACCESS: FieldDefinition' }),
+        entry('Kind__c', 'unclassified'),
+      ];
+      render(<ReviewMetadataTab />);
+
+      const refused = screen.getByTestId('diff-0').textContent ?? '';
+      expect(refused).toContain('hidden there by field-level security or missing');
+      expect(refused).toContain('(INSUFFICIENT_ACCESS: FieldDefinition)');
+      expect(refused).not.toContain('English of the host');
+      expect(screen.getByTestId('diff-1').textContent).not.toContain('()');
+      expect(screen.getByTestId('diff-1-leave-field')).toBeDefined();
+    });
+
+    it('says them in French and in Japanese', async () => {
+      mockDiffs = [
+        entry('Region__c', 'hidden'),
+        entry('CurrencyIsoCode', 'missing'),
+        entry('Tier__c', 'unclassified'),
+      ];
+      try {
+        await act(async () => {
+          i18n.addResourceBundle('fr', 'translation', fr, true, true);
+          await i18n.changeLanguage('fr');
+        });
+        const { unmount } = render(<ReviewMetadataTab />);
+        expect(screen.getByTestId('diff-0').textContent).toContain(
+          fr.forgeRun.review.metadata.hidden.replace('{{field}}', 'Region__c'),
+        );
+        expect(screen.getByTestId('diff-1').textContent).toContain(
+          fr.forgeRun.review.metadata.missingStandard.replace('{{field}}', 'CurrencyIsoCode'),
+        );
+        unmount();
+        await act(async () => {
+          i18n.addResourceBundle('ja', 'translation', ja, true, true);
+          await i18n.changeLanguage('ja');
+        });
+        render(<ReviewMetadataTab />);
+        expect(screen.getByTestId('diff-0').textContent).toContain('項目レベルセキュリティ');
+        expect(screen.getByTestId('diff-2').textContent).toContain(
+          ja.forgeRun.review.metadata.unclassified.replace('{{field}}', 'Tier__c'),
+        );
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage('en');
+        });
+      }
+    });
+  });
 });
