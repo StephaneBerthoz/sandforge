@@ -276,8 +276,15 @@ export function panelShellNamespaces(source) {
  * masking and the automation listing. Those words now live in the namespaces
  * the pages share (`productionEndpoints`, `syncParts`, `dataops`,
  * `orgAutomation`), and the budget comes down with them.
+ *
+ * Lowered to 960 kB in the same release, once Automation came down from
+ * 960.5 kB to 824 by fetching zod and the rules of pipeline steps after it
+ * paints (PAGES_THAT_VALIDATE). Under 970 kB, Automation had 9.5 kB of room:
+ * 10 kB more in the panel bundle every page parses would have failed this
+ * check on a page no change had touched. Sync, now the heaviest at 951 kB,
+ * stays below 960, and Automation as it was fails it.
  */
-export const PAGE_FIRST_PAINT_BUDGET = 970_000;
+export const PAGE_FIRST_PAINT_BUDGET = 960_000;
 
 /**
  * The pages that check something against a schema before they paint, and

@@ -375,8 +375,8 @@ test('it finds a namespace every panel starts with in a chunk outside the base, 
   );
 });
 
-test('a page may parse no more than 970 kB before it paints, and only Migration may parse zod', () => {
-  assert.equal(PAGE_FIRST_PAINT_BUDGET, 970_000);
+test('a page may parse no more than 960 kB before it paints, and only Migration may parse zod', () => {
+  assert.equal(PAGE_FIRST_PAINT_BUDGET, 960_000);
   assert.deepEqual([...PAGES_THAT_VALIDATE.keys()].sort(), ['migration']);
   assert.ok(
     !PAGES_THAT_VALIDATE.has('automation'),
