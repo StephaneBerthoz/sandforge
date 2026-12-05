@@ -2230,6 +2230,54 @@ for (const theme of SCANNED_THEMES) {
       expectNoViolations(await checkAccessibility(page));
     });
 
+    test('Home after a fill of its one Developer Edition and a checkpoint: the line of state with Rewind… and Fill again', async ({
+      page,
+    }) => {
+      await navigateToModule(bridge, page, 'home', 'home-page', { theme });
+      await bridge.seedOrgs([{ ...DEV_SANDBOX, orgType: 'Developer' }]);
+      const filledAt = Date.now() - 10 * 60_000;
+      // The hero's read of the last run that wrote to the org.
+      await postedMessage(page, 'reports:audit', (m) => m.limit === 1);
+      await answerAll(page, 'reports:audit', 'reports:audit:response', {
+        entries: [
+          {
+            id: 'e-seed',
+            action: 'seed_execute',
+            module: 'seed',
+            orgId: DEV_SANDBOX.id,
+            outcome: 'success',
+            details: {},
+            timestamp: new Date(filledAt).toISOString(),
+          },
+        ],
+        total: 1,
+        offset: 0,
+        facets: { modules: ['seed'], orgs: [] },
+      });
+      await bridge.waitForMessage('checkpoint:list', { timeout: 10_000 });
+      await answerAll(page, 'checkpoint:list', 'checkpoint:list:response', {
+        checkpoints: [
+          {
+            checkpointId: 'ck-after-fill',
+            organizationId: '00Dxx0000001234AAA',
+            checkpoint: {
+              name: 'After CRM Starter',
+              takenAt: new Date(filledAt + 60_000).toISOString(),
+            },
+            valid: true,
+          },
+        ],
+      });
+      const hero = page.getByTestId('home-rewind-hero');
+      await expect(hero.getByRole('heading', { level: 1 })).toHaveText(
+        new RegExp(`^Checkpoint of ${DEV_SANDBOX.alias} taken \\d+ minutes ago$`),
+      );
+      await expect(hero.getByRole('button', { name: 'Rewind…' })).toBeVisible();
+      await expect(hero.getByRole('button', { name: 'Fill again' })).toBeVisible();
+
+      expectNoViolations(await checkAccessibility(page));
+    });
+
     test('Home after a sandbox refresh: bringing it back into service leads, its next step said, every module listed', async ({
       page,
     }) => {
@@ -7382,6 +7430,63 @@ for (const theme of SCANNED_THEMES) {
       const row = page.getByTestId('sidepanel-nav-checkpoint');
       await expect(row).toHaveAccessibleName('Checkpoints');
       await expect(row).toHaveAccessibleDescription(sentence);
+
+      await expectReadable(page, theme);
+    });
+
+    test('Side panel after a fill of its one org and a checkpoint: the line of state, with Rewind… and Fill again', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'sidepanel', theme);
+      await page.getByTestId('sidepanel-root').waitFor({ timeout: 10_000 });
+      await bridge.stream([
+        {
+          type: 'org:list:response',
+          payload: { orgs: [DEV_SANDBOX], selectedOrgId: DEV_SANDBOX.id },
+        },
+      ]);
+      // Both asked on the raw lane, of the org selected.
+      await page.waitForFunction(() =>
+        ['sidebar:requestLastRun', 'sidebar:requestLastCheckpoint'].every((wanted) =>
+          ((window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? []).some(
+            (m) => (m as { type?: unknown }).type === wanted,
+          ),
+        ),
+      );
+      const filledAt = Date.now() - 3 * 3_600_000;
+      await bridge.stream([
+        {
+          type: 'sidebar:lastRun',
+          payload: {
+            orgId: DEV_SANDBOX.id,
+            run: {
+              id: 'e-seed',
+              module: 'seed',
+              outcome: 'success',
+              timestamp: new Date(filledAt).toISOString(),
+            },
+          },
+        },
+        {
+          type: 'sidebar:lastCheckpoint',
+          payload: {
+            orgId: DEV_SANDBOX.id,
+            checkpoint: {
+              checkpointId: 'ck-after-fill',
+              name: 'After CRM Starter',
+              takenAt: new Date(filledAt + 3_600_000).toISOString(),
+            },
+          },
+        },
+      ]);
+      const state = page.getByTestId('sidepanel-rewind-hero');
+      await expect(state).toHaveAccessibleName(
+        `Checkpoint of ${DEV_SANDBOX.alias} taken 2 hours ago`,
+      );
+      await expect(state.getByRole('button', { name: 'Rewind…' })).toBeVisible();
+      await expect(state.getByRole('button', { name: 'Fill again' })).toBeVisible();
+      // The hero says the checkpoint: the line under Checkpoints does not again.
+      await expect(page.getByTestId('sidepanel-last-checkpoint')).toHaveCount(0);
 
       await expectReadable(page, theme);
     });
