@@ -5,6 +5,47 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.89.0] - 2026-12-05
+
+A copy names the fields it left out and masks more personal data, Seed gets past trigger limits and address picklists, an agent keeps to its orgs.
+
+### Added
+
+- **Home, Launcher**: one next step leads: fill the org, take a checkpoint of it before you test, then rewind to it and start again.
+- **Organizations**: Import from Salesforce CLI lists orgs to tick, production unticked; the launcher offers Import and fill for a new one.
+- **Forge**: Review and the results name each field the target took no value of and why: not there, hidden by field-level security, read only.
+- **Forge, Sync, DataOps, Frozen Dataset**: a read without View All Data says what its user cannot see is neither counted nor copied.
+- **Anonymization**: a personal field is found by each word of its API name, in five languages; short texts lose IBANs and names typed there.
+- **Seed**: a template run that failed offers Report this run: the bug form filled with versions, counts and codes, nothing of the org.
+- **Get Started**: each step of the walkthrough ticks on what was done, a checkpoint kept and a run from a terminal among them.
+- **Command line and MCP**: `mcp --write-orgs` and `--read-only`; tools `orgs`, `runs_left` and `answer_read`; `audit --left --release-mute`; `-o` and `--target-org`, `empty --whole-org`, `autopilot --dry-run`, `sandforge agents`; `--json` keys `fieldsNotWritten`, `keysAsRead`, `readAs`, `inFlightCall`.
+
+### Changed
+
+- **Command line**: with `--json`, a failure that printed no JSON now answers `{tool, exitCode, refused}` on stdout: read `refused` before the answer's keys.
+- **Seed**: `seed --dry-run` types its org: production comes under `wouldBeRefused` (`PRODUCTION_TARGET`), and an org it cannot type is refused, exit 1.
+- **Frozen Dataset, Seed, Autopilot**: a read past 50,000 rows stops with `READ_CUT_SHORT` instead of going on with the first rows: filter or split it.
+- **Forge**: `clone --upsert --anonymize` lists a personal key written as read under `keysAsRead`, not `anonymizedFields`; a row refused on a written value fails.
+- **Anonymization**: a run may mask more fields than before: read `anonymizedFields` of a dry run before a script counts on a field copied as read.
+- **MCP**: an answer past 12 kB of text or 16 kB of JSON comes cut, a long list as `{count, first}`: read the rest with `answer_read`.
+- **Building from source**: `pnpm validate` and `pnpm package` open the bundle in Chromium: run `npx playwright install chromium` in `packages/webview` first.
+
+### Fixed
+
+- **Forge, Checkpoints**: a personal field the org holds unique takes a pseudonym per value, so an anonymized copy never merges people.
+- **Seed**: an org with state and country picklists takes a seed's addresses, written by its codes: French and German accounts now pass.
+- **Seed, Sync**: a call a target trigger refuses for a Salesforce limit goes again smaller, and the object's result says what it cost.
+- **Forge, Sync, DataOps, Frozen Dataset**: a redacted text holds to its field's length, cut at a word, never within an address or a token.
+- **Autopilot**: a personal date is emptied under every framework, instead of a made-up token the target refuses.
+- **Forge, Seed, Sync**: Verify checks the lookups of records spread from the first a run wrote to its last, not of its first twenty.
+- **Removals**: a removal lets its journal's lock go as it exits, and keeps no contact for the direct account relation written with it.
+- **Reports**: a clone taken back from its summary is no longer listed as left in In this org.
+- **Interface**: under 640 pixels tiles, tabs and wizard steps stay in reach, and a count is grouped in your language wherever it shows.
+
+### Security
+
+- **Secrets**: an access token, an Authorization header, an SFDX auth URL or an API key no longer leaves through a log, an MCP answer or an sf error; Frozen's sas is its owner's alone; eleven dependency advisories closed.
+
 ## [1.88.0] - 2026-12-04
 
 Every module reads back what it did: Seed verifies its runs, Sync finds records by their fields, a run says what the org did after it, and Reports lists what SandForge left in each org.

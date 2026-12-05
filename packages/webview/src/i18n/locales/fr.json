@@ -4520,7 +4520,17 @@
       "envMask1690": "Masquage, plans sauvegardés et éditeur pour les environnements",
       "envMask1690Desc": "Un sandforge.yaml masque désormais ce que contient une sandbox copiée de la production, avec des règles DataOps et un destroy qui ne démasque jamais ; plan --out puis apply --plan appliquent un plan tel quel ou le refusent ; output donne à une suite de tests les ids créés ; et l'éditeur vérifie le fichier pendant la frappe.",
       "checkpoints1660": "Points de contrôle : remettre une org dans l'état d'avant",
-      "checkpoints1660Desc": "Conservez une sandbox, une scratch org ou une org Developer Edition telle qu'elle est maintenant, voyez ce qui a changé depuis, puis revenez à ce point : ce qui a été ajouté est supprimé, ce qui a changé retrouve ses valeurs et ce qui a été supprimé est rétabli, quel qu'en soit l'auteur. L'annulation du retour arrière reste possible 15 jours. Jamais une org de production."
+      "checkpoints1660Desc": "Conservez une sandbox, une scratch org ou une org Developer Edition telle qu'elle est maintenant, voyez ce qui a changé depuis, puis revenez à ce point : ce qui a été ajouté est supprimé, ce qui a changé retrouve ses valeurs et ce qui a été supprimé est rétabli, quel qu'en soit l'auteur. L'annulation du retour arrière reste possible 15 jours. Jamais une org de production.",
+      "nextStep1890": "Une seule prochaine étape",
+      "nextStep1890Desc": "L'Accueil et le panneau latéral mettent en avant une seule prochaine étape : remplir l'org, en créer un point de contrôle avant de tester, puis y revenir pour repartir de là.",
+      "cliOrgs1890": "Choisir les orgs de la CLI à importer",
+      "cliOrgs1890Desc": "Organisations liste les orgs que connaît la Salesforce CLI, à cocher avant de les importer, et le panneau latéral propose d'importer et de remplir une org nouvelle dans votre CLI.",
+      "leftOut1890": "Forge nomme les champs laissés de côté",
+      "leftOut1890Desc": "Forge nomme chaque champ dont la cible ne prend aucune valeur, et pourquoi : absent de la cible, masqué par la sécurité au niveau du champ, ou en lecture seule.",
+      "personal1890": "Champs personnels reconnus à leur nom",
+      "personal1890Desc": "Forge, Sync et DataOps reconnaissent un champ personnel à chaque mot de son nom d'API, en français, en allemand, en espagnol et en portugais aussi, comme Customer_SSN__c ou Prenom__c.",
+      "agents1890": "Un agent d'IA tenu aux orgs choisies",
+      "agents1890Desc": "Le serveur MCP peut tenir un agent d'IA aux orgs où vous le laissez écrire, liste les orgs qu'il peut nommer et ce que SandForge a laissé dans l'une d'elles, et donne une longue réponse par morceaux."
     },
     "heroTitle": "Remplissez une org vide de données de démonstration liées (le Kit de démarrage CRM de Seed : ni seconde org, ni clé d'IA)",
     "heroDesc": "Vous avez déjà une org avec des données réelles ? Clonez un enregistrement avec Forge.",

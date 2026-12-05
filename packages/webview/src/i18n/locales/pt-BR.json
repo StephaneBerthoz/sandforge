@@ -4520,7 +4520,17 @@
       "envMask1690": "Mascaramento, planos salvos e o editor para os ambientes",
       "envMask1690Desc": "Um sandforge.yaml agora mascara o que contém uma sandbox copiada da produção, com regras do DataOps e um destroy que nunca desmascara; plan --out e apply --plan aplicam um plano como planejado ou o recusam; output fornece a uma suíte de testes os ids criados; e o editor verifica o arquivo enquanto você digita.",
       "checkpoints1660": "Pontos de verificação: devolver uma org ao estado anterior",
-      "checkpoints1660Desc": "Guarde uma sandbox, uma scratch org ou uma org Developer Edition como está agora, veja o que mudou desde então e retroceda: o que foi adicionado é excluído, o que mudou recebe de volta os seus valores e o que foi excluído é recuperado, não importa quem o fez. O retrocesso pode ser desfeito por 15 dias. Nunca uma org de produção."
+      "checkpoints1660Desc": "Guarde uma sandbox, uma scratch org ou uma org Developer Edition como está agora, veja o que mudou desde então e retroceda: o que foi adicionado é excluído, o que mudou recebe de volta os seus valores e o que foi excluído é recuperado, não importa quem o fez. O retrocesso pode ser desfeito por 15 dias. Nunca uma org de produção.",
+      "nextStep1890": "Um único próximo passo",
+      "nextStep1890Desc": "O Início e o painel lateral destacam um único próximo passo: preencher a org, criar um ponto de verificação dela antes de testar e depois retroceder a ele para recomeçar.",
+      "cliOrgs1890": "Escolha as orgs da CLI a importar",
+      "cliOrgs1890Desc": "Organizações lista as orgs que a Salesforce CLI conhece para marcar antes de importá-las, e o painel lateral oferece importar e preencher uma org nova na sua CLI.",
+      "leftOut1890": "O Forge nomeia os campos que ficam fora",
+      "leftOut1890Desc": "O Forge nomeia cada campo do qual o destino não aceita nenhum valor, e por quê: não está no destino, oculto pela segurança em nível de campo ou somente leitura.",
+      "personal1890": "Campos pessoais reconhecidos pelo nome",
+      "personal1890Desc": "O Forge, o Sync e o DataOps reconhecem um campo pessoal por cada palavra do seu nome de API, também em francês, alemão, espanhol e português, como Customer_SSN__c ou Prenom__c.",
+      "agents1890": "Um agente de IA limitado às suas orgs",
+      "agents1890Desc": "O servidor MCP pode limitar um agente de IA às orgs em que você o deixa gravar, lista as orgs que ele pode nomear e o que o SandForge deixou em uma delas, e dá uma resposta longa em partes."
     },
     "heroTitle": "Preencha uma org vazia com dados de demonstração vinculados (o Kit inicial de CRM do Seed: sem segunda org, sem chave de IA)",
     "heroDesc": "Já tem uma org com dados reais? Clone um registro com o Forge.",

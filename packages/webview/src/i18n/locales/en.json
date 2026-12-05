@@ -4520,7 +4520,17 @@
       "envMask1690": "Mask, saved plans and the editor for environments",
       "envMask1690Desc": "A sandforge.yaml now masks what a sandbox copied from production holds, with DataOps rules and a destroy that never unmasks; plan --out and apply --plan apply a plan as planned or refuse it; output gives a test suite the ids it created; and the editor checks the file as you type it.",
       "checkpoints1660": "Checkpoints: put an org back as it was",
-      "checkpoints1660Desc": "Keep a sandbox, a scratch org or a Developer Edition org as it is now, see what changed since, and rewind it: what was added is deleted, what changed gets its values back and what was deleted comes back, whoever did it. Undo the rewind for 15 days. Never a production org."
+      "checkpoints1660Desc": "Keep a sandbox, a scratch org or a Developer Edition org as it is now, see what changed since, and rewind it: what was added is deleted, what changed gets its values back and what was deleted comes back, whoever did it. Undo the rewind for 15 days. Never a production org.",
+      "nextStep1890": "One next step, from fill to rewind",
+      "nextStep1890Desc": "Home and the side panel lead with one next step: fill the org, take a checkpoint of it before you test, then rewind to it to start again.",
+      "cliOrgs1890": "Choose the CLI orgs to import",
+      "cliOrgs1890Desc": "Organizations lists the orgs the Salesforce CLI holds to tick before it imports them, and the side panel offers to import and fill an org new in your CLI.",
+      "leftOut1890": "Forge names the fields left out",
+      "leftOut1890Desc": "Forge names each field the target takes no value of and why: missing there, hidden by field-level security, or read only.",
+      "personal1890": "Personal fields found by their name",
+      "personal1890Desc": "Forge, Sync and DataOps find a personal field by each word of its API name, in French, German, Spanish and Portuguese too, such as Customer_SSN__c or Prenom__c.",
+      "agents1890": "An AI agent kept to the orgs you name",
+      "agents1890Desc": "The MCP server can hold an AI agent to the orgs you let it write to, lists the orgs it may name and what SandForge left in one, and gives a long answer in parts."
     },
     "heroTitle": "Fill an empty org with linked demo data (Seed's CRM Starter: no second org, no AI key)",
     "heroDesc": "Already have an org with real data? Clone a record with Forge.",

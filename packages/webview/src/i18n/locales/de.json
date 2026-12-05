@@ -4520,7 +4520,17 @@
       "envMask1690": "Maskierung, gespeicherte Pläne und der Editor für Umgebungen",
       "envMask1690Desc": "Eine sandforge.yaml maskiert jetzt, was eine aus der Produktion kopierte Sandbox enthält, mit DataOps-Regeln und einem destroy, das nie demaskiert; plan --out und apply --plan wenden einen Plan wie geplant an oder lehnen ihn ab; output nennt einer Testsuite die erstellten IDs; und der Editor prüft die Datei beim Tippen.",
       "checkpoints1660": "Prüfpunkte: eine Org auf einen früheren Stand zurücksetzen",
-      "checkpoints1660Desc": "Bewahren Sie eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org auf, wie sie jetzt ist, sehen Sie, was sich seitdem geändert hat, und setzen Sie sie zurück: Hinzugefügtes wird gelöscht, Geändertes erhält seine Werte zurück und Gelöschtes wird zurückgeholt, egal wer es getan hat. Das Zurücksetzen lässt sich 15 Tage lang rückgängig machen. Nie eine Produktions-Org."
+      "checkpoints1660Desc": "Bewahren Sie eine Sandbox, eine Scratch-Org oder eine Developer-Edition-Org auf, wie sie jetzt ist, sehen Sie, was sich seitdem geändert hat, und setzen Sie sie zurück: Hinzugefügtes wird gelöscht, Geändertes erhält seine Werte zurück und Gelöschtes wird zurückgeholt, egal wer es getan hat. Das Zurücksetzen lässt sich 15 Tage lang rückgängig machen. Nie eine Produktions-Org.",
+      "nextStep1890": "Ein einziger nächster Schritt",
+      "nextStep1890Desc": "Die Startseite und das Seitenpanel zeigen einen einzigen nächsten Schritt: die Org füllen, vor dem Testen einen Prüfpunkt von ihr erstellen und dann darauf zurücksetzen, um von dort neu zu beginnen.",
+      "cliOrgs1890": "CLI-Orgs für den Import auswählen",
+      "cliOrgs1890Desc": "Organisationen listet die Orgs der Salesforce CLI zum Anhaken auf, bevor sie importiert werden, und das Seitenpanel bietet an, eine in Ihrer CLI neue Org zu importieren und zu füllen.",
+      "leftOut1890": "Forge nennt die ausgelassenen Felder",
+      "leftOut1890Desc": "Forge nennt jedes Feld, von dem das Ziel keinen Wert übernimmt, und den Grund: im Ziel nicht vorhanden, durch die Feldsicherheit verborgen oder schreibgeschützt.",
+      "personal1890": "Personenbezogene Felder am Namen erkannt",
+      "personal1890Desc": "Forge, Sync und DataOps erkennen ein personenbezogenes Feld an jedem Wort seines API-Namens, auch auf Französisch, Deutsch, Spanisch und Portugiesisch, etwa Customer_SSN__c oder Prenom__c.",
+      "agents1890": "Ein KI-Agent nur in den gewählten Orgs",
+      "agents1890Desc": "Der MCP-Server kann einen KI-Agenten auf die Orgs beschränken, in die Sie ihn schreiben lassen, listet die Orgs, die er nennen darf, und was SandForge in einer hinterließ, und gibt eine lange Antwort in Teilen."
     },
     "heroTitle": "Füllen Sie eine leere Org mit verknüpften Demodaten (CRM-Starter von Seed: keine zweite Org, kein KI-Schlüssel)",
     "heroDesc": "Sie haben bereits eine Org mit echten Daten? Klonen Sie einen Datensatz mit Forge.",
