@@ -12,6 +12,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { cn } from '../../theme';
+import { formatNumber } from '../../utils/formatters';
 import type { ObjectFieldConfig } from './Step3_ConfigureFields';
 import { useSeedRelations } from './useSeedRelations';
 import { canDrawFromRun, draftForLookup, settledNumber, typedNumber } from './seedRelationDrafts';
@@ -45,12 +46,12 @@ function rowMessage(t: TFunction, draft: SeedRelationDraft, checked: CheckedRela
         ? t('seed.relations.plannedGenerated', {
             ...names,
             count: checked.children,
-            parents: checked.parents,
+            parents: formatNumber(checked.parents),
           })
         : t('seed.relations.plannedExisting', {
             ...names,
             count: checked.children,
-            parents: checked.parents,
+            parents: formatNumber(checked.parents),
           });
     case 'incomplete':
       return t('seed.relations.problemIncomplete');

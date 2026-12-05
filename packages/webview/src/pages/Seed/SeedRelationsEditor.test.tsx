@@ -68,6 +68,22 @@ describe('SeedRelationsEditor', () => {
     );
   });
 
+  it('writes the parents as it writes the children they are counted on', () => {
+    useSeedWizardStore.setState({ selectedObjects: ['Account', 'Contact'] });
+    render(
+      <SeedRelationsEditor
+        fieldConfigs={FIELD_CONFIGS}
+        volumes={{ Account: { count: 1500, batchSize: 200 } }}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('add-relation-btn'));
+
+    expect(screen.getByTestId('relation-0-planned').textContent).toBe(
+      'Contact: up to 4,500 records — parents: 1,500 × Account, created by this run.',
+    );
+  });
+
   it('reads the parents from the org with a filter and a bound once told to', () => {
     renderEditor(['Account', 'Contact']);
     fireEvent.click(screen.getByTestId('add-relation-btn'));

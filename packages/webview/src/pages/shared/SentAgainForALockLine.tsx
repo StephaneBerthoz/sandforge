@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SentAgainForALock } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link SentAgainForALockLine}. */
 export interface SentAgainForALockLineProps {
@@ -41,7 +42,7 @@ export const SentAgainForALockLine: React.FC<SentAgainForALockLineProps> = ({
   if (!entry || entry.rows <= 0) return null;
   const otherwise = Math.max(0, entry.rows - entry.written - entry.stillLocked);
   const parts = [
-    t(leadKey, { count: entry.rows, written: entry.written }),
+    t(leadKey, { count: entry.rows, written: formatNumber(entry.written) }),
     ...(entry.stillLocked > 0
       ? [t('runResults.sentAgainForALock.stillLocked', { count: entry.stillLocked })]
       : []),

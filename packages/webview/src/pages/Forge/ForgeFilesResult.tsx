@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ForgeFileLeftOutReason, ForgeFileObject, ForgeFilesReport } from '@sandforge/shared';
-import { formatFileSize } from '../../utils/formatters';
+import { formatFileSize, formatNumber } from '../../utils/formatters';
 
 /** What a user calls the files of each object. */
 const OBJECT_LABEL_KEYS: Record<ForgeFileObject, string> = {
@@ -48,7 +48,7 @@ export const ForgeFilesResult: React.FC<ForgeFilesResultProps> = ({ files }) => 
             {' — '}
             {t('forgeRun.files.result.copied', {
               count: entry.copied,
-              planned: entry.planned,
+              planned: formatNumber(entry.planned),
               size: formatFileSize(entry.plannedBytes),
             })}
             {entry.failed > 0 && (

@@ -23,6 +23,17 @@ describe('SentAgainForALockLine', () => {
     );
   });
 
+  it('writes the records written as it writes the count they are part of', () => {
+    render(
+      <SentAgainForALockLine entry={{ rows: 1500, written: 1200, stillLocked: 0 }} testId="lock" />,
+    );
+
+    const text = screen.getByTestId('lock').textContent ?? '';
+    expect(text).toMatch(/^1,500 records the target org refused/);
+    expect(text).toContain('waiting longer each time: 1,200 written.');
+    expect(text).toContain('300 refused for another reason');
+  });
+
   it('says those the lock still held and those refused for another reason, which the refusals list', () => {
     render(
       <SentAgainForALockLine entry={{ rows: 12, written: 9, stillLocked: 2 }} testId="lock" />,

@@ -117,6 +117,17 @@ describe('SyncFilesSummary', () => {
       ),
     ).toBe('3 files, 1 MB copied, 3 skipped past the caps');
   });
+
+  it('writes the files skipped as it writes those copied', () => {
+    expect(
+      textOf(
+        <SyncFilesSummary
+          outcomes={[outcome({ copied: 1200, bytes: MB, pastRunCap: 3400 })]}
+          testId="line"
+        />,
+      ),
+    ).toBe('1,200 files, 1 MB copied, 3,400 skipped past the caps');
+  });
 });
 
 describe('SyncFilesStorageLine', () => {

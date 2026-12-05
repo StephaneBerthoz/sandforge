@@ -13,6 +13,7 @@ import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
+import { formatNumber } from '../../../utils/formatters';
 
 /** Page size for ID mapping tables. */
 const MAPPING_PAGE_SIZE = 25;
@@ -410,7 +411,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
       <Accordion
         items={result.objectResults.map((objResult) => ({
           title: `${objResult.objectApiName} — ${t('seed.clone.results.insertedOf', {
-            inserted: objResult.insertedCount,
+            inserted: formatNumber(objResult.insertedCount),
             count: objResult.sourceCount,
           })}`,
           content: buildObjectContent(objResult),

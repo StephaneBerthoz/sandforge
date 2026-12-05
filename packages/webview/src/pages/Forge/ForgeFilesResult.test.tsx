@@ -52,6 +52,26 @@ describe('ForgeFilesResult', () => {
     expect(screen.getByText('2 links to other cloned records')).toBeDefined();
   });
 
+  it('writes the files it set out to copy as it writes those it copied', () => {
+    const many: ForgeFilesReport = {
+      ...REPORT,
+      objects: [
+        {
+          objectApiName: 'ContentDocument',
+          planned: 2500,
+          plannedBytes: 3 * 1024,
+          copied: 1800,
+          failed: 0,
+        },
+      ],
+    };
+    render(<ForgeFilesResult files={many} />);
+
+    expect(screen.getByTestId('forge-results-files-ContentDocument').textContent).toBe(
+      'Salesforce Files — 1,800 of 2,500 copied (3 KB)',
+    );
+  });
+
   it('lists every file left out, with its size and why, never cut short', () => {
     render(<ForgeFilesResult files={REPORT} />);
 

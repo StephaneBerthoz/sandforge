@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CompareContentCoverage } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for the ContentCoverage component. */
 export interface ContentCoverageProps {
@@ -32,8 +33,8 @@ export const ContentCoverage: React.FC<ContentCoverageProps> = ({ coverage }) =>
     >
       <p className="m-0" data-testid="compare-coverage-compared">
         {t('compare.coverage.compared', {
-          compared: coverage.compared,
-          inBoth: coverage.compared + notCompared,
+          compared: formatNumber(coverage.compared),
+          inBoth: formatNumber(coverage.compared + notCompared),
         })}
       </p>
       {managedLeftOut > 0 && (

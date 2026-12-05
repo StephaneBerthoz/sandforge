@@ -173,6 +173,22 @@ describe('CloneResultsPanel', () => {
     expect(counts.textContent).toContain('200');
   });
 
+  it('writes the records an object took as it writes those it was sent', () => {
+    const account = {
+      ...mockSuccessResult.objectResults[0],
+      sourceCount: 2000,
+      insertedCount: 1500,
+    };
+    render(
+      <CloneResultsPanel
+        result={{ ...mockSuccessResult, objectResults: [account] }}
+        onDone={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Account — 1,500/2,000 inserted')).toBeDefined();
+  });
+
   it.each([
     ['success', 'Clone complete'],
     ['partial', 'Partially complete'],

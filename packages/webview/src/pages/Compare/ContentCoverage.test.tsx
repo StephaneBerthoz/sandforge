@@ -24,7 +24,7 @@ describe('ContentCoverage', () => {
     render(<ContentCoverage coverage={coverage({ over_budget: 24900, unreadable: 8 })} />);
 
     expect(screen.getByTestId('compare-coverage-compared').textContent).toBe(
-      'Content compared for 522 of the 25430 components both orgs hold.',
+      'Content compared for 522 of the 25,430 components both orgs hold.',
     );
   });
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SyncFilesOutcome, SyncFilesStorage } from '@sandforge/shared';
-import { formatFileSize } from '../../utils/formatters';
+import { formatFileSize, formatNumber } from '../../utils/formatters';
 
 /** Props for {@link SyncFilesLine}. */
 export interface SyncFilesLineProps {
@@ -86,7 +86,11 @@ export const SyncFilesSummary: React.FC<SyncFilesSummaryProps> = ({ outcomes, te
   }
   return (
     <p className="text-xs text-text-primary" data-testid={testId}>
-      {t('sync.files.summary', { count, size: formatFileSize(bytes), skipped })}
+      {t('sync.files.summary', {
+        count,
+        size: formatFileSize(bytes),
+        skipped: formatNumber(skipped),
+      })}
     </p>
   );
 };
