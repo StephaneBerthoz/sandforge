@@ -3,15 +3,17 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type * as vscode from 'vscode';
-import type { RecoveryProgress } from '@sandforge/shared';
+import type { RecoveryProgress, SalesforceOrg } from '@sandforge/shared';
 import {
   LAST_CHECKPOINT_CACHE_MS,
   SidebarViewProvider,
   sidebarAfterRefreshSource,
   type SidebarAfterRefreshSource,
+  type SidebarCliOrgSource,
   type SidebarLastCheckpoint,
   type SidebarLastRun,
 } from './SidebarViewProvider';
+import type { CliOrgOnFile } from '../core/connection/sfCliOrgs';
 import { SIDEBAR_ROUTE_COMMANDS } from '../composition/moduleCommands';
 import { MessageBroker } from '../bridge/MessageBroker';
 
@@ -649,6 +651,200 @@ describe('SidebarViewProvider', () => {
       messageHandler!({ type: 'sidebar:requestLastRun', payload: { orgId: 'org-1' } });
 
       expect(answers()).toEqual([{ orgId: 'org-1' }]);
+    });
+  });
+
+  describe('the "New in your CLI" line', () => {
+    /** An org as the CLI's files list it. */
+    const onFile = (
+      username: string,
+      presumed: CliOrgOnFile['presumed'],
+      extra: Partial<CliOrgOnFile> = {},
+    ): CliOrgOnFile => ({
+      orgId: `00D${username.slice(0, 3)}00000000001AAA`.slice(0, 18),
+      username,
+      host: 'x.my.salesforce.com',
+      presumed,
+      writtenAt: 0,
+      ...extra,
+    });
+
+    /** An org as the import saved it. */
+    const saved = (id: string, orgType: SalesforceOrg['orgType']): SalesforceOrg =>
+      ({
+        id,
+        orgId: id,
+        alias: 'feature-x',
+        username: 'scratch@acme.test',
+        orgType,
+        status: 'connected',
+        metadata: { apiVersion: '62.0', edition: '' },
+      }) as unknown as SalesforceOrg;
+
+    const REGISTERED = { id: 'org-1', orgId: '00Dreg0000000001AAA', username: 'admin@acme.test' };
+
+    const FILES = [
+      onFile('scratch@acme.test', 'scratch', { alias: 'feature-x' }),
+      onFile('admin@client.test', 'production', { alias: 'client-prod' }),
+      onFile('dev@acme.test', 'developer', { orgId: '00Ddev0000000002AAA' }),
+      onFile('other@acme.test', 'sandbox', { orgId: REGISTERED.orgId }),
+      onFile('ADMIN@acme.test', 'sandbox', { orgId: '00Dref0000000003AAA' }),
+    ];
+
+    /** A provider whose CLI lists `files`, with `registry` registered. */
+    function providerOn(
+      source: Partial<SidebarCliOrgSource>,
+      registry: Array<Record<string, unknown>> = [REGISTERED],
+      onSelected = vi.fn(),
+    ) {
+      const cli: SidebarCliOrgSource = {
+        list: vi.fn(async () => FILES),
+        importOne: vi.fn(async () => ({ error: 'not expected' })),
+        ...source,
+      };
+      const provider = new SidebarViewProvider(
+        extensionUri,
+        uriJoinPath,
+        executeCommand,
+        () => registry,
+        onSelected,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        cli,
+      );
+      provider.resolveWebviewView(mockWebviewView as never, {} as never, {} as never);
+      return { provider, cli, onSelected };
+    }
+
+    /** The payloads posted on `type`, in order. */
+    const postedOn = (type: string): unknown[] =>
+      vi
+        .mocked(mockWebview.postMessage as (message: { type: string; payload: unknown }) => void)
+        .mock.calls.map(([message]) => message)
+        .filter((message) => message.type === type)
+        .map((message) => message.payload);
+
+    it('tells the orgs of the CLI SandForge does not hold, never one taken for production', async () => {
+      const { cli } = providerOn({});
+
+      messageHandler!({ type: 'sidebar:requestOrgs' });
+
+      await vi.waitFor(() => expect(postedOn('sidebar:newCliOrgs')).toHaveLength(1));
+      expect(postedOn('sidebar:newCliOrgs')).toEqual([
+        {
+          orgs: [
+            { username: 'scratch@acme.test', name: 'feature-x', presumed: 'scratch' },
+            // No alias: named by its Organization Id, never its username.
+            { username: 'dev@acme.test', name: '00Ddev0000000002AAA', presumed: 'developer' },
+          ],
+        },
+      ]);
+      // Told, not imported: only the click imports.
+      expect(cli.importOne).not.toHaveBeenCalled();
+    });
+
+    it('tells nothing while no org is registered: the first card offers the import', async () => {
+      const { cli } = providerOn({}, []);
+
+      messageHandler!({ type: 'sidebar:requestOrgs' });
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(postedOn('sidebar:newCliOrgs')).toEqual([]);
+      expect(cli.list).not.toHaveBeenCalled();
+    });
+
+    it('imports the org clicked, alone, selects it, and opens Seed on its fill', async () => {
+      const importOne = vi.fn(async () => ({ org: saved('00Dscr0000000001AAA', 'Scratch') }));
+      const { onSelected } = providerOn({ importOne });
+
+      messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'scratch@acme.test' } });
+
+      await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
+      expect(importOne).toHaveBeenCalledTimes(1);
+      expect(importOne).toHaveBeenCalledWith('scratch@acme.test');
+      expect(onSelected).toHaveBeenCalledWith('00Dscr0000000001AAA');
+      expect(postedOn('sidebar:cliOrgImported')).toEqual([
+        { username: 'scratch@acme.test', orgId: '00Dscr0000000001AAA', filling: true },
+      ]);
+      expect(postedOn('org:list:response')).toEqual([
+        { orgs: [REGISTERED], selectedOrgId: '00Dscr0000000001AAA' },
+      ]);
+      expect(executeCommand).toHaveBeenCalledWith(SIDEBAR_ROUTE_COMMANDS.seed, {
+        seedMode: 'fill',
+        targetOrgId: '00Dscr0000000001AAA',
+      });
+    });
+
+    it('opens no fill on an org that said, once imported, it is a production org', async () => {
+      const importOne = vi.fn(async () => ({ org: saved('00Dscr0000000001AAA', 'Production') }));
+      const { onSelected } = providerOn({ importOne });
+
+      messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'scratch@acme.test' } });
+
+      await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
+      expect(postedOn('sidebar:cliOrgImported')).toEqual([
+        { username: 'scratch@acme.test', orgId: '00Dscr0000000001AAA', filling: false },
+      ]);
+      expect(onSelected).toHaveBeenCalledWith('00Dscr0000000001AAA');
+      expect(executeCommand).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an org taken for production', 'admin@client.test'],
+      ['an org SandForge holds by its Organization Id', 'other@acme.test'],
+      ['an org SandForge holds by its username', 'ADMIN@acme.test'],
+      ['a user the CLI does not hold', 'nobody@acme.test'],
+    ])('imports nothing for %s, whatever the click names', async (_what, username) => {
+      const { cli } = providerOn({});
+
+      messageHandler!({ type: 'sidebar:importCliOrg', payload: { username } });
+
+      await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
+      expect(postedOn('sidebar:cliOrgImported')).toEqual([{ username, notNew: true }]);
+      expect(cli.importOne).not.toHaveBeenCalled();
+      expect(executeCommand).not.toHaveBeenCalled();
+    });
+
+    it('says why the import failed, and selects and opens nothing', async () => {
+      const importOne = vi.fn(async () => ({ error: 'the CLI gave no access token' }));
+      const { onSelected } = providerOn({ importOne });
+
+      messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'scratch@acme.test' } });
+
+      await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
+      expect(postedOn('sidebar:cliOrgImported')).toEqual([
+        { username: 'scratch@acme.test', error: 'the CLI gave no access token' },
+      ]);
+      expect(onSelected).not.toHaveBeenCalled();
+      expect(executeCommand).not.toHaveBeenCalled();
+    });
+
+    it('starts no second import while one runs', async () => {
+      let finish: (value: { org: SalesforceOrg }) => void = () => undefined;
+      const importOne = vi.fn(
+        () =>
+          new Promise<{ org: SalesforceOrg }>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      providerOn({ importOne });
+
+      messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'scratch@acme.test' } });
+      await vi.waitFor(() => expect(importOne).toHaveBeenCalledTimes(1));
+      messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'dev@acme.test' } });
+      await new Promise((resolve) => setImmediate(resolve));
+      finish({ org: saved('00Dscr0000000001AAA', 'Scratch') });
+
+      await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
+      expect(importOne).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -780,3 +780,152 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrg', () => {
     expect(found?.org.orgType).toBe('Developer');
   });
 });
+
+// The argv read below is a POSIX spawn's; on Windows sf runs through cmd.exe.
+describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrgs', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  /** What `sf org display --json` prints of one org it holds. */
+  function shown(result: Record<string, unknown>): FakeRun {
+    return {
+      stdout: JSON.stringify({
+        status: 0,
+        result: {
+          accessToken: "[REDACTED] Use 'sf org auth show-access-token' to view",
+          apiVersion: '66.0',
+          connectedStatus: 'Connected',
+          ...result,
+        },
+      }),
+    };
+  }
+
+  /**
+   * The CLI answering each `sf org display` by the user it names, whatever
+   * order the displays start in; every start is recorded with its argv.
+   */
+  function displaysByUser(byUser: Record<string, FakeRun>): string[][] {
+    const seen: string[][] = [];
+    vi.mocked(execFile).mockImplementation(((
+      _file: string,
+      args: string[],
+      _options: unknown,
+      callback: Callback,
+    ) => {
+      seen.push(args);
+      const run = byUser[args[3] ?? ''] ?? {};
+      setImmediate(() => callback(run.error ?? null, run.stdout ?? '', run.stderr ?? ''));
+      return { pid: 4242, stdin: Object.assign(new EventEmitter(), { end: () => undefined }) };
+    }) as never);
+    return seen;
+  }
+
+  const readToken = vi.fn<CliTokenReader>(async (username) => ({
+    accessToken: `token-of-${username}`,
+  }));
+  const aSandbox = vi.fn<OrgKindReader>(async () => ({ sandbox: true }));
+
+  it('displays each user asked, alone, and never runs sf org list, which calls every org', async () => {
+    const seen = displaysByUser({
+      'dev@acme.test': shown({
+        id: '00D000000000001AAA',
+        username: 'dev@acme.test',
+        alias: 'dev',
+        instanceUrl: 'https://acme--dev.sandbox.my.salesforce.com',
+      }),
+      'qa@acme.test': shown({
+        id: '00D000000000002AAA',
+        username: 'qa@acme.test',
+        instanceUrl: 'https://acme--qa.sandbox.my.salesforce.com',
+      }),
+    });
+
+    const found = await new SfdxBridge(readToken, aSandbox).findOrgs([
+      'dev@acme.test',
+      'qa@acme.test',
+    ]);
+
+    // One display after the other, in the order asked.
+    expect(seen).toEqual([
+      ['org', 'display', '--target-org', 'dev@acme.test', '--json'],
+      ['org', 'display', '--target-org', 'qa@acme.test', '--json'],
+    ]);
+    expect(vi.mocked(exec)).not.toHaveBeenCalled();
+    expect(found.map((result) => [result.org.orgId, result.org.alias])).toEqual([
+      ['00D000000000001AAA', 'dev'],
+      ['00D000000000002AAA', 'qa@acme.test'],
+    ]);
+    expect(found[0].credentials.accessToken).toBe('token-of-dev@acme.test');
+  });
+
+  it('reports each user it leaves out, with why, and keeps the others', async () => {
+    displaysByUser({
+      'kept@acme.test': shown({
+        id: '00D000000000001AAA',
+        username: 'kept@acme.test',
+        instanceUrl: 'https://acme--dev.sandbox.my.salesforce.com',
+      }),
+      'gone@acme.test': {
+        stdout: JSON.stringify({ status: 1, name: 'NamedOrgNotFoundError', message: 'No auth' }),
+        error: Object.assign(new Error('Command failed'), { code: 1 }),
+      },
+      'stale@acme.test': shown({
+        id: '00D000000000003AAA',
+        username: 'stale@acme.test',
+        alias: 'stale',
+        instanceUrl: 'https://stale.scratch.my.salesforce.com',
+        connectedStatus: undefined,
+        devHubId: 'hub@acme.test',
+        status: 'Expired',
+        expirationDate: '2026-11-01',
+      }),
+    });
+    const unreadable: unknown[] = [];
+
+    const found = await new SfdxBridge(readToken, aSandbox).findOrgs(
+      ['kept@acme.test', 'gone@acme.test', 'stale@acme.test'],
+      (org) => unreadable.push(org),
+    );
+
+    expect(found.map((result) => result.org.orgId)).toEqual(['00D000000000001AAA']);
+    expect(unreadable).toEqual([
+      {
+        username: 'gone@acme.test',
+        orgId: '',
+        reason: 'the Salesforce CLI no longer holds this user',
+        why: 'notConnected',
+      },
+      {
+        username: 'stale@acme.test',
+        alias: 'stale',
+        orgId: '00D000000000003AAA',
+        reason: 'a scratch org that expired on 2026-11-01',
+        why: 'notConnected',
+      },
+    ]);
+  });
+
+  it('keeps one result per org when two of its users are asked', async () => {
+    displaysByUser({
+      'a@acme.test': shown({
+        id: '00D000000000001AAA',
+        username: 'a@acme.test',
+        instanceUrl: 'https://acme--dev.sandbox.my.salesforce.com',
+      }),
+      'b@acme.test': shown({
+        id: '00D000000000001AAA',
+        username: 'b@acme.test',
+        instanceUrl: 'https://acme--dev.sandbox.my.salesforce.com',
+      }),
+    });
+
+    const found = await new SfdxBridge(readToken, aSandbox).findOrgs([
+      'a@acme.test',
+      'b@acme.test',
+    ]);
+
+    expect(found.map((result) => result.org.username)).toEqual(['a@acme.test']);
+  });
+});

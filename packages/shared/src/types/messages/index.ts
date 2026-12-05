@@ -47,6 +47,7 @@ import type {
   OrgOpenInBrowserResponse,
   OrgCliStatusRequest,
   OrgCliStatusResponse,
+  OrgCliOrgsMessage,
   OrgAssignRightRequest,
   OrgAssignRightResponse,
   OrgListResponse,
@@ -1025,6 +1026,7 @@ export type ExtensionToWebViewMessage =
   | OrgDeviceCodeMessage
   | OrgOpenInBrowserResponse
   | OrgCliStatusResponse
+  | OrgCliOrgsMessage
   | OrgAssignRightResponse
   // Bridge control
   | BridgeErrorMessage

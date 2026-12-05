@@ -268,6 +268,14 @@
       "reading": "En attente de la liste des sauvegardes et des points de contrôle de cette org conservés sur cette machine.",
       "backupsUnread": "Les sauvegardes DataOps de cette org conservées sur cette machine n'ont pas pu être listées : la déconnexion les garde, et aucune page ne les liste plus une fois l'org partie.",
       "checkpointsUnread": "Les points de contrôle de cette org conservés sur cette machine n'ont pas pu être listés : la déconnexion les garde, et la page Points de contrôle ne les liste plus une fois l'org partie."
+    },
+    "import": {
+      "title": "Choisissez les orgs à importer",
+      "desc_one": "La Salesforce CLI connaît {{count}} org. Celles qui ressemblent à une production restent décochées : SandForge écrit des données dans les orgs qu'il connaît. Le type réel de chaque org est lu auprès d'elle à l'import.",
+      "desc_other": "La Salesforce CLI connaît {{count}} orgs. Celles qui ressemblent à une production restent décochées : SandForge écrit des données dans les orgs qu'il connaît. Le type réel de chaque org est lu auprès d'elle à l'import.",
+      "registered": "Déjà dans SandForge",
+      "submit_one": "Importer {{count}} org",
+      "submit_other": "Importer {{count}} orgs"
     }
   },
   "monitor": {
@@ -6912,6 +6920,15 @@
     "copy": {
       "title": "{{alias}} contient des données de la production",
       "desc": "Masquez-la avant d'y travailler : la Remise en service vous y mène, étape par étape"
+    },
+    "newCliOrg": {
+      "title": "Nouvelle dans votre CLI",
+      "importAndFill": "Importer et remplir",
+      "importing": "Import de {{name}}…",
+      "hint": "Importe cette org seule, puis ouvre Seed dessus. Rien n'est écrit avant que vous lanciez le remplissage.",
+      "notNow": "Pas maintenant : masquer {{name}}",
+      "failed": "{{name}} n'a pas été importée : {{reason}}",
+      "notFilled": "{{name}} se dit org de production : importée et sélectionnée, pas remplie."
     }
   },
   "frozen": {

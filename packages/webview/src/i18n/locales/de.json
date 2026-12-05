@@ -268,6 +268,14 @@
       "reading": "Warten auf die Liste der auf diesem Rechner gespeicherten Sicherungen und Prüfpunkte dieser Org.",
       "backupsUnread": "Die auf diesem Rechner gespeicherten DataOps-Sicherungen dieser Org konnten nicht aufgelistet werden: Das Trennen behält sie, und keine Seite listet sie mehr auf, sobald die Org entfernt ist.",
       "checkpointsUnread": "Die auf diesem Rechner gespeicherten Prüfpunkte dieser Org konnten nicht aufgelistet werden: Das Trennen behält sie, und die Seite Prüfpunkte listet sie nicht mehr auf, sobald die Org entfernt ist."
+    },
+    "import": {
+      "title": "Zu importierende Orgs auswählen",
+      "desc_one": "Die Salesforce CLI kennt {{count}} Org. Orgs, die nach Produktion aussehen, sind zunächst nicht angehakt: SandForge schreibt Daten in die Orgs, die es kennt. Der tatsächliche Typ jeder Org wird beim Import von ihr selbst gelesen.",
+      "desc_other": "Die Salesforce CLI kennt {{count}} Orgs. Orgs, die nach Produktion aussehen, sind zunächst nicht angehakt: SandForge schreibt Daten in die Orgs, die es kennt. Der tatsächliche Typ jeder Org wird beim Import von ihr selbst gelesen.",
+      "registered": "Bereits in SandForge",
+      "submit_one": "{{count}} Org importieren",
+      "submit_other": "{{count}} Orgs importieren"
     }
   },
   "monitor": {
@@ -6912,6 +6920,15 @@
     "copy": {
       "title": "{{alias}} enthält Produktionsdaten",
       "desc": "Maskieren Sie sie, bevor Sie darin arbeiten: Wieder in Betrieb führt Sie Schritt für Schritt dorthin"
+    },
+    "newCliOrg": {
+      "title": "Neu in Ihrer CLI",
+      "importAndFill": "Importieren und füllen",
+      "importing": "{{name}} wird importiert…",
+      "hint": "Importiert nur diese Org und öffnet dann Seed für sie. Nichts wird geschrieben, bevor Sie das Füllen starten.",
+      "notNow": "Nicht jetzt: {{name}} ausblenden",
+      "failed": "{{name}} wurde nicht importiert: {{reason}}",
+      "notFilled": "{{name}} meldet sich als Produktions-Org: importiert und ausgewählt, nicht gefüllt."
     }
   },
   "frozen": {

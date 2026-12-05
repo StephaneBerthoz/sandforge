@@ -1,4 +1,5 @@
-import type { SalesforceOrg, OrgConnectRequest, UUID } from '@sandforge/shared';
+import * as z from 'zod';
+import type { CliOrgChoice, SalesforceOrg, OrgConnectRequest, UUID } from '@sandforge/shared';
 import {
   SF_CLI_INSTALL_URL,
   SF_CLI_MISSING_MESSAGE,
@@ -39,7 +40,7 @@ import type {
   SfdxUnreadableOrg,
 } from '../../core/connection/SfdxBridge.js';
 import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
-import { countCliOrgs } from '../../core/connection/sfCliOrgs.js';
+import { countCliOrgs, registeredIn, type CliOrgOnFile } from '../../core/connection/sfCliOrgs.js';
 import { sandboxTypesOf } from '../../core/connection/sandboxTypes.js';
 import { homedir } from 'node:os';
 import type { Connection } from 'jsforce';
@@ -65,6 +66,8 @@ export interface OrgHandlerServices {
   deviceLogin?: DeviceLogin;
   /** How many orgs the CLI holds, read from its files; the user's own by default. */
   countCliOrgs?: () => Promise<number>;
+  /** The orgs the CLI holds, read from its files; the bridge's `listOrgsOnFile` by default. */
+  listCliOrgs?: () => Promise<CliOrgOnFile[]>;
   /**
    * A connection to an org the import is about to save, through the token
    * the CLI gave for it: what an org the CLI could not type is asked what it
@@ -99,6 +102,43 @@ export const NO_CLI_ORGS_MESSAGE =
   'The Salesforce CLI holds no connected org yet. Use Log in with your browser on the Organizations page: it opens the Salesforce login page.';
 
 /**
+ * The users an import from the CLI is told to bring in: written as the CLI
+ * writes a username (`sfUsernameSchema`'s characters), none twice over, and
+ * no more than a list to choose from can hold.
+ */
+const importUsernamesSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .regex(/^[\w.@+-]+$/, 'a username is written like an email address')
+      .refine((username) => !username.startsWith('-'), 'a username never starts with a dash'),
+  )
+  .min(1)
+  .max(200)
+  .transform((usernames) => [...new Set(usernames)]);
+
+/** What an import of one org of the CLI ended on: the org saved, or why none was. */
+export type CliOrgImport = { org: SalesforceOrg } | { error: string };
+
+/**
+ * An org an import left out, named as the CLI's files name it when the CLI's
+ * answer named it by nothing the user reads: a user it no longer holds comes
+ * back with neither alias nor Organization Id.
+ */
+function namedFromFiles(
+  org: SfdxUnreadableOrg,
+  onFile: readonly CliOrgOnFile[],
+): SfdxUnreadableOrg {
+  if (org.alias || org.orgId) return org;
+  const file = onFile.find((entry) => entry.username.toLowerCase() === org.username.toLowerCase());
+  if (!file) return org;
+  return { ...org, orgId: file.orgId, ...(file.alias !== undefined ? { alias: file.alias } : {}) };
+}
+
+/**
  * Domain handler for org-related webview-to-extension messages.
  *
  * Routes org:* message types to org listing, connection (sfdx import,
@@ -109,6 +149,7 @@ export class OrgHandler implements DomainHandler {
   private readonly browser: ExternalBrowserAdapter;
   private readonly deviceLogin: DeviceLogin;
   private readonly countCliOrgs: () => Promise<number>;
+  private readonly listCliOrgs: () => Promise<CliOrgOnFile[]>;
   private readonly connectTo: NonNullable<OrgHandlerServices['connectTo']>;
   private readonly readSandboxTypes: NonNullable<OrgHandlerServices['readSandboxTypes']>;
 
@@ -129,6 +170,7 @@ export class OrgHandler implements DomainHandler {
     this.browser = services.browser ?? new ExternalBrowserAdapter();
     this.deviceLogin = services.deviceLogin ?? new DeviceLogin();
     this.countCliOrgs = services.countCliOrgs ?? (() => countCliOrgs(homedir()));
+    this.listCliOrgs = services.listCliOrgs ?? (async () => deps.sfdxBridge.listOrgsOnFile());
     this.connectTo = services.connectTo ?? ((session) => sessionConnection(session));
     this.readSandboxTypes =
       services.readSandboxTypes ??
@@ -264,7 +306,7 @@ export class OrgHandler implements DomainHandler {
 
     switch (payload.authMethod) {
       case 'sfdx_import':
-        await this.handleSfdxImport(msg);
+        await this.handleSfdxImport(msg, (parsed as { usernames?: unknown }).usernames);
         break;
       case 'usernamePassword':
         await this.handleUsernamePassword(msg, payload);
@@ -334,8 +376,38 @@ export class OrgHandler implements DomainHandler {
     this.deps.log(`[TX] ${statusMsg.type} id=${statusMsg.id}`);
   }
 
-  private async handleSfdxImport(msg: InboundRequest): Promise<void> {
+  /**
+   * Import orgs from the CLI: those of `usernames` when the page names them,
+   * else every org it lists — but only while it holds one org or none.
+   *
+   * One click brought in every org of the CLI, production orgs included,
+   * which the first view then called one by one. A CLI that holds more than
+   * one org is answered instead with the list to choose from (`org:cli-orgs`,
+   * read from its files: no process, no org called), and nothing is imported
+   * until the page names the orgs ticked. Those are found with an `sf org
+   * display` each, which calls that org and no other.
+   */
+  private async handleSfdxImport(msg: InboundRequest, usernames: unknown): Promise<void> {
+    let chosen: string[] | undefined;
+    if (usernames !== undefined) {
+      const parsed = importUsernamesSchema.safeParse(usernames);
+      if (!parsed.success) {
+        this.failConnect(
+          msg,
+          `The orgs to import are not usernames: ${parsed.error.issues[0]?.message ?? 'invalid'}.`,
+          'INVALID_PAYLOAD',
+        );
+        return;
+      }
+      chosen = parsed.data;
+    }
     try {
+      const onFile = await this.listCliOrgs().catch((): CliOrgOnFile[] => []);
+      if (chosen === undefined && onFile.length > 1) {
+        this.askWhichCliOrgs(msg, onFile);
+        return;
+      }
+
       const available = await this.deps.sfdxBridge.isCliAvailable();
       if (!available) {
         this.notifyCliMissing('Importing orgs from the CLI needs it.');
@@ -344,9 +416,13 @@ export class OrgHandler implements DomainHandler {
       }
 
       const unreadable: SfdxUnreadableOrg[] = [];
-      const results = await this.deps.sfdxBridge.listOrgs((org) => {
-        unreadable.push(org);
-      });
+      const leftOut = (org: SfdxUnreadableOrg): void => {
+        unreadable.push(namedFromFiles(org, onFile));
+      };
+      const results =
+        chosen === undefined
+          ? await this.deps.sfdxBridge.listOrgs(leftOut)
+          : await this.deps.sfdxBridge.findOrgs(chosen, leftOut);
       if (results.length === 0 && unreadable.length > 0) {
         const message = this.reportUnreadable(unreadable);
         sendNotification(this.deps, 'error', 'Import Failed', message);
@@ -396,6 +472,62 @@ export class OrgHandler implements DomainHandler {
       this.deps.log(`[ERR] org:sfdx-import: ${message}`);
       sendNotification(this.deps, 'error', 'Import Failed', message);
       this.failConnect(msg, message, 'SFDX_IMPORT_FAILED');
+    }
+  }
+
+  /**
+   * Answer an import the page named no org for, from a CLI that holds more
+   * than one, with the orgs to choose from: nothing is imported.
+   */
+  private askWhichCliOrgs(msg: InboundRequest, onFile: readonly CliOrgOnFile[]): void {
+    const held = registeredIn(this.deps.orgManager.getAllOrgs());
+    const orgs: CliOrgChoice[] = onFile.map((org) => ({
+      username: org.username,
+      ...(org.alias !== undefined ? { alias: org.alias } : {}),
+      host: org.host,
+      presumed: org.presumed,
+      registered: held(org),
+    }));
+    this.deps.log(
+      `[INFO] org:import: the Salesforce CLI holds ${orgs.length} orgs; asked which to import`,
+    );
+    const response = buildResponse(this.deps, msg, 'org:cli-orgs', { orgs });
+    this.deps.broker.postToWebview(response);
+    this.deps.log(`[TX] ${response.type} id=${response.id}`);
+  }
+
+  /**
+   * Import the org of one user of the CLI, and no other, for the launcher's
+   * "New in your CLI" line, which only its click starts: found with an `sf
+   * org display` of that user, saved as an import saves one, the panels told.
+   *
+   * @returns The org as saved — typed by what it says it is — or why none was.
+   */
+  async importCliOrg(username: string): Promise<CliOrgImport> {
+    const parsed = importUsernamesSchema.safeParse([username]);
+    if (!parsed.success) return { error: `Not a username: "${username}".` };
+    try {
+      if (!(await this.deps.sfdxBridge.isCliAvailable())) return { error: SF_CLI_MISSING_MESSAGE };
+      const unreadable: SfdxUnreadableOrg[] = [];
+      const [found] = await this.deps.sfdxBridge.findOrgs(parsed.data, (org) => {
+        unreadable.push(org);
+      });
+      if (!found) {
+        return {
+          error:
+            unreadable.length > 0
+              ? this.reportUnreadable(unreadable)
+              : 'The Salesforce CLI did not show this org.',
+        };
+      }
+      const [savedId] = await this.saveImported([found]);
+      this.syncOrgState();
+      this.deps.log(`[INFO] org:import: ${orgDisplayName(found.org)} imported from the launcher`);
+      return { org: this.deps.orgManager.getOrg(savedId as UUID) ?? found.org };
+    } catch (err: unknown) {
+      const message = extractErrorMessage(err);
+      this.deps.log(`[ERR] org:import: ${message}`);
+      return { error: message };
     }
   }
 

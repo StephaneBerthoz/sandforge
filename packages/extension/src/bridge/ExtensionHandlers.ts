@@ -44,7 +44,7 @@ import type {
   RecoveryProgressSource,
 } from '../modules/recovery/recoveryProgress.js';
 import { RecoveryHandler } from './handlers/RecoveryHandler.js';
-import { OrgHandler } from './handlers/OrgHandler.js';
+import { OrgHandler, type CliOrgImport } from './handlers/OrgHandler.js';
 import { SettingsHandler } from './handlers/SettingsHandler.js';
 import { MonitorOpsHandler } from './handlers/MonitorOpsHandler.js';
 import { SeedOpsHandler } from './handlers/SeedOpsHandler.js';
@@ -859,6 +859,14 @@ export class ExtensionHandlers {
         sandboxRefreshes: this.refreshDetector,
       }),
     );
+  }
+
+  /**
+   * Import the org of one user of the Salesforce CLI, and no other: the side
+   * bar's "New in your CLI" line, on its click.
+   */
+  importCliOrg(username: string): Promise<CliOrgImport> {
+    return this.orgHandler.importCliOrg(username);
   }
 
   /**

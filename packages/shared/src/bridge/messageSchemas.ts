@@ -60,6 +60,8 @@ const OrgMessages = [
   // Whether the CLI answers and how many orgs it holds, asked as Organizations opens.
   msg('org:cli-status'),
   msg('org:cli-status:response'),
+  // The CLI's orgs to choose from, answering an import that named none.
+  msg('org:cli-orgs'),
   // Whether the org's user may assign permission sets, for a mute no read planned.
   msg('org:assign-right'),
   msg('org:assign-right:response'),

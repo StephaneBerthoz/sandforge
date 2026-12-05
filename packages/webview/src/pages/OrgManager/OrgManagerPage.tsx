@@ -12,7 +12,13 @@ import {
   ChevronDown,
   CheckCircle,
 } from 'lucide-react';
-import type { SalesforceOrg, AuthMethod, BaseMessage, OrgDeviceCode } from '@sandforge/shared';
+import type {
+  SalesforceOrg,
+  AuthMethod,
+  BaseMessage,
+  CliOrgChoice,
+  OrgDeviceCode,
+} from '@sandforge/shared';
 import {
   SF_CLI_INSTALL_URL,
   SF_CLI_MISSING_MESSAGE,
@@ -44,6 +50,7 @@ import { canFill, orgToFill } from '../../utils/orgToFill';
 import { fillIntentOf } from '../../navigation/heroFor';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { useRecoveryLeads } from '../Home/useRecoveryLeads';
+import { CliOrgPicker, cliOrgChoicesOf } from '../../components/org/CliOrgPicker';
 
 /** What the inline connect form submits for a new org. */
 interface ConnectOrgPayload {
@@ -57,6 +64,8 @@ interface ConnectOrgPayload {
   clientId?: string;
   /** JWT: the private key file's path, which the host hands to the CLI unopened. */
   jwtKeyFile?: string;
+  /** An import from the CLI: the users whose orgs were ticked, and no other. */
+  usernames?: string[];
 }
 
 /**
@@ -362,6 +371,13 @@ export const OrgManagerPage: React.FC = () => {
   const [checkpointsWithOrg, setCheckpointsWithOrg] = useState<string[]>([]);
   /** The number of the disconnection asked now: what its lists report is read against it. */
   const [disconnectAsked, setDisconnectAsked] = useState(0);
+  /**
+   * The orgs of the CLI to tick before an import, as the host listed them in
+   * answer to one that named none; null when no list is open.
+   */
+  const [cliChoice, setCliChoice] = useState<CliOrgChoice[] | null>(null);
+  /** The CLI import button: the focus goes back to it when the list is cancelled. */
+  const importButtonRef = useRef<HTMLButtonElement>(null);
 
   // Inline form state
   const [alias, setAlias] = useState('');
@@ -498,7 +514,10 @@ export const OrgManagerPage: React.FC = () => {
         securityToken: payload.securityToken,
         clientId: payload.clientId,
         jwtKeyFile: payload.jwtKeyFile,
+        ...(payload.usernames !== undefined ? { usernames: payload.usernames } : {}),
       };
+      // A list to choose from is let go once anything else starts.
+      setCliChoice(null);
       firstConnectRef.current = useOrgStore
         .getState()
         .orgs.every((org) => org.status !== 'connected');
@@ -564,6 +583,18 @@ export const OrgManagerPage: React.FC = () => {
       ? deviceCode.code
       : null;
 
+  // An import that named no org, from a CLI that holds more than one, is
+  // answered with the list to tick: nothing was imported, and the request
+  // ends here. Only the answer to this page's own request opens it.
+  const connectRequestId = connectMutation.requestId;
+  useMessageListener('org:cli-orgs', (message: BaseMessage) => {
+    if (!connectRequestId || message.correlationId !== connectRequestId) return;
+    const listed = cliOrgChoicesOf((message as BaseMessage & { payload?: unknown }).payload);
+    if (!listed) return;
+    connectReset();
+    setCliChoice(listed);
+  });
+
   // The code panel replaces the form, the button with focus included; when it
   // goes — cancelled, refused or expired — focus returns to the button that
   // starts a new attempt instead of falling to the page.
@@ -600,6 +631,7 @@ export const OrgManagerPage: React.FC = () => {
         return;
       }
       resetForm();
+      setCliChoice(null);
 
       // Methods that trigger immediately
       if (card.method === 'sfdx_import') {
@@ -667,13 +699,19 @@ export const OrgManagerPage: React.FC = () => {
         : t('org.connect');
 
   // An expired or failed org used to show its badge and nothing else. Reconnect
-  // replays the method it was added with: a CLI import runs again, a browser or
-  // password login reopens its form with the alias — and the username — filled
-  // in. The password is never kept, so it is typed again.
+  // replays the method it was added with: a CLI import of that org, a browser
+  // or password login reopens its form with the alias — and the username —
+  // filled in. The password is never kept, so it is typed again. The import
+  // brought in every org of the CLI to reconnect one: it names that org's user.
   const handleReconnect = useCallback(
     (org: SalesforceOrg) => {
       if (org.authMethod === 'sfdx_import') {
-        handleConnect({ alias: '', authMethod: 'sfdx_import', loginUrl: '' });
+        handleConnect({
+          alias: '',
+          authMethod: 'sfdx_import',
+          loginUrl: '',
+          usernames: [org.username],
+        });
         return;
       }
       // The form it reopens replaces a device code still waiting, if any.
@@ -857,6 +895,7 @@ export const OrgManagerPage: React.FC = () => {
             return (
               <button
                 key={card.method}
+                ref={card.method === 'sfdx_import' ? importButtonRef : undefined}
                 className={cn(
                   'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium',
                   'border transition-all',
@@ -978,6 +1017,21 @@ export const OrgManagerPage: React.FC = () => {
         )}
 
         {/* Inline form — expands when a method with form is selected */}
+        {/* The CLI's orgs to tick: an import named none, and the CLI holds
+            more than one. Nothing is imported before Import. */}
+        {cliChoice && (
+          <CliOrgPicker
+            orgs={cliChoice}
+            onImport={(usernames) =>
+              handleConnect({ alias: '', authMethod: 'sfdx_import', loginUrl: '', usernames })
+            }
+            onCancel={() => {
+              setCliChoice(null);
+              importButtonRef.current?.focus();
+            }}
+          />
+        )}
+
         {activeMethod && activeMethod !== 'sfdx_import' && (
           <div
             className="border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-3"

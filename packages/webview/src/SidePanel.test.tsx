@@ -415,6 +415,42 @@ describe('SidePanel', () => {
     });
   });
 
+  describe('an org new in the CLI', () => {
+    const NEW_ORG = { username: 'scratch@acme.test', name: 'feature-x', presumed: 'scratch' };
+
+    it('is named under the org switcher once an org is registered, and nothing is imported unasked', () => {
+      render(<SidePanel />);
+      deliverOrgs([mockOrg], 'org-1');
+      fromExtension({ type: 'sidebar:newCliOrgs', payload: { orgs: [NEW_ORG] } });
+
+      const line = screen.getByTestId('sidepanel-new-cli-org');
+      expect(line).toHaveTextContent('feature-x');
+      // Under the switcher, above the hero.
+      expect(
+        screen.getByTestId('sidepanel-org').compareDocumentPosition(line) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(mockPostMessage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'sidebar:importCliOrg' }),
+      );
+
+      fireEvent.click(screen.getByTestId('sidepanel-new-cli-org-import'));
+      expect(mockPostMessage).toHaveBeenCalledWith({
+        type: 'sidebar:importCliOrg',
+        payload: { username: 'scratch@acme.test' },
+      });
+    });
+
+    it('is not named while no org is registered: the first card offers the import', () => {
+      render(<SidePanel />);
+      deliverOrgs([]);
+      fromExtension({ type: 'sidebar:newCliOrgs', payload: { orgs: [NEW_ORG] } });
+
+      expect(screen.getByTestId('sidepanel-first-org')).toBeInTheDocument();
+      expect(screen.queryByTestId('sidepanel-new-cli-org')).toBeNull();
+    });
+  });
+
   describe('with no org registered', () => {
     it('leads with a card to connect the first org, in place of the hero', () => {
       render(<SidePanel />);

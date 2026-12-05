@@ -37,7 +37,46 @@ export interface OrgConnectRequest extends BaseMessage {
      * `sf org login jwt` and never opens the file.
      */
     jwtKeyFile?: string;
+    /**
+     * An import from the CLI: the users whose orgs to import, and no other.
+     * Without it, a CLI that holds more than one org is not imported from: the
+     * host answers with `org:cli-orgs`, the list to choose from.
+     */
+    usernames?: string[];
   };
+}
+
+/**
+ * What an org the Salesforce CLI holds is taken for before SandForge asks it:
+ * read from the CLI's file of the org and the shape of its host. Production
+ * when neither says otherwise. Only the box an import starts ticked follows
+ * it; the type the org is registered with is read from the org itself.
+ */
+export type CliOrgPresumedKind = 'scratch' | 'sandbox' | 'developer' | 'production';
+
+/** One org of the Salesforce CLI, as an import from it lists it to choose from. */
+export interface CliOrgChoice {
+  /** The user the import signs in as: one per org. */
+  username: string;
+  /** The CLI's alias of that user, when it has one. */
+  alias?: string;
+  /** The host of the org's instance, bare: no scheme, path or query. */
+  host: string;
+  presumed: CliOrgPresumedKind;
+  /** Whether SandForge already holds the org, by its Organization Id or this username. */
+  registered: boolean;
+}
+
+/**
+ * The answer, correlated to it, of an `org:connect` import from a CLI that
+ * holds more than one org and was not told which: nothing is imported, and the
+ * page lists these to choose from. Every org the CLI holds a file for, a
+ * scratch org past its date left out. An import used to bring in every org of
+ * the CLI at one click, production orgs included.
+ */
+export interface OrgCliOrgsMessage extends BaseMessage {
+  type: 'org:cli-orgs';
+  payload: { orgs: CliOrgChoice[] };
 }
 
 /**

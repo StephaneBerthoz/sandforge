@@ -2,10 +2,13 @@ import type * as vscode from 'vscode';
 import type {
   AuditAction,
   AuditOutcome,
+  CliOrgPresumedKind,
   OrgListResponse,
   RecoveryProgress,
+  SalesforceOrg,
 } from '@sandforge/shared';
-import { sidepanelLocaleSubset } from '@sandforge/shared';
+import { isDevelopmentOrg, orgDisplayName, sidepanelLocaleSubset } from '@sandforge/shared';
+import { registeredIn, type CliOrgOnFile } from '../core/connection/sfCliOrgs.js';
 import { join } from 'node:path';
 import { buildWebviewHtml } from './webviewHtml';
 import { LANDING_COMMAND, SIDEBAR_ROUTE_COMMANDS } from '../composition/moduleCommands';
@@ -61,6 +64,29 @@ export interface SidebarAfterRefreshSource {
   list(): RecoveryProgress[];
   /** Calls `listener` each time the list may have changed; the returned object stops the calls. */
   onDidChange(listener: () => void): { dispose(): void };
+}
+
+/**
+ * An org of the Salesforce CLI that SandForge does not hold, as the
+ * launcher's "New in your CLI" line names it: by its alias, else its
+ * Organization Id, never its username alone (`orgDisplayName`).
+ */
+export interface SidebarNewCliOrg {
+  /** The user its import signs in as: what the line's click sends back. */
+  username: string;
+  name: string;
+  presumed: Exclude<CliOrgPresumedKind, 'production'>;
+}
+
+/** What the launcher reaches of the Salesforce CLI for its "New in your CLI" line. */
+export interface SidebarCliOrgSource {
+  /** The orgs the CLI holds, read from its files: no process, no org called. */
+  list(): Promise<readonly CliOrgOnFile[]>;
+  /**
+   * Import the org of one user, and no other, as the Organizations page
+   * imports one: the org as saved, or why none was.
+   */
+  importOne(username: string): Promise<{ org: SalesforceOrg } | { error: string }>;
 }
 
 /** What {@link sidebarAfterRefreshSource} reads. */
@@ -143,6 +169,32 @@ export type SidebarOutboundMessage =
       payload: { orgId: string; run?: SidebarLastRun };
     }
   | {
+      type: 'sidebar:newCliOrgs';
+      /**
+       * The orgs of the CLI SandForge does not hold, taken for a scratch org,
+       * a sandbox or a Developer Edition, newest written first: told with the
+       * org list once one org is registered, and after each import from the
+       * line. A scratch org past its date is not among them.
+       */
+      payload: { orgs: SidebarNewCliOrg[] };
+    }
+  | {
+      type: 'sidebar:cliOrgImported';
+      /**
+       * How the line's import of `username` ended: the org saved, and whether
+       * Seed opened on its fill — not on an org that said it is a production
+       * org —; or why nothing was imported, `notNew` when the org was no
+       * longer a new one of the CLI.
+       */
+      payload: {
+        username: string;
+        orgId?: string;
+        filling?: boolean;
+        error?: string;
+        notNew?: true;
+      };
+    }
+  | {
       type: 'sidebar:afterRefresh';
       /**
        * Every registered sandbox whose refresh was noticed and whose way back
@@ -208,6 +260,8 @@ export class SidebarViewProvider {
   private lastCheckpointOrg?: string;
   /** Listening to the refreshed sandboxes' progress, for as long as the provider lives. */
   private afterRefreshSubscription?: { dispose(): void };
+  /** Whether an import from the "New in your CLI" line is running: a second click waits for it. */
+  private importingCliOrg = false;
 
   constructor(
     private extensionUri: vscode.Uri,
@@ -252,6 +306,11 @@ export class SidebarViewProvider {
      * in flight.
      */
     private lastRunGetter?: (orgId: string) => SidebarLastRun | undefined,
+    /**
+     * The orgs of the Salesforce CLI and the import of one of them: the
+     * launcher's "New in your CLI" line, once an org is registered.
+     */
+    private cliOrgSource?: SidebarCliOrgSource,
   ) {
     this.afterRefreshSubscription = afterRefreshSource?.onDidChange(() => this.tellAfterRefresh());
   }
@@ -353,6 +412,9 @@ export class SidebarViewProvider {
             .then((count) => this.postMessage({ type: 'sidebar:cliOrgs', payload: { count } }))
             .catch(() => undefined);
         }
+        // Once an org is registered: the orgs of the CLI it does not hold yet,
+        // for the "New in your CLI" line. Nothing is imported here.
+        if (orgs.length > 0) void this.tellNewCliOrgs();
         // The view is recreated at every reveal: the hero is told again with
         // the orgs it reads the list against.
         this.tellAfterRefresh();
@@ -393,6 +455,15 @@ export class SidebarViewProvider {
             run = undefined;
           }
           this.postMessage({ type: 'sidebar:lastRun', payload: run ? { orgId, run } : { orgId } });
+        }
+      }
+
+      // The click on "Import and fill" of the "New in your CLI" line: the
+      // only thing that imports an org from it.
+      if (type === 'sidebar:importCliOrg') {
+        const username = payload?.username;
+        if (typeof username === 'string' && username !== '') {
+          void this.importNewCliOrg(username);
         }
       }
 
@@ -449,6 +520,97 @@ export class SidebarViewProvider {
       return;
     }
     this.postMessage({ type: 'sidebar:afterRefresh', payload: list });
+  }
+
+  /**
+   * The orgs of the CLI SandForge does not hold — by Organization Id or by
+   * username — taken for a scratch org, a sandbox or a Developer Edition,
+   * newest written first. An org taken for production is left out: the line
+   * fills what it imports, and a production org is never offered a fill.
+   */
+  private async newCliOrgs(): Promise<SidebarNewCliOrg[]> {
+    const source = this.cliOrgSource;
+    if (!source) return [];
+    const held = registeredIn(this.orgGetter?.() ?? []);
+    return (await source.list()).flatMap((org) =>
+      org.presumed === 'production' || held(org)
+        ? []
+        : [
+            {
+              username: org.username,
+              name: orgDisplayName(org, org.orgId),
+              presumed: org.presumed,
+            },
+          ],
+    );
+  }
+
+  /** Tell the shown view the orgs of the CLI it may import; a list that cannot be read tells nothing. */
+  private async tellNewCliOrgs(): Promise<void> {
+    if (!this.cliOrgSource || !this.view) return;
+    let orgs: SidebarNewCliOrg[];
+    try {
+      orgs = await this.newCliOrgs();
+    } catch {
+      return;
+    }
+    this.postMessage({ type: 'sidebar:newCliOrgs', payload: { orgs } });
+  }
+
+  /**
+   * Import the org of `username` from the "New in your CLI" line, then open
+   * Seed on its fill. Only an org the line may offer is imported: one the CLI
+   * still holds, that SandForge does not, taken for a scratch org, a sandbox
+   * or a Developer Edition — whatever the click names. The org is selected
+   * everywhere once saved; Seed opens on it only when it is one to fill by
+   * what it said it is, never on a production org.
+   */
+  private async importNewCliOrg(username: string): Promise<void> {
+    const source = this.cliOrgSource;
+    if (!source || this.importingCliOrg) return;
+    this.importingCliOrg = true;
+    try {
+      const offered = (await this.newCliOrgs()).some((org) => org.username === username);
+      if (!offered) {
+        this.postMessage({ type: 'sidebar:cliOrgImported', payload: { username, notNew: true } });
+        return;
+      }
+      const outcome = await source.importOne(username);
+      if ('error' in outcome) {
+        this.postMessage({
+          type: 'sidebar:cliOrgImported',
+          payload: { username, error: outcome.error },
+        });
+        return;
+      }
+      const { org } = outcome;
+      this.onOrgSelected?.(org.id);
+      if (this.orgGetter) {
+        this.postMessage({
+          type: 'org:list:response',
+          payload: { orgs: this.orgGetter(), selectedOrgId: org.id },
+        });
+      }
+      const filling = org.status === 'connected' && isDevelopmentOrg(org);
+      this.postMessage({
+        type: 'sidebar:cliOrgImported',
+        payload: { username, orgId: org.id, filling },
+      });
+      if (filling) {
+        void this.executeCommand(SIDEBAR_ROUTE_COMMANDS.seed ?? LANDING_COMMAND, {
+          seedMode: 'fill',
+          targetOrgId: org.id,
+        });
+      }
+    } catch (err: unknown) {
+      this.postMessage({
+        type: 'sidebar:cliOrgImported',
+        payload: { username, error: extractErrorMessage(err) },
+      });
+    } finally {
+      this.importingCliOrg = false;
+      await this.tellNewCliOrgs();
+    }
   }
 
   /**

@@ -21,7 +21,9 @@ import {
 } from './sfEnvironment.js';
 import type { SfLocation } from './sfEnvironment.js';
 import { readOutputFiles } from './sfOutputFiles.js';
+import { homedir } from 'node:os';
 import { logger } from '../../logger.js';
+import { listCliOrgs, type CliOrgOnFile } from './sfCliOrgs.js';
 import { proxiedConnection } from './proxiedConnection.js';
 
 const MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
@@ -696,6 +698,9 @@ export interface SfdxUnreadableOrg {
   why?: 'noToken' | 'notConnected';
 }
 
+/** What looking one user up found: its org, or why it is left out. */
+type OrgLookUp = { found: SfdxImportResult } | { unreadable: SfdxUnreadableOrg };
+
 /** Run `tasks` with at most `limit` in flight; the results come back in the tasks' order. */
 async function inPool<T>(tasks: ReadonlyArray<() => Promise<T>>, limit: number): Promise<T[]> {
   const results = new Array<T>(tasks.length);
@@ -753,11 +758,23 @@ export class SfdxBridge {
    *   expired session with.
    * @param readKind - Asks the org {@link findOrg} found what it is; by
    *   default, its Organization record.
+   * @param homeDir - The home directory whose `.sfdx` folder the CLI keeps
+   *   its orgs in; the user's own by default.
    */
   constructor(
     private readonly readToken: CliTokenReader = refreshTokenViaCli,
     private readonly readKind: OrgKindReader = readKindFromTheOrg,
+    private readonly homeDir: () => string = homedir,
   ) {}
+
+  /**
+   * The orgs the CLI holds, read from its own files (`listCliOrgs`): no
+   * process is started and no org is called. What an import lists to choose
+   * from. Never throws.
+   */
+  async listOrgsOnFile(): Promise<CliOrgOnFile[]> {
+    return listCliOrgs(this.homeDir());
+  }
 
   /**
    * The first line `sf --version` last printed here, '' when it printed
@@ -872,6 +889,73 @@ export class SfdxBridge {
       );
     }
     return this.mapToSalesforceOrg(await this.typedByTheOrg(entry));
+  }
+
+  /**
+   * The orgs of `usernames`, each found as {@link findOrg} finds one — its own
+   * `sf org display`, which calls that org and no other — in the order asked,
+   * one per org. An import of the orgs a user ticked runs on it: `sf org
+   * list`, which {@link listOrgs} reads, calls every org the CLI holds, those
+   * left unticked included.
+   *
+   * One display at a time: each starts a Node process of the CLI's, and a
+   * user ticks a few orgs, not dozens.
+   *
+   * A user the CLI does not hold, cannot reach — a scratch org past its date
+   * among them — or gives no token for is left out and reported, as
+   * {@link listOrgs} reports one, with the CLI's words.
+   *
+   * @param onUnreadable - Told of each user left out, and why.
+   */
+  async findOrgs(
+    usernames: readonly string[],
+    onUnreadable?: (org: SfdxUnreadableOrg) => void,
+  ): Promise<SfdxImportResult[]> {
+    const outcomes: OrgLookUp[] = [];
+    for (const username of usernames) outcomes.push(await this.lookUpOrg(username));
+    const found: SfdxImportResult[] = [];
+    const orgIds = new Set<string>();
+    for (const outcome of outcomes) {
+      if ('unreadable' in outcome) {
+        onUnreadable?.(outcome.unreadable);
+      } else if (!orgIds.has(outcome.found.org.orgId)) {
+        orgIds.add(outcome.found.org.orgId);
+        found.push(outcome.found);
+      }
+    }
+    return found;
+  }
+
+  /** {@link findOrg} of one user, or why it found nothing, said as an import reports it. */
+  private async lookUpOrg(username: string): Promise<OrgLookUp> {
+    const leftOut = (
+      reason: string,
+      why: SfdxUnreadableOrg['why'],
+      entry?: SfdxOrgEntry,
+    ): { unreadable: SfdxUnreadableOrg } => ({
+      unreadable: {
+        username: entry?.username ?? username,
+        ...(entry?.alias ? { alias: entry.alias } : {}),
+        orgId: entry?.orgId ?? '',
+        reason,
+        why,
+      },
+    });
+    let shown: SfdxOrgEntry | undefined;
+    try {
+      shown = await this.displayOrg(username);
+    } catch (err: unknown) {
+      return leftOut(extractErrorMessage(err), 'notConnected');
+    }
+    if (!shown) return leftOut('the Salesforce CLI no longer holds this user', 'notConnected');
+    if (!isUsable(shown)) return leftOut(notUsableReason(shown), 'notConnected', shown);
+    let entry: SfdxOrgEntry;
+    try {
+      entry = await this.withUsableToken(shown);
+    } catch (err: unknown) {
+      return leftOut(extractErrorMessage(err), 'noToken', shown);
+    }
+    return { found: this.mapToSalesforceOrg(await this.typedByTheOrg(entry)) };
   }
 
   /**

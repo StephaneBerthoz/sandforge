@@ -268,6 +268,14 @@
       "reading": "Waiting for the list of this org's backups and checkpoints kept on this machine.",
       "backupsUnread": "This org's DataOps backups kept on this machine could not be listed: disconnecting keeps them, and no page lists them once the org is gone.",
       "checkpointsUnread": "This org's checkpoints kept on this machine could not be listed: disconnecting keeps them, and the Checkpoints page no longer lists them once the org is gone."
+    },
+    "import": {
+      "title": "Choose the orgs to import",
+      "desc_one": "The Salesforce CLI holds {{count}} org. Orgs that look like production start unticked: SandForge writes data to the orgs it holds. Each org's real type is read from it as it is imported.",
+      "desc_other": "The Salesforce CLI holds {{count}} orgs. Orgs that look like production start unticked: SandForge writes data to the orgs it holds. Each org's real type is read from it as it is imported.",
+      "registered": "Already in SandForge",
+      "submit_one": "Import {{count}} org",
+      "submit_other": "Import {{count}} orgs"
     }
   },
   "monitor": {
@@ -6912,6 +6920,15 @@
     "copy": {
       "title": "{{alias}} holds production's data",
       "desc": "Mask it before you work in it: Back into service takes it there, step by step"
+    },
+    "newCliOrg": {
+      "title": "New in your CLI",
+      "importAndFill": "Import and fill",
+      "importing": "Importing {{name}}…",
+      "hint": "Imports this org alone, then opens Seed on it. Nothing is written until you start the fill.",
+      "notNow": "Not now: hide {{name}}",
+      "failed": "{{name}} was not imported: {{reason}}",
+      "notFilled": "{{name}} says it is a production org: imported and selected, not filled."
     }
   },
   "frozen": {
