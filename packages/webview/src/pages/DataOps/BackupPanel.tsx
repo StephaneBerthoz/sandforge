@@ -16,6 +16,7 @@ import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
 import { ProgressBar } from '../../components/ui/ProgressBar';
+import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { RunStopControl } from './RunStopControl';
 import { SliceSetRow } from './SliceSetRow';
@@ -712,6 +713,13 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                     {t('dataops.restoreSyncPartial')}
                   </p>
                 )}
+                {/* Taken as a user without View All Data: it holds what that user saw. */}
+                <ReadAsNotice
+                  readAs={backup.readAs}
+                  org={orgName ?? backup.orgId}
+                  testId={`backup-read-as-${backup.operationId}`}
+                  className="mt-2"
+                />
                 {/* A masking run's own: whether it left anything, read against it. */}
                 {backup.masking && orgId && (
                   <div className="mt-2">

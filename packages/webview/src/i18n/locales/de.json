@@ -10472,5 +10472,9 @@
       "seedCsv": "„Alles anonymisieren“ ist eingestellt, und der CSV-Upload anonymisiert nicht: Er schreibt die personenbezogenen Daten so, wie die Datei sie hält. Um sie zu anonymisieren, maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
       "realtime": "„Alles anonymisieren“ ist eingestellt, und eine Echtzeit-Sitzung anonymisiert nicht: Jede Änderung, die sie schreibt, trägt die personenbezogenen Daten so, wie die Quelle sie hält. Sobald die Sitzung gestoppt ist, maskieren Sie das Ziel in DataOps mit „Every personal field (automatic)“."
     }
+  },
+  "readAs": {
+    "bounded": "Der Benutzer, mit dem SandForge {{org}} liest, hat die Berechtigung View All Data nicht: Was dieser Benutzer nicht sieht, wird weder gezählt noch kopiert.",
+    "unread": "Berechtigungen nicht gelesen: Ob der Benutzer, mit dem SandForge {{org}} liest, die Berechtigung View All Data hat, ist nicht bekannt ({{reason}}). Ohne sie wird, was dieser Benutzer nicht sieht, weder gezählt noch kopiert."
   }
 }

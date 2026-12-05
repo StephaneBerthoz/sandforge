@@ -10472,5 +10472,9 @@
       "seedCsv": "Tout anonymiser est réglé, et l’import CSV n’anonymise pas : il écrit les données personnelles telles que le fichier les tient. Pour les anonymiser, masquez ensuite la cible dans DataOps avec Every personal field (automatic).",
       "realtime": "Tout anonymiser est réglé, et une session temps réel n’anonymise pas : chaque changement qu’elle écrit porte les données personnelles telles que la source les tient. Une fois la session arrêtée, masquez la cible dans DataOps avec Every personal field (automatic)."
     }
+  },
+  "readAs": {
+    "bounded": "L'utilisateur avec lequel SandForge lit {{org}} n'a pas l'autorisation View All Data : ce qu'il ne voit pas n'est ni compté ni copié.",
+    "unread": "Droits non lus : on ne sait pas si l'utilisateur avec lequel SandForge lit {{org}} a l'autorisation View All Data ({{reason}}). Sans elle, ce qu'il ne voit pas n'est ni compté ni copié."
   }
 }

@@ -58,6 +58,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'frozen',
     'howTo',
     'orgAutomation',
+    // Said of an extraction read as a user without View All Data.
+    'readAs',
     'runResults',
   ]),
   checkpoint: page(() => import('./pages/Checkpoint/CheckpointPage'), 'CheckpointPage', [
@@ -103,6 +105,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'errors',
     'howTo',
     'orgAutomation',
+    // Said of a backup taken as a user without View All Data.
+    'readAs',
     'runResults',
   ]),
   automation: page(() => import('./pages/Automation/AutomationPage'), 'AutomationPage', [
@@ -173,6 +177,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     // The line that names the integrations of a sandbox which still call production.
     'productionEndpoints',
     'quickSync',
+    // Said on Review of a source read as a user without View All Data.
+    'readAs',
     'runResults',
     'sync',
     // The name field and the button its Review saves with are Migration's

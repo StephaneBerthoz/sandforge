@@ -2105,10 +2105,12 @@ describe('DataOpsHandler', () => {
       );
 
       // One describe + one query per object: no rejected first attempt. The
-      // one other query asks which org the records came from.
+      // two others ask which org the records came from, and whether the user
+      // they were read as sees every record.
       expect(conn.query.mock.calls.map(([soql]) => soql)).toEqual([
         'SELECT Id, Name, Custom__c FROM Account',
         'SELECT Id FROM Organization',
+        'SELECT PermissionsViewAllData FROM UserPermissionAccess',
       ]);
       expect(conn.describe).toHaveBeenCalledTimes(1);
       // The columns are unchanged; no LIMIT, as the snapshot reads every page.

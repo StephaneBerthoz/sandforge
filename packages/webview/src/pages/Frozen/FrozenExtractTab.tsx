@@ -21,6 +21,7 @@ import { Card, CardBody } from '../../components/ui/Card';
 import { DataTable } from '../../components/ui/DataTable';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { OrgDropdown } from '../../components/ui/OrgDropdown';
+import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
 import { useFrozenMutation } from './useFrozenBridge';
 import { FrozenCoverageNotes } from './FrozenCoverageNotes';
 import { FrozenKeptWithoutARule } from './FrozenKeptWithoutARule';
@@ -875,6 +876,12 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
                   files: extractedFiles,
                 })}
               </p>
+              {/* Read as a user without View All Data: it holds what that user saw. */}
+              <ReadAsNotice
+                readAs={extractMutation.data.readAs}
+                org={sourceAlias}
+                testId="frozen-extract-read-as"
+              />
               <FrozenCoverageNotes
                 graph={extractMutation.data.manifest.coverage}
                 unboundedObjects={extractMutation.data.manifest.coverage?.unboundedObjects}

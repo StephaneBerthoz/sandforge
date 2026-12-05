@@ -2,12 +2,15 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   DATA_STORAGE_NOT_TOLD,
+  orgDisplayName,
   type SyncWriteCheck as WriteCheck,
   type SyncWriteOrder,
 } from '@sandforge/shared';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
 import { useAppStore } from '../../stores/useAppStore';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { formatNumber } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 import { storageCountedWords } from '../../utils/storageCounted';
@@ -47,6 +50,7 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
 }) => {
   const { t } = useTranslation();
   const navigate = useAppStore((s) => s.navigate);
+  const source = useOrgStore((s) => s.orgs.find((org) => org.id === pair?.sourceOrgId));
   if (!check && unread === undefined && !order) return null;
   const limitWords = (limit: 'SingleEmail' | 'DailyWorkflowEmails'): string =>
     limit === 'SingleEmail' ? t('common.emailLimit.single') : t('common.emailLimit.workflow');
@@ -117,6 +121,12 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                     .map(({ objectApiName, rows }) => `${objectApiName} ${formatNumber(rows)}`)
                     .join(', ')})`}
               </p>
+              {/* Read as a user without View All Data: the count is of what that user sees. */}
+              <ReadAsNotice
+                readAs={check.readAs}
+                org={orgDisplayName(source, pair?.sourceOrgId ?? '')}
+                testId="sync-write-check-read-as"
+              />
               {/* Under the count, as the command line says it: what follows it,
                   the storage, the requests and the emails, is measured on all
                   the run counts. Said below them, it spoke of nothing above. */}

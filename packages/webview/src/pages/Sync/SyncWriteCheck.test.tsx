@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useAppStore } from '../../stores/useAppStore';
-import { DATA_STORAGE_NOT_TOLD, type SyncWriteCheck } from '@sandforge/shared';
+import { useOrgStore } from '../../stores/useOrgStore';
+import { DATA_STORAGE_NOT_TOLD, type SalesforceOrg, type SyncWriteCheck } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { SyncAlreadyCopiedLine, SyncWriteCheckCard } from './SyncWriteCheck';
@@ -53,6 +54,36 @@ describe('SyncWriteCheckCard', () => {
     expect(screen.getByTestId('sync-write-check-verdict').textContent).toBe(
       'The run asks you before it writes.',
     );
+  });
+
+  it('says under the count that the source is read as a user without View All Data, naming it, and asks nothing more', () => {
+    useOrgStore.setState({
+      orgs: [
+        { id: 'org-src', alias: 'SRC-SB' } as SalesforceOrg,
+        { id: 'org-tgt', alias: 'TGT-SB' } as SalesforceOrg,
+      ],
+    });
+    render(
+      <SyncWriteCheckCard
+        check={{ ...PAST_EMAILS, readAs: { viewAllData: false } }}
+        pair={{ sourceOrgId: 'org-src', targetOrgId: 'org-tgt' }}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-write-check-read-as').textContent).toBe(
+      'The user SandForge reads SRC-SB as has no View All Data: what that user cannot see is ' +
+        'neither counted nor copied.',
+    );
+    expect(screen.getByTestId('sync-write-check-verdict').textContent).toBe(
+      'The run asks you before it writes.',
+    );
+    useOrgStore.setState({ orgs: [] });
+  });
+
+  it('says nothing of how the source is read when its user sees every record', () => {
+    render(<SyncWriteCheckCard check={{ ...PAST_EMAILS, readAs: { viewAllData: true } }} />);
+
+    expect(screen.queryByTestId('sync-write-check-read-as')).toBeNull();
   });
 
   it("says in the page's language that the target does not tell a Standard User its storage", async () => {

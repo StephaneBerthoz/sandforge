@@ -190,11 +190,17 @@ const contactDescribe = {
 /**
  * An org holding `rows` of Contact, read as Salesforce reads them: one
  * statement, its pages as large as `Sforce-Query-Options: batchSize` asks,
- * each but the last naming the next by `nextRecordsUrl`.
+ * each but the last naming the next by `nextRecordsUrl`. Its user holds View
+ * All Data unless told, as `UserPermissionAccess` answers it; `refused`, the
+ * org refuses that statement.
  */
 function pagedOrg(
   rows: Array<Record<string, unknown>>,
-  quirks: { failPage?: number; onPage?: (page: number) => void } = {},
+  quirks: {
+    failPage?: number;
+    onPage?: (page: number) => void;
+    viewAllData?: boolean | 'refused';
+  } = {},
 ) {
   let pagesServed = 0;
   const pageOf = (offset: number, options?: { headers?: Record<string, string> }) => {
@@ -218,6 +224,13 @@ function pagedOrg(
   };
   const query = vi.fn(async (soql: string, options?: { headers?: Record<string, string> }) => {
     if (soql === 'SELECT Id FROM Organization') return { records: [], done: true, totalSize: 0 };
+    if (soql === 'SELECT PermissionsViewAllData FROM UserPermissionAccess') {
+      const held = quirks.viewAllData ?? true;
+      if (held === 'refused') {
+        throw new Error("INVALID_TYPE: sObject type 'UserPermissionAccess' is not supported.");
+      }
+      return { records: [{ PermissionsViewAllData: held }], done: true, totalSize: 1 };
+    }
     return pageOf(0, options);
   });
   const queryMore = vi.fn(async (url: string, options?: { headers?: Record<string, string> }) =>
@@ -298,8 +311,11 @@ describe('DataOpsHandler backup record storage', () => {
 
       await handler.handle(backupMsg('bk-all'));
 
-      // One statement, no LIMIT, its pages the tier's 500 rows.
-      const [soql, options] = query.mock.calls[0];
+      // One statement, no LIMIT, its pages the tier's 500 rows: after the one
+      // that read who the backup reads the org as.
+      const reads = query.mock.calls.filter(([statement]) => statement.includes('FROM Contact'));
+      expect(reads).toHaveLength(1);
+      const [[soql, options]] = reads;
       expect(soql).toBe('SELECT Id, Name FROM Contact');
       expect(options?.headers).toEqual({ 'Sforce-Query-Options': 'batchSize=500' });
       expect(queryMore).toHaveBeenCalledTimes(2);
@@ -332,7 +348,8 @@ describe('DataOpsHandler backup record storage', () => {
 
       await handler.handle(backupMsg('bk-sandbox'));
 
-      expect(query.mock.calls[0][1]?.headers).toEqual({
+      const read = query.mock.calls.find(([statement]) => statement.includes('FROM Contact'));
+      expect(read?.[1]?.headers).toEqual({
         'Sforce-Query-Options': 'batchSize=2000',
       });
       expect(files.appended.map((a) => a.records)).toEqual([2_000, 2_000, 500]);
@@ -584,6 +601,151 @@ describe('DataOpsHandler backup record storage', () => {
       expect(String(postedOf(deps, 'dataops:error')[0]?.payload.message)).toBe(
         'The backup could not be written to disk: ENOSPC: no space left on device',
       );
+    });
+  });
+
+  describe('who the backup reads the org as', () => {
+    /** The backups of org-1, as the Backups tab lists them. */
+    async function listed(harness: Harness): Promise<Array<Record<string, unknown>>> {
+      await harness.handler.handle(
+        inboundRequest({
+          id: `list-${Date.now()}`,
+          type: 'backup:list',
+          timestamp: Date.now(),
+          payload: { orgId: 'org-1' },
+        } as BaseMessage),
+      );
+      const [result] = postedOf(harness.deps, 'backup:list:result').slice(-1);
+      return (result?.payload.backups ?? []) as Array<Record<string, unknown>>;
+    }
+
+    /** What the handler logged, line by line. */
+    const logged = (deps: HandlerDeps): string[] =>
+      vi.mocked(deps.log).mock.calls.map(([line]) => String(line));
+
+    /** The statements that asked the org for its user's View All Data. */
+    const permissionReads = (query: ReturnType<typeof vi.fn>): number =>
+      query.mock.calls.filter(([soql]) => String(soql).includes('UserPermissionAccess')).length;
+
+    it('keeps with the backup, lists and answers that the org was read as a user without View All Data, and takes it all the same', async () => {
+      const harness = createHarness();
+      const { handler, deps, config, files } = harness;
+      pagedOrg(contactsOf(3), { viewAllData: false });
+
+      await handler.handle(backupMsg('bk-bounded'));
+
+      expect(files.recordsIn('bk-bounded', 'Contact')).toEqual(contactsOf(3));
+      expect(postedOf(deps, 'dataops:error')).toEqual([]);
+      expect(config.get('backup:bk-bounded')).toMatchObject({
+        totalRecords: 3,
+        readAs: { viewAllData: false },
+      });
+      expect(postedOf(deps, 'dataops:backup:response')[0]?.payload).toMatchObject({
+        status: 'completed',
+        readAs: { viewAllData: false },
+      });
+      expect(logged(deps)).toContain(
+        '[INFO] backup bk-bounded: the user SandForge reads org-1 as has no View All Data: what ' +
+          'that user cannot see is neither counted nor copied',
+      );
+      expect(await listed(harness)).toEqual([
+        expect.objectContaining({ operationId: 'bk-bounded', readAs: { viewAllData: false } }),
+      ]);
+    });
+
+    it('keeps that a user with View All Data read it whole, and says nothing of it', async () => {
+      const harness = createHarness();
+      pagedOrg(contactsOf(3));
+
+      await harness.handler.handle(backupMsg('bk-whole'));
+
+      expect(harness.config.get('backup:bk-whole')).toMatchObject({
+        readAs: { viewAllData: true },
+      });
+      expect(logged(harness.deps).filter((line) => line.includes('View All Data'))).toEqual([]);
+      expect(await listed(harness)).toEqual([
+        expect.objectContaining({ operationId: 'bk-whole', readAs: { viewAllData: true } }),
+      ]);
+    });
+
+    it('says the permissions were not read when the org refuses the statement, and takes the backup all the same', async () => {
+      const { handler, deps, config, files } = createHarness();
+      pagedOrg(contactsOf(3), { viewAllData: 'refused' });
+
+      await handler.handle(backupMsg('bk-unread'));
+
+      const unread = "INVALID_TYPE: sObject type 'UserPermissionAccess' is not supported.";
+      expect(files.recordsIn('bk-unread', 'Contact')).toEqual(contactsOf(3));
+      expect(postedOf(deps, 'dataops:error')).toEqual([]);
+      expect(config.get('backup:bk-unread')).toMatchObject({ readAs: { unread } });
+      expect(postedOf(deps, 'dataops:backup:response')[0]?.payload).toMatchObject({
+        status: 'completed',
+        readAs: { unread },
+      });
+      expect(logged(deps)).toContain(
+        '[INFO] backup bk-unread: permissions not read: whether the user SandForge reads org-1 ' +
+          `as has View All Data is not known (${unread}); without it, what that user cannot see ` +
+          'is neither counted nor copied',
+      );
+    });
+
+    it('reads it once, as the backup holds its rows, and not for a backup cancelled before', async () => {
+      const { handler } = createHarness();
+      const { query } = pagedOrg(contactsOf(3), { viewAllData: false });
+
+      await handler.handle(backupMsg('bk-two', ['Contact', 'Lead']));
+
+      expect(permissionReads(query)).toBe(1);
+      expect(query.mock.calls.at(-2)?.[0]).toBe('SELECT Id FROM Organization');
+      expect(query.mock.calls.at(-1)?.[0]).toBe(
+        'SELECT PermissionsViewAllData FROM UserPermissionAccess',
+      );
+
+      // Stopped as its first object is read: nothing is kept, and nothing more is asked.
+      const cancelled = createHarness();
+      const registry = cancelled.deps.infraServices?.backgroundRegistry;
+      const stopped = pagedOrg(contactsOf(3), {
+        viewAllData: false,
+        onPage: () => registry?.abort('bk-stopped'),
+      });
+      await cancelled.handler.handle(backupMsg('bk-stopped', ['Contact', 'Lead']));
+      expect(cancelled.config.get('backup:bk-stopped')).toBeUndefined();
+      expect(permissionReads(stopped.query)).toBe(0);
+    });
+
+    it('keeps the mark with a backup whose read failed part-way', async () => {
+      const { handler, config } = createHarness();
+      pagedOrg(contactsOf(1_234), { failPage: 3, viewAllData: false });
+
+      await handler.handle(backupMsg('bk-fail-bounded'));
+
+      expect(config.get('backup:bk-fail-bounded')).toMatchObject({
+        status: 'failed',
+        readAs: { viewAllData: false },
+      });
+    });
+
+    it("reads it for a pipeline's Backup step, and not for a checkpoint's snapshot, whose guard refuses a user without it", async () => {
+      const { handler, config } = createHarness();
+      const { query } = pagedOrg(contactsOf(3), { viewAllData: false });
+
+      const step = await handler.backupForPipeline({
+        operationId: 'bk-step',
+        orgId: 'org-1',
+        objects: ['Contact'],
+      });
+      expect(step.readAs).toEqual({ viewAllData: false });
+      expect(config.get('backup:bk-step')).toMatchObject({ readAs: { viewAllData: false } });
+      expect(permissionReads(query)).toBe(1);
+
+      await handler.backupForPipeline({
+        operationId: 'bk-checkpoint',
+        orgId: 'org-1',
+        objects: ['Contact'],
+        origin: 'checkpoint',
+      });
+      expect(permissionReads(query)).toBe(1);
+      expect(config.get('backup:bk-checkpoint')).not.toHaveProperty('readAs');
     });
   });
 

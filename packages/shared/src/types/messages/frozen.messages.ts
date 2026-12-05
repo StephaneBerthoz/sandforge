@@ -1,4 +1,5 @@
 import type { BaseMessage } from './base.messages.js';
+import type { ReadAs } from '../common.types.js';
 import type {
   CheckpointOrgTier,
   CheckpointReplayChoices,
@@ -549,6 +550,11 @@ export interface FrozenExtractResponse extends BaseMessage {
     files: string[];
     recordCount: number;
     manifest: FrozenManifestInfo;
+    /**
+     * Whether the user the extraction read the source as held View All Data:
+     * without it, the dataset holds what that user saw.
+     */
+    readAs?: ReadAs;
   };
 }
 

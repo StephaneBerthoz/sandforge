@@ -5,6 +5,7 @@ import type {
   ApiName,
   CurrencyReplaced,
   PriceCurrencySettled,
+  ReadAs,
   RecordTypeGiven,
   SentAgainForALock,
   UncountedWrites,
@@ -1217,6 +1218,12 @@ export interface SyncWriteCheck {
    * refuses the run: its verdict alone said refused, with no reason.
    */
   checkpointUnread?: string;
+  /**
+   * Whether the user the run reads the source as holds View All Data, read
+   * once for the run: said beside what it counted, no part of its verdict.
+   * Absent where nothing read it.
+   */
+  readAs?: ReadAs;
 }
 
 /**

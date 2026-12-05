@@ -7,6 +7,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
+import { MemoryEmptyOrg } from '../../test/memoryEmptyOrg.js';
+import { readAsOnce } from '../../core/metadata/readAs.js';
 import { muteForRun, muteOrgOf } from '../forge/AutomationMuteLease.js';
 import {
   gateSyncWrite,
@@ -217,6 +219,56 @@ describe('measureSyncWrite', () => {
       verdict: 'writes',
     });
     expect(check.aboveRecords).toBeUndefined();
+  });
+
+  it('says beside what it counted that the source is read as a user without View All Data, and writes all the same', async () => {
+    const source = new MemoryEmptyOrg([], { viewAllData: false });
+    const gate = syncWriteGate(measures({ readAs: readAsOnce(source) }), {
+      policy: 'refuse',
+      org: 'TRAP',
+      orgTier: 'development',
+    });
+    const write = counted([{ objectApiName: 'Account', operation: 'insert', rows: 100 }]);
+
+    const check = await gate.measure(write);
+    const held = await gate.hold(write);
+
+    expect(check).toMatchObject({ readAs: { viewAllData: false }, verdict: 'writes' });
+    expect(held.check.readAs).toEqual({ viewAllData: false });
+    expect(held.answer.go).toBe(true);
+    // Read once for the gate, whatever measured the run.
+    expect(source.requestsSent()).toBe(1);
+  });
+
+  it('says how the source is read of a run that writes nothing too: what the user cannot see is not counted', async () => {
+    const { check } = await measureSyncWrite(
+      counted([{ objectApiName: 'Account', operation: 'insert', rows: 0 }]),
+      measures({ readAs: readAsOnce(new MemoryEmptyOrg([], { viewAllData: false })) }),
+    );
+
+    expect(check).toMatchObject({ total: 0, readAs: { viewAllData: false }, verdict: 'writes' });
+  });
+
+  it('says the permissions were not read when the read fails, and goes on as it would have', async () => {
+    const { check } = await measureSyncWrite(
+      counted([{ objectApiName: 'Account', operation: 'insert', rows: 100 }]),
+      measures({
+        readAs: async () => {
+          throw new Error('socket hang up');
+        },
+      }),
+    );
+
+    expect(check).toMatchObject({ readAs: { unread: 'socket hang up' }, verdict: 'writes' });
+  });
+
+  it('says nothing of how the source is read where nothing read it', async () => {
+    const { check } = await measureSyncWrite(
+      counted([{ objectApiName: 'Account', operation: 'insert', rows: 100 }]),
+      measures(),
+    );
+
+    expect(check).not.toHaveProperty('readAs');
   });
 
   it('counts what an update or an upsert may write over with the rest against the setting, and says it apart', async () => {

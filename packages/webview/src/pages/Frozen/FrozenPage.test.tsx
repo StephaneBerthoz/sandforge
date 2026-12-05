@@ -519,6 +519,23 @@ describe('FrozenPage', () => {
       expect(screen.getByTestId('frozen-extract-summary').textContent).toBe(
         '9 records frozen across 1 file',
       );
+      expect(screen.queryByTestId('frozen-extract-read-as')).toBeNull();
+    });
+
+    it('says under what it froze that the source was read as a user without View All Data', () => {
+      useFrozenStore.setState({ status: statusFixture(), selection: SELECTION });
+      mockData['frozen:extract'] = {
+        datasetDir: '/tmp/sas/dataset',
+        files: ['Case.json'],
+        recordCount: 9,
+        manifest: statusFixture().manifest,
+        readAs: { viewAllData: false },
+      };
+      render(<FrozenPage />);
+      expect(screen.getByTestId('frozen-extract-read-as').textContent).toBe(
+        'The user SandForge reads Dev as has no View All Data: what that user cannot see is ' +
+          'neither counted nor copied.',
+      );
     });
 
     it('names each axis and edge-case input by the header over its column, and shows an example in it', () => {

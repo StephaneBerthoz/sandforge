@@ -10472,5 +10472,9 @@
       "seedCsv": "Anonimizar tudo está ativado, e o Upload CSV não anonimiza: ele grava os dados pessoais como o arquivo os mantém. Para anonimizá-los, mascare o destino depois no DataOps com Every personal field (automatic).",
       "realtime": "Anonimizar tudo está ativado, e uma sessão em tempo real não anonimiza: cada alteração que ela grava leva os dados pessoais como a origem os mantém. Depois que a sessão parar, mascare o destino no DataOps com Every personal field (automatic)."
     }
+  },
+  "readAs": {
+    "bounded": "O usuário com o qual o SandForge lê {{org}} não tem a permissão View All Data: o que esse usuário não vê não é contado nem copiado.",
+    "unread": "Permissões não lidas: não se sabe se o usuário com o qual o SandForge lê {{org}} tem a permissão View All Data ({{reason}}). Sem ela, o que esse usuário não vê não é contado nem copiado."
   }
 }

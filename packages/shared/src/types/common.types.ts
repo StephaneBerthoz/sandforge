@@ -4,6 +4,16 @@ export type UUID = string;
 /** ISO 8601 date string */
 export type ISODateString = string;
 
+/**
+ * Whether the user a run reads an org as holds View All Data, as
+ * `UserPermissionAccess` answers for the user the connection acts as. Without
+ * it, the records the org's sharing hides from that user are neither counted
+ * nor copied, and the run says so beside what it read: never a refusal, as a
+ * read bounded to what one user sees is often the one wanted. `unread` says
+ * why the org did not answer; the run goes on all the same.
+ */
+export type ReadAs = { viewAllData: boolean } | { unread: string };
+
 /** Salesforce 15 or 18 character ID */
 export type SalesforceId = string;
 

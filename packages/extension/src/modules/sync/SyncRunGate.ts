@@ -25,6 +25,7 @@ import type {
   ForgeTargetAutomation,
   MutedAutomation,
   MutePlan,
+  ReadAs,
   RunCheckpointEstimate,
   RunCheckpointTaken,
   StillRunning,
@@ -102,6 +103,7 @@ import { FORGE_QUERY_MAX_RECORDS } from '../forge/queryAllPages.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { columnGroups, idsPerStatement } from '../../core/common/wideRead.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
+import { readAsSaid } from '../../core/metadata/readAs.js';
 import { sourceReadWhere } from './SyncDelta.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
 import {
@@ -598,6 +600,16 @@ export interface SyncWriteMeasures {
    * has left (`apiRequests.observeSkipped`). Absent from the panel's runs.
    */
   observe?: number;
+  /**
+   * Whether the user the run reads the source as holds View All Data, read
+   * once for the run (`readAsOnce`): carried on the check, said beside what
+   * the run counted, never a reason to ask or refuse — a read bounded to what
+   * one user sees is often the one wanted. A read that fails is said as
+   * permissions not read. It is a request to the source, whose own budget it
+   * takes, as the run's reads do: no part of the target's. Absent, nothing
+   * is read or said.
+   */
+  readAs?: () => Promise<ReadAs>;
 }
 
 /**
@@ -773,6 +785,9 @@ export async function measureSyncWrite(
   measures: SyncWriteMeasures,
 ): Promise<MeasuredSyncWrite> {
   const plan = syncWritePlan(counted);
+  // Read for a run that writes nothing too: a user who sees none of the
+  // source's records counts none to write.
+  const readAs = measures.readAs ? await readAsSaid(measures.readAs) : undefined;
   const objects = counted.objects
     .filter((object) => object.rows > 0)
     .map(({ objectApiName, rows }) => ({ objectApiName, rows }))
@@ -1033,6 +1048,7 @@ export async function measureSyncWrite(
       : {}),
     verdict,
     ...(checkpointFailed !== undefined ? { checkpointUnread: checkpointFailed } : {}),
+    ...(readAs !== undefined ? { readAs } : {}),
   };
   return {
     check,

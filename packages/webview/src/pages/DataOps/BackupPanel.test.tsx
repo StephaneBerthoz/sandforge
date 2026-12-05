@@ -292,6 +292,28 @@ describe('BackupPanel', () => {
     expect(screen.queryByTestId('backup-not-kept-op-1-Contact')).toBeNull();
   });
 
+  it('says of a backup taken as a user without View All Data that it holds what that user saw, and nothing of the others', () => {
+    render(
+      <BackupPanel
+        orgName="DEV-SB"
+        backups={[
+          { ...backups[0], readAs: { viewAllData: false } },
+          { ...backups[1], operationId: 'op-whole', readAs: { viewAllData: true } },
+          { ...backups[1], operationId: 'op-unread', readAs: { unread: 'socket hang up' } },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('backup-read-as-op-1').textContent).toBe(
+      'The user SandForge reads DEV-SB as has no View All Data: what that user cannot see is ' +
+        'neither counted nor copied.',
+    );
+    expect(screen.queryByTestId('backup-read-as-op-whole')).toBeNull();
+    expect(screen.getByTestId('backup-read-as-op-unread').textContent).toContain(
+      'Permissions not read',
+    );
+  });
+
   it('offers no Restore… with no org to name', () => {
     render(<BackupPanel backups={backups} onRestore={vi.fn()} />);
     expect(screen.queryByTestId('restore-btn-op-1')).toBeNull();

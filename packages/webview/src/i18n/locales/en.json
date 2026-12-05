@@ -10472,5 +10472,9 @@
       "seedCsv": "Anonymize everything is set, and CSV Upload does not anonymize: it writes the personal data as the file holds it. To anonymize it, mask the target afterwards in DataOps with Every personal field (automatic).",
       "realtime": "Anonymize everything is set, and a real-time session does not anonymize: each change it writes carries the personal data as the source holds it. Once the session has stopped, mask the target in DataOps with Every personal field (automatic)."
     }
+  },
+  "readAs": {
+    "bounded": "The user SandForge reads {{org}} as has no View All Data: what that user cannot see is neither counted nor copied.",
+    "unread": "Permissions not read: whether the user SandForge reads {{org}} as has View All Data is not known ({{reason}}). Without it, what that user cannot see is neither counted nor copied."
   }
 }

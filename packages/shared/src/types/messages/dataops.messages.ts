@@ -1,4 +1,5 @@
 import type { BaseMessage } from './base.messages.js';
+import type { ReadAs } from '../common.types.js';
 import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
 import type {
@@ -166,6 +167,12 @@ export interface BackupSummary {
    * (`acceptErased`). Absent when nothing was.
    */
   erasedSince?: RewindErasedSince;
+  /**
+   * Whether the user the backup read the org as held View All Data, as its
+   * metadata keeps it: without it, the backup holds what that user saw.
+   * Absent from a backup taken before it was kept.
+   */
+  readAs?: ReadAs;
 }
 
 /** Export one backup, records included, so it can leave the machine. */
@@ -707,6 +714,8 @@ export interface DataOpsBackupResponse extends BaseMessage {
     timestamp: string;
     /** The set the backup took in slices, when it was asked to. */
     slices?: SliceSetResult;
+    /** Whether the user the backup read the org as held View All Data: see {@link BackupSummary.readAs}. */
+    readAs?: ReadAs;
   };
 }
 

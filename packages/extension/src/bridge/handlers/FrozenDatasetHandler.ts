@@ -215,6 +215,7 @@ import type {
   ObjectDescribe,
 } from '../../modules/forge/GraphDiscoveryService.js';
 import { SchemaCache } from '../../core/metadata/SchemaCache.js';
+import { readAsNoted } from '../../core/metadata/readAs.js';
 import { readPicklistFieldValues } from '../../core/metadata/recordTypePicklists.js';
 import type { ScopableField } from '../../modules/forge/ScopedSoqlBuilder.js';
 import { queryAllPages } from '../../modules/forge/queryAllPages.js';
@@ -3850,6 +3851,10 @@ export class FrozenDatasetHandler implements DomainHandler {
         );
         return;
       }
+      // Who the source was read as, said with the dataset it holds.
+      const readAs = await readAsNoted(conn, this.orgNameOf(parsed.sourceOrgId), (line) =>
+        this.deps.log(`[INFO] frozen: ${line}`),
+      );
 
       // What the dataset holds — not what was read: an object left out for
       // its files is named in the coverage, not counted as frozen.
@@ -3915,6 +3920,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         recordCount: datasetRecordCount(frozen),
         manifest: toManifestInfo(manifest),
         discovery: found.origin,
+        readAs,
       });
       this.deps.broker.postToWebview(response);
       sendOperationCompleted(this.deps, operationId, {

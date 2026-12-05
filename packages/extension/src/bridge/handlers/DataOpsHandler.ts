@@ -24,6 +24,7 @@ import type {
   MaskingDuplicatesWritten,
   MaskingHistoryObject,
   MutedAutomation,
+  ReadAs,
   SlicePlan,
 } from '@sandforge/shared';
 import {
@@ -90,6 +91,7 @@ import {
   type CrudFlsDenial,
 } from '../../core/metadata/CrudFlsGuard.js';
 import type { ObjectDescribe } from '../../core/metadata/describeTypes.js';
+import { READ_AS_REQUESTS, readAsNoted, readAsWhen } from '../../core/metadata/readAs.js';
 import { DmlOperationTracker } from '../../core/common/DmlOperationTracker.js';
 import {
   validatePayload,
@@ -805,6 +807,8 @@ interface BackupMeta {
    * of the masking compares and attests. Never a salt.
    */
   masking?: MaskingOfSnapshot;
+  /** Whether the user it read the org as held View All Data (`readAs.ts`). */
+  readAs?: ReadAs;
 }
 
 /**
@@ -1417,6 +1421,8 @@ export interface BackupTaken {
   /** Whether any object stopped at the cap: the snapshot is only part of the org's data. */
   partial: boolean;
   timestamp: string;
+  /** Whether the user it read the org as held View All Data, when it was asked. */
+  readAs?: ReadAs;
 }
 
 /**
@@ -2327,6 +2333,7 @@ export class DataOpsHandler implements DomainHandler {
       totalRecords: outcome.totalRecords,
       ...(outcome.partial ? { partial: true } : {}),
       timestamp: outcome.timestamp,
+      ...(outcome.readAs ? { readAs: outcome.readAs } : {}),
     });
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -2399,7 +2406,11 @@ export class DataOpsHandler implements DomainHandler {
         stop,
       );
       live = listLive(this.liveTracker, operationId, 'dataops', description, asked.objects.length);
-      let requests = 0;
+      // Read once for the set, said, and counted with its requests.
+      const readAs = await readAsNoted(conn, this.orgNameOf(asked.orgId), (line) =>
+        this.deps.log(`[INFO] backup ${operationId}: ${line}`),
+      );
+      let requests = READ_AS_REQUESTS;
       const startedAt = new Date().toISOString();
       const organizationId = await this.organizationIdOf(conn);
       const set: BackupSet = {
@@ -2528,6 +2539,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(partial ? { partial: true } : {}),
         timestamp: set.lastActivityAt,
         slices: sliceSetResultOf(set, { requestsSpent: requests }),
+        readAs,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} slices=${slicesOf(set).length}`);
@@ -2865,6 +2877,13 @@ export class DataOpsHandler implements DomainHandler {
     let connection: Connection | undefined;
     /** Its entry in Live Operations, once it is registered. */
     let live: LiveRun | undefined;
+    // Who a backup of its own read the org as, read once it holds rows to keep: not a slice, nor
+    // a checkpoint's or a masking run's snapshot, whose guard and plan say how they read.
+    const ownBackup = !slice && !payload.origin && !payload.fields;
+    const readAsOf = (conn: Connection | undefined): Promise<ReadAs | undefined> =>
+      readAsWhen(ownBackup, conn, this.orgNameOf(payload.orgId), (line) =>
+        this.deps.log(`[INFO] backup ${operationId}: ${line}`),
+      );
     /** How far the snapshot is, on the page's channel and in Live Operations; a slice's run says its own. */
     const report = (percentage: number, done: number, total: number, step: string): void => {
       if (slice) return;
@@ -3015,6 +3034,7 @@ export class DataOpsHandler implements DomainHandler {
       // org it would write to, which a sandbox refresh replaces behind the
       // same registered id. A slice's set keeps it once, for all its slices.
       const organizationId = slice ? undefined : await this.organizationIdOf(conn);
+      const readAs = await readAsOf(conn);
 
       // And once more before anything is saved. A cancel that came while the
       // last object was read was honoured by nothing: the snapshot of a single
@@ -3031,6 +3051,7 @@ export class DataOpsHandler implements DomainHandler {
           organizationId,
           cap: slice?.size ?? cap,
           ...(payload.origin ? { origin: payload.origin } : {}),
+          ...(readAs ? { readAs } : {}),
           ...(slice
             ? {
                 origin: 'slice' as const,
@@ -3085,6 +3106,7 @@ export class DataOpsHandler implements DomainHandler {
         totalRecords: backupMeta.totalRecords,
         partial: backupMeta.partial,
         timestamp: backupMeta.timestamp,
+        ...(readAs ? { readAs } : {}),
       };
     } catch (err: unknown) {
       if (!slice) this.dmlTracker.markFailed(operationId);
@@ -3112,6 +3134,7 @@ export class DataOpsHandler implements DomainHandler {
               connection,
               { taken, reading, planned: payload.objects },
               writer,
+              readAsOf,
             );
       if (kept === undefined) {
         await writer.discard().catch((discardErr: unknown) => {
@@ -3446,6 +3469,7 @@ export class DataOpsHandler implements DomainHandler {
       origin?: 'checkpoint' | 'slice';
       setId?: string;
       slice?: BackupMeta['slice'];
+      readAs?: ReadAs;
     },
     objects: readonly BackupObjectRead[],
     writer: BackupWriter,
@@ -3455,6 +3479,7 @@ export class DataOpsHandler implements DomainHandler {
       operationId: backup.operationId,
       orgId: backup.orgId,
       ...(backup.organizationId !== undefined ? { organizationId: backup.organizationId } : {}),
+      ...(backup.readAs !== undefined ? { readAs: backup.readAs } : {}),
       ...(backup.origin !== undefined ? { origin: backup.origin } : {}),
       ...(backup.setId !== undefined ? { setId: backup.setId } : {}),
       ...(backup.slice !== undefined ? { slice: backup.slice } : {}),
@@ -3488,6 +3513,7 @@ export class DataOpsHandler implements DomainHandler {
    *
    * @param read - The objects read whole, the one being read when it failed,
    *   and every object the backup was to read, in its order.
+   * @param readAsOf - Who the backup read the org as, read once it has rows to keep.
    * @returns The metadata written, or undefined when nothing was kept.
    */
   private async keepFailedBackup(
@@ -3499,6 +3525,7 @@ export class DataOpsHandler implements DomainHandler {
       planned: readonly string[];
     },
     writer: BackupWriter,
+    readAsOf: (conn: Connection | undefined) => Promise<ReadAs | undefined>,
   ): Promise<(BackupMeta & { objects: BackupObjectRead[]; totalRecords: number }) | undefined> {
     const { taken, reading } = read;
     const reached = reading
@@ -3517,7 +3544,8 @@ export class DataOpsHandler implements DomainHandler {
     if (objects.every((o) => o.recordCount === 0)) return undefined;
     try {
       const organizationId = conn ? await this.organizationIdOf(conn) : undefined;
-      const meta = this.saveBackupMeta({ ...backup, organizationId }, objects, writer, true);
+      const saved = { ...backup, organizationId, readAs: await readAsOf(conn) };
+      const meta = this.saveBackupMeta(saved, objects, writer, true);
       this.pruneAfterBackup(backup.orgId);
       return { ...meta, objects };
     } catch (err: unknown) {
@@ -3817,6 +3845,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(meta.origin === 'sync' ? { origin: 'sync' as const } : {}),
         // A masking run's, which the Backups tab offers to verify.
         ...maskingListedOf(key.slice('backup:'.length), meta),
+        ...(meta.readAs ? { readAs: meta.readAs } : {}),
         ...erasedListedOf(
           erasures,
           meta.timestamp,

@@ -170,17 +170,21 @@ function posted(
  * @param withFeed - The full opportunity has a post and a tracked change.
  * @param restrictedStage - The org holds `StageName` to its own values, as a
  *   real org does.
+ * @param viewAllData - Whether the user the source is read as holds View All
+ *   Data, as `UserPermissionAccess` answers it.
  */
 function fakeOrg(
   withFeed = false,
   restrictedStage = false,
   encryptedCode = false,
+  viewAllData = true,
 ): { conn: unknown; soqls: string[] } {
   const created = '2026-01-01T00:00:00.000Z';
   // An encrypted field the user the source is read as reads masked: the org
   // answers no View Encrypted Data for it.
   const code = encryptedCode ? { Code__c: '****1234' } : {};
   const rows: Record<string, Array<Record<string, unknown>>> = {
+    UserPermissionAccess: [{ PermissionsViewAllData: viewAllData }],
     Opportunity: [
       { Id: '006000000000001AAA', Name: 'Bare', StageName: 'Won', CreatedDate: created, ...code },
       { Id: '006000000000002AAA', Name: 'Full', StageName: 'Won', CreatedDate: created, ...code },
@@ -3168,6 +3172,71 @@ describe('FrozenDatasetHandler', () => {
         coverage: { encryptedNotKept?: string[] };
       };
       expect(manifest.coverage.encryptedNotKept).toEqual([]);
+    });
+
+    describe('who the source is read as', () => {
+      /** What the handler logged, line by line. */
+      const logged = (): string[] => vi.mocked(deps.log).mock.calls.map(([line]) => String(line));
+
+      /** An extraction of a source whose user holds View All Data or not, as `query` answers. */
+      async function extractFrom(conn: unknown): Promise<void> {
+        vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
+        vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+        const config = realConfig();
+        await readyToExtract(config);
+        deps = createMockDeps(config);
+        handler = new FrozenDatasetHandler(deps);
+        await handler.handle(buildMsg('frozen:extract', { sourceOrgId: 'org-1' }));
+      }
+
+      it('says the source was read as a user without View All Data, once, and writes the dataset all the same', async () => {
+        const { conn, soqls } = fakeOrg(false, false, false, false);
+
+        await extractFrom(conn);
+
+        expect(posted(deps, 'frozen:extract:error')).toEqual([]);
+        expect(posted(deps, 'frozen:extract:response')[0]?.payload).toMatchObject({
+          recordCount: expect.any(Number),
+          readAs: { viewAllData: false },
+        });
+        expect(logged()).toContain(
+          '[INFO] frozen: the user SandForge reads org-1 as has no View All Data: what that ' +
+            'user cannot see is neither counted nor copied',
+        );
+        expect(
+          soqls.filter((q) => q === 'SELECT PermissionsViewAllData FROM UserPermissionAccess'),
+        ).toHaveLength(1);
+      });
+
+      it('answers that a user with View All Data read it whole, and says nothing of it', async () => {
+        await extractFrom(fakeOrg().conn);
+
+        expect(posted(deps, 'frozen:extract:response')[0]?.payload).toMatchObject({
+          readAs: { viewAllData: true },
+        });
+        expect(logged().filter((line) => line.includes('View All Data'))).toEqual([]);
+      });
+
+      it('says the permissions were not read when the org refuses the statement, and writes the dataset all the same', async () => {
+        const { conn } = fakeOrg() as { conn: { query: (soql: string) => Promise<unknown> } };
+        const query = conn.query;
+        conn.query = async (soql) => {
+          if (soql.includes('PermissionsViewAllData')) throw new Error('REQUEST_LIMIT_EXCEEDED');
+          return query(soql);
+        };
+
+        await extractFrom(conn);
+
+        expect(posted(deps, 'frozen:extract:error')).toEqual([]);
+        expect(posted(deps, 'frozen:extract:response')[0]?.payload).toMatchObject({
+          readAs: { unread: 'REQUEST_LIMIT_EXCEEDED' },
+        });
+        expect(logged()).toContain(
+          '[INFO] frozen: permissions not read: whether the user SandForge reads org-1 as has ' +
+            'View All Data is not known (REQUEST_LIMIT_EXCEEDED); without it, what that user ' +
+            'cannot see is neither counted nor copied',
+        );
+      });
     });
 
     it('hands the extraction the objects the configuration excludes by name, reached or not', async () => {
