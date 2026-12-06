@@ -1,0 +1,20 @@
+{
+  "name": "PermissionSetGroup",
+  "can": ["query", "create", "update", "delete"],
+  "fields": {
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Description": ["textarea", "create", "update", "filter", "group", "sort"],
+    "DeveloperName": ["string", "create", "update", "filter", "group", "sort"],
+    "HasActivationRequired": ["boolean", "create", "update", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "IsDeleted": ["boolean", "filter", "group", "sort"],
+    "Language": ["picklist", "create", "update", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "MasterLabel": ["string", "create", "update", "filter", "group", "sort"],
+    "NamespacePrefix": ["string", "filter", "group", "sort"],
+    "Status": ["picklist", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

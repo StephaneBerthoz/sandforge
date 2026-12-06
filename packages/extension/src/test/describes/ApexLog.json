@@ -1,0 +1,19 @@
+{
+  "name": "ApexLog",
+  "can": ["query", "delete"],
+  "fields": {
+    "Application": ["string", "filter", "group", "sort"],
+    "DurationMilliseconds": ["int", "filter", "group", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "Location": ["picklist", "filter", "group", "sort"],
+    "LogLength": ["int", "filter", "group", "sort"],
+    "LogUserId": ["reference", "filter", "group", "sort"],
+    "Operation": ["string", "filter", "group", "sort"],
+    "Request": ["string", "filter", "group", "sort"],
+    "RequestIdentifier": ["string", "filter", "group", "sort"],
+    "StartTime": ["datetime", "filter", "sort"],
+    "Status": ["string", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

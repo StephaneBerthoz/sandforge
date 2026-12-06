@@ -1,0 +1,17 @@
+{
+  "name": "SetupAuditTrail",
+  "can": ["query"],
+  "fields": {
+    "Action": ["string", "filter", "group", "sort"],
+    "CreatedByContext": ["string", "filter", "group", "sort"],
+    "CreatedById": ["reference", "filter", "group", "sort"],
+    "CreatedByIssuer": ["string", "filter", "group", "sort"],
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "DelegateUser": ["string", "filter", "group", "sort"],
+    "Display": ["string", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "ResponsibleNamespacePrefix": ["string", "filter", "group", "sort"],
+    "Section": ["string", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"]
+  }
+}

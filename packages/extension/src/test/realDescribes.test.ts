@@ -126,6 +126,38 @@ describe('the configuration of the org the catalogue was captured from', () => {
     expect(readRefusal({ object: 'Task', select: ['WhoCount'] })).toBeUndefined();
   });
 
+  it('judges no column a Developer Edition added with its own functions, nor a permission of a license the catalogue lacks', () => {
+    const added: Array<[string, string]> = [
+      ['Case', 'SourceId'],
+      ['Contact', 'IsPriorityRecord'],
+      ['Event', 'ServiceAppointmentId'],
+      ['Group', 'QueueRoutingConfigId'],
+      ['Lead', 'IsPriorityRecord'],
+      ['Product2', 'ProductClass'],
+      ['Product2', 'Type'],
+      ['PermissionSet', 'PermissionsAITestingUser'],
+      ['Profile', 'PermissionsAITestingUser'],
+      ['UserPermissionAccess', 'PermissionsAITestingUser'],
+    ];
+    for (const [object, field] of added) {
+      expect(readRefusal({ object, select: ['Id', field] }), `${object}.${field}`).toBeUndefined();
+    }
+    // A permission column is not judged on the permission objects alone.
+    expect(readRefusal({ object: 'User', select: ['PermissionsAITestingUser'] })).toMatchObject({
+      fields: ['PermissionsAITestingUser'],
+      errorCode: 'INVALID_FIELD',
+    });
+  });
+
+  it("refuses a user's default currency in an org without multiple currencies", () => {
+    const read = { object: 'User', select: ['DefaultCurrencyIsoCode'] };
+    expect(readRefusal(read)).toBeUndefined();
+    expect(readRefusal(read, { multiCurrency: false })).toMatchObject({
+      fields: ['DefaultCurrencyIsoCode'],
+      errorCode: 'INVALID_FIELD',
+    });
+  });
+
   it('judges a record type where that org held one, and still refuses a column no configuration gives', () => {
     expect(
       writeRefusal('Account', 'create', { Name: 'Acme', RecordTypeId: RECORD_TYPE }),
@@ -185,15 +217,31 @@ describe('readRefusal', () => {
   // to its code and its field, not to a sentence written from memory.
   it('refuses a field the org will not filter, sort or group by in that clause only', () => {
     expect(readRefusal({ object: 'Account', select: ['Description'] })).toBeUndefined();
+    // The codes and words SF-C3-TARGET answered on 2026-12-06.
     expect(
       readRefusal({ object: 'Account', select: ['Id'], where: ['Description'] }),
-    ).toMatchObject({ fields: ['Description'], meets: 'where', errorCode: 'INVALID_FIELD' });
+    ).toMatchObject({
+      fields: ['Description'],
+      meets: 'where',
+      errorCode: 'INVALID_FIELD',
+      message: "field 'Description' can not be filtered in a query call",
+    });
     expect(
       readRefusal({ object: 'Account', select: ['Id'], orderBy: ['Description'] }),
-    ).toMatchObject({ fields: ['Description'], meets: 'orderBy', errorCode: 'INVALID_FIELD' });
+    ).toMatchObject({
+      fields: ['Description'],
+      meets: 'orderBy',
+      errorCode: 'MALFORMED_QUERY',
+      message: "field 'Description' can not be sorted in a query call",
+    });
     expect(
       readRefusal({ object: 'Account', select: ['Id'], groupBy: ['CreatedDate'] }),
-    ).toMatchObject({ fields: ['CreatedDate'], meets: 'groupBy', errorCode: 'INVALID_FIELD' });
+    ).toMatchObject({
+      fields: ['CreatedDate'],
+      meets: 'groupBy',
+      errorCode: 'MALFORMED_QUERY',
+      message: "field 'CreatedDate' can not be grouped in a query call",
+    });
   });
 
   it('accepts a person account field and a currency by default, and refuses each in an org without them', () => {

@@ -42,7 +42,9 @@
  *   read as its text field is written, wherever the object holds the text;
  * - a configuration column the catalogue's object lacks is not judged at all
  *   ({@link CONFIGURATION_COLUMNS}): a record type on an object that org gave
- *   none, a territory, a partner account, the counts of shared activities.
+ *   none, a territory, a partner account, the counts of shared activities, and
+ *   a permission column of a license or feature that org did not have
+ *   ({@link PERMISSION_OBJECTS}).
  *
  * A fake org consults it in one of two modes. In `refuse`, it answers the
  * org's refusal, and describes an object it gives default columns with those
@@ -119,15 +121,34 @@ const AUDIT_FIELDS: ReadonlySet<string> = new Set([
  * catalogue refused `RecordTypeId` on Contact, Case, Lead, Task and Campaign,
  * `Opportunity.Territory2Id`, `Account.IsPartner` and `Task.WhoCount`, which
  * an org with those has; the rest of each list comes with the same function.
+ * A Developer Edition compared on 2026-12-06 added the columns of its own
+ * functions: the source of a case, the service appointment of an event, the
+ * routing of a queue, priority records, product classes.
  */
 export const CONFIGURATION_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   '*': ['RecordTypeId'],
   Account: ['IsPartner', 'IsCustomerPortal'],
-  Event: ['WhoCount', 'WhatCount'],
-  Lead: ['PartnerAccountId'],
+  Case: ['SourceId'],
+  Contact: ['IsPriorityRecord'],
+  Event: ['WhoCount', 'WhatCount', 'ServiceAppointmentId'],
+  Group: ['QueueRoutingConfigId'],
+  Lead: ['PartnerAccountId', 'IsPriorityRecord'],
   Opportunity: ['Territory2Id', 'IsExcludedFromTerritory2Filter', 'PartnerAccountId'],
+  Product2: ['ProductClass', 'Type'],
   Task: ['WhoCount', 'WhatCount'],
 };
+
+/**
+ * The objects whose `Permissions…` columns are those of the org's licenses and
+ * features: the same Developer Edition had some three hundred the catalogue's
+ * org did not, and lacked some thirty it had. One the catalogue lacks there is
+ * not judged.
+ */
+const PERMISSION_OBJECTS: ReadonlySet<string> = new Set([
+  'permissionset',
+  'profile',
+  'userpermissionaccess',
+]);
 
 /** What a fake org does with what the org would refuse. */
 export type RealDescribesMode = 'survey' | 'refuse';
@@ -294,8 +315,9 @@ const CURRENCY_OBJECTS = new Set(['currencytype', 'datedconversionrate']);
 /** The org function a standard field comes with, or none. */
 function functionOf(object: string, field: string): keyof OrgFunctions | undefined {
   const lower = field.toLowerCase();
-  if (lower === 'currencyisocode') return 'multiCurrency';
   const owner = object.toLowerCase();
+  if (lower === 'currencyisocode') return 'multiCurrency';
+  if (owner === 'user' && lower === 'defaultcurrencyisocode') return 'multiCurrency';
   if (owner === 'account' && (lower.startsWith('person') || PERSON_ACCOUNT_FIELDS.has(lower))) {
     return 'personAccounts';
   }
@@ -347,8 +369,10 @@ function judged(found: HeldObject, field: string): boolean {
   if (field.includes('__') || field.includes('.') || field.includes('(')) return false;
   const lower = field.toLowerCase();
   if (found.fields.has(lower)) return true;
+  const owner = found.describe.name.toLowerCase();
+  if (PERMISSION_OBJECTS.has(owner) && lower.startsWith('permissions')) return false;
   const configured = (object: string): boolean => CONFIGURED.get(object)?.has(lower) === true;
-  return !configured('*') && !configured(found.describe.name.toLowerCase());
+  return !configured('*') && !configured(owner);
 }
 
 /** The words of the org's refusal of a column an object does not have, in a read. */
@@ -361,28 +385,33 @@ function noSuchColumn(object: string, field: string): string {
 }
 
 /**
- * The flag a clause of a read asks of a field, and the org's words when it
- * lacks it. Those words were never seen on an org: a test holds such a
- * refusal to its code and its field, not to them.
+ * The flag a clause of a read asks of a field, and the org's code and words
+ * when it lacks it, as SF-C3-TARGET answered them on 2026-12-06: a filter is
+ * an `INVALID_FIELD`, a sort or a grouping a `MALFORMED_QUERY`. The org puts
+ * the query and the position of the field before these words.
  */
 const CLAUSE_FLAGS: ReadonlyArray<{
   clause: 'where' | 'orderBy' | 'groupBy';
   flag: RealFieldFlag;
+  errorCode: 'INVALID_FIELD' | 'MALFORMED_QUERY';
   words: (field: string) => string;
 }> = [
   {
     clause: 'where',
     flag: 'filter',
-    words: (f) => `field '${f}' can not be filtered in query call`,
+    errorCode: 'INVALID_FIELD',
+    words: (f) => `field '${f}' can not be filtered in a query call`,
   },
   {
     clause: 'orderBy',
     flag: 'sort',
+    errorCode: 'MALFORMED_QUERY',
     words: (f) => `field '${f}' can not be sorted in a query call`,
   },
   {
     clause: 'groupBy',
     flag: 'group',
+    errorCode: 'MALFORMED_QUERY',
     words: (f) => `field '${f}' can not be grouped in a query call`,
   },
 ];
@@ -431,7 +460,7 @@ export function readRefusal(
           object: read.object,
           fields: [field],
           meets,
-          errorCode: 'INVALID_FIELD',
+          errorCode: asked.errorCode,
           message: asked.words(field),
         };
       }

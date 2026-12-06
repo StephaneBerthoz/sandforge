@@ -1,0 +1,19 @@
+{
+  "name": "UserLicense",
+  "can": ["query"],
+  "fields": {
+    "CreatedDate": ["datetime", "filter", "sort"],
+    "Id": ["id", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "LicenseDefinitionKey": ["string", "filter", "group", "sort"],
+    "MasterLabel": ["string", "filter", "group", "sort"],
+    "MonthlyLoginsEntitlement": ["int", "filter", "group", "sort"],
+    "MonthlyLoginsUsed": ["int", "group", "sort"],
+    "Name": ["string", "filter", "group", "sort"],
+    "Status": ["picklist", "filter", "group", "sort"],
+    "SystemModstamp": ["datetime", "filter", "sort"],
+    "TotalLicenses": ["int", "filter", "group", "sort"],
+    "UsedLicenses": ["int", "filter", "group", "sort"],
+    "UsedLicensesLastUpdated": ["datetime", "filter", "sort"]
+  }
+}

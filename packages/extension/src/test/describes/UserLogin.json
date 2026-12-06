@@ -1,0 +1,12 @@
+{
+  "name": "UserLogin",
+  "can": ["query", "update"],
+  "fields": {
+    "Id": ["id", "filter", "group", "sort"],
+    "IsFrozen": ["boolean", "update", "filter", "group", "sort"],
+    "IsPasswordLocked": ["boolean", "update", "filter", "group", "sort"],
+    "LastModifiedById": ["reference", "filter", "group", "sort"],
+    "LastModifiedDate": ["datetime", "filter", "sort"],
+    "UserId": ["reference", "filter", "group", "sort"]
+  }
+}
