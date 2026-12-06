@@ -3,7 +3,7 @@ import { sweepTakenObjects } from '@sandforge/shared';
 import type { ForgeTargetAutomation, ForgeTargetFlow } from '@sandforge/shared';
 
 import { sweepOrgOf } from '../../bridge/handlers/removalSweep.js';
-import { tiedTargetOrg } from '../../test/tiedTargetOrg.js';
+import { TIED_DEFAULT_FIELDS, tiedTargetOrg } from '../../test/tiedTargetOrg.js';
 import { compositeReader, type CompositeQueryConnection } from '../checkpoint/compositeQueries.js';
 import { writePathOrderDefects, type WritePathStep } from '../checkpoint/beforeRunCheckpoint.js';
 import { removeRunRecords } from './ForgeRunRemoval.js';
@@ -447,6 +447,100 @@ describe('listSweep: the direct relation of a contact', () => {
 
     expect(listing.found).toMatchObject([{ objectApiName: 'AccountContactRelation', count: 1 }]);
     expect(listing.unread).toEqual([]);
+  });
+});
+
+describe('listSweep: the contact of a person account', () => {
+  const USER_ID = '005000000000001AAA';
+  const PERSON = '001000000000001AAA';
+  const BUSINESS = '001000000000002AAA';
+  const PERSON_CONTACT = '003000000000001AAA';
+  const FLOW_CONTACT = '003000000000002AAA';
+  const FLOW_TASK = '00T000000000001AAA';
+  const FIRST = '2026-12-06T19:33:41.000Z';
+  const LAST = '2026-12-06T19:33:48.000Z';
+  const IN_THE_SAVE = '2026-12-06T19:33:46.000+0000';
+  const made = (recordId: string, more: Record<string, unknown> = {}) => ({
+    Id: recordId,
+    CreatedById: USER_ID,
+    CreatedDate: IN_THE_SAVE,
+    LastModifiedDate: IN_THE_SAVE,
+    LastModifiedById: USER_ID,
+    SystemModstamp: IN_THE_SAVE,
+    ...more,
+  });
+  const run = {
+    writtenBetween: { first: FIRST, last: LAST },
+    created: [{ objectApiName: 'Account', ids: [PERSON, BUSINESS] }],
+    remap: new Set([PERSON.slice(0, 15), BUSINESS.slice(0, 15)]),
+    automation: { creates: [] },
+    runUserId: USER_ID,
+    ties: {},
+  };
+  const personOrg = () => {
+    const org = tiedTargetOrg(USER_ID);
+    org.shape('Account', {
+      fields: [...TIED_DEFAULT_FIELDS, 'IsPersonAccount'],
+      children: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+    });
+    org.shape('Contact', {
+      // The contact's describe lists the flag only in an org with person accounts.
+      fields: [...TIED_DEFAULT_FIELDS, 'IsPersonAccount'],
+      references: { AccountId: ['Account'] },
+    });
+    org.shape('Task', { references: { WhoId: ['Contact', 'Lead'] } });
+    org.add(
+      'Account',
+      made(PERSON, { IsPersonAccount: true }),
+      made(BUSINESS, { IsPersonAccount: false }),
+    );
+    org.add(
+      'Contact',
+      // The platform's, made in the person account's save.
+      made(PERSON_CONTACT, { IsPersonAccount: true, AccountId: PERSON }),
+      // A flow's, under the business account.
+      made(FLOW_CONTACT, { IsPersonAccount: false, AccountId: BUSINESS }),
+    );
+    // A flow's, under the person account's contact only.
+    org.add('Task', made(FLOW_TASK, { WhoId: PERSON_CONTACT }));
+    return org;
+  };
+
+  it('counts no person account’s own contact as made for the run, and still ties what hangs under it', async () => {
+    // Live, the read after a sync of 117 accounts, 70 of them person
+    // accounts, said "Contact: 70" made by the target's automation, which
+    // made none, and --sweep-list that it would delete the 70.
+    const org = personOrg();
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), run);
+
+    const found = listing.found.map((f) => [f.objectApiName, f.count, f.classes?.made]);
+    expect(found.sort()).toEqual([
+      ['Contact', 1, 1],
+      ['Task', 1, 1],
+    ]);
+    expect(listing.unread).toEqual([]);
+  });
+
+  it('asks no person flag of a contact in an org without person accounts', async () => {
+    const org = tiedTargetOrg(USER_ID);
+    org.shape('Account', {
+      children: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+    });
+    // No IsPersonAccount: the fake refuses the column, as the org does.
+    org.shape('Contact', { references: { AccountId: ['Account'] } });
+    org.add('Account', made(BUSINESS));
+    org.add('Contact', made(FLOW_CONTACT, { AccountId: BUSINESS }));
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), {
+      ...run,
+      created: [{ objectApiName: 'Account', ids: [BUSINESS] }],
+      remap: new Set([BUSINESS.slice(0, 15)]),
+    });
+
+    expect(listing.found).toMatchObject([{ objectApiName: 'Contact', count: 1 }]);
+    expect(listing.unread).toEqual([]);
+    expect(org.queries.some((q) => q.includes('IsPersonAccount'))).toBe(false);
   });
 });
 

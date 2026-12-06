@@ -80,6 +80,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   directAccountContactRelations,
+  isPersonAccountRow,
 } from '../../core/common/platformRecords.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import { readOtherColumns, wideStatement } from '../../core/common/wideRead.js';
@@ -515,6 +516,9 @@ interface SweepFindings {
   reports?: Map<string, string[]>;
 }
 
+/** The flag of a contact that tells a person account's own. */
+const PERSON_ACCOUNT_FLAG = 'IsPersonAccount';
+
 /** An object's describe, as far as a sweep reads it. */
 interface SweptObject {
   name: string;
@@ -526,6 +530,8 @@ interface SweptObject {
   nameField?: string;
   /** Its lookups a tie may be read from, by field name. */
   references: string[];
+  /** A contact in an org with person accounts: its `IsPersonAccount` is read. */
+  personFlag?: true;
 }
 
 /**
@@ -671,6 +677,10 @@ async function sweptObjectOf(
     ...(fields.has('LastModifiedById') ? { modifiedBy: 'LastModifiedById' } : {}),
     ...(nameField && nameField !== 'Id' ? { nameField } : {}),
     references: tieFieldsOf(described),
+    // The contact's describe lists the flag only in an org with person accounts.
+    ...(sameName(described.name, 'Contact') && fields.has(PERSON_ACCOUNT_FLAG)
+      ? { personFlag: true as const }
+      : {}),
   };
 }
 
@@ -829,6 +839,8 @@ interface TiedRow extends Omit<SweepRow, 'class' | 'sameSave' | 'turn'> {
   creator: string;
   /** Its lookups read, field by field, to a record id's key. */
   references: Array<{ field: string; key: string }>;
+  /** A person account's own contact: a link of a tie, never in a class (`classify`). */
+  personContact?: true;
 }
 
 /** The answer of each `SELECT COUNT()` in its order, `undefined` for one a stop left unsent. */
@@ -898,6 +910,7 @@ async function readTiedRows(
         object.modified,
         object.modifiedBy,
         object.nameField,
+        object.personFlag ? PERSON_ACCOUNT_FLAG : undefined,
         ...object.references,
       ]
         .filter((column): column is string => column !== undefined)
@@ -948,6 +961,7 @@ async function readTiedRows(
         ...(typeof named === 'string' && named.trim() !== ''
           ? { name: named.trim().slice(0, 80) }
           : {}),
+        ...(object.personFlag && isPersonAccountRow(row) ? { personContact: true as const } : {}),
       });
       if (rows.length > SWEEP_OBJECT_BOUND) {
         return { rows: rows.slice(0, SWEEP_OBJECT_BOUND), overBound: true, stopped: false };
@@ -1190,6 +1204,13 @@ function classify(
     const kept: SweepRow[] = [];
     let handWork = 0;
     for (const row of rows) {
+      // A person account's own contact is that account's: the platform makes
+      // it in the account's save and deletes it with it, and a removal never
+      // names it (`ForgeRunRemoval`). It stays a link a task under it is tied
+      // by, in no class. Live, the read after a sync of 117 accounts, 70 of
+      // them person accounts, said "Contact: 70" made by the target's
+      // automation, which made none, and --sweep-list that it would delete them.
+      if (row.personContact) continue;
       const tie = tied.get(recordKey(row.id));
       if (!tie) continue;
       if (tie.class === 'untied' && handWorkKeys.has(objectApiName.toLowerCase())) {
