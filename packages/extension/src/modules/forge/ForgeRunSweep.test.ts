@@ -522,13 +522,9 @@ describe('listSweep: the contact of a person account', () => {
     expect(listing.unread).toEqual([]);
   });
 
-  it('takes a person account the automation made after the run’s last write with its own contact', async () => {
-    // Left out of every class, the contact was judged by its own dates, after
-    // the run's end, and kept the very account the sweep took: "1 kept for
-    // records that stay (Contact)".
+  /** A case of the run, and the person account the automation made 5 s after its last write. */
+  const latePersonOrg = (contactModified?: string) => {
     const CASE = '500000000000001AAA';
-    const LATE_PERSON = '001000000000009AAA';
-    const LATE_CONTACT = '003000000000009AAA';
     const LATER = '2026-12-06T19:33:53.000+0000';
     const org = tiedTargetOrg(USER_ID);
     org.shape('Case', {});
@@ -546,13 +542,30 @@ describe('listSweep: the contact of a person account', () => {
     org.add('Account', made(LATE_PERSON, { ...late, IsPersonAccount: true, SourceCaseId: CASE }));
     org.add(
       'Contact',
-      made(LATE_CONTACT, { ...late, IsPersonAccount: true, AccountId: LATE_PERSON }),
+      made(LATE_CONTACT, {
+        ...late,
+        ...(contactModified
+          ? { LastModifiedDate: contactModified, SystemModstamp: contactModified }
+          : {}),
+        IsPersonAccount: true,
+        AccountId: LATE_PERSON,
+      }),
     );
     const caseRun = {
       ...run,
       created: [{ objectApiName: 'Case', ids: [CASE] }],
       remap: new Set([CASE.slice(0, 15)]),
     };
+    return { org, caseRun };
+  };
+  const LATE_PERSON = '001000000000009AAA';
+  const LATE_CONTACT = '003000000000009AAA';
+
+  it('takes a person account the automation made after the run’s last write with its own contact', async () => {
+    // Left out of every class, the contact was judged by its own dates, after
+    // the run's end, and kept the very account the sweep took: "1 kept for
+    // records that stay (Contact)".
+    const { org, caseRun } = latePersonOrg();
 
     const result = await sweepRunRecords(sweepOrgOf(org.conn as never, 'test'), caseRun, NO_SPANS);
 
@@ -562,6 +575,22 @@ describe('listSweep: the contact of a person account', () => {
     expect(org.ids('Contact')).toEqual([]);
     // The contact goes with its account, never on its own.
     expect(org.deletes.map((call) => call.object)).toEqual(['Account']);
+  });
+
+  it('keeps that person account when someone changed its contact since, as it keeps any contact’s', async () => {
+    // Changed 16 minutes after the account was made, by a colleague: the sweep
+    // reads the contact as it reads the account, and leaves both.
+    const { org, caseRun } = latePersonOrg('2026-12-06T19:50:00.000+0000');
+
+    const result = await sweepRunRecords(sweepOrgOf(org.conn as never, 'test'), caseRun, NO_SPANS);
+
+    expect(result.status).not.toBe('success');
+    expect(result.objects).toMatchObject([
+      { objectApiName: 'Account', found: 1, deleted: 0, keptDependents: 1, heldBy: ['Contact'] },
+    ]);
+    expect(org.ids('Account')).toEqual([LATE_PERSON]);
+    expect(org.ids('Contact')).toEqual([LATE_CONTACT]);
+    expect(org.deletes).toEqual([]);
   });
 
   it('asks no person flag of a contact in an org without person accounts', async () => {

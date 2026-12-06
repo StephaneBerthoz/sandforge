@@ -64,7 +64,7 @@ import {
   type PlatformCopies,
   type QuoteSyncRun,
 } from './quoteSyncCopies.js';
-import { MADE_WITHIN_MS, TIE_LEAD_MS } from './sweepTies.js';
+import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsOf } from './duplicateRecordSets.js';
 
 // The deletes themselves are the removal core's, shared with whatever else
@@ -4392,16 +4392,18 @@ class DependentsCheck {
     if (this.context.alongToDraft?.has(key) === true) return false;
     if (PLATFORM_ADDED[object]?.cameWithRun(row, runRecords)) return false;
     if (personContacts && row[PERSON_ACCOUNT_FLAG] === true) {
-      // The contact of a person account a granted sweep takes goes with it:
-      // the sweep judged the account, and puts the contact in no class of its
-      // own (`classify`). Read by its dates, the contact of an account the
-      // automation made after the run's last write kept that very account.
-      const account = row.AccountId;
-      if (typeof account === 'string' && this.context.automationMade?.has(recordKey(account))) {
-        return false;
-      }
       // A date that cannot be read cannot show the contact was left alone.
       const modified = epochOf(row.LastModifiedDate ?? row.SystemModstamp);
+      // The contact of a person account a granted sweep takes, which puts the
+      // contact in no class of its own (`classify`), is read as the sweep read
+      // the account (`changedSince`): left alone since the run's last write or
+      // since the save that made it. Read against the run's end only, the
+      // contact of an account the automation made after it kept that account.
+      const account = row.AccountId;
+      if (typeof account === 'string' && this.context.automationMade?.has(recordKey(account))) {
+        const since = Math.max(runEnd, epochOf(row.CreatedDate)) + SAME_SAVE_MS;
+        return !(modified <= since) && !includeChanged;
+      }
       return !(modified <= runEnd) && !includeChanged;
     }
     const dated =
