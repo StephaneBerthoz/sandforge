@@ -4392,6 +4392,14 @@ class DependentsCheck {
     if (this.context.alongToDraft?.has(key) === true) return false;
     if (PLATFORM_ADDED[object]?.cameWithRun(row, runRecords)) return false;
     if (personContacts && row[PERSON_ACCOUNT_FLAG] === true) {
+      // The contact of a person account a granted sweep takes goes with it:
+      // the sweep judged the account, and puts the contact in no class of its
+      // own (`classify`). Read by its dates, the contact of an account the
+      // automation made after the run's last write kept that very account.
+      const account = row.AccountId;
+      if (typeof account === 'string' && this.context.automationMade?.has(recordKey(account))) {
+        return false;
+      }
       // A date that cannot be read cannot show the contact was left alone.
       const modified = epochOf(row.LastModifiedDate ?? row.SystemModstamp);
       return !(modified <= runEnd) && !includeChanged;

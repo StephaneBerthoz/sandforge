@@ -522,6 +522,48 @@ describe('listSweep: the contact of a person account', () => {
     expect(listing.unread).toEqual([]);
   });
 
+  it('takes a person account the automation made after the run’s last write with its own contact', async () => {
+    // Left out of every class, the contact was judged by its own dates, after
+    // the run's end, and kept the very account the sweep took: "1 kept for
+    // records that stay (Contact)".
+    const CASE = '500000000000001AAA';
+    const LATE_PERSON = '001000000000009AAA';
+    const LATE_CONTACT = '003000000000009AAA';
+    const LATER = '2026-12-06T19:33:53.000+0000';
+    const org = tiedTargetOrg(USER_ID);
+    org.shape('Case', {});
+    org.shape('Account', {
+      fields: [...TIED_DEFAULT_FIELDS, 'IsPersonAccount'],
+      references: { SourceCaseId: ['Case'] },
+      children: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+    });
+    org.shape('Contact', {
+      fields: [...TIED_DEFAULT_FIELDS, 'IsPersonAccount'],
+      references: { AccountId: ['Account'] },
+    });
+    org.add('Case', made(CASE));
+    const late = { CreatedDate: LATER, LastModifiedDate: LATER, SystemModstamp: LATER };
+    org.add('Account', made(LATE_PERSON, { ...late, IsPersonAccount: true, SourceCaseId: CASE }));
+    org.add(
+      'Contact',
+      made(LATE_CONTACT, { ...late, IsPersonAccount: true, AccountId: LATE_PERSON }),
+    );
+    const caseRun = {
+      ...run,
+      created: [{ objectApiName: 'Case', ids: [CASE] }],
+      remap: new Set([CASE.slice(0, 15)]),
+    };
+
+    const result = await sweepRunRecords(sweepOrgOf(org.conn as never, 'test'), caseRun, NO_SPANS);
+
+    expect(result.status).toBe('success');
+    expect(result.objects).toMatchObject([{ objectApiName: 'Account', found: 1, deleted: 1 }]);
+    expect(org.ids('Account')).toEqual([]);
+    expect(org.ids('Contact')).toEqual([]);
+    // The contact goes with its account, never on its own.
+    expect(org.deletes.map((call) => call.object)).toEqual(['Account']);
+  });
+
   it('asks no person flag of a contact in an org without person accounts', async () => {
     const org = tiedTargetOrg(USER_ID);
     org.shape('Account', {
