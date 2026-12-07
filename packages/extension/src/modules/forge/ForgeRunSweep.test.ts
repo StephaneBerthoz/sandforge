@@ -615,6 +615,112 @@ describe('listSweep: the contact of a person account', () => {
   });
 });
 
+describe('listSweep: the feed post of a record’s creation', () => {
+  const USER_ID = '005000000000001AAA';
+  const CASE = '500000000000001AAA';
+  const LATE_CASE = '500000000000009AAA';
+  const ACCOUNT = '001000000000001AAA';
+  const POST = '0D5000000000001AAA';
+  const LATE_POST = '0D5000000000009AAA';
+  const FLOW_POST = '0D5000000000002AAA';
+  const COMMENT = '0D7000000000001AAA';
+  const FIRST = '2026-12-07T08:48:30.000Z';
+  const LAST = '2026-12-07T08:48:38.000Z';
+  const IN_THE_SAVE = '2026-12-07T08:48:38.000+0000';
+  const LATER = '2026-12-07T08:48:43.000+0000';
+  const made = (recordId: string, more: Record<string, unknown> = {}) => ({
+    Id: recordId,
+    CreatedById: USER_ID,
+    CreatedDate: IN_THE_SAVE,
+    LastModifiedDate: IN_THE_SAVE,
+    LastModifiedById: USER_ID,
+    SystemModstamp: IN_THE_SAVE,
+    ...more,
+  });
+  const later = { CreatedDate: LATER, LastModifiedDate: LATER, SystemModstamp: LATER };
+  const feedOrg = () => {
+    const org = tiedTargetOrg(USER_ID);
+    org.shape('Account', {
+      children: [{ childSObject: 'Case', field: 'AccountId', cascadeDelete: false }],
+    });
+    org.shape('Case', {
+      references: { AccountId: ['Account'] },
+      children: [{ childSObject: 'FeedItem', field: 'ParentId', cascadeDelete: true }],
+    });
+    org.shape('FeedItem', {
+      fields: [...TIED_DEFAULT_FIELDS, 'Type'],
+      references: { ParentId: ['Case'] },
+      children: [{ childSObject: 'FeedComment', field: 'FeedItemId', cascadeDelete: true }],
+    });
+    org.shape('FeedComment', { references: { FeedItemId: ['FeedItem'] } });
+    return org;
+  };
+  const caseRun = {
+    writtenBetween: { first: FIRST, last: LAST },
+    created: [{ objectApiName: 'Case', ids: [CASE] }],
+    remap: new Set([CASE.slice(0, 15)]),
+    automation: { creates: [] },
+    runUserId: USER_ID,
+    ties: {},
+  };
+
+  it('counts no post of a record’s creation as made for the run, and still ties what hangs under it', async () => {
+    // Live, the read after a sync of 622 cases into an org whose feed tracks
+    // cases said "FeedItem: 622" made by the target's automation, which made
+    // none, and --sweep-list that it would delete the 622.
+    const org = feedOrg();
+    org.add('Case', made(CASE));
+    org.add(
+      'FeedItem',
+      // The platform's, written in the case's save.
+      made(POST, { Type: 'CreateRecordEvent', ParentId: CASE }),
+      // A flow's post on the case.
+      made(FLOW_POST, { Type: 'TextPost', ParentId: CASE }),
+    );
+    // A flow's comment under the platform's post only.
+    org.add('FeedComment', made(COMMENT, { FeedItemId: POST }));
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), caseRun);
+
+    const found = listing.found.map((f) => [f.objectApiName, f.count, f.classes?.made]);
+    expect(found.sort()).toEqual([
+      ['FeedComment', 1, 1],
+      ['FeedItem', 1, 1],
+    ]);
+    expect(listing.unread).toEqual([]);
+  });
+
+  it('takes a case the automation made after the run’s last write with the post of its creation', async () => {
+    // Left out of every class, the post was judged by its own date, after the
+    // run's end, and kept the very case the sweep took.
+    const org = feedOrg();
+    org.add('Account', made(ACCOUNT));
+    org.add('Case', made(LATE_CASE, { ...later, AccountId: ACCOUNT }));
+    org.add(
+      'FeedItem',
+      made(LATE_POST, { ...later, Type: 'CreateRecordEvent', ParentId: LATE_CASE }),
+    );
+    const accountRun = {
+      ...caseRun,
+      created: [{ objectApiName: 'Account', ids: [ACCOUNT] }],
+      remap: new Set([ACCOUNT.slice(0, 15)]),
+    };
+
+    const result = await sweepRunRecords(
+      sweepOrgOf(org.conn as never, 'test'),
+      accountRun,
+      NO_SPANS,
+    );
+
+    expect(result.status).toBe('success');
+    expect(result.objects).toMatchObject([{ objectApiName: 'Case', found: 1, deleted: 1 }]);
+    expect(org.ids('Case')).toEqual([]);
+    expect(org.ids('FeedItem')).toEqual([]);
+    // The post goes with its case, never on its own.
+    expect(org.deletes.map((call) => call.object)).toEqual(['Case']);
+  });
+});
+
 describe('listSweep', () => {
   it('lists, per object, what the run’s user created in the window that the run’s remap does not hold', async () => {
     const org = orgAfterRun();

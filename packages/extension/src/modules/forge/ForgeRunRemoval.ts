@@ -3886,7 +3886,7 @@ class DependentsCheck {
             // rest, never named as what came along with it. Named, a removal
             // said a contact came along with every person account it took.
             const half =
-              PLATFORM_ADDED[child]?.cameWithRun(row, this.context.runRecords) === true ||
+              PLATFORM_ADDED[child]?.cameWithRun(row, this.platformAddsTo()) === true ||
               (relationship.personContacts === true && row[PERSON_ACCOUNT_FLAG] === true);
             const came =
               !half &&
@@ -3927,6 +3927,20 @@ class DependentsCheck {
       goes: [],
       unchecked: !relationship.restricted,
     };
+  }
+
+  /**
+   * The records what the platform adds on its own goes with
+   * (`PLATFORM_ADDED`): the run's, and what a granted sweep takes
+   * (`automationMade`), which the org deletes alike. Read against the run's
+   * records alone, the post of the creation of a case the automation made
+   * after the run's last write, which the sweep counts in no class, was read
+   * by its own date, after the run, and kept the very case the sweep took.
+   */
+  private platformAddsTo(): RecordKeys {
+    const { runRecords, automationMade } = this.context;
+    if (!automationMade) return runRecords;
+    return { has: (key) => runRecords.has(key) || automationMade.has(key) };
   }
 
   /**
@@ -4390,7 +4404,7 @@ class DependentsCheck {
     if (this.context.goesWithParent?.(row, runEnd) === true) return false;
     // Set to Draft by this removal, it holds that write's date, not a change.
     if (this.context.alongToDraft?.has(key) === true) return false;
-    if (PLATFORM_ADDED[object]?.cameWithRun(row, runRecords)) return false;
+    if (PLATFORM_ADDED[object]?.cameWithRun(row, this.platformAddsTo())) return false;
     if (personContacts && row[PERSON_ACCOUNT_FLAG] === true) {
       // A date that cannot be read cannot show the contact was left alone.
       const modified = epochOf(row.LastModifiedDate ?? row.SystemModstamp);

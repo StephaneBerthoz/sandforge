@@ -81,6 +81,7 @@ import {
   ACCOUNT_CONTACT_RELATION,
   directAccountContactRelations,
   isPersonAccountRow,
+  RECORD_CREATED_POST,
 } from '../../core/common/platformRecords.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import { readOtherColumns, wideStatement } from '../../core/common/wideRead.js';
@@ -532,6 +533,8 @@ interface SweptObject {
   references: string[];
   /** A contact in an org with person accounts: its `IsPersonAccount` is read. */
   personFlag?: true;
+  /** A feed item: its `Type` is read, to tell the post of a record's creation. */
+  postType?: true;
 }
 
 /**
@@ -680,6 +683,10 @@ async function sweptObjectOf(
     // The contact's describe lists the flag only in an org with person accounts.
     ...(sameName(described.name, 'Contact') && fields.has(PERSON_ACCOUNT_FLAG)
       ? { personFlag: true as const }
+      : {}),
+    ...(sameName(described.name, RECORD_CREATED_POST.objectApiName) &&
+    fields.has(RECORD_CREATED_POST.field)
+      ? { postType: true as const }
       : {}),
   };
 }
@@ -841,6 +848,8 @@ interface TiedRow extends Omit<SweepRow, 'class' | 'sameSave' | 'turn'> {
   references: Array<{ field: string; key: string }>;
   /** A person account's own contact: a link of a tie, never in a class (`classify`). */
   personContact?: true;
+  /** The platform's post of a record's creation: a link of a tie, never in a class. */
+  recordCreatedPost?: true;
 }
 
 /** The answer of each `SELECT COUNT()` in its order, `undefined` for one a stop left unsent. */
@@ -911,6 +920,7 @@ async function readTiedRows(
         object.modifiedBy,
         object.nameField,
         object.personFlag ? PERSON_ACCOUNT_FLAG : undefined,
+        object.postType ? RECORD_CREATED_POST.field : undefined,
         ...object.references,
       ]
         .filter((column): column is string => column !== undefined)
@@ -962,6 +972,9 @@ async function readTiedRows(
           ? { name: named.trim().slice(0, 80) }
           : {}),
         ...(object.personFlag && isPersonAccountRow(row) ? { personContact: true as const } : {}),
+        ...(object.postType && row[RECORD_CREATED_POST.field] === RECORD_CREATED_POST.value
+          ? { recordCreatedPost: true as const }
+          : {}),
       });
       if (rows.length > SWEEP_OBJECT_BOUND) {
         return { rows: rows.slice(0, SWEEP_OBJECT_BOUND), overBound: true, stopped: false };
@@ -1210,7 +1223,12 @@ function classify(
       // by, in no class. Live, the read after a sync of 117 accounts, 70 of
       // them person accounts, said "Contact: 70" made by the target's
       // automation, which made none, and --sweep-list that it would delete them.
-      if (row.personContact) continue;
+      // So is the platform's post of a record's creation (`RECORD_CREATED_POST`),
+      // a feed item it writes in the record's save when a feed tracks the
+      // object, deleted with the record: live, a sync of 622 cases read
+      // "FeedItem: 622" made by the target's automation, and --sweep-list
+      // that it would delete them, as the removal found them gone with the cases.
+      if (row.personContact || row.recordCreatedPost) continue;
       const tie = tied.get(recordKey(row.id));
       if (!tie) continue;
       if (tie.class === 'untied' && handWorkKeys.has(objectApiName.toLowerCase())) {
