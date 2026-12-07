@@ -638,21 +638,29 @@ describe('listSweep: the feed post of a record’s creation', () => {
     ...more,
   });
   const later = { CreatedDate: LATER, LastModifiedDate: LATER, SystemModstamp: LATER };
+  // The columns the real objects keep (`src/test/describes`): a case, a feed
+  // item and a feed comment have no Name, and neither feed object says who
+  // last modified it.
+  const unnamed = TIED_DEFAULT_FIELDS.filter((field) => field !== 'Name');
   const feedOrg = () => {
     const org = tiedTargetOrg(USER_ID);
     org.shape('Account', {
       children: [{ childSObject: 'Case', field: 'AccountId', cascadeDelete: false }],
     });
     org.shape('Case', {
+      fields: unnamed,
       references: { AccountId: ['Account'] },
       children: [{ childSObject: 'FeedItem', field: 'ParentId', cascadeDelete: true }],
     });
     org.shape('FeedItem', {
-      fields: [...TIED_DEFAULT_FIELDS, 'Type'],
+      fields: [...unnamed.filter((field) => field !== 'LastModifiedById'), 'Type'],
       references: { ParentId: ['Case'] },
       children: [{ childSObject: 'FeedComment', field: 'FeedItemId', cascadeDelete: true }],
     });
-    org.shape('FeedComment', { references: { FeedItemId: ['FeedItem'] } });
+    org.shape('FeedComment', {
+      fields: ['Id', 'CreatedById', 'CreatedDate', 'SystemModstamp'],
+      references: { FeedItemId: ['FeedItem'] },
+    });
     return org;
   };
   const caseRun = {
@@ -718,6 +726,52 @@ describe('listSweep: the feed post of a record’s creation', () => {
     expect(org.ids('FeedItem')).toEqual([]);
     // The post goes with its case, never on its own.
     expect(org.deletes.map((call) => call.object)).toEqual(['Case']);
+  });
+
+  it('takes a contact the automation made after the run’s last write with the direct relation the platform wrote with it', async () => {
+    // What the platform adds to a record goes with any record a sweep takes,
+    // not only with the run's: read against the run's records alone, the
+    // direct relation of a contact a flow made 5 s after the run, dated with
+    // it, kept the very contact the sweep took.
+    const CONTACT = '003000000000009AAA';
+    const RELATION = '07k000000000009AAA';
+    const org = tiedTargetOrg(USER_ID);
+    org.shape('Account', {
+      children: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: false }],
+    });
+    org.shape('Contact', {
+      references: { AccountId: ['Account'] },
+      children: [
+        { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
+      ],
+    });
+    org.shape('AccountContactRelation', {
+      fields: [...unnamed, 'IsDirect'],
+      references: { AccountId: ['Account'], ContactId: ['Contact'] },
+    });
+    org.add('Account', made(ACCOUNT));
+    org.add('Contact', made(CONTACT, { ...later, AccountId: ACCOUNT }));
+    org.add(
+      'AccountContactRelation',
+      made(RELATION, { ...later, IsDirect: true, AccountId: ACCOUNT, ContactId: CONTACT }),
+    );
+    const accountRun = {
+      ...caseRun,
+      created: [{ objectApiName: 'Account', ids: [ACCOUNT] }],
+      remap: new Set([ACCOUNT.slice(0, 15)]),
+    };
+
+    const result = await sweepRunRecords(
+      sweepOrgOf(org.conn as never, 'test'),
+      accountRun,
+      NO_SPANS,
+    );
+
+    expect(result.status).toBe('success');
+    expect(result.objects).toMatchObject([{ objectApiName: 'Contact', found: 1, deleted: 1 }]);
+    expect(org.ids('Contact')).toEqual([]);
+    expect(org.ids('AccountContactRelation')).toEqual([]);
+    expect(org.deletes.map((call) => call.object)).toEqual(['Contact']);
   });
 });
 
