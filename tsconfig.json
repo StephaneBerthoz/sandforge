@@ -3,7 +3,17 @@
   "files": [],
   "compilerOptions": {
     "paths": {
-      "@sandforge/shared": ["./packages/shared/src/index.ts"]
+      "@sandforge/shared": [
+        "./packages/shared/src/index.ts"
+      ]
     }
-  }
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "out",
+    ".next",
+    "coverage",
+    ".claude/worktrees"
+  ]
 }
