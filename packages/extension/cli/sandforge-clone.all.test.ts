@@ -808,6 +808,29 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       expect(orgs.TGT.creates).toEqual([]);
     });
 
+    it('exits 1 on a dry run to a production target, which it reads all the same, naming PRODUCTION_TARGET as a real run is refused', async () => {
+      // It ended on 0 with nothing a real run would be refused for: the dry
+      // run did not type the target.
+      const orgs = withFakeOrgs({ target: { sandbox: false } });
+
+      expect(await run(argv('--dry-run', '--json'))).toBe(1);
+
+      const summary = JSON.parse(stdout.join('')) as {
+        wouldBeRefused: string[];
+        wouldBeRefusedCodes: string[];
+      };
+      expect(summary.wouldBeRefusedCodes).toEqual(['PRODUCTION_TARGET']);
+      expect(summary.wouldBeRefused[0]).toBe(
+        'TGT is a production org (its Organization record says IsSandbox false, edition ' +
+          'Enterprise Edition): sandforge clone writes to sandboxes and Developer Edition orgs ' +
+          'only. Nothing was written; --dry-run, which only reads, runs against it.',
+      );
+      expect(stderr.join('')).toContain(
+        `a real run would be refused (PRODUCTION_TARGET): ${summary.wouldBeRefused[0]}`,
+      );
+      expect(orgs.TGT.creates).toEqual([]);
+    });
+
     it('offers a sample that fits, --fit share, when every record takes more data storage than the target has left, a dry run as a run', async () => {
       for (const flags of [['--dry-run'], ['--yes']]) {
         stdout = [];
