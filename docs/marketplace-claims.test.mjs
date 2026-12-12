@@ -1836,10 +1836,19 @@ test('both READMEs open on Seed filling an empty org, and show the clone in its 
         `${relPath}: the Seed flow's text does not say "${label}"`,
       );
     }
+    const clone = sectionOf(text, '## Your first clone in 2 minutes');
     assert.match(
-      sectionOf(text, '## Your first clone in 2 minutes'),
+      clone,
       /!\[[^\]]+\]\([^)\s]*assets\/screenshots\/forge-flow\.gif\)/,
       `${relPath}: the clone's animation is not in the section of the clone`,
+    );
+    // The still of Forge's first screen, which the generator draws too, stays
+    // under the steps, where the listing showed it before the animation came.
+    const still = clone.search(/!\[[^\]]+\]\([^)\s]*assets\/screenshots\/forge\.png\)/);
+    const lastStep = [...clone.matchAll(/^\d+\. /gm)].at(-1)?.index ?? -1;
+    assert.ok(
+      lastStep !== -1 && still > lastStep,
+      `${relPath}: forge.png is not under the steps of the clone`,
     );
   }
 });
