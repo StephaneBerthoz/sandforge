@@ -15,7 +15,9 @@
  * is said unclassified, with why. The read of the source waits on nothing and
  * holds nothing: a source that does not answer holds the comparison no longer
  * than its own bound, and Review is told how the source is read whatever
- * became of the comparison.
+ * became of the comparison. The read of the target's `EntityDefinition`, of
+ * who may create an object the user the clone writes as may not, is counted
+ * with them.
  *
  * In a module of its own so that the handler only calls it.
  */
@@ -43,10 +45,19 @@ import { toolingQueriesOver, type ToolingQueries } from './TargetGapReader.js';
 export const DEFINITION_REQUESTS_MOST = 40;
 
 /**
- * Composites in flight at a time: Review reads the target's automation at the
- * same moment, four requests at a time (`TargetAutomationReader`), and two
- * more keep the target under the six a Forge pass keeps in flight against an
- * org.
+ * Composites in flight at a time. Review starts the target's automation read
+ * (`TargetAutomationReader`) and its gaps read (`TargetGapReader`) at the same
+ * moment, four requests in flight each, beside the comparison's describes:
+ * those two alone pass the six requests a Forge pass keeps in flight against
+ * an org. Two keep the comparison's own share small.
+ *
+ * Asked live of a scratch org of a few hundred fields, a statement of
+ * `FieldDefinition` took the org a few milliseconds, twenty-five in one
+ * composite some twenty more than a request with none: the forty composites
+ * end well within {@link REVIEW_READ_LIMITS}. An org of thousands of custom
+ * fields was not measured. Nothing is taken up from one comparison to the
+ * next: were a statement read there far slower, the end of a large graph
+ * would stay unclassified at each comparison.
  */
 export const DEFINITION_REQUESTS_IN_FLIGHT = 2;
 
